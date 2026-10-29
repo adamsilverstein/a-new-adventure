@@ -43,6 +43,37 @@ them. Order is chosen so shared files grow one layer at a time.
 | 16 | `m2-slow-e2e` ([#102](https://github.com/adamsilverstein/a-new-adventure/pull/102)) | - | `e2e/world.spec.ts`: #89's split cracked-wall tests kept over #102's longer timeout on the old single test |
 | - | Moved tips re-merged | #87, #100, #99, #82, #93, #94, #92 | `telemetry/*`: #100's swarm-as-one-kill lines added. `generation/notes.ts`, `rooms.test.ts`, `build.ts`: integration's side, which already holds both forest sets |
 
+### Tips merged in the latest update (0fa7d76)
+
+| Branch | Tip |
+|---|---|
+| `m2-art` | 3adab89 |
+| `m2-telemetry` | 64cba6b |
+| `m2-ember` | 6d3035f |
+| `m2-magic` | 7af7efe |
+| `m2-music-layers` | 58ad3d4 |
+| `m2-chime` | 401c1ae |
+| `m2-audio` | 6c05111 |
+| `m2-swarm` | 2bb5dd7 |
+| `m2-screens` | 32d1b06 |
+| `m2-reset` | a60379e |
+| `m2-chest` | 537e055 |
+| `m2-generation` | 4f6d175 |
+| `m2-hud-73` | 3199e66 |
+| `m2-witnesses` | 3f34286 |
+| `m2-story` | 570b4ac |
+| `m2-woodcutters` | 674e265 |
+| `m2-village` | 83f89bd |
+| `m2-forest-a-states` | 20e4ca5 |
+| `m2-forest-a` | 1445d7b |
+| `m2-forest-b-states` | 712a7f2 |
+| `m2-forest-b` | 6e59b1b |
+| `m2-guardian` | 2b34db3 |
+| `m2-heir` | b7786ec |
+| `m2-kit` | 273adef |
+| `m2-seal-cinematic` | 3b8aa80 |
+| `m2-slow-e2e` | e05c682 |
+
 Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 (#49), which are M1 leftovers against `main`.
 
@@ -119,7 +150,7 @@ worker, load average about 10.
 | Dash | 39.5 ms | 60.0 ms | 69.5 ms | 1.0 ms |
 | Attack | 49.1 ms | 64.1 ms | 64.5 ms | 1.1 ms |
 
-Medians are under 50 ms; the p95s are over. The game's own share is still
+Medians are under 50 ms; the p95s are over. **Open:** re-measure on a quiet machine (or the M1 test machine) before #34. The game's own share is still
 about 1 ms (M1: 0.6-0.8 ms), so the rise from M1's 31-33 ms medians is in
 browser input delivery and frame pacing on a loaded machine, not the
 simulation. Re-measure on the M1 test machine before the playtest.
@@ -133,6 +164,14 @@ grandfather's chest, the stag choice, the shortcut home), two half B
 questions that don't name a change, and scoring that uses the went-to-look
 telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
 `gate.changedRoomsEnteredAfterTell`).
+
+## Review fixes on #106
+
+| Finding | Cause | Fix |
+|---|---|---|
+| Stale tips | The local update was held during QA's first pass | Pushed (0fa7d76) with every review-fix tip, listed above |
+| `e2e/stash.spec.ts:82`: the heir moved 2.2 m during the stash-open kneel | Test timing, not the hold. On a loaded machine the round trip from `cinematic:started` to the test's dash and attack presses could pass `skipAfterMs` (2 s), where those presses rightly skip the moment | The presses and their checks run in one page task on the cinematic's first frame (7d30d03), 3/3 under load; sent to generation for #97 |
+| `smoke.spec.ts` "M1 loop": `intro:finished` not within 10 s | Software rendering, not one PR. Headless SwiftShader ran the merged build at 2-3 fps under load average ~50 (boot plus card 12-21 s); with a GPU at the same load it was 60 fps and 3.7-5 s. hud/ caps each frame's share of the card at 0.1 s, so below 10 fps the card stretches in wall time. Bisecting the merges at load ~25: #101's chronicle hold adds 1.5 s of card time (15 frames), and the kit takes software rendering from about 15 to 11 fps; m2-contracts alone runs 15-19 fps | The test's intro wait is 30 s with the reason in a comment (00c4c67). The 10 s handoff budget is a GPU number, measured in the page by `hud.spec` |
 
 ## Still open
 

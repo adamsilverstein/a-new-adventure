@@ -35,4 +35,12 @@ describe('SettingsStore', () => {
 		expect(s.bindings.keyboard.attack).toEqual(DEFAULT_SETTINGS.bindings.keyboard.attack);
 		expect(s.bindings.gamepad.dash).toEqual(DEFAULT_SETTINGS.bindings.gamepad.dash);
 	});
+
+	it('defaults and clamps the bus volumes, so an M1 settings save gains them', () => {
+		const storage = new MemoryStorage();
+		storage.setItem('ana:settings', JSON.stringify({ volume: 0.5, sfxVolume: 3 }));
+		const s = new SettingsStore(storage, new EventBus()).get();
+		expect(s).toMatchObject({ volume: 0.5, musicVolume: 0.7, sfxVolume: 1 });
+		expect(s.bindings.keyboard.cast).toEqual(DEFAULT_SETTINGS.bindings.keyboard.cast);
+	});
 });

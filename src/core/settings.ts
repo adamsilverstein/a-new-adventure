@@ -19,6 +19,10 @@ export interface Settings {
 	rumble: boolean;
 	/** Master volume, 0-1. */
 	volume: number;
+	/** Music bus volume under the master, 0-1. */
+	musicVolume: number;
+	/** Effects bus volume under the master, 0-1. */
+	sfxVolume: number;
 	bindings: Bindings;
 }
 
@@ -30,6 +34,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	screenShake: 1,
 	rumble: true,
 	volume: 0.8,
+	musicVolume: 0.7,
+	sfxVolume: 0.9,
 	bindings: DEFAULT_BINDINGS,
 };
 
@@ -74,12 +80,14 @@ export class SettingsStore {
 	}
 }
 
-const RANGES: Record<'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume', [number, number]> = {
+const RANGES: Record<'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume', [number, number]> = {
 	gameSpeed: [0.25, 1.5],
 	damageTaken: [0, 2],
 	textScale: [0.75, 2],
 	screenShake: [0, 2],
 	volume: [0, 1],
+	musicVolume: [0, 1],
+	sfxVolume: [0, 1],
 };
 
 /**

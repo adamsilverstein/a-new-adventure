@@ -49,5 +49,7 @@ export function registerSettingsStrings(): void {
 		'action.attack': 'Attack',
 		'action.interact': 'Interact',
 		'action.pause': 'Pause',
+		'action.cast': 'Cast',
+		'action.map': 'Map',
 	});
 }

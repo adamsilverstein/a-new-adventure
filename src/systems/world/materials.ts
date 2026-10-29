@@ -36,6 +36,11 @@ export function createMaterials() {
 		vine: m(0x3f7a3a),
 		leaf: m(0x5f8a3e, { flatShading: true }),
 		bark: m(0x5a4130),
+		// Forest greybox until the environment kit (#60) replaces it.
+		tree: m(0x4c5a3c),
+		bramble: m(0x5b3f48),
+		rottenLog: m(0x8a7357),
+		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 	};
 }

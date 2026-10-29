@@ -37,7 +37,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 
 ## The heir on screen (#59)
 
-`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'adult')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` in `visual.ts` resizes it on screen only.
+`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'adult')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` (1.15, chosen by Adam so the heir reads at the game camera) resizes it on screen only.
 
 | Motor state | Clip |
 |---|---|

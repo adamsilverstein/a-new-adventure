@@ -11,8 +11,8 @@ const FLASH_TIME = 0.09;
 const STRIDE_LEGS = 4.4;
 /** Forward lean at full run speed, radians. */
 const RUN_LEAN = 0.12;
-/** Size of the art heir on screen. 1 is art's true size (1.48-1.73 m); the collider never changes with it. */
-export const HEIR_SCALE = 1;
+/** Size of the art heir on screen: 1.15x art's true size (1.48-1.73 m) so it reads at the game camera. The collider never changes with it. */
+export const HEIR_SCALE = 1.15;
 
 /** One-shot clips layered over the idle and walk blend. */
 type OneShotClip = Exclude<HeirClip, 'idle' | 'walk'>;

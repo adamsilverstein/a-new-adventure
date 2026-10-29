@@ -37,6 +37,11 @@ them. Order is chosen so shared files grow one layer at a time.
 | 10 | `m2-forest-a-states` ([#94](https://github.com/adamsilverstein/a-new-adventure/pull/94)) | `m2-forest-a` (#86) | `world/build.ts`: village's cracked-wall constants plus world's `doorBlocked` import and the shared stash/seal markers. `generation/notes.ts`: generation's village third-state lines plus `...FOREST_A_NOTES`. `world/materials.ts`: as in 9 |
 | 11 | `m2-forest-b-states` ([#95](https://github.com/adamsilverstein/a-new-adventure/pull/95)) | `m2-forest-b` (#90) | `generation/notes.ts`: `...FOREST_B_NOTES` beside set A's. `rooms.test.ts`: changeable rooms contain both forest sets. `world/build.ts`: as in 10 |
 | 12 | `m2-guardian` ([#92](https://github.com/adamsilverstein/a-new-adventure/pull/92)) | - | `loot/tuning.ts`: one `ENEMY_LOOT` with swarm 1, `old-stag` and `fawn` 0. `loot/index.test.ts`: all three new tests kept |
+| 13 | `m2-heir` ([#104](https://github.com/adamsilverstein/a-new-adventure/pull/104)) | - | `generation/index.ts`: chain and stash lines kept, plus the heir's `look` on `heir` and on each `history` record. `player/visual.ts`: #104's whole (it already kneels for cinematics). READMEs and tests: both sides |
+| 14 | `m2-kit` ([#105](https://github.com/adamsilverstein/a-new-adventure/pull/105)) | - | `world/build.ts` and `world/materials.ts`: the kit's side (stash chest and seal stone from the kit) |
+| 15 | `m2-seal-cinematic` ([#103](https://github.com/adamsilverstein/a-new-adventure/pull/103)) | - | none |
+| 16 | `m2-slow-e2e` ([#102](https://github.com/adamsilverstein/a-new-adventure/pull/102)) | - | `e2e/world.spec.ts`: #89's split cracked-wall tests kept over #102's longer timeout on the old single test |
+| - | Moved tips re-merged | #87, #100, #99, #82, #93, #94, #92 | `telemetry/*`: #100's swarm-as-one-kill lines added. `generation/notes.ts`, `rooms.test.ts`, `build.ts`: integration's side, which already holds both forest sets |
 
 Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 (#49), which are M1 leftovers against `main`.
@@ -49,12 +54,20 @@ Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 | `e2e/smoke.spec.ts` "M2 slice" tests | The brief's definition of done, through the real props: ember-hollow chest, Cast, old-shrine stash, a death in hunter-blind and its tell from sunken-path, the grandfather's chest, the stag spared; a second kingdom slays it | 94f4e6f |
 | Rapier's wasm loads as a file in release builds (`vite.config.ts`) | QA P8 and the bundle target, see below | 2bd6bed |
 | Playtest kit: M2 half B section | #34 asks whether strangers go and look at changes in runs 2 and 3 | 5c7fe86 |
+| One `cleared` tell in `world/tells.ts` | #94 and #105 both added it; the merge kept two identical cases and lint failed | 247deca |
+| player/ poses the heir on `spell:cast` (`HeirVisual.onCast`) | #104 added the pose and #88 the cast, on different bases; nothing called it. On `spell:cast`, not `player:cast`, so a press in the cooldown doesn't swing | e3411ae |
+| The grandfather is src/art's heir (`buildHeir(atAge(look, 'old'))`, `ownMaterial()` made translucent, 1.15x), and the chest close-up sits at 3 m looking 0.3 m higher | #97's placeholder waited for #59. At the art spike's 2.5 m his head left the frame with real heirs, so 3 m keeps both heads in | f74d447, bc4e346 |
+| `tellBoardDoors()` in world/rooms: no board arm for a door within 6 m of the board; world/ and telemetry/ both use it | The doubled "Scorched" caption below. Agreed with world | dcf0314 |
+| `tests/telemetry-tells.test.ts`: telemetry's door-tell spots equal world's door positions | telemetry/ repeats world's geometry rule (#100); drift would skew the went-to-look metric | dcf0314 |
+| ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Contract note from #88 | 1b44e5c |
 
 ## Seam bugs
 
 | Bug | Found by | Fixed by | Status |
 |---|---|---|---|
-| Polish: a tell board next to the door the heir arrives through repeats that door's tell (sunken-path in generation 2 shows "Scorched" twice, the door caption and the board arm), see `docs/pr-media/75/3-gen2-tell-into-hunter-blind.png` | smoke test screenshots | world/ (board rule in `build.ts`) or level (board spots in set B rooms) | Open, raised with world |
+| Polish: a tell board next to the door the heir arrives through repeats that door's tell (sunken-path in generation 2 showed "Scorched" twice) | smoke test screenshots | integration, rule agreed with world (dcf0314) | Fixed |
+| `e2e/telemetry-m2.spec.ts` expected exactly one storylet in generation 1; with story/ merged it fires its own as well | targeted e2e on the merged build | integration (23752c3), sent to magic to carry on #100 | Fixed here |
+| The cast pose and the ancestor swap only exist where #88, #97 and #104 meet | contract notes | integration (e3411ae, f74d447); generation told it can cherry-pick | Fixed here |
 
 Re-merge as branches move; new rows go here with the owner and fix commit.
 
@@ -126,5 +139,5 @@ telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
 - Difficulty tuning against the brief's targets (hits per forest room 0.5-1.5
   on a first visit, changed rooms entered by the next heir) needs played runs
   with telemetry, after the branches settle.
-- #59 (heir in game), #60 (environment kit) and the seal-break cinematic (#71)
-  have no branches yet; re-merge when they open.
+- Re-merge as branches move. All of #79-#105 is in as of this update.
+- The screencast of the slice is `docs/pr-media/75/slice-three-generations.mp4` (and `.gif`).

@@ -1,0 +1,107 @@
+import type { RoomId, RoomStateId } from '@core/types';
+
+/**
+ * Room data format, shared by world/ (#4, builds rooms) and generation/ (#7,
+ * picks which state each room is in). This folder is the one place other
+ * systems may import from world/, and only for these types and the data.
+ *
+ * Coordinates are room-local metres: origin at the room centre, +x east
+ * (screen right), +z south (towards the camera), y up.
+ */
+
+export type WallSide = 'north' | 'south' | 'east' | 'west';
+
+export interface DoorDef {
+	id: string;
+	side: WallSide;
+	/** Metres from the centre of that wall along it (+ is east for north/south walls, south for east/west). */
+	offset: number;
+	/** Default 2. */
+	width?: number;
+	to: RoomId;
+	/** Door id in the target room the heir arrives through. */
+	toDoor: string;
+}
+
+/**
+ * What a door shows when the room behind it has changed. Must read without
+ * colour alone (shape, value, motion) - world/ renders it, settings.colourSafe
+ * may swap palettes.
+ */
+export interface DoorTell {
+	kind: 'collapsed-floor' | 'flooded' | 'opened-wall' | 'overgrown' | 'scorched' | 'barricaded';
+	/** String-table key for an optional caption, e.g. `tell.flooded`. */
+	label: string;
+}
+
+/** Static greybox geometry. */
+export interface BlockDef {
+	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble';
+	x: number;
+	z: number;
+	/** Size along x. */
+	w: number;
+	/** Size along z. */
+	d: number;
+	/** Height; default 3 for walls, 0.05 for water, 0 (a hole) for gaps. */
+	h?: number;
+}
+
+export type PropKind =
+	| 'pot'
+	| 'crate'
+	| 'barrel'
+	| 'cracked-wall'
+	| 'chest'
+	| 'hidden-chest'
+	| 'inherited-chest'
+	| 'bank'
+	| 'house';
+
+export interface PropDef {
+	/** Unique within the room across all states, so cleared ids survive state changes. */
+	id: string;
+	kind: PropKind;
+	x: number;
+	z: number;
+	/** Y rotation in radians. */
+	rotation?: number;
+	/** Coin value hint for loot/ when smashed or opened. */
+	loot?: number;
+}
+
+export interface SpawnDef {
+	id: string;
+	kind: 'rusher' | 'caster' | 'weak-rusher';
+	x: number;
+	z: number;
+}
+
+/** One authored state of a room. Every room has `base`; changed states carry a tell. */
+export interface RoomStateDef {
+	/** Short designer label, e.g. "Floor collapsed into the cellar". */
+	label: string;
+	/** Shown on every door leading into this room while it's in this state. Required for non-base states. */
+	tell?: DoorTell;
+	blocks: BlockDef[];
+	props: PropDef[];
+	spawns: SpawnDef[];
+	/** Door ids that are impassable in this state. */
+	blockedDoors?: string[];
+	/** Earliest generation this state may be chosen in. Default 2. */
+	minGeneration?: number;
+}
+
+export interface RoomDef {
+	id: RoomId;
+	/** String-table key. */
+	name: string;
+	area: 'village' | 'castle';
+	size: { width: number; depth: number };
+	/** Where the heir appears when the room is the run start, or has no matching door. */
+	spawn: { x: number; z: number };
+	doors: DoorDef[];
+	states: { base: RoomStateDef } & Record<RoomStateId, RoomStateDef>;
+	/** Wordless onboarding beat this room teaches, if any. */
+	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';
+}

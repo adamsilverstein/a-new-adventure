@@ -1,0 +1,144 @@
+import { EventBus } from './bus';
+import type { GameContext, GameSystem } from './context';
+import { Debug } from './debug';
+import { Entities, newRunState } from './entities';
+import type { GameEvents } from './events';
+import { Input } from './input/input';
+import { KingdomStore } from './kingdom';
+import { FixedLoop, GameTime } from './loop';
+import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
+import { createPhysics } from './physics';
+import { createRenderSetup } from './renderer';
+import { Rng } from './rng';
+import { SettingsStore } from './settings';
+import { browserStorage } from './storage';
+
+export interface Game {
+	ctx: GameContext;
+	loop: FixedLoop;
+	systems: GameSystem[];
+	dispose(): void;
+}
+
+/** Boot core, init every system in list order, then start the loop. */
+export async function createGame(
+	container: HTMLElement,
+	overlay: HTMLElement,
+	options: GameOptions,
+	systems: GameSystem[],
+): Promise<Game> {
+	const storage = browserStorage();
+	const bus = new EventBus<GameEvents>();
+	const time = new GameTime(60);
+	bus.clock = () => Math.round(time.elapsed * 1000);
+
+	const settings = new SettingsStore(storage, bus);
+	const kingdom = new KingdomStore(storage, bus, options.kingdom, options.seed);
+	// Belt and braces: parseOptions already drops fresh outside dev and e2e builds.
+	if (options.fresh && TEST_FLAGS_ENABLED) kingdom.reset(options.seed);
+
+	const input = new Input(settings.get().bindings, bus);
+	const render = createRenderSetup(container, options.renderer === 'webgl');
+	input.attach(window, render.renderer?.domElement);
+	const physics = await createPhysics();
+
+	const ctx: GameContext = {
+		scene: render.scene,
+		camera: render.camera,
+		renderer: render.renderer,
+		physics,
+		bus,
+		kingdom,
+		run: newRunState(0, 0),
+		input,
+		settings,
+		time,
+		entities: new Entities(),
+		rng: new Rng(options.seed),
+		options,
+		debug: new Debug(),
+		overlay,
+	};
+
+	// Core subscribes before systems so its handlers run first.
+	let runsThisSession = 0;
+	bus.on('run:started', ({ runId }) => {
+		runsThisSession++;
+		Object.assign(ctx.run, newRunState(runsThisSession, time.elapsed * 1000), { runId });
+	});
+	const applySettings = () => {
+		const s = settings.get();
+		time.speed = s.gameSpeed;
+		input.setBindings(s.bindings);
+		overlay.style.setProperty('--text-scale', String(s.textScale));
+		document.documentElement.dataset.colourSafe = String(s.colourSafe);
+	};
+	bus.on('settings:changed', applySettings);
+	applySettings();
+
+	for (const system of systems) await system.init(ctx);
+
+	const loop = new FixedLoop(time, {
+		beginFrame: () => input.poll(),
+		step: (dt) => {
+			for (const system of systems) system.update?.(dt);
+			physics.world.timestep = dt;
+			physics.world.step();
+			input.endStep();
+		},
+		render: (alpha, realDt) => {
+			for (const system of systems) system.frame?.(alpha, realDt);
+			render.renderer?.render(render.scene, render.camera);
+		},
+	});
+
+	installCoreDebug(ctx, loop);
+	ctx.debug.install(window as unknown as Record<string, unknown>, {
+		ctx,
+		bus,
+		/** Advance N fixed steps synchronously, for deterministic tests. */
+		step: (n = 1) => loop.stepN(n),
+		emit: <K extends keyof GameEvents>(type: K, payload: GameEvents[K]) => bus.emit(type, payload),
+		press: (action: Parameters<Input['inject']>[0], down = true) => input.inject(action, down),
+		move: (x: number, y: number) => input.injectMove(x === 0 && y === 0 ? null : { x, y }),
+	});
+
+	loop.start();
+	bus.emit('game:ready', { seed: options.seed });
+
+	return {
+		ctx,
+		loop,
+		systems,
+		dispose() {
+			loop.stop();
+			for (const system of [...systems].reverse()) system.dispose?.();
+			input.dispose();
+			bus.clear();
+			physics.world.free();
+			render.renderer?.dispose();
+		},
+	};
+}
+
+function installCoreDebug(ctx: GameContext, loop: FixedLoop): void {
+	const { debug } = ctx;
+	debug.expose('ready', () => true);
+	debug.expose('seed', () => ctx.options.seed);
+	debug.expose('tick', () => loop.time.tick);
+	debug.expose('currentRoom', () => ctx.entities.currentRoomId);
+	debug.expose('generation', () => ctx.kingdom.get().generation);
+	debug.expose('heir', () => ctx.kingdom.get().heir.name);
+	debug.expose('playerPosition', () => {
+		const p = ctx.entities.player?.position;
+		return p ? { x: p.x, y: p.y, z: p.z } : null;
+	});
+	debug.expose('pouch', () => ctx.run.pouch);
+	debug.expose('hearts', () => ({ hearts: ctx.run.hearts, max: ctx.run.maxHearts }));
+	debug.expose('bank', () => ctx.kingdom.get().bank);
+	debug.expose('settings', () => ctx.settings.get());
+	debug.expose('kingdom', () => ctx.kingdom.toJSON());
+	debug.expose('run', () => ({ ...ctx.run }));
+	debug.expose('events', () => ctx.bus.log.map((e) => e.type));
+	debug.expose('renderer', () => (ctx.renderer ? 'webgl' : 'none'));
+}

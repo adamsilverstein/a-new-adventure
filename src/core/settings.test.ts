@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from 'vitest';
+import { EventBus } from './bus';
+import { DEFAULT_SETTINGS, SettingsStore } from './settings';
+import { MemoryStorage } from './storage';
+
+describe('SettingsStore', () => {
+	it('persists patches and emits only changed keys', () => {
+		const storage = new MemoryStorage();
+		const bus = new EventBus();
+		const spy = vi.fn();
+		bus.on('settings:changed', spy);
+		const store = new SettingsStore(storage, bus);
+		store.set({ gameSpeed: 0.5, textScale: 1 });
+		expect(spy).toHaveBeenCalledWith(expect.objectContaining({ changed: ['gameSpeed'] }));
+		expect(new SettingsStore(storage, bus).get().gameSpeed).toBe(0.5);
+	});
+
+	it('merges saved bindings over defaults', () => {
+		const storage = new MemoryStorage();
+		storage.setItem('ana:settings', JSON.stringify({ bindings: { keyboard: { dash: ['KeyL'] } } }));
+		const s = new SettingsStore(storage, new EventBus()).get();
+		expect(s.bindings.keyboard.dash).toEqual(['KeyL']);
+		expect(s.bindings.keyboard.attack.length).toBeGreaterThan(0);
+	});
+
+	it('repairs a garbage save instead of breaking the loop or input', () => {
+		const storage = new MemoryStorage();
+		storage.setItem(
+			'ana:settings',
+			JSON.stringify({ gameSpeed: '1', damageTaken: null, textScale: 99, volume: -1, rumble: 'yes', bindings: { keyboard: { dash: 'Space', attack: [1] }, gamepad: { dash: ['A'] } } }),
+		);
+		const s = new SettingsStore(storage, new EventBus()).get();
+		expect(s).toMatchObject({ gameSpeed: 1, damageTaken: 1, textScale: 2, volume: 0, rumble: true });
+		expect(s.bindings.keyboard.dash).toEqual(DEFAULT_SETTINGS.bindings.keyboard.dash);
+		expect(s.bindings.keyboard.attack).toEqual(DEFAULT_SETTINGS.bindings.keyboard.attack);
+		expect(s.bindings.gamepad.dash).toEqual(DEFAULT_SETTINGS.bindings.gamepad.dash);
+	});
+});

@@ -1,14 +1,14 @@
 # magic/ - owner #56 / #64
 
-Item catalogue, stacking with diminishing returns, `HeirMods`, the shrine's offer and (from #64) spell projectiles. Sole writer of `kingdom.items` and `kingdom.finds`.
+Item catalogue, stacking with diminishing returns, `HeirMods`, the ember chest and the shrine, and spell bolts. Sole writer of `kingdom.items` and `kingdom.finds`.
 
 | | |
 |---|---|
-| Emits | `magic:changed` (on `run:started` and after every `item:granted`). From #64: `spell:cast`, `spell:attack`, `item:granted` with `source: 'shrine'` |
-| Consumes | `run:started`, `item:granted`, `room:entered`, `kingdom:reset`. From #64: `player:cast`, `chest:opened` with `kind: 'shrine'` |
-| Writes | `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the shrine's item per generation) |
-| Reads | `kingdom.seed`, `.generation`, `.heir`, `.history` |
-| Debug | `__game.magic`: `{ items, stacks, mods, offer }` |
+| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst), `item:granted` with `source: 'chest'` (ember-hollow) or `'shrine'`, with `stack` |
+| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` in ember-hollow, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `kingdom:reset` |
+| Writes | `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the shrine's item per generation; `taken`: generations that took it) |
+| Reads | `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact), static colliders (bolt walls) |
+| Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, cooldownLeftMs, bolts }`; `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
 
 ## Items
 
@@ -49,9 +49,16 @@ xychart-beta
 - **M1 backfill.** M1 saves have `items: ['founders-gauntlets']` and `finds: []`. On `run:started`, every owned item without a find gets one (`source: 'inherited-chest'`, generation 1, the founder's name from history), so the gauntlets stack 1 instead of 0.
 - **Shrine offer** (`shrineOffer`): one of the shrine items (ember-charm, fleet-feather, lodestone, heartwood-acorn) the family has fewest copies of, picked by a stream seeded from `kingdom.seed` and the generation. magic/ fixes it in the slice the first time a generation starts, so a grant later that generation doesn't change it.
 
+## Ember (#64)
+
+- **Cast** (Q, V, middle click, LB): player/ emits `player:cast` when `mods.spell` is set. magic/ fires only if the cooldown (1.2 s) has passed, emits `spell:cast` (hud/ draws the cooldown), and launches a bolt 0.5 m in front of the heir.
+- **The bolt** (`spell.ts`, pure): 14 m/s at chest height for up to 9 m. It stops at the first static collider (a Rapier ray, so it flies over gaps and stops at walls), bursts on the first damageable that isn't the heir's, and fizzles at range. A burst emits `spell:attack` (radius and damage from `mods.spell`, `burns: true`); combat/ resolves it like a swing, so pots and brambles break and enemies take damage. One point light is shared by all bolts and kept in the scene at zero intensity, so a cast never forces a shader recompile.
+- **Burns persist** with no new save field: juice/ leaves a scorch scuff at every burning burst, and generation/ counts `spell:attack` in a room as `fought` (#63).
+- **Where it comes from**: a normal chest in ember-hollow grants `ember-charm` while the family has none (`chestItem`); later copies come from the shrine. The shrine (`chest:opened` with `kind: 'shrine'`) grants this generation's offer once per generation, with `stack` set to the copies the family will own.
+
 ## Notes
 
 - Sits before world, player and combat in `systems/index.ts`, so the `magic:changed` it emits inside its `run:started` handler reaches combat before combat refills hearts.
 - `item:granted.stack` is set only on grants magic/ makes itself (the ember chest, the shrine). generation/'s inherited-chest grant has none. For a count you can rely on, read `magic:changed.stacks`, which follows every grant synchronously.
 - Every grant saves the kingdom: generation/ saves before it emits `item:granted`, so magic/ saves again after recording.
-- Systems that apply mods (player/, combat/, loot/) start from `noMods()` (`@core/types`) and replace it on every `magic:changed`. Until #64, player/ still reads `kingdom.items` for the gauntlets; that keeps working because magic/ writes `items` on the grant.
+- Systems that apply mods start from `noMods()` (`@core/types`) and replace it on every `magic:changed`: player/ (attack, smash, dash, the spell), loot/ (`magnetRadius`). `maxHearts` is announced but nothing applies it yet.

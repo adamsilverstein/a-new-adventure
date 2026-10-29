@@ -1,0 +1,379 @@
+import {
+	BackSide,
+	BoxGeometry,
+	CapsuleGeometry,
+	CircleGeometry,
+	ConeGeometry,
+	CylinderGeometry,
+	DoubleSide,
+	Group,
+	Mesh,
+	MeshBasicMaterial,
+	MeshStandardMaterial,
+	RingGeometry,
+	SphereGeometry,
+	TorusGeometry,
+	type BufferGeometry,
+	type Material,
+	type Object3D,
+} from 'three';
+import type { BrainState } from './brain';
+import type { GuardianForm } from './tuning';
+
+/**
+ * Greybox guardian visuals, built from primitives until src/art has a kit
+ * piece for it. Same readability rules as enemies/: a cool outline while it
+ * fights, a red pulse and a closing ring before every attack, and every tell
+ * also reads as a pose (head down and pawing for a charge, head wound back for
+ * a sweep), so nothing depends on colour alone. Kneeling and friendly drop the
+ * outline and warm the antlers, so "this one won't fight" reads at a glance.
+ */
+const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
+const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
+const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
+const STAR = new MeshBasicMaterial({ color: 0xffe28a });
+const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
+const ringGeometry = new RingGeometry(0.92, 1, 48);
+const shadowGeometry = new CircleGeometry(1, 24);
+const starGeometry = new SphereGeometry(0.07, 8, 6);
+
+const TELL_RED = 0xff2a1a;
+const FLASH_WHITE = 0xffffff;
+const ANTLER_COLD = 0x9fd8c0;
+const ANTLER_WARM = 0xffd27a;
+
+export interface GuardianView {
+	group: Group;
+	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
+	animate(realDt: number, state: BrainState, tell: number | null, speed: number): void;
+	flash(): void;
+	/** After a slay: whether the fall and fade have finished. */
+	gone(): boolean;
+	dispose(): void;
+}
+
+export function createGuardianView(form: GuardianForm): GuardianView {
+	const fawn = form === 'fawn';
+	const s = fawn ? 0.85 : 1.35;
+	const group = new Group();
+	group.name = `guardian:${form}`;
+	const geometries: BufferGeometry[] = [];
+	const materials: Material[] = [];
+	const outlines: Object3D[] = [];
+	const track = <T extends BufferGeometry>(g: T): T => (geometries.push(g), g);
+	const mat = <T extends Material>(m: T): T => (materials.push(m), m);
+
+	const coat = mat(new MeshStandardMaterial({ color: fawn ? 0xb07a4a : 0x7a5638, roughness: 0.85, flatShading: true }));
+	const belly = mat(new MeshStandardMaterial({ color: fawn ? 0xe8d2b0 : 0xc9ad88, roughness: 0.9, flatShading: true }));
+	const hoof = mat(new MeshStandardMaterial({ color: 0x2e241c, roughness: 0.8 }));
+	const antlerMat = mat(new MeshStandardMaterial({ color: 0xe8dcc0, emissive: ANTLER_COLD, emissiveIntensity: 0.35, roughness: 0.6, flatShading: true }));
+
+	function part(geometry: BufferGeometry, material: MeshStandardMaterial, parent: Object3D, outline = true): Mesh {
+		const m = new Mesh(geometry, material);
+		m.castShadow = true;
+		parent.add(m);
+		if (outline) {
+			const o = new Mesh(geometry, OUTLINE);
+			o.scale.setScalar(1.1);
+			m.add(o);
+			outlines.push(o);
+		}
+		return m;
+	}
+
+	const pose = new Group();
+	group.add(pose);
+
+	// Body along +z (facing), on four legs hung from hip pivots.
+	const torso = new Group();
+	torso.position.y = 1.15 * s;
+	pose.add(torso);
+	const body = part(track(new CapsuleGeometry(0.36 * s, 1.15 * s, 4, 10)), coat, torso);
+	body.rotation.x = Math.PI / 2;
+	const under = part(track(new CapsuleGeometry(0.3 * s, 0.8 * s, 4, 8)), belly, torso, false);
+	under.rotation.x = Math.PI / 2;
+	under.position.y = -0.16 * s;
+
+	const legGeometry = track(new CylinderGeometry(0.09 * s, 0.065 * s, 1 * s, 6));
+	const hoofGeometry = track(new BoxGeometry(0.14 * s, 0.1 * s, 0.18 * s));
+	const legs: Group[] = [];
+	for (const [x, z] of [
+		[0.22, 0.5],
+		[-0.22, 0.5],
+		[0.22, -0.55],
+		[-0.22, -0.55],
+	] as const) {
+		const hip = new Group();
+		hip.position.set(x * s, -0.05 * s, z * s);
+		const leg = part(legGeometry, coat, hip);
+		leg.position.y = -0.5 * s;
+		const h = part(hoofGeometry, hoof, hip, false);
+		h.position.y = -1.02 * s;
+		torso.add(hip);
+		legs.push(hip);
+	}
+
+	// Neck and head, with the antlers on the head so a bow carries them down.
+	const neck = new Group();
+	neck.position.set(0, 0.2 * s, 0.7 * s);
+	torso.add(neck);
+	const neckMesh = part(track(new CylinderGeometry(0.17 * s, 0.24 * s, 0.75 * s, 7)), coat, neck);
+	neckMesh.position.y = 0.33 * s;
+	const head = new Group();
+	head.position.y = 0.72 * s;
+	neck.add(head);
+	part(track(new BoxGeometry(0.3 * s, 0.3 * s, 0.42 * s)), coat, head).position.z = 0.08 * s;
+	part(track(new BoxGeometry(0.2 * s, 0.18 * s, 0.3 * s)), belly, head).position.set(0, -0.06 * s, 0.38 * s);
+	const earGeometry = track(new ConeGeometry(0.07 * s, 0.22 * s, 5));
+	for (const side of [1, -1]) {
+		const ear = part(earGeometry, coat, head, false);
+		ear.position.set(0.19 * side * s, 0.12 * s, -0.05 * s);
+		ear.rotation.z = -1.1 * side;
+	}
+
+	const antlers = new Group();
+	antlers.position.set(0, 0.15 * s, 0);
+	head.add(antlers);
+	const beamGeometry = track(new CylinderGeometry(0.035, 0.05, 1, 5));
+	function tine(parent: Object3D, length: number, rx: number, rz: number, y: number): Object3D {
+		const pivot = new Group();
+		pivot.position.y = y;
+		pivot.rotation.set(rx, 0, rz);
+		parent.add(pivot);
+		const m = part(beamGeometry, antlerMat, pivot);
+		m.scale.set(s, length, s);
+		m.position.y = length / 2;
+		return pivot;
+	}
+	for (const side of [1, -1]) {
+		if (fawn) {
+			// Nubs: the fawn's antlers have barely started.
+			tine(antlers, 0.18, -0.2, -0.35 * side, 0);
+			continue;
+		}
+		const beam = tine(antlers, 1.05, -0.35, -0.7 * side, 0);
+		tine(beam, 0.4, 0.5, 0.4 * side, 0.35);
+		tine(beam, 0.38, 0.4, -0.5 * side, 0.65);
+		tine(beam, 0.32, -0.3, 0.45 * side, 0.95);
+	}
+
+	const tail = part(track(new ConeGeometry(0.09 * s, 0.22 * s, 5)), belly, torso, false);
+	tail.position.set(0, 0.2 * s, -0.95 * s);
+	tail.rotation.x = -2.3;
+
+	if (fawn) {
+		// White dapples along the back.
+		const spot = track(new SphereGeometry(0.06, 6, 4));
+		for (let i = 0; i < 8; i++) {
+			const m = new Mesh(spot, belly);
+			m.position.set((i % 2 ? 0.14 : -0.14) * s, 0.36 * s, (-0.5 + i * 0.14) * s);
+			torso.add(m);
+		}
+	}
+
+	const shadow = new Mesh(shadowGeometry, SHADOW);
+	shadow.rotation.x = -Math.PI / 2;
+	shadow.position.y = 0.015;
+	shadow.scale.set(0.8 * s, 1.5 * s, 1);
+	group.add(shadow);
+
+	const ring = new Mesh(ringGeometry, TELL);
+	ring.rotation.x = -Math.PI / 2;
+	ring.position.y = 0.03;
+	ring.visible = false;
+	group.add(ring);
+
+	// Soft pale ring while it kneels: the mercy cue (walk away to spare).
+	const mercy = new Mesh(ringGeometry, MERCY);
+	mercy.rotation.x = -Math.PI / 2;
+	mercy.position.y = 0.025;
+	mercy.visible = false;
+	group.add(mercy);
+
+	// Dazed: stars circling the head.
+	const stars = new Group();
+	stars.position.set(0, 2.3 * s, 0.9 * s);
+	stars.visible = false;
+	for (let i = 0; i < 3; i++) {
+		const m = new Mesh(starGeometry, STAR);
+		const a = (i / 3) * Math.PI * 2;
+		m.position.set(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35);
+		stars.add(m);
+	}
+	group.add(stars);
+
+	let clock = 0;
+	let flashLeft = 0;
+	let fallen = -1;
+	// Smoothed pose values.
+	let lower = 0;
+	let neckPitch = 0;
+	let neckYaw = 0;
+	let lean = 0;
+	let kneel = 0;
+	let warm = 0;
+
+	const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
+
+	return {
+		group,
+		animate(realDt, state, tell, speed) {
+			clock += realDt;
+			if (flashLeft > 0) flashLeft -= realDt;
+
+			// Targets for this state.
+			let tPitch = 0;
+			let tYaw = 0;
+			let tLean = 0;
+			let tKneel = 0;
+			let tWarm = 0;
+			if (state === 'charge-tell') {
+				tPitch = 1.1;
+				tLean = 0.12;
+			} else if (state === 'charge') {
+				tPitch = 1.2;
+				tLean = 0.18;
+			} else if (state === 'sweep-tell') {
+				tPitch = 0.6;
+				tYaw = 0.9;
+			} else if (state === 'sweep') {
+				tPitch = 0.6;
+				tYaw = -1;
+			} else if (state === 'dazed') {
+				tPitch = 0.5 + Math.sin(clock * 6) * 0.2;
+				tYaw = Math.sin(clock * 4) * 0.3;
+			} else if (state === 'kneel') {
+				tKneel = 1;
+				// Head bowed low, antlers forward: it offers no fight.
+				tPitch = 1.35;
+				tWarm = 1;
+			} else if (state === 'friendly') {
+				tWarm = 1;
+				tPitch = speed > 0.1 ? 0.15 : 0.35;
+			} else if (state === 'fallen') {
+				tKneel = 1;
+			}
+			neckPitch = ease(neckPitch, tPitch, state === 'sweep' ? 30 : 10, realDt);
+			neckYaw = ease(neckYaw, tYaw, state === 'sweep' ? 30 : 10, realDt);
+			lean = ease(lean, tLean, 10, realDt);
+			kneel = ease(kneel, tKneel, 5, realDt);
+			warm = ease(warm, tWarm, 3, realDt);
+
+			neck.rotation.set(neckPitch, neckYaw, 0);
+			torso.rotation.x = lean + kneel * 0.08;
+			lower = kneel * 0.72 * s;
+			torso.position.y = 1.15 * s - lower;
+
+			// Legs: a walk cycle scaled by speed, a gallop in a charge, a paw in a charge tell, folded when kneeling.
+			const gallop = state === 'charge';
+			const stride = gallop ? 0.9 : Math.min(1, speed / 3) * 0.45;
+			const rate = gallop ? 16 : 7;
+			legs.forEach((hip, i) => {
+				const phase = i === 0 || i === 3 ? 0 : Math.PI;
+				let a = Math.sin(clock * rate + phase) * stride;
+				if (state === 'charge-tell' && i === 0) a = -Math.abs(Math.sin(clock * 14)) * 0.9;
+				// Folded under the body: forelegs tuck back, hind legs forward.
+				const fold = i < 2 ? 1.5 : -1.35;
+				hip.rotation.x = a * (1 - kneel) + fold * kneel;
+			});
+
+			// Telegraph: red pulse, a closing ring, all on top of the pose.
+			ring.visible = tell !== null;
+			if (tell !== null) ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
+			if (flashLeft > 0) {
+				coat.emissive.setHex(FLASH_WHITE);
+				coat.emissiveIntensity = 1;
+			} else if (tell !== null) {
+				coat.emissive.setHex(TELL_RED);
+				coat.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
+			} else {
+				coat.emissive.setHex(0x000000);
+			}
+
+			antlerMat.emissive.setHex(warm > 0.5 ? ANTLER_WARM : ANTLER_COLD);
+			antlerMat.emissiveIntensity = 0.35 + warm * 0.6 + (state === 'kneel' ? Math.sin(clock * 2) * 0.15 : 0);
+			const showOutline = warm < 0.5 && state !== 'fallen';
+			for (const o of outlines) o.visible = showOutline;
+
+			mercy.visible = state === 'kneel';
+			if (mercy.visible) mercy.scale.setScalar(2.2 * s + Math.sin(clock * 2) * 0.12);
+
+			stars.visible = state === 'dazed';
+			stars.rotation.y = clock * 5;
+
+			if (state === 'fallen') {
+				if (fallen < 0) fallen = 0;
+				fallen += realDt;
+				pose.rotation.z = Math.min(1, fallen / 0.6) * (Math.PI / 2) * 0.92;
+				pose.position.y = Math.max(0, fallen - 2.5) * -0.4;
+				shadow.visible = fallen < 2.5;
+			}
+		},
+		flash() {
+			flashLeft = 0.09;
+		},
+		gone() {
+			return fallen > 4.5;
+		},
+		dispose() {
+			for (const m of materials) m.dispose();
+			for (const g of geometries) g.dispose();
+		},
+	};
+}
+
+export interface SealView {
+	group: Group;
+	animate(realDt: number, ready: boolean, broken: boolean): void;
+	dispose(): void;
+}
+
+/**
+ * The seal's living part, laid over world/'s stone: a ring of light round it
+ * that glows brighter once its guardian is resolved, and goes out (a column of
+ * light rising and fading) when the seal breaks.
+ */
+export function createSealView(alreadyBroken = false): SealView {
+	const group = new Group();
+	group.name = 'guardian:seal';
+	const glow = new MeshStandardMaterial({ color: 0xcfe9ff, emissive: 0x7fc8ff, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0.9 });
+	const column = new MeshBasicMaterial({ color: 0xfff3d0, transparent: true, opacity: 0, depthWrite: false });
+	const torus = new TorusGeometry(1, 0.05, 6, 40);
+	const ring = new Mesh(torus, glow);
+	ring.rotation.x = Math.PI / 2;
+	ring.position.y = 0.9;
+	const shaftGeometry = new CylinderGeometry(0.6, 0.9, 8, 16, 1, true);
+	const shaft = new Mesh(shaftGeometry, column);
+	shaft.position.y = 4;
+	shaft.visible = false;
+	group.add(ring, shaft);
+
+	let clock = 0;
+	// A seal broken by an earlier heir is simply out; only a fresh break plays the column.
+	let since = alreadyBroken ? 10 : -1;
+	return {
+		group,
+		animate(realDt, ready, broken) {
+			clock += realDt;
+			if (broken) {
+				if (since < 0) since = 0;
+				since += realDt;
+				ring.visible = since < 0.6;
+				ring.scale.setScalar(1 + since * 2);
+				glow.opacity = Math.max(0, 0.9 - since * 1.5);
+				shaft.visible = since < 3;
+				column.opacity = since < 0.3 ? since / 0.3 * 0.7 : Math.max(0, 0.7 * (1 - (since - 0.3) / 2.7));
+				return;
+			}
+			ring.position.y = 0.9 + Math.sin(clock * 1.5) * 0.08;
+			ring.rotation.z = clock * 0.4;
+			glow.emissiveIntensity = ready ? 1.2 + Math.sin(clock * 4) * 0.4 : 0.35;
+		},
+		dispose() {
+			glow.dispose();
+			column.dispose();
+			torus.dispose();
+			shaftGeometry.dispose();
+		},
+	};
+}

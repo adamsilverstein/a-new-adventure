@@ -120,6 +120,15 @@ describe('loot', () => {
 		expect(state().looseValue).toBe(8);
 	});
 
+	it('drops no coins for a slain guardian', async () => {
+		const { bus, step, enter, state, of } = await setup();
+		enter('village');
+		for (const kind of ['old-stag', 'fawn']) bus.emit('enemy:died', { id: `village:${kind}`, kind, roomId: 'village', position: { x: 0, y: 1, z: 0 } });
+		step(30);
+		expect(of('loot:dropped')).toEqual([]);
+		expect(state().looseValue).toBe(0);
+	});
+
 	it('does not collect for a dead heir', async () => {
 		const { ctx, player, step, enter, act } = await setup();
 		enter('village');

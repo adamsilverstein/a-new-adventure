@@ -3,7 +3,7 @@ import { Rng } from '@core/rng';
 import { registerStrings } from '@core/strings';
 import type { RoomDef, RoomStateDef } from '../world/rooms';
 import { STRINGS, heirNote } from './notes';
-import { chooseChanges, emptyDeeds, heirNameFor, type RoomDeeds } from './rules';
+import { ageFor, chooseChanges, emptyDeeds, heirNameFor, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true): RoomStateDef => ({
 	label,
@@ -104,5 +104,12 @@ describe('heirNote', () => {
 			{ roomId: 'chapel', stateId: 'scorched', reason: 'time' },
 		]);
 		expect(text).toBe('I fell in the well yard. The well burst over the place I fell. The yard is under water. The chapel has changed since I passed. The gauntlets are yours now.');
+	});
+});
+
+describe('ageFor', () => {
+	it('runs young, adult, old down the line, then round again', () => {
+		expect([1, 2, 3, 4, 5, 6].map(ageFor)).toEqual(['young', 'adult', 'old', 'young', 'adult', 'old']);
+		expect(ageFor(0)).toBe('young');
 	});
 });

@@ -1,6 +1,6 @@
 import type { RoomRecord } from '@core/kingdom';
 import { Rng } from '@core/rng';
-import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
+import type { ChangeReason, HeirAge, RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
 
 /**
@@ -95,4 +95,11 @@ export function heirNameFor(seed: number, generation: number): string {
 	const name = names[i % names.length] ?? 'Heir';
 	const round = Math.floor(i / names.length) + 1;
 	return name + (NUMERALS[round - 1] ?? ` ${round}`);
+}
+
+const AGES: readonly HeirAge[] = ['young', 'adult', 'old'];
+
+/** Each heir takes up the sword at a different age, so the line reads young, adult, old, then round again. */
+export function ageFor(generation: number): HeirAge {
+	return AGES[(Math.max(1, generation) - 1) % AGES.length]!;
 }

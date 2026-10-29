@@ -1,10 +1,11 @@
+import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
 import { HEIRLOOM, STRINGS, heirNote } from './notes';
-import { chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
+import { ageFor, chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 
 /** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
 export const HANDOFF_DELAY_S = 2;
@@ -80,7 +81,7 @@ export function createGenerationSystem(): GameSystem {
 			note: { text: heirNote(ROOMS, roomId, changes), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
-			s.history.push({ generation: s.generation, heirName: s.heir.name, cause: 'died', roomId, coinsBanked: banked, coinsLost: ctx.run.pouch });
+			s.history.push({ generation: s.generation, heirName: s.heir.name, cause: 'died', roomId, coinsBanked: banked, coinsLost: ctx.run.pouch, look: s.heir.look });
 		});
 		// Save after loot/ has moved the pouch into a relic on this same event.
 		saveNextStep = true;
@@ -94,7 +95,7 @@ export function createGenerationSystem(): GameSystem {
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
-			s.heir = { name: next.heirName, generation: next.generation };
+			s.heir = { name: next.heirName, generation: next.generation, look: lookFor(s.seed, next.generation, ageFor(next.generation)) };
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
 		});
 		for (const { roomId, stateId } of next.changes) {
@@ -162,6 +163,8 @@ export function createGenerationSystem(): GameSystem {
 						s.inheritedChest = { itemId: HEIRLOOM, note: { text: t('note.founder'), author: t('note.founder.author') }, opened: false };
 					});
 				}
+				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
+				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
 				announceGeneration();
 				startRun();
 			});

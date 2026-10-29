@@ -6,6 +6,7 @@ import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
+import { lookFor } from '@art/index';
 import { changeableRooms } from '../world/rooms';
 import { HANDOFF_DELAY_S, createGenerationSystem } from '.';
 import { HEIRLOOM } from './notes';
@@ -48,6 +49,35 @@ describe('generation lifecycle', () => {
 		expect(s.kingdom.get().inheritedChest).toMatchObject({ itemId: HEIRLOOM, opened: false });
 	});
 
+	it('gives each heir a look from the seed, aged by generation, and records it in the history', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const first = s.kingdom.get().heir.look!;
+		expect(first).toEqual(lookFor(s.kingdom.get().seed, 1, 'young'));
+		for (const age of ['adult', 'old'] as const) {
+			s.bus.emit('player:died', died());
+			s.step(HANDOFF_DELAY_S + 0.1);
+			const { heir, generation, seed } = s.kingdom.get();
+			expect(heir.look).toEqual(lookFor(seed, generation, age));
+			s.bus.emit('run:continue', { generation });
+		}
+		const history = s.kingdom.get().history;
+		expect(history.map((h) => h.look?.age)).toEqual(['young', 'adult']);
+		expect(history[0]!.look).toEqual(first);
+		expect(new Set(history.map((h) => JSON.stringify(h.look!.params))).size).toBe(2);
+	});
+
+	it('backfills a missing look on an M1 save without changing anything else', () => {
+		const storage = new MemoryStorage();
+		const first = setup(storage);
+		first.bus.emit('game:ready', { seed: 5 });
+		first.kingdom.update((k) => void delete k.heir.look);
+		first.kingdom.save();
+		const s = setup(storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.kingdom.get().heir).toEqual({ name: 'Aldric', generation: 1, look: lookFor(s.kingdom.get().seed, 1, 'young') });
+	});
+
 	it('opening the inherited chest grants the heirloom and shows the note, once', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
@@ -68,7 +98,9 @@ describe('generation lifecycle', () => {
 		s.bus.emit('player:died', died('pot-corridor'));
 		s.step(HANDOFF_DELAY_S - 0.1);
 		expect(s.of('generation:started')).toHaveLength(1);
-		expect(s.kingdom.get().history).toEqual([{ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'pot-corridor', coinsBanked: 0, coinsLost: 7 }]);
+		expect(s.kingdom.get().history).toEqual([
+			{ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'pot-corridor', coinsBanked: 0, coinsLost: 7, look: s.kingdom.get().heir.look },
+		]);
 
 		s.step(0.2);
 		const save = s.kingdom.get();

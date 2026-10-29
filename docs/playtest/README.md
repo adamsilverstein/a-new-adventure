@@ -9,6 +9,17 @@ Two things, both watched, never asked:
 1. Do players **dash and smash for the fun of it**, with no goal pushing them?
 2. Does seeing the kingdom change after a death make them **start a second run**?
 
+## M2 (#34)
+
+The same silent method with 3-5 new strangers, on the village plus forest slice (three generations, about 45 minutes of play). The question narrows to **half B**: when the kingdom changes after a death, do players **go and look**, in run 2 and again in run 3? Dash-smash (half A) is still watched, but M1 already passed it.
+
+What's new for M2:
+
+- **Play time** goes up to 45 minutes, so three generations fit ([session-script.md](session-script.md)).
+- **Observation sheet** gains section C: changed forest rooms, the grandfather's chest, the guardian choice and the first spell ([observation-sheet.md](observation-sheet.md)).
+- **Two half B questions** after the three M1 ones, worded so they don't name a change.
+- **Telemetry** carries the measure directly: `gate.runsWithChanges`, `gate.runsThatLooked` and `gate.changedRoomsEnteredAfterTell` ([telemetry.md](telemetry.md), B2). The M2 target is that every heir with changes enters at least one. The recording still decides whether it was on purpose.
+
 ## Files
 
 | File | Use it for |

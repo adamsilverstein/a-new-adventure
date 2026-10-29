@@ -90,13 +90,14 @@ export class HeirVisual {
 		this.turn.rotation.y = this.yaw;
 	}
 
-	onSwing(combo: number, dir: { x: number; z: number }): void {
+	/** @param radius Hit radius; the arc scales with it so bigger hits look bigger. */
+	onSwing(combo: number, dir: { x: number; z: number }, radius: number): void {
 		this.snapTo(dir);
 		this.swingLeft = SWING_TIME;
 		// Alternate sides so a combo reads as three distinct swings.
 		this.swing.scale.set(combo === 1 ? -1 : 1, 1, 1);
 		const big = combo === 2 || combo === -1;
-		this.swing.scale.multiplyScalar(big ? 1.25 : 1);
+		this.swing.scale.multiplyScalar(radius);
 		this.kick(big ? 0.75 : 0.85);
 	}
 

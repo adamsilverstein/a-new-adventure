@@ -121,3 +121,19 @@ describe('HeirMotor', () => {
 		expect(Math.abs(m.knockback.x)).toBeLessThan(0.1);
 	});
 });
+
+describe('HeirMotor heavy smash', () => {
+	it('enlarges the finisher and dash strike, not the opening hits, and survives reset', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.heavy = true;
+		m.reset();
+		const swings: MotorStep['swing'][] = [];
+		for (let i = 0; i < 3; i++) swings.push(...run(m, 1, { attack: true }).concat(run(m, 19)).map((s) => s.swing).filter(Boolean));
+		expect(swings.map((s) => s!.radius)).toEqual([1, 1, 1.3 * DEFAULT_TUNING.heavyRadiusScale]);
+		expect(swings[2]!.damage).toBe(DEFAULT_TUNING.attackDamage[2]! + DEFAULT_TUNING.heavyDamageBonus);
+		run(m, 30);
+		run(m, 1, { dash: true });
+		const [strike] = run(m, 1, { attack: true });
+		expect(strike!.swing!.radius).toBeCloseTo(DEFAULT_TUNING.dashStrikeRadius * DEFAULT_TUNING.heavyRadiusScale);
+	});
+});

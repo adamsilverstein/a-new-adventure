@@ -53,6 +53,8 @@ export class HeirMotor {
 	recovery = 0;
 	combo = -1;
 	sinceSwing = Infinity;
+	/** Heavy smash (founder's gauntlets): bigger, harder finishers and dash strikes. Survives `reset()`; cleared per run. */
+	heavy = false;
 	private dashBuffer = 0;
 	private attackBuffer = 0;
 
@@ -101,6 +103,10 @@ export class HeirMotor {
 				this.recovery = t.attackRecovery[c];
 				this.velocity = { x: dir.x * t.attackLunge[c], z: dir.z * t.attackLunge[c] };
 				out.swing = { combo: c, direction: dir, reach: t.attackReach, radius: t.attackRadius[c], damage: t.attackDamage[c], knockback: t.attackKnockback[c] };
+			}
+			if (this.heavy && out.swing.combo !== 0 && out.swing.combo !== 1) {
+				out.swing.radius *= t.heavyRadiusScale;
+				out.swing.damage += t.heavyDamageBonus;
 			}
 			this.sinceSwing = 0;
 		}

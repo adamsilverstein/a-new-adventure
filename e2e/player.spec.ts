@@ -11,6 +11,7 @@ type PlayerHook = GameHook & {
 	player: { dashing: boolean; combo: number; interactTarget: string | null };
 	camera: { position: { x: number; y: number; z: number }; focus: { x: number; z: number }; cutaway: number; cut: string[] };
 	bus: { log: Logged[] };
+	emit(type: string, payload: unknown): void;
 	ctx: {
 		entities: { player: { teleport(p: { x: number; y: number; z: number }): void; facing: { set(x: number, y: number, z: number): void } } };
 	};
@@ -96,6 +97,49 @@ test.describe('heir controller', () => {
 		expect(out.after.x - VOID.x).toBeGreaterThan(-4.5);
 		expect(out.events).toContain('player:dash');
 		expect(out.events).toContain('player:dash-ended');
+	});
+
+	test('stays dashing through the step that ends the dash', async ({ page }) => {
+		await bootGame(page, 'player-dash-last-step');
+		await place(page, VOID.x, VOID.z, { x: 1, z: 0 });
+		const out = await game(page, (g) => {
+			g.press('dash', true);
+			g.step(1);
+			g.press('dash', false);
+			for (let i = 0; i < 30; i++) {
+				g.step(1);
+				if (g.bus.log.some((e) => e.type === 'player:dash-ended')) {
+					const atEnd = g.player.dashing;
+					g.step(1);
+					return { atEnd, after: g.player.dashing };
+				}
+			}
+			return null;
+		});
+		expect(out).toEqual({ atEnd: true, after: false });
+	});
+
+	test("the founder's gauntlets make the finisher bigger", async ({ page }) => {
+		await bootGame(page, 'player-gauntlets');
+		await place(page, VOID.x, VOID.z);
+		const radii = await game(page, (g) => {
+			const combo = () => {
+				g.bus.log.length = 0;
+				for (let i = 0; i < 3; i++) {
+					g.press('attack', true);
+					g.step(1);
+					g.press('attack', false);
+					g.step(12);
+				}
+				g.step(60);
+				return g.bus.log.filter((e) => e.type === 'player:attack').map((e) => e.payload.radius as number);
+			};
+			const before = combo();
+			g.emit('item:granted', { itemId: 'founders-gauntlets', source: 'inherited-chest' });
+			return { before, after: combo() };
+		});
+		expect(radii.after[2]).toBeGreaterThan(radii.before[2]!);
+		expect(radii.after[0]).toBe(radii.before[0]);
 	});
 
 	test('chains a three-hit combo with a bigger finisher', async ({ page }) => {

@@ -7,7 +7,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | | |
 |---|---|
 | Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` |
-| Consumes | `run:started` (make controllable), `room:entered` (teleport to `spawn`) |
+| Consumes | `run:started` (make controllable, drop run items), `room:entered` (teleport to `spawn`), `item:granted` (`founders-gauntlets`) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
 | Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables` |
 
@@ -27,10 +27,11 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 ## Contract notes
 
 - **`PlayerHandle.position` is the feet** (y = 0). Event payload positions use the body centre (y = 0.85).
-- `PlayerHandle.dashing` is true for the dash's duration. combat/ uses it for dash contact and i-frames; world/ uses it to let a dash cross a gap (dash covers 3.4 m; onboarding gaps are 2 m). The heir has no gravity, so it never drops mid-dash.
+- `PlayerHandle.dashing` is true for the dash's duration, including the step that ends it (when `player:dash-ended` is emitted), so combat/ sees the final step's contact. It goes false on the next step. combat/ uses it for dash contact and i-frames; world/ uses it to let a dash cross a gap (dash covers 3.4 m; onboarding gaps are 2 m). The heir has no gravity, so it never drops mid-dash.
 - `PlayerHandle.facing` may be set by others (tests, cutscenes); the controller reads it each step.
 - Attacks are requests: `player:attack` carries a hit circle; combat/ decides what was hit. There is no attack kind in the payload: combo hits and dash strikes are both `player:attack`.
-- Collision: walking is blocked by `Layer.static`, `Layer.enemy` and `Layer.breakable` colliders; dashing only by `Layer.static`.
+- Collision: walking is blocked by `Layer.static`, `Layer.enemy` and `Layer.breakable` colliders; dashing only by `Layer.static`. `Layer.debris` never blocks the heir.
+- `item:granted` with `founders-gauntlets` (generation/'s inherited chest): the combo finisher and dash strike get 1.5x radius and +1 damage, with a matching bigger swing arc, until the next `run:started`.
 - `PlayerHandle.controllable` is false while dead; combat/ calls the player damageable's `onDeath`. The body tips over; `run:started` restores it.
 - Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation, bounce, squash and the swing arc. juice/ can attach to either.
 

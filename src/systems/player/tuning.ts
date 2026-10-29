@@ -38,6 +38,10 @@ export const DEFAULT_TUNING = {
 	dashStrikeKnockback: 12,
 	dashStrikeRecovery: 0.22,
 
+	/** Founder's gauntlets (inherited item): finisher and dash strike radius multiplier and extra damage. */
+	heavyRadiusScale: 1.5,
+	heavyDamageBonus: 1,
+
 	/** Knockback velocity decay rate. */
 	knockbackDecay: 10,
 };

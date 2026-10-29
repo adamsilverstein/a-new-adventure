@@ -65,7 +65,7 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 - **New cue (#66):** add a `CueDef` to `CUES` in `cues.ts` with its bus, jitter and a `play(synth, t, pitch, gain)` built from `synth.tone` and `synth.noiseBurst`, or from raw nodes on `synth.ac` connected to `synth.out` (anything longer, like the chime, can live in its own file and be spread into `CUES`). Use `ladder` for rising runs. Add a row to the table above.
 - **Music (#67):** put the layers under `audio/music/`. Build them in `engine.whenReady((ac, mixer) => ...)`, which runs once the context exists (after the first gesture), connect to `mixer.bus('music')` and set your own layer gains; the slider and ducking stay on the bus above them. Drive them from `index.ts` on game-state events.
-- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the catalogue to WAV (and a before/after against an older ref's juice sounds); extend its `HITS` for new cues.
+- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the catalogue (and a before/after against an older ref's juice sounds), saved as MP3 when ffmpeg is installed; extend its `HITS` for new cues.
 
 ## Debug
 

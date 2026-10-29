@@ -1,0 +1,217 @@
+import { EventBus } from '@core/bus';
+import type { GameContext } from '@core/context';
+import { Debug } from '@core/debug';
+import { Entities } from '@core/entities';
+import type { GameEvents } from '@core/events';
+import { GameTime } from '@core/loop';
+import { Rng } from '@core/rng';
+import { DEFAULT_SETTINGS, SettingsStore } from '@core/settings';
+import { MemoryStorage } from '@core/storage';
+import { describe, expect, it, vi } from 'vitest';
+import { createAudioSystem } from '.';
+import { CUES, Ladder } from './cues';
+import { AudioEngine, MAX_VOICES } from './engine';
+import { FakeAudioContext } from './fake-context';
+import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
+import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
+import { VoicePool } from './voices';
+
+const defaults = { volume: DEFAULT_SETTINGS.volume, musicVolume: DEFAULT_SETTINGS.musicVolume, sfxVolume: DEFAULT_SETTINGS.sfxVolume };
+
+function engine(fake = new FakeAudioContext(), warn = vi.fn()) {
+	const e = new AudioEngine(defaults, { target: null, create: () => fake.asContext(), random: () => 0.5, warn });
+	return { e, fake, warn };
+}
+
+describe('mixer', () => {
+	it('keeps M1 effects loudness at the default settings', () => {
+		const l = busLevels(DEFAULT_SETTINGS);
+		expect(l.master).toBe(0.8);
+		expect(l.sfx).toBeCloseTo(1);
+		expect(l.music).toBeCloseTo(0.7);
+	});
+
+	it('bus gains follow the settings', () => {
+		const fake = new FakeAudioContext();
+		const mix = new Mixer(fake.asContext(), defaults);
+		const gain = (id: 'music' | 'sfx' | 'ui') => (mix.bus(id) as unknown as { gain: { target: number } }).gain.target;
+		mix.apply({ volume: 0.5, musicVolume: 0.2, sfxVolume: 0.45 });
+		expect((mix.master as unknown as { gain: { target: number } }).gain.target).toBe(0.5);
+		expect(gain('music')).toBeCloseTo(0.2);
+		expect(gain('sfx')).toBeCloseTo(0.5);
+		expect(gain('ui')).toBeCloseTo(0.5);
+		expect(mix.level('sfx')).toBeCloseTo(0.25);
+		mix.apply({ volume: 0, musicVolume: 1, sfxVolume: 1 });
+		expect(mix.level('music')).toBe(0);
+	});
+
+	it('ducks only the music bus', () => {
+		const mix = new Mixer(new FakeAudioContext().asContext(), { volume: 1, musicVolume: 1, sfxVolume: 0.9 });
+		mix.duck(true);
+		expect(mix.level('music')).toBeCloseTo(DUCK_LEVEL);
+		expect(mix.level('sfx')).toBeCloseTo(1);
+		mix.duck(false);
+		expect(mix.level('music')).toBe(1);
+	});
+
+	it('routes music through the duck, effects straight to master, master to the destination', () => {
+		const fake = new FakeAudioContext();
+		const mix = new Mixer(fake.asContext(), defaults);
+		const outs = (n: AudioNode) => (n as unknown as { outputs: { kind: string; outputs: unknown[] }[] }).outputs;
+		expect(outs(mix.bus('sfx'))[0]).toBe(mix.master);
+		expect(outs(mix.bus('music'))[0]).not.toBe(mix.master);
+		expect(outs(outs(mix.bus('music'))[0] as unknown as AudioNode)[0]).toBe(mix.master);
+		expect(outs(outs(mix.master)[0] as unknown as AudioNode)[0]).toBe(fake.destination);
+	});
+});
+
+describe('voice pool', () => {
+	it('drops the oldest voice when full', () => {
+		const pool = new VoicePool(3);
+		const stopped: string[] = [];
+		const voice = (cue: string) => ({ cue, end: 10, stop: () => stopped.push(cue) });
+		for (const cue of ['a', 'b', 'c', 'd']) pool.add(voice(cue), 0);
+		expect(stopped).toEqual(['a']);
+		expect(pool.cues()).toEqual(['b', 'c', 'd']);
+		expect(pool.stolen).toBe(1);
+	});
+
+	it('frees finished voices before cutting live ones', () => {
+		const pool = new VoicePool(2);
+		const stop = vi.fn();
+		pool.add({ cue: 'short', end: 0.1, stop }, 0);
+		pool.add({ cue: 'long', end: 5, stop }, 0);
+		pool.add({ cue: 'new', end: 5, stop }, 0.2);
+		expect(stop).not.toHaveBeenCalled();
+		expect(pool.cues()).toEqual(['long', 'new']);
+	});
+});
+
+describe('audio engine', () => {
+	it('unknown cues warn once and do nothing', () => {
+		const { e, fake, warn } = engine();
+		e.play('kazoo');
+		e.play('kazoo');
+		expect(warn).toHaveBeenCalledOnce();
+		expect(fake.sources).toHaveLength(0);
+		expect(e.snapshot()).toMatchObject({ counts: {}, sounded: 0, unknown: ['kazoo'] });
+	});
+
+	it('plays every catalogue cue onto its bus', () => {
+		const { e, fake } = engine();
+		for (const id of Object.keys(CUES)) e.play(id);
+		expect(e.sounded).toBe(Object.keys(CUES).length);
+		expect(fake.sources.length).toBeGreaterThan(Object.keys(CUES).length);
+		expect(fake.sources.every((s) => s.started !== null && s.stopped !== null)).toBe(true);
+	});
+
+	it('caps voices at MAX_VOICES, cutting the oldest', () => {
+		const { e, fake } = engine();
+		for (let i = 0; i < MAX_VOICES + 4; i++) e.play('boom');
+		const s = e.snapshot();
+		expect(s.voices).toBe(MAX_VOICES);
+		expect(s.stolen).toBe(4);
+		// The first boom's sources were told to stop early.
+		expect(fake.sources[0]!.stopped).toBeLessThan(0.4);
+	});
+
+	it('counts but stays silent without WebAudio, or before the unlock', () => {
+		const none = new AudioEngine(defaults, { target: null });
+		expect(none.state).toBe('unavailable');
+		none.play('crunch');
+		expect(none.snapshot()).toMatchObject({ counts: { crunch: 1 }, sounded: 0 });
+
+		const fake = new FakeAudioContext();
+		fake.state = 'suspended';
+		const { e } = engine(fake);
+		e.play('crunch');
+		expect(e.snapshot()).toMatchObject({ counts: { crunch: 1 }, sounded: 0 });
+	});
+
+	it('unlocks on the first key or pointer press', () => {
+		const target = new EventTarget();
+		const fake = new FakeAudioContext();
+		fake.state = 'suspended';
+		const e = new AudioEngine(defaults, { target, create: () => fake.asContext() });
+		target.dispatchEvent(new Event('keydown'));
+		expect(fake.state).toBe('running');
+		e.dispose();
+		expect(fake.state).toBe('closed');
+	});
+
+	it('skips voices on a muted bus', () => {
+		const { e } = engine();
+		e.setVolumes({ volume: 1, musicVolume: 1, sfxVolume: 0 });
+		e.play('crunch');
+		expect(e.snapshot()).toMatchObject({ counts: { crunch: 1 }, sounded: 0 });
+	});
+});
+
+describe('jingle ladder', () => {
+	const def = { window: 0.6, steps: 12, jitter: 0.015 };
+	it('climbs a semitone per quick repeat and resets after a pause', () => {
+		const l = new Ladder();
+		expect(l.next(def, 0)).toBe(1);
+		expect(l.next(def, 0.1)).toBeCloseTo(Math.pow(2, 1 / 12));
+		expect(l.next(def, 0.2)).toBeCloseTo(Math.pow(2, 2 / 12));
+		expect(l.next(def, 2)).toBe(1);
+	});
+
+	it('tops out at an octave', () => {
+		const l = new Ladder();
+		let p = 1;
+		for (let i = 0; i < 30; i++) p = l.next(def, i * 0.1);
+		expect(p).toBeCloseTo(2);
+	});
+});
+
+describe('spatial pan', () => {
+	it('pans by x relative to the heir, capped and centred when unknown', () => {
+		const heir = { x: 5, y: 0, z: 0 };
+		expect(panFor({ x: 5, y: 0, z: 9 }, heir)).toBe(0);
+		expect(panFor({ x: 5 + PAN_RANGE / 2, y: 0, z: 0 }, heir)).toBeCloseTo(MAX_PAN / 2);
+		expect(panFor({ x: -100, y: 0, z: 0 }, heir)).toBe(-MAX_PAN);
+		expect(panFor(undefined, heir)).toBe(0);
+		expect(panFor({ x: 9, y: 0, z: 0 }, null)).toBe(0);
+	});
+});
+
+describe('audio system', () => {
+	function setup() {
+		const storage = new MemoryStorage();
+		const bus = new EventBus<GameEvents>();
+		const ctx = {
+			bus,
+			settings: new SettingsStore(storage, bus),
+			time: new GameTime(60),
+			entities: new Entities(),
+			rng: new Rng(1),
+			debug: new Debug(),
+		} as unknown as GameContext;
+		const audio = createAudioSystem();
+		audio.init(ctx);
+		type Snap = ReturnType<AudioEngine['snapshot']>;
+		return { ctx, bus, audio, state: () => ctx.debug.snapshot().audio as Snap };
+	}
+
+	it('plays fx:sound cues and counts them', () => {
+		const t = setup();
+		t.bus.emit('fx:sound', { cue: 'crunch', position: { x: 1, y: 0, z: 0 }, strength: 2 });
+		t.bus.emit('fx:sound', { cue: 'jingle' });
+		expect(t.state().counts).toEqual({ crunch: 1, jingle: 1 });
+		t.audio.dispose!();
+	});
+
+	it('follows settings and ducks music under nested cinematics', () => {
+		const t = setup();
+		t.ctx.settings.set({ musicVolume: 0.3, sfxVolume: 0.45 });
+		expect(t.state().buses).toMatchObject({ musicVolume: 0.3, sfxVolume: 0.45, ducked: false });
+		t.bus.emit('cinematic:started', { id: 'a' });
+		t.bus.emit('cinematic:started', { id: 'b' });
+		t.bus.emit('cinematic:ended', { id: 'a' });
+		expect(t.state().buses.ducked).toBe(true);
+		t.bus.emit('cinematic:ended', { id: 'b' });
+		expect(t.state().buses.ducked).toBe(false);
+		t.audio.dispose!();
+	});
+});

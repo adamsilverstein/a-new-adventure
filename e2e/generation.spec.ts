@@ -29,6 +29,15 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.waitForFunction(() => window.__game!.events.includes('note:shown'));
 }
 
+/** Wait for the handoff, then press "Continue as <heir>" the way hud/ does. */
+async function continueAsNextHeir(page: Page): Promise<void> {
+	await page.waitForFunction(() => window.__game?.generation === 2 && (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2, undefined, { timeout: 10_000 });
+	// No run starts until the player chooses to continue.
+	expect(await page.evaluate(() => window.__game!.events.lastIndexOf('run:started') < window.__game!.events.lastIndexOf('player:died'))).toBe(true);
+	await page.evaluate(() => window.__game!.do('continueRun'));
+	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
+}
+
 /** hud/ (#43) renders the note; before it merges, check the note the chest handed over. */
 async function expectNote(page: Page, text: string): Promise<void> {
 	expect((await gen(page, (g) => g.kingdom.inheritedChest.note))?.text).toContain(text);
@@ -51,7 +60,7 @@ test('dying hands the sword to a new heir and the kingdom visibly changes', asyn
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
 	const start = Date.now();
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	await continueAsNextHeir(page);
 	expect(Date.now() - start).toBeLessThan(10_000);
 	expect(await page.evaluate(() => window.__game!.heir)).not.toBe(firstHeir);
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
@@ -87,7 +96,7 @@ test('dying hands the sword to a new heir and the kingdom visibly changes', asyn
 test('the change survives a reload: one kingdom, no rerolls', async ({ page }) => {
 	await bootGame(page, 'gen-reload');
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	await continueAsNextHeir(page);
 	const before = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
 	await page.goto('/?seed=1&skipIntro=1&kingdom=gen-reload');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);

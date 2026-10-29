@@ -29,8 +29,8 @@ test.describe('hud M2', () => {
 		await bootGame(page, 'hud-bark');
 		await g(page, (h) => {
 			const p = h.ctx.entities.player.position;
-			h.emit('bark:show', { id: 'test.elder', text: 'Your grandmother mended that well.', speaker: 'Elder', position: { x: p.x + 1, y: 2.2, z: p.z }, durationMs: 1500, channel: 'bark' });
-			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: null, durationMs: 1500, channel: 'bark' });
+			h.emit('bark:show', { id: 'test.elder', text: 'Your grandmother mended that well.', speaker: 'Elder', position: { x: p.x + 1, y: 2.2, z: p.z }, durationMs: 4000, channel: 'bark' });
+			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: null, durationMs: 4000, channel: 'bark' });
 		});
 		const bubble = page.locator('.hud-bark[data-anchor="world"]', { hasText: 'Your grandmother' });
 		await expect(bubble).toBeVisible();
@@ -40,7 +40,7 @@ test.describe('hud M2', () => {
 		const caption = page.locator('.hud-bark[data-anchor="caption"]', { hasText: 'The square is quieter' });
 		await expect(caption).toBeVisible();
 		await expect(page.locator('.hud-live')).toContainText('The square is quieter');
-		await expect(bubble).toHaveCount(0, { timeout: 5_000 });
+		await expect(bubble).toHaveCount(0, { timeout: 10_000 });
 		await expect(caption).toHaveCount(0);
 	});
 

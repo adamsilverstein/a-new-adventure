@@ -15,23 +15,28 @@ interface WorldDebug {
 const inGame = <T>(page: Page, fn: (g: any) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 const world = (page: Page) => inGame(page, (g) => g.world as WorldDebug);
 
-test('every room builds, and walking into a doorway moves to the linked room', async ({ page }) => {
+test('every village room builds', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'world-doors');
+	await bootGame(page, 'world-rooms');
 	const rooms = ['village', 'pot-corridor', 'dash-gap', 'cracked-wall', 'back-alley', 'market-street', 'chapel', 'well-yard', 'cellar'];
 	for (const id of rooms) {
 		await page.evaluate((room) => window.__game!.do('enterRoom', room), id);
 		expect(await page.evaluate(() => window.__game!.currentRoom)).toBe(id);
 	}
+	expect(errors).toEqual([]);
+});
 
-	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+test('walking into a doorway moves to the linked room', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'world-doors');
 	// Record where room:entered puts the heir; the walk keeps going after arrival on a slow runner.
 	await inGame(page, (g) => {
 		g.bus.on('room:entered', (e: { spawn: object }) => (g.__spawn = e.spawn));
 	});
-	// Stand just inside the east door (wall at x=18, door at z=2) and walk east.
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 16, y: 0, z: 2 }));
+	// Stand just inside the east door (wall at x=15, door at z=1) and walk east.
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 13.5, y: 0, z: 1 }));
 	await page.evaluate(() => window.__game!.move(1, 0));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'pot-corridor');
 	await page.evaluate(() => window.__game!.move(0, 0));
@@ -41,31 +46,40 @@ test('every room builds, and walking into a doorway moves to the linked room', a
 	expect(errors).toEqual([]);
 });
 
-test('the cracked wall breaks, stays broken, and its hidden chest opens', async ({ page }) => {
-	await bootGame(page, 'world-cracked');
-	await page.evaluate(() => window.__game!.do('enterRoom', 'cracked-wall'));
+test('the cracked wall breaks in three hits and the save remembers it', async ({ page }) => {
+	await bootGame(page, 'world-cracked', 'room=cracked-wall');
 	expect((await world(page)).breakables).toContain('cracked-wall:cracked');
+	// The cracked section faces the camera across the middle of the room (z=-2); stand south of it facing north.
 	await inGame(page, (g) => {
-		g.ctx.entities.player.teleport({ x: 2.6, y: 0, z: 0 });
-		g.ctx.entities.player.facing.set(1, 0, 0);
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.6 });
+		g.ctx.entities.player.facing.set(0, 0, -1);
+		// One swing per press, each after the last one recovers.
+		for (let i = 0; i < 3; i++) {
+			g.press('attack');
+			g.step(2);
+			g.press('attack', false);
+			g.step(30);
+		}
 	});
-	for (let i = 0; i < 3; i++) {
-		await page.evaluate(() => window.__game!.press('attack'));
-		await page.evaluate(() => window.__game!.step(2));
-		await page.evaluate(() => window.__game!.press('attack', false));
-		await page.evaluate(() => window.__game!.step(2));
-	}
 	await page.waitForFunction(() => window.__game!.events.includes('wall:broken'));
 	expect((await world(page)).breakables).not.toContain('cracked-wall:cracked');
+	expect(await inGame(page, (g) => g.kingdom.rooms['cracked-wall'].cleared as string[])).toContain('cracked');
+});
 
-	// Through the gap to the chest.
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 5.5, y: 0, z: 0 }));
+test('a broken cracked wall stays down, and the hidden chest behind it opens and stays open', async ({ page }) => {
+	await bootGame(page, 'world-hidden-chest', 'room=cracked-wall');
+	// Start from a save where an earlier heir broke the wall.
+	await inGame(page, (g) => {
+		g.ctx.kingdom.room('cracked-wall').cleared.push('cracked');
+		g.do('reloadRoom');
+	});
+	expect((await world(page)).breakables).not.toContain('cracked-wall:cracked');
+
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: -4.3 }));
 	await page.evaluate(() => window.__game!.press('interact'));
 	await page.waitForFunction(() => window.__game!.events.includes('chest:opened'));
 
-	// Leaving and coming back keeps the wall down and the chest open.
-	await page.evaluate(() => window.__game!.do('enterRoom', 'back-alley'));
-	await page.evaluate(() => window.__game!.do('enterRoom', 'cracked-wall'));
+	await page.evaluate(() => window.__game!.do('reloadRoom'));
 	expect((await world(page)).breakables).not.toContain('cracked-wall:cracked');
 	const cleared = await inGame(page, (g) => g.kingdom.rooms['cracked-wall'].cleared as string[]);
 	expect(cleared).toEqual(expect.arrayContaining(['cracked', 'hidden-chest']));

@@ -45,8 +45,8 @@ export class Input {
 
 	attach(target: Window, canvas?: HTMLElement): void {
 		const key = (e: KeyboardEvent, isDown: boolean) => {
-			// A bound Tab (map) must not move focus mid-game, but menus keep Tab for focus.
-			if (e.code === 'Tab' && this.boundKey('Tab') && !inMenu(e.target)) e.preventDefault();
+			// A bound Tab (map) must not move focus mid-game; with focus in a menu, Tab still moves through it.
+			if (e.code === 'Tab' && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
 			if (e.repeat) return;
 			this.setDevice('keyboard');
 			if (isDown) {
@@ -195,7 +195,9 @@ export class Input {
 	}
 }
 
-/** True when a key event comes from a menu or form control, which keeps the browser's own keyboard handling. */
-function inMenu(target: EventTarget | null): boolean {
-	return typeof Element !== 'undefined' && target instanceof Element && target.closest('dialog, input, select, textarea, button') !== null;
+/** True when focus is on the page itself or the canvas, not in a menu. */
+function inGame(canvas: HTMLElement | undefined): boolean {
+	if (typeof document === 'undefined') return true;
+	const active = document.activeElement;
+	return !active || active === document.body || active === canvas;
 }

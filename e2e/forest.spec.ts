@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bootGame } from './game';
 
+/** Run a snippet against the live game. `g` is window.__game with ctx loosely typed. */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
 const inGame = <T>(page: Page, fn: (g: any) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
 const FOREST = [

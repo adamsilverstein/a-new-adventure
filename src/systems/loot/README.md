@@ -25,10 +25,10 @@ flowchart LR
 
 - **Values.** Breakables and chests use their prop's `loot` (chests fall back to 12 normal, 25 hidden; a breakable without one drops 1, a cracked wall none). Enemies: weak rusher 2, rusher 4, caster 5. The inherited chest drops nothing; generation/ fills it.
 - **Coins.** A drop splits into 1/5/10/50 coins, as many small ones as fit under 14 per drop. Bigger coins are bigger, not just another colour. They spray as balls that collide with static geometry only, biased along the hit direction.
-- **Magnet.** After 0.32 s a loose coin within 3.2 m of a controllable heir flies to their body centre, accelerating, and is collected. Coins that fall into a pit fly to the heir. Coins left in a room are gone when you leave it.
+- **Magnet.** After 0.32 s a loose coin within 3.2 m of a controllable heir flies to their body centre, accelerating, and is collected. Coins that fall into a pit fly to the heir. Coins still loose when the heir leaves a room are swept into the pouch (one `loot:picked` with `dropId: 'room-exit'`).
 - **Spill.** A non-lethal hit knocks 15% of the pouch (1-12 coins) out as loose coins that wait 1.1 s before the magnet takes them. Set `SPILL.fraction = 0` to turn it off.
 - **Bank.** The `<roomId>:bank` interactable sits on the `bank` prop of the room's current state (the village). Enabled while the pouch has coins. Banking moves the whole pouch, saves, plays a coin arc into the bank with a ring and "+N banked".
-- **Relics.** On `player:died` the pouch becomes a relic at the heir's feet (clamped inside the room), saved at once. At most 3 relics; the oldest is lost. A cairn, sack and pulsing light pillar mark it, with "Aldric fell here / N coins" when close. Only a **later generation** recovers it, by walking within 1.3 m: it bursts into coins that go to the **pouch**, so they still have to be carried home.
+- **Relics.** On `player:died` the pouch, plus any coins still loose in the room, becomes a relic at the heir's feet (clamped inside the room), saved at once. At most 3 relics; the oldest is lost. A cairn, sack and pulsing light pillar mark it, with "Aldric fell here / N coins" when close. Only a **later generation** recovers it, by walking within 1.3 m: it bursts into coins that go to the **pouch**, so they still have to be carried home.
 
 ## Contract notes
 

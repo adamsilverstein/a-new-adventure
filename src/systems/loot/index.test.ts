@@ -155,6 +155,17 @@ describe('loot', () => {
 		expect(ctx.run.pouch).toBe(before);
 	});
 
+	it('puts coins still loose at death into the relic', async () => {
+		const { bus, ctx, kingdom, enter, state } = await setup();
+		enter('village');
+		ctx.run.pouch = 40;
+		bus.emit('player:damaged', { amount: 1, hearts: 1, maxHearts: 3, sourceId: 'e', position: { x: 0, y: 0.85, z: 0 } });
+		expect(state().looseValue).toBe(6);
+		bus.emit('player:died', { position: { x: 0, y: 0.85, z: 0 }, roomId: 'village', sourceId: 'e' });
+		expect(kingdom.get().relics[0].coins).toBe(40);
+		expect(state().coins).toBe(0);
+	});
+
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {
 		const { bus, ctx, kingdom, position, step, enter, of, state } = await setup();
 		enter('pot-corridor');
@@ -200,6 +211,8 @@ describe('loot', () => {
 		expect(state().coins).toBe(5);
 		bus.emit('room:exited', { roomId: 'village' });
 		expect(state().coins).toBe(0);
+		// Swept into the pouch rather than lost.
+		expect(ctx.run.pouch).toBe(5);
 		expect(ctx.physics.world.bodies.len()).toBe(0);
 	});
 });

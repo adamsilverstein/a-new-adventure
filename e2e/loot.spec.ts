@@ -45,11 +45,19 @@ test('a smashed pot sprays coins that fly into the pouch', async ({ page }) => {
 	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.facing.set(1, 0, 0));
 	await page.keyboard.press('KeyJ');
 
-	// Coins are on the floor first, not in the pouch.
-	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.coins > 0);
-	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0 && (window.__game as unknown as Hook).loot.coins === 0);
+	// Polling can miss the coins on the floor on a slow runner, so the event order shows they landed first.
+	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
+	// A coin thrown far along the swing can land outside the magnet: step over to sweep it up.
+	await teleport(page, pot.x + 1.5, pot.z);
+	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.coins === 0);
 	const events = (await game(page)).events;
 	expect(events.indexOf('loot:dropped')).toBeLessThan(events.indexOf('loot:picked'));
+	// Not instant: the first coin reaches the pouch only after the spray has settled (0.32 s of game time).
+	const gap = await page.evaluate(() => {
+		const log = (window.__game!.ctx as { bus: { log: { type: string; t: number }[] } }).bus.log;
+		return log.find((e) => e.type === 'loot:picked')!.t - log.find((e) => e.type === 'loot:dropped')!.t;
+	});
+	expect(gap).toBeGreaterThanOrEqual(300);
 	expect(errors).toEqual([]);
 });
 

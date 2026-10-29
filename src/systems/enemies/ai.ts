@@ -1,0 +1,177 @@
+import type { Vec2 } from '@core/types';
+import { SPAWN_GRACE, TUNING, type EnemyKind, type EnemyTuning } from './tuning';
+
+export type BrainState = 'spawning' | 'idle' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'dead';
+
+/** One enemy's simulation state on the XZ plane. Pure data so the AI is unit-testable without Three. */
+export interface Brain {
+	kind: EnemyKind;
+	tuning: EnemyTuning;
+	state: BrainState;
+	/** Seconds left in the current timed state. */
+	timer: number;
+	x: number;
+	z: number;
+	/** Unit facing. Locked during wind-up and lunge so the attack goes where the tell pointed. */
+	fx: number;
+	fz: number;
+	/** Knockback velocity, decays every step. */
+	kx: number;
+	kz: number;
+	/** Ranged: seconds until the next wind-up may start. */
+	cooldown: number;
+	/** Ranged: which way to circle the heir. */
+	strafe: 1 | -1;
+	/** Melee: the hit request for this lunge has been sent. */
+	swung: boolean;
+}
+
+export type BrainAction =
+	| { type: 'telegraph'; durationMs: number }
+	| { type: 'attack'; origin: Vec2; direction: Vec2; radius: number }
+	| { type: 'projectile'; origin: Vec2; velocity: Vec2 };
+
+export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -1 = 1): Brain {
+	const tuning = TUNING[kind];
+	return {
+		kind,
+		tuning,
+		state: 'spawning',
+		timer: SPAWN_GRACE,
+		x,
+		z,
+		fx: 0,
+		fz: 1,
+		kx: 0,
+		kz: 0,
+		cooldown: (tuning.ranged?.cooldown ?? 0) / 2,
+		strafe,
+		swung: false,
+	};
+}
+
+/** Knock back and interrupt. A hit during the red tell cancels the attack: aggression is rewarded. */
+export function staggerBrain(b: Brain, direction: Vec2, knockback: number): void {
+	if (b.state === 'dead') return;
+	const len = Math.hypot(direction.x, direction.z) || 1;
+	b.kx = (direction.x / len) * knockback;
+	b.kz = (direction.z / len) * knockback;
+	b.state = 'stagger';
+	b.timer = b.tuning.stagger;
+}
+
+/**
+ * Advance one fixed step. `target` is the heir, or null when there is nobody
+ * to fight (dead, cutscene). Returns requests for the system to emit.
+ */
+export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainAction[] {
+	const out: BrainAction[] = [];
+	if (b.state === 'dead') return out;
+
+	b.x += b.kx * dt;
+	b.z += b.kz * dt;
+	const decay = Math.max(0, 1 - 10 * dt);
+	b.kx *= decay;
+	b.kz *= decay;
+
+	const t = b.tuning;
+	const dx = target ? target.x - b.x : 0;
+	const dz = target ? target.z - b.z : 0;
+	const dist = Math.hypot(dx, dz);
+	const face = () => {
+		if (dist > 1e-6) {
+			b.fx = dx / dist;
+			b.fz = dz / dist;
+		}
+	};
+	const move = (dirX: number, dirZ: number, speed: number) => {
+		b.x += dirX * speed * dt;
+		b.z += dirZ * speed * dt;
+	};
+	if (b.cooldown > 0 && b.state !== 'telegraph') b.cooldown -= dt;
+
+	switch (b.state) {
+		case 'spawning':
+			b.timer -= dt;
+			if (b.timer <= 0) b.state = 'idle';
+			return out;
+
+		case 'stagger':
+		case 'recover':
+			b.timer -= dt;
+			if (b.timer <= 0) b.state = target ? 'chase' : 'idle';
+			return out;
+
+		case 'idle':
+			if (target && dist <= t.aggro) b.state = 'chase';
+			return out;
+
+		case 'chase': {
+			if (!target) {
+				b.state = 'idle';
+				return out;
+			}
+			face();
+			if (t.melee) {
+				if (dist <= t.melee.range) {
+					b.state = 'telegraph';
+					b.timer = t.telegraph;
+					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });
+				} else move(b.fx, b.fz, t.speed);
+			} else if (t.ranged) {
+				const r = t.ranged;
+				if (dist < r.near) move(-b.fx, -b.fz, t.speed);
+				else if (dist > r.far) move(b.fx, b.fz, t.speed);
+				else move(-b.fz * b.strafe, b.fx * b.strafe, t.speed * 0.5);
+				if (b.cooldown <= 0 && dist <= t.aggro) {
+					b.state = 'telegraph';
+					b.timer = t.telegraph;
+					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });
+				}
+			}
+			return out;
+		}
+
+		case 'telegraph':
+			// Melee locks its aim at the start of the wind-up; ranged tracks until it fires.
+			if (t.ranged && target) face();
+			b.timer -= dt;
+			if (b.timer > 0) return out;
+			if (t.melee) {
+				b.state = 'lunge';
+				b.timer = t.melee.lungeTime;
+				b.swung = false;
+			} else if (t.ranged) {
+				const r = t.ranged;
+				const offset = t.radius + r.projectileRadius + 0.05;
+				out.push({
+					type: 'projectile',
+					origin: { x: b.x + b.fx * offset, z: b.z + b.fz * offset },
+					velocity: { x: b.fx * r.projectileSpeed, z: b.fz * r.projectileSpeed },
+				});
+				b.cooldown = r.cooldown;
+				b.state = 'recover';
+				b.timer = t.recover;
+				b.strafe = b.strafe === 1 ? -1 : 1;
+			}
+			return out;
+
+		case 'lunge': {
+			const m = t.melee!;
+			move(b.fx, b.fz, m.lungeSpeed);
+			b.timer -= dt;
+			// One hit request per lunge, at its midpoint, so a dash away or sideways during the tell escapes.
+			if (!b.swung && b.timer <= m.lungeTime / 2) {
+				b.swung = true;
+				const ahead = t.radius * 0.8;
+				out.push({ type: 'attack', origin: { x: b.x + b.fx * ahead, z: b.z + b.fz * ahead }, direction: { x: b.fx, z: b.fz }, radius: m.hitRadius });
+			}
+			if (b.timer <= 0) {
+				b.state = 'recover';
+				b.timer = t.recover;
+			}
+			return out;
+		}
+	}
+	return out;
+}

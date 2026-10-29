@@ -89,7 +89,8 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Enemies | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken` | world |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |
-| Inheritance | `item:granted`, `note:shown` | generation (and magic for `source: 'shrine'`) |
+| Inheritance | `item:granted` | whichever system grants it: generation (inherited chest, stash), magic (chest, shrine); magic records every grant |
+| Inheritance | `note:shown` | generation |
 | Generation (M2) | `room:changed`, `stash:opened` | generation |
 | Cast | `player:cast` | player |
 | Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
@@ -118,7 +119,7 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
   bank,                                // banked coins
   inheritedChest: { itemId, note: { text, author } | null, opened },
   relics: [{ id, roomId, position, coins, generation, heirName }],
-  items: string[],                     // family magic items, one per copy (magic/)
+  items: string[],                     // distinct item ids the family owns; copies are counted from finds (magic/)
   finds: [{ itemId, generation, heirName, roomId, source }],          // every find, in order (magic/)
   stashes: [{ id, roomId, propId, itemId, position, hiddenBy: { name, generation, look }, opensFrom, opened }],  // ancestor chests (generation/)
   guardians: { [guardianId]: { met: number[], fought, spared, slain, lastOutcome, disposition } },  // (guardian/)

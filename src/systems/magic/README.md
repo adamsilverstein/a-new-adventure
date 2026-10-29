@@ -13,6 +13,7 @@ Stub from [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50): r
 
 Notes
 - Sits before world, player and combat in `systems/index.ts`, so the `magic:changed` it emits inside its `run:started` handler reaches combat before combat refills hearts.
+- `kingdom.items` holds distinct item ids; copies are counted from `kingdom.finds`. M1 saves have `items` but no `finds`: on load, backfill one find (`source: 'inherited-chest'`, the item's generation unknown, so use 1) for each owned item that has none, so the founder's gauntlets count as a stack of 1.
 - Stacking: the k-th copy of a bonus adds `base x 0.6^(k-1)`, so the total approaches 2.5x one copy. Pure rules go in `rules.ts`, unit-tested.
 - Item ids are data in the catalogue, not types: the M2 list (`founders-gauntlets`, `ember-charm`, `fleet-feather`, `lodestone`, `heartwood-acorn`, `ancestor-blade`) is the brief's recommendation and may change.
 - Systems that apply mods (player/, combat/, loot/) start from `noMods()` (`@core/types`) and replace it on every `magic:changed`.

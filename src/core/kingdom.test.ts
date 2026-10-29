@@ -74,7 +74,7 @@ describe('KingdomStore', () => {
 		const save = new KingdomStore(storage, new EventBus(), 'm1', 1).get();
 		expect(save).toMatchObject(m1);
 		expect(save.heir.look).toBeUndefined();
-		// The gauntlets were granted before finds existed: magic/ must still count a stack of 1 from items alone.
+		// The gauntlets were granted before finds existed: magic/ backfills one find per owned item without one, a stack of 1.
 		expect(save.items).toEqual(['founders-gauntlets']);
 		expect(save.finds).toEqual([]);
 		expect(save).toMatchObject({ finds: [], stashes: [], guardians: {}, seals: {} });

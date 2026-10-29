@@ -58,7 +58,7 @@ export interface GameEvents {
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
 
-	// Inheritance (owners: generation/ for the inherited chest and stashes, magic/ for the shrine)
+	// Inheritance (owner: whichever system grants the item - generation/ for the inherited chest and stashes, magic/ for chests and the shrine)
 	/**
 	 * Any system that hands the heir an item emits this; magic/ records every grant
 	 * in `kingdom.items` and `.finds`. `stack`: copies the family now owns, once magic/ counts them.

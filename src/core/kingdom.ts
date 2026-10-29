@@ -23,7 +23,7 @@ export interface KingdomSave {
 	inheritedChest: InheritedChest;
 	/** Unbanked loot left where heirs fell. */
 	relics: Relic[];
-	/** Magic item ids the family owns, one entry per copy. Written by magic/. */
+	/** Distinct magic item ids the family owns; copies are counted from `finds`. Written by magic/. */
 	items: string[];
 	/** Every magic item found, in order. Written by magic/. Feeds stacks, the family tree and storylets. */
 	finds: ItemFind[];

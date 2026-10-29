@@ -1,18 +1,68 @@
 # world/ - owner #4
 
-Greybox village (family house, a few streets) and ~8 linked rooms, doors and transitions, wordless onboarding (pots, pot corridor with a weak enemy, dash gap, cracked wall with a hidden chest). Places breakables and chests.
+Greybox village (family house, a few streets) and 8 linked rooms, doors and transitions, wordless onboarding (pots, pot corridor with a weak enemy, dash gap, cracked wall with a hidden chest). Places breakables and chests, renders door tells for changed rooms.
 
 **Shared data:** `rooms/` is the room format and data. It is the only part of any system that other systems may import (generation/, loot/, enemies/ read it). Change `rooms/types.ts` only additively, and say so in your PR.
 
 | | |
 |---|---|
-| Emits | `room:entered` (with `spawn`), `room:exited`, `door:opened`, `chest:opened`, `wall:broken` |
-| Consumes | `run:started` (enter the start room) |
+| Emits | `room:entered` (with `spawn`), `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `fx:impact` + `fx:shake` (heir fell into a pit) |
+| Consumes | `run:started` (enter the start room), `settings:changed` (colour-safe palette) |
 | Writes | `ctx.entities.currentRoomId`, `ctx.run.roomsVisited`, `kingdom.room(id).visited` and `.cleared`, breakable damageables, chest interactables, static colliders |
-| Reads | `kingdom.room(id).stateId` (chosen by generation/), `kingdom.inheritedChest.opened` |
+| Reads | `kingdom.room(id).stateId` / `.changedInGeneration` (chosen by generation/), `kingdom.inheritedChest.opened`, `ctx.entities.player` (doors, pits) |
 
-Notes
-- One room is loaded at a time, centred on the origin. Rooms are room-local coordinates; see `rooms/types.ts`.
-- Door tells: when the room behind a door is in a non-base state, render its `tell` on the door. Shape and value, not hue alone.
-- The bank prop is a marker only; loot/ registers its interactable. The inherited chest emits `chest:opened` with `kind: 'inherited'`; generation/ fills it.
-- Debug: `__game.do('enterRoom', id, doorId?)`, `__game.roomState`.
+## Room graph
+
+```mermaid
+flowchart LR
+    village -- east --> pot-corridor -- east --> dash-gap -- north --> cracked-wall -- west --> back-alley
+    village -- north --> market-street -- north --> back-alley
+    back-alley -- west --> chapel -- south --> well-yard -- east --> village
+    well-yard -- south --> cellar
+```
+
+The onboarding chain runs east from the family house; back-alley loops it home through the market or the chapel, so there is always a walk back to the bank. The village's north and west doors are open from generation 1 on purpose. Only the pot trail steers new heirs east, nothing gates them, so a playtest can show whether strangers follow it. If they don't, a base-state barricade on those doors (`blockedDoors`) until the cracked wall is broken is the fallback. Water is visual only for M1; slowing the heir would need a speed hint that player/ reads.
+
+## Files
+
+| File | What |
+|---|---|
+| `rooms/<room>.ts` | One base layout per room |
+| `rooms/variants.ts` | Per-generation states (`VARIANTS`), merged into `ROOMS`. **generation/ (#7) owns the content of this file** |
+| `rooms/derive.ts` | `deriveState(base, patch)`: describe a variant as edits (remove/add blocks and props, swap spawns, block doors) |
+| `rooms/index.ts` | `ROOMS`, `START_ROOM`, `changeableRooms()`, `reachableRooms()`, `validateRooms()`, `MAX_DASH_GAP` |
+| `geometry.ts` | Pure door, wall-span and floor-tiling maths |
+| `pits.ts` | Pure fall rule |
+| `build.ts` | Builds one state into meshes, colliders, damageables and interactables |
+| `tells.ts` | Door tell visuals |
+
+## Contracts
+
+- **Ids.** Breakable damageables and chest interactables are `<roomId>:<propId>`. loot/ maps a smashed id back to the prop's `loot` value.
+- **Breakables.** Pot (1 hp), crate and barrel (2 hp), cracked wall (3 hp). Fixed colliders on `Layer.breakable`, removed on death. Pots, crates and barrels come back each run (not twice in one run); cracked walls and opened chests persist in `kingdom.room(id).cleared`.
+- **Floor and walls.** Floor colliders are tiled around `gap` blocks (real holes). Boundary walls have real openings at doors, with a sill and a backstop collider just outside. Everything static is on `Layer.static`.
+- **Pits.** The heir has no gravity (`position` is the feet, y = 0), so this is the only fall path. A heir whose centre is 0.3 m inside a gap while not dashing (or below y = -2) is teleported to the last safe spot. Gaps must be at most `MAX_DASH_GAP` (2.2 m); the dash must cover more.
+- **Doors.** Walk-through. The transition fires once the heir's centre is within 0.6 m of the wall line inside the opening. `spawn` is 1.5 m inside the arrival door; that door re-arms once the heir steps out of it. A short black fade plays in the overlay (`.world-fade`). `blockedDoors` get a barricade and a collider.
+- **Cutaway.** South walls are 0.6 m and south doors are low gates. Every tall mesh (walls, buildings, door frames, roofs) has `userData.cutaway = { side }` (a hint; camera/ fades any large occluder). Floors, sills, pits and water set `userData.noCutaway` so they never fade. The room group is `room:<id>`.
+- **Door tells.** A door shows the tell of the room *behind* it when that room is not in `base`. Each kind has its own silhouette and motion (collapsed: sagging lintel, rubble, cracks; flooded: water seeping out with ripples; opened wall: broken masonry and thrown bricks; plus overgrown, scorched, barricaded), a floating icon of its own shape, and a caption (`t(tell.label)`) when the heir is within 6 m. A halo pulses if the change happened this generation (`changedInGeneration === generation`). `colourSafe` swaps water to value contrast.
+- **Bank and inherited chest.** The bank is a marker; loot/ registers its interactable at the prop. The inherited chest emits `chest:opened` with `kind: 'inherited'` once per run; generation/ fills it and sets `inheritedChest.opened`.
+
+## Authoring a variant (generation/)
+
+```ts
+// rooms/variants.ts
+[chapel.id]: {
+	scorched: deriveState(chapel.states.base, {
+		label: 'The chapel burned',
+		tell: { kind: 'scorched', label: 'tell.scorched' },
+		removeProps: ['altar-chest'],
+		addBlocks: [{ id: 'beam', kind: 'rubble', x: 0, z: 0, w: 5, d: 0.6, h: 0.5 }],
+	}),
+},
+```
+
+Give blocks an `id` in the base layout if a variant should remove them. `validateRooms()` (unit-tested) checks tells, door links, ids, bounds, gap widths and reachability.
+
+## Debug
+
+`__game.do('enterRoom', id, doorId?)`, `__game.do('reloadRoom')` (rebuild after changing a room's `stateId`), `__game.roomState`, `__game.world` (`{ room, doors: [{ id, to, tell, blocked }], breakables, gaps, falls }`).

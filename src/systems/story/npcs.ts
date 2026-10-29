@@ -11,7 +11,7 @@ export const FALLBACK_NPCS: Record<RoomId, NpcDef[]> = {
 	'market-street': [{ id: 'baker', role: 'baker', x: -5.8, z: -1.5, facing: Math.PI / 2 }],
 	'back-alley': [{ id: 'smith', role: 'smith', x: -6, z: 1.5 }],
 	chapel: [{ id: 'keeper', role: 'keeper', x: -5.5, z: 0, facing: Math.PI / 2 }],
-	'well-yard': [{ id: 'child', role: 'child', x: 2, z: 4 }],
+	'well-yard': [{ id: 'child', role: 'child', x: 3.5, z: -3.5 }],
 };
 
 /** The witnesses in a room state: its own `npcs`, or the fallback when it has none. */

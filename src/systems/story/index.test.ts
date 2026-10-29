@@ -141,7 +141,7 @@ describe('village witnesses', () => {
 		talkTo(s, 'child');
 		expect(s.of('npc:talked')).toEqual([{ npcId: 'child', roomId: 'well-yard' }]);
 		const [bark] = s.of('bark:show');
-		expect(bark).toMatchObject({ channel: 'bark', speaker: 'Pip', position: { x: 2, z: 4 } });
+		expect(bark).toMatchObject({ channel: 'bark', speaker: 'Pip', position: { x: 3.5, z: -3.5 } });
 		expect(bark!.position!.y).toBeGreaterThan(1);
 		expect(bark!.durationMs).toBeGreaterThanOrEqual(2500);
 	});

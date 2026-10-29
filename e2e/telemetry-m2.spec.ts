@@ -93,10 +93,12 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	expect(g1).toMatchObject({
 		generation: 1,
 		magic: { casts: 1, castsRefused: 1, findsBySource: { chest: 1 } },
-		story: { barks: { bark: 1 }, npcTalks: 1, storylets: 1 },
+		story: { barks: { bark: 1 }, npcTalks: 1 },
 		guardian: { attempts: 1, yielded: 1, outcomes: [{ outcome: 'spared' }] },
 		counts: { swarmHits: 1, hitsByKind: { swarm: 1 } },
 	});
+	// The scripted storylet, plus any story/ fires on its own once it's in the build (#80).
+	expect(g1!.story.storylets).toBeGreaterThanOrEqual(1);
 	expect(g1!.magic.spellBursts).toBeGreaterThan(0);
 	expect(g1!.magic.spellSmashes).toBeGreaterThan(0);
 	expect(g1!.rooms.find((r) => r.roomId === 'pot-corridor')!.hitsTaken).toBe(1);

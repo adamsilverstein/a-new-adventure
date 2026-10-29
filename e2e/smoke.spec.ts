@@ -100,7 +100,19 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 	const started = () => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died');
 	if (viaPrompt) {
 		const prompt = page.locator('#hud-continue');
-		await expect(prompt).toBeVisible({ timeout: 10_000 });
+		// Timed in the page, from the death to the first frame the prompt is on screen, so slow test round-trips don't count.
+		const offeredMs = await page
+			.waitForFunction(
+				() => {
+					const el = document.getElementById('hud-continue');
+					const died = (window as unknown as { diedAt?: number }).diedAt;
+					return el && !el.hidden && el.offsetParent !== null && died !== undefined ? performance.now() - died : false;
+				},
+				undefined,
+				{ timeout: 10_000 },
+			)
+			.then((h) => h.jsonValue() as Promise<number>);
+		expect(offeredMs).toBeLessThan(10_000);
 		await expect(prompt).toContainText(await page.evaluate(() => window.__game!.heir));
 		// Nothing starts until the player chooses to.
 		expect(await page.evaluate(started)).toBe(false);
@@ -181,14 +193,13 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	await teleport(page, -5, 0);
 	const carried = await page.evaluate(() => window.__game!.pouch);
 	expect(carried).toBeGreaterThan(0);
-	const diedAt = Date.now();
+	await inGame(page, (g) => g.bus.on('player:died', () => ((window as unknown as { diedAt: number }).diedAt = performance.now())));
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	const [relic] = await inGame(page, (g) => g.kingdom.relics as Relic[]);
 	expect(relic).toMatchObject({ roomId: 'pot-corridor', coins: carried, generation: 1 });
 
 	// The next heir is offered in under 10 s; run 2 starts when the player continues.
 	await continueAsNextHeir(page, true);
-	expect(Date.now() - diedAt).toBeLessThan(10_000);
 	await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, undefined, { timeout: 10_000 });
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
 	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);

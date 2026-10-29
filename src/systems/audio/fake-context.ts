@@ -44,7 +44,9 @@ export class FakeNode {
 class FakeSource extends FakeNode {
 	readonly frequency = new FakeParam(440);
 	readonly playbackRate = new FakeParam(1);
+	readonly detune = new FakeParam(0);
 	type = 'sine';
+	loop = false;
 	buffer: unknown = null;
 	started: number | null = null;
 	stopped: number | null = null;
@@ -76,6 +78,9 @@ export class FakeAudioContext {
 	}
 	createBiquadFilter() {
 		return Object.assign(new FakeNode('filter'), { type: 'lowpass', Q: new FakeParam(1), frequency: new FakeParam(350) });
+	}
+	createConvolver() {
+		return Object.assign(new FakeNode('convolver'), { buffer: null as unknown });
 	}
 	createOscillator() {
 		const s = new FakeSource('oscillator');

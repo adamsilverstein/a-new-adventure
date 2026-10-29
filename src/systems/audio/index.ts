@@ -1,5 +1,6 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { AudioEngine } from './engine';
+import { startMusic } from './music';
 import { panFor } from './spatial';
 
 /** Loudest an `fx:sound` strength may push a cue, so a big fx:impact stays inside the limiter. */
@@ -15,6 +16,7 @@ export function createAudioSystem(): GameSystem {
 	/** Cinematics holding the music down. Nested requests only release on the last end. */
 	const cinematics = new Set<string>();
 	const offs: (() => void)[] = [];
+	let music: ReturnType<typeof startMusic> | null = null;
 
 	return {
 		id: 'audio',
@@ -36,8 +38,14 @@ export function createAudioSystem(): GameSystem {
 					if (cinematics.size === 0) engine.duck(false);
 				}),
 			);
+			music = startMusic(c, engine);
+			offs.push(...music.offs);
 			c.debug.expose('audio', () => engine.snapshot());
+			c.debug.expose('music', () => music!.player.snapshot());
 			c.debug.action('playCue', ((cue: string) => engine.play(cue)) as never);
+		},
+		frame() {
+			music?.frame();
 		},
 		dispose() {
 			for (const off of offs) off();

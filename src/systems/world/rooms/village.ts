@@ -9,6 +9,7 @@ export const village: RoomDef = {
 	name: 'room.village',
 	area: 'village',
 	size: { width: 36, depth: 26 },
+	map: { x: 0, y: 2 },
 	// On the family house's doorstep.
 	spawn: { x: -11, z: -3 },
 	onboarding: 'pots',

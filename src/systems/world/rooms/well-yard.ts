@@ -6,6 +6,7 @@ export const wellYard: RoomDef = {
 	name: 'room.well-yard',
 	area: 'village',
 	size: { width: 18, depth: 16 },
+	map: { x: -1, y: 2 },
 	spawn: { x: 6, z: 0 },
 	doors: [
 		{ id: 'east', side: 'east', offset: 0, to: 'village', toDoor: 'west' },

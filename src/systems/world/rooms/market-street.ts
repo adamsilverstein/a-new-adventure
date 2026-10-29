@@ -6,6 +6,7 @@ export const marketStreet: RoomDef = {
 	name: 'room.market-street',
 	area: 'village',
 	size: { width: 14, depth: 24 },
+	map: { x: 0, y: 1 },
 	spawn: { x: 0, z: 10 },
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'village', toDoor: 'north' },

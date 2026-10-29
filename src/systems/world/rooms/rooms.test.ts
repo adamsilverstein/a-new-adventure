@@ -49,6 +49,12 @@ describe('room data', () => {
 		expect([...FOREST_SETS.a, ...FOREST_SETS.b].sort()).toEqual(FOREST_ROOMS.map((r) => r.id).sort());
 	});
 
+	it('gives every room a map cell, with the village south of the forest', () => {
+		for (const room of Object.values(ROOMS)) expect(room.map, room.id).toBeDefined();
+		const village = Object.values(ROOMS).filter((r) => r.area === 'village');
+		expect(village.every((r) => r.map!.y >= 0)).toBe(true);
+	});
+
 	it('blocks the woodcutter shortcut on both sides in base', () => {
 		expect(ROOMS['woodcutter-camp']!.states.base.blockedDoors).toEqual(['shortcut']);
 		expect(ROOMS['forest-edge']!.states.base.blockedDoors).toEqual(['shortcut']);

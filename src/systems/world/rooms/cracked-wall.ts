@@ -6,6 +6,7 @@ export const crackedWall: RoomDef = {
 	name: 'room.cracked-wall',
 	area: 'village',
 	size: { width: 16, depth: 14 },
+	map: { x: 1, y: 0 },
 	spawn: { x: -4, z: 4 },
 	onboarding: 'cracked-wall',
 	doors: [

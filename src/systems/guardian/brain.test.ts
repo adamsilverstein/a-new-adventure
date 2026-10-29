@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildArena } from './arena';
+import { buildArena, clearProp } from './arena';
 import { befriendBrain, createBrain, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction } from './brain';
 import { FORMS } from './tuning';
 
@@ -55,6 +55,21 @@ describe('guardian brain', () => {
 		const actions = run(b, 0.5, null, arena);
 		expect(actions.some((a) => a.type === 'crash')).toBe(true);
 		expect(b.state).toBe('dazed');
+	});
+
+	it('is dazed by a bramble in the ring too, until it is smashed', () => {
+		const state = { blocks: [], props: [{ id: 'b1', kind: 'bramble' as const, x: 0, z: 4 }] };
+		const charge = (arena: ReturnType<typeof buildArena>) => {
+			const b = createBrain('old-stag', 0, 0);
+			Object.assign(b, { state: 'charge', timer: 0.5, aimX: 0, aimZ: 1 });
+			run(b, 0.4, null, arena);
+			return b.state;
+		};
+		expect(charge(buildArena({ size: { width: 30, depth: 26 } }, state))).toBe('dazed');
+		const arena = buildArena({ size: { width: 30, depth: 26 } }, state);
+		clearProp(arena, 'b1');
+		expect(charge(arena)).not.toBe('dazed');
+		expect(charge(buildArena({ size: { width: 30, depth: 26 } }, state, new Set(['b1'])))).not.toBe('dazed');
 	});
 
 	it('staggers out of a wind-up once its poise breaks, and dash strikes break it faster', () => {

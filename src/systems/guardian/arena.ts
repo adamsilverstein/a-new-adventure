@@ -1,6 +1,8 @@
-import type { BlockDef, RoomDef, RoomStateDef } from '../world/rooms';
+import type { BlockDef, PropDef, RoomDef, RoomStateDef } from '../world/rooms';
 
 interface Box {
+	/** The prop id, for props a heir can smash out of the way. */
+	propId?: string;
 	minX: number;
 	maxX: number;
 	minZ: number;
@@ -16,15 +18,32 @@ export interface Arena {
 
 /** Everything that stops a charge. Water and gaps too: the stag won't run into either. */
 const BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'platform', 'rubble', 'gap', 'water', 'tree']);
+/** Props big enough to stop a charge, with their half size. Brambles close gaps in a tree ring, so they count. Pots don't. */
+const PROP_BLOCKERS: Partial<Record<PropDef['kind'], number>> = {
+	bramble: 0.6,
+	'rotten-log': 0.7,
+	crate: 0.45,
+	barrel: 0.45,
+	shrine: 0.8,
+	'stash-chest': 0.6,
+	'seal-stone': 0.6,
+};
 
-export function buildArena(room: Pick<RoomDef, 'size'>, state: Pick<RoomStateDef, 'blocks'> | undefined): Arena {
-	return {
-		halfWidth: room.size.width / 2,
-		halfDepth: room.size.depth / 2,
-		boxes: (state?.blocks ?? [])
-			.filter((b) => BLOCKERS.has(b.kind))
-			.map((b) => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 })),
-	};
+export function buildArena(room: Pick<RoomDef, 'size'>, state: Pick<RoomStateDef, 'blocks'> & Partial<Pick<RoomStateDef, 'props'>> | undefined, smashed: ReadonlySet<string> = new Set()): Arena {
+	const blocks = (state?.blocks ?? [])
+		.filter((b) => BLOCKERS.has(b.kind))
+		.map((b) => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2 }));
+	const props = (state?.props ?? []).flatMap((p) => {
+		const half = PROP_BLOCKERS[p.kind];
+		if (half === undefined || smashed.has(p.id)) return [];
+		return [{ propId: p.id, minX: p.x - half, maxX: p.x + half, minZ: p.z - half, maxZ: p.z + half }];
+	});
+	return { halfWidth: room.size.width / 2, halfDepth: room.size.depth / 2, boxes: [...blocks, ...props] };
+}
+
+/** A prop was smashed: it no longer stops anything. */
+export function clearProp(a: Arena, propId: string): void {
+	a.boxes = a.boxes.filter((b) => b.propId !== propId);
 }
 
 /**

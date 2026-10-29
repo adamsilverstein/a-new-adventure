@@ -1,0 +1,108 @@
+/**
+ * Fixed-timestep loop. Simulation runs at `stepHz` in scaled game time; render
+ * runs once per animation frame with an interpolation alpha.
+ *
+ * Time scale = settings game speed x hit-stop. Hit-stop freezes the simulation
+ * for N fixed steps of real time while rendering (and juice) keep going.
+ */
+export interface LoopCallbacks {
+	/** Called before each batch of fixed steps; latch input here. */
+	beginFrame?(realDtMs: number): void;
+	/** Fixed simulation step, in scaled seconds. */
+	step(dt: number): void;
+	/** Render with interpolation alpha in [0, 1) and real elapsed seconds. */
+	render(alpha: number, realDt: number): void;
+}
+
+export class GameTime {
+	/** Seconds per fixed step at 1x speed. */
+	readonly fixedDt: number;
+	/** Game-speed multiplier from settings (0.25-1.5). */
+	speed = 1;
+	/** Simulation time elapsed, scaled, in seconds. */
+	elapsed = 0;
+	/** Fixed steps simulated so far. */
+	tick = 0;
+	private hitStopRemaining = 0;
+
+	constructor(stepHz = 60) {
+		this.fixedDt = 1 / stepHz;
+	}
+
+	/** Freeze simulation for `frames` fixed steps (2-4 for a hit). Overlapping calls take the longest. */
+	hitStop(frames: number): void {
+		this.hitStopRemaining = Math.max(this.hitStopRemaining, frames * this.fixedDt);
+	}
+
+	get inHitStop(): boolean {
+		return this.hitStopRemaining > 0;
+	}
+
+	/** Consume real seconds of hit-stop; returns real seconds left over for simulation. */
+	consumeHitStop(realSeconds: number): number {
+		if (this.hitStopRemaining <= 0) return realSeconds;
+		const used = Math.min(this.hitStopRemaining, realSeconds);
+		this.hitStopRemaining -= used;
+		return realSeconds - used;
+	}
+}
+
+export class FixedLoop {
+	private accumulator = 0;
+	private lastMs: number | null = null;
+	private rafId = 0;
+	private running = false;
+	/** Cap on real time simulated per frame, so a backgrounded tab doesn't spiral. */
+	maxFrameSeconds = 0.25;
+
+	constructor(
+		readonly time: GameTime,
+		private readonly callbacks: LoopCallbacks,
+	) {}
+
+	start(): void {
+		if (this.running) return;
+		this.running = true;
+		const frame = (now: number) => {
+			if (!this.running) return;
+			this.advance(now);
+			this.rafId = requestAnimationFrame(frame);
+		};
+		this.rafId = requestAnimationFrame(frame);
+	}
+
+	stop(): void {
+		this.running = false;
+		cancelAnimationFrame(this.rafId);
+		this.lastMs = null;
+	}
+
+	/** Advance to timestamp `nowMs`. Public so tests can drive the loop without rAF. */
+	advance(nowMs: number): void {
+		const realDt = this.lastMs === null ? 0 : Math.min((nowMs - this.lastMs) / 1000, this.maxFrameSeconds);
+		this.lastMs = nowMs;
+		this.callbacks.beginFrame?.(realDt * 1000);
+
+		const simReal = this.time.consumeHitStop(realDt);
+		this.accumulator += simReal * this.time.speed;
+		const dt = this.time.fixedDt;
+		while (this.accumulator >= dt) {
+			this.callbacks.step(dt);
+			this.time.elapsed += dt;
+			this.time.tick++;
+			this.accumulator -= dt;
+		}
+		this.callbacks.render(this.accumulator / dt, realDt);
+	}
+
+	/** Run `steps` fixed steps immediately. For tests and the debug hook. */
+	stepN(steps: number): void {
+		for (let i = 0; i < steps; i++) {
+			this.callbacks.beginFrame?.(this.time.fixedDt * 1000);
+			this.callbacks.step(this.time.fixedDt);
+			this.time.elapsed += this.time.fixedDt;
+			this.time.tick++;
+		}
+		this.callbacks.render(0, 0);
+	}
+}

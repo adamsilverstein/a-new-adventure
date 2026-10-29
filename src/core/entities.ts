@@ -1,0 +1,129 @@
+import type { Object3D, Vector3 } from 'three';
+import type { RoomId, Team, Vec3 } from './types';
+
+/** The heir, as other systems see it. Set by player/. */
+export interface PlayerHandle {
+	object: Object3D;
+	/** Live world position (the object's position). Read-only for other systems. */
+	position: Vector3;
+	/** Unit facing direction on the XZ plane. */
+	facing: Vector3;
+	velocity: Vector3;
+	dashing: boolean;
+	/** Movement and attacks are ignored while false (dead, in a cutscene, in the intro). */
+	controllable: boolean;
+	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
+	teleport(to: Vec3): void;
+	/** Shove, e.g. knockback from combat/. */
+	applyImpulse(impulse: Vec3): void;
+}
+
+/** Anything combat/ can hit: the heir, enemies, pots, crates, cracked walls. */
+export interface Damageable {
+	id: string;
+	team: Team;
+	/** Coarse type: decides which event combat/ emits on hit and death. */
+	kind: 'player' | 'enemy' | 'breakable';
+	/** Fine type for loot tables, fx and telemetry: `pot`, `crate`, `rusher`, `caster`, `cracked-wall`. */
+	subkind: string;
+	roomId: RoomId;
+	position(): Vec3;
+	radius: number;
+	maxHealth: number;
+	/** Current health. combat/ writes this. */
+	health: number;
+	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. */
+	onHit?(hit: HitInfo): void;
+	/** Called by combat/ when health reaches 0. Owner removes visuals and unregisters. */
+	onDeath?(hit: HitInfo): void;
+}
+
+export interface HitInfo {
+	attackerId: string;
+	amount: number;
+	direction: Vec3;
+	knockback: number;
+	position: Vec3;
+}
+
+/** Things the heir can use with the interact action: chests, doors, the bank, relics. */
+export interface Interactable {
+	id: string;
+	roomId: RoomId;
+	position(): Vec3;
+	radius: number;
+	/** Short string-table key for a prompt, e.g. `prompt.open`. */
+	prompt: string;
+	/** Whether it can be used right now. */
+	enabled(): boolean;
+	interact(): void;
+}
+
+/** Small keyed registry with add/remove returning an unregister function. */
+export class Registry<T extends { id: string }> {
+	private items = new Map<string, T>();
+
+	add(item: T): () => void {
+		this.items.set(item.id, item);
+		return () => {
+			if (this.items.get(item.id) === item) this.items.delete(item.id);
+		};
+	}
+
+	remove(id: string): void {
+		this.items.delete(id);
+	}
+
+	get(id: string): T | undefined {
+		return this.items.get(id);
+	}
+
+	all(): T[] {
+		return [...this.items.values()];
+	}
+
+	clear(): void {
+		this.items.clear();
+	}
+
+	get size(): number {
+		return this.items.size;
+	}
+}
+
+/** Shared registry of live entities. The only cross-system handles besides events. */
+export class Entities {
+	player: PlayerHandle | null = null;
+	/** Room the heir is in. Written by world/ on room:entered. */
+	currentRoomId: RoomId | null = null;
+	readonly damageables = new Registry<Damageable>();
+	readonly interactables = new Registry<Interactable>();
+}
+
+/**
+ * Per-run, non-persistent state. Reset by core on run:started.
+ * Writers: loot/ owns `pouch`; world/ owns `roomsVisited`; combat/ owns hearts.
+ */
+export interface RunState {
+	runId: string;
+	startedAt: number;
+	/** Unbanked coins the heir carries. */
+	pouch: number;
+	hearts: number;
+	maxHearts: number;
+	roomsVisited: RoomId[];
+	/** Number of runs started this browser session (telemetry: did run 2 start?). */
+	runsThisSession: number;
+}
+
+export function newRunState(runsThisSession = 0, now = 0): RunState {
+	return {
+		runId: `run-${Date.now().toString(36)}-${runsThisSession}`,
+		startedAt: now,
+		pouch: 0,
+		hearts: 3,
+		maxHearts: 3,
+		roomsVisited: [],
+		runsThisSession,
+	};
+}

@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { createBrain, staggerBrain, stepBrain, type Brain, type BrainAction } from './ai';
+import { SPAWN_GRACE } from './tuning';
+
+const DT = 1 / 60;
+
+/** Step until `until` is true or `max` seconds pass; returns every action emitted. */
+function run(b: Brain, target: { x: number; z: number } | null, seconds: number, until?: (b: Brain, a: BrainAction[]) => boolean): BrainAction[] {
+	const all: BrainAction[] = [];
+	for (let t = 0; t < seconds; t += DT) {
+		const out = stepBrain(b, DT, target);
+		all.push(...out);
+		if (until?.(b, out)) break;
+	}
+	return all;
+}
+
+describe('enemy AI', () => {
+	it('is harmless while spawning in', () => {
+		const b = createBrain('rusher', 0, 0);
+		const actions = run(b, { x: 1, z: 0 }, SPAWN_GRACE - 0.05);
+		expect(actions).toEqual([]);
+		expect(b.state).toBe('spawning');
+	});
+
+	it('rusher chases, telegraphs, then makes exactly one hit request per lunge', () => {
+		const b = createBrain('rusher', 0, 0);
+		const target = { x: 6, z: 0 };
+		const actions = run(b, target, 3, (brain) => brain.state === 'recover');
+		const types = actions.map((a) => a.type);
+		expect(types).toEqual(['telegraph', 'attack']);
+		expect(actions[0]).toMatchObject({ durationMs: b.tuning.telegraph * 1000 });
+		const attack = actions[1] as Extract<BrainAction, { type: 'attack' }>;
+		expect(attack.direction.x).toBeCloseTo(1);
+		expect(b.x).toBeGreaterThan(3.5);
+	});
+
+	it('rusher locks its aim at the start of the wind-up so side-stepping dodges', () => {
+		const b = createBrain('rusher', 0, 0);
+		const target = { x: 2, z: 0 };
+		run(b, target, 2, (brain) => brain.state === 'telegraph');
+		target.z = 3;
+		const attack = run(b, target, 1, (_b, out) => out.some((a) => a.type === 'attack')).find((a) => a.type === 'attack') as Extract<BrainAction, { type: 'attack' }>;
+		expect(attack.direction.z).toBeCloseTo(0);
+		expect(attack.direction.x).toBeCloseTo(1);
+	});
+
+	it('a hit during the wind-up cancels the attack and knocks the enemy back', () => {
+		const b = createBrain('rusher', 0, 0);
+		run(b, { x: 2, z: 0 }, 2, (brain) => brain.state === 'telegraph');
+		staggerBrain(b, { x: -1, z: 0 }, 9);
+		expect(b.state).toBe('stagger');
+		const x0 = b.x;
+		const actions = run(b, { x: 2, z: 0 }, b.tuning.stagger - 0.02);
+		expect(actions).toEqual([]);
+		expect(b.x).toBeLessThan(x0 - 0.3);
+	});
+
+	it('caster keeps its distance and fires a projectile at the heir after a tell', () => {
+		const b = createBrain('caster', 0, 0);
+		const target = { x: 3, z: 0 };
+		const actions = run(b, target, 4, (_b, out) => out.some((a) => a.type === 'projectile'));
+		expect(actions.map((a) => a.type)).toEqual(['telegraph', 'projectile']);
+		const shot = actions[1] as Extract<BrainAction, { type: 'projectile' }>;
+		expect(Math.hypot(shot.velocity.x, shot.velocity.z)).toBeCloseTo(b.tuning.ranged!.projectileSpeed);
+		expect(shot.velocity.x).toBeGreaterThan(0);
+		// It backed away from a heir standing too close.
+		expect(b.x).toBeLessThan(0);
+	});
+
+	it('caster waits its cooldown between shots', () => {
+		const b = createBrain('caster', 0, 0);
+		const actions = run(b, { x: 6, z: 0 }, 6);
+		const shots = actions.filter((a) => a.type === 'projectile').length;
+		expect(shots).toBeGreaterThanOrEqual(2);
+		expect(shots).toBeLessThanOrEqual(3);
+	});
+
+	it('stands down when there is no heir to fight', () => {
+		const b = createBrain('rusher', 0, 0);
+		expect(run(b, null, 3)).toEqual([]);
+		expect(b.state).toBe('idle');
+		expect(b.x).toBe(0);
+	});
+
+	it('ignores a heir outside aggro range', () => {
+		const b = createBrain('weak-rusher', 0, 0);
+		run(b, { x: 20, z: 0 }, 2);
+		expect(b.state).toBe('idle');
+	});
+});

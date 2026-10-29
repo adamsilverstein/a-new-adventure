@@ -127,6 +127,13 @@ export class CoinField {
 		}
 	}
 
+	/** Remove every coin and return their total value, so unbanked loot is never lost silently. */
+	drain(): number {
+		const value = this.value;
+		this.clear();
+		return value;
+	}
+
 	/** Remove every coin, e.g. when the room they lie in is unloaded. */
 	clear(): void {
 		for (let i = this.coins.length - 1; i >= 0; i--) this.remove(i);

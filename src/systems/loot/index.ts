@@ -121,7 +121,8 @@ export function createLootSystem(): GameSystem {
 	}
 
 	function dropRelic(position: Vec3, deathRoom: RoomId): void {
-		const coinsCarried = ctx.run.pouch;
+		// Coins still loose (a spill mid-settle, an unswept fountain) are unbanked loot too.
+		const coinsCarried = ctx.run.pouch + coins.drain();
 		if (coinsCarried <= 0) return;
 		ctx.run.pouch = 0;
 		const room = ROOMS[deathRoom];
@@ -213,6 +214,10 @@ export function createLootSystem(): GameSystem {
 					for (const relic of ctx.kingdom.get().relics) if (relic.roomId === id) showRelic(relic);
 				}),
 				c.bus.on('room:exited', () => {
+					// Walking out of a fountain shouldn't throw coins away: sweep what's left into the pouch.
+					const heir = ctx.entities.player;
+					const left = heir?.controllable ? coins.drain() : 0;
+					if (left > 0) picked('room-exit', left, heirCentre()!);
 					clearRoom();
 					roomId = null;
 				}),

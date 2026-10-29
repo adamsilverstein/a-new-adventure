@@ -44,6 +44,8 @@ function labelSprite(lines: string[]): Sprite | null {
 	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false, transparent: true }));
 	sprite.scale.set(2.4, 0.75, 1);
 	sprite.renderOrder = 10;
+	// A caption, not geometry: keep it out of others' raycasts (camera/ cutaway casts without a camera, which sprites need).
+	sprite.raycast = () => {};
 	return sprite;
 }
 

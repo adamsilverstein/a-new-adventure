@@ -49,6 +49,12 @@ describe('room data', () => {
 		expect([...FOREST_SETS.a, ...FOREST_SETS.b].sort()).toEqual(FOREST_ROOMS.map((r) => r.id).sort());
 	});
 
+	it('gives every room a map cell, with the village south of the forest', () => {
+		for (const room of Object.values(ROOMS)) expect(room.map, room.id).toBeDefined();
+		const village = Object.values(ROOMS).filter((r) => r.area === 'village');
+		expect(village.every((r) => r.map!.y >= 0)).toBe(true);
+	});
+
 	it('blocks the woodcutter shortcut on both sides in base', () => {
 		expect(ROOMS['woodcutter-camp']!.states.base.blockedDoors).toEqual(['shortcut']);
 		expect(ROOMS['forest-edge']!.states.base.blockedDoors).toEqual(['shortcut']);
@@ -86,6 +92,25 @@ describe('room data', () => {
 	it('puts the bank and inherited chest at the family house', () => {
 		const kinds = ROOMS.village!.states.base.props.map((p) => p.kind);
 		expect(kinds).toEqual(expect.arrayContaining(['house', 'bank', 'inherited-chest']));
+	});
+
+	it('places the four village witnesses for story/', () => {
+		const npcs = Object.values(ROOMS).flatMap((r) => (r.states.base.npcs ?? []).map((n) => [n.role, r.id]));
+		expect(Object.fromEntries(npcs)).toEqual({ elder: 'village', child: 'village', widow: 'back-alley', shopkeeper: 'market-street' });
+	});
+
+	it('flags NPCs that crowd a door, a prop or a wall', () => {
+		const village = ROOMS.village!;
+		const base = village.states.base;
+		const crowd = (x: number, z: number) =>
+			validateRooms({ village: { ...village, doors: [], states: { base: { ...base, npcs: [{ id: 'n', role: 'elder', x, z }] } } } }).filter((p) => p.includes('npc'));
+		expect(crowd(0.3, -2.2)).toEqual([]);
+		// Pot-3 stands at (0, 0.2).
+		expect(crowd(0.5, 0.5).some((p) => p.includes('prop pot-3'))).toBe(true);
+		// The oak's trunk is at (2, -4.5).
+		expect(crowd(2, -4.5).some((p) => p.includes('block oak'))).toBe(true);
+		const withDoor = { village: { ...village, states: { base: { ...base, npcs: [{ id: 'n', role: 'elder', x: -13.6, z: 1 }] } } } };
+		expect(validateRooms(withDoor).some((p) => p.includes('npc n is within 2 m of the west door'))).toBe(true);
 	});
 
 	it('flags gaps too wide to dash and props outside the room', () => {

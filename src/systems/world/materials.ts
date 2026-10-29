@@ -36,6 +36,8 @@ export function createMaterials() {
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
 		vine: m(PALETTE.leafDark),
+		leaf: m(0x5f8a3e, { flatShading: true }),
+		bark: m(0x5a4130),
 		// Forest greybox until the environment kit (#60) replaces it.
 		tree: m(0x4c5a3c),
 		bramble: m(0x5b3f48),

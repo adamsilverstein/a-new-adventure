@@ -6,6 +6,7 @@ export const chapel: RoomDef = {
 	name: 'room.chapel',
 	area: 'village',
 	size: { width: 16, depth: 18 },
+	map: { x: -1, y: 1 },
 	spawn: { x: 0, z: 6 },
 	doors: [
 		{ id: 'east', side: 'east', offset: 2, to: 'back-alley', toDoor: 'west' },

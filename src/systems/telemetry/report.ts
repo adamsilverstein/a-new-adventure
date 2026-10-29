@@ -29,6 +29,7 @@ export function gateSummary(session: SessionRecord): GateSummary {
 		firstDashSmash,
 		secondRunStarted: second !== undefined,
 		secondRunEngaged: second?.firstInputMs != null,
+		secondRunRoomsEntered: Math.max(0, (second?.rooms.length ?? 0) - 1),
 		deathToSecondRunInputMs: second?.sincePreviousDeathToInputMs ?? null,
 		wentToLook: firstChangedRoomVisit !== null,
 		firstChangedRoomVisit,

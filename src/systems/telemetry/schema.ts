@@ -44,6 +44,8 @@ export interface GateSummary {
 	secondRunStarted: boolean;
 	/** The heir of run 2 was actually played: moved, dashed, attacked or interacted. */
 	secondRunEngaged: boolean;
+	/** Rooms run 2 entered after its start room: "played into at least one room" (gate B1). */
+	secondRunRoomsEntered: number;
 	/** Run 1 death to the first input of run 2. */
 	deathToSecondRunInputMs: number | null;
 	/** Some later heir entered a room that changed for their generation. */

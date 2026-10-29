@@ -54,6 +54,7 @@ describe('gateSummary', () => {
 			firstDashSmash: { sessionRun: 1, msIntoRun: 4000, msIntoSession: 4000 },
 			secondRunStarted: true,
 			secondRunEngaged: true,
+			secondRunRoomsEntered: 1,
 			deathToSecondRunInputMs: 6500,
 			wentToLook: true,
 			firstChangedRoomVisit: { sessionRun: 2, roomId: 'pot-corridor', msIntoRun: 3500 },
@@ -62,7 +63,7 @@ describe('gateSummary', () => {
 
 	it('reports an auto-started but unplayed run 2', () => {
 		const gate = gateSummary(twoRunSession({ dashSmash: false, look: false, play: false }));
-		expect(gate).toMatchObject({ dashSmashed: false, firstDashSmash: null, secondRunStarted: true, secondRunEngaged: false, deathToSecondRunInputMs: null, wentToLook: false });
+		expect(gate).toMatchObject({ dashSmashed: false, firstDashSmash: null, secondRunStarted: true, secondRunEngaged: false, secondRunRoomsEntered: 0, deathToSecondRunInputMs: null, wentToLook: false });
 	});
 
 	it('wraps sessions in a versioned export with totals', () => {

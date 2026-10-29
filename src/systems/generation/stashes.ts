@@ -70,7 +70,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 	}
 
 	/** Kneel the heir at the chest, turned to it, and push the camera in. */
-	function stage(id: string, distance: number, focus: Vec3, pushMs: number, holdMs: number): void {
+	function stage(id: string, distance: number, focus: Vec3, pushMs: number, holdMs: number, skipAfterMs?: number): void {
 		const player = ctx.entities.player;
 		const { prop } = here!;
 		if (player) {
@@ -78,7 +78,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 			const f = kneelFacing(prop);
 			player.facing.set(f.x, 0, f.z);
 		}
-		ctx.bus.emit('cinematic:request', { id, focus, distance, pushMs, holdMs });
+		ctx.bus.emit('cinematic:request', { id, focus, distance, pushMs, holdMs, ...(skipAfterMs === undefined ? {} : { skipAfterMs }) });
 	}
 
 	function hide(): void {
@@ -125,7 +125,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		ctx.kingdom.save();
 		playing = { kind: 'open', stashId: stash.id, startedAt: ctx.time.elapsed, granted: false };
 		ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'stash', roomId, position: chestAt(prop) });
-		stage('stash-open:kneel', STAGE.distance, chestToRoom(prop, STAGE.focus), OPEN_TIMING.pushMs, OPEN_TIMING.holdMs);
+		stage('stash-open:kneel', STAGE.distance, chestToRoom(prop, STAGE.focus), OPEN_TIMING.pushMs, OPEN_TIMING.holdMs, OPEN_TIMING.skipAfterMs);
 	}
 
 	/** The blade reaches the heir's hands: magic/ records it, audio/ plays the chime on stash:opened. */
@@ -142,6 +142,17 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		ctx.bus.emit('item:granted', { itemId: stash.itemId, source: 'stash' });
 		ctx.kingdom.save();
 	}
+
+	// Skipped: hand the blade over now and leave the chest open, while the camera eases back.
+	ctx.bus.on('cinematic:ended', ({ id }) => {
+		if (playing?.kind !== 'open' || id !== 'stash-open:kneel') return;
+		if (!playing.granted) grant(playing.stashId, true);
+		playing = null;
+		if (here?.scene) {
+			here.scene.settle();
+			here.scene.status = 'opened';
+		}
+	});
 
 	return {
 		enter,

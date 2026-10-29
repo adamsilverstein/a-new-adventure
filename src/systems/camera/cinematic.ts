@@ -17,6 +17,7 @@ export interface CinematicRequest {
 	distance: number;
 	pushMs: number;
 	holdMs: number;
+	skipAfterMs?: number;
 }
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -68,6 +69,17 @@ export class Cinematic {
 
 	get done(): boolean {
 		return this.elapsedMs >= this.totalMs;
+	}
+
+	/** Skippable now: the request allows it and its time has come, and the return hasn't started. */
+	get skippable(): boolean {
+		const { skipAfterMs, pushMs, holdMs } = this.request;
+		return skipAfterMs !== undefined && this.elapsedMs >= skipAfterMs && this.elapsedMs < pushMs + holdMs;
+	}
+
+	/** Jump to the start of the return; the camera still eases back and `ended` fires as usual. */
+	skip(): void {
+		if (this.skippable) this.elapsedMs = this.request.pushMs + this.request.holdMs;
 	}
 
 	advance(ms: number): void {

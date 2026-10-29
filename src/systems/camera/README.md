@@ -34,5 +34,6 @@ flowchart LR
 
 - The follow camera keeps tracking underneath, and the return blends to its live pose, landing on it exactly, so following resumes with no jump (unit-tested).
 - Timed in simulation steps (`update`), not render frames: a paused or stepped game holds the shot, and `ended` always comes.
+- **Skip.** A request with `skipAfterMs` is skippable from then until its return starts: attack, interact, dash or pause jumps to the start of the return, which still eases back and emits `ended` as usual. Without the field it can't be skipped. The chest opening uses 2000; the seal break (#71) uses the same field.
 - A second request cuts the first short: `ended` for the old id, then the new push starts from wherever the camera is.
 - Debug: `__game.cinematic` (running id or null).

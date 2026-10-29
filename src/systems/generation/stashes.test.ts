@@ -116,4 +116,20 @@ describe('the grandfather\'s chest', () => {
 		s.stashes.resume();
 		expect(s.of('item:granted')).toHaveLength(1);
 	});
+
+	it('a skipped opening still hands over the blade, once', () => {
+		const first = setup();
+		first.player.position.set(0, 0, -1);
+		first.step(3);
+		const s = setup(first.storage, 3);
+		s.chest().interact();
+		expect(s.of('cinematic:request')[0]!.skipAfterMs).toBe(OPEN_TIMING.skipAfterMs);
+		s.step(2.2);
+		s.bus.emit('cinematic:ended', { id: 'stash-open:kneel' });
+		expect(s.of('item:granted')).toEqual([{ itemId: 'ancestor-blade', source: 'stash' }]);
+		expect(s.of('stash:opened')).toHaveLength(1);
+		s.step(4);
+		expect(s.of('item:granted')).toHaveLength(1);
+		expect(s.chest().enabled()).toBe(false);
+	});
 });

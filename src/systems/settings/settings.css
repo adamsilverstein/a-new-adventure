@@ -1,0 +1,252 @@
+/* Pause and accessibility menu. Sized in em so --text-scale (on #overlay) scales it. */
+.ana-menu {
+	--menu-bg: #221f29;
+	--menu-fg: #f4efe6;
+	--menu-muted: #c9c1b4;
+	--menu-line: #4a4454;
+	--menu-accent: #f0c35a;
+	--menu-focus: #ffffff;
+
+	inline-size: min(44em, calc(100vw - 2em));
+	max-block-size: calc(100dvh - 2em);
+	padding: 0;
+	border: 0.15em solid var(--menu-line);
+	border-radius: 0.6em;
+	background: var(--menu-bg);
+	color: var(--menu-fg);
+	font: inherit;
+	font-size: calc(16px * var(--text-scale, 1));
+	box-shadow: 0 1em 3em #000a;
+}
+
+.ana-menu[open] {
+	display: flex;
+	flex-direction: column;
+}
+
+.ana-menu [hidden] {
+	display: none;
+}
+
+.ana-menu:modal {
+	overscroll-behavior: contain;
+}
+
+.ana-menu::backdrop {
+	background: #0b0a0dcc;
+	overflow: hidden;
+	overscroll-behavior: contain;
+}
+
+.ana-menu-head,
+.ana-menu-foot {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1em;
+	padding: 0.75em 1.25em;
+}
+
+.ana-menu-head {
+	border-block-end: 0.1em solid var(--menu-line);
+}
+
+.ana-menu-foot {
+	flex-wrap: wrap;
+	border-block-start: 0.1em solid var(--menu-line);
+}
+
+.ana-menu h2 {
+	margin: 0;
+	font-size: 1.5em;
+}
+
+.ana-menu-body {
+	overflow-y: auto;
+	padding: 0.5em 1.25em 1em;
+}
+
+.ana-section {
+	margin: 0.75em 0 0;
+	padding: 0.5em 0.75em 0.75em;
+	border: 0.1em solid var(--menu-line);
+	border-radius: 0.4em;
+}
+
+.ana-section legend {
+	padding: 0 0.4em;
+	font-weight: 700;
+	color: var(--menu-accent);
+}
+
+.ana-row {
+	display: grid;
+	grid-template-columns: 10em 1fr 4.5em;
+	align-items: center;
+	gap: 0.75em;
+	min-block-size: 2.5em;
+}
+
+.ana-row output {
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.ana-toggle {
+	grid-template-columns: auto 1fr;
+}
+
+.ana-toggle .ana-hint {
+	grid-column: 1 / -1;
+}
+
+.ana-hint {
+	margin: 0;
+	font-size: 0.85em;
+	color: var(--menu-muted);
+}
+
+.ana-status {
+	margin: 0;
+	min-block-size: 1.4em;
+}
+
+.ana-menu input[type='checkbox'] {
+	inline-size: 1.4em;
+	block-size: 1.4em;
+	margin: 0;
+	accent-color: var(--menu-accent);
+}
+
+.ana-menu input[type='range'] {
+	inline-size: 100%;
+	block-size: 2.5em;
+	margin: 0;
+	accent-color: var(--menu-accent);
+}
+
+.ana-menu button {
+	min-block-size: 2.25em;
+	padding: 0.3em 0.9em;
+	border: 0.1em solid var(--menu-line);
+	border-radius: 0.35em;
+	background: #2f2a37;
+	color: var(--menu-fg);
+	font: inherit;
+	cursor: pointer;
+}
+
+.ana-menu button:hover {
+	border-color: var(--menu-muted);
+}
+
+.ana-menu .ana-primary {
+	background: var(--menu-accent);
+	border-color: var(--menu-accent);
+	color: #1d1b22;
+	font-weight: 700;
+}
+
+/* Focus is a thick outline with an offset: shape, not hue, so it reads in any palette. */
+.ana-menu :focus-visible {
+	outline: 0.2em solid var(--menu-focus);
+	outline-offset: 0.2em;
+	box-shadow: 0 0 0 0.4em #000;
+}
+
+.ana-buttons {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5em;
+	margin-block-start: 0.75em;
+}
+
+.ana-controls {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(18em, 1fr));
+	gap: 1em;
+}
+
+.ana-bindings {
+	border-collapse: collapse;
+	inline-size: 100%;
+}
+
+.ana-bindings caption {
+	text-align: start;
+	font-weight: 700;
+	padding-block: 0.4em;
+}
+
+.ana-bindings thead {
+	position: absolute;
+	clip-path: inset(50%);
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+}
+
+.ana-bindings th[scope='row'] {
+	text-align: start;
+	font-weight: 400;
+	padding-inline-end: 0.5em;
+	white-space: nowrap;
+}
+
+.ana-bindings td {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3em;
+	padding-block: 0.2em;
+}
+
+.ana-menu .ana-chip,
+.ana-menu .ana-add {
+	min-block-size: 1.9em;
+	padding: 0.1em 0.55em;
+	font-size: 0.9em;
+}
+
+.ana-menu .ana-chip::after {
+	content: ' \00d7' / '';
+	color: var(--menu-muted);
+}
+
+.ana-menu .ana-chip[aria-disabled='true']::after {
+	content: none;
+}
+
+.ana-menu .ana-add {
+	border-style: dashed;
+}
+
+.ana-menu .ana-capturing {
+	border-style: solid;
+	border-color: var(--menu-accent);
+	animation: ana-blink 0.8s steps(2) infinite;
+}
+
+@keyframes ana-blink {
+	50% {
+		background: var(--menu-accent);
+		color: #1d1b22;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ana-menu .ana-capturing {
+		animation: none;
+		background: var(--menu-accent);
+		color: #1d1b22;
+	}
+}
+
+@media (max-width: 36em) {
+	.ana-row {
+		grid-template-columns: 1fr 4em;
+	}
+
+	.ana-row label {
+		grid-column: 1 / -1;
+	}
+}

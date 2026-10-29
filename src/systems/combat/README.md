@@ -5,7 +5,7 @@ Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-s
 | | |
 |---|---|
 | Emits | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
-| Consumes | `player:attack`, `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `run:started` (refill hearts) |
+| Consumes | `player:attack`, `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts) |
 | Writes | `Damageable.health`, `ctx.run.hearts` |
 | Reads | `ctx.entities.damageables`, `ctx.entities.player` (`dashing`, `controllable`, `position`), `ctx.settings.damageTaken` (applied to damage on the heir only) |
 
@@ -14,6 +14,7 @@ Rules ([`rules.ts`](rules.ts))
 - **Dash-smash:** while `player.dashing`, any breakable the heir's body touches takes 1 damage, once per breakable per dash, bursting along the dash direction. Dash contact does not hurt enemies. player/ and world/ should not detect dash contact themselves.
 - **I-frames:** the heir ignores enemy attacks while dashing, for 1 s after taking a hit, and while not `controllable`.
 - Knockback: `HitInfo.direction` is a unit vector away from the hit (biased along the swing) for bodies, and the swing or dash direction for breakables. `knockback` is a speed in m/s; owners apply it in `onHit`.
+- Hearts can be fractional: the damage-taken assist scales damage on the heir (0.5 makes a hit cost half a heart), so hud/ should draw half hearts rather than round. At 0 the heir takes no hits at all (no `player:damaged`, no i-frames).
 - Owners of damageables (player/, enemies/, world/) only react via `onHit` / `onDeath`; they never emit hit or death events themselves.
 - `sourceId` / `attackerId` is `player`, an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
 

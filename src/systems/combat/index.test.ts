@@ -89,6 +89,26 @@ describe('combat', () => {
 		expect(s.heir.health).toBe(2.5);
 	});
 
+	it('with the damage-taken assist at 0 a hit is ignored entirely', () => {
+		const s = setup(0);
+		s.enemyAttack();
+		expect(s.heir.health).toBe(3);
+		expect(s.events).not.toContain('player:damaged');
+		expect(s.events).not.toContain('combat:hit');
+	});
+
+	it('checks contact at the final dash spot, after dashing has cleared', () => {
+		const s = setup();
+		const pot = s.pot('end', 3);
+		s.bus.emit('player:dash', { from: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+		s.bus.emit('player:dash-ended', { position: { x: 2.8, y: 0.85, z: 0 } });
+		expect(pot.health).toBe(0);
+		s.player.dashing = false;
+		const later = s.pot('later', 0.5);
+		s.combat.update!(1 / 60);
+		expect(later.health).toBe(1);
+	});
+
 	it('the last heart kills the heir', () => {
 		const s = setup();
 		s.heir.health = 1;

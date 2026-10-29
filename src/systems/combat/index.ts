@@ -41,6 +41,8 @@ export function createCombatSystem(): GameSystem {
 			// Breakables burst along the swing; bodies get shoved away from the hit.
 			const direction = target.kind === 'breakable' ? directionXZ({ x: 0, y: 0, z: 0 }, a.direction, a.direction) : knockbackDirection(a.origin, p, a.direction);
 			const amount = target.kind === 'player' ? a.damage * ctx.settings.get().damageTaken : a.damage;
+			// Damage-taken assist at 0: no hurt, no i-frames, no hurt fx.
+			if (amount <= 0) continue;
 			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p });
 		}
 	}

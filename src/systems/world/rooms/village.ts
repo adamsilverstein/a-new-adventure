@@ -57,12 +57,10 @@ export const village: RoomDef = {
 				{ id: 'barrel-3', kind: 'barrel', x: 4, z: -8.8, loot: 3 },
 			],
 			spawns: [],
-			// Witnesses for story/ (#68). Facing is a Y rotation; 0 faces south, towards the camera.
+			// Witness for story/ (#68). Facing is a Y rotation; 0 faces south, towards the camera.
 			npcs: [
 				// Under the oak, looking towards the family's door.
 				{ id: 'elder', role: 'elder', x: 0.3, z: -2.2, facing: -1.6 },
-				// Between the south houses, watching the square.
-				{ id: 'child', role: 'child', x: -1.5, z: 5, facing: Math.PI },
 			],
 		},
 	},

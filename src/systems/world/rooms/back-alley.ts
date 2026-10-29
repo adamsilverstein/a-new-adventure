@@ -37,8 +37,8 @@ export const backAlley: RoomDef = {
 			],
 			// Between the cracked-wall door and the gate: the heir earns the forest.
 			spawns: [{ id: 'rusher-1', kind: 'rusher', x: 3, z: -1 }],
-			// Witness for story/ (#68): the woodcutter's widow by his woodpile, looking at the gate.
-			npcs: [{ id: 'widow', role: 'widow', x: -2.6, z: -1.6, facing: -2.1 }],
+			// Witness for story/ (#68): the smith by the woodpile, looking at the gate.
+			npcs: [{ id: 'smith', role: 'smith', x: -2.6, z: -1.6, facing: -2.1 }],
 		},
 	},
 };

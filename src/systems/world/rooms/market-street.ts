@@ -37,8 +37,8 @@ export const marketStreet: RoomDef = {
 				{ id: 'pot-3', kind: 'pot', x: 2, z: 6.5, loot: 2 },
 			],
 			spawns: [{ id: 'rusher-1', kind: 'rusher', x: 2, z: -2 }],
-			// Witness for story/ (#68): the shopkeeper between the west stalls, facing the street.
-			npcs: [{ id: 'shopkeeper', role: 'shopkeeper', x: -5.6, z: -0.8, facing: Math.PI / 2 }],
+			// Witness for story/ (#68): the baker between the west stalls, facing the street.
+			npcs: [{ id: 'baker', role: 'baker', x: -5.6, z: -0.8, facing: Math.PI / 2 }],
 		},
 	},
 };

@@ -104,3 +104,39 @@ test('media: a game-camera shot of each set B room', async ({ page }) => {
 		await page.screenshot({ path: `docs/pr-media/54/${room}-${label}.png` });
 	}
 });
+
+/** PR media: `PR_MEDIA=1 npx playwright test forest-b -g states` writes a shot of every changed set B state. */
+test('media: every changed set B state', async ({ page }) => {
+	test.skip(!process.env.PR_MEDIA, 'PR media only');
+	test.setTimeout(300_000);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await bootGame(page, 'forest-b-states');
+	// Where to stand to see each room's change.
+	const spots: Record<string, [number, number]> = {
+		'hunter-blind': [0, 3],
+		'sunken-path': [3, 3],
+		'old-shrine': [0, 0],
+		'thorn-maze': [0, 3],
+		'stag-approach': [0, 1],
+		'guardian-glade': [0, 2],
+		'seal-stone': [0, 4],
+	};
+	for (const id of SET_B) {
+		for (const stateId of Object.keys(ROOMS[id]!.states).filter((s) => s !== 'base')) {
+			await page.evaluate((room) => window.__game!.do('enterRoom', room), id);
+			await page.evaluate(
+				([room, sid]) => {
+					(window.__game!.ctx as { kingdom: { room(r: string): { stateId: string } } }).kingdom.room(room!).stateId = sid!;
+					window.__game!.do('reloadRoom');
+					window.__game!.do('clearEnemies');
+				},
+				[id, stateId],
+			);
+			const [x, z] = spots[id]!;
+			await page.evaluate(([px, pz]) => (window.__game!.ctx as { entities: { player: { teleport(p: object): void } } }).entities.player.teleport({ x: px, y: 0, z: pz }), [x, z]);
+			await page.waitForTimeout(900);
+			expect(await page.evaluate(() => window.__game!.roomState)).toBe(stateId);
+			await page.screenshot({ path: `docs/pr-media/62/${id}-${stateId}.png` });
+		}
+	}
+});

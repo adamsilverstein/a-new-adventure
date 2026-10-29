@@ -24,8 +24,8 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 |---|---|---|
 | A. Dash-smashed? | `gate.dashSmashed`, `gate.firstDashSmash` | Something broke during a dash or a dash strike. `msIntoSession` gives the time to find in the recording; then judge whether it was unprompted |
 | B1. Kept playing into run 2? | `gate.secondRunStarted` | Always true once they died: the next heir arrives on their own. **Not the signal** |
-| | `gate.secondRunEngaged` | They moved, dashed, attacked or interacted as the second heir |
-| | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 1+ matches "played into at least one room" |
+| | `gate.secondRunEngaged` | **The B1 signal**, matching gate-scoring.md: after the automatic handoff they took control (moved, dashed, attacked or interacted) **and** played into at least one room past the start room |
+| | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 0 with input means they played but stayed in the village |
 | | `gate.deathToSecondRunInputMs` | Death to their first input as the new heir (2 s handoff plus the 3 s card plus however long they waited) |
 | B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. Check the recording for whether it was on purpose |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |

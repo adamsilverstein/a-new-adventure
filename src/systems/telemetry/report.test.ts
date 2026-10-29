@@ -66,6 +66,11 @@ describe('gateSummary', () => {
 		expect(gate).toMatchObject({ dashSmashed: false, firstDashSmash: null, secondRunStarted: true, secondRunEngaged: false, secondRunRoomsEntered: 0, deathToSecondRunInputMs: null, wentToLook: false });
 	});
 
+	it('does not count run 2 as engaged when the heir never leaves the start room', () => {
+		const gate = gateSummary(twoRunSession({ dashSmash: false, look: false, play: true }));
+		expect(gate).toMatchObject({ secondRunEngaged: false, secondRunRoomsEntered: 0, deathToSecondRunInputMs: 6500 });
+	});
+
 	it('wraps sessions in a versioned export with totals', () => {
 		const data = buildExport([twoRunSession({ dashSmash: true, look: false, play: true })], '2026-10-28T14:03:11.000Z');
 		expect(data).toMatchObject({ schema: 'ana-telemetry', version: 1, exportedAt: '2026-10-28T14:03:11.000Z' });

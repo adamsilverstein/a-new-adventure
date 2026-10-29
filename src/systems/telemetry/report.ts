@@ -23,13 +23,14 @@ export function gateSummary(session: SessionRecord): GateSummary {
 	}
 
 	const second = runs.find((r) => r.sessionRun === 2);
+	const secondRunRoomsEntered = Math.max(0, (second?.rooms.length ?? 0) - 1);
 	const decisions = runs.reduce((sum, r) => sum + r.decisions.banked + r.decisions.pushedOn, 0);
 	return {
 		dashSmashed: runs.some((r) => r.counts.dashSmashes > 0),
 		firstDashSmash,
 		secondRunStarted: second !== undefined,
-		secondRunEngaged: second?.firstInputMs != null,
-		secondRunRoomsEntered: Math.max(0, (second?.rooms.length ?? 0) - 1),
+		secondRunEngaged: second?.firstInputMs != null && secondRunRoomsEntered > 0,
+		secondRunRoomsEntered,
 		deathToSecondRunInputMs: second?.sincePreviousDeathToInputMs ?? null,
 		wentToLook: firstChangedRoomVisit !== null,
 		firstChangedRoomVisit,

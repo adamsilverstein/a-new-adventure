@@ -42,7 +42,7 @@ export interface GateSummary {
 	firstDashSmash: { sessionRun: number; msIntoRun: number; msIntoSession: number } | null;
 	/** A run after the first one started (generation/ starts it automatically on death). */
 	secondRunStarted: boolean;
-	/** The heir of run 2 was actually played: moved, dashed, attacked or interacted. */
+	/** Gate B1: the run 2 heir was played (any input) into at least one room past the start room. */
 	secondRunEngaged: boolean;
 	/** Rooms run 2 entered after its start room: "played into at least one room" (gate B1). */
 	secondRunRoomsEntered: number;

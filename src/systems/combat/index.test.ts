@@ -61,6 +61,24 @@ function setup(damageTaken = 1) {
 }
 
 describe('combat', () => {
+	it('resolves an Ember burst against enemies and breakables but never the heir', () => {
+		const s = setup();
+		const near = s.pot('r:pot', 3);
+		const bramble = s.pot('r:bramble', 3.6);
+		bramble.subkind = 'bramble';
+		const far = s.pot('r:far', 8);
+		const e = s.enemy('r:e1', 2.6, 3);
+		s.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x: 3, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(near.health).toBe(0);
+		expect(bramble.health).toBe(0);
+		expect(far.health).toBe(1);
+		expect(e.health).toBe(1);
+		s.bus.emit('spell:attack', { id: 'ember#2', spellId: 'ember', origin: { x: 0, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(s.heir.health).toBe(3);
+		expect(s.events.filter((t) => t === 'breakable:smashed')).toHaveLength(2);
+		expect(s.events).toContain('enemy:hit');
+	});
+
 	it('an enemy hit costs a heart, shoves the heir and grants i-frames', () => {
 		const s = setup();
 		s.enemyAttack();

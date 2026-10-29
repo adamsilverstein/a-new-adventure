@@ -5,7 +5,7 @@ Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-s
 | | |
 |---|---|
 | Emits | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
-| Consumes | `player:attack`, `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts) |
+| Consumes | `player:attack`, `spell:attack` (magic/'s bolt bursts, team player), `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts) |
 | Writes | `Damageable.health`, `ctx.run.hearts` |
 | Reads | `ctx.entities.damageables`, `ctx.entities.player` (`dashing`, `controllable`, `position`), `ctx.settings.damageTaken` (applied to damage on the heir only) |
 

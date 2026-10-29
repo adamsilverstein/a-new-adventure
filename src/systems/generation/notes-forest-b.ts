@@ -22,7 +22,7 @@ export const FOREST_B_NOTES: Record<string, string> = {
 	'note.change.stag-approach.flooded': 'The fallen tree has dammed the stream. The avenue is a pond now.',
 	'note.change.guardian-glade.scorched': 'Fire burned the west side of the glade. The old stag\'s ring is broken.',
 	'note.change.guardian-glade.scorched.fought': 'Our fight in the glade set the west trees burning.',
-	'note.change.guardian-glade.overgrown': 'Brambles have closed the glade into a ring. Only the two paths lead out.',
+	'note.change.guardian-glade.overgrown': 'Thickets have closed the glade into a ring. Only the two paths lead out.',
 	'note.change.seal-stone.overgrown': 'The seal is grown over with brambles.',
 	'note.change.seal-stone.cleared': 'We cleared the way to the seal.',
 	'note.change.seal-stone.cleared.smashed': 'I cut the brambles back from the seal and laid more stones to it.',

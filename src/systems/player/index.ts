@@ -13,6 +13,8 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
+/** Inherited item id (generation/): heavier finishers and dash strikes for the run. */
+const FOUNDERS_GAUNTLETS = 'founders-gauntlets';
 /** How long after the mouse last moved attacks still aim at it. */
 const MOUSE_AIM_SECONDS = 2;
 
@@ -96,7 +98,7 @@ export function createPlayerSystem(): GameSystem {
 	}
 
 	function swing(s: Swing): void {
-		visual.onSwing(s.combo, s.direction);
+		visual.onSwing(s.combo, s.direction, s.radius);
 		ctx.bus.emit('player:attack', {
 			origin: { x: root.position.x + s.direction.x * s.reach, y: 0.5, z: root.position.z + s.direction.z * s.reach },
 			direction: flat(s.direction),
@@ -167,9 +169,14 @@ export function createPlayerSystem(): GameSystem {
 
 			c.bus.on('run:started', () => {
 				motor.reset();
+				motor.heavy = false;
 				visual.reset();
 				handle.controllable = true;
 				root.visible = true;
+			});
+			// generation/ grants the founder's gauntlets from the inherited chest; each heir must open it again.
+			c.bus.on('item:granted', ({ itemId }) => {
+				if (itemId === FOUNDERS_GAUNTLETS) motor.heavy = true;
 			});
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				handle.teleport(spawn);
@@ -178,8 +185,9 @@ export function createPlayerSystem(): GameSystem {
 
 			c.debug.expose('player', () => ({
 				controllable: handle.controllable,
-				dashing: motor.dashing,
+				dashing: handle.dashing,
 				combo: motor.combo,
+				heavy: motor.heavy,
 				recovery: motor.recovery,
 				facing: { ...motor.facing },
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
@@ -221,7 +229,8 @@ export function createPlayerSystem(): GameSystem {
 			moveBy(step.delta);
 			const to = { x: root.position.x, z: root.position.z };
 
-			handle.dashing = motor.dashing;
+			// True through the dash's final step, so combat/ (which updates after player/) sees its last contact.
+			handle.dashing = motor.dashing || (step.dashEnded && !step.swing);
 			handle.facing.set(motor.facing.x, 0, motor.facing.z);
 			handle.velocity.set((to.x - from.x) / dt, 0, (to.z - from.z) / dt);
 			curr.copy(root.position);

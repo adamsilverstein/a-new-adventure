@@ -6,7 +6,7 @@ import type { GameEvents } from './events';
 import { Input } from './input/input';
 import { KingdomStore } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
-import type { GameOptions } from './options';
+import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
@@ -34,7 +34,8 @@ export async function createGame(
 
 	const settings = new SettingsStore(storage, bus);
 	const kingdom = new KingdomStore(storage, bus, options.kingdom, options.seed);
-	if (options.fresh) kingdom.reset(options.seed);
+	// Belt and braces: parseOptions already drops fresh outside dev and e2e builds.
+	if (options.fresh && TEST_FLAGS_ENABLED) kingdom.reset(options.seed);
 
 	const input = new Input(settings.get().bindings, bus);
 	const render = createRenderSetup(container, options.renderer === 'webgl');

@@ -92,7 +92,8 @@ async function openInheritedChest(page: Page): Promise<void> {
 const visibleNotes = (page: Page) => page.locator('#inherited-note, .hud-note').filter({ visible: true });
 
 test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ page }) => {
-	test.setTimeout(60_000);
+	// About 15 s locally; a shared CI runner rendering with SwiftShader needs several times that.
+	test.setTimeout(150_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await bootGame(page, 'm1-loop');

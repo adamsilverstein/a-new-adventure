@@ -21,7 +21,7 @@ flowchart LR
     well-yard -- south --> cellar
 ```
 
-The onboarding chain runs east from the family house; back-alley loops it home through the market or the chapel, so there is always a walk back to the bank.
+The onboarding chain runs east from the family house; back-alley loops it home through the market or the chapel, so there is always a walk back to the bank. The village's north and west doors are open from generation 1 on purpose. Only the pot trail steers new heirs east, nothing gates them, so a playtest can show whether strangers follow it. If they don't, a base-state barricade on those doors (`blockedDoors`) until the cracked wall is broken is the fallback. Water is visual only for M1; slowing the heir would need a speed hint that player/ reads.
 
 ## Files
 

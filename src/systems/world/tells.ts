@@ -1,5 +1,5 @@
 import { t as tr } from '@core/strings';
-import type { DoorTell } from './rooms';
+import type { DoorTell, WallSide } from './rooms';
 import type { WorldMaterials } from './materials';
 import {
 	BoxGeometry,
@@ -23,10 +23,22 @@ import {
 /** Per-frame animation hook; `t` is real seconds since the room was built. */
 export type Animator = (t: number) => void;
 
-/** Door-local placement of the icon and caption. */
-const ICON_HEIGHT = 3;
-export const CAPTION_HEIGHT = 2.1;
-export const CAPTION_INSET = 3;
+/** Door-local placement (`x` along the door, height `y`, metres into the room `z`) of a tell's icon and caption. */
+export interface TellAnchors {
+	icon: { x: number; y: number; z: number };
+	caption: { y: number; z: number };
+}
+
+/**
+ * Where a door's tell floats. The camera looks north, so anything high on a north door
+ * sits above the top of the view while the heir is in the room; those come further in
+ * and lower, with the icon beside the door so it doesn't sit on the arriving heir's head.
+ * tests/door-tells.test.ts projects every tell through the real camera rig.
+ */
+export function tellAnchors(side: WallSide): TellAnchors {
+	if (side === 'north') return { icon: { x: 1.6, y: 1.6, z: 2.2 }, caption: { y: 0.9, z: 3.4 } };
+	return { icon: { x: 0, y: 2.6, z: 1.8 }, caption: { y: 2.1, z: 3 } };
+}
 
 export interface TellVisual {
 	group: Group;
@@ -39,7 +51,8 @@ export interface TellVisual {
  * Each kind differs in silhouette and motion, not just colour, and floats an
  * icon of its own shape above the frame so it reads from the camera.
  */
-export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean): TellVisual {
+export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, side: WallSide = 'east'): TellVisual {
+	const anchors = tellAnchors(side);
 	const group = new Group();
 	group.name = `tell:${tell.kind}`;
 	const add = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Mesh => {
@@ -52,7 +65,7 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 	};
 	// Icon sits a little into the room and below the top of the frame, so north doors don't lose it off screen.
 	const iconAnchor = new Group();
-	iconAnchor.position.set(0, ICON_HEIGHT, 1.2);
+	iconAnchor.position.set(anchors.icon.x, anchors.icon.y, anchors.icon.z);
 	group.add(iconAnchor);
 	const icon = tellIcon(tell.kind, mats);
 	iconAnchor.add(icon.group);
@@ -152,11 +165,17 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 	animators.push((t) => {
 		if (fresh) halo.scale.setScalar(1 + ((t * 1.2) % 1) * 0.6);
 	});
+	iconAnchor.traverse((o) => {
+		if (!(o instanceof Mesh)) return;
+		o.material = mats.tellIconOverlay;
+		o.renderOrder = 9;
+		o.castShadow = false;
+	});
 
 	const caption = captionSprite(tr(tell.label));
 	if (caption) {
 		// Inward from the door and low, so it stays on screen at the room's edges and under the top of the view.
-		caption.position.set(0, CAPTION_HEIGHT, CAPTION_INSET);
+		caption.position.set(0, anchors.caption.y, anchors.caption.z);
 		caption.visible = false;
 		caption.name = 'tell-caption';
 		group.add(caption);

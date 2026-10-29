@@ -242,7 +242,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				tellKind = tell.kind;
 				boardArms.push({ door, tell });
 				const fresh = behind.changedInGeneration === ctx.kingdom.get().generation && behind.changedInGeneration > 0;
-				const visual = buildTell(tell, mats, fresh);
+				const visual = buildTell(tell, mats, fresh, door.side);
 				local.add(visual.group);
 				const caption = visual.group.getObjectByName('tell-caption');
 				animators.push((t) => {

@@ -1,8 +1,8 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { bootGame } from './game';
 
 type StoryHook = { story: { shown: { id: string; channel: string; text: string }[] }; awaitingContinue: number | null };
-const story = (page: import('@playwright/test').Page) => page.evaluate(() => (window.__game as unknown as StoryHook).story.shown);
+const story = (page: Page) => page.evaluate(() => (window.__game as unknown as StoryHook).story.shown);
 
 test('the first generation card opens the tale', async ({ page }) => {
 	await bootGame(page, 'story-first');

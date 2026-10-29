@@ -120,3 +120,71 @@ test('the change survives a reload: one kingdom, no rerolls', async ({ page }) =
 	for (const [id, r] of Object.entries(before.rooms)) expect(after.rooms[id]?.stateId).toBe(r.stateId);
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(2);
 });
+
+/** Record every room:changed payload in the page, from now on. */
+async function recordRoomChanges(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { bus: { on(type: string, fn: (p: unknown) => void): void }; roomChanges?: unknown[] };
+		g.roomChanges = [];
+		g.bus.on('room:changed', (p) => g.roomChanges!.push(p));
+	});
+}
+
+type RoomChanged = { roomId: string; from: string; to: string; generation: number; reason: string };
+const roomChanges = (page: Page) => page.evaluate(() => (window.__game as unknown as { roomChanges: RoomChanged[] }).roomChanges);
+
+/** Die in `roomId`, then press continue for `generation` once the handoff is ready. */
+async function dieIn(page: Page, roomId: string, generation: number): Promise<void> {
+	await page.evaluate((id) => window.__game!.do('enterRoom', id), roomId);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction((n) => window.__game!.generation === n, generation, { timeout: 20_000 });
+	if (await page.evaluate(() => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue !== null)) {
+		await page.evaluate(() => window.__game!.do('continueRun'));
+	}
+	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
+}
+
+/** The tell on `neighbour`'s door into `roomId`, after walking into `neighbour`. */
+async function tellInto(page: Page, neighbour: string, roomId: string): Promise<unknown> {
+	await page.evaluate((id) => window.__game!.do('enterRoom', id), neighbour);
+	const doors = await gen(page, (g) => g.world?.doors ?? []);
+	return doors.find((d) => d.to === roomId)?.tell ?? null;
+}
+
+// The death room, and a room with a door into it to read the tell from.
+for (const [roomId, neighbour] of [
+	['pot-corridor', 'village'],
+	['forest-edge', 'back-alley'],
+] as const) {
+	test(`dying in ${roomId} changes it: room:changed fires and the door into it shows the tell`, async ({ page }) => {
+		test.slow();
+		await bootGame(page, `gen-tell-${roomId}`);
+		const candidates = await gen(page, (g) => g.changeableRooms);
+		// TODO(#61/#62): forest-edge runs once the forest states land.
+		test.skip(!candidates.includes(roomId), `${roomId} has no generational states in this build yet`);
+		await recordRoomChanges(page);
+		await dieIn(page, roomId, 2);
+		const changed = (await roomChanges(page)).find((c) => c.roomId === roomId);
+		expect(changed).toMatchObject({ roomId, from: 'base', generation: 2, reason: 'died' });
+		expect(await tellInto(page, neighbour, roomId)).toBeTruthy();
+	});
+}
+
+test('a changed room changes again for the next heir, with a new tell', async ({ page }) => {
+	test.slow();
+	await bootGame(page, 'gen-chain');
+	await recordRoomChanges(page);
+	await dieIn(page, 'pot-corridor', 2);
+	expect(await tellInto(page, 'village', 'pot-corridor')).toBe('collapsed-floor');
+	await dieIn(page, 'pot-corridor', 3);
+	const corridor = (await roomChanges(page)).filter((c) => c.roomId === 'pot-corridor');
+	expect(corridor.map((c) => [c.from, c.to, c.generation])).toEqual([
+		['base', 'collapsed', 2],
+		['collapsed', 'bridged', 3],
+	]);
+	expect(await tellInto(page, 'village', 'pot-corridor')).toBe('cleared');
+	const history = await gen(page, (g) => g.kingdom.history as { changes?: { roomId: string; to: string }[] }[]);
+	expect(history.map((h) => h.changes?.find((c) => c.roomId === 'pot-corridor')?.to)).toEqual(['collapsed', 'bridged']);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
+	expect(await page.evaluate(() => window.__game!.roomState)).toBe('bridged');
+});

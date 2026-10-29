@@ -7,7 +7,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | | |
 |---|---|
 | Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact`, `player:cast` |
-| Consumes | `run:started` (make controllable), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`) |
+| Consumes | `run:started` (make controllable), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
 | Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items` |
 
@@ -21,6 +21,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | Dash strike | Attack mid-dash: one big hit (radius 1.4, damage 2) that ends the dash. This is the dash-smash. |
 | Smash | Attacking a breakable, or dashing through one. combat/ resolves dash contact itself while `PlayerHandle.dashing` is true (once per breakable per dash); player/ emits no attack for it. |
 | Interact | Nearest enabled interactable within its radius. |
+| Cinematics | Between `cinematic:started` and the matching `cinematic:ended` every input is ignored (no move, dash, attack or interact) and the heir stands still; the caller may `teleport` and set `facing`. An id ending `:kneel` eases the heir into a kneel for the shot. |
 
 Dash and attack presses are buffered for 0.2 s, so a press slightly early still fires.
 

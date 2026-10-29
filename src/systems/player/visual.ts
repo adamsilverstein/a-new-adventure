@@ -40,7 +40,10 @@ export class HeirVisual {
 	private swingLeft = 0;
 	private flashLeft = 0;
 	private fallen = 0;
+	private kneel = 0;
 	dead = false;
+	/** Set while a cinematic kneels the heir (e.g. at the family stash). Eases down and back up. */
+	kneeling = false;
 
 	constructor() {
 		this.rig.name = 'heir-rig';
@@ -118,6 +121,8 @@ export class HeirVisual {
 	reset(): void {
 		this.dead = false;
 		this.fallen = 0;
+		this.kneel = 0;
+		this.kneeling = false;
 		this.squash = 1;
 		this.squashVel = 0;
 		this.swingLeft = 0;
@@ -165,8 +170,9 @@ export class HeirVisual {
 		this.bodyMat.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
 		if (this.dead) this.fallen = Math.min(1, this.fallen + dt * 4);
-		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95;
+		this.kneel += ((this.kneeling ? 1 : 0) - this.kneel) * (1 - Math.exp(-8 * dt));
+		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + this.kneel * 0.3;
 
-		this.rig.position.set(offset.x, offset.y + bob, offset.z);
+		this.rig.position.set(offset.x, offset.y + bob - this.kneel * 0.35, offset.z);
 	}
 }

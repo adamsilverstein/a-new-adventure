@@ -11,10 +11,14 @@ import type { RoomDef } from '../world/rooms';
 /** What one heir did in one room during their run. */
 export interface RoomDeeds {
 	died: boolean;
-	/** Breakables smashed and cracked walls broken. */
+	/** Breakables smashed and cracked walls broken, brambles aside. */
 	smashed: number;
-	/** Enemies killed. */
+	/** Brambles broken. Every `BRAMBLES_PER_SMASH` count as one smash, so a thorny room doesn't always lean cleared. */
+	brambles: number;
+	/** Enemies killed; a swarm counts once per spawn group. */
 	fought: number;
+	/** Ember hits (`spell:attack`). Every `EMBER_PER_FIGHT` count as one fight. */
+	burned: number;
 	visited: boolean;
 }
 
@@ -23,42 +27,82 @@ export type { ChangeReason };
 
 export interface RoomChange {
 	roomId: RoomId;
+	/** The state the room leaves. Absent in changes saved before M2: read it as `base`. */
+	from?: RoomStateId;
 	stateId: RoomStateId;
 	reason: ChangeReason;
 }
 
 export const MIN_CHANGES = 2;
 export const MAX_CHANGES = 3;
+/** Ember hits in one room that count as one fight, so heavy Ember use favours a scorched state. */
+export const EMBER_PER_FIGHT = 3;
+/** Brambles that count as one smash: they are 1 hp and everywhere in the forest. */
+export const BRAMBLES_PER_SMASH = 3;
 
 export function emptyDeeds(): RoomDeeds {
-	return { died: false, smashed: 0, fought: 0, visited: false };
+	return { died: false, smashed: 0, brambles: 0, fought: 0, burned: 0, visited: false };
+}
+
+function smashes(d: RoomDeeds): number {
+	return d.smashed + Math.floor(d.brambles / BRAMBLES_PER_SMASH);
+}
+
+function fights(d: RoomDeeds): number {
+	return d.fought + Math.floor(d.burned / EMBER_PER_FIGHT);
 }
 
 /** How strongly a room remembers the heir. Dying there outweighs everything else. */
 export function deedScore(d: RoomDeeds): number {
-	return (d.died ? 100 : 0) + 3 * d.smashed + 3 * d.fought + (d.visited ? 1 : 0);
-}
-
-export function reasonFor(d: RoomDeeds): ChangeReason {
-	if (d.died) return 'died';
-	if (d.smashed > 0) return 'smashed';
-	if (d.fought > 0) return 'fought';
-	if (d.visited) return 'visited';
-	return 'time';
-}
-
-/** States a room may move to in `generation`: non-base, not its current state, old enough. */
-function statesFor(room: RoomDef, current: RoomStateId, generation: number): RoomStateId[] {
-	return Object.entries(room.states)
-		.filter(([id, s]) => id !== 'base' && id !== current && generation >= (s.minGeneration ?? 2))
-		.map(([id]) => id);
+	return (d.died ? 100 : 0) + 3 * smashes(d) + 3 * fights(d) + (d.visited ? 1 : 0);
 }
 
 /**
- * Pick 2-3 rooms to change for the heir of `generation`, from rooms still in
- * their base state. Rooms the last heir died in, smashed up or fought through
- * go first; the rest are filled by `rng`. Changes are permanent: a changed
- * room never changes back or rerolls.
+ * Every deed the heir left in a room, strongest first, then the quiet ones:
+ * `visited` and `time` stand in for each other, so a room nobody touched
+ * still prefers its overgrown or flooded state.
+ */
+export function reasonsFor(d: RoomDeeds): ChangeReason[] {
+	const out: ChangeReason[] = [];
+	if (d.died) out.push('died');
+	if (smashes(d) > 0) out.push('smashed');
+	if (fights(d) > 0) out.push('fought');
+	if (d.visited) out.push('visited', 'time');
+	else out.push('time', 'visited');
+	return out;
+}
+
+export function reasonFor(d: RoomDeeds): ChangeReason {
+	return reasonsFor(d)[0]!;
+}
+
+/**
+ * States a room in `current` may move to in `generation`: never `base`, never
+ * where it is, only states that list `current` in `from` (default `['base']`)
+ * and are old enough.
+ */
+export function successorsOf(room: RoomDef, current: RoomStateId, generation: number): RoomStateId[] {
+	return Object.entries(room.states)
+		.filter(([id, s]) => id !== 'base' && id !== current && (s.from ?? ['base']).includes(current) && generation >= (s.minGeneration ?? 2))
+		.map(([id]) => id);
+}
+
+/** The successors that suit the strongest deed any of them answers to; all of them if none do. */
+export function favouredStates(room: RoomDef, successors: RoomStateId[], d: RoomDeeds): RoomStateId[] {
+	for (const reason of reasonsFor(d)) {
+		const matching = successors.filter((id) => room.states[id]?.deeds?.includes(reason));
+		if (matching.length) return matching;
+	}
+	return successors;
+}
+
+/**
+ * Pick 2-3 rooms to change for the heir of `generation`, from rooms whose
+ * current state has a successor. Rooms the last heir died in, smashed up or
+ * fought through go first, so the death room leads; the rest are filled by
+ * `rng`. Each picks the state whose `deeds` best match what the heir did
+ * there. Changes are permanent and only move forward along `from` chains:
+ * a room never goes back to base or rerolls.
  */
 export function chooseChanges(opts: {
 	rooms: Record<RoomId, RoomDef>;
@@ -66,20 +110,25 @@ export function chooseChanges(opts: {
 	deeds: Record<RoomId, RoomDeeds | undefined>;
 	generation: number;
 	rng: Rng;
-}): RoomChange[] {
+}): Required<RoomChange>[] {
 	const { rooms, records, deeds, generation, rng } = opts;
 	const candidates = Object.values(rooms)
 		.map((room) => {
 			const current = records[room.id]?.stateId ?? 'base';
 			const d = deeds[room.id] ?? emptyDeeds();
-			return { room, current, d, score: deedScore(d), states: statesFor(room, current, generation) };
+			return { room, current, d, score: deedScore(d), states: successorsOf(room, current, generation) };
 		})
-		.filter((c) => c.current === 'base' && c.states.length > 0);
+		.filter((c) => c.states.length > 0);
 	// Shuffle first so equal scores break by seed, then a stable sort by score.
 	const ranked = rng.shuffle(candidates).sort((a, b) => b.score - a.score);
 	const withDeeds = ranked.filter((c) => c.score > 0).length;
 	const count = Math.min(ranked.length, Math.max(MIN_CHANGES, Math.min(MAX_CHANGES, withDeeds)));
-	return ranked.slice(0, count).map((c) => ({ roomId: c.room.id, stateId: rng.pick(c.states), reason: reasonFor(c.d) }));
+	return ranked.slice(0, count).map((c) => ({
+		roomId: c.room.id,
+		from: c.current,
+		stateId: rng.pick(favouredStates(c.room, c.states, c.d)),
+		reason: reasonFor(c.d),
+	}));
 }
 
 const NAMES = ['Bryn', 'Cael', 'Della', 'Edmund', 'Fenna', 'Gareth', 'Hild', 'Iwan', 'Jory', 'Kestra', 'Lowen', 'Maud', 'Nye', 'Osric', 'Petra'];

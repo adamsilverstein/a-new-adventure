@@ -106,6 +106,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		if (!stash) return;
 		const { roomId, prop } = here;
 		if (status() === 'locked') {
+			here.scene?.refuse();
 			ctx.bus.emit('bark:show', {
 				id: 'stash-locked',
 				text: t('stash.locked', { name: stash.hiddenBy.name }),
@@ -181,7 +182,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		},
 		frame(realDt: number): void {
 			seconds += realDt;
-			if (here?.scene && !playing) here.scene.idle(seconds);
+			if (here?.scene && !playing) here.scene.idle(seconds, realDt);
 		},
 		get playing(): Playing['kind'] | null {
 			return playing?.kind ?? null;

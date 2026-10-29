@@ -18,6 +18,9 @@ import type { HeirLook } from '@core/types';
 import type { PropDef } from '../world/rooms';
 import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
 
+/** Crest height: above the interact prompt, so the "not yet" stays in view. */
+const CREST_Y = 1.95;
+
 /**
  * Placeholder ancestor: a translucent heir shape with a cape and an old man's
  * beard, tinted from the look. #59 swaps this one function for
@@ -88,6 +91,8 @@ export class StashScene {
 	private ancestor: { group: Group; materials: MeshStandardMaterial[] } | null = null;
 	private readonly owned: (Material | { dispose(): void })[] = [];
 	status: StashStatus = 'unclaimed';
+	/** Seconds left on the "not yet" shudder. */
+	private refusing = 0;
 
 	constructor(
 		private readonly scene: Scene,
@@ -103,8 +108,8 @@ export class StashScene {
 		slab.position.set(0, 0.06, 0.43);
 		this.lid.add(slab);
 
-		this.crest = new Mesh(new TorusGeometry(0.22, 0.05, 8, 6), this.crestMat);
-		this.crest.position.set(0, 1.45, 0.1);
+		this.crest = new Mesh(new TorusGeometry(0.3, 0.07, 8, 6), this.crestMat);
+		this.crest.position.set(0, CREST_Y, 0.1);
 		this.light.position.set(0, 1.1, 0.4);
 		this.blade.group.visible = false;
 		this.root.add(this.lid, this.crest, this.light, this.blade.group);
@@ -112,20 +117,29 @@ export class StashScene {
 		scene.add(this.root);
 	}
 
+	/** The child tried the lock: the crest shudders and flashes cold. */
+	refuse(): void {
+		this.refusing = 0.6;
+	}
+
 	/** Idle look for the status: the crest dark and slow while locked, gold and turning once it may open. */
-	idle(seconds: number): void {
+	idle(seconds: number, realDt = 0): void {
 		const s = this.status;
 		this.crest.visible = s === 'locked' || s === 'ready';
+		this.refusing = Math.max(0, this.refusing - realDt);
 		if (s === 'locked') {
-			this.crestMat.emissiveIntensity = 0.08 + 0.06 * Math.sin(seconds * 1.2);
-			this.crest.rotation.y = 0;
+			const r = this.refusing / 0.6;
+			this.crestMat.emissive.setHex(r > 0 ? 0x7fb4ff : 0xffc35a);
+			this.crestMat.emissiveIntensity = r > 0 ? 1.2 * r : 0.12 + 0.08 * Math.sin(seconds * 1.2);
+			this.crest.rotation.y = Math.sin(seconds * 60) * 0.25 * r;
 			this.light.intensity = 0;
 		} else if (s === 'ready') {
+			this.crestMat.emissive.setHex(0xffc35a);
 			this.crestMat.emissiveIntensity = 0.9 + 0.3 * Math.sin(seconds * 3);
 			this.crest.rotation.y = seconds * 1.4;
 			this.light.intensity = 1.2 + 0.4 * Math.sin(seconds * 3);
 		}
-		this.crest.position.y = 1.45 + Math.sin(seconds * 1.6) * 0.05;
+		this.crest.position.y = CREST_Y + Math.sin(seconds * 1.6) * 0.05;
 	}
 
 	/** The first heir lays the blade down: `ms` from the kneel. */
@@ -150,7 +164,8 @@ export class StashScene {
 		}
 		for (const m of this.ancestor.materials) m.opacity = 0.6 * f.ancestor;
 		this.ancestor.group.visible = f.ancestor > 0.01;
-		this.lid.rotation.x = -1.7 * f.lid;
+		// Laid right back, so the lid never hides the grandfather.
+		this.lid.rotation.x = -2.3 * f.lid;
 		this.crest.visible = ms < 1200;
 		this.crestMat.emissiveIntensity = 1.5 * (1 - phase(ms, [600, 1200]));
 
@@ -158,9 +173,10 @@ export class StashScene {
 		this.blade.group.visible = f.ancestor > 0.05 || f.place > 0;
 		if (f.lift > 0) {
 			const k = STAGE.kneel;
-			this.setBlade(k.x * 0.55 * f.lift, 0.45 + 0.85 * f.lift, k.z * 0.6 * f.lift, Math.PI * f.lift, f.glow);
+			this.setBlade(k.x * 0.55 * f.lift, 0.45 + 0.8 * f.lift, k.z + 0.1 * f.lift, Math.PI * f.lift, f.glow);
 		} else {
-			this.setBlade(STAGE.ancestor.x, 1.25 - 0.8 * f.place, STAGE.ancestor.z + 0.45 + 0.5 * f.place, 0, 0);
+			const a = STAGE.ancestor;
+			this.setBlade((a.x - 0.3) * (1 - f.place), 1.25 - 0.8 * f.place, (a.z + 0.45) * (1 - f.place), 0, 0.2 * f.ancestor);
 		}
 		this.light.intensity = 0.6 * f.ancestor + 2.2 * Math.max(0, f.glow);
 	}
@@ -172,7 +188,6 @@ export class StashScene {
 		g.rotation.set(0, 0, flip);
 		this.blade.glow.opacity = Math.min(0.85, 0.5 * glow);
 		this.blade.steel.emissiveIntensity = 0.9 * glow;
-		g.visible = g.visible || glow > 0;
 	}
 
 	/** After the opening: the heir carries the blade, so only the open chest stays. */
@@ -180,7 +195,7 @@ export class StashScene {
 		this.blade.group.visible = false;
 		if (this.ancestor) this.ancestor.group.visible = false;
 		this.crest.visible = false;
-		this.lid.rotation.x = -1.7;
+		this.lid.rotation.x = -2.3;
 		this.light.intensity = 0;
 	}
 

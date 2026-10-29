@@ -117,12 +117,12 @@ export function chestToRoom(prop: PropDef, local: Vec3): Vec3 {
  * (to the south, low) sees both faces and the blade between them.
  */
 export const STAGE = {
-	kneel: { x: -1.05, y: 0, z: 0.5 },
-	ancestor: { x: 0.15, y: 0.3, z: -0.95 },
+	kneel: { x: -1.0, y: 0, z: 0.05 },
+	ancestor: { x: 0.7, y: 0.3, z: -0.75 },
 	/** Look-at point for the close-up: between the two heads and the lid. */
-	focus: { x: -0.35, y: 1.2, z: -0.1 },
-	/** Camera distance for heads about 120 px tall at 720p (fov 40, heads about 0.3 m). */
-	distance: 2.6,
+	focus: { x: -0.1, y: 1.05, z: -0.2 },
+	/** Close enough for heads about 100 px tall at 720p (fov 40, heads about 0.3 m), wide enough for both figures. */
+	distance: 3,
 } as const;
 
 /** Unit facing from the kneel spot to the chest, in room coordinates. */

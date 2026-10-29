@@ -324,56 +324,119 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 
 export interface SealView {
 	group: Group;
-	animate(realDt: number, ready: boolean, broken: boolean): void;
+	/**
+	 * `breakMs`: ms since the seal-break cinematic started (see cinematic.ts
+	 * BEATS), or null while the seal is whole. A seal broken before this room
+	 * was entered shows its final, spent look.
+	 */
+	animate(realDt: number, ready: boolean, breakMs: number | null): void;
 	dispose(): void;
 }
 
+/** world/'s stone is 1.2 x 2.6 x 0.7; its face towards the heir is at z +0.35. */
+const STONE_FACE_Z = 0.37;
+/** Crack segments on the stone's face: x, y (centre), length, angle. They grow out from the rune. */
+const CRACKS: [number, number, number, number][] = [
+	[0, 1.6, 0.5, 0],
+	[0.12, 2.0, 0.55, -0.5],
+	[-0.15, 1.15, 0.6, 0.45],
+	[0.28, 1.25, 0.45, -0.9],
+	[-0.25, 2.1, 0.5, 0.7],
+	[0.05, 0.7, 0.55, -0.2],
+	[-0.3, 1.7, 0.35, 1.4],
+	[0.32, 1.85, 0.3, -1.3],
+];
+
+const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
+
 /**
  * The seal's living part, laid over world/'s stone: a ring of light round it
- * that glows brighter once its guardian is resolved, and goes out (a column of
- * light rising and fading) when the seal breaks.
+ * that brightens once its guardian is resolved. When it breaks, cracks of
+ * light run up its face, then the light bursts out: a column into the sky and
+ * a wave across the ground.
  */
-export function createSealView(alreadyBroken = false): SealView {
+export function createSealView(): SealView {
 	const group = new Group();
 	group.name = 'guardian:seal';
 	const glow = new MeshStandardMaterial({ color: 0xcfe9ff, emissive: 0x7fc8ff, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0.9 });
 	const column = new MeshBasicMaterial({ color: 0xfff3d0, transparent: true, opacity: 0, depthWrite: false });
+	const waveMat = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false });
+	const crackMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0 });
 	const torus = new TorusGeometry(1, 0.05, 6, 40);
 	const ring = new Mesh(torus, glow);
 	ring.rotation.x = Math.PI / 2;
 	ring.position.y = 0.9;
-	const shaftGeometry = new CylinderGeometry(0.6, 0.9, 8, 16, 1, true);
+	const shaftGeometry = new CylinderGeometry(0.6, 0.9, 12, 16, 1, true);
 	const shaft = new Mesh(shaftGeometry, column);
-	shaft.position.y = 4;
+	shaft.position.y = 6;
 	shaft.visible = false;
-	group.add(ring, shaft);
+	const waveGeometry = new RingGeometry(0.85, 1, 48);
+	const wave = new Mesh(waveGeometry, waveMat);
+	wave.rotation.x = -Math.PI / 2;
+	wave.position.y = 0.04;
+	wave.visible = false;
+	const crackGeometry = new BoxGeometry(0.035, 1, 0.02);
+	const cracks = new Group();
+	cracks.position.z = STONE_FACE_Z;
+	for (const [x, y, length, angle] of CRACKS) {
+		const m = new Mesh(crackGeometry, crackMat);
+		m.position.set(x, y, 0);
+		m.rotation.z = angle;
+		m.userData.length = length;
+		m.scale.y = 0.001;
+		cracks.add(m);
+	}
+	group.add(ring, shaft, wave, cracks);
 
 	let clock = 0;
-	// A seal broken by an earlier heir is simply out; only a fresh break plays the column.
-	let since = alreadyBroken ? 10 : -1;
 	return {
 		group,
-		animate(realDt, ready, broken) {
+		animate(realDt, ready, breakMs) {
 			clock += realDt;
-			if (broken) {
-				if (since < 0) since = 0;
-				since += realDt;
-				ring.visible = since < 0.6;
-				ring.scale.setScalar(1 + since * 2);
-				glow.opacity = Math.max(0, 0.9 - since * 1.5);
-				shaft.visible = since < 3;
-				column.opacity = since < 0.3 ? since / 0.3 * 0.7 : Math.max(0, 0.7 * (1 - (since - 0.3) / 2.7));
+			if (breakMs === null) {
+				ring.visible = true;
+				ring.scale.setScalar(1);
+				glow.opacity = 0.9;
+				ring.position.y = 0.9 + Math.sin(clock * 1.5) * 0.08;
+				ring.rotation.z = clock * 0.4;
+				glow.emissiveIntensity = ready ? 1.2 + Math.sin(clock * 4) * 0.4 : 0.35;
 				return;
 			}
-			ring.position.y = 0.9 + Math.sin(clock * 1.5) * 0.08;
-			ring.rotation.z = clock * 0.4;
-			glow.emissiveIntensity = ready ? 1.2 + Math.sin(clock * 4) * 0.4 : 0.35;
+			// Crack: the ring trembles and tightens, cracks run up the face.
+			const crack = clamp01((breakMs - 700) / 800);
+			cracks.children.forEach((m, i) => {
+				const grow = clamp01(crack * 1.6 - i * 0.08);
+				m.scale.y = Math.max(0.001, grow * (m.userData.length as number));
+			});
+			crackMat.opacity = breakMs > 4000 ? 0.55 : crack;
+
+			// Light: at 1.5 s the ring bursts outward, a column rises and a wave runs across the ground.
+			const light = (breakMs - 1500) / 1000;
+			if (light < 0) {
+				ring.visible = true;
+				ring.position.y = 0.9 + Math.sin(clock * 40) * 0.03 * crack;
+				ring.scale.setScalar(1 - 0.25 * crack);
+				glow.emissiveIntensity = 1.4 + crack * 1.5;
+			} else {
+				ring.visible = light < 0.6;
+				ring.scale.setScalar(0.75 + light * 4);
+				glow.opacity = Math.max(0, 0.9 - light * 1.5);
+			}
+			shaft.visible = light >= 0 && light < 3;
+			column.opacity = light < 0 ? 0 : light < 0.3 ? (light / 0.3) * 0.75 : Math.max(0, 0.75 * (1 - (light - 0.3) / 2.7));
+			wave.visible = light >= 0 && light < 1.4;
+			wave.scale.setScalar(0.6 + Math.max(0, light) * 6);
+			waveMat.opacity = Math.max(0, 0.7 * (1 - light / 1.4));
 		},
 		dispose() {
 			glow.dispose();
 			column.dispose();
+			waveMat.dispose();
+			crackMat.dispose();
 			torus.dispose();
 			shaftGeometry.dispose();
+			waveGeometry.dispose();
+			crackGeometry.dispose();
 		},
 	};
 }

@@ -88,8 +88,8 @@ export interface GameEvents {
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/)
-	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. */
-	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number };
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. With `skipAfterMs`, a press skips to the return after that long. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number };
 	'cinematic:started': { id: string };
 	'cinematic:ended': { id: string };
 

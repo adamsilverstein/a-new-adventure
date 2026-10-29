@@ -2,13 +2,15 @@ import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
 import type { Rng } from '@core/rng';
-import { registerStrings } from '@core/strings';
+import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
 import { buildArena, type Arena } from './arena';
 import { befriendBrain, createBrain, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
 import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
+import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, montageRooms, flickerState, type MontageRoom } from './cinematic';
+import { buildDiorama, type Diorama } from './montage';
 import { createGuardianView, createSealView, type GuardianView, type SealView } from './views';
 
 /** Body centre height, for event positions. */
@@ -36,8 +38,22 @@ interface Seal {
 	sealId: string;
 	roomId: RoomId;
 	view: SealView;
+	x: number;
+	z: number;
+	/** ms since this seal's break started, or null while whole. Large for one broken before the heir walked in. */
+	breakMs: number | null;
 	unregister: () => void;
 }
+
+/** The seal-break cinematic while it plays (#71). */
+interface Show {
+	ms: number;
+	cards: { room: MontageRoom; diorama: Diorama; caption: string }[];
+	fired: Set<string>;
+}
+
+/** breakMs for a seal broken in an earlier visit: past every beat. */
+const SPENT = 1e6;
 
 /** Private, per kingdom: how this generation's encounter ended, and which generations fought. */
 interface Slice {
@@ -63,6 +79,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
+	let show: Show | null = null;
+	/** Caption line under the montage, one per room as it appears. */
+	let caption: HTMLDivElement | null = null;
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
 	const generation = () => ctx.kingdom.get().generation;
@@ -211,19 +230,64 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			k.seals[s.sealId] = { broken: true, generation: generation(), heirName: heir.name, outcome };
 		});
 		ctx.kingdom.save();
-		ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 600 });
-		ctx.bus.emit('fx:sound', { cue: 'seal-break' });
 		ctx.bus.emit('seal:broken', { sealId: s.sealId, roomId: s.roomId, generation: generation(), heirName: heir.name, outcome });
+		startShow(s);
+	}
+
+	/** Push the camera in on the seal and stage the break, then the montage of what the family changed. */
+	function startShow(s: Seal): void {
+		endShow();
+		s.breakMs = 0;
+		const cards = montageRooms(ctx.kingdom.get().history).flatMap((room, i, all) => {
+			const def = rooms[room.roomId];
+			const from = def?.states[room.from];
+			const to = def?.states[room.to];
+			if (!def || !from || !to) return [];
+			const diorama = buildDiorama(def, from, to);
+			// A shallow arc above and behind the seal, tipped towards the camera.
+			const offset = i - (all.length - 1) / 2;
+			diorama.group.position.set(s.x + offset * 1.75, 3.1 - Math.abs(offset) * 0.25, s.z - 0.6);
+			diorama.group.rotation.set(0.95, -offset * 0.12, 0);
+			diorama.setOpacity(0);
+			ctx.scene.add(diorama.group);
+			const caption = t('seal.montage', { room: t(def.name), state: to.label, heir: room.heirName, generation: room.generation });
+			return [{ room, diorama, caption }];
+		});
+		show = { ms: 0, cards, fired: new Set() };
+		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 1.4, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
+	}
+
+	/** Once per beat, as the show reaches it. */
+	function beat(name: string, at: number, fn: () => void): void {
+		if (show && show.ms >= at && !show.fired.has(name)) {
+			show.fired.add(name);
+			fn();
+		}
+	}
+
+	/** Clear the stage: at the end, on a skip, or leaving the room. The seal stays broken. */
+	function endShow(): void {
+		if (!show) return;
+		for (const c of show.cards) {
+			c.diorama.group.removeFromParent();
+			c.diorama.dispose();
+		}
+		show = null;
+		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
+		if (caption) caption.hidden = true;
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>): Seal {
-		const view = createSealView(sealBroken(prop.id));
+		const view = createSealView();
 		view.group.position.set(prop.x, 0, prop.z);
 		ctx.scene.add(view.group);
 		const s: Seal = {
 			sealId: prop.id,
 			roomId,
 			view,
+			x: prop.x,
+			z: prop.z,
+			breakMs: sealBroken(prop.id) ? SPENT : null,
 			unregister: () => {},
 		};
 		s.unregister = ctx.entities.interactables.add({
@@ -247,6 +311,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	function clear(): void {
+		endShow();
 		removeGuardian();
 		removeSeal();
 	}
@@ -268,6 +333,30 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Display names by form (the damageable's subkind), for hud/'s guardian bar.
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
+				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
+			});
+			if (typeof document !== 'undefined') {
+				caption = document.createElement('div');
+				caption.className = 'guardian-caption';
+				caption.hidden = true;
+				Object.assign(caption.style, {
+					position: 'absolute',
+					left: '50%',
+					bottom: '12%',
+					transform: 'translateX(-50%)',
+					padding: '6px 14px',
+					borderRadius: '6px',
+					background: 'rgba(20, 16, 10, 0.72)',
+					color: '#fff1c9',
+					font: '600 18px/1.3 system-ui, sans-serif',
+					pointerEvents: 'none',
+					whiteSpace: 'nowrap',
+				});
+				c.overlay.appendChild(caption);
+			}
+			// The camera ended the shot: on time, or skipped. Either way the stage clears.
+			c.bus.on('cinematic:ended', ({ id }) => {
+				if (id === SEAL_SHOT.id) endShow();
 			});
 
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
@@ -322,6 +411,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				};
 			});
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId) } : null));
+			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
 				const room = c.entities.currentRoomId;
@@ -340,6 +430,21 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}) as never);
 		},
 		update(dt) {
+			if (show) {
+				show.ms += dt * 1000;
+				if (seal && seal.breakMs !== null && seal.breakMs < SPENT) seal.breakMs = show.ms;
+				beat('crack', BEATS.crack, () => {
+					ctx.bus.emit('fx:sound', { cue: 'seal-crack' });
+					ctx.bus.emit('fx:shake', { strength: 0.25, durationMs: 700 });
+				});
+				beat('light', BEATS.light, () => {
+					ctx.bus.emit('fx:sound', { cue: 'seal-break' });
+					ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 600 });
+					ctx.bus.emit('fx:rumble', { strong: 0.8, weak: 0.5, durationMs: 500 });
+				});
+				// Without camera/ (or if it never ends the shot), the stage still clears on time.
+				if (show.ms >= BEATS.end + 500) endShow();
+			}
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;
@@ -388,7 +493,24 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					fallen.splice(i, 1);
 				}
 			}
-			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), sealBroken(seal.sealId));
+			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs);
+			if (show) {
+				let line: string | null = null;
+				show.cards.forEach((c, i) => {
+					const appear = BEATS.montage + i * CARD_STAGGER_MS;
+					const local = show!.ms - appear;
+					const fadeIn = Math.min(1, Math.max(0, local / 220));
+					const fadeOut = Math.min(1, Math.max(0, 1 - (show!.ms - BEATS.fade) / 450));
+					c.diorama.setOpacity(fadeIn * fadeOut);
+					c.diorama.show(flickerState(local));
+					c.diorama.group.position.y += Math.sin((show!.ms + i * 300) / 400) * 0.002;
+					if (local >= 0 && show!.ms < BEATS.fade) line = c.caption;
+				});
+				if (caption) {
+					caption.hidden = line === null;
+					if (line !== null) caption.textContent = line;
+				}
+			}
 		},
 		dispose() {
 			clear();

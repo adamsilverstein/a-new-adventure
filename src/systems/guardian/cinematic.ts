@@ -1,0 +1,84 @@
+import type { GenerationRecord } from '@core/kingdom';
+import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
+
+/**
+ * The seal-break cinematic (#71) as pure timing. camera/ plays the push-in
+ * and return from one `cinematic:request`; guardian/ stages the hold: the
+ * seal cracks, light runs out of it, then the rooms this family changed
+ * flicker between their states in a ring of small dioramas round the seal.
+ */
+export const SEAL_SHOT = {
+	id: 'seal-break',
+	/** Camera distance from the seal for the close-up. */
+	distance: 7.5,
+	pushMs: 700,
+	holdMs: 6500,
+	/** Nothing skips it before this, so the break itself always lands. */
+	skipAfterMs: 2000,
+} as const;
+
+/** Beat starts, in ms from the request. */
+export const BEATS = {
+	crack: 700,
+	light: 1500,
+	montage: 2300,
+	/** Dioramas fade before the camera starts back. */
+	fade: 6600,
+	end: SEAL_SHOT.pushMs * 2 + SEAL_SHOT.holdMs,
+} as const;
+
+export type Beat = 'push' | 'crack' | 'light' | 'montage' | 'fade' | 'return' | 'done';
+
+export function beatAt(ms: number): Beat {
+	if (ms >= BEATS.end) return 'done';
+	if (ms >= SEAL_SHOT.pushMs + SEAL_SHOT.holdMs) return 'return';
+	if (ms >= BEATS.fade) return 'fade';
+	if (ms >= BEATS.montage) return 'montage';
+	if (ms >= BEATS.light) return 'light';
+	if (ms >= BEATS.crack) return 'crack';
+	return 'push';
+}
+
+/** One room in the montage: where it started and where the family left it. */
+export interface MontageRoom {
+	roomId: RoomId;
+	from: RoomStateId;
+	to: RoomStateId;
+	reason: ChangeReason;
+	generation: number;
+	heirName: string;
+}
+
+/** Most dioramas the ring shows; the latest changes win. */
+export const MONTAGE_MAX = 5;
+/** Each diorama starts this long after the one before. */
+export const CARD_STAGGER_MS = 650;
+
+/**
+ * The rooms this family changed, in the order they changed. A room changed
+ * twice shows once, from its first state to its latest; the latest few win.
+ */
+export function montageRooms(history: readonly GenerationRecord[], max = MONTAGE_MAX): MontageRoom[] {
+	const byRoom = new Map<RoomId, MontageRoom>();
+	for (const record of history) {
+		for (const c of record.changes ?? []) {
+			const prior = byRoom.get(c.roomId);
+			// Re-insert so the map order follows the latest change.
+			byRoom.delete(c.roomId);
+			byRoom.set(c.roomId, { roomId: c.roomId, from: prior?.from ?? c.from, to: c.to, reason: c.reason, generation: record.generation, heirName: record.heirName });
+		}
+	}
+	return [...byRoom.values()].filter((r) => r.from !== r.to).slice(-max);
+}
+
+/**
+ * Which state a diorama shows `ms` after it appears: it flickers between the
+ * two, faster and faster, then settles on the state the family left.
+ */
+export function flickerState(ms: number): 'from' | 'to' {
+	if (ms < 0) return 'from';
+	const swaps = [260, 460, 610, 720, 800, 860];
+	let shown: 'from' | 'to' = 'from';
+	for (const at of swaps) if (ms >= at) shown = shown === 'from' ? 'to' : 'from';
+	return ms >= 1000 ? 'to' : shown;
+}

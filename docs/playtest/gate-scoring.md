@@ -1,0 +1,123 @@
+# Gate scoring (D25)
+
+Fill this in once, after all three stranger sessions, from the observation sheets and recordings. Copy it to `docs/playtest/sessions/gate.md`.
+
+## The rule
+
+From [13-prototype-brief.md](../../planning/game-design/13-prototype-brief.md) and D25:
+
+| Outcome | Condition | Next |
+|---|---|---|
+| **Go** | 2 of 3 strangers dash-smash unprompted **and** start a second run to see what changed | Build the M2 slice (village + forest) |
+| **Pivot** | Only one of the two happens | Fix the weak half (feel, or how visible the change is), then re-test with **new** strangers |
+| **Stop** | Neither happens | Rethink the core before building more |
+
+How to read it: score the two halves separately. Each half **passes** when at least 2 of the 3 strangers show it. Both pass: go. One passes: pivot, and the one that failed is the weak half. Neither: stop.
+
+> **Adam decides before session 1:** is that the reading, or must the *same* two strangers show both? The brief's "only one of the two happens" suggests the per-half reading above, which this sheet uses. The stricter reading turns some gos into pivots (example 3 below). Pick one and write it here, before you see any results: ______
+
+## Definitions
+
+**A. Dash-smash unprompted.** At least one bout of dashing or smashing that nothing in the game required, before any hint from you. Signs: dashing around open space, smashing pots that aren't in the way, going back to smash something already passed, doing it again and again, laughing while doing it.
+- Doesn't count: smashing only what blocks the path, attacking only when an enemy is there, anything after you hinted at it.
+- One clear bout is enough. Volume doesn't matter; intent does.
+
+**B. Starts a second run to see what changed.** Two parts, both needed:
+1. **Starts run 2.** The next heir arrives on their own about 5 s after death, so "started" means they *chose to keep playing*: after the handoff they took control and played into at least one room, rather than stopping at or soon after the generation card.
+2. **To see what changed.** Evidence that the change drew them: they went into a changed room on purpose (walked to its door tell, or went straight there after reading the inherited note), **or** they named a change, live or in answer to question 1 or 2.
+
+Starting run 2 while ignoring every change, and saying something like "I just wanted to fight more", is a yes for 1 and a no for 2, so a **no** for B. Note it: that's strong evidence for half A instead.
+
+## Worksheet
+
+| | S1 | S2 | S3 |
+|---|---|---|---|
+| Valid stranger (roguelite player, doesn't know Adam, no hint about A or B) | | | |
+| A. Dash-smash unprompted (yes / no) | | | |
+| A. First time (mm:ss) and what | | | |
+| B1. Kept playing into run 2 (yes / no) | | | |
+| Death to run 2 (s) | | | |
+| B2. Went to look at a changed room, or named a change (yes / no) | | | |
+| B2. Evidence (time, room, quote) | | | |
+| **B. Run 2 to see what changed (yes / no)** | | | |
+
+| Half | Count (of 3) | Passes (2+)? |
+|---|---|---|
+| A. Dash-smash | | |
+| B. Run 2 for the change | | |
+
+**Outcome:** go / pivot (weak half: A feel / B change visibility) / stop
+
+**One-line evidence for the decision:** e.g. "A 3/3, B 1/3: two strangers died, kept playing, but walked past every door tell."
+
+Designer run (doesn't count; for the record): A __ B __
+
+## Worked examples
+
+**1. Clear go.**
+S1 dashes round the village square at 00:40 and smashes every pot, A yes. Dies at 07:10, reads the note, walks to the caved-in corridor: "oh, that's where I died!" B yes.
+S2 smashes pots on the way, then goes back for the ones by the house, A yes. Dies, plays on, ignores the tells, says "I wanted to get further." B no.
+S3 dashes for fun in the first corridor, A yes. After dying goes straight to the flooded room, B yes.
+A 3/3 passes, B 2/3 passes: **go**.
+
+**2. Pivot on change visibility.**
+All three dash-smash for fun, A 3/3. All three keep playing into run 2, but only S2 goes into a changed room; S1 and S3, asked what changed, say "nothing, I think?" B 1/3 fails. **Pivot**, weak half B: make the change louder (door tells, the note, the camera), then re-test with three new strangers.
+
+**3. Where the readings differ.**
+S1 A yes, B no. S2 A no, B yes. S3 A yes, B yes. Per half: A 2/3, B 2/3, **go**. Same-two-strangers reading: only S3 shows both, **pivot**. This is why the reading must be fixed in advance.
+
+**4. Stop.**
+Nobody plays with the dash or pots beyond what's needed (A 0/3). S1 quits at the generation card; S2 and S3 play on but never look at a change (B 0/3). **Stop**: rethink the core before building more.
+
+## Edge cases
+
+| Situation | Score | Why |
+|---|---|---|
+| Dash-smashes only after an enemy appears, then keeps doing it after the enemy is dead | A yes, timestamp the after-enemy part | The enemy taught it; what counts is that they chose to keep doing it with no goal |
+| Dash-smashes only while enemies are present | A no | Combat required it. Note it as a combat-feel positive |
+| Smashes every pot because pots drop coins | A only if they smash some that aren't on the way or go back for them | Coins are a goal. Look for detours, repeats and play |
+| You gave a hint ("try the other buttons") | Anything after the hint doesn't count for what the hint covered | It's no longer unprompted |
+| Never dies in 30 min | B no; note it | The gate needs run 2. Difficulty problem for O12; consider it a tuning bug, not a verdict on the hook |
+| Dies, the next heir arrives, they say "I'm done" | B no | They chose not to start run 2 |
+| A bug blocks run 2 or wipes the save | Don't score B; run a replacement session | It's a test of the design, not of the bug |
+| Names a change only after a follow-up prompt | B yes only if the follow-up was neutral (from the script) | A leading prompt contaminates it |
+| Thinks something changed that didn't | B2 no, but quote it | Shows they were looking, which is useful for O8 |
+| Turns out to know Adam, is a developer, or doesn't play roguelites | Don't score; recruit a replacement | D24 asks for strangers who play roguelites |
+| A fourth or fifth session is run | Score the first three valid ones; extras go in notes | The rule is "2 of 3" |
+
+## Also measure
+
+These don't change the outcome, but record them with it.
+
+### Agent leverage (O1)
+
+Director hours in against features shipped and tested. Assumed ~100x (D1).
+
+| | Value |
+|---|---|
+| Director hours on M1 (build direction, review, curation, this kit, recruiting, sessions) | |
+| Features shipped and tested (issues closed with green CI; count M1 issues and Playwright tests) | |
+| Agent hours (estimate from agent sessions) | |
+| Leverage (agent hours / director hours) | |
+
+Then re-run the throughput check in [03-macro-structure.md](../../planning/game-design/03-macro-structure.md): ~210 room-states at ~10 director minutes each, plus systems, feel, playtests and ~40% overhead, against 150-300 available hours. If leverage is well below 100x, the plan drops to the small tier.
+
+### Decisions per run (O9, P10-07)
+
+Does a run with no build choices feel decision-free? From each sheet:
+
+| | S1 | S2 | S3 |
+|---|---|---|---|
+| Push-or-bank moments seen (went home to bank, or chose to push on with a full pouch) | | | |
+| Other choices seen (route, which door, fight or avoid) | | | |
+| Said anything like "nothing to choose", "samey", "what do I spend this on"? | | | |
+
+If runs look decision-free, O9 (Hades-style boons) comes back for M2.
+
+### Input latency
+
+Target: under 50 ms from input to visible response. Screen shares add their own delay, so don't measure it from the session recordings. Use the Playwright latency check if the build has one, or film the controller and screen together with a phone in slow motion (240 fps: 12 frames is 50 ms) on the itch.io build.
+
+| Device | Input | Measured (ms) | Pass? |
+|---|---|---|---|
+| | | | |

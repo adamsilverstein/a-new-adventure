@@ -194,6 +194,30 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		pit.name = 'pit';
 		group.add(pit);
 	}
+	// A relic dropped where the floor later gave way rests on a mound of the fallen
+	// floor, level with the lip, instead of hanging over the dark (QA P2). Visual only:
+	// the pit still drops the heir, and loot/ recovers the relic from the lip.
+	for (const relic of ctx.kingdom.get().relics) {
+		if (relic.roomId !== roomId) continue;
+		const { x, z } = relic.position;
+		const gap = gaps.find((g) => Math.abs(x - g.x) < g.w / 2 && Math.abs(z - g.z) < g.d / 2);
+		if (!gap) continue;
+		const r = Math.min(0.6, gap.w / 2, gap.d / 2);
+		const mound = kit.stones({
+			at: [
+				[0, -0.12, 0, r * 1.2],
+				[-r * 0.6, -0.3, r * 0.3, r],
+				[r * 0.55, -0.32, -r * 0.4, r * 0.9],
+				[r * 0.1, -0.5, r * 0.6, r],
+				[-r * 0.3, -0.55, -r * 0.6, r * 0.8],
+			],
+			seed: seedOf(`relic:${relic.id}`),
+		});
+		mound.name = `relic-mound:${relic.id}`;
+		mound.position.set(x, 0, z);
+		mound.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
+		group.add(mound);
+	}
 
 	// Boundary walls with door openings cut out.
 	for (const side of ['north', 'south', 'east', 'west'] as const) {
@@ -427,7 +451,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			arm.rotation.y = yaw;
 			board.add(arm);
 			// Plank pointing along +z (towards the door), with an arrow tip.
-			mesh(new BoxGeometry(0.12, 0.28, 1.3), mats.barricade, arm).position.z = 0.65;
+			const plank = kit.plank({ w: 1.3, h: 0.28, d: 0.12, seed: seedOf(`arm:${door.id}`) });
+			plank.rotation.y = Math.PI / 2;
+			plank.position.z = 0.65;
+			arm.add(plank);
 			const tip = mesh(new ConeGeometry(0.22, 0.35, 3), mats.barricade, arm);
 			tip.rotation.x = Math.PI / 2;
 			tip.position.z = 1.45;

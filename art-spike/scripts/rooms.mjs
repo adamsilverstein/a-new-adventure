@@ -8,7 +8,8 @@
  * Boots the game's Vite dev server once per room with ?room=<id> (test flags
  * work in dev), waits for the follow camera to settle at the room's spawn,
  * screenshots at 1280x720 and prints a table of draw calls and ms per frame.
- * Optional `?colourSafe` shots with COLOUR_SAFE=1.
+ * Optional colour-safe shots with COLOUR_SAFE=1. CHANGED=room:state,... puts
+ * those rooms in a changed state first, so doors into them show their tells.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -37,6 +38,7 @@ const DEFAULT_ROOMS = [
 ];
 const rooms = process.argv[4] ? process.argv[4].split(',') : DEFAULT_ROOMS;
 const colourSafe = process.env.COLOUR_SAFE === '1';
+const changed = (process.env.CHANGED ?? '').split(',').filter(Boolean).map((c) => c.split(':'));
 const port = Number(process.env.ART_GAME_PORT ?? 5302);
 await mkdir(outDir, { recursive: true });
 
@@ -55,6 +57,13 @@ try {
 		if (colourSafe) await page.addInitScript(() => localStorage.setItem('ana:settings', JSON.stringify({ colourSafe: true })));
 		await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=art-rooms&room=${room}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
+		if (changed.length) {
+			await page.evaluate((list) => {
+				const g = window.__game;
+				for (const [id, state] of list) Object.assign(g.ctx.kingdom.room(id), { stateId: state, changedInGeneration: 1 });
+				g.do('reloadRoom');
+			}, changed);
+		}
 		// Freeze the simulation so enemies don't walk into the shot, then let the camera settle.
 		await page.waitForTimeout(1200);
 		const s = await page.evaluate(async () => {
@@ -81,7 +90,7 @@ try {
 			const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
 			return { calls, triangles, ms: +((performance.now() - t0) / 30).toFixed(2), gpu: gpu.includes('Metal') ? 'metal' : gpu.includes('SwiftShader') ? 'swiftshader' : gpu };
 		});
-		const name = `${prefix}-${room}${colourSafe ? '-safe' : ''}`;
+		const name = `${prefix}-${room}${changed.length ? '-tells' : ''}${colourSafe ? '-safe' : ''}`;
 		await page.screenshot({ path: `${outDir}/${name}.png` });
 		stats.push({ room, ...s });
 		console.log('shot', name, JSON.stringify(s));

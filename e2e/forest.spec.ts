@@ -23,23 +23,38 @@ const FOREST = [
 	'seal-stone',
 ];
 
-test('every forest stub builds, and the back alley gate leads into the forest', async ({ page }) => {
+/** Fails the test on any uncaught page error. */
+function trackErrors(page: Page): string[] {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
+	return errors;
+}
+
+test('every forest stub builds', async ({ page }) => {
+	const errors = trackErrors(page);
 	await bootGame(page, 'forest-stubs');
 	for (const id of FOREST) {
 		await page.evaluate((room) => window.__game!.do('enterRoom', room), id);
 		expect(await page.evaluate(() => window.__game!.currentRoom)).toBe(id);
 	}
+	expect(errors).toEqual([]);
+});
 
-	await page.evaluate(() => window.__game!.do('enterRoom', 'back-alley'));
+test('the back alley gate leads into the forest', async ({ page }) => {
+	const errors = trackErrors(page);
+	await bootGame(page, 'forest-gate', 'room=back-alley');
 	// The gate is on the north wall (z=-4) at x=-9. Stand just inside it and walk north.
 	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -9, y: 0, z: -2.6 }));
 	await page.evaluate(() => window.__game!.move(0, -1));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'forest-edge');
 	await page.evaluate(() => window.__game!.move(0, 0));
+	expect(errors).toEqual([]);
+});
 
-	// The woodcutters' shortcut (forest-edge north, z=-8) is barricaded in base: walking into it goes nowhere.
+test('the woodcutter shortcut is barricaded in base', async ({ page }) => {
+	const errors = trackErrors(page);
+	await bootGame(page, 'forest-shortcut', 'room=forest-edge');
+	// The shortcut is forest-edge's north door (wall at z=-8): walking into it goes nowhere.
 	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: -6.6 }));
 	await page.evaluate(() => window.__game!.move(0, -1));
 	await page.waitForTimeout(1500);

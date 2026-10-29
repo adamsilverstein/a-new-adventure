@@ -53,7 +53,7 @@ export class HeirMotor {
 	recovery = 0;
 	combo = -1;
 	sinceSwing = Infinity;
-	/** Heavy smash (founder's gauntlets): bigger, harder finishers and dash strikes. Survives `reset()`; cleared per run. */
+	/** Heavy smash (founder's gauntlets): bigger, harder finishers and dash strikes. Survives `reset()`; the owner sets it. */
 	heavy = false;
 	private dashBuffer = 0;
 	private attackBuffer = 0;
@@ -79,6 +79,8 @@ export class HeirMotor {
 
 		if (this.dashBuffer > 0 && !this.dashing && this.dashCooldown <= 0) {
 			this.dashBuffer = 0;
+			// An attack mashed before the dash must not turn the dodge into an instant dash strike.
+			this.attackBuffer = 0;
 			this.recovery = 0;
 			this.dashDir = moving ? norm(move) : { ...this.facing };
 			this.facing = { ...this.dashDir };

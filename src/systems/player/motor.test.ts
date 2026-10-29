@@ -90,6 +90,19 @@ describe('HeirMotor', () => {
 		expect(m.dashing).toBe(false);
 	});
 
+	it('keeps the full dash when an attack was buffered just before it', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		run(m, 1, { attack: true });
+		run(m, 1, { attack: true });
+		const [first] = run(m, 1, { dash: true, move: { x: 1, z: 0 } });
+		expect(first!.dashStarted).not.toBeNull();
+		expect(first!.swing).toBeNull();
+		const rest = run(m, 20, { move: { x: 1, z: 0 } });
+		const ended = rest.findIndex((s) => s.dashEnded);
+		expect(rest.some((s) => s.swing)).toBe(false);
+		expect(travelled([first!, ...rest.slice(0, ended + 1)])).toBeCloseTo(DEFAULT_TUNING.dashSpeed * DEFAULT_TUNING.dashTime, 1);
+	});
+
 	it('lets a dash cancel attack recovery', () => {
 		const m = new HeirMotor({ ...DEFAULT_TUNING });
 		run(m, 1, { attack: true });

@@ -11,6 +11,8 @@ const FLASH_TIME = 0.09;
 const STRIDE_LEGS = 4.4;
 /** Forward lean at full run speed, radians. */
 const RUN_LEAN = 0.12;
+/** Size of the art heir on screen. 1 is art's true size (1.48-1.73 m); the collider never changes with it. */
+export const HEIR_SCALE = 1;
 
 /** One-shot clips layered over the idle and walk blend. */
 type OneShotClip = Exclude<HeirClip, 'idle' | 'walk'>;
@@ -116,6 +118,7 @@ export class HeirVisual {
 		// Own copy of the shared material for the hit flash; the copy needs the rim patch again.
 		this.material = withRim((model.mesh.material as MeshStandardMaterial).clone());
 		model.mesh.material = this.material;
+		model.group.scale.setScalar(HEIR_SCALE);
 		this.turn.add(model.group);
 		this.model = model;
 		this.idle = model.mixer.clipAction(model.clips.idle).play();
@@ -180,9 +183,22 @@ export class HeirVisual {
 		this.kick(1.2);
 	}
 
-	/** Down on one knee for about a second (the family stash, #70), then back to idle. */
+	/** Down on one knee for about a second, then back to idle. */
 	kneel(): void {
 		this.play('kneel');
+	}
+
+	/** True while a cinematic holds the heir on one knee (an id ending `:kneel`, #70): down, held until false, then up. */
+	get kneeling(): boolean {
+		return this.oneShot?.clip === 'kneel' && this.oneShot.left === Infinity;
+	}
+
+	set kneeling(on: boolean) {
+		if (on === this.kneeling) return;
+		if (on) {
+			this.play('kneel');
+			if (this.oneShot) this.oneShot.left = Infinity;
+		} else if (this.oneShot?.clip === 'kneel') this.oneShot.left = 0;
 	}
 
 	onHit(): void {

@@ -37,7 +37,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 
 ## The heir on screen (#59)
 
-`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'adult')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule.
+`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'adult')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` in `visual.ts` resizes it on screen only.
 
 | Motor state | Clip |
 |---|---|
@@ -45,7 +45,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 | Dash | `dash`, starting past its wind-up so the lunge shows on the first frame; recovers when the dash ends |
 | Combo swing | `attack` from just before the sweep, so the blade crosses with the swing arc. The second swing plays it backwards (a backhand), so the combo reads as three distinct swings. Finisher and dash strike add the bigger squash |
 | Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`); squash and the arc keep running in real time |
-| Kneel | `visual.kneel()`: down, held about a second, back up. Not wired to an event yet: the stash (#70) needs a trigger |
+| Kneel | `visual.kneeling = true` holds the heir on one knee until set false (#70 sets it for a cinematic whose id ends `:kneel`); `visual.kneel()` kneels for about a second |
 | Hit / death | Flash on the heir's own material copy; the body tips forward and lies still until `run:started` |
 
 `HeirVisual.onCast(dir)` plays the attack sweep without the arc, for magic/'s Cast (#64).

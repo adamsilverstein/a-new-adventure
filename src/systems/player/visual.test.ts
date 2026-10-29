@@ -103,6 +103,19 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('idle');
 	});
 
+	it('holds the kneel while a cinematic asks, then stands', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 1, 'old'));
+		v.kneeling = true;
+		frames(v, 3);
+		expect(v.clip).toBe('kneel');
+		expect(v.kneeling).toBe(true);
+		v.kneeling = false;
+		frames(v, 0.5);
+		expect(v.clip).toBe('idle');
+		expect(v.kneeling).toBe(false);
+	});
+
 	it('tips over on death and stands up on reset', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 1, 'old'));

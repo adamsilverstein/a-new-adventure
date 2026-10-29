@@ -166,7 +166,7 @@ test('the seal-break cinematic plays through and hands control back', async ({ p
 test('the seal-break cinematic can be skipped after 2 s, not before', async ({ page }) => {
 	await bootGame(page, 'guardian-cine-skip', 'room=guardian-glade&renderer=none');
 	await breakSeal(page);
-	// Too early: the break itself always lands.
+	// Too early: the break itself always lands. (Pause never skips; it opens the menu.)
 	await page.keyboard.press('KeyJ');
 	await page.waitForTimeout(300);
 	expect((await hook(page)).events).not.toContain('cinematic:ended');

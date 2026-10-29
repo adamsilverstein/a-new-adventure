@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest';
+import { buildArena } from './arena';
+import { befriendBrain, createBrain, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction } from './brain';
+import { FORMS } from './tuning';
+
+const DT = 1 / 60;
+const open = buildArena({ size: { width: 30, depth: 26 } }, { blocks: [] });
+
+function run(b: Brain, seconds: number, heir: { x: number; z: number; r: number } | null, arena = open): BrainAction[] {
+	const out: BrainAction[] = [];
+	for (let i = 0; i < Math.round(seconds / DT); i++) out.push(...stepBrain(b, DT, heir, arena));
+	return out;
+}
+
+describe('guardian brain', () => {
+	it('waits through its intro, then telegraphs a charge before it hits', () => {
+		const b = createBrain('old-stag', 0, 0);
+		const heir = { x: 0, z: 9, r: 0.45 };
+		expect(run(b, FORMS['old-stag'].intro - 0.1, heir)).toEqual([]);
+		const actions = run(b, 3, heir);
+		const tell = actions.findIndex((a) => a.type === 'telegraph');
+		const hit = actions.findIndex((a) => a.type === 'attack');
+		expect(tell).toBeGreaterThanOrEqual(0);
+		expect(actions[tell]).toMatchObject({ attack: 'charge' });
+		expect(hit).toBeGreaterThan(tell);
+	});
+
+	it('locks its aim before the charge, so a late side-step dodges it', () => {
+		const b = createBrain('old-stag', 0, 0);
+		const heir = { x: 0, z: 9, r: 0.45 };
+		run(b, FORMS['old-stag'].intro + 1, heir);
+		while (b.state !== 'charge-tell') run(b, DT, heir);
+		// Track for most of the tell, then step aside in the last part.
+		run(b, b.tellTotal * 0.6, heir);
+		const aim = { x: b.aimX, z: b.aimZ };
+		run(b, b.tellTotal * 0.3, { x: 4, z: 9, r: 0.45 });
+		expect({ x: b.aimX, z: b.aimZ }).toEqual(aim);
+	});
+
+	it('sweeps its antlers when the heir is close', () => {
+		const b = createBrain('old-stag', 0, 0);
+		const heir = { x: 0, z: 2, r: 0.45 };
+		const actions = run(b, FORMS['old-stag'].intro + 1.5, heir);
+		expect(actions.find((a) => a.type === 'telegraph')).toMatchObject({ attack: 'sweep' });
+		expect(actions.find((a) => a.type === 'attack')).toMatchObject({ attack: 'sweep' });
+	});
+
+	it('is dazed when a charge ends against a tree', () => {
+		const arena = buildArena({ size: { width: 30, depth: 26 } }, { blocks: [{ kind: 'tree', x: 0, z: 4, w: 1.4, d: 1.4 }] });
+		const b = createBrain('old-stag', 0, 0);
+		b.state = 'charge';
+		b.timer = 1;
+		b.aimX = 0;
+		b.aimZ = 1;
+		const actions = run(b, 0.5, null, arena);
+		expect(actions.some((a) => a.type === 'crash')).toBe(true);
+		expect(b.state).toBe('dazed');
+	});
+
+	it('staggers out of a wind-up once its poise breaks, and dash strikes break it faster', () => {
+		const b = createBrain('old-stag', 0, 0);
+		b.state = 'charge-tell';
+		b.timer = b.tellTotal = 0.9;
+		const hit = { direction: { x: 1, z: 0 }, knockback: 6, amount: 1, heavy: false };
+		for (let i = 0; i < FORMS['old-stag'].poise - 1; i++) expect(hitBrain(b, hit)).toBe(false);
+		expect(hitBrain(b, hit)).toBe(true);
+		expect(b.state).toBe('stagger');
+
+		const c = createBrain('old-stag', 0, 0);
+		c.state = 'charge-tell';
+		const heavy = { ...hit, amount: 2, knockback: 12, heavy: true };
+		expect(hitBrain(c, heavy)).toBe(false);
+		expect(hitBrain(c, heavy)).toBe(true);
+	});
+
+	it('does not stagger mid-charge', () => {
+		const b = createBrain('old-stag', 0, 0);
+		b.state = 'charge';
+		for (let i = 0; i < 10; i++) hitBrain(b, { direction: { x: 1, z: 0 }, knockback: 12, amount: 2, heavy: true });
+		expect(b.state).toBe('charge');
+	});
+
+	it('stops attacking once it kneels', () => {
+		const b = createBrain('old-stag', 0, 0);
+		run(b, 2, { x: 0, z: 5, r: 0.45 });
+		kneelBrain(b);
+		expect(run(b, 5, { x: 0, z: 2, r: 0.45 })).toEqual([]);
+		expect(b.kneelTime).toBeCloseTo(5, 1);
+	});
+
+	it('a friendly guardian walks aside and never attacks', () => {
+		const b = createBrain('old-stag', 0, 0);
+		befriendBrain(b, { x: -5, z: -3 });
+		expect(run(b, 6, { x: 0, z: 1, r: 0.45 })).toEqual([]);
+		expect(Math.hypot(b.x + 5, b.z + 3)).toBeLessThan(0.2);
+	});
+
+	it('the fawn tells faster and chains its charges', () => {
+		expect(FORMS.fawn.charge.telegraph).toBeLessThan(FORMS['old-stag'].charge.telegraph);
+		expect(FORMS.fawn.holdDistance).toBeGreaterThan(FORMS['old-stag'].holdDistance);
+		const b = createBrain('fawn', 0, 0);
+		const actions = run(b, FORMS.fawn.intro + 4, { x: 0, z: 10, r: 0.45 }, buildArena({ size: { width: 80, depth: 80 } }, { blocks: [] }));
+		const tells = actions.filter((a) => a.type === 'telegraph' && a.attack === 'charge');
+		expect(tells.length).toBeGreaterThanOrEqual(2);
+	});
+});

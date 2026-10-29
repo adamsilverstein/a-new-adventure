@@ -1,12 +1,394 @@
-import type { GameSystem } from '@core/context';
+import type { GameContext, GameSystem } from '@core/context';
+import type { Damageable } from '@core/entities';
+import type { GuardianMemory } from '@core/kingdom';
+import type { Rng } from '@core/rng';
+import { registerStrings } from '@core/strings';
+import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
+import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
+import { buildArena, type Arena } from './arena';
+import { befriendBrain, createBrain, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
+import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
+import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
+import { createGuardianView, createSealView, type GuardianView, type SealView } from './views';
+
+/** Body centre height, for event positions. */
+const BODY_Y = 1;
+/** Dash strikes and finishers hit this hard or harder; they break poise twice as fast. */
+const HEAVY_KNOCKBACK = 12;
+
+interface Guardian {
+	/** Damageable and event id, `roomId:spawnId`. */
+	id: string;
+	/** The spawn id, which keys `kingdom.guardians`. */
+	guardianId: string;
+	roomId: RoomId;
+	disposition: GuardianDisposition;
+	brain: Brain;
+	view: GuardianView;
+	body: Damageable | null;
+	unregister: (() => void) | null;
+	/** Last frame's position, for the walk cycle. */
+	px: number;
+	pz: number;
+}
+
+interface Seal {
+	sealId: string;
+	roomId: RoomId;
+	view: SealView;
+	unregister: () => void;
+}
+
+/** Private, per kingdom: how this generation's encounter ended, and which generations fought. */
+interface Slice {
+	resolved: Record<string, { generation: number; outcome: GuardianOutcome }>;
+	fought: Record<string, number>;
+}
 
 /**
- * guardian/ (#65 / #71): stub registered by #50 so the system order is fixed up
- * front. See README.md for the contract.
+ * guardian/ (#65): the forest seal guardian. The Old Stag fights until it is
+ * brought low, then kneels: walk out of the glade to spare it, or strike once
+ * more to slay it. The kingdom remembers: a spared stag lets later heirs pass,
+ * a slain one leaves its fawn to guard the glade, warier and harder. The seal
+ * stone breaks only once this generation has resolved its guardian.
  */
-export function createGuardianSystem(): GameSystem {
+export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): GameSystem {
+	let ctx: GameContext;
+	let rng: Rng;
+	let guardian: Guardian | null = null;
+	let seal: Seal | null = null;
+	/** Slain guardians still falling over after the fight. */
+	const fallen: GuardianView[] = [];
+	let arena: Arena | null = null;
+	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
+	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
+	let heirDown = false;
+
+	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
+	const generation = () => ctx.kingdom.get().generation;
+
+	function memory(guardianId: string): GuardianMemory {
+		let m: GuardianMemory | undefined;
+		ctx.kingdom.update((s) => {
+			m = s.guardians[guardianId] = normaliseMemory(s.guardians[guardianId]);
+		});
+		return m!;
+	}
+
+	function resolvedNow(guardianId: string): GuardianOutcome | null {
+		const r = slice().resolved[guardianId];
+		return r && r.generation === generation() ? r.outcome : null;
+	}
+
+	function resolve(guardianId: string, roomId: RoomId, outcome: GuardianOutcome): void {
+		if (resolvedNow(guardianId)) return;
+		recordOutcome(memory(guardianId), outcome);
+		slice().resolved[guardianId] = { generation: generation(), outcome };
+		ctx.kingdom.save();
+		ctx.bus.emit('guardian:resolved', { guardianId, roomId, outcome, generation: generation() });
+	}
+
+	function markFought(g: Guardian): void {
+		const s = slice();
+		if (s.fought[g.guardianId] === generation()) return;
+		s.fought[g.guardianId] = generation();
+		memory(g.guardianId).fought++;
+	}
+
+	function register(g: Guardian): void {
+		if (g.body && !g.unregister) g.unregister = ctx.entities.damageables.add(g.body);
+	}
+
+	function unregister(g: Guardian): void {
+		g.unregister?.();
+		g.unregister = null;
+	}
+
+	function makeBody(g: Guardian): Damageable {
+		const t = g.brain.tuning;
+		const body: Damageable = {
+			id: g.id,
+			team: 'enemy',
+			kind: 'enemy',
+			subkind: g.brain.form,
+			roomId: g.roomId,
+			radius: t.radius,
+			maxHealth: t.health,
+			health: t.health,
+			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
+			onHit: (hit) => {
+				const b = g.brain;
+				const verdict = judgeHit({ kneeling: b.state === 'kneel', kneelTime: b.kneelTime }, body.health, body.maxHealth, hit.attackerId);
+				if (verdict === 'absorb') {
+					body.health = Math.min(body.maxHealth, body.health + hit.amount);
+					return;
+				}
+				if (verdict === 'slay') {
+					body.health = 0;
+					return;
+				}
+				markFought(g);
+				g.view.flash();
+				if (verdict === 'hurt') {
+					hitBrain(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, heavy: hit.knockback >= HEAVY_KNOCKBACK });
+					return;
+				}
+				// Brought low: it kneels instead of falling, and nothing hurts it for the grace.
+				body.health = Math.max(1, body.health);
+				kneelBrain(b);
+				unregister(g);
+				ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
+				ctx.bus.emit('fx:sound', { cue: 'guardian-kneel', position: body.position() });
+				ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
+			},
+			onDeath: () => {
+				fallBrain(g.brain);
+				unregister(g);
+				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
+				ctx.bus.emit('fx:sound', { cue: 'guardian-fall', position: body.position() });
+				resolve(g.guardianId, g.roomId, 'slain');
+			},
+		};
+		return body;
+	}
+
+	function spawnGuardian(roomId: RoomId, guardianId: string, x: number, z: number): Guardian | null {
+		const m = memory(guardianId);
+		const done = resolvedNow(guardianId);
+		// Slain this generation: the glade stays empty until the fawn takes it up.
+		if (done === 'slain') return null;
+		const form = formFor(m);
+		const disposition: GuardianDisposition = done ? 'friendly' : dispositionFor(m);
+		const brain = createBrain(form, x, z, rng.next() < 0.5 ? 1 : -1);
+		if (disposition === 'friendly') {
+			befriendBrain(brain, REST_SPOT);
+			// Already resolved this generation: it is resting where it went.
+			if (done) {
+				brain.x = REST_SPOT.x;
+				brain.z = REST_SPOT.z;
+			}
+		}
+		const view = createGuardianView(form);
+		view.group.position.set(brain.x, 0, brain.z);
+		ctx.scene.add(view.group);
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, body: null, unregister: null, px: brain.x, pz: brain.z };
+		if (disposition !== 'friendly') {
+			g.body = makeBody(g);
+			register(g);
+		}
+		recordMeeting(m, generation());
+		ctx.bus.emit('guardian:encountered', { guardianId, roomId, disposition, generation: generation() });
+		ctx.bus.emit('enemy:spawned', { id: g.id, kind: form, roomId, position: { x, y: BODY_Y, z } });
+		return g;
+	}
+
+	function removeGuardian(): void {
+		if (!guardian) return;
+		unregister(guardian);
+		if (guardian.brain.state === 'fallen') fallen.push(guardian.view);
+		else {
+			guardian.view.group.removeFromParent();
+			guardian.view.dispose();
+		}
+		guardian = null;
+	}
+
+	function sealReady(sealId: string): boolean {
+		const keeper = SEAL_KEEPERS[sealId];
+		return !keeper || resolvedNow(keeper) !== null;
+	}
+
+	function sealBroken(sealId: string): boolean {
+		return ctx.kingdom.get().seals[sealId]?.broken === true;
+	}
+
+	function breakSeal(s: Seal): void {
+		if (sealBroken(s.sealId) || !sealReady(s.sealId)) return;
+		const keeper = SEAL_KEEPERS[s.sealId];
+		const outcome = (keeper && resolvedNow(keeper)) || 'passed';
+		const { heir } = ctx.kingdom.get();
+		ctx.kingdom.update((k) => {
+			k.seals[s.sealId] = { broken: true, generation: generation(), heirName: heir.name, outcome };
+		});
+		ctx.kingdom.save();
+		ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 600 });
+		ctx.bus.emit('fx:sound', { cue: 'seal-break' });
+		ctx.bus.emit('seal:broken', { sealId: s.sealId, roomId: s.roomId, generation: generation(), heirName: heir.name, outcome });
+	}
+
+	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>): Seal {
+		const view = createSealView(sealBroken(prop.id));
+		view.group.position.set(prop.x, 0, prop.z);
+		ctx.scene.add(view.group);
+		const s: Seal = {
+			sealId: prop.id,
+			roomId,
+			view,
+			unregister: () => {},
+		};
+		s.unregister = ctx.entities.interactables.add({
+			id: `seal:${prop.id}`,
+			roomId,
+			position: () => ({ x: prop.x, y: 0.8, z: prop.z }),
+			radius: 2,
+			prompt: 'prompt.break-seal',
+			enabled: () => !sealBroken(prop.id) && sealReady(prop.id),
+			interact: () => breakSeal(s),
+		});
+		return s;
+	}
+
+	function removeSeal(): void {
+		if (!seal) return;
+		seal.unregister();
+		seal.view.group.removeFromParent();
+		seal.view.dispose();
+		seal = null;
+	}
+
+	function clear(): void {
+		removeGuardian();
+		removeSeal();
+	}
+
+	function target(): { x: number; z: number; r: number } | null {
+		const player = ctx.entities.player;
+		const body = ctx.entities.damageables.get('player');
+		if (!player || !player.controllable || (body && body.health <= 0)) return null;
+		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
+	}
+
 	return {
 		id: 'guardian',
-		init() {},
+		init(c) {
+			ctx = c;
+			rng = c.rng.fork('guardian');
+			registerStrings({
+				'prompt.break-seal': 'Break the seal',
+			});
+
+			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				clear();
+				const room = rooms[roomId];
+				const state = room?.states[stateId] ?? room?.states.base;
+				arena = room ? buildArena(room, state) : null;
+				for (const s of state?.spawns ?? []) {
+					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s.id, s.x, s.z);
+				}
+				for (const p of state?.props ?? []) {
+					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p);
+				}
+				// Walked past a friendly guardian to the seal it keeps: it let the heir pass.
+				const left = leftFriendly;
+				leftFriendly = null;
+				if (left && seal && SEAL_KEEPERS[seal.sealId] === left.guardianId) resolve(left.guardianId, left.roomId, 'passed');
+			});
+
+			// Walking out of the glade while it kneels spares it. Dying there does not.
+			c.bus.on('room:exited', () => {
+				const g = guardian;
+				if (g && !heirDown) {
+					if (g.brain.state === 'kneel') resolve(g.guardianId, g.roomId, 'spared');
+					else if (g.disposition === 'friendly') leftFriendly = { guardianId: g.guardianId, roomId: g.roomId };
+				}
+				clear();
+			});
+
+			c.bus.on('player:died', () => (heirDown = true));
+			c.bus.on('run:started', () => (heirDown = false));
+			// The current attack landed: stop asking combat/ for it.
+			c.bus.on('combat:hit', ({ attackerId }) => {
+				if (guardian && attackerId === guardian.id) guardian.brain.landed = true;
+			});
+
+			c.debug.expose('guardian', () => {
+				const g = guardian;
+				if (!g) return null;
+				return {
+					id: g.id,
+					guardianId: g.guardianId,
+					form: g.brain.form,
+					disposition: g.disposition,
+					state: g.brain.state,
+					health: g.body?.health ?? null,
+					maxHealth: g.body?.maxHealth ?? null,
+					kneelTime: g.brain.kneelTime,
+					hittable: g.unregister !== null,
+					x: g.brain.x,
+					z: g.brain.z,
+				};
+			});
+			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId) } : null));
+			// Dev arena: put a guardian or a seal in the current room when its data has none.
+			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
+				const room = c.entities.currentRoomId;
+				if (!room) throw new Error('spawnGuardian: no room');
+				if (!guardian) {
+					arena ??= buildArena(rooms[room] ?? { size: { width: 30, depth: 26 } }, undefined);
+					guardian = spawnGuardian(room, guardianId, x, z);
+				}
+				return guardian?.id ?? null;
+			}) as never);
+			c.debug.action('placeSeal', ((sealId = 'seal-stone', x = 0, z = -2) => {
+				const room = c.entities.currentRoomId;
+				if (!room) throw new Error('placeSeal: no room');
+				seal ??= placeSeal(room, { id: sealId, x, z });
+				return seal.sealId;
+			}) as never);
+		},
+		update(dt) {
+			const g = guardian;
+			if (!g || !arena) return;
+			const b = g.brain;
+			const heir = target();
+			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
+			for (const action of stepBrain(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) {
+				if (action.type === 'telegraph') {
+					ctx.bus.emit('enemy:telegraph', { id: g.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
+					ctx.bus.emit('fx:sound', { cue: action.attack === 'charge' ? 'guardian-paw' : 'guardian-snort', position: { x: b.x, y: BODY_Y, z: b.z } });
+				} else if (action.type === 'attack') {
+					ctx.bus.emit('enemy:attack', {
+						id: g.id,
+						origin: { x: action.origin.x, y: BODY_Y, z: action.origin.z },
+						direction: { x: action.direction.x, y: 0, z: action.direction.z },
+						radius: action.radius,
+						damage: b.tuning.damage,
+						knockback: b.tuning.knockback,
+					});
+				} else {
+					const at = { x: action.x, y: BODY_Y, z: action.z };
+					ctx.bus.emit('fx:impact', { position: at, strength: 1, kind: 'land' });
+					ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 350 });
+					ctx.bus.emit('fx:rumble', { strong: 0.7, weak: 0.4, durationMs: 300 });
+					ctx.bus.emit('fx:sound', { cue: 'guardian-crash', position: at });
+				}
+			}
+		},
+		frame(_alpha, realDt) {
+			const g = guardian;
+			if (g) {
+				const b = g.brain;
+				const speed = realDt > 0 ? Math.hypot(b.x - g.px, b.z - g.pz) / realDt : 0;
+				g.px = b.x;
+				g.pz = b.z;
+				g.view.group.position.set(b.x, 0, b.z);
+				g.view.group.rotation.y = Math.atan2(b.fx, b.fz);
+				const telling = b.state === 'charge-tell' || b.state === 'sweep-tell';
+				g.view.animate(realDt, b.state, telling && b.tellTotal > 0 ? 1 - b.timer / b.tellTotal : null, speed);
+			}
+			for (let i = fallen.length - 1; i >= 0; i--) {
+				const view = fallen[i]!;
+				view.animate(realDt, 'fallen', null, 0);
+				if (view.gone()) {
+					view.group.removeFromParent();
+					view.dispose();
+					fallen.splice(i, 1);
+				}
+			}
+			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), sealBroken(seal.sealId));
+		},
+		dispose() {
+			clear();
+		},
 	};
 }

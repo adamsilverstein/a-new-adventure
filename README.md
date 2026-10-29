@@ -18,7 +18,9 @@ npm run typecheck && npm run lint && npm test && npm run e2e
 | Dash | Space, Shift, right click, L or X | A / Cross, or RT / R2 |
 | Attack | Left click, J or Z | X / Square, or RB / R1 |
 | Interact | E, K, C or Enter | Y / Triangle, or B / Circle |
-| Pause and settings | Escape or P | Start / Options, or View / Share |
+| Cast | Q, V or middle click | LB / L1 |
+| Map | M or Tab | View / Share |
+| Pause and settings | Escape or P | Start / Options |
 | Continue as the next heir | Any dash, attack or interact input | Any dash, attack or interact button |
 
 Every binding can be changed in the pause menu. On a gamepad the menu uses the d-pad or left stick to move, left and right to change sliders, A to select and B or Start to close. Playtest builds export telemetry with F8 (Shift+F8 copies it).

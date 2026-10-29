@@ -20,6 +20,8 @@ Paste-ready copy for the [itch.io page](https://adamsilverstein.itch.io/a-new-ad
 > | Dash | Space, Shift or right click | A / Cross, or RT / R2 |
 > | Attack | Left click, J or Z | X / Square, or RB / R1 |
 > | Interact | E or Enter | Y / Triangle, or B / Circle |
+> | Cast | Q or middle click | LB / L1 |
+> | Map | M or Tab | View / Share |
 > | Pause and settings | Escape | Start / Options |
 >
 > All controls can be changed from the pause menu, which also has text size, colour-safe, damage, game speed and screen shake settings.

@@ -7,6 +7,7 @@ const state = {
 		{ kind: 'wall' as const, x: 0, z: 0, w: 2, d: 2 },
 		{ kind: 'gap' as const, x: 3, z: 0, w: 1, d: 8 },
 		{ kind: 'water' as const, x: -3, z: 0, w: 2, d: 2 },
+		{ kind: 'tree' as const, x: 0, z: 3, w: 1, d: 1 },
 	],
 };
 
@@ -24,6 +25,11 @@ describe('enemy obstacles', () => {
 		expect(inside.x).toBeCloseTo(1.5);
 		expect(resolveCircle(o, 2.8, 2, 0.5).x).toBeCloseTo(2);
 		expect(resolveCircle(o, -3, 0, 0.5)).toEqual({ x: -3, z: 0 });
+	});
+
+	it('forest trees block walking and shots like pillars', () => {
+		expect(resolveCircle(o, 0.2, 3, 0.3).x).toBeCloseTo(0.8);
+		expect(blocksShot(o, 0, 3)).toBe(true);
 	});
 
 	it('walls and room edges stop shots, gaps do not', () => {

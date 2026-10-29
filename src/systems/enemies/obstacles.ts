@@ -17,8 +17,8 @@ export interface Obstacles {
 }
 
 /** Blocks enemies won't walk into. Gaps too: enemies can't dash, so they stay out of holes. */
-const WALK_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'platform', 'rubble', 'gap']);
-const SHOT_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar']);
+const WALK_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'tree', 'platform', 'rubble', 'gap']);
+const SHOT_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'tree']);
 
 export function buildObstacles(room: Pick<RoomDef, 'size'>, state: Pick<RoomStateDef, 'blocks'>): Obstacles {
 	return {

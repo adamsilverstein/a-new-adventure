@@ -69,7 +69,7 @@ function buildBlade(): { group: Group; glow: MeshBasicMaterial; steel: MeshStand
 	handle.position.y = 0.12;
 	const pommel = new Mesh(new SphereGeometry(0.04, 8, 6), gold);
 	pommel.position.y = 0.24;
-	const halo = new Mesh(new SphereGeometry(0.55, 16, 12), glow);
+	const halo = new Mesh(new SphereGeometry(0.4, 16, 12), glow);
 	halo.position.y = -0.35;
 	halo.scale.set(0.5, 1.4, 0.5);
 	group.add(blade, guard, handle, pommel, halo);
@@ -186,7 +186,7 @@ export class StashScene {
 		const g = this.blade.group;
 		g.position.set(x, y, z);
 		g.rotation.set(0, 0, flip);
-		this.blade.glow.opacity = Math.min(0.85, 0.5 * glow);
+		this.blade.glow.opacity = Math.min(0.55, 0.35 * glow);
 		this.blade.steel.emissiveIntensity = 0.9 * glow;
 	}
 

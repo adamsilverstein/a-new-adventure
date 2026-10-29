@@ -1,3 +1,5 @@
+import { kit } from '@art/kit/index';
+import { PALETTE } from '@art/palette';
 import { t as tr } from '@core/strings';
 import type { DoorTell, WallSide } from './rooms';
 import type { WorldMaterials } from './materials';
@@ -70,19 +72,32 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 	const icon = tellIcon(tell.kind, mats);
 	iconAnchor.add(icon.group);
 	const animators: Animator[] = [icon.animate];
+	/** A kit piece placed in door-local space. */
+	const piece = (g: Group, x: number, y: number, z: number, rz = 0): Group => {
+		g.position.set(x, y, z);
+		g.rotation.z = rz;
+		group.add(g);
+		return g;
+	};
+	const stones = (at: readonly (readonly [number, number, number, number])[], seed: number, colour: number = PALETTE.stoneDark) => {
+		const g = kit.stones({ at, seed, colour });
+		group.add(g);
+		return g;
+	};
 
 	switch (tell.kind) {
 		case 'collapsed-floor': {
 			// Sagging lintel, spilled rubble and cracks running out from the threshold.
-			add(new BoxGeometry(2.4, 0.25, 0.4), mats.doorFrame, 0.15, 2.35, 0.1, 0, 0, -0.25);
-			for (const [x, z, s] of [
-				[-0.6, 0.6, 0.35],
-				[0.3, 0.9, 0.45],
-				[0.8, 0.4, 0.3],
-				[-0.1, 1.5, 0.25],
-			] as const) {
-				add(new BoxGeometry(s, s * 0.7, s), mats.rubble, x, s * 0.35, z, 0.3, x, 0.2);
-			}
+			piece(kit.plank({ w: 2.4, h: 0.25, d: 0.4, seed: 3 }), 0.15, 2.35, 0.1, -0.25);
+			stones(
+				[
+					[-0.6, 0.12, 0.6, 0.35],
+					[0.3, 0.16, 0.9, 0.45],
+					[0.8, 0.1, 0.4, 0.3],
+					[-0.1, 0.09, 1.5, 0.25],
+				],
+				11,
+			);
 			for (const [x, len, a] of [
 				[-0.5, 2.6, 0.4],
 				[0.2, 3.6, -0.1],
@@ -117,21 +132,26 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 				[-1.2, 2.2, 0.7, 0.5],
 				[1.1, 2.5, 0.5, 0.35],
 			] as const) {
-				add(new BoxGeometry(w, h, 0.55), mats.wall, x, y, 0, 0, 0, x * 0.08);
+				piece(kit.stoneWall({ w, d: 0.55, h, seed: Math.round(x * 10) + 20 }), x, y - h / 2, 0, x * 0.08);
 			}
-			for (const [x, z, r] of [
-				[-0.8, 0.8, 0.5],
-				[0.5, 1.2, 1.2],
-				[1.2, 0.7, 2],
-				[-0.2, 1.9, 0.9],
-				[0.9, 2.1, 0.2],
-			] as const) {
-				add(new BoxGeometry(0.4, 0.2, 0.25), mats.rubble, x, 0.1, z, 0, r, 0);
-			}
+			stones(
+				[
+					[-0.8, 0.1, 0.8, 0.4],
+					[0.5, 0.1, 1.2, 0.35],
+					[1.2, 0.1, 0.7, 0.3],
+					[-0.2, 0.1, 1.9, 0.32],
+					[0.9, 0.1, 2.1, 0.28],
+				],
+				17,
+				PALETTE.stone,
+			);
 			break;
 		}
 		case 'overgrown': {
 			for (const x of [-0.7, -0.1, 0.6]) add(new CylinderGeometry(0.06, 0.04, 2.2, 6), mats.vine, x, 1.3, 0.2, 0, 0, x * 0.3);
+			// Leafy clumps creeping over the frame and across the threshold.
+			piece(kit.thicket({ w: 2.6, d: 0.5, h: 0.6, seed: 5 }), 0, 2.3, 0.2);
+			piece(kit.thicket({ w: 1.6, d: 0.9, h: 0.5, seed: 6 }), -0.4, 0, 0.7);
 			break;
 		}
 		case 'scorched': {
@@ -139,8 +159,8 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			break;
 		}
 		case 'barricaded': {
-			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, 0.6);
-			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, -0.6);
+			piece(kit.plank({ w: 2.6, seed: 7 }), 0, 1.2, 0.3, 0.6);
+			piece(kit.plank({ w: 2.6, seed: 8 }), 0, 1.2, 0.36, -0.6);
 			break;
 		}
 		case 'cleared': {

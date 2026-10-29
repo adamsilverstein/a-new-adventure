@@ -21,7 +21,7 @@ flowchart LR
 
 | Export | Shape | Used by |
 |---|---|---|
-| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
+| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), ownMaterial(), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
 | `lookFor(seed, generation, age): HeirLook` | Deterministic: the same family seed and generation always give the same params, at any age | generation/ (writes `kingdom.heir.look`) |
 | `atAge(look, age): HeirLook` | The same heir at another age ("same face, older") | the grandfather's chest flicker |
 | `PALETTE`, `PALETTE_SAFE`, `paletteColour(key, colourSafe)` | Named hex colours; colour-safe alternates for the few that carry information | everyone |
@@ -44,11 +44,12 @@ heir.mixer.clipAction(heir.clips.walk).play();
 // on removal: scene.remove(heir.group); heir.dispose();
 ```
 
-- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). Clone the material before tinting one heir (the ancestor flicker's translucency, a hit flash).
+- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
 - **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
+- **Scale against the greybox**: the heir is 1.5-1.7 m, smaller than the greybox capsule (about 2.1 m) the camera and props were tuned around. When player/ swaps it in (W2-01), check the camera framing ([#59](https://github.com/adamsilverstein/a-new-adventure/issues/59)); it may want a small nudge in.
 
 ### Look params
 
@@ -70,11 +71,27 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 
 `core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, background, fog and the rim uniforms together. Two lights, fewer than the greybox had, so the village frame time does not grow. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
 
+### The environment kit (`kit/`)
+
+`kit.<piece>(params)` returns a `Group` whose static parts are merged into **one vertex-coloured mesh**: one draw call per piece, however many parts. Pieces are visual only; world/ keeps every collider, health value and interactable. Origin at the footprint centre on the floor, +z towards the camera, and every piece takes a `seed` so a room looks the same on every visit.
+
+| Group | Pieces |
+|---|---|
+| Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
+| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough` |
+| Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
+| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` |
+
+world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
+
 ## Review captures
 
 ```sh
 npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
+npm run art:kit         # every kit piece, with meshes and triangles
+npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
+CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```
 
 Both write PNGs under `art-spike/screenshots/` (or to a directory passed as the first argument) and take a port from `ART_SPIKE_PORT` / `ART_GAME_PORT`.

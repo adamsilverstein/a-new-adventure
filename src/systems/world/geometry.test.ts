@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalPoint, doorPosition, inDoorway, inRect, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
+import { arrivalPoint, doorPosition, inDoorway, inRect, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
 import { ROOMS, type RoomDef } from './rooms';
 
 const area = (rects: { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
@@ -51,5 +51,18 @@ describe('doors', () => {
 		]);
 		const solid: RoomDef = { ...room, doors: [] };
 		expect(wallSpans(solid, 'north')).toEqual([[-half, half]]);
+	});
+});
+
+describe('nearestOnSegment', () => {
+	it('clamps to the ends and projects onto the length', () => {
+		expect(nearestOnSegment({ x: 0.7, z: 2 }, { x: 0, z: 0 }, 1.5, 0)).toEqual({ x: 0.7, z: 0 });
+		expect(nearestOnSegment({ x: 5, z: 0 }, { x: 0, z: 0 }, 1.5, 0)).toEqual({ x: 1.5, z: 0 });
+	});
+
+	it('follows the prop rotation', () => {
+		const q = nearestOnSegment({ x: 0, z: -4 }, { x: 0, z: 0 }, 1.5, Math.PI / 2);
+		expect(q.x).toBeCloseTo(0);
+		expect(q.z).toBeCloseTo(-1.5);
 	});
 });

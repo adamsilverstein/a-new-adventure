@@ -13,3 +13,81 @@ test('the village boots under the art library lights', async ({ page }) => {
 	expect(scene).toEqual({ area: 'village', sun: 'DirectionalLight', sky: 'HemisphereLight' });
 	expect(errors).toEqual([]);
 });
+
+test('forest rooms switch to the forest light and back', async ({ page }) => {
+	await bootGame(page, 'art-forest-light');
+	const lighting = () => page.evaluate(() => (window.__game!.ctx as { scene: { userData: { lighting?: string } } }).scene.userData.lighting);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge', 'south'));
+	expect(await lighting()).toBe('forest');
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village', 'east'));
+	expect(await lighting()).toBe('village');
+});
+
+test('a relic over a pit that opened later rests on a mound (QA P2)', async ({ page }) => {
+	await bootGame(page, 'art-relic-mound');
+	const mound = await page.evaluate(() => {
+		const g = window.__game! as unknown as {
+			ctx: { kingdom: { room(id: string): { stateId: string }; update(f: (s: { relics: unknown[] }) => void): void }; scene: { getObjectByName(n: string): unknown } };
+			do(a: string, ...args: unknown[]): unknown;
+		};
+		g.ctx.kingdom.room('pot-corridor').stateId = 'collapsed';
+		g.ctx.kingdom.update((s) => s.relics.push({ id: 'relic-test', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, coins: 5, generation: 1, heirName: 'Test' }));
+		g.do('enterRoom', 'pot-corridor', 'west');
+		return g.ctx.scene.getObjectByName('relic-mound:relic-test') !== undefined;
+	});
+	expect(mound).toBe(true);
+});
+
+test('the rotten log takes hits along its length, not from 1.5 m in front of it', async ({ page }) => {
+	await bootGame(page, 'art-log-hits');
+	const swingFrom = (z: number) =>
+		page.evaluate((at) => {
+			const g = window.__game! as unknown as {
+				ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } }; damageables: { get(id: string): { health: number } | undefined } } };
+				do(a: string, ...args: unknown[]): unknown;
+				press(a: string, down?: boolean): void;
+				step(n?: number): void;
+			};
+			if (g.ctx.entities.damageables.get('fallen-oak:rotten-log') === undefined) g.do('enterRoom', 'fallen-oak', 'west');
+			const log = () => g.ctx.entities.damageables.get('fallen-oak:rotten-log')!.health;
+			const before = log();
+			// The log lies along x at (5.5, 0); stand south of it, facing it, and swing once.
+			g.ctx.entities.player.teleport({ x: 5.5, y: 0, z: at });
+			g.ctx.entities.player.facing.set(0, 0, -1);
+			g.press('attack');
+			g.step(1);
+			g.press('attack', false);
+			g.step(30);
+			return before - log();
+		}, z);
+	expect(await swingFrom(2.6)).toBe(0);
+	expect(await swingFrom(1.3)).toBeGreaterThan(0);
+});
+
+test('the cracked wall takes hits along its face, not from 1.5 m in front of it', async ({ page }) => {
+	await bootGame(page, 'art-wall-hits', 'room=cracked-wall');
+	const swingFrom = (x: number, z: number) =>
+		page.evaluate(
+			([px, pz]) => {
+				const g = window.__game! as unknown as {
+					ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } }; damageables: { get(id: string): { health: number } | undefined } } };
+					press(a: string, down?: boolean): void;
+					step(n?: number): void;
+				};
+				const wall = () => g.ctx.entities.damageables.get('cracked-wall:cracked')!.health;
+				const before = wall();
+				// The wall runs along x at (0, -2); stand south of it, facing it, and swing once.
+				g.ctx.entities.player.teleport({ x: px, y: 0, z: pz });
+				g.ctx.entities.player.facing.set(0, 0, -1);
+				g.press('attack');
+				g.step(1);
+				g.press('attack', false);
+				g.step(30);
+				return before - wall();
+			},
+			[x, z],
+		);
+	expect(await swingFrom(0, 0.6)).toBe(0);
+	// Near its end, where a centred circle would barely reach, the face still takes the hit.
+	expect(await swingFrom(1.3, -0.7)).toBeGreaterThan(0);
+});

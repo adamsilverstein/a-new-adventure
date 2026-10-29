@@ -1,0 +1,54 @@
+/**
+ * Contact sheet of every environment kit piece (#60), under the game's lights
+ * at the game camera's pitch, with meshes (draw calls) and triangles per piece.
+ *
+ *   npm run art:kit                         # into art-spike/screenshots/kit
+ *   ART_SPIKE_PORT=5300 node art-spike/scripts/kit.mjs <outDir>
+ */
+import { mkdir, readFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const port = Number(process.env.ART_SPIKE_PORT ?? 5191);
+const out = process.argv[2] ?? `${root}screenshots/kit`;
+await mkdir(`${out}/tiles`, { recursive: true });
+
+const server = await createServer({ configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
+await server.listen();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const FOREST = new Set(['grove', 'tree line', 'hedge', 'bramble', 'rock', 'rock pile', 'stump', 'rotten log', 'standing stone', 'outcrop', 'planks', 'stream banks', 'shrine', 'stash chest', 'seal stone', 'pine', 'thicket', 'felled log', 'campfire', 'woodpile', 'tent']);
+
+try {
+	const page = await browser.newPage({ viewport: { width: 360, height: 300 }, deviceScaleFactor: 1 });
+	page.on('pageerror', (e) => console.error('pageerror', e));
+	await page.goto(`http://localhost:${port}/kit.html`);
+	await page.waitForFunction(() => window.__kit !== undefined);
+	const names = await page.evaluate(() => window.__kit.names);
+	const tiles = [];
+	for (const name of names) {
+		const area = FOREST.has(name) ? 'forest' : 'village';
+		const stats = await page.evaluate(([n, a]) => (window.__kit.show(n, a), window.__kit.stats()), [name, area]);
+		const path = `${out}/tiles/${name.replace(/ /g, '-')}.png`;
+		await page.screenshot({ path });
+		tiles.push({ name, area, path, ...stats });
+		console.log(name, JSON.stringify(stats));
+	}
+	const img = async (p) => `data:image/png;base64,${(await readFile(p)).toString('base64')}`;
+	const cells = await Promise.all(tiles.map(async (t) => `<figure><img src="${await img(t.path)}"><figcaption><b>${t.name}</b> <span>${t.meshes} mesh${t.meshes === 1 ? '' : 'es'}, ${Math.round(t.triangles)} tris</span></figcaption></figure>`));
+	const sheet = await browser.newPage({ viewport: { width: 1500, height: 400 }, deviceScaleFactor: 1 });
+	await sheet.setContent(`<!doctype html><style>
+		body { margin: 0; padding: 16px; background: #241c24; color: #f2e6d0; font: 13px system-ui, sans-serif; width: 1468px; }
+		h1 { font-size: 16px; margin: 0 0 12px; }
+		.grid { display: grid; grid-template-columns: repeat(4, 360px); gap: 10px; }
+		figure { margin: 0; }
+		img { display: block; width: 360px; height: 300px; }
+		figcaption { padding: 4px 2px; } span { opacity: 0.7; }
+	</style><h1>src/art environment kit: every piece, game camera pitch, village or forest light</h1><div class="grid">${cells.join('')}</div>`);
+	await sheet.screenshot({ path: `${out}/kit-sheet.png`, fullPage: true });
+	console.log('shot kit-sheet');
+} finally {
+	await browser.close();
+	await server.close();
+}

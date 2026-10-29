@@ -29,6 +29,7 @@ const LOOKS: Record<string, { tunic: number; hat: number; height: number }> = {
 	child: { tunic: 0xd9822b, hat: 0x6b8f3a, height: 1.05 },
 	shopkeeper: { tunic: 0xf2e6d0, hat: 0xb5523b, height: 1.7 },
 	widow: { tunic: 0x3f5f4f, hat: 0x2e2a33, height: 1.65 },
+	woodcutter: { tunic: 0x9c3b2e, hat: 0x5a4632, height: 1.8 },
 };
 
 const SKIN = 0xe8b894;

@@ -9,6 +9,8 @@ export const WITNESS_NAMES: Record<string, string> = {
 	child: 'Pip',
 	shopkeeper: 'Tobin the shopkeeper',
 	widow: 'Widow Rowena',
+	/** Two stand in woodcutter-camp's `cleared` state (world/, #94), so they share a name. */
+	woodcutter: 'A woodcutter',
 };
 
 /** Storylets and their text for one witness. */
@@ -94,7 +96,18 @@ const WIDOW = witness('widow', [
 	['seal', { sealsBroken: { gte: 1 } }, "The seal's broken, they say. Whatever was behind it is ours to keep safe now."],
 ]);
 
-const ALL = [ELDER, CHILD, SHOPKEEPER, WIDOW];
+const WOODCUTTER = witness('woodcutter', [
+	['hello', {}, 'We cleared the old path back to the forest edge. Your family walks home quicker now.'],
+	['hello-2', {}, "Mind the axe. It's sharper than it looks, and it looks very sharp."],
+	['widow', {}, "Tell Rowena by the gate her husband's old axe still hangs here. We keep it oiled."],
+	['fell', died, 'We heard about {lastHeir}. The forest is kinder near our fire. Rest a moment.'],
+	['fell-forest', { ...died, lastArea: 'forest' }, "We found {lastHeir}'s tracks heading for the {lastPlace}. We'll keep a lamp lit here."],
+	['ember', { 'item:ember-charm': { gte: 1 } }, 'Keep that ember charm away from the woodpile, if you please.'],
+	['spared', { guardiansSpared: { gte: 1 } }, 'The Old Stag walks past our camp at dusk now, calm as a cow. That is your family\'s doing.'],
+	['slain', { guardiansSlain: { gte: 1 } }, 'No stag at dusk anymore. Only the fawn, watching us from the ferns.'],
+]);
+
+const ALL = [ELDER, CHILD, SHOPKEEPER, WIDOW, WOODCUTTER];
 
 export const WITNESSES: Storylet[] = ALL.flatMap((w) => w.storylets);
 

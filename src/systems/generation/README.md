@@ -40,7 +40,7 @@ The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visit
 
 ## Inherited chest
 
-- Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) adds it to `kingdom.items` and emits `item:granted { itemId, source: 'inherited-chest' }`. player/ applies it for the rest of that run (heavier smash) and resets on `run:started`, so each heir opens the chest to take it up.
+- Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }` and adds the id to `kingdom.items` once. Found magic stays with the family (D11): `kingdom.items` persists across generations, and player/ applies every owned item on `run:started` (heavier smash), so later heirs keep it even if they skip the chest.
 - Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
 - `note:shown` is rendered by generation/ as `#inherited-note` (overlay, 9 s, `role="status"`) until hud/ takes it over.
 

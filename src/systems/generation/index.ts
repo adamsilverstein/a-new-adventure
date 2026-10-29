@@ -125,6 +125,7 @@ export function createGenerationSystem(): GameSystem {
 		const { itemId, note } = chest;
 		ctx.kingdom.update((s) => {
 			s.inheritedChest.opened = true;
+			// Found magic stays with the family (D11); player/ re-applies kingdom.items on run:started.
 			if (itemId && !s.items.includes(itemId)) s.items.push(itemId);
 		});
 		ctx.kingdom.save();

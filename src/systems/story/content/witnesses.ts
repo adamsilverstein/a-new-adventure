@@ -8,7 +8,7 @@ export const WITNESS_NAMES: Record<string, string> = {
 	elder: 'Old Maren',
 	child: 'Pip',
 	shopkeeper: 'Tobin the shopkeeper',
-	widow: 'Widow Bryn',
+	widow: 'Widow Rowena',
 };
 
 /** Storylets and their text for one witness. */
@@ -34,7 +34,8 @@ const ELDER = witness('elder', [
 	['founder', { generation: { gte: 2 } }, '{founder} sat under this oak as a child. You have the very same frown.'],
 	// Says where, so it outranks the founder line the first time a new heir asks.
 	['fell', { ...died, lastPlace: { exists: true } }, '{lastHeir} fell in the {lastPlace}. We rang the bell for them at dusk.'],
-	['fell-relic', { ...died, lastRelicWaiting: true }, "{lastHeir}'s coins still lie in the {lastPlace}. Go and bring them home."],
+	// Coins waiting matter most: one more condition than the other death lines.
+	['fell-relic', { ...died, lastRelicWaiting: true, lastCoinsLost: { gte: 1 } }, "{lastHeir}'s coins still lie in the {lastPlace}. Go and bring them home."],
 	['fell-forest', { ...died, lastArea: 'forest' }, '{lastHeir} fell in the {lastPlace}. The forest keeps what it takes, for a while.'],
 	['changed', { ...died, changedThisGeneration: { gte: 1 } }, 'Since {lastHeir} fell in the {lastPlace}, the {changedPlace} has not been the same.'],
 	['elders', { ...died, generation: { gte: 3 } }, 'I bounced {elderHeir} on my knee, then {lastHeir}. Now here you are, {heir}.'],

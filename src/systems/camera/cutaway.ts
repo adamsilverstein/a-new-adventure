@@ -33,6 +33,8 @@ export class Cutaway {
 	/** Cast from the camera to each target point; fade what's in the way. */
 	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number): void {
 		scene.updateMatrixWorld();
+		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
+		this.ray.camera = camera;
 		const hits = new Set<Mesh>();
 		for (const target of targets) {
 			this.dir.subVectors(target, camera.position);

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Cutaway } from './cutaway';
 
@@ -49,5 +49,15 @@ describe('Cutaway', () => {
 		const cut = new Cutaway();
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		expect(cut.count).toBe(0);
+	});
+
+	it('tolerates sprites in the line of sight', () => {
+		const { scene, camera, heir, targets } = setup();
+		const label = new Sprite();
+		label.position.set(0, 4, 4);
+		label.scale.setScalar(3);
+		scene.add(label);
+		const cut = new Cutaway();
+		expect(() => cut.update(scene, camera, targets, heir, 1 / 60)).not.toThrow();
 	});
 });

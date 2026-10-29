@@ -1,45 +1,26 @@
 import { expect, test } from '@playwright/test';
-
-interface GameHook {
-	ready: boolean;
-	currentRoom: string | null;
-	generation: number;
-	playerPosition: { x: number; y: number; z: number } | null;
-	pouch: number;
-	settings: { gameSpeed: number };
-	renderer: string;
-	events: string[];
-}
-
-declare global {
-	interface Window {
-		__game?: GameHook;
-	}
-}
+import { bootGame } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await page.goto('/?seed=1&skipIntro=1&fresh=1&kingdom=e2e');
-	await page.waitForFunction(() => window.__game?.ready === true);
+	await bootGame(page, 'smoke');
 
 	const state = await page.evaluate(() => {
 		const g = window.__game!;
-		return { room: g.currentRoom, generation: g.generation, player: g.playerPosition, pouch: g.pouch, speed: g.settings.gameSpeed, events: g.events };
+		return { room: g.currentRoom, generation: g.generation, player: g.playerPosition, pouch: g.pouch, settings: g.settings, events: g.events };
 	});
 	expect(state.room).toBe('village');
 	expect(state.generation).toBe(1);
 	expect(state.player).not.toBeNull();
 	expect(state.pouch).toBe(0);
-	expect(state.speed).toBe(1);
+	expect(state.settings.gameSpeed).toBe(1);
 	expect(state.events).toContain('run:started');
 	expect(errors).toEqual([]);
 });
 
 test('smashing a pot fills the pouch', async ({ page }) => {
-	await page.goto('/?seed=1&skipIntro=1&fresh=1&kingdom=e2e-smash');
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom === 'village');
-	await page.screenshot({ path: 'test-results/village.png' });
+	await bootGame(page, 'smash');
 	// Stand left of pot-1 (3, 0), face east, attack.
 	await page.evaluate(() => {
 		const g = window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } } } };
@@ -49,4 +30,13 @@ test('smashing a pot fills the pouch', async ({ page }) => {
 	await page.keyboard.press('KeyJ');
 	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
 	expect(await page.evaluate(() => window.__game!.events)).toContain('breakable:smashed');
+});
+
+test('dying hands over to the next generation', async ({ page }) => {
+	await bootGame(page, 'death');
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	const events = await page.evaluate(() => window.__game!.events);
+	expect(events).toContain('player:died');
+	expect(events.lastIndexOf('run:started')).toBeGreaterThan(events.indexOf('player:died'));
 });

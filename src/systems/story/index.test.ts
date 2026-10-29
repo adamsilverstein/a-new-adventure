@@ -96,4 +96,18 @@ describe('story system', () => {
 		s.started();
 		expect(s.of('storylet:fired').map((e) => e.storyletId)).toEqual(['chronicle.once-upon', 'chronicle.once-upon']);
 	});
+
+	it('skips a line whose place is unknown rather than showing a raw placeholder', () => {
+		const storage = new MemoryStorage();
+		const save = new KingdomStore(storage, new EventBus<GameEvents>(), 'test', 11);
+		save.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Brenna', generation: 2 };
+			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: null, coinsBanked: 0, coinsLost: 0 });
+		});
+		save.save();
+		const s = setup(storage);
+		s.started();
+		expect(s.of('bark:show').map((b) => b.text)).toEqual(['Aldric did not come home. Now Brenna takes up the sword.']);
+	});
 });

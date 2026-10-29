@@ -16,7 +16,7 @@ describe('story content', () => {
 	});
 
 	it('says where the last heir fell in every chronicle line after a death', () => {
-		for (const s of STORYLETS.filter((x) => x.channel === 'chronicle' && x.when.lastCause === 'died')) {
+		for (const s of STORYLETS.filter((x) => x.channel === 'chronicle' && x.when.lastCause === 'died' && !x.when.lastPlace)) {
 			expect(STORY_STRINGS[s.line], s.id).toContain('{lastPlace}');
 		}
 	});

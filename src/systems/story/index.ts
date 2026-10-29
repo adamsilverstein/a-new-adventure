@@ -5,7 +5,7 @@ import type { RoomId, Vec3 } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
 import { buildFacts, lineVars } from './facts';
-import { pick, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
+import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
 
 /** How long the chronicle line holds; hud/ may keep it for the whole card. */
 export const CHRONICLE_MS = 4000;
@@ -62,7 +62,10 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		// Seeded by how many lines have fired, so a reload replays the same draw.
 		const fires = Object.values(slice.fired).reduce((sum, r) => sum + r.count, 0);
 		const rng = new Rng(save.seed).fork(`story:${save.generation}:${channel}:${fires}`);
-		const s = pick(storylets, channel, f, slice.fired, save.generation, rng);
+		// A line whose placeholder has no fact (say, a death with no room) would show a raw `{name}`: skip it.
+		const vars = lineVars(f);
+		const sayable = (x: Storylet) => placeholders(t(x.line)).every((name) => name in vars);
+		const s = pick(storylets, channel, f, slice.fired, save.generation, rng, sayable);
 		if (!s) return null;
 		const rec = (slice.fired[s.id] ??= { count: 0, lastGeneration: save.generation });
 		rec.count++;

@@ -7,6 +7,7 @@ import type { Storylet } from '../storylets';
 export const CHRONICLE: Storylet[] = [
 	{ id: 'chronicle.once-upon', channel: 'chronicle', when: { generation: 1 }, line: 'story.chronicle.once-upon', once: true },
 	{ id: 'chronicle.fell', channel: 'chronicle', when: { lastCause: 'died' }, line: 'story.chronicle.fell' },
+	{ id: 'chronicle.lost', channel: 'chronicle', when: { lastCause: 'died', lastPlace: { exists: false } }, line: 'story.chronicle.lost' },
 	{ id: 'chronicle.fell-alt', channel: 'chronicle', when: { lastCause: 'died' }, line: 'story.chronicle.fell-alt' },
 	{ id: 'chronicle.came-home', channel: 'chronicle', when: { lastCause: 'banked' }, line: 'story.chronicle.came-home' },
 	{ id: 'chronicle.fell-home', channel: 'chronicle', when: { lastCause: 'died', lastRoom: 'village' }, line: 'story.chronicle.fell-home' },
@@ -24,6 +25,7 @@ export const CHRONICLE: Storylet[] = [
 export const CHRONICLE_STRINGS: Record<string, string> = {
 	'story.chronicle.once-upon': 'Once upon a time, {heir} set out to find the founder\'s treasure.',
 	'story.chronicle.fell': '{lastHeir} fell in the {lastPlace}. Now {heir} takes up the sword.',
+	'story.chronicle.lost': '{lastHeir} did not come home. Now {heir} takes up the sword.',
 	'story.chronicle.fell-alt': 'The {lastPlace} was as far as {lastHeir} got. {heir} will go further.',
 	'story.chronicle.came-home': '{lastHeir} came home with full pockets and grew old by the fire. {heir} sets out next.',
 	'story.chronicle.fell-home': '{lastHeir} fell within sight of home, in the {lastPlace}. The village keeps watch for {heir}.',

@@ -59,6 +59,11 @@ describe('pick', () => {
 		expect(new Set(picks)).toEqual(new Set(['a', 'b', 'c', 'd']));
 	});
 
+	it('skips storylets that cannot be said, so the next best fires', () => {
+		const lines = [s('named', { lastCause: 'died' }), s('general', {})];
+		expect(pick(lines, 'chronicle', { lastCause: 'died' }, {}, 2, rng(), (x) => x.id !== 'named')?.id).toBe('general');
+	});
+
 	it('weights tied storylets', () => {
 		const lines = [s('common', {}, { weight: 9 }), s('rare', {})];
 		const picks = Array.from({ length: 200 }, (_, seed) => pick(lines, 'chronicle', {}, {}, 1, new Rng(seed))?.id);

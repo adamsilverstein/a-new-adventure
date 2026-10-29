@@ -77,14 +77,23 @@ export function ready(s: Storylet, fired: FiredState, generation: number): boole
 /**
  * The storylet to fire on `channel`, or null. Of the ready storylets whose
  * every condition holds, the most specific wins; ties are a weighted draw
- * from `rng`, so the same seed always picks the same line.
+ * from `rng`, so the same seed always picks the same line. `sayable` drops
+ * storylets whose line can't be filled from these facts.
  */
-export function pick(storylets: readonly Storylet[], channel: StoryChannel, facts: Facts, fired: FiredState, generation: number, rng: Rng): Storylet | null {
+export function pick(
+	storylets: readonly Storylet[],
+	channel: StoryChannel,
+	facts: Facts,
+	fired: FiredState,
+	generation: number,
+	rng: Rng,
+	sayable: (s: Storylet) => boolean = () => true,
+): Storylet | null {
 	let best: Storylet[] = [];
 	let bestSalience = -1;
 	for (const s of storylets) {
 		if (s.channel !== channel || !ready(s, fired, generation)) continue;
-		if (!Object.entries(s.when).every(([fact, cond]) => matches(cond, facts[fact]))) continue;
+		if (!Object.entries(s.when).every(([fact, cond]) => matches(cond, facts[fact])) || !sayable(s)) continue;
 		const score = salience(s);
 		if (score > bestSalience) {
 			best = [s];

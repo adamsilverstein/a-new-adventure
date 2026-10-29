@@ -19,7 +19,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 ## How a line fires
 
 1. A trigger asks a channel for a line: `generation:started` asks `chronicle`, `room:entered` asks `place` (with `here`, `hereState`, `cameFrom` and `hereChangedNow` added to the facts).
-2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, or still cooling down.
+2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, still cooling down, or whose line has a placeholder the facts lack (a death with no room has no `{lastPlace}`), so a raw `{name}` never reaches the screen.
 3. Of those whose every condition holds, the one with the **most conditions** wins. Ties are a weighted draw from an rng seeded by the kingdom seed, generation, channel and how many lines have fired, so a reload replays the same pick.
 4. It emits `storylet:fired`, then `bark:show` with the line filled from the facts. `chronicle` lines go out on the `chronicle` channel; `place` and `bark` lines on `bark`.
 
@@ -40,7 +40,7 @@ Add it to a file in `content/` and its text to that file's strings. `npm test` c
 | `cooldown` | Generations before it may fire again (default 0) |
 | `speaker` | String key for who says it; absent for the narrator |
 
-Write warm storybook lines: short, a little bittersweet, no gore. Give a general line a more specific sibling rather than a long one with branches.
+Write warm storybook lines: short, a little bittersweet, no gore. The forest guardian is the Old Stag (D32); lines that name it are data, so a different guardian is a text change. Give a general line a more specific sibling rather than a long one with branches.
 
 ### Example 1: the general chronicle line
 

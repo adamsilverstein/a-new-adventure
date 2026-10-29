@@ -141,7 +141,10 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	page.on('pageerror', (e) => errors.push(e.message));
 	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
 	await page.goto('/?seed=1&fresh=1&kingdom=m1-loop');
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 10_000 });
+	// Boot plus the card is about 4 s on a GPU. hud/ caps the card's frame time at 0.1 s, so under
+	// software rendering on a busy machine (2-3 fps) the same card takes three times as long; the
+	// 10 s handoff budget is a GPU number, measured by hud.spec in the page.
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 30_000 });
 	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
 

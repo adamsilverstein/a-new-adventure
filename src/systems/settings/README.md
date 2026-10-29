@@ -4,7 +4,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 | | |
 |---|---|
-| Emits | `game:paused`, `game:resumed`, `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
+| Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
 | Consumes | `settings:changed` |
 | Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
 | Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map) |

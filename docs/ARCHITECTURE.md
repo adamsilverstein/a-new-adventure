@@ -1,6 +1,6 @@
 # Architecture
 
-M1 prototype of *A New Adventure*: Vite + TypeScript (strict) + Three.js + Rapier. The brief is [13-prototype-brief.md](../planning/game-design/13-prototype-brief.md).
+*A New Adventure*: Vite + TypeScript (strict) + Three.js + Rapier. M1 followed [13-prototype-brief.md](../planning/game-design/13-prototype-brief.md); M2 (the village and forest slice) follows [14-m2-brief.md](../planning/game-design/14-m2-brief.md).
 
 The layout exists for one reason: ten agents build systems **in parallel**, each in its own worktree. Every feature lives in its own folder and talks to the others only through core.
 
@@ -12,9 +12,12 @@ flowchart LR
         ctx --- kingdom[KingdomStore] & input[Input] & settings[SettingsStore] & entities[Entities registry]
     end
     subgraph systems["src/systems (one folder per owner)"]
-        settingsS[settings] --> telemetry --> generation --> world --> player --> enemies --> combat --> loot --> juice --> camera --> hud
+        settingsS[settings] --> telemetry --> generation --> magic --> world --> player --> enemies --> guardian --> combat --> loot --> story --> juice --> audio --> camera --> hud
     end
+    art["src/art (shared library)"]
     systems -- "init(ctx), update(dt), frame()" --> core
+    systems -- "@art/..." --> art
+    art -- "@core/... and three only" --> core
 ```
 
 ## Ownership
@@ -33,17 +36,30 @@ flowchart LR
 | [#10](https://github.com/adamsilverstein/a-new-adventure/issues/10) | `art-spike/` | Art-pipeline spike |
 | [#11](https://github.com/adamsilverstein/a-new-adventure/issues/11) | `docs/playtest/` | Playtest kit |
 
+M2 adds these, with M2 issues taking over the M1 folders they change (see the task table in the brief):
+
+| Issue | Folder(s) | What |
+|---|---|---|
+| [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) | `src/core/{events,types,kingdom,settings}.ts`, `src/core/input/bindings.ts`, `src/systems/index.ts`, `eslint.config.js`, `src/systems/world/rooms/{types,index}.ts`, stubs | M2 contracts |
+| [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51) | `src/art/` (new, shared library) | Palette, materials, lighting, the parametric heir, kit pieces |
+| [#52](https://github.com/adamsilverstein/a-new-adventure/issues/52), [#66](https://github.com/adamsilverstein/a-new-adventure/issues/66), [#67](https://github.com/adamsilverstein/a-new-adventure/issues/67) | `src/systems/audio/` (new) | AudioContext, mixer buses, every sound cue, music |
+| [#56](https://github.com/adamsilverstein/a-new-adventure/issues/56), [#64](https://github.com/adamsilverstein/a-new-adventure/issues/64) | `src/systems/magic/` (new) | Item catalogue, stacking, `HeirMods`, shrine offer, spells; sole writer of `kingdom.items` and `.finds` |
+| [#58](https://github.com/adamsilverstein/a-new-adventure/issues/58), [#68](https://github.com/adamsilverstein/a-new-adventure/issues/68) | `src/systems/story/` (new) | Storylets, village witnesses, barks, chronicle lines |
+| [#65](https://github.com/adamsilverstein/a-new-adventure/issues/65), [#71](https://github.com/adamsilverstein/a-new-adventure/issues/71) | `src/systems/guardian/` (new) | The seal guardian, its memory, the seal stone; writes `kingdom.guardians` and `.seals` |
+| [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53), [#54](https://github.com/adamsilverstein/a-new-adventure/issues/54), [#61](https://github.com/adamsilverstein/a-new-adventure/issues/61), [#62](https://github.com/adamsilverstein/a-new-adventure/issues/62) | `src/systems/world/rooms/forest/` (one file per room, sets A and B in `forest/index.ts`) | Forest rooms and their states |
+
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
 ## Conventions
 
-1. **Edit only your folder.** No imports between systems; ESLint (`ana/no-cross-system-imports`) fails the build. The one exception is `src/systems/world/rooms/`, the shared room data.
+1. **Edit only your folder.** No imports between systems; ESLint (`ana/no-cross-system-imports`) fails the build. The one exception is `src/systems/world/rooms/`, the shared room data. `src/art/` is a shared library outside the systems: any system may import it as `@art/...`, and it imports only `three` and `@core` (`ana/art-imports`).
 2. **Talk through core:** events (`ctx.bus`), the entity registry (`ctx.entities`), per-run state (`ctx.run`) and the save (`ctx.kingdom`).
 3. **Shared files** (`src/core/**`, `src/systems/index.ts`): avoid. If you must, make an additive one-line change (a new event at the end of its section, a new optional field) and call it out in the PR. Need persistence? Use `ctx.kingdom.slice('<your id>', init)` instead of changing `KingdomSave`. Need a debug value? `ctx.debug.expose()`. Need strings? `registerStrings()`.
 4. **Requests, not effects.** Attacks are `player:attack` / `enemy:attack` requests; combat/ resolves them and emits the outcome. Feel is `fx:*` requests; juice/ decides how it looks.
 5. **Determinism:** randomness from `ctx.rng.fork('<your id>')`, gameplay in `update(dt)` (fixed 60 Hz, scaled), visuals that must move during hit-stop in `frame(alpha, realDt)`.
 6. Text through `t()` (`@core/strings`). Never colour alone for information. Units are metres, Y up, +Z towards the camera.
-7. Import core as `@core/...`.
+7. Import core as `@core/...` and art as `@art/...`.
+8. **Saves grow, never break.** New `KingdomSave` fields are additive and filled from `newKingdom()` on load. Default any nested field an older save may lack (for example `heir.look`).
 
 ## Core
 
@@ -54,8 +70,8 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
 | `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`) |
 | `entities.ts` | `PlayerHandle`, `Damageable`, `Interactable` registries, `RunState` |
-| `input/` | Actions, not keys. Keyboard, mouse and gamepad, remappable through settings. Taps are latched per fixed step |
-| `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed` |
+| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Taps are latched per fixed step |
+| `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, greybox lights, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
@@ -73,11 +89,23 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Enemies | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken` | world |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |
-| Inheritance | `item:granted`, `note:shown` | generation |
+| Inheritance | `item:granted`, `note:shown` | generation (and magic for `source: 'shrine'`) |
+| Generation (M2) | `room:changed`, `stash:opened` | generation |
+| Cast | `player:cast` | player |
+| Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
+| Guardian and seal | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
+| Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
+| Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
+| Sound requests | `fx:sound` | anyone; audio consumes |
+| Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset` | core (paused/resumed: settings) |
 
-Lifecycle: `game:ready` -> `generation:started` -> `run:started` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
+Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
+
+Requests, as in M1: `player:cast` is a request magic/ may refuse (cooldown); `spell:attack` is resolved by combat/ like `player:attack`; `cinematic:request` is played by camera/, and player/ drops control between `cinematic:started` and `cinematic:ended`.
+
+Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash'` and an optional `stack` (copies now owned); `chest:opened.kind` adds `'shrine' | 'stash'`.
 
 ## World-state (`KingdomSave`)
 
@@ -85,22 +113,41 @@ Lifecycle: `game:ready` -> `generation:started` -> `run:started` -> `room:entere
 {
   version: 1, kingdomId, seed,
   generation,                          // 1-based
-  heir: { name, generation },
+  heir: { name, generation, look? },   // look (HeirLook) from M2; absent in M1 saves
   rooms: { [roomId]: { stateId, changedInGeneration, visited, cleared: propId[], scuffs: Scuff[] } },
   bank,                                // banked coins
   inheritedChest: { itemId, note: { text, author } | null, opened },
   relics: [{ id, roomId, position, coins, generation, heirName }],
-  items: string[],                     // family magic items
-  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost }],
+  items: string[],                     // family magic items, one per copy (magic/)
+  finds: [{ itemId, generation, heirName, roomId, source }],          // every find, in order (magic/)
+  stashes: [{ id, roomId, propId, itemId, position, hiddenBy: { name, generation, look }, opensFrom, opened }],  // ancestor chests (generation/)
+  guardians: { [guardianId]: { met: number[], fought, spared, slain, lastOutcome, disposition } },  // (guardian/)
+  seals: { [sealId]: { broken, generation, heirName, outcome } },    // (guardian/)
+  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost, look?, changes?: [{ roomId, from, to, reason }], finds?: itemId[] }],
   systems: { [systemId]: unknown },    // private per-system slices
 }
 ```
+
+Shared value types for these live in `@core/types`: `ChangeReason`, `HeirLook`, `HeirAge`, `ItemSource`, `GuardianDisposition`, `GuardianOutcome`, `HeirMods` (with `noMods()` for a family with no items). Private state (storylets fired, shrine offers, music position) goes in `ctx.kingdom.slice()`, not here. The version stays 1: an M1 save loads and gains the new fields empty.
 
 Per-run, unsaved state is `ctx.run`: `runId`, `pouch`, `hearts`, `maxHearts`, `roomsVisited`, `runsThisSession`. Core resets it in place on `run:started`.
 
 ## Rooms
 
 Typed data in [`src/systems/world/rooms/`](../src/systems/world/rooms/types.ts): a `RoomDef` has a size, doors (each linking to a door in another room), and `states` - `base` plus any per-generation variants. A non-base state must have a door `tell` (`collapsed-floor`, `flooded`, `opened-wall`, ...). generation/ writes `kingdom.rooms[id].stateId`; world/ builds that state and shows the tell on doors leading in. `validateRooms()` is unit-tested.
+
+M2 room fields: `area: 'forest'`; `map` (grid cell for the map screen, x east and y south, forest at negative y); prop kinds `bramble`, `rotten-log`, `shrine`, `stash-chest`, `seal-stone`; block kind `tree`; spawn kinds `swarm` (with `count`) and `guardian`; door tell `cleared`; and on states `from` (states it may follow, default `['base']`), `deeds` (the `ChangeReason`s that favour it) and `npcs` (`NpcDef`, built by story/). `deriveState()` carries all three. world/ does not yet render the new prop and block kinds; their owners add them.
+
+The forest is fifteen rooms through a north gate in the back alley. Two branches split at woodcutter-camp and meet at thorn-maze; woodcutter-camp's shortcut back to forest-edge is blocked in base on both sides:
+
+```mermaid
+flowchart TB
+    BA[back-alley] --> FE[forest-edge] --> BP[bramble-path] --> EH[ember-hollow] --> MB[mossy-bridge] --> WC[woodcutter-camp]
+    WC -. shortcut .-> FE
+    WC --> FO[fallen-oak] --> SH[swarm-hive] --> MR[mushroom-ring] --> TM[thorn-maze]
+    WC --> HB[hunter-blind] --> SP[sunken-path] --> OS[old-shrine] --> TM
+    TM --> SA[stag-approach] --> GG[guardian-glade] --> SS[seal-stone]
+```
 
 ## Testing
 

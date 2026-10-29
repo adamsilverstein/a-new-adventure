@@ -8,8 +8,8 @@ work together as the prototype in
 
 Short answer: yes. One kingdom plays end to end from the first pot to the
 second heir recovering the first heir's relic in a changed room, with no
-page errors. One seam bug turned up (the inherited note shown twice); see
-below for its status.
+page errors. One seam bug turned up (the inherited note shown twice); generation/
+fixed it and the fix is merged here.
 
 ## What was merged
 
@@ -67,7 +67,7 @@ Screenshots from the play-through are in `~/Downloads/ana-m1-*.png`
 
 | Bug | Found by | Owner | Status |
 |---|---|---|---|
-| Inherited note shown twice: generation/'s stopgap `#inherited-note` and hud/'s `.hud-note` both render it (screenshot `ana-m1-04-inherited-chest.png`). The stopgap also lingers over the death veil and the next generation card. | smoke test "M1 loop", note count is 2 | generation (#40) | Asked generation to remove the overlay and switch its spec to the `note:shown` payload; re-merge when pushed |
+| Inherited note shown twice: generation/'s stopgap `#inherited-note` and hud/'s `.hud-note` both render it (screenshot `ana-m1-04-inherited-chest.png`). The stopgap also lingers over the death veil and the next generation card. | smoke test "M1 loop", note count is 2 | generation (#40) | Fixed in `generation` (dd1e8d1, "Hand the inherited note over to hud's card"), re-merged; smoke test passes |
 
 Not bugs, but worth knowing:
 
@@ -111,7 +111,7 @@ processes.
 | Enemies | Rusher and caster. |
 | Loot | Done, including bank and relics. |
 | Death | Done, about 2 s to the next heir. |
-| Generation | Done, pending the note fix above. |
+| Generation | Done. |
 | Onboarding | Pots, pot corridor with a weak rusher, dash gap, cracked wall with a hidden chest. Wordless. |
 | HUD | Done. |
 | Accessibility | Remapping, colour-safe tells, text scale, damage and game speed sliders, shake and rumble. |
@@ -131,7 +131,7 @@ gh pr edit 38 --base main               # world
 gh pr edit 39 --base main               # player
 gh pr edit 36 --base main               # combat and enemies
 gh pr edit 42 --base main               # loot
-gh pr edit 40 --base main               # generation (after its note fix)
+gh pr edit 40 --base main               # generation
 gh pr edit 37 --base main               # juice
 gh pr edit 43 --base main               # hud
 gh pr edit 45 --base main               # telemetry

@@ -119,9 +119,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		m.userData.noCutaway = true;
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	}
+	// The pit is a dark fill just under the floor. A deeper one pokes out below the low south wall in perspective.
 	for (const g of gaps) {
-		const pit = mesh(new BoxGeometry(g.w, 0.2, g.d), mats.pit);
-		pit.position.set(g.x, -2.5, g.z);
+		const pit = mesh(new BoxGeometry(g.w, slab, g.d), mats.pit);
+		pit.position.set(g.x, -slab / 2 - 0.08, g.z);
+		pit.castShadow = false;
 		pit.name = 'pit';
 		pit.userData.noCutaway = true;
 	}

@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '@core/bus';
+import type { GameContext } from '@core/context';
+import { Debug } from '@core/debug';
+import { Entities, newRunState, type Damageable, type PlayerHandle } from '@core/entities';
+import type { GameEvents } from '@core/events';
+import { Vector3 } from 'three';
+import { createCombatSystem } from '.';
+import { HURT_IFRAMES } from './rules';
+
+function setup(damageTaken = 1) {
+	const bus = new EventBus<GameEvents>();
+	const entities = new Entities();
+	entities.currentRoomId = 'r';
+	const events: string[] = [];
+	bus.onAny((type) => events.push(type));
+	const position = new Vector3(0, 0.85, 0);
+	const player = { position, facing: new Vector3(1, 0, 0), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
+	entities.player = player;
+	const shoves: number[] = [];
+	const heir: Damageable = {
+		id: 'player',
+		team: 'player',
+		kind: 'player',
+		subkind: 'heir',
+		roomId: 'r',
+		radius: 0.45,
+		maxHealth: 3,
+		health: 3,
+		position: () => ({ x: position.x, y: position.y, z: position.z }),
+		onHit: (h) => shoves.push(h.knockback),
+	};
+	entities.damageables.add(heir);
+	const debug = new Debug();
+	const ctx = { bus, entities, run: newRunState(), debug, settings: { get: () => ({ damageTaken }) } } as unknown as GameContext;
+	const combat = createCombatSystem();
+	combat.init(ctx);
+	const pot = (id: string, x: number, health = 1): Damageable => {
+		const d: Damageable = { id, team: 'neutral', kind: 'breakable', subkind: 'pot', roomId: 'r', radius: 0.45, maxHealth: health, health, position: () => ({ x, y: 0.4, z: 0 }) };
+		entities.damageables.add(d);
+		return d;
+	};
+	const enemy = (id: string, x: number, health = 2): Damageable => {
+		const d: Damageable = {
+			id,
+			team: 'enemy',
+			kind: 'enemy',
+			subkind: 'rusher',
+			roomId: 'r',
+			radius: 0.5,
+			maxHealth: health,
+			health,
+			position: () => ({ x, y: 0.6, z: 0 }),
+			onDeath: () => entities.damageables.remove(id),
+		};
+		entities.damageables.add(d);
+		return d;
+	};
+	const enemyAttack = (id = 'e1') => bus.emit('enemy:attack', { id, origin: { x: 0.5, y: 0.6, z: 0 }, direction: { x: -1, y: 0, z: 0 }, radius: 0.9, damage: 1, knockback: 9 });
+	return { bus, entities, ctx, combat, heir, player, pot, enemy, events, shoves, enemyAttack };
+}
+
+describe('combat', () => {
+	it('an enemy hit costs a heart, shoves the heir and grants i-frames', () => {
+		const s = setup();
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2);
+		expect(s.ctx.run.hearts).toBe(2);
+		expect(s.shoves).toEqual([9]);
+		expect(s.events).toContain('player:damaged');
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2);
+		for (let t = 0; t < HURT_IFRAMES + 0.05; t += 1 / 60) s.combat.update!(1 / 60);
+		s.enemyAttack();
+		expect(s.heir.health).toBe(1);
+	});
+
+	it('dashing dodges enemy attacks', () => {
+		const s = setup();
+		s.player.dashing = true;
+		s.enemyAttack();
+		expect(s.heir.health).toBe(3);
+		expect(s.events).not.toContain('player:damaged');
+	});
+
+	it('scales damage on the heir by the damage-taken assist', () => {
+		const s = setup(0.5);
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2.5);
+	});
+
+	it('the last heart kills the heir', () => {
+		const s = setup();
+		s.heir.health = 1;
+		s.enemyAttack('caster#3');
+		expect(s.events).toContain('player:died');
+		expect(s.events.indexOf('player:damaged')).toBeLessThan(s.events.indexOf('player:died'));
+	});
+
+	it('a swing hits enemies and pots in reach, never the heir', () => {
+		const s = setup();
+		const e = s.enemy('e1', 1.5);
+		const pot = s.pot('pot', 1.2);
+		const far = s.pot('far', 5);
+		s.bus.emit('player:attack', { origin: { x: 0.8, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 1, knockback: 6 });
+		expect(e.health).toBe(1);
+		expect(pot.health).toBe(0);
+		expect(far.health).toBe(1);
+		expect(s.heir.health).toBe(3);
+		expect(s.events).toEqual(expect.arrayContaining(['enemy:hit', 'breakable:smashed']));
+		expect(s.events).not.toContain('enemy:died');
+	});
+
+	it('kills an enemy at zero health', () => {
+		const s = setup();
+		s.enemy('e1', 1.5, 1);
+		s.bus.emit('player:attack', { origin: { x: 0.8, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 1, knockback: 6 });
+		expect(s.events).toContain('enemy:died');
+		expect(s.entities.damageables.get('e1')).toBeUndefined();
+	});
+
+	it('dash-smash: dashing through a pot smashes it once per dash, along the dash', () => {
+		const s = setup();
+		const wall = s.pot('wall', 0.6, 3);
+		const smashed: GameEvents['breakable:smashed'][] = [];
+		s.bus.on('breakable:smashed', (e) => smashed.push(e));
+		s.bus.emit('player:dash', { from: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+		s.player.dashing = true;
+		s.combat.update!(1 / 60);
+		s.combat.update!(1 / 60);
+		expect(wall.health).toBe(2);
+		s.bus.emit('player:dash', { from: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+		s.combat.update!(1 / 60);
+		expect(wall.health).toBe(1);
+		const pot = s.pot('pot', 0.9);
+		s.combat.update!(1 / 60);
+		expect(pot.health).toBe(0);
+		expect(smashed[0]?.direction).toEqual({ x: 1, y: 0, z: 0 });
+	});
+
+	it('dash contact does not hurt enemies', () => {
+		const s = setup();
+		const e = s.enemy('e1', 0.5);
+		s.bus.emit('player:dash', { from: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+		s.player.dashing = true;
+		s.combat.update!(1 / 60);
+		expect(e.health).toBe(2);
+	});
+
+	it('heals up to max and refills on a new run', () => {
+		const s = setup();
+		s.enemyAttack();
+		const g: Record<string, unknown> = {};
+		s.ctx.debug.install(g, {});
+		const game = g.__game as { do(a: string, ...args: unknown[]): unknown };
+		game.do('healPlayer', 5);
+		expect(s.heir.health).toBe(3);
+		expect(s.events).toContain('player:healed');
+		s.heir.health = 1;
+		s.bus.emit('run:started', { runId: 'r2', generation: 2, heirName: 'Bryn' });
+		expect(s.heir.health).toBe(3);
+		expect(s.ctx.run.hearts).toBe(3);
+	});
+});

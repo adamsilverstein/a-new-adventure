@@ -1,15 +1,20 @@
 # combat/ - owner #5
 
-Hit resolution, health, hearts, knockback, invulnerability frames, death. Shares owner with enemies/ but is a separate folder so player-vs-pot and enemy-vs-player rules live in one place.
+Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-smash. Shares owner with enemies/ but is a separate folder so player-vs-pot and enemy-vs-player rules live in one place.
 
 | | |
 |---|---|
-| Emits | `combat:hit`, `player:damaged`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
-| Consumes | `player:attack`, `enemy:attack`, `enemy:projectile` (TODO), `run:started` (refill hearts) |
-| Writes | `Damageable.health`, `ctx.run.hearts` / `maxHearts` |
-| Reads | `ctx.entities.damageables`, `ctx.settings.damageTaken` (applied to damage on the heir only) |
+| Emits | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
+| Consumes | `player:attack`, `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `run:started` (refill hearts) |
+| Writes | `Damageable.health`, `ctx.run.hearts` |
+| Reads | `ctx.entities.damageables`, `ctx.entities.player` (`dashing`, `controllable`, `position`), `ctx.settings.damageTaken` (applied to damage on the heir only) |
 
-Notes
-- Owners of damageables (player/, enemies/, world/) only react via `onHit` / `onDeath`; they never emit hit or death events themselves.
+Rules ([`rules.ts`](rules.ts))
 - Teams: the heir hits enemies and neutral breakables; enemies hit only the heir.
-- Debug: `__game.do('damagePlayer', n)`.
+- **Dash-smash:** while `player.dashing`, any breakable the heir's body touches takes 1 damage, once per breakable per dash, bursting along the dash direction. Dash contact does not hurt enemies. player/ and world/ should not detect dash contact themselves.
+- **I-frames:** the heir ignores enemy attacks while dashing, for 1 s after taking a hit, and while not `controllable`.
+- Knockback: `HitInfo.direction` is a unit vector away from the hit (biased along the swing) for bodies, and the swing or dash direction for breakables. `knockback` is a speed in m/s; owners apply it in `onHit`.
+- Owners of damageables (player/, enemies/, world/) only react via `onHit` / `onDeath`; they never emit hit or death events themselves.
+- `sourceId` / `attackerId` is `player`, an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
+
+Debug: `__game.do('damagePlayer', n)` (ignores i-frames), `__game.do('healPlayer', n)`, `__game.invulnerable`.

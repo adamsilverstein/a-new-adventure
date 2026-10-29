@@ -38,5 +38,12 @@ test('every forest stub builds, and the back alley gate leads into the forest', 
 	await page.evaluate(() => window.__game!.move(0, -1));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'forest-edge');
 	await page.evaluate(() => window.__game!.move(0, 0));
+
+	// The woodcutters' shortcut (forest-edge north, z=-8) is barricaded in base: walking into it goes nowhere.
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: -6.6 }));
+	await page.evaluate(() => window.__game!.move(0, -1));
+	await page.waitForTimeout(1500);
+	await page.evaluate(() => window.__game!.move(0, 0));
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('forest-edge');
 	expect(errors).toEqual([]);
 });

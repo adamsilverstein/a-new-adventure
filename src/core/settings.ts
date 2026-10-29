@@ -1,6 +1,6 @@
 import type { EventBus } from './bus';
 import type { GameEvents } from './events';
-import { DEFAULT_BINDINGS, type Bindings } from './input/bindings';
+import { ACTIONS, DEFAULT_BINDINGS, type Bindings } from './input/bindings';
 import { STORAGE_PREFIX, type KeyValueStorage } from './storage';
 
 /** Player-facing settings, persisted across sessions. The settings/ system owns the UI. */
@@ -65,21 +65,48 @@ export class SettingsStore {
 	}
 
 	private load(): Settings {
-		const defaults = structuredClone(DEFAULT_SETTINGS);
 		try {
 			const raw = this.storage.getItem(KEY);
-			if (!raw) return defaults;
-			const saved = JSON.parse(raw) as Partial<Settings>;
-			return {
-				...defaults,
-				...saved,
-				bindings: {
-					keyboard: { ...defaults.bindings.keyboard, ...saved.bindings?.keyboard },
-					gamepad: { ...defaults.bindings.gamepad, ...saved.bindings?.gamepad },
-				},
-			};
+			return raw ? sanitizeSettings(JSON.parse(raw)) : structuredClone(DEFAULT_SETTINGS);
 		} catch {
-			return defaults;
+			return structuredClone(DEFAULT_SETTINGS);
 		}
 	}
+}
+
+const RANGES: Record<'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume', [number, number]> = {
+	gameSpeed: [0.25, 1.5],
+	damageTaken: [0, 2],
+	textScale: [0.75, 2],
+	screenShake: [0, 2],
+	volume: [0, 1],
+};
+
+/**
+ * Rebuild settings from untrusted saved JSON: clamp numbers, keep only real
+ * booleans and well-formed bindings, default everything else. A bad save
+ * must never stall the loop or break input.
+ */
+export function sanitizeSettings(saved: unknown): Settings {
+	const out = structuredClone(DEFAULT_SETTINGS);
+	if (!saved || typeof saved !== 'object') return out;
+	const s = saved as Record<string, unknown>;
+	for (const [key, [min, max]] of Object.entries(RANGES) as [keyof typeof RANGES, [number, number]][]) {
+		const v = s[key];
+		if (typeof v === 'number' && Number.isFinite(v)) out[key] = Math.min(max, Math.max(min, v));
+	}
+	if (typeof s.colourSafe === 'boolean') out.colourSafe = s.colourSafe;
+	if (typeof s.rumble === 'boolean') out.rumble = s.rumble;
+	const bindings = (s.bindings ?? {}) as Record<string, unknown>;
+	for (const device of ['keyboard', 'gamepad'] as const) {
+		const saved = (bindings[device] ?? {}) as Record<string, unknown>;
+		const type = device === 'keyboard' ? 'string' : 'number';
+		for (const action of ACTIONS) {
+			const list = saved[action];
+			if (Array.isArray(list) && list.every((x) => typeof x === type)) {
+				(out.bindings[device] as Record<string, unknown[]>)[action] = [...list];
+			}
+		}
+	}
+	return out;
 }

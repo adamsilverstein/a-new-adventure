@@ -1,10 +1,14 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ROOMS } from '../src/systems/world/rooms';
 import { bootGame } from './game';
+
+/** The back alley's north gate into the forest, read from the room data so village layout changes don't break the walk. */
+const GATE_X = ROOMS['back-alley']!.doors.find((d) => d.to === 'forest-edge')!.offset;
 
 /** Room-local waypoints per room, steered to with held WASD keys. The last one is past the exit door. */
 const ROUTE: [room: string, points: [number, number][]][] = [
-	// Along the north side of the alley, clear of the south door at x=-2, to the north gate at x=-9.
-	['back-alley', [[6, -1], [-9, -1.2], [-9, -6]]],
+	// Along the north side of the alley to the north gate, wherever the village layout puts it.
+	['back-alley', [[6, -1], [GATE_X, -1.2], [GATE_X, -6]]],
 	// Up from the gate, then east under the pot trail.
 	['forest-edge', [[0.5, -0.3], [13, -0.3]]],
 	// The open north lane, past its rushers.

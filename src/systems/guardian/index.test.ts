@@ -19,7 +19,10 @@ const glade: RoomDef = {
 	size: { width: 30, depth: 26 },
 	spawn: { x: 0, z: 11 },
 	doors: [],
-	states: { base: { label: 'Glade', blocks: [], props: [], spawns: [{ id: 'old-stag', kind: 'guardian', x: 0, z: 0 }] } },
+	states: {
+		base: { label: 'Glade', blocks: [], props: [], spawns: [{ id: 'old-stag', kind: 'guardian', x: 0, z: 0 }] },
+		trampled: { label: 'Trampled', blocks: [{ kind: 'rubble', x: 2, z: 2, w: 1, d: 1 }], props: [], spawns: [{ id: 'old-stag', kind: 'guardian', x: 0, z: 0 }] },
+	},
 };
 const sealRoom: RoomDef = {
 	id: 'seal',
@@ -67,13 +70,16 @@ function setup(storage = new MemoryStorage()) {
 	const nextGeneration = () => kingdom.update((s) => void (s.generation += 1));
 	const names = () => events.map((e) => e.type);
 	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string } | null);
-	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities };
+	const debugSnapshot = () => ctx.debug.snapshot();
+	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot };
 }
 
 /** Beat it down to its kneel. */
 function bringLow(s: ReturnType<typeof setup>): void {
 	while (s.state()?.state !== 'kneel') s.hit(2);
 }
+
+const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number; rooms: string[] } | null;
 
 describe('guardian system', () => {
 	it('meets the heir in the glade, wary, and records the meeting', () => {
@@ -111,6 +117,7 @@ describe('guardian system', () => {
 		s.enter('glade');
 		expect(s.state()).toMatchObject({ form: 'old-stag', disposition: 'friendly', state: 'friendly' });
 		expect(s.stag()).toBeUndefined();
+		expect(s.names().filter((n) => n === 'enemy:spawned')).toHaveLength(1);
 		s.step(3);
 		expect(s.names().filter((n) => n === 'enemy:attack')).toEqual([]);
 		s.enter('seal');
@@ -166,8 +173,41 @@ describe('guardian system', () => {
 		expect(s.events.find((e) => e.type === 'seal:broken')?.payload).toMatchObject({ sealId: 'seal-stone', roomId: 'seal', generation: 1, heirName: 'Aldric', outcome: 'spared' });
 		expect(seal().enabled()).toBe(false);
 
+		// The break pushes the camera in on the seal, skippable after 2 s.
+		const request = s.events.find((e) => e.type === 'cinematic:request')?.payload;
+		expect(request).toMatchObject({ id: 'seal-break:kneel', focus: { x: 0, z: -2 }, skipAfterMs: 2000 });
+		expect(s.names().indexOf('seal:broken')).toBeLessThan(s.names().indexOf('cinematic:request'));
+
 		const reloaded = new KingdomStore(storage, new EventBus<GameEvents>(), 'k', 1);
 		expect(reloaded.get().seals['seal-stone']).toEqual({ broken: true, generation: 1, heirName: 'Aldric', outcome: 'spared' });
 		expect(reloaded.get().guardians['old-stag']?.disposition).toBe('friendly');
+	});
+
+	it('stages the seal break with a montage of the rooms the family changed, and clears on cinematic:ended', () => {
+		const s = setup();
+		s.kingdom.update((k) => {
+			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'glade', coinsBanked: 0, coinsLost: 0, changes: [{ roomId: 'glade', from: 'base', to: 'trampled', reason: 'fought' }] });
+		});
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		expect(showOf(s)).toMatchObject({ ms: 0, rooms: ['glade'] });
+		s.step(1.6);
+		const cues = s.events.filter((e) => e.type === 'fx:sound').map((e) => (e.payload as { cue: string }).cue);
+		expect(cues).toEqual(expect.arrayContaining(['seal-crack', 'seal-break']));
+		// A skip (or the camera finishing) ends the shot; the stage clears.
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect(showOf(s)).toBeNull();
+	});
+
+	it('clears the stage on time even with no camera to end the shot', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		s.step(10);
+		expect(showOf(s)).toBeNull();
 	});
 });

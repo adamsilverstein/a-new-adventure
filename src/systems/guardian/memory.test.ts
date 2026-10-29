@@ -64,7 +64,9 @@ describe('yield and strike', () => {
 	it('slays only on a deliberate swing after the grace', () => {
 		expect(judgeHit({ kneeling: true, kneelTime: 0.1 }, 3, 24, 'player')).toBe('absorb');
 		expect(judgeHit({ kneeling: true, kneelTime: KNEEL_GRACE }, 3, 24, 'player')).toBe('slay');
-		// A stray spell is not a deliberate strike.
+		// A stray spell is not a deliberate strike: spell hits carry the spell:attack id, never 'player'.
 		expect(judgeHit({ kneeling: true, kneelTime: 5 }, 3, 24, 'ember#3')).toBe('absorb');
+		expect(judgeHit({ kneeling: true, kneelTime: 5 }, 3, 24, 'spell:ember')).toBe('absorb');
+		expect(judgeHit({ kneeling: true, kneelTime: 5 }, 3, 24, 'guardian-glade:old-stag')).toBe('absorb');
 	});
 });

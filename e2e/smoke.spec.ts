@@ -373,8 +373,11 @@ test('M2 slice: spell in generation 1, a changed forest room in 2, the grandfath
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ember-hollow'));
 	await useProp(page, 'ember-hollow:ember-chest', 0, 0.9);
 	await page.waitForFunction(() => (window.__game as unknown as { magic: { stacks: Record<string, number> } }).magic.stacks['ember-charm'] === 1);
+	const swingsBefore = await inGame(page, (g) => (g.heirVisual?.played ?? []).filter((c: string) => c === 'attack').length);
 	await tap(page, 'cast');
 	await page.waitForFunction(() => window.__game!.events.includes('spell:cast'));
+	// player/ poses the heir for the cast (#104's onCast).
+	expect(await inGame(page, (g) => (g.heirVisual?.played ?? []).filter((c: string) => c === 'attack').length)).toBeGreaterThan(swingsBefore);
 
 	// The first heir into old-shrine leaves the blade in the stash chest.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'old-shrine'));

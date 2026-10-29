@@ -7,7 +7,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | | |
 |---|---|
 | Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact`, `player:cast` |
-| Consumes | `run:started` (make controllable, build this generation's heir from `kingdom.heir.look`), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`) |
+| Consumes | `run:started` (make controllable, build this generation's heir from `kingdom.heir.look`), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `spell:cast` (cast pose), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
 | Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items`, `kingdom.heir.look`, `ctx.time.inHitStop` |
 

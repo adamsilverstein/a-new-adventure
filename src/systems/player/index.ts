@@ -179,6 +179,8 @@ export function createPlayerSystem(): GameSystem {
 			});
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
+			// Pose only for casts magic/ actually fired, so a press inside the cooldown doesn't swing.
+			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });

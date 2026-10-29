@@ -25,14 +25,17 @@ test('every room builds, and walking into a doorway moves to the linked room', a
 	}
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	// Record where room:entered puts the heir; the walk keeps going after arrival on a slow runner.
+	await inGame(page, (g) => {
+		g.bus.on('room:entered', (e: { spawn: object }) => (g.__spawn = e.spawn));
+	});
 	// Stand just inside the east door (wall at x=18, door at z=2) and walk east.
 	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 16, y: 0, z: 2 }));
 	await page.evaluate(() => window.__game!.move(1, 0));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'pot-corridor');
 	await page.evaluate(() => window.__game!.move(0, 0));
-	const pos = await page.evaluate(() => window.__game!.playerPosition!);
-	// Arrives 1.5 m inside the west door (x=-11), possibly a step further before the move is released.
-	expect(pos.x).toBeLessThan(-6);
+	// Arrives 1.5 m inside the corridor's west door (x=-11).
+	expect(await inGame(page, (g) => g.__spawn)).toEqual({ x: -9.5, y: 0, z: 0 });
 	expect(await page.evaluate(() => window.__game!.events)).toEqual(expect.arrayContaining(['door:opened', 'room:exited', 'room:entered']));
 	expect(errors).toEqual([]);
 });

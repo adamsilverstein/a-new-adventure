@@ -77,8 +77,9 @@ const overgrown = deriveState(base, {
 });
 
 /**
- * Where the branches meet. Both south doors open into one antechamber, so an heir
- * from either branch sees the other branch's door (and its tell) beside them. Two
+ * Where the branches meet. Both south doors open into one antechamber; the doors sit
+ * in the camera-side wall, so the tell board between them carries the other branch's
+ * change and the way north. Two
  * low thorn hedges split the room into three bands. Each hedge has a long way
  * round and a bramble plug the heir can cut or burn for a shortcut, so the Ember
  * spell pays off here. The middle band is the last fight before the guardian:

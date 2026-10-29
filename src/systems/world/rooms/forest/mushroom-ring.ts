@@ -1,8 +1,12 @@
-import type { RoomDef } from '../types';
+import type { BlockDef, RoomDef } from '../types';
 
 /**
  * The forest shrine: one stackable item each generation.
- * Stub from #50: the base layout is filled in by the forest room teams.
+ *
+ * A breather after the swarm and a reward: the shrine stands in a fairy ring of mushrooms,
+ * open to the south so it's the first thing the heir sees. Two rushers stand back by the
+ * north exit, out of aggro range at the shrine, to try the new item on. A bramble gap in
+ * the south-east trees hides a chest.
  */
 export const mushroomRing: RoomDef = {
 	id: 'mushroom-ring',
@@ -10,12 +14,46 @@ export const mushroomRing: RoomDef = {
 	area: 'forest',
 	size: { width: 20, depth: 20 },
 	map: { x: 2, y: -5 },
-	spawn: { x: 0, z: 0 },
+	spawn: { x: 0, z: 7 },
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'swarm-hive', toDoor: 'north' },
 		{ id: 'north', side: 'north', offset: 0, to: 'thorn-maze', toDoor: 'south-east' },
 	],
 	states: {
-		base: { label: 'Mushroom ring', blocks: [], props: [], spawns: [] },
+		base: {
+			label: 'Mushroom ring',
+			blocks: [
+				...ring(),
+				// The south-east nook, closed by one bramble. Low bushes, so the chest peeks over them.
+				{ id: 'nook-w', kind: 'tree', x: 5.6, z: 8, w: 1.2, d: 4, h: 1.6 },
+				{ id: 'nook-n', kind: 'tree', x: 8.6, z: 5.6, w: 2.8, d: 1.2, h: 1.6 },
+				{ id: 'oak-nw', kind: 'tree', x: -8.3, z: -8.3, w: 2, d: 2 },
+				{ id: 'oak-ne', kind: 'tree', x: 8.3, z: -8.3, w: 2, d: 2 },
+			],
+			props: [
+				{ id: 'shrine', kind: 'shrine', x: 0, z: -1 },
+				{ id: 'nook-bramble', kind: 'bramble', x: 6.7, z: 5.6 },
+				{ id: 'nook-chest', kind: 'chest', x: 8, z: 8.2, loot: 12 },
+				{ id: 'ring-pot-1', kind: 'pot', x: -5.5, z: 1.5, loot: 2 },
+				{ id: 'ring-pot-2', kind: 'pot', x: 5.2, z: 1.8, loot: 2 },
+				{ id: 'ring-pot-3', kind: 'pot', x: -4, z: 6, loot: 1 },
+				{ id: 'north-crate', kind: 'crate', x: 3, z: -8.5, loot: 3 },
+			],
+			spawns: [
+				{ id: 'ring-rusher-1', kind: 'rusher', x: -6.5, z: -6.2 },
+				{ id: 'ring-rusher-2', kind: 'rusher', x: 6.5, z: -6.2 },
+			],
+		},
 	},
 };
+
+/** Eleven mushroom caps round the shrine, every 30 degrees but south. Low enough to see over, far enough apart to walk between. */
+function ring(): BlockDef[] {
+	const caps: BlockDef[] = [];
+	for (let deg = 0; deg < 360; deg += 30) {
+		if (deg === 90) continue;
+		const a = (deg * Math.PI) / 180;
+		caps.push({ id: `cap-${deg}`, kind: 'rubble', x: Math.round(Math.cos(a) * 3.5 * 100) / 100, z: Math.round((-1 + Math.sin(a) * 3.5) * 100) / 100, w: 0.7, d: 0.7, h: 0.5 });
+	}
+	return caps;
+}

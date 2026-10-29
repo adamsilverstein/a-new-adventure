@@ -63,7 +63,7 @@ export interface BuiltRoom {
 type CutawaySide = WallSide | 'interior';
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
-const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3 };
+const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
 /** Build one room state into the scene: meshes, static colliders, breakables, chests, doors and tells. */
 export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): BuiltRoom {
@@ -162,6 +162,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			case 'rubble':
 				solidBox(block, block.h ?? 0.6, mats.rubble, 'interior').name = `block:${block.id ?? block.kind}`;
+				break;
+			case 'tree':
+				solidBox(block, block.h ?? 3, mats.tree, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
 		}
 	}
@@ -301,6 +304,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'crate':
 			case 'barrel':
 			case 'cracked-wall':
+			case 'bramble':
+			case 'rotten-log':
 				buildBreakable(prop);
 				return;
 			case 'chest':
@@ -314,12 +319,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'house':
 				buildHouse(prop);
 				return;
+			case 'shrine':
+				buildShrine(prop);
+				return;
 		}
 	}
 
 	function buildBreakable(prop: PropDef): void {
 		const id = `${roomId}:${prop.id}`;
-		const persistent = prop.kind === 'cracked-wall';
+		const persistent = prop.kind === 'cracked-wall' || prop.kind === 'rotten-log';
 		const rot = prop.rotation ?? 0;
 		if (persistent ? cleared.has(prop.id) : env.smashedThisRun.has(id)) {
 			if (persistent) wallRemains(prop);
@@ -368,6 +376,44 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				c = collider(rapier.ColliderDesc.cylinder(0.475, 0.36), Layer.breakable, prop.x, 0.475, prop.z);
 				radius = 0.45;
 				height = 0.5;
+				break;
+			}
+			case 'bramble': {
+				// Greybox thorn bush: a squat clump with a few spikes.
+				mesh(new CylinderGeometry(0.38, 0.48, 0.7, 7), mats.bramble, obj).position.y = 0.35;
+				for (const [x, z, rz] of [
+					[0.3, 0, -0.6],
+					[-0.3, 0.1, 0.6],
+					[0, -0.3, 0],
+				] as const) {
+					const spike = mesh(new ConeGeometry(0.08, 0.5, 4), mats.bramble, obj);
+					spike.position.set(x, 0.8, z);
+					spike.rotation.z = rz;
+				}
+				c = collider(rapier.ColliderDesc.cylinder(0.4, 0.45), Layer.breakable, prop.x, 0.4, prop.z);
+				radius = 0.5;
+				height = 0.4;
+				break;
+			}
+			case 'rotten-log': {
+				// Greybox rotten trunk: low enough to show what's behind it, cracks spreading as it's hit.
+				mesh(new BoxGeometry(3, 1.1, 0.7), mats.rottenLog, obj).position.y = 0.55;
+				for (const [x, rz] of [
+					[-0.8, 0.5],
+					[0.2, -0.6],
+					[0.9, 0.3],
+				] as const) {
+					for (const face of [-1, 1]) {
+						const crack = mesh(new BoxGeometry(0.12, 0.8, 0.03), mats.crack, obj);
+						crack.position.set(x, 0.55, face * 0.36);
+						crack.rotation.z = rz;
+						crack.visible = x < 0;
+						cracks.push(crack);
+					}
+				}
+				c = collider(rapier.ColliderDesc.cuboid(1.5, 0.55, 0.35), Layer.breakable, prop.x, 0.55, prop.z, rot);
+				radius = 1.5;
+				height = 0.6;
 				break;
 			}
 			default: {
@@ -543,6 +589,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		sign.rotation.x = Math.PI / 2;
 		sign.position.set(0.75, 1.75, 0.05);
 		collider(rapier.ColliderDesc.cuboid(0.55, 0.45, 0.4), Layer.static, prop.x, 0.45, prop.z);
+	}
+
+	/** Greybox shrine plinth. magic/ owns the offer; this is only the marker and its collider. */
+	function buildShrine(prop: PropDef): void {
+		const obj = new Group();
+		obj.name = 'shrine';
+		obj.position.set(prop.x, 0, prop.z);
+		group.add(obj);
+		mesh(new BoxGeometry(1.2, 0.9, 1.2), mats.shrine, obj).position.y = 0.45;
+		mesh(new ConeGeometry(0.35, 0.8, 6), mats.chestTrim, obj).position.y = 1.3;
+		collider(rapier.ColliderDesc.cuboid(0.6, 0.45, 0.6), Layer.static, prop.x, 0.45, prop.z);
 	}
 
 	/** The family house: walls, pitched roof, a front door facing south onto the yard. */

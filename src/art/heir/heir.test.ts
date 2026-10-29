@@ -79,6 +79,19 @@ describe('buildHeir', () => {
 		expect(a.mesh.material).toBe(b.mesh.material);
 	});
 
+	it('gives one heir its own rimmed material without touching the shared one', () => {
+		const a = buildHeir(lookFor(1, 1, 'old'));
+		const b = buildHeir(lookFor(2, 1, 'old'));
+		const own = a.ownMaterial();
+		own.opacity = 0.4;
+		expect(a.mesh.material).toBe(own);
+		expect(b.mesh.material).not.toBe(own);
+		expect((b.mesh.material as typeof own).opacity).toBe(1);
+		expect(own.customProgramCacheKey()).toBe('ana-rim');
+		expect(a.ownMaterial()).toBe(own);
+		a.dispose();
+	});
+
 	it('plays the slower walk for the old heir and the quicker one for the young', () => {
 		const young = buildHeir(lookFor(1, 1, 'young'));
 		const old = buildHeir(lookFor(1, 1, 'old'));

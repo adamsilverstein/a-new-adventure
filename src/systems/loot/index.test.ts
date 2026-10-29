@@ -245,6 +245,19 @@ describe('loot', () => {
 			expect(second.ctx.run.pouch).toBe(36);
 		});
 
+		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 10;
+			first.step(1);
+			first.bus.emit('room:exited', { roomId: 'village' });
+			first.bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'west', spawn: { x: -8, y: 0, z: 1 } });
+			// The room-entry checkpoint, before any step runs.
+			first.kingdom.save();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toMatchObject([{ roomId: 'pot-corridor', position: { x: -8, y: 0, z: 1 }, coins: 10 }]);
+		});
+
 		it('leaves only the death relic when the heir died before the reload', async () => {
 			const first = await setup();
 			first.enter('village');

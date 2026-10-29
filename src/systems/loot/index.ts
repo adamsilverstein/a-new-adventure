@@ -274,10 +274,15 @@ export function createLootSystem(): GameSystem {
 					const feet = ctx.entities.player?.position;
 					dropRelic(feet ? { x: feet.x, y: 0, z: feet.z } : position, room || roomId || '');
 				}),
-				c.bus.on('room:entered', ({ roomId: id, stateId }) => {
+				c.bus.on('room:entered', ({ roomId: id, stateId, spawn }) => {
 					clearRoom();
 					roomId = id;
 					registerBank(id, stateId);
+					// The room-entry checkpoint save should already place a carried pouch here, at the arrival spot.
+					if (slice.carried) {
+						slice.carried.roomId = id;
+						slice.carried.position = { x: spawn.x, y: 0, z: spawn.z };
+					}
 					for (const relic of ctx.kingdom.get().relics) if (relic.roomId === id) showRelic(relic);
 				}),
 				c.bus.on('room:exited', () => {

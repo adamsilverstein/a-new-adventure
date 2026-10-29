@@ -40,8 +40,9 @@ Fill these in during play. The definitions are in [gate-scoring.md](gate-scoring
 |---|---|
 | Died (first death) at | __:__ |
 | What they said about changes after death (live, before the questions) | |
-| Started run 2? | yes / no |
-| Time from death to run 2 started | __ s (death __:__, control in run 2 __:__) |
+| Pressed "Continue as <heir>"? | yes / no |
+| Time from death to Continue | __ s (death __:__, Continue __:__) |
+| What they did at the prompt (read the card, waited, pressed at once) | |
 | Did they go and look at a changed room? | yes / no |
 | Which room, and how did they get there | e.g. "saw the flooded tell at the door, went straight in" |
 | Did they say it was changed, in their words? | |
@@ -107,8 +108,10 @@ The game logs each run locally (length, death spot, loot carried vs banked, room
 | Death spot (room) | |
 | Loot carried vs banked | |
 | Rooms visited in run 2 | |
-| Run 2 engaged (`gate.secondRunEngaged`) | yes / no |
-| Death to first input in run 2 (`gate.deathToSecondRunInputMs`) | |
+| Continue pressed (`gate.continuePressed`) | yes / no |
+| Death to Continue (`gate.deathToContinueMs`) | |
+| Stopped at the prompt (`gate.endedWithoutContinue`) | yes / no |
+| Played into a room after Continue (`gate.secondRunEngaged`, supporting only) | yes / no |
 | Changed rooms entered | |
 
 If your notes and the file disagree, trust the recording, and note the mismatch here for the telemetry owner ([#9](https://github.com/adamsilverstein/a-new-adventure/issues/9)).

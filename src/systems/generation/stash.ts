@@ -122,12 +122,13 @@ export const STAGE = {
 	kneel: { x: -1.0, y: 0, z: 0.05 },
 	ancestor: { x: 0.7, y: 0.3, z: -0.75 },
 	/** Look-at point for the close-up: between the two heads and the lid. */
-	focus: { x: -0.3, y: 1.15, z: -0.3 },
+	focus: { x: -0.3, y: 1.45, z: -0.3 },
 	/**
 	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40). With
-	 * #59's heir at 1.15x, both heads fit at 2.6 m with a little room at the sides.
+	 * #59's heir at 1.15x the standing grandfather's head leaves the top of that frame,
+	 * so this sits at 3 m and looks a little higher: both heads in, about 90 px each.
 	 */
-	distance: 2.6,
+	distance: 3,
 } as const;
 
 /** Unit facing from the kneel spot to the chest, in room coordinates. */

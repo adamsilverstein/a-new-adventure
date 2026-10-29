@@ -42,6 +42,8 @@ export interface BuildEnv {
 	smashedThisRun: Set<string>;
 	inheritedOpened(): boolean;
 	markInheritedOpened(): void;
+	/** Origin of the attack combat/ is resolving this step, if any: long breakables measure from it. */
+	attackOrigin(): { x: number; z: number } | null;
 }
 
 export interface DoorVisual {
@@ -557,7 +559,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'bramble': {
-				obj.add(kit.bramble({ seed: seedOf(prop.id) }));
+				obj.add(kit.bramble({ seed: seedOf(prop.id), material: mats.brambleKit }));
 				c = collider(rapier.ColliderDesc.cylinder(0.4, 0.45), Layer.breakable, prop.x, 0.4, prop.z);
 				radius = 0.5;
 				height = 0.4;
@@ -662,9 +664,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				maxHealth,
 				health: maxHealth,
 				position: () => {
-					const heir = ctx.entities.player?.position;
-					if (!along || !heir) return { x: prop.x, y: height, z: prop.z };
-					const q = nearestOnSegment(heir, prop, along, rot);
+					// Nearest the swing or spell being resolved, else the heir (dash strikes).
+					const from = env.attackOrigin() ?? ctx.entities.player?.position;
+					if (!along || !from) return { x: prop.x, y: height, z: prop.z };
+					const q = nearestOnSegment(from, prop, along, rot);
 					return { x: q.x, y: height, z: q.z };
 				},
 				onHit: () => {
@@ -675,6 +678,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				},
 				onDeath: () => {
 					obj.removeFromParent();
+					// Kit meshes are heavy; free them now rather than holding them until the room unloads.
+					obj.traverse((o) => o instanceof Mesh && o.geometry.dispose());
 					removeCollider(c);
 					ctx.entities.damageables.remove(id);
 					liveBreakables.delete(id);

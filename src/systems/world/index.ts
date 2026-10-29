@@ -26,6 +26,8 @@ export function createWorldSystem(): GameSystem {
 	/** Door the heir arrived through; it re-arms once they step out of the doorway. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
+	/** Set by player:attack and spell:attack (world/ hears them before combat/), cleared each step. */
+	let attackOrigin: { x: number; z: number } | null = null;
 	let clock = 0;
 	let fade = 0;
 	let fadeEl: HTMLDivElement | null = null;
@@ -49,6 +51,7 @@ export function createWorldSystem(): GameSystem {
 				smashedThisRun,
 				inheritedOpened: () => inheritedOpenedThisRun || ctx.kingdom.get().inheritedChest.opened,
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
+				attackOrigin: () => attackOrigin,
 			},
 			def,
 			state,
@@ -135,6 +138,9 @@ export function createWorldSystem(): GameSystem {
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
+			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
+			c.bus.on('player:attack', ({ origin }) => (attackOrigin = origin));
+			c.bus.on('spell:attack', ({ origin }) => (attackOrigin = origin));
 			c.bus.on('run:started', () => {
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = false;
@@ -165,6 +171,7 @@ export function createWorldSystem(): GameSystem {
 			);
 		},
 		update() {
+			attackOrigin = null;
 			checkDoors();
 			checkPits();
 		},

@@ -120,7 +120,7 @@ export const STAGE = {
 	kneel: { x: -1.0, y: 0, z: 0.05 },
 	ancestor: { x: 0.7, y: 0.3, z: -0.75 },
 	/** Look-at point for the close-up: between the two heads and the lid. */
-	focus: { x: -0.15, y: 1.15, z: -0.3 },
+	focus: { x: -0.3, y: 1.15, z: -0.3 },
 	/**
 	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40);
 	 * the greybox heir is too wide to share that frame with the grandfather, so

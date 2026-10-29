@@ -110,6 +110,7 @@ The game logs each run locally (length, death spot, loot carried vs banked, room
 | Rooms visited in run 2 | |
 | Continue pressed (`gate.continuePressed`) | yes / no |
 | Death to Continue (`gate.deathToContinueMs`) | |
+| Stopped at the prompt (`gate.endedWithoutContinue`) | yes / no |
 | Played into a room after Continue (`gate.secondRunEngaged`, supporting only) | yes / no |
 | Changed rooms entered | |
 

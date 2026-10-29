@@ -189,7 +189,8 @@ export function createLootSystem(): GameSystem {
 					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
 				}),
 				c.bus.on('chest:opened', ({ chestId, kind, roomId: room, position }) => {
-					if (kind === 'inherited') return;
+					// Inherited, shrine and stash chests hold items, not coins.
+					if (kind !== 'normal' && kind !== 'hidden') return;
 					const prop = findProp(room, chestId);
 					// Out of the lid and towards the camera, so the fountain reads.
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });

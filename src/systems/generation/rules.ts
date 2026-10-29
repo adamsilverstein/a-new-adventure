@@ -1,6 +1,6 @@
 import type { RoomRecord } from '@core/kingdom';
 import { Rng } from '@core/rng';
-import type { RoomId, RoomStateId } from '@core/types';
+import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
 
 /**
@@ -18,8 +18,8 @@ export interface RoomDeeds {
 	visited: boolean;
 }
 
-/** Strongest deed behind a change, strongest first. `time` means nobody touched it. */
-export type ChangeReason = 'died' | 'smashed' | 'fought' | 'visited' | 'time';
+/** Moved to core so `room:changed` can carry it. Re-exported for existing imports. */
+export type { ChangeReason };
 
 export interface RoomChange {
 	roomId: RoomId;

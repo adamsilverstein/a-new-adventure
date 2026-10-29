@@ -155,6 +155,7 @@ export function createEnemiesSystem(): GameSystem {
 				const state = room?.states[stateId] ?? room?.states.base;
 				obstacles = room && state ? buildObstacles(room, state) : null;
 				for (const s of state?.spawns ?? []) {
+					if (s.kind === 'swarm' || s.kind === 'guardian') continue;
 					if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id);
 				}
 			});

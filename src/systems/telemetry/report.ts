@@ -71,6 +71,42 @@ function median(values: number[]): number | null {
 	return sorted.length % 2 ? sorted[mid]! : (sorted[mid - 1]! + sorted[mid]!) / 2;
 }
 
+/**
+ * One record per heir: a reload closes the open run as abandoned (`quit`) and
+ * the next page load starts the same heir again, so an abandoned run joins the
+ * next run of the same kingdom and generation. Without this a reload counts one
+ * heir twice: two short runs, and a look before the reload lost from the second.
+ */
+export function heirRuns(sessions: SessionRecord[]): RunRecord[] {
+	const out: { key: string; run: RunRecord }[] = [];
+	for (const session of sessions) {
+		for (const run of session.runs) {
+			const key = `${session.kingdomId}:${run.generation}`;
+			const prev = out[out.length - 1];
+			if (prev && prev.key === key && prev.run.abandoned) prev.run = mergeRuns(prev.run, run);
+			else out.push({ key, run });
+		}
+	}
+	return out.map((h) => h.run);
+}
+
+function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
+	const entered = [...a.changedRoomsEntered];
+	for (const e of b.changedRoomsEntered) if (!entered.some((x) => x.roomId === e.roomId)) entered.push(e);
+	return {
+		...b,
+		activeMs: a.activeMs + b.activeMs,
+		pausedMs: a.pausedMs + b.pausedMs,
+		death: b.death ?? a.death,
+		loot: { ...b.loot, picked: a.loot.picked + b.loot.picked, banked: a.loot.banked + b.loot.banked, bankVisits: a.loot.bankVisits + b.loot.bankVisits, lostToRelic: a.loot.lostToRelic + b.loot.lostToRelic },
+		rooms: [...a.rooms, ...b.rooms],
+		changedRooms: [...new Set([...a.changedRooms, ...b.changedRooms])],
+		changedRoomsEntered: entered,
+		tellsSeen: [...a.tellsSeen, ...b.tellsSeen],
+		guardian: { ...b.guardian, attempts: a.guardian.attempts + b.guardian.attempts, outcomes: [...a.guardian.outcomes, ...b.guardian.outcomes] },
+	};
+}
+
 const within = (value: number | null, min: number, max: number): boolean | null => (value === null ? null : value >= min && value <= max);
 
 /**
@@ -79,7 +115,7 @@ const within = (value: number | null, min: number, max: number): boolean | null 
  * testers' exports to judge the cross-tester targets.
  */
 export function difficultyTargets(sessions: SessionRecord[]): TargetCheck[] {
-	const runs: RunRecord[] = sessions.flatMap((s) => s.runs);
+	const runs = heirRuns(sessions);
 	const ended = runs.filter((r) => r.cause !== null);
 
 	const lengths = ended.map((r) => r.activeMs / MINUTE);
@@ -91,7 +127,7 @@ export function difficultyTargets(sessions: SessionRecord[]): TargetCheck[] {
 	const reached = runs.findIndex((r) => r.guardian.attempts > 0);
 	const deathsBefore = reached < 0 ? null : runs.slice(0, reached).filter((r) => r.death).length;
 
-	const banked = ended.filter((r) => r.loot.bankVisits > 0).length;
+	const banked = ended.filter((r) => r.loot.banked > 0).length;
 	const bankRate = ended.length ? banked / ended.length : null;
 
 	const lost = runs.reduce((sum, r) => sum + r.loot.lostToRelic, 0);
@@ -113,14 +149,14 @@ export function difficultyTargets(sessions: SessionRecord[]): TargetCheck[] {
 	}
 	const hitsMean = firstVisitHits.length ? firstVisitHits.reduce((a, b) => a + b, 0) / firstVisitHits.length : null;
 
-	const withChanges = runs.filter((r) => r.changedRooms.length > 0 && r.cause !== null);
+	const withChanges = ended.filter((r) => r.changedRooms.length > 0);
 	const looked = withChanges.filter((r) => r.changedRoomsEntered.length > 0).length;
 
 	const outcomes = new Set(runs.flatMap((r) => r.guardian.outcomes.map((o) => o.outcome)));
 	const bothOutcomes = outcomes.size ? outcomes.has('spared') && outcomes.has('slain') : null;
 
 	return [
-		{ id: 'run-length', measure: 'Median run length (min)', target: '10-15', value: medianMin === null ? null : round2(medianMin), met: within(medianMin, 10, 15), detail: `${ended.length} ended runs` },
+		{ id: 'run-length', measure: 'Median run length (min)', target: '10-15', value: medianMin === null ? null : round2(medianMin), met: within(medianMin, 10, 15), detail: `${ended.length} ended runs (a reload's halves joined)` },
 		{ id: 'first-run-length', measure: 'First run length (min)', target: 'at least 4', value: firstMin === null ? null : round2(firstMin), met: firstMin === null ? null : firstMin >= 4, detail: first ? `run ${first.runId}` : 'no runs' },
 		{
 			id: 'deaths-before-guardian',

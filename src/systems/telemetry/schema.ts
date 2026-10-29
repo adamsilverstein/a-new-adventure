@@ -117,9 +117,12 @@ export interface RunRecord {
 	rooms: RoomVisit[];
 	/** Rooms generation/ changed for this generation (generation:started, or the save after a reload). */
 	changedRooms: RoomId[];
-	/** First entry into each changed room, in order. `sawTell`: the heir had been near that room's tell first. */
+	/**
+	 * First entry into each changed room, in order. `sawTell`: the heir was near that room's tell-board arm, or
+	 * near its door tell at least TELL_LEAD_MS before walking in (every walk to a door passes the icon).
+	 */
 	changedRoomsEntered: { roomId: RoomId; msIntoRun: number; sawTell: boolean }[];
-	/** First time this run the heir came within TELL_LOOK_M of a tell (a door tell or a tell-board arm) for a changed room. */
+	/** First time this run the heir came within TELL_LOOK_M of each tell (a door tell's icon, a tell-board arm) for a changed room. */
 	tellsSeen: TellSeen[];
 	magic: MagicRecord;
 	story: StoryRecord;
@@ -182,6 +185,8 @@ export interface Counts {
 export interface TellSeen {
 	/** The room behind the tell. */
 	roomId: RoomId;
+	/** The icon over the door, or the room's tell-board arm. */
+	via: 'door' | 'board';
 	/** Where the heir stood. */
 	fromRoomId: RoomId;
 	msIntoRun: number;

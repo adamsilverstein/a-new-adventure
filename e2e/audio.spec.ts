@@ -106,3 +106,38 @@ test('every cue renders inside its length budget and never clips', async ({ page
 		expect.soft(c.length, `${c.cue} length`).toBeLessThanOrEqual(c.maxLength);
 	}
 });
+
+interface MusicSnap {
+	state: { area: string; enemies: number };
+	gains: Record<string, number>;
+	levels: Record<string, number>;
+	notes: number;
+	key: number;
+}
+const music = (page: Page) => page.evaluate(() => (window.__game as unknown as { music: MusicSnap }).music);
+
+test('music follows the game: forest raises exploration, enemies bring the drums within a second, the slider mutes it', async ({ page }) => {
+	test.setTimeout(60_000);
+	await bootGame(page, 'audio-music', 'renderer=none');
+	// The first key press starts the context, and the music with it.
+	await page.keyboard.press('Shift');
+	await page.waitForFunction(() => ((window.__game as unknown as { music: MusicSnap }).music.notes ?? 0) > 0);
+	expect((await music(page)).levels.melody).toBeGreaterThan(0.5);
+
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
+	await page.waitForFunction(() => (window.__game as unknown as { music: MusicSnap }).music.levels.explore > 0.6, undefined, { timeout: 5_000 });
+	const inForest = await music(page);
+	expect(inForest.state.area).toBe('forest');
+	expect(inForest.gains.waltz).toBe(0);
+
+	const spawned = Date.now();
+	await page.evaluate(() => window.__game!.do('spawnEnemy', 'rusher', 3, 3));
+	await page.waitForFunction(() => (window.__game as unknown as { music: MusicSnap }).music.levels.combat > 0.8, undefined, { timeout: 3_000 });
+	expect(Date.now() - spawned).toBeLessThan(1_000);
+
+	await page.evaluate(() => window.__game!.do('setSettings', { musicVolume: 0 }));
+	expect((await audio(page)).buses.music).toBe(0);
+	const before = (await music(page)).notes;
+	await page.waitForTimeout(800);
+	expect((await music(page)).notes).toBe(before);
+});

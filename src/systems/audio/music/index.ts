@@ -82,6 +82,8 @@ export class Music {
 		return {
 			state: this.state,
 			gains: this.targetGains(),
+			/** Where each stem's gain is right now, mid-fade. */
+			levels: Object.fromEntries(STEMS.map((id) => [id, Math.round(this.stems[id].gain.value * 1000) / 1000])),
 			beat: Math.floor(beat),
 			loop: Math.floor(beat / LOOP_BEATS),
 			key: this.keyFor(Math.floor(beat / LOOP_BEATS)),

@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
-import { ACTIONS } from '@core/input/bindings';
+import { Vector3 } from 'three';
 import { t } from '@core/strings';
-import { formatHearts, heartFills, pouchState, prettifyId } from './model';
+import { bindingGlyph, formatHearts, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId } from './model';
 import { registerHudStrings } from './strings';
 import './hud.css';
 
@@ -15,6 +15,8 @@ const MAX_FRAME_SECONDS = 0.1;
 const ITEM_SECONDS = 4;
 /** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
 const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
+/** Metres above an interactable's position where its prompt bubble sits. */
+const PROMPT_HEIGHT = 1.4;
 
 const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
 const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
@@ -57,6 +59,7 @@ export function createHudSystem(): GameSystem {
 			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
 			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
 		</div>
+		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span></div>
 		<p class="hud-live" aria-live="polite" aria-atomic="true"></p>`;
 	const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
 	const heartsEl = $('.hud-hearts');
@@ -81,6 +84,10 @@ export function createHudSystem(): GameSystem {
 	const cardHeir = $('.hud-card-heir');
 	const live = $('.hud-live');
 	const continueBtn = $<HTMLButtonElement>('.hud-continue');
+	const interactEl = $('.hud-interact');
+	const interactKey = $('.hud-interact-key');
+	const interactVerb = $('.hud-interact-verb');
+	const projected = new Vector3();
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -108,6 +115,8 @@ export function createHudSystem(): GameSystem {
 	 * own, so only a handoff gets the prompt.
 	 */
 	let handoff = false;
+	/** id|device|glyph of the prompt bubble last drawn, so text and announcements change only when it does. */
+	let lastInteract = '';
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -222,6 +231,40 @@ export function createHudSystem(): GameSystem {
 		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
+	/**
+	 * Interact prompt: a key glyph and verb over the interactable player/ would
+	 * use, so a stranger learns that chests and the bank need Interact.
+	 */
+	function drawInteract(): void {
+		const player = ctx.entities.player;
+		const target = player?.controllable && veil.hidden ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
+		if (!target) {
+			if (lastInteract) {
+				lastInteract = '';
+				interactEl.hidden = true;
+			}
+			return;
+		}
+		const bindings = ctx.settings.get().bindings;
+		const device = ctx.input.device;
+		const glyph = device === 'gamepad' ? bindingGlyph(bindings.gamepad.interact[0] ?? 3) : keyboardGlyph(bindings.keyboard.interact);
+		const key = `${target.id}|${device}|${glyph}`;
+		if (key !== lastInteract) {
+			lastInteract = key;
+			interactKey.textContent = glyph;
+			interactKey.dataset.device = device;
+			interactVerb.textContent = t(target.prompt);
+			interactEl.hidden = false;
+			announce(t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() }));
+		}
+		const p = target.position();
+		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
+		projected.y += PROMPT_HEIGHT;
+		projected.project(ctx.camera);
+		const rect = ctx.overlay.getBoundingClientRect();
+		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
+	}
+
 	function itemLabel(itemId: string): string {
 		const key = `item.${itemId}`;
 		const name = t(key);
@@ -307,6 +350,7 @@ export function createHudSystem(): GameSystem {
 				card: !card.hidden,
 				cardsShown,
 				prompt,
+				interact: interactEl.hidden ? null : `${interactKey.textContent} ${interactVerb.textContent}`,
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
@@ -317,10 +361,11 @@ export function createHudSystem(): GameSystem {
 			drawPouch();
 			drawBank();
 			drawGeneration();
-			const anyHeld = ACTIONS.some((a) => ctx.input.held(a));
-			const pressed = anyHeld && !anyWasHeld;
-			anyWasHeld = anyHeld;
+			drawInteract();
+			// Buttons only: holding a direction must not stop a mashed attack from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
+			const pressed = confirmHeld && !anyWasHeld;
+			anyWasHeld = confirmHeld;
 			const confirmPressed = confirmHeld && !confirmWasHeld;
 			confirmWasHeld = confirmHeld;
 			if (paused) return;

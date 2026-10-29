@@ -43,4 +43,14 @@ describe('SettingsStore', () => {
 		expect(s).toMatchObject({ volume: 0.5, musicVolume: 0.7, sfxVolume: 1 });
 		expect(s.bindings.keyboard.cast).toEqual(DEFAULT_SETTINGS.bindings.keyboard.cast);
 	});
+
+	it('moves pad Back off pause in an M1 save, so it only opens the map', () => {
+		const storage = new MemoryStorage();
+		storage.setItem('ana:settings', JSON.stringify({ bindings: { gamepad: { pause: [9, 8] } } }));
+		const s = new SettingsStore(storage, new EventBus()).get();
+		expect(s.bindings.gamepad.pause).toEqual([9]);
+		expect(s.bindings.gamepad.map).toEqual([8]);
+		storage.setItem('ana:settings', JSON.stringify({ bindings: { gamepad: { pause: [8] } } }));
+		expect(new SettingsStore(storage, new EventBus()).get().bindings.gamepad.pause).toEqual([8]);
+	});
 });

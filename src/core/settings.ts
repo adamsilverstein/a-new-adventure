@@ -106,6 +106,9 @@ export function sanitizeSettings(saved: unknown): Settings {
 	if (typeof s.colourSafe === 'boolean') out.colourSafe = s.colourSafe;
 	if (typeof s.rumble === 'boolean') out.rumble = s.rumble;
 	const bindings = (s.bindings ?? {}) as Record<string, unknown>;
+	// M1 paused on pad Back (8) too; M2 moved Back to map. Drop it from an untouched M1 pause binding.
+	const pad = bindings.gamepad as Record<string, unknown> | undefined;
+	if (pad && JSON.stringify(pad.pause) === '[9,8]') pad.pause = [9];
 	for (const device of ['keyboard', 'gamepad'] as const) {
 		const saved = (bindings[device] ?? {}) as Record<string, unknown>;
 		const type = device === 'keyboard' ? 'string' : 'number';

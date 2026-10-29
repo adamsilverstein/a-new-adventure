@@ -1,6 +1,7 @@
 import { t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
+import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
 import type { RoomChange } from './rules';
 
@@ -23,6 +24,7 @@ export const STRINGS: Record<string, string> = {
 	'note.change.market-street.opened-wall': 'The shop front on market street fell in. Look behind it.',
 	'note.change.market-street.opened-wall.died': 'The shop front fell in where I fell. Look behind it.',
 	'note.change.market-street.opened-wall.smashed': 'I smashed up the market and the shop front fell in. Look behind it.',
+	...FOREST_A_NOTES,
 	...FOREST_B_NOTES,
 };
 

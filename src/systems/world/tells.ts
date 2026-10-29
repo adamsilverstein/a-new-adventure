@@ -143,6 +143,18 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, -0.6);
 			break;
 		}
+		case 'cleared': {
+			// A sawn stump beside the threshold and a short stack of cut logs: someone worked here.
+			add(new CylinderGeometry(0.35, 0.4, 0.4, 10), mats.barricade, -1.5, 0.2, 0.7);
+			for (const [y, z] of [
+				[0.15, 0.5],
+				[0.15, 0.85],
+				[0.43, 0.68],
+			] as const) {
+				add(new CylinderGeometry(0.14, 0.14, 0.9, 8), mats.barricade, 1.5, y, z, 0, 0, Math.PI / 2);
+			}
+			break;
+		}
 	}
 
 	// A tell that changed this generation pulses; older ones sit still.
@@ -220,6 +232,15 @@ export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisu
 		case 'barricaded':
 			part(new TorusGeometry(0.22, 0.07, 6, 4));
 			break;
+		case 'cleared': {
+			// An axe: a handle and a wedge head that chops.
+			part(new BoxGeometry(0.07, 0.6, 0.07));
+			const head = part(new ConeGeometry(0.16, 0.3, 3));
+			head.position.set(0.12, 0.22, 0);
+			head.rotation.z = -Math.PI / 2;
+			animate = (t) => (shape.rotation.z = Math.max(0, Math.sin(t * 3)) * 0.6);
+			break;
+		}
 	}
 	return { group, animate };
 }

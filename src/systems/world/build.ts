@@ -116,12 +116,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const m = mesh(new BoxGeometry(r.w, slab, r.d), mats.floor);
 		m.position.set(r.x, -slab / 2, r.z);
 		m.castShadow = false;
+		m.userData.noCutaway = true;
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	}
 	for (const g of gaps) {
 		const pit = mesh(new BoxGeometry(g.w, 0.2, g.d), mats.pit);
 		pit.position.set(g.x, -2.5, g.z);
 		pit.name = 'pit';
+		pit.userData.noCutaway = true;
 	}
 
 	// Boundary walls with door openings cut out.
@@ -142,6 +144,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				water.position.set(block.x, 0.04, block.z);
 				water.castShadow = false;
 				water.name = 'water';
+				water.userData.noCutaway = true;
 				animators.push((t) => (water.position.y = 0.04 + Math.sin(t * 1.5) * 0.015));
 				break;
 			}
@@ -193,6 +196,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const along = door.side === 'north' || door.side === 'south';
 		const sillMesh = mesh(new BoxGeometry(along ? w : out, slab, along ? out : w), mats.floor);
 		sillMesh.position.set(sill.x, -slab / 2, sill.z);
+		sillMesh.userData.noCutaway = true;
 		collider(rapier.ColliderDesc.cuboid((along ? w : out) / 2, slab / 2, (along ? out : w) / 2), Layer.static, sill.x, -slab / 2, sill.z);
 		const back = { x: p.x - n.x * (out + 0.25), z: p.z - n.z * (out + 0.25) };
 		collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.25, 1.5, along ? 0.25 : w / 2), Layer.static, back.x, 1.5, back.z);

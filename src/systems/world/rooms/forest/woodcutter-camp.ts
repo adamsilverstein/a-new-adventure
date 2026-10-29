@@ -50,7 +50,8 @@ const base: RoomStateDef = {
 
 /**
  * The woodcutters cut the felled log away and moved into the camp: the shortcut home to
- * forest-edge is open from both sides, and the camp is quiet. Whatever the heir did here,
+ * forest-edge is open from both sides, and the camp is quiet. No NPCs yet: the M2 cast is
+ * the four village roles, so the woodcutters show only in their work. Whatever the heir did here,
  * this is what follows, so the shortcut opens the first time the camp changes.
  */
 const cleared = deriveState(base, {
@@ -65,15 +66,11 @@ const cleared = deriveState(base, {
 	],
 	blockedDoors: [],
 	spawns: [],
-	npcs: [
-		{ id: 'woodcutter-1', role: 'woodcutter', x: -1.6, z: 3.6, facing: Math.PI },
-		{ id: 'woodcutter-2', role: 'woodcutter', x: 2.6, z: 5.6, facing: -Math.PI / 2 },
-	],
 });
 
-/** A fire swept the camp: tents to ash, the woodcutters gone, rushers back. The path home stays cut. */
+/** A fire swept the camp: tents to ash, rushers back. The path home stays cut. */
 const scorched = deriveState(cleared, {
-	label: 'Fire swept the camp and the woodcutters fled',
+	label: 'Fire swept the camp and drove the rushers back in',
 	tell: { kind: 'scorched', label: 'tell.scorched' },
 	from: ['cleared'],
 	deeds: ['fought', 'died'],
@@ -86,7 +83,6 @@ const scorched = deriveState(cleared, {
 		{ id: 'camp-rusher-1', kind: 'rusher', x: -3, z: -1 },
 		{ id: 'camp-rusher-2', kind: 'rusher', x: 3, z: -1 },
 	],
-	npcs: [],
 });
 
 export const woodcutterCamp: RoomDef = {

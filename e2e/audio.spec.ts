@@ -50,6 +50,8 @@ test('smashing a pot asks audio/ for a crunch, and only audio/ makes a context',
 });
 
 test('music and effects sliders drive the buses and persist across a reload', async ({ page }) => {
+	// Two boots of the game; give it the budget of two tests.
+	test.setTimeout(60_000);
 	await bootGame(page, 'audio-sliders');
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	const music = page.getByLabel('Music', { exact: true });

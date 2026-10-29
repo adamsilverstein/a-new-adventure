@@ -36,6 +36,8 @@ test('dying hands over to the next generation', async ({ page }) => {
 	await bootGame(page, 'death');
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	// Run 2 starts when the player picks "Continue as <heir>" (run:continue).
+	await page.evaluate(() => window.__game!.do('continueRun'));
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events).toContain('player:died');
 	expect(events.lastIndexOf('run:started')).toBeGreaterThan(events.indexOf('player:died'));

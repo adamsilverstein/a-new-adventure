@@ -5,7 +5,7 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 | | |
 |---|---|
 | Emits | `generation:started`, `run:started`, `run:ended`, `item:granted`, `note:shown` |
-| Consumes | `game:ready` (first run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `room:entered`, `loot:banked`, `kingdom:reset` |
+| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `room:entered`, `loot:banked`, `kingdom:reset` |
 | Writes | `kingdom.generation`, `.heir`, `.history`, `.inheritedChest`, `.items`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
@@ -22,10 +22,14 @@ sequenceDiagram
     Note over G: 2 s later
     G->>G: run:ended
     G->>K: generation++, heir, room stateIds, chest refilled, save
-    G->>G: generation:started (changedRooms), run:started
+    G->>G: generation:started (changedRooms)
+    participant H as hud
+    Note over H: "Continue as <heir>"
+    H->>G: run:continue { generation }
+    G->>G: run:started (village)
 ```
 
-`run:ended` fires at the handoff, with the run's length measured at death; if a reload lands mid-handoff, `game:ready` emits it before applying the pending heir. A broken cracked wall counts as one smash (`wall:broken`), not two. Death to control of the next heir: 2 s here plus hud/'s 3 s card. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
+`run:ended` fires at the handoff, with the run's length measured at death; if a reload lands mid-handoff, `game:ready` emits it before applying the pending heir. A broken cracked wall counts as one smash (`wall:broken`), not two. After a death the next run does not start on its own: hud/ shows "Continue as <heir>" and emits `run:continue { generation }`, and only then does generation/ emit `run:started`. That press is the prototype's "started run 2" signal (telemetry records death-to-continue time). A `run:continue` for any other generation, or a second one, is ignored. The first run at `game:ready`, including after a reload, starts without a prompt. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
 
 ## Which rooms change
 
@@ -52,4 +56,4 @@ Author it in `world/rooms/variants.ts` (see world/'s README), then add note line
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`.

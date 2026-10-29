@@ -74,8 +74,18 @@ describe('generation lifecycle', () => {
 		const save = s.kingdom.get();
 		expect(save.generation).toBe(2);
 		expect(save.heir.name).not.toBe('Aldric');
-		const tail = s.types().filter((type) => type !== 'kingdom:saved').slice(-3);
-		expect(tail).toEqual(['run:ended', 'generation:started', 'run:started']);
+		const lifecycle = () => s.types().filter((type) => type !== 'kingdom:saved');
+		expect(lifecycle().slice(-2)).toEqual(['run:ended', 'generation:started']);
+
+		// The next run waits for "Continue as <heir>"; a stale generation is ignored.
+		s.step(5);
+		s.bus.emit('run:continue', { generation: 1 });
+		expect(lifecycle().at(-1)).toBe('run:continue');
+		s.bus.emit('run:continue', { generation: 2 });
+		expect(lifecycle().slice(-2)).toEqual(['run:started', 'run:continue']);
+		expect(s.of('run:started').at(-1)).toMatchObject({ generation: 2, heirName: save.heir.name });
+		s.bus.emit('run:continue', { generation: 2 });
+		expect(s.of('run:started')).toHaveLength(2);
 		const started = s.of('generation:started')[1]!;
 		expect(started).toMatchObject({ generation: 2, heirName: save.heir.name });
 		expect(started.changedRooms).toHaveLength(Math.min(2, changeableRooms().length));
@@ -95,6 +105,7 @@ describe('generation lifecycle', () => {
 		for (const generation of [2, 3]) {
 			s.bus.emit('player:died', died());
 			s.step(HANDOFF_DELAY_S + 0.1);
+			s.bus.emit('run:continue', { generation });
 			expect(s.kingdom.get().generation).toBe(generation);
 			expect(s.kingdom.get().items).toEqual([HEIRLOOM]);
 		}

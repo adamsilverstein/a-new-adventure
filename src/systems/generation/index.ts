@@ -38,6 +38,8 @@ export function createGenerationSystem(): GameSystem {
 	let deeds: Record<RoomId, RoomDeeds> = {};
 	let banked = 0;
 	let handoffAt: number | null = null;
+	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
+	let awaitingContinue: number | null = null;
 	let saveNextStep = false;
 
 	const deedsIn = (roomId: RoomId): RoomDeeds => (deeds[roomId] ??= emptyDeeds());
@@ -106,16 +108,23 @@ export function createGenerationSystem(): GameSystem {
 		return next;
 	}
 
-	function beginGeneration(): void {
+	function announceGeneration(): void {
 		const save = ctx.kingdom.get();
 		ctx.bus.emit('generation:started', { generation: save.generation, heirName: save.heir.name, changedRooms: changedThisGeneration() });
-		startRun();
 	}
 
 	function handoff(): void {
 		handoffAt = null;
 		applyHandoff();
-		beginGeneration();
+		announceGeneration();
+		// The next run waits for the player to choose to continue: that choice is the prototype's "started run 2" signal.
+		awaitingContinue = ctx.kingdom.get().generation;
+	}
+
+	function continueRun(generation: number): void {
+		if (awaitingContinue === null || generation !== awaitingContinue) return;
+		awaitingContinue = null;
+		startRun();
 	}
 
 	function openInheritedChest(): void {
@@ -141,6 +150,7 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
+				awaitingContinue = null;
 			});
 
 			c.bus.on('game:ready', () => {
@@ -152,7 +162,8 @@ export function createGenerationSystem(): GameSystem {
 						s.inheritedChest = { itemId: HEIRLOOM, note: { text: t('note.founder'), author: t('note.founder.author') }, opened: false };
 					});
 				}
-				beginGeneration();
+				announceGeneration();
+				startRun();
 			});
 
 			// A cracked wall also reports wall:broken; count it once.
@@ -162,13 +173,17 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId }) => void (deedsIn(roomId).visited = true));
 			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
 			c.bus.on('player:died', ({ roomId }) => {
-				if (handoffAt === null) recordDeath(roomId || c.entities.currentRoomId);
+				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
 			});
 			c.bus.on('chest:opened', ({ kind }) => {
 				if (kind === 'inherited') openInheritedChest();
 			});
 
+			c.bus.on('run:continue', ({ generation }) => continueRun(generation));
+			c.debug.action('continueRun', (() => c.bus.emit('run:continue', { generation: c.kingdom.get().generation })) as never);
+			c.debug.expose('awaitingContinue', () => awaitingContinue);
 			c.debug.action('nextGeneration', (() => {
+				if (awaitingContinue !== null) return;
 				if (handoffAt === null) recordDeath(c.entities.currentRoomId);
 				handoff();
 			}) as never);

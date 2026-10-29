@@ -504,7 +504,8 @@ export function createHudSystem(): GameSystem {
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
-			barks.update(realDt, ctx.camera, rect.width, rect.height);
+			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden);
 			guardian.update(realDt, guardianBody());
 		},
 		dispose() {

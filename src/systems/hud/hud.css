@@ -494,6 +494,10 @@
 	transform: translate(-50%, calc(-100% - 0.7em));
 }
 
+.hud-barks[data-lift='true'] .hud-bark[data-anchor='world'] {
+	transform: translate(-50%, calc(-100% - 2.6em));
+}
+
 .hud-bark[data-anchor='world']::after {
 	content: '';
 	position: absolute;

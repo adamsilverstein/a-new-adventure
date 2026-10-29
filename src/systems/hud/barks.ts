@@ -7,6 +7,9 @@ import { bubblePlacement } from './model';
 const MAX_BUBBLES = 3;
 /** Pixels a bubble keeps from the screen edge. */
 const EDGE = 24;
+/** Space between a bubble and its anchor, in em, matching hud.css; more when the key cap is there too. */
+const GAP = 0.7;
+const LIFTED_GAP = 2.6;
 
 interface Bubble {
 	el: HTMLElement;
@@ -57,8 +60,13 @@ export class BarkLayer {
 		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000 });
 	}
 
-	/** Count down on real time and keep world bubbles over their speaker. */
-	update(realDt: number, camera: Camera, width: number, height: number): void {
+	/**
+	 * Count down on real time and keep world bubbles over their speaker.
+	 * `top` is the pixel line bubbles stay below, clear of the top HUD. `lift`
+	 * raises them over the interact key cap, which sits on the same speaker.
+	 */
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, lift: boolean): void {
+		this.root.dataset.lift = String(lift);
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
 			b.left -= realDt;
@@ -71,7 +79,10 @@ export class BarkLayer {
 			this.projected.set(b.position.x, b.position.y, b.position.z).project(camera);
 			const at = bubblePlacement(this.projected, width, height, EDGE);
 			b.el.hidden = !at.visible;
-			b.el.style.translate = `${at.x}px ${at.y}px`;
+			// The bubble hangs above its anchor, so push the anchor down until the whole bubble clears `top`.
+			const em = parseFloat(getComputedStyle(b.el).fontSize) || 16;
+			const tail = b.el.offsetHeight + (lift ? LIFTED_GAP : GAP) * em;
+			b.el.style.translate = `${at.x}px ${Math.max(at.y, top + tail)}px`;
 		}
 	}
 

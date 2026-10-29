@@ -130,3 +130,44 @@ test('breaking the seal writes kingdom.seals and survives a reload', async ({ pa
 	expect((await hook(page)).kingdom.seals['seal-stone']).toEqual(seal);
 	expect((await hook(page)).kingdom.guardians['old-stag']?.disposition).toBe('friendly');
 });
+
+/** Resolve the guardian, then stand at the seal and break it. */
+async function breakSeal(page: Page): Promise<void> {
+	await enterGlade(page);
+	await bringLow(page);
+	await page.evaluate(() => {
+		const g = window.__game as GuardianHook;
+		g.do('enterRoom', 'seal-stone');
+		g.do('placeSeal', 'seal-stone', 0, -2);
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.6 });
+	});
+	await page.keyboard.press('KeyE');
+	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:started'));
+}
+
+const controllable = (page: Page) => page.evaluate(() => (window.__game as unknown as { ctx: { entities: { player: { controllable: boolean } } } }).ctx.entities.player.controllable);
+
+test('the seal-break cinematic plays through and hands control back', async ({ page }) => {
+	await bootGame(page, 'guardian-cine', 'room=guardian-glade&renderer=none');
+	await breakSeal(page);
+	const events = (await hook(page)).events;
+	expect(events.indexOf('seal:broken')).toBeLessThan(events.indexOf('cinematic:started'));
+	expect(await controllable(page)).toBe(false);
+	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:ended'), undefined, { timeout: 15_000 });
+	expect(await controllable(page)).toBe(true);
+	expect(await page.evaluate(() => (window.__game as unknown as { sealShow: unknown }).sealShow)).toBeNull();
+});
+
+test('the seal-break cinematic can be skipped after 2 s, not before', async ({ page }) => {
+	await bootGame(page, 'guardian-cine-skip', 'room=guardian-glade&renderer=none');
+	await breakSeal(page);
+	// Too early: the break itself always lands.
+	await page.keyboard.press('KeyJ');
+	await page.waitForTimeout(300);
+	expect((await hook(page)).events).not.toContain('cinematic:ended');
+	await page.waitForFunction(() => ((window.__game as unknown as { sealShow: { ms: number } | null }).sealShow?.ms ?? 0) >= 2100);
+	await page.keyboard.press('KeyJ');
+	// The return eases back in 0.7 s, well short of the 7.9 s shot.
+	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:ended'), undefined, { timeout: 2_000 });
+	expect(await controllable(page)).toBe(true);
+});

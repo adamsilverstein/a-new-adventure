@@ -75,15 +75,18 @@ test('Ember smashes pots, burns a bramble and hurts an enemy; a press inside the
 	await place(page, -5, 0);
 	await page.keyboard.press('KeyQ');
 	await page.waitForFunction((n) => window.__game!.events.filter((e) => e === 'breakable:smashed').length > n, smashed);
-	const bramble = await game(page, (g) => g.ctx.bus.log.filter((e) => e.type === 'breakable:smashed').at(-1)!.payload);
-	expect(bramble.kind).toBe('bramble');
+	// The burst can catch a leftover pot beside the bramble too, so look for the bramble among the new smashes.
+	await page.waitForFunction(() => (window.__game as EmberHook).ctx.bus.log.some((e) => e.type === 'breakable:smashed' && e.payload.kind === 'bramble'));
 
 	// The corridor's weak rusher at x = 2.5.
 	await waitForCooldown(page);
 	await place(page, -1, 0);
 	await page.keyboard.press('KeyQ');
-	await page.waitForFunction(() => window.__game!.events.includes('enemy:hit'));
-	const hit = await game(page, (g) => g.ctx.bus.log.find((e) => e.type === 'enemy:hit')!.payload);
+	// The bolt's hit on the rusher, credited to the spell (other hits may land on it while the page is slow).
+	await page.waitForFunction(() =>
+		(window.__game as EmberHook).ctx.bus.log.some((e) => e.type === 'combat:hit' && String(e.payload.attackerId).startsWith('ember#') && e.payload.team === 'enemy'),
+	);
+	const hit = await game(page, (g) => g.ctx.bus.log.find((e) => e.type === 'combat:hit' && String(e.payload.attackerId).startsWith('ember#') && e.payload.team === 'enemy')!.payload);
 	expect(hit.amount).toBe(2);
 });
 

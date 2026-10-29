@@ -7,7 +7,7 @@ import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
 import { addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, stacksFrom } from './rules';
 import { BOLT, canCast, stepBolt, type Bolt } from './spell';
-import { BoltView, BurstView, boltLight } from './views';
+import { BoltView, BurstView } from './views';
 
 const STRINGS: Record<string, string> = {
 	'item.founders-gauntlets': 'Founder\'s gauntlets',
@@ -52,7 +52,6 @@ export function createMagicSystem(): GameSystem {
 	let casts = 0;
 	const bolts = new Map<string, LiveBolt>();
 	const bursts: BurstView[] = [];
-	const light = boltLight();
 	/** Unregisters the current room's shrine interactables. */
 	let shrines: (() => void)[] = [];
 
@@ -204,7 +203,6 @@ export function createMagicSystem(): GameSystem {
 				roomId = null;
 				clearBolts();
 			});
-			c.scene.add(light);
 
 			// Before world, player and combat in the system order, so they all see the mods before the run begins.
 			c.bus.on('run:started', ({ generation }) => {
@@ -253,11 +251,9 @@ export function createMagicSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
-			let lit: Bolt | null = null;
 			for (const { bolt, view } of bolts.values()) {
 				view.place(bolt.x, bolt.z);
 				view.animate(realDt);
-				lit ??= bolt;
 			}
 			for (let i = bursts.length - 1; i >= 0; i--) {
 				const b = bursts[i]!;
@@ -266,12 +262,9 @@ export function createMagicSystem(): GameSystem {
 				b.dispose();
 				bursts.splice(i, 1);
 			}
-			light.intensity = lit ? 6 : bursts.length ? 3 : 0;
-			if (lit) light.position.set(lit.x, BOLT.height + 0.3, lit.z);
 		},
 		dispose() {
 			clearBolts();
-			ctx.scene.remove(light);
 		},
 	};
 }

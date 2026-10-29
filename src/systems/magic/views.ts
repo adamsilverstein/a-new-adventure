@@ -1,4 +1,4 @@
-import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, PointLight, SphereGeometry } from 'three';
+import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 
 const CORE = new MeshBasicMaterial({ color: 0xfff1c0 });
 const GLOW = new MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
@@ -72,14 +72,4 @@ export class BurstView {
 	dispose(): void {
 		(this.mesh.material as MeshBasicMaterial).dispose();
 	}
-}
-
-/**
- * One light shared by every bolt, always in the scene at zero intensity when
- * idle, so a cast never changes the light count and forces a shader recompile.
- */
-export function boltLight(): PointLight {
-	const light = new PointLight(0xff8a30, 0, 5, 2);
-	light.name = 'magic:light';
-	return light;
 }

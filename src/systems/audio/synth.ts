@@ -1,7 +1,8 @@
 /**
- * Building blocks for synthesised cues: an enveloped oscillator and a filtered
- * noise burst. One Synth is one voice; everything it starts goes to `out`, and
- * `end` tracks when the last of it stops, so the voice pool knows its length.
+ * Building blocks for synthesised cues. One Synth is one voice; everything it
+ * starts goes to `out`, and `end` tracks when the last of it stops, so the
+ * voice pool knows its length. Cues may also build raw nodes on `ac`, as long
+ * as they connect to `out` and hand their sources to `schedule`.
  */
 export class Synth {
 	end = 0;
@@ -13,17 +14,25 @@ export class Synth {
 		readonly out: AudioNode,
 	) {}
 
+	/** An oscillator sliding `from` to `to` Hz, with a 4 ms attack and an exponential decay over `dur`. */
 	tone(t: number, type: OscillatorType, from: number, to: number, dur: number, gain: number): void {
-		const ac = this.ac;
-		const osc = ac.createOscillator();
-		osc.type = type;
-		osc.frequency.setValueAtTime(from, t);
-		if (to !== from) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
-		osc.connect(envelope(ac, t, dur, gain)).connect(this.out);
-		this.start(osc, t, t + dur + 0.02);
+		const osc = this.osc(type, t, from, to, dur);
+		osc.connect(this.envelope(t, 0.004, dur, gain));
+		this.schedule(osc, t, t + dur + 0.02);
 	}
 
-	noiseBurst(t: number, dur: number, fromHz: number, toHz: number, gain: number, q: number): void {
+	/** Like `tone`, but fading in over `attack` and optionally through a chain of nodes: a swell, a growl, a rising buzz. */
+	swell(t: number, type: OscillatorType, from: number, to: number, attack: number, dur: number, gain: number, through: AudioNode[] = []): OscillatorNode {
+		const osc = this.osc(type, t, from, to, dur);
+		let node: AudioNode = osc;
+		for (const n of through) node = node.connect(n);
+		node.connect(this.envelope(t, attack, dur, gain));
+		this.schedule(osc, t, t + dur + 0.02);
+		return osc;
+	}
+
+	/** Band-passed white noise sweeping `fromHz` to `toHz`. */
+	noiseBurst(t: number, dur: number, fromHz: number, toHz: number, gain: number, q: number, attack = 0.004): void {
 		const ac = this.ac;
 		const src = ac.createBufferSource();
 		src.buffer = this.noise;
@@ -33,8 +42,59 @@ export class Synth {
 		filter.Q.value = q;
 		filter.frequency.setValueAtTime(fromHz, t);
 		filter.frequency.exponentialRampToValueAtTime(Math.max(40, toHz), t + dur);
-		src.connect(filter).connect(envelope(ac, t, dur, gain)).connect(this.out);
-		this.start(src, t, t + dur + 0.02, Math.random() * 0.2);
+		src.connect(filter).connect(this.envelope(t, attack, dur, gain));
+		this.schedule(src, t, t + dur + 0.02, Math.random() * 0.2);
+	}
+
+	/** `count` tiny noise clicks scattered over `spread` seconds: splinters, gravel, crackle. */
+	ticks(t: number, count: number, spread: number, lowHz: number, highHz: number, gain: number): void {
+		for (let i = 0; i < count; i++) {
+			const at = t + Math.random() * spread;
+			const hz = lowHz + Math.random() * (highHz - lowHz);
+			this.noiseBurst(at, 0.012 + Math.random() * 0.02, hz, hz * 0.7, gain * (0.5 + Math.random() * 0.5), 4);
+		}
+	}
+
+	/**
+	 * A music-box tine: a sine with a slightly inharmonic overtone that dies
+	 * fast, and a tiny pluck click. The family's sound (chime, chests, UI).
+	 */
+	tine(t: number, hz: number, gain: number, decay = 1.6): void {
+		this.tone(t, 'sine', hz, hz, decay, gain);
+		this.tone(t, 'sine', hz * 2.756, hz * 2.756, decay * 0.25, gain * 0.22);
+		this.tone(t, 'sine', hz * 5.404, hz * 5.404, decay * 0.08, gain * 0.1);
+		this.noiseBurst(t, 0.012, Math.min(9000, hz * 6), Math.min(9000, hz * 6), gain * 0.12, 2);
+	}
+
+	/** A gain whose level wobbles at `rate` Hz by `depth` (0-1), for `swell`'s chain: wing beats, a bellow's throb. */
+	tremolo(t: number, stop: number, rate: number, depth: number): GainNode {
+		const g = this.ac.createGain();
+		g.gain.value = 1 - depth / 2;
+		const lfo = this.ac.createOscillator();
+		lfo.frequency.value = rate;
+		const amount = this.ac.createGain();
+		amount.gain.value = depth / 2;
+		lfo.connect(amount).connect(g.gain);
+		this.schedule(lfo, t, stop);
+		return g;
+	}
+
+	/** A low-pass filter for `swell`'s chain. */
+	lowpass(hz: number, q = 1): BiquadFilterNode {
+		const f = this.ac.createBiquadFilter();
+		f.type = 'lowpass';
+		f.frequency.value = hz;
+		f.Q.value = q;
+		return f;
+	}
+
+	/** Start and stop a source the cue built itself, so the voice limit can cut it. */
+	schedule(src: AudioScheduledSourceNode, t: number, stop: number, offset?: number): void {
+		if (offset === undefined) src.start(t);
+		else (src as AudioBufferSourceNode).start(t, offset);
+		src.stop(stop);
+		this.sources.push(src);
+		this.end = Math.max(this.end, stop);
 	}
 
 	/** Stop everything this voice started, now. */
@@ -48,12 +108,21 @@ export class Synth {
 		}
 	}
 
-	private start(src: AudioScheduledSourceNode, t: number, stop: number, offset?: number): void {
-		if (offset === undefined) src.start(t);
-		else (src as AudioBufferSourceNode).start(t, offset);
-		src.stop(stop);
-		this.sources.push(src);
-		this.end = Math.max(this.end, stop);
+	private osc(type: OscillatorType, t: number, from: number, to: number, dur: number): OscillatorNode {
+		const osc = this.ac.createOscillator();
+		osc.type = type;
+		osc.frequency.setValueAtTime(from, t);
+		if (to !== from) osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+		return osc;
+	}
+
+	private envelope(t: number, attack: number, dur: number, gain: number): GainNode {
+		const g = this.ac.createGain();
+		g.gain.setValueAtTime(0.0001, t);
+		g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + Math.min(attack, dur * 0.9));
+		g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+		g.connect(this.out);
+		return g;
 	}
 }
 
@@ -64,12 +133,4 @@ export function makeNoise(ac: BaseAudioContext): AudioBuffer {
 	const data = buf.getChannelData(0);
 	for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
 	return buf;
-}
-
-function envelope(ac: BaseAudioContext, t: number, dur: number, gain: number): GainNode {
-	const g = ac.createGain();
-	g.gain.setValueAtTime(0.0001, t);
-	g.gain.exponentialRampToValueAtTime(Math.max(0.0002, gain), t + 0.004);
-	g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-	return g;
 }

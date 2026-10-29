@@ -21,6 +21,8 @@ export interface EngineOptions {
 	offline?: boolean;
 	/** Seconds for pitch ladders (the game clock, so hit-stop holds the step). Defaults to the context clock. */
 	clock?: () => number;
+	/** Semitones the keyed cues (the heirloom chime) are transposed by: the current generation's key. */
+	key?: () => number;
 	/** Pitch jitter source in [0, 1). */
 	random?: () => number;
 	warn?: (message: string) => void;
@@ -31,6 +33,8 @@ export interface PlayOptions {
 	pan?: number;
 	/** Loudness multiplier, 1 is the cue as designed. */
 	gain?: number;
+	/** Extra pitch multiplier on top of the cue's own variation. */
+	pitch?: number;
 	/** Seconds ahead of now to start (offline renders lay cues out on a timeline). */
 	delay?: number;
 }
@@ -48,6 +52,7 @@ export class AudioEngine {
 	readonly voices = new VoicePool(MAX_VOICES);
 	private readonly unknown = new Set<string>();
 	private readonly ladders = new Map<string, Ladder>();
+	private readonly lastPlayed = new Map<string, number>();
 	private readonly ready: ((ac: BaseAudioContext, mixer: Mixer) => void)[] = [];
 	private ac: BaseAudioContext | null = null;
 	private mix: Mixer | null = null;
@@ -103,7 +108,7 @@ export class AudioEngine {
 		this.mix?.duck(on);
 	}
 
-	/** Play cue `id`. Unknown ids warn once and do nothing else. */
+	/** Play cue `id`. Unknown ids warn once and do nothing else; repeats inside the cue's `minGap` are dropped. */
 	play(id: string, o: PlayOptions = {}): void {
 		const def = cueDef(id);
 		if (!def) {
@@ -113,16 +118,24 @@ export class AudioEngine {
 			}
 			return;
 		}
+		const now = this.opts.clock?.() ?? this.ac?.currentTime ?? 0;
+		if (def.minGap) {
+			const last = this.lastPlayed.get(id);
+			if (last !== undefined && now >= last && now - last < def.minGap) return;
+			this.lastPlayed.set(id, now);
+		}
 		this.counts[id] = (this.counts[id] ?? 0) + 1;
 		const random = this.opts.random ?? Math.random;
 		let pitch: number;
 		if (def.ladder) {
 			let ladder = this.ladders.get(id);
 			if (!ladder) this.ladders.set(id, (ladder = new Ladder()));
-			pitch = ladder.next(def.ladder, this.opts.clock?.() ?? this.ac?.currentTime ?? 0, random() * 2 - 1);
+			pitch = ladder.next(def.ladder, now, random() * 2 - 1);
 		} else {
 			pitch = 1 + (random() * 2 - 1) * def.jitter;
 		}
+		if (def.keyed && this.opts.key) pitch *= Math.pow(2, this.opts.key() / 12);
+		pitch *= o.pitch ?? 1;
 
 		const ac = this.context();
 		const mix = this.mix;

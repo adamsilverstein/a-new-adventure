@@ -114,7 +114,7 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
  */
 export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 	const p = new Parts(seed);
-	p.add(new BoxGeometry(w, h, d), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [0, h / 2, 0], tint: 0.04 });
+	p.add(new BoxGeometry(w, h, d), { color: 0x857a70, top: 0xb0a496, at: [0, h / 2, 0], tint: 0.04 });
 	const along = w >= d;
 	const len = along ? w : d;
 	const thick = along ? d : w;
@@ -418,4 +418,78 @@ export function banner({ seed = 1 }: { seed?: number } = {}): Group {
 	g.name = 'kit:banner';
 	g.add(p.build('kit:banner:mesh', materials.cloth));
 	return g;
+}
+
+/** A canvas tent filling a footprint: an A-frame along its long side with a dark opening facing +z. */
+export function tent({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const canvas = [0xe8d8b0, 0xd8c098, 0xc8a878][seed % 3] ?? 0xe8d8b0;
+	const slope = Math.hypot(w / 2, h);
+	const pitch = Math.atan2(h, w / 2);
+	for (const s of [-1, 1]) {
+		p.add(new BoxGeometry(slope, 0.06, d), { color: 0xa88a60, top: canvas, at: [(s * w) / 4, h / 2, 0], rot: [0, 0, -s * pitch] });
+	}
+	// Back panel and a dark doorway on the front.
+	p.add(new CylinderGeometry(w / 2 / Math.cos(Math.PI / 6) * 0.98, w / 2 / Math.cos(Math.PI / 6) * 0.98, 0.04, 3), { color: canvas, at: [0, h / 3, -d / 2], rot: [Math.PI / 2, 0, 0], scale: [1, 1, (h / (w / 2)) * 0.58] });
+	p.add(new CylinderGeometry(w / 4, w / 4, 0.04, 3), { color: 0x2a2018, at: [0, h / 4, d / 2], rot: [Math.PI / 2, 0, 0], scale: [1, 1, (h / (w / 2)) * 0.58] });
+	p.add(new CylinderGeometry(0.05, 0.05, d + 0.4, 5), { color: PALETTE.timberDark, at: [0, h, 0], rot: [Math.PI / 2, 0, 0] });
+	for (const s of [-1, 1]) p.add(new CylinderGeometry(0.05, 0.05, h + 0.2, 5), { color: PALETTE.timberDark, at: [0, (h + 0.2) / 2, (s * d) / 2] });
+	return wrap('kit:tent', p);
+}
+
+/** A market stall: a counter with goods and a striped awning on posts. */
+export function stall({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const stripe = [PALETTE.family, 0x3d64a8, 0x4c7a2c][seed % 3] ?? PALETTE.family;
+	p.add(new BoxGeometry(w, h, d), { color: PALETTE.timberDark, top: PALETTE.timber, at: [0, h / 2, 0] });
+	const top = 2.3;
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(0.1, top, 0.1), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.05), top / 2, sz * (d / 2 - 0.05)] });
+	const n = Math.max(3, Math.round(w / 0.4));
+	for (let i = 0; i < n; i++) {
+		p.add(new BoxGeometry(w / n, 0.06, d + 0.5), { color: i % 2 ? stripe : PALETTE.cloth, at: [-w / 2 + (i + 0.5) * (w / n), top + 0.1, 0.1], rot: [0.2, 0, 0] });
+	}
+	const goods = [PALETTE.clay, 0xe8c040, PALETTE.mushroom, PALETTE.leafLight];
+	for (let i = 0; i < Math.round(w * 2); i++) {
+		p.add(new SphereGeometry(0.1, 6, 4), { color: goods[i % goods.length] ?? PALETTE.clay, at: [-w / 2 + 0.2 + (i * (w - 0.4)) / Math.max(1, Math.round(w * 2) - 1), h + 0.08, (p.rng.next() - 0.5) * d * 0.5] });
+	}
+	return wrap('kit:stall', p);
+}
+
+/** A stone step or plinth filling a footprint (altar steps, plinths). */
+export function slab({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	p.add(new BoxGeometry(w, h, d), { color: PALETTE.stoneDark, top: 0xc8bcae, at: [0, h / 2, 0] });
+	p.add(new BoxGeometry(w + 0.06, 0.06, d + 0.06), { color: PALETTE.stone, at: [0, h - 0.03, 0] });
+	return wrap('kit:slab', p);
+}
+
+/** Cellar shelving with jars and sacks, filling a footprint. */
+export function shelf({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const along = w >= d;
+	const len = along ? w : d;
+	for (const s of [-1, 1]) p.add(new BoxGeometry(along ? 0.08 : w, h, along ? d : 0.08), { color: PALETTE.timberDark, at: along ? [(s * w) / 2, h / 2, 0] : [0, h / 2, (s * d) / 2] });
+	for (let y = 0.25; y < h; y += 0.6) {
+		p.add(new BoxGeometry(w, 0.05, d), { color: PALETTE.timber, at: [0, y, 0] });
+		const n = Math.round(len / 0.4);
+		for (let i = 0; i < n; i++) {
+			if (p.rng.next() < 0.3) continue;
+			const t = -len / 2 + (i + 0.5) * (len / n);
+			const jar = p.rng.next() < 0.6;
+			p.add(jar ? new CylinderGeometry(0.1, 0.12, 0.26, 7) : new SphereGeometry(0.16, 6, 4), {
+				color: jar ? [PALETTE.clay, 0x5a7a9a, 0xd8c098][i % 3] ?? PALETTE.clay : 0xc8a878,
+				at: along ? [t, y + 0.15, 0] : [0, y + 0.15, t],
+			});
+		}
+	}
+	return wrap('kit:shelf', p);
+}
+
+/** A timber water trough. */
+export function trough({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	p.add(new BoxGeometry(w, h, d), { color: PALETTE.timberDark, top: PALETTE.timber, at: [0, h / 2, 0] });
+	p.add(new BoxGeometry(w - 0.16, 0.02, d - 0.16), { color: PALETTE.water, top: 0x6ab0d0, at: [0, h - 0.06, 0] });
+	for (const s of [-1, 1]) p.add(new BoxGeometry(0.06, h + 0.02, d + 0.04), { color: PALETTE.iron, at: [(s * w) / 3, h / 2, 0] });
+	return wrap('kit:trough', p);
 }

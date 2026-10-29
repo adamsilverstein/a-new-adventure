@@ -46,6 +46,11 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 		d.leaf.rotation.y = 0.6;
 		return g;
 	},
+	tent: () => kit.tent({ w: 2.6, d: 2.2, h: 2, seed: 1 }),
+	stall: () => kit.stall({ w: 3, d: 1.2, h: 0.9, seed: 2 }),
+	'stone step': () => kit.slab({ w: 2.4, d: 0.8, h: 0.5 }),
+	shelf: () => kit.shelf({ w: 0.6, d: 4, h: 2 }),
+	trough: () => kit.trough({ w: 2, d: 0.7, h: 0.6 }),
 	tree: () => kit.tree({ height: 4.2, seed: 2 }),
 	pine: () => kit.tree({ height: 4.5, pine: true, seed: 5 }),
 	grove: (a) => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, a),
@@ -55,6 +60,10 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	rock: (a) => kit.rock({ w: 1.2, d: 1, h: 0.8, seed: 2 }, a),
 	'rock pile': (a) => kit.rockPile({ w: 2, d: 1.5, h: 0.6, seed: 3 }, a),
 	stump: () => kit.stump(),
+	thicket: () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2 }),
+	'felled log': () => kit.log({ w: 5, d: 1.2, h: 1.1, seed: 2 }),
+	campfire: () => kit.campfire({ w: 1.2, d: 1.2, h: 0.3 }),
+	woodpile: () => kit.woodpile({ w: 2, d: 1, h: 0.8 }),
 	'rotten log': () => kit.rottenLog(),
 	'standing stone': () => kit.standingStone({ w: 0.9, d: 0.9, h: 2.8, seed: 3 }),
 	outcrop: () => kit.outcrop({ w: 4, d: 3, h: 2.5, seed: 2 }),

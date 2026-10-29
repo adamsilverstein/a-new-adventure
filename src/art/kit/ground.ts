@@ -11,16 +11,20 @@ export interface Rect {
 	d: number;
 }
 
-const GROUND: Record<Area, { low: number; mid: number; high: number; edge: number }> = {
-	village: { low: PALETTE.grassDeep, mid: PALETTE.grass, high: PALETTE.meadow, edge: PALETTE.pathDark },
-	forest: { low: PALETTE.forestBounce, mid: PALETTE.moss, high: PALETTE.leaf, edge: PALETTE.barkDark },
+/** Floor styles: the two outdoor areas, plus flagstones for interiors (cellar, chapel). */
+export type FloorStyle = Area | 'stone';
+
+const GROUND: Record<FloorStyle, { low: number; mid: number; high: number; edge: number }> = {
+	stone: { low: 0x7e766c, mid: 0x9a8f84, high: 0xb2a698, edge: PALETTE.stoneDark },
+	village: { low: 0x4f8a3a, mid: PALETTE.grass, high: 0x86b84e, edge: PALETTE.pathDark },
+	forest: { low: 0x46662a, mid: PALETTE.moss, high: 0x7aa244, edge: PALETTE.barkDark },
 };
 
 /**
  * A floor slab with soft colour patches on top, sampled in room space so
  * neighbouring slabs (around pits) line up. Top at y = 0, `slab` thick.
  */
-export function ground({ x, z, w, d }: Rect, area: Area = 'village', seed = 1, slab = 0.5): Mesh {
+export function ground({ x, z, w, d }: Rect, area: FloorStyle = 'village', seed = 1, slab = 0.5): Mesh {
 	const sx = Math.max(1, Math.min(48, Math.round(w / 1.2)));
 	const sz = Math.max(1, Math.min(48, Math.round(d / 1.2)));
 	const geo = new BoxGeometry(w, slab, d, sx, 1, sz);

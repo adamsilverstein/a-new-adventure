@@ -18,7 +18,7 @@ await mkdir(`${out}/tiles`, { recursive: true });
 const server = await createServer({ configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
 const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
-const FOREST = new Set(['grove', 'tree line', 'hedge', 'bramble', 'rock', 'rock pile', 'stump', 'rotten log', 'standing stone', 'outcrop', 'planks', 'stream banks', 'shrine', 'stash chest', 'seal stone', 'pine']);
+const FOREST = new Set(['grove', 'tree line', 'hedge', 'bramble', 'rock', 'rock pile', 'stump', 'rotten log', 'standing stone', 'outcrop', 'planks', 'stream banks', 'shrine', 'stash chest', 'seal stone', 'pine', 'thicket', 'felled log', 'campfire', 'woodpile', 'tent']);
 
 try {
 	const page = await browser.newPage({ viewport: { width: 360, height: 300 }, deviceScaleFactor: 1 });

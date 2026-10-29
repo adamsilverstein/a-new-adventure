@@ -63,6 +63,7 @@ export interface BuiltRoom {
 
 type CutawaySide = WallSide | 'interior';
 
+const INDOOR_ROOMS = new Set<RoomId>(['cellar', 'chapel']);
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
@@ -150,6 +151,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	};
 
 	const area = def.area === 'forest' ? 'forest' : 'village';
+	/** Indoor rooms get flagstones instead of grass. */
+	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : area;
 	/** Stable per-room, per-piece seed, so a room looks the same on every visit. */
 	const seedOf = (key: string): number => {
 		let h = 2166136261;
@@ -179,7 +182,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const gaps: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
 	const slab = 0.5;
 	for (const r of subtractRects({ x: 0, z: 0, w: width, d: depth }, gaps)) {
-		group.add(kit.ground(r, area, seedOf('ground'), slab));
+		group.add(kit.ground(r, floor, seedOf('ground'), slab));
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	}
 	// Pits: earth walls dropping to black, faces inward only. Shallower near the
@@ -248,28 +251,40 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return { x: at.x, z: at.z, w: 3, d: 3 };
 		}),
 	];
-	group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid }));
+	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid }));
 	ctx.scene.add(group);
 
-	/** The kit piece for a static block, by kind, area and shape. */
+	/**
+	 * The kit piece for a static block. Level teams name blocks for what they
+	 * are (`tent-w`, `felled-log`, `campfire`), so the id picks the piece where
+	 * it says what the block is, and kind, area and shape decide the rest.
+	 */
 	function blockPiece(block: BlockDef): Group {
-		const f = { w: block.w, d: block.d, h: block.h ?? 0.6, seed: seedOf(`block:${block.id ?? `${block.x}:${block.z}`}`) };
+		const id = block.id ?? '';
+		const f = { w: block.w, d: block.d, h: block.h ?? (block.kind === 'tree' || block.kind === 'wall' || block.kind === 'pillar' ? 3 : 0.6), seed: seedOf(`block:${id || `${block.x}:${block.z}`}`) };
 		const thin = Math.min(block.w, block.d) < 1.2;
+		if (/tent/.test(id)) return kit.tent(f);
+		if (/campfire/.test(id)) return kit.campfire(f);
+		if (/woodpile/.test(id)) return kit.woodpile(f);
+		if (/(felled|fallen)-log/.test(id)) return kit.log(f);
+		if (/trough/.test(id)) return kit.trough(f);
+		if (/stall/.test(id)) return kit.stall(f);
+		if (/shelf/.test(id)) return kit.shelf(f);
+		if (/fence/.test(id)) return kit.fence(f);
+		if (/thicket|hedge/.test(id)) return kit.thicket(f);
 		switch (block.kind) {
 			case 'wall':
-				f.h = block.h ?? 3;
-				if (area === 'forest') return thin ? kit.rockPile(f, area) : kit.outcrop(f);
+				if (area === 'forest') return thin || f.h < 2 ? kit.thicket(f) : kit.outcrop(f);
 				return thin ? kit.stoneWall(f) : kit.house(f);
 			case 'pillar':
-				f.h = block.h ?? 3;
 				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
 			case 'platform':
+				if (/step|plinth|altar/.test(id)) return kit.slab(f);
 				return area === 'forest' && f.h <= 0.3 ? kit.planks(f) : kit.platform(f);
 			case 'tree':
-				f.h = block.h ?? 3;
-				return kit.grove(f, area);
+				return f.h < 2 ? kit.thicket(f) : kit.grove(f, area);
 			default:
-				return block.id?.includes('fence') ? kit.fence(f) : kit.rockPile(f, area);
+				return kit.rockPile(f, area);
 		}
 	}
 
@@ -297,7 +312,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const out = WALL_THICKNESS + 0.6;
 		const sill = { x: p.x - (n.x * out) / 2, z: p.z - (n.z * out) / 2 };
 		const along = door.side === 'north' || door.side === 'south';
-		group.add(kit.ground({ x: sill.x, z: sill.z, w: along ? w : out, d: along ? out : w }, area, seedOf('ground'), slab));
+		group.add(kit.ground({ x: sill.x, z: sill.z, w: along ? w : out, d: along ? out : w }, floor, seedOf('ground'), slab));
 		collider(rapier.ColliderDesc.cuboid((along ? w : out) / 2, slab / 2, (along ? out : w) / 2), Layer.static, sill.x, -slab / 2, sill.z);
 		const back = { x: p.x - n.x * (out + 0.25), z: p.z - n.z * (out + 0.25) };
 		collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.25, 1.5, along ? 0.25 : w / 2), Layer.static, back.x, 1.5, back.z);

@@ -33,7 +33,9 @@ export function standingStone({ w, d, h, seed = 1 }: Footprint): Group {
 export function outcrop({ w, d, h, seed = 1 }: Footprint): Group {
 	const p = new Parts(seed);
 	const n = Math.max(1, Math.round((w * d) / 2.5));
-	p.add(lumpy(new DodecahedronGeometry(0.5, 1), 0.15, seed), { color: PALETTE.stoneDark, top: PALETTE.moss, at: [0, h * 0.5, 0], scale: [w, h * 1.05, d] });
+	p.add(lumpy(new DodecahedronGeometry(0.5, 1), 0.15, seed), { color: PALETTE.stoneDark, top: 0x9a9480, at: [0, h * 0.5, 0], scale: [w, h * 1.05, d] });
+	// A moss cap on the crown only.
+	p.add(lumpy(new SphereGeometry(0.5, 8, 3, 0, Math.PI * 2, 0, Math.PI / 3), 0.15, seed + 9), { color: PALETTE.moss, top: PALETTE.leafLight, at: [0, h * 0.62, 0], scale: [w * 0.85, h * 0.7, d * 0.85] });
 	for (let i = 0; i < n; i++) {
 		const x = (p.rng.next() - 0.5) * w * 0.7;
 		const z = (p.rng.next() - 0.5) * d * 0.7;

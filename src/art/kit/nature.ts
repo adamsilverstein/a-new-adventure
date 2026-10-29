@@ -156,7 +156,7 @@ export function rock({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): G
 function addRock(p: Parts, x: number, z: number, w: number, d: number, h: number, area: Area, seed: number): void {
 	p.add(lumpy(new DodecahedronGeometry(0.5, 1), 0.22, seed), {
 		color: PALETTE.stoneDark,
-		top: area === 'forest' ? PALETTE.moss : PALETTE.stone,
+		top: area === 'forest' ? 0x8e9a74 : PALETTE.stone,
 		tint: 0.08,
 		at: [x, h * 0.45, z],
 		scale: [w, h * 1.05, d],
@@ -247,4 +247,80 @@ export function treeLine({ w, d, h, seed = 1 }: Footprint): Group {
 		p.add(lumpy(new IcosahedronGeometry(0.6, 0), 0.25, seed * 3 + i), { color: PALETTE.leafDark, top: PALETTE.moss, at: [x, 0.45, z], scale: [1.2, 0.9, 1] });
 	}
 	return wrap('kit:tree-line', p);
+}
+
+/** Dense bushes filling a footprint, up to `h` tall: thickets and forest hedges. */
+export function thicket({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const nx = Math.max(1, Math.round(w / 1.1));
+	const nz = Math.max(1, Math.round(d / 1.1));
+	for (let i = 0; i < nx; i++) {
+		for (let j = 0; j < nz; j++) {
+			const x = -w / 2 + (i + 0.5) * (w / nx) + (p.rng.next() - 0.5) * 0.3;
+			const z = -d / 2 + (j + 0.5) * (d / nz) + (p.rng.next() - 0.5) * 0.3;
+			const r = Math.min(w / nx, d / nz) * 0.62 + 0.15;
+			p.add(lumpy(new IcosahedronGeometry(r, 1), 0.2, seed + i * 11 + j), {
+				color: PALETTE.leafDark,
+				top: p.rng.next() < 0.5 ? PALETTE.leaf : PALETTE.moss,
+				tint: 0.1,
+				at: [x, h * 0.5, z],
+				scale: [1, h / (r * 2) + 0.1, 1],
+			});
+		}
+	}
+	return wrap('kit:thicket', p);
+}
+
+/** A felled log lying along the long side of its footprint. */
+export function log({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const along = w >= d;
+	const len = along ? w : d;
+	const r = Math.min(h, along ? d : w) / 2;
+	p.add(lumpy(new CylinderGeometry(r * 0.95, r, len, 9, 2), 0.04, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [0, r, 0], rot: along ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
+	for (const s of [-1, 1]) {
+		p.add(new CylinderGeometry(r * 0.85, r * 0.85, 0.03, 9), { color: 0xd8b07a, at: along ? [(s * len) / 2, r, 0] : [0, r, (s * len) / 2], rot: along ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
+	}
+	// A broken-off branch stub.
+	p.add(new CylinderGeometry(r * 0.25, r * 0.35, r * 1.4, 6), { color: PALETTE.bark, at: along ? [len * 0.2, r * 1.6, 0] : [0, r * 1.6, len * 0.2], rot: [0.3, 0, 0.4] });
+	return wrap('kit:log', p);
+}
+
+/** A ring of stones with crossed logs and embers. */
+export function campfire({ w, d, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const r = Math.min(w, d) / 2;
+	for (let i = 0; i < 9; i++) {
+		const a = (i / 9) * Math.PI * 2;
+		p.add(lumpy(new DodecahedronGeometry(r * 0.22, 0), 0.2, seed + i), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [Math.sin(a) * r * 0.8, r * 0.1, Math.cos(a) * r * 0.8], scale: [1, 0.7, 1] });
+	}
+	for (let i = 0; i < 3; i++) {
+		p.add(new CylinderGeometry(0.06, 0.07, r * 1.2, 6), { color: PALETTE.barkDark, top: 0x2a1a10, at: [0, 0.12, 0], rot: [Math.PI / 2 - 0.25, (i / 3) * Math.PI, 0] });
+	}
+	p.add(new SphereGeometry(r * 0.3, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), { color: 0x2a1a10, at: [0, 0.02, 0], scale: [1, 0.4, 1] });
+	p.add(new ConeGeometry(0.12, 0.35, 5), { color: PALETTE.ember, top: 0xffe08a, at: [0, 0.3, 0] });
+	return wrap('kit:campfire', p);
+}
+
+/** Split logs stacked in a pile. */
+export function woodpile({ w, d, h, seed = 1 }: Footprint): Group {
+	const p = new Parts(seed);
+	const along = w >= d;
+	const len = along ? d : w;
+	const width = along ? w : d;
+	const per = Math.max(2, Math.floor(width / 0.28));
+	const rows = Math.max(1, Math.floor(h / 0.25));
+	for (let row = 0; row < rows; row++) {
+		const n = per - row;
+		for (let i = 0; i < n; i++) {
+			const t = -width / 2 + 0.14 + (i + row * 0.5) * 0.28;
+			p.add(new CylinderGeometry(0.13, 0.13, len * 0.95, 6), {
+				color: PALETTE.bark,
+				top: 0xc89a62,
+				at: along ? [t, 0.13 + row * 0.23, 0] : [0, 0.13 + row * 0.23, t],
+				rot: along ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2],
+			});
+		}
+	}
+	return wrap('kit:woodpile', p);
 }

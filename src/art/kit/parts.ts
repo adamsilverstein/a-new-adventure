@@ -111,10 +111,10 @@ export function lumpy<G extends BufferGeometry>(geo: G, amount: number, seed: nu
 }
 
 /** Smooth 2D value noise in about [0, 1], for ground colour patches. */
-export function patches(x: number, z: number, seed: number, scale = 6): number {
+export function patches(x: number, z: number, seed: number, scale = 3.5): number {
 	const s = (seed % 997) * 0.37;
 	const a = Math.sin(x / scale + s) * Math.cos(z / (scale * 1.3) - s * 0.7);
 	const b = Math.sin((x + z) / (scale * 0.55) + s * 1.9) * 0.5;
 	const c = Math.cos((x - z * 0.6) / (scale * 2.2) - s * 0.3) * 0.7;
-	return Math.min(1, Math.max(0, 0.5 + (a + b + c) / 4.4));
+	return Math.min(1, Math.max(0, 0.5 + (a + b + c) / 3.2));
 }

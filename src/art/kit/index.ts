@@ -1,7 +1,7 @@
 import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
 import { ground, pit, scatter } from './ground';
-import { bramble, grove, rock, rockPile, rottenLog, stump, tree, treeLine } from './nature';
-import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, stoneWall, well } from './village';
+import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stump, thicket, tree, treeLine, woodpile } from './nature';
+import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
 
 /**
  * The environment kit (#60): procedural village and forest pieces in the warm
@@ -33,6 +33,11 @@ export const kit = {
 	door,
 	plank,
 	banner,
+	tent,
+	stall,
+	slab,
+	shelf,
+	trough,
 	// Nature, both areas.
 	tree,
 	grove,
@@ -42,6 +47,10 @@ export const kit = {
 	rockPile,
 	stump,
 	rottenLog,
+	thicket,
+	log,
+	campfire,
+	woodpile,
 	// Forest set pieces.
 	standingStone,
 	outcrop,
@@ -53,7 +62,7 @@ export const kit = {
 };
 
 export type { Area, Footprint } from './nature';
-export type { Rect } from './ground';
+export type { FloorStyle, Rect } from './ground';
 export type { ChestPiece, DoorPiece } from './village';
 export type { GlowPiece } from './forest';
 export { lumpy, Parts, patches } from './parts';

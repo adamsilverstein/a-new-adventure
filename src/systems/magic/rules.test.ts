@@ -90,11 +90,15 @@ describe('modsFor', () => {
 		expect(two.cooldownMs).toBe(1200);
 	});
 
-	it('adds half a heart for the first acorn, and less for each one after', () => {
+	it('adds half a heart for the first acorn, and less for each one after, in quarter hearts', () => {
 		expect(modsFor({ 'heartwood-acorn': 1 }).maxHearts).toBe(0.5);
-		expect(modsFor({ 'heartwood-acorn': 2 }).maxHearts).toBeCloseTo(0.8);
-		expect(modsFor({ 'heartwood-acorn': 3 }).maxHearts).toBeCloseTo(0.98);
+		// 0.8, 0.98 and 1.088 floor to quarters; 1.25 (2.5x) only once float rounding meets the limit.
+		expect(modsFor({ 'heartwood-acorn': 2 }).maxHearts).toBe(0.75);
+		expect(modsFor({ 'heartwood-acorn': 3 }).maxHearts).toBe(0.75);
+		expect(modsFor({ 'heartwood-acorn': 4 }).maxHearts).toBe(1);
+		expect(modsFor({ 'heartwood-acorn': 20 }).maxHearts).toBe(1);
 		expect(modsFor({ 'heartwood-acorn': 100 }).maxHearts).toBeLessThanOrEqual(1.25);
+		for (let n = 1; n < 30; n++) expect((modsFor({ 'heartwood-acorn': n }).maxHearts * 4) % 1).toBe(0);
 	});
 
 	it('lists the blade in glow and adds attack damage', () => {

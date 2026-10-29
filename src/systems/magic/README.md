@@ -20,7 +20,7 @@ Pure rules and the catalogue live in `rules.ts`. Ids are data, not types, so a r
 | `ember-charm` | ember-hollow chest, shrine | The Ember spell: 2 damage, 0.6 m radius, 1.2 s cooldown | 5 damage, 1.5 m; cooldown stays 1.2 s |
 | `fleet-feather` | Shrine | Dash distance x1.25 | x1.625 |
 | `lodestone` | Shrine | Coin magnet radius x1.5 | x2.25 |
-| `heartwood-acorn` | Shrine | +0.5 max hearts | +1.25 |
+| `heartwood-acorn` | Shrine | +0.5 max hearts | +1 (quarter hearts, see below) |
 | `ancestor-blade` | Grandfather's chest | +1 attack damage on every swing; the sword glows (`mods.glow`) | +2.5 |
 
 ## Stacking curve
@@ -40,7 +40,7 @@ xychart-beta
     line [1.00, 1.60, 1.96, 2.18, 2.30, 2.38, 2.43, 2.46, 2.47, 2.48]
 ```
 
-`maxHearts` is not rounded, so a second acorn gives +0.8 hearts; combat/ and hud/ decide how to show part hearts.
+`maxHearts` snaps down to quarter hearts in `modsFor` (magic/ owns the rounding), so hud/ can draw it exactly: one acorn +0.5, two or three +0.75, four or more +1. Flooring keeps it under the cap.
 
 ## Rules
 
@@ -52,5 +52,6 @@ xychart-beta
 ## Notes
 
 - Sits before world, player and combat in `systems/index.ts`, so the `magic:changed` it emits inside its `run:started` handler reaches combat before combat refills hearts.
+- `item:granted.stack` is set only on grants magic/ makes itself (the ember chest, the shrine). generation/'s inherited-chest grant has none. For a count you can rely on, read `magic:changed.stacks`, which follows every grant synchronously.
 - Every grant saves the kingdom: generation/ saves before it emits `item:granted`, so magic/ saves again after recording.
 - Systems that apply mods (player/, combat/, loot/) start from `noMods()` (`@core/types`) and replace it on every `magic:changed`. Until #64, player/ still reads `kingdom.items` for the gauntlets; that keeps working because magic/ writes `items` on the grant.

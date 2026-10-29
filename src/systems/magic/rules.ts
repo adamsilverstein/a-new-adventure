@@ -54,6 +54,9 @@ export function stacksFrom(finds: readonly ItemFind[]): Record<string, number> {
 	return stacks;
 }
 
+/** Max hearts snap down to quarter hearts, so hud/ can draw them exactly; flooring keeps the 2.5x cap. */
+const toQuarterHearts = (hearts: number): number => Math.floor(hearts * 4 + 1e-9) / 4;
+
 /** Combined bonuses for the family's stacks. Unknown ids are ignored, so old saves survive a catalogue change. */
 export function modsFor(stacks: Readonly<Record<string, number>>): HeirMods {
 	const mods = noMods();
@@ -71,6 +74,7 @@ export function modsFor(stacks: Readonly<Record<string, number>>): HeirMods {
 		}
 		if (item.glow) mods.glow.push(item.id);
 	}
+	mods.maxHearts = toQuarterHearts(mods.maxHearts);
 	return mods;
 }
 

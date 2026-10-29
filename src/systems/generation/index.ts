@@ -5,6 +5,7 @@ import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
 import { HEIRLOOM, STRINGS, heirNote } from './notes';
 import { chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
+import { STASH_STRINGS, createStashes } from './stashes';
 
 /** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
 export const HANDOFF_DELAY_S = 2;
@@ -23,6 +24,8 @@ interface GenerationSlice {
 	pending: Handoff | null;
 	/** Changes made for each generation, for debugging and the future chronicle. */
 	changes: Record<number, RoomChange[]>;
+	/** Stash ids opened but not yet granted: the blade is handed over at the flare, so a reload mid-cinematic still grants it. */
+	pendingGrants?: string[];
 }
 
 /**
@@ -41,6 +44,7 @@ export function createGenerationSystem(): GameSystem {
 	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
 	let awaitingContinue: number | null = null;
 	let saveNextStep = false;
+	let stashes: ReturnType<typeof createStashes>;
 
 	const deedsIn = (roomId: RoomId): RoomDeeds => (deeds[roomId] ??= emptyDeeds());
 
@@ -77,35 +81,52 @@ export function createGenerationSystem(): GameSystem {
 			heirName: heirNameFor(save.seed, generation),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
-			note: { text: heirNote(ROOMS, roomId, changes), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, save.stashes, save.generation), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
-			s.history.push({ generation: s.generation, heirName: s.heir.name, cause: 'died', roomId, coinsBanked: banked, coinsLost: ctx.run.pouch });
+			s.history.push({
+				generation: s.generation,
+				heirName: s.heir.name,
+				cause: 'died',
+				roomId,
+				coinsBanked: banked,
+				coinsLost: ctx.run.pouch,
+				// What this heir's deeds changed for the next one, for the family tree.
+				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
+			});
 		});
 		// Save after loot/ has moved the pouch into a relic on this same event.
 		saveNextStep = true;
 		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
-	/** Make the pending heir current: new generation, changed rooms, refilled chest. */
-	function applyHandoff(): Handoff | null {
+	/** Make the pending heir current: new generation, changed rooms, refilled chest. Returns the changes made, with `from` filled in. */
+	function applyHandoff(): Required<RoomChange>[] {
 		const next = slice.pending;
-		if (!next) return null;
+		if (!next) return [];
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
 			s.heir = { name: next.heirName, generation: next.generation };
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
 		});
-		for (const { roomId, stateId } of next.changes) {
-			const rec = ctx.kingdom.room(roomId);
-			rec.stateId = stateId;
+		const made = next.changes.map((change) => {
+			const rec = ctx.kingdom.room(change.roomId);
+			const from = rec.stateId;
+			rec.stateId = change.stateId;
 			rec.changedInGeneration = next.generation;
-		}
-		slice.changes[next.generation] = next.changes;
+			return { ...change, from };
+		});
+		slice.changes[next.generation] = made;
 		slice.pending = null;
 		ctx.kingdom.save();
-		return next;
+		return made;
+	}
+
+	/** One `room:changed` per change, after `generation:started` so listeners see the new generation. */
+	function announceChanges(changes: Required<RoomChange>[]): void {
+		const { generation } = ctx.kingdom.get();
+		for (const { roomId, from, stateId, reason } of changes) ctx.bus.emit('room:changed', { roomId, from, to: stateId, generation, reason });
 	}
 
 	function announceGeneration(): void {
@@ -115,8 +136,9 @@ export function createGenerationSystem(): GameSystem {
 
 	function handoff(): void {
 		handoffAt = null;
-		applyHandoff();
+		const changes = applyHandoff();
 		announceGeneration();
+		announceChanges(changes);
 		// The next run waits for the player to choose to continue: that choice is the prototype's "started run 2" signal.
 		awaitingContinue = ctx.kingdom.get().generation;
 	}
@@ -145,17 +167,21 @@ export function createGenerationSystem(): GameSystem {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings(STRINGS);
+			registerStrings({ ...STRINGS, ...STASH_STRINGS });
+			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
 				awaitingContinue = null;
+				stashes.leave();
 			});
+			c.bus.on('room:entered', ({ roomId, stateId }) => stashes.enter(roomId, stateId));
+			c.bus.on('room:exited', () => stashes.leave());
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
-				applyHandoff();
+				const changes = applyHandoff();
 				const save = c.kingdom.get();
 				if (save.generation === 1 && !save.inheritedChest.itemId && !save.inheritedChest.opened) {
 					c.kingdom.update((s) => {
@@ -163,6 +189,8 @@ export function createGenerationSystem(): GameSystem {
 					});
 				}
 				announceGeneration();
+				announceChanges(changes);
+				stashes.resume();
 				startRun();
 			});
 
@@ -170,6 +198,11 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('breakable:smashed', ({ roomId, kind }) => void (kind !== 'cracked-wall' && deedsIn(roomId).smashed++));
 			c.bus.on('wall:broken', ({ roomId }) => void deedsIn(roomId).smashed++);
 			c.bus.on('enemy:died', ({ roomId }) => void deedsIn(roomId).fought++);
+			// Ember hits scorch the room they land in; heavy use reads as a fight there.
+			c.bus.on('spell:attack', () => {
+				const roomId = c.entities.currentRoomId;
+				if (roomId) deedsIn(roomId).burned++;
+			});
 			c.bus.on('room:entered', ({ roomId }) => void (deedsIn(roomId).visited = true));
 			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
 			c.bus.on('player:died', ({ roomId }) => {
@@ -199,6 +232,10 @@ export function createGenerationSystem(): GameSystem {
 				ctx.kingdom.save();
 			}
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
+			stashes.update(handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
+		},
+		frame(_alpha, realDt) {
+			stashes.frame(realDt);
 		},
 	};
 }

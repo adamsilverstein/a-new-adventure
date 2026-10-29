@@ -68,14 +68,18 @@ describe('generation lifecycle', () => {
 		s.bus.emit('player:died', died('pot-corridor'));
 		s.step(HANDOFF_DELAY_S - 0.1);
 		expect(s.of('generation:started')).toHaveLength(1);
-		expect(s.kingdom.get().history).toEqual([{ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'pot-corridor', coinsBanked: 0, coinsLost: 7 }]);
+		const [record] = s.kingdom.get().history;
+		expect(record).toMatchObject({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'pot-corridor', coinsBanked: 0, coinsLost: 7 });
+		expect(record!.changes![0]).toEqual({ roomId: 'pot-corridor', from: 'base', to: 'collapsed', reason: 'died' });
 
 		s.step(0.2);
 		const save = s.kingdom.get();
 		expect(save.generation).toBe(2);
 		expect(save.heir.name).not.toBe('Aldric');
 		const lifecycle = () => s.types().filter((type) => type !== 'kingdom:saved');
-		expect(lifecycle().slice(-2)).toEqual(['run:ended', 'generation:started']);
+		const changes = record!.changes!;
+		expect(lifecycle().slice(-2 - changes.length)).toEqual(['run:ended', 'generation:started', ...changes.map(() => 'room:changed')]);
+		expect(s.of('room:changed')).toEqual(changes.map(({ roomId, from, to, reason }) => ({ roomId, from, to, reason, generation: 2 })));
 
 		// The next run waits for "Continue as <heir>"; a stale generation is ignored.
 		s.step(5);
@@ -117,6 +121,36 @@ describe('generation lifecycle', () => {
 		expect(reloaded.kingdom.get().items).toEqual([HEIRLOOM]);
 	});
 
+	it('moves a changed room on along its chain the next time, and says so', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		for (const generation of [2, 3]) {
+			s.bus.emit('player:died', died('pot-corridor'));
+			s.step(HANDOFF_DELAY_S + 0.1);
+			s.bus.emit('run:continue', { generation });
+		}
+		expect(s.kingdom.get().rooms['pot-corridor']).toMatchObject({ stateId: 'bridged', changedInGeneration: 3 });
+		const corridor = s.of('room:changed').filter((e) => e.roomId === 'pot-corridor');
+		expect(corridor.map(({ from, to, generation }) => [from, to, generation])).toEqual([
+			['base', 'collapsed', 2],
+			['collapsed', 'bridged', 3],
+		]);
+		expect(s.kingdom.get().history.map((h) => h.changes?.[0]?.to)).toEqual(['collapsed', 'bridged']);
+	});
+
+	it('counts heavy Ember use in a room as a fight there', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.entities.currentRoomId = 'well-yard';
+		const at = { x: 0, y: 0, z: 0 };
+		for (let i = 0; i < 3; i++) {
+			s.bus.emit('spell:attack', { id: `ember-${i}`, spellId: 'ember', origin: at, direction: at, radius: 1, damage: 1, knockback: 1, burns: true });
+		}
+		expect(s.deeds()['well-yard']?.burned).toBe(3);
+		s.bus.emit('player:died', died('village'));
+		expect(s.kingdom.get().history[0]!.changes).toContainEqual(expect.objectContaining({ roomId: 'well-yard', reason: 'fought' }));
+	});
+
 	it('counts a broken cracked wall once', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
@@ -150,5 +184,9 @@ describe('generation lifecycle', () => {
 		expect(second.kingdom.get().heir.name).toBe(decided);
 		expect(second.kingdom.get().history).toHaveLength(1);
 		expect(second.of('run:ended')).toEqual([{ runId: expect.stringMatching(/^g1-/), cause: 'died', durationMs: expect.any(Number) }]);
+		// The changes are announced once, by whichever session applied them.
+		expect(first.of('room:changed')).toEqual([]);
+		expect(second.of('room:changed').map((e) => e.roomId)).toEqual(second.kingdom.get().history[0]!.changes!.map((c) => c.roomId));
+		expect(second.types().indexOf('room:changed')).toBeGreaterThan(second.types().indexOf('generation:started'));
 	});
 });

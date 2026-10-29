@@ -63,6 +63,13 @@
 	stroke: var(--hud-heart-empty);
 	stroke-width: 1.6;
 	opacity: 0.75;
+	/* A part container (fractional max hearts) shows only its share of outline. */
+	clip-path: inset(0 calc((1 - var(--cap, 1)) * 100%) 0 0);
+}
+
+/* A part container is also dashed, so a short heart doesn't read as a lost one. */
+.hud-heart[data-cap='part'] .hud-heart-empty {
+	stroke-dasharray: 2 1.5;
 }
 
 /* A part-filled heart is clipped from the right, so half a heart is literally half. */
@@ -455,4 +462,302 @@
 .hud-interact-key[data-device='gamepad'] {
 	border-radius: 50%;
 	border-block-end-width: 0.12em;
+}
+
+/* Story lines (#73): speech bubbles over the speaker, captions for places. */
+.hud-barks {
+	position: absolute;
+	inset: 0;
+}
+
+.hud-bark {
+	max-inline-size: 18em;
+	padding: 0.45em 0.8em;
+	border: 0.12em solid #2b2219;
+	border-radius: 0.8em;
+	background: #f7f0e1;
+	color: #2b2219;
+	text-shadow: none;
+	animation: hud-rise 0.25s ease-out;
+	transition: opacity 0.4s;
+}
+
+.hud-bark[data-ending='true'] {
+	opacity: 0;
+}
+
+/* Over the speaker: anchored at the bubble's tail, which points down at them. */
+.hud-bark[data-anchor='world'] {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	transform: translate(-50%, calc(-100% - 0.7em));
+}
+
+.hud-bark[data-anchor='world']::after {
+	content: '';
+	position: absolute;
+	inset-block-start: 100%;
+	inset-inline-start: 50%;
+	border: 0.55em solid transparent;
+	border-block-start-color: #2b2219;
+	translate: -50% 0;
+}
+
+.hud-captions {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 6em;
+	display: grid;
+	justify-items: center;
+	padding-inline: 1em;
+}
+
+/* A place line: no speaker, so no tail; italic like the narrator. */
+.hud-bark[data-anchor='caption'] {
+	max-inline-size: 30em;
+	border-style: dashed;
+	background: #f7f0e1ee;
+	font-style: italic;
+	text-align: center;
+}
+
+.hud-bark-speaker {
+	display: block;
+	font-size: 0.8em;
+	font-weight: 700;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	opacity: 0.75;
+}
+
+.hud-bark-text {
+	margin: 0;
+	font-family: Georgia, 'Times New Roman', serif;
+	line-height: 1.3;
+}
+
+/* The chronicle line under the card and the Continue prompt. */
+.hud-chronicle {
+	position: absolute;
+	inset-block-end: 22%;
+	inset-inline: 0;
+	max-inline-size: 30em;
+	margin: 0 auto;
+	padding-inline: 1em;
+	font-family: Georgia, 'Times New Roman', serif;
+	font-size: 1.25em;
+	font-style: italic;
+	line-height: 1.4;
+	animation: hud-rise 0.6s ease-out;
+}
+
+/* Spell glyph (#73): bottom right, a ring refills round it while it cools down. */
+.hud-spell {
+	--left: 0;
+
+	position: absolute;
+	inset-block-end: 1em;
+	inset-inline-end: 1em;
+	display: grid;
+	place-items: center;
+	inline-size: 4em;
+	block-size: 4em;
+	border-radius: 50%;
+	background: var(--hud-panel);
+}
+
+.hud-spell > * {
+	grid-area: 1 / 1;
+}
+
+.hud-spell-ring {
+	inline-size: 100%;
+	block-size: 100%;
+	rotate: -90deg;
+}
+
+.hud-spell-ring circle {
+	fill: none;
+	stroke-width: 3;
+}
+
+.hud-spell-track {
+	stroke: #ffffff33;
+}
+
+/* Full ring when ready; the arc grows back from empty as the cooldown runs. */
+.hud-spell-arc {
+	stroke: var(--hud-gold);
+	stroke-dasharray: 1;
+	stroke-dashoffset: var(--left);
+}
+
+.hud-spell-glyph {
+	inline-size: 2.2em;
+	block-size: 2.2em;
+	color: var(--hud-risk);
+	transition: scale 0.15s;
+}
+
+/* Cooling: smaller and dimmed, so it reads without the ring's colour. */
+.hud-spell[data-state='cooling'] .hud-spell-glyph {
+	scale: 0.7;
+	opacity: 0.4;
+}
+
+.hud-spell-key {
+	align-self: end;
+	justify-self: end;
+	translate: 0.3em 0.3em;
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.4em;
+	block-size: 1.4em;
+	padding: 0 0.25em;
+	border: 0.1em solid var(--hud-fg);
+	border-block-end-width: 0.2em;
+	border-radius: 0.3em;
+	background: #2f2a37;
+	font: inherit;
+	font-size: 0.75em;
+	font-weight: 700;
+}
+
+.hud-spell-key[data-device='gamepad'] {
+	border-radius: 50%;
+	border-block-end-width: 0.1em;
+}
+
+.hud-spell.hud-ready .hud-spell-glyph {
+	animation: hud-pop 0.3s ease-out;
+}
+
+.hud-spell.hud-refused {
+	animation: hud-shake 0.25s linear;
+}
+
+/* Guardian bar (#73): top centre, notched where it yields. */
+.hud-guardian {
+	position: absolute;
+	inset-block-start: 0.75em;
+	inset-inline: 0;
+	display: grid;
+	justify-items: center;
+	gap: 0.3em;
+	margin-inline: auto;
+	inline-size: min(26em, 60%);
+	text-align: center;
+}
+
+.hud-guardian-name {
+	margin: 0;
+	font-size: 1.1em;
+	font-weight: 700;
+	letter-spacing: 0.06em;
+}
+
+.hud-guardian-bar {
+	position: relative;
+	inline-size: 100%;
+	block-size: 0.9em;
+	border: 0.14em solid var(--hud-fg);
+	border-radius: 0.3em;
+	background: #0008;
+	overflow: hidden;
+}
+
+.hud-guardian-fill {
+	block-size: 100%;
+	inline-size: calc(var(--share, 1) * 100%);
+	background: var(--hud-heart);
+	transition: inline-size 0.2s ease-out;
+}
+
+.hud-guardian-notch {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-start: calc(var(--notch) * 100%);
+	inline-size: 0.15em;
+	background: var(--hud-fg);
+}
+
+.hud-guardian-yield,
+.hud-guardian-outcome {
+	display: none;
+}
+
+/* Yielded: a hatched bar in a dashed frame, a kneeling head, and the two choices with their own icons. */
+.hud-guardian[data-state='yield'] .hud-guardian-bar {
+	border-style: dashed;
+}
+
+.hud-guardian[data-state='yield'] .hud-guardian-fill {
+	background: repeating-linear-gradient(135deg, var(--hud-fg) 0 0.2em, transparent 0.2em 0.45em);
+}
+
+.hud-guardian[data-state='yield'] .hud-guardian-yield {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em 1em;
+	padding: 0.3em 0.8em;
+	border-radius: 0.5em;
+	background: var(--hud-panel);
+	animation: hud-rise 0.3s ease-out;
+}
+
+.hud-guardian svg {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.hud-guardian svg .hud-solid {
+	fill: currentColor;
+}
+
+.hud-kneel {
+	inline-size: 2em;
+	block-size: 2em;
+	animation: hud-pulse 1.4s ease-in-out infinite;
+}
+
+.hud-guardian-choice {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.3em;
+	font-weight: 700;
+}
+
+.hud-guardian-choice svg {
+	inline-size: 1.4em;
+	block-size: 1.4em;
+}
+
+/* Sparing is the choice the HUD leans towards: it gets the bigger, framed hint. */
+.hud-guardian-choice[data-choice='spare'] {
+	padding: 0.1em 0.5em;
+	border: 0.12em solid var(--hud-fg);
+	border-radius: 1em;
+}
+
+.hud-guardian-choice[data-choice='slay'] {
+	font-size: 0.85em;
+	opacity: 0.8;
+}
+
+.hud-guardian[data-state='resolved'] .hud-guardian-bar {
+	display: none;
+}
+
+.hud-guardian[data-state='resolved'] .hud-guardian-outcome {
+	display: block;
+	margin: 0;
+	font-size: 1.2em;
+	font-style: italic;
+	animation: hud-rise 0.4s ease-out;
 }

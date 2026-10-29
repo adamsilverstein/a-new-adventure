@@ -9,6 +9,7 @@ import {
 	MAX_SHAKE,
 	RECIPES,
 	REDUCED_MOTION_SHAKE,
+	smashSoundFor,
 	type DebrisMaterial,
 	type Recipe,
 	type RecipeId,
@@ -101,6 +102,7 @@ export function createJuiceSystem(): GameSystem {
 		material?: DebrisMaterial;
 		debrisScale?: number;
 		roomId?: RoomId | null;
+		sound?: SoundId;
 	}
 
 	/** Play a recipe at `at`. `scale` (fx:impact strength) scales shake, debris, sparks and loudness. */
@@ -112,7 +114,8 @@ export function createJuiceSystem(): GameSystem {
 		if (r.debris) debris.burst(at, direction, Math.max(1, Math.round(r.debris.count * scale * (o.debrisScale ?? 1))), r.debris.speed, o.material ?? r.debris.material ?? 'pot');
 		if (r.sparks) sparks.burst(r.sparks.kind, at, Math.round(r.sparks.count * scale), direction === UP ? null : direction);
 		if (r.flash) sparks.pop(at, r.flash * Math.min(1.5, scale));
-		if (r.sound) sound(r.sound, at, scale);
+		const cue = o.sound ?? r.sound;
+		if (cue) sound(cue, at, scale);
 		if (r.rumble) rumble(r.rumble.strong * scale, r.rumble.weak * scale, r.rumble.durationMs);
 		if (r.scuff) mark(o.roomId ?? ctx.entities.currentRoomId, at, r.scuff.kind, r.scuff.r * rng.range(0.85, 1.15));
 	}
@@ -175,7 +178,7 @@ export function createJuiceSystem(): GameSystem {
 				bus.on('breakable:smashed', ({ id, kind, roomId, position, direction }) => {
 					if (!firstTime(propKey(roomId, id))) return;
 					const wall = debrisMaterialFor(kind) === 'stone';
-					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind), debrisScale: smashShare() });
+					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind), debrisScale: smashShare(), sound: smashSoundFor(kind) });
 				}),
 				bus.on('wall:broken', ({ id, roomId, position }) => {
 					if (firstTime(propKey(roomId, id))) play('wall', position, UP, 1, { roomId, debrisScale: smashShare() });

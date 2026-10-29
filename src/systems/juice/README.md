@@ -15,10 +15,10 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 
 | Event | Hit-stop | Feel |
 |---|---|---|
-| `breakable:smashed` | 3 | crunch, shards in the hit direction, dust, flash, scuff mark. Smashes in one tick share a debris budget (1, 1/2, 1/3...) |
+| `breakable:smashed` | 3 | a smash cue by material (`smashSoundFor`: pot, crate, stone, bramble, log), shards in the hit direction, dust, flash, scuff mark. Smashes in one tick share a debris budget (1, 1/2, 1/3...) |
 | `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ (`wall-1`) and combat/ (`village:wall-1`) both report it |
 | `combat:hit` on a `neutral` target that survives | 2 | thud, dust, small shake, so a wall that takes three swings answers each one |
-| `enemy:hit` | 2 | thud, white sparks along the hit |
+| `enemy:hit` | 2 | hit, white sparks along the hit |
 | `enemy:died` | 4 | crunch, bone shards, scorch mark |
 | `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves a scorch |
 | `player:dash` | - | whoosh, dust kicked out behind |

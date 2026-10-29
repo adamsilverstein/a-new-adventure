@@ -23,7 +23,7 @@ How to read it: score the two halves separately. Each half **passes** when at le
 - One clear bout is enough. Volume doesn't matter; intent does.
 
 **B. Starts a second run to see what changed.** Two parts, both needed:
-1. **Starts run 2.** The next heir arrives on their own about 5 s after death, so "started" means they *chose to keep playing*: after the handoff they took control and played into at least one room, rather than stopping at or soon after the generation card.
+1. **Starts run 2.** The next heir arrives on their own about 5 s after death, so "started" means they *chose to keep playing*: after the handoff they took control and played into at least one room, rather than stopping at or soon after the generation card. The export's `gate.secondRunEngaged` uses the same rule (see [telemetry.md](telemetry.md)); if it disagrees with what you saw, trust the recording.
 2. **To see what changed.** Evidence that the change drew them: they went into a changed room on purpose (walked to its door tell, or went straight there after reading the inherited note), **or** they named a change, live or in answer to question 1 or 2.
 
 Starting run 2 while ignoring every change, and saying something like "I just wanted to fight more", is a yes for 1 and a no for 2, so a **no** for B. Note it: that's strong evidence for half A instead.
@@ -36,7 +36,7 @@ Starting run 2 while ignoring every change, and saying something like "I just wa
 | A. Dash-smash unprompted (yes / no) | | | |
 | A. First time (mm:ss) and what | | | |
 | B1. Kept playing into run 2 (yes / no) | | | |
-| Death to run 2 (s) | | | |
+| Death to first input in run 2 (s, `gate.deathToSecondRunInputMs`) | | | |
 | B2. Went to look at a changed room, or named a change (yes / no) | | | |
 | B2. Evidence (time, room, quote) | | | |
 | **B. Run 2 to see what changed (yes / no)** | | | |
@@ -116,7 +116,7 @@ If runs look decision-free, O9 (Hades-style boons) comes back for M2.
 
 ### Input latency
 
-Target: under 50 ms from input to visible response. Screen shares add their own delay, so don't measure it from the session recordings. Use the Playwright latency check if the build has one, or film the controller and screen together with a phone in slow motion (240 fps: 12 frames is 50 ms) on the itch.io build.
+Target: under 50 ms from input to visible response. Screen shares add their own delay, so don't measure it from the session recordings. Telemetry doesn't record it. Use the player system's Playwright e2e check (asserts under 50 ms), or film the controller and screen together with a phone in slow motion (240 fps: 12 frames is 50 ms) on the itch.io build.
 
 | Device | Input | Measured (ms) | Pass? |
 |---|---|---|---|

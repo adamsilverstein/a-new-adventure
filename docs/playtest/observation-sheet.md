@@ -96,7 +96,7 @@ The best lines, word for word, with times. These are the evidence for O8 (does t
 
 The game logs each run locally (length, death spot, loot carried vs banked, rooms visited, whether run 2 started). The export steps and file format are in [telemetry.md](telemetry.md).
 
-1. Before the three questions, ask the player to press **Ctrl+Shift+E** (or use the export item in the pause menu). It downloads `ana-telemetry-<date>.json`; ask them to send that file in the call chat. Details in [telemetry.md](telemetry.md).
+1. Before the three questions, read this out: "Press F8 (or Pause > Export telemetry). A file named `ana-telemetry-<date>.json` downloads; send it in the chat. If the download is blocked, Shift+F8 (or Pause > Copy telemetry) copies it so you can paste it instead." Details in [telemetry.md](telemetry.md).
 2. Save it as `docs/playtest/sessions/S<n>-telemetry.json`. Open it and remove anything that identifies them, if anything does.
 3. Cross-check against your notes and fill in from the file:
 
@@ -107,7 +107,9 @@ The game logs each run locally (length, death spot, loot carried vs banked, room
 | Death spot (room) | |
 | Loot carried vs banked | |
 | Rooms visited in run 2 | |
-| Run 2 started (file says) | yes / no |
+| Run 2 engaged (`gate.secondRunEngaged`) | yes / no |
+| Death to first input in run 2 (`gate.deathToSecondRunInputMs`) | |
+| Changed rooms entered | |
 
 If your notes and the file disagree, trust the recording, and note the mismatch here for the telemetry owner ([#9](https://github.com/adamsilverstein/a-new-adventure/issues/9)).
 

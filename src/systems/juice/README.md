@@ -1,15 +1,39 @@
 # juice/ - owner #3
 
-Hit-stop, screen shake, debris physics, coin-spray sparkle, crunch and jingle placeholders (WebAudio), pad rumble, persistent scuff marks.
+Hit-stop, screen shake, debris physics, sparks and coin sparkle, synthesised crunch and jingle placeholders (WebAudio, no asset files), pad rumble, persistent scuff marks.
 
 | | |
 |---|---|
-| Emits | none required |
-| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, plus gameplay events: `breakable:smashed`, `enemy:hit`, `enemy:died`, `player:dash`, `player:damaged`, `loot:dropped`, `loot:picked`, `wall:broken` |
-| Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects for debris/particles, `kingdom.room(id).scuffs` (keep bounded, e.g. last 30 per room) |
-| Reads | `ctx.settings` (`screenShake`, `rumble`, `volume`) |
+| Emits | none |
+| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, plus gameplay events: `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:died`, `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
+| Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects (`juice:debris`, `juice:sparks`, `juice:flash`, `juice:scuffs`), Rapier bodies on `Layer.debris`, `kingdom.room(id).scuffs` (last 30 per room) |
+| Reads | `ctx.settings` (`screenShake`, `rumble`, `volume`), `prefers-reduced-motion`, `ctx.entities.player` (pickup sparks home on the heir), `ctx.entities.currentRoomId` |
 
-Notes
-- Coins as *value* belong to loot/ (spawn, spray impulse, magnet, pickup). Juice adds the sparkle, jingle and flash on `loot:dropped` / `loot:picked`. If you want to tune the magnet feel, ask loot/ for constants.
-- Use `frame(alpha, realDt)` for effects that must keep moving during hit-stop.
-- Debris: Rapier bodies on `Layer.debris`, filtered not to collide with the player.
+## How it works
+
+Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, shake trauma, debris, sparks, sound, rumble, flash and an optional persistent mark. Tune feel there. Gameplay events map to recipes in `index.ts`; `fx:impact` maps by `kind` (`hit`, `smash`, `dash`, `land`, `death`) and scales by `strength`.
+
+| Event | Hit-stop | Feel |
+|---|---|---|
+| `breakable:smashed` | 3 | crunch, shards in the hit direction, dust, flash, scuff mark |
+| `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ and combat/ both report it |
+| `enemy:hit` | 2 | thud, white sparks along the hit |
+| `enemy:died` | 4 | crunch, bone shards, scorch mark |
+| `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves a scorch |
+| `player:dash` | - | whoosh, dust kicked out behind |
+| `loot:dropped` / `loot:picked` | - | gold sparkle / jingle that climbs a semitone per quick pickup, sparks homing on the heir |
+
+- Everything visual runs on real time in `frame()`, so sparks and shake keep moving through hit-stop. Debris bodies stay frozen with the rest of physics, which is the freeze-frame.
+- Shake: trauma (0-1), offset grows with trauma squared, max 0.35 m. Multiplied by `settings.screenShake` (0 = off) and by 0.4 under `prefers-reduced-motion`.
+- Rumble only when `settings.rumble` is on. Sounds follow `settings.volume`; the AudioContext unlocks on the first key or pointer press.
+- Scuffs are `{x, z, r, kind, generation}` in the save. They are drawn on room entry and fade with age, so grandad's marks look older. juice/ mutates the save but does not call `save()`; they persist at the next checkpoint (room enter, death, bank).
+- Shaders are compiled at init so the first smash doesn't hitch.
+
+## Using it from other systems
+
+- Prefer emitting your gameplay event and letting juice react. Use `fx:impact` only for moments juice doesn't already hear about (a landing, a boss slam), otherwise effects double up.
+- Coins as *value* belong to loot/ (spawn, spray impulse, magnet, pickup). juice/ only adds sparkle, jingle and flash on `loot:dropped` / `loot:picked`, so emit `loot:picked` with the coin's position at the moment of pickup.
+
+## Debug
+
+`__game.juice`: `{ trauma, shakeOffset, shakeMultiplier, reducedMotion, debris, sparks, flash, scuffs, sfx: {crunch, jingle, ...}, audio, hitStops, lastHitStop, rumbles, impacts }`.

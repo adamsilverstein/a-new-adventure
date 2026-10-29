@@ -80,32 +80,49 @@ export function createGenerationSystem(): GameSystem {
 			note: { text: heirNote(ROOMS, roomId, changes), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
-			s.history.push({ generation: s.generation, heirName: s.heir.name, cause: 'died', roomId, coinsBanked: banked, coinsLost: ctx.run.pouch });
+			s.history.push({
+				generation: s.generation,
+				heirName: s.heir.name,
+				cause: 'died',
+				roomId,
+				coinsBanked: banked,
+				coinsLost: ctx.run.pouch,
+				// What this heir's deeds changed for the next one, for the family tree.
+				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
+			});
 		});
 		// Save after loot/ has moved the pouch into a relic on this same event.
 		saveNextStep = true;
 		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
-	/** Make the pending heir current: new generation, changed rooms, refilled chest. */
-	function applyHandoff(): Handoff | null {
+	/** Make the pending heir current: new generation, changed rooms, refilled chest. Returns the changes made, with `from` filled in. */
+	function applyHandoff(): Required<RoomChange>[] {
 		const next = slice.pending;
-		if (!next) return null;
+		if (!next) return [];
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
 			s.heir = { name: next.heirName, generation: next.generation };
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
 		});
-		for (const { roomId, stateId } of next.changes) {
-			const rec = ctx.kingdom.room(roomId);
-			rec.stateId = stateId;
+		const made = next.changes.map((change) => {
+			const rec = ctx.kingdom.room(change.roomId);
+			const from = rec.stateId;
+			rec.stateId = change.stateId;
 			rec.changedInGeneration = next.generation;
-		}
-		slice.changes[next.generation] = next.changes;
+			return { ...change, from };
+		});
+		slice.changes[next.generation] = made;
 		slice.pending = null;
 		ctx.kingdom.save();
-		return next;
+		return made;
+	}
+
+	/** One `room:changed` per change, after `generation:started` so listeners see the new generation. */
+	function announceChanges(changes: Required<RoomChange>[]): void {
+		const { generation } = ctx.kingdom.get();
+		for (const { roomId, from, stateId, reason } of changes) ctx.bus.emit('room:changed', { roomId, from, to: stateId, generation, reason });
 	}
 
 	function announceGeneration(): void {
@@ -115,8 +132,9 @@ export function createGenerationSystem(): GameSystem {
 
 	function handoff(): void {
 		handoffAt = null;
-		applyHandoff();
+		const changes = applyHandoff();
 		announceGeneration();
+		announceChanges(changes);
 		// The next run waits for the player to choose to continue: that choice is the prototype's "started run 2" signal.
 		awaitingContinue = ctx.kingdom.get().generation;
 	}
@@ -155,7 +173,7 @@ export function createGenerationSystem(): GameSystem {
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
-				applyHandoff();
+				const changes = applyHandoff();
 				const save = c.kingdom.get();
 				if (save.generation === 1 && !save.inheritedChest.itemId && !save.inheritedChest.opened) {
 					c.kingdom.update((s) => {
@@ -163,6 +181,7 @@ export function createGenerationSystem(): GameSystem {
 					});
 				}
 				announceGeneration();
+				announceChanges(changes);
 				startRun();
 			});
 
@@ -170,6 +189,11 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('breakable:smashed', ({ roomId, kind }) => void (kind !== 'cracked-wall' && deedsIn(roomId).smashed++));
 			c.bus.on('wall:broken', ({ roomId }) => void deedsIn(roomId).smashed++);
 			c.bus.on('enemy:died', ({ roomId }) => void deedsIn(roomId).fought++);
+			// Ember hits scorch the room they land in; heavy use reads as a fight there.
+			c.bus.on('spell:attack', () => {
+				const roomId = c.entities.currentRoomId;
+				if (roomId) deedsIn(roomId).burned++;
+			});
 			c.bus.on('room:entered', ({ roomId }) => void (deedsIn(roomId).visited = true));
 			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
 			c.bus.on('player:died', ({ roomId }) => {

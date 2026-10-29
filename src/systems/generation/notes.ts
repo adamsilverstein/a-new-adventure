@@ -22,6 +22,15 @@ export const STRINGS: Record<string, string> = {
 	'note.change.market-street.opened-wall': 'The shop front on market street fell in. Look behind it.',
 	'note.change.market-street.opened-wall.died': 'The shop front fell in where I fell. Look behind it.',
 	'note.change.market-street.opened-wall.smashed': 'I smashed up the market and the shop front fell in. Look behind it.',
+	'note.change.pot-corridor.bridged': 'The village has filled in the corridor collapse and stacked new pots across it.',
+	'note.change.pot-corridor.bridged.died': 'They built a causeway over the hole where I fell, and stacked pots across it.',
+	'note.change.pot-corridor.bridged.smashed': 'I smashed the pots by the old collapse again, and the village has stacked new ones on the causeway.',
+	'note.change.well-yard.overgrown': 'The flood has drained from the well yard and left it wild. Mind the thickets.',
+	'note.change.well-yard.overgrown.died': 'The yard where I fell has gone wild since the flood drained.',
+	'note.change.well-yard.overgrown.fought': 'Since the fight in the well yard nobody tends it. It is all thicket now.',
+	'note.change.market-street.barricaded': 'The shopkeeper has barricaded the broken shop front. Smash in for the new stock.',
+	'note.change.market-street.barricaded.died': 'They barricaded the shop front where I fell. Smash in for the new stock.',
+	'note.change.market-street.barricaded.smashed': 'I smashed up the market again, so the shopkeeper barricaded the shop. Smash in for the new stock.',
 };
 
 /** First string key that exists, else the last one. */

@@ -4,9 +4,11 @@ import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
+import { Entities, type Damageable } from '@core/entities';
 import { MemoryStorage } from '@core/storage';
 import { t } from '@core/strings';
 import { noMods } from '@core/types';
+import { Scene } from 'three';
 import { createMagicSystem } from '.';
 import { SHRINE_POOL } from './rules';
 
@@ -18,13 +20,31 @@ function setup(storage = new MemoryStorage(), kingdomId = 'test') {
 	const log: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	const debug = new Debug();
-	const ctx = { bus, kingdom, debug } as unknown as GameContext;
-	createMagicSystem().init(ctx);
+	const entities = new Entities();
+	entities.currentRoomId = 'village';
+	const time = { elapsed: 0 };
+	const ctx = { bus, kingdom, debug, entities, time, scene: new Scene() } as unknown as GameContext;
+	const system = createMagicSystem();
+	system.init(ctx);
+	const step = (seconds: number) => {
+		for (let i = 0; i < Math.round(seconds * 60); i++) {
+			time.elapsed += 1 / 60;
+			system.update?.(1 / 60);
+		}
+	};
 	const of = <K extends keyof GameEvents>(type: K) => log.filter((e) => e.type === type).map((e) => e.payload as GameEvents[K]);
 	const start = (generation = kingdom.get().generation) => bus.emit('run:started', { runId: `run-${generation}`, generation, heirName: kingdom.get().heir.name });
 	const grant = (itemId: string, source: GameEvents['item:granted']['source'] = 'chest') => bus.emit('item:granted', { itemId, source });
 	const offer = () => (debug.snapshot().magic as { offer: string | null }).offer;
-	return { bus, kingdom, log, of, start, grant, offer, storage };
+	const cast = () => bus.emit('player:cast', { spellId: 'ember', origin: { x: 0, y: 0.85, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+	const snapshot = () => debug.snapshot().magic as { shrineTaken: boolean; cooldownLeftMs: number; bolts: unknown[] };
+	const pot = (x: number) => {
+		const d: Damageable = { id: `village:pot-${x}`, team: 'neutral', kind: 'breakable', subkind: 'pot', roomId: 'village', radius: 0.4, maxHealth: 1, health: 1, position: () => ({ x, y: 0.4, z: 0 }) };
+		entities.damageables.add(d);
+		return d;
+	};
+	const shrine = () => bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0, y: 0, z: 0 } });
+	return { bus, kingdom, log, of, start, grant, offer, storage, step, cast, snapshot, pot, shrine, entities };
 }
 
 describe('magic system', () => {
@@ -133,5 +153,112 @@ describe('magic system', () => {
 	it('registers a name for every item', () => {
 		setup();
 		for (const id of [GAUNTLETS, ...SHRINE_POOL, 'ancestor-blade']) expect(t(`item.${id}`)).not.toBe(`item.${id}`);
+	});
+
+	it('ignores Cast until the family has a spell', () => {
+		const s = setup();
+		s.start();
+		s.cast();
+		expect(s.of('spell:cast')).toEqual([]);
+	});
+
+	it('fires Ember on Cast, then ignores Cast inside the cooldown', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.cast();
+		expect(s.of('spell:cast')).toHaveLength(1);
+		expect(s.of('spell:cast')[0]).toMatchObject({ spellId: 'ember', cooldownMs: 1200, direction: { x: 1, y: 0, z: 0 } });
+		s.step(0.6);
+		s.cast();
+		expect(s.of('spell:cast')).toHaveLength(1);
+		expect(s.snapshot().cooldownLeftMs).toBeGreaterThan(500);
+		s.step(0.65);
+		s.cast();
+		expect(s.of('spell:cast')).toHaveLength(2);
+	});
+
+	it('bursts on the first thing in its path with the spell\'s damage and radius', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.pot(4);
+		s.pot(6);
+		s.cast();
+		s.step(1);
+		const attacks = s.of('spell:attack');
+		expect(attacks).toHaveLength(1);
+		expect(attacks[0]).toMatchObject({ spellId: 'ember', damage: 2, radius: 0.6, burns: true });
+		expect(attacks[0]!.origin.x).toBeGreaterThan(3);
+		expect(attacks[0]!.origin.x).toBeLessThan(4);
+		expect(s.snapshot().bolts).toEqual([]);
+	});
+
+	it('stacks a second Ember charm into a bigger burst', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.grant('ember-charm', 'shrine');
+		s.pot(3);
+		s.cast();
+		s.step(1);
+		expect(s.of('spell:attack')[0]!.damage).toBeCloseTo(3.2);
+		expect(s.of('spell:attack')[0]!.radius).toBeCloseTo(0.96);
+	});
+
+	it('fizzles at range with nothing to hit', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.cast();
+		s.step(2);
+		expect(s.of('spell:attack')).toEqual([]);
+		expect(s.snapshot().bolts).toEqual([]);
+	});
+
+	it('the ember-hollow chest grants the Ember charm once per family', () => {
+		const s = setup();
+		s.start();
+		const open = () => s.bus.emit('chest:opened', { chestId: 'chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } });
+		open();
+		open();
+		expect(s.of('item:granted')).toEqual([{ itemId: 'ember-charm', source: 'chest', stack: 1 }]);
+		s.bus.emit('chest:opened', { chestId: 'chest', kind: 'normal', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
+		expect(s.of('item:granted')).toHaveLength(1);
+	});
+
+	it('the shrine grants its offer once per generation, with the new stack', () => {
+		const s = setup();
+		s.start();
+		const offer = s.offer()!;
+		s.shrine();
+		s.shrine();
+		expect(s.of('item:granted')).toEqual([{ itemId: offer, source: 'shrine', stack: 1 }]);
+		expect(s.snapshot().shrineTaken).toBe(true);
+
+		s.kingdom.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Bren', generation: 2 };
+		});
+		s.start(2);
+		expect(s.snapshot().shrineTaken).toBe(false);
+		s.shrine();
+		expect(s.of('item:granted')).toHaveLength(2);
+		// It favours what the family has fewest of, so generation 2 gets something else.
+		expect(s.of('item:granted')[1]!.itemId).not.toBe(offer);
+	});
+
+	it('the shrine offers stack 2 once the family owns one of everything it offers', () => {
+		const s = setup();
+		s.start();
+		for (const id of SHRINE_POOL) s.grant(id);
+		s.kingdom.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Bren', generation: 2 };
+		});
+		s.start(2);
+		s.shrine();
+		expect(s.of('item:granted').at(-1)).toMatchObject({ source: 'shrine', stack: 2 });
+		expect(s.of('magic:changed').at(-1)!.stacks[s.offer()!]).toBe(2);
 	});
 });

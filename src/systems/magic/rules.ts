@@ -114,3 +114,14 @@ export function backfillFinds(save: {
 export function addsCopy(itemId: string, source: ItemFind['source'], finds: readonly ItemFind[]): boolean {
 	return source !== 'inherited-chest' || !finds.some((find) => find.itemId === itemId);
 }
+
+/** Room chests that hold an item the first time the family opens them. */
+export const CHEST_ITEMS: Readonly<Record<string, string>> = {
+	'ember-hollow': 'ember-charm',
+};
+
+/** The item a normal chest in `roomId` grants, or null. Once per family: later copies come from the shrine. */
+export function chestItem(roomId: string, stacks: Readonly<Record<string, number>>): string | null {
+	const itemId = CHEST_ITEMS[roomId];
+	return itemId && !(stacks[itemId] ?? 0) ? itemId : null;
+}

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { ItemFind } from '@core/kingdom';
 import { noMods } from '@core/types';
-import { CATALOGUE, DECAY, SHRINE_POOL, STACK_LIMIT, addsCopy, backfillFinds, modsFor, shrineOffer, stacked, stacksFrom } from './rules';
+import { CATALOGUE, DECAY, SHRINE_POOL, STACK_LIMIT, addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, stacked, stacksFrom } from './rules';
 
 const find = (itemId: string, source: ItemFind['source'] = 'chest', generation = 1): ItemFind => ({ itemId, generation, heirName: 'Aldric', roomId: null, source });
 
@@ -176,5 +176,13 @@ describe('addsCopy', () => {
 	it('counts the inherited heirloom once per family', () => {
 		expect(addsCopy('founders-gauntlets', 'inherited-chest', [])).toBe(true);
 		expect(addsCopy('founders-gauntlets', 'inherited-chest', [find('founders-gauntlets', 'inherited-chest')])).toBe(false);
+	});
+});
+
+describe('chestItem', () => {
+	it('gives the Ember charm from the ember-hollow chest until the family has one', () => {
+		expect(chestItem('ember-hollow', {})).toBe('ember-charm');
+		expect(chestItem('ember-hollow', { 'ember-charm': 1 })).toBeNull();
+		expect(chestItem('village', {})).toBeNull();
 	});
 });

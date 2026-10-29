@@ -191,5 +191,7 @@ function captionSprite(text: string): Sprite | null {
 	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false }));
 	sprite.scale.set(3.2, 0.6, 1);
 	sprite.renderOrder = 10;
+	// Captions are decoration: keep them out of raycasts (camera/ cutaway rays carry no camera, which Sprite.raycast needs).
+	sprite.raycast = () => {};
 	return sprite;
 }

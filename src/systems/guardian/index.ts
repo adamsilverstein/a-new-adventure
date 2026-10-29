@@ -5,7 +5,7 @@ import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
-import { buildArena, type Arena } from './arena';
+import { buildArena, clearProp, type Arena } from './arena';
 import { befriendBrain, createBrain, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
 import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
@@ -79,6 +79,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
+	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
+	const smashed = new Set<string>();
 	let show: Show | null = null;
 	/** Caption line under the montage, one per room as it appears. */
 	let caption: HTMLDivElement | null = null;
@@ -257,7 +259,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			return [{ room, diorama, caption }];
 		});
 		show = { ms: 0, cards, fired: new Set() };
-		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.2, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
+		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.6, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
 	/** Once per beat, as the show reaches it. */
@@ -345,7 +347,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				Object.assign(caption.style, {
 					position: 'absolute',
 					left: '50%',
-					bottom: '12%',
+					bottom: '5%',
 					transform: 'translateX(-50%)',
 					padding: '6px 14px',
 					borderRadius: '6px',
@@ -353,7 +355,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					color: '#fff1c9',
 					font: '600 18px/1.3 system-ui, sans-serif',
 					pointerEvents: 'none',
-					whiteSpace: 'nowrap',
+					maxWidth: '90vw',
+					textAlign: 'center',
+					boxSizing: 'border-box',
 				});
 				c.overlay.appendChild(caption);
 			}
@@ -366,7 +370,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				clear();
 				const room = rooms[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
-				arena = room ? buildArena(room, state) : null;
+				const gone = new Set([...(c.kingdom.get().rooms[roomId]?.cleared ?? []), ...[...smashed].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))]);
+				arena = room ? buildArena(room, state, gone) : null;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s.id, s.x, s.z);
 				}
@@ -390,7 +395,14 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			});
 
 			c.bus.on('player:died', () => (heirDown = true));
-			c.bus.on('run:started', () => (heirDown = false));
+			c.bus.on('run:started', () => {
+				heirDown = false;
+				smashed.clear();
+			});
+			c.bus.on('breakable:smashed', ({ id, roomId }) => {
+				smashed.add(id);
+				if (arena && roomId === c.entities.currentRoomId) clearProp(arena, id.slice(roomId.length + 1));
+			});
 			// The current attack landed: stop asking combat/ for it.
 			c.bus.on('combat:hit', ({ attackerId }) => {
 				if (guardian && attackerId === guardian.id) guardian.brain.landed = true;
@@ -499,13 +511,17 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs);
 			if (show) {
 				let line: string | null = null;
+				// Screen shake off is the nearest reduced-motion switch: no flicker then.
+				const { screenShake, textScale } = ctx.settings.get();
+				const calm = screenShake === 0;
+				if (caption) caption.style.fontSize = `${18 * textScale}px`;
 				show.cards.forEach((c, i) => {
 					const appear = BEATS.montage + i * CARD_STAGGER_MS;
 					const local = show!.ms - appear;
 					const fadeIn = Math.min(1, Math.max(0, local / 220));
 					const fadeOut = Math.min(1, Math.max(0, 1 - (show!.ms - BEATS.fade) / 450));
 					c.diorama.setOpacity(fadeIn * fadeOut);
-					c.diorama.show(flickerState(local));
+					c.diorama.show(flickerState(local, calm));
 					c.diorama.group.position.y += Math.sin((show!.ms + i * 300) / 400) * 0.002;
 					if (local >= 0 && show!.ms < BEATS.fade) line = c.caption;
 				});

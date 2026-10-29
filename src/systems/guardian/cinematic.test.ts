@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationRecord } from '@core/kingdom';
-import { BEATS, SEAL_SHOT, beatAt, flickerState, montageRooms } from './cinematic';
+import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, beatAt, flickerState, montageRooms } from './cinematic';
 
 const record = (generation: number, heirName: string, changes: GenerationRecord['changes']): GenerationRecord =>
 	({ generation, heirName, cause: 'died', roomId: 'forest-edge', coinsBanked: 0, coinsLost: 0, changes }) as GenerationRecord;
@@ -41,12 +41,14 @@ describe('seal-break cinematic', () => {
 		expect(back).toEqual([]);
 	});
 
-	it('flickers between the states, then settles on the one the family left', () => {
+	it('swaps under 3 times a second, settles on the new state, and holds still when calm', () => {
+		for (let i = 1; i < FLICKER_SWAPS_MS.length; i++) expect(FLICKER_SWAPS_MS[i]! - FLICKER_SWAPS_MS[i - 1]!).toBeGreaterThanOrEqual(334);
+		expect(FLICKER_SWAPS_MS.length % 2).toBe(1);
 		expect(flickerState(-1)).toBe('from');
 		expect(flickerState(0)).toBe('from');
-		const seen = new Set([100, 300, 500, 650, 750, 830].map(flickerState));
-		expect(seen).toEqual(new Set(['from', 'to']));
-		expect(flickerState(1000)).toBe('to');
+		expect([300, 640, 980].map((ms) => flickerState(ms))).toEqual(['to', 'from', 'to']);
 		expect(flickerState(5000)).toBe('to');
+		// Calm: one change and no flicker.
+		expect([0, 300, 640, 980, 5000].map((ms) => flickerState(ms, true))).toEqual(['from', 'to', 'to', 'to', 'to']);
 	});
 });

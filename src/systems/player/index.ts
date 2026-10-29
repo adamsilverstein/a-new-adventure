@@ -13,7 +13,7 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
-/** Inherited item id (generation/): heavier finishers and dash strikes for the run. */
+/** Family magic item (generation/): heavier finishers and dash strikes. */
 const FOUNDERS_GAUNTLETS = 'founders-gauntlets';
 /** How long after the mouse last moved attacks still aim at it. */
 const MOUSE_AIM_SECONDS = 2;
@@ -169,12 +169,13 @@ export function createPlayerSystem(): GameSystem {
 
 			c.bus.on('run:started', () => {
 				motor.reset();
-				motor.heavy = false;
+				// Family magic items stack across generations: the gauntlets stay once the family owns them.
+				motor.heavy = c.kingdom.get().items.includes(FOUNDERS_GAUNTLETS);
 				visual.reset();
 				handle.controllable = true;
 				root.visible = true;
 			});
-			// generation/ grants the founder's gauntlets from the inherited chest; each heir must open it again.
+			// Applies the moment generation/ grants the gauntlets; later heirs get them from kingdom.items on run:started.
 			c.bus.on('item:granted', ({ itemId }) => {
 				if (itemId === FOUNDERS_GAUNTLETS) motor.heavy = true;
 			});

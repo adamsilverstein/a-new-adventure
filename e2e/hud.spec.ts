@@ -327,12 +327,12 @@ test('the menu is fully usable with a gamepad', async ({ page }) => {
 	await tap(14); // D-pad left lowers the slider
 	expect(await g(page, (h) => h.settings.gameSpeed)).toBeCloseTo(0.95);
 
-	// Remap gamepad Interact to LB (4) with A, then the new button.
+	// Remap gamepad Interact to LT (6, the one free face/shoulder button since LB went to Cast) with A, then the new button.
 	await page.getByRole('button', { name: 'Add a Gamepad input for Interact' }).focus();
 	await tap(0); // A starts the capture
 	await expect(page.locator('#settings-status')).toContainText('Press a gamepad button');
-	await tap(4);
-	expect(await g(page, (h) => (h.settings.bindings as { gamepad: Record<string, number[]> }).gamepad.interact)).toContain(4);
+	await tap(6);
+	expect(await g(page, (h) => (h.settings.bindings as { gamepad: Record<string, number[]> }).gamepad.interact)).toContain(6);
 	await expect(menu).toBeVisible();
 
 	await tap(1); // B closes

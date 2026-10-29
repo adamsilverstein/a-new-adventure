@@ -28,7 +28,7 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.endedWithoutContinue` | The session's last death was never followed by Continue: they stopped at the prompt |
 | | `gate.secondRunEngaged` | Supporting: after Continue they took control (moved, dashed, attacked or interacted) **and** played into at least one room past the start room |
 | | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 0 with input means they played but stayed in the village |
-| | `gate.deathToSecondRunInputMs` | Run 1 death to their first input as the new heir |
+| | `gate.deathToSecondRunInputMs` | Run 1 death to their first input as the new heir, so it includes the wait at the Continue prompt. Continue to first input is this minus `deathToContinueMs` |
 | | `gate.secondRunStarted` | A second run record exists. Follows Continue, so not a signal on its own |
 | B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. Check the recording for whether it was on purpose |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
@@ -81,7 +81,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `introMs` | When the generation card finished (null with `skipIntro` or before hud/ reports it) |
 | `firstInputMs` | First move, dash, attack or interact. Null: the heir was never played |
 | `continued`, `deathToContinueMs` | For a run that ended in a death: whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
-| `sincePreviousDeathMs` | Previous heir's death to this run's start (the handoff) |
+| `sincePreviousDeathMs` | Previous heir's death to this run's start. Run 2 waits for Continue, so this is about `deathToContinueMs` |
 | `sincePreviousDeathToInputMs` | Previous heir's death to this run's first input |
 | `death` | `roomId`, `position` (x, y, z metres), `msIntoRun`, `sourceId`, `killer` (enemy kind such as `rusher`, or the raw id), `coinsCarried` |
 | `loot.picked` | Coins collected |

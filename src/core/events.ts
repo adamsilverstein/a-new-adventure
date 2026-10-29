@@ -14,7 +14,7 @@ export interface GameEvents {
 	'run:ended': { runId: string; cause: 'died' | 'banked' | 'quit'; durationMs: number };
 	'generation:started': { generation: number; heirName: string; changedRooms: RoomId[] };
 	'intro:finished': { generation: number };
-	// The player chose "Continue as <heir>" after a death; run:started follows (emitted by generation/ on hud/'s prompt)
+	/** The player chose "Continue as <heir>" after a death (owner: hud/). generation/ then emits run:started. */
 	'run:continue': { generation: number };
 
 	// Player (owner: player/; damage events owner: combat/)

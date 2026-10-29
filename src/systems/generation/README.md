@@ -4,9 +4,9 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 
 | | |
 |---|---|
-| Emits | `generation:started`, `run:started`, `run:ended`, `item:granted`, `note:shown` |
-| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `room:entered`, `loot:banked`, `kingdom:reset` |
-| Writes | `kingdom.generation`, `.heir`, `.history`, `.inheritedChest`, `.items`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
+| Emits | `generation:started`, `room:changed` (one per change, right after `generation:started`), `run:started`, `run:ended`, `item:granted`, `note:shown` |
+| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `loot:banked`, `kingdom:reset` |
+| Writes | `kingdom.generation`, `.heir`, `.history` (with each heir's `changes`), `.inheritedChest`, `.items`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
 ## Lifecycle
@@ -35,14 +35,32 @@ sequenceDiagram
 
 Rules live in `rules.ts` (pure, unit-tested). For the next generation:
 
-1. Candidates are rooms still in `base` with a non-base state allowed this generation (`minGeneration`, default 2). A changed room never changes back or rerolls.
-2. Each candidate scores what the last heir did there: **died** 100, each smash or broken wall 3, each kill 3, visited 1.
-3. Highest scores change first; ties break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
+1. **Candidates** are rooms whose current state has a successor: a non-base state that lists the current state in `from` (default `['base']`) and is allowed this generation (`minGeneration`, default 2). So a room moves forward along its chain, e.g. base, then scorched, then regrown, and never goes back to base or rerolls.
+2. Each candidate scores what the last heir did there: **died** 100, each smash or broken wall 3, each kill 3, every 3 Ember hits (`spell:attack` in that room) 3, visited 1.
+3. Highest scores change first, so the death room always leads when it can still change; ties break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
 4. Count: one per room the heir left a mark on, at least 2 and at most 3.
+5. **Which state:** the heir's deeds in that room, strongest first (`died`, `smashed`, `fought`, then `visited` and `time`, which stand in for each other), are matched against each successor's `deeds`. The first deed some successor lists wins; ties and no match at all fall to the seed.
 
-**M1 limit:** only three rooms have variants and changes are permanent, so generation 2 changes 2 rooms, generation 3 at most 1, and generation 4 onwards nothing. The brief only asks for one generation change; more variants in `world/rooms/variants.ts` lift the limit.
+```mermaid
+flowchart LR
+    D[deeds this run] --> S[score rooms] --> C[top 2-3 with a successor]
+    C --> M{successor lists the<br/>strongest deed?}
+    M -- yes --> P[pick among those]
+    M -- no --> N[try the next deed,<br/>else any successor]
+    P & N --> A[apply at handoff:<br/>room:changed, history.changes]
+```
 
-The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. In M1 every variant is next to the village (pot corridor east, market street north, well yard west), so each change shows as a door tell on the first screen of the next run.
+The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. At the handoff each change emits `room:changed { roomId, from, to, generation, reason }` after `generation:started`, and the fallen heir's `history` entry lists the same changes (`from` / `to`), so the family tree can say what each heir changed. A reload mid-handoff announces them once, from the session that applies them.
+
+**Village chains (M2).** Each changed village room has a third state that follows its M1 one, with a different door tell so the second change reads as new:
+
+| Room | M1 state (tell) | Then (tell) |
+|---|---|---|
+| pot-corridor | `collapsed` (collapsed-floor) | `bridged` (cleared): a causeway through the hole, a fresh wall of pots |
+| well-yard | `flooded` (flooded) | `overgrown` (overgrown): a pond round the well, thickets, washed-up crate |
+| market-street | `opened-wall` (opened-wall) | `barricaded` (barricaded): crates across the broken shop front, new stock behind |
+
+With 15 forest rooms at two states each, the kingdom keeps changing well past the slice's three generations: the unit simulation checks 10 generations never run short before generation 8, and a second check runs against the real rooms once the forest states land (#61, #62). Chaining a room's second state from its first (`from: ['<first>']`) doubles that room's life; two states both from base are alternatives, and the room changes once.
 
 ## Inherited chest
 
@@ -52,7 +70,7 @@ The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visit
 
 ## Adding a variant
 
-Author it in `world/rooms/variants.ts` (see world/'s README), then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` versions. Without them the note falls back to *"The {room} has changed since I passed."*
+Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."*
 
 ## Debug
 

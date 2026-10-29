@@ -79,6 +79,39 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('idle');
 	});
 
+	it('crossfades when one one-shot interrupts another', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		const { mixer, clips } = v.heir!;
+		const dash = mixer.clipAction(clips.dash);
+		v.onDash({ x: 1, z: 0 });
+		frames(v, 3 * DT, 20, true);
+		expect(dash.getEffectiveWeight()).toBe(1);
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, DT, 2);
+		// Still partly in the dash pose on the first frame of the swing, instead of popping to it.
+		expect(dash.getEffectiveWeight()).toBeGreaterThan(0);
+		expect(dash.getEffectiveWeight()).toBeLessThan(1);
+		frames(v, 0.15, 2);
+		expect(dash.isRunning()).toBe(false);
+		expect(v.clip).toBe('attack');
+	});
+
+	it('restarts the same clip without a pop: the next combo hit plays on the second action', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		const { mixer, clips } = v.heir!;
+		const first = mixer.clipAction(clips.attack);
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, 3 * DT);
+		v.onSwing(1, { x: 1, z: 0 }, 1);
+		frames(v, DT);
+		expect(first.getEffectiveWeight()).toBeGreaterThan(0);
+		expect(v.played.slice(-2)).toEqual(['attack', 'attack']);
+		frames(v, 0.15);
+		expect(first.isRunning()).toBe(false);
+	});
+
 	it('holds the pose through hit-stop', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));

@@ -171,9 +171,9 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
-				// generation/ writes the look at each handoff; a save without one still gets a stable heir.
+				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
-				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'adult'));
+				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
 				handle.controllable = true;
 				root.visible = true;
 			});

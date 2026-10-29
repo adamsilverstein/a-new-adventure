@@ -27,7 +27,7 @@ flowchart LR
 | `PALETTE`, `PALETTE_SAFE`, `paletteColour(key, colourSafe)` | Named hex colours; colour-safe alternates for the few that carry information | everyone |
 | `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
 | `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
-| `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`, `back-light`) and per-area presets (`village`, `forest`) for sun, sky fill, back light, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
+| `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
 | `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
 `HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three.
@@ -68,7 +68,7 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 
 ### Lighting
 
-`core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, back light, background, fog and the rim uniforms together. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
+`core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, background, fog and the rim uniforms together. Two lights, fewer than the greybox had, so the village frame time does not grow. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
 
 ## Review captures
 

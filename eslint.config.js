@@ -4,6 +4,8 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
 const SYSTEMS_DIR = path.resolve('src/systems');
+const ART_DIR = path.resolve('src/art');
+const CORE_DIR = path.resolve('src/core');
 
 /** Folders inside a system that other systems may import (shared data contracts). */
 const PUBLIC_PATHS = [path.join(SYSTEMS_DIR, 'world', 'rooms')];
@@ -18,7 +20,7 @@ const systemOf = (file) => {
 /**
  * Systems talk through core (events, ctx, registry), never by importing each
  * other. This keeps ten parallel branches from coupling. world/rooms is the
- * one published data module.
+ * one published data module; src/art sits outside systems and is open to all.
  */
 const noCrossSystemImports = {
 	meta: { type: 'problem', schema: [] },
@@ -42,13 +44,39 @@ const noCrossSystemImports = {
 	},
 };
 
+/**
+ * src/art is a shared library any system may import (`@art/...`), so it must
+ * not depend on any system: it imports only `three` and core.
+ */
+const artImports = {
+	meta: { type: 'problem', schema: [] },
+	create(context) {
+		const file = context.filename;
+		const within = (target, dir) => target === dir || target.startsWith(dir + path.sep);
+		const check = (node) => {
+			const spec = node.source?.value;
+			if (typeof spec !== 'string') return;
+			if (spec === 'three' || spec.startsWith('three/') || spec.startsWith('@core/') || spec.startsWith('@art/')) return;
+			if (spec.startsWith('.')) {
+				const target = path.resolve(path.dirname(file), spec);
+				if (within(target, ART_DIR) || within(target, CORE_DIR)) return;
+			}
+			context.report({
+				node: node.source,
+				message: `src/art may import only three and @core, not ${spec}. Systems import art, never the other way (see src/art/README.md).`,
+			});
+		};
+		return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check, ImportExpression: check };
+	},
+};
+
 export default tseslint.config(
 	{ ignores: ['dist', 'dist-e2e', 'node_modules', 'test-results', 'playwright-report', 'art-spike'] },
 	js.configs.recommended,
 	...tseslint.configs.recommended,
 	{
 		languageOptions: { globals: { ...globals.browser, ...globals.node } },
-		plugins: { ana: { rules: { 'no-cross-system-imports': noCrossSystemImports } } },
+		plugins: { ana: { rules: { 'no-cross-system-imports': noCrossSystemImports, 'art-imports': artImports } } },
 		rules: {
 			'@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
 			'@typescript-eslint/consistent-type-imports': 'error',
@@ -59,5 +87,9 @@ export default tseslint.config(
 		files: ['src/systems/**/*.ts'],
 		ignores: ['src/systems/index.ts'],
 		rules: { 'ana/no-cross-system-imports': 'error' },
+	},
+	{
+		files: ['src/art/**/*.ts'],
+		rules: { 'ana/art-imports': 'error' },
 	},
 );

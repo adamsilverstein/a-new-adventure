@@ -7,6 +7,7 @@ export default defineConfig({
 	resolve: {
 		alias: {
 			'@core': fileURLToPath(new URL('./src/core', import.meta.url)),
+			'@art': fileURLToPath(new URL('./src/art', import.meta.url)),
 		},
 	},
 	build: {

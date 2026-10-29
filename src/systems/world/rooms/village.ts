@@ -12,10 +12,12 @@ export const village: RoomDef = {
 	// On the family house's doorstep.
 	spawn: { x: -11, z: -3 },
 	onboarding: 'pots',
+	// In the yard, in view from the doorstep at 1280x720.
+	tellBoard: { x: -9, z: 1.5 },
 	doors: [
 		{ id: 'east', side: 'east', offset: 2, to: 'pot-corridor', toDoor: 'west' },
 		{ id: 'north', side: 'north', offset: 6, to: 'market-street', toDoor: 'south' },
-		{ id: 'west', side: 'west', offset: 4, to: 'well-yard', toDoor: 'east' },
+		{ id: 'west', side: 'west', offset: 0, to: 'well-yard', toDoor: 'east' },
 	],
 	states: {
 		base: {

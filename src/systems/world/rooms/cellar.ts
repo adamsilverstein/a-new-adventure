@@ -20,7 +20,7 @@ export const cellar: RoomDef = {
 				{ id: 'barrel-1', kind: 'barrel', x: 4.5, z: -4.5, loot: 3 },
 				{ id: 'barrel-2', kind: 'barrel', x: 4.5, z: -3.3, loot: 3 },
 			],
-			spawns: [{ id: 'caster-1', kind: 'caster', x: 2, z: 2 }],
+			spawns: [{ id: 'caster-1', kind: 'caster', x: 0, z: 4.5 }],
 		},
 	},
 };

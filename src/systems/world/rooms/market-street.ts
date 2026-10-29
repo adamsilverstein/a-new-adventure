@@ -32,7 +32,7 @@ export const marketStreet: RoomDef = {
 				{ id: 'pot-2', kind: 'pot', x: -1, z: -2, loot: 2 },
 				{ id: 'pot-3', kind: 'pot', x: 2, z: 8, loot: 2 },
 			],
-			spawns: [{ id: 'rusher-1', kind: 'rusher', x: 0, z: -8 }],
+			spawns: [{ id: 'rusher-1', kind: 'rusher', x: 0, z: -4 }],
 		},
 	},
 };

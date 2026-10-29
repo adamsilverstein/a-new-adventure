@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { SpawnDef } from './types';
 import { changeableRooms, MAX_DASH_GAP, reachableRooms, ROOMS, START_ROOM, validateRooms } from '.';
 
 describe('room data', () => {
@@ -68,5 +69,15 @@ describe('room data', () => {
 		const problems = validateRooms(bad);
 		expect(problems.some((p) => p.includes('wider than a dash'))).toBe(true);
 		expect(problems.some((p) => p.includes('far is outside'))).toBe(true);
+	});
+
+	it('flags spawns right inside a door', () => {
+		const corridor = ROOMS['pot-corridor']!;
+		const base = corridor.states.base;
+		const bad = { [corridor.id]: { ...corridor, states: { base: { ...base, spawns: [{ id: 'c', kind: 'caster', x: 0, z: 0 }] as SpawnDef[] } } } };
+		// The corridor is 22 m long, so a caster in the middle is 9.5 m from each arrival point: fine.
+		expect(validateRooms(bad).filter((p) => p.includes('spawn'))).toEqual([]);
+		bad[corridor.id]!.states.base.spawns = [{ id: 'r', kind: 'rusher', x: 6, z: 0 }];
+		expect(validateRooms(bad).some((p) => p.includes('spawn r is within 6 m of the east door'))).toBe(true);
 	});
 });

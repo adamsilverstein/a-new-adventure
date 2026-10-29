@@ -82,12 +82,16 @@ export function createWorldSystem(): GameSystem {
 	function checkPits(): void {
 		const player = ctx.entities.player;
 		if (!player || !player.controllable) return;
-		const back = pits.step(player.position, player.dashing);
-		if (!back) return;
+		const move = ctx.input.move();
+		const result = pits.step(player.position, player.dashing, move.x !== 0 || move.y !== 0);
+		if (!result) return;
+		player.teleport({ x: result.to.x, y: 0, z: result.to.z });
+		if (result.kind === 'hold') return;
+		// One fall: a quick dip to black and a single soft thud, never a buzz.
 		falls++;
-		player.teleport({ x: back.x, y: 0, z: back.z });
-		ctx.bus.emit('fx:impact', { position: { x: back.x, y: 0, z: back.z }, strength: 0.4, kind: 'land' });
-		ctx.bus.emit('fx:shake', { strength: 0.3, durationMs: 150 });
+		fade = Math.max(fade, 0.8);
+		ctx.bus.emit('fx:impact', { position: { x: result.to.x, y: 0, z: result.to.z }, strength: 0.3, kind: 'land' });
+		ctx.bus.emit('fx:shake', { strength: 0.15, durationMs: 120 });
 	}
 
 	return {
@@ -135,6 +139,7 @@ export function createWorldSystem(): GameSystem {
 							room: room.id,
 							doors: built.doors.map((d) => ({ id: d.def.id, to: d.def.to, tell: d.tell, blocked: d.blocked })),
 							breakables: built.breakables(),
+							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,
 						}

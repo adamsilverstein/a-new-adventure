@@ -26,7 +26,7 @@ export const wellYard: RoomDef = {
 				{ id: 'barrel-1', kind: 'barrel', x: -7.5, z: -6.5, loot: 3 },
 				{ id: 'crate-1', kind: 'crate', x: 7, z: -6, loot: 4 },
 			],
-			spawns: [{ id: 'rusher-1', kind: 'rusher', x: -5, z: -5 }],
+			spawns: [{ id: 'rusher-1', kind: 'rusher', x: -6, z: -4 }],
 		},
 	},
 };

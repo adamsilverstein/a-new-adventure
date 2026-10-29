@@ -6,6 +6,7 @@ interface WorldDebug {
 	doors: { id: string; to: string; tell: string | null; blocked: boolean }[];
 	breakables: string[];
 	gaps: { x: number; z: number; w: number; d: number }[];
+	tellBoard: string[];
 	falls: number;
 }
 
@@ -70,21 +71,25 @@ test('the cracked wall breaks, stays broken, and its hidden chest opens', async 
 	expect(cleared).toEqual(expect.arrayContaining(['cracked', 'hidden-chest']));
 });
 
-test('walking into the dash gap drops the heir back; dashing clears it', async ({ page }) => {
+test('walking into the dash gap drops the heir back once; dashing clears it', async ({ page }) => {
 	await bootGame(page, 'world-gap');
 	await page.evaluate(() => window.__game!.do('enterRoom', 'dash-gap', 'west'));
 	expect((await world(page)).gaps).toHaveLength(1);
 
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -2, y: 0, z: 0 }));
+	// Hold east into the gap for a second: one fall, then the lip holds the heir instead of falling again.
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -3, y: 0, z: 0 }));
 	await page.evaluate(() => window.__game!.step(1));
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 }));
-	await page.evaluate(() => window.__game!.step(1));
+	await page.evaluate(() => window.__game!.move(1, 0));
+	await page.evaluate(() => window.__game!.step(60));
+	await page.evaluate(() => window.__game!.move(0, 0));
 	expect((await world(page)).falls).toBe(1);
-	expect((await page.evaluate(() => window.__game!.playerPosition!)).x).toBeCloseTo(-2, 1);
+	expect((await page.evaluate(() => window.__game!.playerPosition!)).x).toBeLessThan(-0.75);
+	const shakes = await page.evaluate(() => window.__game!.events.filter((e) => e === 'fx:shake').length);
+	expect(shakes).toBeLessThanOrEqual(1);
 
-	// Dash east from the near edge.
+	// Dash east from a comfortable run-up, 1.25 m short of the lip.
 	await inGame(page, (g) => {
-		g.ctx.entities.player.teleport({ x: -1.3, y: 0, z: 0 });
+		g.ctx.entities.player.teleport({ x: -2, y: 0, z: 0 });
 		g.ctx.entities.player.facing.set(1, 0, 0);
 	});
 	await page.evaluate(() => window.__game!.step(1));
@@ -93,7 +98,7 @@ test('walking into the dash gap drops the heir back; dashing clears it', async (
 	await page.evaluate(() => window.__game!.press('dash', false));
 	await page.evaluate(() => window.__game!.step(20));
 	expect((await world(page)).falls).toBe(1);
-	expect((await page.evaluate(() => window.__game!.playerPosition!)).x).toBeGreaterThan(1);
+	expect((await page.evaluate(() => window.__game!.playerPosition!)).x).toBeGreaterThan(0.45);
 });
 
 test('doors into a changed room show its tell, and the room builds that state', async ({ page }) => {
@@ -107,6 +112,8 @@ test('doors into a changed room show its tell, and the room builds that state', 
 	const doors = (await world(page)).doors;
 	expect(doors.find((d) => d.id === 'west')).toMatchObject({ to: 'well-yard', tell: 'flooded' });
 	expect(doors.find((d) => d.id === 'east')?.tell).toBeNull();
+	// The signpost by the family house points at it, so the change reads from the first screen.
+	expect((await world(page)).tellBoard).toEqual(['west']);
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'well-yard', 'east'));
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('flooded');

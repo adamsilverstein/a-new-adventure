@@ -1,6 +1,7 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { groups, Layer } from '@core/physics';
+import { t as tr } from '@core/strings';
 import type { RoomId } from '@core/types';
 import type {
 	MeshStandardMaterial} from 'three';
@@ -28,8 +29,8 @@ import {
 	yRotation,
 } from './geometry';
 import type { WorldMaterials } from './materials';
-import { ROOMS, type DoorDef, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
-import { buildTell, type Animator } from './tells';
+import { ROOMS, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -51,6 +52,8 @@ export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
 	gaps: Rect[];
+	/** Door ids the village signpost points at (doors into changed rooms). */
+	tellBoard: string[];
 	/** Live breakable ids in this room. */
 	breakables(): string[];
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -119,9 +122,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		m.userData.noCutaway = true;
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	}
+	// The pit is a dark fill just under the floor. A deeper one pokes out below the low south wall in perspective.
 	for (const g of gaps) {
-		const pit = mesh(new BoxGeometry(g.w, 0.2, g.d), mats.pit);
-		pit.position.set(g.x, -2.5, g.z);
+		const pit = mesh(new BoxGeometry(g.w, slab, g.d), mats.pit);
+		pit.position.set(g.x, -slab / 2 - 0.08, g.z);
+		pit.castShadow = false;
 		pit.name = 'pit';
 		pit.userData.noCutaway = true;
 	}
@@ -161,7 +166,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 	}
 
+	const boardArms: { door: DoorDef; tell: DoorTell }[] = [];
 	const doors = def.doors.map((door) => buildDoor(door));
+	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
 	for (const prop of state.props) buildProp(prop);
 	ctx.scene.add(group);
@@ -230,6 +237,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const tell = target.states[behind.stateId]?.tell;
 			if (behind.stateId !== 'base' && tell) {
 				tellKind = tell.kind;
+				boardArms.push({ door, tell });
 				const fresh = behind.changedInGeneration === ctx.kingdom.get().generation && behind.changedInGeneration > 0;
 				const visual = buildTell(tell, mats, fresh);
 				local.add(visual.group);
@@ -248,6 +256,43 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			hinge.rotation.y = swing * 1.4;
 		});
 		return { def: door, blocked, tell: tellKind };
+	}
+
+	/** Signpost with an arm per changed room, each pointing at its door and carrying that tell's icon. */
+	function buildTellBoard(at: { x: number; z: number }, arms: { door: DoorDef; tell: DoorTell }[]): void {
+		const board = new Group();
+		board.name = 'tell-board';
+		board.position.set(at.x, 0, at.z);
+		group.add(board);
+		const postH = 1.4 + arms.length * 0.5;
+		mesh(new CylinderGeometry(0.08, 0.1, postH, 8), mats.doorFrame, board).position.y = postH / 2;
+		collider(rapier.ColliderDesc.cylinder(postH / 2, 0.12), Layer.static, at.x, postH / 2, at.z);
+		arms.forEach(({ door, tell }, i) => {
+			const target = doorPosition(def, door);
+			const yaw = Math.atan2(target.x - at.x, target.z - at.z);
+			const arm = new Group();
+			arm.name = `tell-arm:${door.id}`;
+			arm.position.y = postH - 0.25 - i * 0.5;
+			arm.rotation.y = yaw;
+			board.add(arm);
+			// Plank pointing along +z (towards the door), with an arrow tip.
+			mesh(new BoxGeometry(0.12, 0.28, 1.3), mats.barricade, arm).position.z = 0.65;
+			const tip = mesh(new ConeGeometry(0.22, 0.35, 3), mats.barricade, arm);
+			tip.rotation.x = Math.PI / 2;
+			tip.position.z = 1.45;
+			const icon = tellIcon(tell.kind, mats);
+			icon.group.scale.setScalar(0.8);
+			icon.group.position.set(0, 0.45, 1.25);
+			arm.add(icon.group);
+			animators.push(icon.animate);
+			// Caption past the arrow's tip, in the direction it points, so captions never cover each other or the icons.
+			const caption = captionSprite(tr(tell.label));
+			if (caption) {
+				caption.scale.multiplyScalar(0.8);
+				caption.position.set(Math.sin(yaw) * 2.6, arm.position.y + 0.2, Math.cos(yaw) * 2.6);
+				board.add(caption);
+			}
+		});
 	}
 
 	function buildProp(prop: PropDef): void {
@@ -529,6 +574,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
 		breakables: () => [...liveBreakables],
 		animate(t, player) {
 			now = t;

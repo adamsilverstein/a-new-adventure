@@ -31,6 +31,8 @@ function trackErrors(page: Page): string[] {
 }
 
 test('every forest stub builds', async ({ page }) => {
+	// Filled rooms take a second or two each to build and draw under software GL.
+	test.setTimeout(90_000);
 	const errors = trackErrors(page);
 	await bootGame(page, 'forest-stubs');
 	for (const id of FOREST) {

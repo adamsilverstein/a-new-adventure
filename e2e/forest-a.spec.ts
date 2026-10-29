@@ -1,0 +1,60 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame } from './game';
+
+/** Room-local waypoints per room, steered to with held WASD keys. The last one is past the exit door. */
+const ROUTE: [room: string, points: [number, number][]][] = [
+	// Along the north side of the alley, clear of the south door at x=-2, to the north gate at x=-9.
+	['back-alley', [[6, -1], [-9, -1.2], [-9, -6]]],
+	// Up from the gate, then east under the pot trail.
+	['forest-edge', [[0.5, -0.3], [13, -0.3]]],
+	// The open north lane, past its rushers.
+	['bramble-path', [[-7, -3], [7, -3], [12, 0]]],
+];
+
+const KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' } as const;
+
+/** Hold the keys that point from the heir towards (x, z) until it gets there or the room changes. */
+async function steer(page: Page, room: string, x: number, z: number): Promise<void> {
+	const held = new Set<string>();
+	const hold = async (key: string, on: boolean) => {
+		if (on && !held.has(key)) await page.keyboard.down(key);
+		if (!on && held.has(key)) await page.keyboard.up(key);
+		if (on) held.add(key);
+		else held.delete(key);
+	};
+	const deadline = Date.now() + 12_000;
+	try {
+		while (Date.now() < deadline) {
+			const s = await page.evaluate(() => ({ room: window.__game!.currentRoom, p: window.__game!.playerPosition }));
+			if (s.room !== room || !s.p) return;
+			const dx = x - s.p.x;
+			const dz = z - s.p.z;
+			if (Math.hypot(dx, dz) < 0.5) return;
+			await hold(KEYS.right, dx > 0.25);
+			await hold(KEYS.left, dx < -0.25);
+			await hold(KEYS.down, dz > 0.25);
+			await hold(KEYS.up, dz < -0.25);
+			await page.waitForTimeout(40);
+		}
+		throw new Error(`stuck in ${room} on the way to (${x}, ${z})`);
+	} finally {
+		for (const key of [...held]) await page.keyboard.up(key);
+	}
+}
+
+test('walk from the village through the north gate to ember-hollow', async ({ page }) => {
+	test.setTimeout(60_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	// No WebGL: software GL draws these rooms at a frame or two a second, too slow to steer by.
+	await bootGame(page, 'forest-a-walk', 'room=back-alley&renderer=none');
+	// The damage assist, so a rusher on the way can't end the walk; movement is all real key presses.
+	await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+	for (const [room, points] of ROUTE) {
+		expect(await page.evaluate(() => window.__game!.currentRoom)).toBe(room);
+		for (const [x, z] of points) await steer(page, room, x, z);
+		await page.waitForFunction((r) => window.__game!.currentRoom !== r, room, { timeout: 5_000 });
+	}
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('ember-hollow');
+	expect(errors).toEqual([]);
+});

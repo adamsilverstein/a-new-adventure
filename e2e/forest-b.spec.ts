@@ -87,7 +87,7 @@ test('media: a game-camera shot of each set B room', async ({ page }) => {
 		['sunken-path', 'north', 0, -6],
 		['old-shrine', 'entry', 0, 5],
 		['old-shrine', 'stash', 0, -0.5],
-		['thorn-maze', 'entry', -4, 10.5],
+		['thorn-maze', 'entry', -7.5, 6],
 		['thorn-maze', 'middle', 0, 2],
 		['thorn-maze', 'north', 0, -8],
 		['stag-approach', 'entry', 0, 10.5],

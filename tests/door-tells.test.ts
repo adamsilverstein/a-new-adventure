@@ -80,4 +80,17 @@ describe('door tells stay on screen', () => {
 		expect(onScreen(cam, anchor(room, door, a.icon.x, a.icon.y, a.icon.z), ICON_RADIUS, ICON_RADIUS), 'icon').toBe(true);
 		expect(onScreen(cam, anchor(room, door, 0, a.caption.y, a.caption.z), captionWidth(label) / 2, 0.3), `caption "${label}"`).toBe(true);
 	});
+
+	it('shows each branch door of thorn-maze from the other branch door (#62)', () => {
+		const room = ROOMS['thorn-maze']!;
+		const [west, east] = ['south-west', 'south-east'].map((id) => room.doors.find((d) => d.id === id)!);
+		for (const [from, to] of [
+			[west!, east!],
+			[east!, west!],
+		] as const) {
+			const cam = cameraAt(room, arrivalPoint(room, from));
+			// The doorway itself, where its tell's rubble, water or thorns sit.
+			expect(onScreen(cam, anchor(room, to, 0, 1.2, 0.3), 0.3, 1), `${to.id} from ${from.id}`).toBe(true);
+		}
+	});
 });

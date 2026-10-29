@@ -36,7 +36,8 @@ const base: RoomStateDef = {
 /** A great tree fell across the avenue where an heir fell; the path squeezes past its east end. Still no enemies. */
 const fallen = deriveState(base, {
 	label: 'A great tree fell across the avenue',
-	tell: { kind: 'barricaded', label: 'tell.barricaded' },
+	// Not `barricaded`: that reads as a shut door, and this is the only way on to the guardian.
+	tell: { kind: 'overgrown', label: 'tell.fallen-tree' },
 	deeds: ['died', 'time'],
 	removeBlocks: ['avenue-2w'],
 	addBlocks: [

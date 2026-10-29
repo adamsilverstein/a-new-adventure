@@ -50,21 +50,22 @@ const scorched = deriveState(base, {
 	],
 });
 
-/** Brambles fill the gaps between the ring trees, so the arena reads as a closed ring with only the two lanes out. */
+/** Thickets fill the gaps between the ring trees, so the arena reads as a closed ring with only the two lanes out. */
 const overgrown = deriveState(base, {
-	label: 'Brambles closed the ring',
+	label: 'Thickets closed the ring',
 	tell: { kind: 'overgrown', label: 'tell.overgrown' },
 	from: ['base', 'scorched'],
 	deeds: ['visited', 'time', 'died'],
-	addProps: [
-		{ id: 'bramble-1', kind: 'bramble', x: 8.2, z: 2.2 },
-		{ id: 'bramble-2', kind: 'bramble', x: 6, z: 6 },
-		{ id: 'bramble-3', kind: 'bramble', x: -6, z: 6 },
-		{ id: 'bramble-4', kind: 'bramble', x: -8.2, z: 2.2 },
-		{ id: 'bramble-5', kind: 'bramble', x: 8.2, z: -2.2 },
-		{ id: 'bramble-6', kind: 'bramble', x: 6, z: -6 },
-		{ id: 'bramble-7', kind: 'bramble', x: -6, z: -6 },
-		{ id: 'bramble-8', kind: 'bramble', x: -8.2, z: -2.2 },
+	// Low thickets, not bramble props: guardian/'s arena only collides with blocks, so the stag's charge stops at these.
+	addBlocks: [
+		{ id: 'thicket-1', kind: 'tree', x: 8.2, z: 2.2, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-2', kind: 'tree', x: 6, z: 6, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-3', kind: 'tree', x: -6, z: 6, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-4', kind: 'tree', x: -8.2, z: 2.2, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-5', kind: 'tree', x: 8.2, z: -2.2, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-6', kind: 'tree', x: 6, z: -6, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-7', kind: 'tree', x: -6, z: -6, w: 1, d: 1, h: 1.2 },
+		{ id: 'thicket-8', kind: 'tree', x: -8.2, z: -2.2, w: 1, d: 1, h: 1.2 },
 	],
 });
 

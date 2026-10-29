@@ -1,0 +1,150 @@
+import { expect, test, type Page } from '@playwright/test';
+import { threeGenerations } from '../src/systems/settings/fixtures';
+import { bootGame, type GameHook } from './game';
+
+/** #72: Family and Map tabs in the pause menu. */
+
+type Hook = GameHook & {
+	paused: boolean;
+	menuTab: string | null;
+	awaitingContinue: number | null;
+	kingdom: { rooms: Record<string, { stateId: string; visited: boolean }> };
+	ctx: { entities: { player: { controllable: boolean } } };
+};
+
+const MEDIA = 'docs/pr-media/72';
+
+// Boots, plays generations or reloads; slow on a busy machine.
+test.beforeEach(() => test.slow());
+
+const menuTab = (page: Page) => page.evaluate(() => (window.__game as unknown as Hook).menuTab);
+
+/** Open a kingdom from a fixture save, as a returning player would. */
+async function bootFixture(page: Page, kingdom: string): Promise<void> {
+	const save = JSON.stringify(threeGenerations(kingdom));
+	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s), [kingdom, save]);
+	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
+}
+
+/** Die where the heir stands and carry on as the next heir. */
+async function dieAndContinue(page: Page, generation: number): Promise<void> {
+	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(
+		(g) => {
+			const game = window.__game as unknown as Hook;
+			if (game.awaitingContinue) game.do('continueRun');
+			return game.generation === g && game.events.lastIndexOf('run:started') > game.events.lastIndexOf('player:died');
+		},
+		generation,
+		{ timeout: 15_000 },
+	);
+}
+
+test('the fixture kingdom: M opens the map, the Family tab lists three heirs', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootFixture(page, 'screens-fixture');
+
+	await page.keyboard.press('KeyM');
+	await expect(page.locator('#panel-map')).toBeVisible();
+	expect(await menuTab(page)).toBe('map');
+	expect(await page.evaluate(() => window.__game!.events)).toContain('screen:opened');
+	await expect(page.locator('#map-pot-corridor')).toHaveAttribute('data-tell', 'collapsed-floor');
+	await expect(page.locator('#map-well-yard')).toHaveAttribute('aria-label', /Bren's relic, 18 coins/);
+	await expect(page.locator('#map-old-shrine')).toHaveAttribute('aria-label', /ancestor's chest/);
+	await expect(page.locator('#map-village')).toHaveAttribute('aria-current', 'location');
+	await expect(page.locator('#map-village')).toBeFocused();
+	// Never visited: hidden.
+	await expect(page.locator('#map-chapel')).toHaveCount(0);
+	await expect(page.locator('#map-seal-stone')).toHaveCount(0);
+	await page.locator('#map-pot-corridor').focus();
+	await expect(page.locator('#map-detail')).toContainText('Changed in generation 2: Floor collapsed across the middle');
+	await page.screenshot({ path: `${MEDIA}/1-map.png` });
+
+	await page.locator('#tab-family').click();
+	const heirs = page.locator('.family-heir');
+	await expect(heirs).toHaveCount(3);
+	await expect(heirs.nth(0)).toContainText('Aldric');
+	await expect(heirs.nth(0)).toContainText('Fell in the');
+	await expect(heirs.nth(0)).toContainText('Changed the');
+	await expect(heirs.nth(0)).toContainText('Hid the');
+	await expect(heirs.nth(1)).toContainText('Spared the forest guardian');
+	await expect(heirs.nth(2)).toContainText('On the road now');
+	await expect(heirs.locator('svg[role="img"]')).toHaveCount(3);
+	await page.screenshot({ path: `${MEDIA}/2-family.png` });
+
+	// M from another tab flips to the map; M on the map closes the menu.
+	await page.keyboard.press('KeyM');
+	expect(await menuTab(page)).toBe('map');
+	await page.keyboard.press('KeyM');
+	await expect(page.locator('#settings-menu')).toBeHidden();
+	await page.waitForFunction(() => !(window.__game as unknown as Hook).paused);
+	expect(await page.evaluate(() => window.__game!.events)).toContain('screen:closed');
+	expect(errors).toEqual([]);
+});
+
+test('after three real generations the family lists three heirs, and the map shows the changed room', async ({ page }) => {
+	await bootGame(page, 'screens-real');
+	// Die in the pot corridor: the death room always changes, so its new state shows on the map.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
+	await page.waitForFunction(() => window.__game?.currentRoom === 'pot-corridor');
+	await dieAndContinue(page, 2);
+	await dieAndContinue(page, 3);
+
+	const rooms = await page.evaluate(() => (window.__game as unknown as Hook).kingdom.rooms);
+	await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+	const heirs = page.locator('.family-heir');
+	await expect(heirs).toHaveCount(3);
+	await expect(heirs.nth(0)).toContainText('Fell in the');
+	await expect(heirs.nth(1)).toContainText('Fell in the');
+	await expect(heirs.nth(2)).toContainText('On the road now');
+	await expect(heirs.nth(0)).toContainText('Changed the');
+
+	await page.locator('#tab-map').click();
+	const known = await page.locator('.map-room').evaluateAll((cells) => cells.map((c) => c.id.replace('map-', '')));
+	const visited = Object.entries(rooms).filter(([, r]) => r.visited).map(([id]) => id);
+	expect(known.sort()).toEqual([...new Set([...visited, 'village'])].sort());
+	expect(rooms['pot-corridor'].stateId).not.toBe('base');
+	await expect(page.locator('#map-pot-corridor')).toHaveAttribute('data-tell', /.+/);
+	await expect(page.locator('#map-pot-corridor svg.map-icon')).toHaveCount(1);
+});
+
+test('a gamepad opens the map with Back, switches tabs with LB and RB, and closes with Back', async ({ page }) => {
+	await page.addInitScript(() => {
+		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+		(window as unknown as { __pad: typeof pad }).__pad = pad;
+		Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+	});
+	await bootFixture(page, 'screens-pad');
+	// Two frames down and two up, so the game's and the menu's polls both see the press however slow the frames are.
+	const tap = async (button: number) => {
+		for (const pressed of [true, false]) {
+			await page.evaluate(
+				([b, p]) =>
+					new Promise((done) => {
+						(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number].pressed = p as boolean;
+						requestAnimationFrame(() => requestAnimationFrame(done));
+					}),
+				[button, pressed],
+			);
+		}
+	};
+	await tap(8);
+	await expect(page.locator('#panel-map')).toBeVisible();
+	await expect(page.locator('#map-village')).toBeFocused();
+	// D-pad right walks the map to the nearest room east, not to the next item in a list.
+	await tap(15);
+	await expect(page.locator('.map-room:focus')).not.toHaveId('map-village');
+	await tap(4);
+	expect(await menuTab(page)).toBe('family');
+	await tap(4);
+	expect(await menuTab(page)).toBe('settings');
+	await tap(5);
+	await tap(5);
+	expect(await menuTab(page)).toBe('map');
+	await tap(8);
+	await expect(page.locator('#settings-menu')).toBeHidden();
+});

@@ -92,8 +92,11 @@ export function portrait(look: HeirLook | null, name: string, generation: number
 	return root;
 }
 
+/** A name or label mid-sentence: "Fell in the pot corridor". */
+const inSentence = (text: string) => text.replace(/^./, (c) => c.toLowerCase());
+
 function fateText(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): string {
-	const room = heir.roomId ? roomName(rooms, heir.roomId) : '';
+	const room = heir.roomId ? inSentence(roomName(rooms, heir.roomId)) : '';
 	return t(`family.fate.${heir.fate}`, { room });
 }
 
@@ -110,9 +113,9 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
 		if (heir.coinsBanked) fact('family-coins', t('family.banked', { coins: heir.coinsBanked }));
 		if (heir.coinsLost) fact('family-coins', t('family.lost', { coins: heir.coinsLost }));
-		for (const c of heir.changes) fact('family-change', t('family.change', { room: roomName(rooms, c.roomId), state: stateText(rooms, c.roomId, c.to) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
-		for (const id of heir.finds) fact('family-find', t('family.found', { item: itemName(id) }));
-		if (heir.stashed) fact('family-stash', t('family.stashed', { item: itemName(heir.stashed) }), stashIcon());
+		for (const c of heir.changes) fact('family-change', t('family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
+		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
+		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
 		if (heir.guardian) fact('family-guardian', t(`family.guardian.${heir.guardian}`));
 		if (!facts.childElementCount) fact('family-none', t('family.none'));
 		const name = el('h3', { className: 'family-name' }, heir.name);
@@ -145,7 +148,12 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	const minX = Math.min(...known.map((r) => r.cell.x));
 	const minY = Math.min(...known.map((r) => r.cell.y));
 	const maxX = Math.max(...known.map((r) => r.cell.x));
-	grid.style.setProperty('--map-cols', String(maxX - minX + 1));
+	const maxY = Math.max(...known.map((r) => r.cell.y));
+	// Rows and columns with no known room shrink to a gap: distance still reads, without a wall of empty space.
+	const track = (from: number, to: number, used: Set<number>, size: string) =>
+		Array.from({ length: to - from + 1 }, (_, i) => (used.has(from + i) ? size : 'var(--map-empty)')).join(' ');
+	grid.style.gridTemplateColumns = track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)');
+	grid.style.gridTemplateRows = track(minY, maxY, new Set(known.map((r) => r.cell.y)), 'var(--map-row)');
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });

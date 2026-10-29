@@ -22,12 +22,17 @@ export function gateSummary(session: SessionRecord): GateSummary {
 		}
 	}
 
+	const run1 = runs.find((r) => r.sessionRun === 1);
+	const last = runs[runs.length - 1];
 	const second = runs.find((r) => r.sessionRun === 2);
 	const secondRunRoomsEntered = Math.max(0, (second?.rooms.length ?? 0) - 1);
 	const decisions = runs.reduce((sum, r) => sum + r.decisions.banked + r.decisions.pushedOn, 0);
 	return {
 		dashSmashed: runs.some((r) => r.counts.dashSmashes > 0),
 		firstDashSmash,
+		continuePressed: run1?.continued === true,
+		deathToContinueMs: run1?.deathToContinueMs ?? null,
+		endedWithoutContinue: last?.continued === false,
 		secondRunStarted: second !== undefined,
 		secondRunEngaged: second?.firstInputMs != null && secondRunRoomsEntered > 0,
 		secondRunRoomsEntered,

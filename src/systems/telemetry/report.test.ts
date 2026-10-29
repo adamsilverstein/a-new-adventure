@@ -6,7 +6,7 @@ import { TelemetryRecorder } from './recorder';
 import { buildExport, gateSummary } from './report';
 import { exportFilename } from './export';
 
-function twoRunSession({ dashSmash, look, play }: { dashSmash: boolean; look: boolean; play: boolean }) {
+function twoRunSession({ dashSmash, look, play, cont = true }: { dashSmash: boolean; look: boolean; play: boolean; cont?: boolean }) {
 	const bus = new EventBus<GameEvents>();
 	let now = 0;
 	let moving = false;
@@ -30,6 +30,11 @@ function twoRunSession({ dashSmash, look, play }: { dashSmash: boolean; look: bo
 	bus.emit('player:died', { position: vec3(), roomId: 'village', sourceId: 'debug' });
 	bus.emit('run:ended', { runId: 'r1', cause: 'died', durationMs: 5000 });
 	now += 5000;
+	if (!cont) {
+		rec.touch();
+		return rec.session;
+	}
+	bus.emit('run:continue', { generation: 2 });
 	bus.emit('generation:started', { generation: 2, heirName: 'B', changedRooms: ['pot-corridor'] });
 	bus.emit('run:started', { runId: 'r2', generation: 2, heirName: 'B' });
 	enter('village');
@@ -52,6 +57,9 @@ describe('gateSummary', () => {
 		expect(gate).toMatchObject({
 			dashSmashed: true,
 			firstDashSmash: { sessionRun: 1, msIntoRun: 4000, msIntoSession: 4000 },
+			continuePressed: true,
+			deathToContinueMs: 5000,
+			endedWithoutContinue: false,
 			secondRunStarted: true,
 			secondRunEngaged: true,
 			secondRunRoomsEntered: 1,
@@ -69,6 +77,11 @@ describe('gateSummary', () => {
 	it('does not count run 2 as engaged when the heir never leaves the start room', () => {
 		const gate = gateSummary(twoRunSession({ dashSmash: false, look: false, play: true }));
 		expect(gate).toMatchObject({ secondRunEngaged: false, secondRunRoomsEntered: 0, deathToSecondRunInputMs: 6500 });
+	});
+
+	it('reports a session that ended at the Continue prompt', () => {
+		const gate = gateSummary(twoRunSession({ dashSmash: false, look: false, play: false, cont: false }));
+		expect(gate).toMatchObject({ continuePressed: false, deathToContinueMs: null, endedWithoutContinue: true, secondRunStarted: false });
 	});
 
 	it('wraps sessions in a versioned export with totals', () => {

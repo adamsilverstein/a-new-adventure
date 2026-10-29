@@ -55,5 +55,10 @@ Pages on a private repository needs a paid GitHub plan. To use it:
 
 ## Checking a deploy
 
-The deployed build has no debug hook, so check it by hand: it boots into the
-village, a pot smashes, and dying hands over to generation 2 within 10 s.
+Check it by hand: it boots into the village, a pot smashes, dying shows
+"Continue as <heir>" within 10 s, and pressing it starts generation 2.
+
+The release build still installs the `window.__game` debug hook (only the URL
+flags are compiled out). That helps diagnose a playtester's build from the
+console, but it can also cheat, for example `__game.do('nextGeneration')`, so
+don't treat a telemetry export as tamper-proof.

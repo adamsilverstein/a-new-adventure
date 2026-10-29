@@ -1,4 +1,4 @@
-import { Mesh, Raycaster, Sphere, Vector3, type Camera, type Material, type Object3D } from 'three';
+import { InstancedMesh, Mesh, Raycaster, Sphere, Vector3, type Camera, type Material, type Object3D } from 'three';
 
 /** Opacity of a cut-away occluder. */
 const CUT_OPACITY = 0.22;
@@ -12,7 +12,8 @@ const MIN_RADIUS = 0.75;
  * camera-owned translucent copy of its material, swapped back when it no
  * longer occludes, so shared world materials are never mutated.
  *
- * Opt out with `mesh.userData.noCutaway = true`.
+ * Opt out with `mesh.userData.noCutaway = true`. Instanced meshes (particles) and
+ * small meshes (debris, pots, coins) are never raycast.
  */
 export class Cutaway {
 	private readonly ray = new Raycaster();
@@ -35,16 +36,18 @@ export class Cutaway {
 		scene.updateMatrixWorld();
 		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
 		this.ray.camera = camera;
+		// Only raycast meshes that could be cut, so particles and debris cost nothing.
+		const candidates: Mesh[] = [];
+		scene.traverseVisible((o) => {
+			if (o instanceof Mesh && this.eligible(o, exclude)) candidates.push(o);
+		});
 		const hits = new Set<Mesh>();
 		for (const target of targets) {
 			this.dir.subVectors(target, camera.position);
 			const far = this.dir.length();
 			this.ray.set(camera.position, this.dir.normalize());
 			this.ray.far = far - 0.3;
-			for (const hit of this.ray.intersectObjects(scene.children, true)) {
-				const mesh = hit.object;
-				if (mesh instanceof Mesh && this.eligible(mesh, exclude)) hits.add(mesh);
-			}
+			for (const hit of this.ray.intersectObjects(candidates, false)) hits.add(hit.object as Mesh);
 		}
 
 		for (const mesh of hits) {
@@ -80,7 +83,7 @@ export class Cutaway {
 	}
 
 	private eligible(mesh: Mesh, exclude: Object3D | null): boolean {
-		if (!mesh.visible || mesh.userData.noCutaway) return false;
+		if (mesh instanceof InstancedMesh || mesh.userData.noCutaway) return false;
 		if (!this.cut.has(mesh)) {
 			const mat = mesh.material;
 			if (Array.isArray(mat) ? mat.some((m) => m.transparent) : mat.transparent) return false;

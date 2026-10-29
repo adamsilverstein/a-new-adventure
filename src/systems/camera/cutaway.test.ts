@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Cutaway } from './cutaway';
 
@@ -59,5 +59,18 @@ describe('Cutaway', () => {
 		scene.add(label);
 		const cut = new Cutaway();
 		expect(() => cut.update(scene, camera, targets, heir, 1 / 60)).not.toThrow();
+	});
+
+	it('never cuts particles or small debris in the line of sight', () => {
+		const { scene, camera, wall, heir, targets } = setup();
+		wall.removeFromParent();
+		const sparks = new InstancedMesh(new BoxGeometry(3, 3, 3), new MeshStandardMaterial(), 4);
+		sparks.position.set(0, 4, 4);
+		const shard = new Mesh(new BoxGeometry(0.3, 0.3, 0.3), new MeshStandardMaterial());
+		shard.position.set(0, 3.2, 2.5);
+		scene.add(sparks, shard);
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect(cut.count).toBe(0);
 	});
 });

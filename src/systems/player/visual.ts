@@ -1,4 +1,4 @@
-import { buildHeir, type HeirClip, type HeirModel, withRim } from '@art/index';
+import { buildHeir, type HeirClip, type HeirModel } from '@art/index';
 import type { HeirLook } from '@core/types';
 import { type AnimationAction, BoxGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshBasicMaterial, type MeshStandardMaterial, RingGeometry, type Vector3 } from 'three';
 
@@ -11,6 +11,8 @@ const FLASH_TIME = 0.09;
 const STRIDE_LEGS = 4.4;
 /** Forward lean at full run speed, radians. */
 const RUN_LEAN = 0.12;
+/** Seconds a replaced one-shot takes to fade out under the next, so a dash into a swing doesn't pop. */
+const CROSSFADE = 0.08;
 /** Size of the art heir on screen: 1.15x art's true size (1.48-1.73 m) so it reads at the game camera. The collider never changes with it. */
 export const HEIR_SCALE = 1.15;
 
@@ -59,6 +61,10 @@ export class HeirVisual {
 	/** Walk playback rate per metre per second, for this heir's legs and gait. */
 	private walkRate = 0;
 	private oneShot: OneShot | null = null;
+	/** Two actions per one-shot (the second on a copy of the clip), so a clip can restart while its last play fades out. */
+	private shots: Record<OneShotClip, [AnimationAction, AnimationAction]> | null = null;
+	/** One-shots that were replaced, fading out under the current one. */
+	private fading: { action: AnimationAction; weight: number }[] = [];
 	/** The last few one-shots started, newest last: dashes and swings are over between test polls. */
 	readonly played: HeirClip[] = [];
 	private readonly swing: Mesh;
@@ -115,9 +121,8 @@ export class HeirVisual {
 		this.key = key;
 		this.disposeModel();
 		const model = buildHeir(look);
-		// Own copy of the shared material for the hit flash; the copy needs the rim patch again.
-		this.material = withRim((model.mesh.material as MeshStandardMaterial).clone());
-		model.mesh.material = this.material;
+		// Own copy of the shared material for the hit flash.
+		this.material = model.ownMaterial();
 		model.group.scale.setScalar(HEIR_SCALE);
 		this.turn.add(model.group);
 		this.model = model;
@@ -125,25 +130,32 @@ export class HeirVisual {
 		this.walk = model.mixer.clipAction(model.clips.walk).play();
 		this.walk.setEffectiveWeight(0);
 		this.walkRate = model.clips.walk.duration / (model.body.legLen * STRIDE_LEGS);
+		const pair = (clip: OneShotClip): [AnimationAction, AnimationAction] => [model.mixer.clipAction(model.clips[clip]), model.mixer.clipAction(model.clips[clip].clone())];
+		this.shots = { dash: pair('dash'), attack: pair('attack'), kneel: pair('kneel') };
 		this.oneShot = null;
+		this.fading = [];
 	}
 
 	private play(clip: OneShotClip, reverse = false): void {
-		if (!this.model) return;
+		if (!this.model || !this.shots) return;
 		const def = ONE_SHOTS[clip];
-		if (this.oneShot && this.oneShot.clip !== clip) this.oneShot.action.stop();
-		const action = this.model.mixer.clipAction(this.model.clips[clip]);
+		const last = this.oneShot;
+		if (last && last.weight > 0) this.fading.push({ action: last.action, weight: last.weight });
+		else last?.action.stop();
+		// The pair's free action; if both are busy, cut the older fade short.
+		const busy = (a: AnimationAction) => a === last?.action || this.fading.some((f) => f.action === a);
+		const action = this.shots[clip].find((a) => !busy(a)) ?? this.shots[clip][0];
+		this.fading = this.fading.filter((f) => f.action !== action);
 		action.reset().setLoop(LoopOnce, 1);
 		action.clampWhenFinished = true;
 		const duration = this.model.clips[clip].duration;
 		// Reverse plays the clip back from its start point: the attack's sweep runs the other way (a backhand).
 		action.time = reverse ? Math.min(duration, def.start + 0.14) : def.start;
 		action.timeScale = reverse ? -def.rate : def.rate;
-		const weight = this.oneShot?.clip === clip ? this.oneShot.weight : 0;
-		action.setEffectiveWeight(weight).play();
+		action.setEffectiveWeight(0).play();
 		this.played.push(clip);
 		if (this.played.length > 8) this.played.shift();
-		this.oneShot = { clip, action, weight, left: reverse ? (action.time / def.rate) : def.length };
+		this.oneShot = { clip, action, weight: 0, left: reverse ? (action.time / def.rate) : def.length };
 	}
 
 	/** Swings and dashes snap the body round so the arc and streak point the right way on their first frame. */
@@ -213,8 +225,14 @@ export class HeirVisual {
 		this.squashVel = 0;
 		this.swingLeft = 0;
 		this.flashLeft = 0;
+		this.stopOneShots();
+	}
+
+	private stopOneShots(): void {
 		this.oneShot?.action.stop();
 		this.oneShot = null;
+		for (const f of this.fading) f.action.stop();
+		this.fading = [];
 	}
 
 	private kick(to: number): void {
@@ -229,6 +247,10 @@ export class HeirVisual {
 		this.walk.timeScale = Math.max(0.5, speed * this.walkRate);
 		const shot = this.oneShot;
 		let over = 0;
+		// Replaced one-shots fade out underneath the current one (crossfade).
+		for (const f of this.fading) f.weight -= dt / CROSSFADE;
+		for (const f of this.fading) if (f.weight <= 0) f.action.stop();
+		this.fading = this.fading.filter((f) => f.weight > 0);
 		if (shot) {
 			const def = ONE_SHOTS[shot.clip];
 			shot.weight = shot.left > 0 ? Math.min(1, shot.weight + dt / def.fadeIn) : Math.max(0, shot.weight - dt / def.fadeOut);
@@ -241,6 +263,12 @@ export class HeirVisual {
 				over = shot.weight;
 			}
 		}
+		for (const f of this.fading) {
+			const w = Math.min(f.weight, 1 - over) * (1 - (shot?.weight ?? 0));
+			f.action.setEffectiveWeight(w);
+			over += w;
+		}
+		over = Math.min(1, over);
 		this.idle.setEffectiveWeight((1 - this.moving) * (1 - over));
 		this.walk.setEffectiveWeight(this.moving * (1 - over));
 		this.model.mixer.update(dt);
@@ -289,10 +317,12 @@ export class HeirVisual {
 
 	private disposeModel(): void {
 		if (!this.model) return;
+		this.stopOneShots();
 		this.turn.remove(this.model.group);
+		// Also frees the material copy from ownMaterial().
 		this.model.dispose();
-		this.material?.dispose();
 		this.model = null;
+		this.shots = null;
 		this.material = null;
 		this.idle = null;
 		this.walk = null;

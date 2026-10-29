@@ -37,13 +37,14 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 
 ## The heir on screen (#59)
 
-`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'adult')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` (1.15, chosen by Adam so the heir reads at the game camera) resizes it on screen only.
+`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'young')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` (1.15, chosen by Adam so the heir reads at the game camera) resizes it on screen only.
 
 | Motor state | Clip |
 |---|---|
 | Still / moving | `idle` and `walk` blended by ground speed; the walk's rate follows speed over the heir's stride (leg length), so each age keeps its gait. A small forward lean at run speed |
 | Dash | `dash`, starting past its wind-up so the lunge shows on the first frame; recovers when the dash ends |
 | Combo swing | `attack` from just before the sweep, so the blade crosses with the swing arc. The second swing plays it backwards (a backhand), so the combo reads as three distinct swings. Finisher and dash strike add the bigger squash |
+| Switching | A one-shot that interrupts another (dash into a swing, the next combo hit) crossfades over 0.08 s, so poses don't pop |
 | Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`); squash and the arc keep running in real time |
 | Kneel | `visual.kneeling = true` holds the heir on one knee until set false (#70 sets it for a cinematic whose id ends `:kneel`); `visual.kneel()` kneels for about a second |
 | Hit / death | Flash on the heir's own material copy; the body tips forward and lies still until `run:started` |

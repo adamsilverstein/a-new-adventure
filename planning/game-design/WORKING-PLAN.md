@@ -1,4 +1,4 @@
-# Working plan (v0.1, after phase 1, 2026-09-25)
+# Working plan (v0.2, after phase 2, 2026-10-28)
 
 ## Pitch
 "It's a fantasy roguelite where you explore a kingdom for treasure and magic, but when you die your heir inherits a world that remembers everything your forebearers did." (P1-11)
@@ -24,13 +24,23 @@ Experience goal (P1-10): players will have to cross the ruined bridge their gran
 Hook (P1-05, untested): generational world change plus AI-driven world logic.
 
 ## Player, anchor, hook
-Anchor: fantasy roguelite. Hook: a persistent world that remembers across generations (one convention changed). Persona not yet discussed; the designer is the first player (P0-10).
+- Persona (P2-01): roguelite regular, 25-40, owns Hades, Rogue Legacy and Dead Cells, follows streamers. 30-60 minute sittings of 3-4 chained 10-15 minute runs (D8), 6-10 hours a week. Motivations: challenge, power, discovery (P2-04); challenge serves discovery (D9).
+- Comparables: Hades for gameplay feel (P2-02); visual comparable deferred to phase 8 (O6). Loves Hades' combat rhythm; tires of a world that never changes, since Hades tells its story in dialogue, not the world (P2-03).
+- Closest competitor: Rogue Legacy, accepted on suggestion, not well known to the designer (P2-07, O7). Refused from it: the side-on platformer view and the forgetful castle (P2-08).
+- Anchor (P2-05): roguelite combat in a fantasy dungeon; tags Roguelite, Action RPG.
+- Hook (P2-06): "the kingdom remembers". Runtime AI is transformative only for opted-in players (D10). Untested on strangers (P2-10, O8).
+- Conventions (P2-09): kept death ends the run, angled Hades-rhythm combat, XP/levels/spells/items, meta progression, fantasy dungeon crawl. Changed two: a persistent world that remembers, and continuity through the family line.
+- Not for (P2-11): the player who wants to hand-tune builds. Growth is automatic; power comes from found magic items that stack across runs and generations (D11). Hades-style boon picks deferred (O9).
+- Genre (D12): kept, odds accepted. Action roguelikes are crowded (17 hits in 2023, 1 in H1 2024); Hades is the bar.
+- Buying story (P2-13): bought Hades 2 on Steam as a sequel; liked that it ran on Mac. A first game has no studio anchor; discovery must come from streamers or clips.
+- Capsule deferred to phase 8 (O10).
+- Success (P2-15): the designer enjoys it and keeps coming back; port to Steam when it feels ready; any Steam sales count. No wishlist target.
 
 ## Core loop
-Not yet discussed.
+Not yet discussed (phase 3 next). Constraint from D11: the per-run decisions come from movement, combat and exploration, not build choices.
 
 ## Challenge and progression
-Not yet discussed.
+Not yet discussed in full. Automatic growth plus found magic items that stack across runs and generations (D11); stacking power needs a counterweight in phase 4.
 
 ## Macro structure and scope tier
 Not yet discussed in full. One persistent, hand-crafted kingdom map changed by time (D3). Full vision: 10-15 minute sessions and 20-30 hours to explore everything (P1-06). Smallest version: one region (a village, a forest, a dungeon or two) across three generations, about 2-3 hours (P1-06a); candidate first playable slice.
@@ -50,14 +60,14 @@ Not yet discussed in full. Heirs visibly share family faces, older and younger (
 - Budget: a Claude Max plan at $200/month, about $1,200-$2,400 over the runway, plus small cash incidentals (P0-03).
 - Experience: no shipped game; 40 years shipping software (P0-04).
 - Strengths: programming, UX, creative direction. Gaps: art, level design (P0-05).
-- Engine: undecided; must be 2D or 2.5D, agent-friendly, open source. Leaning Godot with GDScript because of web export (P0-06).
+- Engine: leaning Three.js, rendered from an angle (pseudo-3D), revised at P2-08. It is a renderer, not an engine: physics, audio, UI, level tooling and the Steam wrapper are still to choose. Final at P9-07.
 - Platform: browser first with the full game; Steam later as a port (D2).
 - Deadline: none; the runway end, roughly March to September 2027 (P0-09).
 - Pace: token exhaustion is the stop signal (P0-12).
 - AI: agents build it; AI-generated art, audio and content ship (P0-11).
 
 ## Market and business
-Hobby first; a commercial Steam launch if the browser game proves popular (P0-08). Market questions will be asked in short form.
+Hobby first; port to Steam when the designer feels it is ready, any sales count (P0-08, P2-15). Detailed business questions (model, price, early access, wishlists, localisation, trailer) are skipped until the port (D13).
 
 ## Top risks
 1. Agent leverage is assumed, not measured (O1).
@@ -65,17 +75,27 @@ Hobby first; a commercial Steam launch if the browser game proves popular (P0-08
 3. AI-generated store assets carry disclosure and backlash risk on Steam (O3).
 4. Director time is the scarce resource; art curation, playtesting and direction all draw on the same 6 hours a week (P0-14).
 5. Two place-change paths (rules and optional LLM) must stay consistent and both be tested (D5).
-6. The AI half of the hook is only seen by players who opt in to the model download (D5).
+6. The AI half of the hook is only seen by players who opt in to the model download (D5, D10).
+7. Crowded action-roguelike genre with Hades as the bar (D12).
+8. No outside signal gates the Steam port; the hook is untested on strangers (P2-15, O8).
+9. Power stacking across generations could flatten challenge (D11).
 
 ## Open questions
 - O1: measure real agent leverage during the prototype.
 - O2: consider a two-week jam-scale project to exercise the ship pipeline.
 - O3: AI art policy for Steam store assets.
 - O5: family resemblance and age must read at 2D scale (P1-13).
-- Resolved: O4 runtime AI scope (D4); C1 browser vs local LLM (D5).
+- O6: name the visual/setting comparable.
+- O7: play or watch Rogue Legacy; look up its sales.
+- O8: stranger-test the hook with three roguelite players.
+- O9: revisit offered-power choices after the prototype.
+- O10: design the Steam capsule (phase 8).
+- Resolved: O4 runtime AI scope (D4); C1 browser vs local LLM (D5); C2 AI hook vs D4/D5 scope (D10).
 
 ## Decisions this phase
-- D4: Runtime AI authority stops at place changes.
-- D5: Runtime LLM is an optional browser enhancement.
-- D6: Three pillars with refusals.
-- D7: Primary aesthetics discovery and fantasy; expression is not a goal.
+- D8: Runs are 10-15 minutes, chained 3-4 per sitting.
+- D9: Challenge serves discovery.
+- D10: Transformative AI is the opt-in layer, not the baseline.
+- D11: Automatic growth; power comes from found items that stack across runs.
+- D12: Genre kept, odds accepted.
+- D13: Trim the business questions; prioritise the prototype.

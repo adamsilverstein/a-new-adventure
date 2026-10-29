@@ -86,5 +86,12 @@ test('three hits end the run and hand over to the next heir', async ({ page }) =
 	for (const z of [2.5, 4, 5.5]) await page.evaluate((pz) => window.__game!.do('spawnEnemy', 'rusher', 8, pz), z);
 	await page.waitForFunction(() => window.__game!.events.includes('player:died'), undefined, { timeout: 10_000 });
 	await page.waitForFunction(() => window.__game!.generation === 2, undefined, { timeout: 10_000 });
+	// Hearts refill when run 2 starts. With generation's Continue prompt (#40) that waits for
+	// run:continue, so continue whenever it is waiting; without it, run 2 starts by itself.
+	await page.waitForFunction(() => {
+		const g = window.__game as unknown as { awaitingContinue?: number | null; events: string[]; do(action: string): unknown };
+		if (g.awaitingContinue) g.do('continueRun');
+		return g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+	});
 	expect(await page.evaluate(() => window.__game!.hearts)).toEqual({ hearts: 3, max: 3 });
 });

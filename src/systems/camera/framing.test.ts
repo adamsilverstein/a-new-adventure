@@ -1,0 +1,28 @@
+import { describe, expect, it } from 'vitest';
+import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
+
+describe('camera framing', () => {
+	it('sits above and south of the target at the rig distance', () => {
+		const o = rigOffset(RIG);
+		expect(o.y).toBeGreaterThan(o.z);
+		expect(o.z).toBeGreaterThan(0);
+		expect(Math.hypot(o.y, o.z)).toBeCloseTo(RIG.distance);
+	});
+
+	it('follows freely inside a big room but stops at its edges', () => {
+		const half = { x: 5, z: 4 };
+		const room = { width: 30, depth: 20 };
+		expect(clampToRoom({ x: 3, z: -2 }, room, half)).toEqual({ x: 3, z: -2 });
+		expect(clampToRoom({ x: 100, z: -100 }, room, half)).toEqual({ x: 11, z: -7 });
+	});
+
+	it('centres a room smaller than the view', () => {
+		const half = groundHalfExtents(RIG, 16 / 9);
+		expect(clampToRoom({ x: 4, z: 3 }, { width: 8, depth: 6 }, half)).toEqual({ x: 0, z: 0 });
+	});
+
+	it('leads along velocity, capped', () => {
+		expect(lookAhead({ x: 5, z: 0 }).x).toBeCloseTo(0.6);
+		expect(Math.hypot(lookAhead({ x: 100, z: 100 }).x, lookAhead({ x: 100, z: 100 }).z)).toBeCloseTo(1.2);
+	});
+});

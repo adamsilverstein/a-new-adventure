@@ -187,6 +187,10 @@ export function createJuiceSystem(): GameSystem {
 					play('chip', position);
 				}),
 				bus.on('enemy:hit', ({ position, direction }) => play('enemyHit', position, direction)),
+				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
+				bus.on('spell:attack', ({ origin, direction, burns }) => {
+					if (burns) play('ember', origin, direction);
+				}),
 				bus.on('enemy:died', ({ roomId, position }) => play('enemyDied', position, UP, 1, { roomId })),
 				bus.on('player:damaged', ({ position }) => play('playerDamaged', position)),
 				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),

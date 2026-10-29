@@ -1,0 +1,104 @@
+import type { Relic } from '@core/kingdom';
+import type { Rng } from '@core/rng';
+import type { Vec3 } from '@core/types';
+import { DENOMINATIONS, MAGNET, MAX_COINS_PER_DROP, MAX_RELICS, SPILL, SPRAY } from './tuning';
+
+/**
+ * Split a value into coin denominations, preferring many small coins (a pot's
+ * 3 coins read better as 3 than as one) and using larger ones only to stay
+ * under the cap. Sums to `value`, largest first.
+ */
+export function splitValue(value: number, maxCoins = MAX_COINS_PER_DROP): number[] {
+	let remaining = Math.max(0, Math.floor(value));
+	const counts = DENOMINATIONS.map((d) => {
+		const n = Math.floor(remaining / d);
+		remaining -= n * d;
+		return n;
+	});
+	let total = counts.reduce((a, b) => a + b, 0);
+	// Break coins into the next size down, smallest first, while they still fit.
+	for (let broke = true; broke; ) {
+		broke = false;
+		for (let i = DENOMINATIONS.length - 2; i >= 0; i--) {
+			const parts = DENOMINATIONS[i] / DENOMINATIONS[i + 1];
+			if (counts[i] > 0 && total - 1 + parts <= maxCoins) {
+				counts[i]--;
+				counts[i + 1] += parts;
+				total += parts - 1;
+				broke = true;
+				break;
+			}
+		}
+	}
+	return DENOMINATIONS.flatMap((d, i) => Array<number>(counts[i]).fill(d));
+}
+
+/** Launch velocity for one sprayed coin: a fountain biased along `direction` (XZ). */
+export function sprayVelocity(rng: Rng, direction: Vec3 | null, speedScale = 1): Vec3 {
+	const angle = rng.range(0, Math.PI * 2);
+	let x = Math.cos(angle);
+	let z = Math.sin(angle);
+	const len = direction ? Math.hypot(direction.x, direction.z) : 0;
+	if (direction && len > 1e-6) {
+		x = x * (1 - SPRAY.bias) + (direction.x / len) * SPRAY.bias;
+		z = z * (1 - SPRAY.bias) + (direction.z / len) * SPRAY.bias;
+		const n = Math.hypot(x, z) || 1;
+		x /= n;
+		z /= n;
+	}
+	const speed = rng.range(SPRAY.horizontal[0], SPRAY.horizontal[1]) * speedScale;
+	return { x: x * speed, y: rng.range(SPRAY.up[0], SPRAY.up[1]), z: z * speed };
+}
+
+export interface Pull {
+	position: Vec3;
+	speed: number;
+}
+
+/**
+ * One fixed step of a magnet-pulled coin towards `target`. Speed ramps up so
+ * coins start lazily and snap in. Returns true when the coin is collected.
+ */
+export function pullStep(coin: Pull, target: Vec3, dt: number): boolean {
+	coin.speed = Math.min(MAGNET.maxSpeed, coin.speed + MAGNET.accel * dt);
+	const dx = target.x - coin.position.x;
+	const dy = target.y - coin.position.y;
+	const dz = target.z - coin.position.z;
+	const dist = Math.hypot(dx, dy, dz);
+	const step = coin.speed * dt;
+	if (dist <= MAGNET.pickup || step >= dist) {
+		coin.position.x = target.x;
+		coin.position.y = target.y;
+		coin.position.z = target.z;
+		return true;
+	}
+	coin.position.x += (dx / dist) * step;
+	coin.position.y += (dy / dist) * step;
+	coin.position.z += (dz / dist) * step;
+	return dist - step <= MAGNET.pickup;
+}
+
+/** Whether a loose coin should start flying to the heir. */
+export function inMagnetRange(coin: Vec3, heirFeet: Vec3, age: number, settle = MAGNET.settle): boolean {
+	if (age < settle) return false;
+	return Math.hypot(coin.x - heirFeet.x, coin.z - heirFeet.z) <= MAGNET.radius;
+}
+
+/** How many coins a hit knocks out of a pouch. */
+export function spillAmount(pouch: number): number {
+	if (pouch <= 0 || SPILL.fraction <= 0) return 0;
+	return Math.min(pouch, SPILL.max, Math.max(SPILL.min, Math.round(pouch * SPILL.fraction)));
+}
+
+/** Add a relic, dropping the oldest beyond the cap. Returns the relics that were lost. */
+export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS): Relic[] {
+	relics.push(relic);
+	return relics.length > cap ? relics.splice(0, relics.length - cap) : [];
+}
+
+/** Keep a point inside a room's walls, `margin` metres in. */
+export function clampToRoom(p: Vec3, size: { width: number; depth: number }, margin = 1): Vec3 {
+	const hx = Math.max(0, size.width / 2 - margin);
+	const hz = Math.max(0, size.depth / 2 - margin);
+	return { x: Math.min(hx, Math.max(-hx, p.x)), y: 0, z: Math.min(hz, Math.max(-hz, p.z)) };
+}

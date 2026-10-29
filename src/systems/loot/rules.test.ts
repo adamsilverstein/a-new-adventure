@@ -1,0 +1,87 @@
+import type { Relic } from '@core/kingdom';
+import { Rng } from '@core/rng';
+import { describe, expect, it } from 'vitest';
+import { addRelic, clampToRoom, inMagnetRange, pullStep, spillAmount, splitValue, sprayVelocity } from './rules';
+import { MAGNET, MAX_COINS_PER_DROP } from './tuning';
+
+const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
+
+describe('splitValue', () => {
+	it('keeps small drops as single coins', () => {
+		expect(splitValue(3)).toEqual([1, 1, 1]);
+		expect(splitValue(0)).toEqual([]);
+	});
+
+	it('always sums to the value and uses big coins only to stay under the cap', () => {
+		for (const value of [1, 7, 14, 15, 25, 99, 200, 1234]) {
+			const coins = splitValue(value);
+			expect(sum(coins)).toBe(value);
+			if (value <= 400) expect(coins.length).toBeLessThanOrEqual(MAX_COINS_PER_DROP);
+		}
+		expect(splitValue(14)).toEqual(Array(14).fill(1));
+	});
+});
+
+describe('sprayVelocity', () => {
+	it('throws coins upwards and biases them along the hit', () => {
+		const rng = new Rng(3);
+		let along = 0;
+		for (let i = 0; i < 200; i++) {
+			const v = sprayVelocity(rng, { x: 1, y: 0, z: 0 });
+			expect(v.y).toBeGreaterThan(0);
+			along += v.x;
+		}
+		expect(along / 200).toBeGreaterThan(0.8);
+	});
+});
+
+describe('magnet', () => {
+	it('waits for the spray to settle, then pulls within the radius', () => {
+		const heir = { x: 0, y: 0, z: 0 };
+		expect(inMagnetRange({ x: 1, y: 0, z: 0 }, heir, 0.1)).toBe(false);
+		expect(inMagnetRange({ x: 1, y: 0, z: 0 }, heir, 1)).toBe(true);
+		expect(inMagnetRange({ x: MAGNET.radius + 0.5, y: 0, z: 0 }, heir, 1)).toBe(false);
+	});
+
+	it('accelerates a coin into the heir and reports the pickup', () => {
+		const coin = { position: { x: 3, y: 0.1, z: 0 }, speed: MAGNET.startSpeed };
+		const target = { x: 0, y: 0.85, z: 0 };
+		let steps = 0;
+		let lastSpeed = coin.speed;
+		while (!pullStep(coin, target, 1 / 60)) {
+			expect(coin.speed).toBeGreaterThanOrEqual(lastSpeed);
+			lastSpeed = coin.speed;
+			if (++steps > 120) throw new Error('never arrived');
+		}
+		// Snappy: a 3 m pull lands well under half a second.
+		expect(steps).toBeLessThan(30);
+	});
+});
+
+describe('spillAmount', () => {
+	it('costs more from a fatter pouch, within limits', () => {
+		expect(spillAmount(0)).toBe(0);
+		expect(spillAmount(2)).toBe(1);
+		expect(spillAmount(40)).toBe(6);
+		expect(spillAmount(1000)).toBe(12);
+	});
+});
+
+describe('addRelic', () => {
+	const relic = (id: string): Relic => ({ id, roomId: 'r', position: { x: 0, y: 0, z: 0 }, coins: 5, generation: 1, heirName: 'A' });
+
+	it('caps the relics, losing the oldest', () => {
+		const relics: Relic[] = [];
+		expect(addRelic(relics, relic('a'), 2)).toEqual([]);
+		addRelic(relics, relic('b'), 2);
+		const lost = addRelic(relics, relic('c'), 2);
+		expect(lost.map((r) => r.id)).toEqual(['a']);
+		expect(relics.map((r) => r.id)).toEqual(['b', 'c']);
+	});
+});
+
+describe('clampToRoom', () => {
+	it('keeps a relic inside the walls and on the floor', () => {
+		expect(clampToRoom({ x: 20, y: 0.85, z: -20 }, { width: 10, depth: 8 })).toEqual({ x: 4, y: 0, z: -3 });
+	});
+});

@@ -98,25 +98,6 @@ test.describe('heir controller', () => {
 		expect(out.events).toContain('player:dash-ended');
 	});
 
-	test('dashing through a pot smashes it', async ({ page }) => {
-		await bootGame(page, 'player-dash-smash');
-		const pot = await game(page, (g) => {
-			const all = (g.ctx as unknown as { entities: { damageables: { all(): { subkind: string; roomId: string; position(): { x: number; z: number } }[] } } }).entities.damageables.all();
-			const p = all.find((d) => d.subkind === 'pot' && d.roomId === g.currentRoom)!;
-			return p.position();
-		});
-		await place(page, pot.x - 2, pot.z, { x: 1, z: 0 });
-		const events = await game(page, (g) => {
-			g.press('dash', true);
-			g.step(1);
-			g.press('dash', false);
-			g.step(15);
-			return g.bus.log.map((e) => e.type);
-		});
-		expect(events).toContain('breakable:smashed');
-		expect(await game(page, (g) => g.pouch)).toBeGreaterThan(0);
-	});
-
 	test('chains a three-hit combo with a bigger finisher', async ({ page }) => {
 		await bootGame(page, 'player-combo');
 		await place(page, VOID.x, VOID.z);

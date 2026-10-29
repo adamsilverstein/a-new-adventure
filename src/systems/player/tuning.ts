@@ -40,10 +40,6 @@ export const DEFAULT_TUNING = {
 
 	/** Knockback velocity decay rate. */
 	knockbackDecay: 10,
-
-	/** Hit circle for breakables the dash passes through. */
-	dashSmashRadius: 0.35,
-	dashSmashKnockback: 8,
 };
 
 export type Tuning = typeof DEFAULT_TUNING;

@@ -16,19 +16,11 @@ const FLOAT = 0.05;
 /** How long after the mouse last moved attacks still aim at it. */
 const MOUSE_AIM_SECONDS = 2;
 
-/** Distance from point p to segment a-b on XZ. */
-function segmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
-	const abx = b.x - a.x;
-	const abz = b.z - a.z;
-	const l2 = abx * abx + abz * abz;
-	const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / l2)) : 0;
-	return Math.hypot(p.x - (a.x + abx * t), p.z - (a.z + abz * t));
-}
-
 /**
  * player/ (#2): the heir controller - move, dash, attack, smash, interact.
  * A Rapier kinematic character controller slides the heir along world/'s
- * static colliders; `HeirMotor` owns the feel.
+ * static colliders; `HeirMotor` owns the feel. Dash contact with
+ * breakables is resolved by combat/ from `PlayerHandle.dashing`.
  */
 export function createPlayerSystem(): GameSystem {
 	let ctx: GameContext;
@@ -47,8 +39,6 @@ export function createPlayerSystem(): GameSystem {
 	const offset = new Vector3();
 	const lastPointer = { x: NaN, y: NaN };
 	let pointerMovedAt = -Infinity;
-	/** Breakables already smashed by the current dash. */
-	const dashHits = new Set<string>();
 	let interactTarget: Interactable | null = null;
 
 	const handle: PlayerHandle = {
@@ -114,24 +104,6 @@ export function createPlayerSystem(): GameSystem {
 			damage: s.damage,
 			knockback: s.knockback,
 		});
-	}
-
-	/** Dashing through a breakable smashes it: one hit request per breakable per dash. */
-	function dashSmash(from: Vec2, to: Vec2): void {
-		const room = ctx.entities.currentRoomId;
-		for (const d of ctx.entities.damageables.all()) {
-			if (d.kind !== 'breakable' || d.health <= 0 || d.roomId !== room || dashHits.has(d.id)) continue;
-			const p = d.position();
-			if (segmentDistance({ x: p.x, z: p.z }, from, to) > RADIUS + d.radius) continue;
-			dashHits.add(d.id);
-			ctx.bus.emit('player:attack', {
-				origin: { x: p.x, y: 0.5, z: p.z },
-				direction: flat(motor.dashDir),
-				radius: tuning.dashSmashRadius,
-				damage: 1,
-				knockback: tuning.dashSmashKnockback,
-			});
-		}
 	}
 
 	function nearestInteractable(): Interactable | null {
@@ -237,7 +209,6 @@ export function createPlayerSystem(): GameSystem {
 			const step = motor.step(dt, intent);
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
-				dashHits.clear();
 				visual.onDash(step.dashStarted);
 				bus.emit('player:dash', { from: pos(), direction: flat(step.dashStarted) });
 			}
@@ -249,7 +220,6 @@ export function createPlayerSystem(): GameSystem {
 
 			moveBy(step.delta);
 			const to = { x: root.position.x, z: root.position.z };
-			if (motor.dashing || step.dashEnded) dashSmash(from, to);
 
 			handle.dashing = motor.dashing;
 			handle.facing.set(motor.facing.x, 0, motor.facing.z);

@@ -70,7 +70,8 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	await page.waitForFunction(() => window.__game!.events.includes('cinematic:started') && window.__game!.events.includes('chest:opened'));
 	const before = await g(page, (h) => ({ ...h.ctx.entities.player.position }));
 	await page.evaluate(() => {
-		window.__game!.move(1, 0);
+		// West, away from the chest the heir kneels beside.
+		window.__game!.move(-1, 0);
 		window.__game!.press('dash');
 		window.__game!.press('attack');
 		window.__game!.step(30);

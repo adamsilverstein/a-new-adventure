@@ -93,6 +93,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (s.fought[g.guardianId] === generation()) return;
 		s.fought[g.guardianId] = generation();
 		memory(g.guardianId).fought++;
+		ctx.kingdom.save();
 	}
 
 	function register(g: Guardian): void {
@@ -177,8 +178,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			register(g);
 		}
 		recordMeeting(m, generation());
+		ctx.kingdom.save();
 		ctx.bus.emit('guardian:encountered', { guardianId, roomId, disposition, generation: generation() });
-		ctx.bus.emit('enemy:spawned', { id: g.id, kind: form, roomId, position: { x, y: BODY_Y, z } });
+		// A friendly guardian is not an enemy: nothing to count or draw a bar for.
+		if (disposition !== 'friendly') ctx.bus.emit('enemy:spawned', { id: g.id, kind: form, roomId, position: { x, y: BODY_Y, z } });
 		return g;
 	}
 

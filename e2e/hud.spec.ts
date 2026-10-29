@@ -61,6 +61,8 @@ test.describe('hud', () => {
 		});
 		await expect(bubble).toBeVisible();
 		await expect(bubble).toContainText('E');
+		// Wordless on screen; the verb is for screen readers.
+		await expect(page.locator('.hud-interact-key')).toHaveText('E');
 		await expect(bubble).toContainText('Open');
 		// Follows a remap.
 		await page.evaluate(() => {

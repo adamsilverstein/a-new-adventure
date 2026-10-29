@@ -418,8 +418,8 @@
 	display: flex;
 	align-items: center;
 	gap: 0.35em;
-	padding: 0.25em 0.6em 0.25em 0.3em;
-	border-radius: 2em;
+	padding: 0.25em;
+	border-radius: 0.5em;
 	background: var(--hud-panel);
 	font-weight: 700;
 	white-space: nowrap;
@@ -439,6 +439,16 @@
 	background: #2f2a37;
 	font: inherit;
 	font-size: 0.95em;
+}
+
+/* Wordless on screen: the verb is there for screen readers only. */
+.hud-interact-verb {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
 }
 
 /* Pad buttons are round, keys are square: the shape says which device. */

@@ -48,7 +48,8 @@ export const swarmHive: RoomDef = {
 				{ id: 'nook-pot-2', kind: 'pot', x: -10, z: 7, loot: 3 },
 				{ id: 'east-crate', kind: 'crate', x: 10, z: 0, loot: 3 },
 			],
-			spawns: [{ id: 'hive-swarm', kind: 'swarm', x: 3, z: -4, count: 6 }],
+			// About 7.8 m from the north arrival, so the swarm's 1.4 m idle spread stays well clear of the door.
+			spawns: [{ id: 'hive-swarm', kind: 'swarm', x: 3.5, z: -2.5, count: 6 }],
 		},
 	},
 };

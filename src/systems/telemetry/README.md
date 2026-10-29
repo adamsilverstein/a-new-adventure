@@ -1,13 +1,13 @@
 # telemetry/ - owner #9
 
-Per-run records for the M1 playtest gate and difficulty tuning: length, death spot and cause, loot carried vs banked vs lost to relics, rooms in order with time in each, smash / dash-smash / kill / dash counts, time from death to the next heir's first input, and which changed rooms that heir entered. Kept in localStorage (`ana:telemetry`, last 30 sessions), never sent anywhere. Field reference and how to read an export: [docs/playtest/telemetry.md](../../../docs/playtest/telemetry.md).
+Per-run records for the M1 gate, the M2 playtest (#34) and difficulty tuning: length, death spot and cause, loot carried vs banked vs lost to relics, rooms in order with time in each, smash / dash-smash / kill / dash counts, time from death to the next heir's first input, which changed rooms that heir entered (and whether they saw the tell first), and from M2 (#74) casts and spell kills, finds by source, barks and NPC talks, guardian attempts and outcomes, swarm hits and hits per room, plus a check against the brief's difficulty targets. Kept in localStorage (`ana:telemetry`, last 30 sessions), never sent anywhere. Field reference and how to read an export: [docs/playtest/telemetry.md](../../../docs/playtest/telemetry.md).
 
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `generation:started`, `run:started`, `run:ended`, `run:continue`, `intro:finished`, `room:entered`, `room:exited`, `player:dash`, `player:dash-ended`, `player:attack`, `player:interact`, `player:damaged`, `player:died`, `breakable:smashed`, `wall:broken`, `chest:opened`, `enemy:spawned`, `enemy:died`, `loot:picked`, `loot:dropped`, `loot:banked`, `relic:dropped`, `relic:recovered`, `item:granted`, `note:shown`, `game:paused`, `game:resumed`, `telemetry:export` |
+| Consumes | `generation:started`, `run:started`, `run:ended`, `run:continue`, `intro:finished`, `room:entered`, `room:exited`, `player:dash`, `player:dash-ended`, `player:attack`, `player:interact`, `player:damaged`, `player:died`, `breakable:smashed`, `wall:broken`, `chest:opened`, `enemy:spawned`, `enemy:died`, `loot:picked`, `loot:dropped`, `loot:banked`, `relic:dropped`, `relic:recovered`, `item:granted`, `note:shown`, `player:cast`, `spell:cast`, `spell:attack`, `combat:hit`, `bark:show`, `npc:talked`, `storylet:fired`, `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`, `stash:opened`, `game:paused`, `game:resumed`, `telemetry:export` |
 | Writes | its own storage key, one `.telemetry-toast` child of `ctx.overlay` |
-| Reads | `ctx.run.pouch`, `ctx.entities.player` (`position`, `dashing`), `ctx.entities.interactables` (a `<roomId>:bank` in the current room), `ctx.entities.damageables` (enemy subkind), `ctx.input.move()`, `ctx.kingdom` (kingdom id, seed) |
+| Reads | `ctx.run.pouch`, `ctx.entities.player` (`position`, `dashing`), `ctx.entities.interactables` (a `<roomId>:bank` in the current room), `ctx.entities.damageables` (enemy subkind), `ctx.input.move()`, `ctx.kingdom` (kingdom id, seed, rooms changed this generation and their states), `world/rooms` (doors and tell boards, forest rooms) |
 
 ## Export
 
@@ -27,6 +27,9 @@ Both keys work in the release build so a playtester can send the file.
 - **Dash-smash**: a `breakable:smashed` while `player:dash` is open, while `PlayerHandle.dashing`, or within 250 ms of `player:dash-ended` (a dash strike ends the dash before combat/ resolves it).
 - **Continue**: `run:continue` (hud/'s "Continue as <heir>" prompt, via generation/) marks the latest death `continued: true` with `deathToContinueMs`; a death never followed by it stays `continued: false`. This is the gate's "started run 2" signal.
 - **First input**: the move axis held, or `player:dash` / `player:attack` / `player:interact`.
+- **Tells seen**: on each step the heir's feet within 6 m (`TELL_LOOK_M`) of a door tell or tell-board arm for a room not in its base state, once per room per run. Positions use world/'s door rule (centre of the door on its wall).
+- **Spell credit**: `combat:hit` from an id in recent `spell:attack`s marks the target; a following `enemy:died` / `breakable:smashed` counts as a spell kill / smash. A refused cast is a `player:cast` with no `spell:cast` before the next step.
+- **Version 2** adds the M2 fields. Version 1 storage still loads (`normalizeRun` fills the gaps).
 - **Killer**: `player:died.sourceId` mapped to the kind from `enemy:spawned` (projectile ids `room:spawn#n` map to their caster).
 - **Decisions** (O9 proxy): `banked` per `loot:banked`, `pushedOn` when the heir leaves a room with a bank while carrying coins, `returnedWithCoins` when they come back into one.
 - Closing the tab marks the open run `cause: 'quit', abandoned: true` (on `pagehide`). Saves every 2 s while changed and when the tab hides.

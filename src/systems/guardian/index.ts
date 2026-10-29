@@ -5,7 +5,7 @@ import type { Rng } from '@core/rng';
 import { registerStrings } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
-import { buildArena, type Arena } from './arena';
+import { buildArena, clearProp, type Arena } from './arena';
 import { befriendBrain, createBrain, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
 import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
@@ -63,6 +63,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
+	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
+	const smashed = new Set<string>();
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
 	const generation = () => ctx.kingdom.get().generation;
@@ -277,7 +279,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				clear();
 				const room = rooms[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
-				arena = room ? buildArena(room, state) : null;
+				const gone = new Set([...(c.kingdom.get().rooms[roomId]?.cleared ?? []), ...[...smashed].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))]);
+				arena = room ? buildArena(room, state, gone) : null;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s.id, s.x, s.z);
 				}
@@ -301,7 +304,14 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			});
 
 			c.bus.on('player:died', () => (heirDown = true));
-			c.bus.on('run:started', () => (heirDown = false));
+			c.bus.on('run:started', () => {
+				heirDown = false;
+				smashed.clear();
+			});
+			c.bus.on('breakable:smashed', ({ id, roomId }) => {
+				smashed.add(id);
+				if (arena && roomId === c.entities.currentRoomId) clearProp(arena, id.slice(roomId.length + 1));
+			});
 			// The current attack landed: stop asking combat/ for it.
 			c.bus.on('combat:hit', ({ attackerId }) => {
 				if (guardian && attackerId === guardian.id) guardian.brain.landed = true;

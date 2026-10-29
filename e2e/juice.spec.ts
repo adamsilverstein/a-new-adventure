@@ -27,28 +27,28 @@ test('a smash lands the whole juice stack within a few frames of the key press',
 	await faceFirstPot(page);
 	// Time from keydown to the first rendered frame that shows the hit-stop and debris.
 	await page.evaluate(() => {
-		const w = window as unknown as { juiceLatency: Promise<{ ms: number; frames: number }> };
-		w.juiceLatency = new Promise<{ ms: number; frames: number }>((resolve) => {
+		const w = window as unknown as { juiceLatency: Promise<{ ms: number; frames: number; j: JuiceState }> };
+		w.juiceLatency = new Promise<{ ms: number; frames: number; j: JuiceState }>((resolve) => {
 			let t0 = 0;
 			let frames = 0;
 			addEventListener('keydown', () => (t0 = performance.now()), { once: true, capture: true });
 			const check = () => {
 				const j = (window.__game as unknown as { juice: JuiceState }).juice;
 				if (t0) frames++;
-				if (t0 && j.debris > 0) resolve({ ms: performance.now() - t0, frames });
+				if (t0 && j.debris > 0) resolve({ ms: performance.now() - t0, frames, j: structuredClone(j) });
 				else requestAnimationFrame(check);
 			};
 			requestAnimationFrame(check);
 		});
 	});
 	await page.keyboard.press('KeyJ');
-	const latency = page.evaluate(() => (window as unknown as { juiceLatency: Promise<{ ms: number; frames: number }> }).juiceLatency);
-	const { ms, frames } = await latency;
+	const latency = page.evaluate(() => (window as unknown as { juiceLatency: Promise<{ ms: number; frames: number; j: JuiceState }> }).juiceLatency);
+	const { ms, frames, j } = await latency;
 	console.log(`smash input-to-juice latency: ${ms.toFixed(1)} ms, ${frames} frames`);
 	// Frames, not ms: headless rAF timing is too noisy for the 50 ms budget, but 3 frames at 60 fps is that budget.
 	expect(frames).toBeLessThanOrEqual(3);
 
-	const j = await juice(page);
+	// Snapshot from that same frame: on a loaded machine one slow frame can outlive the sparks.
 	expect(j.hitStops).toBeGreaterThan(0);
 	expect(j.sparks).toBeGreaterThan(0);
 	expect(j.sfx.crunch).toBe(1);
@@ -76,14 +76,14 @@ test('scuff marks persist in the kingdom save across a reload', async ({ page })
 test('screen shake respects the shake setting', async ({ page }) => {
 	await bootGame(page, 'juice-shake');
 	await page.evaluate(() => window.__game!.do('setSettings', { screenShake: 0 }));
-	await page.evaluate(() => (window.__game as unknown as { emit(t: string, p: object): void }).emit('fx:shake', { strength: 1, durationMs: 500 }));
+	await page.evaluate(() => (window.__game as unknown as { emit(t: string, p: object): void }).emit('fx:shake', { strength: 1, durationMs: 10_000 }));
 	await page.waitForTimeout(100);
 	const off = await juice(page);
 	expect(off.trauma).toBeGreaterThan(0);
 	expect(off.shakeOffset).toEqual({ x: 0, y: 0, z: 0 });
 
 	await page.evaluate(() => window.__game!.do('setSettings', { screenShake: 1 }));
-	await page.waitForTimeout(50);
+	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 	const on = await juice(page);
 	expect(Math.hypot(on.shakeOffset.x, on.shakeOffset.y, on.shakeOffset.z)).toBeGreaterThan(0);
 });

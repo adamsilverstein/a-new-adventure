@@ -96,7 +96,7 @@ The best lines, word for word, with times. These are the evidence for O8 (does t
 
 The game logs each run locally (length, death spot, loot carried vs banked, rooms visited, whether run 2 started). The export steps and file format are in [telemetry.md](telemetry.md).
 
-1. Before the three questions, ask the player to export their telemetry as described in [telemetry.md](telemetry.md), and send you the file in the call chat.
+1. Before the three questions, ask the player to press **Ctrl+Shift+E** (or use the export item in the pause menu). It downloads `ana-telemetry-<date>.json`; ask them to send that file in the call chat. Details in [telemetry.md](telemetry.md).
 2. Save it as `docs/playtest/sessions/S<n>-telemetry.json`. Open it and remove anything that identifies them, if anything does.
 3. Cross-check against your notes and fill in from the file:
 

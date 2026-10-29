@@ -43,8 +43,8 @@ test('every forest stub builds', async ({ page }) => {
 test('the back alley gate leads into the forest', async ({ page }) => {
 	const errors = trackErrors(page);
 	await bootGame(page, 'forest-gate', 'room=back-alley');
-	// The gate is on the north wall (z=-4) at x=-9. Stand just inside it and walk north.
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -9, y: 0, z: -2.6 }));
+	// The gate is on the north wall (z=-4) at x=-6. Stand just inside it and walk north.
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -6, y: 0, z: -2.6 }));
 	await page.evaluate(() => window.__game!.move(0, -1));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'forest-edge');
 	await page.evaluate(() => window.__game!.move(0, 0));

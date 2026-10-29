@@ -2,6 +2,11 @@
  * Render cues to WAV through an OfflineAudioContext, for PR samples.
  *
  *   node src/systems/audio/tools/render-wav.mjs [out-dir] [--before <git-ref>]
+ *   node src/systems/audio/tools/render-wav.mjs [out-dir] --music
+ *
+ * With --music, writes only music-tour.wav: the music in the village, then
+ * the forest, then a forest fight, 7 s each (mono, 24 kHz), and prints how
+ * long the offline render took.
  *
  * Writes, at the default settings:
  * - moments.wav: the M1 moments (pot smash, wall, chip, enemy hit, dash, hurt,
@@ -24,6 +29,8 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const args = process.argv.slice(2);
 const beforeAt = args.indexOf('--before');
 const beforeRef = beforeAt >= 0 ? args.splice(beforeAt, 2)[1] : null;
+const musicAt = args.indexOf('--music');
+const musicOnly = musicAt >= 0 && args.splice(musicAt, 1).length > 0;
 const outDir = args[0] ?? `${root}docs/pr-media/audio`;
 const port = Number(process.env.AUDIO_RENDER_PORT ?? 5192);
 const m1File = `${root}src/systems/audio/tools/m1-sfx.tmp.ts`;
@@ -55,6 +62,24 @@ try {
 	const page = await browser.newPage();
 	page.on('pageerror', (e) => console.error('pageerror', e));
 	await page.goto(`http://localhost:${port}/?renderer=none`);
+	if (musicOnly) {
+		const tour = await page.evaluate(async () => {
+			const r = await import('/src/systems/audio/render.ts');
+			const v = { area: 'village', enemies: 0, guardian: false, mourning: false };
+			const t0 = performance.now();
+			const buf = await r.renderMusic([[0, v], [7, { ...v, area: 'forest' }], [14, { ...v, area: 'forest', enemies: 3 }]], 21, 0, 24000);
+			const ms = performance.now() - t0;
+			const u8 = r.toWav(buf, true);
+			let s = '';
+			for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
+			return { ms, wav: btoa(s) };
+		});
+		await writeFile(`${outDir}/music-tour.wav`, Buffer.from(tour.wav, 'base64'));
+		console.log(`wrote ${outDir}/music-tour.wav (21 s rendered offline in ${tour.ms.toFixed(0)} ms)`);
+		await browser.close();
+		await server.close();
+		process.exit(0);
+	}
 	const result = await page.evaluate(
 		async ({ moments, pan, compare, withBefore }) => {
 			const r = await import('/src/systems/audio/render.ts');

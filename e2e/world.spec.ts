@@ -42,6 +42,8 @@ test('every room builds, and walking into a doorway moves to the linked room', a
 });
 
 test('the cracked wall breaks, stays broken, and its hidden chest opens', async ({ page }) => {
+	// About 28 s on main, near Playwright's 30 s default (#98). #89 splits this test.
+	test.setTimeout(60_000);
 	await bootGame(page, 'world-cracked');
 	await page.evaluate(() => window.__game!.do('enterRoom', 'cracked-wall'));
 	expect((await world(page)).breakables).toContain('cracked-wall:cracked');

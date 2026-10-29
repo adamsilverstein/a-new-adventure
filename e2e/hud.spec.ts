@@ -87,8 +87,8 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-note')).toContainText('Aldric');
 	});
 
-	test('generation card, death veil and next heir fit the 10 s budget', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
+	test('the first generation card shows, then the first run starts with no prompt', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-first-card');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
@@ -98,6 +98,13 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-veil')).toBeHidden();
 		await expect(page.locator('#hud-continue')).toBeHidden();
 		expect(await g(page, (h) => (h.ctx as unknown as { entities: { player: { controllable: boolean } } }).entities.player.controllable)).toBe(true);
+	});
+
+	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
+		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98). The 10 s budget assertion below is unchanged.
+		test.setTimeout(60_000);
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 15_000 });
 
 		const t0 = Date.now();
 		await page.evaluate(() => {

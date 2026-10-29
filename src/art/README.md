@@ -1,8 +1,8 @@
 # src/art/ - owner #51
 
-The shared procedural art library: palette, materials, lighting presets, the parametric heir builder and its clips, and the village and forest kit pieces. No AI-generated meshes and no downloaded assets; everything is built in code with Three.js.
+The shared procedural art library: palette, materials, lighting presets, the parametric heir builder and its clips, and (from [#60](https://github.com/adamsilverstein/a-new-adventure/issues/60)) the village and forest kit pieces. No AI-generated meshes and no downloaded assets; everything is built in code with Three.js.
 
-Stub from [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50): this README is the contract until [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51) lands the code. The heir builder ports `art-spike/src/` (rig, clips, age variants).
+The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/game-design/14-m2-brief.md): flat-shaded medium-poly, soft gradients, a warm low sun, saturated greens and terracotta, and a warm rim on the heir. Keep look choices in `PALETTE`, `materials` and `LIGHTING` so a different answer is a data change.
 
 ## Import rules
 
@@ -14,19 +14,67 @@ flowchart LR
     core["@core"] --> art["@art"]
     three --> art
     art --> player & world & story & generation & guardian
+    art --> renderer["core/renderer.ts (lights)"]
 ```
 
 ## Contract
 
 | Export | Shape | Used by |
 |---|---|---|
-| `buildHeir(look: HeirLook): HeirModel` | `HeirModel` = `{ group: Group; clips: Record<HeirClip, AnimationClip>; dispose(): void }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), settings/ (family tree) |
-| `lookFor(seed: number, generation: number, age: HeirAge): HeirLook` | Deterministic: the same family seed and generation always give the same face | generation/ (writes `kingdom.heir.look`) |
-| `PALETTE` | Named colours for the warm storybook look, plus colour-safe alternates | everyone |
-| `materials` | Shared, cached materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
-| `lighting` | Presets per area (`village`, `forest`) with the warm rim on the heir | `core/renderer.ts` |
-| `kit.<piece>(params)` | Village and forest pieces (trees, brambles, walls, shrine, seal stone...) returning a `Group` | world/ (`build.ts`) |
+| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
+| `lookFor(seed, generation, age): HeirLook` | Deterministic: the same family seed and generation always give the same params, at any age | generation/ (writes `kingdom.heir.look`) |
+| `atAge(look, age): HeirLook` | The same heir at another age ("same face, older") | the grandfather's chest flicker |
+| `PALETTE`, `PALETTE_SAFE`, `paletteColour(key, colourSafe)` | Named hex colours; colour-safe alternates for the few that carry information | everyone |
+| `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
+| `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
+| `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
+| `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
-`HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three. `HeirLook.params` keys (hair, beard, build...) are defined here; readers must default any key a save lacks.
+`HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three.
 
-The look aimed for is the brief's recommendation (warm storybook, Q2 in 14-m2-brief.md): flat-shaded medium-poly, soft gradients, a warm low sun. Keep look choices in `PALETTE`, `materials` and `lighting` so a different answer to Q2 is a data change.
+### The heir
+
+```ts
+import { buildHeir, lookFor } from '@art/index';
+
+const heir = buildHeir(kingdom.heir.look ?? lookFor(kingdom.seed, kingdom.generation, 'adult'));
+scene.add(heir.group);                       // feet at the origin, facing +Z, metres
+heir.mixer.clipAction(heir.clips.walk).play();
+// each frame: heir.mixer.update(realDt)
+// on removal: scene.remove(heir.group); heir.dispose();
+```
+
+- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). Clone the material before tinting one heir (the ancestor flicker's translucency, a hit flash).
+- **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
+- **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
+- **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
+- **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
+
+### Look params
+
+`HeirLook.params` keys, each in [0, 1] (readers default a missing key to 0.5, or 0 for the style picks):
+
+| Key | Effect |
+|---|---|
+| `height` | 0.96x to 1.04x of the age's height |
+| `build` | 0.92x to 1.08x girth, waist and chest |
+| `hairTone` | Auburn to chestnut (white for the old, with a trace of the family colour) |
+| `skinTone` | Within the family's range |
+| `tunicShade` | Within the age's tunic colour: green young, blue adult, earthy old |
+| `hairStyle` | Young: mop or crop. Adult: tied back or crop. Old: always the bald crown with a white ring |
+| `beard` | Young: none. Adult: none, short or full. Old: short or long |
+
+Family markers never vary: the crimson cape with a gold hem, collar, sash and gold brooch, the family nose and brow, and the heirloom sword. Faces do not read at game distance; costume carries the family, and the head-to-body ratio, cape length, tunic colour and gait carry the age (see [art-spike/REPORT.md](../../art-spike/REPORT.md)).
+
+### Lighting
+
+`core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, background, fog and the rim uniforms together. Two lights, fewer than the greybox had, so the village frame time does not grow. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
+
+## Review captures
+
+```sh
+npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
+npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
+```
+
+Both write PNGs under `art-spike/screenshots/` (or to a directory passed as the first argument) and take a port from `ART_SPIKE_PORT` / `ART_GAME_PORT`.

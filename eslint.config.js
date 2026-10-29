@@ -90,6 +90,8 @@ export default tseslint.config(
 	},
 	{
 		files: ['src/art/**/*.ts'],
+		// Tests may import vitest; the library itself stays three and @core only.
+		ignores: ['src/art/**/*.test.ts'],
 		rules: { 'ana/art-imports': 'error' },
 	},
 );

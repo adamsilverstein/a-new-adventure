@@ -12,7 +12,10 @@ One medium-poly heir at three ages (young, adult, old) on one shared rig, with w
 | `src/clips.ts` | Shared idle/walk/dash/attack clips and `retarget()` |
 | `src/main.ts`, `index.html` | Viewer (`npm run art-spike`, port 5191) |
 | `scripts/capture.mjs` | Exports `.glb` and takes screenshots (`npm run art-spike:capture`) |
+| `sheet.html`, `src/sheet.ts` | Contact-sheet viewer for the game's heir in `src/art` (#51), under the game's lights and camera |
+| `scripts/sheet.mjs` | `npm run art:capture`: young, adult and old at game distance and portrait, into `screenshots/sheet/contact-sheet.png` |
+| `scripts/village.mjs` | `npm run art:village`: the real game's village at 1280x720 with the three heirs standing in it |
 | `public/glb/` | Exported heirs, about 330 KiB each |
 | `screenshots/` | Review screenshots |
 
-It is outside `src/` and excluded from lint; nothing in the game imports it until the spike is judged. Typecheck with `npx tsc --noEmit -p art-spike`.
+It is outside `src/` and excluded from lint; nothing in the game imports it. The spike's own `src/` files are kept as the record of the experiment; the heir the game uses now lives in [`src/art/`](../src/art/README.md). Typecheck with `npx tsc --noEmit -p art-spike`.

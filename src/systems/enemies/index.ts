@@ -5,12 +5,15 @@ import { ROOMS } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { blocksShot, buildObstacles, resolveCircle, type Obstacles } from './obstacles';
 import { stepProjectiles, type Projectile } from './projectiles';
+import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
-import { createEnemyView, createShotView, type EnemyView, type ShotView } from './views';
+import { createCritterView, createEnemyView, createShotView, createSwarmTellView, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
 const SHOT_Y = 1;
+/** Swarm critters hover higher than they are wide. */
+const CRITTER_Y = 0.75;
 
 interface Enemy {
 	id: string;
@@ -20,6 +23,23 @@ interface Enemy {
 	brain: Brain;
 	view: EnemyView;
 	unregister: () => void;
+}
+
+interface CritterBody {
+	/** `roomId:spawnId.index`, remembered for the run once killed. */
+	id: string;
+	view: EnemyView;
+	unregister: () => void;
+}
+
+/** One swarm: a shared brain, one damageable per critter, and the group tell. */
+interface SwarmGroup {
+	id: string;
+	roomId: RoomId;
+	swarm: Swarm;
+	/** Indexed like `swarm.members`; null once that critter has gone. */
+	bodies: (CritterBody | null)[];
+	tell: SwarmTellView;
 }
 
 /**
@@ -32,6 +52,7 @@ export function createEnemiesSystem(): GameSystem {
 	let rng: Rng;
 	let obstacles: Obstacles | null = null;
 	const enemies = new Map<string, Enemy>();
+	const swarms = new Map<string, SwarmGroup>();
 	/** Death pops still animating after the enemy left the simulation. */
 	const dying: EnemyView[] = [];
 	const shots = new Map<string, { p: Projectile; view: ShotView }>();
@@ -81,6 +102,77 @@ export function createEnemiesSystem(): GameSystem {
 		return enemy;
 	}
 
+	function spawnSwarm(roomId: RoomId, x: number, z: number, spawnId: string, count: number | undefined): SwarmGroup | null {
+		const id = `${roomId}:${spawnId}`;
+		const swarm = createSwarm(x, z, count, rng.next() < 0.5 ? 1 : -1);
+		swarm.members.forEach((_, i) => {
+			if (killed.has(`${id}.${i}`)) killSwarmMember(swarm, i);
+		});
+		if (aliveCount(swarm) === 0) return null;
+		const tell = createSwarmTellView();
+		ctx.scene.add(tell.group);
+		const group: SwarmGroup = { id, roomId, swarm, bodies: [], tell };
+		swarm.members.forEach((m, i) => {
+			if (!m.alive) {
+				group.bodies.push(null);
+				return;
+			}
+			const memberId = `${id}.${i}`;
+			const view = createCritterView(SWARM.radius, i * 1.37);
+			view.group.position.set(m.x, 0, m.z);
+			ctx.scene.add(view.group);
+			const body: CritterBody = {
+				id: memberId,
+				view,
+				unregister: ctx.entities.damageables.add({
+					id: memberId,
+					team: 'enemy',
+					kind: 'enemy',
+					subkind: 'swarm',
+					roomId,
+					radius: SWARM.radius,
+					maxHealth: SWARM.health,
+					health: SWARM.health,
+					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
+					onHit: (hit) => {
+						hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback);
+						view.flash();
+					},
+					onDeath: () => {
+						killSwarmMember(swarm, i);
+						killed.add(memberId);
+						removeCritter(group, i, true);
+					},
+				}),
+			};
+			group.bodies.push(body);
+			ctx.bus.emit('enemy:spawned', { id: memberId, kind: 'swarm', roomId, position: { x: m.x, y: CRITTER_Y, z: m.z } });
+		});
+		swarms.set(id, group);
+		return group;
+	}
+
+	function removeCritter(group: SwarmGroup, i: number, pop: boolean): void {
+		const body = group.bodies[i];
+		if (!body) return;
+		group.bodies[i] = null;
+		body.unregister();
+		if (pop) {
+			body.view.die();
+			dying.push(body.view);
+		} else {
+			body.view.group.removeFromParent();
+			body.view.dispose();
+		}
+		if (group.bodies.every((b) => b === null)) removeSwarm(group);
+	}
+
+	function removeSwarm(group: SwarmGroup): void {
+		swarms.delete(group.id);
+		for (let i = 0; i < group.bodies.length; i++) removeCritter(group, i, false);
+		group.tell.group.removeFromParent();
+	}
+
 	function remove(enemy: Enemy, pop: boolean): void {
 		enemy.unregister();
 		enemies.delete(enemy.id);
@@ -102,6 +194,7 @@ export function createEnemiesSystem(): GameSystem {
 
 	function clear(): void {
 		for (const e of [...enemies.values()]) remove(e, false);
+		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
 	}
 
@@ -155,8 +248,9 @@ export function createEnemiesSystem(): GameSystem {
 				const state = room?.states[stateId] ?? room?.states.base;
 				obstacles = room && state ? buildObstacles(room, state) : null;
 				for (const s of state?.spawns ?? []) {
-					if (s.kind === 'swarm' || s.kind === 'guardian') continue;
-					if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id);
+					if (s.kind === 'guardian') continue;
+					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
+					else if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id);
 				}
 			});
 			c.bus.on('room:exited', clear);
@@ -174,20 +268,41 @@ export function createEnemiesSystem(): GameSystem {
 				}
 			});
 
-			c.debug.expose('enemies', () =>
-				[...enemies.values()].map((e) => ({
+			c.debug.expose('enemies', () => [
+				...[...enemies.values()].map((e) => ({
 					id: e.id,
-					kind: e.brain.kind,
-					state: e.brain.state,
+					kind: e.brain.kind as string,
+					state: e.brain.state as string,
 					health: c.entities.damageables.get(e.id)?.health ?? 0,
 					x: e.brain.x,
 					z: e.brain.z,
 				})),
+				...[...swarms.values()].flatMap((g) =>
+					g.swarm.members.flatMap((m, i) => {
+						const body = g.bodies[i];
+						if (!body || !m.alive) return [];
+						return [{ id: body.id, kind: 'swarm', state: m.dart ? 'nip' : g.swarm.state, health: c.entities.damageables.get(body.id)?.health ?? 0, x: m.x, z: m.z }];
+					}),
+				),
+			]);
+			c.debug.expose('swarms', () =>
+				[...swarms.values()].map((g) => {
+					const live = g.swarm.members.filter((m) => m.alive);
+					return {
+						id: g.id,
+						state: g.swarm.state,
+						alive: live.length,
+						size: g.swarm.members.length,
+						x: live.reduce((a, m) => a + m.x, 0) / (live.length || 1),
+						z: live.reduce((a, m) => a + m.z, 0) / (live.length || 1),
+					};
+				}),
 			);
 			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz })));
-			c.debug.action('spawnEnemy', ((kind: EnemyKind, x: number, z: number) => {
+			c.debug.action('spawnEnemy', ((kind: EnemyKind | 'swarm', x: number, z: number, count?: number) => {
 				const room = c.entities.currentRoomId;
-				if (!room || !TUNING[kind]) throw new Error(`spawnEnemy: no room or unknown kind ${kind}`);
+				if (room && kind === 'swarm') return spawnSwarm(room, x, z, `debug-${++debugSeq}`, count)?.id ?? null;
+				if (!room || kind === 'swarm' || !TUNING[kind]) throw new Error(`spawnEnemy: no room or unknown kind ${kind}`);
 				return spawn(kind, room, x, z, `debug-${++debugSeq}`).id;
 			}) as never);
 			c.debug.action('clearEnemies', (() => clear()) as never);
@@ -228,16 +343,57 @@ export function createEnemiesSystem(): GameSystem {
 				}
 			}
 
+			const rand = () => rng.next();
+			for (const g of [...swarms.values()]) {
+				for (const action of stepSwarm(g.swarm, dt, heir, rand)) {
+					if (action.type === 'telegraph') {
+						const lead = g.bodies.find((b) => b !== null);
+						const position = { x: action.position.x, y: CRITTER_Y, z: action.position.z };
+						ctx.bus.emit('enemy:telegraph', { id: lead?.id ?? g.id, position, durationMs: action.durationMs });
+						ctx.bus.emit('fx:sound', { cue: 'swarm-buzz', position, strength: aliveCount(g.swarm) / SWARM.maxCount });
+					} else {
+						ctx.bus.emit('enemy:attack', {
+							id: g.bodies[action.member]?.id ?? g.id,
+							origin: { x: action.origin.x, y: CRITTER_Y, z: action.origin.z },
+							direction: { x: action.direction.x, y: 0, z: action.direction.z },
+							radius: action.radius,
+							damage: SWARM.damage,
+							knockback: SWARM.knockback,
+						});
+					}
+				}
+				for (const m of g.swarm.members) {
+					if (!m.alive) continue;
+					if (heir && !m.dart) {
+						const dx = m.x - heir.x;
+						const dz = m.z - heir.z;
+						const d = Math.hypot(dx, dz);
+						const min = heir.r + SWARM.radius;
+						if (d < min && d > 1e-6) {
+							m.x = heir.x + (dx / d) * min;
+							m.z = heir.z + (dz / d) * min;
+						}
+					}
+					if (obstacles) {
+						const p = resolveCircle(obstacles, m.x, m.z, SWARM.radius);
+						m.x = p.x;
+						m.z = p.z;
+					}
+				}
+			}
+
 			// Keep bodies from stacking so a pack reads as separate threats.
-			const list = [...enemies.values()];
+			const list: { x: number; z: number; r: number }[] = [];
+			for (const e of enemies.values()) list.push({ x: e.brain.x, z: e.brain.z, r: e.brain.tuning.radius });
+			for (const g of swarms.values()) for (const m of g.swarm.members) if (m.alive && !m.dart) list.push({ x: m.x, z: m.z, r: SWARM.radius });
 			for (let i = 0; i < list.length; i++) {
 				for (let j = i + 1; j < list.length; j++) {
-					const a = list[i]!.brain;
-					const b = list[j]!.brain;
+					const a = list[i]!;
+					const b = list[j]!;
 					const dx = b.x - a.x;
 					const dz = b.z - a.z;
 					const d = Math.hypot(dx, dz);
-					const min = a.tuning.radius + b.tuning.radius;
+					const min = a.r + b.r;
 					if (d >= min || d < 1e-6) continue;
 					const push = (min - d) / 2;
 					a.x -= (dx / d) * push;
@@ -246,6 +402,20 @@ export function createEnemiesSystem(): GameSystem {
 					b.z += (dz / d) * push;
 				}
 			}
+			// Write the separated positions back: single brains first, then critters in the same order.
+			let k = 0;
+			for (const e of enemies.values()) {
+				const p = list[k++]!;
+				e.brain.x = p.x;
+				e.brain.z = p.z;
+			}
+			for (const g of swarms.values())
+				for (const m of g.swarm.members) {
+					if (!m.alive || m.dart) continue;
+					const p = list[k++]!;
+					m.x = p.x;
+					m.z = p.z;
+				}
 
 			const step = stepProjectiles(
 				[...shots.values()].map((s) => s.p),
@@ -275,6 +445,25 @@ export function createEnemiesSystem(): GameSystem {
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1);
+			}
+			for (const g of swarms.values()) {
+				const sw = g.swarm;
+				const telling = sw.state === 'bunch' ? 1 - sw.timer / SWARM.telegraph : null;
+				let cx = 0;
+				let cz = 0;
+				let n = 0;
+				sw.members.forEach((m, i) => {
+					const view = g.bodies[i]?.view;
+					if (!view || !m.alive) return;
+					view.group.position.set(m.x, 0, m.z);
+					view.group.rotation.y = Math.atan2(m.fx, m.fz);
+					view.setTelegraph(telling);
+					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
+					cx += m.x;
+					cz += m.z;
+					n++;
+				});
+				g.tell.set(n ? telling : null, cx / (n || 1), cz / (n || 1));
 			}
 			for (let i = dying.length - 1; i >= 0; i--) {
 				const view = dying[i]!;

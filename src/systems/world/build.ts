@@ -322,6 +322,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'shrine':
 				buildShrine(prop);
 				return;
+			case 'stash-chest':
+			case 'seal-stone':
+				buildMarker(prop);
+				return;
 		}
 	}
 
@@ -589,6 +593,35 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		sign.rotation.x = Math.PI / 2;
 		sign.position.set(0.75, 1.75, 0.05);
 		collider(rapier.ColliderDesc.cuboid(0.55, 0.45, 0.4), Layer.static, prop.x, 0.45, prop.z);
+	}
+
+	/**
+	 * Greybox markers for set pieces another system brings to life: the crest-locked
+	 * stash chest (generation/) and the forest seal (guardian/). Solid, no interactable.
+	 */
+	function buildMarker(prop: PropDef): void {
+		const obj = new Group();
+		obj.name = `${prop.kind}:${prop.id}`;
+		obj.position.set(prop.x, 0, prop.z);
+		obj.rotation.y = prop.rotation ?? 0;
+		group.add(obj);
+		if (prop.kind === 'stash-chest') {
+			mesh(new BoxGeometry(1.2, 0.6, 0.8), mats.inherited, obj).position.y = 0.3;
+			mesh(new BoxGeometry(1.24, 0.08, 0.84), mats.chestTrim, obj).position.y = 0.62;
+			// The family crest on the lock plate, facing the heir.
+			const crest = mesh(new CylinderGeometry(0.16, 0.16, 0.05, 6), mats.chestTrim, obj);
+			crest.rotation.x = Math.PI / 2;
+			crest.position.set(0, 0.36, 0.42);
+			collider(rapier.ColliderDesc.cuboid(0.6, 0.35, 0.4), Layer.static, prop.x, 0.35, prop.z, prop.rotation ?? 0);
+			return;
+		}
+		const stone = mesh(new BoxGeometry(1.2, 2.6, 0.7), mats.crackedWall, obj);
+		stone.position.y = 1.3;
+		stone.userData.cutaway = { side: 'interior' };
+		const rune = mesh(new CylinderGeometry(0.3, 0.3, 0.05, 12), mats.tellIcon, obj);
+		rune.rotation.x = Math.PI / 2;
+		rune.position.set(0, 1.6, 0.37);
+		collider(rapier.ColliderDesc.cuboid(0.6, 1.3, 0.35), Layer.static, prop.x, 1.3, prop.z);
 	}
 
 	/** Greybox shrine plinth. magic/ owns the offer; this is only the marker and its collider. */

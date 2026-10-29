@@ -139,6 +139,7 @@ export function createWorldSystem(): GameSystem {
 							room: room.id,
 							doors: built.doors.map((d) => ({ id: d.def.id, to: d.def.to, tell: d.tell, blocked: d.blocked })),
 							breakables: built.breakables(),
+							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,
 						}

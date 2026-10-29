@@ -30,7 +30,8 @@ test.describe('hud M2', () => {
 		await g(page, (h) => {
 			const p = h.ctx.entities.player.position;
 			h.emit('bark:show', { id: 'test.elder', text: 'Your grandmother mended that well.', speaker: 'Elder', position: { x: p.x + 1, y: 2.2, z: p.z }, durationMs: 4000, channel: 'bark' });
-			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: null, durationMs: 4000, channel: 'bark' });
+			// Like story/'s place lines: the room spawn as position, but no speaker.
+			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: { x: p.x, y: 0, z: p.z }, durationMs: 4000, channel: 'bark' });
 		});
 		const bubble = page.locator('.hud-bark[data-anchor="world"]', { hasText: 'Your grandmother' });
 		await expect(bubble).toBeVisible();
@@ -89,6 +90,22 @@ test.describe('hud M2', () => {
 		await expect(bar).toHaveAttribute('data-state', 'resolved');
 		await expect(bar).toContainText(/old stag spared/i);
 		await expect(bar).toBeHidden({ timeout: 6_000 });
+	});
+
+	test('the slain stag\'s fawn is named by its form, not the guardian id', async ({ page }) => {
+		await bootGame(page, 'hud-fawn');
+		await g(page, (h) => {
+			const room = h.ctx.entities.currentRoomId;
+			// guardian/ keeps the id 'old-stag' for the seat; the damageable's subkind is the form.
+			h.ctx.entities.damageables.add({
+				id: `${room}:old-stag`, team: 'enemy', kind: 'enemy', subkind: 'fawn', roomId: room,
+				radius: 0.8, maxHealth: 14, health: 14, position: () => ({ x: 0, y: 1, z: -6 }),
+			});
+			h.emit('guardian:encountered', { guardianId: 'old-stag', roomId: room, disposition: 'hostile', generation: 3 });
+		});
+		const bar = page.locator('.hud-guardian');
+		await expect(bar).toHaveAttribute('data-state', 'fight');
+		await expect(bar.locator('.hud-guardian-name')).toHaveText(/fawn/i);
 	});
 
 	test('item toasts carry the stack count', async ({ page }) => {

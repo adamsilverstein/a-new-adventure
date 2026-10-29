@@ -130,6 +130,7 @@ export function createWorldSystem(): GameSystem {
 				'tell.scorched': 'Scorched',
 				'tell.barricaded': 'Barricaded',
 				'tell.cleared': 'Cleared',
+				'tell.fallen-tree': 'A tree came down',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));

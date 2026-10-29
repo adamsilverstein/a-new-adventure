@@ -94,6 +94,25 @@ describe('room data', () => {
 		expect(kinds).toEqual(expect.arrayContaining(['house', 'bank', 'inherited-chest']));
 	});
 
+	it('places the four village witnesses for story/', () => {
+		const npcs = Object.values(ROOMS).flatMap((r) => (r.states.base.npcs ?? []).map((n) => [n.role, r.id]));
+		expect(Object.fromEntries(npcs)).toEqual({ elder: 'village', child: 'village', widow: 'back-alley', shopkeeper: 'market-street' });
+	});
+
+	it('flags NPCs that crowd a door, a prop or a wall', () => {
+		const village = ROOMS.village!;
+		const base = village.states.base;
+		const crowd = (x: number, z: number) =>
+			validateRooms({ village: { ...village, doors: [], states: { base: { ...base, npcs: [{ id: 'n', role: 'elder', x, z }] } } } }).filter((p) => p.includes('npc'));
+		expect(crowd(0.3, -2.2)).toEqual([]);
+		// Pot-3 stands at (0, 0.2).
+		expect(crowd(0.5, 0.5).some((p) => p.includes('prop pot-3'))).toBe(true);
+		// The oak's trunk is at (2, -4.5).
+		expect(crowd(2, -4.5).some((p) => p.includes('block oak'))).toBe(true);
+		const withDoor = { village: { ...village, states: { base: { ...base, npcs: [{ id: 'n', role: 'elder', x: -13.6, z: 1 }] } } } };
+		expect(validateRooms(withDoor).some((p) => p.includes('npc n is within 2 m of the west door'))).toBe(true);
+	});
+
 	it('flags gaps too wide to dash and props outside the room', () => {
 		const village = ROOMS.village!;
 		const base = village.states.base;

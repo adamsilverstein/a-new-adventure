@@ -63,6 +63,9 @@ export interface GameEvents {
 	// Combat bookkeeping (owner: combat/)
 	'combat:hit': { attackerId: string; targetId: string; team: Team; amount: number; position: Vec3 };
 
+	// Telemetry export requests, e.g. from hud/'s pause menu (owner: telemetry/ consumes)
+	'telemetry:export': { format: 'download' | 'clipboard' };
+
 	// Settings and input (owner: core settings store / core input)
 	'settings:changed': { settings: Settings; changed: (keyof Settings)[] };
 	'input:device': { device: 'keyboard' | 'gamepad' };

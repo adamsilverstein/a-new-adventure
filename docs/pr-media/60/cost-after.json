@@ -1,72 +1,72 @@
 [
 	{
 		"room": "village",
-		"buildColdMs": 16.5,
-		"buildWarmMs": 14.6,
-		"entryMs": 14.8,
+		"buildColdMs": 3.8,
+		"buildWarmMs": 2.5,
+		"entryMs": 2.7,
 		"meshes": 47,
 		"triangles": 13212,
-		"gpuFrameMs": 2.6,
-		"swiftshaderFrameMs": 125.2
+		"gpuFrameMs": 4.1,
+		"swiftshaderFrameMs": 290.3
 	},
 	{
 		"room": "market-street",
-		"buildColdMs": 7,
-		"buildWarmMs": 7.1,
-		"entryMs": 7.5,
+		"buildColdMs": 8.5,
+		"buildWarmMs": 1.1,
+		"entryMs": 1.5,
 		"meshes": 33,
 		"triangles": 7348,
-		"gpuFrameMs": 1.7,
-		"swiftshaderFrameMs": 72.6
+		"gpuFrameMs": 2.7,
+		"swiftshaderFrameMs": 185.7
 	},
 	{
 		"room": "cracked-wall",
-		"buildColdMs": 10.1,
-		"buildWarmMs": 5.9,
-		"entryMs": 6.1,
+		"buildColdMs": 11.2,
+		"buildWarmMs": 2.3,
+		"entryMs": 2.5,
 		"meshes": 64,
 		"triangles": 5874,
-		"gpuFrameMs": 3.5,
-		"swiftshaderFrameMs": 153.5
+		"gpuFrameMs": 2.7,
+		"swiftshaderFrameMs": 274.5
 	},
 	{
 		"room": "forest-edge",
-		"buildColdMs": 16.4,
-		"buildWarmMs": 13,
-		"entryMs": 13.3,
+		"buildColdMs": 22.2,
+		"buildWarmMs": 1.9,
+		"entryMs": 2.2,
 		"meshes": 42,
 		"triangles": 11996,
-		"gpuFrameMs": 4.4,
-		"swiftshaderFrameMs": 210.9
+		"gpuFrameMs": 5.5,
+		"swiftshaderFrameMs": 313.1
 	},
 	{
 		"room": "bramble-path",
 		"buildColdMs": 22.3,
-		"buildWarmMs": 15.8,
-		"entryMs": 16.1,
+		"buildWarmMs": 1.4,
+		"entryMs": 1.7,
 		"meshes": 43,
 		"triangles": 15900,
-		"gpuFrameMs": 3.2,
-		"swiftshaderFrameMs": 346.6
+		"gpuFrameMs": 3.6,
+		"swiftshaderFrameMs": 343.2
 	},
 	{
 		"room": "woodcutter-camp",
-		"buildColdMs": 13.2,
-		"buildWarmMs": 13.6,
-		"entryMs": 14,
+		"buildColdMs": 16.8,
+		"buildWarmMs": 1.6,
+		"entryMs": 2.1,
 		"meshes": 54,
 		"triangles": 13663,
 		"gpuFrameMs": 2,
-		"swiftshaderFrameMs": 230.3
+		"swiftshaderFrameMs": 302.4
 	},
 	{
 		"room": "guardian-glade",
-		"buildColdMs": 16.7,
-		"buildWarmMs": 13.5,
-		"entryMs": 13.6,
+		"buildColdMs": 17.8,
+		"buildWarmMs": 0.8,
+		"entryMs": 0.9,
 		"meshes": 38,
 		"triangles": 14672,
-		"gpuFrameMs": 1.8,
-		"swiftshaderFrameMs": 136.1
+		"gpuFrameMs": 2.2,
+		"swiftshaderFrameMs": 202.4
 	}
 ]

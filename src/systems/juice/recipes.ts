@@ -74,6 +74,16 @@ export const RECIPES = {
 		flash: 2,
 		scuff: { kind: 'scorch', r: 0.7 },
 	},
+	/** A swarm critter popping: pot-sized, no scorch, so a dash through a swarm doesn't stack full deaths. */
+	swarmDied: {
+		hitStop: 2,
+		shake: 0.12,
+		debris: { count: 4, speed: 5, material: 'bone' },
+		sparks: { kind: 'dust', count: 6 },
+		sound: 'crunch',
+		rumble: { strong: 0.25, weak: 0.4, durationMs: 70 },
+		flash: 0.9,
+	},
 	playerDamaged: {
 		hitStop: 4,
 		shake: 0.5,

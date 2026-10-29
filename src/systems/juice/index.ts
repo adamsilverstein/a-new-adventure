@@ -186,8 +186,14 @@ export function createJuiceSystem(): GameSystem {
 					if (team !== 'neutral' || (ctx.entities.damageables.get(targetId)?.health ?? 0) <= 0) return;
 					play('chip', position);
 				}),
-				bus.on('enemy:hit', ({ position, direction }) => play('enemyHit', position, direction)),
-				bus.on('enemy:died', ({ roomId, position }) => play('enemyDied', position, UP, 1, { roomId })),
+				// Swarm critters have one hit point: their death is the whole answer, sharing the tick's budget like a row of pots.
+				bus.on('enemy:hit', ({ kind, position, direction }) => {
+					if (kind !== 'swarm') play('enemyHit', position, direction);
+				}),
+				bus.on('enemy:died', ({ kind, roomId, position }) => {
+					if (kind === 'swarm') play('swarmDied', position, UP, smashShare(), { roomId });
+					else play('enemyDied', position, UP, 1, { roomId });
+				}),
 				bus.on('player:damaged', ({ position }) => play('playerDamaged', position)),
 				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),
 				// Dust kicks out behind the heir.

@@ -34,6 +34,8 @@ export function createMaterials() {
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
 		vine: m(0x3f7a3a),
+		leaf: m(0x5f8a3e, { flatShading: true }),
+		bark: m(0x5a4130),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 	};
 }

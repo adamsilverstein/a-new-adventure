@@ -1,0 +1,117 @@
+import { lookFor, materials } from '@art/index';
+import { SkinnedMesh, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { HeirVisual } from './visual';
+
+const DT = 1 / 60;
+const still = new Vector3();
+const east = new Vector3(1, 0, 0);
+
+function frames(v: HeirVisual, seconds: number, speed = 0, dashing = false, frozen = false): void {
+	for (let t = 0; t < seconds; t += DT) v.update(DT, still, east, speed, dashing, frozen);
+}
+
+const skinned = (v: HeirVisual) => {
+	const found: SkinnedMesh[] = [];
+	v.rig.traverse((o) => void (o instanceof SkinnedMesh && found.push(o)));
+	return found;
+};
+
+describe('HeirVisual', () => {
+	it('builds the art heir for a look, and rebuilds only when the look changes', () => {
+		const v = new HeirVisual();
+		expect(v.heir).toBeNull();
+		v.setLook(lookFor(5, 1, 'young'));
+		const young = v.heir!;
+		expect(young.group.name).toBe('heir-young');
+		v.setLook(lookFor(5, 1, 'young'));
+		expect(v.heir).toBe(young);
+		v.setLook(lookFor(5, 2, 'adult'));
+		expect(v.heir!.group.name).toBe('heir-adult');
+		expect(v.heir!.height).toBeGreaterThan(young.height);
+		// The old heir is gone from the scene graph, not hidden.
+		expect(skinned(v)).toHaveLength(1);
+	});
+
+	it('flashes its own copy of the heir material, not the shared one', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 1, 'adult'));
+		const mat = v.heir!.mesh.material as unknown as { emissive: { r: number }; name: string };
+		expect(mat).not.toBe(materials.heir);
+		expect(mat.name).toBe('art:heir');
+		v.onHit();
+		frames(v, DT);
+		expect(mat.emissive.r).toBeGreaterThan(0.5);
+		frames(v, 0.2);
+		expect(mat.emissive.r).toBe(0);
+	});
+
+	it('idles when still and walks when moving', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.2);
+		expect(v.clip).toBe('idle');
+		frames(v, 0.2, 7);
+		expect(v.clip).toBe('walk');
+		frames(v, 0.2, 0);
+		expect(v.clip).toBe('idle');
+	});
+
+	it('plays the dash and the attack on their first frames, then returns to the walk', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.2, 7);
+		v.onDash({ x: 1, z: 0 });
+		frames(v, 2 * DT, 24, true);
+		expect(v.clip).toBe('dash');
+		v.onDashEnd();
+		frames(v, 0.3, 7);
+		expect(v.clip).toBe('walk');
+
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, 2 * DT, 2);
+		expect(v.clip).toBe('attack');
+		// The backhand plays the same clip the other way.
+		v.onSwing(1, { x: 1, z: 0 }, 1);
+		frames(v, 2 * DT, 2);
+		expect(v.clip).toBe('attack');
+		frames(v, 0.5, 0);
+		expect(v.clip).toBe('idle');
+	});
+
+	it('holds the pose through hit-stop', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, 3 * DT);
+		const hand = v.heir!.rig.bones['UpperArm.R'];
+		const before = hand.quaternion.clone();
+		frames(v, 4 * DT, 0, false, true);
+		expect(hand.quaternion.toArray()).toEqual(before.toArray());
+		expect(v.clip).toBe('attack');
+		frames(v, 2 * DT);
+		expect(hand.quaternion.angleTo(before)).toBeGreaterThan(1e-3);
+	});
+
+	it('kneels for about a second, then stands', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 1, 'young'));
+		v.kneel();
+		frames(v, 0.6);
+		expect(v.clip).toBe('kneel');
+		frames(v, 1.2);
+		expect(v.clip).toBe('idle');
+	});
+
+	it('tips over on death and stands up on reset', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 1, 'old'));
+		v.dead = true;
+		frames(v, 0.5);
+		const turn = v.rig.getObjectByName('heir-turn')!;
+		expect(turn.rotation.x).toBeGreaterThan(1.4);
+		v.reset();
+		frames(v, DT);
+		expect(turn.rotation.x).toBeLessThan(0.01);
+	});
+});

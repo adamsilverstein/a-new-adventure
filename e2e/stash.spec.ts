@@ -67,21 +67,30 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	await nextHeir(page, 3);
 	await atTheChest(page);
 	await interact(page);
-	await page.waitForFunction(() => window.__game!.events.includes('cinematic:started'));
-	const before = await g(page, (h) => ({ ...h.ctx.entities.player.position }));
-	await page.evaluate(() => {
-		// West, away from the chest the heir kneels beside.
-		window.__game!.move(-1, 0);
-		window.__game!.press('dash');
-		window.__game!.press('attack');
-		window.__game!.step(30);
-		window.__game!.press('dash', false);
-		window.__game!.press('attack', false);
-	});
-	const during = await g(page, (h) => ({ ...h.ctx.entities.player.position }));
+	// Push against the hold on the first frame of the cinematic, in one page task: on a slow
+	// machine a separate round trip can land after skipAfterMs, where dash or attack rightly skip it.
+	const { before, during, holding } = await page.evaluate(
+		() =>
+			new Promise<{ before: { x: number; z: number }; during: { x: number; z: number }; holding: string | null }>((done) => {
+				const h = window.__game as unknown as StashHook & { press(a: string, d?: boolean): void; step(n: number): void; move(x: number, z: number): void };
+				const tick = () => {
+					if (!window.__game!.events.includes('cinematic:started')) return requestAnimationFrame(tick);
+					const before = { ...h.ctx.entities.player.position };
+					// West, away from the chest the heir kneels beside.
+					h.move(-1, 0);
+					h.press('dash');
+					h.press('attack');
+					h.step(30);
+					h.press('dash', false);
+					h.press('attack', false);
+					done({ before, during: { ...h.ctx.entities.player.position }, holding: h.player.cinematic });
+				};
+				tick();
+			}),
+	);
 	expect(during.x).toBeCloseTo(before.x, 3);
 	expect(during.z).toBeCloseTo(before.z, 3);
-	expect(await g(page, (h) => h.player.cinematic)).toBe('stash-open:kneel');
+	expect(holding).toBe('stash-open:kneel');
 	expect(await events(page)).not.toContain('player:dash');
 
 	await page.waitForFunction(() => window.__game!.events.includes('stash:opened') && window.__game!.events.includes('item:granted'), undefined, { timeout: 15_000 });

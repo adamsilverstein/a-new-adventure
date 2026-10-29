@@ -14,8 +14,8 @@ import { ROOMS } from '../world/rooms';
 
 const DT = 1 / 60;
 
-async function setup() {
-	const storage = new MemoryStorage();
+/** Pass the previous storage to simulate a page reload. */
+async function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const physics = await createPhysics();
 	// A plain floor: top face at y = 0.
@@ -214,5 +214,69 @@ describe('loot', () => {
 		// Swept into the pouch rather than lost.
 		expect(ctx.run.pouch).toBe(5);
 		expect(ctx.physics.world.bodies.len()).toBe(0);
+	});
+
+	describe('a reload mid-run (QA P5)', () => {
+		it('leaves the pouch where the heir last stood, for the same heir to recover', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.position.set(3, 0, -1);
+			first.ctx.run.pouch = 36;
+			first.step(1);
+			// Any checkpoint save carries the pouch; the tab then closes without another.
+			first.kingdom.save();
+			first.position.set(5, 0, 0);
+
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([{ id: 'relic-1-left', roomId: 'pot-corridor', position: { x: 3, y: 0, z: -1 }, coins: 36, generation: 1, heirName: 'Aldric' }]);
+			expect(second.ctx.run.pouch).toBe(0);
+			// Saved at once, so a second reload doesn't duplicate or lose it.
+			const third = await setup(first.storage);
+			expect(third.kingdom.get().relics.map((r) => r.id)).toEqual(['relic-1-left']);
+
+			second.position.set(-4, 0, 0);
+			second.enter('pot-corridor');
+			expect(second.state().relics).toEqual(['relic-1-left']);
+			// Same generation: it was a reload, not a death, so this heir may take it back.
+			second.position.set(3, 0, -1);
+			second.step(2);
+			expect(second.of('relic:recovered')).toEqual([{ relicId: 'relic-1-left', roomId: 'pot-corridor', coins: 36, fromGeneration: 1 }]);
+			second.step(120);
+			expect(second.ctx.run.pouch).toBe(36);
+		});
+
+		it('leaves only the death relic when the heir died before the reload', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 12;
+			first.step(1);
+			first.bus.emit('player:died', { position: { x: 0, y: 0.85, z: 0 }, roomId: 'village', sourceId: 'e' });
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics.map((r) => r.id)).toEqual(['relic-1']);
+		});
+
+		it('leaves nothing after banking or with an empty pouch', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 9;
+			first.step(1);
+			first.ctx.entities.interactables.get('village:bank')!.interact();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([]);
+			expect(second.kingdom.get().bank).toBe(9);
+		});
+
+		it('drops the pouch on a kingdom reset instead of carrying it into the new kingdom', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 20;
+			first.step(1);
+			first.kingdom.reset();
+			expect(first.ctx.run.pouch).toBe(0);
+			first.step(1);
+			first.kingdom.save();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([]);
+		});
 	});
 });

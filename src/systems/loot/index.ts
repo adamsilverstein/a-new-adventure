@@ -5,7 +5,7 @@ import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
 import { ROOMS, type PropDef } from '../world/rooms';
 import { CoinField, type SpawnOptions } from './coins';
-import { addRelic, clampToRoom, spillAmount, splitValue } from './rules';
+import { addRelic, clampToRoom, relicFromCarried, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
 	BANK_STREAM_MAX,
@@ -30,6 +30,16 @@ function findProp(roomId: RoomId, propId: string): PropDef | undefined {
 	return undefined;
 }
 
+/** loot/'s slice of the kingdom save. */
+interface LootSlice {
+	/** The pouch as of the last step, so any checkpoint save carries it. */
+	carried: Carried | null;
+	/** Relics left by a reload rather than a death: the same heir may pick these up. */
+	left: string[];
+}
+
+const newSlice = (): LootSlice => ({ carried: null, left: [] });
+
 /**
  * loot/ (#6): coins sprayed from breakables, chests and enemies, magnet-pulled
  * into the carried pouch (`ctx.run.pouch`), banked at the family house, and
@@ -46,6 +56,7 @@ export function createLootSystem(): GameSystem {
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
 	let offBank: (() => void) | null = null;
+	let slice: LootSlice;
 	const markers = new Map<string, RelicMarker>();
 	const offs: (() => void)[] = [];
 
@@ -73,6 +84,7 @@ export function createLootSystem(): GameSystem {
 		const amount = ctx.run.pouch;
 		if (amount <= 0) return;
 		ctx.run.pouch = 0;
+		slice.carried = null;
 		ctx.kingdom.update((s) => (s.bank += amount));
 		ctx.kingdom.save();
 		ctx.bus.emit('loot:banked', { amount, bankTotal: ctx.kingdom.get().bank });
@@ -104,7 +116,7 @@ export function createLootSystem(): GameSystem {
 	}
 
 	function showRelic(relic: Relic): void {
-		const marker = new RelicMarker(relic);
+		const marker = new RelicMarker(relic, slice.left.includes(relic.id));
 		markers.set(relic.id, marker);
 		ctx.scene.add(marker.object);
 	}
@@ -125,25 +137,67 @@ export function createLootSystem(): GameSystem {
 		const coinsCarried = ctx.run.pouch + coins.drain();
 		if (coinsCarried <= 0) return;
 		ctx.run.pouch = 0;
+		// The death relic replaces the reload one: the checkpoint save below must not hold both.
+		slice.carried = null;
 		const room = ROOMS[deathRoom];
 		const at = room ? clampToRoom(position, room.size) : { x: position.x, y: 0, z: position.z };
 		const save = ctx.kingdom.get();
-		let relicId = `relic-${save.generation}`;
-		for (let n = 2; save.relics.some((r) => r.id === relicId); n++) relicId = `relic-${save.generation}-${n}`;
+		const relicId = uniqueRelicId(save.relics, `relic-${save.generation}`);
 		const relic: Relic = { id: relicId, roomId: deathRoom, position: at, coins: coinsCarried, generation: save.generation, heirName: save.heir.name };
-		let lost: Relic[] = [];
-		ctx.kingdom.update((s) => (lost = addRelic(s.relics, relic)));
-		for (const old of lost) {
-			markers.get(old.id)?.dispose();
-			markers.delete(old.id);
-		}
+		storeRelic(relic);
 		ctx.kingdom.save();
 		ctx.bus.emit('relic:dropped', { relicId, roomId: deathRoom, position: at, coins: coinsCarried });
 		if (deathRoom === roomId) showRelic(relic);
 	}
 
+	function storeRelic(relic: Relic): void {
+		let lost: Relic[] = [];
+		ctx.kingdom.update((s) => (lost = addRelic(s.relics, relic)));
+		for (const old of lost) {
+			markers.get(old.id)?.dispose();
+			markers.delete(old.id);
+			slice.left = slice.left.filter((id) => id !== old.id);
+		}
+	}
+
+	/** Keep `slice.carried` current, so a reload or a crash after any save leaves the pouch behind. */
+	function trackCarried(): void {
+		const total = ctx.run.pouch + coins.value;
+		const heir = ctx.entities.player;
+		if (total <= 0) {
+			slice.carried = null;
+			return;
+		}
+		if (!heir || !roomId) return;
+		const save = ctx.kingdom.get();
+		const c = (slice.carried ??= { coins: 0, roomId, position: { x: 0, y: 0, z: 0 }, generation: 0, heirName: '' });
+		c.coins = total;
+		c.roomId = roomId;
+		c.position.x = heir.position.x;
+		c.position.z = heir.position.z;
+		c.generation = save.generation;
+		c.heirName = save.heir.name;
+	}
+
+	/** QA P5: a pouch carried through a reload becomes a relic where the heir last stood, for the same heir to pick up. */
+	function leaveCarried(): void {
+		const carried = slice.carried;
+		const relic = relicFromCarried(carried, ctx.kingdom.get().relics, carried ? ROOMS[carried.roomId]?.size : undefined);
+		slice.carried = null;
+		if (!relic) return;
+		slice.left.push(relic.id);
+		storeRelic(relic);
+		ctx.kingdom.save();
+	}
+
+	function onHide(): void {
+		trackCarried();
+		if (slice.carried) ctx.kingdom.save();
+	}
+
 	function recoverRelic(marker: RelicMarker): void {
 		const { relic } = marker;
+		slice.left = slice.left.filter((id) => id !== relic.id);
 		ctx.kingdom.update((s) => (s.relics = s.relics.filter((r) => r.id !== relic.id)));
 		ctx.kingdom.save();
 		marker.dispose();
@@ -160,8 +214,8 @@ export function createLootSystem(): GameSystem {
 		const generation = ctx.kingdom.get().generation;
 		for (const marker of [...markers.values()]) {
 			const { relic } = marker;
-			// Only a later heir can take it: the one who fell is lying beside it.
-			if (relic.generation >= generation) continue;
+			// Only a later heir can take it: the one who fell is lying beside it. A reload's relic is the same heir's own.
+			if (relic.generation >= generation && !slice.left.includes(relic.id)) continue;
 			if (Math.hypot(heir.position.x - relic.position.x, heir.position.z - relic.position.z) <= RELIC_RECOVER_RADIUS) recoverRelic(marker);
 		}
 	}
@@ -174,6 +228,7 @@ export function createLootSystem(): GameSystem {
 			registerStrings({
 				'loot.banked': '+{amount} banked',
 				'relic.name': '{heir} fell here',
+				'relic.left': '{heir} left this here',
 				'relic.coins': '{coins} coins',
 				'relic.recovered': '+{coins} from {heir}',
 			});
@@ -182,6 +237,17 @@ export function createLootSystem(): GameSystem {
 			bankFx = new BankFx();
 			floats = new FloatText(c.overlay);
 			c.scene.add(coins.group, sack.object, bankFx.object);
+			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
+			leaveCarried();
+			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
+			if (typeof window !== 'undefined') {
+				window.addEventListener('pagehide', onHide);
+				document.addEventListener('visibilitychange', onVisibility);
+				offs.push(
+					() => window.removeEventListener('pagehide', onHide),
+					() => document.removeEventListener('visibilitychange', onVisibility),
+				);
+			}
 
 			offs.push(
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
@@ -222,7 +288,12 @@ export function createLootSystem(): GameSystem {
 					clearRoom();
 					roomId = null;
 				}),
-				c.bus.on('kingdom:reset', () => clearRoom()),
+				c.bus.on('kingdom:reset', () => {
+					clearRoom();
+					// The old heir's pouch must not follow them into the new kingdom as a relic.
+					ctx.run.pouch = 0;
+					slice = c.kingdom.slice<LootSlice>('loot', newSlice);
+				}),
 			);
 
 			c.debug.action('bank', bank as never);
@@ -234,6 +305,8 @@ export function createLootSystem(): GameSystem {
 				coins: coins.count,
 				looseValue: coins.value,
 				relics: [...markers.keys()],
+				left: [...slice.left],
+				carried: slice.carried && { ...slice.carried },
 				bankSpot,
 				banking: bankFx.busy,
 			}));
@@ -241,6 +314,7 @@ export function createLootSystem(): GameSystem {
 		update(dt) {
 			coins.update(dt, ctx.entities.player);
 			checkRelics();
+			trackCarried();
 		},
 		frame(_alpha, realDt) {
 			const heir = ctx.entities.player;

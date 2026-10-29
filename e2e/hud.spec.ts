@@ -2,6 +2,9 @@ import { expect, test, type Page } from '@playwright/test';
 import { bootGame } from './game';
 
 type Hook = NonNullable<Window['__game']> & { paused: boolean; ctx: { time: { speed: number }; run: { pouch: number } } };
+/** Menu tests are DOM-only; skipping WebGL keeps them fast on software-rendered CI runners. */
+const MENU_ONLY = 'renderer=none';
+
 /** Run `fn` against window.__game in the page. */
 const g = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
@@ -70,7 +73,7 @@ test.describe('hud', () => {
 
 test.describe('settings menu', () => {
 	test('Esc pauses and resumes the simulation', async ({ page }) => {
-		await bootGame(page, 'menu-pause');
+		await bootGame(page, 'menu-pause', MENU_ONLY);
 		await page.keyboard.press('Escape');
 		const menu = page.getByRole('dialog', { name: 'Paused' });
 		await expect(menu).toBeVisible();
@@ -89,7 +92,7 @@ test.describe('settings menu', () => {
 	});
 
 	test('assist sliders persist and stay paused while changed', async ({ page }) => {
-		await bootGame(page, 'menu-sliders');
+		await bootGame(page, 'menu-sliders', MENU_ONLY);
 		await page.keyboard.press('Escape');
 		const speed = page.getByRole('slider', { name: 'Game speed' });
 		await speed.focus();
@@ -103,7 +106,8 @@ test.describe('settings menu', () => {
 		await page.getByRole('switch', { name: 'Screen shake' }).uncheck();
 		await expect(page.getByRole('slider', { name: 'Shake strength' })).toBeHidden();
 		await page.getByRole('button', { name: 'Resume' }).click();
-		expect(await g(page, (h) => h.ctx.time.speed)).toBeCloseTo(0.9);
+		// Resume waits a frame or two for the click to be released.
+		await expect.poll(() => g(page, (h) => h.ctx.time.speed)).toBeCloseTo(0.9);
 
 		await page.reload();
 		await page.waitForFunction(() => window.__game?.ready === true);
@@ -112,7 +116,7 @@ test.describe('settings menu', () => {
 	});
 
 	test('text scaling grows the HUD', async ({ page }) => {
-		await bootGame(page, 'menu-text');
+		await bootGame(page, 'menu-text', MENU_ONLY);
 		const heart = page.locator('.hud-heart').first();
 		const small = (await heart.boundingBox())!.width;
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
@@ -120,8 +124,8 @@ test.describe('settings menu', () => {
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 
-	test('remaps keys, moves duplicates and refuses to strand an action', async ({ page }) => {
-		await bootGame(page, 'menu-remap');
+	test('remaps keys and moves duplicates', async ({ page }) => {
+		await bootGame(page, 'menu-remap', MENU_ONLY);
 		await page.keyboard.press('Escape');
 		const addAttack = page.getByRole('button', { name: 'Add a Keyboard and mouse input for Attack' });
 
@@ -137,6 +141,13 @@ test.describe('settings menu', () => {
 		expect(bindings.keyboard.attack).toContain('Space');
 		expect(bindings.keyboard.dash).not.toContain('Space');
 		await expect(page.locator('#settings-status')).toContainText('moved from Dash to Attack');
+	});
+
+	test('refuses to strand an action, cancels with Esc and resets', async ({ page }) => {
+		await bootGame(page, 'menu-strand', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		const addAttack = page.getByRole('button', { name: 'Add a Keyboard and mouse input for Attack' });
+		let bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
 
 		// Strip Move up to one key, then try to steal it.
 		const moveUp = bindings.keyboard.moveUp;
@@ -158,11 +169,11 @@ test.describe('settings menu', () => {
 
 		await page.getByRole('button', { name: 'Reset controls' }).click();
 		bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
-		expect(bindings.keyboard.dash).toContain('Space');
+		expect(bindings.keyboard.moveUp).toEqual(moveUp);
 	});
 
 	test('Enter on Resume does not reach the heir as interact', async ({ page }) => {
-		await bootGame(page, 'menu-enter');
+		await bootGame(page, 'menu-enter', MENU_ONLY);
 		// player/ binds Enter to interact; the press that clicks Resume must not interact too.
 		await page.evaluate(() => {
 			const s = (window.__game!.settings as { bindings: { keyboard: Record<string, string[]> } }).bindings;
@@ -188,18 +199,20 @@ test.describe('settings menu', () => {
 	});
 
 	test('the playtest buttons ask telemetry for an export', async ({ page }) => {
-		await bootGame(page, 'menu-telemetry');
+		await bootGame(page, 'menu-telemetry', MENU_ONLY);
 		await page.keyboard.press('Escape');
 		await page.getByRole('button', { name: 'Copy telemetry' }).click();
 		expect(await page.evaluate(() => window.__game!.events)).toContain('telemetry:export');
 	});
 
 	test('a menu key press does not leak into the game on resume', async ({ page }) => {
-		await bootGame(page, 'menu-leak');
+		await bootGame(page, 'menu-leak', MENU_ONLY);
 		await page.keyboard.press('Escape');
 		await page.getByRole('switch', { name: 'Controller rumble' }).focus();
 		await page.keyboard.press('Space');
 		await page.keyboard.press('Escape');
+		// step() bypasses the time scale, so only step once the game has really resumed.
+		await expect.poll(() => g(page, (h) => h.paused)).toBe(false);
 		await page.evaluate(() => window.__game!.step(2));
 		expect((await page.evaluate(() => window.__game!.events)).slice(-5)).not.toContain('player:dash');
 		await page.evaluate(() => window.__game!.do('setSettings', { rumble: true }));
@@ -217,7 +230,7 @@ test('the menu is fully usable with a gamepad', async ({ page }) => {
 		};
 		navigator.getGamepads = () => [pad as unknown as Gamepad];
 	});
-	await bootGame(page, 'menu-pad');
+	await bootGame(page, 'menu-pad', MENU_ONLY);
 	// Hold for two animation frames so the menu's per-frame poll sees both edges, however slow the frames.
 	const tap = (i: number) =>
 		page.evaluate(async (b) => {

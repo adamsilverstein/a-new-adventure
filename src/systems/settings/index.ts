@@ -165,6 +165,14 @@ export function createSettingsSystem(): GameSystem {
 		mapGrid = el('div', { className: 'map-grid' });
 		mapDetail = el('p', { className: 'map-detail', id: 'map-detail' });
 		mapDetail.setAttribute('aria-live', 'polite');
+		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+		mapGrid.addEventListener('keydown', (e) => {
+			const dir = ARROWS[e.key];
+			const from = e.target as HTMLElement;
+			if (!dir || !from.classList.contains('map-room')) return;
+			e.preventDefault();
+			mapNeighbour(from, dir)?.focus();
+		});
 
 		const settingsPanel = el(
 				'div',
@@ -249,6 +257,8 @@ export function createSettingsSystem(): GameSystem {
 	function showTab(next: Tab, focus = true): void {
 		const prev = tab;
 		tab = next;
+		// A New kingdom question left open would sit hidden on the Settings tab, and B would try to focus into it.
+		if (next !== 'settings') cancelReset(false);
 		for (const id of TABS) {
 			const selected = id === next;
 			const button = tabButtons.get(id)!;
@@ -392,12 +402,13 @@ export function createSettingsSystem(): GameSystem {
 		// audio/ plays ui-open itself; the focus that opening sets is not a move.
 		quietFocus = true;
 		dialog.showModal();
+		// Paused first, then which screen: listeners see the menu open before the map or family on top of it.
+		ctx.bus.emit('game:paused', {});
 		showTab(start, start !== 'settings');
 		quietFocus = false;
 		lastFocus = document.activeElement ? { el: document.activeElement, id: document.activeElement.id } : null;
 		const pad = firstPad();
 		nav.reset(pad ? pad.buttons.map((b) => b.pressed) : [], pad ? [...pad.axes] : []);
-		ctx.bus.emit('game:paused', {});
 	}
 
 	function close(): void {
@@ -476,7 +487,7 @@ export function createSettingsSystem(): GameSystem {
 
 	/** The nearest map room in a direction, so the d-pad walks the map like the map, not like a list. */
 	function mapNeighbour(from: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'): HTMLElement | null {
-		const at = (e: HTMLElement) => ({ x: Number(e.style.gridColumn), y: Number(e.style.gridRow) });
+		const at = (e: HTMLElement) => ({ x: Number(e.dataset.x), y: Number(e.dataset.y) });
 		const o = at(from);
 		const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
 		let best: HTMLElement | null = null;
@@ -606,6 +617,7 @@ export function createSettingsSystem(): GameSystem {
 			}
 		},
 		dispose() {
+			if (paused && tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
 			for (const fn of cleanups) fn();
 			dialog.remove();
 		},

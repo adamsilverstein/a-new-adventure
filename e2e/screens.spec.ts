@@ -153,3 +153,56 @@ test('a gamepad opens the map with Back, switches tabs with LB and RB, and close
 	await tap(8);
 	await expect(page.locator('#settings-menu')).toBeHidden();
 });
+
+test('Tab opens the map from the game, moves focus inside the menu, and arrows walk the map', async ({ page }) => {
+	await bootFixture(page, 'screens-tab');
+	await page.locator('canvas').first().focus().catch(() => undefined);
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#panel-map')).toBeVisible();
+	expect(await menuTab(page)).toBe('map');
+	// paused before the screen opens.
+	const order = await page.evaluate(() => window.__game!.events.filter((e) => e === 'game:paused' || e === 'screen:opened'));
+	expect(order).toEqual(['game:paused', 'screen:opened']);
+	await expect(page.locator('#map-village')).toBeFocused();
+	await page.keyboard.press('ArrowUp');
+	await expect(page.locator('#map-market-street')).toBeFocused();
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('#map-village')).toBeFocused();
+	// In the menu Tab moves focus and leaves the map open.
+	await page.keyboard.press('Tab');
+	expect(await menuTab(page)).toBe('map');
+	await expect(page.locator('#map-village')).not.toBeFocused();
+	await expect(page.locator('#settings-menu')).toBeVisible();
+});
+
+test('leaving Settings with the New kingdom question open cancels it, so B on another tab closes the menu', async ({ page }) => {
+	await page.addInitScript(() => {
+		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+		(window as unknown as { __pad: typeof pad }).__pad = pad;
+		Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+	});
+	await bootFixture(page, 'screens-reset-tab');
+	const tap = async (button: number) => {
+		for (const pressed of [true, false]) {
+			await page.evaluate(
+				([b, p]) =>
+					new Promise((done) => {
+						(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number].pressed = p as boolean;
+						requestAnimationFrame(() => requestAnimationFrame(done));
+					}),
+				[button, pressed],
+			);
+		}
+	};
+	await tap(9);
+	await page.locator('#kingdom-new').click();
+	await expect(page.locator('#kingdom-confirm')).toBeVisible();
+	await tap(5);
+	expect(await menuTab(page)).toBe('family');
+	await tap(1);
+	await expect(page.locator('#settings-menu')).toBeHidden();
+	await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
+	await tap(9);
+	await expect(page.locator('#kingdom-new')).toBeVisible();
+	await expect(page.locator('#kingdom-confirm')).toBeHidden();
+});

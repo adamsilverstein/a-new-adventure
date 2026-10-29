@@ -169,6 +169,9 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		);
 		cell.style.gridColumn = String(room.cell.x - minX + 1);
 		cell.style.gridRow = String(room.cell.y - minY + 1);
+		// Map cells, for direction moves (the grid tracks are not to scale once empty rows shrink).
+		cell.dataset.x = String(room.cell.x);
+		cell.dataset.y = String(room.cell.y);
 		cell.setAttribute('aria-label', text);
 		if (room.current) cell.setAttribute('aria-current', 'location');
 		if (room.tell) cell.dataset.tell = room.tell.kind;

@@ -7,7 +7,7 @@ import type { RoomChange } from './rules';
 export const HEIRLOOM = 'founders-gauntlets';
 
 export const STRINGS: Record<string, string> = {
-	'note.title': 'A note in {author}\'s hand',
+	'item.founders-gauntlets': 'Founder\'s gauntlets',
 	'note.founder.author': 'the founder',
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',

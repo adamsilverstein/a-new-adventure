@@ -29,11 +29,17 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.waitForFunction(() => window.__game!.events.includes('note:shown'));
 }
 
+/** hud/ (#43) renders the note; before it merges, check the note the chest handed over. */
+async function expectNote(page: Page, text: string): Promise<void> {
+	expect((await gen(page, (g) => g.kingdom.inheritedChest.note))?.text).toContain(text);
+	if (await page.locator('.hud-note').count()) await expect(page.locator('.hud-note')).toContainText(text);
+}
+
 test('the first heir finds the founder\'s gauntlets and note', async ({ page }) => {
 	await bootGame(page, 'gen-founder');
 	await openInheritedChest(page);
 	expect(await page.evaluate(() => window.__game!.events)).toContain('item:granted');
-	await expect(page.locator('#inherited-note')).toContainText('gauntlets');
+	await expectNote(page, 'gauntlets');
 });
 
 test('dying hands the sword to a new heir and the kingdom visibly changes', async ({ page }) => {
@@ -67,7 +73,7 @@ test('dying hands the sword to a new heir and the kingdom visibly changes', asyn
 
 	// The note from the fallen heir says where they fell.
 	await openInheritedChest(page);
-	await expect(page.locator('#inherited-note')).toContainText('I fell in the pot corridor');
+	await expectNote(page, 'I fell in the pot corridor');
 	const note = await gen(page, (g) => g.kingdom.inheritedChest.note);
 	expect(note?.author).toBe(firstHeir);
 

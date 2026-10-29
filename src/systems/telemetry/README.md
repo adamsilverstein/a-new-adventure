@@ -29,6 +29,7 @@ Both keys work in the release build so a playtester can send the file.
 - **First input**: the move axis held, or `player:dash` / `player:attack` / `player:interact`.
 - **Tells seen**: on each step the heir's feet within 6 m (`TELL_LOOK_M`) of a door tell or tell-board arm for a room not in its base state, once per room per run. Positions use world/'s door rule (centre of the door on its wall).
 - **Spell credit**: `combat:hit` from an id in recent `spell:attack`s marks the target; a following `enemy:died` / `breakable:smashed` counts as a spell kill / smash. A refused cast is a `player:cast` with no `spell:cast` before the next step.
+- **Swarm kills**: critters are `<roomId>:<spawnId>.<n>`. `kills` counts the spawn group once, when its last spawned critter dies (as generation/ scores deeds); `swarmCritterKills` counts each one.
 - **Version 2** adds the M2 fields. Version 1 storage still loads (`normalizeRun` fills the gaps).
 - **Killer**: `player:died.sourceId` mapped to the kind from `enemy:spawned` (projectile ids `room:spawn#n` map to their caster).
 - **Decisions** (O9 proxy): `banked` per `loot:banked`, `pushedOn` when the heir leaves a room with a bank while carrying coins, `returnedWithCoins` when they come back into one.

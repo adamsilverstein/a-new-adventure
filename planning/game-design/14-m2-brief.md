@@ -93,7 +93,7 @@ A state may follow another (`from`), so a room can move twice: base, then scorch
 
 - **The shrine** (mushroom-ring) refills once per generation. magic/ picks its item from the catalogue, favouring what the family has least of, seeded by `kingdom.seed` and the generation, so the same family always gets the same offer.
 
-## The grandfather's chest (recommended rule; Adam may veto in review)
+## The grandfather's chest (D33)
 
 The first heir to walk into old-shrine leaves the family blade in a crest-locked chest there: the heir kneels for about a second and generation/ records a `Stash` (room, spot, the heir's look). The chest stays locked, with a crest tell that reads "not yet", until that heir's grandchild (generation + 2). With three generations in the slice, generation 3 opens generation 1's chest: the camera pushes in to the close-up framing the art spike recommended (O5), a translucent flicker of the grandfather (same face, older, built from the stored look) places the blade, then the present heir lifts it and it glows (`ancestor-blade`). The heirloom chime plays in this generation's key.
 
@@ -367,9 +367,11 @@ Milestone M2 Slice, label `m2`, on the board in Todo. Suggested owners are role 
 - Telemetry exports the M2 counters; the playtest kit is updated for #34.
 - Every issue in the task table closed with screenshots or screencasts reviewed.
 
-## Questions for Adam
+## Questions for Adam (answered)
 
-Each has a recommended option first. Answers go into the interview database as decisions; until then, the build follows the recommendation.
+**Answered 2026-10-29: Adam chose the recommended option (a) for all five, and kept the grandfather's-chest rule.** Recorded as accepted decisions D28-D33 in [10-decision-log.md](10-decision-log.md): D28 Ember charm, D29 warm storybook, D30 synthesised music, D31 two-branch forest with the generational shortcut, D32 the Old Stag, D33 the chest opens for generation + 2.
+
+Each had a recommended option first:
 
 1. **What is the first magic item?**
    - **(a) Recommended: the Ember charm.** A spell on a new Cast button: a short fire bolt that smashes pots, hurts enemies and burns brambles, and leaves scorch marks the kingdom keeps. Later copies from the shrine add damage and radius with diminishing returns.

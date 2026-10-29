@@ -406,3 +406,87 @@
 **Alternatives considered:** Run the three stranger sessions first (D24, D25); pivot to fix a weak half in M1
 
 **Consequences:** Supersedes the stranger requirement of the D25 gate for M1 only. Half B moves into the M2 stranger playtest (#34), which must check that players notice and seek out generational change. M2 priorities from the designer: art and audio passes, level design, magic and progression. Agent leverage (O1) is still unmeasured.
+
+
+## D28: M2 first magic item: the Ember charm  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-29T13:32:29
+
+**Decision:** The first magic item is the Ember charm, a spell on a new Cast button: a short fire bolt that smashes pots, hurts enemies and burns brambles, leaving scorch marks the kingdom keeps. Later copies from the forest shrine add damage and radius with diminishing returns.
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** A passive item with no new button; a dash upgrade that leaves a fire trail
+
+**Consequences:** Adds the cast action and spell:attack contract (14-m2-brief.md); tasks #56, #64.
+
+
+## D29: M2 art look: warm storybook  (accepted)
+
+- **Area:** art
+- **Date:** 2026-10-29T13:32:29
+
+**Decision:** The art pass aims for a warm storybook look: flat-shaded medium-poly with soft gradients, a warm low sun, saturated greens and terracotta, and a warm rim light on the heir.
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** Painterly textures generated in code; toon outlines with two-tone shading
+
+**Consequences:** Answers O6 for M2. Sets the palette and lighting in src/art (#51) and the kits (#60).
+
+
+## D30: M2 music: synthesised in the repo  (accepted)
+
+- **Area:** audio
+- **Date:** 2026-10-29T13:32:29
+
+**Decision:** M2 music is synthesised in the repo with WebAudio: music-box and soft pad voices, a village theme with exploration and combat layers mixed by game state, and the heirloom chime in each generation's key. No downloaded assets.
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** Sound effects and chime only, music in M3; AI-generated tracks committed by the designer
+
+**Consequences:** Tasks #52, #66, #67. An AI-music swap stays possible later through the same mixer.
+
+
+## D31: M2 forest layout: two branches and a generational shortcut  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-29T13:32:29
+
+**Decision:** The 15-room forest has two branches that rejoin at the thorn maze before the guardian, plus a shortcut home to the village that the woodcutters clear from generation 2.
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** One linear path of 15 rooms; an open hub with spokes
+
+**Consequences:** Room graph in 14-m2-brief.md; tasks #50, #53, #54, #61, #62.
+
+
+## D32: M2 seal guardian: the Old Stag  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-29T13:32:29
+
+**Decision:** The forest seal guardian is the Old Stag, a centuries-old forest spirit. At low health it kneels; the heir spares it by walking away or slays it with one more strike. If an earlier heir spared it, later heirs find it friendly and it lets them pass to the seal; if one slew it, its fawn guards the glade, warier and harder.
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** A forest troll; fight-only in M2 with sparing deferred to the bridge troll in M3
+
+**Consequences:** Guardian memory and seal records in KingdomSave; tasks #65, #71, #73.
+
+
+## D33: Grandfather's chest: the stash opens two generations later  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-29T13:32:30
+
+**Decision:** The first heir to walk into old-shrine leaves the family blade in a crest-locked chest; it opens only for that heir's grandchild (generation + 2), playing the push-in, the ancestor flicker and the blade's glow (ancestor-blade).
+
+**Rationale:** Designer chose the recommended option in the M2 brief review
+
+**Alternatives considered:** A player-chosen stash; an authored chest that always triggers in generation 2
+
+**Consequences:** Stash records in KingdomSave; task #70. With three generations in the slice, generation 3 opens generation 1's chest.

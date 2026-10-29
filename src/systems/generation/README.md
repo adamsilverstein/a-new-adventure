@@ -6,7 +6,7 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 |---|---|
 | Emits | `generation:started`, `run:started`, `run:ended`, `item:granted`, `note:shown` |
 | Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `room:entered`, `loot:banked`, `kingdom:reset` |
-| Writes | `kingdom.generation`, `.heir`, `.history`, `.inheritedChest`, `.items`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
+| Writes | `kingdom.generation`, `.heir`, `.history`, `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
 ## Lifecycle
@@ -46,7 +46,7 @@ The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visit
 
 ## Inherited chest
 
-- Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }` and adds the id to `kingdom.items` once. Found magic stays with the family (D11): `kingdom.items` persists across generations, and player/ applies every owned item on `run:started` (heavier smash), so later heirs keep it even if they skip the chest.
+- Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }`; magic/ records it in `kingdom.items` and `.finds` (#56). Found magic stays with the family (D11): `kingdom.items` persists across generations, so later heirs keep it even if they skip the chest.
 - Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
 - hud/ (#43) renders `note:shown` as its parchment card and `item:granted` as a toast; generation/ registers the item name as `item.founders-gauntlets`.
 

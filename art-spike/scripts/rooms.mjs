@@ -42,7 +42,10 @@ await mkdir(outDir, { recursive: true });
 
 const server = await createServer({ root: repo, configFile: `${repo}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+// The real GPU where there is one (Metal on a Mac), so frame times mean something; ART_SWIFTSHADER=1 for CI-like software GL.
+const browser = await chromium.launch({
+	args: process.env.ART_SWIFTSHADER === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--ignore-gpu-blocklist'],
+});
 
 const stats = [];
 try {
@@ -66,12 +69,17 @@ try {
 			const calls = renderer.info.render.calls;
 			const triangles = renderer.info.render.triangles;
 			renderer.info.autoReset = true;
+			// Render and read back a pixel each frame, so the GPU work is inside the timing (an upper bound).
+			for (let i = 0; i < 5; i++) renderer.render(scene, camera);
+			gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
 			const t0 = performance.now();
-			for (let i = 0; i < 5; i++) {
+			for (let i = 0; i < 30; i++) {
 				renderer.render(scene, camera);
 				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
 			}
-			return { calls, triangles, ms: +((performance.now() - t0) / 5).toFixed(1) };
+			const ext = gl.getExtension('WEBGL_debug_renderer_info');
+			const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+			return { calls, triangles, ms: +((performance.now() - t0) / 30).toFixed(2), gpu: gpu.includes('Metal') ? 'metal' : gpu.includes('SwiftShader') ? 'swiftshader' : gpu };
 		});
 		const name = `${prefix}-${room}${colourSafe ? '-safe' : ''}`;
 		await page.screenshot({ path: `${outDir}/${name}.png` });

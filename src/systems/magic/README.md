@@ -61,4 +61,4 @@ xychart-beta
 - Sits before world, player and combat in `systems/index.ts`, so the `magic:changed` it emits inside its `run:started` handler reaches combat before combat refills hearts.
 - `item:granted.stack` is set only on grants magic/ makes itself (the ember chest, the shrine). generation/'s inherited-chest grant has none. For a count you can rely on, read `magic:changed.stacks`, which follows every grant synchronously.
 - Every grant saves the kingdom: generation/ saves before it emits `item:granted`, so magic/ saves again after recording.
-- Systems that apply mods start from `noMods()` (`@core/types`) and replace it on every `magic:changed`: player/ (attack, smash, dash, the spell), loot/ (`magnetRadius`). `maxHearts` is announced but nothing applies it yet.
+- Systems that apply mods start from `noMods()` (`@core/types`) and replace it on every `magic:changed`: player/ (attack, smash, dash, the spell), loot/ (`magnetRadius`), combat/ (`maxHearts` on top of the base 3).

@@ -1,7 +1,10 @@
 import type { GameContext, GameSystem } from '@core/context';
-import type { Damageable, HitInfo } from '@core/entities';
+import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
 import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+
+/** Hearts every heir starts with, before items. */
+const BASE_HEARTS = newRunState().maxHearts;
 
 interface AttackRequest {
 	attackerId: string;
@@ -25,6 +28,8 @@ export function createCombatSystem(): GameSystem {
 	/** Breakables already smashed by the current dash, so one dash hits each once. */
 	let dashHits = new Set<string>();
 	let dashDirection: Vec3 = { x: 0, y: 0, z: 1 };
+	/** The run whose hearts this system has filled; a new runId means run:started hasn't reached combat yet. */
+	let filledRunId: string | null = null;
 
 	function heirIsInvulnerable(target: Damageable): boolean {
 		const p = ctx.entities.player;
@@ -99,6 +104,19 @@ export function createCombatSystem(): GameSystem {
 		if (body.health > before) ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
 	}
 
+	/** The acorn (`HeirMods.maxHearts`, quarter hearts) on top of core's base hearts. Mid-run, the new part of a heart comes straight away. */
+	function applyBonusHearts(bonus: number): void {
+		const before = ctx.run.maxHearts;
+		ctx.run.maxHearts = BASE_HEARTS + bonus;
+		const delta = ctx.run.maxHearts - before;
+		const body = ctx.entities.damageables.get('player');
+		// At a run's start the refill in run:started sets health; only a grant mid-run heals here.
+		if (!body || delta === 0 || ctx.run.runId !== filledRunId) return;
+		body.maxHealth = ctx.run.maxHearts;
+		if (delta > 0) heal(delta);
+		else if (body.health > body.maxHealth) ctx.run.hearts = body.health = body.maxHealth;
+	}
+
 	return {
 		id: 'combat',
 		init(c) {
@@ -113,7 +131,10 @@ export function createCombatSystem(): GameSystem {
 			});
 			// player/ clears `dashing` in the step that applies the last dash move, so check that final spot too.
 			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
-			c.bus.on('run:started', () => {
+			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
+			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
+			c.bus.on('run:started', ({ runId }) => {
+				filledRunId = runId;
 				iframes = 0;
 				const player = c.entities.damageables.get('player');
 				if (player) player.health = player.maxHealth = c.run.maxHearts;

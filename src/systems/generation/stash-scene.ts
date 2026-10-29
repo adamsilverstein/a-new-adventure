@@ -19,7 +19,7 @@ import type { PropDef } from '../world/rooms';
 import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
 
 /** Crest height: above the interact prompt, so the "not yet" stays in view. */
-const CREST_Y = 1.95;
+const CREST_Y = 2.6;
 
 /**
  * Placeholder ancestor: a translucent heir shape with a cape and an old man's
@@ -85,6 +85,8 @@ export class StashScene {
 	readonly root = new Group();
 	private readonly lid = new Group();
 	private readonly crest: Mesh;
+	/** The bar across a locked crest: "not yet" by shape, not only colour. */
+	private readonly bar: Mesh;
 	private readonly crestMat = new MeshStandardMaterial({ color: 0x6b5a3a, metalness: 0.4, roughness: 0.5, emissive: 0xffc35a, emissiveIntensity: 0 });
 	private readonly blade = buildBlade();
 	private readonly light = new PointLight(0xffcf7a, 0, 6, 1.5);
@@ -110,6 +112,9 @@ export class StashScene {
 
 		this.crest = new Mesh(new TorusGeometry(0.3, 0.07, 8, 6), this.crestMat);
 		this.crest.position.set(0, CREST_Y, 0.1);
+		this.bar = new Mesh(new BoxGeometry(0.62, 0.09, 0.06), this.crestMat);
+		this.bar.rotation.z = -Math.PI / 4;
+		this.crest.add(this.bar);
 		this.light.position.set(0, 1.1, 0.4);
 		this.blade.group.visible = false;
 		this.root.add(this.lid, this.crest, this.light, this.blade.group);
@@ -130,11 +135,13 @@ export class StashScene {
 		if (s === 'locked') {
 			const r = this.refusing / 0.6;
 			this.crestMat.emissive.setHex(r > 0 ? 0x7fb4ff : 0xffc35a);
-			this.crestMat.emissiveIntensity = r > 0 ? 1.2 * r : 0.12 + 0.08 * Math.sin(seconds * 1.2);
+			this.crestMat.emissiveIntensity = r > 0 ? 1.2 * r : 0.3 + 0.1 * Math.sin(seconds * 1.2);
+			this.bar.visible = true;
 			this.crest.rotation.y = Math.sin(seconds * 60) * 0.25 * r;
 			this.light.intensity = 0;
 		} else if (s === 'ready') {
 			this.crestMat.emissive.setHex(0xffc35a);
+			this.bar.visible = false;
 			this.crestMat.emissiveIntensity = 0.9 + 0.3 * Math.sin(seconds * 3);
 			this.crest.rotation.y = seconds * 1.4;
 			this.light.intensity = 1.2 + 0.4 * Math.sin(seconds * 3);
@@ -167,6 +174,7 @@ export class StashScene {
 		// Laid right back, so the lid never hides the grandfather.
 		this.lid.rotation.x = -2.3 * f.lid;
 		this.crest.visible = ms < 1200;
+		this.bar.visible = false;
 		this.crestMat.emissiveIntensity = 1.5 * (1 - phase(ms, [600, 1200]));
 
 		// In the grandfather's hands, down into the chest, then up into the heir's.

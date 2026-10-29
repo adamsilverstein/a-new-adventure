@@ -30,9 +30,9 @@ export const swarmHive: RoomDef = {
 				{ id: 'ring-se', kind: 'tree', x: 6.5, z: 4, w: 1.6, d: 1.6 },
 				{ id: 'thicket-nw', kind: 'tree', x: -9, z: -9, w: 4, d: 4 },
 				{ id: 'thicket-ne', kind: 'tree', x: 9, z: -9, w: 4, d: 4 },
-				{ id: 'thicket-se', kind: 'tree', x: 9, z: 9, w: 4, d: 4 },
+				{ id: 'thicket-se', kind: 'tree', x: 9, z: 9, w: 4, d: 4, h: 1.8 },
 				// The nook's roof of trees; brambles close its east side.
-				{ id: 'nook-n', kind: 'tree', x: -9, z: 5.4, w: 4, d: 1.2 },
+				{ id: 'nook-n', kind: 'tree', x: -9, z: 5.4, w: 4, d: 1.2, h: 1.8 },
 			],
 			props: [
 				// Pots round the hive, so dashing through the swarm smashes them too.

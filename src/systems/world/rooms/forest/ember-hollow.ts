@@ -23,16 +23,16 @@ export const emberHollow: RoomDef = {
 		base: {
 			label: 'Ember hollow',
 			blocks: [
-				// The hollow: trees on three sides, open to the south so the camera sees in.
+				// The hollow: trees on three sides, open to the south and low at the sides so the camera sees in.
 				{ id: 'hollow-n', kind: 'tree', x: -4, z: 2.6, w: 5, d: 1.2 },
-				{ id: 'hollow-w', kind: 'tree', x: -6.9, z: 4.6, w: 1.2, d: 3.2 },
-				{ id: 'hollow-e', kind: 'tree', x: -1.1, z: 4.6, w: 1.2, d: 3.2 },
+				{ id: 'hollow-w', kind: 'tree', x: -6.9, z: 4.6, w: 1.2, d: 3.2, h: 1.8 },
+				{ id: 'hollow-e', kind: 'tree', x: -1.1, z: 4.6, w: 1.2, d: 3.2, h: 1.8 },
 				// A narrow lane to the north door.
 				{ id: 'gate-w', kind: 'tree', x: -3, z: -7.5, w: 4, d: 3 },
 				{ id: 'gate-e', kind: 'tree', x: 3, z: -7.5, w: 4, d: 3 },
 				// The north-east cache, walled by trees and closed by a bramble row.
 				{ id: 'cache-w', kind: 'tree', x: 5, z: -7, w: 1.2, d: 4 },
-				{ id: 'oak-se', kind: 'tree', x: 6, z: 6, w: 1.6, d: 1.6 },
+				{ id: 'oak-se', kind: 'tree', x: 6, z: 6, w: 1.6, d: 1.6, h: 1.8 },
 			],
 			props: [
 				{ id: 'ember-chest', kind: 'chest', x: -4, z: 4.6, loot: 5 },

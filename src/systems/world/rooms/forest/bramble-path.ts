@@ -22,8 +22,8 @@ export const bramblePath: RoomDef = {
 		base: {
 			label: 'Bramble path',
 			blocks: [
-				// The divider; both doors open onto its ends, so the choice shows on entry.
-				{ id: 'divider', kind: 'tree', x: 0, z: -1, w: 12, d: 1.4 },
+				// The divider, a low hedge of undergrowth: both doors open onto its ends, and the camera sees over it into both lanes.
+				{ id: 'divider', kind: 'tree', x: 0, z: -1, w: 12, d: 1.4, h: 1.2 },
 				{ id: 'lane-oak', kind: 'tree', x: -2.5, z: -4.8, w: 1.2, d: 1.2 },
 			],
 			props: [

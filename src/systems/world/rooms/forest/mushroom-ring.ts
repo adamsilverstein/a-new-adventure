@@ -24,9 +24,9 @@ export const mushroomRing: RoomDef = {
 			label: 'Mushroom ring',
 			blocks: [
 				...ring(),
-				// The south-east nook, closed by one bramble.
-				{ id: 'nook-w', kind: 'tree', x: 5.6, z: 8, w: 1.2, d: 4 },
-				{ id: 'nook-n', kind: 'tree', x: 8.6, z: 5.6, w: 2.8, d: 1.2 },
+				// The south-east nook, closed by one bramble. Low bushes, so the chest peeks over them.
+				{ id: 'nook-w', kind: 'tree', x: 5.6, z: 8, w: 1.2, d: 4, h: 1.6 },
+				{ id: 'nook-n', kind: 'tree', x: 8.6, z: 5.6, w: 2.8, d: 1.2, h: 1.6 },
 				{ id: 'oak-nw', kind: 'tree', x: -8.3, z: -8.3, w: 2, d: 2 },
 				{ id: 'oak-ne', kind: 'tree', x: 8.3, z: -8.3, w: 2, d: 2 },
 			],

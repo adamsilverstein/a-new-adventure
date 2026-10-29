@@ -30,12 +30,12 @@ export const forestEdge: RoomDef = {
 				// West grove: a pocket in the north-west corner, open only through the hedge.
 				{ id: 'grove-s', kind: 'tree', x: -9.25, z: -2.6, w: 5.5, d: 1.2 },
 				{ id: 'grove-e', kind: 'tree', x: -5.9, z: -6.5, w: 1.2, d: 3 },
-				// Lone oaks to steer round, and thickets filling the corners.
+				// Lone oaks to steer round, and thickets filling the corners; the camera-side ones are low so they never wall off the view.
 				{ id: 'oak-1', kind: 'tree', x: -4, z: 2, w: 1.4, d: 1.4 },
-				{ id: 'oak-2', kind: 'tree', x: 4.5, z: -2.5, w: 1.6, d: 1.6 },
+				{ id: 'oak-2', kind: 'tree', x: 1.5, z: -3, w: 1.6, d: 1.6 },
 				{ id: 'oak-3', kind: 'tree', x: 8, z: 4.5, w: 1.4, d: 1.4 },
-				{ id: 'thicket-sw', kind: 'tree', x: -9.5, z: 6, w: 5, d: 4 },
-				{ id: 'thicket-se', kind: 'tree', x: 10, z: 6.5, w: 4, d: 3 },
+				{ id: 'thicket-sw', kind: 'tree', x: -9.5, z: 6, w: 5, d: 4, h: 1.8 },
+				{ id: 'thicket-se', kind: 'tree', x: 10, z: 6.5, w: 4, d: 3, h: 1.8 },
 				{ id: 'thicket-ne', kind: 'tree', x: 9.5, z: -6.5, w: 5, d: 3 },
 			],
 			props: [

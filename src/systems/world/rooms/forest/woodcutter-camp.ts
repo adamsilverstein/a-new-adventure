@@ -34,7 +34,7 @@ export const woodcutterCamp: RoomDef = {
 				{ id: 'tent-w', kind: 'pillar', x: -6, z: -2.5, w: 2.6, d: 2.2, h: 2 },
 				{ id: 'tent-e', kind: 'pillar', x: 6, z: -3, w: 2.6, d: 2.2, h: 2 },
 				{ id: 'bench', kind: 'platform', x: -2.2, z: 2.4, w: 1.8, d: 0.5, h: 0.4 },
-				{ id: 'thicket-sw', kind: 'tree', x: -10.5, z: 8, w: 5, d: 4 },
+				{ id: 'thicket-sw', kind: 'tree', x: -10.5, z: 8, w: 5, d: 4, h: 1.8 },
 				{ id: 'oak-nw', kind: 'tree', x: -9, z: -6, w: 1.6, d: 1.6 },
 				{ id: 'oak-ne', kind: 'tree', x: 9, z: -6.5, w: 1.6, d: 1.6 },
 			],

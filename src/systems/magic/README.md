@@ -6,8 +6,8 @@ Item catalogue, stacking with diminishing returns, `HeirMods`, the ember chest a
 |---|---|
 | Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst), `item:granted` with `source: 'chest'` (ember-hollow) or `'shrine'`, with `stack` |
 | Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` in ember-hollow, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `kingdom:reset` |
-| Writes | `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the shrine's item per generation; `taken`: generations that took it) |
-| Reads | `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact), static colliders (bolt walls) |
+| Writes | `ctx.entities.interactables` (shrine props), `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the shrine's item per generation; `taken`: generations that took it) |
+| Reads | `world/rooms` (shrine props), `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact), static colliders (bolt walls) |
 | Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, cooldownLeftMs, bolts }`; `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
 
 ## Items
@@ -54,7 +54,7 @@ xychart-beta
 - **Cast** (Q, V, middle click, LB): player/ emits `player:cast` when `mods.spell` is set. magic/ fires only if the cooldown (1.2 s) has passed, emits `spell:cast` (hud/ draws the cooldown), and launches a bolt 0.5 m in front of the heir.
 - **The bolt** (`spell.ts`, pure): 14 m/s at chest height for up to 9 m. It stops at the first static collider (a Rapier ray, so it flies over gaps and stops at walls), bursts on the first damageable that isn't the heir's, and fizzles at range. A burst emits `spell:attack` (radius and damage from `mods.spell`, `burns: true`); combat/ resolves it like a swing, so pots and brambles break and enemies take damage. One point light is shared by all bolts and kept in the scene at zero intensity, so a cast never forces a shader recompile.
 - **Burns persist** with no new save field: juice/ leaves a scorch scuff at every burning burst, and generation/ counts `spell:attack` in a room as `fought` (#63).
-- **Where it comes from**: a normal chest in ember-hollow grants `ember-charm` while the family has none (`chestItem`); later copies come from the shrine. The shrine (`chest:opened` with `kind: 'shrine'`) grants this generation's offer once per generation, with `stack` set to the copies the family will own.
+- **Where it comes from**: a normal chest in ember-hollow grants `ember-charm` while the family has none (`chestItem`); later copies come from the shrine. The shrine: magic/ registers an interactable (prompt `prompt.shrine`, "Receive") on every `shrine` prop in the room it enters, disabled once this generation has taken it. Using it emits `chest:opened` with `kind: 'shrine'`, and magic/ grants this generation's offer once per generation, with `stack` set to the copies the family will own.
 
 ## Notes
 

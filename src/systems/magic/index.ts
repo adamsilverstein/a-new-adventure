@@ -3,6 +3,7 @@ import { groups, Layer } from '@core/physics';
 import type { HeirMods, ItemSource, RoomId, Vec3 } from '@core/types';
 import { registerStrings } from '@core/strings';
 import type { Mesh } from 'three';
+import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
 import { addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, stacksFrom } from './rules';
 import { BOLT, canCast, stepBolt, type Bolt } from './spell';
@@ -15,7 +16,11 @@ const STRINGS: Record<string, string> = {
 	'item.lodestone': 'Lodestone',
 	'item.heartwood-acorn': 'Heartwood acorn',
 	'item.ancestor-blade': 'Ancestor\'s blade',
+	'prompt.shrine': 'Receive',
 };
+
+/** How close the heir must stand to a shrine to use it. */
+const SHRINE_REACH = 1.6;
 
 /** Persisted in `kingdom.systems.magic`. */
 interface MagicSlice {
@@ -48,6 +53,8 @@ export function createMagicSystem(): GameSystem {
 	const bolts = new Map<string, LiveBolt>();
 	const bursts: BurstView[] = [];
 	const light = boltLight();
+	/** Unregisters the current room's shrine interactables. */
+	let shrines: (() => void)[] = [];
 
 	const stacks = () => stacksFrom(ctx.kingdom.get().finds);
 	const now = () => ctx.time.elapsed * 1000;
@@ -60,6 +67,31 @@ export function createMagicSystem(): GameSystem {
 
 	function grant(itemId: string, source: ItemSource): void {
 		ctx.bus.emit('item:granted', { itemId, source, stack: (stacks()[itemId] ?? 0) + 1 });
+	}
+
+	const shrineTaken = () => (slice.taken ?? []).includes(ctx.kingdom.get().generation);
+
+	/** world/ builds the shrine's plinth; magic/ makes it usable, since it owns the offer. */
+	function registerShrines(room: RoomId, stateId: string): void {
+		for (const off of shrines) off();
+		shrines = [];
+		const def = ROOMS[room];
+		const state = def?.states[stateId] ?? def?.states.base;
+		for (const prop of state?.props ?? []) {
+			if (prop.kind !== 'shrine') continue;
+			const position = { x: prop.x, y: 0, z: prop.z };
+			shrines.push(
+				ctx.entities.interactables.add({
+					id: `${room}:${prop.id}`,
+					roomId: room,
+					position: () => position,
+					radius: SHRINE_REACH,
+					prompt: 'prompt.shrine',
+					enabled: () => !shrineTaken(),
+					interact: () => ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
+				}),
+			);
+		}
 	}
 
 	function openShrine(): void {
@@ -185,6 +217,7 @@ export function createMagicSystem(): GameSystem {
 			});
 			c.bus.on('room:entered', (e) => {
 				roomId = e.roomId;
+				registerShrines(e.roomId, e.stateId);
 			});
 			c.bus.on('room:exited', clearBolts);
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));
@@ -204,7 +237,7 @@ export function createMagicSystem(): GameSystem {
 					stacks: current,
 					mods: modsFor(current),
 					offer: slice.offers[generation] ?? null,
-					shrineTaken: slice.taken?.includes(generation) ?? false,
+					shrineTaken: shrineTaken(),
 					cooldownLeftMs: mods.spell && lastCast !== null ? Math.max(0, mods.spell.cooldownMs - (now() - lastCast)) : 0,
 					bolts: [...bolts.values()].map(({ bolt }) => ({ id: bolt.id, x: bolt.x, z: bolt.z, travelled: bolt.travelled })),
 				};

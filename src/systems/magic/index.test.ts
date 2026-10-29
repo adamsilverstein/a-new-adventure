@@ -10,6 +10,7 @@ import { t } from '@core/strings';
 import { noMods } from '@core/types';
 import { Scene } from 'three';
 import { createMagicSystem } from '.';
+import { ROOMS } from '../world/rooms';
 import { SHRINE_POOL } from './rules';
 
 const GAUNTLETS = 'founders-gauntlets';
@@ -260,5 +261,29 @@ describe('magic system', () => {
 		s.shrine();
 		expect(s.of('item:granted').at(-1)).toMatchObject({ source: 'shrine', stack: 2 });
 		expect(s.of('magic:changed').at(-1)!.stacks[s.offer()!]).toBe(2);
+	});
+
+	it('makes the shrine prop usable once per generation', () => {
+		// Forest rooms A (#86) places the shrine; until it merges, add one to the stub for this test.
+		const props = ROOMS['mushroom-ring']!.states.base!.props;
+		const added = !props.some((p) => p.id === 'shrine');
+		if (added) props.push({ id: 'shrine', kind: 'shrine', x: 0, z: -1 });
+		const { x, z } = props.find((p) => p.id === 'shrine')!;
+		try {
+			const s = setup();
+			s.start();
+			s.bus.emit('room:entered', { roomId: 'mushroom-ring', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			const shrine = s.entities.interactables.get('mushroom-ring:shrine')!;
+			expect(shrine).toMatchObject({ roomId: 'mushroom-ring', prompt: 'prompt.shrine' });
+			expect(shrine.enabled()).toBe(true);
+			shrine.interact();
+			expect(s.of('chest:opened')).toEqual([{ chestId: 'shrine', kind: 'shrine', roomId: 'mushroom-ring', position: { x, y: 0, z } }]);
+			expect(s.of('item:granted')).toEqual([{ itemId: s.offer(), source: 'shrine', stack: 1 }]);
+			expect(shrine.enabled()).toBe(false);
+			s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			expect(s.entities.interactables.get('mushroom-ring:shrine')).toBeUndefined();
+		} finally {
+			if (added) props.pop();
+		}
 	});
 });

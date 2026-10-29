@@ -45,17 +45,21 @@ try {
 	page.on('pageerror', (e) => console.error('pageerror', e));
 	await page.goto(`http://localhost:${port}/?renderer=none`);
 	for (const [name, clip] of Object.entries(CLIPS)) {
-		const b64 = await page.evaluate(async ({ clip }) => {
+		const { b64, ms } = await page.evaluate(async ({ clip }) => {
 			const m = await import('/src/systems/audio/music/render.ts');
 			const r = await import('/src/systems/audio/render.ts');
 			const unseed = r.seedRandom(7);
+			const t0 = performance.now();
 			const buf = await m.renderMusic(clip.cues, clip.seconds);
+			const ms = performance.now() - t0;
 			unseed();
 			const u8 = r.toWav(buf);
 			let s = '';
 			for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
-			return btoa(s);
+			return { b64: btoa(s), ms };
 		}, { clip });
+		// Offline rendering runs as fast as it can, so this is roughly the share of one core the music costs live.
+		console.log(`${name}: ${clip.seconds} s rendered in ${ms.toFixed(0)} ms (${((ms / 1000 / clip.seconds) * 100).toFixed(1)}% of real time)`);
 		const wav = `${outDir}/${name}.wav`;
 		await writeFile(wav, Buffer.from(b64, 'base64'));
 		if (hasFfmpeg) {

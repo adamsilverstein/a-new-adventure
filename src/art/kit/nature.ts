@@ -324,3 +324,12 @@ export function woodpile({ w, d, h, seed = 1 }: Footprint): Group {
 	}
 	return wrap('kit:woodpile', p);
 }
+
+/** Loose stones at given spots ([x, y, z, size] each), in one mesh: spilled rubble, thrown masonry. */
+export function stones({ at, colour = PALETTE.stoneDark, seed = 1 }: { at: readonly (readonly [number, number, number, number])[]; colour?: number; seed?: number }): Group {
+	const p = new Parts(seed);
+	for (const [x, y, z, size] of at) {
+		p.add(lumpy(new DodecahedronGeometry(size * 0.6, 0), 0.2, seed + Math.round(x * 100)), { color: colour, top: PALETTE.stone, at: [x, y, z], rot: [0.3, x, 0.2], scale: [1, 0.7, 1] });
+	}
+	return wrap('kit:stones', p);
+}

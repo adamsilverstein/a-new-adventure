@@ -1,6 +1,6 @@
 import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
 import { ground, pit, scatter } from './ground';
-import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stump, thicket, tree, treeLine, woodpile } from './nature';
+import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stones, stump, thicket, tree, treeLine, woodpile } from './nature';
 import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
 
 /**
@@ -51,6 +51,7 @@ export const kit = {
 	log,
 	campfire,
 	woodpile,
+	stones,
 	// Forest set pieces.
 	standingStone,
 	outcrop,

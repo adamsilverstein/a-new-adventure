@@ -130,10 +130,18 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	expect(inForest.state.area).toBe('forest');
 	expect(inForest.gains.waltz).toBe(0);
 
-	const spawned = Date.now();
-	await page.evaluate(() => window.__game!.do('spawnEnemy', 'rusher', 3, 3));
-	await page.waitForFunction(() => (window.__game as unknown as { music: MusicSnap }).music.levels.combat > 0.8, undefined, { timeout: 3_000 });
-	expect(Date.now() - spawned).toBeLessThan(1_000);
+	// Timed inside the page, so Playwright round-trips on a loaded machine don't count (thanks, village).
+	const ms = await page.evaluate(
+		() =>
+			new Promise<number>((done) => {
+				const g = window.__game as unknown as { music: MusicSnap; do(a: string, ...args: unknown[]): unknown };
+				const start = performance.now();
+				g.do('spawnEnemy', 'rusher', 3, 3);
+				const poll = () => (g.music.levels.combat > 0.8 || performance.now() - start > 5_000 ? done(performance.now() - start) : requestAnimationFrame(poll));
+				poll();
+			}),
+	);
+	expect(ms).toBeLessThan(1_000);
 
 	await page.evaluate(() => window.__game!.do('setSettings', { musicVolume: 0 }));
 	expect((await audio(page)).buses.music).toBe(0);

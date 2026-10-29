@@ -26,7 +26,7 @@ juice/ maps its feel recipes to cues (`recipes.ts`), so most gameplay sounds nee
 
 ## Cue catalogue
 
-Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, `chime`, `ui`). Add new cues there and list them here. Hear them all in `docs/pr-media/66/catalogue.wav` (start times in `catalogue.txt`).
+Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, `chime`, `ui`). Add new cues there and list them here. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
 
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
@@ -60,11 +60,13 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, 
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
 
+The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.
+
 Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the chime never do. Each cue has a `maxLength` (tail included), and some a `minGap` that drops repeats: the chime (2.5 s), `bank`, the guardian and the seal.
 
 ### The heirloom chime
 
-Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tine with inharmonic overtones and a pluck), landing on a soft low fifth and a breath of pad. About 3 s. Generation 1 plays it in C; each heir is a fifth from their parent (C, G, D, A, E, B, F#...), folded to within a fifth of C so it stays in the music box's range, and generation 13 is back in C (`chimeKey` in `cues/chime.ts`). It plays when something an ancestor left is found or recognised: the inherited chest and the stash chest (after the lid's creak), `stash:opened`, `relic:recovered` and `note:shown`. A chest that also shows a note chimes once. Hear generations 1-4 in `docs/pr-media/66/heirloom-chime.wav`.
+Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tine with inharmonic overtones and a pluck), landing on a soft low fifth and a breath of pad. About 3 s. Generation 1 plays it in C; each heir is a fifth from their parent (C, G, D, A, E, B, F#...), folded to within a fifth of C so it stays in the music box's range, and generation 13 is back in C (`chimeKey` in `cues/chime.ts`). It plays when something an ancestor left is found or recognised: the inherited chest and the stash chest (after the lid's creak), `stash:opened`, `relic:recovered` and `note:shown`. A chest that also shows a note chimes once. Hear generations 1-4 in `docs/pr-media/66/heirloom-chime.mp3`.
 
 ### Cues audio/ plays itself
 
@@ -124,7 +126,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 - **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key. Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
 - **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
-- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys to WAV (with `--before`, also the moments through an older ref's juice sounds).
+- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. Samples are saved as MP3 when ffmpeg is installed.
 
 ## Debug
 

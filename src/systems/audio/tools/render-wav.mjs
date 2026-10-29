@@ -5,7 +5,7 @@
  *   node src/systems/audio/tools/render-wav.mjs [out-dir] --music
  *
  * With --music, writes only music-tour.wav: the music in the village, then
- * the forest, then a forest fight, 7 s each (mono, 24 kHz), and prints how
+ * the forest, then a forest fight, 7 s each (mono), and prints how
  * long the offline render took.
  *
  * Writes, at the default settings:
@@ -17,7 +17,8 @@
  * - heirloom-chime.wav: the chime in generations 1 to 4's keys (mono, 32 kHz).
  * With --before, also renders the moments through that ref's juice/sfx.ts (M1)
  * as m1-moments.wav, with the same seeded noise, and prints how far apart the
- * first 5.6 s are.
+ * first 5.6 s are. When ffmpeg is on the PATH, each WAV becomes a 96 kbps MP3
+ * (about a tenth of the size) and the WAV is deleted, so PR samples stay small.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -53,6 +54,18 @@ const PAN = [
 	{ cue: 'smash-pot', at: 7.0, pan: 0.6 },
 ];
 
+/** Swap a WAV for an MP3 next to it when ffmpeg is available; returns the path kept. */
+async function compress(wav) {
+	try {
+		const mp3 = wav.replace(/\.wav$/, '.mp3');
+		execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', wav, '-codec:a', 'libmp3lame', '-b:a', '96k', mp3]);
+		await rm(wav);
+		return mp3;
+	} catch {
+		return wav;
+	}
+}
+
 await mkdir(outDir, { recursive: true });
 if (beforeRef) await writeFile(m1File, execFileSync('git', ['show', `${beforeRef}:src/systems/juice/sfx.ts`], { cwd: root }));
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
@@ -67,7 +80,7 @@ try {
 			const r = await import('/src/systems/audio/render.ts');
 			const v = { area: 'village', enemies: 0, guardian: false, mourning: false };
 			const t0 = performance.now();
-			const buf = await r.renderMusic([[0, v], [7, { ...v, area: 'forest' }], [14, { ...v, area: 'forest', enemies: 3 }]], 21, 0, 24000);
+			const buf = await r.renderMusic([[0, v], [7, { ...v, area: 'forest' }], [14, { ...v, area: 'forest', enemies: 3 }]], 21, 0, 44100);
 			const ms = performance.now() - t0;
 			const u8 = r.toWav(buf, true);
 			let s = '';
@@ -75,7 +88,7 @@ try {
 			return { ms, wav: btoa(s) };
 		});
 		await writeFile(`${outDir}/music-tour.wav`, Buffer.from(tour.wav, 'base64'));
-		console.log(`wrote ${outDir}/music-tour.wav (21 s rendered offline in ${tour.ms.toFixed(0)} ms)`);
+		console.log(`wrote ${await compress(`${outDir}/music-tour.wav`)} (21 s rendered offline in ${tour.ms.toFixed(0)} ms)`);
 		await browser.close();
 		await server.close();
 		process.exit(0);
@@ -147,7 +160,7 @@ try {
 	);
 	const save = async (name, b64) => {
 		await writeFile(`${outDir}/${name}`, Buffer.from(b64, 'base64'));
-		console.log(`wrote ${outDir}/${name}`);
+		console.log(`wrote ${await compress(`${outDir}/${name}`)}`);
 	};
 	await save('moments.wav', result.moments);
 	await save('catalogue.wav', result.catalogue);

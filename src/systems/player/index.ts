@@ -1,49 +1,175 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext, GameSystem } from '@core/context';
-import type { PlayerHandle } from '@core/entities';
-import type { Vec3 } from '@core/types';
-import { CapsuleGeometry, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
+import { groups, Layer } from '@core/physics';
+import type { Vec2, Vec3 } from '@core/types';
+import { Group, Vector3 } from 'three';
+import { pointerOnGround } from './aim';
+import { HeirMotor, type MotorInput, type Swing } from './motor';
+import { DEFAULT_TUNING, type Tuning } from './tuning';
+import { BODY_CENTRE, HeirVisual } from './visual';
+
+const RADIUS = 0.4;
+const HALF_HEIGHT = 0.45;
+/** Lift the collider off the floor so the controller never snags on it. */
+const FLOAT = 0.05;
+/** How long after the mouse last moved attacks still aim at it. */
+const MOUSE_AIM_SECONDS = 2;
+
+/** Distance from point p to segment a-b on XZ. */
+function segmentDistance(p: Vec2, a: Vec2, b: Vec2): number {
+	const abx = b.x - a.x;
+	const abz = b.z - a.z;
+	const l2 = abx * abx + abz * abz;
+	const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * abx + (p.z - a.z) * abz) / l2)) : 0;
+	return Math.hypot(p.x - (a.x + abx * t), p.z - (a.z + abz * t));
+}
 
 /**
  * player/ (#2): the heir controller - move, dash, attack, smash, interact.
- * STUB: kinematic capsule, no physics body, instant dash, radial attack.
+ * A Rapier kinematic character controller slides the heir along world/'s
+ * static colliders; `HeirMotor` owns the feel.
  */
 export function createPlayerSystem(): GameSystem {
 	let ctx: GameContext;
-	const SPEED = 6;
-	const DASH_SPEED = 18;
-	const DASH_TIME = 0.15;
-	let dashLeft = 0;
+	let collider: RAPIER.Collider | null = null;
+	let controller: RAPIER.KinematicCharacterController | null = null;
+	const tuning: Tuning = structuredClone(DEFAULT_TUNING);
+	const motor = new HeirMotor(tuning);
+	const visual = new HeirVisual();
 
-	const mesh = new Mesh(new CapsuleGeometry(0.4, 0.9, 6, 12), new MeshStandardMaterial({ color: 0xc8503c }));
-	mesh.name = 'heir';
-	mesh.castShadow = true;
-	mesh.position.set(0, 0.85, 0);
+	const root = new Group();
+	root.name = 'heir';
+	root.add(visual.rig);
+	/** Simulated positions at the last two steps, for render interpolation. */
+	const prev = new Vector3();
+	const curr = new Vector3();
+	const offset = new Vector3();
+	const lastPointer = { x: NaN, y: NaN };
+	let pointerMovedAt = -Infinity;
+	/** Breakables already smashed by the current dash. */
+	const dashHits = new Set<string>();
+	let interactTarget: Interactable | null = null;
 
 	const handle: PlayerHandle = {
-		object: mesh,
-		position: mesh.position,
+		object: root,
+		position: root.position,
 		facing: new Vector3(0, 0, 1),
 		velocity: new Vector3(),
 		dashing: false,
 		controllable: false,
 		teleport(to: Vec3) {
-			mesh.position.set(to.x, 0.85, to.z);
+			root.position.set(to.x, 0, to.z);
+			prev.copy(root.position);
+			curr.copy(root.position);
+			collider?.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
+			motor.reset();
 			handle.velocity.set(0, 0, 0);
+			handle.dashing = false;
 		},
 		applyImpulse(impulse: Vec3) {
-			handle.velocity.add(new Vector3(impulse.x, 0, impulse.z));
+			motor.push({ x: impulse.x, z: impulse.z });
 		},
 	};
 
-	const pos = (): Vec3 => ({ x: mesh.position.x, y: mesh.position.y, z: mesh.position.z });
+	/** Body-centre position for event payloads. */
+	const pos = (): Vec3 => ({ x: root.position.x, y: BODY_CENTRE, z: root.position.z });
+	const flat = (v: Vec2): Vec3 => ({ x: v.x, y: 0, z: v.z });
+
+	function aim(): Vec2 | null {
+		const { input, time } = ctx;
+		const p = input.pointer;
+		if (p.x !== lastPointer.x || p.y !== lastPointer.y) {
+			if (!Number.isNaN(lastPointer.x)) pointerMovedAt = time.elapsed;
+			lastPointer.x = p.x;
+			lastPointer.y = p.y;
+		}
+		if (input.device !== 'keyboard' || time.elapsed - pointerMovedAt > MOUSE_AIM_SECONDS) return null;
+		const ground = pointerOnGround(ctx.camera, p, 0.5);
+		if (!ground) return null;
+		const v = { x: ground.x - root.position.x, z: ground.z - root.position.z };
+		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
+	}
+
+	function moveBy(delta: Vec2): void {
+		if (!collider || !controller) {
+			root.position.x += delta.x;
+			root.position.z += delta.z;
+			return;
+		}
+		const solid = motor.dashing ? Layer.static : Layer.static | Layer.breakable | Layer.enemy;
+		controller.computeColliderMovement(collider, { x: delta.x, y: 0, z: delta.z }, ctx.physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, solid));
+		const m = controller.computedMovement();
+		const t = collider.translation();
+		collider.setTranslation({ x: t.x + m.x, y: BODY_CENTRE + FLOAT, z: t.z + m.z });
+		root.position.set(t.x + m.x, 0, t.z + m.z);
+	}
+
+	function swing(s: Swing): void {
+		visual.onSwing(s.combo);
+		ctx.bus.emit('player:attack', {
+			origin: { x: root.position.x + s.direction.x * s.reach, y: 0.5, z: root.position.z + s.direction.z * s.reach },
+			direction: flat(s.direction),
+			radius: s.radius,
+			damage: s.damage,
+			knockback: s.knockback,
+		});
+	}
+
+	/** Dashing through a breakable smashes it: one hit request per breakable per dash. */
+	function dashSmash(from: Vec2, to: Vec2): void {
+		const room = ctx.entities.currentRoomId;
+		for (const d of ctx.entities.damageables.all()) {
+			if (d.kind !== 'breakable' || d.health <= 0 || d.roomId !== room || dashHits.has(d.id)) continue;
+			const p = d.position();
+			if (segmentDistance({ x: p.x, z: p.z }, from, to) > RADIUS + d.radius) continue;
+			dashHits.add(d.id);
+			ctx.bus.emit('player:attack', {
+				origin: { x: p.x, y: 0.5, z: p.z },
+				direction: flat(motor.dashDir),
+				radius: tuning.dashSmashRadius,
+				damage: 1,
+				knockback: tuning.dashSmashKnockback,
+			});
+		}
+	}
+
+	function nearestInteractable(): Interactable | null {
+		const here = root.position;
+		let best: Interactable | null = null;
+		let bestD = Infinity;
+		for (const i of ctx.entities.interactables.all()) {
+			if (!i.enabled()) continue;
+			const p = i.position();
+			const d = Math.hypot(p.x - here.x, p.z - here.z);
+			if (d <= i.radius && d < bestD) {
+				best = i;
+				bestD = d;
+			}
+		}
+		return best;
+	}
 
 	return {
 		id: 'player',
 		init(c) {
 			ctx = c;
-			c.scene.add(mesh);
+			c.scene.add(root);
 			c.entities.player = handle;
-			c.entities.damageables.add({
+
+			const { rapier, world } = c.physics;
+			collider = world.createCollider(
+				rapier.ColliderDesc.capsule(HALF_HEIGHT, RADIUS)
+					.setTranslation(0, BODY_CENTRE + FLOAT, 0)
+					.setCollisionGroups(groups(Layer.player, Layer.static | Layer.enemy | Layer.breakable | Layer.projectile | Layer.sensor)),
+			);
+			controller = world.createCharacterController(0.02);
+			controller.setSlideEnabled(true);
+
+			// Right click is a dash binding; keep the browser menu out of the way.
+			c.renderer?.domElement.addEventListener('contextmenu', (e) => e.preventDefault());
+
+			const damageable: Damageable = {
 				id: 'player',
 				team: 'player',
 				kind: 'player',
@@ -55,68 +181,97 @@ export function createPlayerSystem(): GameSystem {
 				maxHealth: c.run.maxHearts,
 				health: c.run.maxHearts,
 				position: pos,
-				onHit: (hit) => handle.applyImpulse({ x: hit.direction.x * hit.knockback, y: 0, z: hit.direction.z * hit.knockback }),
+				onHit: (hit) => {
+					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
+					visual.onHit();
+				},
 				onDeath: () => {
 					handle.controllable = false;
+					handle.dashing = false;
+					visual.dead = true;
 				},
-			});
+			};
+			c.entities.damageables.add(damageable);
+
 			c.bus.on('run:started', () => {
+				motor.reset();
+				visual.reset();
 				handle.controllable = true;
-				mesh.visible = true;
+				root.visible = true;
 			});
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
+
+			c.debug.expose('player', () => ({
+				controllable: handle.controllable,
+				dashing: motor.dashing,
+				combo: motor.combo,
+				recovery: motor.recovery,
+				facing: { ...motor.facing },
+				velocity: { x: handle.velocity.x, z: handle.velocity.z },
+				interactTarget: interactTarget?.id ?? null,
+			}));
+			c.debug.expose('playerTuning', () => ({ ...tuning }));
+			c.debug.action('tunePlayer', ((patch: Partial<Tuning>) => Object.assign(tuning, patch)) as never);
 		},
 		update(dt) {
-			if (!handle.controllable) return;
+			prev.copy(curr);
+			interactTarget = handle.controllable ? nearestInteractable() : null;
+			if (!handle.controllable) {
+				curr.copy(root.position);
+				return;
+			}
 			const { input, bus } = ctx;
-			const move = input.move();
-			if (move.x !== 0 || move.y !== 0) handle.facing.set(move.x, 0, move.y).normalize();
+			const axis = input.move();
+			const intent: MotorInput = {
+				move: { x: axis.x, z: axis.y },
+				dash: input.pressed('dash'),
+				attack: input.pressed('attack'),
+				aim: aim(),
+			};
+			// Others (tests, cutscenes) may set facing directly.
+			motor.facing = { x: handle.facing.x, z: handle.facing.z };
 
-			if (input.pressed('dash') && dashLeft <= 0) {
-				dashLeft = DASH_TIME;
-				bus.emit('player:dash', { from: pos(), direction: { x: handle.facing.x, y: 0, z: handle.facing.z } });
+			const step = motor.step(dt, intent);
+			const from = { x: root.position.x, z: root.position.z };
+			if (step.dashStarted) {
+				dashHits.clear();
+				visual.onDash();
+				bus.emit('player:dash', { from: pos(), direction: flat(step.dashStarted) });
 			}
-			if (dashLeft > 0) {
-				dashLeft -= dt;
-				handle.dashing = true;
-				mesh.position.addScaledVector(handle.facing, DASH_SPEED * dt);
-				if (dashLeft <= 0) {
-					handle.dashing = false;
-					bus.emit('player:dash-ended', { position: pos() });
-				}
-			} else {
-				mesh.position.x += move.x * SPEED * dt;
-				mesh.position.z += move.y * SPEED * dt;
+			if (step.swing) swing(step.swing);
+			if (step.dashEnded) {
+				visual.onDashEnd();
+				bus.emit('player:dash-ended', { position: pos() });
 			}
-			// Knockback decays quickly.
-			mesh.position.addScaledVector(handle.velocity, dt);
-			handle.velocity.multiplyScalar(Math.max(0, 1 - 10 * dt));
 
-			if (input.pressed('attack')) {
-				const f = handle.facing;
-				bus.emit('player:attack', {
-					origin: { x: mesh.position.x + f.x * 0.8, y: 0.5, z: mesh.position.z + f.z * 0.8 },
-					direction: { x: f.x, y: 0, z: f.z },
-					radius: 1,
-					damage: 1,
-					knockback: 6,
-				});
-			}
+			moveBy(step.delta);
+			const to = { x: root.position.x, z: root.position.z };
+			if (motor.dashing || step.dashEnded) dashSmash(from, to);
+
+			handle.dashing = motor.dashing;
+			handle.facing.set(motor.facing.x, 0, motor.facing.z);
+			handle.velocity.set((to.x - from.x) / dt, 0, (to.z - from.z) / dt);
+			curr.copy(root.position);
 
 			if (input.pressed('interact')) {
-				const here = mesh.position;
-				const target = ctx.entities.interactables
-					.all()
-					.filter((i) => i.enabled())
-					.map((i) => ({ i, d: Math.hypot(i.position().x - here.x, i.position().z - here.z) }))
-					.filter(({ i, d }) => d <= i.radius)
-					.sort((a, b) => a.d - b.d)[0]?.i;
+				const target = nearestInteractable();
 				bus.emit('player:interact', { position: pos(), targetId: target?.id ?? null });
 				target?.interact();
 			}
+		},
+		frame(alpha, realDt) {
+			// Draw between the last two steps; the root stays at the simulated position for other systems.
+			offset.lerpVectors(prev, curr, alpha).sub(curr);
+			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
+			visual.update(realDt, offset, handle.facing, speed, handle.dashing);
+		},
+		dispose() {
+			if (controller) ctx.physics.world.removeCharacterController(controller);
+			if (collider) ctx.physics.world.removeCollider(collider, false);
+			ctx.scene.remove(root);
 		},
 	};
 }

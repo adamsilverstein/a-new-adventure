@@ -1,0 +1,26 @@
+import type { Storylet } from '../storylets';
+
+/** Ambient lines on entering a room. No speaker: hud/ shows them as the narrator. */
+export const PLACES: Storylet[] = [
+	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
+	{ id: 'place.fell-here', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here', cooldown: 1 },
+	{ id: 'place.relic-here', channel: 'place', when: { relicHere: true }, line: 'story.place.relic-here', cooldown: 1 },
+	{ id: 'place.flooded', channel: 'place', when: { here: 'well-yard', hereState: 'flooded' }, line: 'story.place.flooded', once: true },
+	{ id: 'place.collapsed', channel: 'place', when: { here: 'pot-corridor', hereState: 'collapsed' }, line: 'story.place.collapsed', once: true },
+	{ id: 'place.opened-wall', channel: 'place', when: { here: 'market-street', hereState: 'opened-wall' }, line: 'story.place.opened-wall', once: true },
+	{ id: 'place.gate', channel: 'place', when: { here: 'back-alley' }, line: 'story.place.gate', once: true },
+	{ id: 'place.chapel', channel: 'place', when: { here: 'chapel', generation: { gte: 2 } }, line: 'story.place.chapel', once: true },
+	{ id: 'place.forest', channel: 'place', when: { here: 'forest-edge' }, line: 'story.place.forest', once: true },
+];
+
+export const PLACE_STRINGS: Record<string, string> = {
+	'story.place.home': 'Someone has left flowers on the doorstep for {lastHeir}.',
+	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
+	'story.place.relic-here': "Something of the family's glints here, left by a fallen heir.",
+	'story.place.flooded': "Water laps over the well's lip. The yard has become a pond.",
+	'story.place.collapsed': 'The floor has given way. Old pots lie in pieces far below.',
+	'story.place.opened-wall': 'The shop front has fallen in. Something waits in the back room.',
+	'story.place.gate': 'North stands the forest gate. The trees beyond are older than the kingdom.',
+	'story.place.chapel': "Someone has carved the family's names beside the chapel door.",
+	'story.place.forest': 'The branches close overhead. Somewhere ahead, the seal is waiting.',
+};

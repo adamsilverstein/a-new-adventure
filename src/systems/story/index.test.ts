@@ -1,0 +1,174 @@
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '@core/bus';
+import type { GameContext } from '@core/context';
+import { Debug } from '@core/debug';
+import { Entities, newRunState } from '@core/entities';
+import type { GameEvents } from '@core/events';
+import { KingdomStore } from '@core/kingdom';
+import { createPhysics } from '@core/physics';
+import { MemoryStorage } from '@core/storage';
+import { registerStrings } from '@core/strings';
+import { Scene } from 'three';
+import { createStorySystem, type StorySlice } from '.';
+import { threeGenerations } from './fixtures/three-generations';
+import type { Storylet } from './storylets';
+
+registerStrings({ 'room.forest-edge': 'Forest edge', 'room.pot-corridor': 'Pot corridor', 'room.well-yard': 'Well yard' });
+
+const physics = await createPhysics();
+
+function setup(storage = new MemoryStorage(), storylets?: Storylet[]) {
+	const bus = new EventBus<GameEvents>();
+	const kingdom = new KingdomStore(storage, bus, 'test', 11);
+	const log: { type: string; payload: unknown }[] = [];
+	bus.onAny((type, payload) => log.push({ type, payload }));
+	const entities = new Entities();
+	const scene = new Scene();
+	const ctx = { bus, kingdom, run: newRunState(), debug: new Debug(), entities, scene, physics } as unknown as GameContext;
+	const system = createStorySystem(storylets);
+	system.init(ctx);
+	const of = <K extends keyof GameEvents>(type: K) => log.filter((e) => e.type === type).map((e) => e.payload as GameEvents[K]);
+	const started = () => bus.emit('generation:started', { generation: kingdom.get().generation, heirName: kingdom.get().heir.name, changedRooms: [] });
+	return { bus, kingdom, of, started, storage, entities, scene, system };
+}
+
+/** A storage holding the three-generation fixture as kingdom `test`. */
+function fixtureStorage(): MemoryStorage {
+	const storage = new MemoryStorage();
+	storage.setItem('ana:kingdom:test', JSON.stringify({ ...threeGenerations(), kingdomId: 'test' }));
+	return storage;
+}
+
+describe('story system', () => {
+	it('opens generation 1 with the once-upon-a-time line', () => {
+		const s = setup();
+		s.started();
+		expect(s.of('storylet:fired')).toEqual([{ storyletId: 'chronicle.once-upon', channel: 'chronicle', roomId: null }]);
+		expect(s.of('bark:show')[0]).toMatchObject({ channel: 'chronicle', speaker: null, position: null, text: expect.stringContaining('Aldric') });
+	});
+
+	it('tells where the last heir fell on the next generation card', () => {
+		const s = setup(fixtureStorage());
+		s.started();
+		const [line] = s.of('bark:show');
+		expect(line?.channel).toBe('chronicle');
+		expect(line?.text).toContain('forest edge');
+		expect(line?.text).not.toMatch(/\{\w+\}/);
+	});
+
+	it('shows the same chronicle line again after a reload instead of firing another', () => {
+		const storage = fixtureStorage();
+		const first = setup(storage);
+		first.started();
+		const text = first.of('bark:show')[0]?.text;
+		const again = setup(storage);
+		again.started();
+		expect(again.of('storylet:fired')).toEqual([]);
+		expect(again.of('bark:show')[0]?.text).toBe(text);
+	});
+
+	it('keeps a once storylet fired across reloads', () => {
+		const lines: Storylet[] = [
+			{ id: 'hello', channel: 'place', when: { here: 'village' }, line: 'story.chronicle.once-upon', once: true },
+			{ id: 'later', channel: 'place', when: {}, line: 'story.chronicle.once-upon' },
+		];
+		// world/ saves right after room:entered.
+		const enter = ({ bus, kingdom }: ReturnType<typeof setup>) => {
+			bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			kingdom.save();
+		};
+		const storage = new MemoryStorage();
+		const first = setup(storage, lines);
+		enter(first);
+		expect(first.of('storylet:fired').map((e) => e.storyletId)).toEqual(['hello']);
+		const reloaded = setup(storage, lines);
+		enter(reloaded);
+		expect(reloaded.of('storylet:fired').map((e) => e.storyletId)).toEqual(['later']);
+		expect(reloaded.kingdom.slice<StorySlice>('story', () => ({ fired: {}, chronicle: null })).fired.hello).toEqual({ count: 1, lastGeneration: 1 });
+	});
+
+	it('picks the same tied line for the same kingdom', () => {
+		const text = () => {
+			const s = setup(fixtureStorage());
+			s.started();
+			return s.of('bark:show')[0]?.text;
+		};
+		expect(text()).toBe(text());
+	});
+
+	it('forgets what it fired when the kingdom resets', () => {
+		const s = setup();
+		s.started();
+		s.kingdom.reset();
+		s.started();
+		expect(s.of('storylet:fired').map((e) => e.storyletId)).toEqual(['chronicle.once-upon', 'chronicle.once-upon']);
+	});
+
+	it('skips a line whose place is unknown rather than showing a raw placeholder', () => {
+		const storage = new MemoryStorage();
+		const save = new KingdomStore(storage, new EventBus<GameEvents>(), 'test', 11);
+		save.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Brenna', generation: 2 };
+			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: null, coinsBanked: 0, coinsLost: 0 });
+		});
+		save.save();
+		const s = setup(storage);
+		s.started();
+		expect(s.of('bark:show').map((b) => b.text)).toEqual(['Aldric did not come home. Now Brenna takes up the sword.']);
+	});
+});
+
+describe('village witnesses', () => {
+	const enter = ({ bus }: ReturnType<typeof setup>, roomId: string, stateId = 'base') =>
+		bus.emit('room:entered', { roomId, stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+	const talkTo = (s: ReturnType<typeof setup>, id: string) => s.entities.interactables.all().find((i) => i.id.endsWith(`npc:${id}`))!.interact();
+
+	it('places a witness on room entry and clears them on exit', () => {
+		const s = setup();
+		enter(s, 'village');
+		const npc = s.entities.interactables.all().find((i) => i.id === 'village:npc:child');
+		expect(npc).toMatchObject({ prompt: 'prompt.talk', roomId: 'village' });
+		expect(s.scene.getObjectByName('npc:child')).toBeDefined();
+		s.bus.emit('room:exited', { roomId: 'village' });
+		expect(s.entities.interactables.all()).toEqual([]);
+		expect(s.scene.getObjectByName('npc:child')).toBeUndefined();
+	});
+
+	it('talking emits npc:talked and a bark from the witness, above their head', () => {
+		const s = setup();
+		enter(s, 'village');
+		talkTo(s, 'child');
+		expect(s.of('npc:talked')).toEqual([{ npcId: 'child', roomId: 'village' }]);
+		const [bark] = s.of('bark:show');
+		expect(bark).toMatchObject({ channel: 'bark', speaker: 'Pip', position: { x: -1.5, z: 5 } });
+		expect(bark!.position!.y).toBeGreaterThan(1);
+		expect(bark!.durationMs).toBeGreaterThanOrEqual(2500);
+	});
+
+	it('after a death in the well yard, the elder names it', () => {
+		const storage = new MemoryStorage();
+		const save = new KingdomStore(storage, new EventBus<GameEvents>(), 'test', 11);
+		save.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Brenna', generation: 2 };
+			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'well-yard', coinsBanked: 0, coinsLost: 0 });
+		});
+		save.save();
+		const s = setup(storage);
+		enter(s, 'village');
+		talkTo(s, 'elder');
+		const bark = s.of('bark:show').find((b) => b.speaker === 'Old Maren');
+		expect(bark?.text).toContain('well yard');
+		expect(bark?.text).toContain('Aldric');
+	});
+
+	it('says a topical line once a generation, then falls back to small talk', () => {
+		const s = setup();
+		enter(s, 'village');
+		for (let i = 0; i < 4; i++) talkTo(s, 'elder');
+		const ids = s.of('storylet:fired').map((e) => e.storyletId);
+		expect(ids.filter((id) => id === 'elder.oath' || id === 'elder.oath-gate')).toHaveLength(2);
+		expect(ids.slice(2).every((id) => id.startsWith('elder.hello'))).toBe(true);
+	});
+});

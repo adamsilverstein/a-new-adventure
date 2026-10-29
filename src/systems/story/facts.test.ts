@@ -1,0 +1,91 @@
+import { describe, expect, it } from 'vitest';
+import { newRunState } from '@core/entities';
+import { newKingdom } from '@core/kingdom';
+import { ROOMS } from '../world/rooms';
+import { buildFacts, lineVars } from './facts';
+import { threeGenerations } from './fixtures/three-generations';
+
+describe('buildFacts', () => {
+	it('flattens a three-generation save into facts', () => {
+		const run = { ...newRunState(), pouch: 7, roomsVisited: ['village', 'pot-corridor'] };
+		expect(buildFacts(threeGenerations(), ROOMS, run)).toEqual({
+			generation: 3,
+			heir: 'Cedric',
+			bank: 40,
+			heirs: 2,
+			deaths: 2,
+			'deaths:pot-corridor': 1,
+			'deaths:forest-edge': 1,
+			founder: 'Aldric',
+			lastHeir: 'Brenna',
+			lastCause: 'died',
+			lastCoinsLost: 12,
+			lastCoinsBanked: 0,
+			lastRoom: 'forest-edge',
+			// Room names come from world/'s string table, absent in a unit test.
+			lastPlace: 'room.forest-edge',
+			lastArea: 'forest',
+			lastRoomDeaths: 1,
+			lastRelicWaiting: true,
+			lastFound: 'ember-charm',
+			elderHeir: 'Aldric',
+			elderCause: 'died',
+			elderRoom: 'pot-corridor',
+			elderPlace: 'room.pot-corridor',
+			'room:village': 'base',
+			'visited:village': true,
+			'room:pot-corridor': 'overgrown',
+			'visited:pot-corridor': true,
+			'room:pot-corridor:changed': 2,
+			'room:forest-edge': 'trampled',
+			'visited:forest-edge': true,
+			'room:forest-edge:changed': 3,
+			'room:old-shrine': 'base',
+			changedPlace: 'room.forest-edge',
+			changedRooms: 2,
+			changedThisGeneration: 1,
+			roomsVisited: 3,
+			relics: 1,
+			relicCoins: 12,
+			'relic:forest-edge': true,
+			items: 2,
+			finds: 3,
+			'item:founders-gauntlets': 1,
+			'item:ember-charm': 2,
+			stashesHidden: 1,
+			stashesWaiting: 1,
+			stashesOpened: 0,
+			stashHider: 'Aldric',
+			stashPlace: 'room.old-shrine',
+			'guardian:old-stag:met': 1,
+			'guardian:old-stag:spared': 1,
+			'guardian:old-stag:slain': 0,
+			'guardian:old-stag:disposition': 'friendly',
+			'guardian:old-stag:last': 'spared',
+			guardiansSpared: 1,
+			guardiansSlain: 0,
+			'seal:forest-seal': false,
+			sealsBroken: 0,
+			pouch: 7,
+			runRooms: 2,
+		});
+	});
+
+	it('leaves the last heir out for the founder', () => {
+		const f = buildFacts(newKingdom('k', 1), ROOMS);
+		expect(f).toMatchObject({ generation: 1, heir: 'Aldric', deaths: 0, changedRooms: 0 });
+		expect(f.lastHeir).toBeUndefined();
+		expect(f.pouch).toBeUndefined();
+	});
+
+	it('counts an M1 item with no recorded find as one copy', () => {
+		const save = { ...newKingdom('k', 1), items: ['founders-gauntlets'] };
+		expect(buildFacts(save, ROOMS)['item:founders-gauntlets']).toBe(1);
+	});
+});
+
+describe('lineVars', () => {
+	it('keeps plain-named text and numbers for placeholders', () => {
+		expect(lineVars({ heir: 'Cedric', deaths: 2, 'room:village': 'base', 'visited:village': true, sealed: false })).toEqual({ heir: 'Cedric', deaths: 2 });
+	});
+});

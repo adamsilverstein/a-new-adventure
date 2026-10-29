@@ -172,6 +172,8 @@ export interface Counts {
 	inheritedChestOpened: boolean;
 	itemsGranted: string[];
 	notesShown: number;
+	/** Swarm critters killed. `kills` and `killsByKind.swarm` count a swarm once, when its last critter dies. */
+	swarmCritterKills: number;
 	/** Hits taken by the enemy kind behind them (`rusher`, `caster`, `swarm`, `guardian`...). */
 	hitsByKind: Record<string, number>;
 	swarmHits: number;

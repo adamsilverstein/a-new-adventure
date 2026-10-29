@@ -274,6 +274,22 @@ describe('TelemetryRecorder', () => {
 		]);
 	});
 
+	it('counts a swarm as one kill when its last critter dies, and the critters on their own', () => {
+		const { bus, startRun, run } = setup();
+		startRun(1);
+		const ids = [0, 1, 2].map((i) => `hive:swarm-1.${i}`);
+		for (const id of [...ids, 'hive:swarm-2.0']) bus.emit('enemy:spawned', { id, kind: 'swarm', roomId: 'hive', position: vec3() });
+		const die = (id: string) => bus.emit('enemy:died', { id, kind: 'swarm', roomId: 'hive', position: vec3() });
+		die(ids[0]!);
+		die(ids[1]!);
+		expect(run(0).counts).toMatchObject({ kills: 0, swarmCritterKills: 2 });
+		die(ids[2]!);
+		expect(run(0).counts).toMatchObject({ kills: 1, killsByKind: { swarm: 1 }, swarmCritterKills: 3 });
+		bus.emit('enemy:died', { id: 'hive:r1', kind: 'rusher', roomId: 'hive', position: vec3() });
+		die('hive:swarm-2.0');
+		expect(run(0).counts).toMatchObject({ kills: 3, killsByKind: { swarm: 2, rusher: 1 }, swarmCritterKills: 4 });
+	});
+
 	it('records a tell once when the heir comes within 6 m, and whether they saw it before entering', () => {
 		const { bus, rec, state, startRun, run } = setup();
 		state.tells = [

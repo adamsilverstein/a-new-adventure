@@ -95,7 +95,8 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `loot.relicsRecovered[]` | `relicId`, `coins`, `fromGeneration`, `roomId` |
 | `counts.smashes`, `.smashesByKind` | Breakables destroyed (`pot`, `crate`, `cracked-wall`, ...) |
 | `counts.dashSmashes` | Of those, during a dash or within 250 ms after one |
-| `counts.kills`, `.killsByKind` | Enemies killed |
+| `counts.kills`, `.killsByKind` | Enemies killed. A swarm counts once, when its last critter dies, so one swarm of eight doesn't read as eight kills |
+| `counts.swarmCritterKills` | Swarm critters killed, one by one |
 | `counts.dashes`, `.attacks`, `.interacts` | Verb uses |
 | `counts.hitsTaken`, `.heartsLost` | Hits on the heir and hearts lost (fractional with the damage assist) |
 | `counts.chestsOpened`, `.wallsBroken` | Chests (including the inherited one) and cracked walls |

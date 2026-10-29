@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
-import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
 
 interface AttackRequest {
 	attackerId: string;
@@ -73,7 +73,7 @@ export function createCombatSystem(): GameSystem {
 		}
 	}
 
-	/** Dash-smash: the heir's body is the weapon while dashing, against breakables only. */
+	/** Dash-smash: the heir's body is the weapon while dashing, against breakables and swarm critters. */
 	function resolveDashContact(at?: Vec3): void {
 		const player = ctx.entities.player;
 		const body = ctx.entities.damageables.get('player');
@@ -82,7 +82,7 @@ export function createCombatSystem(): GameSystem {
 		const reach = (body?.radius ?? 0.45) + DASH_REACH;
 		const room = ctx.entities.currentRoomId;
 		for (const target of ctx.entities.damageables.all()) {
-			if (target.kind !== 'breakable' || target.health <= 0 || target.roomId !== room || dashHits.has(target.id)) continue;
+			if (!dashSmashes(target) || target.health <= 0 || target.roomId !== room || dashHits.has(target.id)) continue;
 			const p = target.position();
 			if (!overlaps(here, reach, p, target.radius)) continue;
 			dashHits.add(target.id);

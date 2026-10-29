@@ -6,8 +6,8 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 
 | | |
 |---|---|
-| Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` |
-| Consumes | `run:started` (make controllable, apply family items), `room:entered` (teleport to `spawn`), `item:granted` (`founders-gauntlets`) |
+| Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact`, `player:cast` |
+| Consumes | `run:started` (make controllable), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
 | Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items` |
 
@@ -31,7 +31,8 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 - `PlayerHandle.facing` may be set by others (tests, cutscenes); the controller reads it each step.
 - Attacks are requests: `player:attack` carries a hit circle; combat/ decides what was hit. There is no attack kind in the payload: combo hits and dash strikes are both `player:attack`.
 - Collision: walking is blocked by `Layer.static`, `Layer.enemy` and `Layer.breakable` colliders; dashing only by `Layer.static`. `Layer.debris` never blocks the heir.
-- `item:granted` with `founders-gauntlets` (generation/'s inherited chest): the combo finisher and dash strike get 1.5x radius and +1 damage, with a matching bigger swing arc. It applies the moment it's granted, and on every later `run:started` while `kingdom.items` contains the id (generation/ adds it), since family magic items stack across generations.
+- **Family items** arrive as `HeirMods` on `magic:changed` (magic/ emits it on `run:started` and after every grant). `attackDamage` adds to every swing; `smashRadius` and `smashDamage` scale the combo finisher and dash strike, with a matching bigger swing arc (the founder's gauntlets: 1.5x radius, +1 damage); `dashDistance` lengthens the dash at the same speed.
+- **Cast** (Q, V, middle click, LB): with `mods.spell` set, emits `player:cast` aimed like an attack (mouse, then stick, then facing). It's a request; magic/ owns the cooldown and the bolt.
 - `PlayerHandle.controllable` is false while dead; combat/ calls the player damageable's `onDeath`. The body tips over; `run:started` restores it.
 - Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation, bounce, squash and the swing arc. juice/ can attach to either.
 

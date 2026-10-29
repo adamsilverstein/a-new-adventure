@@ -124,11 +124,10 @@ export const STAGE = {
 	/** Look-at point for the close-up: between the two heads and the lid. */
 	focus: { x: -0.3, y: 1.15, z: -0.3 },
 	/**
-	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40);
-	 * the greybox heir is too wide to share that frame with the grandfather, so
-	 * this sits further out (heads about 80 px). Pull in once #59's heir lands.
+	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40). With
+	 * #59's heir at 1.15x, both heads fit at 2.6 m with a little room at the sides.
 	 */
-	distance: 3.8,
+	distance: 2.6,
 } as const;
 
 /** Unit facing from the kneel spot to the chest, in room coordinates. */

@@ -1,8 +1,6 @@
 import {
 	AdditiveBlending,
 	BoxGeometry,
-	CapsuleGeometry,
-	ConeGeometry,
 	CylinderGeometry,
 	Group,
 	type Material,
@@ -14,6 +12,7 @@ import {
 	SphereGeometry,
 	TorusGeometry,
 } from 'three';
+import { atAge, buildHeir } from '@art/index';
 import type { HeirLook } from '@core/types';
 import type { PropDef } from '../world/rooms';
 import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
@@ -21,37 +20,24 @@ import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash'
 /** Crest height: above the interact prompt, so the "not yet" stays in view. */
 const CREST_Y = 2.6;
 
-/**
- * Placeholder ancestor: a translucent heir shape with a cape and an old man's
- * beard, tinted from the look. #59 swaps this one function for
- * `buildHeir(look).group` from src/art; everything else stays.
- */
-export function buildAncestorFigure(look: HeirLook): { group: Group; materials: MeshStandardMaterial[] } {
-	const hue = (look.seed % 360) / 360;
-	const ghost = tinted;
-	const body = ghost(hue, 0.75);
-	const cape = ghost(0.6, 0.55);
-	const beard = ghost(0, 0.95);
-	const group = new Group();
-	group.name = 'ancestor';
-	const torso = new Mesh(new CapsuleGeometry(0.36, 0.85, 6, 12), body);
-	torso.position.y = 0.8;
-	const head = new Mesh(new SphereGeometry(0.2, 14, 10), body);
-	head.position.y = 1.55;
-	const chin = new Mesh(new ConeGeometry(0.15, 0.32, 8), beard);
-	chin.position.set(0, 1.36, 0.14);
-	chin.rotation.x = Math.PI;
-	const back = new Mesh(new BoxGeometry(0.6, 0.95, 0.08), cape);
-	back.position.set(0, 0.95, -0.36);
-	group.add(torso, head, chin, back);
-	return { group, materials: [body, cape, beard] };
-}
+/** player/'s HEIR_SCALE (#104), so the grandfather stands as tall as the heir beside him. Systems can't import each other. */
+const ANCESTOR_SCALE = 1.15;
 
-function tinted(h: number, l: number): MeshStandardMaterial {
-	const m = new MeshStandardMaterial({ transparent: true, opacity: 0, depthWrite: false, roughness: 1 });
-	m.color.setHSL(h, 0.35, l);
-	m.emissive.setHSL(0.58, 0.5, 0.45);
-	return m;
+/**
+ * The grandfather: src/art's heir for the stored look, aged old, on its own
+ * translucent copy of the heir material (`ownMaterial()` keeps the warm rim).
+ */
+export function buildAncestorFigure(look: HeirLook): { group: Group; materials: MeshStandardMaterial[]; dispose(): void } {
+	const heir = buildHeir(atAge(look, 'old'));
+	heir.group.name = 'ancestor';
+	heir.group.scale.setScalar(ANCESTOR_SCALE);
+	heir.pose('idle');
+	const ghost = heir.ownMaterial();
+	ghost.transparent = true;
+	ghost.depthWrite = false;
+	ghost.opacity = 0;
+	ghost.emissive.setHSL(0.58, 0.5, 0.45);
+	return { group: heir.group, materials: [ghost], dispose: () => heir.dispose() };
 }
 
 /** The family blade: steel, a gold guard, a leather grip. Points down along -y from the guard when placed. */
@@ -90,7 +76,7 @@ export class StashScene {
 	private readonly crestMat = new MeshStandardMaterial({ color: 0x6b5a3a, metalness: 0.4, roughness: 0.5, emissive: 0xffc35a, emissiveIntensity: 0 });
 	private readonly blade = buildBlade();
 	private readonly light = new PointLight(0xffcf7a, 0, 6, 1.5);
-	private ancestor: { group: Group; materials: MeshStandardMaterial[] } | null = null;
+	private ancestor: { group: Group; materials: MeshStandardMaterial[]; dispose(): void } | null = null;
 	private readonly owned: (Material | { dispose(): void })[] = [];
 	status: StashStatus = 'unclaimed';
 	/** Seconds left on the "not yet" shudder. */
@@ -164,10 +150,10 @@ export class StashScene {
 	open(ms: number, look: HeirLook): void {
 		const f = openFrame(ms);
 		if (!this.ancestor) {
-			this.ancestor = buildAncestorFigure({ ...look, age: 'old' });
+			this.ancestor = buildAncestorFigure(look);
 			this.ancestor.group.position.set(STAGE.ancestor.x, STAGE.ancestor.y, STAGE.ancestor.z);
 			this.root.add(this.ancestor.group);
-			this.owned.push(...this.ancestor.materials);
+			this.owned.push(this.ancestor);
 		}
 		for (const m of this.ancestor.materials) m.opacity = 0.6 * f.ancestor;
 		this.ancestor.group.visible = f.ancestor > 0.01;

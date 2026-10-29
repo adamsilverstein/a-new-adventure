@@ -4,6 +4,7 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { PadNavigator, type PadCommand } from './padnav';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
+import { KingdomReset } from './reset';
 import { registerSettingsStrings } from './strings';
 import './settings.css';
 
@@ -61,6 +62,10 @@ export function createSettingsSystem(): GameSystem {
 	let status: HTMLElement;
 	let controls: HTMLElement;
 	let shakeRow: HTMLElement;
+	let reset: KingdomReset;
+	let kingdomSummary: HTMLElement;
+	let kingdomAsk: HTMLElement;
+	let kingdomConfirm: HTMLElement;
 
 	function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
 		const node = Object.assign(document.createElement(tag), props);
@@ -143,9 +148,52 @@ export function createSettingsSystem(): GameSystem {
 				),
 				section(t('settings.controls'), controls, el('div', { className: 'ana-buttons' }, resetControls, resetAll)),
 				section(t('settings.playtest'), el('div', { className: 'ana-buttons' }, telemetryButton('download', 'menu.exportTelemetry'), telemetryButton('clipboard', 'menu.copyTelemetry'))),
+				kingdomSection(),
 			),
 			el('footer', { className: 'ana-menu-foot' }, status, el('p', { className: 'ana-hint' }, t('settings.padHint'))),
 		);
+	}
+
+	/**
+	 * New kingdom (#18): last in the menu, and a second step inside it. Keep
+	 * sits where New kingdom was and takes focus, so a double press keeps.
+	 */
+	function kingdomSection(): HTMLElement {
+		const start = el('button', { type: 'button', id: 'kingdom-new' }, t('settings.kingdom.new'));
+		const keep = el('button', { type: 'button', id: 'kingdom-keep' }, t('settings.kingdom.keep'));
+		const erase = el('button', { type: 'button', id: 'kingdom-erase', className: 'ana-danger' }, t('settings.kingdom.erase'));
+		kingdomSummary = el('p', { className: 'ana-hint', id: 'kingdom-summary' });
+		const warning = el('p', { className: 'ana-warning', id: 'kingdom-warning' }, t('settings.kingdom.warning'));
+		kingdomAsk = el('div', { className: 'ana-buttons' }, start);
+		kingdomConfirm = el('div', { className: 'ana-confirm', id: 'kingdom-confirm', hidden: true }, warning, el('div', { className: 'ana-buttons' }, keep, erase));
+		kingdomConfirm.setAttribute('role', 'group');
+		kingdomConfirm.setAttribute('aria-labelledby', warning.id);
+		start.addEventListener('click', () => {
+			reset.request();
+			syncKingdom();
+			keep.focus();
+		});
+		keep.addEventListener('click', () => cancelReset(true));
+		erase.addEventListener('click', () => {
+			if (!reset.confirm()) return;
+			announce(t('settings.kingdom.erased'));
+			syncKingdom();
+		});
+		return section(t('settings.kingdom'), kingdomSummary, kingdomAsk, kingdomConfirm);
+	}
+
+	function cancelReset(refocus: boolean): void {
+		if (reset.state !== 'confirming') return;
+		reset.cancel();
+		syncKingdom();
+		if (refocus) document.getElementById('kingdom-new')?.focus();
+	}
+
+	function syncKingdom(): void {
+		const save = ctx.kingdom.get();
+		kingdomSummary.textContent = t('settings.kingdom.summary', { generation: save.generation, heir: save.heir.name, bank: save.bank });
+		kingdomAsk.hidden = reset.state !== 'idle';
+		kingdomConfirm.hidden = reset.state !== 'confirming';
 	}
 
 	/** telemetry/ owns the data; the menu only asks for it. */
@@ -208,6 +256,7 @@ export function createSettingsSystem(): GameSystem {
 		toggles.get('rumble')!.checked = s.rumble;
 		toggles.get('shake')!.checked = s.screenShake > 0;
 		shakeRow.hidden = s.screenShake === 0;
+		syncKingdom();
 		renderControls();
 	}
 
@@ -277,6 +326,7 @@ export function createSettingsSystem(): GameSystem {
 	function onClosed(): void {
 		if (!paused) return;
 		capture = null;
+		cancelReset(false);
 		resuming = true;
 		delete dialog.dataset.input;
 	}
@@ -318,6 +368,9 @@ export function createSettingsSystem(): GameSystem {
 				if (active && active !== dialog && !isRange) active.click();
 				return;
 			case 'back':
+				// B steps out of the New kingdom question before it closes the menu.
+				if (reset.state === 'confirming') return cancelReset(true);
+				return close();
 			case 'close':
 				return close();
 		}
@@ -328,6 +381,7 @@ export function createSettingsSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerSettingsStrings();
+			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();
 			c.overlay.append(dialog);
 			dialog.addEventListener('close', onClosed);

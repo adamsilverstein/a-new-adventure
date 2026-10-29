@@ -6,6 +6,7 @@
 	--menu-line: #4a4454;
 	--menu-accent: #f0c35a;
 	--menu-focus: #ffffff;
+	--menu-danger: #ef8f6d;
 
 	inline-size: min(44em, calc(100vw - 2em));
 	max-block-size: calc(100dvh - 2em);
@@ -250,4 +251,24 @@
 	.ana-row label {
 		grid-column: 1 / -1;
 	}
+}
+
+.ana-confirm {
+	margin-block-start: 0.5em;
+	padding: 0.75em;
+	border: 0.15em dashed var(--menu-danger);
+	border-radius: 0.35em;
+}
+
+.ana-warning {
+	margin: 0;
+	font-weight: 700;
+}
+
+/* A dashed border, not just colour, so it reads in the colour-safe palette too. */
+.ana-menu .ana-danger {
+	border: 0.15em dashed var(--menu-danger);
+	background: transparent;
+	color: var(--menu-fg);
+	font-weight: 700;
 }

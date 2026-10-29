@@ -62,3 +62,27 @@ test('walk from the village through the north gate to ember-hollow', async ({ pa
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('ember-hollow');
 	expect(errors).toEqual([]);
 });
+
+test('once the woodcutters clear their camp, the shortcut walks home both ways', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'forest-a-shortcut', 'room=forest-edge&renderer=none');
+	await page.evaluate(() => {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const g = window.__game as any;
+		const rec = g.ctx.kingdom.room('woodcutter-camp');
+		rec.stateId = 'cleared';
+		rec.changedInGeneration = 1;
+		g.do('reloadRoom');
+		g.do('setSettings', { damageTaken: 0 });
+	});
+	// forest-edge's own state still lists the bar; the camp's cleared state opens it from this side too.
+	await steer(page, 'forest-edge', 0, -5.5);
+	await steer(page, 'forest-edge', 0, -10);
+	await page.waitForFunction(() => window.__game!.currentRoom === 'woodcutter-camp', null, { timeout: 5_000 });
+	expect(await page.evaluate(() => window.__game!.roomState)).toBe('cleared');
+	// And straight back south through the same door.
+	await steer(page, 'woodcutter-camp', 0, 13);
+	await page.waitForFunction(() => window.__game!.currentRoom === 'forest-edge', null, { timeout: 5_000 });
+	expect(errors).toEqual([]);
+});

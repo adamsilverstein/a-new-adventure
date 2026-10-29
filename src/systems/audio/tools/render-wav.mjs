@@ -5,7 +5,7 @@
  *   node src/systems/audio/tools/render-wav.mjs [out-dir] --music
  *
  * With --music, writes only music-tour.wav: the music in the village, then
- * the forest, then a forest fight, 7 s each (mono, 24 kHz), and prints how
+ * the forest, then a forest fight, 7 s each (mono), and prints how
  * long the offline render took.
  *
  * Writes, at the default settings:
@@ -80,7 +80,7 @@ try {
 			const r = await import('/src/systems/audio/render.ts');
 			const v = { area: 'village', enemies: 0, guardian: false, mourning: false };
 			const t0 = performance.now();
-			const buf = await r.renderMusic([[0, v], [7, { ...v, area: 'forest' }], [14, { ...v, area: 'forest', enemies: 3 }]], 21, 0, 24000);
+			const buf = await r.renderMusic([[0, v], [7, { ...v, area: 'forest' }], [14, { ...v, area: 'forest', enemies: 3 }]], 21, 0, 44100);
 			const ms = performance.now() - t0;
 			const u8 = r.toWav(buf, true);
 			let s = '';
@@ -88,7 +88,7 @@ try {
 			return { ms, wav: btoa(s) };
 		});
 		await writeFile(`${outDir}/music-tour.wav`, Buffer.from(tour.wav, 'base64'));
-		console.log(`wrote ${outDir}/music-tour.wav (21 s rendered offline in ${tour.ms.toFixed(0)} ms)`);
+		console.log(`wrote ${await compress(`${outDir}/music-tour.wav`)} (21 s rendered offline in ${tour.ms.toFixed(0)} ms)`);
 		await browser.close();
 		await server.close();
 		process.exit(0);

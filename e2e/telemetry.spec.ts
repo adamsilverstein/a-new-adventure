@@ -34,10 +34,22 @@ test('records a run, the death and an engaged run 2', async ({ page }) => {
 	await bootGame(page, 'telemetry-runs');
 	await smashPot(page);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
-	await page.waitForFunction(() => (window.__game as unknown as { telemetry: ExportLike }).telemetry.sessions.at(-1)!.runs.length === 2);
-	// generation/ will emit this from hud's "Continue as <heir>" prompt; the auto-started run 2 on scaffold can't.
-	await page.evaluate(() => (window.__game as unknown as { emit(t: string, p: object): void }).emit('run:continue', { generation: 2 }));
+	type Hook = { awaitingContinue?: number | null; telemetry: ExportLike; emit(t: string, p: object): void };
+	// generation/ waits for "Continue as <heir>"; scaffold's stub starts run 2 on its own.
+	await page.waitForFunction(
+		() => {
+			const g = window.__game as unknown as Hook;
+			return (g.awaitingContinue ?? null) !== null || g.telemetry.sessions.at(-1)!.runs.length === 2;
+		},
+		undefined,
+		{ timeout: 10_000 },
+	);
+	await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		if ((g.awaitingContinue ?? null) !== null) window.__game!.do('continueRun');
+		else g.emit('run:continue', { generation: 2 });
+	});
+	await page.waitForFunction(() => (window.__game as unknown as Hook).telemetry.sessions.at(-1)!.runs.length === 2);
 	await page.evaluate(() => window.__game!.move(1, 0));
 	await page.waitForFunction(() => (window.__game as unknown as { telemetry: ExportLike }).telemetry.sessions.at(-1)!.runs[1]!.firstInputMs !== null);
 	await page.evaluate(() => window.__game!.move(0, 0));

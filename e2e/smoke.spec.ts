@@ -91,14 +91,33 @@ async function openInheritedChest(page: Page): Promise<void> {
 }
 
 /**
- * Wait for the "Continue as <heir>" prompt (generation/ holds run 2 until
- * run:continue), check no run started early, then continue.
+ * Start run 2. generation/ holds it until run:continue. With `viaPrompt`,
+ * press hud/'s "Continue as <heir>" button the way a player would (the game
+ * must be booted without skipIntro). Otherwise skipIntro has hud/ continue
+ * by itself, and `continueRun` covers a build without hud/.
  */
-async function continueAsNextHeir(page: Page): Promise<void> {
-	await page.waitForFunction(() => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2, undefined, { timeout: 10_000 });
-	expect(await page.evaluate(() => window.__game!.events.lastIndexOf('run:started') < window.__game!.events.lastIndexOf('player:died'))).toBe(true);
-	await page.evaluate(() => window.__game!.do('continueRun'));
-	await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
+async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> {
+	const started = () => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died');
+	if (viaPrompt) {
+		const prompt = page.locator('#hud-continue');
+		await expect(prompt).toBeVisible({ timeout: 10_000 });
+		await expect(prompt).toContainText(await page.evaluate(() => window.__game!.heir));
+		// Nothing starts until the player chooses to.
+		expect(await page.evaluate(started)).toBe(false);
+		await page.keyboard.press('KeyE');
+	} else {
+		await page.waitForFunction(
+			() =>
+				(window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2 ||
+				(window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died')),
+			undefined,
+			{ timeout: 10_000 },
+		);
+		if (await page.evaluate(() => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2)) {
+			await page.evaluate(() => window.__game!.do('continueRun'));
+		}
+	}
+	await page.waitForFunction(started);
 }
 
 /** Every inheritance note on screen: generation/'s stopgap overlay and hud/'s note, whichever exist. */
@@ -109,7 +128,9 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	test.setTimeout(150_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'm1-loop');
+	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
+	await page.goto('/?seed=1&fresh=1&kingdom=m1-loop');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 10_000 });
 	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
 
@@ -166,8 +187,9 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(relic).toMatchObject({ roomId: 'pot-corridor', coins: carried, generation: 1 });
 
 	// The next heir is offered in under 10 s; run 2 starts when the player continues.
-	await continueAsNextHeir(page);
+	await continueAsNextHeir(page, true);
 	expect(Date.now() - diedAt).toBeLessThan(10_000);
+	await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, undefined, { timeout: 10_000 });
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
 	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
 

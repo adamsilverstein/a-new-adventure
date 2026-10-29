@@ -195,6 +195,8 @@ test.describe('heir controller', () => {
 	});
 
 	test('responds to a real key press within 50 ms', async ({ page }) => {
+		// Wall-clock timing on a shared CI runner is noise; integration's opt-in latency spec (`npm run latency`) covers it.
+		test.skip(!!process.env.CI, 'real-time latency is measured locally, not on CI');
 		await bootGame(page, 'player-latency');
 		await place(page, VOID.x, VOID.z, { x: 1, z: 0 });
 		// Let a few real frames settle the loop.

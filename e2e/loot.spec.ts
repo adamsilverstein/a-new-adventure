@@ -88,6 +88,16 @@ test('death leaves a relic the next heir recovers and must carry home', async ({
 
 	// The next heir starts in the village, where the relic waits.
 	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	// generation/ may hold run 2 behind a "Continue as <heir>" prompt; accept it when it's up.
+	await page.waitForFunction(
+		() => {
+			const g = window.__game as unknown as GameHook & { awaitingContinue?: number | null };
+			if (g.awaitingContinue) g.do('continueRun');
+			return g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+		},
+		undefined,
+		{ timeout: 10_000 },
+	);
 	await page.waitForFunction((id) => (window.__game as unknown as Hook).loot.relics.includes(id), relic.id);
 	await teleport(page, relic.position.x, relic.position.z);
 	await page.waitForFunction(() => window.__game?.events.includes('relic:recovered'));

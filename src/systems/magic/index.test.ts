@@ -220,7 +220,7 @@ describe('magic system', () => {
 	it('the ember-hollow chest grants the Ember charm once per family', () => {
 		const s = setup();
 		s.start();
-		const open = () => s.bus.emit('chest:opened', { chestId: 'chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } });
+		const open = () => s.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } });
 		open();
 		open();
 		expect(s.of('item:granted')).toEqual([{ itemId: 'ember-charm', source: 'chest', stack: 1 }]);

@@ -115,13 +115,13 @@ export function addsCopy(itemId: string, source: ItemFind['source'], finds: read
 	return source !== 'inherited-chest' || !finds.some((find) => find.itemId === itemId);
 }
 
-/** Room chests that hold an item the first time the family opens them. */
+/** Room chests (`<roomId>:<propId>`, the ids #53 places) that hold an item the first time the family opens them. */
 export const CHEST_ITEMS: Readonly<Record<string, string>> = {
-	'ember-hollow': 'ember-charm',
+	'ember-hollow:ember-chest': 'ember-charm',
 };
 
-/** The item a normal chest in `roomId` grants, or null. Once per family: later copies come from the shrine. */
-export function chestItem(roomId: string, stacks: Readonly<Record<string, number>>): string | null {
-	const itemId = CHEST_ITEMS[roomId];
+/** The item chest `chestId` in `roomId` grants, or null. Once per family: later copies come from the shrine. */
+export function chestItem(roomId: string, chestId: string, stacks: Readonly<Record<string, number>>): string | null {
+	const itemId = CHEST_ITEMS[`${roomId}:${chestId}`];
 	return itemId && !(stacks[itemId] ?? 0) ? itemId : null;
 }

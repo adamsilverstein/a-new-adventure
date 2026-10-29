@@ -1,17 +1,94 @@
 # story/ - owner #58 / #68
 
-Storylet engine and content, village witness NPCs (interactables, visuals from `src/art/`), barks and chronicle lines.
-
-Stub from [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50): registered and empty. The contract below is the plan from [14-m2-brief.md](../../../planning/game-design/14-m2-brief.md); update it as you build.
+Salience storylets (D21): small authored lines that fire when the world-state matches them. The most specific match wins. Village witness NPCs and their barks arrive with [#68](https://github.com/adamsilverstein/a-new-adventure/issues/68).
 
 | | |
 |---|---|
-| Emits | `storylet:fired`, `bark:show`, `npc:talked` |
-| Consumes | `room:entered`, `generation:started`, `room:changed`, `item:granted`, `guardian:resolved`, `seal:broken`, `player:interact` |
-| Writes | slice `systems.story` (storylets fired) |
-| Reads | the whole `ctx.kingdom` as world-state facts, `RoomStateDef.npcs` from `world/rooms` |
+| Emits | `storylet:fired`, `bark:show` (`npc:talked` with #68) |
+| Consumes | `generation:started` (chronicle), `room:entered` (place lines), `kingdom:reset` |
+| Writes | slice `systems.story`: `fired` (count and last generation per storylet) and `chronicle` (this generation's line) |
+| Reads | the whole `ctx.kingdom` and `ctx.run` as facts, room names and areas from `world/rooms` |
 
-Notes
-- Storylets match on world-state facts by salience: the most specific matching line wins.
-- world/ only carries `NpcDef` data; story/ builds, places and owns the NPCs.
-- Every line goes out as `bark:show` and is subtitled by hud/.
+| File | What |
+|---|---|
+| [`storylets.ts`](storylets.ts) | `Storylet` type, conditions, `pick()` (pure), `validateStorylets()` |
+| [`facts.ts`](facts.ts) | `buildFacts(save, rooms, run)`: the flat facts snapshot |
+| [`content/`](content/) | The storylets and their text, one file per channel or cast; [`index.ts`](content/index.ts) lists them |
+| [`index.ts`](index.ts) | The system: triggers, fired state, `bark:show` |
+
+## How a line fires
+
+1. A trigger asks a channel for a line: `generation:started` asks `chronicle`, `room:entered` asks `place` (with `here`, `hereState`, `cameFrom` and `hereChangedNow` added to the facts).
+2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, or still cooling down.
+3. Of those whose every condition holds, the one with the **most conditions** wins. Ties are a weighted draw from an rng seeded by the kingdom seed, generation, channel and how many lines have fired, so a reload replays the same pick.
+4. It emits `storylet:fired`, then `bark:show` with the line filled from the facts. `chronicle` lines go out on the `chronicle` channel; `place` and `bark` lines on `bark`.
+
+The chronicle fires at most once per generation. A reload re-shows the same line without firing another. The chronicle's `bark:show` is emitted inside story/'s `generation:started` handler, so it reaches hud/ just before hud/ sees `generation:started`: hold it for the card.
+
+## Writing a storylet
+
+Add it to a file in `content/` and its text to that file's strings. `npm test` checks every line has text, uses only placeholders the facts provide, and stays short (110 characters).
+
+| Field | |
+|---|---|
+| `id` | Unique, `<channel or cast>.<name>` |
+| `channel` | `chronicle` (generation card), `place` (entering a room), `bark` (a speaker) |
+| `when` | Fact name to condition. A bare value means equal; or `{ eq, ne, gt, gte, lt, lte, in, exists }`, all of which must hold. Each key adds one to salience |
+| `line` | String key. `{name}` placeholders are filled from text and number facts with plain names |
+| `weight` | Relative chance among equally specific matches (default 1) |
+| `once` | Fire at most once per kingdom |
+| `cooldown` | Generations before it may fire again (default 0) |
+| `speaker` | String key for who says it; absent for the narrator |
+
+Write warm storybook lines: short, a little bittersweet, no gore. Give a general line a more specific sibling rather than a long one with branches.
+
+### Example 1: the general chronicle line
+
+```ts
+{ id: 'chronicle.fell', channel: 'chronicle', when: { lastCause: 'died' }, line: 'story.chronicle.fell' },
+// 'story.chronicle.fell': '{lastHeir} fell in the {lastPlace}. Now {heir} takes up the sword.'
+```
+
+Salience 1: it fires after any death unless something more specific matches.
+
+### Example 2: a more specific sibling with a cooldown
+
+```ts
+{ id: 'chronicle.mercy', channel: 'chronicle', when: { lastCause: 'died', guardiansSpared: { gte: 1 }, sealsBroken: 0 }, line: 'story.chronicle.mercy', cooldown: 2 },
+// 'story.chronicle.mercy': '{lastHeir} fell in the {lastPlace}. Deep in the forest, the Old Stag remembers a mercy.'
+```
+
+Salience 3 beats the general line once an heir has spared the guardian, then rests for two generations so the card doesn't repeat it.
+
+### Example 3: a once-only place line
+
+```ts
+{ id: 'place.forest-edge.first-relic', channel: 'place', when: { here: 'forest-edge', 'relic:forest-edge': true }, line: 'story.place.first-relic', once: true },
+// 'story.place.first-relic': 'Something of the family\'s glints in the grass.'
+```
+
+Fires the first time an heir walks into the forest edge while a relic lies there, never again for this kingdom.
+
+## Facts
+
+Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `{ exists: false }` tests for them. Plain camelCase names double as placeholders.
+
+| Fact | |
+|---|---|
+| `generation`, `heir`, `bank`, `heirs` | Current generation and heir, banked coins, heirs before this one |
+| `deaths`, `deaths:<roomId>` | Family deaths, in total and per room |
+| `founder` | The first heir's name |
+| `lastHeir`, `lastCause`, `lastRoom`, `lastPlace`, `lastArea`, `lastRoomDeaths`, `lastCoinsLost`, `lastCoinsBanked` | The heir before this one. `lastPlace` is the room's name, lower-cased for mid-sentence |
+| `elderHeir`, `elderCause`, `elderRoom`, `elderPlace` | The heir before that |
+| `room:<id>`, `room:<id>:changed`, `visited:<id>` | A room's state, the generation it changed (non-base only), whether any heir has been |
+| `changedRooms`, `changedThisGeneration`, `roomsVisited` | Counts of the above |
+| `relics`, `relicCoins`, `relic:<roomId>` | Relics waiting where heirs fell |
+| `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
+| `stashesHidden`, `stashesWaiting`, `stashesOpened` | Ancestor chests; waiting means this heir may open one now |
+| `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory |
+| `seal:<id>`, `sealsBroken` | Seals |
+| `pouch`, `runRooms` | This run |
+
+## Debug
+
+`window.__game.story` is `{ fired, chronicle, shown }` (`shown`: the last 20 lines). `__game.do('storyFacts')` returns the facts; `__game.do('tell', channel, extraFacts?)` fires a line and returns its id.

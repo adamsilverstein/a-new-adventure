@@ -5,7 +5,7 @@ Per-run records for the M1 playtest gate and difficulty tuning: length, death sp
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `generation:started`, `run:started`, `run:ended`, `intro:finished`, `room:entered`, `room:exited`, `player:dash`, `player:dash-ended`, `player:attack`, `player:interact`, `player:damaged`, `player:died`, `breakable:smashed`, `wall:broken`, `chest:opened`, `enemy:spawned`, `enemy:died`, `loot:picked`, `loot:dropped`, `loot:banked`, `relic:dropped`, `relic:recovered`, `item:granted`, `note:shown`, `game:paused`, `game:resumed`, `telemetry:export` |
+| Consumes | `generation:started`, `run:started`, `run:ended`, `run:continue`, `intro:finished`, `room:entered`, `room:exited`, `player:dash`, `player:dash-ended`, `player:attack`, `player:interact`, `player:damaged`, `player:died`, `breakable:smashed`, `wall:broken`, `chest:opened`, `enemy:spawned`, `enemy:died`, `loot:picked`, `loot:dropped`, `loot:banked`, `relic:dropped`, `relic:recovered`, `item:granted`, `note:shown`, `game:paused`, `game:resumed`, `telemetry:export` |
 | Writes | its own storage key, one `.telemetry-toast` child of `ctx.overlay` |
 | Reads | `ctx.run.pouch`, `ctx.entities.player` (`position`, `dashing`), `ctx.entities.interactables` (a `<roomId>:bank` in the current room), `ctx.entities.damageables` (enemy subkind), `ctx.input.move()`, `ctx.kingdom` (kingdom id, seed) |
 
@@ -25,7 +25,8 @@ Both keys work in the release build so a playtester can send the file.
 - Listed early in `src/systems/index.ts` so it reads `ctx.run.pouch` on `player:died` before loot/ moves it into a relic.
 - Times are **active ms**: wall clock minus pause-menu (`game:paused`/`game:resumed`) and hidden-tab time. `gameMs` is generation/'s simulation time from `run:ended`.
 - **Dash-smash**: a `breakable:smashed` while `player:dash` is open, while `PlayerHandle.dashing`, or within 250 ms of `player:dash-ended` (a dash strike ends the dash before combat/ resolves it).
-- **First input**: the move axis held, or `player:dash` / `player:attack` / `player:interact`. Since generation/ starts the next run itself 2 s after death, "run 2 started" is automatic; `firstInputMs` on run 2 is the real signal.
+- **Continue**: `run:continue` (hud/'s "Continue as <heir>" prompt, via generation/) marks the latest death `continued: true` with `deathToContinueMs`; a death never followed by it stays `continued: false`. This is the gate's "started run 2" signal.
+- **First input**: the move axis held, or `player:dash` / `player:attack` / `player:interact`.
 - **Killer**: `player:died.sourceId` mapped to the kind from `enemy:spawned` (projectile ids `room:spawn#n` map to their caster).
 - **Decisions** (O9 proxy): `banked` per `loot:banked`, `pushedOn` when the heir leaves a room with a bank while carrying coins, `returnedWithCoins` when they come back into one.
 - Closing the tab marks the open run `cause: 'quit', abandoned: true` (on `pagehide`). Saves every 2 s while changed and when the tab hides.

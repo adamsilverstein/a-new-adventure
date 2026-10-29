@@ -53,6 +53,7 @@ const TIMELINE: { [K in keyof GameEvents]?: (p: GameEvents[K]) => { roomId?: str
 	'relic:recovered': (p) => ({ roomId: p.roomId, detail: p.coins }),
 	'item:granted': (p) => ({ detail: p.itemId }),
 	'note:shown': () => ({}),
+	'run:continue': (p) => ({ detail: p.generation }),
 	'game:paused': () => ({}),
 	'game:resumed': () => ({}),
 	'run:ended': (p) => ({ detail: p.cause }),
@@ -274,6 +275,8 @@ export class TelemetryRecorder {
 					gameMs: null,
 					cause: null,
 					abandoned: false,
+					continued: null,
+					deathToContinueMs: null,
 					introMs: null,
 					firstInputMs: null,
 					sincePreviousDeathMs: this.lastDeathActive === null ? null : round(this.runStartActive - this.lastDeathActive),
@@ -292,6 +295,14 @@ export class TelemetryRecorder {
 				this.session.runs.push(run);
 				this.run = run;
 				this.log('run:started', { detail: generation });
+				this.dirty = true;
+			}),
+			bus.on('run:continue', () => {
+				// The latest death still waiting, even if a run:started raced ahead of the prompt.
+				const dead = [...this.session.runs].reverse().find((r) => r.continued !== null);
+				if (!dead || dead.continued || this.lastDeathActive === null) return;
+				dead.continued = true;
+				dead.deathToContinueMs = round(this.activeNow() - this.lastDeathActive);
 				this.dirty = true;
 			}),
 			bus.on('enemy:spawned', ({ id, kind }) => {
@@ -394,6 +405,7 @@ export class TelemetryRecorder {
 			if (run.death) return;
 			run.death = { roomId, position: { ...position }, msIntoRun: this.msIntoRun(), sourceId, killer: this.killer(sourceId), coinsCarried: this.view.pouch() };
 			this.lastDeathActive = this.activeNow();
+			run.continued = false;
 			this.closeVisit();
 		});
 		on('run:ended', ({ cause, durationMs }, run) => {

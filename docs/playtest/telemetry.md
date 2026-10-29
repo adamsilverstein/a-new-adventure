@@ -23,10 +23,13 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | Gate question | Field | Reads as |
 |---|---|---|
 | A. Dash-smashed? | `gate.dashSmashed`, `gate.firstDashSmash` | Something broke during a dash or a dash strike. `msIntoSession` gives the time to find in the recording; then judge whether it was unprompted |
-| B1. Kept playing into run 2? | `gate.secondRunStarted` | Always true once they died: the next heir arrives on their own. **Not the signal** |
-| | `gate.secondRunEngaged` | **The B1 signal**, matching gate-scoring.md: after the automatic handoff they took control (moved, dashed, attacked or interacted) **and** played into at least one room past the start room |
+| B1. Chose to start run 2? | `gate.continuePressed` | **The B1 signal** (Adam's decision): after run 1's death they pressed "Continue as <heir>" |
+| | `gate.deathToContinueMs` | Run 1 death to that press. A long wait at the prompt is worth finding in the recording |
+| | `gate.endedWithoutContinue` | The session's last death was never followed by Continue: they stopped at the prompt |
+| | `gate.secondRunEngaged` | Supporting: after Continue they took control (moved, dashed, attacked or interacted) **and** played into at least one room past the start room |
 | | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 0 with input means they played but stayed in the village |
-| | `gate.deathToSecondRunInputMs` | Death to their first input as the new heir (2 s handoff plus the 3 s card plus however long they waited) |
+| | `gate.deathToSecondRunInputMs` | Run 1 death to their first input as the new heir |
+| | `gate.secondRunStarted` | A second run record exists. Follows Continue, so not a signal on its own |
 | B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. Check the recording for whether it was on purpose |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
 
@@ -39,7 +42,7 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | Death spot (room) | `runs[0].death.roomId`, `.position`, `.killer` |
 | Loot carried vs banked | `runs[0].loot.carriedAtEnd` vs `.banked` (`.lostToRelic` is what the relic took) |
 | Rooms visited in run 2 | `runs[1].rooms[].roomId` |
-| Run 2 started (file says) | `gate.secondRunEngaged` |
+| Run 2 started (file says) | `gate.continuePressed` (death to press: `gate.deathToContinueMs`) |
 
 ## Fields
 
@@ -77,6 +80,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `cause`, `abandoned` | `died`, `banked` or `quit`. `abandoned: true` means the tab closed mid-run |
 | `introMs` | When the generation card finished (null with `skipIntro` or before hud/ reports it) |
 | `firstInputMs` | First move, dash, attack or interact. Null: the heir was never played |
+| `continued`, `deathToContinueMs` | For a run that ended in a death: whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
 | `sincePreviousDeathMs` | Previous heir's death to this run's start (the handoff) |
 | `sincePreviousDeathToInputMs` | Previous heir's death to this run's first input |
 | `death` | `roomId`, `position` (x, y, z metres), `msIntoRun`, `sourceId`, `killer` (enemy kind such as `rusher`, or the raw id), `coinsCarried` |
@@ -110,6 +114,9 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
   "gate": {
     "dashSmashed": true,
     "firstDashSmash": { "sessionRun": 1, "msIntoRun": 41200, "msIntoSession": 41200 },
+    "continuePressed": true,
+    "deathToContinueMs": 4300,
+    "endedWithoutContinue": false,
     "secondRunStarted": true,
     "secondRunEngaged": true,
     "secondRunRoomsEntered": 4,
@@ -121,7 +128,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 }
 ```
 
-Read it as: first dash-smash 41 s in (find it in the recording and judge "unprompted"); after dying they were moving again 6 s later, about a second after the card cleared; within 10 s of run 2 they walked into the collapsed pot corridor. Both halves look like a yes, pending the recording.
+Read it as: first dash-smash 41 s in (find it in the recording and judge "unprompted"); after dying they pressed Continue 4 s later and were moving 6 s after the death; within 10 s of run 2 they walked into the collapsed pot corridor. Both halves look like a yes, pending the recording.
 
 ## Tuning difficulty
 

@@ -112,6 +112,21 @@ describe('TelemetryRecorder', () => {
 		expect(r2.changedRoomsEntered).toEqual([{ roomId: 'pot-corridor', msIntoRun: 3000 }]);
 		expect(r2.rooms[1]).toMatchObject({ roomId: 'pot-corridor', stateId: 'collapsed', changed: true });
 		expect(run(0).changedRooms).toEqual([]);
+		expect(run(0).continued).toBe(false);
+		expect(r2.continued).toBeNull();
+	});
+
+	it('records the Continue press against the death that preceded it', () => {
+		const { bus, advance, startRun, die, run } = setup();
+		startRun(1);
+		die();
+		advance(4200);
+		bus.emit('run:continue', { generation: 2 });
+		startRun(2);
+		advance(1000);
+		bus.emit('run:continue', { generation: 2 });
+		expect(run(0)).toMatchObject({ continued: true, deathToContinueMs: 4200 });
+		expect(run(1).continued).toBeNull();
 	});
 
 	it('excludes pause-menu and hidden-tab time', () => {

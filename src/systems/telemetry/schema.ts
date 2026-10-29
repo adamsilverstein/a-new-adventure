@@ -40,7 +40,13 @@ export interface GateSummary {
 	/** Any smash landed during (or just after) a dash. */
 	dashSmashed: boolean;
 	firstDashSmash: { sessionRun: number; msIntoRun: number; msIntoSession: number } | null;
-	/** A run after the first one started (generation/ starts it automatically on death). */
+	/** Gate B1: after run 1's death the player pressed "Continue as <heir>". */
+	continuePressed: boolean;
+	/** Run 1 death to that press. */
+	deathToContinueMs: number | null;
+	/** The session's last run ended in a death and the player never pressed Continue (they left at the prompt). */
+	endedWithoutContinue: boolean;
+	/** A run after the first one started. */
 	secondRunStarted: boolean;
 	/** Gate B1: the run 2 heir was played (any input) into at least one room past the start room. */
 	secondRunEngaged: boolean;
@@ -75,6 +81,12 @@ export interface RunRecord {
 	introMs: number | null;
 	/** Active ms after run:started until the first move, dash, attack or interact. Null: never played. */
 	firstInputMs: number | null;
+	/**
+	 * After this run's death: whether the player pressed "Continue as <heir>" (`run:continue`), and
+	 * active ms from the death to the press. Null for runs that didn't end in a death.
+	 */
+	continued: boolean | null;
+	deathToContinueMs: number | null;
 	/** Active ms from the previous run's death to this run:started / to this run's first input. */
 	sincePreviousDeathMs: number | null;
 	sincePreviousDeathToInputMs: number | null;

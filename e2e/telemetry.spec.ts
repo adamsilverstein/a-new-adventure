@@ -15,7 +15,7 @@ interface RunLike {
 interface ExportLike {
 	schema: string;
 	version: number;
-	sessions: { sessionId: string; runCount: number; runs: RunLike[]; gate: { secondRunStarted: boolean; secondRunEngaged: boolean; secondRunRoomsEntered: number; deathToSecondRunInputMs: number | null } }[];
+	sessions: { sessionId: string; runCount: number; runs: RunLike[]; gate: { continuePressed: boolean; endedWithoutContinue: boolean; secondRunStarted: boolean; secondRunEngaged: boolean; secondRunRoomsEntered: number; deathToSecondRunInputMs: number | null } }[];
 }
 
 const telemetry = (page: Page) => page.evaluate(() => (window.__game as unknown as { telemetry: ExportLike }).telemetry);
@@ -36,6 +36,8 @@ test('records a run, the death and an engaged run 2', async ({ page }) => {
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
 	await page.waitForFunction(() => (window.__game as unknown as { telemetry: ExportLike }).telemetry.sessions.at(-1)!.runs.length === 2);
+	// generation/ will emit this from hud's "Continue as <heir>" prompt; the auto-started run 2 on scaffold can't.
+	await page.evaluate(() => (window.__game as unknown as { emit(t: string, p: object): void }).emit('run:continue', { generation: 2 }));
 	await page.evaluate(() => window.__game!.move(1, 0));
 	await page.waitForFunction(() => (window.__game as unknown as { telemetry: ExportLike }).telemetry.sessions.at(-1)!.runs[1]!.firstInputMs !== null);
 	await page.evaluate(() => window.__game!.move(0, 0));
@@ -52,7 +54,7 @@ test('records a run, the death and an engaged run 2', async ({ page }) => {
 	expect(run1!.rooms[0]?.roomId).toBe('village');
 	expect(run2).toMatchObject({ sessionRun: 2, generation: 2 });
 	expect(run2!.sincePreviousDeathMs).toBeGreaterThan(0);
-	expect(session.gate).toMatchObject({ secondRunStarted: true, secondRunEngaged: true, secondRunRoomsEntered: 1 });
+	expect(session.gate).toMatchObject({ continuePressed: true, endedWithoutContinue: false, secondRunStarted: true, secondRunEngaged: true, secondRunRoomsEntered: 1 });
 	expect(session.gate.deathToSecondRunInputMs).toBeGreaterThan(0);
 });
 

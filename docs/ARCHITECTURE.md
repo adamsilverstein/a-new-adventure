@@ -111,6 +111,8 @@ npm run typecheck && npm run lint && npm test
 npm run e2e          # builds with VITE_E2E=1, serves dist-e2e with vite preview, runs Playwright (chromium)
 ```
 
+Running e2e in several worktrees at once? Give each its own port, e.g. `E2E_PORT=4174 npm run e2e`. Playwright never reuses an existing server, so a busy port fails loudly instead of testing another branch's build.
+
 URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`. **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 
 `window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `run`, `events` (recent event names), `telemetry`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.

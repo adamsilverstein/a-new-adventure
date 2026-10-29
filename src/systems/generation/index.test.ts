@@ -9,6 +9,7 @@ import { MemoryStorage } from '@core/storage';
 import { changeableRooms } from '../world/rooms';
 import { HANDOFF_DELAY_S, createGenerationSystem } from '.';
 import { HEIRLOOM } from './notes';
+import type { RoomDeeds } from './rules';
 
 const DT = 1 / 60;
 
@@ -21,7 +22,8 @@ function setup(storage = new MemoryStorage()) {
 	const log: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	bus.on('run:started', ({ runId }) => Object.assign(run, newRunState(run.runsThisSession + 1), { runId }));
-	const ctx = { bus, kingdom, entities, run, time, debug: new Debug(), overlay: null } as unknown as GameContext;
+	const debug = new Debug();
+	const ctx = { bus, kingdom, entities, run, time, debug, overlay: null } as unknown as GameContext;
 	const system = createGenerationSystem();
 	system.init(ctx);
 	const step = (seconds: number) => {
@@ -31,7 +33,8 @@ function setup(storage = new MemoryStorage()) {
 		}
 	};
 	const of = <K extends keyof GameEvents>(type: K) => log.filter((e) => e.type === type).map((e) => e.payload as GameEvents[K]);
-	return { bus, kingdom, entities, run, log, step, of, storage, types: () => log.map((e) => e.type) };
+	const deeds = () => debug.snapshot().deeds as Record<string, RoomDeeds | undefined>;
+	return { deeds, bus, kingdom, entities, run, log, step, of, storage, types: () => log.map((e) => e.type) };
 }
 
 const died = (roomId = 'village') => ({ position: { x: 0, y: 0.85, z: 0 }, roomId, sourceId: 'rusher-1' });
@@ -103,6 +106,16 @@ describe('generation lifecycle', () => {
 		expect(reloaded.kingdom.get().items).toEqual([HEIRLOOM]);
 	});
 
+	it('counts a broken cracked wall once', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const at = { x: 0, y: 0, z: 0 };
+		s.bus.emit('breakable:smashed', { id: 'cracked-wall:cracked', kind: 'cracked-wall', roomId: 'cracked-wall', position: at, direction: at });
+		s.bus.emit('wall:broken', { id: 'cracked', roomId: 'cracked-wall', position: at });
+		s.bus.emit('player:died', died());
+		expect(s.deeds()['cracked-wall']?.smashed).toBe(1);
+	});
+
 	it('ignores a second death during the handoff', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
@@ -125,5 +138,6 @@ describe('generation lifecycle', () => {
 		expect(second.kingdom.get().generation).toBe(2);
 		expect(second.kingdom.get().heir.name).toBe(decided);
 		expect(second.kingdom.get().history).toHaveLength(1);
+		expect(second.of('run:ended')).toEqual([{ runId: expect.stringMatching(/^g1-/), cause: 'died', durationMs: expect.any(Number) }]);
 	});
 });

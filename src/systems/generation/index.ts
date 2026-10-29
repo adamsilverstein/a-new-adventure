@@ -17,6 +17,8 @@ interface Handoff {
 	heirName: string;
 	changes: RoomChange[];
 	note: { text: string; author: string };
+	/** The fallen heir's run, so `run:ended` still fires if a reload lands mid-handoff. */
+	ended: { runId: string; durationMs: number };
 }
 
 interface GenerationSlice {
@@ -75,6 +77,7 @@ export function createGenerationSystem(): GameSystem {
 		slice.pending = {
 			generation,
 			heirName: heirNameFor(save.seed, generation),
+			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
 			note: { text: heirNote(ROOMS, roomId, changes), author: save.heir.name },
 		};
@@ -90,6 +93,7 @@ export function createGenerationSystem(): GameSystem {
 	function applyHandoff(): Handoff | null {
 		const next = slice.pending;
 		if (!next) return null;
+		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
 			s.heir = { name: next.heirName, generation: next.generation };
@@ -114,7 +118,6 @@ export function createGenerationSystem(): GameSystem {
 
 	function handoff(): void {
 		handoffAt = null;
-		ctx.bus.emit('run:ended', { runId: ctx.run.runId, cause: 'died', durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) });
 		applyHandoff();
 		beginGeneration();
 	}
@@ -170,7 +173,8 @@ export function createGenerationSystem(): GameSystem {
 				beginGeneration();
 			});
 
-			c.bus.on('breakable:smashed', ({ roomId }) => void deedsIn(roomId).smashed++);
+			// A cracked wall also reports wall:broken; count it once.
+			c.bus.on('breakable:smashed', ({ roomId, kind }) => void (kind !== 'cracked-wall' && deedsIn(roomId).smashed++));
 			c.bus.on('wall:broken', ({ roomId }) => void deedsIn(roomId).smashed++);
 			c.bus.on('enemy:died', ({ roomId }) => void deedsIn(roomId).fought++);
 			c.bus.on('room:entered', ({ roomId }) => void (deedsIn(roomId).visited = true));
@@ -200,6 +204,7 @@ export function createGenerationSystem(): GameSystem {
 			}) as never);
 			c.debug.expose('generationChanges', () => slice.changes);
 			c.debug.expose('pendingHeir', () => slice.pending);
+			c.debug.expose('deeds', () => deeds);
 			c.debug.expose('history', () => c.kingdom.get().history);
 			c.debug.expose('changeableRooms', () => changeableRooms().map((r) => r.id));
 		},

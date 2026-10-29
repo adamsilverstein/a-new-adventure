@@ -56,7 +56,7 @@ const flooded = deriveState(base, {
 	spawns: [...base.spawns, { id: 'ford-rusher', kind: 'rusher', x: 3, z: -5.2 }],
 });
 
-/** The flood undercut the west bank: a second channel, so reaching the west door is two dashes in a row. */
+/** The flood undercut the west bank: a second channel, so the quick way to the west door is two dashes in a row, or wade the ford by the south wall. */
 const collapsed = deriveState(flooded, {
 	label: 'The west bank fell in, cutting a second channel',
 	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
@@ -64,7 +64,9 @@ const collapsed = deriveState(flooded, {
 	deeds: ['died', 'fought'],
 	removeBlocks: ['willow-n', 'willow-s'],
 	addBlocks: [
-		{ id: 'west-channel', kind: 'gap', x: -8.5, z: 0, w: 1.5, d: 14 },
+		// Stops short of the south wall: a narrow ford there lets a struggling heir walk round instead of dashing twice.
+		{ id: 'west-channel', kind: 'gap', x: -8.5, z: -0.9, w: 1.5, d: 12.2 },
+		{ id: 'west-ford', kind: 'water', x: -8.5, z: 6.1, w: 1.5, d: 1.8 },
 		{ id: 'bank-rubble', kind: 'rubble', x: -10.6, z: 4.5, w: 1, d: 0.8, h: 0.4 },
 	],
 });

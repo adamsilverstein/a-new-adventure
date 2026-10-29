@@ -263,10 +263,12 @@ describe('forest set A states', () => {
 		expect(reaches(room, 'south', arrival(room, 'north'), {}, 0.3, 'overgrown')).toBe(false);
 	});
 
-	it('mossy-bridge: flooded fords the island on foot; collapsed needs two dashes to the west door', () => {
+	it('mossy-bridge: flooded fords the island on foot; collapsed adds a second channel with a ford round it', () => {
 		const room = ROOMS['mossy-bridge']!;
 		expect(reaches(room, 'south', prop(room, 'island-chest', 'flooded'), {}, 1.2, 'flooded')).toBe(true);
 		expect(reaches(room, 'south', arrival(room, 'west'), {}, 0.3, 'collapsed')).toBe(false);
+		// From the west door to the main channel's bank on foot, round the second channel by its ford.
+		expect(reaches(room, 'west', { x: -6.5, z: -3 }, {}, 0.3, 'collapsed')).toBe(true);
 		for (const b of room.states.collapsed!.blocks.filter((x) => x.kind === 'gap')) expect(Math.min(b.w, b.d)).toBeLessThanOrEqual(1.5);
 	});
 

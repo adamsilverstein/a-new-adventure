@@ -86,15 +86,17 @@ describe('the grandfather\'s chest', () => {
 		const s = setup(first.storage, 3);
 		expect(s.chest().prompt).toBe('prompt.open');
 		s.chest().interact();
-		expect(s.of('chest:opened')).toEqual([{ chestId: 'stash-chest', kind: 'stash', roomId: 'old-shrine', position: { x: 0, y: 0, z: -2.2 } }]);
 		expect(s.of('cinematic:request')).toMatchObject([{ id: 'stash-open:kneel', pushMs: OPEN_TIMING.pushMs, holdMs: OPEN_TIMING.holdMs }]);
 		expect(s.kingdom.get().stashes[0]!.opened).toBe(true);
 		expect(s.chest().enabled()).toBe(false);
 
 		s.step(OPEN_TIMING.glow / 1000 - 0.1);
 		expect(s.of('item:granted')).toEqual([]);
+		// Nothing that chimes until the flare, so audio/ chimes once.
+		expect(s.of('chest:opened')).toEqual([]);
 		s.step(0.2);
 		expect(s.of('item:granted')).toEqual([{ itemId: 'ancestor-blade', source: 'stash' }]);
+		expect(s.of('chest:opened')).toEqual([{ chestId: 'stash-chest', kind: 'stash', roomId: 'old-shrine', position: { x: 0, y: 0, z: -2.2 } }]);
 		expect(s.of('stash:opened')[0]).toMatchObject({ stashId: 'old-shrine:stash-chest', itemId: 'ancestor-blade', hiddenBy: { name: 'Heir 1', generation: 1 } });
 		expect(s.pending).toEqual([]);
 		s.step(3);
@@ -131,5 +133,17 @@ describe('the grandfather\'s chest', () => {
 		s.step(4);
 		expect(s.of('item:granted')).toHaveLength(1);
 		expect(s.chest().enabled()).toBe(false);
+	});
+
+	it('leaving mid-opening hands the blade over at once', () => {
+		const first = setup();
+		first.player.position.set(0, 0, -1);
+		first.step(3);
+		const s = setup(first.storage, 3);
+		s.chest().interact();
+		s.step(1);
+		s.stashes.leave();
+		expect(s.of('item:granted')).toEqual([{ itemId: 'ancestor-blade', source: 'stash' }]);
+		expect(s.pending).toEqual([]);
 	});
 });

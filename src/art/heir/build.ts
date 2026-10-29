@@ -12,6 +12,7 @@ import {
 	Group,
 	LatheGeometry,
 	LoopOnce,
+	type MeshStandardMaterial,
 	Matrix4,
 	Quaternion,
 	SkinnedMesh,
@@ -24,6 +25,7 @@ import {
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { HeirLook } from '@core/types';
 import { materials } from '../materials';
+import { withRim } from '../rim';
 import { type Body, bodyFor, FAMILY } from './body';
 import { CLIP_NAMES, type ClipName, retarget } from './clips';
 import { BONES, type BoneName, buildRig, measure, type Rig } from './rig';
@@ -63,7 +65,13 @@ export interface HeirModel {
 	triangles: number;
 	/** Top of the head, metres: for name tags and bark bubbles. */
 	height: number;
-	/** Stop the mixer and free the geometry. The shared material stays. */
+	/**
+	 * Give this heir its own copy of the shared material, rim included, and
+	 * return it: for the ancestor flicker's translucency or a hit flash. Never
+	 * change the shared one. Freed with the heir.
+	 */
+	ownMaterial(): MeshStandardMaterial;
+	/** Stop the mixer and free the geometry and any own material. The shared material stays. */
 	dispose(): void;
 }
 
@@ -312,10 +320,18 @@ export function buildHeir(look: HeirLook): HeirModel {
 		action.play();
 		mixer.setTime(t);
 	};
+	let own: MeshStandardMaterial | null = null;
+	const ownMaterial = () => {
+		// clone() drops onBeforeCompile, so the rim is put back on the copy.
+		own ??= withRim(materials.heir.clone());
+		mesh.material = own;
+		return own;
+	};
 	const dispose = () => {
 		mixer.stopAllAction();
 		mixer.uncacheRoot(group);
 		geometry.dispose();
+		own?.dispose();
 	};
-	return { group, clips, mixer, pose, mesh, rig, body: p, triangles, height, dispose };
+	return { group, clips, mixer, pose, mesh, rig, body: p, triangles, height, ownMaterial, dispose };
 }

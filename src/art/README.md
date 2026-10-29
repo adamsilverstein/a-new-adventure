@@ -21,7 +21,7 @@ flowchart LR
 
 | Export | Shape | Used by |
 |---|---|---|
-| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
+| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), ownMaterial(), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
 | `lookFor(seed, generation, age): HeirLook` | Deterministic: the same family seed and generation always give the same params, at any age | generation/ (writes `kingdom.heir.look`) |
 | `atAge(look, age): HeirLook` | The same heir at another age ("same face, older") | the grandfather's chest flicker |
 | `PALETTE`, `PALETTE_SAFE`, `paletteColour(key, colourSafe)` | Named hex colours; colour-safe alternates for the few that carry information | everyone |
@@ -44,7 +44,7 @@ heir.mixer.clipAction(heir.clips.walk).play();
 // on removal: scene.remove(heir.group); heir.dispose();
 ```
 
-- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, clone it first (`heir.mesh.material = heir.mesh.material.clone()`; the clone keeps the rim) and dispose the clone with the heir.
+- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.

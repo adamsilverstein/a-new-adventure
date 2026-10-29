@@ -140,4 +140,6 @@ telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
   on a first visit, changed rooms entered by the next heir) needs played runs
   with telemetry, after the branches settle.
 - Re-merge as branches move. All of #79-#105 is in as of this update.
+- From reviewer2 on #89, for whoever touches world/ next: the well is picked by `block.id === 'well'` on a wall or pillar (say so in world/README, or give it a kind with the kit), and once forest-edge changes, check the north-gate tell caption in back-alley sits clear of the arch's leaf crown (QA P9).
+- CI is blocked: GitHub Actions won't start jobs until the account's billing or spending limit is fixed, so the full e2e suite hasn't run on this branch in CI.
 - The screencast of the slice is `docs/pr-media/75/slice-three-generations.mp4` (and `.gif`).

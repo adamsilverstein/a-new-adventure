@@ -1,0 +1,107 @@
+[
+	{
+		"room": "village",
+		"calls": 72,
+		"triangles": 29220,
+		"ms": 1.47,
+		"gpu": "metal"
+	},
+	{
+		"room": "pot-corridor",
+		"calls": 57,
+		"triangles": 14958,
+		"ms": 1.3,
+		"gpu": "metal"
+	},
+	{
+		"room": "dash-gap",
+		"calls": 44,
+		"triangles": 14038,
+		"ms": 3.42,
+		"gpu": "metal"
+	},
+	{
+		"room": "cracked-wall",
+		"calls": 105,
+		"triangles": 15728,
+		"ms": 1.9,
+		"gpu": "metal"
+	},
+	{
+		"room": "back-alley",
+		"calls": 76,
+		"triangles": 16586,
+		"ms": 2.1,
+		"gpu": "metal"
+	},
+	{
+		"room": "market-street",
+		"calls": 58,
+		"triangles": 20862,
+		"ms": 1.63,
+		"gpu": "metal"
+	},
+	{
+		"room": "chapel",
+		"calls": 58,
+		"triangles": 14704,
+		"ms": 2.11,
+		"gpu": "metal"
+	},
+	{
+		"room": "well-yard",
+		"calls": 56,
+		"triangles": 17034,
+		"ms": 2.16,
+		"gpu": "metal"
+	},
+	{
+		"room": "cellar",
+		"calls": 48,
+		"triangles": 15236,
+		"ms": 3.03,
+		"gpu": "metal"
+	},
+	{
+		"room": "forest-edge",
+		"calls": 87,
+		"triangles": 48282,
+		"ms": 3.28,
+		"gpu": "metal"
+	},
+	{
+		"room": "bramble-path",
+		"calls": 95,
+		"triangles": 59598,
+		"ms": 1.18,
+		"gpu": "metal"
+	},
+	{
+		"room": "mossy-bridge",
+		"calls": 81,
+		"triangles": 38384,
+		"ms": 2.96,
+		"gpu": "metal"
+	},
+	{
+		"room": "woodcutter-camp",
+		"calls": 96,
+		"triangles": 43466,
+		"ms": 1.94,
+		"gpu": "metal"
+	},
+	{
+		"room": "old-shrine",
+		"calls": 69,
+		"triangles": 33084,
+		"ms": 1.89,
+		"gpu": "metal"
+	},
+	{
+		"room": "guardian-glade",
+		"calls": 60,
+		"triangles": 50064,
+		"ms": 1.97,
+		"gpu": "metal"
+	}
+]

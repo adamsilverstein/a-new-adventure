@@ -2,6 +2,8 @@ import type { GameContext, GameSystem } from '@core/context';
 import { TEST_FLAGS_ENABLED } from '@core/options';
 import { chimeKey } from './cues/chime';
 import { AudioEngine } from './engine';
+import { Music } from './music';
+import { MusicDirector } from './music/director';
 import { panFor } from './spatial';
 import { listenForCues } from './triggers';
 
@@ -11,10 +13,12 @@ const MAX_STRENGTH = 1.2;
 /**
  * audio/ (#52): owns the one AudioContext, the mixer buses and every sound
  * cue. Any system asks for a sound with `fx:sound`; juice/ maps its feel
- * recipes to cues. See README.md for the catalogue and how to add music.
+ * recipes to cues; the music (music/) follows game state. See README.md.
  */
 export function createAudioSystem(): GameSystem {
 	let engine: AudioEngine;
+	let director: MusicDirector;
+	let music: Music | null = null;
 	/** Cinematics holding the music down. Nested requests only release on the last end. */
 	const cinematics = new Set<string>();
 	const offs: (() => void)[] = [];
@@ -29,6 +33,13 @@ export function createAudioSystem(): GameSystem {
 				key: () => chimeKey(c.kingdom.get().generation),
 			});
 			const { bus } = c;
+			const key = () => chimeKey(c.kingdom.get().generation);
+			director = new MusicDirector(bus, (s) => music?.setState(s));
+			// The music starts with the context, on the first key or pointer press.
+			engine.whenReady((ac, mixer) => {
+				music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
+				music.setState(director.state, ac.currentTime);
+			});
 			offs.push(
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
@@ -45,12 +56,18 @@ export function createAudioSystem(): GameSystem {
 				}),
 			);
 			c.debug.expose('audio', () => engine.snapshot());
+			c.debug.expose('music', () => music?.snapshot() ?? { state: director.state, started: false });
 			c.debug.action('playCue', ((cue: string) => engine.play(cue)) as never);
 			// Dev and Playwright builds only, so the renderer never ships.
 			if (TEST_FLAGS_ENABLED) c.debug.action('measureCues', (() => import('./render').then((r) => r.measureCues())) as never);
 		},
+		frame() {
+			if (music && engine.state === 'running' && (engine.mixer?.level('music') ?? 0) > 0) music.update();
+		},
 		dispose() {
 			for (const off of offs) off();
+			director.dispose();
+			music?.dispose();
 			engine.dispose();
 		},
 	};

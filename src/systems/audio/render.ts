@@ -1,6 +1,8 @@
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { CUES, type CueDef } from './cues';
 import { AudioEngine } from './engine';
+import { Mixer } from './mixer';
+import { Music, type MusicState } from './music';
 
 /** One cue on a render timeline. */
 export interface Hit {
@@ -144,4 +146,22 @@ export async function measureCues(): Promise<CueMeasure[]> {
 		out.push({ cue, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
 	}
 	return out;
+}
+
+/**
+ * Render the music through a timeline of game states (`[seconds, state]`),
+ * at the default settings. For PR samples and the CPU estimate.
+ */
+export async function renderMusic(timeline: [number, MusicState][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key });
+	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
+	for (let t = 0; t < seconds; t += 0.05) {
+		while (pending.length && pending[0]![0] <= t + 0.3) {
+			const [at, state] = pending.shift()!;
+			music.setState(state, at);
+		}
+		music.update(t);
+	}
+	return ac.startRendering();
 }

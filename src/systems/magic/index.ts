@@ -222,10 +222,10 @@ export function createMagicSystem(): GameSystem {
 			c.bus.on('room:exited', clearBolts);
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));
 			c.bus.on('player:cast', ({ origin, direction }) => cast(origin, direction));
-			c.bus.on('chest:opened', ({ kind, roomId: room }) => {
+			c.bus.on('chest:opened', ({ chestId, kind, roomId: room }) => {
 				if (kind === 'shrine') return openShrine();
 				if (kind !== 'normal') return;
-				const itemId = chestItem(room, stacks());
+				const itemId = chestItem(room, chestId, stacks());
 				if (itemId) grant(itemId, 'chest');
 			});
 

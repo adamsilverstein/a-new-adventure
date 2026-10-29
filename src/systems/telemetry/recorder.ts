@@ -98,6 +98,7 @@ function emptyCounts(): Counts {
 		notesShown: 0,
 		hitsByKind: {},
 		swarmHits: 0,
+		swarmCritterKills: 0,
 	};
 }
 
@@ -143,6 +144,9 @@ const bump = (map: Record<string, number>, key: string) => {
 
 const round = (n: number) => Math.round(n);
 
+/** enemies/ names each swarm critter `<roomId>:<spawnId>.<n>`; the group is the spawn. */
+export const swarmGroup = (id: string): string => id.replace(/\.\d+$/, '');
+
 /**
  * Turns bus events into one SessionRecord. Pure apart from the injected clock
  * and view, so it is unit-tested without a game. Times are active ms: wall
@@ -176,6 +180,8 @@ export class TelemetryRecorder {
 	/** Whether each damageable's latest hit came from a spell. */
 	private lastHitBySpell = new Map<string, boolean>();
 	private roomId: string | null = null;
+	/** Live critters per swarm (spawn group id), from enemy:spawned. */
+	private swarmAlive = new Map<string, Set<string>>();
 	private offs: (() => void)[] = [];
 
 	constructor(
@@ -392,6 +398,11 @@ export class TelemetryRecorder {
 			}),
 			bus.on('enemy:spawned', ({ id, kind }) => {
 				this.enemyKinds.set(id, kind);
+				if (kind !== 'swarm') return;
+				const group = swarmGroup(id);
+				const alive = this.swarmAlive.get(group) ?? new Set<string>();
+				alive.add(id);
+				this.swarmAlive.set(group, alive);
 			}),
 			bus.on('game:paused', () => this.pause('menu')),
 			bus.on('game:resumed', () => this.resume('menu')),
@@ -458,6 +469,14 @@ export class TelemetryRecorder {
 			if (kind === 'inherited') run.counts.inheritedChestOpened = true;
 		});
 		on('enemy:died', ({ id, kind }, run) => {
+			if (kind === 'swarm') {
+				// One swarm of eight is one kill for difficulty, like generation/'s deeds: count it when the last critter dies.
+				run.counts.swarmCritterKills++;
+				const alive = this.swarmAlive.get(swarmGroup(id));
+				alive?.delete(id);
+				if (alive && alive.size > 0) return;
+				this.swarmAlive.delete(swarmGroup(id));
+			}
 			run.counts.kills++;
 			bump(run.counts.killsByKind, kind);
 			if (this.lastHitBySpell.get(id)) {

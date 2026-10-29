@@ -17,6 +17,6 @@ Rules ([`rules.ts`](rules.ts))
 - Hearts can be fractional: the damage-taken assist scales damage on the heir (0.5 makes a hit cost half a heart), so hud/ should draw half hearts rather than round. At 0 the heir takes no hits at all (no `player:damaged`, no i-frames).
 - **Max hearts** are the base 3 plus `HeirMods.maxHearts` (the heartwood acorn, in quarter hearts: +0.5, +0.75, +1). An acorn granted mid-run raises the max and gives the new part straight away (`player:healed`); later heirs start full at the new max.
 - Owners of damageables (player/, enemies/, world/) only react via `onHit` / `onDeath`; they never emit hit or death events themselves.
-- `sourceId` / `attackerId` is `player`, an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
+- `sourceId` / `attackerId` is `player` (sword swings and dash strikes only), a spell burst's `spell:attack.id` (`ember#n`, never `player`: guardian/ treats `player` on a yielded guardian as a deliberate killing blow), an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
 
 Debug: `__game.do('damagePlayer', n)` (ignores i-frames), `__game.do('healPlayer', n)`, `__game.invulnerable`.

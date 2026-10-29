@@ -4,6 +4,7 @@ import { ConeGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 const THORN = new MeshStandardMaterial({ color: 0x3f5a22, roughness: 0.9 });
 const cone = new ConeGeometry(0.18, 0.7, 6);
 
+// TODO: remove once world/ builds forest brambles (#53, #61) and the e2e can use a real one.
 /**
  * Test fixture: a bramble breakable in the current room, for e2e and
  * screenshots until world/ builds the forest's `bramble` props (#53). Debug

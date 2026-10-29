@@ -181,8 +181,10 @@ describe('addsCopy', () => {
 
 describe('chestItem', () => {
 	it('gives the Ember charm from the ember-hollow chest until the family has one', () => {
-		expect(chestItem('ember-hollow', {})).toBe('ember-charm');
-		expect(chestItem('ember-hollow', { 'ember-charm': 1 })).toBeNull();
-		expect(chestItem('village', {})).toBeNull();
+		expect(chestItem('ember-hollow', 'ember-chest', {})).toBe('ember-charm');
+		expect(chestItem('ember-hollow', 'ember-chest', { 'ember-charm': 1 })).toBeNull();
+		// Only that chest: a coin chest in the same room, or the same id elsewhere, holds no charm.
+		expect(chestItem('ember-hollow', 'cache-chest', {})).toBeNull();
+		expect(chestItem('village', 'ember-chest', {})).toBeNull();
 	});
 });

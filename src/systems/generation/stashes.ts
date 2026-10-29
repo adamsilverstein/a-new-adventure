@@ -13,7 +13,6 @@ export const STASH_STRINGS: Record<string, string> = {
 	'prompt.stash.locked': 'Crest-locked',
 	'stash.hide': 'I will leave the blade here. The crest will open for my grandchild.',
 	'stash.locked': 'The crest stays dark. It waits for {name}\'s grandchild.',
-	'item.ancestor-blade': 'Ancestor\'s blade',
 };
 
 interface Playing {

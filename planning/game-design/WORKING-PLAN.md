@@ -1,6 +1,6 @@
-# Working plan (v1.0, interview complete, 2026-10-28)
+# Working plan (v1.1, M1 gate passed, 2026-10-29)
 
-The interview is finished: 152 questions answered and 26 decisions made. The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made. The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
@@ -29,11 +29,14 @@ Snappy, bouncy, crunchy, with a full juice stack. Fixed three-quarter camera, ga
 ## Production ([07](07-production-plan.md))
 Solo director at about 6 h/week leading agent teams. Three.js + TypeScript + Vite + Rapier. GitHub Actions deploys to itch.io, and Playwright lets agents verify their work. Undated milestones: M1 prototype, M2 village + forest slice, M3 the full game, then a free web launch and a Steam port when it feels ready.
 
-## Next: the prototype ([13](13-prototype-brief.md))
-Two days: greybox village + 8 rooms, dash-smash, 2 enemies, one generation handoff with 2-3 changed rooms, telemetry. A parallel spike makes one medium-poly heir at three ages. Three roguelite strangers play it.
-- **Go:** 2 of 3 dash-smash unprompted and start run 2 to see what changed.
-- **Pivot:** only one of those happens.
-- **Stop:** neither.
+## M1 result (D27)
+The prototype shipped to itch.io on 2026-10-29. The designer scored the gate alone, without stranger sessions: **go to M2**.
+- **Half A (dash-smash):** passes. The basic mechanics feel good and are a solid foundation.
+- **Half B (run 2 to see what changed):** not tested. The M2 stranger playtest ([#34](https://github.com/adamsilverstein/a-new-adventure/issues/34)) has to prove it.
+- **Biggest gaps for M2:** art, audio, level design, magic and progression.
+
+## Next: M2, the village + forest slice ([07](07-production-plan.md))
+About 15 forest rooms with three generational states each, the first magic item, a swarm enemy, the first seal guardian, salience storylets, the grandfather's-chest moment, family tree and map screens, and art and audio passes. Then 3-5 fresh strangers play it.
 
 ## Top risks ([09](09-risks-and-assumptions.md))
 1. Not fun enough (the designer's pre-mortem).

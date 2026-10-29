@@ -36,7 +36,20 @@ The forest seal guardian (the Old Stag, D32), its memory of the family, and the 
 
 ## The seal
 
-The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain or passed). Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready and goes out in a column of light when it breaks. The full seal-break cinematic is #71.
+The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain or passed). Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
+
+## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
+
+On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera/ pushes in on the stone, player/ kneels the heir), 0.7 s push, 6.5 s hold, 0.7 s return, skippable after 2 s (`skipAfterMs`). During the hold it stages the beats itself, timed in simulation steps like camera/:
+
+| From | Beat |
+|---|---|
+| 0.7 s | Crack: lines of light run up the stone's face, the ring trembles (`fx:sound` `seal-crack`) |
+| 1.5 s | Light: the ring bursts, a column rises and a wave runs across the ground (`seal-break`, shake, rumble) |
+| 2.3 s | Montage: a diorama per room this family changed (`history[].changes`, each room once from its first state to its latest, the latest five), built from room data, flickering from its old state to its new one, with a caption naming the heir and generation |
+| 6.6 s | Dioramas fade; the camera returns |
+
+`cinematic:ended` for its id (on time or skipped) clears the stage; if no camera answers, it clears on time anyway. A seal broken in an earlier visit shows its spent look: cracks, no ring. `__game.sealShow` gives `ms` and the montage rooms.
 
 ## Combat hooks
 
@@ -52,4 +65,4 @@ guardian/ owns the guardian end to end, so combat/ needs no special case:
 
 `__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none.
 
-`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-break`.
+`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-crack`, `seal-break`.

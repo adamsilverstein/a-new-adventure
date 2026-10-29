@@ -34,8 +34,8 @@ interface Walk {
 	dashing?: boolean;
 }
 
-function grid(room: RoomDef, opts: Walk) {
-	const state = room.states.base;
+function grid(room: RoomDef, opts: Walk, stateId = 'base') {
+	const state = room.states[stateId]!;
 	const { width, depth } = room.size;
 	const nx = Math.round(width / CELL);
 	const nz = Math.round(depth / CELL);
@@ -109,14 +109,14 @@ function arrival(room: RoomDef, doorId: string): { x: number; z: number } {
 }
 
 /** Can the heir walk from door `from` to within reach of a point (a door's arrival or a prop)? */
-function reaches(room: RoomDef, from: string, to: { x: number; z: number }, opts: Walk = {}, reach = 0.3): boolean {
-	const g = grid(room, opts);
+function reaches(room: RoomDef, from: string, to: { x: number; z: number }, opts: Walk = {}, reach = 0.3, stateId = 'base'): boolean {
+	const g = grid(room, opts, stateId);
 	const at = arrival(room, from);
 	return g.near(g.flood(at.x, at.z), to.x, to.z, reach);
 }
 
-const prop = (room: RoomDef, id: string): PropDef => {
-	const p = room.states.base.props.find((q) => q.id === id);
+const prop = (room: RoomDef, id: string, stateId = 'base'): PropDef => {
+	const p = room.states[stateId]!.props.find((q) => q.id === id);
 	if (!p) throw new Error(`${room.id} has no prop ${id}`);
 	return p;
 };
@@ -126,23 +126,50 @@ const CHEST_REACH = 1.2;
 describe('forest set A', () => {
 	const rooms = FOREST_SETS.a.map((id) => ROOMS[id]!);
 
-	it.each(rooms.map((r) => [r.id, r] as const))('%s: every door reaches every other, breaking and dashing as needed', (_, room) => {
+	const states = rooms.flatMap((r) => Object.keys(r.states).map((s) => [`${r.id}/${s}`, r, s] as const));
+
+	it.each(states)('%s: every door reaches every other, breaking and dashing as needed', (_, room, stateId) => {
 		for (const a of room.doors) {
-			for (const b of room.doors) expect(reaches(room, a.id, arrival(room, b.id), { breaking: true, dashing: true }), `${a.id} -> ${b.id}`).toBe(true);
+			for (const b of room.doors) {
+				expect(reaches(room, a.id, arrival(room, b.id), { breaking: true, dashing: true }, 0.3, stateId), `${a.id} -> ${b.id}`).toBe(true);
+			}
 		}
 	});
 
-	it.each(rooms.map((r) => [r.id, r] as const))('%s: spawn and arrivals stand clear, and the loot is all reachable', (_, room) => {
-		const g = grid(room, {});
+	it.each(states)('%s: spawn and arrivals stand clear, and the loot is all reachable', (_, room, stateId) => {
+		const g = grid(room, {}, stateId);
 		expect(g.isOpen(room.spawn.x, room.spawn.z), 'spawn').toBe(true);
 		for (const door of room.doors) {
 			const at = arrival(room, door.id);
 			expect(g.isOpen(at.x, at.z), `${door.id} arrival`).toBe(true);
 		}
-		const loot = room.states.base.props.filter((p) => LOOT_KINDS.has(p.kind) && (p.loot ?? 0) > 0);
+		const loot = room.states[stateId]!.props.filter((p) => LOOT_KINDS.has(p.kind) && (p.loot ?? 0) > 0);
 		expect(loot.reduce((sum, p) => sum + (p.loot ?? 0), 0)).toBeGreaterThanOrEqual(10);
 		const from = room.doors[0]!.id;
-		for (const p of loot) expect(reaches(room, from, p, { breaking: true, dashing: true }, 1.2), p.id).toBe(true);
+		for (const p of loot) expect(reaches(room, from, p, { breaking: true, dashing: true }, 1.2, stateId), p.id).toBe(true);
+	});
+
+	it.each(rooms.map((r) => [r.id, r] as const))('%s: two changed states, each with a tell, deeds and a chain back to base', (_, room) => {
+		const changed = Object.entries(room.states).filter(([id]) => id !== 'base');
+		expect(changed).toHaveLength(2);
+		for (const [id, state] of changed) {
+			expect(state.tell, id).toBeDefined();
+			expect(state.label.length, id).toBeGreaterThan(0);
+			expect(state.deeds?.length, id).toBeGreaterThan(0);
+			// Walk the chain back: it must reach base without a loop.
+			const seen = new Set<string>();
+			let at: string[] = [id];
+			while (!at.includes('base')) {
+				expect(at.some((s) => seen.has(s)), `${id} loops`).toBe(false);
+				for (const s of at) seen.add(s);
+				at = at.flatMap((s) => room.states[s]!.from ?? ['base']);
+			}
+		}
+	});
+
+	it('chains at least half the rooms, so the forest keeps changing past a second visit', () => {
+		const chained = rooms.filter((r) => Object.values(r.states).some((s) => s.from?.some((f) => f !== 'base')));
+		expect(chained.length).toBeGreaterThanOrEqual(4);
 	});
 
 	it.each(rooms.map((r) => [r.id, r] as const))('%s: has a fight or something to find', (_, room) => {
@@ -212,5 +239,47 @@ describe('forest set A', () => {
 		expect(reaches(room, 'south', prop(room, 'shrine'), {}, 1.3)).toBe(true);
 		expect(reaches(room, 'south', prop(room, 'nook-chest'), {}, CHEST_REACH)).toBe(false);
 		expect(reaches(room, 'south', prop(room, 'nook-chest'), { breaking: true }, CHEST_REACH)).toBe(true);
+	});
+});
+
+describe('forest set A states', () => {
+	it('woodcutter-camp: every changed state opens the shortcut home', () => {
+		const room = ROOMS['woodcutter-camp']!;
+		for (const id of ['cleared', 'scorched']) {
+			expect(room.states[id]!.blockedDoors ?? []).not.toContain('shortcut');
+			expect(reaches(room, 'east', arrival(room, 'shortcut'), {}, 0.3, id)).toBe(true);
+		}
+	});
+
+	it('fallen-oak: the sawn cut walks straight through, until brambles fill it', () => {
+		const room = ROOMS['fallen-oak']!;
+		const direct = (stateId: string) => {
+			const g = grid(room, {}, stateId);
+			return [-2.5, -1.5, -0.5].some((x) => g.isOpen(x, 0));
+		};
+		expect(direct('base')).toBe(false);
+		expect(direct('cleared')).toBe(true);
+		expect(direct('overgrown')).toBe(false);
+		expect(reaches(room, 'south', arrival(room, 'north'), {}, 0.3, 'overgrown')).toBe(false);
+	});
+
+	it('mossy-bridge: flooded fords the island on foot; collapsed needs two dashes to the west door', () => {
+		const room = ROOMS['mossy-bridge']!;
+		expect(reaches(room, 'south', prop(room, 'island-chest', 'flooded'), {}, 1.2, 'flooded')).toBe(true);
+		expect(reaches(room, 'south', arrival(room, 'west'), {}, 0.3, 'collapsed')).toBe(false);
+		for (const b of room.states.collapsed!.blocks.filter((x) => x.kind === 'gap')) expect(Math.min(b.w, b.d)).toBeLessThanOrEqual(1.5);
+	});
+
+	it('mushroom-ring: the giant ring only opens to the south', () => {
+		const room = ROOMS['mushroom-ring']!;
+		const caps = room.states.overgrown!.blocks.filter((b) => b.id?.startsWith('giant-cap-'));
+		expect(caps).toHaveLength(11);
+		// Caps 30 degrees apart, edge to edge closer than the heir is wide; the one missing cap is the south way in.
+		for (let i = 0; i < caps.length - 1; i++) {
+			const [a, b] = [caps[i]!, caps[i + 1]!];
+			if (Number(b.id!.split('-')[2]) - Number(a.id!.split('-')[2]) !== 30) continue;
+			expect(Math.hypot(a.x - b.x, a.z - b.z) - a.w, `${a.id} to ${b.id}`).toBeLessThan(2 * HEIR);
+		}
+		expect(reaches(room, 'south', prop(room, 'shrine', 'overgrown'), {}, 1.3, 'overgrown')).toBe(true);
 	});
 });

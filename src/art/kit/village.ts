@@ -119,7 +119,7 @@ export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 	const len = along ? w : d;
 	const thick = along ? d : w;
 	// Capstones.
-	const caps = Math.max(1, Math.round(len / 0.7));
+	const caps = Math.max(1, Math.round(len / 1.1));
 	for (let i = 0; i < caps; i++) {
 		const t = -len / 2 + (i + 0.5) * (len / caps);
 		const s = len / caps - 0.04;
@@ -131,7 +131,7 @@ export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 		});
 	}
 	// Proud stones on both faces, and course lines.
-	const stones = Math.round(len * h * 0.9);
+	const stones = Math.round(len * h * 0.35);
 	for (let i = 0; i < stones; i++) {
 		const t = (p.rng.next() - 0.5) * (len - 0.4);
 		const y = 0.15 + p.rng.next() * (h - 0.35);
@@ -236,8 +236,8 @@ export function pot({ seed = 1 }: { seed?: number } = {}): Group {
 		[0.22, 0.74],
 		[0.15, 0.75],
 	];
-	p.add(lumpy(lathe(pts, 11), 0.03, seed), { color: 0xb05a34, top: PALETTE.clay, at: [0, 0, 0] });
-	p.add(new TorusGeometry(0.325, 0.022, 4, 14), { color: [0x3d5f8a, 0xf0e4c8, 0x4c7a2c][seed % 3] ?? 0xf0e4c8, at: [0, 0.34, 0], rot: [Math.PI / 2, 0, 0] });
+	p.add(lumpy(lathe(pts, 9), 0.03, seed), { color: 0xb05a34, top: PALETTE.clay, at: [0, 0, 0] });
+	p.add(new TorusGeometry(0.325, 0.022, 3, 9), { color: [0x3d5f8a, 0xf0e4c8, 0x4c7a2c][seed % 3] ?? 0xf0e4c8, at: [0, 0.34, 0], rot: [Math.PI / 2, 0, 0] });
 	return wrap('kit:pot', p);
 }
 
@@ -274,7 +274,7 @@ export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
 				[0.31, 0.95],
 				[0.01, 0.95],
 			],
-			14,
+			10,
 		),
 		{ color: 0x6a4224, top: 0x8e5a32, tint: 0.1 },
 	);
@@ -283,7 +283,7 @@ export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
 		[0.81, 0.355],
 		[0.4, 0.392],
 	] as const) {
-		p.add(new TorusGeometry(r, 0.025, 4, 16), { color: PALETTE.iron, at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
+		p.add(new TorusGeometry(r, 0.025, 3, 10), { color: PALETTE.iron, at: [0, y, 0], rot: [Math.PI / 2, 0, 0] });
 	}
 	p.add(new CylinderGeometry(0.28, 0.28, 0.02, 12), { color: 0x9a6a3e, at: [0, 0.955, 0] });
 	return wrap('kit:barrel', p);

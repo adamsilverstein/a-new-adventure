@@ -88,7 +88,17 @@ try {
 			}
 			const ext = gl.getExtension('WEBGL_debug_renderer_info');
 			const gpu = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : 'unknown';
-			return { calls, triangles, ms: +((performance.now() - t0) / 30).toFixed(2), gpu: gpu.includes('Metal') ? 'metal' : gpu.includes('SwiftShader') ? 'swiftshader' : gpu };
+			const frameMs = (performance.now() - t0) / 30;
+			// camera/'s cutaway raycast against this room, the per-frame CPU cost merged meshes add.
+			const { Cutaway } = await import('/src/systems/camera/cutaway.ts');
+			const cut = new Cutaway();
+			const p = ctx.entities.player.position;
+			const targets = [p.clone(), p.clone().setY(1)];
+			const c0 = performance.now();
+			for (let i = 0; i < 50; i++) cut.update(scene, camera, targets, null, 1 / 60);
+			const cutawayMs = (performance.now() - c0) / 50;
+			cut.dispose();
+			return { calls, triangles, ms: +frameMs.toFixed(2), cutawayMs: +cutawayMs.toFixed(3), gpu: gpu.includes('Metal') ? 'metal' : gpu.includes('SwiftShader') ? 'swiftshader' : gpu };
 		});
 		const name = `${prefix}-${room}${changed.length ? '-tells' : ''}${colourSafe ? '-safe' : ''}`;
 		await page.screenshot({ path: `${outDir}/${name}.png` });

@@ -1,6 +1,5 @@
 import { Rng } from '@core/rng';
 import { BufferGeometry, Color, Euler, Float32BufferAttribute, type Material, Matrix4, Mesh, Quaternion, Vector3 } from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { materials } from '../materials';
 
 type V3 = [number, number, number];
@@ -21,64 +20,110 @@ export interface PartOptions {
  * Collects primitive parts with their own colours and merges them into one
  * vertex-coloured mesh: one draw call per kit piece, however many parts it
  * has. Seeded, so the same piece always looks the same.
+ *
+ * Parts are baked straight into flat arrays as they are added (no per-part
+ * geometry copies or merge step), because rooms build dozens of pieces with
+ * hundreds of parts on every room entry.
  */
 export class Parts {
 	readonly rng: Rng;
-	private readonly geos: BufferGeometry[] = [];
+	private positions: number[] = [];
+	private colours: number[] = [];
+	private parts = 0;
 
 	constructor(seed = 1) {
 		this.rng = new Rng(seed >>> 0);
 	}
 
 	get count(): number {
-		return this.geos.length;
+		return this.parts;
 	}
 
 	add(source: BufferGeometry, o: PartOptions): this {
-		const geo = source.index ? source.toNonIndexed() : source.clone();
-		source.dispose();
-		for (const name of Object.keys(geo.attributes)) if (name !== 'position' && name !== 'normal') geo.deleteAttribute(name);
-		geo.computeBoundingBox();
-		const box = geo.boundingBox!;
-		const pos = geo.getAttribute('position');
-		const col = new Float32Array(pos.count * 3);
-		const base = new Color(o.color);
-		const top = new Color(o.top ?? o.color);
-		const span = Math.max(1e-6, box.max.y - box.min.y);
+		const pos = source.getAttribute('position');
+		const index = source.index;
+		let minY = Infinity;
+		let maxY = -Infinity;
+		for (let i = 0; i < pos.count; i++) {
+			const y = pos.getY(i);
+			if (y < minY) minY = y;
+			if (y > maxY) maxY = y;
+		}
+		const span = Math.max(1e-6, maxY - minY);
+		MATRIX.compose(
+			TMP_V.set(...(o.at ?? ZERO)),
+			TMP_Q.setFromEuler(TMP_E.set(...(o.rot ?? ZERO), 'YXZ')),
+			TMP_S.set(...(o.scale ?? ONE)),
+		);
+		const e = MATRIX.elements;
+		BASE.setHex(o.color);
+		TOP.setHex(o.top ?? o.color);
 		const tint = o.tint ?? 0.06;
-		const c = new Color();
-		for (let i = 0; i < pos.count; i += 3) {
+		const count = index ? index.count : pos.count;
+		const out = this.positions;
+		const col = this.colours;
+		for (let t = 0; t < count; t += 3) {
 			const k = 1 + (this.rng.next() * 2 - 1) * tint;
-			for (let j = i; j < i + 3 && j < pos.count; j++) {
-				c.lerpColors(base, top, (pos.getY(j) - box.min.y) / span).multiplyScalar(k);
-				col.set([c.r, c.g, c.b], j * 3);
+			for (let v = t; v < t + 3; v++) {
+				const i = index ? index.getX(v) : v;
+				const x = pos.getX(i);
+				const y = pos.getY(i);
+				const z = pos.getZ(i);
+				out.push(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, e[1]! * x + e[5]! * y + e[9]! * z + e[13]!, e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+				const f = (y - minY) / span;
+				col.push((BASE.r + (TOP.r - BASE.r) * f) * k, (BASE.g + (TOP.g - BASE.g) * f) * k, (BASE.b + (TOP.b - BASE.b) * f) * k);
 			}
 		}
-		geo.setAttribute('color', new Float32BufferAttribute(col, 3));
-		if (!geo.getAttribute('normal')) geo.computeVertexNormals();
-		geo.applyMatrix4(
-			new Matrix4().compose(
-				new Vector3(...(o.at ?? [0, 0, 0])),
-				new Quaternion().setFromEuler(new Euler(...(o.rot ?? [0, 0, 0]), 'YXZ')),
-				new Vector3(...(o.scale ?? [1, 1, 1])),
-			),
-		);
-		this.geos.push(geo);
+		if (!source.userData.shared) source.dispose();
+		this.parts++;
 		return this;
 	}
 
 	/** Merge everything added so far into one mesh. Empty parts give an empty mesh. */
 	build(name: string, material: Material = materials.vertex): Mesh {
-		const geometry = this.geos.length ? mergeGeometries(this.geos, false) : new BufferGeometry();
-		for (const g of this.geos) g.dispose();
-		this.geos.length = 0;
-		geometry.computeBoundingSphere();
+		const geometry = new BufferGeometry();
+		if (this.positions.length) {
+			geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
+			geometry.setAttribute('color', new Float32BufferAttribute(this.colours, 3));
+			// Flat normals per triangle: the material shades flat anyway; shadows' normal bias uses these.
+			geometry.computeVertexNormals();
+			geometry.computeBoundingSphere();
+		}
+		this.positions = [];
+		this.colours = [];
+		this.parts = 0;
 		const mesh = new Mesh(geometry, material);
 		mesh.name = name;
 		mesh.castShadow = true;
 		mesh.receiveShadow = true;
 		return mesh;
 	}
+}
+
+const MATRIX = new Matrix4();
+const TMP_V = new Vector3();
+const TMP_S = new Vector3();
+const TMP_Q = new Quaternion();
+const TMP_E = new Euler();
+const BASE = new Color();
+const TOP = new Color();
+const ZERO: V3 = [0, 0, 0];
+const ONE: V3 = [1, 1, 1];
+
+const SHAPES = new Map<string, BufferGeometry>();
+
+/**
+ * A primitive shape built once and reused by every part that asks for the same
+ * key (scatter tufts, flowers, pebbles). `Parts.add` reads it without disposing.
+ */
+export function shape(key: string, make: () => BufferGeometry): BufferGeometry {
+	let g = SHAPES.get(key);
+	if (!g) {
+		g = make();
+		g.userData.shared = true;
+		SHAPES.set(key, g);
+	}
+	return g;
 }
 
 /** Deterministic hash of a position to [-1, 1], so coincident vertices move together. */
@@ -106,7 +151,6 @@ export function lumpy<G extends BufferGeometry>(geo: G, amount: number, seed: nu
 		pos.setXYZ(i, v.x, v.y, v.z);
 	}
 	pos.needsUpdate = true;
-	geo.computeVertexNormals();
 	return geo;
 }
 

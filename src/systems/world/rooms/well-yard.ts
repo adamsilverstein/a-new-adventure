@@ -28,8 +28,6 @@ export const wellYard: RoomDef = {
 				{ id: 'crate-1', kind: 'crate', x: 7, z: -6, loot: 4 },
 			],
 			spawns: [{ id: 'rusher-1', kind: 'rusher', x: -6, z: -4 }],
-			// Witness for story/ (#68): a child by the well. Facing is a Y rotation; 0 faces south.
-			npcs: [{ id: 'child', role: 'child', x: 2.5, z: -3, facing: -1.2 }],
 		},
 	},
 };

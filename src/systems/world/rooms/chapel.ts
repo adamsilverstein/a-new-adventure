@@ -29,8 +29,6 @@ export const chapel: RoomDef = {
 				{ id: 'pot-3', kind: 'pot', x: -6.5, z: 7.5, loot: 2 },
 			],
 			spawns: [{ id: 'caster-1', kind: 'caster', x: 0, z: -4.5 }],
-			// Witness for story/ (#68): the keeper by the west pillars. Facing is a Y rotation; 0 faces south.
-			npcs: [{ id: 'keeper', role: 'keeper', x: -5.5, z: -1, facing: 0.7 }],
 		},
 	},
 };

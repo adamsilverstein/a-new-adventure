@@ -5,6 +5,7 @@ import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
 import { HEIRLOOM, STRINGS, heirNote } from './notes';
 import { chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
+import { STASH_STRINGS, createStashes } from './stashes';
 
 /** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
 export const HANDOFF_DELAY_S = 2;
@@ -23,6 +24,8 @@ interface GenerationSlice {
 	pending: Handoff | null;
 	/** Changes made for each generation, for debugging and the future chronicle. */
 	changes: Record<number, RoomChange[]>;
+	/** Stash ids opened but not yet granted: the blade is handed over at the flare, so a reload mid-cinematic still grants it. */
+	pendingGrants?: string[];
 }
 
 /**
@@ -41,6 +44,7 @@ export function createGenerationSystem(): GameSystem {
 	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
 	let awaitingContinue: number | null = null;
 	let saveNextStep = false;
+	let stashes: ReturnType<typeof createStashes>;
 
 	const deedsIn = (roomId: RoomId): RoomDeeds => (deeds[roomId] ??= emptyDeeds());
 
@@ -77,7 +81,7 @@ export function createGenerationSystem(): GameSystem {
 			heirName: heirNameFor(save.seed, generation),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
-			note: { text: heirNote(ROOMS, roomId, changes), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, save.stashes, save.generation), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({
@@ -163,13 +167,17 @@ export function createGenerationSystem(): GameSystem {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings(STRINGS);
+			registerStrings({ ...STRINGS, ...STASH_STRINGS });
+			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
 				awaitingContinue = null;
+				stashes.leave();
 			});
+			c.bus.on('room:entered', ({ roomId, stateId }) => stashes.enter(roomId, stateId));
+			c.bus.on('room:exited', () => stashes.leave());
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
@@ -182,6 +190,7 @@ export function createGenerationSystem(): GameSystem {
 				}
 				announceGeneration();
 				announceChanges(changes);
+				stashes.resume();
 				startRun();
 			});
 
@@ -223,6 +232,10 @@ export function createGenerationSystem(): GameSystem {
 				ctx.kingdom.save();
 			}
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
+			stashes.update(handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
+		},
+		frame(_alpha, realDt) {
+			stashes.frame(realDt);
 		},
 	};
 }

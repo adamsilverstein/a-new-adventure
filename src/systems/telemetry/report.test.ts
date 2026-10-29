@@ -3,7 +3,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { vec3 } from '@core/types';
 import { TelemetryRecorder, normalizeRun } from './recorder';
-import { buildExport, difficultyTargets, gateSummary } from './report';
+import { buildExport, difficultyTargets, gateSummary, heirRuns } from './report';
 import type { RunRecord, SessionRecord } from './schema';
 import { exportFilename } from './export';
 
@@ -164,6 +164,27 @@ describe('difficultyTargets', () => {
 	it('counts a forest room\'s first visit once per kingdom across sessions', () => {
 		const t = byId([session([run({ hits: [['forest-edge', 3]] })]), session([run({ hits: [['forest-edge', 0]] })]), session([run({ hits: [['forest-edge', 1]] })], 'other')]);
 		expect(t['forest-hits-first-visit']).toMatchObject({ value: 2, detail: '2 first visits' });
+	});
+
+	it('joins a reloaded heir into one run, so a look before the reload still counts', () => {
+		const before = run({ minutes: 6, changedRooms: ['chapel'], changedRoomsEntered: [{ roomId: 'chapel', msIntoRun: 1, sawTell: true }] });
+		Object.assign(before, { generation: 2, cause: 'quit', abandoned: true, death: null });
+		const after = run({ minutes: 5, changedRooms: ['chapel'], banked: 10 });
+		after.generation = 2;
+		const first = run({ minutes: 4 });
+		first.generation = 1;
+		const t = byId([session([first, before]), session([after])]);
+		expect(heirRuns([session([first, before]), session([after])])).toHaveLength(2);
+		expect(t['changed-rooms-entered']).toMatchObject({ value: 1, met: true, detail: '1 of 1 ended runs with changed rooms' });
+		expect(t['run-length']).toMatchObject({ value: 7.5 });
+		expect(t['bank-rate']).toMatchObject({ detail: '1 of 2 ended runs' });
+	});
+
+	it('keeps runs apart when the earlier one ended normally', () => {
+		const a = run({ cause: 'banked', banked: 5 });
+		const b = run({});
+		a.generation = b.generation = 1;
+		expect(heirRuns([session([a, b])])).toHaveLength(2);
 	});
 
 	it('goes into the export', () => {

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { vec3 } from '@core/types';
-import { DASH_GRACE_MS, TELL_LOOK_M, TelemetryRecorder, normalizeRun, type RecorderView, type TellSpot } from './recorder';
+import { DASH_GRACE_MS, TELL_LEAD_MS, TELL_LOOK_M, TelemetryRecorder, normalizeRun, type RecorderView, type TellSpot } from './recorder';
 import type { RunRecord } from './schema';
 
 function setup() {
@@ -290,23 +290,46 @@ describe('TelemetryRecorder', () => {
 		expect(run(0).counts).toMatchObject({ kills: 3, killsByKind: { swarm: 2, rusher: 1 }, swarmCritterKills: 4 });
 	});
 
-	it('records a tell once when the heir comes within 6 m, and whether they saw it before entering', () => {
-		const { bus, rec, state, startRun, run } = setup();
+	it('records each tell once when the heir comes within 6 m of it', () => {
+		const { rec, state, startRun, run } = setup();
 		state.tells = [
-			{ roomId: 'pot-corridor', x: 10, z: 0 },
-			{ roomId: 'chapel', x: -10, z: 0 },
+			{ roomId: 'pot-corridor', via: 'door', x: 10, z: 0 },
+			{ roomId: 'chapel', via: 'board', x: -10, z: 0 },
 		];
 		startRun(2, ['pot-corridor', 'chapel']);
 		rec.step(vec3(10 - TELL_LOOK_M - 0.5, 0, 0));
 		expect(run(0).tellsSeen).toEqual([]);
 		rec.step(vec3(10 - TELL_LOOK_M + 0.5, 0, 0));
 		rec.step(vec3(9, 0, 0));
-		expect(run(0).tellsSeen).toEqual([{ roomId: 'pot-corridor', fromRoomId: 'village', msIntoRun: 0 }]);
-		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'collapsed', fromRoomId: 'village', doorId: null, spawn: vec3() });
-		bus.emit('room:entered', { roomId: 'chapel', stateId: 'flooded', fromRoomId: 'pot-corridor', doorId: null, spawn: vec3() });
-		expect(run(0).changedRoomsEntered).toEqual([
-			{ roomId: 'pot-corridor', msIntoRun: 0, sawTell: true },
-			{ roomId: 'chapel', msIntoRun: 0, sawTell: false },
+		expect(run(0).tellsSeen).toEqual([{ roomId: 'pot-corridor', via: 'door', fromRoomId: 'village', msIntoRun: 0 }]);
+	});
+
+	it('counts a door tell as seen first only if the heir was near it a while before walking in', () => {
+		const { bus, rec, state, advance, startRun, run } = setup();
+		state.tells = [
+			{ roomId: 'pot-corridor', via: 'door', x: 10, z: 0 },
+			{ roomId: 'chapel', via: 'door', x: -10, z: 0 },
+			{ roomId: 'cellar', via: 'board', x: 0, z: 8 },
+		];
+		startRun(2, ['pot-corridor', 'chapel', 'cellar']);
+		const enter = (roomId: string) => bus.emit('room:entered', { roomId, stateId: 'changed', fromRoomId: 'village', doorId: null, spawn: vec3() });
+		// Straight through: the icon is passed on the way to the door, under a second before entering.
+		rec.step(vec3(9, 0, 0));
+		advance(TELL_LEAD_MS - 600);
+		enter('pot-corridor');
+		// Stood by the door a while first.
+		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'pot-corridor', doorId: null, spawn: vec3() });
+		rec.step(vec3(-9, 0, 0));
+		advance(TELL_LEAD_MS);
+		enter('chapel');
+		// The tell board stands away from the doors: seeing it counts at once.
+		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'chapel', doorId: null, spawn: vec3() });
+		rec.step(vec3(0, 0, 5));
+		enter('cellar');
+		expect(run(0).changedRoomsEntered.map((e) => [e.roomId, e.sawTell])).toEqual([
+			['pot-corridor', false],
+			['chapel', true],
+			['cellar', true],
 		]);
 	});
 

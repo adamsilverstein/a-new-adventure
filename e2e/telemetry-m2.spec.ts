@@ -76,6 +76,8 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	expect(door, `a village door with a tell (changed: ${changed.join(', ')})`).not.toBeNull();
 	await page.evaluate((id) => window.__game!.do('enterRoom', 'village', id), door!.id);
 	await steps(page, 3);
+	// Linger by the door: a door tell only counts as seen first 1.5 s or more before walking in.
+	await page.waitForTimeout(2000);
 	await page.evaluate((to) => window.__game!.do('enterRoom', to), door!.to);
 	await steps(page, 2);
 	await nextHeir(page, 3);

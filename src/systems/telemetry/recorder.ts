@@ -9,12 +9,20 @@ export const TIMELINE_LIMIT = 400;
 export const ROOM_VISIT_LIMIT = 300;
 /** Per-step movement above this is a teleport (room entry, respawn), not walking. */
 const TELEPORT_M = 1;
-/** A heir this close to a tell has looked at it (#74). */
+/** A heir this close to a tell's icon has looked at it (#74). */
 export const TELL_LOOK_M = 6;
+/**
+ * A door tell only counts as seen before entering if the heir was in range this
+ * long before walking through: every walk to a door passes its icon, so a
+ * straight walk-in (under a second at run speed) doesn't count. Board arms stand
+ * away from the doors, so they count at once.
+ */
+export const TELL_LEAD_MS = 1500;
 
-/** A tell in the heir's room for the changed room behind a door: on the door, or an arm of the village tell board. */
+/** A tell in the heir's room for the changed room behind a door: the icon over the door, or an arm of the village tell board. */
 export interface TellSpot {
 	roomId: string;
+	via: 'door' | 'board';
 	x: number;
 	z: number;
 }
@@ -124,7 +132,7 @@ export function normalizeRun(run: RunRecord): RunRecord {
 	r.magic ??= emptyMagic();
 	r.story ??= emptyStory();
 	r.guardian ??= emptyGuardian();
-	r.tellsSeen ??= [];
+	r.tellsSeen = (r.tellsSeen ?? []).map((t) => ({ ...t, via: t.via ?? 'door' }));
 	r.changedRoomsEntered = (r.changedRoomsEntered ?? []).map((e) => ({ ...e, sawTell: e.sawTell ?? false }));
 	for (const visit of r.rooms ?? []) visit.hitsTaken ??= 0;
 	return r;
@@ -281,9 +289,9 @@ export class TelemetryRecorder {
 	private lookForTells(run: RunRecord, position: Vec3): void {
 		this.tellSpots ??= this.view.tells();
 		for (const tell of this.tellSpots) {
-			if (run.tellsSeen.some((t) => t.roomId === tell.roomId)) continue;
+			if (run.tellsSeen.some((t) => t.roomId === tell.roomId && t.via === tell.via)) continue;
 			if (Math.hypot(tell.x - position.x, tell.z - position.z) > TELL_LOOK_M) continue;
-			run.tellsSeen.push({ roomId: tell.roomId, fromRoomId: this.roomId ?? '', msIntoRun: this.msIntoRun() });
+			run.tellsSeen.push({ roomId: tell.roomId, via: tell.via, fromRoomId: this.roomId ?? '', msIntoRun: this.msIntoRun() });
 			this.log('tell:seen', { roomId: tell.roomId });
 			this.dirty = true;
 		}
@@ -348,6 +356,8 @@ export class TelemetryRecorder {
 				this.tellSpots = null;
 				this.castPending = false;
 				this.lastHitBySpell.clear();
+				// enemies/ respawns every swarm at a new run, so groups start over.
+				this.swarmAlive.clear();
 				// A reload mid-generation skips generation:started; the save still says what changed.
 				const changedRooms = this.pendingChanged.length ? this.pendingChanged : this.view.changedRooms(generation);
 				const run: RunRecord = {
@@ -427,7 +437,8 @@ export class TelemetryRecorder {
 			}
 			this.visitBankChecked = false;
 			if (run.changedRooms.includes(roomId) && !run.changedRoomsEntered.some((r) => r.roomId === roomId)) {
-				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs, sawTell: run.tellsSeen.some((t) => t.roomId === roomId) });
+				const sawTell = run.tellsSeen.some((t) => t.roomId === roomId && (t.via === 'board' || enteredMs - t.msIntoRun >= TELL_LEAD_MS));
+				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs, sawTell });
 			}
 		});
 		on('room:exited', (_p, run) => {

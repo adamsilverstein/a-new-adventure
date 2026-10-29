@@ -30,7 +30,7 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 0 with input means they played but stayed in the village |
 | | `gate.deathToSecondRunInputMs` | Run 1 death to their first input as the new heir, so it includes the wait at the Continue prompt. Continue to first input is this minus `deathToContinueMs` |
 | | `gate.secondRunStarted` | A second run record exists. Follows Continue, so not a signal on its own |
-| B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. `sawTell: true` means they had stood within 6 m of that room's tell first. Check the recording for whether it was on purpose |
+| B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. `sawTell: true` means they saw that room's tell first: within 6 m of its tell-board arm, or of its door tell's icon at least 1.5 s before walking in (every walk to a door passes the icon, so a straight walk-in doesn't count). Check the recording for whether it was on purpose |
 | | `gate.runsWithChanges`, `gate.runsThatLooked` | Heirs who had changed rooms (generation 2+) and how many of them entered at least one. The M2 target is all of them |
 | | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is the strongest "went to look" signal the file can give |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
@@ -54,7 +54,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 
 | Field | Meaning |
 |---|---|
-| `schema`, `version` | Always `ana-telemetry`; version `2` since M2 (M1's version 1 data still loads, with the M2 fields empty) |
+| `schema`, `version` | Always `ana-telemetry`; version `2` since M2 (M1's version 1 data still loads, with the M2 fields empty). One meaning changed: from version 2 a swarm is one kill in `counts.kills` (M1 had no swarms) |
 | `exportedAt` | ISO time of the export |
 | `sessions[]` | One per page load, oldest first |
 | `targets[]` | The brief's difficulty targets checked against every run in the file. See [Difficulty targets](#difficulty-targets) |
@@ -104,9 +104,9 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `counts.hitsByKind`, `.swarmHits` | Hits taken by the enemy kind behind them; swarm hits on their own |
 | `rooms[]` | Every room entry in order: `roomId`, `stateId`, `changed` (state isn't `base`), `enteredMs`, `durationMs`, `pouchOnEntry`, `hitsTaken` |
 | `changedRooms` | Rooms the game changed for this generation. After a reload mid-generation these come from the save, so the metric doesn't go blank |
-| `changedRoomsEntered[]` | First entry into each, with `msIntoRun` and `sawTell` (the heir had been near that room's tell first) |
-| `tellsSeen[]` | First time this run the heir stood within 6 m of a tell for a changed room: a door tell or an arm of the village tell board. `roomId` is the room behind the tell, `fromRoomId` where the heir stood |
-| `magic.casts`, `.castsRefused` | Casts that fired, and Cast presses refused on cooldown |
+| `changedRoomsEntered[]` | First entry into each, with `msIntoRun` and `sawTell` (near its tell-board arm, or near its door tell at least 1.5 s before walking in) |
+| `tellsSeen[]` | First time this run the heir stood within 6 m of each tell for a changed room: `via: 'door'` (measured at the icon world/ draws over the door) or `'board'` (an arm of the village tell board). `roomId` is the room behind the tell, `fromRoomId` where the heir stood |
+| `magic.casts`, `.castsRefused` | Casts that fired, and Cast presses that didn't (today the only reason is the cooldown) |
 | `magic.spellBursts`, `.spellKills`, `.spellSmashes` | Bolt bursts, and enemies and breakables whose last hit was a spell |
 | `magic.finds[]`, `.findsBySource` | Every item granted: `itemId`, `source` (`inherited-chest`, `chest`, `shrine`, `stash`), `stack` (copies owned, when the granting system knows it), `roomId`, `msIntoRun`; and a count per source |
 | `story.barks` | `bark:show` by channel (`bark`, `chronicle`): lines the player saw |
@@ -153,11 +153,13 @@ Read it as: first dash-smash 41 s in (find it in the recording and judge "unprom
 | `run-length` | Median 10-15 min | `activeMs` of runs that ended |
 | `first-run-length` | At least 4 min | The first run in the file |
 | `deaths-before-guardian` | 2-4 | Runs that died before the first run with a `guardian:encountered` |
-| `bank-rate` | 40-70% | Ended runs with at least one bank visit |
+| `bank-rate` | 40-70% | Ended runs that banked at least one coin |
 | `relic-to-bank` | 1:3 to 1:1 | Coins lost to relics divided by coins banked |
 | `forest-hits-first-visit` | 0.5-1.5 | Mean `rooms[].hitsTaken` over the first visit to each forest room, per kingdom |
 | `changed-rooms-entered` | Every heir with changes | Ended runs with changed rooms that entered at least one |
 | `guardian-outcomes` | Both spared and slain | Outcomes seen. A tester usually sees one; pool several testers' exports for this one |
+
+Targets read one record per heir: a reload closes the open run as abandoned and the next page load starts the same heir again, so an abandoned run is joined to the next run of the same kingdom and generation (`heirRuns()`). Bank rate counts runs that banked at least one coin.
 
 One browser is usually one tester, so the per-tester targets read straight from one file. For the cross-tester ones (guardian outcomes, and medians across people), pool the `runs` from every tester's file and run `difficultyTargets()` (`src/systems/telemetry/report.ts`) over them.
 

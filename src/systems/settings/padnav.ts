@@ -1,0 +1,64 @@
+/** Menu commands a gamepad can send. Fixed buttons, independent of game bindings. */
+export type PadCommand = 'up' | 'down' | 'left' | 'right' | 'activate' | 'back' | 'close';
+
+const BUTTONS: [number, PadCommand][] = [
+	[12, 'up'],
+	[13, 'down'],
+	[14, 'left'],
+	[15, 'right'],
+	[0, 'activate'],
+	[1, 'back'],
+	[9, 'close'],
+];
+
+const REPEATABLE = new Set<PadCommand>(['up', 'down', 'left', 'right']);
+const STICK = 0.5;
+const REPEAT_DELAY = 0.4;
+const REPEAT_RATE = 0.1;
+/** One hitchy frame must not count as a long hold and fire a repeat. */
+const MAX_DT = 0.1;
+
+/**
+ * Turns raw pad state into menu commands: one per press, with key-repeat for
+ * directions (d-pad or left stick) so a slider can be held.
+ */
+export class PadNavigator {
+	private held = new Map<PadCommand, number>();
+
+	/** Forget held state, so a button already down when the menu opens doesn't fire. */
+	reset(buttons: readonly boolean[] = [], axes: readonly number[] = []): void {
+		this.held.clear();
+		for (const cmd of active(buttons, axes)) this.held.set(cmd, -Infinity);
+	}
+
+	poll(buttons: readonly boolean[], axes: readonly number[], dt: number): PadCommand[] {
+		const now = active(buttons, axes);
+		const out: PadCommand[] = [];
+		for (const cmd of [...this.held.keys()]) if (!now.has(cmd)) this.held.delete(cmd);
+		for (const cmd of now) {
+			const t = this.held.get(cmd);
+			if (t === undefined) {
+				this.held.set(cmd, 0);
+				out.push(cmd);
+			} else if (REPEATABLE.has(cmd) && t !== -Infinity) {
+				const next = t + Math.min(dt, MAX_DT);
+				const before = Math.floor((t - REPEAT_DELAY) / REPEAT_RATE);
+				const after = Math.floor((next - REPEAT_DELAY) / REPEAT_RATE);
+				if (next >= REPEAT_DELAY && after > before) out.push(cmd);
+				this.held.set(cmd, next);
+			}
+		}
+		return out;
+	}
+}
+
+function active(buttons: readonly boolean[], axes: readonly number[]): Set<PadCommand> {
+	const set = new Set<PadCommand>();
+	for (const [i, cmd] of BUTTONS) if (buttons[i]) set.add(cmd);
+	const [x = 0, y = 0] = axes;
+	if (y < -STICK) set.add('up');
+	if (y > STICK) set.add('down');
+	if (x < -STICK) set.add('left');
+	if (x > STICK) set.add('right');
+	return set;
+}

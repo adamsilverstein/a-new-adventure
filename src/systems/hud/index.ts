@@ -1,50 +1,269 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { ACTIONS } from '@core/input/bindings';
 import { t } from '@core/strings';
+import { formatHearts, heartFills, pouchState, prettifyId } from './model';
+import { registerHudStrings } from './strings';
+import './hud.css';
+
+/** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
+const CARD_SECONDS = 2;
+/** Any press skips the card after this, so a held button from the last life doesn't. */
+const CARD_SKIP_AFTER = 0.5;
+const NOTE_SECONDS = 7;
+const ITEM_SECONDS = 4;
+
+const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
+const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
+const HOUSE_PATH = 'M3 11 12 3l9 8v10h-6v-6H9v6H3z';
+const CROWN_PATH = 'M3 18 2 7l5.5 4L12 4l4.5 7L22 7l-1 11z';
+
+const svg = (path: string, className: string) =>
+	`<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 
 /**
- * hud/ (#8): hearts, loot pouch, generation number, generation card. DOM overlay.
- * STUB: plain text line and a 3 s generation card.
+ * hud/ (#8): hearts, the carried pouch, the bank, generation and heir, the
+ * generation card, the death veil, and inheritance (note and item). A DOM
+ * overlay drawn in frame(); it never touches simulation.
  */
 export function createHudSystem(): GameSystem {
 	let ctx: GameContext;
+	let paused = false;
 	const root = document.createElement('div');
 	root.id = 'hud';
-	root.setAttribute('aria-live', 'polite');
-	root.style.cssText = 'position:absolute;top:12px;left:12px;font-size:1.1em;text-shadow:0 1px 2px #000;pointer-events:none';
-	const card = document.createElement('div');
-	card.id = 'generation-card';
-	card.style.cssText = 'position:absolute;inset:0;display:none;place-items:center;font-size:2em;background:#000a;pointer-events:none';
-	let cardUntil = 0;
-	let last = '';
+	root.className = 'ana-hud';
+	// Inline so it beats index.html's `#overlay > *`: the HUD never eats clicks.
+	root.style.pointerEvents = 'none';
+
+	// Icons carry role="img" labels; important changes are also read through one polite live region.
+	root.innerHTML = `
+		<div class="hud-tl">
+			<div class="hud-hearts" role="img"></div>
+			<div class="hud-coins">
+				<div class="hud-pouch" role="img" data-tier="0">${svg(BAG_PATH, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
+				<div class="hud-bank" role="img">${svg(HOUSE_PATH, 'hud-house')}<span class="hud-bank-count">0</span></div>
+			</div>
+		</div>
+		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
+		<div class="hud-toasts">
+			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-name"></span></div>
+			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
+		</div>
+		<div class="hud-veil" hidden>
+			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
+			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
+		</div>
+		<p class="hud-live" aria-live="polite" aria-atomic="true"></p>`;
+	const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
+	const heartsEl = $('.hud-hearts');
+	const pouchEl = $('.hud-pouch');
+	const pouchCount = $('.hud-pouch-count');
+	const bankEl = $('.hud-bank');
+	const bankCount = $('.hud-bank-count');
+	const genBox = $('.hud-tr');
+	const genEl = $('.hud-gen');
+	const heirEl = $('.hud-heir');
+	const itemEl = $('.hud-item');
+	const itemName = $('.hud-item-name');
+	const noteEl = $('.hud-note');
+	const noteText = $('.hud-note-text');
+	const noteAuthor = $('.hud-note-author');
+	const veil = $('.hud-veil');
+	const death = $('.hud-death');
+	const deathName = $('.hud-death-name');
+	const deathRelic = $('.hud-death-relic');
+	const card = $('.hud-card');
+	const cardGen = $('.hud-card-gen');
+	const cardHeir = $('.hud-card-heir');
+	const live = $('.hud-live');
+
+	let lastHearts = '';
+	let lastPouch = '';
+	let lastBank = -1;
+	let lastGen = '';
+	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
+	let cardTime = -1;
+	let noteLeft = 0;
+	let itemLeft = 0;
+	let anyWasHeld = false;
+
+	function announce(text: string): void {
+		// Clear first so repeating the same sentence is still read.
+		live.textContent = '';
+		requestAnimationFrame(() => (live.textContent = text));
+	}
+
+	function bump(node: HTMLElement, className: string): void {
+		node.classList.remove(className);
+		void node.offsetWidth;
+		node.classList.add(className);
+	}
+
+	function drawHearts(): void {
+		const { hearts, maxHearts } = ctx.run;
+		const fills = heartFills(hearts, maxHearts);
+		const key = fills.join();
+		if (key === lastHearts) return;
+		const prev = lastHearts ? lastHearts.split(',').map(Number) : fills;
+		lastHearts = key;
+		if (heartsEl.children.length !== fills.length) {
+			heartsEl.innerHTML = fills.map(() => `<span class="hud-heart">${svg(HEART_PATH, 'hud-heart-empty')}${svg(HEART_PATH, 'hud-heart-full')}</span>`).join('');
+		}
+		fills.forEach((fill, i) => {
+			const heart = heartsEl.children[i] as HTMLElement;
+			heart.style.setProperty('--fill', String(fill));
+			heart.dataset.fill = fill === 1 ? 'full' : fill === 0 ? 'empty' : 'part';
+			if ((prev[i] ?? fill) > fill) bump(heart, 'hud-lost');
+		});
+		heartsEl.dataset.low = String(hearts > 0 && hearts <= 1);
+		heartsEl.setAttribute('aria-label', t('hud.hearts.label', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
+	}
+
+	function drawPouch(): void {
+		const { pouch, hearts } = ctx.run;
+		const state = pouchState(pouch, hearts);
+		const key = `${pouch}|${state.tier}|${state.atRisk}`;
+		if (key === lastPouch) return;
+		const grew = pouch > Number(pouchCount.textContent);
+		lastPouch = key;
+		pouchCount.textContent = String(pouch);
+		pouchEl.dataset.tier = String(state.tier);
+		pouchEl.dataset.risk = String(state.atRisk);
+		pouchEl.setAttribute('aria-label', t(state.atRisk ? 'hud.pouch.risk' : 'hud.pouch.label', { coins: pouch }));
+		if (grew) bump(pouchEl, 'hud-gain');
+	}
+
+	function drawBank(): void {
+		const bank = ctx.kingdom.get().bank;
+		if (bank === lastBank) return;
+		if (lastBank >= 0 && bank > lastBank) bump(bankEl, 'hud-gain');
+		lastBank = bank;
+		bankCount.textContent = String(bank);
+		bankEl.setAttribute('aria-label', t('hud.bank.label', { coins: bank }));
+	}
+
+	function drawGeneration(): void {
+		const k = ctx.kingdom.get();
+		const key = `${k.generation}|${k.heir.name}`;
+		if (key === lastGen) return;
+		lastGen = key;
+		genEl.textContent = t('hud.generation', { generation: k.generation });
+		heirEl.textContent = k.heir.name;
+		genBox.setAttribute('aria-label', t('hud.generation.label', { generation: k.generation, heir: k.heir.name }));
+	}
+
+	function showCard(generation: number, heir: string): void {
+		cardGen.textContent = t('hud.card.generation', { generation });
+		cardHeir.textContent = heir;
+		death.hidden = true;
+		card.hidden = false;
+		veil.hidden = false;
+		veil.dataset.mode = 'card';
+		cardTime = 0;
+		announce(t('hud.generation.label', { generation, heir }));
+	}
+
+	function finishCard(): void {
+		cardTime = -1;
+		card.hidden = true;
+		veil.hidden = true;
+		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
+	}
+
+	function itemLabel(itemId: string): string {
+		const key = `item.${itemId}`;
+		const name = t(key);
+		return name === key ? prettifyId(itemId) : name;
+	}
 
 	return {
 		id: 'hud',
 		init(c) {
 			ctx = c;
-			c.overlay.append(root, card);
+			registerHudStrings();
+			c.overlay.append(root);
+
 			c.bus.on('generation:started', ({ generation, heirName }) => {
+				noteLeft = itemLeft = 0;
+				noteEl.hidden = itemEl.hidden = true;
+				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
+				deathRelic.hidden = true;
 				if (c.options.skipIntro) {
+					veil.hidden = true;
 					c.bus.emit('intro:finished', { generation });
 					return;
 				}
-				card.textContent = t('generation.card', { generation, heir: heirName });
-				card.style.display = 'grid';
-				cardUntil = performance.now() + 3000;
+				showCard(generation, heirName);
 			});
+			c.bus.on('player:died', () => {
+				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
+				card.hidden = true;
+				death.hidden = false;
+				veil.hidden = false;
+				veil.dataset.mode = 'death';
+				announce(deathName.textContent);
+			});
+			c.bus.on('relic:dropped', ({ coins }) => {
+				if (coins <= 0) return;
+				(deathRelic.querySelector('span') as HTMLElement).textContent = t('hud.death.relic', { coins });
+				deathRelic.hidden = false;
+			});
+			c.bus.on('player:damaged', ({ hearts, maxHearts }) => {
+				const shake = c.settings.get().screenShake > 0;
+				if (shake) bump(heartsEl, 'hud-shake');
+				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
+			});
+			c.bus.on('player:healed', ({ hearts, maxHearts }) => {
+				bump(heartsEl, 'hud-heal');
+				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
+			});
+			c.bus.on('loot:banked', ({ amount, bankTotal }) => {
+				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
+			});
+			c.bus.on('note:shown', ({ text, author }) => {
+				noteText.textContent = text;
+				noteAuthor.textContent = t('hud.note.author', { author });
+				noteEl.hidden = false;
+				noteLeft = Math.max(NOTE_SECONDS, text.split(/\s+/).length * 0.35);
+				announce(t('hud.announce.note', { author, text }));
+			});
+			c.bus.on('item:granted', ({ itemId }) => {
+				const name = itemLabel(itemId);
+				itemName.textContent = t('hud.item.granted', { item: name });
+				itemEl.hidden = false;
+				bump(itemEl, 'hud-gain');
+				itemLeft = ITEM_SECONDS;
+				announce(t('hud.announce.item', { item: name }));
+			});
+			c.bus.on('game:paused', () => (paused = true));
+			c.bus.on('game:resumed', () => (paused = false));
+
+			c.debug.expose('hud', () => ({
+				hearts: lastHearts,
+				pouch: lastPouch,
+				card: !card.hidden,
+				death: !death.hidden,
+				note: noteEl.hidden ? null : noteText.textContent,
+				item: itemEl.hidden ? null : itemName.textContent,
+			}));
 		},
-		frame() {
-			if (cardUntil && performance.now() >= cardUntil) {
-				cardUntil = 0;
-				card.style.display = 'none';
-				ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
+		frame(_alpha, realDt) {
+			drawHearts();
+			drawPouch();
+			drawBank();
+			drawGeneration();
+			const anyHeld = ACTIONS.some((a) => ctx.input.held(a));
+			const pressed = anyHeld && !anyWasHeld;
+			anyWasHeld = anyHeld;
+			if (paused) return;
+			if (cardTime >= 0) {
+				cardTime += realDt;
+				if (cardTime >= CARD_SECONDS || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
 			}
-			const { hearts, maxHearts, pouch } = ctx.run;
-			const text = `${'♥'.repeat(Math.ceil(hearts))}${'♡'.repeat(Math.max(0, maxHearts - Math.ceil(hearts)))}  ·  ${pouch} coins  ·  Gen ${ctx.kingdom.get().generation}`;
-			if (text !== last) root.textContent = last = text;
+			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;
+			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 		},
 		dispose() {
 			root.remove();
-			card.remove();
 		},
 	};
 }

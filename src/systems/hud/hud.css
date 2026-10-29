@@ -1,0 +1,374 @@
+/*
+ * HUD overlay. Sized in em so --text-scale (on #overlay) scales everything.
+ * Every state reads by shape, size or value as well as hue: hearts empty to an
+ * outline, the pouch grows and strains, the low-heart warning pulses.
+ */
+.ana-hud {
+	--hud-fg: #f4efe6;
+	--hud-heart: #e5484d;
+	--hud-heart-empty: #f4efe6;
+	--hud-gold: #f0c35a;
+	--hud-risk: #ff8a3d;
+	--hud-panel: #15131acc;
+
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+	color: var(--hud-fg);
+	text-shadow: 0 0.06em 0.12em #000;
+	font-variant-numeric: tabular-nums;
+}
+
+/* Colour-safe palette: blue-violet and amber, never a red/green pair. */
+:root[data-colour-safe='true'] .ana-hud {
+	--hud-heart: #ffffff;
+	--hud-risk: #ffb000;
+	--hud-gold: #ffd166;
+}
+
+.ana-hud svg {
+	display: block;
+	fill: currentColor;
+}
+
+.hud-tl {
+	position: absolute;
+	inset-block-start: 0.75em;
+	inset-inline-start: 0.75em;
+	display: grid;
+	gap: 0.7em;
+}
+
+.hud-hearts {
+	display: flex;
+	gap: 0.2em;
+}
+
+.hud-heart {
+	position: relative;
+	inline-size: 2em;
+	block-size: 2em;
+}
+
+.hud-heart svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
+	filter: drop-shadow(0 0.06em 0.08em #000);
+}
+
+.hud-heart .hud-heart-empty {
+	fill: none;
+	stroke: var(--hud-heart-empty);
+	stroke-width: 1.6;
+	opacity: 0.75;
+}
+
+/* A part-filled heart is clipped from the right, so half a heart is literally half. */
+.hud-heart .hud-heart-full {
+	color: var(--hud-heart);
+	clip-path: inset(0 calc((1 - var(--fill, 1)) * 100%) 0 0);
+	stroke: #0008;
+	stroke-width: 1;
+}
+
+:root[data-colour-safe='true'] .hud-heart-full {
+	stroke: #000;
+	stroke-width: 1.4;
+}
+
+.hud-heart.hud-lost {
+	animation: hud-lost 0.45s ease-out;
+}
+
+.hud-hearts.hud-shake {
+	animation: hud-shake 0.3s linear;
+}
+
+.hud-hearts.hud-heal .hud-heart {
+	animation: hud-pop 0.35s ease-out;
+}
+
+/* Last heart: a slow pulse in size, so it reads without colour. */
+.hud-hearts[data-low='true'] .hud-heart:first-child {
+	animation: hud-pulse 0.9s ease-in-out infinite;
+}
+
+.hud-coins {
+	display: flex;
+	align-items: center;
+	gap: 1em;
+	font-size: 1.15em;
+	font-weight: 700;
+}
+
+.hud-pouch,
+.hud-bank {
+	display: flex;
+	align-items: center;
+	gap: 0.3em;
+}
+
+.hud-bag {
+	inline-size: 1.4em;
+	block-size: 1.4em;
+	color: var(--hud-gold);
+	transform-origin: 50% 90%;
+	transition: scale 0.25s ease-out;
+}
+
+/* The bag grows with the coins in it. */
+.hud-pouch[data-tier='0'] .hud-bag {
+	opacity: 0.45;
+	scale: 0.8 0.65;
+}
+.hud-pouch[data-tier='1'] .hud-bag {
+	scale: 1;
+}
+.hud-pouch[data-tier='2'] .hud-bag {
+	scale: 1.2;
+}
+.hud-pouch[data-tier='3'] .hud-bag {
+	scale: 1.4 1.5;
+}
+.hud-pouch[data-tier='4'] .hud-bag {
+	scale: 1.65 1.75;
+}
+
+.hud-pouch[data-tier='0'] .hud-pouch-count {
+	opacity: 0.6;
+}
+
+.hud-pouch .hud-pouch-count {
+	margin-inline-start: 0.3em;
+}
+
+/* At risk: the bag strains (a thick dashed outline, so it reads in greyscale) and wobbles. */
+.hud-pouch[data-risk='true'] .hud-bag {
+	stroke: var(--hud-risk);
+	stroke-width: 2.2;
+	stroke-dasharray: 2 1.5;
+	paint-order: stroke;
+	animation: hud-strain 0.7s ease-in-out infinite;
+}
+
+.hud-pouch[data-risk='true'] .hud-pouch-count {
+	padding: 0 0.3em;
+	border: 0.12em dashed var(--hud-risk);
+	border-radius: 0.3em;
+}
+
+.hud-pouch.hud-gain .hud-pouch-count,
+.hud-bank.hud-gain .hud-bank-count,
+.hud-item.hud-gain {
+	animation: hud-pop 0.3s ease-out;
+}
+
+.hud-house {
+	inline-size: 1.2em;
+	block-size: 1.2em;
+	opacity: 0.85;
+}
+
+.hud-tr {
+	position: absolute;
+	inset-block-start: 0.75em;
+	inset-inline-end: 0.75em;
+	display: grid;
+	grid-template-columns: auto auto;
+	align-items: center;
+	column-gap: 0.4em;
+	text-align: end;
+}
+
+.hud-crown {
+	inline-size: 1.4em;
+	block-size: 1.4em;
+	color: var(--hud-gold);
+}
+
+.hud-gen {
+	font-size: 1.2em;
+	font-weight: 700;
+}
+
+.hud-heir {
+	grid-column: 1 / -1;
+	font-size: 0.9em;
+	opacity: 0.85;
+}
+
+.hud-toasts {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 2em;
+	display: grid;
+	justify-items: center;
+	gap: 0.75em;
+	padding-inline: 1em;
+}
+
+.hud-item {
+	display: flex;
+	align-items: center;
+	gap: 0.5em;
+	padding: 0.4em 1em;
+	border: 0.12em solid var(--hud-gold);
+	border-radius: 2em;
+	background: var(--hud-panel);
+	font-size: 1.1em;
+	font-weight: 700;
+}
+
+.hud-star {
+	inline-size: 1.3em;
+	block-size: 1.3em;
+	color: var(--hud-gold);
+}
+
+/* The ancestor's note: parchment, the one place the HUD uses many words. */
+.hud-note {
+	max-inline-size: 28em;
+	margin: 0;
+	padding: 0.9em 1.2em;
+	border-radius: 0.3em;
+	background: #efe3c8;
+	color: #2b2219;
+	text-shadow: none;
+	font-family: Georgia, 'Times New Roman', serif;
+	font-size: 1.1em;
+	box-shadow: 0 0.4em 1.2em #000a;
+	animation: hud-rise 0.4s ease-out;
+}
+
+.hud-note blockquote {
+	margin: 0;
+	font-style: italic;
+}
+
+.hud-note figcaption {
+	margin-block-start: 0.4em;
+	text-align: end;
+}
+
+.hud-veil {
+	position: absolute;
+	inset: 0;
+	display: grid;
+	place-items: center;
+	text-align: center;
+	background: #0b0a0de6;
+	animation: hud-fade 0.4s ease-out;
+}
+
+.hud-veil[hidden],
+.hud-veil [hidden],
+.ana-hud [hidden] {
+	display: none;
+}
+
+.hud-veil[data-mode='death'] {
+	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
+}
+
+.hud-death-name {
+	margin: 0;
+	font-size: 2em;
+	letter-spacing: 0.04em;
+}
+
+.hud-death-relic {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 0.4em;
+	margin: 0.5em 0 0;
+	font-size: 1.1em;
+	opacity: 0.9;
+}
+
+.hud-card-gen {
+	margin: 0;
+	font-size: 1.1em;
+	letter-spacing: 0.3em;
+	text-transform: uppercase;
+	opacity: 0.8;
+}
+
+.hud-card-heir {
+	margin: 0.2em 0 0;
+	font-size: 2.6em;
+	font-weight: 700;
+}
+
+.hud-live {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
+@keyframes hud-lost {
+	0% {
+		scale: 1.5;
+		filter: brightness(2.5);
+	}
+	100% {
+		scale: 1;
+	}
+}
+
+@keyframes hud-shake {
+	25% {
+		translate: -0.2em 0;
+	}
+	50% {
+		translate: 0.2em 0;
+	}
+	75% {
+		translate: -0.1em 0;
+	}
+}
+
+@keyframes hud-pop {
+	40% {
+		scale: 1.3;
+	}
+}
+
+@keyframes hud-pulse {
+	50% {
+		scale: 1.18;
+	}
+}
+
+@keyframes hud-strain {
+	50% {
+		rotate: -6deg;
+	}
+}
+
+@keyframes hud-rise {
+	from {
+		opacity: 0;
+		translate: 0 1em;
+	}
+}
+
+@keyframes hud-fade {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.ana-hud *,
+	.ana-hud {
+		animation-duration: 0.01s !important;
+		animation-iteration-count: 1 !important;
+		transition: none !important;
+	}
+}

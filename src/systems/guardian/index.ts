@@ -257,7 +257,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			return [{ room, diorama, caption }];
 		});
 		show = { ms: 0, cards, fired: new Set() };
-		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.2, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
+		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.6, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
 	/** Once per beat, as the show reaches it. */
@@ -345,7 +345,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				Object.assign(caption.style, {
 					position: 'absolute',
 					left: '50%',
-					bottom: '12%',
+					bottom: '5%',
 					transform: 'translateX(-50%)',
 					padding: '6px 14px',
 					borderRadius: '6px',
@@ -353,7 +353,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					color: '#fff1c9',
 					font: '600 18px/1.3 system-ui, sans-serif',
 					pointerEvents: 'none',
-					whiteSpace: 'nowrap',
+					maxWidth: '90vw',
+					textAlign: 'center',
+					boxSizing: 'border-box',
 				});
 				c.overlay.appendChild(caption);
 			}
@@ -499,13 +501,17 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs);
 			if (show) {
 				let line: string | null = null;
+				// Screen shake off is the nearest reduced-motion switch: no flicker then.
+				const { screenShake, textScale } = ctx.settings.get();
+				const calm = screenShake === 0;
+				if (caption) caption.style.fontSize = `${18 * textScale}px`;
 				show.cards.forEach((c, i) => {
 					const appear = BEATS.montage + i * CARD_STAGGER_MS;
 					const local = show!.ms - appear;
 					const fadeIn = Math.min(1, Math.max(0, local / 220));
 					const fadeOut = Math.min(1, Math.max(0, 1 - (show!.ms - BEATS.fade) / 450));
 					c.diorama.setOpacity(fadeIn * fadeOut);
-					c.diorama.show(flickerState(local));
+					c.diorama.show(flickerState(local, calm));
 					c.diorama.group.position.y += Math.sin((show!.ms + i * 300) / 400) * 0.002;
 					if (local >= 0 && show!.ms < BEATS.fade) line = c.caption;
 				});

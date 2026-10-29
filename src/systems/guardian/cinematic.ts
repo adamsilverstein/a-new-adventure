@@ -73,13 +73,17 @@ export function montageRooms(history: readonly GenerationRecord[], max = MONTAGE
 }
 
 /**
- * Which state a diorama shows `ms` after it appears: it flickers between the
- * two, faster and faster, then settles on the state the family left.
+ * Which state a diorama shows `ms` after it appears: it swaps between the two
+ * a few times, then settles on the state the family left. Swaps stay at least
+ * 340 ms apart (under 3 a second, the WCAG flash limit). With `calm` (screen
+ * shake off, the nearest reduced-motion switch) it does not flicker at all.
  */
-export function flickerState(ms: number): 'from' | 'to' {
+export const FLICKER_SWAPS_MS = [300, 640, 980] as const;
+
+export function flickerState(ms: number, calm = false): 'from' | 'to' {
 	if (ms < 0) return 'from';
-	const swaps = [260, 460, 610, 720, 800, 860];
-	let shown: 'from' | 'to' = 'from';
-	for (const at of swaps) if (ms >= at) shown = shown === 'from' ? 'to' : 'from';
-	return ms >= 1000 ? 'to' : shown;
+	if (calm) return ms >= FLICKER_SWAPS_MS[0] ? 'to' : 'from';
+	// An odd number of swaps, so it always lands on the new state.
+	const swaps = FLICKER_SWAPS_MS.filter((at) => ms >= at).length;
+	return swaps % 2 === 1 ? 'to' : 'from';
 }

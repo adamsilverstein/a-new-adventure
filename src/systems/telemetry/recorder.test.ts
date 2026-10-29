@@ -24,10 +24,11 @@ function setup() {
 		bus.emit('run:started', { runId: `g${generation}`, generation, heirName: `Heir ${generation}` });
 		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: vec3() });
 	};
-	const die = (roomId = 'village', sourceId = 'pot-corridor:r1') => {
+	const die = (roomId = 'village', sourceId = 'pot-corridor:r1', handoffMs = 0) => {
 		bus.emit('player:died', { position: vec3(1, 0, 2), roomId, sourceId });
 		bus.emit('relic:dropped', { relicId: 'r', roomId, position: vec3(), coins: state.pouch });
 		state.pouch = 0;
+		advance(handoffMs);
 		bus.emit('run:ended', { runId: 'x', cause: 'died', durationMs: 5000 });
 	};
 	return { bus, rec, state, advance, startRun, die, run: (i: number) => rec.session.runs[i]! };
@@ -48,7 +49,7 @@ describe('TelemetryRecorder', () => {
 		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'e', spawn: vec3() });
 		advance(3000);
 		bus.emit('enemy:spawned', { id: 'pot-corridor:r1', kind: 'weak-rusher', roomId: 'pot-corridor', position: vec3() });
-		die('pot-corridor');
+		die('pot-corridor', undefined, 2000);
 
 		const r = run(0);
 		expect(r.rooms.map((v) => [v.roomId, v.durationMs])).toEqual([
@@ -58,7 +59,7 @@ describe('TelemetryRecorder', () => {
 		expect(r.death).toMatchObject({ roomId: 'pot-corridor', position: { x: 1, y: 0, z: 2 }, killer: 'weak-rusher', coinsCarried: 7, msIntoRun: 5000 });
 		expect(r.loot).toMatchObject({ picked: 12, banked: 5, bankVisits: 1, carriedAtEnd: 7, lostToRelic: 7 });
 		expect(r.cause).toBe('died');
-		expect(r.activeMs).toBe(5000);
+		expect(r.activeMs).toBe(7000);
 		expect(r.gameMs).toBe(5000);
 		expect(r.endedAt).not.toBeNull();
 	});

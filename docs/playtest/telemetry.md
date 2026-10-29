@@ -72,7 +72,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `runId`, `sessionRun` | Game's id; 1-based index in this session (2 = "run 2") |
 | `generation`, `heir` | Which heir played it |
 | `startedAt`, `endedAt` | ISO wall times |
-| `activeMs`, `pausedMs` | Length played, time paused |
+| `activeMs`, `pausedMs` | Length played (to `run:ended`, so it includes the 2 s handoff after a death), time paused |
 | `gameMs` | Simulation time from the game (slower with the game-speed assist) |
 | `cause`, `abandoned` | `died`, `banked` or `quit`. `abandoned: true` means the tab closed mid-run |
 | `introMs` | When the generation card finished (null with `skipIntro` or before hud/ reports it) |

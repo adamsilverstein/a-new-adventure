@@ -322,7 +322,7 @@ export class TelemetryRecorder {
 			}
 		});
 		on('room:exited', (_p, run) => {
-			if (run.endedAt) return;
+			if (run.endedAt || run.death) return;
 			if (this.view.pouch() > 0 && this.view.bankHere()) run.decisions.pushedOn++;
 			this.closeVisit();
 		});
@@ -394,6 +394,7 @@ export class TelemetryRecorder {
 			if (run.death) return;
 			run.death = { roomId, position: { ...position }, msIntoRun: this.msIntoRun(), sourceId, killer: this.killer(sourceId), coinsCarried: this.view.pouch() };
 			this.lastDeathActive = this.activeNow();
+			this.closeVisit();
 		});
 		on('run:ended', ({ cause, durationMs }, run) => {
 			if (run.endedAt) return;

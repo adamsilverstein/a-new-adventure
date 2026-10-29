@@ -10,6 +10,8 @@ const CARD_SECONDS = 2;
 /** Any press skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
+/** Longest frame the card timers count, so a hitch on boot or death can't eat the card unseen. */
+const MAX_FRAME_SECONDS = 0.1;
 const ITEM_SECONDS = 4;
 
 const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
@@ -85,6 +87,8 @@ export function createHudSystem(): GameSystem {
 	let noteLeft = 0;
 	let itemLeft = 0;
 	let anyWasHeld = false;
+	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
+	let cardsShown = 0;
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -159,6 +163,7 @@ export function createHudSystem(): GameSystem {
 		veil.hidden = false;
 		veil.dataset.mode = 'card';
 		cardTime = 0;
+		cardsShown++;
 		announce(t('hud.generation.label', { generation, heir }));
 	}
 
@@ -241,6 +246,7 @@ export function createHudSystem(): GameSystem {
 				hearts: lastHearts,
 				pouch: lastPouch,
 				card: !card.hidden,
+				cardsShown,
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
@@ -256,7 +262,7 @@ export function createHudSystem(): GameSystem {
 			anyWasHeld = anyHeld;
 			if (paused) return;
 			if (cardTime >= 0) {
-				cardTime += realDt;
+				cardTime += Math.min(realDt, MAX_FRAME_SECONDS);
 				if (cardTime >= CARD_SECONDS || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;

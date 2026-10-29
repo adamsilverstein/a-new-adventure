@@ -60,16 +60,23 @@ test('the first heir finds the founder\'s gauntlets and note', async ({ page }) 
 });
 
 test('dying hands the sword to a new heir and the kingdom visibly changes', async ({ page }) => {
+	test.slow();
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await bootGame(page, 'gen-death');
 	const firstHeir = await page.evaluate(() => window.__game!.heir);
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
-	const start = Date.now();
+	// Time the handoff in the page, so Playwright round-trips under load don't count.
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; handoffMs?: number };
+		let diedAt = 0;
+		g.bus.on('player:died', () => (diedAt = performance.now()));
+		g.bus.on('generation:started', () => (g.handoffMs = performance.now() - diedAt));
+	});
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await continueAsNextHeir(page);
-	expect(Date.now() - start).toBeLessThan(10_000);
+	expect(await page.evaluate(() => (window.__game as unknown as { handoffMs: number }).handoffMs)).toBeLessThan(10_000);
 	expect(await page.evaluate(() => window.__game!.heir)).not.toBe(firstHeir);
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
 

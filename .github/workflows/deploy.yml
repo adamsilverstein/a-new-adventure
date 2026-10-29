@@ -13,6 +13,9 @@ on:
     branches: ['**']
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: true
@@ -54,8 +57,13 @@ jobs:
           path: dist
       - name: Install butler
         if: steps.key.outputs.present == 'true'
+        env:
+          BUTLER_VERSION: 15.32.0
+          BUTLER_SHA256: 2335971394ef6596f95ded0833e85ee28755e13761716ef4c91d6b11f69162f5
         run: |
-          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          # Pinned and checksummed so an upstream release can't change a deploy.
+          curl -sSfL -o butler.zip "https://broth.itch.zone/butler/linux-amd64/${BUTLER_VERSION}/archive/default"
+          echo "${BUTLER_SHA256}  butler.zip" | sha256sum -c -
           unzip -q butler.zip -d butler
           chmod +x butler/butler
           ./butler/butler -V

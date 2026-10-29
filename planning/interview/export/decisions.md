@@ -1,0 +1,391 @@
+# Decision log
+
+
+## D1: Throughput model: director plus agent teams  (accepted)
+
+- **Area:** production
+- **Date:** 2026-09-21T23:00:44
+- **From questions:** P0-01, P0-02
+
+**Decision:** Capacity is measured in director hours (about 6 per week) multiplied by agent engineering time, with an assumed leverage of roughly 100 agent hours per director hour. Historic solo-developer timelines are not used for calibration.
+
+**Rationale:** Designer has 40 years of software experience and is leading agent teams structured like a medium-sized studio; the research's timelines assume human production hours.
+
+**Alternatives considered:** Calibrate against research solo timelines (3-7 years); calibrate against small-team timelines (2-3 years)
+
+**Consequences:** Scope decisions in phase 5 use director-hours plus agent leverage. The leverage figure is an assumption until the two-week prototype measures it; the prototype brief should record actual director hours in versus features out.
+
+
+## D2: Launch platform: browser first, Steam later  (accepted)
+
+- **Area:** production
+- **Date:** 2026-09-21T23:45:40
+- **From questions:** P0-07
+
+**Decision:** The full game launches in the browser. A Steam build follows as a port.
+
+**Rationale:** Designer's choice; avoids the multi-platform launch mistake (research 01, pattern 17) and a browser build doubles as a frictionless discovery channel.
+
+**Alternatives considered:** Steam first with a browser demo; simultaneous launch
+
+**Consequences:** Engine must have a first-class web export (Godot GDScript, Phaser, LÖVE via love.js). Asset budgets and load times must suit the browser. Save data lives in browser storage or a backend. Monetisation on the web is limited; premium revenue, if any, arrives with the Steam port. Steam page and wishlist timing in phase 9 apply to the port.
+
+
+## D3: One persistent kingdom map, changed by time  (accepted)
+
+- **Area:** world-structure
+- **Date:** 2026-09-22T12:51:33
+- **From questions:** P1-03, P1-03a
+
+**Decision:** The kingdom is a single authored map that persists across runs; each death advances a generation and alters it (ruins, rebuilt castles, new inhabitants), rather than regenerating the layout.
+
+**Rationale:** Essential experience (P1-03) is exploring unknown spaces with keys, locks and teleporters; that pleasure depends on learning a place. Generational change supplies the 'unknown' that roguelites usually get from procedural generation.
+
+**Alternatives considered:** Fresh procedural map each run; fixed landmarks with procedural spaces between
+
+**Consequences:** Hand-authored map plus per-generation state variants is the main content cost; needs a world-state model (which locations change, how). Knowledge carries across runs as a meta-progression layer. Keys/locks can span generations. Revisit scope in P5.
+
+
+## D4: Runtime AI authority stops at place changes  (accepted)
+
+- **Area:** technology
+- **Date:** 2026-09-22T13:24:27
+- **From questions:** P1-05, P1-05a
+
+**Decision:** The runtime LLM writes dialogue, lore and descriptions, and chooses how places change between generations from authored states under authored rules. It does not run factions or invent places, creatures, items or quests.
+
+**Rationale:** Keeps the persistent map (D3) coherent for keys, locks and teleporters while keeping the AI world logic in the hook (P1-05). Smaller scope means a smaller model, which helps browser-first (D2).
+
+**Alternatives considered:** Words only; AI-driven factions and characters; AI invents new content at runtime
+
+**Consequences:** Every place needs a set of authored generational states and transition rules. The AI output must be validated against those rules. Build-time AI can still author the states themselves.
+
+
+## D5: Runtime LLM is an optional browser enhancement  (accepted)
+
+- **Area:** technology
+- **Date:** 2026-09-22T13:25:32
+- **From questions:** P0-07, P1-05, P1-05a
+
+**Decision:** The browser game runs fully on authored rules plus build-time AI text. A small in-browser model (WebGPU) is an opt-in download that adds live dialogue and live place-change choices.
+
+**Rationale:** Keeps browser-first (D2) low-friction and playable on devices without WebGPU while keeping the AI world logic hook (P1-05) for players who opt in. D4's limited authority means the rule-based path is a full substitute, not a degraded game.
+
+**Alternatives considered:** LLM required in browser; LLM only in the Steam version; hosted cloud model
+
+**Consequences:** Two code paths for place changes (rules and LLM) that must produce states from the same authored set. The hook is only visible to opted-in players, so the opt-in must be easy to find and pitch. Test both paths.
+
+
+## D6: Three design pillars  (accepted)
+
+- **Area:** pillars
+- **Date:** 2026-09-25T22:04:25
+- **From questions:** P1-07, P1-08
+
+**Decision:** 1 The kingdom remembers. 2 Every corner hides treasure. 3 Magic is found or earned, never bought.
+
+**Rationale:** Pillar 1 carries the generational hook and legacy mechanic (D3, P1-04a). Pillar 2 is the exploration and discovery-reward loop named as the essential experience (P1-03). Pillar 3 keeps power tied to play.
+
+**Alternatives considered:** 'Die proud' as a pillar; 'Curiosity, then danger'; 'Magic is found, not given' (excluded level-up magic)
+
+**Consequences:** Refusals: no world reset or reroll; no save-scumming, one save per kingdom; no empty filler areas; no loot confetti; no buying magic, though shops may sell other goods. The runtime AI must respect world history.
+
+
+## D7: Primary aesthetics: discovery and fantasy; expression is not a goal  (accepted)
+
+- **Area:** aesthetics
+- **Date:** 2026-09-25T22:05:18
+- **From questions:** P1-09
+
+**Decision:** Discovery and fantasy are the primary MDA aesthetics. Expression is explicitly not a goal.
+
+**Rationale:** Discovery matches pillar 2 and the essential experience (P1-03); fantasy matches the magical kingdom and pillar 3. Excluding expression keeps scope off customization systems.
+
+**Alternatives considered:** Challenge or narrative as primary; fellowship or submission as the non-goal
+
+**Consequences:** No deep character creator, base building or decorating systems. Heirs can differ, but through play rather than a customization menu. Challenge and narrative support the primary two.
+
+
+## D8: Runs are 10-15 minutes, chained 3-4 per sitting  (accepted)
+
+- **Area:** structure
+- **Date:** 2026-09-25T22:23:01
+- **From questions:** P1-06, P2-01
+
+**Decision:** A run (one heir's life) targets 10-15 minutes. The persona's 30-60 minute sitting holds 3-4 runs; the generational handoff is the one-more-run hook.
+
+**Rationale:** Designer chose chained short runs (P1-06 session length vs P2-01 persona sitting). Hades and Dead Cells precedent.
+
+**Alternatives considered:** 30-60 minute runs; short runs plus 15-minute stopping points
+
+**Consequences:** Each run needs a complete arc in 15 minutes; the death-to-next-heir transition must be fast and show what changed immediately.
+
+
+## D9: Challenge serves discovery  (accepted)
+
+- **Area:** aesthetics
+- **Date:** 2026-09-28T22:31:19
+- **From questions:** P1-09, P2-04
+
+**Decision:** Challenge is the persona's reason to show up but not a design aesthetic. Discovery and fantasy stay primary (D7); combat difficulty exists to make exploration and finds feel earned.
+
+**Rationale:** Persona motivations (P2-04: challenge, power, discovery) overlapped D7 only on discovery. Designer chose to keep the game built around discovery and fantasy.
+
+**Alternatives considered:** Add challenge as a third aesthetic; swap fantasy into the persona's top three
+
+**Consequences:** Difficulty tuning (phase 4) judged by whether it makes finds feel earned, not by mastery for its own sake. Fantasy must be delivered even though the persona does not list it.
+
+
+## D10: Transformative AI is the opt-in layer, not the baseline  (accepted)
+
+- **Area:** technology
+- **Date:** 2026-10-28T20:04:03
+- **From questions:** P1-05a, P2-06
+
+**Decision:** D4 and D5 stand unchanged. The runtime LLM stays limited to text and choosing place changes from authored states, and stays an optional download. 'More intelligent than any previous game' describes the experience of opted-in players, not the baseline game.
+
+**Rationale:** Designer chose to keep the narrow, optional runtime AI (P2-06 vs D4/D5). Preserves browser-first low friction (D2) and a single validated set of authored states.
+
+**Alternatives considered:** Widen runtime AI to encounters and magic (revise D4); make runtime AI required (revise D5); credit the intelligence to build-time authoring
+
+**Consequences:** Marketing must not promise AI-driven magic or encounters at baseline. The opt-in must be easy to find and its payoff visible quickly, or the transformative claim reaches few players. Magic and encounters are fully authored or rule-based.
+
+
+## D11: Automatic growth; power comes from found items that stack across runs  (accepted)
+
+- **Area:** progression
+- **Date:** 2026-10-28T20:13:28
+- **From questions:** P2-11
+
+**Decision:** No build choices for now: levels apply automatically and every magic item picked up just works. Items grant specific new powers that accumulate and stack across runs and generations. Offered-power picks (Hades-style boons) are deferred, to revisit after the prototype.
+
+**Rationale:** The game is not for the manual-tuning player (P2-11); it focuses on fun over tinkering. Consistent with D7 (expression is not a goal) and pillar 3 (magic found or earned).
+
+**Alternatives considered:** Pick one of two or three offered powers (deferred); limited item slots to equip; stat points or skill trees
+
+**Consequences:** The per-run repeated choice must come from movement, combat and exploration (where to go, what to fight), not build decisions. Cross-generation stacking needs a counterweight (world or enemy growth) to keep challenge; handle in phase 4. Item powers must combine well automatically since players cannot opt out.
+
+
+## D12: Genre: kept, odds accepted  (accepted)
+
+- **Area:** market
+- **Date:** 2026-10-28T20:14:27
+- **From questions:** P2-05, P2-12
+
+**Decision:** Stay an action roguelite with a fantasy RPG anchor; accept the genre's odds knowingly.
+
+**Rationale:** The essential experience (enter, fight, find treasure, the world remembers) is an action roguelite. Intent is hobby first (P0-08), so market odds are context. Roguelike and RPG are consistently healthy genres.
+
+**Alternatives considered:** Shift toward RPG/adventure (higher median revenue, less action); a stronger neighbour like roguelike deckbuilder
+
+**Consequences:** Crowded action-roguelike space with Hades as the bar: combat feel must be strong and the hook must read fast. Watchability (Hades precedent) matters for discovery. Logged as a risk in 09-risks.
+
+
+## D13: Trim the business questions; prioritise the prototype  (accepted)
+
+- **Area:** process
+- **Date:** 2026-10-28T20:17:26
+- **From questions:** P0-08, P2-15
+
+**Decision:** Skip the detailed Steam business questions (P8-16 trailer, P9-10 model, P9-11 price, P9-13 early access, P9-19 wishlist plan, P9-22 localisation) until the browser game earns a Steam port. Keep P2-15 (short form), P5-15, P9-18 and P9-20. Move to phase 3 next so the prototype can be defined and started.
+
+**Rationale:** Intent is hobby first, Steam only if the browser game proves popular (P0-08). About 110-125 questions remained; the designer asked to shorten and to reach building sooner.
+
+**Alternatives considered:** Ask the full bank; defer all of phase 9
+
+**Consequences:** 08-market-and-business.md will be thin and marked provisional; revisit these questions at the Steam-port gate. Skipped via tag market:trimmed.
+
+
+## D14: Core verb: explore  (accepted)
+
+- **Area:** core-loop
+- **Date:** 2026-10-28T20:19:37
+- **From questions:** P3-03, P1-03
+
+**Decision:** Explore (move into unknown space and open things) is the one verb. Fighting and inheriting serve it.
+
+**Rationale:** Discovery is the primary aesthetic (D7); two of three pillars are about places and treasure (D6); challenge serves discovery (D9).
+
+**Alternatives considered:** Fight (the Hades anchor); Inherit (the hook as a verb)
+
+**Consequences:** Exploration feel (movement, opening, revealing) gets polished first, alongside combat. Every space needs something to uncover (pillar 2). Combat is tuned to make finds feel earned.
+
+
+## D15: Loop: rooms inside runs inside generations  (accepted)
+
+- **Area:** core-loop
+- **Date:** 2026-10-28T20:20:33
+- **From questions:** P3-05, P3-07, P3-14
+
+**Decision:** Room loop: enter, fight or solve, loot, open the way on. Run loop: leave the family house, push deeper, die; the heir inherits a changed kingdom. The repeated choice is push on or bank it. Ultimate goal: the sealed treasure.
+
+**Rationale:** Designer picks at P3-05, P3-07, P3-14; matches the essential experience (P1-03) and D8 run length.
+
+**Alternatives considered:** Expedition runs with return as success; dungeon-only runs with a hub; endless chronicle with no goal
+
+**Consequences:** Banking needs a safe route home or bank points; unbanked items need a death rule. The changed kingdom must show on the first screen of the next run (D8).
+
+
+## D16: Talking is an interaction, not a verb  (accepted)
+
+- **Area:** core-loop
+- **Date:** 2026-10-28T20:21:07
+- **From questions:** P3-02, P1-10
+
+**Decision:** Conversation starts with the interact button, like opening a chest. No separate talk verb.
+
+**Rationale:** Keeps the verb set small (P3-02) while supporting the remembering troll (P1-10) and runtime AI dialogue (D4).
+
+**Alternatives considered:** Ambient barks only; a full dialogue verb with choices
+
+**Consequences:** Dialogue has no choice trees by default; memory shows in what NPCs say and do. Interact prompts must distinguish people from objects.
+
+
+## D17: Prototype: the toy plus one generation  (accepted)
+
+- **Area:** prototype
+- **Date:** 2026-10-28T20:23:07
+- **From questions:** P3-15, P3-19, P3-20
+
+**Decision:** Build in 1-2 days: Three.js angled greybox, village plus ~8 rooms, move/dash/attack/smash, 2 enemy types, chests; death passes to an heir who opens the inherited chest and finds 2-3 rooms changed. Out: spells, guardian, runtime AI, art, audio, map and tree screens.
+
+**Rationale:** Söderström's rule (finding 3); the designer's directive that the game be super fun (O11) means fun must be proven before content. Tests the toy (P3-15) and the hook in one build.
+
+**Alternatives considered:** Feel toy only; memory loop only
+
+**Consequences:** Go if players dash-smash for fun unprompted and start a second run to see what changed; pivot if only one of the two lands; stop if neither does. Also the first real measure of agent leverage (O1).
+
+
+## D18: Death leaves a relic; failure is cheap  (accepted)
+
+- **Area:** challenge
+- **Date:** 2026-10-28T20:25:26
+- **From questions:** P4-04, P3-14, P4-02
+
+**Decision:** On death, unbanked loot stays where the heir fell as a recoverable relic or grave. The next heir is playing in under 10 seconds. World changes from deeds are permanent.
+
+**Rationale:** Finding 10 (failure designed to be cheap); keeps push-or-bank (P3-14) meaningful without harsh loss; reinforces 'the kingdom remembers' (pillar 1).
+
+**Alternatives considered:** Lose unbanked loot forever; keep everything
+
+**Consequences:** Death spots become world features that persist; relics need a cap or decay rule so the map does not fill. Guardians can be passed peacefully, so reputation state must persist per family.
+
+
+## D19: Growth ranks world over items over skill; stacking has diminishing returns  (accepted)
+
+- **Area:** progression
+- **Date:** 2026-10-28T20:27:09
+- **From questions:** P4-13, P4-16, P4-08, D11
+
+**Decision:** The kingdom's state is the main growth axis, then stacked magic items (diminishing returns), then player skill; levels are automatic background. Health and carried loot never persist.
+
+**Rationale:** Pillar 1 (the kingdom remembers); D11 cross-generation stacking needed a counterweight (risk 9).
+
+**Alternatives considered:** Items first (genre default); skill first (Hades)
+
+**Consequences:** Item stacking curve must flatten; guardians and regions scale by region, not by heir count. New-dynasty restart is the post-win mode.
+
+
+## D20: Scope tier: medium, four regions  (accepted)
+
+- **Area:** scope
+- **Date:** 2026-10-28T20:30:18
+- **From questions:** P5-02, P5-10, P5-12, P5-05
+
+**Decision:** Launch with the village hub, four regions (forest, river and bridge, castle dungeon) and the sealed chamber: ~70 rooms, ~210 room-states. Fallback: the village + forest slice. Cut order: castle dungeon, runtime AI opt-in, new-dynasty mode.
+
+**Rationale:** Throughput at ~10 director minutes per room-state gives ~150-200 director hours against 150-300 available (P5-10). Finding 15 says solo games take 3-7 years; leverage is unproven (O1).
+
+**Alternatives considered:** Small: village + 2 regions; large: full 20-30 hour vision
+
+**Consequences:** Re-run the throughput maths after the prototype with measured leverage. If the measured figure is well below the assumed 100x (D1), drop to the small tier.
+
+
+## D21: Story told by the world through salience storylets  (accepted)
+
+- **Area:** narrative
+- **Date:** 2026-10-28T20:41:35
+- **From questions:** P6-02, P6-04, P6-05, P6-10, P6-11, P6-14
+
+**Decision:** Warm, bittersweet storybook fantasy. The protagonist is the family line. Spine: the founder's oath. Antagonist: time and the seal guardians. Delivery ~60% environmental, 25% short lines, 10% chronicle, 5% seal cinematics. Structure: salience-based storylets keyed to world state. Budget ~1,500 text lines, no voice, no portraits. One ending.
+
+**Rationale:** P2-03 (story told by the world, not dialogue); D4 authored states feed the storylets; finding 14 (as small as possible while changing what players want); Papers Please small-asset precedent.
+
+**Alternatives considered:** Linear spine; branching history; Hades-style dialogue-heavy delivery; voiced lines; multiple endings
+
+**Consequences:** Every authored place state needs tagged storylets. Runtime AI (opt-in) may rewrite wording only. 'Spare' needs a combat mechanic. Tone rules out gore and grimdark.
+
+
+## D22: Art: medium-poly 3D from modular kits  (accepted)
+
+- **Area:** art
+- **Date:** 2026-10-28T20:46:52
+- **From questions:** P8-07, P8-08
+
+**Decision:** Medium-poly 3D (not chunky), agent-generated and designer-curated, at a fixed three-quarter camera. Built from per-region modular kits and one shared humanoid rig with age variants and retargeted animations. Forbidden word: gritty (proposed).
+
+**Rationale:** Designer's choice at P8-07. Finding 18: art style is a production decision; modular kits and a shared rig keep the ~210 room-states and heir variants affordable.
+
+**Alternatives considered:** Chunky low-poly (recommended, cheaper); HD-2D sprites; voxel
+
+**Consequences:** Higher per-asset cost and consistency risk than low-poly; the AI 3D pipeline (generation, cleanup, rigging) is a top technical risk to validate in the slice. Prototype stays greybox. Fallback: lower poly.
+
+
+## D23: Engine: Three.js with a small TypeScript stack  (accepted)
+
+- **Area:** technology
+- **Date:** 2026-10-28T20:50:06
+- **From questions:** P0-06, P2-08, P9-07
+
+**Decision:** Three.js, TypeScript, Vite, Rapier (wasm) physics, Howler/WebAudio, custom room and world-state system. Desktop wrapper chosen at the Steam port.
+
+**Rationale:** Browser-first (D2); plain-text, code-first stacks suit coding agents and let them close the loop by driving a browser (research 03 section 1); MIT license; designer's preference (P2-08).
+
+**Alternatives considered:** Babylon.js (more built in); Godot 4 (editor, console via W4)
+
+**Consequences:** Physics, animation, audio, UI and tooling are assembled, not given. No console path. Switch trigger: collisions or retargeting costing over a week in month one.
+
+
+## D24: Playtest cadence: strangers from the prototype  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-28T20:50:06
+- **From questions:** P9-05, P4-02
+
+**Decision:** Prototype goes to the designer plus three roguelite strangers via itch.io; 3-5 fresh strangers per milestone; silent observation then questions; run telemetry from the prototype.
+
+**Rationale:** Finding 12 (solo developers are blind to difficulty); Valve's cadence; O8, O11, O12.
+
+**Alternatives considered:** Friends first; designer only
+
+**Consequences:** Need an itch.io page and a recruiting channel by the end of week one. Telemetry is in the prototype scope.
+
+
+## D25: Gate at M1: fun with strangers plus measured leverage  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-28T20:51:08
+- **From questions:** P9-01, P9-02, P3-20
+
+**Decision:** After the prototype: go if 2 of 3 strangers dash-smash unprompted and start a second run to see what changed; pivot if one; stop and rethink if neither. Re-run the P5-10 throughput maths with measured leverage. Milestones are undated.
+
+**Rationale:** D17 prototype goals; O1 leverage unmeasured; O11 super-fun directive.
+
+**Alternatives considered:** Designer's fun alone; stricter all-three gate; dated milestones
+
+**Consequences:** No content production before the gate passes. Undated milestones remove a cut-to-fit deadline (finding 17); the runway end is the implicit one.
+
+
+## D26: Pitch restated  (accepted)
+
+- **Area:** pitch
+- **Date:** 2026-10-28T20:54:04
+- **From questions:** P1-11, P10-08
+
+**Decision:** 'An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did.'
+
+**Rationale:** Leads with the anchor (P2-05), then the hook (P2-06); shorter than P1-11.
+
+**Alternatives considered:** Original P1-11 pitch
+
+**Consequences:** Use on the itch.io page and in clips.

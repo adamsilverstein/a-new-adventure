@@ -1,0 +1,46 @@
+# Working plan (v1.0, interview complete, 2026-10-28)
+
+The interview is finished: 152 questions answered and 26 decisions made. The full plan is in documents 00-13. This page is the short version.
+
+## Pitch (D26)
+"An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
+
+## Pillars (D6)
+1. The kingdom remembers. 2. Every corner hides treasure (least certain). 3. Magic is found or earned, never bought.
+
+## Player
+A roguelite regular who owns Hades. Sittings of 3-4 chained 10-15 minute runs. Not for theorycrafters. ([00](00-overview.md))
+
+## Loop ([01](01-core-loop.md))
+Explore is the one verb; dash-smash is the toy. Rooms (30-90 s) sit inside runs (10-15 min), which sit inside generations. The repeated choice is push on or bank it. There are no build choices: growth is automatic, and found magic items stack across generations with diminishing returns.
+
+## Challenge ([02](02-challenge-and-progression.md))
+Death is cheap: unbanked loot stays where you fell as a relic. Seal guardians remember your family and can be fought or passed peacefully. Onboarding is wordless.
+
+## Scope ([03](03-macro-structure.md))
+Medium tier: village + forest + river and bridge + castle dungeon + sealed chamber, about 70 rooms and 210 room-states, 8-12 hours. Cut order: castle, runtime AI, new dynasty. The plan fits the 150-300 director hours only if agent leverage holds.
+
+## Story ([04](04-narrative-and-world.md))
+Warm storybook fantasy; the family line is the protagonist; the spine is the founder's oath. Told mostly by places changing, through salience storylets. About 1,500 text lines, no voice. One ending.
+
+## Feel and art ([05](05-feel-art-audio.md))
+Snappy, bouncy, crunchy, with a full juice stack. Fixed three-quarter camera, gamepad first. Medium-poly 3D from modular kits and a shared rig. The heirloom chime is the signature sound. The full accessibility baseline is in from the prototype.
+
+## Production ([07](07-production-plan.md))
+Solo director at about 6 h/week leading agent teams. Three.js + TypeScript + Vite + Rapier. GitHub Actions deploys to itch.io, and Playwright lets agents verify their work. Undated milestones: M1 prototype, M2 village + forest slice, M3 the full game, then a free web launch and a Steam port when it feels ready.
+
+## Next: the prototype ([13](13-prototype-brief.md))
+Two days: greybox village + 8 rooms, dash-smash, 2 enemies, one generation handoff with 2-3 changed rooms, telemetry. A parallel spike makes one medium-poly heir at three ages. Three roguelite strangers play it.
+- **Go:** 2 of 3 dash-smash unprompted and start run 2 to see what changed.
+- **Pivot:** only one of those happens.
+- **Stop:** neither.
+
+## Top risks ([09](09-risks-and-assumptions.md))
+1. Not fun enough (the designer's pre-mortem).
+2. The AI 3D art pipeline.
+3. Agent leverage below the assumed 100x.
+4. World-state sprawl.
+5. The design rests mostly on accepted recommendations, so evidence is low until the prototype.
+
+## Open items ([11](11-open-questions.md))
+O1 leverage · O2 jam-scale ship practice · O3 Steam AI-art policy · O5 family resemblance in 3D · O6 visual comparable · O7 play Rogue Legacy · O8 stranger-test the hook · O9 boons after the prototype · O10 capsule · O11 prove it's super fun · O12 difficulty telemetry

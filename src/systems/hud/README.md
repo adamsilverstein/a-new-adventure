@@ -1,14 +1,33 @@
 # hud/ - owner #8
 
-DOM overlay: hearts, a pouch that visibly fills, generation number, the 3 s generation card ("Generation 1: Aldric, son of no one"). Text through `t()` from `@core/strings`; register keys with `registerStrings()`.
+DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the bank, generation and heir, the generation card, the death veil, and the inheritance note and item. Text through `t()`; keys registered in [`strings.ts`](strings.ts). Pure maths in [`model.ts`](model.ts).
 
 | | |
 |---|---|
 | Emits | `intro:finished` |
-| Consumes | `generation:started`, `player:damaged`, `loot:picked`, `loot:banked`, `note:shown`, `settings:changed` |
+| Consumes | `generation:started`, `player:died`, `relic:dropped`, `player:damaged`, `player:healed`, `loot:banked`, `note:shown`, `item:granted`, `game:paused`, `game:resumed` |
 | Writes | its own children of `ctx.overlay` |
-| Reads | `ctx.run` (hearts, pouch), `ctx.kingdom` (generation, heir), `ctx.options.skipIntro` |
+| Reads | `ctx.run` (hearts, maxHearts, pouch), `ctx.kingdom` (bank, generation, heir), `ctx.settings.screenShake`, `ctx.input.held()` (skip the card), `ctx.options.skipIntro` |
 
-Notes
-- Text scale is the `--text-scale` CSS variable on `#overlay`; size text in `em`.
-- Colour-safe mode sets `data-colour-safe="true"` on `<html>`; never rely on hue alone.
+## What it shows
+
+| Element | Reads as |
+|---|---|
+| Hearts | Filled to an outline, clipped from the right, so half a heart is half. Last heart pulses in size. A lost heart flashes. |
+| Pouch | A bag that grows with the coins (tiers at 1, 10, 30, 60). At 30+ coins, or any coins on one heart or less, it strains: dashed outline, wobble, dashed box round the count. |
+| Bank | House icon and banked total; pops when it grows. |
+| Generation | Crown, `Gen N`, heir name, top right. |
+| Death veil | On `player:died`: "<heir> has fallen" plus the relic's coins from `relic:dropped`. Held until `generation:started`. |
+| Generation card | On `generation:started`: 2 s (any action press skips after 0.5 s), then `intro:finished`. With generation/'s 2 s delay, death to control is about 4 s. `?skipIntro=1` emits `intro:finished` at once. |
+| Inheritance | `item:granted` shows a star toast for 4 s (name from `t('item.<id>')`, else the id prettified). `note:shown` shows the note on parchment for at least 7 s. |
+
+Timers run on real time and stop while the menu is open.
+
+## Accessibility
+
+- Everything is sized in `em`, so the text-scale setting scales the whole HUD.
+- State reads by shape, size and value, never hue alone. Colour-safe mode (`data-colour-safe="true"` on `<html>`) also swaps the heart and risk colours away from red and green.
+- Hearts, pouch, bank and generation carry `role="img"` labels; hits, deaths, banking, new heirs, items and notes are read through one polite live region (not every coin).
+- `prefers-reduced-motion` stops the animations; the hearts' hit shake also follows the screen-shake setting.
+
+Debug: `__game.hud` (`hearts`, `pouch`, `card`, `death`, `note`, `item`).

@@ -6,7 +6,7 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 |---|---|
 | Emits | `generation:started`, `room:changed` (one per change, right after `generation:started`), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show` |
 | Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `loot:banked`, `kingdom:reset` |
-| Writes | `kingdom.generation`, `.heir`, `.history` (with each heir's `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
+| Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
 ## Lifecycle
@@ -64,6 +64,7 @@ With 15 forest rooms at two states each, the kingdom keeps changing well past th
 
 ## Inherited chest
 
+- **Each heir's look** (#59): `heir.look = lookFor(seed, generation, ageFor(generation))` from `src/art`, written at the handoff, so it is saved before the next heir is drawn and never rerolls. Ages run young, adult, old down the line, then round again (`ageFor` in `rules.ts`). `game:ready` backfills a missing look (M1 saves, fresh kingdoms). The fallen heir's look is copied into their `history` record for the family tree.
 - Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }`; magic/ records it in `kingdom.items` and `.finds` (#56). Found magic stays with the family (D11): `kingdom.items` persists across generations, so later heirs keep it even if they skip the chest.
 - Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
 - hud/ (#43) renders `note:shown` as its parchment card and `item:granted` as a toast; generation/ registers the item name as `item.founders-gauntlets`.

@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
@@ -170,6 +171,9 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
+				// generation/ writes the look at each handoff; a save without one still gets a stable heir.
+				const save = c.kingdom.get();
+				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'adult'));
 				handle.controllable = true;
 				root.visible = true;
 			});
@@ -209,6 +213,11 @@ export function createPlayerSystem(): GameSystem {
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
 				interactTarget: interactTarget?.id ?? null,
 			}));
+			c.debug.expose('heirVisual', () => {
+				const heir = visual.heir;
+				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null };
+			});
+			c.debug.action('heirKneel', (() => visual.kneel()) as never);
 			c.debug.expose('playerTuning', () => ({ ...tuning }));
 			c.debug.action('tunePlayer', ((patch: Partial<Tuning>) => Object.assign(tuning, patch)) as never);
 		},
@@ -269,12 +278,13 @@ export function createPlayerSystem(): GameSystem {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
-			visual.update(realDt, offset, handle.facing, speed, handle.dashing);
+			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 		},
 		dispose() {
 			if (controller) ctx.physics.world.removeCharacterController(controller);
 			if (collider) ctx.physics.world.removeCollider(collider, false);
 			ctx.scene.remove(root);
+			visual.dispose();
 		},
 	};
 }

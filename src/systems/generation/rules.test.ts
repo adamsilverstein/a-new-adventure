@@ -5,7 +5,7 @@ import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason } from '@core/types';
 import { ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
 import { STRINGS, heirNote } from './notes';
-import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, MIN_CHANGES, chooseChanges, deedScore, emptyDeeds, heirNameFor, reasonFor, type RoomDeeds } from './rules';
+import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, heirNameFor, reasonFor, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
 	label,
@@ -276,5 +276,12 @@ describe('a long kingdom', () => {
 			const changes = simulate(GAME_ROOMS, seed, 10);
 			for (let generation = 2; generation <= 8; generation++) expect(changes[generation]!.length, `seed ${seed}, generation ${generation}`).toBeGreaterThanOrEqual(MIN_CHANGES);
 		}
+	});
+});
+
+describe('ageFor', () => {
+	it('runs young, adult, old down the line, then round again', () => {
+		expect([1, 2, 3, 4, 5, 6].map(ageFor)).toEqual(['young', 'adult', 'old', 'young', 'adult', 'old']);
+		expect(ageFor(0)).toBe('young');
 	});
 });

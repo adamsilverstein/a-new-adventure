@@ -1,10 +1,11 @@
+import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
 import { HEIRLOOM, STRINGS, heirNote } from './notes';
-import { chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
+import { ageFor, chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
 /** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
@@ -95,6 +96,7 @@ export function createGenerationSystem(): GameSystem {
 				coinsBanked: banked,
 				coinsLost: ctx.run.pouch,
 				// What this heir's deeds changed for the next one, for the family tree.
+				look: s.heir.look,
 				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
 			});
 		});
@@ -110,7 +112,7 @@ export function createGenerationSystem(): GameSystem {
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
-			s.heir = { name: next.heirName, generation: next.generation };
+			s.heir = { name: next.heirName, generation: next.generation, look: lookFor(s.seed, next.generation, ageFor(next.generation)) };
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
 		});
 		const made = next.changes.map((change) => {
@@ -190,6 +192,8 @@ export function createGenerationSystem(): GameSystem {
 						s.inheritedChest = { itemId: HEIRLOOM, note: { text: t('note.founder'), author: t('note.founder.author') }, opened: false };
 					});
 				}
+				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
+				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
 				announceGeneration();
 				announceChanges(changes);
 				stashes.resume();

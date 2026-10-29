@@ -63,6 +63,9 @@ export function createSettingsSystem(): GameSystem {
 	let familyList: HTMLElement;
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
+	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
+	let lastFocus: { el: Element; id: string } | null = null;
+	let quietFocus = false;
 	let capture: { device: Device; action: Action; elapsed: number; padStart: boolean[] } | null = null;
 	/** Shake strength to restore when the toggle goes back on. */
 	let lastShake = 1;
@@ -390,8 +393,12 @@ export function createSettingsSystem(): GameSystem {
 		sync();
 		announce('');
 		tab = 'settings';
+		// audio/ plays ui-open itself; the focus that opening sets is not a move.
+		quietFocus = true;
 		dialog.showModal();
 		showTab(start, start !== 'settings');
+		quietFocus = false;
+		lastFocus = document.activeElement ? { el: document.activeElement, id: document.activeElement.id } : null;
 		const pad = firstPad();
 		nav.reset(pad ? pad.buttons.map((b) => b.pressed) : [], pad ? [...pad.axes] : []);
 		ctx.bus.emit('game:paused', {});
@@ -498,6 +505,12 @@ export function createSettingsSystem(): GameSystem {
 			build();
 			c.overlay.append(dialog);
 			dialog.addEventListener('close', onClosed);
+			dialog.addEventListener('focusin', (e) => {
+				const target = e.target as HTMLElement;
+				const same = lastFocus && (lastFocus.el === target || (target.id !== '' && lastFocus.id === target.id));
+				lastFocus = { el: target, id: target.id };
+				if (!quietFocus && !same) ctx.bus.emit('fx:sound', { cue: 'ui-move' });
+			});
 			const notPad = () => delete dialog.dataset.input;
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);

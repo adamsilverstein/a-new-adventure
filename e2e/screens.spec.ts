@@ -132,12 +132,17 @@ test('a gamepad opens the map with Back, switches tabs with LB and RB, and close
 			);
 		}
 	};
+	const moves = () =>
+		page.evaluate(() => (window.__game!.ctx as { bus: { log: { type: string; payload: { cue?: string } }[] } }).bus.log.filter((e) => e.type === 'fx:sound' && e.payload.cue === 'ui-move').length);
 	await tap(8);
 	await expect(page.locator('#panel-map')).toBeVisible();
 	await expect(page.locator('#map-village')).toBeFocused();
+	// Opening is audio/'s ui-open, not a move.
+	expect(await moves()).toBe(0);
 	// D-pad right walks the map to the nearest room east, not to the next item in a list.
 	await tap(15);
 	await expect(page.locator('.map-room:focus')).not.toHaveId('map-village');
+	expect(await moves()).toBe(1);
 	await tap(4);
 	expect(await menuTab(page)).toBe('family');
 	await tap(4);

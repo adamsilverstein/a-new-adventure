@@ -1,7 +1,13 @@
 import { defineConfig, devices } from '@playwright/test';
 
-// Parallel worktrees each need their own port: E2E_PORT=4174 npm run e2e.
-const PORT = Number(process.env.E2E_PORT ?? 4173);
+/** Stable per-worktree port in 4200-4999, so parallel worktrees never share a preview server. */
+function worktreePort(): number {
+	let h = 0;
+	for (const ch of process.cwd()) h = (Math.imul(h, 31) + ch.charCodeAt(0)) >>> 0;
+	return 4200 + (h % 800);
+}
+
+const PORT = Number(process.env.E2E_PORT ?? (process.env.CI ? 4173 : worktreePort()));
 
 export default defineConfig({
 	testDir: './e2e',

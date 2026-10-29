@@ -111,7 +111,7 @@ npm run typecheck && npm run lint && npm test
 npm run e2e          # builds with VITE_E2E=1, serves dist-e2e with vite preview, runs Playwright (chromium)
 ```
 
-Running e2e in several worktrees at once? Give each its own port, e.g. `E2E_PORT=4174 npm run e2e`. Playwright never reuses an existing server, so a busy port fails loudly instead of testing another branch's build.
+Parallel worktrees: locally the preview port is derived from the worktree path (4200-4999), so each worktree gets its own server; CI uses 4173. Override with `E2E_PORT=4321 npm run e2e`. Playwright never reuses an existing server, so a port clash fails loudly instead of testing another branch's build.
 
 URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`. **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 

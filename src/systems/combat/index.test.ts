@@ -106,6 +106,15 @@ describe('combat', () => {
 		expect(s.events).toContain('enemy:hit');
 	});
 
+	it('credits a spell hit to the spell id, never to \'player\' (guardian/ reads player as a deliberate strike)', () => {
+		const s = setup();
+		s.enemy('r:e1', 3, 3);
+		const hits: GameEvents['combat:hit'][] = [];
+		s.bus.on('combat:hit', (h) => hits.push(h));
+		s.bus.emit('spell:attack', { id: 'ember#3', spellId: 'ember', origin: { x: 3, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(hits.map((h) => h.attackerId)).toEqual(['ember#3']);
+	});
+
 	it('an enemy hit costs a heart, shoves the heir and grants i-frames', () => {
 		const s = setup();
 		s.enemyAttack();

@@ -10,7 +10,7 @@ import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
 export const SEAL_SHOT = {
 	id: 'seal-break',
 	/** Camera distance from the seal for the close-up. */
-	distance: 7.5,
+	distance: 8.5,
 	pushMs: 700,
 	holdMs: 6500,
 	/** Nothing skips it before this, so the break itself always lands. */

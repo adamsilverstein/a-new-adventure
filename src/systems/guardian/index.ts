@@ -246,7 +246,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			const diorama = buildDiorama(def, from, to);
 			// A shallow arc above and behind the seal, tipped towards the camera.
 			const offset = i - (all.length - 1) / 2;
-			diorama.group.position.set(s.x + offset * 1.75, 3.1 - Math.abs(offset) * 0.25, s.z - 0.6);
+			diorama.group.position.set(s.x + offset * 1.75, 3.7 - Math.abs(offset) * 0.25, s.z - 0.6);
 			diorama.group.rotation.set(0.95, -offset * 0.12, 0);
 			diorama.setOpacity(0);
 			ctx.scene.add(diorama.group);
@@ -254,7 +254,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			return [{ room, diorama, caption }];
 		});
 		show = { ms: 0, cards, fired: new Set() };
-		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 1.4, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
+		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.2, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
 	/** Once per beat, as the show reaches it. */

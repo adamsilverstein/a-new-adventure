@@ -1,0 +1,86 @@
+name: Deploy
+
+# Builds the release build on every push and keeps it as an artifact. Pushes
+# to main also deploy, but only to targets that are switched on:
+# - itch.io: needs the BUTLER_API_KEY secret and the ITCH_TARGET variable
+#   (e.g. `adamsilverstein/a-new-adventure`).
+# - GitHub Pages: needs the PAGES_ENABLED variable set to `true` (a private
+#   repo needs a paid plan for Pages).
+# See docs/DEPLOY.md.
+
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      # The release build: URL debug flags (?seed, ?fresh, ...) are compiled out.
+      - run: npm run build
+      - uses: actions/upload-artifact@v7
+        with:
+          name: web-build
+          path: dist/
+          retention-days: 14
+
+  itch:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.ITCH_TARGET != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+    steps:
+      - name: Check for the butler key
+        id: key
+        run: echo "present=${{ env.BUTLER_API_KEY != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: actions/download-artifact@v7
+        if: steps.key.outputs.present == 'true'
+        with:
+          name: web-build
+          path: dist
+      - name: Install butler
+        if: steps.key.outputs.present == 'true'
+        run: |
+          curl -sSfL -o butler.zip https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q butler.zip -d butler
+          chmod +x butler/butler
+          ./butler/butler -V
+      - name: Push to itch.io
+        if: steps.key.outputs.present == 'true'
+        run: ./butler/butler push dist "${{ vars.ITCH_TARGET }}:html5" --userversion "${GITHUB_SHA::7}"
+
+  pages:
+    needs: build
+    if: github.ref == 'refs/heads/main' && vars.PAGES_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: web-build
+          path: dist
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: dist
+      - id: deploy
+        uses: actions/deploy-pages@v4

@@ -94,6 +94,22 @@ function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z:
 	return { x: -hw, z: door.offset };
 }
 
+/**
+ * A tell board skips doors this close to it: the door's own caption shows within 6 m,
+ * so an arm there would only repeat it.
+ */
+export const TELL_BOARD_SKIP_M = 6;
+
+/** Doors a room's tell board may carry an arm for (when the room behind is changed). */
+export function tellBoardDoors(room: RoomDef): RoomDef['doors'] {
+	const board = room.tellBoard;
+	if (!board) return [];
+	return room.doors.filter((d) => {
+		const t = threshold(room, d);
+		return Math.hypot(t.x - board.x, t.z - board.z) >= TELL_BOARD_SKIP_M;
+	});
+}
+
 /** Middle of the doorway, on the wall line. */
 function threshold(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
 	const hw = room.size.width / 2;

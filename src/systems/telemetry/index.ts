@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { browserStorage, type KeyValueStorage } from '@core/storage';
 import { registerStrings, t } from '@core/strings';
-import { ROOMS, type DoorDef, type RoomDef } from '../world/rooms';
+import { ROOMS, tellBoardDoors, type DoorDef, type RoomDef } from '../world/rooms';
 import { copyExport, downloadExport } from './export';
 import { TelemetryRecorder, type TellSpot } from './recorder';
 import { buildExport } from './report';
@@ -24,7 +24,7 @@ registerStrings({
 });
 
 /** Centre of a door on its wall, room-local. Same rule as world/geometry's doorPosition; rooms build at the origin. */
-function doorSpot(def: RoomDef, door: DoorDef): { x: number; z: number } {
+export function doorSpot(def: RoomDef, door: DoorDef): { x: number; z: number } {
 	const hw = def.size.width / 2;
 	const hd = def.size.depth / 2;
 	if (door.side === 'north') return { x: door.offset, z: -hd };
@@ -137,12 +137,13 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 						const def = ROOMS[c.entities.currentRoomId ?? ''];
 						if (!def) return [];
 						const spots: TellSpot[] = [];
+						const boardDoors = tellBoardDoors(def);
 						for (const door of def.doors) {
 							const target = ROOMS[door.to];
 							const stateId = c.kingdom.get().rooms[door.to]?.stateId ?? 'base';
 							if (!target || stateId === 'base' || !target.states[stateId]?.tell) continue;
 							spots.push({ roomId: door.to, ...doorSpot(def, door) });
-							if (def.tellBoard) spots.push({ roomId: door.to, ...def.tellBoard });
+							if (def.tellBoard && boardDoors.includes(door)) spots.push({ roomId: door.to, ...def.tellBoard });
 						}
 						return spots;
 					},

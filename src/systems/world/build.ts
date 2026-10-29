@@ -31,7 +31,7 @@ import {
 	yRotation,
 } from './geometry';
 import type { WorldMaterials } from './materials';
-import { doorBlocked, ROOMS, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -263,6 +263,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	const boardArms: { door: DoorDef; tell: DoorTell }[] = [];
+	const boardDoors = tellBoardDoors(def);
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
@@ -373,7 +374,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const tell = target.states[behind.stateId]?.tell;
 			if (behind.stateId !== 'base' && tell) {
 				tellKind = tell.kind;
-				boardArms.push({ door, tell });
+				if (boardDoors.includes(door)) boardArms.push({ door, tell });
 				const fresh = behind.changedInGeneration === ctx.kingdom.get().generation && behind.changedInGeneration > 0;
 				const visual = buildTell(tell, mats, fresh, door.side);
 				local.add(visual.group);

@@ -36,7 +36,8 @@ const base: RoomStateDef = {
 const scorched = deriveState(base, {
 	label: 'The hedges burned down to stumps',
 	tell: { kind: 'scorched', label: 'tell.scorched' },
-	deeds: ['fought'],
+	// Smashing the hedges counts too: generation/ scores each bramble broken as a smash.
+	deeds: ['fought', 'smashed'],
 	removeProps: [...hedge('m', 0).map((p) => p.id), ...['w', 'e'].flatMap((tag) => [1, 3, 5].map((i) => `hedge-${tag}-${i}`))],
 	addBlocks: [
 		{ id: 'char-1', kind: 'rubble', x: 0, z: 1.2, w: 0.5, d: 0.5, h: 0.3 },

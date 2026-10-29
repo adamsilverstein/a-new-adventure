@@ -208,9 +208,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				if (block.id === 'well') buildWell(block);
 				else solidBox(block, block.h ?? 3, mats.wall, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
-			case 'tree':
-				buildTree(block);
-				break;
 			case 'platform':
 				solidBox(block, block.h ?? 0.6, mats.trim, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
@@ -337,29 +334,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		crown.position.set(0, postH + 0.4, -WALL_THICKNESS / 2);
 		crown.scale.set(1.6, 0.8, 0.8);
 		crown.userData.cutaway = { side };
-	}
-
-	/** Trunk and a cluster of leafy blobs. Solid on the block's footprint, like a pillar; the canopy only fades for the camera. */
-	function buildTree(block: BlockDef): void {
-		const h = block.h ?? 5;
-		const tree = new Group();
-		tree.name = `block:${block.id ?? 'tree'}`;
-		tree.position.set(block.x, 0, block.z);
-		group.add(tree);
-		const trunkR = Math.min(block.w, block.d) * 0.35;
-		const trunkH = h * 0.6;
-		mesh(new CylinderGeometry(trunkR * 0.8, trunkR, trunkH, 8), mats.bark, tree).position.y = trunkH / 2;
-		const r = Math.max(1.2, Math.min(3.2, h * 0.42));
-		for (const [x, y, z, s] of [
-			[0, h * 0.72, 0, 1],
-			[-r * 0.55, h * 0.6, r * 0.2, 0.7],
-			[r * 0.5, h * 0.62, -r * 0.15, 0.75],
-		] as const) {
-			const blob = mesh(new IcosahedronGeometry(r * s, 1), mats.leaf, tree);
-			blob.position.set(x, y, z);
-			blob.userData.cutaway = { side: 'interior' };
-		}
-		collider(rapier.ColliderDesc.cuboid(block.w / 2, trunkH / 2, block.d / 2), Layer.static, block.x, trunkH / 2, block.z);
 	}
 
 	/** Round stone well with a little roof and a bucket on its rope: a landmark the eye finds at once. */

@@ -42,6 +42,8 @@ export function createPlayerSystem(): GameSystem {
 	const lastPointer = { x: NaN, y: NaN };
 	let pointerMovedAt = -Infinity;
 	let interactTarget: Interactable | null = null;
+	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
+	let cinematic: string | null = null;
 
 	const handle: PlayerHandle = {
 		object: root,
@@ -184,8 +186,27 @@ export function createPlayerSystem(): GameSystem {
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
 
+			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
+			c.bus.on('cinematic:started', ({ id }) => {
+				cinematic = id;
+				motor.reset();
+				handle.velocity.set(0, 0, 0);
+				handle.dashing = false;
+				visual.kneeling = id.endsWith(':kneel');
+			});
+			c.bus.on('cinematic:ended', ({ id }) => {
+				if (cinematic !== id) return;
+				cinematic = null;
+				visual.kneeling = false;
+			});
+			c.bus.on('kingdom:reset', () => {
+				cinematic = null;
+				visual.kneeling = false;
+			});
+
 			c.debug.expose('player', () => ({
 				controllable: handle.controllable,
+				cinematic,
 				dashing: handle.dashing,
 				combo: motor.combo,
 				heavy: motor.heavy,
@@ -199,8 +220,8 @@ export function createPlayerSystem(): GameSystem {
 		},
 		update(dt) {
 			prev.copy(curr);
-			interactTarget = handle.controllable ? nearestInteractable() : null;
-			if (!handle.controllable) {
+			interactTarget = handle.controllable && !cinematic ? nearestInteractable() : null;
+			if (!handle.controllable || cinematic) {
 				curr.copy(root.position);
 				return;
 			}

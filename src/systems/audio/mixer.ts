@@ -6,6 +6,8 @@ export type BusId = 'music' | 'sfx' | 'ui';
 /**
  * Fixed trims per bus, so the default settings reproduce M1's loudness: M1
  * played effects straight into `volume`, and `sfxVolume` now defaults to 0.9.
+ * Intentional: Effects at 100% drives the bus at 1.11, a little above M1's
+ * loudest, and the master limiter catches the peaks.
  */
 const TRIM: Record<BusId, number> = { music: 1, sfx: 1 / 0.9, ui: 1 / 0.9 };
 

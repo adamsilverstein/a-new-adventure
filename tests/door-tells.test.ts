@@ -65,8 +65,12 @@ const cases = Object.values(ROOMS).flatMap((room) =>
 );
 
 describe('door tells stay on screen', () => {
-	it('covers the forest doors', () => {
-		expect(cases.some(([name]) => name.startsWith('forest-edge.shortcut'))).toBe(true);
+	it('covers every door into a room that can change', () => {
+		const into = Object.values(ROOMS).flatMap((room) =>
+			room.doors.filter((d) => Object.keys(ROOMS[d.to]?.states ?? {}).some((s) => s !== 'base')).map((d) => `${room.id}.${d.id} -> ${d.to}`),
+		);
+		expect(into.length).toBeGreaterThan(0);
+		expect(cases.map(([name]) => name).sort()).toEqual(into.sort());
 	});
 
 	it.each(cases)('%s', (_, room, door, label) => {

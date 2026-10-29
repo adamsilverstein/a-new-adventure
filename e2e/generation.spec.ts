@@ -160,8 +160,7 @@ for (const [roomId, neighbour] of [
 		test.slow();
 		await bootGame(page, `gen-tell-${roomId}`);
 		const candidates = await gen(page, (g) => g.changeableRooms);
-		// TODO(#61/#62): forest-edge runs once the forest states land.
-		test.skip(!candidates.includes(roomId), `${roomId} has no generational states in this build yet`);
+		expect(candidates).toContain(roomId);
 		await recordRoomChanges(page);
 		await dieIn(page, roomId, 2);
 		const changed = (await roomChanges(page)).find((c) => c.roomId === roomId);

@@ -269,9 +269,9 @@ describe('a long kingdom', () => {
 		}
 	});
 
-	// TODO(#61/#62): unskips once the forest states land; the real kingdom must last the slice and beyond.
-	const authored = Object.values(GAME_ROOMS).filter((r) => r.area === 'forest' && Object.keys(r.states).length >= 3).length;
-	it.skipIf(authored < 15)('the game\'s own rooms last until generation 8', () => {
+	// The real kingdom must last the slice and beyond, with every forest room authored.
+	it('the game\'s own rooms last until generation 8', () => {
+		expect(Object.values(GAME_ROOMS).filter((r) => r.area === 'forest' && Object.keys(r.states).length >= 3)).toHaveLength(15);
 		for (let seed = 1; seed <= 10; seed++) {
 			const changes = simulate(GAME_ROOMS, seed, 10);
 			for (let generation = 2; generation <= 8; generation++) expect(changes[generation]!.length, `seed ${seed}, generation ${generation}`).toBeGreaterThanOrEqual(MIN_CHANGES);

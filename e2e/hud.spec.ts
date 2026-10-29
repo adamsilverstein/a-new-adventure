@@ -187,6 +187,13 @@ test.describe('settings menu', () => {
 		expect(await page.evaluate(() => (window as unknown as { interacts: number }).interacts)).toBe(0);
 	});
 
+	test('the playtest buttons ask telemetry for an export', async ({ page }) => {
+		await bootGame(page, 'menu-telemetry');
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Copy telemetry' }).click();
+		expect(await page.evaluate(() => window.__game!.events)).toContain('telemetry:export');
+	});
+
 	test('a menu key press does not leak into the game on resume', async ({ page }) => {
 		await bootGame(page, 'menu-leak');
 		await page.keyboard.press('Escape');

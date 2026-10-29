@@ -142,9 +142,17 @@ export function createSettingsSystem(): GameSystem {
 					sliderRow(SLIDERS.volume),
 				),
 				section(t('settings.controls'), controls, el('div', { className: 'ana-buttons' }, resetControls, resetAll)),
+				section(t('settings.playtest'), el('div', { className: 'ana-buttons' }, telemetryButton('download', 'menu.exportTelemetry'), telemetryButton('clipboard', 'menu.copyTelemetry'))),
 			),
 			el('footer', { className: 'ana-menu-foot' }, status, el('p', { className: 'ana-hint' }, t('settings.padHint'))),
 		);
+	}
+
+	/** telemetry/ owns the data; the menu only asks for it. */
+	function telemetryButton(format: 'download' | 'clipboard', label: string): HTMLButtonElement {
+		const button = el('button', { type: 'button' }, t(label));
+		button.addEventListener('click', () => ctx.bus.emit('telemetry:export', { format }));
+		return button;
 	}
 
 	function renderControls(): void {

@@ -4,7 +4,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 | | |
 |---|---|
-| Emits | `game:paused`, `game:resumed` |
+| Emits | `game:paused`, `game:resumed`, `telemetry:export` (Playtest buttons) |
 | Consumes | `settings:changed` |
 | Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused) |
 | Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')`, `navigator.getGamepads()` |
@@ -26,6 +26,10 @@ Per device, each action lists its inputs as buttons (activate one to remove it) 
 - An input belongs to one action. Binding one that another action uses moves it, unless it is that action's only input, which is refused with a message.
 - An action's last input cannot be removed.
 - Esc cancels a capture, as does 6 s with no input.
+
+## Playtest
+
+Export telemetry and Copy telemetry emit `telemetry:export` with `format: 'download' | 'clipboard'`; telemetry/ does the rest.
 
 ## Gamepad navigation
 

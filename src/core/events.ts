@@ -73,6 +73,9 @@ export interface GameEvents {
 	'game:resumed': Record<string, never>;
 	'kingdom:saved': { kingdomId: string; generation: number };
 	'kingdom:reset': { kingdomId: string };
+
+	// Telemetry (owner: telemetry/; settings/ emits export requests from the pause menu)
+	'telemetry:export': { format: 'download' | 'clipboard' };
 }
 
 export type GameEventName = keyof GameEvents;

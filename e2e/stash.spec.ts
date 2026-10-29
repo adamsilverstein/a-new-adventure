@@ -63,45 +63,61 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	expect(await events(page)).not.toContain('chest:opened');
 	expect(await g(page, (h) => h.kingdom.stashes[0]!.opened)).toBe(false);
 
-	// Generation 3: it opens, and the heir can't move until the moment is over.
+	// Generation 3: it opens, and the heir can't move until the moment is over. The page's loop runs in real
+	// time between evaluate calls, so everything timed against the cinematic (skippable after 2 s) happens
+	// inside one call, on simulation steps only.
 	await nextHeir(page, 3);
 	await atTheChest(page);
-	await interact(page);
-	// Push against the hold on the first frame of the cinematic, in one page task: on a slow
-	// machine a separate round trip can land after skipAfterMs, where dash or attack rightly skip it.
-	const { before, during, holding } = await page.evaluate(
-		() =>
-			new Promise<{ before: { x: number; z: number }; during: { x: number; z: number }; holding: string | null }>((done) => {
-				const h = window.__game as unknown as StashHook & { press(a: string, d?: boolean): void; step(n: number): void; move(x: number, z: number): void };
-				const tick = () => {
-					if (!window.__game!.events.includes('cinematic:started')) return requestAnimationFrame(tick);
-					const before = { ...h.ctx.entities.player.position };
-					// West, away from the chest the heir kneels beside.
-					h.move(-1, 0);
-					h.press('dash');
-					h.press('attack');
-					h.step(30);
-					h.press('dash', false);
-					h.press('attack', false);
-					done({ before, during: { ...h.ctx.entities.player.position }, holding: h.player.cinematic });
-				};
-				tick();
-			}),
-	);
-	expect(during.x).toBeCloseTo(before.x, 3);
-	expect(during.z).toBeCloseTo(before.z, 3);
-	expect(holding).toBe('stash-open:kneel');
-	expect(await events(page)).not.toContain('player:dash');
-
-	await page.waitForFunction(() => window.__game!.events.includes('stash:opened') && window.__game!.events.includes('item:granted'), undefined, { timeout: 15_000 });
-	// chest:opened waits for the flare too, so the heirloom chime plays once.
-	expect(await events(page)).toContain('chest:opened');
-	await page.waitForFunction(cinematicOver, undefined, { timeout: 15_000 });
+	const run = await page.evaluate(() => {
+		const g = window.__game as unknown as {
+			press(a: string, down?: boolean): void;
+			move(x: number, y: number): void;
+			step(n: number): void;
+			events: string[];
+			cinematic: string | null;
+			player: { cinematic: string | null };
+			ctx: { entities: { player: { position: { x: number; z: number } } } };
+		};
+		const at = () => ({ x: g.ctx.entities.player.position.x, z: g.ctx.entities.player.position.z });
+		g.press('interact');
+		g.step(2);
+		g.press('interact', false);
+		const started = g.events.lastIndexOf('cinematic:started') > g.events.lastIndexOf('player:interact');
+		const before = at();
+		// Half a second in: well before skipAfterMs, so these presses must do nothing at all.
+		g.move(-1, 0);
+		g.press('dash');
+		g.press('attack');
+		g.step(30);
+		g.press('dash', false);
+		g.press('attack', false);
+		g.move(0, 0);
+		const during = at();
+		const held = { player: g.player.cinematic, camera: g.cinematic, dashed: g.events.includes('player:dash') };
+		// Past 2 s an attack skips: the camera eases back (0.9 s) and the blade is still handed over.
+		g.step(100);
+		g.press('attack');
+		g.step(2);
+		g.press('attack', false);
+		g.step(60);
+		return { started, before, during, held, skippedBy: g.cinematic, tail: g.events.slice(g.events.lastIndexOf('player:interact')) };
+	});
+	expect(run.started).toBe(true);
+	expect(run.during.x).toBeCloseTo(run.before.x, 3);
+	expect(run.during.z).toBeCloseTo(run.before.z, 3);
+	expect(run.held).toEqual({ player: 'stash-open:kneel', camera: 'stash-open:kneel', dashed: false });
+	// About 3.2 s of a 5.4 s shot: only the skip can have ended it.
+	expect(run.skippedBy).toBeNull();
+	for (const e of ['chest:opened', 'stash:opened', 'item:granted', 'cinematic:ended']) expect(run.tail).toContain(e);
+	expect(run.tail.filter((e) => e === 'chest:opened')).toHaveLength(1);
 	expect(await g(page, (h) => h.kingdom.stashes[0]!.opened)).toBe(true);
 	// Control is back.
-	await page.evaluate(() => window.__game!.step(20));
+	await page.evaluate(() => {
+		window.__game!.move(-1, 0);
+		window.__game!.step(20);
+		window.__game!.move(0, 0);
+	});
 	const after = await g(page, (h) => ({ ...h.ctx.entities.player.position }));
-	expect(Math.abs(after.x - during.x)).toBeGreaterThan(0.2);
-	await page.evaluate(() => window.__game!.move(0, 0));
+	expect(Math.abs(after.x - run.during.x)).toBeGreaterThan(0.2);
 	expect(errors).toEqual([]);
 });

@@ -522,7 +522,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let c: RAPIER.Collider;
 		let radius: number;
 		let height: number;
-		/** Half-length of a long breakable hit along its length; 0 for round ones. */
+		/** Half-length of a long breakable (rotten log, cracked wall) hit along its length; 0 for round ones. */
 		let along = 0;
 		switch (prop.kind) {
 			case 'pot': {
@@ -628,7 +628,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					mesh(new BoxGeometry(0.35, 0.18, 0.3), mats.rubble, obj).position.set(x, 0.09, z);
 				}
 				c = collider(rapier.ColliderDesc.cuboid(1.5, 1.25, 0.3), Layer.breakable, prop.x, 1.25, prop.z, rot);
-				radius = 1.5;
+				// Hit along the wall's face like the rotten log, not from 1.5 m in front of it.
+				radius = 0.5;
+				along = 1.45;
 				height = 1;
 			}
 		}

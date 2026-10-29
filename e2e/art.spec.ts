@@ -63,3 +63,31 @@ test('the rotten log takes hits along its length, not from 1.5 m in front of it'
 	expect(await swingFrom(2.6)).toBe(0);
 	expect(await swingFrom(1.3)).toBeGreaterThan(0);
 });
+
+test('the cracked wall takes hits along its face, not from 1.5 m in front of it', async ({ page }) => {
+	await bootGame(page, 'art-wall-hits', 'room=cracked-wall');
+	const swingFrom = (x: number, z: number) =>
+		page.evaluate(
+			([px, pz]) => {
+				const g = window.__game! as unknown as {
+					ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } }; damageables: { get(id: string): { health: number } | undefined } } };
+					press(a: string, down?: boolean): void;
+					step(n?: number): void;
+				};
+				const wall = () => g.ctx.entities.damageables.get('cracked-wall:cracked')!.health;
+				const before = wall();
+				// The wall runs along x at (0, -2); stand south of it, facing it, and swing once.
+				g.ctx.entities.player.teleport({ x: px, y: 0, z: pz });
+				g.ctx.entities.player.facing.set(0, 0, -1);
+				g.press('attack');
+				g.step(1);
+				g.press('attack', false);
+				g.step(30);
+				return before - wall();
+			},
+			[x, z],
+		);
+	expect(await swingFrom(0, 0.6)).toBe(0);
+	// Near its end, where a centred circle would barely reach, the face still takes the hit.
+	expect(await swingFrom(1.3, -0.7)).toBeGreaterThan(0);
+});

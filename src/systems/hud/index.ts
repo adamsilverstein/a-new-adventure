@@ -13,6 +13,8 @@ const NOTE_SECONDS = 7;
 /** Longest frame the card timers count, so a hitch on boot or death can't eat the card unseen. */
 const MAX_FRAME_SECONDS = 0.1;
 const ITEM_SECONDS = 4;
+/** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
+const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
 
 const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
 const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
@@ -53,6 +55,7 @@ export function createHudSystem(): GameSystem {
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
 			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
+			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
 		</div>
 		<p class="hud-live" aria-live="polite" aria-atomic="true"></p>`;
 	const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
@@ -77,6 +80,7 @@ export function createHudSystem(): GameSystem {
 	const cardGen = $('.hud-card-gen');
 	const cardHeir = $('.hud-card-heir');
 	const live = $('.hud-live');
+	const continueBtn = $<HTMLButtonElement>('.hud-continue');
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -89,6 +93,21 @@ export function createHudSystem(): GameSystem {
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
+	/**
+	 * The "Continue as <heir>" prompt. `confirmed` waits for the confirming
+	 * press to be released before emitting run:continue, so it never reaches
+	 * the heir that run:started makes controllable.
+	 */
+	let prompt: 'none' | 'shown' | 'confirmed' = 'none';
+	let confirmWasHeld = false;
+	/** ?skipIntro=1: continue on the next frame, without a prompt. */
+	let autoContinue = false;
+	/**
+	 * A death handoff is waiting for run:continue: set on run:ended, cleared
+	 * on run:started. generation/ starts the first run (and a reload) on its
+	 * own, so only a handoff gets the prompt.
+	 */
+	let handoff = false;
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -170,8 +189,37 @@ export function createHudSystem(): GameSystem {
 	function finishCard(): void {
 		cardTime = -1;
 		card.hidden = true;
-		veil.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
+		if (handoff) showPrompt();
+		else veil.hidden = true;
+	}
+
+	function showPrompt(): void {
+		const play = document.createElement('span');
+		play.className = 'hud-continue-play';
+		play.setAttribute('aria-hidden', 'true');
+		continueBtn.replaceChildren(play, t('hud.continue', { heir: ctx.kingdom.get().heir.name }));
+		continueBtn.hidden = false;
+		veil.hidden = false;
+		veil.dataset.mode = 'prompt';
+		prompt = 'shown';
+		// Only a fresh press confirms, not one still held from skipping the card.
+		confirmWasHeld = true;
+		continueBtn.focus({ focusVisible: true } as FocusOptions);
+	}
+
+	function confirm(): void {
+		if (prompt !== 'shown') return;
+		prompt = 'confirmed';
+		continueBtn.hidden = true;
+		veil.hidden = true;
+	}
+
+	function emitContinue(): void {
+		prompt = 'none';
+		// Drop the latched confirm press so the new heir doesn't dash, attack or interact with it.
+		ctx.input.endStep();
+		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
 	function itemLabel(itemId: string): string {
@@ -192,12 +240,21 @@ export function createHudSystem(): GameSystem {
 				noteEl.hidden = itemEl.hidden = true;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
+				prompt = 'none';
+				continueBtn.hidden = true;
 				if (c.options.skipIntro) {
 					veil.hidden = true;
 					c.bus.emit('intro:finished', { generation });
+					// Next frame, not inside generation/'s own emit.
+					autoContinue = handoff;
 					return;
 				}
 				showCard(generation, heirName);
+			});
+			c.bus.on('run:ended', () => (handoff = true));
+			c.bus.on('run:started', () => {
+				handoff = false;
+				autoContinue = false;
 			});
 			c.bus.on('player:died', () => {
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
@@ -239,6 +296,8 @@ export function createHudSystem(): GameSystem {
 				itemLeft = ITEM_SECONDS;
 				announce(t('hud.announce.item', { item: name }));
 			});
+			continueBtn.style.pointerEvents = 'auto';
+			continueBtn.addEventListener('click', confirm);
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -247,6 +306,7 @@ export function createHudSystem(): GameSystem {
 				pouch: lastPouch,
 				card: !card.hidden,
 				cardsShown,
+				prompt,
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
@@ -260,7 +320,16 @@ export function createHudSystem(): GameSystem {
 			const anyHeld = ACTIONS.some((a) => ctx.input.held(a));
 			const pressed = anyHeld && !anyWasHeld;
 			anyWasHeld = anyHeld;
+			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
+			const confirmPressed = confirmHeld && !confirmWasHeld;
+			confirmWasHeld = confirmHeld;
 			if (paused) return;
+			if (autoContinue) {
+				autoContinue = false;
+				emitContinue();
+			}
+			if (prompt === 'shown' && confirmPressed) confirm();
+			if (prompt === 'confirmed' && !confirmHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += Math.min(realDt, MAX_FRAME_SECONDS);
 				if (cardTime >= CARD_SECONDS || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();

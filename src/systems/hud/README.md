@@ -4,8 +4,8 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 
 | | |
 |---|---|
-| Emits | `intro:finished` |
-| Consumes | `generation:started`, `player:died`, `relic:dropped`, `player:damaged`, `player:healed`, `loot:banked`, `note:shown`, `item:granted`, `game:paused`, `game:resumed` |
+| Emits | `intro:finished`, `run:continue` |
+| Consumes | `generation:started`, `run:ended`, `run:started`, `player:died`, `relic:dropped`, `player:damaged`, `player:healed`, `loot:banked`, `note:shown`, `item:granted`, `game:paused`, `game:resumed` |
 | Writes | its own children of `ctx.overlay` |
 | Reads | `ctx.run` (hearts, maxHearts, pouch), `ctx.kingdom` (bank, generation, heir), `ctx.settings.screenShake`, `ctx.input.held()` (skip the card), `ctx.options.skipIntro` |
 
@@ -18,7 +18,8 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 | Bank | House icon and banked total; pops when it grows. |
 | Generation | Crown, `Gen N`, heir name, top right. |
 | Death veil | On `player:died`: "<heir> has fallen" plus the relic's coins from `relic:dropped`. Held until `generation:started`. |
-| Generation card | On `generation:started`: 2 s (any action press skips after 0.5 s), then `intro:finished`. With generation/'s 2 s delay, death to control is about 4 s. `?skipIntro=1` emits `intro:finished` at once. |
+| Generation card | On `generation:started`: 2 s (any action press skips after 0.5 s), then `intro:finished`. With generation/'s 2 s delay, death to the prompt is about 4 s. |
+| Continue prompt | After a death handoff's card (generation:started that follows run:ended), a focused "Continue as <heir>" button (play triangle, gold) on the veil. Never on the first run or after a reload: generation/ starts those itself on game:ready. Confirm with a click, Enter or Space on the button, or any dash, attack or interact press (pad A, X, Y, B by default; Start stays with the pause menu). The veil drops at once, but `run:continue` (`{ generation }`) is emitted only once every confirm action is released, after clearing input latches, so the press never reaches the heir. generation/ answers with `run:started`. `?skipIntro=1` emits `intro:finished` on `generation:started` and, after a death, `run:continue` on the next frame, with no card or prompt. |
 | Inheritance | `item:granted` shows a star toast for 4 s (name from `t('item.<id>')`, else the id prettified). `note:shown` shows the note on parchment (`#hud-note`) for at least 7 s. |
 
 Timers run on real time and stop while the menu is open. The card counts at most 0.1 s per frame, so a hitch on boot or death can't skip it unseen. Debug `__game.hud.cardsShown` counts cards shown, for tests that can't rely on catching the card on screen.
@@ -30,4 +31,4 @@ Timers run on real time and stop while the menu is open. The card counts at most
 - Hearts, pouch, bank and generation carry `role="img"` labels; hits, deaths, banking, new heirs, items and notes are read through one polite live region (not every coin).
 - `prefers-reduced-motion` stops the animations; the hearts' hit shake also follows the screen-shake setting.
 
-Debug: `__game.hud` (`hearts`, `pouch`, `card`, `cardsShown`, `death`, `note`, `item`).
+Debug: `__game.hud` (`hearts`, `pouch`, `card`, `cardsShown`, `prompt`, `death`, `note`, `item`).

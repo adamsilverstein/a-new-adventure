@@ -372,3 +372,40 @@
 		transition: none !important;
 	}
 }
+
+/* "Continue as <heir>": the one button between death and the next run. */
+.hud-veil[data-mode='prompt'] {
+	background: #0b0a0db3;
+}
+
+.hud-continue {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.6em;
+	padding: 0.6em 1.6em;
+	border: 0.15em solid var(--hud-gold);
+	border-radius: 0.4em;
+	background: var(--hud-gold);
+	color: #1d1b22;
+	text-shadow: none;
+	font: inherit;
+	font-size: 1.5em;
+	font-weight: 700;
+	cursor: pointer;
+	animation: hud-rise 0.3s ease-out;
+}
+
+/* A play triangle drawn in CSS, so the button reads without its words. */
+.hud-continue-play {
+	inline-size: 0;
+	block-size: 0;
+	border-block: 0.45em solid transparent;
+	border-inline-start: 0.75em solid currentColor;
+}
+
+.hud-continue:focus-visible,
+.hud-continue:focus {
+	outline: 0.2em solid #fff;
+	outline-offset: 0.25em;
+	box-shadow: 0 0 0 0.45em #000;
+}

@@ -54,7 +54,7 @@ Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 
 | Bug | Found by | Fixed by | Status |
 |---|---|---|---|
-| None at behaviour level yet | smoke test, unit suite (600 tests), targeted e2e | - | - |
+| Polish: a tell board next to the door the heir arrives through repeats that door's tell (sunken-path in generation 2 shows "Scorched" twice, the door caption and the board arm), see `docs/pr-media/75/3-gen2-tell-into-hunter-blind.png` | smoke test screenshots | world/ (board rule in `build.ts`) or level (board spots in set B rooms) | Open, raised with world |
 
 Re-merge as branches move; new rows go here with the owner and fix commit.
 

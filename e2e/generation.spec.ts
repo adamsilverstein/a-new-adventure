@@ -1,0 +1,92 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame } from './game';
+
+type Room = { stateId: string; changedInGeneration: number };
+type GenHook = {
+	kingdom: { rooms: Record<string, Room>; inheritedChest: { opened: boolean; note: { text: string; author: string } | null }; history: unknown[] };
+	changeableRooms: string[];
+	world?: { doors: { to: string; tell: unknown }[] };
+	heir: string;
+	ctx: {
+		entities: {
+			player: { teleport(p: object): void };
+			interactables: { all(): { id: string; position(): { x: number; z: number } }[] };
+		};
+	};
+};
+/** Run a snippet against the live game with `g` = window.__game. */
+const gen = <T>(page: Page, fn: (g: GenHook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+async function openInheritedChest(page: Page): Promise<void> {
+	await gen(page, (g) => {
+		const chest = g.ctx.entities.interactables.all().find((i) => i.id.endsWith('inherited-chest'))!;
+		const { x, z } = chest.position();
+		g.ctx.entities.player.teleport({ x: x + 0.8, y: 0, z });
+	});
+	await page.evaluate(() => window.__game!.press('interact'));
+	await page.evaluate(() => window.__game!.step(2));
+	await page.evaluate(() => window.__game!.press('interact', false));
+	await page.waitForFunction(() => window.__game!.events.includes('note:shown'));
+}
+
+test('the first heir finds the founder\'s gauntlets and note', async ({ page }) => {
+	await bootGame(page, 'gen-founder');
+	await openInheritedChest(page);
+	expect(await page.evaluate(() => window.__game!.events)).toContain('item:granted');
+	await expect(page.locator('#inherited-note')).toContainText('gauntlets');
+});
+
+test('dying hands the sword to a new heir and the kingdom visibly changes', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'gen-death');
+	const firstHeir = await page.evaluate(() => window.__game!.heir);
+
+	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
+	const start = Date.now();
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	expect(Date.now() - start).toBeLessThan(10_000);
+	expect(await page.evaluate(() => window.__game!.heir)).not.toBe(firstHeir);
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
+
+	const candidates = await gen(page, (g) => g.changeableRooms);
+	test.skip(candidates.length === 0, 'No room variants in this build yet (world/ #38 adds them)');
+
+	const changed = await gen(page, (g) => Object.entries(g.kingdom.rooms).filter(([, r]) => r.changedInGeneration === 2 && r.stateId !== 'base'));
+	expect(changed.length).toBeGreaterThanOrEqual(Math.min(2, candidates.length));
+	expect(changed.length).toBeLessThanOrEqual(3);
+	// The heir died in the pot corridor, so it is one of the rooms that remembers.
+	if (candidates.includes('pot-corridor')) expect(changed.map(([id]) => id)).toContain('pot-corridor');
+
+	// Every change is visible from the village: a tell on the door leading to it.
+	const doors = await gen(page, (g) => g.world?.doors ?? null);
+	if (doors) {
+		for (const door of doors.filter((d) => changed.some(([id]) => id === d.to))) expect(door.tell).toBeTruthy();
+	}
+
+	// The note from the fallen heir says where they fell.
+	await openInheritedChest(page);
+	await expect(page.locator('#inherited-note')).toContainText('I fell in the pot corridor');
+	const note = await gen(page, (g) => g.kingdom.inheritedChest.note);
+	expect(note?.author).toBe(firstHeir);
+
+	// Walking into a changed room builds its new state.
+	const [roomId, room] = changed[0]!;
+	await page.evaluate((id) => window.__game!.do('enterRoom', id), roomId);
+	expect(await page.evaluate(() => window.__game!.roomState)).toBe(room.stateId);
+	expect(errors).toEqual([]);
+});
+
+test('the change survives a reload: one kingdom, no rerolls', async ({ page }) => {
+	await bootGame(page, 'gen-reload');
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	const before = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
+	await page.goto('/?seed=1&skipIntro=1&kingdom=gen-reload');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	const after = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
+	expect(after.heir).toBe(before.heir);
+	for (const [id, r] of Object.entries(before.rooms)) expect(after.rooms[id]?.stateId).toBe(r.stateId);
+	expect(await page.evaluate(() => window.__game!.generation)).toBe(2);
+});

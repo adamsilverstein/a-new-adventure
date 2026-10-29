@@ -5,8 +5,8 @@ import { Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
 
-/** Presses that skip a skippable cinematic. */
-const SKIP_ACTIONS = ['attack', 'interact', 'dash', 'pause'] as const;
+/** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
+const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;

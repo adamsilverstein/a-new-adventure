@@ -39,6 +39,8 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 	const chestAt = (prop: PropDef, y = 0): Vec3 => ({ x: prop.x, y, z: prop.z });
 
 	function leave(): void {
+		// Leaving mid-opening (a reset, say) still hands the blade over now rather than at the next boot.
+		if (playing?.kind === 'open' && !playing.granted) grant(playing.stashId, false);
 		if (!here) return;
 		here.unregister();
 		here.scene?.dispose();
@@ -103,7 +105,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		if (!here || playing) return;
 		const stash = current();
 		if (!stash) return;
-		const { roomId, prop } = here;
+		const { prop } = here;
 		if (status() === 'locked') {
 			here.scene?.refuse();
 			ctx.bus.emit('bark:show', {
@@ -124,11 +126,14 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		pendingGrants().push(stash.id);
 		ctx.kingdom.save();
 		playing = { kind: 'open', stashId: stash.id, startedAt: ctx.time.elapsed, granted: false };
-		ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'stash', roomId, position: chestAt(prop) });
 		stage('stash-open:kneel', STAGE.distance, chestToRoom(prop, STAGE.focus), OPEN_TIMING.pushMs, OPEN_TIMING.holdMs, OPEN_TIMING.skipAfterMs);
 	}
 
-	/** The blade reaches the heir's hands: magic/ records it, audio/ plays the chime on stash:opened. */
+	/**
+	 * The blade reaches the heir's hands: magic/ records it. `chest:opened` waits
+	 * for this flare too, so audio/'s chime (on both it and `stash:opened`) lands
+	 * once, here, not at the press as well.
+	 */
 	function grant(stashId: string, withMoment: boolean): void {
 		const stash = stashes().find((s) => s.id === stashId);
 		const pending = pendingGrants();
@@ -137,6 +142,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		if (!stash) return;
 		if (withMoment) {
 			const { name, generation, look } = stash.hiddenBy;
+			ctx.bus.emit('chest:opened', { chestId: stash.propId, kind: 'stash', roomId: stash.roomId, position: { ...stash.position } });
 			ctx.bus.emit('stash:opened', { stashId, roomId: stash.roomId, itemId: stash.itemId, position: { ...stash.position, y: 1 }, hiddenBy: { name, generation, look } });
 		}
 		ctx.bus.emit('item:granted', { itemId: stash.itemId, source: 'stash' });

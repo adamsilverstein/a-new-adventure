@@ -67,7 +67,7 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	await nextHeir(page, 3);
 	await atTheChest(page);
 	await interact(page);
-	await page.waitForFunction(() => window.__game!.events.includes('cinematic:started') && window.__game!.events.includes('chest:opened'));
+	await page.waitForFunction(() => window.__game!.events.includes('cinematic:started'));
 	const before = await g(page, (h) => ({ ...h.ctx.entities.player.position }));
 	await page.evaluate(() => {
 		// West, away from the chest the heir kneels beside.
@@ -85,6 +85,8 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	expect(await events(page)).not.toContain('player:dash');
 
 	await page.waitForFunction(() => window.__game!.events.includes('stash:opened') && window.__game!.events.includes('item:granted'), undefined, { timeout: 15_000 });
+	// chest:opened waits for the flare too, so the heirloom chime plays once.
+	expect(await events(page)).toContain('chest:opened');
 	await page.waitForFunction(cinematicOver, undefined, { timeout: 15_000 });
 	expect(await g(page, (h) => h.kingdom.stashes[0]!.opened)).toBe(true);
 	// Control is back.

@@ -83,15 +83,18 @@ sequenceDiagram
     Note over G: gen N + 1: crest barred and dim; a press shudders it, bark "not yet"
     Note over G: gen N + 2: crest gold and turning
     H->>G: interact
-    G->>G: stash.opened = true, pendingGrants += id, save, chest:opened
+    G->>G: stash.opened = true, pendingGrants += id, save
     G->>C: cinematic:request stash-open:kneel (900 ms push, 3.6 s hold)
     Note over G: 0.5-3 s the grandfather flickers in, lays the blade in, fades
     Note over G: 3-3.9 s the heir lifts it
-    G->>G: 3.9 s flare: stash:opened (audio/ chimes), item:granted { ancestor-blade, source: stash }
+    G->>G: 3.9 s flare: chest:opened (kind stash), stash:opened, item:granted { ancestor-blade, source: stash }
 ```
 
 - **One stash per chest, once.** Nothing re-hides after it opens. The chest's interactable shows `prompt.stash.locked` until it may open, then `prompt.open`.
-- **No lost blades.** The grant waits for the flare, so the stash id sits in the slice's `pendingGrants` until then; `game:ready` grants any left by a reload (without replaying the moment).
+- **One chime.** audio/ chimes on both `chest:opened` (kind `stash`) and `stash:opened`, so both wait for the flare and fire together; its cue gap plays the chime once.
+- **Skippable after 2 s** (`skipAfterMs`): a skip hands the blade over (with the flare's events) as the camera eases back.
+- **No lost blades.** The grant waits for the flare, so the stash id sits in the slice's `pendingGrants` until then. Leaving the room mid-opening grants it at once. A reload mid-opening grants it at `game:ready`, quietly: `item:granted` only, no flare, chime or `chest:opened`.
+- **The trigger** is walking within 2.4 m of the chest (`HIDE_RADIUS`), not entering the room, so an heir crossing old-shrine on the way north isn't stopped at the door; the chest sits on the path between the doors.
 - **Notes.** The hiding heir's death note tells the child where the blade is and that it isn't theirs; the child's note tells the grandchild it should open now.
 - **Staging** (`STAGE` in `stash.ts`, in the chest's own frame, so a turned chest turns the shot): the heir kneels beside the chest, the grandfather stands behind it to one side facing the camera, and the camera pushes in to 3.8 m at a 20 degree pitch. The art spike's 120 px heads need about 2.5 m; the greybox heir is too wide to share that frame, so pull in once #59 lands.
 - **Placeholders for #59 / #51.** `buildAncestorFigure(look)` in `stash-scene.ts` is a translucent capsule with a cape and beard. Swap it for `buildHeir({ ...look, age: 'old' }).group` from src/art; the opacity driver works on any materials it returns. `hiddenBy.look` falls back to a seed-derived look when `kingdom.heir.look` is absent. The lid is a slab over world/'s greybox marker until the forest kit's chest replaces it.

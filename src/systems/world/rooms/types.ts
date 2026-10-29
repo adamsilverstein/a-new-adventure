@@ -36,6 +36,8 @@ export interface DoorTell {
 
 /** Static greybox geometry. */
 export interface BlockDef {
+	/** Optional, unique within the room. Lets a changed state remove it (see `deriveState`). */
+	id?: string;
 	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble';
 	x: number;
 	z: number;

@@ -1,15 +1,38 @@
 import type { RoomId } from '@core/types';
 import type { RoomDef } from './types';
-import { village } from './village';
+import { backAlley } from './back-alley';
+import { cellar } from './cellar';
+import { chapel } from './chapel';
+import { crackedWall } from './cracked-wall';
+import { dashGap } from './dash-gap';
+import { marketStreet } from './market-street';
 import { potCorridor } from './pot-corridor';
+import { village } from './village';
+import { wellYard } from './well-yard';
+import { withVariants } from './variants';
 
 export type * from './types';
+export { deriveState, type StatePatch } from './derive';
+export { VARIANTS, withVariants } from './variants';
 
-/** All rooms, keyed by id. world/ (#4) adds the rest of the ~8 rooms here, one file per room. */
-export const ROOMS: Record<RoomId, RoomDef> = {
-	[village.id]: village,
-	[potCorridor.id]: potCorridor,
-};
+/**
+ * All rooms, keyed by id: base layouts (one file per room) merged with the
+ * per-generation states in variants.ts.
+ *
+ * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley
+ * loops home through market-street or chapel -> well-yard; cellar hangs off well-yard.
+ */
+export const ROOMS: Record<RoomId, RoomDef> = withVariants([
+	village,
+	potCorridor,
+	dashGap,
+	crackedWall,
+	backAlley,
+	marketStreet,
+	chapel,
+	wellYard,
+	cellar,
+]);
 
 /** The room every run starts in. */
 export const START_ROOM: RoomId = village.id;
@@ -17,6 +40,22 @@ export const START_ROOM: RoomId = village.id;
 /** Rooms that have at least one non-base state, i.e. candidates for a generation change. */
 export function changeableRooms(rooms: Record<RoomId, RoomDef> = ROOMS): RoomDef[] {
 	return Object.values(rooms).filter((r) => Object.keys(r.states).some((s) => s !== 'base'));
+}
+
+/** Widest gap the onboarding may ask the heir to dash over, in metres. The stub dash covers 2.7 m. */
+export const MAX_DASH_GAP = 2.2;
+
+/** Rooms reachable from `start` through doors. */
+export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId, RoomDef> = ROOMS): Set<RoomId> {
+	const seen = new Set<RoomId>();
+	const queue = [start];
+	while (queue.length) {
+		const id = queue.shift()!;
+		if (seen.has(id) || !rooms[id]) continue;
+		seen.add(id);
+		for (const door of rooms[id].doors) queue.push(door.to);
+	}
+	return seen;
 }
 
 /** Data-integrity checks. Returns human-readable problems; empty means valid. */
@@ -36,10 +75,27 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				problems.push(`${room.id}.${door.id}: ${door.to}.${back.id} does not lead back`);
 			}
 		}
+		const { width, depth } = room.size;
+		const inside = (x: number, z: number) => Math.abs(x) < width / 2 && Math.abs(z) < depth / 2;
+		if (!inside(room.spawn.x, room.spawn.z)) problems.push(`${room.id}: spawn is outside the room`);
+		for (const door of room.doors) {
+			const along = door.side === 'north' || door.side === 'south' ? width : depth;
+			if (Math.abs(door.offset) + (door.width ?? 2) / 2 > along / 2 - 0.5) problems.push(`${room.id}.${door.id}: door runs off its wall`);
+			if (room.doors.some((d) => d !== door && d.id === door.id)) problems.push(`${room.id}: door id ${door.id} is used twice`);
+		}
 		const propIds = new Map<string, string>();
 		for (const [stateId, state] of Object.entries(room.states)) {
 			if (stateId !== 'base' && !state.tell) problems.push(`${room.id}/${stateId}: changed state needs a door tell`);
+			const blockIds = state.blocks.flatMap((b) => (b.id ? [b.id] : []));
+			if (new Set(blockIds).size !== blockIds.length) problems.push(`${room.id}/${stateId}: duplicate block id`);
+			for (const block of state.blocks) {
+				if (block.kind === 'gap' && Math.min(block.w, block.d) > MAX_DASH_GAP) {
+					problems.push(`${room.id}/${stateId}: gap ${block.id ?? ''} is wider than a dash (${MAX_DASH_GAP} m)`);
+				}
+			}
 			for (const prop of state.props) {
+				if (!inside(prop.x, prop.z)) problems.push(`${room.id}/${stateId}: prop ${prop.id} is outside the room`);
+				if (state.props.some((p) => p !== prop && p.id === prop.id)) problems.push(`${room.id}/${stateId}: prop id ${prop.id} is used twice`);
 				const seen = propIds.get(prop.id);
 				if (seen && seen !== prop.kind) problems.push(`${room.id}: prop id ${prop.id} reused for a different kind`);
 				propIds.set(prop.id, prop.kind);
@@ -48,6 +104,10 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				if (!room.doors.some((d) => d.id === doorId)) problems.push(`${room.id}/${stateId}: blocks unknown door ${doorId}`);
 			}
 		}
+	}
+	if (rooms[START_ROOM]) {
+		const reachable = reachableRooms(START_ROOM, rooms);
+		for (const id of Object.keys(rooms)) if (!reachable.has(id)) problems.push(`${id}: not reachable from ${START_ROOM}`);
 	}
 	return problems;
 }

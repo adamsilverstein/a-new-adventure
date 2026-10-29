@@ -18,6 +18,8 @@ export function registerSettingsStrings(): void {
 		'settings.shakeStrength': 'Shake strength',
 		'settings.rumble': 'Controller rumble',
 		'settings.volume': 'Volume',
+		'settings.musicVolume': 'Music',
+		'settings.sfxVolume': 'Effects',
 		'settings.off': 'Off',
 		'settings.percent': '{value}%',
 		'settings.keyboard': 'Keyboard and mouse',

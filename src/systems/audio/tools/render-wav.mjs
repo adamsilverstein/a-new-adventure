@@ -17,7 +17,8 @@
  * - heirloom-chime.wav: the chime in generations 1 to 4's keys (mono, 32 kHz).
  * With --before, also renders the moments through that ref's juice/sfx.ts (M1)
  * as m1-moments.wav, with the same seeded noise, and prints how far apart the
- * first 5.6 s are.
+ * first 5.6 s are. When ffmpeg is on the PATH, each WAV becomes a 96 kbps MP3
+ * (about a tenth of the size) and the WAV is deleted, so PR samples stay small.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -52,6 +53,18 @@ const PAN = [
 	{ cue: 'smash-pot', at: 6.4, pan: 0 },
 	{ cue: 'smash-pot', at: 7.0, pan: 0.6 },
 ];
+
+/** Swap a WAV for an MP3 next to it when ffmpeg is available; returns the path kept. */
+async function compress(wav) {
+	try {
+		const mp3 = wav.replace(/\.wav$/, '.mp3');
+		execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-i', wav, '-codec:a', 'libmp3lame', '-b:a', '96k', mp3]);
+		await rm(wav);
+		return mp3;
+	} catch {
+		return wav;
+	}
+}
 
 await mkdir(outDir, { recursive: true });
 if (beforeRef) await writeFile(m1File, execFileSync('git', ['show', `${beforeRef}:src/systems/juice/sfx.ts`], { cwd: root }));
@@ -147,7 +160,7 @@ try {
 	);
 	const save = async (name, b64) => {
 		await writeFile(`${outDir}/${name}`, Buffer.from(b64, 'base64'));
-		console.log(`wrote ${outDir}/${name}`);
+		console.log(`wrote ${await compress(`${outDir}/${name}`)}`);
 	};
 	await save('moments.wav', result.moments);
 	await save('catalogue.wav', result.catalogue);

@@ -102,6 +102,12 @@ export function createHudSystem(): GameSystem {
 	let confirmWasHeld = false;
 	/** ?skipIntro=1: continue on the next frame, without a prompt. */
 	let autoContinue = false;
+	/**
+	 * A death handoff is waiting for run:continue: set on run:ended, cleared
+	 * on run:started. generation/ starts the first run (and a reload) on its
+	 * own, so only a handoff gets the prompt.
+	 */
+	let handoff = false;
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -184,7 +190,8 @@ export function createHudSystem(): GameSystem {
 		cardTime = -1;
 		card.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
-		showPrompt();
+		if (handoff) showPrompt();
+		else veil.hidden = true;
 	}
 
 	function showPrompt(): void {
@@ -239,10 +246,15 @@ export function createHudSystem(): GameSystem {
 					veil.hidden = true;
 					c.bus.emit('intro:finished', { generation });
 					// Next frame, not inside generation/'s own emit.
-					autoContinue = true;
+					autoContinue = handoff;
 					return;
 				}
 				showCard(generation, heirName);
+			});
+			c.bus.on('run:ended', () => (handoff = true));
+			c.bus.on('run:started', () => {
+				handoff = false;
+				autoContinue = false;
 			});
 			c.bus.on('player:died', () => {
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });

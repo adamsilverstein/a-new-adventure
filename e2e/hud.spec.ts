@@ -5,6 +5,14 @@ type Hook = NonNullable<Window['__game']> & { paused: boolean; ctx: { time: { sp
 /** Menu tests are DOM-only; skipping WebGL keeps them fast on software-rendered CI runners. */
 const MENU_ONLY = 'renderer=none';
 
+/** A death handoff as generation/ runs it: run:ended, then generation:started, with run:started held for run:continue. */
+const handoff = (page: Page) =>
+	page.evaluate(() => {
+		const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; generation: number; heir: string };
+		hook.emit('run:ended', { runId: 'test', cause: 'died', durationMs: 1 });
+		hook.emit('generation:started', { generation: hook.generation, heirName: hook.heir, changedRooms: [] });
+	});
+
 /** Run `fn` against window.__game in the page. */
 const g = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
@@ -53,9 +61,10 @@ test.describe('hud', () => {
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 8000 });
 		await expect(page.locator('#generation-card')).toBeHidden();
-		await expect(page.getByRole('button', { name: 'Continue as Aldric' })).toBeFocused();
-		await page.keyboard.press('Enter');
-		await expect.poll(() => page.evaluate(() => window.__game!.events.filter((e) => e === 'run:continue').length)).toBe(1);
+		// generation/ starts the first run itself: no prompt, and the heir can already move.
+		await expect(page.locator('.hud-veil')).toBeHidden();
+		await expect(page.locator('#hud-continue')).toBeHidden();
+		expect(await g(page, (h) => (h.ctx as unknown as { entities: { player: { controllable: boolean } } }).entities.player.controllable)).toBe(true);
 
 		const t0 = Date.now();
 		await page.evaluate(() => {
@@ -70,19 +79,20 @@ test.describe('hud', () => {
 		await page.waitForFunction(() => window.__game!.generation === 2, null, { timeout: 8000 });
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
 		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
-		// The budget is death to the next heir's prompt; how long the player waits there is theirs.
-		const prompt = page.getByRole('button', { name: /^Continue as / });
-		await expect(prompt).toBeFocused();
+		// The budget is death to the next heir's card and prompt; time spent on the prompt is the player's.
 		expect(Date.now() - t0).toBeLessThan(10_000);
-		await prompt.click();
+		// With generation/ gating the handoff the prompt is up; the scaffold stub starts the run itself.
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		if (await prompt.isVisible()) await prompt.click();
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'run:started').length === 2, null, { timeout: 8000 });
 		await expect(page.locator('.hud-veil')).toBeHidden();
-		await expect.poll(() => page.evaluate(() => window.__game!.events.filter((e) => e === 'run:continue').length)).toBe(2);
 	});
 
 	test('a held confirm press continues only once released', async ({ page }) => {
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
-		await page.waitForFunction(() => window.__game?.ready === true);
-		const prompt = page.getByRole('button', { name: 'Continue as Aldric' });
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 8000 });
+		await handoff(page);
+		const prompt = page.getByRole('button', { name: /^Continue as / });
 		await expect(prompt).toBeFocused({ timeout: 8000 });
 		// Space is dash: the press that confirms must not carry into the new run.
 		await page.keyboard.down('Space');
@@ -94,10 +104,13 @@ test.describe('hud', () => {
 		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
 	});
 
-	test('skipIntro continues without a prompt', async ({ page }) => {
-		await bootGame(page, 'hud-skip');
+	test('skipIntro continues a handoff without a prompt', async ({ page }) => {
+		await bootGame(page, 'hud-skip', 'renderer=none');
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		await handoff(page);
 		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
 		await expect(page.locator('#hud-continue')).toBeHidden();
+		await expect(page.locator('.hud-veil')).toBeHidden();
 	});
 });
 

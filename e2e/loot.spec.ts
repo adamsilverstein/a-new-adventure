@@ -1,0 +1,108 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame, type GameHook } from './game';
+
+interface LootState {
+	coins: number;
+	looseValue: number;
+	relics: string[];
+	bankSpot: { x: number; y: number; z: number } | null;
+}
+
+type Hook = GameHook & {
+	loot: LootState;
+	kingdom: { bank: number; relics: { id: string; roomId: string; position: { x: number; z: number }; coins: number; generation: number }[] };
+	ctx: {
+		entities: {
+			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
+			damageables: { all(): { id: string; kind: string; subkind: string; position(): { x: number; z: number } }[] };
+		};
+	};
+};
+
+const game = (page: Page) =>
+	page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		return { events: g.events, loot: g.loot, kingdom: g.kingdom, bank: g.bank, pouch: g.pouch };
+	});
+const teleport = (page: Page, x: number, z: number) =>
+	page.evaluate(([x, z]) => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x, y: 0, z }), [x, z]);
+
+/** Drop coins at the heir's feet and wait for the magnet to bring them in. */
+async function fillPouch(page: Page, value: number): Promise<void> {
+	await page.evaluate((v) => window.__game!.do('dropLoot', v), value);
+	await page.waitForFunction((v) => window.__game?.pouch === v, value);
+}
+
+test('a smashed pot sprays coins that fly into the pouch', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'loot-spray');
+	const pot = await page.evaluate(() => {
+		const p = (window.__game as unknown as Hook).ctx.entities.damageables.all().find((d) => d.subkind === 'pot')!;
+		return p.position();
+	});
+	await teleport(page, pot.x - 1, pot.z);
+	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.facing.set(1, 0, 0));
+	await page.keyboard.press('KeyJ');
+
+	// Polling can miss the coins on the floor on a slow runner, so the event order shows they landed first.
+	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
+	// A coin thrown far along the swing can land outside the magnet: step over to sweep it up.
+	await teleport(page, pot.x + 1.5, pot.z);
+	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.coins === 0);
+	const events = (await game(page)).events;
+	expect(events.indexOf('loot:dropped')).toBeLessThan(events.indexOf('loot:picked'));
+	// Not instant: the first coin reaches the pouch only after the spray has settled (0.32 s of game time).
+	const gap = await page.evaluate(() => {
+		const log = (window.__game!.ctx as { bus: { log: { type: string; t: number }[] } }).bus.log;
+		return log.find((e) => e.type === 'loot:picked')!.t - log.find((e) => e.type === 'loot:dropped')!.t;
+	});
+	expect(gap).toBeGreaterThanOrEqual(300);
+	expect(errors).toEqual([]);
+});
+
+test('banking at the family house keeps the coins across a reload', async ({ page }) => {
+	await bootGame(page, 'loot-bank');
+	await fillPouch(page, 12);
+	const spot = (await game(page)).loot.bankSpot!;
+	expect(spot).not.toBeNull();
+	await teleport(page, spot.x, spot.z + 1.2);
+	await page.keyboard.press('KeyE');
+	await page.waitForFunction(() => window.__game?.bank === 12 && window.__game.pouch === 0);
+	expect((await game(page)).events).toContain('loot:banked');
+
+	await page.goto('/?seed=1&skipIntro=1&kingdom=loot-bank');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	expect(await page.evaluate(() => window.__game!.bank)).toBe(12);
+});
+
+test('death leaves a relic the next heir recovers and must carry home', async ({ page }) => {
+	await bootGame(page, 'loot-relic');
+	await teleport(page, 1, 4);
+	await fillPouch(page, 9);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => (window.__game as unknown as Hook).kingdom.relics.length === 1);
+	const [relic] = (await game(page)).kingdom.relics;
+	expect(relic).toMatchObject({ roomId: 'village', coins: 9, generation: 1 });
+	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
+
+	// The next heir starts in the village, where the relic waits.
+	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	// generation/ may hold run 2 behind a "Continue as <heir>" prompt; accept it when it's up.
+	await page.waitForFunction(
+		() => {
+			const g = window.__game as unknown as GameHook & { awaitingContinue?: number | null };
+			if (g.awaitingContinue) g.do('continueRun');
+			return g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+		},
+		undefined,
+		{ timeout: 10_000 },
+	);
+	await page.waitForFunction((id) => (window.__game as unknown as Hook).loot.relics.includes(id), relic.id);
+	await teleport(page, relic.position.x, relic.position.z);
+	await page.waitForFunction(() => window.__game?.events.includes('relic:recovered'));
+	await page.waitForFunction(() => window.__game?.pouch === 9);
+	const after = await game(page);
+	expect(after.kingdom.relics).toEqual([]);
+	expect(after.bank).toBe(0);
+});

@@ -1,0 +1,232 @@
+import { t as tr } from '@core/strings';
+import type { DoorTell } from './rooms';
+import type { WorldMaterials } from './materials';
+import {
+	BoxGeometry,
+	CanvasTexture,
+	CircleGeometry,
+	ConeGeometry,
+	CylinderGeometry,
+	Group,
+	Mesh,
+	type Material,
+	PlaneGeometry,
+	type BufferGeometry,
+	OctahedronGeometry,
+	RingGeometry,
+	SphereGeometry,
+	Sprite,
+	SpriteMaterial,
+	TorusGeometry,
+} from 'three';
+
+/** Per-frame animation hook; `t` is real seconds since the room was built. */
+export type Animator = (t: number) => void;
+
+/** Door-local placement of the icon and caption. */
+const ICON_HEIGHT = 3;
+export const CAPTION_HEIGHT = 2.1;
+export const CAPTION_INSET = 3;
+
+export interface TellVisual {
+	group: Group;
+	animate: Animator;
+}
+
+/**
+ * Door tell for the room behind a door, built in door-local space: origin at
+ * the threshold, +z into the current room, door opening 2 m wide along x.
+ * Each kind differs in silhouette and motion, not just colour, and floats an
+ * icon of its own shape above the frame so it reads from the camera.
+ */
+export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean): TellVisual {
+	const group = new Group();
+	group.name = `tell:${tell.kind}`;
+	const add = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Mesh => {
+		const mesh = new Mesh(geo, mat);
+		mesh.position.set(x, y, z);
+		mesh.rotation.set(rx, ry, rz);
+		mesh.castShadow = true;
+		group.add(mesh);
+		return mesh;
+	};
+	// Icon sits a little into the room and below the top of the frame, so north doors don't lose it off screen.
+	const iconAnchor = new Group();
+	iconAnchor.position.set(0, ICON_HEIGHT, 1.2);
+	group.add(iconAnchor);
+	const icon = tellIcon(tell.kind, mats);
+	iconAnchor.add(icon.group);
+	const animators: Animator[] = [icon.animate];
+
+	switch (tell.kind) {
+		case 'collapsed-floor': {
+			// Sagging lintel, spilled rubble and cracks running out from the threshold.
+			add(new BoxGeometry(2.4, 0.25, 0.4), mats.doorFrame, 0.15, 2.35, 0.1, 0, 0, -0.25);
+			for (const [x, z, s] of [
+				[-0.6, 0.6, 0.35],
+				[0.3, 0.9, 0.45],
+				[0.8, 0.4, 0.3],
+				[-0.1, 1.5, 0.25],
+			] as const) {
+				add(new BoxGeometry(s, s * 0.7, s), mats.rubble, x, s * 0.35, z, 0.3, x, 0.2);
+			}
+			for (const [x, len, a] of [
+				[-0.5, 2.6, 0.4],
+				[0.2, 3.6, -0.1],
+				[0.7, 2.2, -0.6],
+				[-0.1, 1.4, 0.9],
+			] as const) {
+				add(new BoxGeometry(0.1, 0.02, len), mats.crack, x + Math.sin(a) * len * 0.5, 0.012, Math.cos(a) * len * 0.5, 0, a, 0);
+			}
+			break;
+		}
+		case 'flooded': {
+			// Water running under the door and well into the room, ripples travelling down it.
+			const run = 4.5;
+			add(new PlaneGeometry(2, run), mats.water, 0, 0.015, run / 2, -Math.PI / 2, 0, 0).receiveShadow = true;
+			add(new CircleGeometry(1, 24, 0, Math.PI), mats.water, 0, 0.014, run, -Math.PI / 2, 0, Math.PI).receiveShadow = true;
+			const rings = [0, 1, 2, 3].map(() => add(new RingGeometry(0.75, 0.85, 24), mats.ripple, 0, 0.025, 0, -Math.PI / 2, 0, 0));
+			animators.push((t) => {
+				rings.forEach((ring, i) => {
+					const phase = (t * 0.35 + i / rings.length) % 1;
+					ring.position.z = 0.5 + phase * run;
+					ring.scale.setScalar(0.6 + phase * 1.2);
+					ring.visible = phase < 0.95;
+				});
+			});
+			break;
+		}
+		case 'opened-wall': {
+			// The frame is gone: jagged broken masonry round a wider hole, bricks thrown into the room.
+			for (const [x, y, w, h] of [
+				[-1.35, 0.9, 0.5, 1.8],
+				[1.4, 0.6, 0.5, 1.2],
+				[-1.2, 2.2, 0.7, 0.5],
+				[1.1, 2.5, 0.5, 0.35],
+			] as const) {
+				add(new BoxGeometry(w, h, 0.55), mats.wall, x, y, 0, 0, 0, x * 0.08);
+			}
+			for (const [x, z, r] of [
+				[-0.8, 0.8, 0.5],
+				[0.5, 1.2, 1.2],
+				[1.2, 0.7, 2],
+				[-0.2, 1.9, 0.9],
+				[0.9, 2.1, 0.2],
+			] as const) {
+				add(new BoxGeometry(0.4, 0.2, 0.25), mats.rubble, x, 0.1, z, 0, r, 0);
+			}
+			break;
+		}
+		case 'overgrown': {
+			for (const x of [-0.7, -0.1, 0.6]) add(new CylinderGeometry(0.06, 0.04, 2.2, 6), mats.vine, x, 1.3, 0.2, 0, 0, x * 0.3);
+			break;
+		}
+		case 'scorched': {
+			add(new CircleGeometry(1.4, 20), mats.scorch, 0, 0.014, 0.6, -Math.PI / 2, 0, 0);
+			break;
+		}
+		case 'barricaded': {
+			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, 0.6);
+			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, -0.6);
+			break;
+		}
+	}
+
+	// A tell that changed this generation pulses; older ones sit still.
+	const halo = new Mesh(new TorusGeometry(0.5, 0.04, 6, 24), mats.tellIcon);
+	halo.rotation.x = Math.PI / 2;
+	halo.visible = fresh;
+	iconAnchor.add(halo);
+	animators.push((t) => {
+		if (fresh) halo.scale.setScalar(1 + ((t * 1.2) % 1) * 0.6);
+	});
+
+	const caption = captionSprite(tr(tell.label));
+	if (caption) {
+		// Inward from the door and low, so it stays on screen at the room's edges and under the top of the view.
+		caption.position.set(0, CAPTION_HEIGHT, CAPTION_INSET);
+		caption.visible = false;
+		caption.name = 'tell-caption';
+		group.add(caption);
+	}
+
+	return {
+		group,
+		animate: (t) => {
+			for (const a of animators) a(t);
+		},
+	};
+}
+
+/** Floating shape that names a tell kind without words or colour: on doors and on the village signpost. */
+export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisual {
+	const group = new Group();
+	group.name = `tell-icon:${kind}`;
+	const shape = new Group();
+	group.add(shape);
+	const part = (geo: BufferGeometry) => {
+		const m = new Mesh(geo, mats.tellIcon);
+		shape.add(m);
+		return m;
+	};
+	let animate: Animator = () => {};
+	switch (kind) {
+		case 'collapsed-floor': {
+			part(new ConeGeometry(0.3, 0.55, 4)).rotation.x = Math.PI;
+			animate = (t) => (shape.position.y = -((t * 0.8) % 1) * 0.25);
+			break;
+		}
+		case 'flooded': {
+			part(new SphereGeometry(0.22, 12, 8));
+			part(new ConeGeometry(0.155, 0.32, 12)).position.y = 0.22;
+			animate = (t) => (shape.position.y = Math.sin(t * 3) * 0.08);
+			break;
+		}
+		case 'opened-wall': {
+			part(new BoxGeometry(0.32, 0.32, 0.32)).position.set(-0.2, 0.08, 0);
+			const b = part(new BoxGeometry(0.32, 0.32, 0.32));
+			b.position.set(0.2, -0.1, 0);
+			b.rotation.z = 0.5;
+			animate = (t) => (b.position.x = 0.2 + Math.abs(Math.sin(t * 2.5)) * 0.15);
+			break;
+		}
+		case 'overgrown':
+			part(new OctahedronGeometry(0.3));
+			animate = (t) => (shape.rotation.y = t);
+			break;
+		case 'scorched':
+			part(new ConeGeometry(0.25, 0.6, 3));
+			animate = (t) => shape.scale.setScalar(1 + Math.sin(t * 8) * 0.08);
+			break;
+		case 'barricaded':
+			part(new TorusGeometry(0.22, 0.07, 6, 4));
+			break;
+	}
+	return { group, animate };
+}
+
+/** Text sprite for a tell caption, or null without a DOM (unit tests). */
+export function captionSprite(text: string): Sprite | null {
+	if (typeof document === 'undefined') return null;
+	const canvas = document.createElement('canvas');
+	const g = canvas.getContext('2d');
+	if (!g) return null;
+	const font = '600 40px system-ui, sans-serif';
+	g.font = font;
+	// Size the canvas to the text so long captions aren't cut; 96 px of canvas is 0.6 m of sprite.
+	canvas.width = Math.ceil(g.measureText(text).width) + 48;
+	canvas.height = 96;
+	g.fillStyle = 'rgba(16, 14, 18, 0.75)';
+	g.fillRect(0, 0, canvas.width, canvas.height);
+	g.fillStyle = '#f2efe6';
+	g.font = font;
+	g.textAlign = 'center';
+	g.textBaseline = 'middle';
+	g.fillText(text, canvas.width / 2, canvas.height / 2);
+	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false }));
+	sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1);
+	sprite.renderOrder = 10;
+	// Captions are decoration: keep them out of raycasts (camera/ cutaway rays carry no camera, which Sprite.raycast needs).
+	sprite.raycast = () => {};
+	return sprite;
+}

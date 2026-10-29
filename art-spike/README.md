@@ -2,4 +2,17 @@
 
 One medium-poly heir at three ages (young, adult, old) on one shared rig, with walk, dash and attack retargeted. Judged at the prototype's camera distance. See `planning/game-design/13-prototype-brief.md`.
 
-Everything for the spike lives here (source files, exported `.glb`, notes on curation minutes). It is outside `src/` and excluded from lint; nothing in the game imports it until the spike is judged. Keep large binaries under 20 MB each, or note where they live instead.
+**Findings: [REPORT.md](REPORT.md).**
+
+| Path | What |
+|---|---|
+| `src/variants.ts` | Age parameters and the constant family markers |
+| `src/rig.ts` | The shared 19-bone rig |
+| `src/heir.ts` | Builds a heir from parametric parts into one skinned mesh |
+| `src/clips.ts` | Shared idle/walk/dash/attack clips and `retarget()` |
+| `src/main.ts`, `index.html` | Viewer (`npm run art-spike`, port 5191) |
+| `scripts/capture.mjs` | Exports `.glb` and takes screenshots (`npm run art-spike:capture`) |
+| `public/glb/` | Exported heirs, about 330 KiB each |
+| `screenshots/` | Review screenshots |
+
+It is outside `src/` and excluded from lint; nothing in the game imports it until the spike is judged. Typecheck with `npx tsc --noEmit -p art-spike`.

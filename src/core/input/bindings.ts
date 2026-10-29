@@ -24,15 +24,21 @@ export interface Bindings {
 	gamepad: Record<Action, number[]>;
 }
 
+/**
+ * Gamepad first: A (or RT) dashes, X (or RB) attacks, Y (or B) interacts, the
+ * shape Hades and Steam Deck players expect. Keyboard covers both hand
+ * positions: WASD with mouse aim (left click attack, right click dash) or J/K/L,
+ * and arrows with Z/X/C.
+ */
 export const DEFAULT_BINDINGS: Bindings = {
 	keyboard: {
 		moveUp: ['KeyW', 'ArrowUp'],
 		moveDown: ['KeyS', 'ArrowDown'],
 		moveLeft: ['KeyA', 'ArrowLeft'],
 		moveRight: ['KeyD', 'ArrowRight'],
-		dash: ['Space', 'ShiftLeft'],
-		attack: ['Mouse0', 'KeyJ'],
-		interact: ['KeyE', 'KeyK'],
+		dash: ['Space', 'ShiftLeft', 'Mouse2', 'KeyL', 'KeyX'],
+		attack: ['Mouse0', 'KeyJ', 'KeyZ'],
+		interact: ['KeyE', 'KeyK', 'KeyC', 'Enter'],
 		pause: ['Escape', 'KeyP'],
 	},
 	gamepad: {
@@ -42,8 +48,8 @@ export const DEFAULT_BINDINGS: Bindings = {
 		moveRight: [15],
 		dash: [0, 7],
 		attack: [2, 5],
-		interact: [3],
-		pause: [9],
+		interact: [3, 1],
+		pause: [9, 8],
 	},
 };
 

@@ -1,15 +1,41 @@
 # loot/ - owner #6
 
-Drops, coin pickups (spray impulse and magnet pull), the carried pouch, banking at the family house, relics left at death and recovered by later heirs.
+Coins sprayed from breakables, chests and enemies, magnet-pulled into the carried pouch, banked at the family house, and left as a relic where an heir falls for the next heir to recover. The repeated choice is **push on or bank it**, so banking is a small ceremony and a fat pouch looks (and is) at risk.
 
 | | |
 |---|---|
-| Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` |
-| Consumes | `breakable:smashed`, `enemy:died`, `chest:opened` (non-inherited), `room:entered` (bank interactable, relic pickups), `player:died` |
-| Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics`, the bank and relic interactables |
-| Reads | `world/rooms` data (prop `loot` values, bank position) |
+| Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered`, `fx:rumble` (on bank) |
+| Consumes | `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` |
+| Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics` (and `save()` on bank, relic drop and recovery), the `<roomId>:bank` interactable, Rapier bodies on `Layer.pickup`, scene objects `loot:coins`, `loot:pouch`, `loot:bank-fx`, `loot:relic:<id>`, overlay `.loot-float` |
+| Reads | `world/rooms` (prop `loot` values, the `bank` prop of the current state, room size), `ctx.entities.player` (feet position, `facing`, `controllable`) |
 
-Notes
-- Death flow timing: on `player:died` drop the relic synchronously; generation/ starts the next heir after its delay (whole handoff under 10 s).
-- juice/ adds sparkle and jingle on your events; the coins themselves are yours.
-- Debug: `__game.do('bank')`, `__game.pouch`, `__game.bank`.
+## Flow
+
+```mermaid
+flowchart LR
+    S[smash / chest / kill] -- loot:dropped --> C[coins spray<br/>Rapier balls]
+    C -- settle 0.3 s, within 3.2 m --> M[magnet pull] -- loot:picked --> P[(ctx.run.pouch)]
+    P -- interact at bank --> B[(kingdom.bank)]
+    P -- hit: spill 15% --> C
+    P -- player:died --> R[(kingdom.relics)]
+    R -- later heir walks onto it: relic:recovered --> C
+```
+
+## Rules ([`tuning.ts`](tuning.ts), [`rules.ts`](rules.ts))
+
+- **Values.** Breakables and chests use their prop's `loot` (chests fall back to 12 normal, 25 hidden; a breakable without one drops 1, a cracked wall none). Enemies: weak rusher 2, rusher 4, caster 5. The inherited chest drops nothing; generation/ fills it.
+- **Coins.** A drop splits into 1/5/10/50 coins, as many small ones as fit under 14 per drop. Bigger coins are bigger, not just another colour. They spray as balls that collide with static geometry only, biased along the hit direction.
+- **Magnet.** After 0.32 s a loose coin within 3.2 m of a controllable heir flies to their body centre, accelerating, and is collected. Coins that fall into a pit fly to the heir. Coins still loose when the heir leaves a room are swept into the pouch (one `loot:picked` with `dropId: 'room-exit'`).
+- **Spill.** A non-lethal hit knocks 15% of the pouch (1-12 coins) out as loose coins that wait 1.1 s before the magnet takes them. Set `SPILL.fraction = 0` to turn it off.
+- **Bank.** The `<roomId>:bank` interactable sits on the `bank` prop of the room's current state (the village). Enabled while the pouch has coins. Banking moves the whole pouch, saves, plays a coin arc into the bank with a ring and "+N banked".
+- **Relics.** On `player:died` the pouch, plus any coins still loose in the room, becomes a relic at the heir's feet (clamped inside the room), saved at once. At most 3 relics; the oldest is lost. A cairn, sack and pulsing light pillar mark it, with "Aldric fell here / N coins" when close. Only a **later generation** recovers it, by walking within 1.3 m: it bursts into coins that go to the **pouch**, so they still have to be carried home.
+
+## Contract notes
+
+- `loot:dropped` is one event per drop at the drop's origin (`sourceId` is the breakable / chest `<roomId>:<propId>`, enemy id, relic id, `pouch` for a spill, or `debug`). `loot:picked` is one per coin, with the coin's position at the moment of pickup and the new pouch total.
+- The pouch also goes **down** without a `loot:*` event on a spill (a `loot:dropped` with `sourceId: 'pouch'` follows) and on death (`relic:dropped`). HUD should read `ctx.run.pouch` rather than sum events.
+- Positions in `kingdom.relics` are room-local feet positions (y = 0).
+
+## Debug
+
+`__game.loot` (`{ coins, looseValue, relics, bankSpot, banking }`), `__game.do('bank')` (banks from anywhere), `__game.do('dropLoot', value, x?, z?)` (sprays at the heir by default), `__game.pouch`, `__game.bank`, `__game.kingdom.relics`.

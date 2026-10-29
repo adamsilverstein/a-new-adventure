@@ -1,26 +1,49 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
+import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+
+interface AttackRequest {
+	attackerId: string;
+	team: Team;
+	origin: Vec3;
+	direction: Vec3;
+	radius: number;
+	damage: number;
+	knockback: number;
+}
 
 /**
- * combat/ (#5): hit resolution, health, hearts, knockback, deaths.
- * STUB: circle-vs-circle overlap on the XZ plane, no invulnerability frames.
+ * combat/ (#5): resolves attack requests against damageables - hearts,
+ * knockback, invulnerability, deaths, smashing. Owners only react through
+ * `onHit` / `onDeath`; every hit and death event comes from here.
  */
 export function createCombatSystem(): GameSystem {
 	let ctx: GameContext;
+	/** Seconds of post-hit invulnerability left on the heir. */
+	let iframes = 0;
+	/** Breakables already smashed by the current dash, so one dash hits each once. */
+	let dashHits = new Set<string>();
+	let dashDirection: Vec3 = { x: 0, y: 0, z: 1 };
 
-	/** Who each attacking team may hurt. Neutral breakables are hit by the heir only. */
-	const canHit = (attacker: Team, target: Team): boolean =>
-		attacker === 'player' ? target !== 'player' : attacker === 'enemy' ? target === 'player' : false;
+	function heirIsInvulnerable(target: Damageable): boolean {
+		const p = ctx.entities.player;
+		return heirInvulnerable({ dashing: p?.dashing ?? false, controllable: p?.controllable ?? false, iframes, health: target.health });
+	}
 
-	function resolve(attackerId: string, team: Team, origin: Vec3, direction: Vec3, radius: number, damage: number, knockback: number): void {
+	function resolve(a: AttackRequest): void {
 		const room = ctx.entities.currentRoomId;
 		for (const target of ctx.entities.damageables.all()) {
-			if (target.health <= 0 || !canHit(team, target.team) || (target.kind !== 'player' && target.roomId !== room)) continue;
+			if (target.health <= 0 || !canHit(a.team, target.team) || (target.kind !== 'player' && target.roomId !== room)) continue;
 			const p = target.position();
-			if (Math.hypot(p.x - origin.x, p.z - origin.z) > radius + target.radius) continue;
-			const amount = target.kind === 'player' ? damage * ctx.settings.get().damageTaken : damage;
-			applyHit(target, { attackerId, amount, direction, knockback, position: p });
+			if (!overlaps(a.origin, a.radius, p, target.radius)) continue;
+			if (target.kind === 'player' && heirIsInvulnerable(target)) continue;
+			// Breakables burst along the swing; bodies get shoved away from the hit.
+			const direction = target.kind === 'breakable' ? directionXZ({ x: 0, y: 0, z: 0 }, a.direction, a.direction) : knockbackDirection(a.origin, p, a.direction);
+			const amount = target.kind === 'player' ? a.damage * ctx.settings.get().damageTaken : a.damage;
+			// Damage-taken assist at 0: no hurt, no i-frames, no hurt fx.
+			if (amount <= 0) continue;
+			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p });
 		}
 	}
 
@@ -31,6 +54,7 @@ export function createCombatSystem(): GameSystem {
 		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: hit.amount, position: hit.position });
 		const dead = target.health <= 0;
 		if (target.kind === 'player') {
+			iframes = HURT_IFRAMES;
 			ctx.run.hearts = target.health;
 			bus.emit('player:damaged', { amount: hit.amount, hearts: target.health, maxHearts: target.maxHealth, sourceId: hit.attackerId, position: hit.position });
 			if (dead) {
@@ -49,21 +73,64 @@ export function createCombatSystem(): GameSystem {
 		}
 	}
 
+	/** Dash-smash: the heir's body is the weapon while dashing, against breakables only. */
+	function resolveDashContact(at?: Vec3): void {
+		const player = ctx.entities.player;
+		const body = ctx.entities.damageables.get('player');
+		if (!player?.controllable || (!at && !player.dashing)) return;
+		const here: Vec3 = at ?? { x: player.position.x, y: player.position.y, z: player.position.z };
+		const reach = (body?.radius ?? 0.45) + DASH_REACH;
+		const room = ctx.entities.currentRoomId;
+		for (const target of ctx.entities.damageables.all()) {
+			if (target.kind !== 'breakable' || target.health <= 0 || target.roomId !== room || dashHits.has(target.id)) continue;
+			const p = target.position();
+			if (!overlaps(here, reach, p, target.radius)) continue;
+			dashHits.add(target.id);
+			applyHit(target, { attackerId: 'player', amount: DASH_SMASH.damage, direction: dashDirection, knockback: DASH_SMASH.knockback, position: p });
+		}
+	}
+
+	function heal(amount: number): void {
+		const body = ctx.entities.damageables.get('player');
+		if (!body || body.health <= 0) return;
+		const before = body.health;
+		body.health = Math.min(body.maxHealth, body.health + amount);
+		ctx.run.hearts = body.health;
+		if (body.health > before) ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
+	}
+
 	return {
 		id: 'combat',
 		init(c) {
 			ctx = c;
-			c.bus.on('player:attack', (a) => resolve('player', 'player', a.origin, a.direction, a.radius, a.damage, a.knockback));
-			c.bus.on('enemy:attack', (a) => resolve(a.id, 'enemy', a.origin, a.direction, a.radius, a.damage, a.knockback));
+			c.bus.on('player:attack', (a) => resolve({ attackerId: 'player', team: 'player', ...a }));
+			c.bus.on('enemy:attack', (a) => resolve({ attackerId: a.id, team: 'enemy', ...a }));
+			c.bus.on('player:dash', ({ direction }) => {
+				dashHits = new Set();
+				dashDirection = directionXZ({ x: 0, y: 0, z: 0 }, direction, dashDirection);
+			});
+			// player/ clears `dashing` in the step that applies the last dash move, so check that final spot too.
+			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			c.bus.on('run:started', () => {
+				iframes = 0;
 				const player = c.entities.damageables.get('player');
 				if (player) player.health = player.maxHealth = c.run.maxHearts;
 				c.run.hearts = c.run.maxHearts;
 			});
+
+			c.debug.expose('invulnerable', () => {
+				const body = c.entities.damageables.get('player');
+				return body ? heirIsInvulnerable(body) : true;
+			});
 			c.debug.action('damagePlayer', ((amount = 1) => {
 				const player = c.entities.damageables.get('player');
-				if (player) applyHit(player, { attackerId: 'debug', amount, direction: { x: 0, y: 0, z: 1 }, knockback: 0, position: player.position() });
+				if (player && player.health > 0) applyHit(player, { attackerId: 'debug', amount, direction: { x: 0, y: 0, z: 1 }, knockback: 0, position: player.position() });
 			}) as never);
+			c.debug.action('healPlayer', ((amount = 1) => heal(amount)) as never);
+		},
+		update(dt) {
+			if (iframes > 0) iframes = Math.max(0, iframes - dt);
+			resolveDashContact();
 		},
 	};
 }

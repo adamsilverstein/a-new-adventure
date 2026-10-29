@@ -1,0 +1,342 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame } from './game';
+
+type Hook = NonNullable<Window['__game']> & { paused: boolean; ctx: { time: { speed: number }; run: { pouch: number } } };
+/** Menu tests are DOM-only; skipping WebGL keeps them fast on software-rendered CI runners. */
+const MENU_ONLY = 'renderer=none';
+
+/** A death handoff as generation/ runs it: run:ended, then generation:started, with run:started held for run:continue. */
+const handoff = (page: Page) =>
+	page.evaluate(() => {
+		const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; generation: number; heir: string };
+		hook.emit('run:ended', { runId: 'test', cause: 'died', durationMs: 1 });
+		hook.emit('generation:started', { generation: hook.generation, heirName: hook.heir, changedRooms: [] });
+	});
+
+/** Run `fn` against window.__game in the page. */
+const g = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+test.describe('hud', () => {
+	test('draws half hearts after a half-heart hit', async ({ page }) => {
+		await bootGame(page, 'hud-hearts');
+		const hearts = page.locator('.hud-hearts');
+		await expect(hearts.locator('.hud-heart')).toHaveCount(3);
+		await page.evaluate(() => window.__game!.do('damagePlayer', 0.5));
+		await expect(hearts).toHaveAttribute('aria-label', '2.5 of 3 hearts');
+		await expect(hearts.locator('.hud-heart[data-fill="part"]')).toHaveCount(1);
+		await expect(hearts.locator('.hud-heart[data-fill="full"]')).toHaveCount(2);
+	});
+
+	test('a fat pouch grows and strains, and banking shows in the bank', async ({ page }) => {
+		await bootGame(page, 'hud-pouch');
+		const pouch = page.locator('.hud-pouch');
+		await expect(pouch).toHaveAttribute('data-tier', '0');
+		await page.evaluate(() => ((window.__game!.ctx as { run: { pouch: number } }).run.pouch = 5));
+		await expect(pouch).toHaveAttribute('data-tier', '1');
+		await expect(pouch).toHaveAttribute('data-risk', 'false');
+		await page.evaluate(() => ((window.__game!.ctx as { run: { pouch: number } }).run.pouch = 40));
+		await expect(pouch).toHaveAttribute('data-tier', '3');
+		await expect(pouch).toHaveAttribute('data-risk', 'true');
+		await expect(pouch).toHaveAttribute('aria-label', '40 coins carried, at risk');
+		await expect(page.locator('.hud-tr')).toHaveAttribute('aria-label', /Generation 1, \w+/);
+	});
+
+	test('shows the interact key over a chest in reach', async ({ page }) => {
+		await bootGame(page, 'hud-interact');
+		const bubble = page.locator('#hud-interact');
+		await expect(bubble).toBeHidden();
+		await page.evaluate(() => {
+			type Ctx = { entities: { player: { position: { x: number; z: number } }; interactables: { add(i: unknown): () => void } } };
+			const ctx = window.__game!.ctx as Ctx;
+			const at = ctx.entities.player.position;
+			(window as unknown as { off: () => void }).off = ctx.entities.interactables.add({
+				id: 'test-chest',
+				roomId: 'village',
+				position: () => ({ x: at.x + 0.5, y: 0, z: at.z }),
+				radius: 1.5,
+				prompt: 'prompt.open',
+				enabled: () => true,
+				interact: () => {},
+			});
+		});
+		await expect(bubble).toBeVisible();
+		await expect(bubble).toContainText('E');
+		// Wordless on screen; the verb is for screen readers.
+		await expect(page.locator('.hud-interact-key')).toHaveText('E');
+		await expect(bubble).toContainText('Open');
+		// Follows a remap.
+		await page.evaluate(() => {
+			const s = window.__game!.settings as { bindings: { keyboard: Record<string, string[]> } };
+			window.__game!.do('setSettings', { bindings: { ...s.bindings, keyboard: { ...s.bindings.keyboard, interact: ['KeyF'] } } });
+		});
+		await expect(page.locator('.hud-interact-key')).toHaveText('F');
+		await page.evaluate(() => (window as unknown as { off: () => void }).off());
+		await expect(bubble).toBeHidden();
+	});
+
+	test('shows the inherited item and the ancestor note', async ({ page }) => {
+		await bootGame(page, 'hud-inherit');
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
+			hook.emit('item:granted', { itemId: 'iron-ring', source: 'inherited-chest' });
+			hook.emit('note:shown', { text: 'Mind the cellar.', author: 'Aldric' });
+		});
+		await expect(page.locator('.hud-item')).toBeVisible();
+		await expect(page.locator('.hud-item')).toContainText('Iron ring');
+		await expect(page.locator('.hud-note')).toContainText('Mind the cellar.');
+		await expect(page.locator('.hud-note')).toContainText('Aldric');
+	});
+
+	test('generation card, death veil and next heir fit the 10 s budget', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
+		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
+		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 8000 });
+		await expect(page.locator('#generation-card')).toBeHidden();
+		// generation/ starts the first run itself: no prompt, and the heir can already move.
+		await expect(page.locator('.hud-veil')).toBeHidden();
+		await expect(page.locator('#hud-continue')).toBeHidden();
+		expect(await g(page, (h) => (h.ctx as unknown as { entities: { player: { controllable: boolean } } }).entities.player.controllable)).toBe(true);
+
+		const t0 = Date.now();
+		await page.evaluate(() => {
+			// loot/ drops the relic inside its player:died handler, so hud hears relic:dropped first.
+			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
+			hook.emit('relic:dropped', { relicId: 'relic-test', roomId: 'village', position: { x: 0, y: 0, z: 0 }, coins: 12 });
+			window.__game!.do('damagePlayer', 10);
+		});
+		await expect(page.locator('.hud-death')).toBeVisible();
+		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
+		await expect(page.locator('.hud-death')).toContainText('has fallen');
+		await page.waitForFunction(() => window.__game!.generation === 2, null, { timeout: 8000 });
+		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
+		// The budget is death to the next heir's card and prompt; time spent on the prompt is the player's.
+		expect(Date.now() - t0).toBeLessThan(10_000);
+		// With generation/ gating the handoff the prompt is up; the scaffold stub starts the run itself.
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		if (await prompt.isVisible()) await prompt.click();
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'run:started').length === 2, null, { timeout: 8000 });
+		await expect(page.locator('.hud-veil')).toBeHidden();
+	});
+
+	test('a held confirm press continues only once released', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 8000 });
+		await handoff(page);
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		await expect(prompt).toBeFocused({ timeout: 8000 });
+		// Space is dash: the press that confirms must not carry into the new run.
+		await page.keyboard.down('Space');
+		await expect(prompt).toBeHidden();
+		await page.waitForTimeout(150);
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		await page.keyboard.up('Space');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
+	});
+
+	test('skipIntro continues a handoff without a prompt', async ({ page }) => {
+		await bootGame(page, 'hud-skip', 'renderer=none');
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		await handoff(page);
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+		await expect(page.locator('#hud-continue')).toBeHidden();
+		await expect(page.locator('.hud-veil')).toBeHidden();
+	});
+});
+
+test.describe('settings menu', () => {
+	test('Esc pauses and resumes the simulation', async ({ page }) => {
+		await bootGame(page, 'menu-pause', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		const menu = page.getByRole('dialog', { name: 'Paused' });
+		await expect(menu).toBeVisible();
+		await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+		const tick = await g(page, (h) => h.ctx.time.speed);
+		expect(tick).toBe(0);
+		const before = await page.evaluate(() => (window.__game as unknown as { tick: number }).tick);
+		await page.waitForTimeout(300);
+		expect(await page.evaluate(() => (window.__game as unknown as { tick: number }).tick)).toBe(before);
+		expect((await page.evaluate(() => window.__game!.events))).toContain('game:paused');
+
+		await page.keyboard.press('Escape');
+		await expect(menu).toBeHidden();
+		await expect.poll(() => g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([false, 1]);
+		expect((await page.evaluate(() => window.__game!.events))).toContain('game:resumed');
+	});
+
+	test('assist sliders persist and stay paused while changed', async ({ page }) => {
+		await bootGame(page, 'menu-sliders', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		const speed = page.getByRole('slider', { name: 'Game speed' });
+		await speed.focus();
+		await page.keyboard.press('ArrowLeft');
+		await page.keyboard.press('ArrowLeft');
+		expect(await g(page, (h) => [h.settings.gameSpeed, h.ctx.time.speed])).toEqual([0.9, 0]);
+		await expect(speed).toHaveAttribute('aria-valuetext', '90%');
+		await page.getByRole('slider', { name: 'Damage taken' }).fill('0.5');
+		await page.getByRole('switch', { name: 'Colour-safe palette' }).check();
+		expect(await page.evaluate(() => document.documentElement.dataset.colourSafe)).toBe('true');
+		await page.getByRole('switch', { name: 'Screen shake' }).uncheck();
+		await expect(page.getByRole('slider', { name: 'Shake strength' })).toBeHidden();
+		await page.getByRole('button', { name: 'Resume' }).click();
+		// Resume waits a frame or two for the click to be released.
+		await expect.poll(() => g(page, (h) => h.ctx.time.speed)).toBeCloseTo(0.9);
+
+		await page.reload();
+		await page.waitForFunction(() => window.__game?.ready === true);
+		expect(await g(page, (h) => [h.settings.gameSpeed, h.settings.damageTaken, h.settings.screenShake, h.settings.colourSafe])).toEqual([0.9, 0.5, 0, true]);
+		await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 1, damageTaken: 1, screenShake: 1, colourSafe: false }));
+	});
+
+	test('text scaling grows the HUD', async ({ page }) => {
+		await bootGame(page, 'menu-text', MENU_ONLY);
+		const heart = page.locator('.hud-heart').first();
+		const small = (await heart.boundingBox())!.width;
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await expect.poll(async () => (await heart.boundingBox())!.width).toBeCloseTo(small * 2, 0);
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	});
+
+	test('remaps keys and moves duplicates', async ({ page }) => {
+		await bootGame(page, 'menu-remap', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		const addAttack = page.getByRole('button', { name: 'Add a Keyboard and mouse input for Attack' });
+
+		await addAttack.click();
+		await expect(page.locator('#settings-status')).toContainText('Press a key');
+		await page.keyboard.press('KeyQ');
+		let bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
+		expect(bindings.keyboard.attack).toContain('KeyQ');
+
+		await addAttack.click();
+		await page.keyboard.press('Space');
+		bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
+		expect(bindings.keyboard.attack).toContain('Space');
+		expect(bindings.keyboard.dash).not.toContain('Space');
+		await expect(page.locator('#settings-status')).toContainText('moved from Dash to Attack');
+	});
+
+	test('refuses to strand an action, cancels with Esc and resets', async ({ page }) => {
+		await bootGame(page, 'menu-strand', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		const addAttack = page.getByRole('button', { name: 'Add a Keyboard and mouse input for Attack' });
+		let bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
+
+		// Strip Move up to one key, then try to steal it.
+		const moveUp = bindings.keyboard.moveUp;
+		for (const code of moveUp.slice(1)) {
+			await page.locator(`#bind-keyboard-moveUp-${code}`).click();
+		}
+		await addAttack.click();
+		await page.keyboard.press(moveUp[0]!);
+		bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
+		expect(bindings.keyboard.moveUp).toEqual([moveUp[0]]);
+		expect(bindings.keyboard.attack).not.toContain(moveUp[0]);
+		await expect(page.locator('#settings-status')).toContainText('only input for Move up');
+
+		// Esc cancels a capture without closing the menu.
+		await addAttack.click();
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+		await expect(page.locator('#settings-status')).toContainText('No change');
+
+		await page.getByRole('button', { name: 'Reset controls' }).click();
+		bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
+		expect(bindings.keyboard.moveUp).toEqual(moveUp);
+	});
+
+	test('Enter on Resume does not reach the heir as interact', async ({ page }) => {
+		await bootGame(page, 'menu-enter', MENU_ONLY);
+		// player/ binds Enter to interact; the press that clicks Resume must not interact too.
+		await page.evaluate(() => {
+			const s = (window.__game!.settings as { bindings: { keyboard: Record<string, string[]> } }).bindings;
+			const keyboard = { ...s.keyboard, interact: [...s.keyboard.interact!.filter((c) => c !== 'Enter'), 'Enter'] };
+			window.__game!.do('setSettings', { bindings: { ...s, keyboard } });
+		});
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void } };
+			(window as unknown as { interacts: number }).interacts = 0;
+			hook.bus.on('player:interact', () => (window as unknown as { interacts: number }).interacts++);
+		});
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+		await page.keyboard.down('Enter');
+		await expect(page.getByRole('dialog', { name: 'Paused' })).toBeHidden();
+		// Still frozen while Enter is held.
+		await page.waitForTimeout(150);
+		expect(await g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([true, 0]);
+		await page.keyboard.up('Enter');
+		await expect.poll(() => g(page, (h) => h.paused)).toBe(false);
+		await page.waitForTimeout(200);
+		expect(await page.evaluate(() => (window as unknown as { interacts: number }).interacts)).toBe(0);
+	});
+
+	test('the playtest buttons ask telemetry for an export', async ({ page }) => {
+		await bootGame(page, 'menu-telemetry', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		await page.getByRole('button', { name: 'Copy telemetry' }).click();
+		expect(await page.evaluate(() => window.__game!.events)).toContain('telemetry:export');
+	});
+
+	test('a menu key press does not leak into the game on resume', async ({ page }) => {
+		await bootGame(page, 'menu-leak', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		await page.getByRole('switch', { name: 'Controller rumble' }).focus();
+		await page.keyboard.press('Space');
+		await page.keyboard.press('Escape');
+		// step() bypasses the time scale, so only step once the game has really resumed.
+		await expect.poll(() => g(page, (h) => h.paused)).toBe(false);
+		await page.evaluate(() => window.__game!.step(2));
+		expect((await page.evaluate(() => window.__game!.events)).slice(-5)).not.toContain('player:dash');
+		await page.evaluate(() => window.__game!.do('setSettings', { rumble: true }));
+	});
+});
+
+test('the menu is fully usable with a gamepad', async ({ page }) => {
+	// A fake standard-mapping pad the test drives through window.__pad.
+	await page.addInitScript(() => {
+		const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', axes: [0, 0, 0, 0], buttons, timestamp: 0 };
+		(window as unknown as { __pad: (i: number, down: boolean) => void }).__pad = (i, down) => {
+			buttons[i]!.pressed = down;
+			buttons[i]!.value = down ? 1 : 0;
+		};
+		navigator.getGamepads = () => [pad as unknown as Gamepad];
+	});
+	await bootGame(page, 'menu-pad', MENU_ONLY);
+	// Hold for two animation frames so the menu's per-frame poll sees both edges, however slow the frames.
+	const tap = (i: number) =>
+		page.evaluate(async (b) => {
+			const set = (window as unknown as { __pad: (i: number, d: boolean) => void }).__pad;
+			const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+			set(b, true);
+			await frames();
+			set(b, false);
+			await frames();
+		}, i);
+	const menu = page.getByRole('dialog', { name: 'Paused' });
+
+	await tap(9); // Start
+	await expect(menu).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+	await tap(13); // D-pad down
+	await expect(page.getByRole('slider', { name: 'Game speed' })).toBeFocused();
+	await tap(14); // D-pad left lowers the slider
+	expect(await g(page, (h) => h.settings.gameSpeed)).toBeCloseTo(0.95);
+
+	// Remap gamepad Interact to LB (4) with A, then the new button.
+	await page.getByRole('button', { name: 'Add a Gamepad input for Interact' }).focus();
+	await tap(0); // A starts the capture
+	await expect(page.locator('#settings-status')).toContainText('Press a gamepad button');
+	await tap(4);
+	expect(await g(page, (h) => (h.settings.bindings as { gamepad: Record<string, number[]> }).gamepad.interact)).toContain(4);
+	await expect(menu).toBeVisible();
+
+	await tap(1); // B closes
+	await expect(menu).toBeHidden();
+	expect(await g(page, (h) => h.paused)).toBe(false);
+	await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 1 }));
+});

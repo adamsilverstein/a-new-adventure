@@ -5,10 +5,20 @@ Fixed three-quarter overhead camera that follows the heir and frames each room; 
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `room:entered` (reframe) |
-| Writes | `ctx.camera` transform (sole writer) |
-| Reads | `ctx.entities.player`, `ctx.camera.userData.shake` |
+| Consumes | `room:entered` (snap and reframe) |
+| Writes | `ctx.camera` transform and fov (sole writer); swaps materials on meshes it cuts away (restored afterwards) |
+| Reads | `ctx.entities.player`, `ctx.camera.userData.shake`, room sizes from `world/rooms` |
 
 Notes
 - Runs in `frame()` (per render frame, real time) so it stays smooth through hit-stop.
+- Pitch 52 degrees, 16.5 m from the focus, fov 40 (`framing.ts`). Leads slightly along the heir's velocity, and clamps so the view stays inside the room plus a 1 m margin; a room smaller than the view is centred.
 - Screen shake belongs to juice/: it writes a `{x, y, z}` offset to `ctx.camera.userData.shake` in its `frame()`, which runs before camera's. Camera adds that offset after following. Nobody else moves the camera.
+
+## Cutaway
+
+Every frame, rays from the camera to the heir's waist and head find meshes in the way. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
+
+- Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
+- **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
+- If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
+- Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).

@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="UTF-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+		<title>Heir Art Spike</title>
+		<style>
+			html,
+			body {
+				margin: 0;
+				height: 100%;
+				background: #2a2633;
+				color: #f2ece0;
+				font: 13px/1.4 system-ui, sans-serif;
+				overflow: hidden;
+			}
+			#view {
+				position: fixed;
+				inset: 0;
+			}
+			#view canvas {
+				display: block;
+				width: 100%;
+				height: 100%;
+			}
+			#ui {
+				position: fixed;
+				top: 8px;
+				left: 8px;
+				display: flex;
+				flex-direction: column;
+				gap: 6px;
+				background: rgb(20 18 26 / 0.8);
+				padding: 8px 10px;
+				border-radius: 6px;
+			}
+			#ui .row {
+				display: flex;
+				gap: 4px;
+				align-items: center;
+				flex-wrap: wrap;
+			}
+			#ui .row > span {
+				width: 64px;
+				opacity: 0.7;
+			}
+			#ui button {
+				font: inherit;
+				background: #3b3547;
+				color: inherit;
+				border: 1px solid #5a5268;
+				border-radius: 4px;
+				padding: 2px 8px;
+				cursor: pointer;
+			}
+			#ui button[aria-pressed='true'] {
+				background: #a32a2a;
+				border-color: #d8a838;
+			}
+			#stats {
+				opacity: 0.8;
+				white-space: pre;
+				font-family: ui-monospace, monospace;
+				font-size: 12px;
+			}
+			body.clean #ui {
+				display: none;
+			}
+		</style>
+	</head>
+	<body>
+		<div id="view"></div>
+		<div id="ui">
+			<div class="row" data-group="anim"><span>Animation</span></div>
+			<div class="row" data-group="camera"><span>Camera</span></div>
+			<div class="row" data-group="source"><span>Source</span></div>
+			<div class="row"><span>Export</span><button type="button" id="export">Download .glb x3</button></div>
+			<div id="stats"></div>
+		</div>
+		<script type="module" src="./src/main.ts"></script>
+	</body>
+</html>

@@ -1,0 +1,182 @@
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '@core/bus';
+import type { GameEvents } from '@core/events';
+import { vec3 } from '@core/types';
+import { DASH_GRACE_MS, TelemetryRecorder, type RecorderView } from './recorder';
+
+function setup() {
+	const bus = new EventBus<GameEvents>();
+	let now = 1000;
+	const state = { pouch: 0, dashing: false, bank: false, moving: false };
+	const view: RecorderView = {
+		pouch: () => state.pouch,
+		dashing: () => state.dashing,
+		bankHere: () => state.bank,
+		moving: () => state.moving,
+		enemyKind: () => undefined,
+	};
+	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1 });
+	const advance = (ms: number) => {
+		now += ms;
+	};
+	const startRun = (generation: number, changedRooms: string[] = []) => {
+		bus.emit('generation:started', { generation, heirName: `Heir ${generation}`, changedRooms });
+		bus.emit('run:started', { runId: `g${generation}`, generation, heirName: `Heir ${generation}` });
+		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: vec3() });
+	};
+	const die = (roomId = 'village', sourceId = 'pot-corridor:r1', handoffMs = 0) => {
+		bus.emit('player:died', { position: vec3(1, 0, 2), roomId, sourceId });
+		bus.emit('relic:dropped', { relicId: 'r', roomId, position: vec3(), coins: state.pouch });
+		state.pouch = 0;
+		advance(handoffMs);
+		bus.emit('run:ended', { runId: 'x', cause: 'died', durationMs: 5000 });
+	};
+	return { bus, rec, state, advance, startRun, die, run: (i: number) => rec.session.runs[i]! };
+}
+
+describe('TelemetryRecorder', () => {
+	it('records a run: rooms with time in each, death spot, loot carried vs banked', () => {
+		const { bus, state, advance, startRun, die, run } = setup();
+		startRun(1);
+		advance(2000);
+		bus.emit('loot:picked', { dropId: 'd', value: 5, pouch: 5, position: vec3() });
+		state.pouch = 5;
+		bus.emit('loot:banked', { amount: 5, bankTotal: 5 });
+		state.pouch = 0;
+		bus.emit('loot:picked', { dropId: 'd2', value: 7, pouch: 7, position: vec3() });
+		state.pouch = 7;
+		bus.emit('room:exited', { roomId: 'village' });
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'e', spawn: vec3() });
+		advance(3000);
+		bus.emit('enemy:spawned', { id: 'pot-corridor:r1', kind: 'weak-rusher', roomId: 'pot-corridor', position: vec3() });
+		die('pot-corridor', undefined, 2000);
+
+		const r = run(0);
+		expect(r.rooms.map((v) => [v.roomId, v.durationMs])).toEqual([
+			['village', 2000],
+			['pot-corridor', 3000],
+		]);
+		expect(r.death).toMatchObject({ roomId: 'pot-corridor', position: { x: 1, y: 0, z: 2 }, killer: 'weak-rusher', coinsCarried: 7, msIntoRun: 5000 });
+		expect(r.loot).toMatchObject({ picked: 12, banked: 5, bankVisits: 1, carriedAtEnd: 7, lostToRelic: 7 });
+		expect(r.cause).toBe('died');
+		expect(r.activeMs).toBe(7000);
+		expect(r.gameMs).toBe(5000);
+		expect(r.endedAt).not.toBeNull();
+	});
+
+	it('counts smashes, dash-smashes (with grace after the dash), kills and dashes', () => {
+		const { bus, state, advance, startRun, run } = setup();
+		startRun(1);
+		const smash = (kind = 'pot') => bus.emit('breakable:smashed', { id: 'p', kind, roomId: 'village', position: vec3(), direction: vec3(1) });
+		smash();
+		bus.emit('player:dash', { from: vec3(), direction: vec3(1) });
+		smash();
+		bus.emit('player:dash-ended', { position: vec3() });
+		advance(DASH_GRACE_MS - 50);
+		smash('crate');
+		advance(500);
+		smash();
+		state.dashing = true;
+		smash();
+		bus.emit('enemy:died', { id: 'e', kind: 'rusher', roomId: 'village', position: vec3() });
+		const c = run(0).counts;
+		expect(c.smashes).toBe(5);
+		expect(c.dashSmashes).toBe(3);
+		expect(c.smashesByKind).toEqual({ pot: 4, crate: 1 });
+		expect(c.dashes).toBe(1);
+		expect(c.kills).toBe(1);
+		expect(c.killsByKind).toEqual({ rusher: 1 });
+		expect(run(0).timeline.filter((e) => e.type === 'dash-smash')).toHaveLength(3);
+	});
+
+	it('times the next run against the death and records which changed rooms the heir entered', () => {
+		const { bus, state, rec, advance, startRun, die, run } = setup();
+		startRun(1);
+		advance(1000);
+		die();
+		advance(2000);
+		startRun(2, ['pot-corridor', 'well-yard']);
+		advance(3000);
+		rec.step(vec3());
+		expect(run(1).firstInputMs).toBeNull();
+		state.moving = true;
+		rec.step(vec3());
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'collapsed', fromRoomId: 'village', doorId: 'e', spawn: vec3() });
+
+		const r2 = run(1);
+		expect(r2.sessionRun).toBe(2);
+		expect(r2.sincePreviousDeathMs).toBe(2000);
+		expect(r2.firstInputMs).toBe(3000);
+		expect(r2.sincePreviousDeathToInputMs).toBe(5000);
+		expect(r2.changedRooms).toEqual(['pot-corridor', 'well-yard']);
+		expect(r2.changedRoomsEntered).toEqual([{ roomId: 'pot-corridor', msIntoRun: 3000 }]);
+		expect(r2.rooms[1]).toMatchObject({ roomId: 'pot-corridor', stateId: 'collapsed', changed: true });
+		expect(run(0).changedRooms).toEqual([]);
+		expect(run(0).continued).toBe(false);
+		expect(r2.continued).toBeNull();
+	});
+
+	it('records the Continue press against the death that preceded it', () => {
+		const { bus, advance, startRun, die, run } = setup();
+		startRun(1);
+		die();
+		advance(4200);
+		bus.emit('run:continue', { generation: 2 });
+		startRun(2);
+		advance(1000);
+		bus.emit('run:continue', { generation: 2 });
+		expect(run(0)).toMatchObject({ continued: true, deathToContinueMs: 4200 });
+		expect(run(1).continued).toBeNull();
+	});
+
+	it('excludes pause-menu and hidden-tab time', () => {
+		const { bus, rec, advance, startRun, run } = setup();
+		startRun(1);
+		advance(1000);
+		bus.emit('game:paused', {});
+		advance(5000);
+		rec.pause('hidden');
+		bus.emit('game:resumed', {});
+		advance(5000);
+		rec.resume('hidden');
+		advance(1000);
+		rec.touch();
+		expect(run(0).activeMs).toBe(2000);
+		expect(run(0).pausedMs).toBe(10_000);
+		expect(rec.session.activeMs).toBe(2000);
+	});
+
+	it('records push-on and bank decisions', () => {
+		const { bus, state, rec, startRun, run } = setup();
+		startRun(1);
+		state.bank = true;
+		state.pouch = 4;
+		bus.emit('room:exited', { roomId: 'village' });
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'e', spawn: vec3() });
+		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'pot-corridor', doorId: 'w', spawn: vec3() });
+		rec.step(vec3());
+		bus.emit('loot:banked', { amount: 4, bankTotal: 4 });
+		expect(run(0).decisions).toEqual({ banked: 1, pushedOn: 1, returnedWithCoins: 1 });
+	});
+
+	it('marks an open run abandoned when the tab closes', () => {
+		const { rec, state, advance, startRun, run } = setup();
+		startRun(1);
+		state.pouch = 3;
+		advance(4000);
+		rec.abandon();
+		expect(run(0)).toMatchObject({ cause: 'quit', abandoned: true, activeMs: 4000 });
+		expect(run(0).loot.carriedAtEnd).toBe(3);
+		expect(run(0).rooms[0]?.durationMs).toBe(4000);
+	});
+
+	it('tracks distance but ignores teleports', () => {
+		const { rec, startRun, run } = setup();
+		startRun(1);
+		rec.step(vec3(0, 0, 0));
+		rec.step(vec3(0.3, 0, 0.4));
+		rec.step(vec3(10, 0, 10));
+		rec.step(vec3(10, 0, 10.5));
+		expect(run(0).distanceM).toBeCloseTo(1);
+	});
+});

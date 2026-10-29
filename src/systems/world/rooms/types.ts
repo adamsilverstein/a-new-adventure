@@ -36,6 +36,8 @@ export interface DoorTell {
 
 /** Static greybox geometry. */
 export interface BlockDef {
+	/** Optional, unique within the room. Lets a changed state remove it (see `deriveState`). */
+	id?: string;
 	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble';
 	x: number;
 	z: number;
@@ -102,6 +104,12 @@ export interface RoomDef {
 	spawn: { x: number; z: number };
 	doors: DoorDef[];
 	states: { base: RoomStateDef } & Record<RoomStateId, RoomStateDef>;
+	/**
+	 * Optional signpost near the heir's start: one arm per door into a changed
+	 * room, pointing at it with that tell's icon, so the changes read from the
+	 * first screen of a run.
+	 */
+	tellBoard?: { x: number; z: number };
 	/** Wordless onboarding beat this room teaches, if any. */
 	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';
 }

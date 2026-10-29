@@ -4,8 +4,8 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 
 | | |
 |---|---|
-| Emits | `generation:started`, `room:changed` (one per change, right after `generation:started`), `run:started`, `run:ended`, `item:granted`, `note:shown` |
-| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `loot:banked`, `kingdom:reset` |
+| Emits | `generation:started`, `room:changed` (one per change, right after `generation:started`), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show` |
+| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `loot:banked`, `kingdom:reset` |
 | Writes | `kingdom.generation`, `.heir`, `.history` (with each heir's `changes`), `.inheritedChest`, `.items`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
@@ -68,10 +68,39 @@ With 15 forest rooms at two states each, the kingdom keeps changing well past th
 - Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
 - hud/ (#43) renders `note:shown` as its parchment card and `item:granted` as a toast; generation/ registers the item name as `item.founders-gauntlets`.
 
+## The grandfather's chest (#70)
+
+D33: the first heir to reach a `stash-chest` prop leaves the family blade in it, and it opens for that heir's grandchild (generation + 2). Rules in `stash.ts`, timing and events in `stashes.ts`, set pieces in `stash-scene.ts`.
+
+```mermaid
+sequenceDiagram
+    participant H as heir (gen N)
+    participant G as generation
+    participant C as camera / player
+    H->>G: walks within 2.4 m of the chest
+    G->>G: kingdom.stashes += { opensFrom: N + 2, hiddenBy: name, generation, look }
+    G->>C: cinematic:request stash-hide:kneel (kneel, lid, blade laid down, crest lights)
+    Note over G: gen N + 1: crest barred and dim; a press shudders it, bark "not yet"
+    Note over G: gen N + 2: crest gold and turning
+    H->>G: interact
+    G->>G: stash.opened = true, pendingGrants += id, save, chest:opened
+    G->>C: cinematic:request stash-open:kneel (900 ms push, 3.6 s hold)
+    Note over G: 0.5-3 s the grandfather flickers in, lays the blade in, fades
+    Note over G: 3-3.9 s the heir lifts it
+    G->>G: 3.9 s flare: stash:opened (audio/ chimes), item:granted { ancestor-blade, source: stash }
+```
+
+- **One stash per chest, once.** Nothing re-hides after it opens. The chest's interactable shows `prompt.stash.locked` until it may open, then `prompt.open`.
+- **No lost blades.** The grant waits for the flare, so the stash id sits in the slice's `pendingGrants` until then; `game:ready` grants any left by a reload (without replaying the moment).
+- **Notes.** The hiding heir's death note tells the child where the blade is and that it isn't theirs; the child's note tells the grandchild it should open now.
+- **Staging** (`STAGE` in `stash.ts`, in the chest's own frame, so a turned chest turns the shot): the heir kneels beside the chest, the grandfather stands behind it to one side facing the camera, and the camera pushes in to 3.8 m at a 20 degree pitch. The art spike's 120 px heads need about 2.5 m; the greybox heir is too wide to share that frame, so pull in once #59 lands.
+- **Placeholders for #59 / #51.** `buildAncestorFigure(look)` in `stash-scene.ts` is a translucent capsule with a cape and beard. Swap it for `buildHeir({ ...look, age: 'old' }).group` from src/art; the opacity driver works on any materials it returns. `hiddenBy.look` falls back to a seed-derived look when `kingdom.heir.look` is absent. The lid is a slab over world/'s greybox marker until the forest kit's chest replaces it.
+- **Where.** Any room state with a `stash-chest` prop. In the slice that is old-shrine (#54, prop `stash-chest` at (0, -2.2), facing south).
+
 ## Adding a variant
 
 Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."*
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`. Stashes are in `__game.kingdom.stashes`.

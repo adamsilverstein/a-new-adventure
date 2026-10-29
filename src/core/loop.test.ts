@@ -41,4 +41,26 @@ describe('FixedLoop', () => {
 		loop.advance(10_000);
 		expect(steps.length).toBe(15);
 	});
+
+	it('stops the current batch when a step requests hit-stop', () => {
+		const time = new GameTime(60);
+		let steps = 0;
+		const loop = new FixedLoop(time, {
+			step: () => {
+				if (++steps === 1) time.hitStop(3);
+			},
+			render: () => {},
+		});
+		loop.advance(0);
+		loop.advance(100); // would be 6 steps without the freeze
+		expect(steps).toBe(1);
+	});
+
+	it('drains hit-stop in stepN instead of leaving it pending', () => {
+		const { time, steps, loop } = makeLoop();
+		time.hitStop(2);
+		loop.stepN(5);
+		expect(steps.length).toBe(3);
+		expect(time.inHitStop).toBe(false);
+	});
 });

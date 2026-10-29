@@ -65,8 +65,13 @@ export class FixedLoop {
 		this.running = true;
 		const frame = (now: number) => {
 			if (!this.running) return;
-			this.advance(now);
+			// Schedule first so one system's exception doesn't freeze the game.
 			this.rafId = requestAnimationFrame(frame);
+			try {
+				this.advance(now);
+			} catch (err) {
+				console.error('Frame failed', err);
+			}
 		};
 		this.rafId = requestAnimationFrame(frame);
 	}
@@ -91,14 +96,23 @@ export class FixedLoop {
 			this.time.elapsed += dt;
 			this.time.tick++;
 			this.accumulator -= dt;
+			// A hit-stop requested mid-batch freezes now, with no catch-up burst afterwards.
+			if (this.time.inHitStop) {
+				this.accumulator = Math.min(this.accumulator, dt * 0.999);
+				break;
+			}
 		}
 		this.callbacks.render(this.accumulator / dt, realDt);
 	}
 
-	/** Run `steps` fixed steps immediately. For tests and the debug hook. */
+	/** Run `steps` fixed steps immediately. For tests and the debug hook. Hit-stop frames count as steps. */
 	stepN(steps: number): void {
 		for (let i = 0; i < steps; i++) {
 			this.callbacks.beginFrame?.(this.time.fixedDt * 1000);
+			if (this.time.inHitStop) {
+				this.time.consumeHitStop(this.time.fixedDt);
+				continue;
+			}
 			this.callbacks.step(this.time.fixedDt);
 			this.time.elapsed += this.time.fixedDt;
 			this.time.tick++;

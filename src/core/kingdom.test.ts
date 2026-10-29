@@ -39,4 +39,17 @@ describe('KingdomStore', () => {
 		storage.setItem('ana:kingdom:x', '{not json');
 		expect(new KingdomStore(storage, new EventBus(), 'x', 1).get().generation).toBe(1);
 	});
+
+	it('fills fields missing from an older save and survives a failing write', () => {
+		const storage = new MemoryStorage();
+		storage.setItem('ana:kingdom:old', JSON.stringify({ version: 1, kingdomId: 'old', seed: 3, generation: 4 }));
+		const store = new KingdomStore(storage, new EventBus(), 'old', 3);
+		expect(store.get().generation).toBe(4);
+		expect(store.room('village').stateId).toBe('base');
+		expect(store.slice('x', () => 1)).toBe(1);
+		storage.setItem = () => {
+			throw new Error('QuotaExceededError');
+		};
+		expect(() => store.save()).not.toThrow();
+	});
 });

@@ -133,7 +133,13 @@ export class KingdomStore {
 	}
 
 	save(): void {
-		this.storage.setItem(keyFor(this.kingdomId), JSON.stringify(this.data));
+		try {
+			this.storage.setItem(keyFor(this.kingdomId), JSON.stringify(this.data));
+		} catch (err) {
+			// Quota exceeded or storage blocked: keep playing on in-memory state.
+			console.warn('Kingdom save failed', err);
+			return;
+		}
 		this.bus.emit('kingdom:saved', { kingdomId: this.kingdomId, generation: this.data.generation });
 	}
 
@@ -154,7 +160,9 @@ export class KingdomStore {
 			if (!raw) return null;
 			const parsed = JSON.parse(raw) as KingdomSave;
 			// Prototype policy: an incompatible save starts a fresh kingdom rather than migrating.
-			return parsed.version === KINGDOM_SAVE_VERSION ? parsed : null;
+			if (!parsed || parsed.version !== KINGDOM_SAVE_VERSION) return null;
+			// Fill fields an older v1 save may lack.
+			return { ...newKingdom(this.kingdomId, parsed.seed ?? 0), ...parsed };
 		} catch {
 			return null;
 		}

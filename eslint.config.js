@@ -38,7 +38,7 @@ const noCrossSystemImports = {
 				message: `systems/${own} must not import systems/${other}. Use ctx, events or the entity registry (see docs/ARCHITECTURE.md).`,
 			});
 		};
-		return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check };
+		return { ImportDeclaration: check, ExportNamedDeclaration: check, ExportAllDeclaration: check, ImportExpression: check };
 	},
 };
 

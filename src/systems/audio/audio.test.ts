@@ -205,7 +205,7 @@ describe('audio system', () => {
 	it('follows settings and ducks music under nested cinematics', () => {
 		const t = setup();
 		t.ctx.settings.set({ musicVolume: 0.3, sfxVolume: 0.45 });
-		expect(t.state().buses).toMatchObject({ musicVolume: 0.3, sfxVolume: 0.45, ducked: false });
+		expect(t.state().buses).toMatchObject({ master: 0.8, music: 0.3, sfx: 0.5, ducked: false });
 		t.bus.emit('cinematic:started', { id: 'a' });
 		t.bus.emit('cinematic:started', { id: 'b' });
 		t.bus.emit('cinematic:ended', { id: 'a' });

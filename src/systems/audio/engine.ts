@@ -1,6 +1,6 @@
 import type { Settings } from '@core/settings';
 import { cueDef, Ladder } from './cues';
-import { Mixer } from './mixer';
+import { busLevels, Mixer } from './mixer';
 import { makeNoise, Synth } from './synth';
 import { VoicePool } from './voices';
 
@@ -153,7 +153,7 @@ export class AudioEngine {
 			maxVoices: this.voices.max,
 			stolen: this.voices.stolen,
 			unknown: [...this.unknown],
-			buses: this.mix?.snapshot() ?? { ...this.volumes, ducked: this.ducked },
+			buses: this.mix?.snapshot() ?? { ...busLevels(this.volumes), ducked: this.ducked },
 		};
 	}
 

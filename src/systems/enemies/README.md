@@ -1,12 +1,12 @@
 # enemies/ - owner #5
 
-Two enemy types, melee rusher and ranged caster, plus the onboarding `weak-rusher`. Cool outline; a red tell flash, a closing ground ring and a squash (or a growing orb) before attacking, so the tell reads without colour.
+Three enemy types, melee rusher, ranged caster and the swarm (#57), plus the onboarding `weak-rusher`. Cool outline; a red tell flash, a closing ground ring and a squash (or a growing orb) before attacking, so the tell reads without colour.
 
 | | |
 |---|---|
-| Emits | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile`, `fx:impact` (a swing swats a projectile) |
+| Emits | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile`, `fx:impact` (a swing swats a projectile), `fx:sound` (`swarm-buzz` with each swarm tell; `strength` is the share of a full swarm still alive) |
 | Consumes | `room:entered` (spawn from `ROOMS[roomId].states[stateId].spawns`), `room:exited` (despawn), `player:attack` (swats projectiles), `combat:hit` (a projectile that landed is spent) |
-| Writes | enemy damageables (`kind: 'enemy'`, `team: 'enemy'`, `subkind: 'rusher' \| 'caster' \| 'weak-rusher'`, id `roomId:spawnId`), scene objects |
+| Writes | enemy damageables (`kind: 'enemy'`, `team: 'enemy'`, `subkind: 'rusher' \| 'caster' \| 'weak-rusher' \| 'swarm'`, id `roomId:spawnId`, or `roomId:spawnId.index` per swarm critter), scene objects |
 | Reads | `ctx.entities.player`, `world/rooms` data (room size and blocks as obstacles) |
 
 Behaviour ([`ai.ts`](ai.ts), numbers in [`tuning.ts`](tuning.ts))
@@ -14,7 +14,8 @@ Behaviour ([`ai.ts`](ai.ts), numbers in [`tuning.ts`](tuning.ts))
 - Rusher: chases inside aggro range, then winds up (0.55 s, aim locked at the start), lunges, and sends one `enemy:attack` mid-lunge. Dash or side-step during the tell to dodge. Then a 0.8 s recovery window.
 - Caster: holds 5-8 m from the heir and circles; every 2.4 s it winds up (0.6 s, tracks aim) and fires a slow (6.5 m/s) projectile. Projectiles stop at walls and pillars, not gaps.
 - Projectiles are simulated here. Touching the heir sends one `enemy:attack` (id = projectile id); if combat/ lands it, the shot is spent, otherwise (dash i-frames) it flies on. The heir's swing destroys them.
+- Swarm ([`swarm.ts`](swarm.ts)): `count` critters (default 6, at most 8), 1 hit point each, hovering in a loose cloud about 2.8 m from the heir. Every 1.4-2.2 s the group tells: it bunches tight about 1.9 m from the heir and buzzes (jitter, faster wings, red pulse and one closing ground ring for the group) for 0.7 s, then the two critters nearest the heir dart in for a quarter heart each (aim locked at launch). The bunch is the dash-smash moment: dash contact pops critters like pots (combat/), and any hit during the tell scatters the swarm and cancels the nip. One `enemy:telegraph` per group tell, with the id of a live critter.
 - Any hit staggers an enemy and cancels its wind-up: aggression is rewarded.
 - Enemies have no physics bodies: they avoid walls, pillars, rubble, platforms and gaps from room data, keep apart from each other, and stop at the heir.
 
-Debug: `__game.enemies`, `__game.projectiles`, `__game.do('spawnEnemy', kind, x, z)`, `__game.do('clearEnemies')`.
+Debug: `__game.enemies`, `__game.swarms` (state, alive, centre), `__game.projectiles`, `__game.do('spawnEnemy', kind, x, z, count?)` (count for `swarm`), `__game.do('clearEnemies')`.

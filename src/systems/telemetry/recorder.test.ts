@@ -2,18 +2,21 @@ import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { vec3 } from '@core/types';
-import { DASH_GRACE_MS, TelemetryRecorder, type RecorderView } from './recorder';
+import { DASH_GRACE_MS, TELL_LOOK_M, TelemetryRecorder, normalizeRun, type RecorderView, type TellSpot } from './recorder';
+import type { RunRecord } from './schema';
 
 function setup() {
 	const bus = new EventBus<GameEvents>();
 	let now = 1000;
-	const state = { pouch: 0, dashing: false, bank: false, moving: false };
+	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[] };
 	const view: RecorderView = {
 		pouch: () => state.pouch,
 		dashing: () => state.dashing,
 		bankHere: () => state.bank,
 		moving: () => state.moving,
 		enemyKind: () => undefined,
+		changedRooms: () => state.saved,
+		tells: () => state.tells,
 	};
 	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1 });
 	const advance = (ms: number) => {
@@ -109,7 +112,7 @@ describe('TelemetryRecorder', () => {
 		expect(r2.firstInputMs).toBe(3000);
 		expect(r2.sincePreviousDeathToInputMs).toBe(5000);
 		expect(r2.changedRooms).toEqual(['pot-corridor', 'well-yard']);
-		expect(r2.changedRoomsEntered).toEqual([{ roomId: 'pot-corridor', msIntoRun: 3000 }]);
+		expect(r2.changedRoomsEntered).toEqual([{ roomId: 'pot-corridor', msIntoRun: 3000, sawTell: false }]);
 		expect(r2.rooms[1]).toMatchObject({ roomId: 'pot-corridor', stateId: 'collapsed', changed: true });
 		expect(run(0).changedRooms).toEqual([]);
 		expect(run(0).continued).toBe(false);
@@ -178,5 +181,137 @@ describe('TelemetryRecorder', () => {
 		rec.step(vec3(10, 0, 10));
 		rec.step(vec3(10, 0, 10.5));
 		expect(run(0).distanceM).toBeCloseTo(1);
+	});
+
+	it('counts casts, refused casts, spell kills and spell smashes', () => {
+		const { bus, rec, startRun, run } = setup();
+		startRun(1);
+		const press = (fires: boolean, id = 'ember#1') => {
+			bus.emit('player:cast', { spellId: 'ember', origin: vec3(), direction: vec3(1) });
+			if (fires) bus.emit('spell:cast', { spellId: 'ember', origin: vec3(), direction: vec3(1), cooldownMs: 1200 });
+			rec.step(vec3());
+			return id;
+		};
+		const burst = (id: string) => bus.emit('spell:attack', { id, spellId: 'ember', origin: vec3(), direction: vec3(1), radius: 0.6, damage: 2, knockback: 6, burns: true });
+		const hit = (attackerId: string, targetId: string) => bus.emit('combat:hit', { attackerId, targetId, team: 'enemy', amount: 2, position: vec3() });
+
+		burst(press(true, 'ember#1'));
+		press(false);
+		press(false);
+		hit('ember#1', 'r:e1');
+		bus.emit('enemy:died', { id: 'r:e1', kind: 'rusher', roomId: 'r', position: vec3() });
+		hit('ember#1', 'r:pot');
+		bus.emit('breakable:smashed', { id: 'r:pot', kind: 'pot', roomId: 'r', position: vec3(), direction: vec3(1) });
+		// The sword's kills and smashes are not the spell's.
+		hit('player', 'r:e2');
+		bus.emit('enemy:died', { id: 'r:e2', kind: 'rusher', roomId: 'r', position: vec3() });
+		hit('ember#1', 'r:pot2');
+		hit('player', 'r:pot2');
+		bus.emit('breakable:smashed', { id: 'r:pot2', kind: 'pot', roomId: 'r', position: vec3(), direction: vec3(1) });
+
+		expect(run(0).magic).toMatchObject({ casts: 1, castsRefused: 2, spellBursts: 1, spellKills: 1, spellSmashes: 1 });
+		expect(run(0).counts.kills).toBe(2);
+		expect(run(0).timeline.filter((e) => e.type === 'spell-kill')).toHaveLength(1);
+	});
+
+	it('records items found by source, with the stack and room', () => {
+		const { bus, advance, startRun, run } = setup();
+		startRun(1);
+		advance(1500);
+		bus.emit('item:granted', { itemId: 'founders-gauntlets', source: 'inherited-chest' });
+		bus.emit('room:entered', { roomId: 'mushroom-ring', stateId: 'base', fromRoomId: 'village', doorId: null, spawn: vec3() });
+		bus.emit('item:granted', { itemId: 'lodestone', source: 'shrine', stack: 2 });
+		expect(run(0).magic.finds).toEqual([
+			{ itemId: 'founders-gauntlets', source: 'inherited-chest', stack: null, roomId: 'village', msIntoRun: 1500 },
+			{ itemId: 'lodestone', source: 'shrine', stack: 2, roomId: 'mushroom-ring', msIntoRun: 1500 },
+		]);
+		expect(run(0).magic.findsBySource).toEqual({ 'inherited-chest': 1, shrine: 1 });
+	});
+
+	it('counts barks by channel, NPC talks and storylets', () => {
+		const { bus, startRun, run } = setup();
+		startRun(1);
+		const bark = (channel: 'bark' | 'chronicle') => bus.emit('bark:show', { id: 'b', text: 't', speaker: null, position: null, durationMs: 2000, channel });
+		bark('bark');
+		bark('bark');
+		bark('chronicle');
+		bus.emit('npc:talked', { npcId: 'smith', roomId: 'village' });
+		bus.emit('storylet:fired', { storyletId: 's1', channel: 'bark', roomId: 'village' });
+		expect(run(0).story).toEqual({ barks: { bark: 2, chronicle: 1 }, npcTalks: 1, storylets: 1 });
+	});
+
+	it('records guardian attempts, yields, outcomes and the seal', () => {
+		const { bus, advance, startRun, run } = setup();
+		startRun(1);
+		bus.emit('guardian:encountered', { guardianId: 'old-stag', roomId: 'guardian-glade', disposition: 'wary', generation: 1 });
+		advance(4000);
+		bus.emit('guardian:yielded', { guardianId: 'old-stag', roomId: 'guardian-glade', position: vec3() });
+		bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 1 });
+		bus.emit('seal:broken', { sealId: 'forest', roomId: 'seal-stone', generation: 1, heirName: 'A', outcome: 'spared' });
+		expect(run(0).guardian).toEqual({
+			attempts: 1,
+			encounters: [{ guardianId: 'old-stag', disposition: 'wary', msIntoRun: 0 }],
+			yielded: 1,
+			outcomes: [{ guardianId: 'old-stag', outcome: 'spared', msIntoRun: 4000 }],
+			sealBroken: true,
+		});
+	});
+
+	it('counts hits by enemy kind, swarm hits, and hits per room visit', () => {
+		const { bus, startRun, run } = setup();
+		startRun(1);
+		bus.emit('enemy:spawned', { id: 'f:swarm-1', kind: 'swarm', roomId: 'f', position: vec3() });
+		bus.emit('enemy:spawned', { id: 'f:r1', kind: 'rusher', roomId: 'f', position: vec3() });
+		bus.emit('room:entered', { roomId: 'f', stateId: 'base', fromRoomId: 'village', doorId: null, spawn: vec3() });
+		const hurt = (sourceId: string) => bus.emit('player:damaged', { amount: 1, hearts: 2, maxHearts: 3, sourceId, position: vec3() });
+		hurt('f:swarm-1');
+		hurt('f:swarm-1');
+		hurt('f:r1');
+		expect(run(0).counts).toMatchObject({ hitsTaken: 3, swarmHits: 2, hitsByKind: { swarm: 2, rusher: 1 } });
+		expect(run(0).rooms.map((v) => [v.roomId, v.hitsTaken])).toEqual([
+			['village', 0],
+			['f', 3],
+		]);
+	});
+
+	it('records a tell once when the heir comes within 6 m, and whether they saw it before entering', () => {
+		const { bus, rec, state, startRun, run } = setup();
+		state.tells = [
+			{ roomId: 'pot-corridor', x: 10, z: 0 },
+			{ roomId: 'chapel', x: -10, z: 0 },
+		];
+		startRun(2, ['pot-corridor', 'chapel']);
+		rec.step(vec3(10 - TELL_LOOK_M - 0.5, 0, 0));
+		expect(run(0).tellsSeen).toEqual([]);
+		rec.step(vec3(10 - TELL_LOOK_M + 0.5, 0, 0));
+		rec.step(vec3(9, 0, 0));
+		expect(run(0).tellsSeen).toEqual([{ roomId: 'pot-corridor', fromRoomId: 'village', msIntoRun: 0 }]);
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'collapsed', fromRoomId: 'village', doorId: null, spawn: vec3() });
+		bus.emit('room:entered', { roomId: 'chapel', stateId: 'flooded', fromRoomId: 'pot-corridor', doorId: null, spawn: vec3() });
+		expect(run(0).changedRoomsEntered).toEqual([
+			{ roomId: 'pot-corridor', msIntoRun: 0, sawTell: true },
+			{ roomId: 'chapel', msIntoRun: 0, sawTell: false },
+		]);
+	});
+
+	it('reads changed rooms from the save when a reload skipped generation:started', () => {
+		const { bus, state, run } = setup();
+		state.saved = ['pot-corridor'];
+		bus.emit('run:started', { runId: 'g2', generation: 2, heirName: 'B' });
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'collapsed', fromRoomId: null, doorId: null, spawn: vec3() });
+		expect(run(0).changedRooms).toEqual(['pot-corridor']);
+		expect(run(0).changedRoomsEntered).toHaveLength(1);
+	});
+
+	it('fills the M2 fields on a run recorded before them', () => {
+		const old = { counts: { smashes: 1 }, rooms: [{ roomId: 'village' }], changedRoomsEntered: [{ roomId: 'pot-corridor', msIntoRun: 5 }] } as unknown as RunRecord;
+		const run = normalizeRun(old);
+		expect(run.counts).toMatchObject({ smashes: 1, swarmHits: 0, hitsByKind: {} });
+		expect(run.magic.finds).toEqual([]);
+		expect(run.story.barks).toEqual({});
+		expect(run.guardian.outcomes).toEqual([]);
+		expect(run.tellsSeen).toEqual([]);
+		expect(run.rooms[0]!.hitsTaken).toBe(0);
+		expect(run.changedRoomsEntered[0]!.sawTell).toBe(false);
 	});
 });

@@ -29,13 +29,21 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.waitForFunction(() => window.__game!.events.includes('note:shown'));
 }
 
-/** Wait for the handoff, then press "Continue as <heir>" the way hud/ does. */
+/** Wait for the handoff, then press "Continue as <heir>" the way hud/ does, unless hud/ already did (skipIntro). */
 async function continueAsNextHeir(page: Page): Promise<void> {
-	await page.waitForFunction(() => window.__game?.generation === 2 && (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2, undefined, { timeout: 10_000 });
-	// No run starts until the player chooses to continue.
-	expect(await page.evaluate(() => window.__game!.events.lastIndexOf('run:started') < window.__game!.events.lastIndexOf('player:died'))).toBe(true);
-	await page.evaluate(() => window.__game!.do('continueRun'));
-	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
+	const runAfterDeath = () => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died');
+	const waiting = () => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2;
+	await page.waitForFunction(
+		`window.__game?.generation === 2 && ((${waiting.toString()})() || (${runAfterDeath.toString()})())`,
+		undefined,
+		{ timeout: 10_000 },
+	);
+	if (await page.evaluate(`(${waiting.toString()})()`)) {
+		// No run starts until the player chooses to continue.
+		expect(await page.evaluate(`(${runAfterDeath.toString()})()`)).toBe(false);
+		await page.evaluate(() => window.__game!.do('continueRun'));
+	}
+	await page.waitForFunction(runAfterDeath);
 }
 
 /** hud/ (#43) renders the note; before it merges, check the note the chest handed over. */

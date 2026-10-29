@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import type { BlockDef, RoomDef } from '../types';
+import type { BlockDef, PropDef, RoomDef, RoomStateDef } from '../types';
 import { FOREST_SETS, ROOMS } from '..';
+import { FOREST_B_NOTES } from './notes-b';
 
 const CELL = 0.25;
 const HEIR_RADIUS = 0.4;
@@ -28,13 +29,16 @@ function arrival(room: RoomDef, doorId: string): Point {
 	return { x: -hw, z: door.offset };
 }
 
+const BREAKABLE: ReadonlySet<PropDef['kind']> = new Set(['pot', 'crate', 'barrel', 'bramble', 'rotten-log']);
+
 /**
- * Shortest route in grid steps between two points of a room's base state, for a heir
- * that walks round every block and prop (nothing smashed or burned) and, with
- * `dash`, may also dash straight over a gap. Null when there is no route.
+ * Shortest route in grid steps between two points of a room state (base by default),
+ * for a heir that walks round every block and prop and, with `dash`, may also dash
+ * straight over a gap. With `smash`, breakables are no obstacle. Null when there is no route.
  */
-function route(room: RoomDef, from: Point, to: Point, dash: boolean): number | null {
-	const { blocks, props } = room.states.base;
+function route(room: RoomDef, from: Point, to: Point, dash: boolean, state: RoomStateDef = room.states.base, smash = false): number | null {
+	const { blocks } = state;
+	const props = smash ? state.props.filter((p) => !BREAKABLE.has(p.kind)) : state.props;
 	const nx = Math.floor(room.size.width / CELL);
 	const nz = Math.floor(room.size.depth / CELL);
 	const centre = (i: number, j: number): Point => ({ x: -room.size.width / 2 + (i + 0.5) * CELL, z: -room.size.depth / 2 + (j + 0.5) * CELL });
@@ -160,5 +164,53 @@ describe('forest set B base layouts', () => {
 		expect(r.doors).toHaveLength(1);
 		const seal = r.states.base.props.find((p) => p.kind === 'seal-stone')!;
 		expect(route(r, r.spawn, { x: seal.x, z: seal.z + 1.2 }, false)).not.toBeNull();
+	});
+
+	const changed = FOREST_SETS.b.flatMap((id) => Object.entries(room(id).states).filter(([sid]) => sid !== 'base').map(([sid, st]) => [id, sid, st] as const));
+
+	it('gives every set B room two changed states, each with a tell, a label, deeds and a note line', () => {
+		for (const id of FOREST_SETS.b) expect(Object.keys(room(id).states).sort(), id).toHaveLength(3);
+		for (const [id, sid, st] of changed) {
+			expect(st.tell, `${id}/${sid}`).toBeDefined();
+			expect(st.label.length, `${id}/${sid}`).toBeGreaterThan(0);
+			expect(st.deeds?.length, `${id}/${sid}`).toBeGreaterThan(0);
+			expect(FOREST_B_NOTES[`note.change.${id}.${sid}`], `${id}/${sid}`).toBeDefined();
+		}
+		for (const key of Object.keys(FOREST_B_NOTES)) {
+			const [, , id, sid] = key.split('.');
+			expect(room(id!).states[sid!], key).toBeDefined();
+		}
+	});
+
+	it('chains at least some second states from the first, so rooms can change twice', () => {
+		const chained = changed.filter(([, , st]) => (st.from ?? ['base']).some((f) => f !== 'base'));
+		expect(chained.length).toBeGreaterThanOrEqual(4);
+	});
+
+	it('links every door in every state, dashing and breaking what breaks', () => {
+		for (const [id, sid, st] of changed) {
+			const r = room(id);
+			const [first, ...rest] = r.doors;
+			for (const door of rest) {
+				expect(route(r, arrival(r, first!.id), arrival(r, door.id), true, st, true), `${id}/${sid}: ${first!.id} to ${door.id}`).not.toBeNull();
+			}
+		}
+	});
+
+	it('keeps the set pieces in every state: stash chest, guardian spawn and its clear floor, seal stone', () => {
+		const chest = room('old-shrine').states.base.props.find((p) => p.id === 'stash-chest');
+		for (const st of Object.values(room('old-shrine').states)) expect(st.props.find((p) => p.id === 'stash-chest')).toEqual(chest);
+		for (const st of Object.values(room('guardian-glade').states)) {
+			expect(st.spawns).toEqual([{ id: 'old-stag', kind: 'guardian', x: 0, z: 0 }]);
+			for (const b of st.blocks) expect(rectDistance(b, { x: 0, z: 0 }), b.id).toBeGreaterThanOrEqual(6);
+			for (const p of st.props) expect(Math.hypot(p.x, p.z), p.id).toBeGreaterThanOrEqual(6);
+		}
+		for (const st of Object.values(room('seal-stone').states)) expect(st.props.find((p) => p.id === 'seal-stone')?.kind).toBe('seal-stone');
+	});
+
+	it('keeps the calm rooms calm in every state', () => {
+		for (const id of ['sunken-path', 'old-shrine', 'stag-approach', 'seal-stone']) {
+			for (const [sid, st] of Object.entries(room(id).states)) expect(st.spawns, `${id}/${sid}`).toEqual([]);
+		}
 	});
 });

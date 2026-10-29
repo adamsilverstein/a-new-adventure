@@ -20,7 +20,7 @@ describe('room data', () => {
 	});
 
 	it('lists rooms that can change between generations', () => {
-		expect(changeableRooms().map((r) => r.id).sort()).toEqual(['market-street', 'pot-corridor', 'well-yard']);
+		expect(changeableRooms().map((r) => r.id)).toEqual(expect.arrayContaining(['market-street', 'pot-corridor', 'well-yard', ...FOREST_SETS.b]));
 	});
 
 	it('has the village plus eight rooms and fifteen forest rooms, all reachable from home', () => {

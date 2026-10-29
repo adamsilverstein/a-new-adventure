@@ -351,6 +351,7 @@ export function createHudSystem(): GameSystem {
 				noteLeft = itemLeft = 0;
 				barks.clear();
 				guardian.hide();
+				spell.reset();
 				noteEl.hidden = itemEl.hidden = true;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
@@ -465,6 +466,9 @@ export function createHudSystem(): GameSystem {
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			c.bus.on('settings:changed', ({ changed }) => {
+				if (changed.includes('textScale')) barks.remeasure();
+			});
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 

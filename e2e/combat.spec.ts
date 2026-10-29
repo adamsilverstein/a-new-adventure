@@ -54,13 +54,20 @@ test('a rusher telegraphs before its lunge costs a heart', async ({ page }) => {
 	await bootGame(page, 'combat-rusher');
 	await place(page, 6, 4);
 	await page.evaluate(() => window.__game!.do('spawnEnemy', 'rusher', 8, 4));
-	await page.waitForFunction(() => window.__game!.hearts.hearts < 3, undefined, { timeout: 5_000 });
+	// Read i-frames on the first poll that sees the hit; a slow CI page can take longer than they last to evaluate again.
+	const hurt = await page.waitForFunction(
+		() => {
+			const g = window.__game as CombatHook;
+			return g.hearts.hearts < 3 ? { invulnerable: g.invulnerable } : null;
+		},
+		undefined,
+		{ timeout: 5_000 },
+	);
+	expect(await hurt.jsonValue()).toEqual({ invulnerable: true });
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events.indexOf('enemy:telegraph')).toBeGreaterThanOrEqual(0);
 	expect(events.indexOf('enemy:telegraph')).toBeLessThan(events.indexOf('player:damaged'));
 	expect(events.indexOf('enemy:attack')).toBeLessThan(events.indexOf('player:damaged'));
-	// Freshly hurt: invulnerable for a moment.
-	expect(await page.evaluate(() => (window.__game as CombatHook).invulnerable)).toBe(true);
 });
 
 test('a caster fires a projectile that hurts a heir who stands still', async ({ page }) => {

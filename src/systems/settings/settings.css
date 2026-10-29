@@ -272,3 +272,226 @@
 	color: var(--menu-fg);
 	font-weight: 700;
 }
+
+/* Tabs: Settings, Family, Map. The selected tab is underlined and bold, not just coloured. */
+.ana-menu-head {
+	flex-wrap: wrap;
+}
+
+.ana-tabs {
+	display: flex;
+	gap: 0.25em;
+	margin-inline-end: auto;
+}
+
+.ana-menu .ana-tab {
+	border-color: transparent;
+	background: transparent;
+	border-block-end: 0.2em solid transparent;
+	border-radius: 0.35em 0.35em 0 0;
+}
+
+.ana-menu .ana-tab[aria-selected='true'] {
+	border-block-end-color: var(--menu-accent);
+	color: var(--menu-accent);
+	font-weight: 700;
+}
+
+/* Family tree: one card per heir down a line, like a family book. */
+.family-list {
+	display: grid;
+	gap: 0.75em;
+	margin: 0.75em 0 0;
+	padding: 0;
+	list-style: none;
+}
+
+.family-heir {
+	position: relative;
+	display: grid;
+	grid-template-columns: 4.5em 1fr;
+	gap: 0.9em;
+	padding: 0.75em;
+	border: 0.1em solid var(--menu-line);
+	border-radius: 0.5em;
+	background: #2a2632;
+}
+
+.family-heir + .family-heir::before {
+	content: '';
+	position: absolute;
+	inset-block-start: -0.85em;
+	inset-inline-start: 3em;
+	block-size: 0.75em;
+	border-inline-start: 0.2em solid var(--menu-line);
+}
+
+.family-living {
+	border-color: var(--menu-accent);
+	border-style: dashed;
+}
+
+.family-portrait {
+	inline-size: 4.5em;
+	block-size: 4.5em;
+	border-radius: 0.4em;
+}
+
+.family-text > * {
+	margin: 0;
+}
+
+.family-gen {
+	font-size: 0.85em;
+	color: var(--menu-muted);
+}
+
+.family-name {
+	font-size: 1.2em;
+}
+
+.family-fate {
+	font-style: italic;
+}
+
+.family-facts {
+	display: grid;
+	gap: 0.2em;
+	margin: 0.4em 0 0;
+	padding: 0;
+	list-style: none;
+	font-size: 0.9em;
+}
+
+.family-facts li {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+}
+
+.family-facts li:not(:has(svg))::before {
+	content: '\2022' / '';
+	inline-size: 1.1em;
+	text-align: center;
+	color: var(--menu-muted);
+}
+
+.family-facts svg {
+	inline-size: 1.1em;
+	block-size: 1.1em;
+	flex: none;
+}
+
+/* Map: known rooms on their grid cells, north at the top. */
+.map-grid {
+	display: grid;
+	grid-template-columns: repeat(var(--map-cols, 3), minmax(6em, 9em));
+	grid-auto-rows: 4.2em;
+	gap: 0.6em;
+	justify-content: center;
+	margin-block: 0.75em;
+}
+
+.ana-menu .map-room {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 0.1em;
+	padding: 0.2em 0.3em;
+	font-size: 0.8em;
+	line-height: 1.15;
+	text-align: center;
+}
+
+.ana-menu .map-room[data-tell] {
+	border-color: var(--menu-accent);
+	border-style: dashed;
+}
+
+.ana-menu .map-room[aria-current] {
+	border-width: 0.2em;
+	border-color: var(--menu-fg);
+	background: #3d3647;
+}
+
+.ana-menu .map-room[aria-current]::after {
+	content: '';
+	position: absolute;
+	inset-block-start: 0.3em;
+	inset-inline-start: 0.3em;
+	inline-size: 0.6em;
+	block-size: 0.6em;
+	border-radius: 50%;
+	background: var(--menu-fg);
+}
+
+.map-icon {
+	inline-size: 1.4em;
+	block-size: 1.4em;
+	color: var(--menu-accent);
+}
+
+.map-marks {
+	position: absolute;
+	inset-block-start: 0.2em;
+	inset-inline-end: 0.25em;
+	display: flex;
+	gap: 0.1em;
+}
+
+.map-mark {
+	inline-size: 1.1em;
+	block-size: 1.1em;
+}
+
+.map-relic {
+	color: #ffe08a;
+}
+
+.map-stash {
+	color: var(--menu-muted);
+}
+
+/* Door stubs towards known neighbours. */
+.map-link {
+	position: absolute;
+	background: var(--menu-line);
+}
+
+.map-link-north,
+.map-link-south {
+	inset-inline-start: calc(50% - 0.15em);
+	inline-size: 0.3em;
+	block-size: 0.5em;
+}
+
+.map-link-north {
+	inset-block-start: -0.65em;
+}
+
+.map-link-south {
+	inset-block-end: -0.65em;
+}
+
+.map-link-east,
+.map-link-west {
+	inset-block-start: calc(50% - 0.15em);
+	block-size: 0.3em;
+	inline-size: 0.5em;
+}
+
+.map-link-east {
+	inset-inline-end: -0.65em;
+}
+
+.map-link-west {
+	inset-inline-start: -0.65em;
+}
+
+.map-detail {
+	min-block-size: 2.6em;
+	margin: 0;
+	text-align: center;
+}

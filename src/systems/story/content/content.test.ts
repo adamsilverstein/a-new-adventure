@@ -4,6 +4,7 @@ import { buildFacts } from '../facts';
 import { threeGenerations } from '../fixtures/three-generations';
 import { placeholders, validateStorylets } from '../storylets';
 import { STORYLETS, STORY_STRINGS } from '.';
+import { WITNESS_NAMES } from './witnesses';
 
 describe('story content', () => {
 	it('is valid', () => {
@@ -24,6 +25,11 @@ describe('story content', () => {
 
 	it('only matches on facts the snapshot or a trigger provides', () => {
 		for (const s of STORYLETS) for (const fact of Object.keys(s.when)) expect(known.has(fact) || perId.test(fact), `${s.id} matches on ${fact}`).toBe(true);
+	});
+
+	it('gives every named witness lines, and every line a named witness', () => {
+		const roles = new Set(STORYLETS.filter((s) => s.channel === 'bark').map((s) => String(s.when.npc)));
+		expect([...roles].sort()).toEqual(Object.keys(WITNESS_NAMES).sort());
 	});
 
 	it('gives every witness small talk, so talking always gets an answer', () => {

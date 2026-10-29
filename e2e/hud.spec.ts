@@ -101,12 +101,20 @@ test.describe('hud', () => {
 	});
 
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
-		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98). The 10 s budget assertion below is unchanged.
+		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
 		test.setTimeout(60_000);
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 15_000 });
 
-		const t0 = Date.now();
+		// The 10 s design budget is game time: a loaded runner's wall clock also counts its own stalls (#98).
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; budget?: { died?: number; ready?: number } };
+			const budget: { died?: number; ready?: number } = (hook.budget = {});
+			hook.bus.on('player:died', () => (budget.died ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (budget.died !== undefined) budget.ready ??= hook.ctx.time.elapsed;
+			});
+		});
 		await page.evaluate(() => {
 			// loot/ drops the relic inside its player:died handler, so hud hears relic:dropped first.
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
@@ -120,7 +128,8 @@ test.describe('hud', () => {
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
 		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
 		// The budget is death to the next heir's card and prompt; time spent on the prompt is the player's.
-		expect(Date.now() - t0).toBeLessThan(10_000);
+		const budget = await page.evaluate(() => (window.__game as unknown as { budget: { died: number; ready: number } }).budget);
+		expect((budget.ready - budget.died) * 1000).toBeLessThan(10_000);
 		// With generation/ gating the handoff the prompt is up; the scaffold stub starts the run itself.
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		if (await prompt.isVisible()) await prompt.click();

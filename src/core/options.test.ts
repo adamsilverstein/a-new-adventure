@@ -3,8 +3,13 @@ import { parseOptions } from './options';
 
 describe('parseOptions', () => {
 	it('reads seed, skipIntro and friends from the query string', () => {
-		const o = parseOptions('?seed=123&skipIntro=1&kingdom=test&fresh&renderer=none&room=cellar');
+		const o = parseOptions('?seed=123&skipIntro=1&kingdom=test&fresh&renderer=none&room=cellar', true);
 		expect(o).toMatchObject({ seed: 123, skipIntro: true, kingdom: 'test', fresh: true, renderer: 'none', room: 'cellar' });
-		expect(parseOptions('').skipIntro).toBe(false);
+		expect(parseOptions('', true).skipIntro).toBe(false);
+	});
+
+	it('ignores every flag when test flags are disabled (release builds)', () => {
+		const o = parseOptions('?seed=123&skipIntro=1&kingdom=test&fresh=1&room=cellar', false);
+		expect(o).toMatchObject({ skipIntro: false, kingdom: 'default', fresh: false, room: null, renderer: 'webgl' });
 	});
 });

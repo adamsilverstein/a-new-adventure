@@ -15,8 +15,8 @@ export default defineConfig({
 	},
 	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
 	webServer: {
-		// CI builds in an earlier step; locally, build first so preview serves fresh code.
-		command: process.env.CI ? `npx vite preview --port ${PORT}` : `npm run build && npx vite preview --port ${PORT}`,
+		// A separate build with VITE_E2E=1 so URL test flags work; release builds ignore them.
+		command: `npm run build:e2e && npx vite preview --outDir dist-e2e --port ${PORT}`,
 		port: PORT,
 		reuseExistingServer: !process.env.CI,
 		timeout: 120_000,

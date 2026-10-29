@@ -43,7 +43,7 @@ const noCrossSystemImports = {
 };
 
 export default tseslint.config(
-	{ ignores: ['dist', 'node_modules', 'test-results', 'playwright-report', 'art-spike'] },
+	{ ignores: ['dist', 'dist-e2e', 'node_modules', 'test-results', 'playwright-report', 'art-spike'] },
 	js.configs.recommended,
 	...tseslint.configs.recommended,
 	{

@@ -1,0 +1,130 @@
+# M2 integration report
+
+The `m2-integration` branch is `m2-contracts` (#78) plus every open M2 branch
+merged with real merge commits, plus the slice smoke test, the bundle cut,
+and the playtest kit update for the stranger playtest (#34). It answers one
+question: do the parts play together as the slice in
+[14-m2-brief.md](../planning/game-design/14-m2-brief.md)?
+
+Short answer: yes. One kingdom plays three generations end to end through the
+real rooms and props: the Ember charm from the ember-hollow chest in
+generation 1, a changed forest room in generation 2, and the grandfather's
+chest plus a spared Old Stag in generation 3, with no page errors. A second
+kingdom slays the stag and meets the fawn. No behaviour-level seam bugs
+turned up so far; every conflict was textual (two branches editing the same
+README row, test block or table line).
+
+Adam can merge either the stack, PR by PR, or this branch as one PR. The
+conflict resolutions below are what each owner will meet when their branch
+lands second.
+
+## What was merged
+
+Stacked branches are merged at their tip, which brings in everything below
+them. Order is chosen so shared files grow one layer at a time.
+
+| Order | Tip branch (PR) | Brings in | Conflicts and resolution |
+|---|---|---|---|
+| 1 | `m2-art` ([#87](https://github.com/adamsilverstein/a-new-adventure/pull/87)) | - | none |
+| 2 | `m2-telemetry` ([#100](https://github.com/adamsilverstein/a-new-adventure/pull/100)) | `m2-ember` (#88), `m2-magic` (#79) | none |
+| 3 | `m2-music-layers` ([#99](https://github.com/adamsilverstein/a-new-adventure/pull/99)) | `m2-chime` (#91), `m2-audio` (#81) | `juice/README.md`: audio's `fx:sound` emit plus magic's `spell:attack` and `settings:changed` consumes |
+| 4 | `m2-swarm` ([#82](https://github.com/adamsilverstein/a-new-adventure/pull/82)) | - | `juice/index.ts`: swarm's per-kind hit and death recipes kept, plus Ember's scorch handler. `loot/index.test.ts`: both new tests kept (lodestone magnet, swarm coins) |
+| 5 | `m2-screens` ([#93](https://github.com/adamsilverstein/a-new-adventure/pull/93)) | `m2-reset` (#83) | `loot/README.md`: magic's `magic:changed` consume plus reset's `pagehide` save |
+| 6 | `m2-chest` ([#97](https://github.com/adamsilverstein/a-new-adventure/pull/97)) | `m2-generation` (#84) | `generation/README.md`: chest's stash events, minus `.items` (magic/ is the sole writer since #79). `generation/index.test.ts`: generation's heirloom-in-`kingdom.items` test dropped (magic/ owns it now), the chain, Ember and swarm deed tests kept. `player/README.md`: magic's `player:cast` and `HeirMods` plus chest's cinematic hold |
+| 7 | `m2-hud-73` ([#101](https://github.com/adamsilverstein/a-new-adventure/pull/101)) | `m2-witnesses` (#85), `m2-story` (#80) | none |
+| 8 | `m2-woodcutters` ([#96](https://github.com/adamsilverstein/a-new-adventure/pull/96)) | - | none |
+| 9 | `m2-village` ([#89](https://github.com/adamsilverstein/a-new-adventure/pull/89)) | - | `world/materials.ts`: village's forest greybox materials, with art's `PALETTE.leafDark` for `vine` |
+| 10 | `m2-forest-a-states` ([#94](https://github.com/adamsilverstein/a-new-adventure/pull/94)) | `m2-forest-a` (#86) | `world/build.ts`: village's cracked-wall constants plus world's `doorBlocked` import and the shared stash/seal markers. `generation/notes.ts`: generation's village third-state lines plus `...FOREST_A_NOTES`. `world/materials.ts`: as in 9 |
+| 11 | `m2-forest-b-states` ([#95](https://github.com/adamsilverstein/a-new-adventure/pull/95)) | `m2-forest-b` (#90) | `generation/notes.ts`: `...FOREST_B_NOTES` beside set A's. `rooms.test.ts`: changeable rooms contain both forest sets. `world/build.ts`: as in 10 |
+| 12 | `m2-guardian` ([#92](https://github.com/adamsilverstein/a-new-adventure/pull/92)) | - | `loot/tuning.ts`: one `ENEMY_LOOT` with swarm 1, `old-stag` and `fawn` 0. `loot/index.test.ts`: all three new tests kept |
+
+Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
+(#49), which are M1 leftovers against `main`.
+
+## Changes made on this branch
+
+| Change | Why | Commit |
+|---|---|---|
+| #63's forest tests run unconditionally: the forest-edge death e2e and the real-rooms 10-generation simulation | With #94 and #95 both in, every forest room has its states, so the skips would hide a regression | 00ba3d8 |
+| `e2e/smoke.spec.ts` "M2 slice" tests | The brief's definition of done, through the real props: ember-hollow chest, Cast, old-shrine stash, a death in hunter-blind and its tell from sunken-path, the grandfather's chest, the stag spared; a second kingdom slays it | 94f4e6f |
+| Rapier's wasm loads as a file in release builds (`vite.config.ts`) | QA P8 and the bundle target, see below | 2bd6bed |
+| Playtest kit: M2 half B section | #34 asks whether strangers go and look at changes in runs 2 and 3 | 5c7fe86 |
+
+## Seam bugs
+
+| Bug | Found by | Fixed by | Status |
+|---|---|---|---|
+| None at behaviour level yet | smoke test, unit suite (600 tests), targeted e2e | - | - |
+
+Re-merge as branches move; new rows go here with the owner and fix commit.
+
+## Bundle size (QA P8)
+
+Release build (`npm run build`), gzip sizes as Vite reports them.
+
+| Build | JS | Wasm | First load total |
+|---|---|---|---|
+| M1 (`main`, 192533a) | 1,857 KB | inline | 1.86 MB |
+| M2 merged, before | 1,911 KB | inline | 1.91 MB |
+| M2 merged, after | 280 KB | 1,188 KB | **1.47 MB** |
+
+Nearly all of the first load is Rapier: the compat build inlines its 3 MB
+wasm as base64 (about 4.3 MB of the 5.2 MB bundle). The game's own code is
+about 330 KB before gzip and three.js about 400 KB. Lazy-loading music or kits
+would save tens of KB; serving the wasm as a file saves about 440 KB, so that
+is the fix: a build-only Vite plugin swaps the inline bytes for the `.wasm`
+file Rapier ships beside its JS. Dev is unchanged. The browser also compiles
+the wasm while it streams. itch.io and GitHub Pages both serve `.wasm`; if a
+host sends the wrong MIME type, wasm-bindgen falls back to a buffer and still
+loads.
+
+## Performance
+
+Headed Chromium at 1280x720, 4 s of frames per room after entering, damage
+off, enemies live. Machine load average about 10.
+
+| Room | FPS | p95 frame | Draw calls | Triangles | Enemies |
+|---|---|---|---|---|---|
+| village | 60.3 | 18.1 ms | 138 | 4.7k | 0 |
+| bramble-path | 60.3 | 17.9 ms | 239 | 5.0k | 2 |
+| swarm-hive | 60.3 | 18.2 ms | 193 | 7.1k | 6 |
+| thorn-maze | 60.3 | 18.1 ms | 140 | 4.8k | 3 |
+| hunter-blind | 60.0 | 18.1 ms | 141 | 5.5k | 3 |
+| guardian-glade | 58.5 | 18.2 ms | 132 | 3.6k | stag |
+
+60 fps everywhere. The glade had one 117 ms frame on entry (the stag's first
+build); worth a pre-warm when the art kit lands.
+
+## Input latency
+
+`LATENCY=1 npm run latency`, 25 presses per verb, headless Chromium, one
+worker, load average about 10.
+
+| Verb | Median | p95 | Max | Game-side median |
+|---|---|---|---|---|
+| Move | 37.9 ms | 50.2 ms | 173.1 ms | 0.8 ms |
+| Dash | 39.5 ms | 60.0 ms | 69.5 ms | 1.0 ms |
+| Attack | 49.1 ms | 64.1 ms | 64.5 ms | 1.1 ms |
+
+Medians are under 50 ms; the p95s are over. The game's own share is still
+about 1 ms (M1: 0.6-0.8 ms), so the rise from M1's 31-33 ms medians is in
+browser input delivery and frame pacing on a loaded machine, not the
+simulation. Re-measure on the M1 test machine before the playtest.
+
+## Playtest kit (#34)
+
+[docs/playtest](playtest/README.md) gains an M2 section: 45 minutes of play
+so three generations fit, section C on the observation sheet (route choice,
+changed forest rooms in runs 2 and 3, the note, the first spell, the
+grandfather's chest, the stag choice, the shortcut home), two half B
+questions that don't name a change, and scoring that uses the went-to-look
+telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
+`gate.changedRoomsEnteredAfterTell`).
+
+## Still open
+
+- Difficulty tuning against the brief's targets (hits per forest room 0.5-1.5
+  on a first visit, changed rooms entered by the next heir) needs played runs
+  with telemetry, after the branches settle.
+- #59 (heir in game), #60 (environment kit) and the seal-break cinematic (#71)
+  have no branches yet; re-merge when they open.

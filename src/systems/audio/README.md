@@ -5,7 +5,7 @@ The one AudioContext, the mixer, every sound cue and (from #67) the music. All s
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `fx:sound`, `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). #67 adds the game-state events that pick music layers |
+| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
 | Writes | nothing persisted; slice `systems.audio` if music position ever needs saving |
 | Reads | `ctx.settings` volumes, `ctx.entities.player.position` (pan), `ctx.time.elapsed` (coin ladder, minGap), `ctx.kingdom.get().generation` (the chime's key) |
 
@@ -91,12 +91,41 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 - **Unlock:** the context is created and resumed on the first key or pointer press (browser autoplay rules). Before that, and without WebAudio, `fx:sound` still counts but plays nothing.
 - **Ducking:** nested cinematics hold the duck until the last one ends.
 
+## Music
+
+[`music/`](music/) plays a slow lullaby waltz (3/4, 84 BPM, a 16-bar loop of about 34 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run.
+
+Five stems run on one `Sequencer` clock, each with its own gain under the music bus:
+
+| Stem | Sound |
+|---|---|
+| `pad` | two detuned sines and a filtered triangle holding the chord |
+| `melody` | the tune on the music box |
+| `waltz` | plucked oom-pah-pah |
+| `explore` | rippling pluck arpeggio in eighths, a high tine echo every other bar |
+| `combat` | frame drum, tom, shaker eighths and a rounded bass pulse |
+
+Game state only moves stem gains, so stems never drift: a stem that fades in rejoins on the shared beat, and a stem at zero isn't scheduled at all. [`director.ts`](music/director.ts) reads the state from events, and [`mix.ts`](music/mix.ts) maps it to levels:
+
+| State | pad | melody | waltz | explore | combat |
+|---|---|---|---|---|---|
+| village (and castle) | 0.8 | 1 | 0.9 | 0 | 0 |
+| forest | 0.8 | 0.35 | 0 | 1 | 0 |
+| enemies alive | 0.8 | x0.6 | 0.5 (village) | as area | 1 |
+| guardian fight | 1 | 0 | 0 | 0.6 | 1 |
+| fallen, until the next run | 0.6 | 0 | 0 | 0 | 0 |
+
+- Area comes from `room:entered` (`RoomDef.area`); enemies from `enemy:spawned` / `enemy:died`, cleared on `room:exited`; the guardian fight from `guardian:encountered` (not when friendly) until `guardian:yielded` or `guardian:resolved`; mourning from `player:died` until `run:started`. Cinematics duck the whole music bus (see Mixer).
+- Drums come in with a 0.15 s time constant (well inside a second); other stems rise over about 1.5 s and leave over about 2.5 s.
+- The music starts with the context on the first key or pointer press. `frame()` schedules 0.3 s ahead; with the music bus at zero nothing is scheduled. If frames stop (a background tab), the clock skips ahead to the next beat instead of playing the backlog.
+- Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the synthesis runs on the audio thread.
+
 ## Adding to it (wave 2)
 
 - **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key. Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
-- **Music (#67):** put the layers under `audio/music/`. Build them in `engine.whenReady((ac, mixer) => ...)`, which runs once the context exists (after the first gesture), connect to `mixer.bus('music')` and set your own layer gains; the slider and ducking stay on the bus above them. Drive them from `index.ts` on game-state events.
+- **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
 - **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys to WAV (with `--before`, also the moments through an older ref's juice sounds).
 
 ## Debug
 
-`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked} }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.
+`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked} }`. `__game.music`: `{ state, gains (targets), levels (now), beat, loop, key, notes, skipped, updateMs }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.

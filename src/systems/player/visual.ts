@@ -70,7 +70,7 @@ export class HeirVisual {
 
 		// Flat arc in front of the heir, facing +z in the turn group's space.
 		this.swing = new Mesh(new RingGeometry(0.45, 1.5, 20, 1, Math.PI / 2 - 1.1, 2.2), this.swingMat);
-		this.swing.rotation.x = -Math.PI / 2;
+		this.swing.rotation.x = Math.PI / 2;
 		this.swing.position.y = 0.6;
 		this.swing.renderOrder = 2;
 		turn.add(this.swing);
@@ -84,7 +84,14 @@ export class HeirVisual {
 		return this.rig.children[0] as Group;
 	}
 
-	onSwing(combo: number): void {
+	/** Swings and dashes snap the body round so the arc and streak point the right way on their first frame. */
+	private snapTo(dir: { x: number; z: number }): void {
+		this.yaw = Math.atan2(dir.x, dir.z);
+		this.turn.rotation.y = this.yaw;
+	}
+
+	onSwing(combo: number, dir: { x: number; z: number }): void {
+		this.snapTo(dir);
 		this.swingLeft = SWING_TIME;
 		// Alternate sides so a combo reads as three distinct swings.
 		this.swing.scale.set(combo === 1 ? -1 : 1, 1, 1);
@@ -93,7 +100,8 @@ export class HeirVisual {
 		this.kick(big ? 0.75 : 0.85);
 	}
 
-	onDash(): void {
+	onDash(dir: { x: number; z: number }): void {
+		this.snapTo(dir);
 		this.kick(0.7);
 	}
 

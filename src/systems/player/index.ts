@@ -106,7 +106,7 @@ export function createPlayerSystem(): GameSystem {
 	}
 
 	function swing(s: Swing): void {
-		visual.onSwing(s.combo);
+		visual.onSwing(s.combo, s.direction);
 		ctx.bus.emit('player:attack', {
 			origin: { x: root.position.x + s.direction.x * s.reach, y: 0.5, z: root.position.z + s.direction.z * s.reach },
 			direction: flat(s.direction),
@@ -238,7 +238,7 @@ export function createPlayerSystem(): GameSystem {
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
 				dashHits.clear();
-				visual.onDash();
+				visual.onDash(step.dashStarted);
 				bus.emit('player:dash', { from: pos(), direction: flat(step.dashStarted) });
 			}
 			if (step.swing) swing(step.swing);

@@ -54,7 +54,7 @@ export const hunterBlind: RoomDef = {
 				{ id: 'crate-2', kind: 'crate', x: -6, z: 6.4, loot: 3 },
 			],
 			spawns: [
-				{ id: 'caster-w', kind: 'caster', x: -9.5, z: -1 },
+				{ id: 'caster-w', kind: 'caster', x: -8.8, z: -0.2 },
 				{ id: 'caster-e', kind: 'caster', x: 9.5, z: 2 },
 				{ id: 'rusher-1', kind: 'rusher', x: 0.5, z: 0 },
 			],

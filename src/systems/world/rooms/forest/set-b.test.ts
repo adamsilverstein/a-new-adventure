@@ -1,0 +1,164 @@
+import { describe, expect, it } from 'vitest';
+import type { BlockDef, RoomDef } from '../types';
+import { FOREST_SETS, ROOMS } from '..';
+
+const CELL = 0.25;
+const HEIR_RADIUS = 0.4;
+/** Shorter than the heir's 3.4 m dash, so a route that passes here has slack. */
+const SAFE_DASH = 3;
+
+type Point = { x: number; z: number };
+
+const solid = (b: BlockDef) => b.kind !== 'gap' && b.kind !== 'water';
+
+/** Distance from a point to a block's rectangle (0 inside). */
+function rectDistance(b: { x: number; z: number; w: number; d: number }, p: Point): number {
+	const dx = Math.max(Math.abs(p.x - b.x) - b.w / 2, 0);
+	const dz = Math.max(Math.abs(p.z - b.z) - b.d / 2, 0);
+	return Math.hypot(dx, dz);
+}
+
+function arrival(room: RoomDef, doorId: string): Point {
+	const door = room.doors.find((d) => d.id === doorId)!;
+	const hw = room.size.width / 2 - 1.5;
+	const hd = room.size.depth / 2 - 1.5;
+	if (door.side === 'north') return { x: door.offset, z: -hd };
+	if (door.side === 'south') return { x: door.offset, z: hd };
+	if (door.side === 'east') return { x: hw, z: door.offset };
+	return { x: -hw, z: door.offset };
+}
+
+/**
+ * Shortest route in grid steps between two points of a room's base state, for a heir
+ * that walks round every block and prop (nothing smashed or burned) and, with
+ * `dash`, may also dash straight over a gap. Null when there is no route.
+ */
+function route(room: RoomDef, from: Point, to: Point, dash: boolean): number | null {
+	const { blocks, props } = room.states.base;
+	const nx = Math.floor(room.size.width / CELL);
+	const nz = Math.floor(room.size.depth / CELL);
+	const centre = (i: number, j: number): Point => ({ x: -room.size.width / 2 + (i + 0.5) * CELL, z: -room.size.depth / 2 + (j + 0.5) * CELL });
+	const inGap = (p: Point) => blocks.some((b) => b.kind === 'gap' && rectDistance(b, p) === 0);
+	const free = (p: Point) =>
+		Math.abs(p.x) < room.size.width / 2 - HEIR_RADIUS &&
+		Math.abs(p.z) < room.size.depth / 2 - HEIR_RADIUS &&
+		!blocks.some((b) => solid(b) && rectDistance(b, p) < HEIR_RADIUS) &&
+		!props.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < HEIR_RADIUS + 0.45);
+	const cell = (p: Point) => [Math.floor((p.x + room.size.width / 2) / CELL), Math.floor((p.z + room.size.depth / 2) / CELL)] as const;
+	const [si, sj] = cell(from);
+	const [ti, tj] = cell(to);
+	const dist = new Map<number, number>([[si * nz + sj, 0]]);
+	const queue: [number, number][] = [[si, sj]];
+	while (queue.length) {
+		const [i, j] = queue.shift()!;
+		const here = dist.get(i * nz + j)!;
+		if (i === ti && j === tj) return here;
+		for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
+			const next: [number, number][] = [[i + di, j + dj]];
+			if (dash) {
+				// Over a gap in one straight line, landing on floor within a safe dash.
+				let overGap = false;
+				for (let k = 2; k * CELL <= SAFE_DASH; k++) {
+					const mid = centre(i + di * (k - 1), j + dj * (k - 1));
+					if (!free(mid)) break;
+					overGap ||= inGap(mid);
+					if (overGap) next.push([i + di * k, j + dj * k]);
+				}
+			}
+			for (const [a, b] of next) {
+				if (a < 0 || b < 0 || a >= nx || b >= nz || dist.has(a * nz + b)) continue;
+				const p = centre(a, b);
+				if (!free(p) || inGap(p)) continue;
+				dist.set(a * nz + b, here + 1);
+				queue.push([a, b]);
+			}
+		}
+	}
+	return null;
+}
+
+const room = (id: string) => ROOMS[id]!;
+
+describe('forest set B base layouts', () => {
+	it('fills every set B room', () => {
+		for (const id of FOREST_SETS.b) {
+			const base = room(id).states.base;
+			expect(base.blocks.length + base.props.length, id).toBeGreaterThan(0);
+		}
+	});
+
+	it('links every door of every set B room on foot, without dashing or breaking anything', () => {
+		for (const id of FOREST_SETS.b) {
+			const r = room(id);
+			const [first, ...rest] = r.doors;
+			for (const door of rest) {
+				expect(route(r, arrival(r, first!.id), arrival(r, door.id), false), `${id}: ${first!.id} to ${door.id}`).not.toBeNull();
+			}
+		}
+	});
+
+	it('makes the dash line through sunken-path much shorter than the walk round', () => {
+		const r = room('sunken-path');
+		const walk = route(r, arrival(r, 'south'), arrival(r, 'north'), false)!;
+		const dash = route(r, arrival(r, 'south'), arrival(r, 'north'), true)!;
+		expect(dash * 2.5).toBeLessThan(walk);
+	});
+
+	it('puts the hide and island chests behind a dash', () => {
+		for (const [id, chest] of [
+			['hunter-blind', 'hide-chest'],
+			['sunken-path', 'island-chest'],
+		] as const) {
+			const r = room(id);
+			const prop = r.states.base.props.find((p) => p.id === chest)!;
+			// Stand just east of the chest (both face east).
+			const at = { x: prop.x + 1, z: prop.z };
+			expect(route(r, r.spawn, at, false), `${id} on foot`).toBeNull();
+			expect(route(r, r.spawn, at, true), `${id} with a dash`).not.toBeNull();
+		}
+	});
+
+	it('keeps old-shrine calm, with the stash chest on the path and clear in front', () => {
+		const r = room('old-shrine');
+		const { props, blocks, spawns } = r.states.base;
+		expect(spawns).toEqual([]);
+		const chest = props.find((p) => p.kind === 'stash-chest')!;
+		expect(chest.id).toBe('stash-chest');
+		// The kneel spot and the camera side (south) are open.
+		for (const p of [{ x: chest.x, z: chest.z + 1.2 }, { x: chest.x - 1, z: chest.z + 1.2 }, { x: chest.x + 1, z: chest.z + 1.2 }]) {
+			expect(blocks.filter(solid).every((b) => rectDistance(b, p) > 0.6)).toBe(true);
+		}
+		// Nothing tall between the chest and the camera.
+		expect(blocks.filter((b) => solid(b) && Math.abs(b.x - chest.x) < 4 && b.z > chest.z && b.z < chest.z + 8 && (b.h ?? 3) > 1)).toEqual([]);
+	});
+
+	it('gives the guardian 6 m of open floor and a walk-away lane to the south door', () => {
+		const r = room('guardian-glade');
+		const { blocks, props, spawns } = r.states.base;
+		expect(spawns.map((s) => s.kind)).toEqual(['guardian']);
+		const g = spawns[0]!;
+		for (const b of blocks) expect(rectDistance(b, g), b.id).toBeGreaterThanOrEqual(6);
+		for (const p of props) expect(Math.hypot(p.x - g.x, p.z - g.z), p.id).toBeGreaterThanOrEqual(6);
+		expect(route(r, { x: g.x, z: g.z + 1.5 }, arrival(r, 'south'), false)).not.toBeNull();
+		expect(route(r, { x: g.x, z: g.z - 1.5 }, arrival(r, 'north'), false)).not.toBeNull();
+	});
+
+	it('has no enemies in the calm rooms', () => {
+		for (const id of ['sunken-path', 'old-shrine', 'stag-approach', 'seal-stone']) expect(room(id).states.base.spawns, id).toEqual([]);
+	});
+
+	it('puts casters in hunter-blind out of reach of anything but a dash or a spell', () => {
+		const r = room('hunter-blind');
+		for (const s of r.states.base.spawns.filter((x) => x.kind === 'caster')) {
+			expect(route(r, r.spawn, s, false), s.id).toBeNull();
+			expect(route(r, r.spawn, s, true), s.id).not.toBeNull();
+		}
+	});
+
+	it('puts the seal stone at the end of the only aisle', () => {
+		const r = room('seal-stone');
+		expect(r.doors).toHaveLength(1);
+		const seal = r.states.base.props.find((p) => p.kind === 'seal-stone')!;
+		expect(route(r, r.spawn, { x: seal.x, z: seal.z + 1.2 }, false)).not.toBeNull();
+	});
+});

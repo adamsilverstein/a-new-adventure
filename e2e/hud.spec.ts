@@ -53,6 +53,9 @@ test.describe('hud', () => {
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 8000 });
 		await expect(page.locator('#generation-card')).toBeHidden();
+		await expect(page.getByRole('button', { name: 'Continue as Aldric' })).toBeFocused();
+		await page.keyboard.press('Enter');
+		await expect.poll(() => page.evaluate(() => window.__game!.events.filter((e) => e === 'run:continue').length)).toBe(1);
 
 		const t0 = Date.now();
 		await page.evaluate(() => {
@@ -67,8 +70,34 @@ test.describe('hud', () => {
 		await page.waitForFunction(() => window.__game!.generation === 2, null, { timeout: 8000 });
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
 		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
+		// The budget is death to the next heir's prompt; how long the player waits there is theirs.
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		await expect(prompt).toBeFocused();
 		expect(Date.now() - t0).toBeLessThan(10_000);
+		await prompt.click();
 		await expect(page.locator('.hud-veil')).toBeHidden();
+		await expect.poll(() => page.evaluate(() => window.__game!.events.filter((e) => e === 'run:continue').length)).toBe(2);
+	});
+
+	test('a held confirm press continues only once released', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true);
+		const prompt = page.getByRole('button', { name: 'Continue as Aldric' });
+		await expect(prompt).toBeFocused({ timeout: 8000 });
+		// Space is dash: the press that confirms must not carry into the new run.
+		await page.keyboard.down('Space');
+		await expect(prompt).toBeHidden();
+		await page.waitForTimeout(150);
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		await page.keyboard.up('Space');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
+	});
+
+	test('skipIntro continues without a prompt', async ({ page }) => {
+		await bootGame(page, 'hud-skip');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+		await expect(page.locator('#hud-continue')).toBeHidden();
 	});
 });
 

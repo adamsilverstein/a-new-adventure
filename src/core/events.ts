@@ -14,6 +14,7 @@ export interface GameEvents {
 	'run:ended': { runId: string; cause: 'died' | 'banked' | 'quit'; durationMs: number };
 	'generation:started': { generation: number; heirName: string; changedRooms: RoomId[] };
 	'intro:finished': { generation: number };
+	'run:continue': { generation: number };
 
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };

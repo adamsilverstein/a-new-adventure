@@ -35,13 +35,13 @@ export const PASS_CYCLE = 3;
 
 type Chord = 'D' | 'Bm' | 'G' | 'A' | 'Em';
 
-/** Pad voicing (around D3-E4) and bass root for each chord. */
+/** Pad voicing (around D3-E4) and bass root (G2-E3, high enough to carry on laptop speakers) for each chord. */
 const VOICING: Record<Chord, { pad: number[]; bass: number }> = {
-	D: { pad: [50, 57, 62, 66], bass: 38 },
-	Bm: { pad: [47, 54, 59, 62], bass: 35 },
+	D: { pad: [50, 57, 62, 66], bass: 50 },
+	Bm: { pad: [47, 54, 59, 62], bass: 47 },
 	G: { pad: [50, 55, 59, 62], bass: 43 },
 	A: { pad: [49, 57, 61, 64], bass: 45 },
-	Em: { pad: [52, 55, 59, 64], bass: 40 },
+	Em: { pad: [52, 55, 59, 64], bass: 52 },
 };
 
 /** One chord per bar; a second chord takes the last beat. */
@@ -127,7 +127,7 @@ export function buildScore(): ScoreEvent[] {
 		for (let i = 0; i < 6; i++) {
 			const beat = b0 + i / 2;
 			if (i % 2 === 1) out.push({ layer: 'combat', voice: 'shaker', beat, dur: 0.5, notes: [], vel: 0.5 });
-			out.push({ layer: 'combat', voice: 'pluck', beat, dur: 0.5, notes: [VOICING[chordAt(beat)].bass + 12], vel: i % 2 === 0 ? 0.6 : 0.35 });
+			out.push({ layer: 'combat', voice: 'pluck', beat, dur: 0.5, notes: [VOICING[chordAt(beat)].bass], vel: i % 2 === 0 ? 0.6 : 0.35 });
 		}
 	});
 	for (const [midi, beat] of FLUTE) out.push({ layer: 'forest', voice: 'flute', beat, dur: 5, notes: [midi], vel: 0.5 });

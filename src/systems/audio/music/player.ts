@@ -9,6 +9,8 @@ import { Sequencer } from './sequencer';
 export const LOOKAHEAD = 0.4;
 /** Seconds after a fade-out starts that the stem is inaudible, so its notes need not be built. */
 const SILENT_AFTER = 5;
+/** Overall music level into the bus: about -24 LUFS at the default volumes, under the effects. */
+const LEVEL = 2.4;
 /** Share of each stem sent to the room reverb. */
 const REVERB_SEND = 0.3;
 
@@ -36,12 +38,17 @@ export class MusicPlayer {
 		this.mixer = mixer;
 		this.noise = makeNoise(ac);
 		const sum = ac.createGain();
-		sum.connect(mixer.bus('music'));
+		sum.gain.value = LEVEL;
+		// Nothing musical lives under 70 Hz here; cutting it keeps note attacks from thumping.
+		const lowCut = ac.createBiquadFilter();
+		lowCut.type = 'highpass';
+		lowCut.frequency.value = 70;
+		sum.connect(lowCut).connect(mixer.bus('music'));
 		const reverb = ac.createConvolver();
 		reverb.buffer = roomImpulse(ac);
 		const send = ac.createGain();
 		send.gain.value = REVERB_SEND;
-		sum.connect(send).connect(reverb).connect(mixer.bus('music'));
+		lowCut.connect(send).connect(reverb).connect(mixer.bus('music'));
 		for (const id of LAYERS) {
 			if (this.targets[id] <= 0) this.silentSince.set(id, -Infinity);
 			const g = ac.createGain();

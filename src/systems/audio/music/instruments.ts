@@ -42,7 +42,7 @@ const musicBox: Play = (ac, out, _noise, { t, notes, vel }) => {
 		[2, 0.16, 0.9],
 		[5.4, 0.06, 0.18],
 	] as const) {
-		osc(ac, 'sine', hz * ratio, t, t + ring + 0.05).connect(env(ac, t, 0.003, 0.1 * vel * amp, t + ring)).connect(out);
+		osc(ac, 'sine', hz * ratio, t, t + ring + 0.05).connect(env(ac, t, 0.003, 0.16 * vel * amp, t + ring)).connect(out);
 	}
 };
 
@@ -67,7 +67,7 @@ const pad: Play = (ac, out, _noise, { t, dur, notes, vel }) => {
 const bass: Play = (ac, out, _noise, { t, dur, notes, vel }) => {
 	const hz = midiToHz(notes[0]!);
 	const end = t + dur * 1.1;
-	const g = env(ac, t, 0.012, 0.16 * vel, end);
+	const g = env(ac, t, 0.012, 0.11 * vel, end);
 	g.connect(out);
 	osc(ac, 'sine', hz, t, end + 0.05).connect(g);
 	const body = ac.createGain();
@@ -96,7 +96,7 @@ const flute: Play = (ac, out, noise, { t, dur, notes, vel }) => {
 	const hz = midiToHz(notes[0]!);
 	const end = t + dur;
 	const g = ac.createGain();
-	const peak = 0.05 * vel;
+	const peak = 0.07 * vel;
 	g.gain.setValueAtTime(0.0001, t);
 	g.gain.linearRampToValueAtTime(peak, t + 0.6);
 	g.gain.setValueAtTime(peak, end - 1);
@@ -128,7 +128,7 @@ const drum: Play = (ac, out, noise, { t, vel }) => {
 	const o = osc(ac, 'sine', 120, t, t + 0.45);
 	o.frequency.setValueAtTime(120, t);
 	o.frequency.exponentialRampToValueAtTime(52, t + 0.25);
-	o.connect(env(ac, t, 0.004, 0.32 * vel, t + 0.4)).connect(out);
+	o.connect(env(ac, t, 0.004, 0.22 * vel, t + 0.4)).connect(out);
 	const skin = ac.createBufferSource();
 	skin.buffer = noise;
 	const band = ac.createBiquadFilter();
@@ -157,7 +157,7 @@ export const INSTRUMENTS: Record<VoiceId, Play> = {
 	bass,
 	musicBox,
 	pluck: plucked(0.9, 0.09),
-	harp: plucked(1.6, 0.07),
+	harp: plucked(1.6, 0.09),
 	flute,
 	drum,
 	shaker,

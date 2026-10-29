@@ -78,10 +78,10 @@ export function pullStep(coin: Pull, target: Vec3, dt: number): boolean {
 	return dist - step <= MAGNET.pickup;
 }
 
-/** Whether a loose coin should start flying to the heir. */
-export function inMagnetRange(coin: Vec3, heirFeet: Vec3, age: number, settle = MAGNET.settle): boolean {
+/** Whether a loose coin should start flying to the heir. `scale` is `HeirMods.magnetRadius` (the lodestone). */
+export function inMagnetRange(coin: Vec3, heirFeet: Vec3, age: number, settle = MAGNET.settle, scale = 1): boolean {
 	if (age < settle) return false;
-	return Math.hypot(coin.x - heirFeet.x, coin.z - heirFeet.z) <= MAGNET.radius;
+	return Math.hypot(coin.x - heirFeet.x, coin.z - heirFeet.z) <= MAGNET.radius * scale;
 }
 
 /** How many coins a hit knocks out of a pouch. */

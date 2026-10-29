@@ -1,8 +1,9 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { browserStorage, type KeyValueStorage } from '@core/storage';
 import { registerStrings, t } from '@core/strings';
+import { ROOMS, type DoorDef, type RoomDef } from '../world/rooms';
 import { copyExport, downloadExport } from './export';
-import { TelemetryRecorder } from './recorder';
+import { TelemetryRecorder, type TellSpot } from './recorder';
 import { buildExport } from './report';
 import type { SessionRecord, TelemetryExport } from './schema';
 import { clearSessions, loadSessions, saveSessions } from './store';
@@ -21,6 +22,16 @@ registerStrings({
 	'telemetry.copied': 'Telemetry copied to the clipboard',
 	'telemetry.copyFailed': 'Could not copy telemetry; press F8 to download it instead',
 });
+
+/** Centre of a door on its wall, room-local. Same rule as world/geometry's doorPosition; rooms build at the origin. */
+function doorSpot(def: RoomDef, door: DoorDef): { x: number; z: number } {
+	const hw = def.size.width / 2;
+	const hd = def.size.depth / 2;
+	if (door.side === 'north') return { x: door.offset, z: -hd };
+	if (door.side === 'south') return { x: door.offset, z: hd };
+	if (door.side === 'east') return { x: hw, z: door.offset };
+	return { x: -hw, z: door.offset };
+}
 
 function newSessionId(): string {
 	const c = globalThis.crypto;
@@ -116,6 +127,24 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 					enemyKind: (id) => {
 						const d = c.entities.damageables.get(id);
 						return d?.kind === 'enemy' ? d.subkind : undefined;
+					},
+					changedRooms: (generation) =>
+						Object.entries(c.kingdom.get().rooms)
+							.filter(([, r]) => r.changedInGeneration === generation && r.stateId !== 'base')
+							.map(([id]) => id),
+					tells: () => {
+						// world/ shows a tell on every door into a room that is not in its base state, and an arm on the tell board.
+						const def = ROOMS[c.entities.currentRoomId ?? ''];
+						if (!def) return [];
+						const spots: TellSpot[] = [];
+						for (const door of def.doors) {
+							const target = ROOMS[door.to];
+							const stateId = c.kingdom.get().rooms[door.to]?.stateId ?? 'base';
+							if (!target || stateId === 'base' || !target.states[stateId]?.tell) continue;
+							spots.push({ roomId: door.to, ...doorSpot(def, door) });
+							if (def.tellBoard) spots.push({ roomId: door.to, ...def.tellBoard });
+						}
+						return spots;
 					},
 				},
 				{ now: () => performance.now(), iso: () => new Date().toISOString() },

@@ -95,6 +95,16 @@ export const RECIPES = {
 		sound: 'whoosh',
 		rumble: { strong: 0, weak: 0.25, durationMs: 60 },
 	},
+	/** An Ember bolt bursting: fire sparks and a scorch the kingdom keeps (the brief's burn persistence). */
+	ember: {
+		hitStop: 2,
+		shake: 0.18,
+		sparks: { kind: 'hit', count: 12 },
+		sound: 'boom',
+		rumble: { strong: 0.2, weak: 0.5, durationMs: 90 },
+		flash: 2,
+		scuff: { kind: 'scorch', r: 0.6 },
+	},
 	land: { shake: 0.15, sparks: { kind: 'dust', count: 8 }, sound: 'thud' },
 	lootDropped: { sparks: { kind: 'gold', count: 10 }, sound: 'sparkle' },
 	lootPicked: { sparks: { kind: 'pickup', count: 6 }, sound: 'jingle', flash: 0.6 },

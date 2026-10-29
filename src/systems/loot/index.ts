@@ -184,6 +184,8 @@ export function createLootSystem(): GameSystem {
 			c.scene.add(coins.group, sack.object, bankFx.object);
 
 			offs.push(
+				// The lodestone widens the magnet.
+				c.bus.on('magic:changed', ({ mods }) => (coins.magnetScale = mods.magnetRadius)),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });

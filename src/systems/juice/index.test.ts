@@ -79,6 +79,16 @@ describe('juice system', () => {
 		expect(t.ctx.kingdom.room('village').scuffs[0]).toMatchObject({ x: 1, z: 0, kind: 'scuff', generation: 1 });
 	});
 
+	it('scorches the floor where an Ember bolt bursts, and not for a spell that does not burn', () => {
+		const attack = (burns: boolean, x: number) =>
+			t.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x, y: 0.5, z: 2 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns });
+		attack(false, 1);
+		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(0);
+		attack(true, 3);
+		expect(t.ctx.kingdom.room('village').scuffs).toEqual([expect.objectContaining({ x: 3, z: 2, kind: 'scorch', generation: 1 })]);
+		expect(t.state().sfx.boom).toBe(1);
+	});
+
 	it('moves the camera shake offset in frame, and not at all with shake off', () => {
 		t.smash('pot-1');
 		t.juice.frame!(0, 1 / 60);

@@ -56,7 +56,8 @@ describe('generation lifecycle', () => {
 		open();
 		expect(s.of('item:granted')).toEqual([{ itemId: HEIRLOOM, source: 'inherited-chest' }]);
 		expect(s.of('note:shown')).toHaveLength(1);
-		expect(s.kingdom.get().items).toEqual([HEIRLOOM]);
+		// magic/ is the only writer of kingdom.items (#56).
+		expect(s.kingdom.get().items).toEqual([]);
 		expect(s.kingdom.get().inheritedChest.opened).toBe(true);
 	});
 
@@ -95,26 +96,6 @@ describe('generation lifecycle', () => {
 		}
 		expect(save.inheritedChest).toMatchObject({ itemId: HEIRLOOM, opened: false, note: { author: 'Aldric' } });
 		expect(save.inheritedChest.note!.text).toContain('I fell in');
-	});
-
-	it('keeps the heirloom in kingdom.items for every later generation, once', () => {
-		const s = setup();
-		s.bus.emit('game:ready', { seed: 5 });
-		const open = () => s.bus.emit('chest:opened', { chestId: 'inherited-chest', kind: 'inherited', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
-		open();
-		for (const generation of [2, 3]) {
-			s.bus.emit('player:died', died());
-			s.step(HANDOFF_DELAY_S + 0.1);
-			s.bus.emit('run:continue', { generation });
-			expect(s.kingdom.get().generation).toBe(generation);
-			expect(s.kingdom.get().items).toEqual([HEIRLOOM]);
-		}
-		// The generation after next skips the chest and still owns it; opening it later adds no duplicate.
-		open();
-		expect(s.kingdom.get().items).toEqual([HEIRLOOM]);
-
-		const reloaded = setup(s.storage);
-		expect(reloaded.kingdom.get().items).toEqual([HEIRLOOM]);
 	});
 
 	it('counts a broken cracked wall once', () => {

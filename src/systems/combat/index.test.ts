@@ -3,6 +3,7 @@ import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState, type Damageable, type PlayerHandle } from '@core/entities';
+import { noMods } from '@core/types';
 import type { GameEvents } from '@core/events';
 import { Vector3 } from 'three';
 import { createCombatSystem } from '.';
@@ -61,6 +62,50 @@ function setup(damageTaken = 1) {
 }
 
 describe('combat', () => {
+	it('adds the acorn\'s max hearts at a run\'s start, and heals the new part mid-run', () => {
+		const s = setup();
+		const mods = (maxHearts: number) => ({ items: ['heartwood-acorn'], stacks: { 'heartwood-acorn': 1 }, mods: { ...noMods(), maxHearts } });
+		// What core and magic/ do on run:started, in system order: reset the run, announce mods, then combat refills.
+		const startRun = (runId: string, maxHearts: number) => {
+			Object.assign(s.ctx.run, newRunState(), { runId });
+			s.bus.emit('magic:changed', mods(maxHearts));
+			s.bus.emit('run:started', { runId, generation: 1, heirName: 'Aldric' });
+		};
+		startRun('run-1', 0.5);
+		expect(s.ctx.run.maxHearts).toBe(3.5);
+		expect(s.heir).toMatchObject({ health: 3.5, maxHealth: 3.5 });
+		expect(s.events).not.toContain('player:healed');
+
+		// The shrine gives a second acorn mid-run: +0.25 max, and that quarter heart straight away.
+		s.bus.emit('magic:changed', mods(0.75));
+		expect(s.heir).toMatchObject({ health: 3.75, maxHealth: 3.75 });
+		expect(s.ctx.run.hearts).toBe(3.75);
+		expect(s.events.filter((t) => t === 'player:healed')).toHaveLength(1);
+
+		// The next heir keeps it.
+		startRun('run-2', 0.75);
+		expect(s.ctx.run.maxHearts).toBe(3.75);
+		expect(s.heir.health).toBe(3.75);
+	});
+
+	it('resolves an Ember burst against enemies and breakables but never the heir', () => {
+		const s = setup();
+		const near = s.pot('r:pot', 3);
+		const bramble = s.pot('r:bramble', 3.6);
+		bramble.subkind = 'bramble';
+		const far = s.pot('r:far', 8);
+		const e = s.enemy('r:e1', 2.6, 3);
+		s.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x: 3, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(near.health).toBe(0);
+		expect(bramble.health).toBe(0);
+		expect(far.health).toBe(1);
+		expect(e.health).toBe(1);
+		s.bus.emit('spell:attack', { id: 'ember#2', spellId: 'ember', origin: { x: 0, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(s.heir.health).toBe(3);
+		expect(s.events.filter((t) => t === 'breakable:smashed')).toHaveLength(2);
+		expect(s.events).toContain('enemy:hit');
+	});
+
 	it('an enemy hit costs a heart, shoves the heir and grants i-frames', () => {
 		const s = setup();
 		s.enemyAttack();

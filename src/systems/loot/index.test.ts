@@ -7,10 +7,12 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
+import { noMods } from '@core/types';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createLootSystem } from '.';
 import { ROOMS } from '../world/rooms';
+import { MAGNET } from './tuning';
 
 const DT = 1 / 60;
 
@@ -94,6 +96,18 @@ describe('loot', () => {
 		expect(state().looseValue).toBe(4);
 		position.set(0.5, 0, 0);
 		step(60);
+		expect(ctx.run.pouch).toBe(4);
+	});
+
+	it('widens the magnet by the lodestone\'s magnetRadius from magic:changed', async () => {
+		const { bus, ctx, position, step, enter } = await setup();
+		enter('village');
+		position.set(MAGNET.radius * 2, 0, 0);
+		bus.emit('enemy:died', { id: 'village:e1', kind: 'rusher', roomId: 'village', position: { x: 0, y: 0.85, z: 0 } });
+		step(120);
+		expect(ctx.run.pouch).toBe(0);
+		bus.emit('magic:changed', { items: ['lodestone'], stacks: { lodestone: 1 }, mods: { ...noMods(), magnetRadius: 3 } });
+		step(120);
 		expect(ctx.run.pouch).toBe(4);
 	});
 

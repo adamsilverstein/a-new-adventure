@@ -13,8 +13,6 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
-/** Family magic item (generation/): heavier finishers and dash strikes. */
-const FOUNDERS_GAUNTLETS = 'founders-gauntlets';
 /** How long after the mouse last moved attacks still aim at it. */
 const MOUSE_AIM_SECONDS = 2;
 
@@ -169,16 +167,12 @@ export function createPlayerSystem(): GameSystem {
 
 			c.bus.on('run:started', () => {
 				motor.reset();
-				// Family magic items stack across generations: the gauntlets stay once the family owns them.
-				motor.heavy = c.kingdom.get().items.includes(FOUNDERS_GAUNTLETS);
 				visual.reset();
 				handle.controllable = true;
 				root.visible = true;
 			});
-			// Applies the moment generation/ grants the gauntlets; later heirs get them from kingdom.items on run:started.
-			c.bus.on('item:granted', ({ itemId }) => {
-				if (itemId === FOUNDERS_GAUNTLETS) motor.heavy = true;
-			});
+			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
+			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
@@ -235,6 +229,14 @@ export function createPlayerSystem(): GameSystem {
 			handle.facing.set(motor.facing.x, 0, motor.facing.z);
 			handle.velocity.set((to.x - from.x) / dt, 0, (to.z - from.z) / dt);
 			curr.copy(root.position);
+
+			const spell = motor.mods.spell;
+			if (spell && input.pressed('cast')) {
+				// A request: magic/ decides whether it fires (cooldown). Aims like an attack: mouse, then stick, then facing.
+				const dir = intent.aim ?? (Math.hypot(intent.move.x, intent.move.z) > 0.15 ? intent.move : motor.facing);
+				const l = Math.hypot(dir.x, dir.z) || 1;
+				bus.emit('player:cast', { spellId: spell.id, origin: pos(), direction: { x: dir.x / l, y: 0, z: dir.z / l } });
+			}
 
 			if (input.pressed('interact')) {
 				const target = nearestInteractable();

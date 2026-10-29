@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { noMods } from '@core/types';
 import { HeirMotor, type MotorInput, type MotorStep } from './motor';
 import { DEFAULT_TUNING } from './tuning';
 
@@ -135,18 +136,55 @@ describe('HeirMotor', () => {
 	});
 });
 
-describe('HeirMotor heavy smash', () => {
-	it('enlarges the finisher and dash strike, not the opening hits, and survives reset', () => {
-		const m = new HeirMotor({ ...DEFAULT_TUNING });
-		m.heavy = true;
-		m.reset();
+describe('HeirMotor mods', () => {
+	const gauntlets = { ...noMods(), smashRadius: 1.5, smashDamage: 1 };
+	const combo = (m: HeirMotor) => {
 		const swings: MotorStep['swing'][] = [];
 		for (let i = 0; i < 3; i++) swings.push(...run(m, 1, { attack: true }).concat(run(m, 19)).map((s) => s.swing).filter(Boolean));
-		expect(swings.map((s) => s!.radius)).toEqual([1, 1, 1.3 * DEFAULT_TUNING.heavyRadiusScale]);
-		expect(swings[2]!.damage).toBe(DEFAULT_TUNING.attackDamage[2]! + DEFAULT_TUNING.heavyDamageBonus);
+		return swings;
+	};
+
+	it('swings the M1 numbers with no items', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		expect(m.heavy).toBe(false);
+		const swings = combo(m);
+		expect(swings.map((s) => s!.radius)).toEqual(DEFAULT_TUNING.attackRadius);
+		expect(swings.map((s) => s!.damage)).toEqual(DEFAULT_TUNING.attackDamage);
+	});
+
+	it('enlarges the finisher and dash strike, not the opening hits, and survives reset', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.mods = gauntlets;
+		m.reset();
+		expect(m.heavy).toBe(true);
+		const swings = combo(m);
+		expect(swings.map((s) => s!.radius)).toEqual([1, 1, 1.3 * 1.5]);
+		expect(swings.map((s) => s!.damage)).toEqual([1, 1, DEFAULT_TUNING.attackDamage[2]! + 1]);
 		run(m, 30);
 		run(m, 1, { dash: true });
 		const [strike] = run(m, 1, { attack: true });
-		expect(strike!.swing!.radius).toBeCloseTo(DEFAULT_TUNING.dashStrikeRadius * DEFAULT_TUNING.heavyRadiusScale);
+		expect(strike!.swing!.radius).toBeCloseTo(DEFAULT_TUNING.dashStrikeRadius * 1.5);
+		expect(strike!.swing!.damage).toBe(DEFAULT_TUNING.dashStrikeDamage + 1);
+	});
+
+	it('adds attack damage to every swing', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.mods = { ...noMods(), attackDamage: 1.6 };
+		expect(combo(m).map((s) => s!.damage)).toEqual(DEFAULT_TUNING.attackDamage.map((d) => d + 1.6));
+	});
+
+	it('lengthens the dash by dashDistance at the same speed', () => {
+		const dash = (dashDistance: number) => {
+			const m = new HeirMotor({ ...DEFAULT_TUNING });
+			m.mods = { ...noMods(), dashDistance };
+			const steps = run(m, 1, { dash: true }).concat(run(m, 30));
+			const ended = steps.findIndex((s) => s.dashEnded);
+			return { distance: travelled(steps.slice(0, ended + 1)), first: steps[0]!.delta.x };
+		};
+		const base = dash(1);
+		const feather = dash(1.4);
+		expect(feather.first).toBeCloseTo(base.first);
+		expect(feather.distance).toBeGreaterThan(base.distance * 1.3);
+		expect(feather.distance).toBeLessThan(base.distance * 1.5);
 	});
 });

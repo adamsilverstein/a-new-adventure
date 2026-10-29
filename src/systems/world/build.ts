@@ -1,4 +1,4 @@
-import { kit } from '@art/kit/index';
+import { isShared, kit } from '@art/kit/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { groups, Layer } from '@core/physics';
@@ -679,7 +679,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				onDeath: () => {
 					obj.removeFromParent();
 					// Kit meshes are heavy; free them now rather than holding them until the room unloads.
-					obj.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+					obj.traverse((o) => o instanceof Mesh && !isShared(o.geometry) && o.geometry.dispose());
 					removeCollider(c);
 					ctx.entities.damageables.remove(id);
 					liveBreakables.delete(id);
@@ -836,7 +836,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			colliders.clear();
 			ctx.scene.remove(group);
 			group.traverse((o) => {
-				if (o instanceof Mesh) o.geometry.dispose();
+				// Cached kit geometry is shared with the next visit; everything else goes.
+				if (o instanceof Mesh && !isShared(o.geometry)) o.geometry.dispose();
 				if (o instanceof Sprite) {
 					o.material.map?.dispose();
 					o.material.dispose();

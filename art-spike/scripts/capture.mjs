@@ -21,7 +21,7 @@ await mkdir(`${root}public/glb`, { recursive: true });
 
 const server = await createServer({ configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 /** Open the viewer at the given viewport (CSS px == device px, so pixel counts are honest). */
 async function open(query, width = 1280, height = 720) {

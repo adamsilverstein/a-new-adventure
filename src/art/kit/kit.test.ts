@@ -82,7 +82,7 @@ describe('kit', () => {
 			['woodpile', kit.woodpile(f), f, 1.05],
 			['campfire', kit.campfire(f), f, 1.05],
 			// Crowns over a 0.5 m boundary wall spread a tree's width: give it the crown, not the wall.
-			['treeLine', kit.treeLine({ ...f, w: 8, d: 0.5, h: 3 }), { ...f, w: 8, d: 1.5, h: 3 }, 1.7],
+			['treeLine', kit.treeLine({ ...f, w: 8, d: 0.5, h: 3 }), { ...f, w: 8, d: 1.8, h: 3 }, 1.7],
 			['rock', kit.rock(f), f, 1.1],
 		];
 		for (const [name, piece, fp, tall] of cases) {

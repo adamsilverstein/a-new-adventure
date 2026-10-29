@@ -5,6 +5,7 @@ import {
 	DodecahedronGeometry,
 	Group,
 	IcosahedronGeometry,
+	OctahedronGeometry,
 	SphereGeometry,
 	TorusGeometry,
 } from 'three';
@@ -65,7 +66,7 @@ function addTree(p: Parts, x: number, z: number, height: number, crown: number, 
 		const a = (i / blobs) * Math.PI * 2 + p.rng.next();
 		const off = i === 0 ? 0 : crown * 0.5;
 		const r = crown * (i === 0 ? 0.95 : 0.6 + p.rng.next() * 0.2);
-		p.add(lumpy(new IcosahedronGeometry(r, 1), 0.18, seed * 31 + i), {
+		p.add(lumpy(new IcosahedronGeometry(r, 0), 0.22, seed * 31 + i), {
 			color: PALETTE.leafDark,
 			top: PALETTE.leafLight,
 			tint: 0.1,
@@ -126,18 +127,18 @@ export function bramble({ seed = 1, material }: { seed?: number; material?: Mate
 		});
 	}
 	// Thorny canes arching out of the clump.
-	for (let i = 0; i < 7; i++) {
+	for (let i = 0; i < 5; i++) {
 		const a = p.rng.next() * Math.PI * 2;
-		p.add(new TorusGeometry(0.32, 0.025, 4, 8, Math.PI * 0.8), {
+		p.add(new TorusGeometry(0.32, 0.025, 3, 5, Math.PI * 0.8), {
 			color: PALETTE.thorn,
 			at: [Math.sin(a) * 0.25, 0.35, Math.cos(a) * 0.25],
 			rot: [0, a, Math.PI / 2 - 0.3],
 		});
 	}
-	for (let i = 0; i < 12; i++) {
+	for (let i = 0; i < 10; i++) {
 		const a = p.rng.next() * Math.PI * 2;
 		const y = 0.2 + p.rng.next() * 0.55;
-		p.add(new ConeGeometry(0.035, 0.18, 4), {
+		p.add(new ConeGeometry(0.035, 0.18, 3), {
 			color: PALETTE.thorn,
 			top: 0xe8d8b0,
 			at: [Math.sin(a) * 0.5, y, Math.cos(a) * 0.5],
@@ -146,7 +147,7 @@ export function bramble({ seed = 1, material }: { seed?: number; material?: Mate
 	}
 	for (let i = 0; i < 4; i++) {
 		const a = p.rng.next() * Math.PI * 2;
-		p.add(new SphereGeometry(0.05, 6, 4), { color: PALETTE.mushroom, at: [Math.sin(a) * 0.4, 0.45 + p.rng.next() * 0.3, Math.cos(a) * 0.4] });
+		p.add(new OctahedronGeometry(0.05, 0), { color: PALETTE.mushroom, at: [Math.sin(a) * 0.4, 0.45 + p.rng.next() * 0.3, Math.cos(a) * 0.4] });
 	}
 	if (!material) return wrap('kit:bramble', p);
 	const g = new Group();
@@ -163,12 +164,12 @@ export function rock({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): G
 }
 
 function addRock(p: Parts, x: number, z: number, w: number, d: number, h: number, area: Area, seed: number): void {
-	p.add(lumpy(new DodecahedronGeometry(0.5, 1), 0.22, seed), {
+	p.add(lumpy(new DodecahedronGeometry(0.5, 0), 0.15, seed), {
 		color: PALETTE.stoneDark,
 		top: area === 'forest' ? 0x8e9a74 : PALETTE.stone,
 		tint: 0.08,
-		at: [x, h * 0.45, z],
-		scale: [w, h * 1.05, d],
+		at: [x, h * 0.42, z],
+		scale: [w, h, d],
 		rot: [0, p.rng.next() * Math.PI, 0],
 	});
 }
@@ -268,7 +269,7 @@ export function thicket({ w, d, h, seed = 1 }: Footprint): Group {
 			const x = -w / 2 + (i + 0.5) * (w / nx) + (p.rng.next() - 0.5) * 0.3;
 			const z = -d / 2 + (j + 0.5) * (d / nz) + (p.rng.next() - 0.5) * 0.3;
 			const r = Math.min(w / nx, d / nz) * 0.62 + 0.15;
-			p.add(lumpy(new IcosahedronGeometry(r, 1), 0.2, seed + i * 11 + j), {
+			p.add(lumpy(new IcosahedronGeometry(r, 0), 0.22, seed + i * 11 + j), {
 				color: PALETTE.leafDark,
 				top: p.rng.next() < 0.5 ? PALETTE.leaf : PALETTE.moss,
 				tint: 0.1,

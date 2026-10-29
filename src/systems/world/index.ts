@@ -26,6 +26,8 @@ export function createWorldSystem(): GameSystem {
 	/** Door the heir arrived through; it re-arms once they step out of the doorway. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
+	/** Wall-clock ms the last room took to build (meshes, colliders, kit pieces), for art:rooms. */
+	let lastBuildMs = 0;
 	/** Set by player:attack and spell:attack (world/ hears them before combat/), cleared each step. */
 	let attackOrigin: { x: number; z: number } | null = null;
 	let clock = 0;
@@ -43,6 +45,7 @@ export function createWorldSystem(): GameSystem {
 		const record = ctx.kingdom.room(roomId);
 		const state = def.states[record.stateId] ?? def.states.base;
 		room = def;
+		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
 			{
@@ -56,6 +59,7 @@ export function createWorldSystem(): GameSystem {
 			def,
 			state,
 		);
+		lastBuildMs = performance.now() - buildStart;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -167,6 +171,7 @@ export function createWorldSystem(): GameSystem {
 							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,
+							buildMs: lastBuildMs,
 						}
 					: null,
 			);

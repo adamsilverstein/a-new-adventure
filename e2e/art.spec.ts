@@ -110,18 +110,27 @@ test('the log measures a hit from the attack, not from where the heir stands', a
 	expect(hit).toBeGreaterThan(0);
 });
 
-test('a smashed prop frees its meshes at once', async ({ page }) => {
-	await bootGame(page, 'art-dispose');
-	const freed = await page.evaluate(async () => {
+test('re-entering rooms and smashing props never grows GPU geometry', async ({ page }) => {
+	await bootGame(page, 'art-no-leak');
+	const counts = await page.evaluate(async () => {
 		const g = window.__game! as unknown as {
 			ctx: { renderer: { info: { memory: { geometries: number } } } | null; entities: { damageables: { get(id: string): { onDeath?(): void } | undefined } } };
+			do(a: string, ...args: unknown[]): unknown;
 		};
 		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-		await frame();
-		const before = g.ctx.renderer!.info.memory.geometries;
-		g.ctx.entities.damageables.get('village:pot-1')!.onDeath!();
-		await frame();
-		return before - g.ctx.renderer!.info.memory.geometries;
+		const out: number[] = [];
+		// Kit pieces are cached and shared between visits; everything else a room builds is freed when it unloads
+		// or, for a smashed prop, at once. So after the first lap the count holds steady.
+		for (let lap = 0; lap < 3; lap++) {
+			g.do('enterRoom', 'pot-corridor', 'west');
+			await frame();
+			g.do('enterRoom', 'village', 'east');
+			g.ctx.entities.damageables.get('village:pot-1')?.onDeath?.();
+			await frame();
+			out.push(g.ctx.renderer!.info.memory.geometries);
+		}
+		return out;
 	});
-	expect(freed).toBeGreaterThan(0);
+	expect(counts[2]).toBeLessThanOrEqual(counts[1]!);
+	expect(counts[1]).toBeLessThanOrEqual(counts[0]! + 2);
 });

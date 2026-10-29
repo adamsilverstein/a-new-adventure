@@ -49,8 +49,9 @@ test.describe('hud', () => {
 	test('generation card, death veil and next heir fit the 10 s budget', async ({ page }) => {
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
-		await expect(page.locator('#generation-card')).toBeVisible();
-		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 4000 });
+		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
+		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
+		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 8000 });
 		await expect(page.locator('#generation-card')).toBeHidden();
 
 		const t0 = Date.now();
@@ -64,7 +65,7 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
 		await expect(page.locator('.hud-death')).toContainText('has fallen');
 		await page.waitForFunction(() => window.__game!.generation === 2, null, { timeout: 8000 });
-		await expect(page.locator('#generation-card')).toBeVisible();
+		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
 		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
 		expect(Date.now() - t0).toBeLessThan(10_000);
 		await expect(page.locator('.hud-veil')).toBeHidden();

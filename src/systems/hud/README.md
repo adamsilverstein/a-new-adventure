@@ -21,7 +21,7 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 | Generation card | On `generation:started`: 2 s (any action press skips after 0.5 s), then `intro:finished`. With generation/'s 2 s delay, death to control is about 4 s. `?skipIntro=1` emits `intro:finished` at once. |
 | Inheritance | `item:granted` shows a star toast for 4 s (name from `t('item.<id>')`, else the id prettified). `note:shown` shows the note on parchment (`#hud-note`) for at least 7 s. |
 
-Timers run on real time and stop while the menu is open.
+Timers run on real time and stop while the menu is open. The card counts at most 0.1 s per frame, so a hitch on boot or death can't skip it unseen. Debug `__game.hud.cardsShown` counts cards shown, for tests that can't rely on catching the card on screen.
 
 ## Accessibility
 
@@ -30,4 +30,4 @@ Timers run on real time and stop while the menu is open.
 - Hearts, pouch, bank and generation carry `role="img"` labels; hits, deaths, banking, new heirs, items and notes are read through one polite live region (not every coin).
 - `prefers-reduced-motion` stops the animations; the hearts' hit shake also follows the screen-shake setting.
 
-Debug: `__game.hud` (`hearts`, `pouch`, `card`, `death`, `note`, `item`).
+Debug: `__game.hud` (`hearts`, `pouch`, `card`, `cardsShown`, `death`, `note`, `item`).

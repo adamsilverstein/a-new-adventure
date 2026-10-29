@@ -174,7 +174,7 @@ describe('guardian system', () => {
 
 		// The break pushes the camera in on the seal, skippable after 2 s.
 		const request = s.events.find((e) => e.type === 'cinematic:request')?.payload;
-		expect(request).toMatchObject({ id: 'seal-break', focus: { x: 0, z: -2 }, skipAfterMs: 2000 });
+		expect(request).toMatchObject({ id: 'seal-break:kneel', focus: { x: 0, z: -2 }, skipAfterMs: 2000 });
 		expect(s.names().indexOf('seal:broken')).toBeLessThan(s.names().indexOf('cinematic:request'));
 
 		const reloaded = new KingdomStore(storage, new EventBus<GameEvents>(), 'k', 1);
@@ -196,7 +196,7 @@ describe('guardian system', () => {
 		const cues = s.events.filter((e) => e.type === 'fx:sound').map((e) => (e.payload as { cue: string }).cue);
 		expect(cues).toEqual(expect.arrayContaining(['seal-crack', 'seal-break']));
 		// A skip (or the camera finishing) ends the shot; the stage clears.
-		s.bus.emit('cinematic:ended', { id: 'seal-break' });
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
 		expect(showOf(s)).toBeNull();
 	});
 

@@ -145,7 +145,12 @@ async function breakSeal(page: Page): Promise<void> {
 	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:started'));
 }
 
-const controllable = (page: Page) => page.evaluate(() => (window.__game as unknown as { ctx: { entities: { player: { controllable: boolean } } } }).ctx.entities.player.controllable);
+/** Whether the heir is the player's: false while a cinematic holds them. */
+const controllable = (page: Page) =>
+	page.evaluate(() => {
+		const p = (window.__game as unknown as { player: { controllable: boolean; cinematic: string | null } }).player;
+		return p.controllable && p.cinematic === null;
+	});
 
 test('the seal-break cinematic plays through and hands control back', async ({ page }) => {
 	await bootGame(page, 'guardian-cine', 'room=guardian-glade&renderer=none');

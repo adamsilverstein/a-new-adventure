@@ -8,7 +8,8 @@ import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
  * flicker between their states in a ring of small dioramas round the seal.
  */
 export const SEAL_SHOT = {
-	id: 'seal-break',
+	// ':kneel' asks player/ to kneel the heir for the shot, which also clears the stone.
+	id: 'seal-break:kneel',
 	/** Camera distance from the seal for the close-up. */
 	distance: 8.5,
 	pushMs: 700,

@@ -44,4 +44,20 @@ describe('cinematic push-in', () => {
 		expect(p.y).toBeCloseTo(o.y);
 		expect(p.z).toBeCloseTo(2 + o.z);
 	});
+
+	it('skips to the return only after skipAfterMs, and never without it', () => {
+		const from = gamePose({ x: 0, y: 0, z: 0 });
+		const shot = new Cinematic({ id: 's', focus: { x: 0, y: 1, z: 0 }, distance: 6, pushMs: 500, holdMs: 4000, skipAfterMs: 2000 }, from);
+		shot.advance(1500);
+		expect(shot.skip()).toBe(false);
+		shot.advance(600);
+		expect(shot.skip()).toBe(true);
+		shot.advance(499);
+		expect(shot.done).toBe(false);
+		shot.advance(1);
+		expect(shot.done).toBe(true);
+		const fixed = new Cinematic({ id: 'f', focus: { x: 0, y: 1, z: 0 }, distance: 6, pushMs: 500, holdMs: 4000 }, from);
+		fixed.advance(3000);
+		expect(fixed.skip()).toBe(false);
+	});
 });

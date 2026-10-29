@@ -17,6 +17,8 @@ export interface CinematicRequest {
 	distance: number;
 	pushMs: number;
 	holdMs: number;
+	/** A press skips to the return once this much has played. Unskippable when absent. */
+	skipAfterMs?: number;
 }
 
 const smooth = (t: number) => t * t * (3 - 2 * t);
@@ -68,6 +70,14 @@ export class Cinematic {
 
 	get done(): boolean {
 		return this.elapsedMs >= this.totalMs;
+	}
+
+	/** Jump to the return, if the request allows a skip by now. Returns whether it skipped. */
+	skip(): boolean {
+		const { skipAfterMs, pushMs, holdMs } = this.request;
+		if (skipAfterMs === undefined || this.elapsedMs < skipAfterMs || this.elapsedMs >= pushMs + holdMs) return false;
+		this.elapsedMs = pushMs + holdMs;
+		return true;
 	}
 
 	advance(ms: number): void {

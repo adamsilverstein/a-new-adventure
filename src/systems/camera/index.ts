@@ -66,6 +66,8 @@ export function createCameraSystem(): GameSystem {
 		update(dt) {
 			// Timed in simulation steps, so a paused or stepped game holds the shot and player/ never stays locked.
 			if (!cinematic) return;
+			// Skippable shots ease straight into their return on any action press.
+			if (ctx.input.pressed('attack') || ctx.input.pressed('interact') || ctx.input.pressed('dash')) cinematic.skip();
 			cinematic.advance(dt * 1000);
 			if (cinematic.done) {
 				const { id } = cinematic.request;

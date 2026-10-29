@@ -97,6 +97,15 @@ describe('loot', () => {
 		expect(ctx.run.pouch).toBe(4);
 	});
 
+	it('pays one coin per swarm critter, so a swarm is worth about a rusher', async () => {
+		const { bus, step, enter, state, position } = await setup();
+		enter('village');
+		position.set(-30, 0, 0);
+		for (let i = 0; i < 8; i++) bus.emit('enemy:died', { id: `village:s.${i}`, kind: 'swarm', roomId: 'village', position: { x: i * 0.3, y: 0.75, z: 0 } });
+		step(120);
+		expect(state().looseValue).toBe(8);
+	});
+
 	it('does not collect for a dead heir', async () => {
 		const { ctx, player, step, enter, act } = await setup();
 		enter('village');

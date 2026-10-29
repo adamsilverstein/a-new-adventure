@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, formatHearts, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId } from './model';
+import { bindingGlyph, bubblePlacement, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -64,5 +64,41 @@ describe('glyphs', () => {
 		expect(keyboardGlyph(['Mouse1'])).toBe('M1');
 		expect(bindingGlyph(3)).toBe('Y');
 		expect(bindingGlyph('ShiftLeft')).toBe('Shift');
+	});
+});
+
+describe('M2 HUD maths', () => {
+	it('draws a part container for fractional max hearts', () => {
+		expect(heartCaps(3)).toEqual([1, 1, 1]);
+		expect(heartCaps(3.8)).toEqual([1, 1, 1, 0.75]);
+		expect(heartCaps(3.5)).toEqual([1, 1, 1, 0.5]);
+		expect(heartCaps(3.1)).toEqual([1, 1, 1]);
+		expect(heartFills(3.8, 3.8)).toHaveLength(heartCaps(3.8).length);
+	});
+
+	it('runs a cooldown from full to empty', () => {
+		expect(cooldownLeft(10, 11.2, 1.2)).toBeCloseTo(1);
+		expect(cooldownLeft(10.6, 11.2, 1.2)).toBeCloseTo(0.5);
+		expect(cooldownLeft(11.2, 11.2, 1.2)).toBe(0);
+		expect(cooldownLeft(12, 11.2, 1.2)).toBe(0);
+		expect(cooldownLeft(1, 2, 0)).toBe(0);
+	});
+
+	it('adds the stack count from the second copy', () => {
+		expect(stackLabel('Fleet feather', undefined)).toBe('Fleet feather');
+		expect(stackLabel('Fleet feather', 1)).toBe('Fleet feather');
+		expect(stackLabel('Fleet feather', 2)).toBe('Fleet feather x2');
+	});
+
+	it('clamps guardian health to a share', () => {
+		expect(healthShare(2, 10)).toBeCloseTo(0.2);
+		expect(healthShare(-1, 10)).toBe(0);
+		expect(healthShare(5, 0)).toBe(0);
+	});
+
+	it('places bubbles on screen and hides them behind the camera', () => {
+		expect(bubblePlacement({ x: 0, y: 0, z: 0.5 }, 800, 600, 20)).toEqual({ x: 400, y: 300, visible: true });
+		expect(bubblePlacement({ x: 2, y: 2, z: 0.5 }, 800, 600, 20)).toEqual({ x: 780, y: 40, visible: true });
+		expect(bubblePlacement({ x: 0, y: 0, z: 1.5 }, 800, 600, 20).visible).toBe(false);
 	});
 });

@@ -164,6 +164,17 @@ describe('juice system', () => {
 		expect(s.sparks).toBeGreaterThan(0);
 	});
 
+	it('asks audio/ for its sounds with fx:sound instead of playing them', () => {
+		const heard: GameEvents['fx:sound'][] = [];
+		t.bus.on('fx:sound', (e) => heard.push(e));
+		t.smash('pot-1', 2);
+		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
+		expect(heard).toEqual([
+			{ cue: 'crunch', position: { x: 2, y: 0.4, z: 0 }, strength: 1 },
+			{ cue: 'thud', position: { x: 0, y: 0, z: 0 }, strength: 2 },
+		]);
+	});
+
 	it('turns fx:impact requests into a recipe scaled by strength', () => {
 		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
 		expect(t.state().sfx.thud).toBe(1);

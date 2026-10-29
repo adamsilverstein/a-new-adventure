@@ -1,6 +1,6 @@
 import type { Scuff } from '@core/kingdom';
 
-/** Sounds the synth can play. See sfx.ts. */
+/** Cues juice/ asks audio/ for (`fx:sound`). Each must exist in systems/audio/cues.ts. */
 export type SoundId = 'crunch' | 'boom' | 'thud' | 'whoosh' | 'hurt' | 'jingle' | 'sparkle';
 
 /** Debris palettes. Unknown breakable kinds fall back to `pot`. */

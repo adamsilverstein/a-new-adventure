@@ -142,3 +142,15 @@ export function inRect(p: { x: number; z: number }, r: Rect, margin = 0): boolea
 export function yRotation(radians: number): { x: number; y: number; z: number; w: number } {
 	return { x: 0, y: Math.sin(radians / 2), z: 0, w: Math.cos(radians / 2) };
 }
+
+/**
+ * The point on a segment through `centre`, `halfLength` each way along `yaw`
+ * (0 = along +x), nearest to `p`. A long breakable reports this as its
+ * position, so combat's circle test becomes a capsule along its length.
+ */
+export function nearestOnSegment(p: { x: number; z: number }, centre: { x: number; z: number }, halfLength: number, yaw: number): { x: number; z: number } {
+	const ax = Math.cos(yaw);
+	const az = -Math.sin(yaw);
+	const t = Math.max(-halfLength, Math.min(halfLength, (p.x - centre.x) * ax + (p.z - centre.z) * az));
+	return { x: centre.x + ax * t, z: centre.z + az * t };
+}

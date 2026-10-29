@@ -37,3 +37,29 @@ test('a relic over a pit that opened later rests on a mound (QA P2)', async ({ p
 	});
 	expect(mound).toBe(true);
 });
+
+test('the rotten log takes hits along its length, not from 1.5 m in front of it', async ({ page }) => {
+	await bootGame(page, 'art-log-hits');
+	const swingFrom = (z: number) =>
+		page.evaluate((at) => {
+			const g = window.__game! as unknown as {
+				ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } }; damageables: { get(id: string): { health: number } | undefined } } };
+				do(a: string, ...args: unknown[]): unknown;
+				press(a: string, down?: boolean): void;
+				step(n?: number): void;
+			};
+			if (g.ctx.entities.damageables.get('fallen-oak:rotten-log') === undefined) g.do('enterRoom', 'fallen-oak', 'west');
+			const log = () => g.ctx.entities.damageables.get('fallen-oak:rotten-log')!.health;
+			const before = log();
+			// The log lies along x at (5.5, 0); stand south of it, facing it, and swing once.
+			g.ctx.entities.player.teleport({ x: 5.5, y: 0, z: at });
+			g.ctx.entities.player.facing.set(0, 0, -1);
+			g.press('attack');
+			g.step(1);
+			g.press('attack', false);
+			g.step(30);
+			return before - log();
+		}, z);
+	expect(await swingFrom(2.6)).toBe(0);
+	expect(await swingFrom(1.3)).toBeGreaterThan(0);
+});

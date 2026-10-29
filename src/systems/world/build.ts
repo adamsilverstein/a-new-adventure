@@ -21,6 +21,7 @@ import {
 	doorPosition,
 	doorWidth,
 	inward,
+	nearestOnSegment,
 	type Rect,
 	spanRect,
 	subtractRects,
@@ -521,6 +522,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let c: RAPIER.Collider;
 		let radius: number;
 		let height: number;
+		/** Half-length of a long breakable hit along its length; 0 for round ones. */
+		let along = 0;
 		switch (prop.kind) {
 			case 'pot': {
 				obj.add(kit.pot({ seed: seedOf(prop.id) }));
@@ -576,7 +579,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					}
 				}
 				c = collider(rapier.ColliderDesc.cuboid(1.5, 0.55, 0.35), Layer.breakable, prop.x, 0.55, prop.z, rot);
-				radius = 1.5;
+				// Hit as a capsule along the log (see `position` below), not a 1.5 m circle that
+				// reached well past its front and back.
+				radius = 0.55;
+				along = 1.45;
 				height = 0.6;
 				break;
 			}
@@ -652,7 +658,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				radius,
 				maxHealth,
 				health: maxHealth,
-				position: () => ({ x: prop.x, y: height, z: prop.z }),
+				position: () => {
+					const heir = ctx.entities.player?.position;
+					if (!along || !heir) return { x: prop.x, y: height, z: prop.z };
+					const q = nearestOnSegment(heir, prop, along, rot);
+					return { x: q.x, y: height, z: q.z };
+				},
 				onHit: () => {
 					hitAt = now;
 					// Cracks spread with damage taken.

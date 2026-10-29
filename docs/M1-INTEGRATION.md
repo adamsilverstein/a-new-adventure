@@ -46,8 +46,13 @@ build, and by hand in the dev server:
 - **Walls block the heir** in the real village (the neighbour's house), and
   in the dash gap room walking in drops the heir back while a dash clears it.
 - **Die** in the pot corridor carrying coins: the death veil says how much was
-  left, a relic marks the spot, and the next heir starts in about 2 s (brief:
+  left, a relic marks the spot, and a "Continue as <heir>" prompt offers the
+  next heir in about 2 s (brief:
   under 10 s).
+- **Run 2 starts only when the player chooses to.** generation/ holds
+  `run:started` until `run:continue`; the smoke test checks nothing starts
+  early, then presses E on hud/'s prompt, which names the new heir. Telemetry
+  records whether and when Continue was pressed: the gate's run-2 signal.
 - **Run 2 sees a changed kingdom.** 2-3 rooms change (the death room always
   among them), each village door to a changed room shows its tell, and walking
   in builds the new state (`roomState` is `collapsed`, not `base`).
@@ -68,6 +73,10 @@ Screenshots from the play-through are in `~/Downloads/ana-m1-*.png`
 | Bug | Found by | Owner | Status |
 |---|---|---|---|
 | Inherited note shown twice: generation/'s stopgap `#inherited-note` and hud/'s `.hud-note` both render it (screenshot `ana-m1-04-inherited-chest.png`). The stopgap also lingers over the death veil and the next generation card. | smoke test "M1 loop", note count is 2 | generation (#40) | Fixed in `generation` (dd1e8d1, "Hand the inherited note over to hud's card"), re-merged; smoke test passes |
+| Generation card could vanish unseen: its timer counted raw frame time, so slow boot frames ate the 2 s card | CI flake in hud.spec | hud (#43) | Fixed in 04093cd (card counts at most 0.1 s per frame), re-merged |
+| With the Continue prompt, `?skipIntro=1` makes hud continue on the next frame, so e2e waiting to see generation's pending continue raced | smoke and generation specs timed out | generation (#40), integration | Helpers accept either a pending prompt or hud's auto-continue (f363f94 and the smoke test); the M1 loop boots without skipIntro and uses the real prompt |
+| Specs that assumed run 2 auto-starts | combat, loot, telemetry specs after the Continue change | loot (98df891), telemetry (0936161); combat fixed on integration (combat teammate shut down) | Fixed, re-merged |
+| Slow-runner timeouts: loot spray test, hud remap test, player's real-time latency test, the M1 loop | CI | loot (5b3fa4b), hud (d69203c), player (2fb520f, skipped on CI), integration (150 s budget; CI job limit 15 to 25 min) | Fixed |
 
 Not bugs, but worth knowing:
 
@@ -110,7 +119,7 @@ processes.
 | Juice | Done. Sound is placeholder synth, as planned. |
 | Enemies | Rusher and caster. |
 | Loot | Done, including bank and relics. |
-| Death | Done, about 2 s to the next heir. |
+| Death | Done, about 2 s to the Continue prompt for the next heir. |
 | Generation | Done. |
 | Onboarding | Pots, pot corridor with a weak rusher, dash gap, cracked wall with a hidden chest. Wordless. |
 | HUD | Done. |

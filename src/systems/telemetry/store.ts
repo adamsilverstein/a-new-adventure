@@ -1,4 +1,5 @@
 import { STORAGE_PREFIX, type KeyValueStorage } from '@core/storage';
+import { normalizeRun } from './recorder';
 import { TELEMETRY_VERSION, type SessionRecord } from './schema';
 
 export const TELEMETRY_KEY = `${STORAGE_PREFIX}telemetry`;
@@ -11,13 +12,18 @@ interface Stored {
 	sessions: SessionRecord[];
 }
 
-/** Past sessions in this browser, oldest first. Unreadable or old-version data is dropped. */
+/** Version 1 (M1) runs lack the M2 fields; they load with those fields empty. */
+const READABLE_VERSIONS: readonly number[] = [1, TELEMETRY_VERSION];
+
+/** Past sessions in this browser, oldest first. Unreadable or unknown-version data is dropped. */
 export function loadSessions(storage: KeyValueStorage): SessionRecord[] {
 	try {
 		const raw = storage.getItem(TELEMETRY_KEY);
 		if (!raw) return [];
-		const data = JSON.parse(raw) as Partial<Stored>;
-		return data.version === TELEMETRY_VERSION && Array.isArray(data.sessions) ? data.sessions : [];
+		const data = JSON.parse(raw) as { version?: number; sessions?: SessionRecord[] };
+		if (!READABLE_VERSIONS.includes(data.version ?? 0) || !Array.isArray(data.sessions)) return [];
+		for (const session of data.sessions) session.runs.forEach(normalizeRun);
+		return data.sessions;
 	} catch {
 		return [];
 	}

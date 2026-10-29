@@ -46,7 +46,7 @@ export function createHudSystem(): GameSystem {
 		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
 			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-name"></span></div>
-			<figure class="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
+			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>

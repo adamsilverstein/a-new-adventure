@@ -84,7 +84,7 @@ test.describe('settings menu', () => {
 
 		await page.keyboard.press('Escape');
 		await expect(menu).toBeHidden();
-		expect(await g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([false, 1]);
+		await expect.poll(() => g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([false, 1]);
 		expect((await page.evaluate(() => window.__game!.events))).toContain('game:resumed');
 	});
 
@@ -159,6 +159,32 @@ test.describe('settings menu', () => {
 		await page.getByRole('button', { name: 'Reset controls' }).click();
 		bindings = await g(page, (h) => h.settings.bindings as { keyboard: Record<string, string[]> });
 		expect(bindings.keyboard.dash).toContain('Space');
+	});
+
+	test('Enter on Resume does not reach the heir as interact', async ({ page }) => {
+		await bootGame(page, 'menu-enter');
+		// player/ binds Enter to interact; the press that clicks Resume must not interact too.
+		await page.evaluate(() => {
+			const s = (window.__game!.settings as { bindings: { keyboard: Record<string, string[]> } }).bindings;
+			const keyboard = { ...s.keyboard, interact: [...s.keyboard.interact!.filter((c) => c !== 'Enter'), 'Enter'] };
+			window.__game!.do('setSettings', { bindings: { ...s, keyboard } });
+		});
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void } };
+			(window as unknown as { interacts: number }).interacts = 0;
+			hook.bus.on('player:interact', () => (window as unknown as { interacts: number }).interacts++);
+		});
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('button', { name: 'Resume' })).toBeFocused();
+		await page.keyboard.down('Enter');
+		await expect(page.getByRole('dialog', { name: 'Paused' })).toBeHidden();
+		// Still frozen while Enter is held.
+		await page.waitForTimeout(150);
+		expect(await g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([true, 0]);
+		await page.keyboard.up('Enter');
+		await expect.poll(() => g(page, (h) => h.paused)).toBe(false);
+		await page.waitForTimeout(200);
+		expect(await page.evaluate(() => (window as unknown as { interacts: number }).interacts)).toBe(0);
 	});
 
 	test('a menu key press does not leak into the game on resume', async ({ page }) => {

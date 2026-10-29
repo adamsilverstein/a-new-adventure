@@ -19,7 +19,7 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 | Generation | Crown, `Gen N`, heir name, top right. |
 | Death veil | On `player:died`: "<heir> has fallen" plus the relic's coins from `relic:dropped`. Held until `generation:started`. |
 | Generation card | On `generation:started`: 2 s (any action press skips after 0.5 s), then `intro:finished`. With generation/'s 2 s delay, death to control is about 4 s. `?skipIntro=1` emits `intro:finished` at once. |
-| Inheritance | `item:granted` shows a star toast for 4 s (name from `t('item.<id>')`, else the id prettified). `note:shown` shows the note on parchment for at least 7 s. |
+| Inheritance | `item:granted` shows a star toast for 4 s (name from `t('item.<id>')`, else the id prettified). `note:shown` shows the note on parchment (`#hud-note`) for at least 7 s. |
 
 Timers run on real time and stop while the menu is open.
 

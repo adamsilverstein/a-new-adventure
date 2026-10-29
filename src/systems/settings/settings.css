@@ -148,7 +148,8 @@
 }
 
 /* Focus is a thick outline with an offset: shape, not hue, so it reads in any palette. */
-.ana-menu :focus-visible {
+.ana-menu :focus-visible,
+.ana-menu[data-input='pad'] :focus {
 	outline: 0.2em solid var(--menu-focus);
 	outline-offset: 0.2em;
 	box-shadow: 0 0 0 0.4em #000;

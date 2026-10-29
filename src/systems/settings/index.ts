@@ -30,6 +30,9 @@ const SLIDERS: Record<SliderKey, SliderDef> = {
 	volume: { key: 'volume', min: 0, max: 1, step: 0.05, format: (v) => (v === 0 ? t('settings.off') : percent(v)) },
 };
 
+/** Actions a closing press could trigger. Movement is fine to carry through. */
+const BUTTON_ACTIONS = ACTIONS.filter((a) => !a.startsWith('move'));
+
 const actionLabel = (a: Action) => t(`action.${a}`);
 
 /**
@@ -40,6 +43,8 @@ const actionLabel = (a: Action) => t(`action.${a}`);
 export function createSettingsSystem(): GameSystem {
 	let ctx: GameContext;
 	let paused = false;
+	/** The menu has closed but a button that closed it (Enter, A, B, Start) is still down. */
+	let resuming = false;
 	let pauseWasHeld = false;
 	let capture: { device: Device; action: Action; elapsed: number; padStart: boolean[] } | null = null;
 	/** Shake strength to restore when the toggle goes back on. */
@@ -255,15 +260,24 @@ export function createSettingsSystem(): GameSystem {
 		if (dialog.open) dialog.close();
 	}
 
-	/** The dialog's close event is the one place resume happens, so Esc, buttons and pad all agree. */
+	/**
+	 * The dialog's close event is where every way out (Esc, buttons, pad) meets.
+	 * Simulation stays frozen until the closing press is released: Enter
+	 * clicks Resume on keydown and A or B close from the pad, and all three
+	 * are game bindings, so resuming at once would hand that press to the heir.
+	 */
 	function onClosed(): void {
 		if (!paused) return;
-		paused = false;
 		capture = null;
-		// The press that closed the menu must be released before pause can open it again.
-		pauseWasHeld = true;
+		resuming = true;
+		delete dialog.dataset.input;
+	}
+
+	function finishResume(): void {
+		resuming = false;
+		paused = false;
 		ctx.time.speed = ctx.settings.get().gameSpeed;
-		// Menu presses (Space on a checkbox, A on a button) must not reach the heir.
+		// Drop presses latched while paused (Space on a switch, A on a button).
 		ctx.input.endStep();
 		ctx.bus.emit('game:resumed', {});
 	}
@@ -309,6 +323,9 @@ export function createSettingsSystem(): GameSystem {
 			build();
 			c.overlay.append(dialog);
 			dialog.addEventListener('close', onClosed);
+			const notPad = () => delete dialog.dataset.input;
+			dialog.addEventListener('pointerdown', notPad);
+			dialog.addEventListener('keydown', notPad);
 
 			const onKey = (e: KeyboardEvent) => {
 				if (capture && (capture.device === 'keyboard' || e.code === 'Escape')) {
@@ -334,7 +351,8 @@ export function createSettingsSystem(): GameSystem {
 				endCapture(`Mouse${e.button}`);
 			};
 			const noContext = (e: Event) => {
-				if (capture) e.preventDefault();
+				// While open, not just while capturing: binding Mouse2 ends the capture before its contextmenu fires.
+				if (paused) e.preventDefault();
 			};
 			// Capture phase on window runs before core input's listeners.
 			window.addEventListener('keydown', onKey, true);
@@ -365,6 +383,10 @@ export function createSettingsSystem(): GameSystem {
 				if (rising) open();
 				return;
 			}
+			if (resuming) {
+				if (!BUTTON_ACTIONS.some((a) => ctx.input.held(a))) finishResume();
+				return;
+			}
 			if (capture) {
 				capture.elapsed += realDt;
 				if (capture.device === 'gamepad') {
@@ -384,7 +406,11 @@ export function createSettingsSystem(): GameSystem {
 			}
 			const pad = firstPad();
 			if (!pad) return;
-			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), [...pad.axes], realDt)) padCommand(cmd);
+			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), [...pad.axes], realDt)) {
+				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
+				dialog.dataset.input = 'pad';
+				padCommand(cmd);
+			}
 		},
 		dispose() {
 			for (const fn of cleanups) fn();

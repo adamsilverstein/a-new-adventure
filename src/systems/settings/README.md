@@ -13,7 +13,8 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 - The `pause` action (Esc, P, Start by default) opens a native modal `<dialog>`. Esc always opens and closes it, even if remapped away from pause.
 - Paused = `ctx.time.speed = 0`: fixed steps stop, `frame()` keeps running. Core resets the speed from `gameSpeed` on `settings:changed`; this system re-zeroes it after (it is first in the list, but core subscribes earlier).
-- On resume, input latches are cleared so a menu press (Space on a switch, A on a button) never reaches the heir, and the press that closed the menu must be released before pause can reopen it.
+- Closing the menu does not resume at once: simulation stays frozen until every non-movement action is released, then input latches are cleared and `game:resumed` fires. Enter clicks Resume on keydown and A, B and Start close from the pad, and all of them are game bindings, so this keeps the closing press (and anything pressed in the menu) away from the heir. `__game.paused` stays true until then.
+- The context menu is suppressed while the menu is open, so binding right click works.
 
 ## Settings
 
@@ -28,6 +29,6 @@ Per device, each action lists its inputs as buttons (activate one to remove it) 
 
 ## Gamepad navigation
 
-Fixed menu buttons, independent of game bindings ([`padnav.ts`](padnav.ts)): d-pad or left stick moves focus (held directions repeat), left/right adjusts a focused slider, A activates, B and Start close.
+Fixed menu buttons, independent of game bindings ([`padnav.ts`](padnav.ts)): d-pad or left stick moves focus (held directions repeat), left/right adjusts a focused slider, A activates, B and Start close. While the pad drives focus the dialog has `data-input="pad"`, which shows the focus ring on `:focus` too (Chrome may not match `:focus-visible` for programmatic focus after a mouse click).
 
 Debug: `__game.paused`, `__game.do('openMenu')`, `__game.do('closeMenu')`, `__game.do('setSettings', { gameSpeed: 0.5 })`.

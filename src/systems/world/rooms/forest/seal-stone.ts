@@ -1,4 +1,56 @@
-import type { RoomDef } from '../types';
+import { deriveState } from '../derive';
+import type { RoomDef, RoomStateDef } from '../types';
+
+const base: RoomStateDef = {
+	label: 'Seal stone',
+	blocks: [
+		// The aisle.
+		{ id: 'aisle-w1', kind: 'rubble', x: -2, z: 4, w: 0.6, d: 0.6, h: 0.3 },
+		{ id: 'aisle-e1', kind: 'rubble', x: 2, z: 4, w: 0.6, d: 0.6, h: 0.3 },
+		{ id: 'aisle-w2', kind: 'rubble', x: -2, z: 1.2, w: 0.6, d: 0.6, h: 0.3 },
+		{ id: 'aisle-e2', kind: 'rubble', x: 2, z: 1.2, w: 0.6, d: 0.6, h: 0.3 },
+		// Framing behind the seal.
+		{ id: 'stone-w', kind: 'pillar', x: -3.2, z: -3.4, w: 0.9, d: 0.9, h: 3 },
+		{ id: 'stone-e', kind: 'pillar', x: 3.2, z: -3.4, w: 0.9, d: 0.9, h: 3 },
+		{ id: 'pool', kind: 'water', x: 0, z: -5.6, w: 9, d: 2.4 },
+		{ id: 'tree-nw', kind: 'tree', x: -6, z: -6, w: 1.4, d: 1.4 },
+		{ id: 'tree-ne', kind: 'tree', x: 6, z: -6, w: 1.4, d: 1.4 },
+		{ id: 'tree-w', kind: 'tree', x: -6.2, z: 1.5, w: 1.2, d: 1.2 },
+		{ id: 'tree-e', kind: 'tree', x: 6.2, z: 2.5, w: 1.2, d: 1.2 },
+	],
+	props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }],
+	spawns: [],
+};
+
+
+/** Brambles along the walls and the pool spreading round the stones: the seal looks forgotten. */
+const overgrown = deriveState(base, {
+	label: 'The seal is grown over',
+	tell: { kind: 'overgrown', label: 'tell.overgrown' },
+	deeds: ['visited', 'time'],
+	removeBlocks: ['pool'],
+	addBlocks: [{ id: 'pool-wide', kind: 'water', x: 0, z: -5.6, w: 12, d: 3 }],
+	addProps: [
+		{ id: 'bramble-sw', kind: 'bramble', x: -4.6, z: 5.6 },
+		{ id: 'bramble-se', kind: 'bramble', x: 4.6, z: 5.8 },
+		{ id: 'bramble-w', kind: 'bramble', x: -6.4, z: -2.6 },
+		{ id: 'bramble-e', kind: 'bramble', x: 6.5, z: -1 },
+	],
+});
+
+/** The family cut the brambles back and lengthened the aisle up to the seal. */
+const cleared = deriveState(overgrown, {
+	label: 'The family cleared the way to the seal',
+	tell: { kind: 'cleared', label: 'tell.cleared' },
+	from: ['overgrown'],
+	minGeneration: 3,
+	deeds: ['smashed', 'fought', 'died'],
+	removeProps: ['bramble-sw', 'bramble-se', 'bramble-w', 'bramble-e'],
+	addBlocks: [
+		{ id: 'aisle-w3', kind: 'rubble', x: -2, z: -0.6, w: 0.6, d: 0.6, h: 0.3 },
+		{ id: 'aisle-e3', kind: 'rubble', x: 2, z: -0.6, w: 0.6, d: 0.6, h: 0.3 },
+	],
+});
 
 /**
  * The forest seal, the end of the slice (guardian/, #65 and #71). A dead end on
@@ -17,25 +69,8 @@ export const sealStone: RoomDef = {
 		{ id: 'south', side: 'south', offset: 0, to: 'guardian-glade', toDoor: 'north' },
 	],
 	states: {
-		base: {
-			label: 'Seal stone',
-			blocks: [
-				// The aisle.
-				{ id: 'aisle-w1', kind: 'rubble', x: -2, z: 4, w: 0.6, d: 0.6, h: 0.3 },
-				{ id: 'aisle-e1', kind: 'rubble', x: 2, z: 4, w: 0.6, d: 0.6, h: 0.3 },
-				{ id: 'aisle-w2', kind: 'rubble', x: -2, z: 1.2, w: 0.6, d: 0.6, h: 0.3 },
-				{ id: 'aisle-e2', kind: 'rubble', x: 2, z: 1.2, w: 0.6, d: 0.6, h: 0.3 },
-				// Framing behind the seal.
-				{ id: 'stone-w', kind: 'pillar', x: -3.2, z: -3.4, w: 0.9, d: 0.9, h: 3 },
-				{ id: 'stone-e', kind: 'pillar', x: 3.2, z: -3.4, w: 0.9, d: 0.9, h: 3 },
-				{ id: 'pool', kind: 'water', x: 0, z: -5.6, w: 9, d: 2.4 },
-				{ id: 'tree-nw', kind: 'tree', x: -6, z: -6, w: 1.4, d: 1.4 },
-				{ id: 'tree-ne', kind: 'tree', x: 6, z: -6, w: 1.4, d: 1.4 },
-				{ id: 'tree-w', kind: 'tree', x: -6.2, z: 1.5, w: 1.2, d: 1.2 },
-				{ id: 'tree-e', kind: 'tree', x: 6.2, z: 2.5, w: 1.2, d: 1.2 },
-			],
-			props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }],
-			spawns: [],
-		},
+		base,
+		overgrown,
+		cleared,
 	},
 };

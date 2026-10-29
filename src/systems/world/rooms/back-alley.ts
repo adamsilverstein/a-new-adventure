@@ -1,16 +1,18 @@
 import type { RoomDef } from './types';
 
-/** Narrow alley behind the market, the link that loops the onboarding back towards home. */
+/** Narrow alley behind the market, the link that loops the onboarding back towards home. Its north gate leads into the forest. */
 export const backAlley: RoomDef = {
 	id: 'back-alley',
 	name: 'room.back-alley',
 	area: 'village',
 	size: { width: 22, depth: 8 },
+	map: { x: 0, y: 0 },
 	spawn: { x: 9, z: 0 },
 	doors: [
 		{ id: 'east', side: 'east', offset: 0, to: 'cracked-wall', toDoor: 'west' },
 		{ id: 'south', side: 'south', offset: -2, to: 'market-street', toDoor: 'north' },
 		{ id: 'west', side: 'west', offset: 0, to: 'chapel', toDoor: 'east' },
+		{ id: 'north', side: 'north', offset: -9, to: 'forest-edge', toDoor: 'south' },
 	],
 	states: {
 		base: {

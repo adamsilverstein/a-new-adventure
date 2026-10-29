@@ -5,6 +5,7 @@ import { cellar } from './cellar';
 import { chapel } from './chapel';
 import { crackedWall } from './cracked-wall';
 import { dashGap } from './dash-gap';
+import { FOREST_ROOMS } from './forest';
 import { marketStreet } from './market-street';
 import { potCorridor } from './pot-corridor';
 import { village } from './village';
@@ -14,6 +15,7 @@ import { withVariants } from './variants';
 export type * from './types';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
+export { FOREST_ROOMS, FOREST_SETS } from './forest';
 
 /**
  * All rooms, keyed by id: base layouts (one file per room) merged with the
@@ -21,6 +23,7 @@ export { VARIANTS, withVariants } from './variants';
  *
  * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley
  * loops home through market-street or chapel -> well-yard; cellar hangs off well-yard.
+ * The forest starts north of back-alley (see forest/index.ts).
  */
 export const ROOMS: Record<RoomId, RoomDef> = withVariants([
 	village,
@@ -32,6 +35,7 @@ export const ROOMS: Record<RoomId, RoomDef> = withVariants([
 	chapel,
 	wellYard,
 	cellar,
+	...FOREST_ROOMS,
 ]);
 
 /** The room every run starts in. */
@@ -74,8 +78,18 @@ function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z:
 /** Data-integrity checks. Returns human-readable problems; empty means valid. */
 export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] {
 	const problems: string[] = [];
+	const mapCells = new Map<string, RoomId>();
 	for (const [key, room] of Object.entries(rooms)) {
 		if (key !== room.id) problems.push(`${key}: key does not match id ${room.id}`);
+		if (room.map) {
+			const cell = `${room.map.x},${room.map.y}`;
+			const other = mapCells.get(cell);
+			if (other) problems.push(`${room.id}: map cell ${cell} is taken by ${other}`);
+			mapCells.set(cell, room.id);
+		}
+		for (const stateId of Object.values(room.states).flatMap((s) => s.from ?? [])) {
+			if (!room.states[stateId]) problems.push(`${room.id}: a state follows unknown state ${stateId}`);
+		}
 		for (const door of room.doors) {
 			const target = rooms[door.to];
 			if (!target) {

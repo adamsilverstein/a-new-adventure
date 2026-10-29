@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SpawnDef } from './types';
-import { changeableRooms, MAX_DASH_GAP, reachableRooms, ROOMS, START_ROOM, validateRooms } from '.';
+import { changeableRooms, FOREST_ROOMS, FOREST_SETS, MAX_DASH_GAP, reachableRooms, ROOMS, START_ROOM, validateRooms } from '.';
 
 describe('room data', () => {
 	it('is internally consistent', () => {
@@ -23,9 +23,46 @@ describe('room data', () => {
 		expect(changeableRooms().map((r) => r.id).sort()).toEqual(['market-street', 'pot-corridor', 'well-yard']);
 	});
 
-	it('has the village plus eight rooms, all reachable from home', () => {
-		expect(Object.keys(ROOMS)).toHaveLength(9);
-		expect(reachableRooms().size).toBe(9);
+	it('has the village plus eight rooms and fifteen forest rooms, all reachable from home', () => {
+		expect(Object.keys(ROOMS)).toHaveLength(24);
+		expect(reachableRooms().size).toBe(24);
+	});
+
+	it('reaches every forest room from the village through open base-state doors', () => {
+		const seen = new Set<string>();
+		const queue = [START_ROOM];
+		while (queue.length) {
+			const id = queue.shift()!;
+			if (seen.has(id)) continue;
+			seen.add(id);
+			const room = ROOMS[id]!;
+			const blocked = room.states.base.blockedDoors ?? [];
+			for (const door of room.doors) if (!blocked.includes(door.id)) queue.push(door.to);
+		}
+		for (const room of FOREST_ROOMS) expect(seen.has(room.id), room.id).toBe(true);
+	});
+
+	it('enters the forest from the back alley and splits it between the two level teams', () => {
+		expect(ROOMS['back-alley']!.doors.find((d) => d.to === 'forest-edge')).toBeDefined();
+		expect(FOREST_ROOMS).toHaveLength(15);
+		expect(FOREST_ROOMS.every((r) => r.area === 'forest' && r.map)).toBe(true);
+		expect([...FOREST_SETS.a, ...FOREST_SETS.b].sort()).toEqual(FOREST_ROOMS.map((r) => r.id).sort());
+	});
+
+	it('blocks the woodcutter shortcut on both sides in base', () => {
+		expect(ROOMS['woodcutter-camp']!.states.base.blockedDoors).toEqual(['shortcut']);
+		expect(ROOMS['forest-edge']!.states.base.blockedDoors).toEqual(['shortcut']);
+	});
+
+	it('flags shared map cells and chains from unknown states', () => {
+		const edge = ROOMS['forest-edge']!;
+		const bad = {
+			'forest-edge': { ...edge, doors: [], states: { base: { ...edge.states.base, from: ['nowhere'] } } },
+			other: { ...edge, id: 'other', doors: [] },
+		};
+		const problems = validateRooms(bad);
+		expect(problems.some((p) => p.includes('map cell 0,-1 is taken by forest-edge'))).toBe(true);
+		expect(problems.some((p) => p.includes('unknown state nowhere'))).toBe(true);
 	});
 
 	it('covers each onboarding beat once, in a chain from the village', () => {

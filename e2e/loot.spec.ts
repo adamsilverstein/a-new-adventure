@@ -47,7 +47,10 @@ test('a smashed pot sprays coins that fly into the pouch', async ({ page }) => {
 
 	// Coins are on the floor first, not in the pouch.
 	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.coins > 0);
-	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0 && (window.__game as unknown as Hook).loot.coins === 0);
+	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
+	// A coin thrown far along the swing can land outside the magnet: step over to sweep it up.
+	await teleport(page, pot.x + 1.5, pot.z);
+	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.coins === 0);
 	const events = (await game(page)).events;
 	expect(events.indexOf('loot:dropped')).toBeLessThan(events.indexOf('loot:picked'));
 	expect(errors).toEqual([]);

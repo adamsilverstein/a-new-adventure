@@ -117,6 +117,7 @@ describe('guardian system', () => {
 		s.enter('glade');
 		expect(s.state()).toMatchObject({ form: 'old-stag', disposition: 'friendly', state: 'friendly' });
 		expect(s.stag()).toBeUndefined();
+		expect(s.names().filter((n) => n === 'enemy:spawned')).toHaveLength(1);
 		s.step(3);
 		expect(s.names().filter((n) => n === 'enemy:attack')).toEqual([]);
 		s.enter('seal');

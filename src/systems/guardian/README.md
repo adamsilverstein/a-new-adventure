@@ -18,6 +18,7 @@ The forest seal guardian (the Old Stag, D32), its memory of the family, and the 
 - **Yield:** the hit that takes it to 20% health or below (even an overkill) makes it **kneel** instead. It stops attacking, the outline goes and the antlers warm, and a pale ring shows round it. For 0.8 s nothing can hit it, so a combo's follow-through never slays it by accident.
 - **Spare:** leave the glade (any door) while it kneels. Dying there does not count.
 - **Slay:** one deliberate swing by the heir after the grace. Spells and other hits on a kneeling guardian are absorbed.
+- **Contract this relies on:** melee swings and dash strikes resolve with `attackerId: 'player'`; spell hits must resolve with the spell's own `spell:attack.id` (never `'player'`). Otherwise a stray Ember bolt would slay a kneeling guardian.
 
 ## Memory ([`memory.ts`](memory.ts))
 

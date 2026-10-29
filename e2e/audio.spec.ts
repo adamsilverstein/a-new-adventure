@@ -27,7 +27,7 @@ async function countContexts(page: Page): Promise<void> {
 	});
 }
 
-test('smashing a pot asks audio/ for a crunch, and only audio/ makes a context', async ({ page }) => {
+test('smashing a pot asks audio/ for its smash cue, and only audio/ makes a context', async ({ page }) => {
 	await countContexts(page);
 	await bootGame(page, 'audio-smash');
 	await page.evaluate(() => {
@@ -36,7 +36,7 @@ test('smashing a pot asks audio/ for a crunch, and only audio/ makes a context',
 		g.ctx.entities.player.facing.set(1, 0, 0);
 	});
 	await page.keyboard.press('KeyJ');
-	await page.waitForFunction(() => ((window.__game as unknown as { audio: AudioState }).audio.counts.crunch ?? 0) >= 1);
+	await page.waitForFunction(() => ((window.__game as unknown as { audio: AudioState }).audio.counts['smash-pot'] ?? 0) >= 1);
 
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events).toContain('fx:sound');
@@ -73,4 +73,36 @@ test('music and effects sliders drive the buses and persist across a reload', as
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	await expect(page.getByLabel('Music', { exact: true })).toHaveValue('0.3');
 	await expect(page.getByLabel('Effects', { exact: true })).toHaveValue('0.45');
+});
+
+test('opening the inherited chest plays the heirloom chime', async ({ page }) => {
+	await bootGame(page, 'audio-chime');
+	await page.evaluate(() => {
+		const g = window.__game as unknown as {
+			ctx: { entities: { player: { teleport(p: object): void }; interactables: { all(): { id: string; position(): { x: number; z: number } }[] } } };
+		};
+		const chest = g.ctx.entities.interactables.all().find((i) => i.id.endsWith('inherited-chest'))!;
+		const { x, z } = chest.position();
+		g.ctx.entities.player.teleport({ x: x + 0.8, y: 0, z });
+	});
+	await page.evaluate(() => window.__game!.press('interact'));
+	await page.evaluate(() => window.__game!.step(2));
+	await page.evaluate(() => window.__game!.press('interact', false));
+	await page.waitForFunction(() => window.__game!.events.includes('note:shown'));
+	const a = await audio(page);
+	// The chest and its note both ask; the chime's minGap plays it once.
+	expect(a.counts['heirloom-chime']).toBe(1);
+	expect(a.counts['chest-open']).toBe(1);
+});
+
+test('every cue renders inside its length budget and never clips', async ({ page }) => {
+	test.setTimeout(60_000);
+	await bootGame(page, 'audio-measure', 'renderer=none');
+	const cues = await page.evaluate(() => window.__game!.do('measureCues') as Promise<{ cue: string; peak: number; length: number; maxLength: number }[]>);
+	expect(cues.length).toBeGreaterThan(20);
+	for (const c of cues) {
+		expect.soft(c.peak, `${c.cue} peak`).toBeLessThan(0.99);
+		expect.soft(c.peak, `${c.cue} is silent`).toBeGreaterThan(0.01);
+		expect.soft(c.length, `${c.cue} length`).toBeLessThanOrEqual(c.maxLength);
+	}
 });

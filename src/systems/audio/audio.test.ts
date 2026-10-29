@@ -10,6 +10,7 @@ import { MemoryStorage } from '@core/storage';
 import { describe, expect, it, vi } from 'vitest';
 import { createAudioSystem } from '.';
 import { CUES, Ladder } from './cues';
+import { CHIME_CYCLE, chimeKey } from './cues/chime';
 import { AudioEngine, MAX_VOICES } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
@@ -159,6 +160,37 @@ describe('audio engine', () => {
 	});
 });
 
+describe('heirloom chime', () => {
+	it('changes key every generation and comes back round after the cycle', () => {
+		const keys = Array.from({ length: CHIME_CYCLE }, (_, i) => chimeKey(i + 1));
+		expect(new Set(keys).size).toBe(CHIME_CYCLE);
+		for (let g = 1; g < CHIME_CYCLE; g++) expect(chimeKey(g + 1)).not.toBe(chimeKey(g));
+		expect(chimeKey(CHIME_CYCLE + 1)).toBe(chimeKey(1));
+		expect(chimeKey(1)).toBe(0);
+		// Within a fifth of home, so the music box stays in range.
+		expect(keys.every((k) => k >= -5 && k <= 6)).toBe(true);
+	});
+
+	it('plays transposed to the key, once per minGap', () => {
+		let gen = 2;
+		let clock = 0;
+		const fake = new FakeAudioContext();
+		const e = new AudioEngine(defaults, { target: null, create: () => fake.asContext(), random: () => 0.5, clock: () => clock, key: () => chimeKey(gen) });
+		e.play('heirloom-chime');
+		e.play('heirloom-chime');
+		expect(e.snapshot().counts['heirloom-chime']).toBe(1);
+		// The first tine's fundamental is the motif's sol in generation 2's key (G, five below C).
+		const first = fake.sources[0]!.frequency.value;
+		clock = 10;
+		gen = 1;
+		e.play('heirloom-chime');
+		expect(e.snapshot().counts['heirloom-chime']).toBe(2);
+		const sources = fake.sources.filter((s) => s.kind === 'oscillator');
+		const home = sources[sources.length - sources.length / 2]!.frequency.value;
+		expect(first / home).toBeCloseTo(Math.pow(2, -5 / 12), 3);
+	});
+});
+
 describe('jingle ladder', () => {
 	const def = { window: 0.6, steps: 12, jitter: 0.015 };
 	it('climbs a semitone per quick repeat and resets after a pause', () => {
@@ -199,6 +231,7 @@ describe('audio system', () => {
 			entities: new Entities(),
 			rng: new Rng(1),
 			debug: new Debug(),
+			kingdom: { get: () => ({ generation: 1 }) },
 		} as unknown as GameContext;
 		const audio = createAudioSystem();
 		audio.init(ctx);
@@ -211,6 +244,23 @@ describe('audio system', () => {
 		t.bus.emit('fx:sound', { cue: 'crunch', position: { x: 1, y: 0, z: 0 }, strength: 2 });
 		t.bus.emit('fx:sound', { cue: 'jingle' });
 		expect(t.state().counts).toEqual({ crunch: 1, jingle: 1 });
+		t.audio.dispose!();
+	});
+
+	it('hears the moments juice does not: chests, the chime, tells, the sword, menus', () => {
+		const t = setup();
+		const at = { x: 0, y: 0, z: 0 };
+		t.bus.emit('chest:opened', { chestId: 'c', kind: 'inherited', roomId: 'village', position: at });
+		t.bus.emit('note:shown', { text: 'hi', author: 'Gran' });
+		t.bus.emit('chest:opened', { chestId: 'd', kind: 'normal', roomId: 'village', position: at });
+		t.bus.emit('enemy:spawned', { id: 'r1', kind: 'rusher', roomId: 'village', position: at });
+		t.bus.emit('enemy:spawned', { id: 's1', kind: 'swarm', roomId: 'village', position: at });
+		t.bus.emit('enemy:telegraph', { id: 'r1', position: at, durationMs: 400 });
+		t.bus.emit('enemy:telegraph', { id: 's1', position: at, durationMs: 700 });
+		t.bus.emit('player:attack', { origin: at, direction: at, radius: 1, damage: 1, knockback: 1 });
+		t.bus.emit('game:paused', {});
+		expect(t.state().counts).toEqual({ 'chest-open': 2, 'heirloom-chime': 1, 'rusher-tell': 1, swing: 1, 'ui-open': 1 });
+		expect(t.state().unknown).toEqual([]);
 		t.audio.dispose!();
 	});
 

@@ -41,6 +41,9 @@ export function createJuiceSystem(): GameSystem {
 	const lastSound = new Map<SoundId, number>();
 	/** Prop ids already reacted to, so `breakable:smashed` + `wall:broken` for one wall play once. */
 	const handled = new Map<string, number>();
+	/** Smashes this tick, so a dash through a row of pots shares one debris budget. */
+	let smashTick = -1;
+	let smashesThisTick = 0;
 	const offs: (() => void)[] = [];
 	let reducedMotion = false;
 	const stats = { hitStops: 0, lastHitStop: 0, rumbles: 0, impacts: 0 };
@@ -80,8 +83,21 @@ export function createJuiceSystem(): GameSystem {
 		return true;
 	}
 
+	/** combat/ ids damageables `<room>:<prop>`, world/ reports bare prop ids. One key for both. */
+	const propKey = (roomId: RoomId, id: string) => (id.startsWith(`${roomId}:`) ? id : `${roomId}:${id}`);
+
+	/** Debris multiplier for the next smash this tick: 1, 1/2, 1/3... */
+	function smashShare(): number {
+		if (smashTick !== ctx.time.tick) {
+			smashTick = ctx.time.tick;
+			smashesThisTick = 0;
+		}
+		return 1 / ++smashesThisTick;
+	}
+
 	interface Overrides {
 		material?: DebrisMaterial;
+		debrisScale?: number;
 		roomId?: RoomId | null;
 		pitch?: number;
 	}
@@ -92,7 +108,7 @@ export function createJuiceSystem(): GameSystem {
 		stats.impacts++;
 		if (r.hitStop) hitStop(Math.round(r.hitStop * Math.min(1.5, Math.max(0.5, scale))));
 		if (r.shake) shake.add(r.shake * scale);
-		if (r.debris) debris.burst(at, direction, Math.round(r.debris.count * scale), r.debris.speed, o.material ?? r.debris.material ?? 'pot');
+		if (r.debris) debris.burst(at, direction, Math.max(1, Math.round(r.debris.count * scale * (o.debrisScale ?? 1))), r.debris.speed, o.material ?? r.debris.material ?? 'pot');
 		if (r.sparks) sparks.burst(r.sparks.kind, at, Math.round(r.sparks.count * scale), direction === UP ? null : direction);
 		if (r.flash) sparks.pop(at, r.flash * Math.min(1.5, scale));
 		if (r.sound) sound(r.sound, o.pitch ?? rng.range(0.92, 1.08), Math.min(1.2, scale));
@@ -158,12 +174,17 @@ export function createJuiceSystem(): GameSystem {
 
 				// Gameplay outcomes.
 				bus.on('breakable:smashed', ({ id, kind, roomId, position, direction }) => {
-					if (!firstTime(id)) return;
+					if (!firstTime(propKey(roomId, id))) return;
 					const wall = debrisMaterialFor(kind) === 'stone';
-					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind) });
+					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind), debrisScale: smashShare() });
 				}),
 				bus.on('wall:broken', ({ id, roomId, position }) => {
-					if (firstTime(id)) play('wall', position, UP, 1, { roomId });
+					if (firstTime(propKey(roomId, id))) play('wall', position, UP, 1, { roomId, debrisScale: smashShare() });
+				}),
+				// A breakable that survives a hit (cracked wall) still answers, so the swing reads as connecting.
+				bus.on('combat:hit', ({ targetId, team, position }) => {
+					if (team !== 'neutral' || (ctx.entities.damageables.get(targetId)?.health ?? 0) <= 0) return;
+					play('chip', position);
 				}),
 				bus.on('enemy:hit', ({ position, direction }) => play('enemyHit', position, direction)),
 				bus.on('enemy:died', ({ roomId, position }) => play('enemyDied', position, UP, 1, { roomId })),

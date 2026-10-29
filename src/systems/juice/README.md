@@ -5,7 +5,7 @@ Hit-stop, screen shake, debris physics, sparks and coin sparkle, synthesised cru
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, plus gameplay events: `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:died`, `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
+| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, plus gameplay events: `combat:hit`, `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:died`, `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
 | Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects (`juice:debris`, `juice:sparks`, `juice:flash`, `juice:scuffs`), Rapier bodies on `Layer.debris`, `kingdom.room(id).scuffs` (last 30 per room) |
 | Reads | `ctx.settings` (`screenShake`, `rumble`, `volume`), `prefers-reduced-motion`, `ctx.entities.player` (pickup sparks home on the heir), `ctx.entities.currentRoomId` |
 
@@ -15,8 +15,9 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 
 | Event | Hit-stop | Feel |
 |---|---|---|
-| `breakable:smashed` | 3 | crunch, shards in the hit direction, dust, flash, scuff mark |
-| `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ and combat/ both report it |
+| `breakable:smashed` | 3 | crunch, shards in the hit direction, dust, flash, scuff mark. Smashes in one tick share a debris budget (1, 1/2, 1/3...) |
+| `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ (`wall-1`) and combat/ (`village:wall-1`) both report it |
+| `combat:hit` on a `neutral` target that survives | 2 | thud, dust, small shake, so a wall that takes three swings answers each one |
 | `enemy:hit` | 2 | thud, white sparks along the hit |
 | `enemy:died` | 4 | crunch, bone shards, scorch mark |
 | `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves a scorch |

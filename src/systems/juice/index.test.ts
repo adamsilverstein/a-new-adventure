@@ -101,12 +101,34 @@ describe('juice system', () => {
 	});
 
 	it('plays a broken wall once even though combat and world both report it', () => {
+		// The real shapes and order: world's onDeath reports the bare prop id, then combat the damageable id.
 		t.bus.emit('wall:broken', { id: 'wall-1', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
-		t.smash('wall-1', 0, 'cracked-wall');
+		t.smash('village:wall-1', 0, 'cracked-wall');
 		const s = t.state();
 		expect(s.sfx.boom).toBe(1);
 		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(1);
 		expect(t.ctx.kingdom.room('village').scuffs[0]!.kind).toBe('crack');
+	});
+
+	it('answers a breakable hit that does not break it, but not one that does', () => {
+		const wall = { id: 'village:wall-1', health: 2 };
+		t.ctx.entities.damageables.add(wall as never);
+		const hit = () => t.bus.emit('combat:hit', { attackerId: 'player', targetId: wall.id, team: 'neutral', amount: 1, position: { x: 0, y: 0.85, z: 0 } });
+		hit();
+		expect(t.state().sfx.thud).toBe(1);
+		expect(t.time.inHitStop).toBe(true);
+		wall.health = 0;
+		hit();
+		expect(t.state().sfx.thud).toBe(1);
+	});
+
+	it('shares one debris budget across smashes in the same tick', () => {
+		t.smash('pot-1');
+		const one = t.state().debris;
+		t.time.tick += 60;
+		for (let i = 0; i < 5; i++) t.smash(`row-${i}`, i);
+		expect(t.state().debris - one).toBeLessThan(one * 3);
+		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(6);
 	});
 
 	it('keeps scuffs bounded and redraws them on re-entry', () => {

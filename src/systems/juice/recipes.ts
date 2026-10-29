@@ -47,6 +47,15 @@ export const RECIPES = {
 		flash: 2,
 		scuff: { kind: 'crack', r: 1.2 },
 	},
+	/** A breakable hit that doesn't break it yet. */
+	chip: {
+		hitStop: 2,
+		shake: 0.14,
+		sparks: { kind: 'dust', count: 6 },
+		sound: 'thud',
+		rumble: { strong: 0.2, weak: 0.4, durationMs: 60 },
+		flash: 0.8,
+	},
 	enemyHit: {
 		hitStop: 2,
 		shake: 0.2,

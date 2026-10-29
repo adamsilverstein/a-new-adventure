@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { SpawnDef } from './types';
-import { changeableRooms, FOREST_ROOMS, FOREST_SETS, MAX_DASH_GAP, reachableRooms, ROOMS, START_ROOM, validateRooms } from '.';
+import { changeableRooms, doorBlocked, FOREST_ROOMS, FOREST_SETS, MAX_DASH_GAP, reachableRooms, ROOMS, START_ROOM, validateRooms } from '.';
 
 describe('room data', () => {
 	it('is internally consistent', () => {
@@ -20,7 +20,8 @@ describe('room data', () => {
 	});
 
 	it('lists rooms that can change between generations', () => {
-		expect(changeableRooms().map((r) => r.id).sort()).toEqual(['market-street', 'pot-corridor', 'well-yard']);
+		// The M1 village set plus each forest set as its states land.
+		expect(changeableRooms().map((r) => r.id)).toEqual(expect.arrayContaining(['market-street', 'pot-corridor', 'well-yard', ...FOREST_SETS.a]));
 	});
 
 	it('has the village plus eight rooms and fifteen forest rooms, all reachable from home', () => {
@@ -116,5 +117,20 @@ describe('room data', () => {
 		expect(validateRooms(bad).filter((p) => p.includes('spawn'))).toEqual([]);
 		bad[corridor.id]!.states.base.spawns = [{ id: 'r', kind: 'rusher', x: 6, z: 0 }];
 		expect(validateRooms(bad).some((p) => p.includes('spawn r is within 6 m of the east door'))).toBe(true);
+	});
+});
+
+describe('doorBlocked', () => {
+	it('bars the woodcutter shortcut from both sides until the camp is cleared', () => {
+		expect(doorBlocked(ROOMS, 'forest-edge', 'base', 'shortcut', 'base')).toBe(true);
+		expect(doorBlocked(ROOMS, 'woodcutter-camp', 'base', 'shortcut', 'base')).toBe(true);
+		expect(doorBlocked(ROOMS, 'forest-edge', 'overgrown', 'shortcut', 'base')).toBe(true);
+		expect(doorBlocked(ROOMS, 'forest-edge', 'base', 'shortcut', 'cleared')).toBe(false);
+		expect(doorBlocked(ROOMS, 'forest-edge', 'scorched', 'shortcut', 'scorched')).toBe(false);
+		expect(doorBlocked(ROOMS, 'woodcutter-camp', 'cleared', 'shortcut', 'overgrown')).toBe(false);
+	});
+
+	it('leaves ordinary doors open', () => {
+		expect(doorBlocked(ROOMS, 'forest-edge', 'base', 'east', 'base')).toBe(false);
 	});
 });

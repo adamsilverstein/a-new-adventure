@@ -175,6 +175,18 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			}
 			break;
 		}
+		case 'cleared': {
+			// A sawn stump beside the threshold and a short stack of cut logs: someone worked here.
+			add(new CylinderGeometry(0.35, 0.4, 0.4, 10), mats.barricade, -1.5, 0.2, 0.7);
+			for (const [y, z] of [
+				[0.15, 0.5],
+				[0.15, 0.85],
+				[0.43, 0.68],
+			] as const) {
+				add(new CylinderGeometry(0.14, 0.14, 0.9, 8), mats.barricade, 1.5, y, z, 0, 0, Math.PI / 2);
+			}
+			break;
+		}
 	}
 
 	// A tell that changed this generation pulses; older ones sit still.

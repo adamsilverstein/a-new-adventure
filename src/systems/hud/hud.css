@@ -409,3 +409,40 @@
 	outline-offset: 0.25em;
 	box-shadow: 0 0 0 0.45em #000;
 }
+
+/* Interact prompt: a key cap and a verb, floating over the chest, bank or relic in reach. */
+.hud-interact {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	display: flex;
+	align-items: center;
+	gap: 0.35em;
+	padding: 0.25em 0.6em 0.25em 0.3em;
+	border-radius: 2em;
+	background: var(--hud-panel);
+	font-weight: 700;
+	white-space: nowrap;
+	transform: translate(-50%, -100%);
+	animation: hud-pop 0.25s ease-out;
+}
+
+.hud-interact-key {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.6em;
+	block-size: 1.6em;
+	padding: 0 0.3em;
+	border: 0.12em solid var(--hud-fg);
+	border-block-end-width: 0.25em;
+	border-radius: 0.3em;
+	background: #2f2a37;
+	font: inherit;
+	font-size: 0.95em;
+}
+
+/* Pad buttons are round, keys are square: the shape says which device. */
+.hud-interact-key[data-device='gamepad'] {
+	border-radius: 50%;
+	border-block-end-width: 0.12em;
+}

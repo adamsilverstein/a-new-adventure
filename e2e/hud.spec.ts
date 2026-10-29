@@ -41,6 +41,37 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-tr')).toHaveAttribute('aria-label', /Generation 1, \w+/);
 	});
 
+	test('shows the interact key over a chest in reach', async ({ page }) => {
+		await bootGame(page, 'hud-interact');
+		const bubble = page.locator('#hud-interact');
+		await expect(bubble).toBeHidden();
+		await page.evaluate(() => {
+			type Ctx = { entities: { player: { position: { x: number; z: number } }; interactables: { add(i: unknown): () => void } } };
+			const ctx = window.__game!.ctx as Ctx;
+			const at = ctx.entities.player.position;
+			(window as unknown as { off: () => void }).off = ctx.entities.interactables.add({
+				id: 'test-chest',
+				roomId: 'village',
+				position: () => ({ x: at.x + 0.5, y: 0, z: at.z }),
+				radius: 1.5,
+				prompt: 'prompt.open',
+				enabled: () => true,
+				interact: () => {},
+			});
+		});
+		await expect(bubble).toBeVisible();
+		await expect(bubble).toContainText('E');
+		await expect(bubble).toContainText('Open');
+		// Follows a remap.
+		await page.evaluate(() => {
+			const s = window.__game!.settings as { bindings: { keyboard: Record<string, string[]> } };
+			window.__game!.do('setSettings', { bindings: { ...s.bindings, keyboard: { ...s.bindings.keyboard, interact: ['KeyF'] } } });
+		});
+		await expect(page.locator('.hud-interact-key')).toHaveText('F');
+		await page.evaluate(() => (window as unknown as { off: () => void }).off());
+		await expect(bubble).toBeHidden();
+	});
+
 	test('shows the inherited item and the ancestor note', async ({ page }) => {
 		await bootGame(page, 'hud-inherit');
 		await page.evaluate(() => {

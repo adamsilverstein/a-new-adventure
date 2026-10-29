@@ -37,3 +37,41 @@ export function prettifyId(id: string): string {
 	const words = id.replace(/[-_]+/g, ' ').trim();
 	return words.charAt(0).toUpperCase() + words.slice(1);
 }
+
+interface Spot {
+	position(): { x: number; z: number };
+	radius: number;
+	enabled(): boolean;
+}
+
+/** The interactable player/ would use: the nearest enabled one whose radius covers the heir, on the XZ plane. */
+export function nearestInteractable<T extends Spot>(items: readonly T[], at: { x: number; z: number }): T | null {
+	let best: T | null = null;
+	let bestD = Infinity;
+	for (const item of items) {
+		if (!item.enabled()) continue;
+		const p = item.position();
+		const d = Math.hypot(p.x - at.x, p.z - at.z);
+		if (d <= item.radius && d < bestD) {
+			best = item;
+			bestD = d;
+		}
+	}
+	return best;
+}
+
+const PAD_GLYPHS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
+
+/** Short glyph text for a binding: `KeyE` -> `E`, `Enter` -> `Enter`, pad 3 -> `Y`. */
+export function bindingGlyph(code: string | number): string {
+	if (typeof code === 'number') return PAD_GLYPHS[code] ?? String(code);
+	if (code.startsWith('Key')) return code.slice(3);
+	if (code.startsWith('Digit')) return code.slice(5);
+	return code.replace(/(Left|Right)$/, '').replace(/^Escape$/, 'Esc').replace(/^Mouse(\d)$/, 'M$1');
+}
+
+/** First keyboard binding that isn't a mouse button, else the first one. */
+export function keyboardGlyph(codes: readonly string[]): string {
+	const code = codes.find((c) => !c.startsWith('Mouse')) ?? codes[0];
+	return code === undefined ? '?' : bindingGlyph(code);
+}

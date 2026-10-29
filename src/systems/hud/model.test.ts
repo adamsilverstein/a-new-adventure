@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatHearts, heartFills, pouchState, prettifyId } from './model';
+import { bindingGlyph, formatHearts, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -44,5 +44,25 @@ describe('prettifyId', () => {
 	it('turns ids into readable names', () => {
 		expect(prettifyId('grandmothers-boots')).toBe('Grandmothers boots');
 		expect(prettifyId('iron_ring')).toBe('Iron ring');
+	});
+});
+
+describe('nearestInteractable', () => {
+	const spot = (id: string, x: number, z: number, radius = 1.5, on = true) => ({ id, position: () => ({ x, y: 0, z }), radius, enabled: () => on });
+
+	it('picks the nearest enabled spot in range, like player/', () => {
+		const items = [spot('far', 5, 0), spot('near', 1, 0), spot('nearer-off', 0.5, 0, 1.5, false), spot('mid', 1.2, 0)];
+		expect(nearestInteractable(items, { x: 0, z: 0 })?.id).toBe('near');
+		expect(nearestInteractable(items, { x: 10, z: 10 })).toBeNull();
+	});
+});
+
+describe('glyphs', () => {
+	it('shows the key, skipping mouse buttons on keyboard', () => {
+		expect(keyboardGlyph(['KeyE', 'KeyK'])).toBe('E');
+		expect(keyboardGlyph(['Mouse1', 'Enter'])).toBe('Enter');
+		expect(keyboardGlyph(['Mouse1'])).toBe('M1');
+		expect(bindingGlyph(3)).toBe('Y');
+		expect(bindingGlyph('ShiftLeft')).toBe('Shift');
 	});
 });

@@ -29,12 +29,13 @@ export const sunkenPath: RoomDef = {
 				{ id: 'ditch-2', kind: 'gap', x: 1.5, z: 0, w: 19, d: 1.5 },
 				{ id: 'ditch-3', kind: 'gap', x: -1.5, z: -4.5, w: 19, d: 1.5 },
 				// Moat round the chest island in the south-west corner (walls and ditch-1 close the other sides).
-				{ id: 'moat', kind: 'gap', x: -7.25, z: 7.125, w: 1.5, d: 3.75 },
+				// Far enough in that the chest is on screen from the south door.
+				{ id: 'moat', kind: 'gap', x: -5.75, z: 7.125, w: 1.5, d: 3.75 },
 				// Broken lips on the near side of each ditch, so the edges read.
 				{ id: 'lip-1', kind: 'rubble', x: -3.5, z: 5.55, w: 1.2, d: 0.5, h: 0.3 },
 				{ id: 'lip-2', kind: 'rubble', x: 4.5, z: 1.05, w: 1.4, d: 0.5, h: 0.3 },
 				{ id: 'lip-3', kind: 'rubble', x: -5, z: -3.45, w: 1.2, d: 0.5, h: 0.3 },
-				{ id: 'lip-moat', kind: 'rubble', x: -6.2, z: 8.3, w: 0.5, d: 1, h: 0.3 },
+				{ id: 'lip-moat', kind: 'rubble', x: -4.7, z: 8.3, w: 0.5, d: 1, h: 0.3 },
 				// Roots and trunks along the trail, kept off the middle so the dash line stays clear.
 				{ id: 'tree-a1', kind: 'tree', x: 3.5, z: 2.3, w: 1, d: 1 },
 				{ id: 'tree-a2', kind: 'tree', x: -4.5, z: 2.2, w: 1, d: 1 },
@@ -45,7 +46,7 @@ export const sunkenPath: RoomDef = {
 				{ id: 'tree-start-e', kind: 'tree', x: 6.5, z: 7.6, w: 1.2, d: 1.2 },
 			],
 			props: [
-				{ id: 'island-chest', kind: 'chest', x: -9.5, z: 7.2, rotation: Math.PI / 2, loot: 10 },
+				{ id: 'island-chest', kind: 'chest', x: -8, z: 7.2, rotation: Math.PI / 2, loot: 10 },
 				// Pots mark the long way round, one at each bend.
 				{ id: 'bend-pot-1', kind: 'pot', x: 9.8, z: 6.5, loot: 1 },
 				{ id: 'bend-pot-2', kind: 'pot', x: -9.8, z: 2.2, loot: 2 },

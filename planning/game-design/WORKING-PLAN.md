@@ -1,4 +1,4 @@
-# Working plan (v0.2, after phase 2, 2026-10-28)
+# Working plan (v0.3, after phase 3, 2026-10-28)
 
 ## Pitch
 "It's a fantasy roguelite where you explore a kingdom for treasure and magic, but when you die your heir inherits a world that remembers everything your forebearers did." (P1-11)
@@ -37,10 +37,39 @@ Hook (P1-05, untested): generational world change plus AI-driven world logic.
 - Success (P2-15): the designer enjoys it and keeps coming back; port to Steam when it feels ready; any Steam sales count. No wishlist target.
 
 ## Core loop
-Not yet discussed (phase 3 next). Constraint from D11: the per-run decisions come from movement, combat and exploration, not build choices.
+Designer directive: the game must be SUPER FUN, proven by play, not asserted (O11).
+
+- Single player against the world (P3-16). Core verb: **explore** (D14). Verbs: move and dash, attack and cast found spells, interact (chests, doors, keys, levers, teleport spots, and talking, D16) (P3-02).
+- Toy (P3-15): dash and smash. Dashing through rooms, pots and crates bursting into loot, kicking doors open.
+- First 30 seconds (P3-01): a 3-second generation card, then the heir walks out of the family house with control at once. First reward (P3-19): the inherited chest, opened within 30 seconds, holding an ancestor's item that works immediately.
+- The loop (D15):
+
+```
+Room (30-90 s):   enter -> fight or solve -> loot -> open the way on -> next room
+Run (10-15 min):  leave home -> read what changed -> push deeper -> push on or bank? -> die (or bank home)
+Generation:       death -> heir inherits banked items and deeds -> kingdom shifts state -> next run
+Goal:             gather key pieces from each region -> break the seals -> the sealed treasure
+```
+
+- Run shape (P3-25): 0-3 min home and village, 3-10 min a region, 10-15 min push-or-bank climax near a guardian or seal. Sitting: 3-4 runs (P3-06).
+- Repeated choice (P3-14): push on or bank it. Strategic action (P3-04): route for the bank. Preparation (P3-10): read what changed and route; knowledge, not loadout.
+- Scarce resources (P3-17): health and carried, unbanked loot. No managed economy.
+- Dominant skill (P3-12): memory of the persistent map and reading what changed; combat timing second.
+- Place (P3-11): generational terrain changes tactics (collapsed bridge, flooded hall, rebuilt wall).
+- Randomness (P3-13): fills, not layout. Enemy mixes, drops and which authored state a place moves to.
+- Hidden (P3-18): changes are unseen until visited; the player remembers what NPCs forgot, except long-lived witnesses.
+- Enemies, first region (P3-22): melee rusher, ranged caster, tank, swarm, and one remembering guardian.
+- Modes (P3-09): about 95% play; a map that remembers each generation's finds; a family tree or chronicle between runs.
+
+## Prototype (D17)
+Two days, Three.js angled greybox: village plus about 8 rooms; move, dash, attack, smash; 2 enemy types; chests. On death, the heir opens the inherited chest and 2-3 rooms have changed. Out: spells, the guardian, runtime AI, art, audio, map and tree screens.
+- Go: players dash-smash for fun unprompted and start a second run to see what changed.
+- Pivot: only one of the two lands.
+- Stop: neither does.
+- Also the first measure of agent leverage (O1).
 
 ## Challenge and progression
-Not yet discussed in full. Automatic growth plus found magic items that stack across runs and generations (D11); stacking power needs a counterweight in phase 4.
+Not yet discussed in full (phase 4 next). Push-or-bank needs a death rule for carried loot. Automatic growth plus found magic items that stack across runs and generations (D11); stacking power needs a counterweight in phase 4.
 
 ## Macro structure and scope tier
 Not yet discussed in full. One persistent, hand-crafted kingdom map changed by time (D3). Full vision: 10-15 minute sessions and 20-30 hours to explore everything (P1-06). Smallest version: one region (a village, a forest, a dungeon or two) across three generations, about 2-3 hours (P1-06a); candidate first playable slice.
@@ -90,12 +119,17 @@ Hobby first; port to Steam when the designer feels it is ready, any sales count 
 - O8: stranger-test the hook with three roguelite players.
 - O9: revisit offered-power choices after the prototype.
 - O10: design the Steam capsule (phase 8).
-- Resolved: O4 runtime AI scope (D4); C1 browser vs local LLM (D5); C2 AI hook vs D4/D5 scope (D10).
+- O11: prove the game is super fun through play, with strangers, before building content.
+- Resolved: O4 runtime AI scope (D4); C1 browser vs local LLM (D5); C2 AI hook vs D4/D5 scope (D10); C3 no talk verb vs the remembering troll (D16).
 
-## Decisions this phase
+## Decisions in phases 2 and 3
 - D8: Runs are 10-15 minutes, chained 3-4 per sitting.
 - D9: Challenge serves discovery.
 - D10: Transformative AI is the opt-in layer, not the baseline.
 - D11: Automatic growth; power comes from found items that stack across runs.
 - D12: Genre kept, odds accepted.
 - D13: Trim the business questions; prioritise the prototype.
+- D14: Core verb: explore.
+- D15: Loop: rooms inside runs inside generations.
+- D16: Talking is an interaction, not a verb.
+- D17: Prototype: the toy plus one generation.

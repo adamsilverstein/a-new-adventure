@@ -58,11 +58,39 @@ describe('kit', () => {
 	});
 
 	it('keeps block pieces near their footprint', () => {
-		for (const piece of [kit.house({ w: 8, d: 5, h: 3.5 }), kit.stoneWall({ w: 6, d: 0.5, h: 3 }), kit.platform(footprint), kit.thicket(footprint)]) {
+		// Each piece fills the block it stands for: overhangs (eaves, crowns, moss) stay within
+		// 0.6 m a side, nothing hangs more than 0.35 m below the floor, and it rises at most `tall` x h.
+		const f = { w: 3, d: 2, h: 2, seed: 4 };
+		const cases: [string, Object3D, typeof f, number][] = [
+			['house', kit.house({ ...f, w: 8, d: 5, h: 3.5 }), { ...f, w: 8, d: 5, h: 3.5 }, 2],
+			['stoneWall', kit.stoneWall({ ...f, w: 6, d: 0.5, h: 3 }), { ...f, w: 6, d: 0.5, h: 3 }, 1.1],
+			['column', kit.column(f), f, 1.05],
+			['platform', kit.platform(f), f, 1.05],
+			['fence', kit.fence(f), f, 1.1],
+			['tent', kit.tent(f), f, 1.15],
+			['stall', kit.stall(f), f, 1.4],
+			['slab', kit.slab(f), f, 1.05],
+			['shelf', kit.shelf(f), f, 1.05],
+			['trough', kit.trough(f), f, 1.05],
+			['thicket', kit.thicket(f), f, 1.2],
+			['rockPile', kit.rockPile(f), f, 1.1],
+			['outcrop', kit.outcrop(f), f, 1.1],
+			['standingStone', kit.standingStone(f), f, 1.3],
+			['planks', kit.planks(f), f, 1.05],
+			['grove', kit.grove(f), f, 1.6],
+			['log', kit.log(f), f, 1.2],
+			['woodpile', kit.woodpile(f), f, 1.05],
+			['campfire', kit.campfire(f), f, 1.05],
+			// Crowns over a 0.5 m boundary wall spread a tree's width: give it the crown, not the wall.
+			['treeLine', kit.treeLine({ ...f, w: 8, d: 0.5, h: 3 }), { ...f, w: 8, d: 1.5, h: 3 }, 1.7],
+			['rock', kit.rock(f), f, 1.1],
+		];
+		for (const [name, piece, fp, tall] of cases) {
 			const box = new Box3().setFromObject(piece);
-			// Bushes may sink a little into the ground; nothing hangs far below it.
-			expect(box.min.y).toBeGreaterThanOrEqual(-0.3);
-			expect(box.max.x - box.min.x).toBeLessThan(10);
+			expect.soft(box.max.x - box.min.x, `${name} width`).toBeLessThanOrEqual(fp.w + 1.2);
+			expect.soft(box.max.z - box.min.z, `${name} depth`).toBeLessThanOrEqual(fp.d + 1.2);
+			expect.soft(box.min.y, `${name} bottom`).toBeGreaterThanOrEqual(-0.35);
+			expect.soft(box.max.y, `${name} top`).toBeLessThanOrEqual(fp.h * tall);
 		}
 	});
 

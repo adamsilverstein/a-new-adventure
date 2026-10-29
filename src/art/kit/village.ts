@@ -429,9 +429,8 @@ export function tent({ w, d, h, seed = 1 }: Footprint): Group {
 	for (const s of [-1, 1]) {
 		p.add(new BoxGeometry(slope, 0.06, d), { color: 0xa88a60, top: canvas, at: [(s * w) / 4, h / 2, 0], rot: [0, 0, -s * pitch] });
 	}
-	// Back panel and a dark doorway on the front.
-	p.add(new CylinderGeometry(w / 2 / Math.cos(Math.PI / 6) * 0.98, w / 2 / Math.cos(Math.PI / 6) * 0.98, 0.04, 3), { color: canvas, at: [0, h / 3, -d / 2], rot: [Math.PI / 2, 0, 0], scale: [1, 1, (h / (w / 2)) * 0.58] });
-	p.add(new CylinderGeometry(w / 4, w / 4, 0.04, 3), { color: 0x2a2018, at: [0, h / 4, d / 2], rot: [Math.PI / 2, 0, 0], scale: [1, 1, (h / (w / 2)) * 0.58] });
+	// A dark doorway on the front, under the ridge.
+	p.add(new BoxGeometry(w * 0.28, h * 0.6, 0.03), { color: 0x2a2018, at: [0, h * 0.3, d / 2] });
 	p.add(new CylinderGeometry(0.05, 0.05, d + 0.4, 5), { color: PALETTE.timberDark, at: [0, h, 0], rot: [Math.PI / 2, 0, 0] });
 	for (const s of [-1, 1]) p.add(new CylinderGeometry(0.05, 0.05, h + 0.2, 5), { color: PALETTE.timberDark, at: [0, (h + 0.2) / 2, (s * d) / 2] });
 	return wrap('kit:tent', p);

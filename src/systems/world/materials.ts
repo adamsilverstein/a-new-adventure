@@ -1,3 +1,4 @@
+import { vertexColourMaterial } from '@art/materials';
 import { PALETTE, paletteColour } from '@art/palette';
 import { DoubleSide, MeshStandardMaterial } from 'three';
 
@@ -43,6 +44,8 @@ export function createMaterials() {
 		bramble: m(0x5b3f48),
 		rottenLog: m(0x8a7357),
 		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
+		// Kit brambles draw with this, so the colour-safe setting can darken them all live.
+		brambleKit: vertexColourMaterial().clone(),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 	};
 }
@@ -54,4 +57,6 @@ export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
 	mats.water.color.setHex(paletteColour('water', colourSafe));
 	mats.ripple.color.setHex(colourSafe ? 0xffffff : 0xbfe3ff);
 	mats.vine.color.setHex(paletteColour('leafDark', colourSafe));
+	// Brambles move from green to near-black, so they part from the grass by value, not hue.
+	mats.brambleKit.color.setHex(colourSafe ? 0x3a3a3a : 0xffffff);
 }

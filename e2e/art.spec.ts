@@ -91,3 +91,37 @@ test('the cracked wall takes hits along its face, not from 1.5 m in front of it'
 	// Near its end, where a centred circle would barely reach, the face still takes the hit.
 	expect(await swingFrom(1.3, -0.7)).toBeGreaterThan(0);
 });
+
+test('the log measures a hit from the attack, not from where the heir stands', async ({ page }) => {
+	await bootGame(page, 'art-log-origin');
+	const hit = await page.evaluate(() => {
+		const g = window.__game! as unknown as {
+			ctx: { entities: { player: { teleport(p: object): void }; damageables: { get(id: string): { health: number } | undefined } } };
+			do(a: string, ...args: unknown[]): unknown;
+			emit(type: string, payload: unknown): void;
+		};
+		g.do('enterRoom', 'fallen-oak', 'west');
+		// The heir stands far from the log; the swing itself lands at the log's east end, as a spell's would.
+		g.ctx.entities.player.teleport({ x: -6, y: 0, z: 4 });
+		const before = g.ctx.entities.damageables.get('fallen-oak:rotten-log')!.health;
+		g.emit('player:attack', { origin: { x: 6.8, y: 0.5, z: 0.9 }, direction: { x: 0, y: 0, z: -1 }, radius: 0.5, damage: 1, knockback: 0 });
+		return before - g.ctx.entities.damageables.get('fallen-oak:rotten-log')!.health;
+	});
+	expect(hit).toBeGreaterThan(0);
+});
+
+test('a smashed prop frees its meshes at once', async ({ page }) => {
+	await bootGame(page, 'art-dispose');
+	const freed = await page.evaluate(async () => {
+		const g = window.__game! as unknown as {
+			ctx: { renderer: { info: { memory: { geometries: number } } } | null; entities: { damageables: { get(id: string): { onDeath?(): void } | undefined } } };
+		};
+		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		await frame();
+		const before = g.ctx.renderer!.info.memory.geometries;
+		g.ctx.entities.damageables.get('village:pot-1')!.onDeath!();
+		await frame();
+		return before - g.ctx.renderer!.info.memory.geometries;
+	});
+	expect(freed).toBeGreaterThan(0);
+});

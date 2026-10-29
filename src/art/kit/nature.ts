@@ -1,5 +1,6 @@
 import {
 	ConeGeometry,
+	type Material,
 	CylinderGeometry,
 	DodecahedronGeometry,
 	Group,
@@ -107,8 +108,12 @@ export function grove({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): 
 	return wrap('kit:grove', p);
 }
 
-/** A thorny bramble clump, about 1 m across: breakable, and burnable by the Ember spell. */
-export function bramble({ seed = 1 }: { seed?: number } = {}): Group {
+/**
+ * A thorny bramble clump, about 1 m across: breakable, and burnable by the
+ * Ember spell. Pass `material` (vertex-coloured) to tint every bramble at
+ * once, as world/ does for the colour-safe setting.
+ */
+export function bramble({ seed = 1, material }: { seed?: number; material?: Material } = {}): Group {
 	const p = new Parts(seed);
 	for (let i = 0; i < 5; i++) {
 		const a = (i / 5) * Math.PI * 2 + p.rng.next();
@@ -143,7 +148,11 @@ export function bramble({ seed = 1 }: { seed?: number } = {}): Group {
 		const a = p.rng.next() * Math.PI * 2;
 		p.add(new SphereGeometry(0.05, 6, 4), { color: PALETTE.mushroom, at: [Math.sin(a) * 0.4, 0.45 + p.rng.next() * 0.3, Math.cos(a) * 0.4] });
 	}
-	return wrap('kit:bramble', p);
+	if (!material) return wrap('kit:bramble', p);
+	const g = new Group();
+	g.name = 'kit:bramble';
+	g.add(p.build('kit:bramble:mesh', material));
+	return g;
 }
 
 /** A rock, sized to its footprint. Mossy on top in the forest. */

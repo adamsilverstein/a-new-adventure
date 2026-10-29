@@ -32,4 +32,10 @@ describe('enemy obstacles', () => {
 		expect(blocksShot(o, 5.1, 0)).toBe(true);
 		expect(blocksShot(o, -4, 3)).toBe(false);
 	});
+
+	it('treats trees like pillars: walked round and solid to shots', () => {
+		const forest = buildObstacles(room, { blocks: [{ kind: 'tree' as const, x: 0, z: 0, w: 1, d: 1 }] });
+		expect(resolveCircle(forest, 0.6, 0, 0.5).x).toBeCloseTo(1);
+		expect(blocksShot(forest, 0, 0)).toBe(true);
+	});
 });

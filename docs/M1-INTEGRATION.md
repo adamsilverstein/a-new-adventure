@@ -76,6 +76,10 @@ Screenshots from the play-through are in `~/Downloads/ana-m1-*.png`
 | Generation card could vanish unseen: its timer counted raw frame time, so slow boot frames ate the 2 s card | CI flake in hud.spec | hud (#43) | Fixed in 04093cd (card counts at most 0.1 s per frame), re-merged |
 | With the Continue prompt, `?skipIntro=1` makes hud continue on the next frame, so e2e waiting to see generation's pending continue raced | smoke and generation specs timed out | generation (#40), integration | Helpers accept either a pending prompt or hud's auto-continue (f363f94 and the smoke test); the M1 loop boots without skipIntro and uses the real prompt |
 | Specs that assumed run 2 auto-starts | combat, loot, telemetry specs after the Continue change | loot (98df891), telemetry (0936161); combat fixed on integration (combat teammate shut down) | Fixed, re-merged |
+| QA H2/H3: door tells clipped or off screen at spawn; walking into a gap snapped back about 8 times a second with full shake; the dash only cleared the gap from close in | QA play-through | world (#38) | Fixed in db9c4c8, 384d64c, 4198bd9 (fall once, narrower gaps, tells readable from the first screen), re-merged |
+| QA H1/P6: no interact prompt, card skip | QA | hud (#43) | Fixed in 257ef90, cc64820, re-merged |
+| QA P7: favicon 404, the only console error | QA | scaffold (#35) | Fixed in 6ecd608 (SVG favicon), re-merged |
+| Combat death e2e assumed run 2 auto-starts | integration | combat (#36) | Pushed 3dc5c3c to `combat-enemies`; passes with and without the prompt |
 | Slow-runner timeouts: loot spray test, hud remap test, player's real-time latency test, the M1 loop | CI | loot (5b3fa4b), hud (d69203c), player (2fb520f, skipped on CI), integration (150 s budget; CI job limit 15 to 25 min) | Fixed |
 
 Not bugs, but worth knowing:
@@ -131,8 +135,14 @@ Outside the build: the three stranger sessions and the gate decision.
 
 ## Recommended merge order
 
-Merge the stack in the table's order; each PR's base is `scaffold`, so once
-#35 is in, retarget the next one to `main` before merging it:
+Merge the stack in this order; each PR's base is `scaffold`, so once #35 is
+in, retarget the next one to `main` before merging it.
+
+**#40 and #43 go together, #43 straight after #40.** generation (#40) holds
+run 2 until `run:continue`, and only hud's prompt (#43) sends it. Main with
+#40 and without #43 soft-locks after the first death. The `run:continue` line
+in `src/core/events.ts` is identical in #40, #43 and #45, so they merge
+cleanly in any order after that.
 
 ```sh
 # Merge #35 (scaffold) first, then for each PR in order: retarget, merge.
@@ -140,9 +150,9 @@ gh pr edit 38 --base main               # world
 gh pr edit 39 --base main               # player
 gh pr edit 36 --base main               # combat and enemies
 gh pr edit 42 --base main               # loot
-gh pr edit 40 --base main               # generation
 gh pr edit 37 --base main               # juice
-gh pr edit 43 --base main               # hud
+gh pr edit 40 --base main               # generation - then immediately:
+gh pr edit 43 --base main               # hud (the Continue prompt #40 needs)
 gh pr edit 45 --base main               # telemetry
 gh pr edit 44 --base main               # playtest kit
 gh pr edit 41 --base main               # art spike (independent of the game)
@@ -150,8 +160,12 @@ gh pr edit 41 --base main               # art spike (independent of the game)
 
 If the repo deletes head branches on merge, GitHub retargets the open PRs to
 `main` by itself when `scaffold` goes; the `gh pr edit` lines are then no-ops.
-After the stack, merge the integration PR: by then it only carries the smoke
-test, latency measurement, deploy workflow and this report.
+
+Every fix found here that belongs to a system lives on that system's branch
+too (for example the combat death e2e continue step on #36, and the favicon
+and CI time limit on #35), so the stack works without this PR. After the
+stack, merge the integration PR: by then it only carries the smoke test,
+latency measurement, deploy workflow and this report.
 
 Or merge the integration PR alone instead of the stack: it contains every
 branch above as real merge commits, so history keeps each system's commits.

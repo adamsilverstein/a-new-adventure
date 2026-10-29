@@ -1,4 +1,5 @@
 import { DEFAULT_SETTINGS } from '@core/settings';
+import { CUES, type CueDef } from './cues';
 import { AudioEngine } from './engine';
 
 /** One cue on a render timeline. */
@@ -7,6 +8,8 @@ export interface Hit {
 	at: number;
 	pan?: number;
 	gain?: number;
+	/** Pitch multiplier, eg. a generation's chime key. */
+	pitch?: number;
 }
 
 /** Anything that plays cues at the context's current time: the engine, or M1's Sfx for a before/after. */
@@ -30,20 +33,20 @@ export async function renderHits(hits: Hit[], seconds: number, player: Player = 
 	return ac.startRendering();
 }
 
-/** Plays hits through a fresh AudioEngine at the default settings, centred pitch. */
-export function enginePlayer(): Player {
+/** Plays hits through a fresh AudioEngine, centred pitch, at the default settings unless `volumes` says otherwise. */
+export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0): Player {
 	let engine: AudioEngine | null = null;
 	let clock = 0;
 	return (ac, hit) => {
-		engine ??= new AudioEngine(DEFAULT_SETTINGS, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5 });
+		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key });
 		clock = hit.at;
-		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1 });
+		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
 	};
 }
 
-/** 16-bit PCM WAV of a rendered buffer. */
-export function toWav(buf: AudioBuffer): Uint8Array {
-	const channels = buf.numberOfChannels;
+/** 16-bit PCM WAV of a rendered buffer. `mono` folds it to one channel, for smaller PR samples. */
+export function toWav(buf: AudioBuffer, mono = false): Uint8Array {
+	const channels = mono ? 1 : buf.numberOfChannels;
 	const frames = buf.length;
 	const out = new DataView(new ArrayBuffer(44 + frames * channels * 2));
 	const str = (o: number, s: string) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
@@ -60,7 +63,7 @@ export function toWav(buf: AudioBuffer): Uint8Array {
 	out.setUint16(34, 16, true);
 	str(36, 'data');
 	out.setUint32(40, frames * channels * 2, true);
-	const data = Array.from({ length: channels }, (_, c) => buf.getChannelData(c));
+	const data = mono ? [mixdown(buf)] : Array.from({ length: channels }, (_, c) => buf.getChannelData(c));
 	let o = 44;
 	for (let i = 0; i < frames; i++) {
 		for (let c = 0; c < channels; c++) {
@@ -70,6 +73,15 @@ export function toWav(buf: AudioBuffer): Uint8Array {
 		}
 	}
 	return new Uint8Array(out.buffer);
+}
+
+function mixdown(buf: AudioBuffer): Float32Array {
+	const out = new Float32Array(buf.length);
+	for (let c = 0; c < buf.numberOfChannels; c++) {
+		const d = buf.getChannelData(c);
+		for (let i = 0; i < d.length; i++) out[i]! += d[i]! / buf.numberOfChannels;
+	}
+	return out;
 }
 
 /** Seed Math.random (the noise bursts use it) so two renders draw the same noise. */
@@ -84,4 +96,52 @@ export function seedRandom(seed: number): () => void {
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
 	return () => (Math.random = real);
+}
+
+export interface CueMeasure {
+	cue: string;
+	/** Loudest sample, 1 is full scale. */
+	peak: number;
+	/** Seconds until the sound last rises above -60 dB. */
+	length: number;
+	maxLength: number;
+}
+
+/** Concatenate rendered buffers with `gap` seconds of silence between them. */
+export function concat(bufs: AudioBuffer[], gap = 0): AudioBuffer {
+	const rate = bufs[0]!.sampleRate;
+	const gapFrames = Math.round(gap * rate);
+	const length = bufs.reduce((n, b) => n + b.length + gapFrames, 0);
+	const out = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: rate });
+	let o = 0;
+	for (const b of bufs) {
+		for (let c = 0; c < 2; c++) out.getChannelData(c).set(b.getChannelData(Math.min(c, b.numberOfChannels - 1)), o);
+		o += b.length + gapFrames;
+	}
+	return out;
+}
+
+/**
+ * Render every cue alone at the loudest the game allows (every slider at
+ * 100%, strength at its 1.2 cap) and measure it, for the clipping and
+ * length-budget checks in e2e/audio.spec.ts.
+ */
+export async function measureCues(): Promise<CueMeasure[]> {
+	const loudest = { ...DEFAULT_SETTINGS, volume: 1, musicVolume: 1, sfxVolume: 1 };
+	const out: CueMeasure[] = [];
+	for (const [cue, def] of Object.entries(CUES) as [string, CueDef][]) {
+		const buf = await renderHits([{ cue, at: 0, gain: 1.2 }], def.maxLength + 1, enginePlayer(loudest));
+		let peak = 0;
+		let last = 0;
+		for (let c = 0; c < buf.numberOfChannels; c++) {
+			const data = buf.getChannelData(c);
+			for (let i = 0; i < data.length; i++) {
+				const v = Math.abs(data[i]!);
+				if (v > peak) peak = v;
+				if (v > 0.001 && i > last) last = i;
+			}
+		}
+		out.push({ cue, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
+	}
+	return out;
 }

@@ -1,11 +1,18 @@
 /**
- * Render the cue catalogue to WAV through an OfflineAudioContext, for PR samples.
+ * Render cues to WAV through an OfflineAudioContext, for PR samples.
  *
  *   node src/systems/audio/tools/render-wav.mjs [out-dir] [--before <git-ref>]
  *
- * Writes after.wav (this branch's engine). With --before, also renders the same
- * timeline through that ref's juice/sfx.ts (M1) as before.wav, with the same
- * seeded noise, and prints how far apart the two are.
+ * Writes, at the default settings:
+ * - moments.wav: the M1 moments (pot smash, wall, chip, enemy hit, dash, hurt,
+ *   coins) as the game plays them now, then a smash panned left, centre, right.
+ * - catalogue.wav: every cue in the catalogue, one after another (mono, 32 kHz
+ *   to keep the file small). The cue list with start times is printed and
+ *   saved as catalogue.txt.
+ * - heirloom-chime.wav: the chime in generations 1 to 4's keys (mono, 32 kHz).
+ * With --before, also renders the moments through that ref's juice/sfx.ts (M1)
+ * as m1-moments.wav, with the same seeded noise, and prints how far apart the
+ * first 5.6 s are.
  */
 import { execFileSync } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -17,26 +24,26 @@ const root = fileURLToPath(new URL('../../../../', import.meta.url));
 const args = process.argv.slice(2);
 const beforeAt = args.indexOf('--before');
 const beforeRef = beforeAt >= 0 ? args.splice(beforeAt, 2)[1] : null;
-const outDir = args[0] ?? `${root}docs/pr-media/52`;
+const outDir = args[0] ?? `${root}docs/pr-media/audio`;
 const port = Number(process.env.AUDIO_RENDER_PORT ?? 5192);
 const m1File = `${root}src/systems/audio/tools/m1-sfx.tmp.ts`;
 
-/** Every M1 cue, then a coin run, then a crunch left, centre and right. The pan tail is after-only. */
-const HITS = [
-	{ cue: 'crunch', at: 0 },
-	{ cue: 'boom', at: 0.7 },
-	{ cue: 'thud', at: 1.6 },
-	{ cue: 'thud', at: 1.9 },
-	{ cue: 'whoosh', at: 2.4 },
-	{ cue: 'hurt', at: 3.0 },
-	{ cue: 'sparkle', at: 3.7 },
-	...Array.from({ length: 8 }, (_, i) => ({ cue: 'jingle', at: 4.2 + i * 0.12 })),
+/** The M1 moments, each with the cue M1's juice/sfx.ts played for it. */
+const MOMENTS = [
+	{ cue: 'smash-pot', m1: 'crunch', at: 0 },
+	{ cue: 'boom', m1: 'boom', at: 0.7 },
+	{ cue: 'thud', m1: 'thud', at: 1.6 },
+	{ cue: 'hit', m1: 'thud', at: 1.9 },
+	{ cue: 'whoosh', m1: 'whoosh', at: 2.4 },
+	{ cue: 'hurt', m1: 'hurt', at: 3.0 },
+	{ cue: 'sparkle', m1: 'sparkle', at: 3.7 },
+	...Array.from({ length: 8 }, (_, i) => ({ cue: 'jingle', m1: 'jingle', at: 4.2 + i * 0.12 })),
 ];
 const COMPARE_SECONDS = 5.6;
 const PAN = [
-	{ cue: 'crunch', at: 5.8, pan: -0.6 },
-	{ cue: 'crunch', at: 6.4, pan: 0 },
-	{ cue: 'crunch', at: 7.0, pan: 0.6 },
+	{ cue: 'smash-pot', at: 5.8, pan: -0.6 },
+	{ cue: 'smash-pot', at: 6.4, pan: 0 },
+	{ cue: 'smash-pot', at: 7.0, pan: 0.6 },
 ];
 
 await mkdir(outDir, { recursive: true });
@@ -49,17 +56,42 @@ try {
 	page.on('pageerror', (e) => console.error('pageerror', e));
 	await page.goto(`http://localhost:${port}/?renderer=none`);
 	const result = await page.evaluate(
-		async ({ hits, pan, compare, withBefore }) => {
+		async ({ moments, pan, compare, withBefore }) => {
 			const r = await import('/src/systems/audio/render.ts');
+			const { CUES } = await import('/src/systems/audio/cues/index.ts');
+			const { chimeKey } = await import('/src/systems/audio/cues/chime.ts');
 			const b64 = (u8) => {
 				let s = '';
 				for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
 				return btoa(s);
 			};
-			let unseed = r.seedRandom(7);
-			const after = await r.renderHits([...hits, ...pan], 7.6);
-			unseed();
-			const out = { after: b64(r.toWav(after)) };
+			const seeded = async (seed, fn) => {
+				const unseed = r.seedRandom(seed);
+				try {
+					return await fn();
+				} finally {
+					unseed();
+				}
+			};
+			const out = {};
+			const now = await seeded(7, () => r.renderHits([...moments, ...pan], 7.6));
+			out.moments = b64(r.toWav(now));
+
+			const parts = [];
+			const list = [];
+			let t = 0;
+			for (const [cue, def] of Object.entries(CUES)) {
+				parts.push(await seeded(11, () => r.renderHits([{ cue, at: 0.05 }], def.maxLength + 0.05, undefined, 32000)));
+				list.push(`${t.toFixed(2)}s  ${cue}`);
+				t += def.maxLength + 0.05 + 0.35;
+			}
+			out.catalogue = b64(r.toWav(r.concat(parts, 0.35), true));
+			out.list = list.join('\n');
+
+			const chimes = [];
+			for (let gen = 1; gen <= 4; gen++) chimes.push(await seeded(13, () => r.renderHits([{ cue: 'heirloom-chime', at: 0.05, pitch: Math.pow(2, chimeKey(gen) / 12) }], 3.4, undefined, 32000)));
+			out.chime = b64(r.toWav(r.concat(chimes, 0.6), true));
+
 			if (withBefore) {
 				const m1 = await import('/src/systems/audio/tools/m1-sfx.tmp.ts');
 				const ladder = new m1.JingleLadder();
@@ -71,36 +103,35 @@ try {
 						return ac;
 					};
 					sfx ??= new m1.Sfx(null);
-					sfx.play(hit.cue, hit.cue === 'jingle' ? ladder.next(hit.at, 0) : 1, hit.gain ?? 1);
+					sfx.play(hit.m1, hit.m1 === 'jingle' ? ladder.next(hit.at, 0) : 1, hit.gain ?? 1);
 					g.AudioContext = Real;
 				};
-				unseed = r.seedRandom(7);
-				const before = await r.renderHits(hits, compare, player);
-				unseed();
+				const before = await seeded(7, () => r.renderHits(moments, compare, player));
 				let maxDiff = 0;
-				let peak = 0;
 				for (let c = 0; c < 2; c++) {
-					const a = after.getChannelData(c);
+					const a = now.getChannelData(c);
 					const b = before.getChannelData(c);
-					for (let i = 0; i < b.length; i++) {
-						maxDiff = Math.max(maxDiff, Math.abs(a[i] - b[i]));
-						peak = Math.max(peak, Math.abs(b[i]));
-					}
+					for (let i = 0; i < b.length; i++) maxDiff = Math.max(maxDiff, Math.abs(a[i] - b[i]));
 				}
 				out.before = b64(r.toWav(before));
 				out.maxDiff = maxDiff;
-				out.peak = peak;
 			}
 			return out;
 		},
-		{ hits: HITS, pan: PAN, compare: COMPARE_SECONDS, withBefore: !!beforeRef },
+		{ moments: MOMENTS, pan: PAN, compare: COMPARE_SECONDS, withBefore: !!beforeRef },
 	);
-	await writeFile(`${outDir}/after.wav`, Buffer.from(result.after, 'base64'));
-	console.log(`wrote ${outDir}/after.wav`);
+	const save = async (name, b64) => {
+		await writeFile(`${outDir}/${name}`, Buffer.from(b64, 'base64'));
+		console.log(`wrote ${outDir}/${name}`);
+	};
+	await save('moments.wav', result.moments);
+	await save('catalogue.wav', result.catalogue);
+	await save('heirloom-chime.wav', result.chime);
+	await writeFile(`${outDir}/catalogue.txt`, result.list + '\n');
+	console.log(result.list);
 	if (result.before) {
-		await writeFile(`${outDir}/before.wav`, Buffer.from(result.before, 'base64'));
-		console.log(`wrote ${outDir}/before.wav`);
-		console.log(`first ${COMPARE_SECONDS}s: peak ${result.peak.toFixed(4)}, max sample difference ${result.maxDiff.toExponential(2)}`);
+		await save('m1-moments.wav', result.before);
+		console.log(`first ${COMPARE_SECONDS}s vs M1: max sample difference ${result.maxDiff.toExponential(2)}`);
 	}
 } finally {
 	await browser.close();

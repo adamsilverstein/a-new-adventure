@@ -15,8 +15,8 @@ export const IMPACT_CUES = {
 			s.noiseBurst(t, 0.18, 3200 * pitch, 1100 * pitch, 0.75 * gain, 1.4);
 			s.tone(t, 'sine', 190 * pitch, 60, 0.12, 0.8 * gain);
 			for (let i = 0; i < 5; i++) {
-				const hz = (1900 + Math.random() * 2600) * pitch;
-				s.tone(t + 0.004 + Math.random() * 0.08, 'triangle', hz, hz * 0.97, 0.05 + Math.random() * 0.07, 0.15 * gain);
+				const hz = (1900 + s.random() * 2600) * pitch;
+				s.tone(t + 0.004 + s.random() * 0.08, 'triangle', hz, hz * 0.97, 0.05 + s.random() * 0.07, 0.15 * gain);
 			}
 		},
 	},

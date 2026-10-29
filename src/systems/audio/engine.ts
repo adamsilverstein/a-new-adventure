@@ -23,6 +23,8 @@ export interface EngineOptions {
 	clock?: () => number;
 	/** Semitones the keyed cues (the heirloom chime) are transposed by: the current generation's key. */
 	key?: () => number;
+	/** Noise and scatter source for the synth in [0, 1). Defaults to Math.random; offline renders seed it. */
+	noise?: () => number;
 	/** Pitch jitter source in [0, 1). */
 	random?: () => number;
 	warn?: (message: string) => void;
@@ -149,7 +151,7 @@ export class AudioEngine {
 		const panner = ac.createStereoPanner();
 		panner.pan.value = Math.max(-1, Math.min(1, o.pan ?? 0));
 		voiceGain.connect(panner).connect(mix.bus(def.bus));
-		const synth = new Synth(ac, this.noise, voiceGain);
+		const synth = new Synth(ac, this.noise, voiceGain, this.opts.noise);
 		def.play(synth, t, pitch, o.gain ?? 1);
 		this.sounded++;
 		this.voices.add(
@@ -203,7 +205,7 @@ export class AudioEngine {
 		if (!this.ac) return null;
 		this.mix = new Mixer(this.ac, this.volumes);
 		this.mix.duck(this.ducked);
-		this.noise = makeNoise(this.ac);
+		this.noise = makeNoise(this.ac, this.opts.noise);
 		for (const fn of this.ready.splice(0)) fn(this.ac, this.mix);
 		return this.ac;
 	}

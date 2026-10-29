@@ -24,7 +24,7 @@ export const backAlley: RoomDef = {
 			blocks: [
 				// The woodcutter's stack by the gate, and the first tree of the forest leaning over the wall.
 				{ id: 'woodpile', kind: 'rubble', x: -3.2, z: -3.25, w: 2, d: 0.9, h: 0.8 },
-				{ id: 'gate-tree', kind: 'tree', x: -9.8, z: -3.2, w: 0.7, d: 0.7, h: 4 },
+				{ id: 'gate-tree', kind: 'tree', x: -9.8, z: -3, w: 1, d: 1, h: 3.5 },
 				{ id: 'step', kind: 'platform', x: 6, z: -3, w: 4, d: 1.5, h: 0.4 },
 			],
 			props: [

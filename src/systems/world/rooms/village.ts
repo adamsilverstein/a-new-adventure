@@ -29,7 +29,7 @@ export const village: RoomDef = {
 			label: 'Village square',
 			blocks: [
 				// The landmark: an old oak in the middle of the square, seen from the doorstep.
-				{ id: 'oak', kind: 'tree', x: 2, z: -4.5, w: 1.4, d: 1.4, h: 6.5 },
+				{ id: 'oak', kind: 'tree', x: 2, z: -4.5, w: 2.2, d: 2.2, h: 4.5 },
 				// Neighbours' houses frame the roads: the north road at x=-1.5, the east-west road at z=1.
 				{ id: 'house-northeast', kind: 'wall', x: 10, z: -8, w: 10, d: 5, h: 3.5 },
 				{ id: 'house-southwest', kind: 'wall', x: -10, z: 8, w: 10, d: 5, h: 3.5 },

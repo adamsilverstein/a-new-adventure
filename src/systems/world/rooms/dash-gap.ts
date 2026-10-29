@@ -1,6 +1,6 @@
 import type { RoomDef } from './types';
 
-/** Onboarding beat 3: a 2 m gap across the whole room. Walking in drops you back; a dash clears it. */
+/** Onboarding beat 3: a 1.5 m gap across the whole room. Walking in drops you back; a dash clears it. */
 export const dashGap: RoomDef = {
 	id: 'dash-gap',
 	name: 'room.dash-gap',
@@ -16,10 +16,10 @@ export const dashGap: RoomDef = {
 		base: {
 			label: 'Dash gap',
 			blocks: [
-				{ id: 'gap', kind: 'gap', x: 0, z: 0, w: 2, d: 12 },
+				{ id: 'gap', kind: 'gap', x: 0, z: 0, w: 1.5, d: 12 },
 				// Broken lip on the near side, so the edge reads.
-				{ id: 'lip-1', kind: 'rubble', x: -1.4, z: -4, w: 0.6, d: 1.2, h: 0.3 },
-				{ id: 'lip-2', kind: 'rubble', x: -1.4, z: 3.5, w: 0.6, d: 1.5, h: 0.3 },
+				{ id: 'lip-1', kind: 'rubble', x: -1.15, z: -4, w: 0.6, d: 1.2, h: 0.3 },
+				{ id: 'lip-2', kind: 'rubble', x: -1.15, z: 3.5, w: 0.6, d: 1.5, h: 0.3 },
 			],
 			props: [
 				// Bait on the far side.

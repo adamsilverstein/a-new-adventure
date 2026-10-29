@@ -42,8 +42,11 @@ export function changeableRooms(rooms: Record<RoomId, RoomDef> = ROOMS): RoomDef
 	return Object.values(rooms).filter((r) => Object.keys(r.states).some((s) => s !== 'base'));
 }
 
-/** Widest gap the onboarding may ask the heir to dash over, in metres. The stub dash covers 2.7 m. */
-export const MAX_DASH_GAP = 2.2;
+/** Widest gap the onboarding may ask the heir to dash over, in metres. The heir's dash covers about 3.4 m, so this leaves a generous run-up. */
+export const MAX_DASH_GAP = 1.8;
+
+/** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. */
+export const SPAWN_CLEARANCE = { melee: 6, ranged: 9 } as const;
 
 /** Rooms reachable from `start` through doors. */
 export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId, RoomDef> = ROOMS): Set<RoomId> {
@@ -56,6 +59,16 @@ export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId,
 		for (const door of rooms[id].doors) queue.push(door.to);
 	}
 	return seen;
+}
+
+/** Where the heir arrives through `door`: 1.5 m inside it. Mirrors world/geometry's arrivalPoint. */
+function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
+	const hw = room.size.width / 2 - 1.5;
+	const hd = room.size.depth / 2 - 1.5;
+	if (door.side === 'north') return { x: door.offset, z: -hd };
+	if (door.side === 'south') return { x: door.offset, z: hd };
+	if (door.side === 'east') return { x: hw, z: door.offset };
+	return { x: -hw, z: door.offset };
 }
 
 /** Data-integrity checks. Returns human-readable problems; empty means valid. */
@@ -91,6 +104,15 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 			for (const block of state.blocks) {
 				if (block.kind === 'gap' && Math.min(block.w, block.d) > MAX_DASH_GAP) {
 					problems.push(`${room.id}/${stateId}: gap ${block.id ?? ''} is wider than a dash (${MAX_DASH_GAP} m)`);
+				}
+			}
+			for (const spawn of state.spawns) {
+				const clearance = spawn.kind === 'caster' ? SPAWN_CLEARANCE.ranged : SPAWN_CLEARANCE.melee;
+				for (const door of room.doors) {
+					const at = arrival(room, door);
+					if (Math.hypot(at.x - spawn.x, at.z - spawn.z) < clearance) {
+						problems.push(`${room.id}/${stateId}: spawn ${spawn.id} is within ${clearance} m of the ${door.id} door`);
+					}
 				}
 			}
 			for (const prop of state.props) {

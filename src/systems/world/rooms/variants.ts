@@ -20,14 +20,15 @@ export const VARIANTS: Record<RoomId, Record<RoomStateId, RoomStateDef>> = {
 			tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
 			removeProps: ['pot-row-1', 'pot-row-2', 'pot-row-3', 'pot-row-4', 'pot-row-5', 'pot-row-6'],
 			addBlocks: [
-				{ id: 'collapse', kind: 'gap', x: 0, z: 0, w: 2, d: 6 },
-				{ id: 'collapse-rubble-1', kind: 'rubble', x: -1.6, z: 2.2, w: 1, d: 1.2, h: 0.4 },
-				{ id: 'collapse-rubble-2', kind: 'rubble', x: 1.7, z: -2.3, w: 1.2, d: 1, h: 0.5 },
+				{ id: 'collapse', kind: 'gap', x: 0, z: 0, w: 1.5, d: 6 },
+				{ id: 'collapse-rubble-1', kind: 'rubble', x: -1.4, z: 2.2, w: 1, d: 1.2, h: 0.4 },
+				{ id: 'collapse-rubble-2', kind: 'rubble', x: 1.5, z: -2.3, w: 1.2, d: 1, h: 0.5 },
 			],
 			addProps: [{ id: 'pot-fallen', kind: 'pot', x: 4.5, z: 1.5, loot: 3 }],
 		}),
 	},
 	[wellYard.id]: {
+		// Same lone rusher as the base yard: an heir coming back to look at the flood shouldn't lose a heart for it.
 		flooded: deriveState(wellYard.states.base, {
 			label: 'The well overflowed and flooded the yard',
 			tell: { kind: 'flooded', label: 'tell.flooded' },
@@ -36,10 +37,6 @@ export const VARIANTS: Record<RoomId, Record<RoomStateId, RoomStateDef>> = {
 			addProps: [
 				{ id: 'barrel-drift-1', kind: 'barrel', x: 2, z: 3, loot: 4 },
 				{ id: 'barrel-drift-2', kind: 'barrel', x: 3.2, z: 4.1, loot: 4 },
-			],
-			spawns: [
-				{ id: 'rusher-1', kind: 'rusher', x: -5, z: -5 },
-				{ id: 'caster-1', kind: 'caster', x: -6, z: 5 },
 			],
 		}),
 	},

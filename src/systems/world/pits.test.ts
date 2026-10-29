@@ -2,30 +2,56 @@ import { describe, expect, it } from 'vitest';
 import { FALL_Y, PitTracker } from './pits';
 
 describe('PitTracker', () => {
-	const gap = { x: 0, z: 0, w: 2, d: 12 };
+	const gap = { x: 0, z: 0, w: 1.5, d: 12 };
+	const fresh = () => {
+		const pits = new PitTracker();
+		pits.reset([gap], { x: -8, z: 0 });
+		return pits;
+	};
 
 	it('puts a heir who walks into a gap back where they last stood safely', () => {
-		const pits = new PitTracker();
-		pits.reset([gap], { x: -8, z: 0 });
+		const pits = fresh();
 		expect(pits.step({ x: -4, y: 0, z: 1 }, false)).toBeNull();
-		expect(pits.step({ x: -1.2, y: 0, z: 1 }, false)).toBeNull();
-		expect(pits.step({ x: 0, y: 0, z: 1 }, false)).toEqual({ x: -4, z: 1 });
+		expect(pits.step({ x: -1, y: 0, z: 1 }, false)).toBeNull();
+		expect(pits.step({ x: 0, y: 0, z: 1 }, false)).toEqual({ kind: 'fall', to: { x: -4, z: 1 } });
 	});
 
-	it('lets a dash carry the heir over', () => {
-		const pits = new PitTracker();
-		pits.reset([gap], { x: -8, z: 0 });
+	it('falls once while the stick is held into the gap, then holds the heir at the lip', () => {
+		const pits = fresh();
+		pits.step({ x: -3, y: 0, z: 0 }, false);
+		expect(pits.step({ x: 0, y: 0, z: 0 }, false)?.kind).toBe('fall');
+		// Walking straight back in with the stick still held: stopped at the lip, no second fall.
+		for (const x of [-2, -1, -0.9, -0.5, 0]) {
+			const r = pits.step({ x, y: 0, z: 0 }, false, true);
+			if (r) expect(r).toEqual({ kind: 'hold', to: { x: -1.15, z: 0 } });
+		}
+		// Letting go re-arms the pit.
+		expect(pits.step({ x: -1.15, y: 0, z: 0 }, false, false)).toBeNull();
+		expect(pits.step({ x: 0, y: 0, z: 0 }, false, true)?.kind).toBe('fall');
+	});
+
+	it('re-arms once the heir walks away from the gap', () => {
+		const pits = fresh();
+		pits.step({ x: -3, y: 0, z: 0 }, false);
+		pits.step({ x: 0, y: 0, z: 0 }, false);
+		expect(pits.step({ x: -4, y: 0, z: 0 }, false, true)).toBeNull();
+		expect(pits.step({ x: 0, y: 0, z: 0 }, false, true)?.kind).toBe('fall');
+	});
+
+	it('lets a dash carry the heir over, even right after a fall', () => {
+		const pits = fresh();
+		pits.step({ x: -1.2, y: 0, z: 0 }, false);
+		pits.step({ x: 0, y: 0, z: 0 }, false);
 		expect(pits.step({ x: -0.5, y: 0, z: 0 }, true)).toBeNull();
 		expect(pits.step({ x: 0.5, y: 0, z: 0 }, true)).toBeNull();
 		expect(pits.step({ x: 2, y: 0, z: 0 }, false)).toBeNull();
 		// Safe spot is now on the far side.
-		expect(pits.step({ x: 0, y: 0, z: 0 }, false)).toEqual({ x: 2, z: 0 });
+		expect(pits.step({ x: 0, y: 0, z: 0 }, false)).toEqual({ kind: 'fall', to: { x: 2, z: 0 } });
 	});
 
 	it('forgives clipping the edge, and catches falling through the floor', () => {
-		const pits = new PitTracker();
-		pits.reset([gap], { x: -8, z: 0 });
-		expect(pits.step({ x: -0.8, y: 0, z: 0 }, false)).toBeNull();
-		expect(pits.step({ x: 5, y: FALL_Y - 1, z: 0 }, false)).toEqual({ x: -8, z: 0 });
+		const pits = fresh();
+		expect(pits.step({ x: -0.5, y: 0, z: 0 }, false)).toBeNull();
+		expect(pits.step({ x: 5, y: FALL_Y - 1, z: 0 }, false)).toEqual({ kind: 'fall', to: { x: -8, z: 0 } });
 	});
 });

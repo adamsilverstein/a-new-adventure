@@ -33,7 +33,7 @@ export const potCorridor: RoomDef = {
 				{ id: 'pot-row-6', kind: 'pot', x: -2, z: 2.5, loot: 1 },
 				{ id: 'crate-a', kind: 'crate', x: 9, z: -2, loot: 4 },
 			],
-			spawns: [{ id: 'weak-1', kind: 'weak-rusher', x: 6, z: 0 }],
+			spawns: [{ id: 'weak-1', kind: 'weak-rusher', x: 2.5, z: 0 }],
 		},
 	},
 };

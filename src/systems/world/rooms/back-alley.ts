@@ -27,7 +27,7 @@ export const backAlley: RoomDef = {
 				{ id: 'pot-1', kind: 'pot', x: -2, z: 3, loot: 2 },
 				{ id: 'pot-2', kind: 'pot', x: -9, z: 2.8, loot: 2 },
 			],
-			spawns: [{ id: 'rusher-1', kind: 'rusher', x: -3, z: 0 }],
+			spawns: [{ id: 'rusher-1', kind: 'rusher', x: 2.8, z: -1.6 }],
 		},
 	},
 };

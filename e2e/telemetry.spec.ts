@@ -91,7 +91,7 @@ test('F8 and the telemetry:export event download a JSON file', async ({ page }) 
 	const download = await byKey;
 	expect(download.suggestedFilename()).toMatch(/^ana-telemetry-.*\.json$/);
 	const data = JSON.parse(await readFile((await download.path())!, 'utf8')) as ExportLike;
-	expect(data).toMatchObject({ schema: 'ana-telemetry', version: 1 });
+	expect(data).toMatchObject({ schema: 'ana-telemetry', version: 2 });
 	expect(data.sessions.at(-1)!.runs.length).toBeGreaterThanOrEqual(1);
 	await expect(page.locator('.telemetry-toast')).toBeVisible();
 

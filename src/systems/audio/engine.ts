@@ -48,6 +48,7 @@ export class AudioEngine {
 	readonly voices = new VoicePool(MAX_VOICES);
 	private readonly unknown = new Set<string>();
 	private readonly ladders = new Map<string, Ladder>();
+	private readonly ready: ((ac: BaseAudioContext, mixer: Mixer) => void)[] = [];
 	private ac: BaseAudioContext | null = null;
 	private mix: Mixer | null = null;
 	private noise: AudioBuffer | null = null;
@@ -81,6 +82,15 @@ export class AudioEngine {
 
 	get mixer(): Mixer | null {
 		return this.mix;
+	}
+
+	/**
+	 * Run `fn` once the context and mixer exist (at once if they already do).
+	 * Music layers (#67) build their nodes here, after the first gesture.
+	 */
+	whenReady(fn: (ac: BaseAudioContext, mixer: Mixer) => void): void {
+		if (this.ac && this.mix) fn(this.ac, this.mix);
+		else this.ready.push(fn);
 	}
 
 	setVolumes(v: Volumes): void {
@@ -181,6 +191,7 @@ export class AudioEngine {
 		this.mix = new Mixer(this.ac, this.volumes);
 		this.mix.duck(this.ducked);
 		this.noise = makeNoise(this.ac);
+		for (const fn of this.ready.splice(0)) fn(this.ac, this.mix);
 		return this.ac;
 	}
 }

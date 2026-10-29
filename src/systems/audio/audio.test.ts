@@ -139,6 +139,18 @@ describe('audio engine', () => {
 		expect(fake.state).toBe('closed');
 	});
 
+	it('hands music the context and mixer once they exist', () => {
+		const { e } = engine();
+		const ready = vi.fn();
+		e.whenReady(ready);
+		expect(ready).not.toHaveBeenCalled();
+		e.play('thud');
+		expect(ready).toHaveBeenCalledOnce();
+		const late = vi.fn();
+		e.whenReady(late);
+		expect(late).toHaveBeenCalledOnce();
+	});
+
 	it('skips voices on a muted bus', () => {
 		const { e } = engine();
 		e.setVolumes({ volume: 1, musicVolume: 1, sfxVolume: 0 });

@@ -1,0 +1,87 @@
+/**
+ * Screenshot rooms of the real game from the game camera, with draw calls and
+ * frame time per room, for before and after comparisons of the environment kit.
+ *
+ *   node art-spike/scripts/rooms.mjs <outDir> <prefix> [roomId,roomId...]
+ *   ART_GAME_PORT=5302 npm run art:rooms -- docs/pr-media/60 after
+ *
+ * Boots the game's Vite dev server once per room with ?room=<id> (test flags
+ * work in dev), waits for the follow camera to settle at the room's spawn,
+ * screenshots at 1280x720 and prints a table of draw calls and ms per frame.
+ * Optional `?colourSafe` shots with COLOUR_SAFE=1.
+ */
+import { mkdir, writeFile } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+
+const repo = fileURLToPath(new URL('../..', import.meta.url));
+const outDir = process.argv[2] ?? `${repo}art-spike/screenshots/rooms`;
+const prefix = process.argv[3] ?? 'room';
+const DEFAULT_ROOMS = [
+	'village',
+	'pot-corridor',
+	'dash-gap',
+	'cracked-wall',
+	'back-alley',
+	'market-street',
+	'chapel',
+	'well-yard',
+	'cellar',
+	'forest-edge',
+	'bramble-path',
+	'mossy-bridge',
+	'woodcutter-camp',
+	'old-shrine',
+	'guardian-glade',
+];
+const rooms = process.argv[4] ? process.argv[4].split(',') : DEFAULT_ROOMS;
+const colourSafe = process.env.COLOUR_SAFE === '1';
+const port = Number(process.env.ART_GAME_PORT ?? 5302);
+await mkdir(outDir, { recursive: true });
+
+const server = await createServer({ root: repo, configFile: `${repo}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
+await server.listen();
+const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+
+const stats = [];
+try {
+	for (const room of rooms) {
+		const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
+		page.on('pageerror', (e) => console.error(room, 'pageerror', e.message));
+		if (colourSafe) await page.addInitScript(() => localStorage.setItem('ana:settings', JSON.stringify({ colourSafe: true })));
+		await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=art-rooms&room=${room}`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
+		// Freeze the simulation so enemies don't walk into the shot, then let the camera settle.
+		await page.waitForTimeout(1200);
+		const s = await page.evaluate(async () => {
+			const ctx = window.__game.ctx;
+			ctx.time.speed = 0;
+			const { renderer, scene, camera } = ctx;
+			const gl = renderer.getContext();
+			const px = new Uint8Array(4);
+			renderer.info.autoReset = false;
+			renderer.info.reset();
+			renderer.render(scene, camera);
+			const calls = renderer.info.render.calls;
+			const triangles = renderer.info.render.triangles;
+			renderer.info.autoReset = true;
+			const t0 = performance.now();
+			for (let i = 0; i < 5; i++) {
+				renderer.render(scene, camera);
+				gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+			}
+			return { calls, triangles, ms: +((performance.now() - t0) / 5).toFixed(1) };
+		});
+		const name = `${prefix}-${room}${colourSafe ? '-safe' : ''}`;
+		await page.screenshot({ path: `${outDir}/${name}.png` });
+		stats.push({ room, ...s });
+		console.log('shot', name, JSON.stringify(s));
+		await page.close();
+	}
+	console.table(stats);
+	await writeFile(`${outDir}/${prefix}-stats.json`, JSON.stringify(stats, null, '\t'));
+} finally {
+	await browser.close();
+	await server.close();
+}

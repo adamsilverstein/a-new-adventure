@@ -1,0 +1,92 @@
+[
+	{
+		"room": "village",
+		"calls": 126,
+		"triangles": 3792,
+		"ms": 156.2
+	},
+	{
+		"room": "pot-corridor",
+		"calls": 86,
+		"triangles": 3524,
+		"ms": 133.9
+	},
+	{
+		"room": "dash-gap",
+		"calls": 63,
+		"triangles": 1860,
+		"ms": 206.9
+	},
+	{
+		"room": "cracked-wall",
+		"calls": 128,
+		"triangles": 2640,
+		"ms": 140.9
+	},
+	{
+		"room": "back-alley",
+		"calls": 110,
+		"triangles": 3308,
+		"ms": 152.2
+	},
+	{
+		"room": "market-street",
+		"calls": 91,
+		"triangles": 3512,
+		"ms": 165.5
+	},
+	{
+		"room": "chapel",
+		"calls": 72,
+		"triangles": 2720,
+		"ms": 123.4
+	},
+	{
+		"room": "well-yard",
+		"calls": 91,
+		"triangles": 3196,
+		"ms": 124.1
+	},
+	{
+		"room": "cellar",
+		"calls": 77,
+		"triangles": 3012,
+		"ms": 102.6
+	},
+	{
+		"room": "forest-edge",
+		"calls": 126,
+		"triangles": 3852,
+		"ms": 260.4
+	},
+	{
+		"room": "bramble-path",
+		"calls": 239,
+		"triangles": 4972,
+		"ms": 246.8
+	},
+	{
+		"room": "mossy-bridge",
+		"calls": 93,
+		"triangles": 3350,
+		"ms": 267.5
+	},
+	{
+		"room": "woodcutter-camp",
+		"calls": 138,
+		"triangles": 4704,
+		"ms": 267.2
+	},
+	{
+		"room": "old-shrine",
+		"calls": 85,
+		"triangles": 2138,
+		"ms": 184.9
+	},
+	{
+		"room": "guardian-glade",
+		"calls": 67,
+		"triangles": 1620,
+		"ms": 151.2
+	}
+]

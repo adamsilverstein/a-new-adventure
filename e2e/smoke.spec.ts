@@ -90,6 +90,17 @@ async function openInheritedChest(page: Page): Promise<void> {
 	await page.waitForFunction((n) => window.__game!.events.filter((e) => e === 'note:shown').length > n, before);
 }
 
+/**
+ * Wait for the "Continue as <heir>" prompt (generation/ holds run 2 until
+ * run:continue), check no run started early, then continue.
+ */
+async function continueAsNextHeir(page: Page): Promise<void> {
+	await page.waitForFunction(() => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue === 2, undefined, { timeout: 10_000 });
+	expect(await page.evaluate(() => window.__game!.events.lastIndexOf('run:started') < window.__game!.events.lastIndexOf('player:died'))).toBe(true);
+	await page.evaluate(() => window.__game!.do('continueRun'));
+	await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
+}
+
 /** Every inheritance note on screen: generation/'s stopgap overlay and hud/'s note, whichever exist. */
 const visibleNotes = (page: Page) => page.locator('#inherited-note, .hud-note').filter({ visible: true });
 
@@ -154,12 +165,8 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	const [relic] = await inGame(page, (g) => g.kingdom.relics as Relic[]);
 	expect(relic).toMatchObject({ roomId: 'pot-corridor', coins: carried, generation: 1 });
 
-	// Run 2 starts in under 10 s, with a new heir in the village.
-	await page.waitForFunction(
-		() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'),
-		undefined,
-		{ timeout: 10_000 },
-	);
+	// The next heir is offered in under 10 s; run 2 starts when the player continues.
+	await continueAsNextHeir(page);
 	expect(Date.now() - diedAt).toBeLessThan(10_000);
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('village');
 	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
@@ -223,7 +230,7 @@ test('M1 persistence: the changed kingdom and family items survive a reload', as
 	await bootGame(page, 'm1-reload');
 	await openInheritedChest(page);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	await continueAsNextHeir(page);
 	const before = await inGame(page, (g) => ({ rooms: g.kingdom.rooms, items: g.kingdom.items, heir: g.heir }));
 
 	await page.goto('/?seed=1&skipIntro=1&kingdom=m1-reload');
@@ -243,7 +250,7 @@ test('M1 seam: a relic dropped where the floor later collapses can still be reco
 	await page.waitForFunction(() => window.__game?.pouch === 5);
 	await teleport(page, 0, 0);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2 && window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), undefined, { timeout: 10_000 });
+	await continueAsNextHeir(page);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
 	test.skip((await page.evaluate(() => window.__game!.roomState)) !== 'collapsed', 'The corridor did not collapse for this seed');
 

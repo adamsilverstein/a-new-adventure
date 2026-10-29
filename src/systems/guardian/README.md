@@ -40,6 +40,9 @@ The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled on
 
 ## Combat hooks
 
+The damageable id is `${roomId}:${guardianId}` (e.g. `guardian-glade:old-stag`); the `guardian:*` events carry the bare `guardianId` plus `roomId`. Display names are string keys by form: `guardian.old-stag`, `guardian.fawn`.
+
+
 guardian/ owns the guardian end to end, so combat/ needs no special case:
 - Its damageable is `{ id: 'roomId:spawnId', team: 'enemy', kind: 'enemy', subkind: 'old-stag' | 'fawn' }`; combat/ resolves hits and emits `enemy:hit` / `enemy:died` as for any enemy.
 - The yield, the grace and the deliberate strike are all decided in `onHit` (combat/ calls it before its death check): it clamps health to at least 1 on the yield, restores health on an absorbed hit, and sets 0 on the slay. During the grace the damageable is unregistered.

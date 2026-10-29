@@ -265,6 +265,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			rng = c.rng.fork('guardian');
 			registerStrings({
 				'prompt.break-seal': 'Break the seal',
+				// Display names by form (the damageable's subkind), for hud/'s guardian bar.
+				'guardian.old-stag': 'The Old Stag',
+				'guardian.fawn': 'The Fawn',
 			});
 
 			c.bus.on('room:entered', ({ roomId, stateId }) => {

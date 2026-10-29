@@ -88,7 +88,7 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 	const torso = new Group();
 	torso.position.y = 1.15 * s;
 	pose.add(torso);
-	const body = part(track(new CapsuleGeometry(0.42 * s, 1.1 * s, 4, 10)), coat, torso);
+	const body = part(track(new CapsuleGeometry(0.36 * s, 1.15 * s, 4, 10)), coat, torso);
 	body.rotation.x = Math.PI / 2;
 	const under = part(track(new CapsuleGeometry(0.3 * s, 0.8 * s, 4, 8)), belly, torso, false);
 	under.rotation.x = Math.PI / 2;
@@ -244,7 +244,8 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 				tYaw = Math.sin(clock * 4) * 0.3;
 			} else if (state === 'kneel') {
 				tKneel = 1;
-				tPitch = 0.9;
+				// Head bowed low, antlers forward: it offers no fight.
+				tPitch = 1.35;
 				tWarm = 1;
 			} else if (state === 'friendly') {
 				tWarm = 1;

@@ -1,18 +1,23 @@
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
-import { FALLBACK_NPCS, buildNpcView, npcsFor } from './npcs';
+import { buildNpcView, npcsFor } from './npcs';
 import { WITNESS_NAMES } from './content/witnesses';
 
+/** Every room state's own witnesses, by room. */
+const WITNESSES = Object.fromEntries(
+	Object.values(ROOMS).flatMap((room) => Object.entries(room.states).filter(([, s]) => s.npcs?.length).map(([sid, s]) => [`${room.id}/${sid}`, { room, npcs: s.npcs!, state: s }])),
+);
+
 describe('witness spots', () => {
-	it('falls back to story/ spots for rooms without npcs', () => {
+	it('reads witnesses from room data only', () => {
 		expect(npcsFor('village', 'base').map((n) => n.role)).toEqual(['elder', 'child']);
 		expect(npcsFor('forest-edge', 'base')).toEqual([]);
 		expect(npcsFor('nowhere', 'base')).toEqual([]);
 	});
 
-	it('stands every fallback witness inside its room, with lines to say', () => {
-		for (const [roomId, npcs] of Object.entries(FALLBACK_NPCS)) {
-			const room = ROOMS[roomId]!;
+	it('stands every witness inside its room, with lines to say', () => {
+		expect(Object.keys(WITNESSES).length).toBeGreaterThan(0);
+		for (const { room, npcs } of Object.values(WITNESSES)) {
 			for (const npc of npcs) {
 				expect(Math.abs(npc.x), `${npc.id} x`).toBeLessThan(room.size.width / 2 - 1);
 				expect(Math.abs(npc.z), `${npc.id} z`).toBeLessThan(room.size.depth / 2 - 1);
@@ -21,9 +26,9 @@ describe('witness spots', () => {
 		}
 	});
 
-	it('keeps every fallback witness clear of props and blocks in every state of its room', () => {
-		for (const [roomId, npcs] of Object.entries(FALLBACK_NPCS)) {
-			for (const [stateId, state] of Object.entries(ROOMS[roomId]!.states)) {
+	it('keeps every witness clear of props and blocks in its state', () => {
+		for (const [stateId, { npcs, state }] of Object.entries(WITNESSES)) {
+			{
 				for (const npc of npcs) {
 					for (const p of state.props) expect(Math.hypot(p.x - npc.x, p.z - npc.z), `${npc.id} vs ${stateId}/${p.id}`).toBeGreaterThan(1.2);
 					// Water is shallow: a witness may stand in the flood.

@@ -2,25 +2,10 @@ import { ConeGeometry, CylinderGeometry, Group, Mesh, MeshStandardMaterial, Sphe
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS, type NpcDef } from '../world/rooms';
 
-/**
- * Where witnesses stand until the village rooms (#55) carry `npcs` of their
- * own: the same spots and roles #55 places. A room state's `npcs` always
- * wins; these fill in for rooms with none.
- */
-export const FALLBACK_NPCS: Record<RoomId, NpcDef[]> = {
-	village: [
-		{ id: 'elder', role: 'elder', x: 0.3, z: -2.2, facing: -1.6 },
-		{ id: 'child', role: 'child', x: -1.5, z: 5, facing: Math.PI },
-	],
-	'market-street': [{ id: 'shopkeeper', role: 'shopkeeper', x: -5.6, z: -0.8, facing: Math.PI / 2 }],
-	'back-alley': [{ id: 'widow', role: 'widow', x: -2.6, z: -1.6, facing: -2.1 }],
-};
-
-/** The witnesses in a room state: its own `npcs`, or the fallback when it has none. */
+/** The witnesses in a room state: room data (world/, #55 and #94) is the only source. */
 export function npcsFor(roomId: RoomId, stateId: RoomStateId): NpcDef[] {
 	const room = ROOMS[roomId];
-	const own = (room?.states[stateId] ?? room?.states.base)?.npcs;
-	return own?.length ? own : (FALLBACK_NPCS[roomId] ?? []);
+	return (room?.states[stateId] ?? room?.states.base)?.npcs ?? [];
 }
 
 /** Placeholder looks per role (tunic, hat), until src/art (#51) has villagers. Unknown roles get the elder's. */

@@ -29,7 +29,7 @@ The chronicle fires at most once per generation. A reload re-shows the same line
 
 ## Witnesses
 
-A room state's `npcs` (`NpcDef`) says who stands where. Until the village rooms (#55) carry their own, `FALLBACK_NPCS` in [`npcs.ts`](npcs.ts) places #55's four at #55's spots: the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask #55 for a spot rather than adding one here. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
+A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
 
 Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
 

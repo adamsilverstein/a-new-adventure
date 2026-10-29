@@ -25,7 +25,7 @@ sequenceDiagram
     G->>G: generation:started (changedRooms), run:started
 ```
 
-Death to control of the next heir: 2 s here plus hud/'s 3 s card. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
+`run:ended` fires at the handoff, with the run's length measured at death; if a reload lands mid-handoff, `game:ready` emits it before applying the pending heir. A broken cracked wall counts as one smash (`wall:broken`), not two. Death to control of the next heir: 2 s here plus hud/'s 3 s card. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
 
 ## Which rooms change
 
@@ -36,13 +36,15 @@ Rules live in `rules.ts` (pure, unit-tested). For the next generation:
 3. Highest scores change first; ties break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
 4. Count: one per room the heir left a mark on, at least 2 and at most 3.
 
+**M1 limit:** only three rooms have variants and changes are permanent, so generation 2 changes 2 rooms, generation 3 at most 1, and generation 4 onwards nothing. The brief only asks for one generation change; more variants in `world/rooms/variants.ts` lift the limit.
+
 The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. In M1 every variant is next to the village (pot corridor east, market street north, well yard west), so each change shows as a door tell on the first screen of the next run.
 
 ## Inherited chest
 
 - Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }` and adds the id to `kingdom.items` once. Found magic stays with the family (D11): `kingdom.items` persists across generations, and player/ applies every owned item on `run:started` (heavier smash), so later heirs keep it even if they skip the chest.
 - Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
-- `note:shown` is rendered by generation/ as `#inherited-note` (overlay, 9 s, `role="status"`) until hud/ takes it over.
+- hud/ (#43) renders `note:shown` as its parchment card and `item:granted` as a toast; generation/ registers the item name as `item.founders-gauntlets`.
 
 ## Adding a variant
 
@@ -50,4 +52,4 @@ Author it in `world/rooms/variants.ts` (see world/'s README), then add note line
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.history`, `__game.changeableRooms`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`.

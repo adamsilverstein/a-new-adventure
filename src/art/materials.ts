@@ -40,13 +40,13 @@ export function material(key: PaletteKey, options: MaterialOptions = {}): MeshSt
  * Shared material for vertex-coloured meshes (the heir, kit pieces with baked
  * gradients). `rim` adds the warm heir rim.
  */
-export function vertexColourMaterial(rim = false): MeshStandardMaterial {
-	const id = `vertex:${rim}`;
+export function vertexColourMaterial(rim = false, doubleSided = rim): MeshStandardMaterial {
+	const id = `vertex:${rim}:${doubleSided}`;
 	let m = cache.get(id);
 	if (!m) {
-		// Double-sided for the heir's open cape.
-		m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, flatShading: true, side: rim ? DoubleSide : FrontSide });
-		m.name = rim ? 'art:heir' : 'art:vertex';
+		// Double-sided for the heir's open cape and for cloth.
+		m = new MeshStandardMaterial({ vertexColors: true, roughness: 0.8, metalness: 0, flatShading: true, side: doubleSided ? DoubleSide : FrontSide });
+		m.name = rim ? 'art:heir' : doubleSided ? 'art:vertex-double' : 'art:vertex';
 		if (rim) withRim(m);
 		cache.set(id, m);
 	}
@@ -85,6 +85,10 @@ export const materials = {
 	/** Vertex-coloured, for meshes with a baked `gradient()`. */
 	get vertex() {
 		return vertexColourMaterial(false);
+	},
+	/** Vertex-coloured and double-sided: banners, leaves, anything made of planes. */
+	get cloth() {
+		return vertexColourMaterial(false, true);
 	},
 	/** Vertex-coloured with the warm rim: the heir and anything that should read like the heir. */
 	get heir() {

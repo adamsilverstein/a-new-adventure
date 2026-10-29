@@ -19,6 +19,6 @@ export default defineConfig({
 	build: {
 		outDir: 'dist',
 		emptyOutDir: true,
-		rollupOptions: { input: { main: fileURLToPath(new URL('index.html', import.meta.url)), sheet: fileURLToPath(new URL('sheet.html', import.meta.url)) } },
+		rollupOptions: { input: { main: fileURLToPath(new URL('index.html', import.meta.url)), sheet: fileURLToPath(new URL('sheet.html', import.meta.url)), kit: fileURLToPath(new URL('kit.html', import.meta.url)) } },
 	},
 });

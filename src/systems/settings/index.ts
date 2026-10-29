@@ -10,7 +10,7 @@ import './settings.css';
 /** Seconds before an unanswered remap capture gives up. */
 const CAPTURE_TIMEOUT = 6;
 
-type SliderKey = 'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume';
+type SliderKey = 'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume';
 
 interface SliderDef {
 	key: SliderKey;
@@ -28,6 +28,8 @@ const SLIDERS: Record<SliderKey, SliderDef> = {
 	textScale: { key: 'textScale', min: 0.75, max: 2, step: 0.25, format: percent },
 	screenShake: { key: 'screenShake', min: 0.25, max: 2, step: 0.25, format: percent },
 	volume: { key: 'volume', min: 0, max: 1, step: 0.05, format: (v) => (v === 0 ? t('settings.off') : percent(v)) },
+	musicVolume: { key: 'musicVolume', min: 0, max: 1, step: 0.05, format: (v) => (v === 0 ? t('settings.off') : percent(v)) },
+	sfxVolume: { key: 'sfxVolume', min: 0, max: 1, step: 0.05, format: (v) => (v === 0 ? t('settings.off') : percent(v)) },
 };
 
 /** Actions a closing press could trigger. Movement is fine to carry through. */
@@ -140,6 +142,8 @@ export function createSettingsSystem(): GameSystem {
 					shakeRow,
 					toggleRow('rumble', t('settings.rumble')),
 					sliderRow(SLIDERS.volume),
+					sliderRow(SLIDERS.musicVolume),
+					sliderRow(SLIDERS.sfxVolume),
 				),
 				section(t('settings.controls'), controls, el('div', { className: 'ana-buttons' }, resetControls, resetAll)),
 				section(t('settings.playtest'), el('div', { className: 'ana-buttons' }, telemetryButton('download', 'menu.exportTelemetry'), telemetryButton('clipboard', 'menu.copyTelemetry'))),

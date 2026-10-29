@@ -73,7 +73,7 @@ describe('juice system', () => {
 		expect(s.trauma).toBeGreaterThan(0);
 		expect(s.debris).toBeGreaterThan(0);
 		expect(s.sparks).toBeGreaterThan(0);
-		expect(s.sfx.crunch).toBe(1);
+		expect(s.sfx['smash-pot']).toBe(1);
 		expect(t.rumble).toHaveBeenCalledOnce();
 		expect(s.scuffs).toBe(1);
 		expect(t.ctx.kingdom.room('village').scuffs[0]).toMatchObject({ x: 1, z: 0, kind: 'scuff', generation: 1 });
@@ -174,9 +174,27 @@ describe('juice system', () => {
 		expect(s.sparks).toBeGreaterThan(0);
 	});
 
+	it('asks audio/ for its sounds with fx:sound instead of playing them', () => {
+		const heard: GameEvents['fx:sound'][] = [];
+		t.bus.on('fx:sound', (e) => heard.push(e));
+		t.smash('pot-1', 2);
+		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
+		expect(heard).toEqual([
+			{ cue: 'smash-pot', position: { x: 2, y: 0.4, z: 0 }, strength: 1 },
+			{ cue: 'hit', position: { x: 0, y: 0, z: 0 }, strength: 2 },
+		]);
+	});
+
+	it('picks the smash cue by material', () => {
+		const heard: string[] = [];
+		t.bus.on('fx:sound', (e) => heard.push(e.cue));
+		['pot', 'crate', 'bramble', 'rotten-log', 'stone-urn'].forEach((kind, i) => t.smash(`p-${i}`, i, kind));
+		expect(heard).toEqual(['smash-pot', 'smash-crate', 'smash-bramble', 'smash-log', 'smash-stone']);
+	});
+
 	it('turns fx:impact requests into a recipe scaled by strength', () => {
 		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
-		expect(t.state().sfx.thud).toBe(1);
+		expect(t.state().sfx.hit).toBe(1);
 		expect(t.time.inHitStop).toBe(true);
 	});
 

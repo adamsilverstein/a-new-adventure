@@ -1,7 +1,20 @@
 import type { Scuff } from '@core/kingdom';
 
-/** Sounds the synth can play. See sfx.ts. */
-export type SoundId = 'crunch' | 'boom' | 'thud' | 'whoosh' | 'hurt' | 'jingle' | 'sparkle';
+/** Cues juice/ asks audio/ for (`fx:sound`). Each must exist in systems/audio/cues.ts. */
+export type SoundId =
+	| 'smash-pot'
+	| 'smash-crate'
+	| 'smash-stone'
+	| 'smash-bramble'
+	| 'smash-log'
+	| 'crunch'
+	| 'boom'
+	| 'thud'
+	| 'hit'
+	| 'whoosh'
+	| 'hurt'
+	| 'jingle'
+	| 'sparkle';
 
 /** Debris palettes. Unknown breakable kinds fall back to `pot`. */
 export type DebrisMaterial = 'pot' | 'crate' | 'stone' | 'bone';
@@ -32,7 +45,8 @@ export const RECIPES = {
 		shake: 0.32,
 		debris: { count: 9, speed: 6 },
 		sparks: { kind: 'dust', count: 10 },
-		sound: 'crunch',
+		/** Overridden per prop kind by `smashSoundFor`. */
+		sound: 'smash-pot',
 		rumble: { strong: 0.3, weak: 0.6, durationMs: 90 },
 		flash: 1.6,
 		scuff: { kind: 'scuff', r: 0.4 },
@@ -60,7 +74,7 @@ export const RECIPES = {
 		hitStop: 2,
 		shake: 0.2,
 		sparks: { kind: 'hit', count: 8 },
-		sound: 'thud',
+		sound: 'hit',
 		rumble: { strong: 0.35, weak: 0.5, durationMs: 80 },
 		flash: 1.2,
 	},
@@ -126,6 +140,15 @@ export function debrisMaterialFor(kind: string): DebrisMaterial {
 	if (kind.includes('crate') || kind.includes('barrel')) return 'crate';
 	if (kind.includes('wall') || kind.includes('stone')) return 'stone';
 	return 'pot';
+}
+
+/** The smash cue for a breakable kind: each material answers in its own voice. */
+export function smashSoundFor(kind: string): SoundId {
+	if (kind.includes('bramble')) return 'smash-bramble';
+	if (kind.includes('log')) return 'smash-log';
+	if (kind.includes('wall')) return 'boom';
+	const material = debrisMaterialFor(kind);
+	return material === 'crate' ? 'smash-crate' : material === 'stone' ? 'smash-stone' : 'smash-pot';
 }
 
 /** Scuffs kept per room, oldest dropped first, so the save stays small. */

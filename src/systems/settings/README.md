@@ -18,7 +18,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 ## Settings
 
-Game speed (25-150%), damage taken (0-200%), text size (75-200%), colour-safe palette, screen shake on/off plus strength, controller rumble, volume, and remapping. Every change saves at once.
+Game speed (25-150%), damage taken (0-200%), text size (75-200%), colour-safe palette, screen shake on/off plus strength, controller rumble, volume (master), music and effects volume, and remapping. Every change saves at once.
 
 ## Remapping
 

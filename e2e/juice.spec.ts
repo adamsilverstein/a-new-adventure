@@ -51,7 +51,7 @@ test('a smash lands the whole juice stack within a few frames of the key press',
 	// Snapshot from that same frame: on a loaded machine one slow frame can outlive the sparks.
 	expect(j.hitStops).toBeGreaterThan(0);
 	expect(j.sparks).toBeGreaterThan(0);
-	expect(j.sfx.crunch).toBe(1);
+	expect(j.sfx['smash-pot']).toBe(1);
 	expect(j.scuffs).toBe(1);
 	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.trauma === 0);
 	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.debris === 0, undefined, { timeout: 5_000 });

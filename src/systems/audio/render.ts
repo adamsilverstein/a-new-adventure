@@ -1,0 +1,167 @@
+import { DEFAULT_SETTINGS } from '@core/settings';
+import { CUES, type CueDef } from './cues';
+import { AudioEngine } from './engine';
+import { Mixer } from './mixer';
+import { Music, type MusicState } from './music';
+
+/** One cue on a render timeline. */
+export interface Hit {
+	cue: string;
+	at: number;
+	pan?: number;
+	gain?: number;
+	/** Pitch multiplier, eg. a generation's chime key. */
+	pitch?: number;
+}
+
+/** Anything that plays cues at the context's current time: the engine, or M1's Sfx for a before/after. */
+export type Player = (ac: OfflineAudioContext, hit: Hit) => void;
+
+/**
+ * Render a timeline of cues offline, for PR samples (#52 and later audio PRs).
+ * Dev and tool use only: the game never imports this. `currentTime` is pinned
+ * to each hit's time while it schedules, so players that read the clock (as
+ * every cue does) land where the timeline says.
+ */
+export async function renderHits(hits: Hit[], seconds: number, player: Player = enginePlayer(), sampleRate = 44100): Promise<AudioBuffer> {
+	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	let now = 0;
+	Object.defineProperty(ac, 'currentTime', { get: () => now });
+	Object.defineProperty(ac, 'state', { get: () => 'running' });
+	for (const hit of [...hits].sort((a, b) => a.at - b.at)) {
+		now = hit.at;
+		player(ac, hit);
+	}
+	return ac.startRendering();
+}
+
+/** Plays hits through a fresh AudioEngine, centred pitch, at the default settings unless `volumes` says otherwise. */
+export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0): Player {
+	let engine: AudioEngine | null = null;
+	let clock = 0;
+	return (ac, hit) => {
+		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key });
+		clock = hit.at;
+		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
+	};
+}
+
+/** 16-bit PCM WAV of a rendered buffer. `mono` folds it to one channel, for smaller PR samples. */
+export function toWav(buf: AudioBuffer, mono = false): Uint8Array {
+	const channels = mono ? 1 : buf.numberOfChannels;
+	const frames = buf.length;
+	const out = new DataView(new ArrayBuffer(44 + frames * channels * 2));
+	const str = (o: number, s: string) => [...s].forEach((c, i) => out.setUint8(o + i, c.charCodeAt(0)));
+	str(0, 'RIFF');
+	out.setUint32(4, 36 + frames * channels * 2, true);
+	str(8, 'WAVE');
+	str(12, 'fmt ');
+	out.setUint32(16, 16, true);
+	out.setUint16(20, 1, true);
+	out.setUint16(22, channels, true);
+	out.setUint32(24, buf.sampleRate, true);
+	out.setUint32(28, buf.sampleRate * channels * 2, true);
+	out.setUint16(32, channels * 2, true);
+	out.setUint16(34, 16, true);
+	str(36, 'data');
+	out.setUint32(40, frames * channels * 2, true);
+	const data = mono ? [mixdown(buf)] : Array.from({ length: channels }, (_, c) => buf.getChannelData(c));
+	let o = 44;
+	for (let i = 0; i < frames; i++) {
+		for (let c = 0; c < channels; c++) {
+			const v = Math.max(-1, Math.min(1, data[c]![i]!));
+			out.setInt16(o, v < 0 ? v * 0x8000 : v * 0x7fff, true);
+			o += 2;
+		}
+	}
+	return new Uint8Array(out.buffer);
+}
+
+function mixdown(buf: AudioBuffer): Float32Array {
+	const out = new Float32Array(buf.length);
+	for (let c = 0; c < buf.numberOfChannels; c++) {
+		const d = buf.getChannelData(c);
+		for (let i = 0; i < d.length; i++) out[i]! += d[i]! / buf.numberOfChannels;
+	}
+	return out;
+}
+
+/** Seed Math.random (the noise bursts use it) so two renders draw the same noise. */
+export function seedRandom(seed: number): () => void {
+	const real = Math.random;
+	let s = seed >>> 0;
+	Math.random = () => {
+		s = (s + 0x6d2b79f5) >>> 0;
+		let t = s;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+	return () => (Math.random = real);
+}
+
+export interface CueMeasure {
+	cue: string;
+	/** Loudest sample, 1 is full scale. */
+	peak: number;
+	/** Seconds until the sound last rises above -60 dB. */
+	length: number;
+	maxLength: number;
+}
+
+/** Concatenate rendered buffers with `gap` seconds of silence between them. */
+export function concat(bufs: AudioBuffer[], gap = 0): AudioBuffer {
+	const rate = bufs[0]!.sampleRate;
+	const gapFrames = Math.round(gap * rate);
+	const length = bufs.reduce((n, b) => n + b.length + gapFrames, 0);
+	const out = new AudioBuffer({ numberOfChannels: 2, length, sampleRate: rate });
+	let o = 0;
+	for (const b of bufs) {
+		for (let c = 0; c < 2; c++) out.getChannelData(c).set(b.getChannelData(Math.min(c, b.numberOfChannels - 1)), o);
+		o += b.length + gapFrames;
+	}
+	return out;
+}
+
+/**
+ * Render every cue alone at the loudest the game allows (every slider at
+ * 100%, strength at its 1.2 cap) and measure it, for the clipping and
+ * length-budget checks in e2e/audio.spec.ts.
+ */
+export async function measureCues(): Promise<CueMeasure[]> {
+	const loudest = { ...DEFAULT_SETTINGS, volume: 1, musicVolume: 1, sfxVolume: 1 };
+	const out: CueMeasure[] = [];
+	for (const [cue, def] of Object.entries(CUES) as [string, CueDef][]) {
+		const buf = await renderHits([{ cue, at: 0, gain: 1.2 }], def.maxLength + 1, enginePlayer(loudest));
+		let peak = 0;
+		let last = 0;
+		for (let c = 0; c < buf.numberOfChannels; c++) {
+			const data = buf.getChannelData(c);
+			for (let i = 0; i < data.length; i++) {
+				const v = Math.abs(data[i]!);
+				if (v > peak) peak = v;
+				if (v > 0.001 && i > last) last = i;
+			}
+		}
+		out.push({ cue, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
+	}
+	return out;
+}
+
+/**
+ * Render the music through a timeline of game states (`[seconds, state]`),
+ * at the default settings. For PR samples and the CPU estimate.
+ */
+export async function renderMusic(timeline: [number, MusicState][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key });
+	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
+	for (let t = 0; t < seconds; t += 0.05) {
+		while (pending.length && pending[0]![0] <= t + 0.3) {
+			const [at, state] = pending.shift()!;
+			music.setState(state, at);
+		}
+		music.update(t);
+	}
+	return ac.startRendering();
+}

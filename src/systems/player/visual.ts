@@ -251,8 +251,9 @@ export class HeirVisual {
 		const c = 22;
 		this.squashVel += (-(this.squash - 1) * k - this.squashVel * c) * dt;
 		this.squash += this.squashVel * dt;
-		const stretch = dashing ? 0.8 : this.squash;
-		this.turn.scale.set(1 / Math.sqrt(stretch), stretch, dashing ? 1.35 : 1 / Math.sqrt(stretch));
+		// Gentler than the capsule's (0.8 and 1.35): the dash clip already throws the body forward.
+		const stretch = dashing ? 0.9 : this.squash;
+		this.turn.scale.set(1 / Math.sqrt(stretch), stretch, dashing ? 1.18 : 1 / Math.sqrt(stretch));
 
 		this.swingLeft = Math.max(0, this.swingLeft - dt);
 		this.swingMat.opacity = this.swingLeft > 0 ? 0.25 + 0.6 * (this.swingLeft / SWING_TIME) : 0;

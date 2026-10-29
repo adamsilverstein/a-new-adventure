@@ -1,3 +1,4 @@
+import { applyLighting } from '@art/lighting';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings } from '@core/strings';
 import type { RoomId } from '@core/types';
@@ -40,6 +41,7 @@ export function createWorldSystem(): GameSystem {
 		const record = ctx.kingdom.room(roomId);
 		const state = def.states[record.stateId] ?? def.states.base;
 		room = def;
+		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
 			{
 				ctx,

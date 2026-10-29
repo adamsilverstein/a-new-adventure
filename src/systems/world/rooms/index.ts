@@ -1,4 +1,4 @@
-import type { RoomId } from '@core/types';
+import type { RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from './types';
 import { backAlley } from './back-alley';
 import { cellar } from './cellar';
@@ -51,6 +51,22 @@ export const MAX_DASH_GAP = 1.8;
 
 /** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. */
 export const SPAWN_CLEARANCE = { melee: 6, ranged: 9 } as const;
+
+/**
+ * Whether a door is barred, given the state of the room it's in and the room behind it.
+ * A door is barred if either side's state bars it, unless either side is in a changed
+ * state that has dropped a bar its base had: clearing a path from one room opens it from both.
+ */
+export function doorBlocked(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: RoomStateId, doorId: string, behindStateId: RoomStateId): boolean {
+	const room = rooms[roomId];
+	const door = room?.doors.find((d) => d.id === doorId);
+	if (!room || !door) return false;
+	const behind = rooms[door.to];
+	const bars = (r: RoomDef | undefined, s: RoomStateId, id: string) => Boolean(r?.states[s]?.blockedDoors?.includes(id));
+	const opens = (r: RoomDef | undefined, s: RoomStateId, id: string) => s !== 'base' && bars(r, 'base', id) && !bars(r, s, id);
+	if (opens(room, stateId, doorId) || opens(behind, behindStateId, door.toDoor)) return false;
+	return bars(room, stateId, doorId) || bars(behind, behindStateId, door.toDoor);
+}
 
 /** Rooms reachable from `start` through doors. */
 export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId, RoomDef> = ROOMS): Set<RoomId> {

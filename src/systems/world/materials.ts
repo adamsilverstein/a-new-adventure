@@ -44,6 +44,8 @@ export function createMaterials() {
 		rottenLog: m(0x8a7357),
 		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
+		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
+		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
 	};
 }
 

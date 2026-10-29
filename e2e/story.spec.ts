@@ -40,7 +40,7 @@ test('after a death in the well yard, the elder names it', async ({ page }) => {
 	test.slow();
 	await bootGame(page, 'story-elder');
 	await dieIn(page, 'well-yard', 'east');
-	await page.evaluate(() => (window.__game as unknown as StoryHook).ctx.entities.player.teleport({ x: -4, y: 0, z: -1.5 }));
+	await page.evaluate(() => (window.__game as unknown as StoryHook).ctx.entities.player.teleport({ x: 1.3, y: 0, z: -2.2 }));
 	await page.evaluate(() => window.__game!.press('interact'));
 	await page.evaluate(() => window.__game!.step(2));
 	await page.evaluate(() => window.__game!.press('interact', false));

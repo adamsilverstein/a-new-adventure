@@ -4,14 +4,16 @@ import { ROOMS, type NpcDef } from '../world/rooms';
 
 /**
  * Where witnesses stand until the village rooms (#55) carry `npcs` of their
- * own. A room state's `npcs` always wins; these fill in for rooms with none.
+ * own: the same spots and roles #55 places. A room state's `npcs` always
+ * wins; these fill in for rooms with none.
  */
 export const FALLBACK_NPCS: Record<RoomId, NpcDef[]> = {
-	village: [{ id: 'elder', role: 'elder', x: -4.8, z: -1.5, facing: -Math.PI / 2 }],
-	'market-street': [{ id: 'baker', role: 'baker', x: -5.8, z: -1.5, facing: Math.PI / 2 }],
-	'back-alley': [{ id: 'smith', role: 'smith', x: -6, z: 1.5 }],
-	chapel: [{ id: 'keeper', role: 'keeper', x: -5.5, z: 0, facing: Math.PI / 2 }],
-	'well-yard': [{ id: 'child', role: 'child', x: 3.5, z: -3.5 }],
+	village: [
+		{ id: 'elder', role: 'elder', x: 0.3, z: -2.2, facing: -1.6 },
+		{ id: 'child', role: 'child', x: -1.5, z: 5, facing: Math.PI },
+	],
+	'market-street': [{ id: 'shopkeeper', role: 'shopkeeper', x: -5.6, z: -0.8, facing: Math.PI / 2 }],
+	'back-alley': [{ id: 'widow', role: 'widow', x: -2.6, z: -1.6, facing: -2.1 }],
 };
 
 /** The witnesses in a room state: its own `npcs`, or the fallback when it has none. */
@@ -24,10 +26,9 @@ export function npcsFor(roomId: RoomId, stateId: RoomStateId): NpcDef[] {
 /** Placeholder looks per role (tunic, hat), until src/art (#51) has villagers. Unknown roles get the elder's. */
 const LOOKS: Record<string, { tunic: number; hat: number; height: number }> = {
 	elder: { tunic: 0x7a5c99, hat: 0xd9c7a3, height: 1.55 },
-	baker: { tunic: 0xf2e6d0, hat: 0xffffff, height: 1.7 },
-	smith: { tunic: 0x8a4b2d, hat: 0x3d3d3d, height: 1.8 },
-	keeper: { tunic: 0x3f6f8f, hat: 0xe8e0c8, height: 1.65 },
 	child: { tunic: 0xd9822b, hat: 0x6b8f3a, height: 1.05 },
+	shopkeeper: { tunic: 0xf2e6d0, hat: 0xb5523b, height: 1.7 },
+	widow: { tunic: 0x3f5f4f, hat: 0x2e2a33, height: 1.65 },
 };
 
 const SKIN = 0xe8b894;

@@ -5,7 +5,7 @@ import { WITNESS_NAMES } from './content/witnesses';
 
 describe('witness spots', () => {
 	it('falls back to story/ spots for rooms without npcs', () => {
-		expect(npcsFor('village', 'base').map((n) => n.role)).toEqual(['elder']);
+		expect(npcsFor('village', 'base').map((n) => n.role)).toEqual(['elder', 'child']);
 		expect(npcsFor('forest-edge', 'base')).toEqual([]);
 		expect(npcsFor('nowhere', 'base')).toEqual([]);
 	});

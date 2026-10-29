@@ -126,22 +126,22 @@ describe('village witnesses', () => {
 
 	it('places a witness on room entry and clears them on exit', () => {
 		const s = setup();
-		enter(s, 'well-yard');
-		const npc = s.entities.interactables.all().find((i) => i.id === 'well-yard:npc:child');
-		expect(npc).toMatchObject({ prompt: 'prompt.talk', roomId: 'well-yard' });
+		enter(s, 'village');
+		const npc = s.entities.interactables.all().find((i) => i.id === 'village:npc:child');
+		expect(npc).toMatchObject({ prompt: 'prompt.talk', roomId: 'village' });
 		expect(s.scene.getObjectByName('npc:child')).toBeDefined();
-		s.bus.emit('room:exited', { roomId: 'well-yard' });
+		s.bus.emit('room:exited', { roomId: 'village' });
 		expect(s.entities.interactables.all()).toEqual([]);
 		expect(s.scene.getObjectByName('npc:child')).toBeUndefined();
 	});
 
 	it('talking emits npc:talked and a bark from the witness, above their head', () => {
 		const s = setup();
-		enter(s, 'well-yard');
+		enter(s, 'village');
 		talkTo(s, 'child');
-		expect(s.of('npc:talked')).toEqual([{ npcId: 'child', roomId: 'well-yard' }]);
+		expect(s.of('npc:talked')).toEqual([{ npcId: 'child', roomId: 'village' }]);
 		const [bark] = s.of('bark:show');
-		expect(bark).toMatchObject({ channel: 'bark', speaker: 'Pip', position: { x: 3.5, z: -3.5 } });
+		expect(bark).toMatchObject({ channel: 'bark', speaker: 'Pip', position: { x: -1.5, z: 5 } });
 		expect(bark!.position!.y).toBeGreaterThan(1);
 		expect(bark!.durationMs).toBeGreaterThanOrEqual(2500);
 	});

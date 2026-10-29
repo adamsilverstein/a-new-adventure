@@ -39,6 +39,8 @@ export function createGenerationSystem(): GameSystem {
 	let runSeq = 0;
 	let runStartS = 0;
 	let deeds: Record<RoomId, RoomDeeds> = {};
+	/** Swarm spawn groups already counted as a fight this run. */
+	const swarmsFought = new Set<string>();
 	let banked = 0;
 	let handoffAt: number | null = null;
 	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
@@ -58,6 +60,7 @@ export function createGenerationSystem(): GameSystem {
 	function startRun(): void {
 		const save = ctx.kingdom.get();
 		deeds = {};
+		swarmsFought.clear();
 		banked = 0;
 		runStartS = ctx.time.elapsed;
 		ctx.bus.emit('run:started', { runId: `g${save.generation}-r${++runSeq}`, generation: save.generation, heirName: save.heir.name });
@@ -194,10 +197,21 @@ export function createGenerationSystem(): GameSystem {
 				startRun();
 			});
 
-			// A cracked wall also reports wall:broken; count it once.
-			c.bus.on('breakable:smashed', ({ roomId, kind }) => void (kind !== 'cracked-wall' && deedsIn(roomId).smashed++));
+			// A cracked wall also reports wall:broken; count it once. Brambles weigh less (see BRAMBLES_PER_SMASH).
+			c.bus.on('breakable:smashed', ({ roomId, kind }) => {
+				if (kind === 'bramble') deedsIn(roomId).brambles++;
+				else if (kind !== 'cracked-wall') deedsIn(roomId).smashed++;
+			});
 			c.bus.on('wall:broken', ({ roomId }) => void deedsIn(roomId).smashed++);
-			c.bus.on('enemy:died', ({ roomId }) => void deedsIn(roomId).fought++);
+			// A swarm is one fight, not one per critter: its ids are `<room>:<spawn>.<n>`.
+			c.bus.on('enemy:died', ({ id, kind, roomId }) => {
+				if (kind === 'swarm') {
+					const group = id.replace(/\.\d+$/, '');
+					if (swarmsFought.has(group)) return;
+					swarmsFought.add(group);
+				}
+				deedsIn(roomId).fought++;
+			});
 			// Ember hits scorch the room they land in; heavy use reads as a fight there.
 			c.bus.on('spell:attack', () => {
 				const roomId = c.entities.currentRoomId;

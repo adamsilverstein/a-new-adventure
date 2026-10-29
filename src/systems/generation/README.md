@@ -36,7 +36,7 @@ sequenceDiagram
 Rules live in `rules.ts` (pure, unit-tested). For the next generation:
 
 1. **Candidates** are rooms whose current state has a successor: a non-base state that lists the current state in `from` (default `['base']`) and is allowed this generation (`minGeneration`, default 2). So a room moves forward along its chain, e.g. base, then scorched, then regrown, and never goes back to base or rerolls.
-2. Each candidate scores what the last heir did there: **died** 100, each smash or broken wall 3, each kill 3, every 3 Ember hits (`spell:attack` in that room) 3, visited 1.
+2. Each candidate scores what the last heir did there: **died** 100, each smash or broken wall 3, every 3 brambles 3, each kill 3 (a swarm counts once per spawn group, not per critter), every 3 Ember hits (`spell:attack` in that room) 3, visited 1.
 3. Highest scores change first, so the death room always leads when it can still change; ties break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
 4. Count: one per room the heir left a mark on, at least 2 and at most 3.
 5. **Which state:** the heir's deeds in that room, strongest first (`died`, `smashed`, `fought`, then `visited` and `time`, which stand in for each other), are matched against each successor's `deeds`. The first deed some successor lists wins; ties and no match at all fall to the seed.
@@ -50,7 +50,7 @@ flowchart LR
     P & N --> A[apply at handoff:<br/>room:changed, history.changes]
 ```
 
-The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. At the handoff each change emits `room:changed { roomId, from, to, generation, reason }` after `generation:started`, and the fallen heir's `history` entry lists the same changes (`from` / `to`), so the family tree can say what each heir changed. A reload mid-handoff announces them once, from the session that applies them.
+The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. `reason` says why the room changed, not which deed chose the state: an heir who died and fought where no state lists `died` gives `reason: 'died'` and, say, the scorched state. story/ and telemetry should read it that way. At the handoff each change emits `room:changed { roomId, from, to, generation, reason }` after `generation:started`, and the fallen heir's `history` entry lists the same changes (`from` / `to`), so the family tree can say what each heir changed. A reload mid-handoff announces them once, from the session that applies them.
 
 **Village chains (M2).** Each changed village room has a third state that follows its M1 one, with a different door tell so the second change reads as new:
 

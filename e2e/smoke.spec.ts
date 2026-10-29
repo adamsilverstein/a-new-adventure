@@ -35,9 +35,8 @@ test('smashing a pot fills the pouch', async ({ page }) => {
 test('dying hands over to the next generation', async ({ page }) => {
 	await bootGame(page, 'death');
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
-	// Run 2 starts when the player picks "Continue as <heir>" (run:continue).
-	await page.evaluate(() => window.__game!.do('continueRun'));
+	// Run 2 starts when the player picks "Continue as <heir>"; the M1 loop test checks the prompt holds it.
+	await continueAsNextHeir(page);
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events).toContain('player:died');
 	expect(events.lastIndexOf('run:started')).toBeGreaterThan(events.indexOf('player:died'));
@@ -288,6 +287,8 @@ test('M1 seam: a relic dropped where the floor later collapses can still be reco
 	test.skip((await page.evaluate(() => window.__game!.roomState)) !== 'collapsed', 'The corridor did not collapse for this seed');
 
 	// Walk east into the collapse: the pit sends the heir back, but the relic is in reach of the lip.
+	// Holds while the gap's half-width (world/ pot-corridor variant) plus the pit lip margin
+	// (world/pits.ts) stays inside RELIC_RECOVER_RADIUS (loot/tuning.ts): 0.75 + 0.4 < 1.3 m.
 	await teleport(page, -4, 0);
 	await inGame(page, (g) => {
 		g.move(1, 0);

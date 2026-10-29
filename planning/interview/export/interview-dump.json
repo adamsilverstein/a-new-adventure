@@ -5566,6 +5566,19 @@
       "supersedes": null,
       "source_qids": "[\"P1-11\", \"P10-08\"]",
       "created_at": "2026-10-28T20:54:04"
+    },
+    {
+      "id": 27,
+      "area": "production",
+      "title": "M1 gate: go to M2 on the designer's read",
+      "decision": "Go to M2 (village + forest slice). Scored by the designer alone, no stranger sessions. Half A (dash-smash) passes: the basic mechanics feel good and are fun on their own. Half B (run 2 to see what changed) was not tested and stays unproven.",
+      "rationale": "The M1 build is too thin to judge the full game: greybox art, placeholder audio, eight rooms and no magic or progression. The core feel is a solid foundation, so more game is worth more than a stranger test of this one.",
+      "alternatives": "Run the three stranger sessions first (D24, D25); pivot to fix a weak half in M1",
+      "consequences": "Supersedes the stranger requirement of the D25 gate for M1 only. Half B moves into the M2 stranger playtest (#34), which must check that players notice and seek out generational change. M2 priorities from the designer: art and audio passes, level design, magic and progression. Agent leverage (O1) is still unmeasured.",
+      "status": "accepted",
+      "supersedes": null,
+      "source_qids": "[\"P9-01\", \"P9-02\"]",
+      "created_at": "2026-10-29T12:24:02"
     }
   ],
   "open_items": [

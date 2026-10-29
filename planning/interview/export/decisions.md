@@ -389,3 +389,18 @@
 **Alternatives considered:** Original P1-11 pitch
 
 **Consequences:** Use on the itch.io page and in clips.
+
+
+## D27: M1 gate: go to M2 on the designer's read  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-29T12:24:02
+- **From questions:** P9-01, P9-02
+
+**Decision:** Go to M2 (village + forest slice). Scored by the designer alone, no stranger sessions. Half A (dash-smash) passes: the basic mechanics feel good and are fun on their own. Half B (run 2 to see what changed) was not tested and stays unproven.
+
+**Rationale:** The M1 build is too thin to judge the full game: greybox art, placeholder audio, eight rooms and no magic or progression. The core feel is a solid foundation, so more game is worth more than a stranger test of this one.
+
+**Alternatives considered:** Run the three stranger sessions first (D24, D25); pivot to fix a weak half in M1
+
+**Consequences:** Supersedes the stranger requirement of the D25 gate for M1 only. Half B moves into the M2 stranger playtest (#34), which must check that players notice and seek out generational change. M2 priorities from the designer: art and audio passes, level design, magic and progression. Agent leverage (O1) is still unmeasured.

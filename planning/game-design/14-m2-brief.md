@@ -85,7 +85,7 @@ A state may follow another (`from`), so a room can move twice: base, then scorch
 | Item | Where | Grants |
 |---|---|---|
 | `founders-gauntlets` | Inherited chest (M1) | Heavier finisher and dash strike (moved from player/'s hard-coded check onto `HeirMods`) |
-| `ember-charm` | ember-hollow chest, about 10% into the forest | The Ember spell on the new Cast action: a short fire bolt (cooldown 1.2 s) that smashes pots, hurts enemies and burns brambles. Burns leave persistent scorch marks |
+| `ember-charm` | ember-hollow chest, about 10% into the forest | The Ember spell on the new Cast action: a short fire bolt (cooldown 1.2 s) that smashes pots, hurts enemies and burns brambles. Burns persist two ways, with no new save field: juice/'s existing scuff marks (`kind: 'scorch'`), and generation/ counting `spell:attack` in a room as `fought`, which favours its scorched state at the next handoff |
 | `fleet-feather` | Shrine | Dash distance |
 | `lodestone` | Shrine | Coin magnet radius |
 | `heartwood-acorn` | Shrine | +half a heart of max health |
@@ -103,7 +103,7 @@ The first heir to walk into old-shrine leaves the family blade in a crest-locked
 |---|---|---|---|
 | art | `src/art/` (new, shared library) | New | Palette, materials, lighting presets, the parametric heir builder and its clips, kit pieces. Importable from any system (like `world/rooms/`); imports only `three` and `@core` |
 | audio | `src/systems/audio/` | New | The AudioContext, mixer, every sound cue and the music. juice/ stops making sound and emits `fx:sound` instead |
-| magic | `src/systems/magic/` | New | Item catalogue, stacking rules, `HeirMods`, the shrine's offer, spell projectiles, sole writer of `kingdom.items` and `kingdom.finds` |
+| magic | `src/systems/magic/` | New | Item catalogue, stacking rules, `HeirMods`, the shrine's offer, spell projectiles, sole writer of `kingdom.items` and `kingdom.finds` (W1-07 removes generation/'s one-line `items.push` for the inherited chest; generation/ keeps emitting `item:granted`) |
 | story | `src/systems/story/` | New | Storylet engine and content, village witness NPCs (interactables, visuals from `src/art/`), barks and chronicle lines |
 | guardian | `src/systems/guardian/` | New | The forest seal guardian, its memory of the family, the seal stone |
 | world | `src/systems/world/` | Changed | Forest rooms, village rework, kit-based building, new prop kinds |
@@ -118,7 +118,7 @@ Order in `src/systems/index.ts` (W1-01 registers the new ones as stubs): setting
 
 ## Contracts
 
-W1-01 adds all of this in one PR, so feature teams never edit shared files in wave 1. Everything is additive; `KINGDOM_SAVE_VERSION` stays 1 and `load()` fills new top-level fields from `newKingdom()`, so M1 saves on itch keep working. Systems must default missing nested fields (for example an M1 save's `heir.look`).
+W1-01 adds all of this in one PR, so feature teams never edit shared files in wave 1. Everything is additive; `KINGDOM_SAVE_VERSION` stays 1 and `load()` fills new top-level fields from `newKingdom()`, so M1 saves on itch keep working. Systems must default missing nested fields (for example an M1 save's `heir.look`). An M1 save arrives with `items: ['founders-gauntlets']` and `finds: []`, so magic/ backfills one find (source `inherited-chest`, generation 1) for every owned item without one; otherwise stacks would read 0 and the heir would lose the heavy smash.
 
 ### Events (`src/core/events.ts`)
 
@@ -171,7 +171,7 @@ W1-01 adds all of this in one PR, so feature teams never edit shared files in wa
 
 Changed payloads (additive):
 
-- `item:granted.source` adds `'shrine' | 'stash'`; new optional field `stack?: number` (copies the family now owns).
+- `item:granted`'s owner comment becomes "whichever system grants it; magic/ records it". Its `source` adds `'shrine' | 'stash'`; new optional field `stack?: number` (copies the family now owns).
 - `chest:opened.kind` adds `'shrine' | 'stash'`.
 
 `ChangeReason` moves from `generation/rules.ts` to `src/core/types.ts` so the event can use it (generation/ re-exports it).
@@ -232,7 +232,7 @@ interface SealRecord { broken: boolean; generation: number | null; heirName: str
 ### Settings and input
 
 - `Settings` adds `musicVolume` and `sfxVolume` (0-1, defaults 0.7 and 0.9); `volume` stays the master.
-- `ACTIONS` adds `cast` (Q, V and middle mouse; pad LB = 4) and `map` (M and Tab; pad Back/Select = 8, which moves off `pause`, leaving Start on pause).
+- `ACTIONS` adds `cast` (Q, V and middle mouse; pad LB = 4) and `map` (M and Tab; pad Back/Select = 8, which moves off `pause`, leaving Start on pause). Input must `preventDefault` Tab (browser focus) and middle mouse (autoscroll on Windows), and the README controls table changes with pad 8.
 
 ### Shared art library
 
@@ -314,19 +314,19 @@ flowchart LR
 
 ## Task issues
 
-Milestone M2 Slice, label `m2`, on the board in Todo. Ids like W1-04 in this brief map to these issues.
+Milestone M2 Slice, label `m2`, on the board in Todo. Suggested owners are role names; the lead maps them to the live roster. Ids like W1-04 in this brief map to these issues.
 
 | Id | Issue | Task | Suggested owner | Depends on |
 |---|---|---|---|---|
 | W1-01 | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) | M2 contracts: events, save fields, room types, src/art and system stubs | `scaffold` | - |
-| W1-02 | [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51) | Art library: palette, materials, lighting and the parametric heir in src/art | `art` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
-| W1-03 | [#52](https://github.com/adamsilverstein/a-new-adventure/issues/52) | Audio engine: audio/ system, mixer buses and fx:sound, juice sound moved over | `audio` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
+| W1-02 | [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51) | Art library: palette, materials, lighting and the parametric heir in src/art | `art` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) (soft: start alongside) |
+| W1-03 | [#52](https://github.com/adamsilverstein/a-new-adventure/issues/52) | Audio engine: audio/ system, mixer buses and fx:sound, juice sound moved over | `audio` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) (soft: start alongside) |
 | W1-04 | [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53) | Forest rooms A: base layouts for the first eight forest rooms | `world` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
 | W1-05 | [#54](https://github.com/adamsilverstein/a-new-adventure/issues/54) | Forest rooms B: base layouts for the last seven forest rooms | `level` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
 | W1-06 | [#55](https://github.com/adamsilverstein/a-new-adventure/issues/55) | Village rework: landmarks, forest gate, sightlines and the cracked wall read | `village` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
-| W1-07 | [#56](https://github.com/adamsilverstein/a-new-adventure/issues/56) | Magic rules: item catalogue, stacking with diminishing returns, HeirMods | `magic` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
-| W1-08 | [#57](https://github.com/adamsilverstein/a-new-adventure/issues/57) | Swarm enemy: small, many, dash-smash friendly | `combat` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
-| W1-09 | [#58](https://github.com/adamsilverstein/a-new-adventure/issues/58) | Storylet engine: salience matching on world-state facts | `story` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
+| W1-07 | [#56](https://github.com/adamsilverstein/a-new-adventure/issues/56) | Magic rules: item catalogue, stacking with diminishing returns, HeirMods | `magic` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) (soft: start alongside) |
+| W1-08 | [#57](https://github.com/adamsilverstein/a-new-adventure/issues/57) | Swarm enemy: small, many, dash-smash friendly | `combat` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) (soft: start alongside) |
+| W1-09 | [#58](https://github.com/adamsilverstein/a-new-adventure/issues/58) | Storylet engine: salience matching on world-state facts | `story` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) (soft: start alongside) |
 | W2-01 | [#59](https://github.com/adamsilverstein/a-new-adventure/issues/59) | Heir in game: the parametric heir replaces the capsule, aged by generation | `player` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50), [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51) |
 | W2-02 | [#60](https://github.com/adamsilverstein/a-new-adventure/issues/60) | Environment kit: village and forest pieces replace greybox | `world-art` | [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50), [#51](https://github.com/adamsilverstein/a-new-adventure/issues/51), [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53), [#54](https://github.com/adamsilverstein/a-new-adventure/issues/54), [#55](https://github.com/adamsilverstein/a-new-adventure/issues/55) |
 | W2-03 | [#61](https://github.com/adamsilverstein/a-new-adventure/issues/61) | Forest states A: two generational states for each room in set A | `world` | [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53), [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50) |
@@ -365,7 +365,7 @@ Milestone M2 Slice, label `m2`, on the board in Todo. Ids like W1-04 in this bri
 - First load no bigger than M1's 1.86 MB gzip despite the new art and audio (QA P8), with music and anything off the first screen loaded after the title card.
 - 60 fps on the M1 test machine in the busiest forest room; input latency still under 50 ms.
 - Telemetry exports the M2 counters; the playtest kit is updated for #34.
-- Every issue below closed with screenshots or screencasts reviewed.
+- Every issue in the task table closed with screenshots or screencasts reviewed.
 
 ## Questions for Adam
 

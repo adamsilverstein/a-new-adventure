@@ -73,7 +73,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Taps are latched per fixed step |
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
-| `renderer.ts` | Scene, camera, greybox lights, WebGL renderer |
+| `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
 
 ## Event catalogue

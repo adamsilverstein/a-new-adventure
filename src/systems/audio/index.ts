@@ -1,6 +1,9 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { TEST_FLAGS_ENABLED } from '@core/options';
+import { chimeKey } from './cues/chime';
 import { AudioEngine } from './engine';
 import { panFor } from './spatial';
+import { listenForCues } from './triggers';
 
 /** Loudest an `fx:sound` strength may push a cue, so a big fx:impact stays inside the limiter. */
 const MAX_STRENGTH = 1.2;
@@ -20,12 +23,17 @@ export function createAudioSystem(): GameSystem {
 		id: 'audio',
 		init(c: GameContext) {
 			const rng = c.rng.fork('audio');
-			engine = new AudioEngine(c.settings.get(), { clock: () => c.time.elapsed, random: () => rng.next() });
+			engine = new AudioEngine(c.settings.get(), {
+				clock: () => c.time.elapsed,
+				random: () => rng.next(),
+				key: () => chimeKey(c.kingdom.get().generation),
+			});
 			const { bus } = c;
 			offs.push(
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
 				),
+				...listenForCues(c, (cue, o) => engine.play(cue, o)),
 				bus.on('settings:changed', ({ settings }) => engine.setVolumes(settings)),
 				bus.on('cinematic:started', ({ id }) => {
 					cinematics.add(id);
@@ -38,6 +46,8 @@ export function createAudioSystem(): GameSystem {
 			);
 			c.debug.expose('audio', () => engine.snapshot());
 			c.debug.action('playCue', ((cue: string) => engine.play(cue)) as never);
+			// Dev and Playwright builds only, so the renderer never ships.
+			if (TEST_FLAGS_ENABLED) c.debug.action('measureCues', (() => import('./render').then((r) => r.measureCues())) as never);
 		},
 		dispose() {
 			for (const off of offs) off();

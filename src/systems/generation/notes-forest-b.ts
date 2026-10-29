@@ -1,8 +1,6 @@
 /**
- * The fallen heir's note line for each set B forest state, keyed as
- * generation/'s notes expect: `note.change.<room>.<state>`, with optional
- * `.died`, `.smashed` or `.fought` lines for the deed that changed it.
- * generation/ registers these with its own string table.
+ * Heir's-note lines for forest set B's changed states (world/rooms/forest, #62), in the
+ * fallen heir's voice. Keys follow `note.change.<room>.<state>[.<reason>]`.
  */
 export const FOREST_B_NOTES: Record<string, string> = {
 	'note.change.hunter-blind.scorched': 'Fire took the hunters\' blind. No more arrows from the hides, but there\'s nowhere to hide either.',

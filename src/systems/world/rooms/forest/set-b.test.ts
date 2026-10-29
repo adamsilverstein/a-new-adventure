@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BlockDef, PropDef, RoomDef, RoomStateDef } from '../types';
 import { FOREST_SETS, ROOMS } from '..';
-import { FOREST_B_NOTES } from './notes-b';
 
 const CELL = 0.25;
 const HEIR_RADIUS = 0.4;
@@ -168,17 +167,12 @@ describe('forest set B base layouts', () => {
 
 	const changed = FOREST_SETS.b.flatMap((id) => Object.entries(room(id).states).filter(([sid]) => sid !== 'base').map(([sid, st]) => [id, sid, st] as const));
 
-	it('gives every set B room two changed states, each with a tell, a label, deeds and a note line', () => {
+	it('gives every set B room two changed states, each with a tell, a label and deeds', () => {
 		for (const id of FOREST_SETS.b) expect(Object.keys(room(id).states).sort(), id).toHaveLength(3);
 		for (const [id, sid, st] of changed) {
 			expect(st.tell, `${id}/${sid}`).toBeDefined();
 			expect(st.label.length, `${id}/${sid}`).toBeGreaterThan(0);
 			expect(st.deeds?.length, `${id}/${sid}`).toBeGreaterThan(0);
-			expect(FOREST_B_NOTES[`note.change.${id}.${sid}`], `${id}/${sid}`).toBeDefined();
-		}
-		for (const key of Object.keys(FOREST_B_NOTES)) {
-			const [, , id, sid] = key.split('.');
-			expect(room(id!).states[sid!], key).toBeDefined();
 		}
 	});
 

@@ -35,7 +35,7 @@ The prototype shipped to itch.io on 2026-10-29. The designer scored the gate alo
 - **Half B (run 2 to see what changed):** not tested. The M2 stranger playtest ([#34](https://github.com/adamsilverstein/a-new-adventure/issues/34)) has to prove it.
 - **Biggest gaps for M2:** art, audio, level design, magic and progression.
 
-## Next: M2, the village + forest slice ([07](07-production-plan.md))
+## Next: M2, the village + forest slice ([14](14-m2-brief.md), [07](07-production-plan.md))
 About 15 forest rooms with three generational states each, the first magic item, a swarm enemy, the first seal guardian, salience storylets, the grandfather's-chest moment, family tree and map screens, and art and audio passes. Then 3-5 fresh strangers play it.
 
 ## Top risks ([09](09-risks-and-assumptions.md))

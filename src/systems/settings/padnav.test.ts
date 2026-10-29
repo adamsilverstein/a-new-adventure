@@ -31,6 +31,25 @@ describe('PadNavigator', () => {
 	});
 });
 
+describe('PadNavigator tabs and map', () => {
+	it('switches tabs with LB and RB and toggles the map with Back, once per press', () => {
+		const nav = new PadNavigator();
+		expect(nav.poll(pad(5), [], 0.016)).toEqual(['nextTab']);
+		expect(nav.poll(pad(5), [], 1)).toEqual([]);
+		expect(nav.poll(pad(4), [], 0.016)).toEqual(['prevTab']);
+		expect(nav.poll(pad(8), [], 0.016)).toEqual(['map']);
+		expect(nav.poll(pad(8), [], 1)).toEqual([]);
+	});
+
+	it('ignores the Back press that opened the map', () => {
+		const nav = new PadNavigator();
+		nav.reset(pad(8), []);
+		expect(nav.poll(pad(8), [], 0.016)).toEqual([]);
+		expect(nav.poll(pad(), [], 0.016)).toEqual([]);
+		expect(nav.poll(pad(8), [], 0.016)).toEqual(['map']);
+	});
+});
+
 describe('PadNavigator hitches', () => {
 	it('does not repeat on one long frame', () => {
 		const nav = new PadNavigator();

@@ -60,15 +60,22 @@ export class RelicMarker {
 	private readonly label: Sprite | null;
 	private clock = Math.random() * 10;
 
-	constructor(readonly relic: Relic) {
+	/** `left`: set down at a reload, not a death, so no cairn and a different caption. */
+	constructor(
+		readonly relic: Relic,
+		left = false,
+	) {
 		this.object.name = `loot:relic:${relic.id}`;
 		this.object.position.set(relic.position.x, 0, relic.position.z);
 		const stone = new MeshStandardMaterial({ color: 0x8c8a86, roughness: 1 });
-		[
-			[0.42, 0.25, 0, 0],
-			[0.32, 0.6, 0.05, 0.02],
-			[0.22, 0.88, -0.03, 0],
-		].forEach(([r, y, x, z]) => {
+		(left
+			? []
+			: [
+					[0.42, 0.25, 0, 0],
+					[0.32, 0.6, 0.05, 0.02],
+					[0.22, 0.88, -0.03, 0],
+				]
+		).forEach(([r, y, x, z]) => {
 			const m = new Mesh(new DodecahedronGeometry(r, 0), stone);
 			m.position.set(x, y, z - 0.25);
 			m.castShadow = true;
@@ -91,7 +98,7 @@ export class RelicMarker {
 		);
 		this.beam.position.y = 3.5;
 		this.object.add(this.beam);
-		this.label = labelSprite([t('relic.name', { heir: relic.heirName }), t('relic.coins', { coins: relic.coins })]);
+		this.label = labelSprite([t(left ? 'relic.left' : 'relic.name', { heir: relic.heirName }), t('relic.coins', { coins: relic.coins })]);
 		if (this.label) {
 			this.label.position.set(0, 2, 0);
 			this.object.add(this.label);

@@ -5,8 +5,8 @@ Coins sprayed from breakables, chests and enemies, magnet-pulled into the carrie
 | | |
 |---|---|
 | Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered`, `fx:rumble` (on bank) |
-| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` |
-| Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics` (and `save()` on bank, relic drop and recovery), the `<roomId>:bank` interactable, Rapier bodies on `Layer.pickup`, scene objects `loot:coins`, `loot:pouch`, `loot:bank-fx`, `loot:relic:<id>`, overlay `.loot-float` |
+| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` (drops the pouch), window `pagehide` and `visibilitychange` |
+| Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics`, `kingdom.systems.loot` (and `save()` on bank, relic drop and recovery, and on `pagehide` while carrying), the `<roomId>:bank` interactable, Rapier bodies on `Layer.pickup`, scene objects `loot:coins`, `loot:pouch`, `loot:bank-fx`, `loot:relic:<id>`, overlay `.loot-float` |
 | Reads | `world/rooms` (prop `loot` values, the `bank` prop of the current state, room size), `ctx.entities.player` (feet position, `facing`, `controllable`) |
 
 ## Flow
@@ -29,6 +29,7 @@ flowchart LR
 - **Spill.** A non-lethal hit knocks 15% of the pouch (1-12 coins) out as loose coins that wait 1.1 s before the magnet takes them. Set `SPILL.fraction = 0` to turn it off.
 - **Bank.** The `<roomId>:bank` interactable sits on the `bank` prop of the room's current state (the village). Enabled while the pouch has coins. Banking moves the whole pouch, saves, plays a coin arc into the bank with a ring and "+N banked".
 - **Relics.** On `player:died` the pouch, plus any coins still loose in the room, becomes a relic at the heir's feet (clamped inside the room), saved at once. At most 3 relics; the oldest is lost. A cairn, sack and pulsing light pillar mark it, with "Aldric fell here / N coins" when close. Only a **later generation** recovers it, by walking within 1.3 m: it bursts into coins that go to the **pouch**, so they still have to be carried home.
+- **Reload (QA P5).** Every step the slice `kingdom.systems.loot.carried` holds the pouch plus loose coins, the room and the heir's feet, so any checkpoint save carries it, and the tab hiding saves it once more. On boot a carried pouch becomes a relic there ("Aldric left this here", a sack and light pillar but no cairn) and is saved at once. It was not a death, so its id goes in `systems.loot.left` and the **same heir** may recover it, as can any later one. Banking, death and `kingdom:reset` clear `carried` first, so a reload never doubles a pouch or carries one into a new kingdom. No `relic:dropped` fires for it: hud/ reads that event as part of the death veil. Smashed pots still come back after a reload; only chests and walls persist (`room.cleared`).
 
 ## Contract notes
 
@@ -38,4 +39,4 @@ flowchart LR
 
 ## Debug
 
-`__game.loot` (`{ coins, looseValue, relics, bankSpot, banking }`), `__game.do('bank')` (banks from anywhere), `__game.do('dropLoot', value, x?, z?)` (sprays at the heir by default), `__game.pouch`, `__game.bank`, `__game.kingdom.relics`.
+`__game.loot` (`{ coins, looseValue, relics, left, carried, bankSpot, banking }`), `__game.do('bank')` (banks from anywhere), `__game.do('dropLoot', value, x?, z?)` (sprays at the heir by default), `__game.pouch`, `__game.bank`, `__game.kingdom.relics`.

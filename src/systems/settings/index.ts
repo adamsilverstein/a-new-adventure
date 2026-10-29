@@ -2,8 +2,13 @@ import type { GameContext, GameSystem } from '@core/context';
 import { ACTIONS, DEFAULT_BINDINGS, type Action } from '@core/input/bindings';
 import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
+import { ROOMS } from '../world/rooms';
+import { familyTree } from './family';
+import { mapRooms } from './mapgrid';
 import { PadNavigator, type PadCommand } from './padnav';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
+import { KingdomReset } from './reset';
+import { renderFamily, renderMap } from './screens';
 import { registerSettingsStrings } from './strings';
 import './settings.css';
 
@@ -37,6 +42,9 @@ const BUTTON_ACTIONS = ACTIONS.filter((a) => !a.startsWith('move'));
 
 const actionLabel = (a: Action) => t(`action.${a}`);
 
+const TABS = ['settings', 'family', 'map'] as const;
+type Tab = (typeof TABS)[number];
+
 /**
  * settings/ (#8): the pause menu and accessibility UI. The store lives in core
  * (ctx.settings); this system is UI only. Pausing sets the time scale to 0 so
@@ -48,6 +56,13 @@ export function createSettingsSystem(): GameSystem {
 	/** The menu has closed but a button that closed it (Enter, A, B, Start) is still down. */
 	let resuming = false;
 	let pauseWasHeld = false;
+	let mapWasHeld = false;
+	let tab: Tab = 'settings';
+	const tabButtons = new Map<Tab, HTMLButtonElement>();
+	const panels = new Map<Tab, HTMLElement>();
+	let familyList: HTMLElement;
+	let mapGrid: HTMLElement;
+	let mapDetail: HTMLElement;
 	let capture: { device: Device; action: Action; elapsed: number; padStart: boolean[] } | null = null;
 	/** Shake strength to restore when the toggle goes back on. */
 	let lastShake = 1;
@@ -63,6 +78,10 @@ export function createSettingsSystem(): GameSystem {
 	let status: HTMLElement;
 	let controls: HTMLElement;
 	let shakeRow: HTMLElement;
+	let reset: KingdomReset;
+	let kingdomSummary: HTMLElement;
+	let kingdomAsk: HTMLElement;
+	let kingdomConfirm: HTMLElement;
 
 	function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
 		const node = Object.assign(document.createElement(tag), props);
@@ -125,11 +144,30 @@ export function createSettingsSystem(): GameSystem {
 			announce(t('settings.resetDone'));
 		});
 
-		dialog.append(
-			el('header', { className: 'ana-menu-head' }, el('h2', { id: 'settings-title' }, t('settings.title')), resume),
-			el(
+		const tablist = el('div', { className: 'ana-tabs' });
+		tablist.setAttribute('role', 'tablist');
+		tablist.setAttribute('aria-labelledby', 'settings-title');
+		for (const id of TABS) {
+			const button = el('button', { type: 'button', id: `tab-${id}`, className: 'ana-tab' }, t(`settings.tab.${id}`));
+			button.setAttribute('role', 'tab');
+			button.setAttribute('aria-controls', `panel-${id}`);
+			button.addEventListener('click', () => showTab(id));
+			button.addEventListener('keydown', (e) => {
+				if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+				e.preventDefault();
+				stepTab(e.key === 'ArrowLeft' ? -1 : 1);
+			});
+			tablist.append(button);
+			tabButtons.set(id, button);
+		}
+		familyList = el('ol', { className: 'family-list' });
+		mapGrid = el('div', { className: 'map-grid' });
+		mapDetail = el('p', { className: 'map-detail', id: 'map-detail' });
+		mapDetail.setAttribute('aria-live', 'polite');
+
+		const settingsPanel = el(
 				'div',
-				{ className: 'ana-menu-body' },
+				{ className: 'ana-menu-body', id: 'panel-settings' },
 				section(t('settings.assist'), sliderRow(SLIDERS.gameSpeed), sliderRow(SLIDERS.damageTaken)),
 				section(
 					t('settings.display'),
@@ -147,9 +185,97 @@ export function createSettingsSystem(): GameSystem {
 				),
 				section(t('settings.controls'), controls, el('div', { className: 'ana-buttons' }, resetControls, resetAll)),
 				section(t('settings.playtest'), el('div', { className: 'ana-buttons' }, telemetryButton('download', 'menu.exportTelemetry'), telemetryButton('clipboard', 'menu.copyTelemetry'))),
-			),
+				kingdomSection(),
+			);
+		const familyPanel = el('div', { className: 'ana-menu-body', id: 'panel-family' }, el('p', { className: 'ana-hint' }, t('family.hint')), familyList);
+		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, el('p', { className: 'ana-hint' }, t('map.hint')), mapGrid, mapDetail);
+		for (const [id, panel] of [['settings', settingsPanel], ['family', familyPanel], ['map', mapPanel]] as const) {
+			panel.setAttribute('role', 'tabpanel');
+			panel.setAttribute('aria-labelledby', `tab-${id}`);
+			panels.set(id, panel);
+		}
+
+		dialog.append(
+			el('header', { className: 'ana-menu-head' }, el('h2', { id: 'settings-title' }, t('settings.title')), tablist, resume),
+			settingsPanel,
+			familyPanel,
+			mapPanel,
 			el('footer', { className: 'ana-menu-foot' }, status, el('p', { className: 'ana-hint' }, t('settings.padHint'))),
 		);
+	}
+
+	/**
+	 * New kingdom (#18): last in the menu, and a second step inside it. Keep
+	 * sits where New kingdom was and takes focus, so a double press keeps.
+	 */
+	function kingdomSection(): HTMLElement {
+		const start = el('button', { type: 'button', id: 'kingdom-new' }, t('settings.kingdom.new'));
+		const keep = el('button', { type: 'button', id: 'kingdom-keep' }, t('settings.kingdom.keep'));
+		const erase = el('button', { type: 'button', id: 'kingdom-erase', className: 'ana-danger' }, t('settings.kingdom.erase'));
+		kingdomSummary = el('p', { className: 'ana-hint', id: 'kingdom-summary' });
+		const warning = el('p', { className: 'ana-warning', id: 'kingdom-warning' }, t('settings.kingdom.warning'));
+		kingdomAsk = el('div', { className: 'ana-buttons' }, start);
+		kingdomConfirm = el('div', { className: 'ana-confirm', id: 'kingdom-confirm', hidden: true }, warning, el('div', { className: 'ana-buttons' }, keep, erase));
+		kingdomConfirm.setAttribute('role', 'group');
+		kingdomConfirm.setAttribute('aria-labelledby', warning.id);
+		start.addEventListener('click', () => {
+			reset.request();
+			syncKingdom();
+			keep.focus();
+		});
+		keep.addEventListener('click', () => cancelReset(true));
+		erase.addEventListener('click', () => {
+			if (!reset.confirm()) return;
+			announce(t('settings.kingdom.erased'));
+			syncKingdom();
+		});
+		return section(t('settings.kingdom'), kingdomSummary, kingdomAsk, kingdomConfirm);
+	}
+
+	function cancelReset(refocus: boolean): void {
+		if (reset.state !== 'confirming') return;
+		reset.cancel();
+		syncKingdom();
+		if (refocus) document.getElementById('kingdom-new')?.focus();
+	}
+
+	function syncKingdom(): void {
+		const save = ctx.kingdom.get();
+		kingdomSummary.textContent = t('settings.kingdom.summary', { generation: save.generation, heir: save.heir.name, bank: save.bank });
+		kingdomAsk.hidden = reset.state !== 'idle';
+		kingdomConfirm.hidden = reset.state !== 'confirming';
+	}
+
+	/** Switch tab, drawing Family and Map fresh from the save, and tell listeners which screen is up. */
+	function showTab(next: Tab, focus = true): void {
+		const prev = tab;
+		tab = next;
+		for (const id of TABS) {
+			const selected = id === next;
+			const button = tabButtons.get(id)!;
+			button.setAttribute('aria-selected', String(selected));
+			button.tabIndex = selected ? 0 : -1;
+			panels.get(id)!.hidden = !selected;
+		}
+		if (next === 'family') renderFamily(familyList, familyTree(ctx.kingdom.get()), ROOMS);
+		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
+		if (focus) {
+			const here = next === 'map' ? mapGrid.querySelector<HTMLElement>('[aria-current]') : null;
+			(here ?? tabButtons.get(next))!.focus();
+		}
+		if (prev === next) return;
+		if (prev !== 'settings') ctx.bus.emit('screen:closed', { screen: prev });
+		if (next !== 'settings') ctx.bus.emit('screen:opened', { screen: next });
+	}
+
+	function stepTab(d: number): void {
+		showTab(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]);
+	}
+
+	/** The map key opens the map, and closes the menu when the map is already showing. */
+	function toggleMap(): void {
+		if (tab === 'map') close();
+		else showTab('map');
 	}
 
 	/** telemetry/ owns the data; the menu only asks for it. */
@@ -212,6 +338,7 @@ export function createSettingsSystem(): GameSystem {
 		toggles.get('rumble')!.checked = s.rumble;
 		toggles.get('shake')!.checked = s.screenShake > 0;
 		shakeRow.hidden = s.screenShake === 0;
+		syncKingdom();
 		renderControls();
 	}
 
@@ -256,13 +383,15 @@ export function createSettingsSystem(): GameSystem {
 		return pad ? pad.buttons.map((b) => b.pressed) : [];
 	}
 
-	function open(): void {
+	function open(start: Tab = 'settings'): void {
 		if (paused) return;
 		paused = true;
 		ctx.time.speed = 0;
 		sync();
 		announce('');
+		tab = 'settings';
 		dialog.showModal();
+		showTab(start, start !== 'settings');
 		const pad = firstPad();
 		nav.reset(pad ? pad.buttons.map((b) => b.pressed) : [], pad ? [...pad.axes] : []);
 		ctx.bus.emit('game:paused', {});
@@ -281,6 +410,9 @@ export function createSettingsSystem(): GameSystem {
 	function onClosed(): void {
 		if (!paused) return;
 		capture = null;
+		cancelReset(false);
+		if (tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
+		tab = 'settings';
 		resuming = true;
 		delete dialog.dataset.input;
 	}
@@ -295,7 +427,7 @@ export function createSettingsSystem(): GameSystem {
 	}
 
 	function focusables(): HTMLElement[] {
-		return [...dialog.querySelectorAll<HTMLElement>('button, input')].filter((e) => !e.closest('[hidden]') && !(e as HTMLButtonElement).disabled);
+		return [...dialog.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter((e) => !e.closest('[hidden]') && !(e as HTMLButtonElement).disabled);
 	}
 
 	function padCommand(cmd: PadCommand): void {
@@ -304,7 +436,16 @@ export function createSettingsSystem(): GameSystem {
 		const i = active ? list.indexOf(active) : -1;
 		const move = (d: number) => list[(i + d + list.length) % list.length]?.focus();
 		const isRange = active instanceof HTMLInputElement && active.type === 'range';
+		if (active?.classList.contains('map-room') && ['up', 'down', 'left', 'right'].includes(cmd)) {
+			const next = mapNeighbour(active, cmd as 'up' | 'down' | 'left' | 'right');
+			if (next) return next.focus();
+		}
 		switch (cmd) {
+			case 'prevTab':
+			case 'nextTab':
+				return stepTab(cmd === 'prevTab' ? -1 : 1);
+			case 'map':
+				return toggleMap();
 			case 'up':
 				return move(-1);
 			case 'down':
@@ -322,9 +463,30 @@ export function createSettingsSystem(): GameSystem {
 				if (active && active !== dialog && !isRange) active.click();
 				return;
 			case 'back':
+				// B steps out of the New kingdom question before it closes the menu.
+				if (reset.state === 'confirming') return cancelReset(true);
+				return close();
 			case 'close':
 				return close();
 		}
+	}
+
+	/** The nearest map room in a direction, so the d-pad walks the map like the map, not like a list. */
+	function mapNeighbour(from: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'): HTMLElement | null {
+		const at = (e: HTMLElement) => ({ x: Number(e.style.gridColumn), y: Number(e.style.gridRow) });
+		const o = at(from);
+		const [dx, dy] = { up: [0, -1], down: [0, 1], left: [-1, 0], right: [1, 0] }[dir];
+		let best: HTMLElement | null = null;
+		let bestScore = Infinity;
+		for (const cell of mapGrid.querySelectorAll<HTMLElement>('.map-room')) {
+			const c = at(cell);
+			const along = (c.x - o.x) * dx + (c.y - o.y) * dy;
+			if (along <= 0) continue;
+			const across = Math.abs((c.x - o.x) * dy) + Math.abs((c.y - o.y) * dx);
+			const score = along + across * 2;
+			if (score < bestScore) [best, bestScore] = [cell, score];
+		}
+		return best;
 	}
 
 	return {
@@ -332,6 +494,7 @@ export function createSettingsSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerSettingsStrings();
+			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();
 			c.overlay.append(dialog);
 			dialog.addEventListener('close', onClosed);
@@ -354,6 +517,10 @@ export function createSettingsSystem(): GameSystem {
 				else if (paused && e.code !== 'Escape' && pauseKeys.includes(e.code)) {
 					e.preventDefault();
 					close();
+				} else if (paused && e.code !== 'Tab' && ctx.settings.get().bindings.keyboard.map.includes(e.code)) {
+					// Tab keeps moving focus inside the menu; M (or whatever else is bound) flips to the map.
+					e.preventDefault();
+					toggleMap();
 				}
 			};
 			const onMouse = (e: MouseEvent) => {
@@ -383,16 +550,21 @@ export function createSettingsSystem(): GameSystem {
 			});
 
 			c.debug.action('setSettings', ((patch: Parameters<typeof c.settings.set>[0]) => c.settings.set(patch)) as never);
-			c.debug.action('openMenu', (() => open()) as never);
+			c.debug.action('openMenu', ((start?: Tab) => open(start)) as never);
 			c.debug.action('closeMenu', (() => close()) as never);
 			c.debug.expose('paused', () => paused);
+			c.debug.expose('menuTab', () => (paused ? tab : null));
 		},
 		frame(_alpha, realDt) {
 			const held = ctx.input.held('pause');
 			const rising = held && !pauseWasHeld;
 			pauseWasHeld = held;
+			const mapHeld = ctx.input.held('map');
+			const mapRising = mapHeld && !mapWasHeld;
+			mapWasHeld = mapHeld;
 			if (!paused) {
 				if (rising) open();
+				else if (mapRising) open('map');
 				return;
 			}
 			if (resuming) {

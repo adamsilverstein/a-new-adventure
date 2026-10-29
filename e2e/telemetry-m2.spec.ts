@@ -76,6 +76,8 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	expect(door, `a village door with a tell (changed: ${changed.join(', ')})`).not.toBeNull();
 	await page.evaluate((id) => window.__game!.do('enterRoom', 'village', id), door!.id);
 	await steps(page, 3);
+	// Linger by the door: a door tell only counts as seen first 1.5 s or more before walking in.
+	await page.waitForTimeout(2000);
 	await page.evaluate((to) => window.__game!.do('enterRoom', to), door!.to);
 	await steps(page, 2);
 	await nextHeir(page, 3);
@@ -93,12 +95,13 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	expect(g1).toMatchObject({
 		generation: 1,
 		magic: { casts: 1, castsRefused: 1, findsBySource: { chest: 1 } },
-		story: { barks: { bark: 1 }, npcTalks: 1 },
+		story: { npcTalks: 1 },
 		guardian: { attempts: 1, yielded: 1, outcomes: [{ outcome: 'spared' }] },
 		counts: { swarmHits: 1, hitsByKind: { swarm: 1 } },
 	});
-	// The scripted storylet, plus any story/ fires on its own once it's in the build (#80).
+	// story/ (#80) fires its own storylets and barks next to the scripted ones.
 	expect(g1!.story.storylets).toBeGreaterThanOrEqual(1);
+	expect(g1!.story.barks.bark).toBeGreaterThanOrEqual(1);
 	expect(g1!.magic.spellBursts).toBeGreaterThan(0);
 	expect(g1!.magic.spellSmashes).toBeGreaterThan(0);
 	expect(g1!.rooms.find((r) => r.roomId === 'pot-corridor')!.hitsTaken).toBe(1);

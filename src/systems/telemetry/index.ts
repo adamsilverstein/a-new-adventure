@@ -1,12 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { browserStorage, type KeyValueStorage } from '@core/storage';
 import { registerStrings, t } from '@core/strings';
-import { ROOMS, tellBoardDoors, type DoorDef, type RoomDef } from '../world/rooms';
+import { ROOMS } from '../world/rooms';
 import { copyExport, downloadExport } from './export';
-import { TelemetryRecorder, type TellSpot } from './recorder';
+import { TelemetryRecorder } from './recorder';
 import { buildExport } from './report';
 import type { SessionRecord, TelemetryExport } from './schema';
 import { clearSessions, loadSessions, saveSessions } from './store';
+import { tellSpots } from './tells';
 
 export type { TelemetryExport } from './schema';
 
@@ -22,16 +23,6 @@ registerStrings({
 	'telemetry.copied': 'Telemetry copied to the clipboard',
 	'telemetry.copyFailed': 'Could not copy telemetry; press F8 to download it instead',
 });
-
-/** Centre of a door on its wall, room-local. Same rule as world/geometry's doorPosition; rooms build at the origin. */
-export function doorSpot(def: RoomDef, door: DoorDef): { x: number; z: number } {
-	const hw = def.size.width / 2;
-	const hd = def.size.depth / 2;
-	if (door.side === 'north') return { x: door.offset, z: -hd };
-	if (door.side === 'south') return { x: door.offset, z: hd };
-	if (door.side === 'east') return { x: hw, z: door.offset };
-	return { x: -hw, z: door.offset };
-}
 
 function newSessionId(): string {
 	const c = globalThis.crypto;
@@ -133,19 +124,8 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 							.filter(([, r]) => r.changedInGeneration === generation && r.stateId !== 'base')
 							.map(([id]) => id),
 					tells: () => {
-						// world/ shows a tell on every door into a room that is not in its base state, and an arm on the tell board.
 						const def = ROOMS[c.entities.currentRoomId ?? ''];
-						if (!def) return [];
-						const spots: TellSpot[] = [];
-						const boardDoors = tellBoardDoors(def);
-						for (const door of def.doors) {
-							const target = ROOMS[door.to];
-							const stateId = c.kingdom.get().rooms[door.to]?.stateId ?? 'base';
-							if (!target || stateId === 'base' || !target.states[stateId]?.tell) continue;
-							spots.push({ roomId: door.to, ...doorSpot(def, door) });
-							if (def.tellBoard && boardDoors.includes(door)) spots.push({ roomId: door.to, ...def.tellBoard });
-						}
-						return spots;
+						return def ? tellSpots(def, ROOMS, (id) => c.kingdom.get().rooms[id]?.stateId ?? 'base') : [];
 					},
 				},
 				{ now: () => performance.now(), iso: () => new Date().toISOString() },

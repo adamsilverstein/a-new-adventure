@@ -63,7 +63,7 @@ await mkdir(outDir, { recursive: true });
 if (beforeRef) await writeFile(m1File, execFileSync('git', ['show', `${beforeRef}:src/systems/juice/sfx.ts`], { cwd: root }));
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch();
+const browser = await chromium.launch({ args: ['--mute-audio'] });
 try {
 	const page = await browser.newPage();
 	page.on('pageerror', (e) => console.error('pageerror', e));

@@ -23,7 +23,7 @@ await mkdir(outDir, { recursive: true });
 
 const server = await createServer({ root: repo, configFile: `${repo}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 /** Views: where to stand the heir. The camera follows the heir, so this frames the shot. */
 const VIEWS = [

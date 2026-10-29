@@ -30,7 +30,7 @@ await build({ root: repo, configFile: `${repo}vite.config.ts`, logLevel: 'warn',
 const server = await preview({ root: repo, configFile: `${repo}vite.config.ts`, build: { outDir: dist }, preview: { port, strictPort: true }, logLevel: 'warn' });
 
 async function measure(gpu) {
-	const browser = await chromium.launch({ args: gpu ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+	const browser = await chromium.launch({ headless: true, args: ['--mute-audio', ...(gpu ? ['--use-angle=metal', '--ignore-gpu-blocklist'] : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'])] });
 	const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
 	await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=art-cost`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 120_000 });

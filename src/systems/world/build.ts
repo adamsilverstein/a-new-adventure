@@ -29,7 +29,7 @@ import {
 	yRotation,
 } from './geometry';
 import type { WorldMaterials } from './materials';
-import { ROOMS, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, ROOMS, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -222,7 +222,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let swing = 0;
 		let nearDoor = Infinity;
 
-		const blocked = Boolean(def.states[record.stateId]?.blockedDoors?.includes(door.id));
+		const blocked = doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId);
 		if (blocked) {
 			for (const rz of [0.5, -0.5]) {
 				const plank = mesh(new BoxGeometry(w + 0.5, 0.22, 0.12), mats.barricade, local);

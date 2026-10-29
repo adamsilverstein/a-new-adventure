@@ -44,11 +44,12 @@ heir.mixer.clipAction(heir.clips.walk).play();
 // on removal: scene.remove(heir.group); heir.dispose();
 ```
 
-- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). Clone the material before tinting one heir (the ancestor flicker's translucency, a hit flash).
+- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, clone it first (`heir.mesh.material = heir.mesh.material.clone()`; the clone keeps the rim) and dispose the clone with the heir.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
 - **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
+- **Scale against the greybox**: the heir is 1.5-1.7 m, smaller than the greybox capsule (about 2.1 m) the camera and props were tuned around. When player/ swaps it in (W2-01), check the camera framing ([#59](https://github.com/adamsilverstein/a-new-adventure/issues/59)); it may want a small nudge in.
 
 ### Look params
 

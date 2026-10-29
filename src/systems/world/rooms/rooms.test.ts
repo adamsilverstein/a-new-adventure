@@ -21,7 +21,7 @@ describe('room data', () => {
 
 	it('lists rooms that can change between generations', () => {
 		// The M1 village set plus each forest set as its states land.
-		expect(changeableRooms().map((r) => r.id)).toEqual(expect.arrayContaining(['market-street', 'pot-corridor', 'well-yard', ...FOREST_SETS.a]));
+		expect(changeableRooms().map((r) => r.id)).toEqual(expect.arrayContaining(['market-street', 'pot-corridor', 'well-yard', ...FOREST_SETS.a, ...FOREST_SETS.b]));
 	});
 
 	it('has the village plus eight rooms and fifteen forest rooms, all reachable from home', () => {

@@ -72,11 +72,11 @@ export function createCombatSystem(): GameSystem {
 	}
 
 	/** Dash-smash: the heir's body is the weapon while dashing, against breakables only. */
-	function resolveDashContact(): void {
+	function resolveDashContact(at?: Vec3): void {
 		const player = ctx.entities.player;
 		const body = ctx.entities.damageables.get('player');
-		if (!player?.dashing || !player.controllable) return;
-		const here: Vec3 = { x: player.position.x, y: player.position.y, z: player.position.z };
+		if (!player?.controllable || (!at && !player.dashing)) return;
+		const here: Vec3 = at ?? { x: player.position.x, y: player.position.y, z: player.position.z };
 		const reach = (body?.radius ?? 0.45) + DASH_REACH;
 		const room = ctx.entities.currentRoomId;
 		for (const target of ctx.entities.damageables.all()) {
@@ -107,6 +107,8 @@ export function createCombatSystem(): GameSystem {
 				dashHits = new Set();
 				dashDirection = directionXZ({ x: 0, y: 0, z: 0 }, direction, dashDirection);
 			});
+			// player/ clears `dashing` in the step that applies the last dash move, so check that final spot too.
+			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			c.bus.on('run:started', () => {
 				iframes = 0;
 				const player = c.entities.damageables.get('player');

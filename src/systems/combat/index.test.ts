@@ -41,12 +41,12 @@ function setup(damageTaken = 1) {
 		entities.damageables.add(d);
 		return d;
 	};
-	const enemy = (id: string, x: number, health = 2): Damageable => {
+	const enemy = (id: string, x: number, health = 2, subkind = 'rusher'): Damageable => {
 		const d: Damageable = {
 			id,
 			team: 'enemy',
 			kind: 'enemy',
-			subkind: 'rusher',
+			subkind,
 			roomId: 'r',
 			radius: 0.5,
 			maxHealth: health,
@@ -201,6 +201,21 @@ describe('combat', () => {
 		s.combat.update!(1 / 60);
 		expect(pot.health).toBe(0);
 		expect(smashed[0]?.direction).toEqual({ x: 1, y: 0, z: 0 });
+	});
+
+	it('dash contact pops swarm critters along the dash', () => {
+		const s = setup();
+		const a = s.enemy('a', 0.5, 1, 'swarm');
+		const b = s.enemy('b', 0.7, 1, 'swarm');
+		const rusher = s.enemy('r1', 0.6);
+		const died: GameEvents['enemy:died'][] = [];
+		s.bus.on('enemy:died', (e) => died.push(e));
+		s.bus.emit('player:dash', { from: { x: 0, y: 0, z: 0 }, direction: { x: 1, y: 0, z: 0 } });
+		s.player.dashing = true;
+		s.combat.update!(1 / 60);
+		expect([a.health, b.health]).toEqual([0, 0]);
+		expect(died.map((e) => e.kind)).toEqual(['swarm', 'swarm']);
+		expect(rusher.health).toBe(2);
 	});
 
 	it('dash contact does not hurt enemies', () => {

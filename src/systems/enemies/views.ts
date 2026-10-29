@@ -159,6 +159,131 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	};
 }
 
+const critterBody = new SphereGeometry(1, 12, 8);
+const stingerGeometry = new ConeGeometry(0.07, 0.22, 6);
+const wingGeometry = new CircleGeometry(1, 10);
+const WING = new MeshBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
+/** Hover height of a critter's body centre. */
+const CRITTER_Y = 0.75;
+
+/**
+ * A swarm critter (#57): a round body, a stinger along +z and two blurred
+ * wings, hovering over its own shadow. Same cool outline as every enemy. The
+ * tell is the group bunching, plus a buzz (jitter and faster wings) and the
+ * red pulse, so it reads without colour.
+ */
+export function createCritterView(radius: number, phase = 0): EnemyView {
+	const group = new Group();
+	group.name = 'enemy:swarm';
+	const body = new MeshStandardMaterial({ color: 0x5b4a3a, roughness: 0.6 });
+	const pose = new Group();
+	pose.position.y = CRITTER_Y;
+	group.add(pose);
+	const shell = outlined(critterBody, body, 1.18);
+	shell.scale.set(radius, radius * 0.8, radius * 1.1);
+	const stinger = outlined(stingerGeometry, body, 1.3);
+	stinger.rotation.x = Math.PI / 2;
+	stinger.position.z = radius * 1.15;
+	const wings = [-1, 1].map((side) => {
+		const pivot = new Group();
+		pivot.position.set(side * radius * 0.4, radius * 0.6, -radius * 0.1);
+		const wing = new Mesh(wingGeometry, WING);
+		wing.scale.set(radius * 0.9, radius * 0.45, 1);
+		wing.position.x = side * radius * 0.9;
+		wing.rotation.x = -Math.PI / 2;
+		pivot.add(wing);
+		return { pivot, side };
+	});
+	pose.add(shell, stinger, ...wings.map((w) => w.pivot));
+
+	const shadow = new Mesh(shadowGeometry, SHADOW);
+	shadow.rotation.x = -Math.PI / 2;
+	shadow.position.y = 0.015;
+	shadow.scale.setScalar(radius * 0.9);
+	group.add(shadow);
+
+	let flashLeft = 0;
+	let telegraph: number | null = null;
+	let dying = -1;
+	/** Offset per critter so a swarm's wings don't beat in lockstep. */
+	let clock = phase;
+
+	return {
+		group,
+		setTelegraph(progress) {
+			telegraph = progress;
+		},
+		flash() {
+			flashLeft = 0.09;
+		},
+		animate(realDt, spawnProgress) {
+			clock += realDt;
+			if (flashLeft > 0) flashLeft -= realDt;
+			if (flashLeft > 0) {
+				body.emissive.setHex(FLASH_WHITE);
+				body.emissiveIntensity = 1;
+			} else if (telegraph !== null) {
+				body.emissive.setHex(TELL_RED);
+				body.emissiveIntensity = 0.5 + 0.5 * Math.abs(Math.sin(telegraph * telegraph * 22));
+			} else {
+				body.emissive.setHex(0x000000);
+				body.emissiveIntensity = 1;
+			}
+			// Wings blur faster and the body shivers while buzzing before a nip.
+			const buzz = telegraph !== null;
+			const flap = Math.sin(clock * (buzz ? 70 : 38)) * 0.7;
+			for (const w of wings) w.pivot.rotation.z = w.side * flap;
+			const jitter = buzz ? 0.05 + 0.05 * (telegraph ?? 0) : 0;
+			pose.position.set(
+				jitter * Math.sin(clock * 91),
+				CRITTER_Y + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
+				jitter * Math.cos(clock * 83),
+			);
+			if (dying >= 0) {
+				dying += realDt;
+				const t = dying / 0.14;
+				group.scale.setScalar(t < 0.35 ? 1 + t * 0.9 : Math.max(0, 1.3 * (1 - (t - 0.35) / 0.65)));
+				return t < 1;
+			}
+			group.scale.setScalar(0.3 + 0.7 * Math.min(1, spawnProgress));
+			return true;
+		},
+		die() {
+			dying = 0;
+			flashLeft = 0.09;
+		},
+		dispose() {
+			body.dispose();
+		},
+	};
+}
+
+/** The swarm's group tell on the ground: a ring closing on the bunch. */
+export interface SwarmTellView {
+	group: Group;
+	/** 0..1 through the tell at (x, z), or null when not telling. */
+	set(progress: number | null, x: number, z: number): void;
+}
+
+export function createSwarmTellView(): SwarmTellView {
+	const group = new Group();
+	group.name = 'enemy:swarm-tell';
+	const ring = new Mesh(ringGeometry, TELL);
+	ring.rotation.x = -Math.PI / 2;
+	ring.position.y = 0.03;
+	group.add(ring);
+	group.visible = false;
+	return {
+		group,
+		set(progress, x, z) {
+			group.visible = progress !== null;
+			if (progress === null) return;
+			group.position.set(x, 0, z);
+			ring.scale.setScalar(1.3 + (1 - progress) * 1.4);
+		},
+	};
+}
+
 export interface ShotView {
 	group: Group;
 }

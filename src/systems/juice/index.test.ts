@@ -141,6 +141,19 @@ describe('juice system', () => {
 		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(6);
 	});
 
+	it('a dash through a swarm shares one light budget and leaves no scorch', () => {
+		const die = (i: number) => t.bus.emit('enemy:died', { id: `village:s.${i}`, kind: 'swarm', roomId: 'village', position: { x: i * 0.3, y: 0.75, z: 0 } });
+		const pos = { x: 0, y: 0.75, z: 0 };
+		t.bus.emit('enemy:hit', { id: 'village:s.0', kind: 'swarm', amount: 1, remaining: 0, position: pos, direction: { x: 1, y: 0, z: 0 } });
+		for (let i = 0; i < 7; i++) die(i);
+		const s = t.state();
+		expect(s.hitStops).toBe(7);
+		expect(t.time.inHitStop).toBe(true);
+		expect(s.trauma).toBeLessThan(0.5);
+		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(0);
+		expect(s.sfx.thud ?? 0).toBe(0);
+	});
+
 	it('keeps scuffs bounded and redraws them on re-entry', () => {
 		for (let i = 0; i < MAX_SCUFFS_PER_ROOM + 5; i++) {
 			t.smash(`pot-${i}`, i * 0.1);

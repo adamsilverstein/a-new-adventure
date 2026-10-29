@@ -8,7 +8,8 @@ export const MAX_COINS_PER_DROP = 14;
 /** Coins for a breakable whose prop has no `loot` value. */
 export const DEFAULT_BREAKABLE_LOOT = 1;
 /** Coins per enemy kind. */
-export const ENEMY_LOOT: Record<string, number> = { 'weak-rusher': 2, rusher: 4, caster: 5 };
+/** Per swarm critter: a full swarm of 6-8 pays about a rusher's worth or two. */
+export const ENEMY_LOOT: Record<string, number> = { 'weak-rusher': 2, rusher: 4, caster: 5, swarm: 1 };
 export const DEFAULT_ENEMY_LOOT = 3;
 /** Coins for a chest whose prop has no `loot` value. Inherited chests drop none (generation/ fills them). */
 export const CHEST_LOOT = { normal: 12, hidden: 25 } as const;

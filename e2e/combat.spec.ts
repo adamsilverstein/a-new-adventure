@@ -86,5 +86,8 @@ test('three hits end the run and hand over to the next heir', async ({ page }) =
 	for (const z of [2.5, 4, 5.5]) await page.evaluate((pz) => window.__game!.do('spawnEnemy', 'rusher', 8, pz), z);
 	await page.waitForFunction(() => window.__game!.events.includes('player:died'), undefined, { timeout: 10_000 });
 	await page.waitForFunction(() => window.__game!.generation === 2, undefined, { timeout: 10_000 });
+	// generation/ holds run 2 until the player continues; hearts refill when it starts.
+	await page.evaluate(() => window.__game!.do('continueRun'));
+	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));
 	expect(await page.evaluate(() => window.__game!.hearts)).toEqual({ hearts: 3, max: 3 });
 });

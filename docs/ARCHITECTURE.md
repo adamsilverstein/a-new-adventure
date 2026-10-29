@@ -104,7 +104,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 
 Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
 
-Requests, as in M1: `player:cast` is a request magic/ may refuse (cooldown); `spell:attack` is resolved by combat/ like `player:attack`; `cinematic:request` is played by camera/, and player/ drops control between `cinematic:started` and `cinematic:ended`.
+Requests, as in M1: `player:cast` is a request magic/ may refuse (cooldown); `spell:attack` is resolved by combat/ like `player:attack`; `cinematic:request` is played by camera/, and player/ drops control between `cinematic:started` and `cinematic:ended`; with the optional `skipAfterMs`, an attack, interact or dash press after that time skips to the camera's return (pause never skips).
 
 Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash'` and an optional `stack` (copies now owned); `chest:opened.kind` adds `'shrine' | 'stash'`.
 

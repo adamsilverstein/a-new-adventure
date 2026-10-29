@@ -12,9 +12,11 @@ From [13-prototype-brief.md](../../planning/game-design/13-prototype-brief.md) a
 | **Pivot** | Only one of the two happens | Fix the weak half (feel, or how visible the change is), then re-test with **new** strangers |
 | **Stop** | Neither happens | Rethink the core before building more |
 
-How to read it: score the two halves separately. Each half **passes** when at least 2 of the 3 strangers show it. Both pass: go. One passes: pivot, and the one that failed is the weak half. Neither: stop.
+How to read it (Adam's call, fixed before session 1): **score each half on its own.** A half passes when at least 2 of the 3 strangers show it; they don't have to be the same two strangers for both halves.
 
-> **Adam decides before session 1:** is that the reading, or must the *same* two strangers show both? The brief's "only one of the two happens" suggests the per-half reading above, which this sheet uses. The stricter reading turns some gos into pivots (example 3 below). Pick one and write it here, before you see any results: ______
+- **Go:** both halves pass.
+- **Pivot:** one half passes. The half that failed is the weak half.
+- **Stop:** neither half passes.
 
 ## Definitions
 
@@ -23,10 +25,10 @@ How to read it: score the two halves separately. Each half **passes** when at le
 - One clear bout is enough. Volume doesn't matter; intent does.
 
 **B. Starts a second run to see what changed.** Two parts, both needed:
-1. **Starts run 2.** The next heir arrives on their own about 5 s after death, so "started" means they *chose to keep playing*: after the handoff they took control and played into at least one room, rather than stopping at or soon after the generation card. The export's `gate.secondRunEngaged` uses the same rule (see [telemetry.md](telemetry.md)); if it disagrees with what you saw, trust the recording.
+1. **Starts run 2.** After death and the generation card, the game shows a **"Continue as <heir>"** prompt and waits. Run 2 starts only when the stranger presses it (Adam's call). Pressing Continue is a yes; sitting at the prompt, closing the tab or saying they're done is a no. The export records the press and the time from death to it (`gate.continuePressed`, `gate.deathToContinueMs`; see [telemetry.md](telemetry.md)). If the file and the recording disagree, trust the recording.
 2. **To see what changed.** Evidence that the change drew them: they went into a changed room on purpose (walked to its door tell, or went straight there after reading the inherited note), **or** they named a change, live or in answer to question 1 or 2.
 
-Starting run 2 while ignoring every change, and saying something like "I just wanted to fight more", is a yes for 1 and a no for 2, so a **no** for B. Note it: that's strong evidence for half A instead.
+Pressing Continue but then ignoring every change, and saying something like "I just wanted to fight more", is a yes for 1 and a no for 2, so a **no** for B. Note it: that's strong evidence for half A instead.
 
 ## Worksheet
 
@@ -35,8 +37,8 @@ Starting run 2 while ignoring every change, and saying something like "I just wa
 | Valid stranger (roguelite player, doesn't know Adam, no hint about A or B) | | | |
 | A. Dash-smash unprompted (yes / no) | | | |
 | A. First time (mm:ss) and what | | | |
-| B1. Kept playing into run 2 (yes / no) | | | |
-| Death to first input in run 2 (s, `gate.deathToSecondRunInputMs`) | | | |
+| B1. Pressed "Continue as <heir>" (yes / no) | | | |
+| Death to Continue (s, `gate.deathToContinueMs`) | | | |
 | B2. Went to look at a changed room, or named a change (yes / no) | | | |
 | B2. Evidence (time, room, quote) | | | |
 | **B. Run 2 to see what changed (yes / no)** | | | |
@@ -61,13 +63,13 @@ S3 dashes for fun in the first corridor, A yes. After dying goes straight to the
 A 3/3 passes, B 2/3 passes: **go**.
 
 **2. Pivot on change visibility.**
-All three dash-smash for fun, A 3/3. All three keep playing into run 2, but only S2 goes into a changed room; S1 and S3, asked what changed, say "nothing, I think?" B 1/3 fails. **Pivot**, weak half B: make the change louder (door tells, the note, the camera), then re-test with three new strangers.
+All three dash-smash for fun, A 3/3. All three press Continue, but only S2 goes into a changed room; S1 and S3, asked what changed, say "nothing, I think?" B 1/3 fails. **Pivot**, weak half B: make the change louder (door tells, the note, the camera), then re-test with three new strangers.
 
-**3. Where the readings differ.**
-S1 A yes, B no. S2 A no, B yes. S3 A yes, B yes. Per half: A 2/3, B 2/3, **go**. Same-two-strangers reading: only S3 shows both, **pivot**. This is why the reading must be fixed in advance.
+**3. Different strangers for each half.**
+S1 A yes, B no. S2 A no, B yes. S3 A yes, B yes. Only S3 shows both, but each half is scored on its own: A 2/3, B 2/3, **go**.
 
 **4. Stop.**
-Nobody plays with the dash or pots beyond what's needed (A 0/3). S1 quits at the generation card; S2 and S3 play on but never look at a change (B 0/3). **Stop**: rethink the core before building more.
+Nobody plays with the dash or pots beyond what's needed (A 0/3). S1 never presses Continue; S2 and S3 press it but never look at a change (B 0/3). **Stop**: rethink the core before building more.
 
 ## Edge cases
 
@@ -78,7 +80,8 @@ Nobody plays with the dash or pots beyond what's needed (A 0/3). S1 quits at the
 | Smashes every pot because pots drop coins | A only if they smash some that aren't on the way or go back for them | Coins are a goal. Look for detours, repeats and play |
 | You gave a hint ("try the other buttons") | Anything after the hint doesn't count for what the hint covered | It's no longer unprompted |
 | Never dies in 30 min | B no; note it | The gate needs run 2. Difficulty problem for O12; consider it a tuning bug, not a verdict on the hook |
-| Dies, the next heir arrives, they say "I'm done" | B no | They chose not to start run 2 |
+| Dies, sees the Continue prompt, says "I'm done" or waits it out | B no | They chose not to start run 2 |
+| Presses Continue by accident (mashing through the card) and stops at once | B1 yes, B2 almost certainly no | Score what the rule says; note it so the prompt's timing can be checked |
 | A bug blocks run 2 or wipes the save | Don't score B; run a replacement session | It's a test of the design, not of the bug |
 | Names a change only after a follow-up prompt | B yes only if the follow-up was neutral (from the script) | A leading prompt contaminates it |
 | Thinks something changed that didn't | B2 no, but quote it | Shows they were looking, which is useful for O8 |

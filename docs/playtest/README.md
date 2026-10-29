@@ -38,7 +38,7 @@ flowchart LR
 Adam plays the itch.io build first, on a clean browser profile, as if he were a stranger.
 
 - Fill in an observation sheet on yourself. It's practice for the real ones and finds the blockers.
-- Check the stuff a stranger can't work around: the link loads, a gamepad is detected, the intro is wordless and still clear, death leads to run 2 in under 10 s, at least one changed room is reachable early in run 2, the export works.
+- Check the stuff a stranger can't work around: the link loads, a gamepad is detected, the intro is wordless and still clear, the "Continue as <heir>" prompt appears within 10 s of death, at least one changed room is reachable early in run 2, the export works.
 - Fix blockers before recruiting. Don't fix things that are just "I'd like it better if". That's what the strangers are for.
 - The designer run doesn't count toward the gate. Note it in the scoring sheet anyway (D25 rejected "designer's fun alone").
 

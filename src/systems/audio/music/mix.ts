@@ -22,6 +22,7 @@ export const CALM_VILLAGE: MusicState = { area: 'village', enemies: 0, guardian:
 export function layerGains(s: MusicState): Record<StemId, number> {
 	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, combat: 0 };
 	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: 0.6, combat: 1 };
+	// The castle has no theme of its own yet (M3), so it plays the village waltz.
 	const forest = s.area === 'forest';
 	const fight = s.enemies > 0;
 	return {

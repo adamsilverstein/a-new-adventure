@@ -2,7 +2,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
-import { Music } from '.';
+import { Music, PAUSED_LEVEL } from '.';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
 import { MusicDirector } from './director';
@@ -91,6 +91,54 @@ describe('music', () => {
 		music.update(0.1);
 		expect(music.snapshot().key).toBe(7);
 		expect(music.notes).toBeGreaterThan(0);
+	});
+});
+
+describe('music keys and pause', () => {
+	const bar = 3 * secondsPerBeat();
+	function setup() {
+		const fake = new FakeAudioContext();
+		let reads = 0;
+		const state = { key: 0 };
+		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), {
+			key: () => {
+				reads++;
+				return state.key;
+			},
+		});
+		const run = (until: number) => {
+			for (let t = fake.currentTime; t <= until; t += 1 / 60) {
+				fake.currentTime = t;
+				music.update(t);
+			}
+		};
+		return { fake, music, state, run, reads: () => reads };
+	}
+
+	it('keeps one key through the loop unless a new heir asks for the next bar', () => {
+		const t = setup();
+		t.run(bar * 2.5);
+		expect(t.reads()).toBe(1);
+		t.state.key = -5;
+		t.music.rekey();
+		t.run(bar * 3.5);
+		expect(t.reads()).toBe(2);
+		expect(t.music.snapshot().key).toBe(-5);
+		t.run(bar * 6);
+		expect(t.reads()).toBe(2);
+	});
+
+	it('pulls the mix down under the pause menu and keeps time', () => {
+		const t = setup();
+		t.run(1);
+		const before = t.music.notes;
+		t.music.setPaused(true);
+		const out = () => (t.music as unknown as { out: { gain: { target: number } } }).out.gain.target;
+		expect(out()).toBe(PAUSED_LEVEL);
+		t.run(3);
+		expect(t.music.notes).toBeGreaterThan(before);
+		t.music.setPaused(false);
+		expect(out()).toBe(1);
 	});
 });
 

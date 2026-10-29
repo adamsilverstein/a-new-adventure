@@ -12,6 +12,8 @@ export class Synth {
 		readonly ac: BaseAudioContext,
 		private readonly noise: AudioBuffer,
 		readonly out: AudioNode,
+		/** Noise and scatter source in [0, 1). Seed it for reproducible offline renders. */
+		readonly random: () => number = Math.random,
 	) {}
 
 	/** An oscillator sliding `from` to `to` Hz, with a 4 ms attack and an exponential decay over `dur`. */
@@ -36,22 +38,22 @@ export class Synth {
 		const ac = this.ac;
 		const src = ac.createBufferSource();
 		src.buffer = this.noise;
-		src.playbackRate.value = 0.8 + Math.random() * 0.4;
+		src.playbackRate.value = 0.8 + this.random() * 0.4;
 		const filter = ac.createBiquadFilter();
 		filter.type = 'bandpass';
 		filter.Q.value = q;
 		filter.frequency.setValueAtTime(fromHz, t);
 		filter.frequency.exponentialRampToValueAtTime(Math.max(40, toHz), t + dur);
 		src.connect(filter).connect(this.envelope(t, attack, dur, gain));
-		this.schedule(src, t, t + dur + 0.02, Math.random() * 0.2);
+		this.schedule(src, t, t + dur + 0.02, this.random() * 0.2);
 	}
 
 	/** `count` tiny noise clicks scattered over `spread` seconds: splinters, gravel, crackle. */
 	ticks(t: number, count: number, spread: number, lowHz: number, highHz: number, gain: number): void {
 		for (let i = 0; i < count; i++) {
-			const at = t + Math.random() * spread;
-			const hz = lowHz + Math.random() * (highHz - lowHz);
-			this.noiseBurst(at, 0.012 + Math.random() * 0.02, hz, hz * 0.7, gain * (0.5 + Math.random() * 0.5), 4);
+			const at = t + this.random() * spread;
+			const hz = lowHz + this.random() * (highHz - lowHz);
+			this.noiseBurst(at, 0.012 + this.random() * 0.02, hz, hz * 0.7, gain * (0.5 + this.random() * 0.5), 4);
 		}
 	}
 
@@ -127,10 +129,10 @@ export class Synth {
 }
 
 /** Half a second of white noise, shared by every burst. */
-export function makeNoise(ac: BaseAudioContext): AudioBuffer {
+export function makeNoise(ac: BaseAudioContext, random: () => number = Math.random): AudioBuffer {
 	const len = Math.floor(ac.sampleRate * 0.5);
 	const buf = ac.createBuffer(1, len, ac.sampleRate);
 	const data = buf.getChannelData(0);
-	for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
+	for (let i = 0; i < len; i++) data[i] = random() * 2 - 1;
 	return buf;
 }

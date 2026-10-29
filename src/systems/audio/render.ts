@@ -40,7 +40,7 @@ export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0): Player {
 	let engine: AudioEngine | null = null;
 	let clock = 0;
 	return (ac, hit) => {
-		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key });
+		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key, noise: seeded(7) });
 		clock = hit.at;
 		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
 	};
@@ -86,17 +86,22 @@ function mixdown(buf: AudioBuffer): Float32Array {
 	return out;
 }
 
-/** Seed Math.random (the noise bursts use it) so two renders draw the same noise. */
-export function seedRandom(seed: number): () => void {
-	const real = Math.random;
+/** A seeded source in [0, 1) (mulberry32), so offline renders come out the same every time. */
+export function seeded(seed: number): () => number {
 	let s = seed >>> 0;
-	Math.random = () => {
+	return () => {
 		s = (s + 0x6d2b79f5) >>> 0;
 		let t = s;
 		t = Math.imul(t ^ (t >>> 15), t | 1);
 		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
 		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 	};
+}
+
+/** Seed Math.random, for code that reads it directly (M1's juice/sfx.ts in the before/after render). */
+export function seedRandom(seed: number): () => void {
+	const real = Math.random;
+	Math.random = seeded(seed);
 	return () => (Math.random = real);
 }
 
@@ -154,7 +159,7 @@ export async function measureCues(): Promise<CueMeasure[]> {
  */
 export async function renderMusic(timeline: [number, MusicState][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key });
+	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key, noise: seeded(7) });
 	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
 	for (let t = 0; t < seconds; t += 0.05) {
 		while (pending.length && pending[0]![0] <= t + 0.3) {

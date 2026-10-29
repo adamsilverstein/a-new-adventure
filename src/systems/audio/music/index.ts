@@ -3,7 +3,7 @@ import { C5, semis } from '../cues/notes';
 import { makeNoise, Synth } from '../synth';
 import { bass, drum, musicBox, pad, pluck } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { LOOP_BEATS, STEMS, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, LOOP_BEATS, STEMS, type StemId } from './score';
 import { Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
@@ -11,9 +11,14 @@ export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 /** Seconds after the context starts before the first downbeat. */
 const LEAD_IN = 0.15;
 
+/** Music level under the pause menu: still there, out of the way. */
+export const PAUSED_LEVEL = 0.3;
+
 export interface MusicOptions {
-	/** Semitones from C for the current generation's key (the chime's key). Read once per loop. */
+	/** Semitones from C for the current generation's key (the chime's key). Read at each loop's start, and at the next bar after `rekey()`. */
 	key?: () => number;
+	/** Noise and scatter source in [0, 1). Defaults to Math.random; offline renders seed it. */
+	noise?: () => number;
 	/** Wall-clock milliseconds, for the debug hook's cost figure. */
 	perfNow?: () => number;
 }
@@ -30,7 +35,12 @@ export class Music {
 	state: MusicState = CALM_VILLAGE;
 	private targets: Record<StemId, number> = layerGains(CALM_VILLAGE);
 	private readonly noise: AudioBuffer;
-	private readonly keys = new Map<number, number>();
+	/** Every stem goes through this on its way to the music bus, so pausing can pull the whole mix down. */
+	private readonly out: GainNode;
+	private key: number | null = null;
+	private keyBar = -1;
+	private rekeyPending = false;
+	private paused = false;
 	notes = 0;
 	/** Average milliseconds of main-thread time per `update()`. */
 	updateMs = 0;
@@ -40,14 +50,15 @@ export class Music {
 		mixer: Mixer,
 		private readonly opts: MusicOptions = {},
 	) {
-		this.noise = makeNoise(ac);
+		this.noise = makeNoise(ac, opts.noise);
 		this.seq = new Sequencer(ac.currentTime + LEAD_IN);
-		const out = mixer.bus('music');
+		this.out = ac.createGain();
+		this.out.connect(mixer.bus('music'));
 		const stems = {} as Record<StemId, GainNode>;
 		for (const id of STEMS) {
 			const g = ac.createGain();
 			g.gain.value = this.targets[id];
-			g.connect(out);
+			g.connect(this.out);
 			stems[id] = g;
 		}
 		this.stems = stems;
@@ -62,6 +73,21 @@ export class Music {
 		}
 		this.state = state;
 		this.targets = next;
+	}
+
+	/**
+	 * A new heir may be in a new key: switch at the next bar instead of
+	 * waiting up to a whole loop, so an early chest chime matches the music.
+	 */
+	rekey(): void {
+		this.rekeyPending = true;
+	}
+
+	/** Pull the music down under the pause menu, or bring it back. It keeps time either way. */
+	setPaused(paused: boolean): void {
+		if (paused === this.paused) return;
+		this.paused = paused;
+		this.out.gain.setTargetAtTime(paused ? PAUSED_LEVEL : 1, this.ac.currentTime, paused ? 0.1 : 0.3);
 	}
 
 	/** Schedule the notes due in the next lookahead window. */
@@ -86,7 +112,8 @@ export class Music {
 			levels: Object.fromEntries(STEMS.map((id) => [id, Math.round(this.stems[id].gain.value * 1000) / 1000])),
 			beat: Math.floor(beat),
 			loop: Math.floor(beat / LOOP_BEATS),
-			key: this.keyFor(Math.floor(beat / LOOP_BEATS)),
+			key: this.key ?? this.opts.key?.() ?? 0,
+			paused: this.paused,
 			notes: this.notes,
 			skipped: this.seq.skipped,
 			updateMs: Math.round(this.updateMs * 1000) / 1000,
@@ -95,22 +122,25 @@ export class Music {
 
 	dispose(): void {
 		for (const id of STEMS) this.stems[id].disconnect();
+		this.out.disconnect();
 	}
 
-	private keyFor(loop: number): number {
-		let key = this.keys.get(loop);
-		if (key === undefined) {
-			key = this.opts.key?.() ?? 0;
-			this.keys.set(loop, key);
-			this.keys.delete(loop - 2);
+	/** The key for notes in `bar` (bars count from the start, not the loop). Notes arrive in time order. */
+	private keyAt(bar: number): number {
+		if (bar !== this.keyBar) {
+			if (this.key === null || bar % BARS === 0 || this.rekeyPending) {
+				this.key = this.opts.key?.() ?? 0;
+				this.rekeyPending = false;
+			}
+			this.keyBar = bar;
 		}
-		return key;
+		return this.key!;
 	}
 
-	private play({ stem, time, note, loop }: ScheduledNote): void {
-		const s = new Synth(this.ac, this.noise, this.stems[stem]);
+	private play({ stem, time, note, beat }: ScheduledNote): void {
+		const s = new Synth(this.ac, this.noise, this.stems[stem], this.opts.noise);
 		const dur = note.dur * this.seq.spb;
-		const hz = C5 * semis(note.note + this.keyFor(loop));
+		const hz = C5 * semis(note.note + this.keyAt(Math.floor(beat / BEATS_PER_BAR)));
 		switch (stem) {
 			case 'pad':
 				return pad(s, time, hz, note.vel, dur);

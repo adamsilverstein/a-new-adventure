@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { TEST_FLAGS_ENABLED } from '@core/options';
 import { chimeKey } from './cues/chime';
 import { AudioEngine } from './engine';
-import { Music } from './music';
+import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { panFor } from './spatial';
 import { listenForCues } from './triggers';
@@ -19,6 +19,8 @@ export function createAudioSystem(): GameSystem {
 	let engine: AudioEngine;
 	let director: MusicDirector;
 	let music: Music | null = null;
+	let paused = false;
+	let disposed = false;
 	/** Cinematics holding the music down. Nested requests only release on the last end. */
 	const cinematics = new Set<string>();
 	const offs: (() => void)[] = [];
@@ -35,16 +37,30 @@ export function createAudioSystem(): GameSystem {
 			const { bus } = c;
 			const key = () => chimeKey(c.kingdom.get().generation);
 			director = new MusicDirector(bus, (s) => music?.setState(s));
-			// The music starts with the context, on the first key or pointer press.
+			// The music starts with the context, on the first key or pointer press. Its code loads
+			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
-				music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
-				music.setState(director.state, ac.currentTime);
+				void import('./music').then(({ Music }) => {
+					if (disposed) return;
+					music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
+					music.setState(director.state, ac.currentTime);
+					music.setPaused(paused);
+				});
 			});
 			offs.push(
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
 				),
 				...listenForCues(c, (cue, o) => engine.play(cue, o)),
+				bus.on('run:started', () => music?.rekey()),
+				bus.on('game:paused', () => {
+					paused = true;
+					music?.setPaused(true);
+				}),
+				bus.on('game:resumed', () => {
+					paused = false;
+					music?.setPaused(false);
+				}),
 				bus.on('settings:changed', ({ settings }) => engine.setVolumes(settings)),
 				bus.on('cinematic:started', ({ id }) => {
 					cinematics.add(id);
@@ -65,6 +81,7 @@ export function createAudioSystem(): GameSystem {
 			if (music && engine.state === 'running' && (engine.mixer?.level('music') ?? 0) > 0) music.update();
 		},
 		dispose() {
+			disposed = true;
 			for (const off of offs) off();
 			director.dispose();
 			music?.dispose();

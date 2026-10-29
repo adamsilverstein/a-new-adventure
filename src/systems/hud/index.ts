@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
@@ -105,6 +106,10 @@ export function createHudSystem(): GameSystem {
 	let cardSeconds = CARD_SECONDS;
 	/** A spell:cast answered the Cast press now being handled; without one, magic/ refused it. */
 	let castAnswered = false;
+	/** Copies owned per item, from the latest magic:changed. magic/ sends it before hud/ hears the item:granted. */
+	let stacks: Record<string, number> = {};
+	/** Room of the guardian on the bar. */
+	let guardianRoom = '';
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -313,21 +318,17 @@ export function createHudSystem(): GameSystem {
 		return name === key ? prettifyId(spellId) : name;
 	}
 
-	function guardianName(guardianId: string): string {
-		const subkind = guardianId.split(':').pop() ?? guardianId;
-		const key = `guardian.${subkind}`;
-		const name = t(key);
-		return name === key ? prettifyId(subkind) : name;
+	/** guardian/ (#65) ids its damageable `<roomId>:<guardianId>`; it is briefly absent at the start of the kneel. */
+	function guardianBody(guardianId: string | null, roomId: string): Damageable | null {
+		return guardianId ? (ctx.entities.damageables.get(`${roomId}:${guardianId}`) ?? null) : null;
 	}
 
-	/** The guardian's damageable: its id is the guardian id; else the stag or fawn in this room. */
-	function guardianBody(): { health: number; maxHealth: number } | null {
-		const id = guardian.guardianId;
-		if (!id) return null;
-		const direct = ctx.entities.damageables.get(id);
-		if (direct) return direct;
-		const room = ctx.entities.currentRoomId;
-		return ctx.entities.damageables.all().find((d) => d.roomId === room && (d.subkind === 'old-stag' || d.subkind === 'fawn')) ?? null;
+	/** Named by form (the damageable's subkind: old stag or fawn), with guardian/'s strings. */
+	function guardianName(guardianId: string, roomId: string): string {
+		const form = guardianBody(guardianId, roomId)?.subkind ?? guardianId;
+		const key = `guardian.${form}`;
+		const name = t(key);
+		return name === key ? prettifyId(form) : name;
 	}
 
 	function itemLabel(itemId: string): string {
@@ -350,6 +351,7 @@ export function createHudSystem(): GameSystem {
 				noteLeft = itemLeft = 0;
 				barks.clear();
 				guardian.hide();
+				spell.reset();
 				noteEl.hidden = itemEl.hidden = true;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
@@ -405,7 +407,8 @@ export function createHudSystem(): GameSystem {
 				announce(t('hud.announce.note', { author, text }));
 			});
 			c.bus.on('item:granted', ({ itemId, stack }) => {
-				const name = stackLabel(itemLabel(itemId), stack);
+				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
+				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
@@ -428,7 +431,10 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// The spell glyph and its cooldown.
-			c.bus.on('magic:changed', ({ mods }) => spell.setSpell(mods.spell?.id ?? null, mods.spell ? t('hud.spell.ready', { spell: spellLabel(mods.spell.id) }) : ''));
+			c.bus.on('magic:changed', ({ mods, stacks: owned }) => {
+				stacks = owned;
+				spell.setSpell(mods.spell?.id ?? null, mods.spell ? t('hud.spell.ready', { spell: spellLabel(mods.spell.id) }) : '');
+			});
 			c.bus.on('spell:cast', ({ spellId, cooldownMs }) => {
 				castAnswered = true;
 				spell.cast(c.time.elapsed, cooldownMs, spellId, t('hud.spell.ready', { spell: spellLabel(spellId) }));
@@ -440,23 +446,29 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// The seal guardian: bar, yield, outcome.
-			c.bus.on('guardian:encountered', ({ guardianId, disposition }) => {
-				if (disposition !== 'friendly') guardian.encounter(guardianId, guardianName(guardianId));
+			// A friendly guardian has no damageable and no fight: no bar.
+			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
+				if (disposition === 'friendly') return;
+				guardianRoom = roomId;
+				guardian.encounter(guardianId, guardianName(guardianId, roomId));
 			});
 			c.bus.on('guardian:yielded', ({ guardianId }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
-				announce(t('hud.announce.yielded', { guardian: guardianName(guardianId) }));
+				announce(t('hud.announce.yielded', { guardian: guardianName(guardianId, guardianRoom) }));
 			});
 			c.bus.on('guardian:resolved', ({ guardianId, outcome }) => {
 				if (guardianId !== guardian.guardianId) return;
-				const text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId) });
+				const text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
 				guardian.resolved(outcome, text);
 				announce(text);
 			});
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			c.bus.on('settings:changed', ({ changed }) => {
+				if (changed.includes('textScale')) barks.remeasure();
+			});
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -506,7 +518,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
 			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden);
-			guardian.update(realDt, guardianBody());
+			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
 			root.remove();

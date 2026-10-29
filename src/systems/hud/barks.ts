@@ -13,10 +13,12 @@ const LIFTED_GAP = 2.6;
 
 interface Bubble {
 	el: HTMLElement;
-	/** World anchor, or null for a place line drawn as a caption. */
+	/** World anchor, or null for a caption. */
 	position: Vec3 | null;
 	speaker: string | null;
 	left: number;
+	/** Bubble height and font size in px, measured once (and again after a text-scale change). */
+	size: { height: number; em: number } | null;
 }
 
 /**
@@ -37,9 +39,12 @@ export class BarkLayer {
 		this.root.append(this.captions);
 	}
 
-	show(text: string, speaker: string | null, position: Vec3 | null, durationMs: number): void {
-		// A speaker says one thing at a time; a new place line replaces the last.
-		const same = this.bubbles.findIndex((b) => (position ? b.position !== null && b.speaker === speaker && speaker !== null : b.position === null));
+	show(text: string, speaker: string | null, at: Vec3 | null, durationMs: number): void {
+		// Only a speaker gets a bubble over them. story/'s place lines carry the room spawn as their position
+		// but no speaker, so they are captions, not a nameless bubble at the heir's feet.
+		const position = speaker !== null ? at : null;
+		// A speaker says one thing at a time; a new caption replaces the last.
+		const same = this.bubbles.findIndex((b) => (position ? b.position !== null && b.speaker === speaker : b.position === null));
 		if (same >= 0) this.drop(same);
 		while (this.bubbles.length >= MAX_BUBBLES) this.drop(0);
 
@@ -57,7 +62,7 @@ export class BarkLayer {
 		line.textContent = text;
 		el.append(line);
 		(position ? this.root : this.captions).append(el);
-		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000 });
+		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null });
 	}
 
 	/**
@@ -80,10 +85,15 @@ export class BarkLayer {
 			const at = bubblePlacement(this.projected, width, height, EDGE);
 			b.el.hidden = !at.visible;
 			// The bubble hangs above its anchor, so push the anchor down until the whole bubble clears `top`.
-			const em = parseFloat(getComputedStyle(b.el).fontSize) || 16;
-			const tail = b.el.offsetHeight + (lift ? LIFTED_GAP : GAP) * em;
+			b.size ??= { height: b.el.offsetHeight, em: parseFloat(getComputedStyle(b.el).fontSize) || 16 };
+			const tail = b.size.height + (lift ? LIFTED_GAP : GAP) * b.size.em;
 			b.el.style.translate = `${at.x}px ${Math.max(at.y, top + tail)}px`;
 		}
+	}
+
+	/** Text scale changed: measure bubbles again on the next update. */
+	remeasure(): void {
+		for (const b of this.bubbles) b.size = null;
 	}
 
 	clear(): void {

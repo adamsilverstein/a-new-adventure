@@ -29,7 +29,5 @@ export function registerHudStrings(): void {
 		'hud.guardian.spared': '{guardian} spared',
 		'hud.guardian.slain': '{guardian} slain',
 		'hud.guardian.passed': '{guardian} lets you pass',
-		'guardian.old-stag': 'The Old Stag',
-		'guardian.fawn': 'The Fawn',
 	});
 }

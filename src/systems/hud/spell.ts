@@ -64,6 +64,11 @@ export class SpellSlot {
 		this.setState('cooling');
 	}
 
+	/** A new heir starts with the spell ready. */
+	reset(): void {
+		if (this.state === 'cooling') this.setState('ready');
+	}
+
 	/** A Cast press magic/ refused. */
 	refused(): void {
 		if (this.state === 'none') return;

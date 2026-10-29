@@ -30,7 +30,8 @@ test.describe('hud M2', () => {
 		await g(page, (h) => {
 			const p = h.ctx.entities.player.position;
 			h.emit('bark:show', { id: 'test.elder', text: 'Your grandmother mended that well.', speaker: 'Elder', position: { x: p.x + 1, y: 2.2, z: p.z }, durationMs: 4000, channel: 'bark' });
-			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: null, durationMs: 4000, channel: 'bark' });
+			// Like story/'s place lines: the room spawn as position, but no speaker.
+			h.emit('bark:show', { id: 'test.place', text: 'The square is quieter than it was.', speaker: null, position: { x: p.x, y: 0, z: p.z }, durationMs: 4000, channel: 'bark' });
 		});
 		const bubble = page.locator('.hud-bark[data-anchor="world"]', { hasText: 'Your grandmother' });
 		await expect(bubble).toBeVisible();
@@ -55,7 +56,7 @@ test.describe('hud M2', () => {
 		await expect(spell).toHaveAttribute('data-state', 'ready');
 		await expect(spell).toHaveAttribute('aria-label', 'Ember ready');
 		await expect(spell.locator('.hud-spell-key')).toHaveText('Q');
-		await g(page, (h) => h.emit('spell:cast', { spellId: 'ember', origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, cooldownMs: 1200 }));
+		await g(page, (h) => h.emit('spell:cast', { spellId: 'ember', origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, cooldownMs: 3000 }));
 		await expect(spell).toHaveAttribute('data-state', 'cooling');
 		expect((await g(page, (h) => h.hud.spell)).left).toBeGreaterThan(0);
 		await expect(spell).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
@@ -66,34 +67,58 @@ test.describe('hud M2', () => {
 		await g(page, (h) => {
 			const room = h.ctx.entities.currentRoomId;
 			h.ctx.entities.damageables.add({
-				id: 'guardian-glade:old-stag', team: 'enemy', kind: 'enemy', subkind: 'old-stag', roomId: room,
+				id: `${room}:old-stag`, team: 'enemy', kind: 'enemy', subkind: 'old-stag', roomId: room,
 				radius: 1, maxHealth: 20, health: 20, position: () => ({ x: 0, y: 1, z: -6 }),
 			});
-			h.emit('guardian:encountered', { guardianId: 'guardian-glade:old-stag', roomId: room, disposition: 'wary', generation: 1 });
+			h.emit('guardian:encountered', { guardianId: 'old-stag', roomId: room, disposition: 'wary', generation: 1 });
 		});
 		const bar = page.locator('.hud-guardian');
 		await expect(bar).toHaveAttribute('data-state', 'fight');
-		await expect(bar).toContainText('The Old Stag');
+		// guardian/ (#65) registers the name; until it merges hud prettifies the form.
+		await expect(bar).toContainText(/old stag/i);
 		await expect(bar.locator('.hud-guardian-yield')).toBeHidden();
 		await g(page, (h) => {
-			h.ctx.entities.damageables.get('guardian-glade:old-stag')!.health = 4;
-			h.emit('guardian:yielded', { guardianId: 'guardian-glade:old-stag', roomId: h.ctx.entities.currentRoomId, position: { x: 0, y: 0, z: -6 } });
+			h.ctx.entities.damageables.get(`${h.ctx.entities.currentRoomId}:old-stag`)!.health = 4;
+			h.emit('guardian:yielded', { guardianId: 'old-stag', roomId: h.ctx.entities.currentRoomId, position: { x: 0, y: 0, z: -6 } });
 		});
 		await expect(bar).toHaveAttribute('data-state', 'yield');
 		await expect(bar.locator('.hud-guardian-yield')).toBeVisible();
 		await expect(bar.locator('[data-choice="spare"]')).toHaveText('Walk away to spare');
 		await expect(bar.locator('[data-choice="slay"]')).toHaveText('Strike to slay');
 		await expect(bar.locator('.hud-guardian-bar')).toHaveAttribute('aria-valuenow', '20');
-		await g(page, (h) => h.emit('guardian:resolved', { guardianId: 'guardian-glade:old-stag', roomId: h.ctx.entities.currentRoomId, outcome: 'spared', generation: 1 }));
+		await g(page, (h) => h.emit('guardian:resolved', { guardianId: 'old-stag', roomId: h.ctx.entities.currentRoomId, outcome: 'spared', generation: 1 }));
 		await expect(bar).toHaveAttribute('data-state', 'resolved');
-		await expect(bar).toContainText('The Old Stag spared');
+		await expect(bar).toContainText(/old stag spared/i);
 		await expect(bar).toBeHidden({ timeout: 6_000 });
+	});
+
+	test('the slain stag\'s fawn is named by its form, not the guardian id', async ({ page }) => {
+		await bootGame(page, 'hud-fawn');
+		await g(page, (h) => {
+			const room = h.ctx.entities.currentRoomId;
+			// guardian/ keeps the id 'old-stag' for the seat; the damageable's subkind is the form.
+			h.ctx.entities.damageables.add({
+				id: `${room}:old-stag`, team: 'enemy', kind: 'enemy', subkind: 'fawn', roomId: room,
+				radius: 0.8, maxHealth: 14, health: 14, position: () => ({ x: 0, y: 1, z: -6 }),
+			});
+			h.emit('guardian:encountered', { guardianId: 'old-stag', roomId: room, disposition: 'hostile', generation: 3 });
+		});
+		const bar = page.locator('.hud-guardian');
+		await expect(bar).toHaveAttribute('data-state', 'fight');
+		await expect(bar.locator('.hud-guardian-name')).toHaveText(/fawn/i);
 	});
 
 	test('item toasts carry the stack count', async ({ page }) => {
 		await bootGame(page, 'hud-stack');
 		await g(page, (h) => h.emit('item:granted', { itemId: 'fleet-feather', source: 'shrine', stack: 2 }));
 		await expect(page.locator('.hud-item')).toContainText(/Fleet feather x2/i);
+		// An inherited-chest grant has no stack: magic/'s count, sent just before, fills it in.
+		await page.evaluate((mods) => {
+			const h = window.__game as unknown as Hook;
+			h.emit('magic:changed', { items: ['founders-gauntlets'], stacks: { 'founders-gauntlets': 2 }, mods: { ...mods, spell: null } });
+			h.emit('item:granted', { itemId: 'founders-gauntlets', source: 'inherited-chest' });
+		}, MODS);
+		await expect(page.locator('.hud-item')).toContainText(/gauntlets x2/i);
 	});
 
 	test('a fractional max heart draws a part container', async ({ page }) => {

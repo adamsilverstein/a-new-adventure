@@ -60,6 +60,8 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, 
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
 
+The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.
+
 Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the chime never do. Each cue has a `maxLength` (tail included), and some a `minGap` that drops repeats: the chime (2.5 s), `bank`, the guardian and the seal.
 
 ### The heirloom chime

@@ -1,10 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
+import { Layer, groups } from '@core/physics';
 import type { RoomId, Vec3 } from '@core/types';
-import { ROOMS } from '../world/rooms';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { ROOMS, type NpcDef } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
 import { buildFacts, lineVars } from './facts';
+import { buildNpcView, npcHeight, npcsFor, type NpcView } from './npcs';
 import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
 
 /** How long the chronicle line holds; hud/ may keep it for the whole card. */
@@ -24,34 +27,47 @@ export const newStorySlice = (): StorySlice => ({ fired: {}, chronicle: null });
 interface Shown {
 	id: string;
 	channel: StoryChannel;
+	speaker: string | null;
 	text: string;
 }
 
+/** A witness standing in the current room. */
+interface Witness {
+	def: NpcDef;
+	view: NpcView;
+	collider: RAPIER.Collider;
+	unregister: () => void;
+}
+
 /**
- * story/ (#58): salience storylets. On each trigger it builds the world-state
- * facts, fires the most specific matching storylet and shows its line through
- * `bark:show`. Fired state lives in the `story` kingdom slice.
+ * story/ (#58, #68): salience storylets and the village witnesses. On each
+ * trigger it builds the world-state facts, fires the most specific matching
+ * storylet and shows its line through `bark:show`. Fired state lives in the
+ * `story` kingdom slice.
  */
 export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): GameSystem {
 	let ctx: GameContext;
 	let slice: StorySlice;
 	/** Recent lines, newest last, for tests and the debug hook. */
 	const shown: Shown[] = [];
+	let witnesses: Witness[] = [];
+	let clock = 0;
 
 	const facts = (extra: Record<string, FactValue> = {}): Facts => ({ ...buildFacts(ctx.kingdom.get(), ROOMS, ctx.run), ...extra });
 
 	function show(s: Storylet, f: Facts, position: Vec3 | null): void {
 		const text = t(s.line, lineVars(f));
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
+		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,
 			text,
-			speaker: s.speaker ? t(s.speaker) : null,
+			speaker,
 			position,
 			durationMs: channel === 'chronicle' ? CHRONICLE_MS : barkMs(text),
 			channel,
 		});
-		shown.push({ id: s.id, channel: s.channel, text });
+		shown.push({ id: s.id, channel: s.channel, speaker, text });
 		if (shown.length > 20) shown.shift();
 	}
 
@@ -84,6 +100,44 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		if (s) ctx.kingdom.save();
 	}
 
+	function talk(roomId: RoomId, npc: NpcDef): void {
+		ctx.bus.emit('npc:talked', { npcId: npc.id, roomId });
+		const position = { x: npc.x, y: npcHeight(npc.role) + 0.5, z: npc.z };
+		if (tell('bark', { npc: npc.role, npcId: npc.id, here: roomId }, roomId, position)) ctx.kingdom.save();
+	}
+
+	function clearWitnesses(): void {
+		for (const w of witnesses) {
+			w.unregister();
+			w.view.dispose();
+			ctx.physics.world.removeCollider(w.collider, false);
+		}
+		witnesses = [];
+	}
+
+	function placeWitnesses(roomId: RoomId, stateId: string): void {
+		clearWitnesses();
+		const physics = ctx.physics;
+		for (const def of npcsFor(roomId, stateId)) {
+			const view = buildNpcView(def);
+			ctx.scene.add(view.object);
+			const h = npcHeight(def.role);
+			const collider = physics.world.createCollider(
+				physics.rapier.ColliderDesc.cylinder(h / 2, 0.35).setTranslation(def.x, h / 2, def.z).setCollisionGroups(groups(Layer.static, 0xffff)),
+			);
+			const unregister = ctx.entities.interactables.add({
+				id: `${roomId}:npc:${def.id}`,
+				roomId,
+				radius: 1.6,
+				prompt: 'prompt.talk',
+				position: () => ({ x: def.x, y: 0, z: def.z }),
+				enabled: () => true,
+				interact: () => talk(roomId, def),
+			});
+			witnesses.push({ def, view, collider, unregister });
+		}
+	}
+
 	return {
 		id: 'story',
 		init(c) {
@@ -96,18 +150,30 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			});
 
 			c.bus.on('generation:started', ({ generation }) => chronicle(generation));
+			c.bus.on('room:exited', () => clearWitnesses());
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn }) => {
-				const rec = c.kingdom.get().rooms[roomId];
+				placeWitnesses(roomId, stateId);
+				const save = c.kingdom.get();
+				const rec = save.rooms[roomId];
 				const extra: Record<string, FactValue> = { here: roomId, hereState: stateId };
 				if (fromRoomId) extra.cameFrom = fromRoomId;
-				if (rec && rec.stateId !== 'base' && rec.changedInGeneration === c.kingdom.get().generation) extra.hereChangedNow = true;
+				if (rec && rec.stateId !== 'base' && rec.changedInGeneration === save.generation) extra.hereChangedNow = true;
+				if (save.relics.some((r) => r.roomId === roomId)) extra.relicHere = true;
+				if (save.history.at(-1)?.roomId === roomId) extra.hereIsLastRoom = true;
 				// world/ saves right after room:entered, which keeps what fired here.
 				tell('place', extra, roomId, spawn);
 			});
 
-			c.debug.expose('story', () => ({ fired: slice.fired, chronicle: slice.chronicle, shown }));
+			c.debug.expose('story', () => ({ fired: slice.fired, chronicle: slice.chronicle, shown, witnesses: witnesses.map((w) => w.def) }));
 			c.debug.action('storyFacts', (() => facts()) as never);
 			c.debug.action('tell', ((channel: StoryChannel, extra?: Record<string, FactValue>) => tell(channel, extra)?.id ?? null) as never);
+		},
+		frame(_alpha, realDt) {
+			clock += realDt;
+			for (const w of witnesses) w.view.frame(clock);
+		},
+		dispose() {
+			clearWitnesses();
 		},
 	};
 }

@@ -42,7 +42,10 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			f.lastPlace = placeName(rooms, last.roomId);
 			f.lastArea = rooms[last.roomId]?.area ?? 'village';
 			f.lastRoomDeaths = (f[`deaths:${last.roomId}`] as number | undefined) ?? 0;
+			if (save.relics.some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
 		}
+		const lastFound = last.finds?.[last.finds.length - 1];
+		if (lastFound) f.lastFound = lastFound;
 	}
 	const elder = save.history[save.history.length - 2];
 	if (elder) {
@@ -70,6 +73,11 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			if (rec.changedInGeneration === generation) changedNow++;
 		}
 	}
+	// One room that changed at this handoff, by id so the pick is stable.
+	const changedNowId = Object.keys(save.rooms)
+		.sort()
+		.find((id) => save.rooms[id]?.stateId !== 'base' && save.rooms[id]?.changedInGeneration === generation);
+	if (changedNowId) f.changedPlace = placeName(rooms, changedNowId);
 	f.changedRooms = changed;
 	f.changedThisGeneration = changedNow;
 	f.roomsVisited = visited;
@@ -90,6 +98,11 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 	f.stashesHidden = save.stashes.length;
 	f.stashesWaiting = save.stashes.filter((s) => !s.opened && s.opensFrom <= generation).length;
 	f.stashesOpened = save.stashes.filter((s) => s.opened).length;
+	const waiting = save.stashes.find((s) => !s.opened && s.opensFrom <= generation);
+	if (waiting) {
+		f.stashHider = waiting.hiddenBy.name;
+		f.stashPlace = placeName(rooms, waiting.roomId);
+	}
 
 	// Guardians and seals.
 	let spared = 0;

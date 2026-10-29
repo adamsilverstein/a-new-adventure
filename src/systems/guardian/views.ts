@@ -54,7 +54,7 @@ export interface GuardianView {
 
 export function createGuardianView(form: GuardianForm): GuardianView {
 	const fawn = form === 'fawn';
-	const s = fawn ? 0.68 : 1;
+	const s = fawn ? 0.85 : 1.35;
 	const group = new Group();
 	group.name = `guardian:${form}`;
 	const geometries: BufferGeometry[] = [];
@@ -259,8 +259,8 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 			warm = ease(warm, tWarm, 3, realDt);
 
 			neck.rotation.set(neckPitch, neckYaw, 0);
-			torso.rotation.x = lean + kneel * 0.25;
-			lower = kneel * 0.5 * s;
+			torso.rotation.x = lean + kneel * 0.08;
+			lower = kneel * 0.72 * s;
 			torso.position.y = 1.15 * s - lower;
 
 			// Legs: a walk cycle scaled by speed, a gallop in a charge, a paw in a charge tell, folded when kneeling.
@@ -271,7 +271,8 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 				const phase = i === 0 || i === 3 ? 0 : Math.PI;
 				let a = Math.sin(clock * rate + phase) * stride;
 				if (state === 'charge-tell' && i === 0) a = -Math.abs(Math.sin(clock * 14)) * 0.9;
-				const fold = i < 2 ? -1.45 : 1.2;
+				// Folded under the body: forelegs tuck back, hind legs forward.
+				const fold = i < 2 ? 1.5 : -1.35;
 				hip.rotation.x = a * (1 - kneel) + fold * kneel;
 			});
 
@@ -283,7 +284,7 @@ export function createGuardianView(form: GuardianForm): GuardianView {
 				coat.emissiveIntensity = 1;
 			} else if (tell !== null) {
 				coat.emissive.setHex(TELL_RED);
-				coat.emissiveIntensity = 0.45 + 0.45 * Math.abs(Math.sin(tell * tell * 18));
+				coat.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
 			} else {
 				coat.emissive.setHex(0x000000);
 			}

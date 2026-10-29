@@ -1,16 +1,52 @@
 # guardian/ - owner #65 / #71
 
-The forest seal guardian (the Old Stag in the brief's recommendation), its memory of the family, and the seal stone.
-
-Stub from [#50](https://github.com/adamsilverstein/a-new-adventure/issues/50): registered and empty. The contract below is the plan from [14-m2-brief.md](../../../planning/game-design/14-m2-brief.md); update it as you build.
+The forest seal guardian (the Old Stag, D32), its memory of the family, and the seal stone.
 
 | | |
 |---|---|
-| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`, `cinematic:request` |
-| Consumes | `room:entered`, `combat:hit` and `player:attack` on the guardian, `room:exited` |
-| Writes | `kingdom.guardians`, `kingdom.seals` |
-| Reads | `SpawnDef` with `kind: 'guardian'` and the `seal-stone` prop from `world/rooms` |
+| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`; like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
+| Consumes | `room:entered` (spawn the guardian and the seal from room data), `room:exited` (spare, pass), `combat:hit` (its attack landed), `player:died`, `run:started` |
+| Writes | `kingdom.guardians`, `kingdom.seals`, private slice `systems.guardian` (this generation's outcome per guardian), the guardian's damageable, the seal's interactable, scene objects |
+| Reads | `SpawnDef` with `kind: 'guardian'` and the `seal-stone` prop from `world/rooms`, `ctx.entities.player` |
 
-Notes
-- Guardian and seal ids are data (the spawn and prop ids in the room files), so a different guardian is a content change, not a type change.
-- Disposition follows memory: spared before means `friendly` (lets the heir pass), slain before means `hostile`, otherwise `wary`.
+## The fight ([`brain.ts`](brain.ts), numbers in [`tuning.ts`](tuning.ts))
+
+- It stands still for its intro (1.4 s), then circles the heir at about 6 m.
+- **Charge:** paws the ground with its head down (0.9 s tell: red pulse, closing ring, the pose). The aim tracks the heir for the first 70%, then locks, so a dash to the side dodges it. A charge into a tree, a stone or the glade's edge **dazes** it for 1.6 s (stars, shake): the opening to punish.
+- **Antler sweep:** if the heir crowds it, a quick 0.6 s tell with the head wound back, then one wide hit in front.
+- It is heavy: hits barely move it. Every 5 damage breaks its poise and staggers it out of a wind-up; dash strikes and finishers (knockback 12+) count double. A charge is committed and won't stagger.
+- **Yield:** the hit that takes it to 20% health or below (even an overkill) makes it **kneel** instead. It stops attacking, the outline goes and the antlers warm, and a pale ring shows round it. For 0.8 s nothing can hit it, so a combo's follow-through never slays it by accident.
+- **Spare:** leave the glade (any door) while it kneels. Dying there does not count.
+- **Slay:** one deliberate swing by the heir after the grace. Spells and other hits on a kneeling guardian are absorbed.
+
+## Memory ([`memory.ts`](memory.ts))
+
+`kingdom.guardians[guardianId]` (`GuardianMemory`): `met` (generations), `fought` (generations that landed a hit), `spared`, `slain`, `lastOutcome`, `disposition`.
+
+| Last outcome | Next heir meets | Disposition |
+|---|---|---|
+| none | the Old Stag, fighting | `wary` |
+| `spared` or `passed` | the Old Stag, who steps aside and lets them by | `friendly` |
+| `slain` | its fawn, fighting: warier (holds 8 m) and harder (faster tells, two charges in a row) | `hostile` |
+
+- Once the stag is slain its fawn keeps the glade for good; a spared fawn is friendly in turn.
+- Within the generation that resolved it: spared or passed, it rests aside; slain, the glade is empty.
+- Walking past a friendly guardian into the room with the seal it keeps resolves it as `passed`.
+- Guardian and seal ids are data: the guardian id is the spawn id (`old-stag`), the seal id is the prop id (`seal-stone`). [`SEAL_KEEPERS`](tuning.ts) says which guardian keeps which seal.
+
+## The seal
+
+The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain or passed). Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready and goes out in a column of light when it breaks. The full seal-break cinematic is #71.
+
+## Combat hooks
+
+guardian/ owns the guardian end to end, so combat/ needs no special case:
+- Its damageable is `{ id: 'roomId:spawnId', team: 'enemy', kind: 'enemy', subkind: 'old-stag' | 'fawn' }`; combat/ resolves hits and emits `enemy:hit` / `enemy:died` as for any enemy.
+- The yield, the grace and the deliberate strike are all decided in `onHit` (combat/ calls it before its death check): it clamps health to at least 1 on the yield, restores health on an absorbed hit, and sets 0 on the slay. During the grace the damageable is unregistered.
+- Its attacks are `enemy:attack` requests with its id; a charge keeps asking each step until `combat:hit` says it landed. Dash contact does not hurt it (combat/'s rule for every enemy but swarms).
+
+## Debug
+
+`__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none.
+
+`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-break`.

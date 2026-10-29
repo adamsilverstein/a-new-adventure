@@ -54,7 +54,7 @@ export interface FormTuning {
 export const FORMS: Record<GuardianForm, FormTuning> = {
 	'old-stag': {
 		health: 24,
-		radius: 0.95,
+		radius: 1.1,
 		speed: 2.6,
 		holdDistance: 6,
 		cooldown: 1.6,
@@ -66,12 +66,12 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		poise: 5,
 		stagger: 0.45,
 		damage: 1,
-		knockback: 12,
+		knockback: 9,
 		knockScale: 0.15,
 	},
 	fawn: {
 		health: 20,
-		radius: 0.7,
+		radius: 0.75,
 		speed: 4,
 		holdDistance: 8,
 		cooldown: 1.1,
@@ -83,7 +83,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		poise: 4,
 		stagger: 0.35,
 		damage: 1,
-		knockback: 11,
+		knockback: 8,
 		knockScale: 0.3,
 	},
 };

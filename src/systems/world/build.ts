@@ -11,8 +11,10 @@ import {
 	ConeGeometry,
 	CylinderGeometry,
 	Group,
+	IcosahedronGeometry,
 	type Material,
 	Mesh,
+	type Object3D,
 	PlaneGeometry,
 	Sprite,
 } from 'three';
@@ -29,7 +31,7 @@ import {
 	yRotation,
 } from './geometry';
 import type { WorldMaterials } from './materials';
-import { ROOMS, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { ROOMS, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -63,7 +65,40 @@ export interface BuiltRoom {
 type CutawaySide = WallSide | 'interior';
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
-const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3 };
+const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
+
+/** Cracked wall, face-local (x along the wall, y up): the crack every heir sees, and the branches hits open. */
+const CRACK_MAIN: [number, number][] = [
+	[-0.1, 2.5],
+	[0.15, 2.05],
+	[-0.15, 1.6],
+	[0.25, 1.1],
+	[0.05, 0.6],
+	[0.3, 0.1],
+];
+const CRACK_BRANCHES: [number, number][][] = [
+	[
+		[-0.15, 1.6],
+		[-0.65, 1.35],
+		[-1.15, 1.5],
+	],
+	[
+		[0.15, 2.05],
+		[0.65, 2.25],
+		[1.2, 1.9],
+	],
+	[
+		[0.25, 1.1],
+		[0.85, 0.8],
+	],
+];
+/** x, y, width, height, tilt. */
+const LOOSE_STONES: [number, number, number, number, number][] = [
+	[-0.85, 1.95, 0.5, 0.3, 0.12],
+	[0.85, 1.35, 0.45, 0.28, -0.18],
+	[-0.55, 0.65, 0.5, 0.3, -0.08],
+	[1.05, 0.45, 0.4, 0.26, 0.2],
+];
 
 /** Build one room state into the scene: meshes, static colliders, breakables, chests, doors and tells. */
 export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): BuiltRoom {
@@ -86,6 +121,21 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		m.castShadow = m.receiveShadow = true;
 		parent.add(m);
 		return m;
+	};
+
+	/** A crack drawn as dark segments along `points` on the face at `z`. */
+	const crackPath = (parent: Group, points: [number, number][], z: number, width: number, visible = true): Group => {
+		const path = new Group();
+		path.visible = visible;
+		parent.add(path);
+		for (let i = 1; i < points.length; i++) {
+			const [x0, y0] = points[i - 1]!;
+			const [x1, y1] = points[i]!;
+			const seg = mesh(new BoxGeometry(width, Math.hypot(x1 - x0, y1 - y0) + width, 0.04), mats.crack, path);
+			seg.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
+			seg.rotation.z = Math.atan2(x0 - x1, y1 - y0);
+		}
+		return path;
 	};
 
 	/** Fixed collider. `rotation` about Y in radians. */
@@ -155,13 +205,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			}
 			case 'wall':
 			case 'pillar':
-				solidBox(block, block.h ?? 3, mats.wall, 'interior').name = `block:${block.id ?? block.kind}`;
+				if (block.id === 'well') buildWell(block);
+				else solidBox(block, block.h ?? 3, mats.wall, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
 			case 'platform':
 				solidBox(block, block.h ?? 0.6, mats.trim, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
 			case 'rubble':
 				solidBox(block, block.h ?? 0.6, mats.rubble, 'interior').name = `block:${block.id ?? block.kind}`;
+				break;
+			case 'tree':
+				solidBox(block, block.h ?? 3, mats.tree, 'interior').name = `block:${block.id ?? block.kind}`;
 				break;
 		}
 	}
@@ -177,6 +231,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const p = doorPosition(def, door);
 		const n = inward(door.side);
 		const w = doorWidth(door);
+		const target = ROOMS[door.to];
 		const local = new Group();
 		local.name = `door:${door.id}`;
 		local.position.set(p.x, 0, p.z);
@@ -196,6 +251,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			lintel.position.set(0, postH + 0.15, -WALL_THICKNESS / 2);
 			lintel.userData.cutaway = { side: door.side };
 		}
+
+		if (def.area === 'village' && target?.area === 'forest') buildForestGate(local, w, door.side);
 
 		// Threshold floor and a backstop just outside, so the opening never leads into the void.
 		const out = WALL_THICKNESS + 0.6;
@@ -231,7 +288,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 		// Tell for the room behind this door.
 		let tellKind: string | null = null;
-		const target = ROOMS[door.to];
 		if (target) {
 			const behind = ctx.kingdom.room(door.to);
 			const tell = target.states[behind.stateId]?.tell;
@@ -256,6 +312,56 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			hinge.rotation.y = swing * 1.4;
 		});
 		return { def: door, blocked, tell: tellKind };
+	}
+
+	/** A timber arch with leaves on top, so the way into the forest reads from across the room. */
+	function buildForestGate(local: Group, w: number, side: WallSide): void {
+		const gate = new Group();
+		gate.name = 'forest-gate';
+		// Stood just inside the wall, so its top stays on screen behind a north door.
+		gate.position.z = 0.5;
+		local.add(gate);
+		const postH = 3.3;
+		for (const sx of [-1, 1]) {
+			const post = mesh(new BoxGeometry(0.4, postH, 0.4), mats.bark, gate);
+			post.position.set(sx * (w / 2 + 0.55), postH / 2, -WALL_THICKNESS / 2);
+			post.userData.cutaway = { side };
+			const tuft = mesh(new IcosahedronGeometry(0.7, 0), mats.leaf, gate);
+			tuft.position.set(sx * (w / 2 + 0.55), postH + 0.3, -WALL_THICKNESS / 2);
+			tuft.userData.cutaway = { side };
+		}
+		const beam = mesh(new BoxGeometry(w + 2, 0.35, 0.5), mats.bark, gate);
+		beam.position.set(0, postH - 0.2, -WALL_THICKNESS / 2);
+		beam.userData.cutaway = { side };
+		const crown = mesh(new IcosahedronGeometry(0.9, 0), mats.leaf, gate);
+		crown.position.set(0, postH + 0.4, -WALL_THICKNESS / 2);
+		crown.scale.set(1.6, 0.8, 0.8);
+		crown.userData.cutaway = { side };
+	}
+
+	/** Round stone well with a little roof and a bucket on its rope: a landmark the eye finds at once. */
+	function buildWell(block: BlockDef): void {
+		const h = block.h ?? 1;
+		const r = Math.min(block.w, block.d) / 2;
+		const well = new Group();
+		well.name = 'block:well';
+		well.position.set(block.x, 0, block.z);
+		group.add(well);
+		mesh(new CylinderGeometry(r, r * 1.05, h, 16), mats.wall, well).position.y = h / 2;
+		const water = mesh(new CylinderGeometry(r * 0.75, r * 0.75, 0.05, 16), mats.water, well);
+		water.position.y = h - 0.15;
+		water.castShadow = false;
+		const postH = 2.4;
+		for (const sx of [-1, 1]) mesh(new BoxGeometry(0.16, postH, 0.16), mats.bark, well).position.set(sx * r * 0.9, postH / 2, 0);
+		const bar = mesh(new CylinderGeometry(0.06, 0.06, r * 1.8, 6), mats.bark, well);
+		bar.rotation.z = Math.PI / 2;
+		bar.position.y = postH - 0.5;
+		const roof = mesh(new ConeGeometry(r * 1.2, 0.8, 4), mats.roof, well);
+		roof.rotation.y = Math.PI / 4;
+		roof.position.y = postH + 0.35;
+		roof.userData.cutaway = { side: 'interior' };
+		mesh(new CylinderGeometry(0.16, 0.13, 0.25, 8), mats.barrel, well).position.set(0, postH - 1.1, 0);
+		collider(rapier.ColliderDesc.cuboid(block.w / 2, h / 2, block.d / 2), Layer.static, block.x, h / 2, block.z);
 	}
 
 	/** Signpost with an arm per changed room, each pointing at its door and carrying that tell's icon. */
@@ -301,6 +407,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'crate':
 			case 'barrel':
 			case 'cracked-wall':
+			case 'bramble':
+			case 'rotten-log':
 				buildBreakable(prop);
 				return;
 			case 'chest':
@@ -314,12 +422,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'house':
 				buildHouse(prop);
 				return;
+			case 'shrine':
+				buildShrine(prop);
+				return;
 		}
 	}
 
 	function buildBreakable(prop: PropDef): void {
 		const id = `${roomId}:${prop.id}`;
-		const persistent = prop.kind === 'cracked-wall';
+		const persistent = prop.kind === 'cracked-wall' || prop.kind === 'rotten-log';
 		const rot = prop.rotation ?? 0;
 		if (persistent ? cleared.has(prop.id) : env.smashedThisRun.has(id)) {
 			if (persistent) wallRemains(prop);
@@ -330,7 +441,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		obj.position.set(prop.x, 0, prop.z);
 		obj.rotation.y = rot;
 		group.add(obj);
-		const cracks: Mesh[] = [];
+		const cracks: Object3D[] = [];
 		let c: RAPIER.Collider;
 		let radius: number;
 		let height: number;
@@ -370,32 +481,82 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				height = 0.5;
 				break;
 			}
+			case 'bramble': {
+				// Greybox thorn bush: a squat clump with a few spikes.
+				mesh(new CylinderGeometry(0.38, 0.48, 0.7, 7), mats.bramble, obj).position.y = 0.35;
+				for (const [x, z, rz] of [
+					[0.3, 0, -0.6],
+					[-0.3, 0.1, 0.6],
+					[0, -0.3, 0],
+				] as const) {
+					const spike = mesh(new ConeGeometry(0.08, 0.5, 4), mats.bramble, obj);
+					spike.position.set(x, 0.8, z);
+					spike.rotation.z = rz;
+				}
+				c = collider(rapier.ColliderDesc.cylinder(0.4, 0.45), Layer.breakable, prop.x, 0.4, prop.z);
+				radius = 0.5;
+				height = 0.4;
+				break;
+			}
+			case 'rotten-log': {
+				// Greybox rotten trunk: low enough to show what's behind it, cracks spreading as it's hit.
+				mesh(new BoxGeometry(3, 1.1, 0.7), mats.rottenLog, obj).position.y = 0.55;
+				for (const [x, rz] of [
+					[-0.8, 0.5],
+					[0.2, -0.6],
+					[0.9, 0.3],
+				] as const) {
+					for (const face of [-1, 1]) {
+						const crack = mesh(new BoxGeometry(0.12, 0.8, 0.03), mats.crack, obj);
+						crack.position.set(x, 0.55, face * 0.36);
+						crack.rotation.z = rz;
+						crack.visible = x < 0;
+						cracks.push(crack);
+					}
+				}
+				c = collider(rapier.ColliderDesc.cuboid(1.5, 0.55, 0.35), Layer.breakable, prop.x, 0.55, prop.z, rot);
+				radius = 1.5;
+				height = 0.6;
+				break;
+			}
 			default: {
-				// Cracked wall: a section of masonry, lighter than the wall round it, with a crack and fallen grit at its foot.
+				// Cracked wall: a section of masonry, lighter than the wall round it, split by a deep
+				// crack, with stones working loose from its face and top and grit at its foot.
 				const wallMat = mats.crackedWall.clone();
 				ownedMaterials.push(wallMat);
 				// A little lower than the wall either side, so the weak spot shows in silhouette.
 				const slabMesh = mesh(new BoxGeometry(3, 2.5, 0.6), wallMat, obj);
 				slabMesh.position.y = 1.25;
 				slabMesh.userData.cutaway = { side: 'interior' };
-				for (const [x, y, rz, len] of [
-					[0, 1.6, 0.5, 1.6],
-					[-0.6, 1, -0.7, 1.2],
-					[0.7, 2.2, 1.1, 1],
-				] as const) {
-					for (const face of [-1, 1]) {
-						const crack = mesh(new BoxGeometry(0.14, len, 0.03), mats.crack, obj);
-						crack.position.set(x, y * 0.85, face * 0.31);
-						crack.rotation.z = rz;
-						crack.visible = x <= 0;
-						cracks.push(crack);
+				for (const face of [-1, 1]) {
+					const z = face * 0.31;
+					crackPath(obj, CRACK_MAIN, z, 0.13);
+					// A stone already fallen out leaves a dark hole; others jut proud of the face.
+					mesh(new BoxGeometry(0.42, 0.26, 0.04), mats.crack, obj).position.set(0.62, 2.05, z);
+					for (const [x, y, w, h, rz] of LOOSE_STONES) {
+						const stone = mesh(new BoxGeometry(w, h, 0.16), mats.wall, obj);
+						stone.position.set(x, y, face * 0.36);
+						stone.rotation.z = rz;
 					}
+				}
+				// The main crack is there from the start; each hit opens the next branch off it, on both faces.
+				for (const branch of CRACK_BRANCHES) for (const face of [-1, 1]) cracks.push(crackPath(obj, branch, face * 0.31, 0.09, false));
+				// Top course askew, so the outline is broken against the wall behind.
+				for (const [x, rz, s] of [
+					[-0.95, 0.25, 0.5],
+					[-0.2, -0.12, 0.42],
+					[0.9, 0.35, 0.36],
+				] as const) {
+					const top = mesh(new BoxGeometry(s, s * 0.55, 0.5), mats.crackedWall, obj);
+					top.position.set(x, 2.5 + s * 0.2, 0);
+					top.rotation.z = rz;
 				}
 				for (const [x, z] of [
 					[-0.9, 0.6],
 					[0.4, -0.65],
 					[1.1, 0.6],
 					[-0.2, 0.7],
+					[0.6, 0.85],
 				] as const) {
 					mesh(new BoxGeometry(0.35, 0.18, 0.3), mats.rubble, obj).position.set(x, 0.09, z);
 				}
@@ -543,6 +704,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		sign.rotation.x = Math.PI / 2;
 		sign.position.set(0.75, 1.75, 0.05);
 		collider(rapier.ColliderDesc.cuboid(0.55, 0.45, 0.4), Layer.static, prop.x, 0.45, prop.z);
+	}
+
+	/** Greybox shrine plinth. magic/ owns the offer; this is only the marker and its collider. */
+	function buildShrine(prop: PropDef): void {
+		const obj = new Group();
+		obj.name = 'shrine';
+		obj.position.set(prop.x, 0, prop.z);
+		group.add(obj);
+		mesh(new BoxGeometry(1.2, 0.9, 1.2), mats.shrine, obj).position.y = 0.45;
+		mesh(new ConeGeometry(0.35, 0.8, 6), mats.chestTrim, obj).position.y = 1.3;
+		collider(rapier.ColliderDesc.cuboid(0.6, 0.45, 0.6), Layer.static, prop.x, 0.45, prop.z);
 	}
 
 	/** The family house: walls, pitched roof, a front door facing south onto the yard. */

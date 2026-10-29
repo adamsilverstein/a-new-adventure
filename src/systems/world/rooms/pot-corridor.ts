@@ -6,6 +6,7 @@ export const potCorridor: RoomDef = {
 	name: 'room.pot-corridor',
 	area: 'village',
 	size: { width: 22, depth: 6 },
+	map: { x: 1, y: 2 },
 	spawn: { x: -9, z: 0 },
 	onboarding: 'pot-corridor',
 	doors: [

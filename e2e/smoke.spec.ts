@@ -158,16 +158,16 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	await page.waitForFunction(() => window.__game!.events.includes('breakable:smashed'));
 	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
 
-	// The neighbour's house (west face at x=9) stops the heir.
-	await teleport(page, 7, -8.5);
+	// The neighbour's house (west face at x=5) stops the heir.
+	await teleport(page, 3.5, -7);
 	const blocked = await inGame(page, (g) => {
 		g.move(1, 0);
 		g.step(90);
 		g.move(0, 0);
 		return g.playerPosition;
 	});
-	expect(blocked.x).toBeLessThan(9 - 0.3);
-	expect(blocked.x).toBeGreaterThan(8);
+	expect(blocked.x).toBeLessThan(5 - 0.3);
+	expect(blocked.x).toBeGreaterThan(4);
 
 	// Onboarding beat 3: walking into the gap drops the heir back, a dash crosses it.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'dash-gap', 'west'));
@@ -234,7 +234,8 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(tells.length).toBeGreaterThan(0);
 	for (const t of tells) {
 		// The camera sits south (+z) of the heir, so standing north of a tell puts it in the line of sight.
-		await teleport(page, Math.max(-16, Math.min(16, t.x)), Math.max(-11, Math.min(11, t.z - 1.5)));
+		// Clamped well inside the 30 x 22 square, so it never stands in a doorway and walks out.
+		await teleport(page, Math.max(-13, Math.min(13, t.x)), Math.max(-9, Math.min(9, t.z - 1.5)));
 		await frames(page, 6);
 	}
 	expect(await inGame(page, (g) => typeof g.camera.cutaway)).toBe('number');

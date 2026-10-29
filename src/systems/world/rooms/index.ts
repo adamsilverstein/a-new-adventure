@@ -65,10 +65,23 @@ export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId,
 	return seen;
 }
 
+/** Closest an NPC may stand to a door (threshold or arrival point) or a prop, so it never blocks a way through or a smash. */
+export const NPC_CLEARANCE = 2;
+
 /** Where the heir arrives through `door`: 1.5 m inside it. Mirrors world/geometry's arrivalPoint. */
 function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
 	const hw = room.size.width / 2 - 1.5;
 	const hd = room.size.depth / 2 - 1.5;
+	if (door.side === 'north') return { x: door.offset, z: -hd };
+	if (door.side === 'south') return { x: door.offset, z: hd };
+	if (door.side === 'east') return { x: hw, z: door.offset };
+	return { x: -hw, z: door.offset };
+}
+
+/** Middle of the doorway, on the wall line. */
+function threshold(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
+	const hw = room.size.width / 2;
+	const hd = room.size.depth / 2;
 	if (door.side === 'north') return { x: door.offset, z: -hd };
 	if (door.side === 'south') return { x: door.offset, z: hd };
 	if (door.side === 'east') return { x: hw, z: door.offset };
@@ -135,6 +148,26 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				const seen = propIds.get(prop.id);
 				if (seen && seen !== prop.kind) problems.push(`${room.id}: prop id ${prop.id} reused for a different kind`);
 				propIds.set(prop.id, prop.kind);
+			}
+			for (const npc of state.npcs ?? []) {
+				if (!inside(npc.x, npc.z)) problems.push(`${room.id}/${stateId}: npc ${npc.id} is outside the room`);
+				if (state.npcs!.some((n) => n !== npc && n.id === npc.id)) problems.push(`${room.id}/${stateId}: npc id ${npc.id} is used twice`);
+				for (const door of room.doors) {
+					const at = arrival(room, door);
+					const sill = threshold(room, door);
+					if (Math.min(Math.hypot(at.x - npc.x, at.z - npc.z), Math.hypot(sill.x - npc.x, sill.z - npc.z)) < NPC_CLEARANCE) {
+						problems.push(`${room.id}/${stateId}: npc ${npc.id} is within ${NPC_CLEARANCE} m of the ${door.id} door`);
+					}
+				}
+				for (const prop of state.props) {
+					if (Math.hypot(prop.x - npc.x, prop.z - npc.z) < NPC_CLEARANCE) problems.push(`${room.id}/${stateId}: npc ${npc.id} is within ${NPC_CLEARANCE} m of prop ${prop.id}`);
+				}
+				for (const block of state.blocks) {
+					if (block.kind === 'water') continue;
+					if (Math.abs(npc.x - block.x) < block.w / 2 + 0.5 && Math.abs(npc.z - block.z) < block.d / 2 + 0.5) {
+						problems.push(`${room.id}/${stateId}: npc ${npc.id} stands in block ${block.id ?? block.kind}`);
+					}
+				}
 			}
 			for (const doorId of state.blockedDoors ?? []) {
 				if (!room.doors.some((d) => d.id === doorId)) problems.push(`${room.id}/${stateId}: blocks unknown door ${doorId}`);

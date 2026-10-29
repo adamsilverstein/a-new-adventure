@@ -151,6 +151,18 @@ describe('generation lifecycle', () => {
 		expect(s.kingdom.get().history[0]!.changes).toContainEqual(expect.objectContaining({ roomId: 'well-yard', reason: 'fought' }));
 	});
 
+	it('counts a swarm as one fight per spawn group, and brambles at a third of a smash', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const at = { x: 0, y: 0, z: 0 };
+		for (let i = 0; i < 8; i++) s.bus.emit('enemy:died', { id: `swarm-hive:s1.${i}`, kind: 'swarm', roomId: 'swarm-hive', position: at });
+		for (let i = 0; i < 5; i++) s.bus.emit('enemy:died', { id: `swarm-hive:s2.${i}`, kind: 'swarm', roomId: 'swarm-hive', position: at });
+		s.bus.emit('enemy:died', { id: 'swarm-hive:r1', kind: 'rusher', roomId: 'swarm-hive', position: at });
+		expect(s.deeds()['swarm-hive']?.fought).toBe(3);
+		for (let i = 0; i < 4; i++) s.bus.emit('breakable:smashed', { id: `bramble-path:b${i}`, kind: 'bramble', roomId: 'bramble-path', position: at, direction: at });
+		expect(s.deeds()['bramble-path']).toMatchObject({ smashed: 0, brambles: 4 });
+	});
+
 	it('counts a broken cracked wall once', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });

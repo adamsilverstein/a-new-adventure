@@ -11,9 +11,11 @@ import type { RoomDef } from '../world/rooms';
 /** What one heir did in one room during their run. */
 export interface RoomDeeds {
 	died: boolean;
-	/** Breakables smashed and cracked walls broken. */
+	/** Breakables smashed and cracked walls broken, brambles aside. */
 	smashed: number;
-	/** Enemies killed. */
+	/** Brambles broken. Every `BRAMBLES_PER_SMASH` count as one smash, so a thorny room doesn't always lean cleared. */
+	brambles: number;
+	/** Enemies killed; a swarm counts once per spawn group. */
 	fought: number;
 	/** Ember hits (`spell:attack`). Every `EMBER_PER_FIGHT` count as one fight. */
 	burned: number;
@@ -35,9 +37,15 @@ export const MIN_CHANGES = 2;
 export const MAX_CHANGES = 3;
 /** Ember hits in one room that count as one fight, so heavy Ember use favours a scorched state. */
 export const EMBER_PER_FIGHT = 3;
+/** Brambles that count as one smash: they are 1 hp and everywhere in the forest. */
+export const BRAMBLES_PER_SMASH = 3;
 
 export function emptyDeeds(): RoomDeeds {
-	return { died: false, smashed: 0, fought: 0, burned: 0, visited: false };
+	return { died: false, smashed: 0, brambles: 0, fought: 0, burned: 0, visited: false };
+}
+
+function smashes(d: RoomDeeds): number {
+	return d.smashed + Math.floor(d.brambles / BRAMBLES_PER_SMASH);
 }
 
 function fights(d: RoomDeeds): number {
@@ -46,7 +54,7 @@ function fights(d: RoomDeeds): number {
 
 /** How strongly a room remembers the heir. Dying there outweighs everything else. */
 export function deedScore(d: RoomDeeds): number {
-	return (d.died ? 100 : 0) + 3 * d.smashed + 3 * fights(d) + (d.visited ? 1 : 0);
+	return (d.died ? 100 : 0) + 3 * smashes(d) + 3 * fights(d) + (d.visited ? 1 : 0);
 }
 
 /**
@@ -57,7 +65,7 @@ export function deedScore(d: RoomDeeds): number {
 export function reasonsFor(d: RoomDeeds): ChangeReason[] {
 	const out: ChangeReason[] = [];
 	if (d.died) out.push('died');
-	if (d.smashed > 0) out.push('smashed');
+	if (smashes(d) > 0) out.push('smashed');
 	if (fights(d) > 0) out.push('fought');
 	if (d.visited) out.push('visited', 'time');
 	else out.push('time', 'visited');

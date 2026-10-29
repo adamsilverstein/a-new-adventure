@@ -17,7 +17,6 @@ export interface CinematicRequest {
 	distance: number;
 	pushMs: number;
 	holdMs: number;
-	/** A press skips to the return once this much has played. Unskippable when absent. */
 	skipAfterMs?: number;
 }
 
@@ -72,12 +71,15 @@ export class Cinematic {
 		return this.elapsedMs >= this.totalMs;
 	}
 
-	/** Jump to the return, if the request allows a skip by now. Returns whether it skipped. */
-	skip(): boolean {
+	/** Skippable now: the request allows it and its time has come, and the return hasn't started. */
+	get skippable(): boolean {
 		const { skipAfterMs, pushMs, holdMs } = this.request;
-		if (skipAfterMs === undefined || this.elapsedMs < skipAfterMs || this.elapsedMs >= pushMs + holdMs) return false;
-		this.elapsedMs = pushMs + holdMs;
-		return true;
+		return skipAfterMs !== undefined && this.elapsedMs >= skipAfterMs && this.elapsedMs < pushMs + holdMs;
+	}
+
+	/** Jump to the start of the return; the camera still eases back and `ended` fires as usual. */
+	skip(): void {
+		if (this.skippable) this.elapsedMs = this.request.pushMs + this.request.holdMs;
 	}
 
 	advance(ms: number): void {

@@ -56,6 +56,8 @@ export function newStash(save: KingdomSave, roomId: RoomId, prop: PropDef): Stas
 export const OPEN_TIMING = {
 	pushMs: 900,
 	holdMs: 3600,
+	/** A press after this skips to the camera's return (the seal break skips the same way); the blade is still handed over. */
+	skipAfterMs: 2000,
 	/** The grandfather fades in behind the chest, holding the blade. */
 	ancestorIn: [500, 1400],
 	lidOpen: [1200, 1600],

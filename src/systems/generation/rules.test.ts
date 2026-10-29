@@ -5,7 +5,7 @@ import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason } from '@core/types';
 import { ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
 import { STRINGS, heirNote } from './notes';
-import { EMBER_PER_FIGHT, MIN_CHANGES, chooseChanges, emptyDeeds, heirNameFor, reasonFor, type RoomDeeds } from './rules';
+import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, MIN_CHANGES, chooseChanges, deedScore, emptyDeeds, heirNameFor, reasonFor, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
 	label,
@@ -181,6 +181,12 @@ describe('chooseChanges with from-chains', () => {
 		expect([...seen].sort()).toEqual(['a', 'b']);
 	});
 
+	it('reads a few brambles as less than one pot', () => {
+		expect(reasonFor(deeds({ brambles: BRAMBLES_PER_SMASH - 1, visited: true }))).toBe('visited');
+		expect(reasonFor(deeds({ brambles: BRAMBLES_PER_SMASH }))).toBe('smashed');
+		expect(deedScore(deeds({ brambles: BRAMBLES_PER_SMASH * 2 }))).toBe(deedScore(deeds({ smashed: 2 })));
+	});
+
 	it('reads heavy Ember use as a fight', () => {
 		expect(reasonFor(deeds({ burned: EMBER_PER_FIGHT - 1, visited: true }))).toBe('visited');
 		expect(reasonFor(deeds({ burned: EMBER_PER_FIGHT, visited: true }))).toBe('fought');
@@ -263,7 +269,7 @@ describe('a long kingdom', () => {
 		}
 	});
 
-	// Bites once the forest states (#61, #62) land: the real kingdom must last the slice and beyond.
+	// TODO(#61/#62): unskips once the forest states land; the real kingdom must last the slice and beyond.
 	const authored = Object.values(GAME_ROOMS).filter((r) => r.area === 'forest' && Object.keys(r.states).length >= 3).length;
 	it.skipIf(authored < 15)('the game\'s own rooms last until generation 8', () => {
 		for (let seed = 1; seed <= 10; seed++) {

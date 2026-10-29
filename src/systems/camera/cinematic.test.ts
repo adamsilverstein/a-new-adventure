@@ -45,19 +45,26 @@ describe('cinematic push-in', () => {
 		expect(p.z).toBeCloseTo(2 + o.z);
 	});
 
-	it('skips to the return only after skipAfterMs, and never without it', () => {
-		const from = gamePose({ x: 0, y: 0, z: 0 });
-		const shot = new Cinematic({ id: 's', focus: { x: 0, y: 1, z: 0 }, distance: 6, pushMs: 500, holdMs: 4000, skipAfterMs: 2000 }, from);
-		shot.advance(1500);
-		expect(shot.skip()).toBe(false);
-		shot.advance(600);
-		expect(shot.skip()).toBe(true);
-		shot.advance(499);
-		expect(shot.done).toBe(false);
-		shot.advance(1);
-		expect(shot.done).toBe(true);
-		const fixed = new Cinematic({ id: 'f', focus: { x: 0, y: 1, z: 0 }, distance: 6, pushMs: 500, holdMs: 4000 }, from);
-		fixed.advance(3000);
-		expect(fixed.skip()).toBe(false);
+	it('skips to the return only when the request allows it and its time has come', () => {
+		const start = gamePose({ x: 0, y: 0, z: 0 });
+		const locked = new Cinematic(request, start);
+		locked.advance(2500);
+		locked.skip();
+		expect(locked.pose(start).distance).toBe(2.5);
+
+		const skippable = new Cinematic({ ...request, skipAfterMs: 2000 }, start);
+		skippable.advance(1500);
+		expect(skippable.skippable).toBe(false);
+		skippable.skip();
+		expect(skippable.pose(start).distance).toBe(2.5);
+		skippable.advance(600);
+		expect(skippable.skippable).toBe(true);
+		skippable.skip();
+		// The return still eases back over pushMs, then ends on the game framing.
+		expect(skippable.pose(start).distance).toBe(2.5);
+		expect(skippable.done).toBe(false);
+		skippable.advance(request.pushMs);
+		expect(skippable.done).toBe(true);
+		expect(skippable.pose(start)).toEqual(start);
 	});
 });

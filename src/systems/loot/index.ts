@@ -237,6 +237,9 @@ export function createLootSystem(): GameSystem {
 			bankFx = new BankFx();
 			floats = new FloatText(c.overlay);
 			c.scene.add(coins.group, sack.object, bankFx.object);
+			// The pouch still counts during a cinematic; only the sack leaves the shot.
+			c.bus.on('cinematic:started', () => void (sack.hidden = true));
+			c.bus.on('cinematic:ended', () => void (sack.hidden = false));
 			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
 			leaveCarried();
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();

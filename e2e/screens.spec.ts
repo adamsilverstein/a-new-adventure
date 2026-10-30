@@ -74,6 +74,8 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	await expect(heirs.nth(0)).toContainText('Changed the');
 	await expect(heirs.nth(0)).toContainText('Hid the');
 	await expect(heirs.nth(1)).toContainText('Spared the forest guardian');
+	await expect(heirs.nth(1)).toContainText('Broke the forest seal');
+	await expect(heirs.nth(0)).not.toContainText('seal');
 	await expect(heirs.nth(2)).toContainText('On the road now');
 	await expect(heirs.locator('svg[role="img"]')).toHaveCount(3);
 	await capture(page, `${MEDIA}/2-family.png`);

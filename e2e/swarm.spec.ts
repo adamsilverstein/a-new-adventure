@@ -13,7 +13,10 @@ interface SwarmInfo {
 type SwarmHook = GameHook & {
 	swarms: SwarmInfo[];
 	enemies: { id: string; kind: string }[];
-	ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void }; position: { x: number; z: number } } } };
+	ctx: {
+		time: { speed: number };
+		entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void }; position: { x: number; z: number } } };
+	};
 };
 
 /** Run `fn` against the hook in the page in one go, so the live loop can't step in between. */
@@ -52,12 +55,18 @@ test('the swarm bunches and buzzes before it nips for a quarter heart', async ({
 
 test('one dash through the bunch pops at least half the swarm and cancels the nip', async ({ page }) => {
 	await arena(page, 'swarm-dash');
+	// Stop the live loop and step by hand: on a loaded runner the loop could otherwise land the nip
+	// between seeing the bunch and the dash (#133).
+	await game(page, (g) => {
+		g.ctx.time.speed = 0;
+	});
 	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 3.2, 8));
-	await page.waitForFunction(() => (window.__game as SwarmHook).swarms[0]?.state === 'bunch', undefined, { timeout: 10_000 });
 	const out = await game(page, (g) => {
+		for (let i = 0; i < 600 && g.swarms[0]?.state !== 'bunch'; i++) g.step(1);
+		const bunched = g.swarms[0]?.state === 'bunch';
 		// Dash a reaction time into the tell, once the wider cloud has pulled in.
 		g.step(24);
-		// A lone sting (#132) may already have landed while it circled; the dash itself must cost nothing.
+		// A lone critter can sting before the bunch (#132), so judge the dash by the hearts it costs, not by a full 3.
 		const heartsBefore = g.hearts.hearts;
 		const s = g.swarms[0]!;
 		const p = g.ctx.entities.player.position;
@@ -69,9 +78,10 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 		g.step(1);
 		g.press('dash', false);
 		g.step(20);
-		return { before: s.alive, after: g.swarms[0]?.alive ?? 0, lost: heartsBefore - g.hearts.hearts };
+		return { bunched, before: s.alive, after: g.swarms[0]?.alive ?? 0, heartsBefore, hearts: g.hearts.hearts };
 	});
+	expect(out.bunched).toBe(true);
 	expect(out.before).toBe(8);
 	expect(out.after).toBeLessThanOrEqual(out.before / 2);
-	expect(out.lost).toBe(0);
+	expect(out.heartsBefore - out.hearts).toBe(0);
 });

@@ -10,6 +10,14 @@ import { bootGame } from './game';
 
 test.skip(!process.env.LATENCY, 'Set LATENCY=1 (npm run latency) to measure input latency');
 
+/**
+ * Measure on the GPU, still headless and muted. Headless Chromium otherwise
+ * draws with software GL, far slower than any player's GPU: M2 read 50-52 ms
+ * there and about 10 ms on the GPU (#133).
+ */
+const GPU_ARGS = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-gpu', '--ignore-gpu-blocklist'];
+test.use({ headless: true, launchOptions: { args: ['--mute-audio', ...GPU_ARGS] } });
+
 const SAMPLES = 25;
 
 /** Which visible change counts as the response to each key. */
@@ -69,6 +77,13 @@ for (const { name, key, response } of CASES) {
 		test.setTimeout(90_000);
 		await bootGame(page, `latency-${name}`);
 		await page.waitForTimeout(500);
+		// Name the GL backend in the report, so a software fallback shows up next to the numbers.
+		const gl = await page.evaluate(() => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const ctx = (window.__game as any).ctx.renderer.getContext() as WebGLRenderingContext;
+			const info = ctx.getExtension('WEBGL_debug_renderer_info');
+			return info ? String(ctx.getParameter(info.UNMASKED_RENDERER_WEBGL)) : 'unknown';
+		});
 		const samples: Sample[] = [];
 		for (let i = 0; i < SAMPLES; i++) {
 			// Open floor far from props, facing east, idle and out of any combo.
@@ -93,7 +108,7 @@ for (const { name, key, response } of CASES) {
 		const p95 = percentile(ms, 95);
 		const summary =
 			`${name}: median ${median.toFixed(1)} ms, p95 ${p95.toFixed(1)} ms, max ${ms.at(-1)!.toFixed(1)} (n=${ms.length}); ` +
-			`after the handler: median ${percentile(game, 50).toFixed(1)}, p95 ${percentile(game, 95).toFixed(1)}`;
+			`after the handler: median ${percentile(game, 50).toFixed(1)}, p95 ${percentile(game, 95).toFixed(1)}; GL: ${gl}`;
 		console.log(summary);
 		test.info().annotations.push({ type: 'latency', description: summary });
 		expect(median).toBeLessThan(50);

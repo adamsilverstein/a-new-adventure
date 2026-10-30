@@ -3,6 +3,12 @@ import type { BlockDef, RoomDef, RoomStateDef } from '../world/rooms';
 
 /** Diorama width in metres; rooms are scaled to fit it. */
 const SIZE = 1.7;
+/**
+ * Tallest a miniature tree may stand above its plate, in metres. The plate is tipped
+ * towards the camera, so anything taller pokes out of the frame and reads as a real
+ * tree in front of the seal (QA #125: a grove's cone hid the middle diorama).
+ */
+export const DIORAMA_TREE_MAX = 0.16;
 
 const BLOCK_COLOURS: Record<BlockDef['kind'], number> = {
 	wall: 0x8a7f72,
@@ -62,10 +68,24 @@ export function buildDiorama(room: Pick<RoomDef, 'size'>, from: RoomStateDef, to
 		const g = new Group();
 		for (const b of state.blocks) {
 			if (b.kind === 'tree') {
+				// Groves, hedges and thickets (long or low tree blocks) keep their footprint as a low green mat;
+				// a single trunk is a small cone. Either way it stays under DIORAMA_TREE_MAX.
+				const long = Math.max(b.w, b.d) > 1.6 * Math.min(b.w, b.d);
+				if (long || (b.h ?? 3) < 2) {
+					const h = DIORAMA_TREE_MAX * 0.4;
+					const thicket = new Mesh(box, mat(BLOCK_COLOURS.tree));
+					thicket.name = 'diorama:tree';
+					thicket.scale.set(b.w * scale, h, b.d * scale);
+					thicket.position.set(b.x * scale, h / 2 + 0.002, b.z * scale);
+					g.add(thicket);
+					continue;
+				}
 				const top = new Mesh(cone, mat(BLOCK_COLOURS.tree));
-				const r = Math.max(b.w, b.d) * scale * 1.3;
-				top.scale.set(r, r * 1.6, r);
-				top.position.set(b.x * scale, r * 0.8 + 0.04, b.z * scale);
+				top.name = 'diorama:tree';
+				const height = Math.min(Math.min(b.w, b.d) * scale * 1.6, DIORAMA_TREE_MAX - 0.02);
+				const r = height / 1.6;
+				top.scale.set(r, height, r);
+				top.position.set(b.x * scale, height / 2 + 0.02, b.z * scale);
 				g.add(top);
 				continue;
 			}

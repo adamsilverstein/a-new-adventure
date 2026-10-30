@@ -117,6 +117,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
 		if (heir.guardian) fact('family-guardian', t(`family.guardian.${heir.guardian}`));
+		if (heir.sealBroken) fact('family-seal', t('family.seal'));
 		if (!facts.childElementCount) fact('family-none', t('family.none'));
 		const name = el('h3', { className: 'family-name' }, heir.name);
 		const card = el(

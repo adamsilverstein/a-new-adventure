@@ -189,7 +189,8 @@ describe('forest set B base layouts', () => {
 				expect(route(r, arrival(r, first!.id), arrival(r, door.id), true, st, true), `${id}/${sid}: ${first!.id} to ${door.id}`).not.toBeNull();
 			}
 		}
-	});
+		// A grid route per door in every state: about 4 s alone, past vitest's 5 s default in a full parallel run.
+	}, 20_000);
 
 	it('keeps the set pieces in every state: stash chest, guardian spawn and its clear floor, seal stone', () => {
 		const chest = room('old-shrine').states.base.props.find((p) => p.id === 'stash-chest');

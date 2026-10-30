@@ -46,6 +46,8 @@ export function createMaterials() {
 		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
 		// Kit brambles draw with this, so the colour-safe setting can darken them all live.
 		brambleKit: vertexColourMaterial().clone(),
+		// Brambles left standing in a scorched room: still green so they read as breakable, but singed.
+		brambleSinged: vertexColourMaterial().clone(),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
 		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
@@ -61,4 +63,5 @@ export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
 	mats.vine.color.setHex(paletteColour('leafDark', colourSafe));
 	// Brambles move from green to near-black, so they part from the grass by value, not hue.
 	mats.brambleKit.color.setHex(colourSafe ? 0x3a3a3a : 0xffffff);
+	mats.brambleSinged.color.setHex(colourSafe ? 0x3a3a3a : 0x9a8a6a);
 }

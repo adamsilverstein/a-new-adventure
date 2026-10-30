@@ -14,6 +14,18 @@ export interface PartOptions {
 	at?: V3;
 	rot?: V3;
 	scale?: V3;
+	/** Skip `Parts.recolour` for this part (embers stay bright on a burnt piece). */
+	keep?: boolean;
+}
+
+/**
+ * The burnt look: any colour to charcoal or ash by its brightness, so a
+ * scorched room's trees, brush and rocks read as burned at a glance.
+ */
+export function charred(hex: number): number {
+	const c = new Color(hex);
+	const l = Math.min(1, 0.2126 * c.r + 0.7152 * c.g + 0.0722 * c.b);
+	return new Color(0x1c1814).lerp(new Color(0x6e665e), Math.pow(l, 0.6)).getHex();
 }
 
 /**
@@ -27,6 +39,8 @@ export interface PartOptions {
  */
 export class Parts {
 	readonly rng: Rng;
+	/** Applied to every part's colours as it is added: `charred` for a burnt piece. */
+	recolour: ((hex: number) => number) | null = null;
 	private positions: number[] = [];
 	private colours: number[] = [];
 	private parts = 0;
@@ -56,8 +70,9 @@ export class Parts {
 			TMP_S.set(...(o.scale ?? ONE)),
 		);
 		const e = MATRIX.elements;
-		BASE.setHex(o.color);
-		TOP.setHex(o.top ?? o.color);
+		const recolour = o.keep ? null : this.recolour;
+		BASE.setHex(recolour ? recolour(o.color) : o.color);
+		TOP.setHex(recolour ? recolour(o.top ?? o.color) : (o.top ?? o.color));
 		const tint = o.tint ?? 0.06;
 		const count = index ? index.count : pos.count;
 		const out = this.positions;

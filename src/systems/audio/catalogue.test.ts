@@ -28,10 +28,16 @@ function emittedCues(): { cue: string; from: string }[] {
 	for (const file of sources(SYSTEMS)) {
 		const text = readFileSync(file, 'utf8');
 		const from = relative(SYSTEMS, file);
-		for (const m of text.matchAll(/emit\(\s*'fx:sound',\s*\{\s*cue:\s*([^,}]+)/g)) {
-			const found = cueLiterals(m[1]!);
+		for (const m of text.matchAll(/emit\(\s*'fx:sound',\s*\{([^}]*)\}/g)) {
+			// `cue: <expr>`, or the shorthand `{ cue, ... }`, which can only be computed.
+			const expr = /\bcue\s*:\s*([^,}]+)/.exec(m[1]!)?.[1] ?? (/\bcue\b/.test(m[1]!) ? 'cue' : null);
+			if (expr === null) {
+				dynamic.push(`${from}: fx:sound with no cue`);
+				continue;
+			}
+			const found = cueLiterals(expr);
 			if (found.length) found.forEach((cue) => out.push({ cue, from }));
-			else dynamic.push(`${from}: cue: ${m[1]!.trim()}`);
+			else dynamic.push(`${from}: cue: ${expr.trim()}`);
 		}
 	}
 	// juice/ emits `cue: id`, typed as SoundId; every member is a cue it may send.

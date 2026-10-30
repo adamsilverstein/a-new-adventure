@@ -1,7 +1,7 @@
 import type { EventBus } from './bus';
 import type { GameEvents } from './events';
 import { STORAGE_PREFIX, type KeyValueStorage } from './storage';
-import type { RoomId, RoomStateId, Vec3 } from './types';
+import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, ItemSource, RoomId, RoomStateId, Vec3 } from './types';
 
 /**
  * The kingdom's persistent world-state: everything the next heir inherits.
@@ -13,7 +13,8 @@ export interface KingdomSave {
 	seed: number;
 	/** 1-based. Incremented by generation/ on each new heir. */
 	generation: number;
-	heir: { name: string; generation: number };
+	/** `look` is written by generation/ from the seed. Absent in M1 saves: default it. */
+	heir: { name: string; generation: number; look?: HeirLook };
 	/** Per-room persistent state, keyed by RoomId. Missing room = base state, untouched. */
 	rooms: Record<RoomId, RoomRecord>;
 	/** Coins safely banked at the family house. */
@@ -22,8 +23,16 @@ export interface KingdomSave {
 	inheritedChest: InheritedChest;
 	/** Unbanked loot left where heirs fell. */
 	relics: Relic[];
-	/** Magic item ids the family owns. */
+	/** Distinct magic item ids the family owns; copies are counted from `finds`. Written by magic/. */
 	items: string[];
+	/** Every magic item found, in order. Written by magic/. Feeds stacks, the family tree and storylets. */
+	finds: ItemFind[];
+	/** Ancestor chests. Written by generation/. */
+	stashes: Stash[];
+	/** Keyed by guardian id. Written by guardian/. */
+	guardians: Record<string, GuardianMemory>;
+	/** Keyed by seal id. Written by guardian/. */
+	seals: Record<string, SealRecord>;
 	history: GenerationRecord[];
 	/** Namespaced per-system data, so systems can persist without editing this schema. Use `slice()`. */
 	systems: Record<string, unknown>;
@@ -72,6 +81,51 @@ export interface GenerationRecord {
 	roomId: RoomId | null;
 	coinsBanked: number;
 	coinsLost: number;
+	/** M2 additions, absent in M1 saves. For the family tree: who they were, what they changed and found. */
+	look?: HeirLook;
+	changes?: { roomId: RoomId; from: RoomStateId; to: RoomStateId; reason: ChangeReason }[];
+	/** Item ids found during this heir's run. */
+	finds?: string[];
+}
+
+export interface ItemFind {
+	itemId: string;
+	generation: number;
+	heirName: string;
+	roomId: RoomId | null;
+	source: ItemSource;
+}
+
+/** An heirloom one heir hid for a later one (the grandfather's chest). */
+export interface Stash {
+	id: string;
+	roomId: RoomId;
+	/** The `stash-chest` prop it sits in. */
+	propId: string;
+	itemId: string;
+	position: Vec3;
+	hiddenBy: { name: string; generation: number; look: HeirLook };
+	/** First generation whose heir may open it. */
+	opensFrom: number;
+	opened: boolean;
+}
+
+/** What a guardian remembers of the family. */
+export interface GuardianMemory {
+	/** Generations that met it. */
+	met: number[];
+	fought: number;
+	spared: number;
+	slain: number;
+	lastOutcome: GuardianOutcome | null;
+	disposition: GuardianDisposition;
+}
+
+export interface SealRecord {
+	broken: boolean;
+	generation: number | null;
+	heirName: string | null;
+	outcome: GuardianOutcome | null;
 }
 
 export const KINGDOM_SAVE_VERSION = 1 as const;
@@ -89,6 +143,10 @@ export function newKingdom(kingdomId: string, seed: number): KingdomSave {
 		inheritedChest: { itemId: null, note: null, opened: false },
 		relics: [],
 		items: [],
+		finds: [],
+		stashes: [],
+		guardians: {},
+		seals: {},
 		history: [],
 		systems: {},
 	};

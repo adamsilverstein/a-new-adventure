@@ -73,10 +73,20 @@ describe('juice system', () => {
 		expect(s.trauma).toBeGreaterThan(0);
 		expect(s.debris).toBeGreaterThan(0);
 		expect(s.sparks).toBeGreaterThan(0);
-		expect(s.sfx.crunch).toBe(1);
+		expect(s.sfx['smash-pot']).toBe(1);
 		expect(t.rumble).toHaveBeenCalledOnce();
 		expect(s.scuffs).toBe(1);
 		expect(t.ctx.kingdom.room('village').scuffs[0]).toMatchObject({ x: 1, z: 0, kind: 'scuff', generation: 1 });
+	});
+
+	it('scorches the floor where an Ember bolt bursts, and not for a spell that does not burn', () => {
+		const attack = (burns: boolean, x: number) =>
+			t.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x, y: 0.5, z: 2 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns });
+		attack(false, 1);
+		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(0);
+		attack(true, 3);
+		expect(t.ctx.kingdom.room('village').scuffs).toEqual([expect.objectContaining({ x: 3, z: 2, kind: 'scorch', generation: 1 })]);
+		expect(t.state().sfx.boom).toBe(1);
 	});
 
 	it('moves the camera shake offset in frame, and not at all with shake off', () => {
@@ -131,6 +141,19 @@ describe('juice system', () => {
 		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(6);
 	});
 
+	it('a dash through a swarm shares one light budget and leaves no scorch', () => {
+		const die = (i: number) => t.bus.emit('enemy:died', { id: `village:s.${i}`, kind: 'swarm', roomId: 'village', position: { x: i * 0.3, y: 0.75, z: 0 } });
+		const pos = { x: 0, y: 0.75, z: 0 };
+		t.bus.emit('enemy:hit', { id: 'village:s.0', kind: 'swarm', amount: 1, remaining: 0, position: pos, direction: { x: 1, y: 0, z: 0 } });
+		for (let i = 0; i < 7; i++) die(i);
+		const s = t.state();
+		expect(s.hitStops).toBe(7);
+		expect(t.time.inHitStop).toBe(true);
+		expect(s.trauma).toBeLessThan(0.5);
+		expect(t.ctx.kingdom.room('village').scuffs).toHaveLength(0);
+		expect(s.sfx.thud ?? 0).toBe(0);
+	});
+
 	it('keeps scuffs bounded and redraws them on re-entry', () => {
 		for (let i = 0; i < MAX_SCUFFS_PER_ROOM + 5; i++) {
 			t.smash(`pot-${i}`, i * 0.1);
@@ -164,9 +187,27 @@ describe('juice system', () => {
 		expect(s.sparks).toBeGreaterThan(0);
 	});
 
+	it('asks audio/ for its sounds with fx:sound instead of playing them', () => {
+		const heard: GameEvents['fx:sound'][] = [];
+		t.bus.on('fx:sound', (e) => heard.push(e));
+		t.smash('pot-1', 2);
+		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
+		expect(heard).toEqual([
+			{ cue: 'smash-pot', position: { x: 2, y: 0.4, z: 0 }, strength: 1 },
+			{ cue: 'hit', position: { x: 0, y: 0, z: 0 }, strength: 2 },
+		]);
+	});
+
+	it('picks the smash cue by material', () => {
+		const heard: string[] = [];
+		t.bus.on('fx:sound', (e) => heard.push(e.cue));
+		['pot', 'crate', 'bramble', 'rotten-log', 'stone-urn'].forEach((kind, i) => t.smash(`p-${i}`, i, kind));
+		expect(heard).toEqual(['smash-pot', 'smash-crate', 'smash-bramble', 'smash-log', 'smash-stone']);
+	});
+
 	it('turns fx:impact requests into a recipe scaled by strength', () => {
 		t.bus.emit('fx:impact', { position: { x: 0, y: 0, z: 0 }, strength: 2, kind: 'hit' });
-		expect(t.state().sfx.thud).toBe(1);
+		expect(t.state().sfx.hit).toBe(1);
 		expect(t.time.inHitStop).toBe(true);
 	});
 

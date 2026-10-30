@@ -1,13 +1,17 @@
 import type { GameSystem } from '@core/context';
+import { createAudioSystem } from './audio';
 import { createCameraSystem } from './camera';
 import { createCombatSystem } from './combat';
 import { createEnemiesSystem } from './enemies';
 import { createGenerationSystem } from './generation';
+import { createGuardianSystem } from './guardian';
 import { createHudSystem } from './hud';
 import { createJuiceSystem } from './juice';
 import { createLootSystem } from './loot';
+import { createMagicSystem } from './magic';
 import { createPlayerSystem } from './player';
 import { createSettingsSystem } from './settings';
+import { createStorySystem } from './story';
 import { createTelemetrySystem } from './telemetry';
 import { createWorldSystem } from './world';
 
@@ -20,18 +24,27 @@ import { createWorldSystem } from './world';
  * sees state before others mutate it on the same event, then simulation
  * (generation drives the run, world builds rooms, player, enemies, combat
  * resolves, loot reacts), then presentation (juice, camera, hud).
+ *
+ * M2: magic sits before world, player and combat so the `magic:changed` it
+ * emits in its `run:started` handler reaches combat before combat refills
+ * hearts. guardian sits with the enemies, story after loot (it reacts to
+ * outcomes), audio after juice (juice turns feel into `fx:sound`).
  */
 export function createSystems(): GameSystem[] {
 	return [
 		createSettingsSystem(),
 		createTelemetrySystem(),
 		createGenerationSystem(),
+		createMagicSystem(),
 		createWorldSystem(),
 		createPlayerSystem(),
 		createEnemiesSystem(),
+		createGuardianSystem(),
 		createCombatSystem(),
 		createLootSystem(),
+		createStorySystem(),
 		createJuiceSystem(),
+		createAudioSystem(),
 		createCameraSystem(),
 		createHudSystem(),
 	];

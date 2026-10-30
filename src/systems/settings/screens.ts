@@ -1,0 +1,183 @@
+import { t } from '@core/strings';
+import type { HeirLook, RoomId } from '@core/types';
+import type { DoorTell, RoomDef } from '../world/rooms';
+import type { HeirEntry } from './family';
+import type { MapRoom } from './mapgrid';
+
+const SVG = 'http://www.w3.org/2000/svg';
+
+/** Readable text for a string-table key, or the id prettified when no system registered one. */
+function label(key: string, id: string): string {
+	const text = t(key);
+	return text === key ? id.replace(/-/g, ' ').replace(/^./, (c) => c.toUpperCase()) : text;
+}
+
+export const roomName = (rooms: Record<RoomId, RoomDef>, id: RoomId) => label(rooms[id]?.name ?? `room.${id}`, id);
+export const itemName = (id: string) => label(`item.${id}`, id);
+
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
+	const node = Object.assign(document.createElement(tag), props);
+	node.append(...children);
+	return node;
+}
+
+function svg(viewBox: string, className: string, ...paths: { d: string; fill?: string; stroke?: string }[]): SVGSVGElement {
+	const root = document.createElementNS(SVG, 'svg');
+	root.setAttribute('viewBox', viewBox);
+	root.setAttribute('class', className);
+	root.setAttribute('aria-hidden', 'true');
+	for (const p of paths) {
+		const path = document.createElementNS(SVG, 'path');
+		path.setAttribute('d', p.d);
+		path.setAttribute('fill', p.fill ?? 'none');
+		if (p.stroke !== 'none') path.setAttribute('stroke', p.stroke ?? 'currentColor');
+		path.setAttribute('stroke-width', '1.5');
+		path.setAttribute('stroke-linecap', 'round');
+		path.setAttribute('stroke-linejoin', 'round');
+		root.append(path);
+	}
+	return root;
+}
+
+/** One shape per tell, so the map reads without colour. Same vocabulary as the door tells. */
+const TELL_ICONS: Record<DoorTell['kind'], string> = {
+	'collapsed-floor': 'M3 2l3 4-2 3 4 3-1 3',
+	flooded: 'M1 6q2-2 4 0t4 0 4 0 M1 11q2-2 4 0t4 0 4 0',
+	'opened-wall': 'M1 3h5v10H1z M10 3h5v10h-5z',
+	overgrown: 'M8 15V7 M8 9Q3 8 3 3q5 1 5 6 M8 7q4-1 5-5-4 0-5 5',
+	scorched: 'M8 15c-4 0-5-4-3-7 1 2 2 2 2 0 0-3 2-5 2-6 1 3 4 5 4 8s-2 5-5 5z',
+	barricaded: 'M2 3l12 10 M14 3L2 13 M1 8h14',
+	cleared: 'M3 9h10v5H3z M5 9V6 M11 9V5 M8 9V7',
+};
+
+export const tellIcon = (kind: DoorTell['kind']) => svg('0 0 16 16', `map-icon map-tell-${kind}`, { d: TELL_ICONS[kind] });
+const stashIcon = () => svg('0 0 16 16', 'map-mark map-stash', { d: 'M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z M8 5v5 M5.5 7.5h5' });
+const relicIcon = () => svg('0 0 16 16', 'map-mark map-relic', { d: 'M5 5h6l2 4c1 3-1 6-5 6s-6-3-5-6z M6 5l-1-3h6l-1 3' });
+
+/** Cheap, stable hash of a seed to [0, 1). */
+function rand(seed: number, salt: number): number {
+	let h = (seed ^ Math.imul(salt + 1, 0x9e3779b1)) >>> 0;
+	h = Math.imul(h ^ (h >>> 16), 0x85ebca6b) >>> 0;
+	h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35) >>> 0;
+	return ((h ^ (h >>> 16)) >>> 0) / 2 ** 32;
+}
+
+const SKIN = ['#f1c7a0', '#e2a57e', '#c98b62', '#9c6644', '#6f4630'];
+const HAIR = ['#8a3b1e', '#3b2a20', '#c89a4a', '#5a3a28', '#1f1a17', '#a0522d'];
+
+/**
+ * A flat placeholder portrait drawn from the heir's look (#59 brings
+ * `buildHeir(look)`, rendered once to a canvas, to replace it). Deterministic:
+ * the same look always gives the same face; age greys the hair.
+ */
+export function portrait(look: HeirLook | null, name: string, generation: number): SVGSVGElement {
+	const seed = look?.seed ?? generation * 7919 + name.length;
+	const age = look?.age ?? 'adult';
+	const skin = SKIN[Math.floor(rand(seed, 1) * SKIN.length)];
+	const hair = age === 'old' ? '#d8d2c8' : HAIR[Math.floor(rand(seed, 2) * HAIR.length)];
+	const beard = age !== 'young' && rand(seed, 3) > 0.45;
+	const root = svg(
+		'0 0 48 48',
+		'family-portrait',
+		{ d: 'M0 0h48v48H0z', fill: '#3a3344', stroke: 'none' },
+		{ d: 'M8 48c0-9 7-14 16-14s16 5 16 14z', fill: rand(seed, 4) > 0.5 ? '#5f8a4a' : '#3f5f8a', stroke: 'none' },
+		{ d: 'M24 9a11 12 0 1 1 0 24a11 12 0 1 1 0-24z', fill: skin, stroke: 'none' },
+		{ d: 'M13 21c0-9 5-13 11-13s11 4 11 13c-3-4-7-6-11-6s-8 2-11 6z', fill: hair, stroke: 'none' },
+		{ d: 'M20 21v1 M28 21v1', stroke: '#2a2018' },
+	);
+	if (beard) root.append(...svg('0 0 48 48', '', { d: 'M16 25c1 7 4 9 8 9s7-2 8-9c-2 3-5 4-8 4s-6-1-8-4z', fill: hair, stroke: 'none' }).childNodes);
+	root.setAttribute('aria-hidden', 'false');
+	root.setAttribute('role', 'img');
+	root.setAttribute('aria-label', t('family.portrait', { heir: name }));
+	return root;
+}
+
+/** A name or label mid-sentence: "Fell in the pot corridor". */
+const inSentence = (text: string) => text.replace(/^./, (c) => c.toLowerCase());
+
+function fateText(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): string {
+	const room = heir.roomId ? inSentence(roomName(rooms, heir.roomId)) : '';
+	return t(`family.fate.${heir.fate}`, { room });
+}
+
+function stateText(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: string): string {
+	const state = rooms[roomId]?.states[stateId];
+	return state?.tell ? label(state.tell.label, stateId) : (state?.label ?? stateId);
+}
+
+/** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
+export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
+	list.replaceChildren();
+	for (const heir of heirs) {
+		const facts = el('ul', { className: 'family-facts' });
+		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
+		if (heir.coinsBanked) fact('family-coins', t('family.banked', { coins: heir.coinsBanked }));
+		if (heir.coinsLost) fact('family-coins', t('family.lost', { coins: heir.coinsLost }));
+		for (const c of heir.changes) fact('family-change', t('family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
+		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
+		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
+		if (heir.guardian) fact('family-guardian', t(`family.guardian.${heir.guardian}`));
+		if (!facts.childElementCount) fact('family-none', t('family.none'));
+		const name = el('h3', { className: 'family-name' }, heir.name);
+		const card = el(
+			'li',
+			{ className: `family-heir family-${heir.fate}`, tabIndex: 0, id: `family-${heir.generation}` },
+			portrait(heir.look, heir.name, heir.generation),
+			el('div', { className: 'family-text' }, el('p', { className: 'family-gen' }, t('family.generation', { generation: heir.generation })), name, el('p', { className: 'family-fate' }, fateText(heir, rooms)), facts),
+		);
+		card.setAttribute('aria-labelledby', `family-${heir.generation}-name`);
+		name.id = `family-${heir.generation}-name`;
+		list.append(card);
+	}
+}
+
+/** Screen-reader and detail-line text for one map room. */
+export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>): string {
+	const parts = [roomName(rooms, room.roomId)];
+	parts.push(room.stateLabel ? t('map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged'));
+	for (const relic of room.relics) parts.push(t('map.relic', { heir: relic.heirName, coins: relic.coins }));
+	if (room.stash) parts.push(t('map.stash'));
+	if (room.current) parts.push(t('map.here'));
+	return parts.join('. ') + '.';
+}
+
+/** The Map tab: known rooms on a grid, each a button that shows its details below. */
+export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): void {
+	grid.replaceChildren();
+	if (!known.length) return;
+	const minX = Math.min(...known.map((r) => r.cell.x));
+	const minY = Math.min(...known.map((r) => r.cell.y));
+	const maxX = Math.max(...known.map((r) => r.cell.x));
+	const maxY = Math.max(...known.map((r) => r.cell.y));
+	// Rows and columns with no known room shrink to a gap: distance still reads, without a wall of empty space.
+	const track = (from: number, to: number, used: Set<number>, size: string) =>
+		Array.from({ length: to - from + 1 }, (_, i) => (used.has(from + i) ? size : 'var(--map-empty)')).join(' ');
+	grid.style.gridTemplateColumns = track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)');
+	grid.style.gridTemplateRows = track(minY, maxY, new Set(known.map((r) => r.cell.y)), 'var(--map-row)');
+	for (const room of known) {
+		const text = describeRoom(room, rooms);
+		const marks = el('span', { className: 'map-marks' });
+		if (room.relics.length) marks.append(relicIcon());
+		if (room.stash) marks.append(stashIcon());
+		const cell = el(
+			'button',
+			{ type: 'button', className: 'map-room', id: `map-${room.roomId}` },
+			...room.links.map((side) => el('span', { className: `map-link map-link-${side}` })),
+			room.tell ? tellIcon(room.tell.kind) : '',
+			el('span', { className: 'map-name' }, roomName(rooms, room.roomId)),
+			marks,
+		);
+		cell.style.gridColumn = String(room.cell.x - minX + 1);
+		cell.style.gridRow = String(room.cell.y - minY + 1);
+		// Map cells, for direction moves (the grid tracks are not to scale once empty rows shrink).
+		cell.dataset.x = String(room.cell.x);
+		cell.dataset.y = String(room.cell.y);
+		cell.setAttribute('aria-label', text);
+		if (room.current) cell.setAttribute('aria-current', 'location');
+		if (room.tell) cell.dataset.tell = room.tell.kind;
+		cell.addEventListener('focus', () => (detail.textContent = text));
+		grid.append(cell);
+	}
+	const here = known.find((r) => r.current);
+	detail.textContent = here ? describeRoom(here, rooms) : '';
+}

@@ -1,0 +1,97 @@
+# src/art/ - owner #51
+
+The shared procedural art library: palette, materials, lighting presets, the parametric heir builder and its clips, and (from [#60](https://github.com/adamsilverstein/a-new-adventure/issues/60)) the village and forest kit pieces. No AI-generated meshes and no downloaded assets; everything is built in code with Three.js.
+
+The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/game-design/14-m2-brief.md): flat-shaded medium-poly, soft gradients, a warm low sun, saturated greens and terracotta, and a warm rim on the heir. Keep look choices in `PALETTE`, `materials` and `LIGHTING` so a different answer is a data change.
+
+## Import rules
+
+- **Any system may import it**, as `@art/...` (like `@core/...`). It is a library, not a system: no `GameSystem`, no events, no `ctx`.
+- **It imports only `three` and `@core/...`.** ESLint (`ana/art-imports`) fails the build if a file here imports a system or anything else.
+
+```mermaid
+flowchart LR
+    core["@core"] --> art["@art"]
+    three --> art
+    art --> player & world & story & generation & guardian
+    art --> renderer["core/renderer.ts (lights)"]
+```
+
+## Contract
+
+| Export | Shape | Used by |
+|---|---|---|
+| `buildHeir(look: HeirLook): HeirModel` | `{ group, clips: Record<HeirClip, AnimationClip>, mixer, pose(clip, t?), ownMaterial(), mesh, rig, body, triangles, height, dispose() }`, `HeirClip` = `'idle' \| 'walk' \| 'dash' \| 'attack' \| 'kneel'` | player/ (the heir), generation/ (ancestor flicker), story/ (villagers), settings/ (family tree) |
+| `lookFor(seed, generation, age): HeirLook` | Deterministic: the same family seed and generation always give the same params, at any age | generation/ (writes `kingdom.heir.look`) |
+| `atAge(look, age): HeirLook` | The same heir at another age ("same face, older") | the grandfather's chest flicker |
+| `PALETTE`, `PALETTE_SAFE`, `paletteColour(key, colourSafe)` | Named hex colours; colour-safe alternates for the few that carry information | everyone |
+| `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
+| `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
+| `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
+| `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
+
+`HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three.
+
+### The heir
+
+```ts
+import { buildHeir, lookFor } from '@art/index';
+
+const heir = buildHeir(kingdom.heir.look ?? lookFor(kingdom.seed, kingdom.generation, 'adult'));
+scene.add(heir.group);                       // feet at the origin, facing +Z, metres
+heir.mixer.clipAction(heir.clips.walk).play();
+// each frame: heir.mixer.update(realDt)
+// on removal: scene.remove(heir.group); heir.dispose();
+```
+
+- **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
+- **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
+- **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
+- **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
+- **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
+- **Scale against the greybox**: the heir is 1.5-1.7 m, smaller than the greybox capsule (about 2.1 m) the camera and props were tuned around. When player/ swaps it in (W2-01), check the camera framing ([#59](https://github.com/adamsilverstein/a-new-adventure/issues/59)); it may want a small nudge in.
+
+### Look params
+
+`HeirLook.params` keys, each in [0, 1] (readers default a missing key to 0.5, or 0 for the style picks):
+
+| Key | Effect |
+|---|---|
+| `height` | 0.96x to 1.04x of the age's height |
+| `build` | 0.92x to 1.08x girth, waist and chest |
+| `hairTone` | Auburn to chestnut (white for the old, with a trace of the family colour) |
+| `skinTone` | Within the family's range |
+| `tunicShade` | Within the age's tunic colour: green young, blue adult, earthy old |
+| `hairStyle` | Young: mop or crop. Adult: tied back or crop. Old: always the bald crown with a white ring |
+| `beard` | Young: none. Adult: none, short or full. Old: short or long |
+
+Family markers never vary: the crimson cape with a gold hem, collar, sash and gold brooch, the family nose and brow, and the heirloom sword. Faces do not read at game distance; costume carries the family, and the head-to-body ratio, cape length, tunic colour and gait carry the age (see [art-spike/REPORT.md](../../art-spike/REPORT.md)).
+
+### Lighting
+
+`core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, background, fog and the rim uniforms together. Two lights, fewer than the greybox had, so the village frame time does not grow. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
+
+### The environment kit (`kit/`)
+
+`kit.<piece>(params)` returns a `Group` whose static parts are merged into **one vertex-coloured mesh**: one draw call per piece, however many parts. Pieces are visual only; world/ keeps every collider, health value and interactable. Origin at the footprint centre on the floor, +z towards the camera, and every piece takes a `seed` so a room looks the same on every visit.
+
+| Group | Pieces |
+|---|---|
+| Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
+| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough` |
+| Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
+| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` |
+
+world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
+
+## Review captures
+
+```sh
+npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
+npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
+npm run art:kit         # every kit piece, with meshes and triangles
+npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
+CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
+```
+
+Both write PNGs under `art-spike/screenshots/` (or to a directory passed as the first argument) and take a port from `ART_SPIKE_PORT` / `ART_GAME_PORT`.

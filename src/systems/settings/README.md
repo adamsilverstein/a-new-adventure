@@ -4,10 +4,10 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 | | |
 |---|---|
-| Emits | `game:paused`, `game:resumed`, `telemetry:export` (Playtest buttons) |
+| Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
 | Consumes | `settings:changed` |
-| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused) |
-| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')`, `navigator.getGamepads()` |
+| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
+| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map) |
 
 ## Pausing
 
@@ -18,7 +18,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 ## Settings
 
-Game speed (25-150%), damage taken (0-200%), text size (75-200%), colour-safe palette, screen shake on/off plus strength, controller rumble, volume, and remapping. Every change saves at once.
+Game speed (25-150%), damage taken (0-200%), text size (75-200%), colour-safe palette, screen shake on/off plus strength, controller rumble, volume (master), music and effects volume, and remapping. Every change saves at once.
 
 ## Remapping
 
@@ -31,8 +31,22 @@ Per device, each action lists its inputs as buttons (activate one to remove it) 
 
 Export telemetry and Copy telemetry emit `telemetry:export` with `format: 'download' | 'clipboard'`; telemetry/ does the rest.
 
+## New kingdom
+
+The last section, in every build (#18). It shows the generation, heir and bank, and a New kingdom button. Pressing it swaps the button for a warning with Keep this kingdom (where New kingdom was, and focused) and Erase and start over. Erase ignores presses for 0.5 s after the question appears, so a double click, double Enter or double A can't reach it. Keep, B and closing the menu all cancel. Erase calls `kingdom.reset()` with a new seed and reloads the page, which boots a fresh generation 1; settings are a separate key and stay. The flow is [`reset.ts`](reset.ts), DOM-free and unit-tested. No browser `confirm()`.
+
+## Family and Map tabs
+
+The menu has three tabs: Settings, Family and Map (#72). The `map` action (M, Tab, pad Back) opens the menu straight onto Map; pressing it again on Map closes the menu, and from another tab flips to Map. Inside the menu Tab keeps moving focus, so only the other map keys toggle. Left and right arrows on a tab, or LB and RB on a pad, switch tabs. Both tabs are drawn fresh from the save each time they show.
+
+- **Family** ([`family.ts`](family.ts), pure): one card per heir, oldest first: portrait, generation, how they fell (or "on the road now"), coins banked and lost, rooms they changed (with the tell icon), items found, the heirloom they hid, and the forest guardian outcome. It reads `GenerationRecord.changes` / `finds` when present and falls back to what an M1 save holds (rooms changed in generation N + 1 are heir N's doing; finds by generation). Cards are focusable so a pad can scroll the list.
+- **Portraits** are flat SVG placeholders drawn deterministically from `HeirLook` (seed, age greys the hair) until #59's `buildHeir(look)` can be rendered once to a canvas instead.
+- **Map** ([`mapgrid.ts`](mapgrid.ts), pure): visited rooms plus the current one, never unvisited rooms, placed on `RoomDef.map` cells. Rooms without an authored cell are placed one step through the door wall from a placed neighbour, which is only approximate for the village loop. Changed rooms show their tell icon (one shape per tell kind, dashed border), relics a sack, an unopened ancestor chest a crest, and the current room a dot and a heavy border (`aria-current="location"`). Empty rows and columns shrink to a gap. Each room is a button with the full description as its label, also shown under the map when focused. The d-pad walks the map by direction.
+
+Fixture: [`fixtures.ts`](fixtures.ts) `threeGenerations()` is a three-generation save used by the unit and Playwright tests.
+
 ## Gamepad navigation
 
-Fixed menu buttons, independent of game bindings ([`padnav.ts`](padnav.ts)): d-pad or left stick moves focus (held directions repeat), left/right adjusts a focused slider, A activates, B and Start close. While the pad drives focus the dialog has `data-input="pad"`, which shows the focus ring on `:focus` too (Chrome may not match `:focus-visible` for programmatic focus after a mouse click).
+Fixed menu buttons, independent of game bindings ([`padnav.ts`](padnav.ts)): the menu opens with Resume focused. D-pad or left stick up and down move through Resume and the current tab's items, never the tab row (held directions repeat). Left and right switch tabs, landing on the tab's first item (Resume, the first heir, the heir's room), except on a slider, where they adjust it, along a row of buttons, where they move along it first (and stop at the ends of the New kingdom question, so it is never cancelled by a sideways press), and on the map, where they walk it and switch tab only past its edge. LB and RB always switch tabs. A activates, B steps out of the New kingdom question or closes, Start closes, Back toggles the map. Keyboard matches: Resume comes before the tab row in Tab order, and arrows on a focused tab switch tabs (#120). While the pad drives focus the dialog has `data-input="pad"`, which shows the focus ring on `:focus` too (Chrome may not match `:focus-visible` for programmatic focus after a mouse click).
 
-Debug: `__game.paused`, `__game.do('openMenu')`, `__game.do('closeMenu')`, `__game.do('setSettings', { gameSpeed: 0.5 })`.
+Debug: `__game.paused`, `__game.menuTab`, `__game.do('openMenu', 'family' | 'map')`, `__game.do('closeMenu')`, `__game.do('setSettings', { gameSpeed: 0.5 })`.

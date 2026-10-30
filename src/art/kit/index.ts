@@ -1,0 +1,76 @@
+import { cached } from './cache';
+import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
+import { ground, pit, scatter } from './ground';
+import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stones, stump, thicket, tree, treeLine, woodpile } from './nature';
+import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
+
+/**
+ * The environment kit (#60): procedural village and forest pieces in the warm
+ * storybook look. Each piece returns a `Group` (or a small record with the
+ * parts that move) whose static parts are merged into one vertex-coloured
+ * mesh, so a piece costs one draw call. Pieces are visual only: colliders,
+ * health and interactables stay with world/.
+ *
+ * Pieces are cached by their arguments (see cache.ts): a repeat call clones the
+ * first build and shares its geometry, so never dispose a kit geometry whose
+ * `userData.shared` is set. `chest`, `door`, `shrine` and `sealStone` return
+ * records of moving parts and are built fresh each time.
+ *
+ * Origin at the piece's footprint centre on the floor, +y up, +z towards the
+ * camera. Every piece takes a `seed`, so a room looks the same every visit.
+ */
+export const kit = {
+	// Ground.
+	ground: cached('ground', ground),
+	scatter: cached('scatter', scatter),
+	pit: cached('pit', pit),
+	// Village.
+	house: cached('house', house),
+	stoneWall: cached('stoneWall', stoneWall),
+	column: cached('column', column),
+	platform: cached('platform', platform),
+	fence: cached('fence', fence),
+	pot: cached('pot', pot),
+	crate: cached('crate', crate),
+	barrel: cached('barrel', barrel),
+	chest,
+	bank: cached('bank', bank),
+	well: cached('well', well),
+	door,
+	plank: cached('plank', plank),
+	banner: cached('banner', banner),
+	tent: cached('tent', tent),
+	stall: cached('stall', stall),
+	slab: cached('slab', slab),
+	shelf: cached('shelf', shelf),
+	trough: cached('trough', trough),
+	// Nature, both areas.
+	tree: cached('tree', tree),
+	grove: cached('grove', grove),
+	treeLine: cached('treeLine', treeLine),
+	bramble: cached('bramble', bramble),
+	rock: cached('rock', rock),
+	rockPile: cached('rockPile', rockPile),
+	stump: cached('stump', stump),
+	rottenLog: cached('rottenLog', rottenLog),
+	thicket: cached('thicket', thicket),
+	log: cached('log', log),
+	campfire: cached('campfire', campfire),
+	woodpile: cached('woodpile', woodpile),
+	stones: cached('stones', stones),
+	// Forest set pieces.
+	standingStone: cached('standingStone', standingStone),
+	outcrop: cached('outcrop', outcrop),
+	planks: cached('planks', planks),
+	banks: cached('banks', banks),
+	shrine,
+	stashChest: cached('stashChest', stashChest),
+	sealStone,
+};
+
+export type { Area, Footprint } from './nature';
+export type { FloorStyle, Rect } from './ground';
+export type { ChestPiece, DoorPiece } from './village';
+export type { GlowPiece } from './forest';
+export { lumpy, Parts, patches } from './parts';
+export { cachedPieces, isShared } from './cache';

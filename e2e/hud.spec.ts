@@ -87,8 +87,8 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-note')).toContainText('Aldric');
 	});
 
-	test('generation card, death veil and next heir fit the 10 s budget', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
+	test('the first generation card shows, then the first run starts with no prompt', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-first-card');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
@@ -98,8 +98,23 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-veil')).toBeHidden();
 		await expect(page.locator('#hud-continue')).toBeHidden();
 		expect(await g(page, (h) => (h.ctx as unknown as { entities: { player: { controllable: boolean } } }).entities.player.controllable)).toBe(true);
+	});
 
-		const t0 = Date.now();
+	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
+		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
+		test.setTimeout(60_000);
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 15_000 });
+
+		// The 10 s design budget is game time: a loaded runner's wall clock also counts its own stalls (#98).
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; budget?: { died?: number; ready?: number } };
+			const budget: { died?: number; ready?: number } = (hook.budget = {});
+			hook.bus.on('player:died', () => (budget.died ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (budget.died !== undefined) budget.ready ??= hook.ctx.time.elapsed;
+			});
+		});
 		await page.evaluate(() => {
 			// loot/ drops the relic inside its player:died handler, so hud hears relic:dropped first.
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
@@ -113,7 +128,8 @@ test.describe('hud', () => {
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
 		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
 		// The budget is death to the next heir's card and prompt; time spent on the prompt is the player's.
-		expect(Date.now() - t0).toBeLessThan(10_000);
+		const budget = await page.evaluate(() => (window.__game as unknown as { budget: { died: number; ready: number } }).budget);
+		expect((budget.ready - budget.died) * 1000).toBeLessThan(10_000);
 		// With generation/ gating the handoff the prompt is up; the scaffold stub starts the run itself.
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		if (await prompt.isVisible()) await prompt.click();
@@ -327,12 +343,12 @@ test('the menu is fully usable with a gamepad', async ({ page }) => {
 	await tap(14); // D-pad left lowers the slider
 	expect(await g(page, (h) => h.settings.gameSpeed)).toBeCloseTo(0.95);
 
-	// Remap gamepad Interact to LB (4) with A, then the new button.
+	// Remap gamepad Interact to LT (6, the one free face/shoulder button since LB went to Cast) with A, then the new button.
 	await page.getByRole('button', { name: 'Add a Gamepad input for Interact' }).focus();
 	await tap(0); // A starts the capture
 	await expect(page.locator('#settings-status')).toContainText('Press a gamepad button');
-	await tap(4);
-	expect(await g(page, (h) => (h.settings.bindings as { gamepad: Record<string, number[]> }).gamepad.interact)).toContain(4);
+	await tap(6);
+	expect(await g(page, (h) => (h.settings.bindings as { gamepad: Record<string, number[]> }).gamepad.interact)).toContain(6);
 	await expect(menu).toBeVisible();
 
 	await tap(1); // B closes

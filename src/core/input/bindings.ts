@@ -13,6 +13,8 @@ export const ACTIONS = [
 	'attack',
 	'interact',
 	'pause',
+	'cast',
+	'map',
 ] as const;
 
 export type Action = (typeof ACTIONS)[number];
@@ -28,7 +30,7 @@ export interface Bindings {
  * Gamepad first: A (or RT) dashes, X (or RB) attacks, Y (or B) interacts, the
  * shape Hades and Steam Deck players expect. Keyboard covers both hand
  * positions: WASD with mouse aim (left click attack, right click dash) or J/K/L,
- * and arrows with Z/X/C.
+ * and arrows with Z/X/C. Cast is LB, Q/V or middle click; the map is Back/Select, M or Tab.
  */
 export const DEFAULT_BINDINGS: Bindings = {
 	keyboard: {
@@ -40,6 +42,8 @@ export const DEFAULT_BINDINGS: Bindings = {
 		attack: ['Mouse0', 'KeyJ', 'KeyZ'],
 		interact: ['KeyE', 'KeyK', 'KeyC', 'Enter'],
 		pause: ['Escape', 'KeyP'],
+		cast: ['KeyQ', 'KeyV', 'Mouse1'],
+		map: ['KeyM', 'Tab'],
 	},
 	gamepad: {
 		moveUp: [12],
@@ -49,7 +53,9 @@ export const DEFAULT_BINDINGS: Bindings = {
 		dash: [0, 7],
 		attack: [2, 5],
 		interact: [3, 1],
-		pause: [9, 8],
+		pause: [9],
+		cast: [4],
+		map: [8],
 	},
 };
 

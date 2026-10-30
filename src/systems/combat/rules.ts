@@ -7,6 +7,23 @@ export const DASH_SMASH = { damage: 1, knockback: 8 } as const;
 /** Extra reach on dash contact, so grazing a pot still smashes it. */
 export const DASH_REACH = 0.15;
 
+/** Enemy subkinds that burst like pots when the heir dashes through them. */
+export const DASH_SMASHABLE_ENEMIES: ReadonlySet<string> = new Set(['swarm']);
+
+/** Whether dash contact hits `target`: every breakable, and the enemies small enough to smash. */
+export function dashSmashes(target: { kind: string; subkind: string }): boolean {
+	return target.kind === 'breakable' || (target.kind === 'enemy' && DASH_SMASHABLE_ENEMIES.has(target.subkind));
+}
+
+/**
+ * Dash contact damage: 1 to a breakable; an enemy pops outright, however much
+ * health it has. Only enemies in DASH_SMASHABLE_ENEMIES ever take dash contact,
+ * so widen that set knowing whatever joins it dies to one dash.
+ */
+export function dashDamage(target: { kind: string; health: number }): number {
+	return target.kind === 'enemy' ? Math.max(DASH_SMASH.damage, target.health) : DASH_SMASH.damage;
+}
+
 /** Who each attacking team may hurt. Neutral breakables are hit by the heir only. */
 export function canHit(attacker: Team, target: Team): boolean {
 	if (attacker === 'player') return target !== 'player';

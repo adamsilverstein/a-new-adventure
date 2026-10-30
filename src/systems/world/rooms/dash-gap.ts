@@ -6,6 +6,7 @@ export const dashGap: RoomDef = {
 	name: 'room.dash-gap',
 	area: 'village',
 	size: { width: 20, depth: 12 },
+	map: { x: 1, y: 1 },
 	spawn: { x: -7, z: 0 },
 	onboarding: 'dash-gap',
 	doors: [

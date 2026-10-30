@@ -1,7 +1,7 @@
 import type { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import type { Vec3 } from '@core/types';
-import type { Counts, Decisions, LootRecord, RunRecord, SessionRecord, TimelineEntry } from './schema';
+import type { Counts, Decisions, GuardianRecord, LootRecord, MagicRecord, RunRecord, SessionRecord, StoryRecord, TimelineEntry } from './schema';
 
 /** A smash this soon after a dash ends still counts as a dash-smash (dash strikes end the dash). */
 export const DASH_GRACE_MS = 250;
@@ -9,6 +9,26 @@ export const TIMELINE_LIMIT = 400;
 export const ROOM_VISIT_LIMIT = 300;
 /** Per-step movement above this is a teleport (room entry, respawn), not walking. */
 const TELEPORT_M = 1;
+/** Prize chests (#116) are chest props whose id starts with this. */
+export const PRIZE_PREFIX = 'prize-';
+
+/** A heir this close to a tell's icon has looked at it (#74). */
+export const TELL_LOOK_M = 6;
+/**
+ * A door tell only counts as seen before entering if the heir was in range this
+ * long before walking through: every walk to a door passes its icon, so a
+ * straight walk-in (under a second at run speed) doesn't count. Board arms stand
+ * away from the doors, so they count at once.
+ */
+export const TELL_LEAD_MS = 1500;
+
+/** A tell in the heir's room for the changed room behind a door: the icon over the door, or an arm of the village tell board. */
+export interface TellSpot {
+	roomId: string;
+	via: 'door' | 'board';
+	x: number;
+	z: number;
+}
 
 /** Live game state the recorder samples. Kept narrow so tests can fake it. */
 export interface RecorderView {
@@ -21,6 +41,10 @@ export interface RecorderView {
 	moving(): boolean;
 	/** Enemy kind for an id still registered, if any. */
 	enemyKind(id: string): string | undefined;
+	/** Rooms that changed for `generation`, from the save: the fallback when a reload skipped generation:started. */
+	changedRooms(generation: number): string[];
+	/** Tells in the room the heir is in now. */
+	tells(): TellSpot[];
 }
 
 export interface Clock {
@@ -57,6 +81,13 @@ const TIMELINE: { [K in keyof GameEvents]?: (p: GameEvents[K]) => { roomId?: str
 	'game:paused': () => ({}),
 	'game:resumed': () => ({}),
 	'run:ended': (p) => ({ detail: p.cause }),
+	'guardian:encountered': (p) => ({ roomId: p.roomId, detail: p.disposition }),
+	'guardian:yielded': (p) => ({ roomId: p.roomId }),
+	'guardian:resolved': (p) => ({ roomId: p.roomId, detail: p.outcome }),
+	'seal:broken': (p) => ({ roomId: p.roomId, detail: p.outcome }),
+	'stash:opened': (p) => ({ roomId: p.roomId, detail: p.itemId }),
+	'npc:talked': (p) => ({ roomId: p.roomId, detail: p.npcId }),
+	'storylet:fired': (p) => ({ roomId: p.roomId ?? undefined, detail: p.storyletId }),
 };
 
 function emptyCounts(): Counts {
@@ -76,7 +107,40 @@ function emptyCounts(): Counts {
 		inheritedChestOpened: false,
 		itemsGranted: [],
 		notesShown: 0,
+		hitsByKind: {},
+		swarmHits: 0,
+		swarmCritterKills: 0,
 	};
+}
+
+function emptyMagic(): MagicRecord {
+	return { casts: 0, castsRefused: 0, spellBursts: 0, spellKills: 0, spellSmashes: 0, finds: [], findsBySource: {} };
+}
+
+function emptyStory(): StoryRecord {
+	return { barks: {}, npcTalks: 0, storylets: 0 };
+}
+
+function emptyGuardian(): GuardianRecord {
+	return { attempts: 0, encounters: [], yielded: 0, outcomes: [], sealBroken: false };
+}
+
+/**
+ * Fill M2 fields missing from a run recorded by an older build (telemetry v1),
+ * so reports read every run the same way.
+ */
+export function normalizeRun(run: RunRecord): RunRecord {
+	const r = run as Partial<RunRecord> & RunRecord;
+	r.counts = { ...emptyCounts(), ...r.counts };
+	r.magic ??= emptyMagic();
+	r.prizeChests ??= [];
+	r.prizesInChangedRooms ??= 0;
+	r.story ??= emptyStory();
+	r.guardian ??= emptyGuardian();
+	r.tellsSeen = (r.tellsSeen ?? []).map((t) => ({ ...t, via: t.via ?? 'door' }));
+	r.changedRoomsEntered = (r.changedRoomsEntered ?? []).map((e) => ({ ...e, sawTell: e.sawTell ?? false }));
+	for (const visit of r.rooms ?? []) visit.hitsTaken ??= 0;
+	return r;
 }
 
 function emptyLoot(): LootRecord {
@@ -92,6 +156,9 @@ const bump = (map: Record<string, number>, key: string) => {
 };
 
 const round = (n: number) => Math.round(n);
+
+/** enemies/ names each swarm critter `<roomId>:<spawnId>.<n>`; the group is the spawn. */
+export const swarmGroup = (id: string): string => id.replace(/\.\d+$/, '');
 
 /**
  * Turns bus events into one SessionRecord. Pure apart from the injected clock
@@ -117,6 +184,17 @@ export class TelemetryRecorder {
 	private enemyKinds = new Map<string, string>();
 	private lastPos: Vec3 | null = null;
 	private visitBankChecked = true;
+	/** Tells in the current room, read on the first step inside (world/ builds them on room:entered). */
+	private tellSpots: TellSpot[] | null = null;
+	/** A Cast press that magic/ hasn't answered with spell:cast yet; still set on the next step means refused. */
+	private castPending = false;
+	/** Recent spell burst ids, to credit combat:hit to a spell. */
+	private spellIds = new Set<string>();
+	/** Whether each damageable's latest hit came from a spell. */
+	private lastHitBySpell = new Map<string, boolean>();
+	private roomId: string | null = null;
+	/** Live critters per swarm (spawn group id), from enemy:spawned. */
+	private swarmAlive = new Map<string, Set<string>>();
 	private offs: (() => void)[] = [];
 
 	constructor(
@@ -166,6 +244,12 @@ export class TelemetryRecorder {
 			this.lastPos = { x: position.x, y: position.y, z: position.z };
 		}
 		if (run.firstInputMs === null && this.view.moving()) this.markInput();
+		if (this.castPending) {
+			this.castPending = false;
+			run.magic.castsRefused++;
+			this.dirty = true;
+		}
+		if (position) this.lookForTells(run, position);
 		// The bank interactable is registered after room:entered, so check on the first step inside.
 		if (!this.visitBankChecked) {
 			this.visitBankChecked = true;
@@ -205,6 +289,17 @@ export class TelemetryRecorder {
 	dispose(): void {
 		for (const off of this.offs) off();
 		this.offs = [];
+	}
+
+	private lookForTells(run: RunRecord, position: Vec3): void {
+		this.tellSpots ??= this.view.tells();
+		for (const tell of this.tellSpots) {
+			if (run.tellsSeen.some((t) => t.roomId === tell.roomId && t.via === tell.via)) continue;
+			if (Math.hypot(tell.x - position.x, tell.z - position.z) > TELL_LOOK_M) continue;
+			run.tellsSeen.push({ roomId: tell.roomId, via: tell.via, fromRoomId: this.roomId ?? '', msIntoRun: this.msIntoRun() });
+			this.log('tell:seen', { roomId: tell.roomId });
+			this.dirty = true;
+		}
 	}
 
 	private markInput(): void {
@@ -263,6 +358,13 @@ export class TelemetryRecorder {
 				this.dashEndedAt = -Infinity;
 				this.lastPos = null;
 				this.visitBankChecked = true;
+				this.tellSpots = null;
+				this.castPending = false;
+				this.lastHitBySpell.clear();
+				// enemies/ respawns every swarm at a new run, so groups start over.
+				this.swarmAlive.clear();
+				// A reload mid-generation skips generation:started; the save still says what changed.
+				const changedRooms = this.pendingChanged.length ? this.pendingChanged : this.view.changedRooms(generation);
 				const run: RunRecord = {
 					runId,
 					sessionRun: this.session.runs.length + 1,
@@ -285,8 +387,14 @@ export class TelemetryRecorder {
 					loot: emptyLoot(),
 					counts: emptyCounts(),
 					rooms: [],
-					changedRooms: this.pendingChanged,
+					changedRooms,
 					changedRoomsEntered: [],
+					tellsSeen: [],
+					prizeChests: [],
+					prizesInChangedRooms: 0,
+					magic: emptyMagic(),
+					story: emptyStory(),
+					guardian: emptyGuardian(),
 					decisions: emptyDecisions(),
 					distanceM: 0,
 					timeline: [],
@@ -307,6 +415,11 @@ export class TelemetryRecorder {
 			}),
 			bus.on('enemy:spawned', ({ id, kind }) => {
 				this.enemyKinds.set(id, kind);
+				if (kind !== 'swarm') return;
+				const group = swarmGroup(id);
+				const alive = this.swarmAlive.get(group) ?? new Set<string>();
+				alive.add(id);
+				this.swarmAlive.set(group, alive);
 			}),
 			bus.on('game:paused', () => this.pause('menu')),
 			bus.on('game:resumed', () => this.resume('menu')),
@@ -323,13 +436,16 @@ export class TelemetryRecorder {
 		});
 		on('room:entered', ({ roomId, stateId }, run) => {
 			this.closeVisit();
+			this.roomId = roomId;
+			this.tellSpots = null;
 			const enteredMs = this.msIntoRun();
 			if (run.rooms.length < ROOM_VISIT_LIMIT) {
-				run.rooms.push({ roomId, stateId, changed: stateId !== 'base', enteredMs, durationMs: null, pouchOnEntry: this.view.pouch() });
+				run.rooms.push({ roomId, stateId, changed: stateId !== 'base', enteredMs, durationMs: null, pouchOnEntry: this.view.pouch(), hitsTaken: 0 });
 			}
 			this.visitBankChecked = false;
 			if (run.changedRooms.includes(roomId) && !run.changedRoomsEntered.some((r) => r.roomId === roomId)) {
-				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs });
+				const sawTell = run.tellsSeen.some((t) => t.roomId === roomId && (t.via === 'board' || enteredMs - t.msIntoRun >= TELL_LEAD_MS));
+				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs, sawTell });
 			}
 		});
 		on('room:exited', (_p, run) => {
@@ -354,8 +470,9 @@ export class TelemetryRecorder {
 			run.counts.interacts++;
 			this.markInput();
 		});
-		on('breakable:smashed', ({ kind }, run) => {
+		on('breakable:smashed', ({ id, kind }, run) => {
 			run.counts.smashes++;
+			if (this.lastHitBySpell.get(id)) run.magic.spellSmashes++;
 			bump(run.counts.smashesByKind, kind);
 			if (this.inDash()) {
 				run.counts.dashSmashes++;
@@ -365,20 +482,84 @@ export class TelemetryRecorder {
 		on('wall:broken', (_p, run) => {
 			run.counts.wallsBroken++;
 		});
-		on('chest:opened', ({ kind }, run) => {
+		on('chest:opened', ({ chestId, kind, roomId }, run) => {
 			run.counts.chestsOpened++;
 			if (kind === 'inherited') run.counts.inheritedChestOpened = true;
+			if ((kind === 'normal' || kind === 'hidden') && chestId.startsWith(PRIZE_PREFIX)) {
+				const changedThisGeneration = run.changedRooms.includes(roomId);
+				run.prizeChests.push({ chestId, roomId, msIntoRun: this.msIntoRun(), changedThisGeneration });
+				if (changedThisGeneration) run.prizesInChangedRooms++;
+				this.log('prize', { roomId, detail: chestId });
+			}
 		});
-		on('enemy:died', ({ kind }, run) => {
+		on('enemy:died', ({ id, kind }, run) => {
+			if (kind === 'swarm') {
+				// One swarm of eight is one kill for difficulty, like generation/'s deeds: count it when the last critter dies.
+				run.counts.swarmCritterKills++;
+				const alive = this.swarmAlive.get(swarmGroup(id));
+				alive?.delete(id);
+				if (alive && alive.size > 0) return;
+				this.swarmAlive.delete(swarmGroup(id));
+			}
 			run.counts.kills++;
 			bump(run.counts.killsByKind, kind);
+			if (this.lastHitBySpell.get(id)) {
+				run.magic.spellKills++;
+				this.log('spell-kill', { detail: kind });
+			}
 		});
-		on('player:damaged', ({ amount }, run) => {
+		on('player:damaged', ({ amount, sourceId }, run) => {
 			run.counts.hitsTaken++;
 			run.counts.heartsLost += amount;
+			const kind = this.killer(sourceId);
+			bump(run.counts.hitsByKind, kind);
+			if (kind === 'swarm') run.counts.swarmHits++;
+			const visit = run.rooms[run.rooms.length - 1];
+			if (visit && visit.durationMs === null) visit.hitsTaken++;
 		});
-		on('item:granted', ({ itemId }, run) => {
+		on('item:granted', ({ itemId, source, stack }, run) => {
 			run.counts.itemsGranted.push(itemId);
+			run.magic.finds.push({ itemId, source, stack: stack ?? null, roomId: this.roomId, msIntoRun: this.msIntoRun() });
+			bump(run.magic.findsBySource, source);
+		});
+		// Telemetry runs before magic/, so a fired cast's spell:cast arrives inside this same emit.
+		on('player:cast', () => {
+			this.castPending = true;
+			this.markInput();
+		});
+		on('spell:cast', (_p, run) => {
+			this.castPending = false;
+			run.magic.casts++;
+		});
+		on('spell:attack', ({ id }, run) => {
+			run.magic.spellBursts++;
+			this.spellIds.add(id);
+			if (this.spellIds.size > 50) this.spellIds.delete(this.spellIds.values().next().value!);
+		});
+		on('combat:hit', ({ attackerId, targetId }) => {
+			this.lastHitBySpell.set(targetId, this.spellIds.has(attackerId));
+		});
+		on('bark:show', ({ channel }, run) => {
+			bump(run.story.barks, channel);
+		});
+		on('npc:talked', (_p, run) => {
+			run.story.npcTalks++;
+		});
+		on('storylet:fired', (_p, run) => {
+			run.story.storylets++;
+		});
+		on('guardian:encountered', ({ guardianId, disposition }, run) => {
+			run.guardian.attempts++;
+			run.guardian.encounters.push({ guardianId, disposition, msIntoRun: this.msIntoRun() });
+		});
+		on('guardian:yielded', (_p, run) => {
+			run.guardian.yielded++;
+		});
+		on('guardian:resolved', ({ guardianId, outcome }, run) => {
+			run.guardian.outcomes.push({ guardianId, outcome, msIntoRun: this.msIntoRun() });
+		});
+		on('seal:broken', (_p, run) => {
+			run.guardian.sealBroken = true;
 		});
 		on('note:shown', (_p, run) => {
 			run.counts.notesShown++;

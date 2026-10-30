@@ -1,6 +1,7 @@
 import type { SpawnDef } from '../world/rooms';
 
-export type EnemyKind = SpawnDef['kind'];
+/** Single-body kinds enemies/ builds. guardian/ owns `guardian`; `swarm` is a group, tuned in swarm.ts. */
+export type EnemyKind = Exclude<SpawnDef['kind'], 'swarm' | 'guardian'>;
 
 /**
  * Per-kind numbers. Times in seconds, distances in metres, speeds in m/s.

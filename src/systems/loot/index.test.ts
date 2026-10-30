@@ -7,15 +7,17 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
+import { noMods } from '@core/types';
 import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createLootSystem } from '.';
 import { ROOMS } from '../world/rooms';
+import { MAGNET } from './tuning';
 
 const DT = 1 / 60;
 
-async function setup() {
-	const storage = new MemoryStorage();
+/** Pass the previous storage to simulate a page reload. */
+async function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const physics = await createPhysics();
 	// A plain floor: top face at y = 0.
@@ -95,6 +97,36 @@ describe('loot', () => {
 		position.set(0.5, 0, 0);
 		step(60);
 		expect(ctx.run.pouch).toBe(4);
+	});
+
+	it('widens the magnet by the lodestone\'s magnetRadius from magic:changed', async () => {
+		const { bus, ctx, position, step, enter } = await setup();
+		enter('village');
+		position.set(MAGNET.radius * 2, 0, 0);
+		bus.emit('enemy:died', { id: 'village:e1', kind: 'rusher', roomId: 'village', position: { x: 0, y: 0.85, z: 0 } });
+		step(120);
+		expect(ctx.run.pouch).toBe(0);
+		bus.emit('magic:changed', { items: ['lodestone'], stacks: { lodestone: 1 }, mods: { ...noMods(), magnetRadius: 3 } });
+		step(120);
+		expect(ctx.run.pouch).toBe(4);
+	});
+
+	it('pays one coin per swarm critter, so a swarm is worth about a rusher', async () => {
+		const { bus, step, enter, state, position } = await setup();
+		enter('village');
+		position.set(-30, 0, 0);
+		for (let i = 0; i < 8; i++) bus.emit('enemy:died', { id: `village:s.${i}`, kind: 'swarm', roomId: 'village', position: { x: i * 0.3, y: 0.75, z: 0 } });
+		step(120);
+		expect(state().looseValue).toBe(8);
+	});
+
+	it('drops no coins for a slain guardian', async () => {
+		const { bus, step, enter, state, of } = await setup();
+		enter('village');
+		for (const kind of ['old-stag', 'fawn']) bus.emit('enemy:died', { id: `village:${kind}`, kind, roomId: 'village', position: { x: 0, y: 1, z: 0 } });
+		step(30);
+		expect(of('loot:dropped')).toEqual([]);
+		expect(state().looseValue).toBe(0);
 	});
 
 	it('does not collect for a dead heir', async () => {
@@ -214,5 +246,82 @@ describe('loot', () => {
 		// Swept into the pouch rather than lost.
 		expect(ctx.run.pouch).toBe(5);
 		expect(ctx.physics.world.bodies.len()).toBe(0);
+	});
+
+	describe('a reload mid-run (QA P5)', () => {
+		it('leaves the pouch where the heir last stood, for the same heir to recover', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.position.set(3, 0, -1);
+			first.ctx.run.pouch = 36;
+			first.step(1);
+			// Any checkpoint save carries the pouch; the tab then closes without another.
+			first.kingdom.save();
+			first.position.set(5, 0, 0);
+
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([{ id: 'relic-1-left', roomId: 'pot-corridor', position: { x: 3, y: 0, z: -1 }, coins: 36, generation: 1, heirName: 'Aldric' }]);
+			expect(second.ctx.run.pouch).toBe(0);
+			// Saved at once, so a second reload doesn't duplicate or lose it.
+			const third = await setup(first.storage);
+			expect(third.kingdom.get().relics.map((r) => r.id)).toEqual(['relic-1-left']);
+
+			second.position.set(-4, 0, 0);
+			second.enter('pot-corridor');
+			expect(second.state().relics).toEqual(['relic-1-left']);
+			// Same generation: it was a reload, not a death, so this heir may take it back.
+			second.position.set(3, 0, -1);
+			second.step(2);
+			expect(second.of('relic:recovered')).toEqual([{ relicId: 'relic-1-left', roomId: 'pot-corridor', coins: 36, fromGeneration: 1 }]);
+			second.step(120);
+			expect(second.ctx.run.pouch).toBe(36);
+		});
+
+		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 10;
+			first.step(1);
+			first.bus.emit('room:exited', { roomId: 'village' });
+			first.bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'west', spawn: { x: -8, y: 0, z: 1 } });
+			// The room-entry checkpoint, before any step runs.
+			first.kingdom.save();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toMatchObject([{ roomId: 'pot-corridor', position: { x: -8, y: 0, z: 1 }, coins: 10 }]);
+		});
+
+		it('leaves only the death relic when the heir died before the reload', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 12;
+			first.step(1);
+			first.bus.emit('player:died', { position: { x: 0, y: 0.85, z: 0 }, roomId: 'village', sourceId: 'e' });
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics.map((r) => r.id)).toEqual(['relic-1']);
+		});
+
+		it('leaves nothing after banking or with an empty pouch', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 9;
+			first.step(1);
+			first.ctx.entities.interactables.get('village:bank')!.interact();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([]);
+			expect(second.kingdom.get().bank).toBe(9);
+		});
+
+		it('drops the pouch on a kingdom reset instead of carrying it into the new kingdom', async () => {
+			const first = await setup();
+			first.enter('village');
+			first.ctx.run.pouch = 20;
+			first.step(1);
+			first.kingdom.reset();
+			expect(first.ctx.run.pouch).toBe(0);
+			first.step(1);
+			first.kingdom.save();
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([]);
+		});
 	});
 });

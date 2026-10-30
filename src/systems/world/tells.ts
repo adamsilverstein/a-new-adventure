@@ -1,5 +1,7 @@
+import { kit } from '@art/kit/index';
+import { PALETTE } from '@art/palette';
 import { t as tr } from '@core/strings';
-import type { DoorTell } from './rooms';
+import type { DoorTell, WallSide } from './rooms';
 import type { WorldMaterials } from './materials';
 import {
 	BoxGeometry,
@@ -23,10 +25,22 @@ import {
 /** Per-frame animation hook; `t` is real seconds since the room was built. */
 export type Animator = (t: number) => void;
 
-/** Door-local placement of the icon and caption. */
-const ICON_HEIGHT = 3;
-export const CAPTION_HEIGHT = 2.1;
-export const CAPTION_INSET = 3;
+/** Door-local placement (`x` along the door, height `y`, metres into the room `z`) of a tell's icon and caption. */
+export interface TellAnchors {
+	icon: { x: number; y: number; z: number };
+	caption: { y: number; z: number };
+}
+
+/**
+ * Where a door's tell floats. The camera looks north, so anything high on a north door
+ * sits above the top of the view while the heir is in the room; those come further in
+ * and lower, with the icon beside the door so it doesn't sit on the arriving heir's head.
+ * tests/door-tells.test.ts projects every tell through the real camera rig.
+ */
+export function tellAnchors(side: WallSide): TellAnchors {
+	if (side === 'north') return { icon: { x: 1.6, y: 1.6, z: 2.2 }, caption: { y: 0.9, z: 3.4 } };
+	return { icon: { x: 0, y: 2.6, z: 1.8 }, caption: { y: 2.1, z: 3 } };
+}
 
 export interface TellVisual {
 	group: Group;
@@ -39,7 +53,8 @@ export interface TellVisual {
  * Each kind differs in silhouette and motion, not just colour, and floats an
  * icon of its own shape above the frame so it reads from the camera.
  */
-export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean): TellVisual {
+export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, side: WallSide = 'east'): TellVisual {
+	const anchors = tellAnchors(side);
 	const group = new Group();
 	group.name = `tell:${tell.kind}`;
 	const add = (geo: BufferGeometry, mat: Material, x: number, y: number, z: number, rx = 0, ry = 0, rz = 0): Mesh => {
@@ -52,24 +67,38 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 	};
 	// Icon sits a little into the room and below the top of the frame, so north doors don't lose it off screen.
 	const iconAnchor = new Group();
-	iconAnchor.position.set(0, ICON_HEIGHT, 1.2);
+	iconAnchor.name = 'tell-icon-anchor';
+	iconAnchor.position.set(anchors.icon.x, anchors.icon.y, anchors.icon.z);
 	group.add(iconAnchor);
 	const icon = tellIcon(tell.kind, mats);
 	iconAnchor.add(icon.group);
 	const animators: Animator[] = [icon.animate];
+	/** A kit piece placed in door-local space. */
+	const piece = (g: Group, x: number, y: number, z: number, rz = 0): Group => {
+		g.position.set(x, y, z);
+		g.rotation.z = rz;
+		group.add(g);
+		return g;
+	};
+	const stones = (at: readonly (readonly [number, number, number, number])[], seed: number, colour: number = PALETTE.stoneDark) => {
+		const g = kit.stones({ at, seed, colour });
+		group.add(g);
+		return g;
+	};
 
 	switch (tell.kind) {
 		case 'collapsed-floor': {
 			// Sagging lintel, spilled rubble and cracks running out from the threshold.
-			add(new BoxGeometry(2.4, 0.25, 0.4), mats.doorFrame, 0.15, 2.35, 0.1, 0, 0, -0.25);
-			for (const [x, z, s] of [
-				[-0.6, 0.6, 0.35],
-				[0.3, 0.9, 0.45],
-				[0.8, 0.4, 0.3],
-				[-0.1, 1.5, 0.25],
-			] as const) {
-				add(new BoxGeometry(s, s * 0.7, s), mats.rubble, x, s * 0.35, z, 0.3, x, 0.2);
-			}
+			piece(kit.plank({ w: 2.4, h: 0.25, d: 0.4, seed: 3 }), 0.15, 2.35, 0.1, -0.25);
+			stones(
+				[
+					[-0.6, 0.12, 0.6, 0.35],
+					[0.3, 0.16, 0.9, 0.45],
+					[0.8, 0.1, 0.4, 0.3],
+					[-0.1, 0.09, 1.5, 0.25],
+				],
+				11,
+			);
 			for (const [x, len, a] of [
 				[-0.5, 2.6, 0.4],
 				[0.2, 3.6, -0.1],
@@ -104,21 +133,26 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 				[-1.2, 2.2, 0.7, 0.5],
 				[1.1, 2.5, 0.5, 0.35],
 			] as const) {
-				add(new BoxGeometry(w, h, 0.55), mats.wall, x, y, 0, 0, 0, x * 0.08);
+				piece(kit.stoneWall({ w, d: 0.55, h, seed: Math.round(x * 10) + 20 }), x, y - h / 2, 0, x * 0.08);
 			}
-			for (const [x, z, r] of [
-				[-0.8, 0.8, 0.5],
-				[0.5, 1.2, 1.2],
-				[1.2, 0.7, 2],
-				[-0.2, 1.9, 0.9],
-				[0.9, 2.1, 0.2],
-			] as const) {
-				add(new BoxGeometry(0.4, 0.2, 0.25), mats.rubble, x, 0.1, z, 0, r, 0);
-			}
+			stones(
+				[
+					[-0.8, 0.1, 0.8, 0.4],
+					[0.5, 0.1, 1.2, 0.35],
+					[1.2, 0.1, 0.7, 0.3],
+					[-0.2, 0.1, 1.9, 0.32],
+					[0.9, 0.1, 2.1, 0.28],
+				],
+				17,
+				PALETTE.stone,
+			);
 			break;
 		}
 		case 'overgrown': {
 			for (const x of [-0.7, -0.1, 0.6]) add(new CylinderGeometry(0.06, 0.04, 2.2, 6), mats.vine, x, 1.3, 0.2, 0, 0, x * 0.3);
+			// Leafy clumps creeping over the frame and across the threshold.
+			piece(kit.thicket({ w: 2.6, d: 0.5, h: 0.6, seed: 5 }), 0, 2.3, 0.2);
+			piece(kit.thicket({ w: 1.6, d: 0.9, h: 0.5, seed: 6 }), -0.4, 0, 0.7);
 			break;
 		}
 		case 'scorched': {
@@ -126,8 +160,20 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 			break;
 		}
 		case 'barricaded': {
-			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, 0.6);
-			add(new BoxGeometry(2.6, 0.22, 0.12), mats.barricade, 0, 1.2, 0.3, 0, 0, -0.6);
+			piece(kit.plank({ w: 2.6, seed: 7 }), 0, 1.2, 0.3, 0.6);
+			piece(kit.plank({ w: 2.6, seed: 8 }), 0, 1.2, 0.36, -0.6);
+			break;
+		}
+		case 'cleared': {
+			// A sawn stump beside the threshold and a short stack of cut logs: someone worked here.
+			add(new CylinderGeometry(0.35, 0.4, 0.4, 10), mats.barricade, -1.5, 0.2, 0.7);
+			for (const [y, z] of [
+				[0.15, 0.5],
+				[0.15, 0.85],
+				[0.43, 0.68],
+			] as const) {
+				add(new CylinderGeometry(0.14, 0.14, 0.9, 8), mats.barricade, 1.5, y, z, 0, 0, Math.PI / 2);
+			}
 			break;
 		}
 	}
@@ -140,11 +186,17 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean):
 	animators.push((t) => {
 		if (fresh) halo.scale.setScalar(1 + ((t * 1.2) % 1) * 0.6);
 	});
+	iconAnchor.traverse((o) => {
+		if (!(o instanceof Mesh)) return;
+		o.material = mats.tellIconOverlay;
+		o.renderOrder = 9;
+		o.castShadow = false;
+	});
 
 	const caption = captionSprite(tr(tell.label));
 	if (caption) {
 		// Inward from the door and low, so it stays on screen at the room's edges and under the top of the view.
-		caption.position.set(0, CAPTION_HEIGHT, CAPTION_INSET);
+		caption.position.set(0, anchors.caption.y, anchors.caption.z);
 		caption.visible = false;
 		caption.name = 'tell-caption';
 		group.add(caption);
@@ -201,6 +253,15 @@ export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisu
 		case 'barricaded':
 			part(new TorusGeometry(0.22, 0.07, 6, 4));
 			break;
+		case 'cleared': {
+			// An axe: a handle and a wedge head that chops.
+			part(new BoxGeometry(0.07, 0.6, 0.07));
+			const head = part(new ConeGeometry(0.16, 0.3, 3));
+			head.position.set(0.12, 0.22, 0);
+			head.rotation.z = -Math.PI / 2;
+			animate = (t) => (shape.rotation.z = Math.max(0, Math.sin(t * 3)) * 0.6);
+			break;
+		}
 	}
 	return { group, animate };
 }

@@ -1,0 +1,106 @@
+# story/ - owner #58 / #68
+
+Salience storylets (D21): small authored lines that fire when the world-state matches them. The most specific match wins. Village witnesses ([#68](https://github.com/adamsilverstein/a-new-adventure/issues/68)) say them when the heir talks to them.
+
+| | |
+|---|---|
+| Emits | `storylet:fired`, `bark:show`, `npc:talked` |
+| Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset` |
+| Writes | slice `systems.story`: `fired` (count and last generation per storylet) and `chronicle` (this generation's line) |
+| Reads | the whole `ctx.kingdom` and `ctx.run` as facts; room names, areas and `RoomStateDef.npcs` from `world/rooms` |
+| Registers | one interactable per witness (`<roomId>:npc:<npcId>`, prompt `prompt.talk`), a static cylinder collider each |
+
+| File | What |
+|---|---|
+| [`storylets.ts`](storylets.ts) | `Storylet` type, conditions, `pick()` (pure), `validateStorylets()` |
+| [`facts.ts`](facts.ts) | `buildFacts(save, rooms, run)`: the flat facts snapshot |
+| [`content/`](content/) | The storylets and their text: [`chronicle.ts`](content/chronicle.ts), [`places.ts`](content/places.ts), [`witnesses.ts`](content/witnesses.ts); [`index.ts`](content/index.ts) lists them |
+| [`npcs.ts`](npcs.ts) | Where witnesses stand, and their placeholder look |
+| [`index.ts`](index.ts) | The system: triggers, fired state, `bark:show` |
+
+## How a line fires
+
+1. A trigger asks a channel for a line: `generation:started` asks `chronicle`; `room:entered` asks `place` (adding `here`, `hereState`, `cameFrom`, `hereChangedNow`, `relicHere` and `hereIsLastRoom`); talking to a witness emits `npc:talked` and asks `bark` (adding `npc` (the role), `npcId` and `here`).
+2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, still cooling down, or whose line has a placeholder the facts lack (a death with no room has no `{lastPlace}`), so a raw `{name}` never reaches the screen.
+3. Of those whose every condition holds, the one with the **most conditions** wins. Ties are a weighted draw from an rng seeded by the kingdom seed, generation, channel and how many lines have fired, so a reload replays the same pick.
+4. It emits `storylet:fired`, then `bark:show` with the line filled from the facts. `chronicle` lines go out on the `chronicle` channel; `place` and `bark` lines on `bark`.
+
+The chronicle fires at most once per generation. A reload re-shows the same line without firing another. The chronicle's `bark:show` is emitted inside story/'s `generation:started` handler, so it reaches hud/ just before hud/ sees `generation:started`: hold it for the card.
+
+## Witnesses
+
+A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
+
+Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
+
+The bark's `position` is above the witness's head, its `durationMs` scales with the text (2.5 to 7 s).
+
+## Writing a storylet
+
+Add it to a file in `content/` and its text to that file's strings. `npm test` checks every line has text, uses only placeholders the facts provide, and stays short (110 characters).
+
+| Field | |
+|---|---|
+| `id` | Unique, `<channel or cast>.<name>` |
+| `channel` | `chronicle` (generation card), `place` (entering a room), `bark` (a speaker) |
+| `when` | Fact name to condition. A bare value means equal; or `{ eq, ne, gt, gte, lt, lte, in, exists }`, all of which must hold. Each key adds one to salience |
+| `line` | String key. `{name}` placeholders are filled from text and number facts with plain names |
+| `weight` | Relative chance among equally specific matches (default 1) |
+| `once` | Fire at most once per kingdom |
+| `cooldown` | Generations before it may fire again (default 0) |
+| `speaker` | String key for who says it; absent for the narrator |
+
+Write warm storybook lines: short, a little bittersweet, no gore. The forest guardian is the Old Stag (D32); lines that name it are data, so a different guardian is a text change. Give a general line a more specific sibling rather than a long one with branches.
+
+### Example 1: the general chronicle line
+
+```ts
+{ id: 'chronicle.fell', channel: 'chronicle', when: { lastCause: 'died' }, line: 'story.chronicle.fell' },
+// 'story.chronicle.fell': '{lastHeir} fell in the {lastPlace}. Now {heir} takes up the sword.'
+```
+
+Salience 1: it fires after any death unless something more specific matches.
+
+### Example 2: a more specific sibling with a cooldown
+
+```ts
+{ id: 'chronicle.mercy', channel: 'chronicle', when: { lastCause: 'died', guardiansSpared: { gte: 1 }, sealsBroken: 0 }, line: 'story.chronicle.mercy', cooldown: 2 },
+// 'story.chronicle.mercy': '{lastHeir} fell in the {lastPlace}. Deep in the forest, the Old Stag remembers a mercy.'
+```
+
+Salience 3 beats the general line once an heir has spared the guardian, then rests for two generations so the card doesn't repeat it.
+
+### Example 3: a once-only place line
+
+```ts
+{ id: 'place.forest-edge.first-relic', channel: 'place', when: { here: 'forest-edge', 'relic:forest-edge': true }, line: 'story.place.first-relic', once: true },
+// 'story.place.first-relic': 'Something of the family\'s glints in the grass.'
+```
+
+Fires the first time an heir walks into the forest edge while a relic lies there, never again for this kingdom.
+
+## Facts
+
+Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `{ exists: false }` tests for them. Plain camelCase names double as placeholders.
+
+| Fact | |
+|---|---|
+| `generation`, `heir`, `bank`, `heirs` | Current generation and heir, banked coins, heirs before this one |
+| `deaths`, `deaths:<roomId>` | Family deaths, in total and per room |
+| `founder` | The first heir's name |
+| `lastHeir`, `lastCause`, `lastRoom`, `lastPlace`, `lastArea`, `lastRoomDeaths`, `lastCoinsLost`, `lastCoinsBanked` | The heir before this one. `lastPlace` is the room's name, lower-cased for mid-sentence |
+| `elderHeir`, `elderCause`, `elderRoom`, `elderPlace` | The heir before that |
+| `room:<id>`, `room:<id>:changed`, `visited:<id>` | A room's state, the generation it changed (non-base only), whether any heir has been |
+| `changedRooms`, `changedThisGeneration`, `roomsVisited` | Counts of the above |
+| `relics`, `relicCoins`, `relic:<roomId>`, `lastRelicWaiting` | Relics waiting where heirs fell; whether the last heir's is still there |
+| `changedPlace` | Name of one room that changed at this handoff |
+| `lastFound` | The last item the last heir found |
+| `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
+| `stashesHidden`, `stashesWaiting`, `stashesOpened`, `stashHider`, `stashPlace` | Ancestor chests; waiting means this heir may open one now, and who hid it where |
+| `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory |
+| `seal:<id>`, `sealsBroken` | Seals |
+| `pouch`, `runRooms` | This run |
+
+## Debug
+
+`window.__game.story` is `{ fired, chronicle, shown }` (`shown`: the last 20 lines). `__game.do('storyFacts')` returns the facts; `__game.do('tell', channel, extraFacts?)` fires a line and returns its id.

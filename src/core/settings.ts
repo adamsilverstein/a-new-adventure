@@ -19,6 +19,10 @@ export interface Settings {
 	rumble: boolean;
 	/** Master volume, 0-1. */
 	volume: number;
+	/** Music bus volume under the master, 0-1. */
+	musicVolume: number;
+	/** Effects bus volume under the master, 0-1. */
+	sfxVolume: number;
 	bindings: Bindings;
 }
 
@@ -30,6 +34,8 @@ export const DEFAULT_SETTINGS: Settings = {
 	screenShake: 1,
 	rumble: true,
 	volume: 0.8,
+	musicVolume: 0.7,
+	sfxVolume: 0.9,
 	bindings: DEFAULT_BINDINGS,
 };
 
@@ -74,12 +80,14 @@ export class SettingsStore {
 	}
 }
 
-const RANGES: Record<'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume', [number, number]> = {
+const RANGES: Record<'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume', [number, number]> = {
 	gameSpeed: [0.25, 1.5],
 	damageTaken: [0, 2],
 	textScale: [0.75, 2],
 	screenShake: [0, 2],
 	volume: [0, 1],
+	musicVolume: [0, 1],
+	sfxVolume: [0, 1],
 };
 
 /**
@@ -98,6 +106,9 @@ export function sanitizeSettings(saved: unknown): Settings {
 	if (typeof s.colourSafe === 'boolean') out.colourSafe = s.colourSafe;
 	if (typeof s.rumble === 'boolean') out.rumble = s.rumble;
 	const bindings = (s.bindings ?? {}) as Record<string, unknown>;
+	// M1 paused on pad Back (8) too; M2 moved Back to map. Drop it from an untouched M1 pause binding.
+	const pad = bindings.gamepad as Record<string, unknown> | undefined;
+	if (pad && JSON.stringify(pad.pause) === '[9,8]') pad.pause = [9];
 	for (const device of ['keyboard', 'gamepad'] as const) {
 		const saved = (bindings[device] ?? {}) as Record<string, unknown>;
 		const type = device === 'keyboard' ? 'string' : 'number';

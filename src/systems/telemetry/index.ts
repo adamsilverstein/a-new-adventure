@@ -1,11 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { browserStorage, type KeyValueStorage } from '@core/storage';
 import { registerStrings, t } from '@core/strings';
+import { ROOMS } from '../world/rooms';
 import { copyExport, downloadExport } from './export';
 import { TelemetryRecorder } from './recorder';
 import { buildExport } from './report';
 import type { SessionRecord, TelemetryExport } from './schema';
 import { clearSessions, loadSessions, saveSessions } from './store';
+import { tellSpots } from './tells';
 
 export type { TelemetryExport } from './schema';
 
@@ -116,6 +118,14 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 					enemyKind: (id) => {
 						const d = c.entities.damageables.get(id);
 						return d?.kind === 'enemy' ? d.subkind : undefined;
+					},
+					changedRooms: (generation) =>
+						Object.entries(c.kingdom.get().rooms)
+							.filter(([, r]) => r.changedInGeneration === generation && r.stateId !== 'base')
+							.map(([id]) => id),
+					tells: () => {
+						const def = ROOMS[c.entities.currentRoomId ?? ''];
+						return def ? tellSpots(def, ROOMS, (id) => c.kingdom.get().rooms[id]?.stateId ?? 'base') : [];
 					},
 				},
 				{ now: () => performance.now(), iso: () => new Date().toISOString() },

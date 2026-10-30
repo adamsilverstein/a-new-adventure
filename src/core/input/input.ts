@@ -39,8 +39,14 @@ export class Input {
 		this.bindings = bindings;
 	}
 
+	private boundKey(code: string): boolean {
+		return Object.values(this.bindings.keyboard).some((codes) => codes.includes(code));
+	}
+
 	attach(target: Window, canvas?: HTMLElement): void {
 		const key = (e: KeyboardEvent, isDown: boolean) => {
+			// A bound Tab (map) must not move focus mid-game; with focus in a menu, Tab still moves through it.
+			if (e.code === 'Tab' && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
 			if (e.repeat) return;
 			this.setDevice('keyboard');
 			if (isDown) {
@@ -52,6 +58,8 @@ export class Input {
 		const kd = (e: KeyboardEvent) => key(e, true);
 		const ku = (e: KeyboardEvent) => key(e, false);
 		const md = (e: MouseEvent) => {
+			// A bound middle click (cast) must not start the browser's autoscroll.
+			if (e.button === 1 && this.boundKey('Mouse1')) e.preventDefault();
 			this.setDevice('keyboard');
 			this.down.add(`Mouse${e.button}`);
 			this.tapped.add(`Mouse${e.button}`);
@@ -185,4 +193,11 @@ export class Input {
 			weakMagnitude: weak,
 		});
 	}
+}
+
+/** True when focus is on the page itself or the canvas, not in a menu. */
+function inGame(canvas: HTMLElement | undefined): boolean {
+	if (typeof document === 'undefined') return true;
+	const active = document.activeElement;
+	return !active || active === document.body || active === canvas;
 }

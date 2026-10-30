@@ -1,11 +1,11 @@
 # camera/ - owner #2
 
-Fixed three-quarter overhead camera that follows the heir and frames each room; cutaway walls so the heir is never hidden.
+Fixed three-quarter overhead camera that follows the heir and frames each room; cutaway walls so the heir is never hidden; cinematic push-ins on request.
 
 | | |
 |---|---|
-| Emits | none |
-| Consumes | `room:entered` (snap and reframe) |
+| Emits | `cinematic:started`, `cinematic:ended` |
+| Consumes | `room:entered` (snap and reframe), `cinematic:request`, `kingdom:reset` |
 | Writes | `ctx.camera` transform and fov (sole writer); swaps materials on meshes it cuts away (restored afterwards) |
 | Reads | `ctx.entities.player`, `ctx.camera.userData.shake`, room sizes from `world/rooms` |
 
@@ -22,3 +22,18 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
+
+## Cinematics
+
+Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch (`cinematic.ts`) over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.
+
+```mermaid
+flowchart LR
+    R[cinematic:request] --> S[started] --> P[push in<br/>pushMs] --> H[hold<br/>holdMs] --> B[back to the live<br/>follow pose, pushMs] --> E[ended]
+```
+
+- The follow camera keeps tracking underneath, and the return blends to its live pose, landing on it exactly, so following resumes with no jump (unit-tested).
+- Timed in simulation steps (`update`), not render frames: a paused or stepped game holds the shot, and `ended` always comes.
+- **Skip.** A request with `skipAfterMs` is skippable from then until its return starts: attack, interact or dash (not pause, which opens the menu) jumps to the start of the return, which still eases back and emits `ended` as usual. Without the field it can't be skipped. The chest opening uses 2000; the seal break (#71) uses the same field.
+- A second request cuts the first short: `ended` for the old id, then the new push starts from wherever the camera is.
+- Debug: `__game.cinematic` (running id or null).

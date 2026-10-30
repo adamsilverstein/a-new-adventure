@@ -28,6 +28,8 @@ How to read it (Adam's call, fixed before session 1): **score each half on its o
 1. **Starts run 2.** After death and the generation card, the game shows a **"Continue as <heir>"** prompt and waits. Run 2 starts only when the stranger presses it (Adam's call). Pressing Continue is a yes; sitting at the prompt, closing the tab or saying they're done is a no. The export records the press and the time from death to it (`gate.continuePressed`, `gate.deathToContinueMs`; see [telemetry.md](telemetry.md)). If the file and the recording disagree, trust the recording.
 2. **To see what changed.** Evidence that the change drew them: they went into a changed room on purpose (walked to its door tell, or went straight there after reading the inherited note), **or** they named a change, live or in answer to question 1 or 2.
 
+**M2 (#34): B across runs 2 and 3.** Score B the same way, once for run 2 and once for run 3, and count a stranger for B when both runs show it (or run 2 does and they stopped before run 3). Cross-check with the export: `gate.runsThatLooked` against `gate.runsWithChanges`, and `gate.changedRoomsEnteredAfterTell` for entries that followed a tell. The M2 target is that every heir with changes enters one. Questions 4 and 5 count as evidence for part 2 when the answer names a change.
+
 Pressing Continue but then ignoring every change, and saying something like "I just wanted to fight more", is a yes for 1 and a no for 2, so a **no** for B. Note it: that's strong evidence for half A instead.
 
 ## Worksheet

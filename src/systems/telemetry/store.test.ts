@@ -42,6 +42,15 @@ describe('telemetry store', () => {
 		expect(loadSessions(storage)).toEqual([]);
 	});
 
+	it('keeps M1 (version 1) sessions, with the M2 fields filled in empty', () => {
+		const storage = new MemoryStorage();
+		const m1Run = { runId: 'r1', counts: { smashes: 2 }, rooms: [{ roomId: 'village' }], changedRoomsEntered: [] } as unknown as SessionRecord['runs'][number];
+		storage.setItem(TELEMETRY_KEY, JSON.stringify({ version: 1, sessions: [session('m1', [m1Run])] }));
+		const [loaded] = loadSessions(storage);
+		expect(loaded?.sessionId).toBe('m1');
+		expect(loaded?.runs[0]).toMatchObject({ counts: { smashes: 2, swarmHits: 0 }, magic: { casts: 0 }, story: { npcTalks: 0 }, guardian: { attempts: 0 }, tellsSeen: [] });
+	});
+
 	it('survives a storage that throws on write', () => {
 		const storage = new MemoryStorage();
 		storage.setItem = () => {

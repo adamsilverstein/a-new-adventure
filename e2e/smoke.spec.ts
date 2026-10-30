@@ -141,6 +141,8 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	page.on('pageerror', (e) => errors.push(e.message));
 	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
 	await page.goto('/?seed=1&fresh=1&kingdom=m1-loop');
+	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the
+	// card at 0.1 s, so a heavily loaded machine (2-3 fps in software) can still stretch it past this.
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 10_000 });
 	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
@@ -158,16 +160,16 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	await page.waitForFunction(() => window.__game!.events.includes('breakable:smashed'));
 	await page.waitForFunction(() => (window.__game?.pouch ?? 0) > 0);
 
-	// The neighbour's house (west face at x=9) stops the heir.
-	await teleport(page, 7, -8.5);
+	// The neighbour's house (west face at x=5) stops the heir.
+	await teleport(page, 3.5, -7);
 	const blocked = await inGame(page, (g) => {
 		g.move(1, 0);
 		g.step(90);
 		g.move(0, 0);
 		return g.playerPosition;
 	});
-	expect(blocked.x).toBeLessThan(9 - 0.3);
-	expect(blocked.x).toBeGreaterThan(8);
+	expect(blocked.x).toBeLessThan(5 - 0.3);
+	expect(blocked.x).toBeGreaterThan(4);
 
 	// Onboarding beat 3: walking into the gap drops the heir back, a dash crosses it.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'dash-gap', 'west'));
@@ -234,7 +236,8 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	expect(tells.length).toBeGreaterThan(0);
 	for (const t of tells) {
 		// The camera sits south (+z) of the heir, so standing north of a tell puts it in the line of sight.
-		await teleport(page, Math.max(-16, Math.min(16, t.x)), Math.max(-11, Math.min(11, t.z - 1.5)));
+		// Clamped well inside the 30 x 22 square, so it never stands in a doorway and walks out.
+		await teleport(page, Math.max(-13, Math.min(13, t.x)), Math.max(-9, Math.min(9, t.z - 1.5)));
 		await frames(page, 6);
 	}
 	expect(await inGame(page, (g) => typeof g.camera.cutaway)).toBe('number');
@@ -296,4 +299,144 @@ test('M1 seam: a relic dropped where the floor later collapses can still be reco
 		g.move(0, 0);
 	});
 	expect(await page.evaluate(() => window.__game!.events)).toContain('relic:recovered');
+});
+
+/**
+ * The M2 definition of done (planning/game-design/14-m2-brief.md): one kingdom across three
+ * generations, through the real rooms and props rather than each system's own fixtures. The
+ * first spell in generation 1, a changed forest room in generation 2, the grandfather's chest
+ * in generation 3, and the guardian spared here and slain in a second kingdom.
+ */
+
+/** Press and release an action across two simulated frames. */
+async function tap(page: Page, action: string): Promise<void> {
+	await page.evaluate((a) => window.__game!.press(a), action);
+	await page.evaluate(() => window.__game!.step(2));
+	await page.evaluate((a) => window.__game!.press(a, false), action);
+}
+
+/** Stand beside an interactable in the current room, by id suffix, and use it. */
+async function useProp(page: Page, suffix: string, dx: number, dz: number): Promise<void> {
+	await inGame(page, (g) => g.do('clearEnemies'));
+	const found = await page.evaluate(
+		([s, x, z]) => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const g = window.__game as any;
+			const it = g.ctx.entities.interactables.all().find((i: { id: string }) => i.id.endsWith(s as string));
+			if (!it) return false;
+			const at = it.position();
+			g.ctx.entities.player.teleport({ x: at.x + (x as number), y: 0, z: at.z + (z as number) });
+			return true;
+		},
+		[suffix, dx, dz] as const,
+	);
+	expect(found, `interactable ${suffix}`).toBe(true);
+	await tap(page, 'interact');
+}
+
+/** Hand over to the next heir where the current one stands, and start their run. */
+async function handOver(page: Page, generation: number): Promise<void> {
+	await page.evaluate(() => window.__game!.do('nextGeneration'));
+	await page.waitForFunction((n) => window.__game!.generation === n, generation, { timeout: 15_000 });
+	await page.waitForFunction(
+		() => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const g = window.__game as any;
+			if (g.awaitingContinue) g.do('continueRun');
+			return g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+		},
+		undefined,
+		{ timeout: 15_000 },
+	);
+}
+
+const noCinematic = () => !(window.__game as unknown as { cinematic: string | null }).cinematic;
+
+/**
+ * Into the glade and swing at the stag through combat/ until it kneels. Its
+ * guard turns blows outside an opening to a chip (QA H3), so wait for the
+ * recovery after its opening charge (or a daze) and land one big blow then,
+ * holding the heir inside the ring so a charge can't shove them out of a door.
+ */
+async function bringStagLow(page: Page): Promise<void> {
+	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { form: string } | null }).guardian?.form === 'old-stag');
+	await inGame(page, (g) => {
+		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian;
+			if (state === 'recover' || state === 'dazed') g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			else {
+				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
+		}
+	});
+	expect(await inGame(page, (g) => g.guardian?.state)).toBe('kneel');
+}
+
+test('M2 slice: spell in generation 1, a changed forest room in 2, the grandfather\'s chest and a spared guardian in 3', async ({ page }) => {
+	test.setTimeout(240_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'm2-slice');
+
+	// Generation 1: the ember-hollow chest grants the Ember charm, and Cast fires it.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ember-hollow'));
+	await useProp(page, 'ember-hollow:ember-chest', 0, 0.9);
+	await page.waitForFunction(() => (window.__game as unknown as { magic: { stacks: Record<string, number> } }).magic.stacks['ember-charm'] === 1);
+	const swingsBefore = await inGame(page, (g) => (g.heirVisual?.played ?? []).filter((c: string) => c === 'attack').length);
+	await tap(page, 'cast');
+	await page.waitForFunction(() => window.__game!.events.includes('spell:cast'));
+	// player/ poses the heir for the cast (#104's onCast).
+	expect(await inGame(page, (g) => (g.heirVisual?.played ?? []).filter((c: string) => c === 'attack').length)).toBeGreaterThan(swingsBefore);
+
+	// The first heir into old-shrine leaves the blade in the stash chest.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'old-shrine'));
+	await useProp(page, 'old-shrine:stash-chest', -0.9, 0.9);
+	await page.waitForFunction(() => (window.__game as unknown as { kingdom: { stashes: unknown[] } }).kingdom.stashes.length === 1, undefined, { timeout: 15_000 });
+	await page.waitForFunction(noCinematic, undefined, { timeout: 20_000 });
+
+	// Die in the hunters' blind.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'hunter-blind'));
+	await handOver(page, 2);
+
+	// Generation 2: the death room is among the changes, and the door into it from sunken-path shows the tell.
+	const changes = await inGame(page, (g) => g.generationChanges[2] ?? g.generationChanges['2']);
+	expect(changes.map((c: { roomId: string }) => c.roomId)).toContain('hunter-blind');
+	await page.evaluate(() => window.__game!.do('enterRoom', 'sunken-path'));
+	const tell = await inGame(page, (g) => g.world.doors.find((d: { to: string }) => d.to === 'hunter-blind')?.tell);
+	expect(tell).toBeTruthy();
+	await handOver(page, 3);
+
+	// Generation 3: the grandfather's chest opens and grants the ancestor blade.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'old-shrine'));
+	await useProp(page, 'old-shrine:stash-chest', -0.9, 0.9);
+	await page.waitForFunction(() => window.__game!.events.includes('stash:opened'), undefined, { timeout: 20_000 });
+	await page.waitForFunction(() => (window.__game as unknown as { magic: { items: string[] } }).magic.items.includes('ancestor-blade'), undefined, { timeout: 10_000 });
+	await page.waitForFunction(noCinematic, undefined, { timeout: 20_000 });
+
+	// The Old Stag yields, and walking away spares it.
+	await bringStagLow(page);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'stag-approach'));
+	expect(await inGame(page, (g) => g.kingdom.guardians['old-stag'])).toMatchObject({ spared: 1, slain: 0 });
+	expect(errors).toEqual([]);
+});
+
+test('M2 slice: a second kingdom slays the guardian, and its fawn guards the glade', async ({ page }) => {
+	test.setTimeout(120_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'm2-slay');
+	await bringStagLow(page);
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { hittable: boolean } }).guardian?.hittable === true);
+	await inGame(page, (g) => {
+		const { x, z } = g.guardian;
+		g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 1, knockback: 6 });
+	});
+	expect(await inGame(page, (g) => g.kingdom.guardians['old-stag'])).toMatchObject({ slain: 1 });
+	await handOver(page, 2);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { form: string } | null }).guardian?.form === 'fawn');
+	expect(errors).toEqual([]);
 });

@@ -6,10 +6,10 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 
 | | |
 |---|---|
-| Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` |
-| Consumes | `run:started` (make controllable, apply family items), `room:entered` (teleport to `spawn`), `item:granted` (`founders-gauntlets`) |
+| Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact`, `player:cast` |
+| Consumes | `run:started` (make controllable, build this generation's heir from `kingdom.heir.look`), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `spell:cast` (cast pose), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
-| Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items` |
+| Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items`, `kingdom.heir.look`, `ctx.time.inHitStop` |
 
 ## Verbs
 
@@ -21,6 +21,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | Dash strike | Attack mid-dash: one big hit (radius 1.4, damage 2) that ends the dash. This is the dash-smash. |
 | Smash | Attacking a breakable, or dashing through one. combat/ resolves dash contact itself while `PlayerHandle.dashing` is true (once per breakable per dash); player/ emits no attack for it. |
 | Interact | Nearest enabled interactable within its radius. |
+| Cinematics | Between `cinematic:started` and the matching `cinematic:ended` every input is ignored (no move, dash, attack or interact) and the heir stands still; the caller may `teleport` and set `facing`. An id ending `:kneel` eases the heir into a kneel for the shot. |
 
 Dash and attack presses are buffered for 0.2 s, so a press slightly early still fires.
 
@@ -31,10 +32,27 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 - `PlayerHandle.facing` may be set by others (tests, cutscenes); the controller reads it each step.
 - Attacks are requests: `player:attack` carries a hit circle; combat/ decides what was hit. There is no attack kind in the payload: combo hits and dash strikes are both `player:attack`.
 - Collision: walking is blocked by `Layer.static`, `Layer.enemy` and `Layer.breakable` colliders; dashing only by `Layer.static`. `Layer.debris` never blocks the heir.
-- `item:granted` with `founders-gauntlets` (generation/'s inherited chest): the combo finisher and dash strike get 1.5x radius and +1 damage, with a matching bigger swing arc. It applies the moment it's granted, and on every later `run:started` while `kingdom.items` contains the id (generation/ adds it), since family magic items stack across generations.
+- **Family items** arrive as `HeirMods` on `magic:changed` (magic/ emits it on `run:started` and after every grant). `attackDamage` adds to every swing; `smashRadius` and `smashDamage` scale the combo finisher and dash strike, with a matching bigger swing arc (the founder's gauntlets: 1.5x radius, +1 damage); `dashDistance` lengthens the dash at the same speed.
+- **Cast** (Q, V, middle click, LB): with `mods.spell` set, emits `player:cast` aimed like an attack (mouse, then stick, then facing). It's a request; magic/ owns the cooldown and the bolt.
 - `PlayerHandle.controllable` is false while dead; combat/ calls the player damageable's `onDeath`. The body tips over; `run:started` restores it.
-- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation, bounce, squash and the swing arc. juice/ can attach to either.
+- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation; `heir-turn` carries facing, squash, lean and the fall, and holds the art heir (`heir-young`, `heir-adult` or `heir-old`, one skinned mesh), the swing arc (`heir-swing`) and the dash streak (`heir-streak`). juice/ can attach to `heir` or `heir-rig`.
+
+## The heir on screen (#59)
+
+`visual.ts` draws src/art's parametric heir (`buildHeir`, #51) for `kingdom.heir.look`, rebuilt on `run:started` only when the look changed. A save without a look gets `lookFor(seed, generation, 'young')`; generation/ normally writes one first. The collider is unchanged: the art heir (1.48-1.73 m) is a little shorter than the old capsule. `HEIR_SCALE` (1.15, chosen by Adam so the heir reads at the game camera) resizes it on screen only.
+
+| Motor state | Clip |
+|---|---|
+| Still / moving | `idle` and `walk` blended by ground speed; the walk's rate follows speed over the heir's stride (leg length), so each age keeps its gait. A small forward lean at run speed |
+| Dash | `dash`, starting past its wind-up so the lunge shows on the first frame; recovers when the dash ends |
+| Combo swing | `attack` from just before the sweep, so the blade crosses with the swing arc. The second swing plays it backwards (a backhand), so the combo reads as three distinct swings. Finisher and dash strike add the bigger squash |
+| Switching | A one-shot that interrupts another (dash into a swing, the next combo hit) crossfades over 0.08 s, so poses don't pop |
+| Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`); squash and the arc keep running in real time |
+| Kneel | `visual.kneeling = true` holds the heir on one knee until set false (#70 sets it for a cinematic whose id ends `:kneel`); `visual.kneel()` kneels for about a second |
+| Hit / death | Flash on the heir's own material copy; the body tips forward and lies still until `run:started` |
+
+`HeirVisual.onCast(dir)` plays the attack sweep without the arc, for magic/'s Cast (#64).
 
 ## Tuning and debug
 
-Feel constants live in `tuning.ts`. While playing: `__game.do('tunePlayer', { dashSpeed: 24 })`; read them with `__game.playerTuning`. `__game.player` shows `dashing`, `combo`, `recovery`, `facing`, `velocity` and `interactTarget` (useful for hud/'s interact prompt).
+Feel constants live in `tuning.ts`. While playing: `__game.do('tunePlayer', { dashSpeed: 24 })`; read them with `__game.playerTuning`. `__game.player` shows `dashing`, `combo`, `recovery`, `facing`, `velocity` and `interactTarget` (useful for hud/'s interact prompt). `__game.heirVisual` shows the heir's `clip`, the last one-shots `played`, `name`, `height`, `triangles` and `look`; `__game.do('heirKneel')` plays the kneel.

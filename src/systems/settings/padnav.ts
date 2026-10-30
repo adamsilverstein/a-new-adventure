@@ -1,5 +1,5 @@
 /** Menu commands a gamepad can send. Fixed buttons, independent of game bindings. */
-export type PadCommand = 'up' | 'down' | 'left' | 'right' | 'activate' | 'back' | 'close';
+export type PadCommand = 'up' | 'down' | 'left' | 'right' | 'activate' | 'back' | 'close' | 'prevTab' | 'nextTab' | 'map';
 
 const BUTTONS: [number, PadCommand][] = [
 	[12, 'up'],
@@ -9,6 +9,9 @@ const BUTTONS: [number, PadCommand][] = [
 	[0, 'activate'],
 	[1, 'back'],
 	[9, 'close'],
+	[4, 'prevTab'],
+	[5, 'nextTab'],
+	[8, 'map'],
 ];
 
 const REPEATABLE = new Set<PadCommand>(['up', 'down', 'left', 'right']);

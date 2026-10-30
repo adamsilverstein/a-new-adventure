@@ -1,40 +1,54 @@
+import { vertexColourMaterial } from '@art/materials';
+import { PALETTE, paletteColour } from '@art/palette';
 import { DoubleSide, MeshStandardMaterial } from 'three';
 
 /**
- * Greybox palette. Values are spaced so props, walls and tells read in
- * greyscale too; `applyPalette` swaps the few hue-carrying ones for
+ * Room materials in the warm storybook palette from @art/palette (#51) until
+ * the environment kit replaces them. Values are spaced so props, walls and
+ * tells read in greyscale too; `applyPalette` swaps the few hue-carrying ones for
  * settings.colourSafe.
  */
 export function createMaterials() {
 	const m = (color: number, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
 		new MeshStandardMaterial({ color, roughness: 0.9, ...extra });
 	return {
-		floor: m(0x8a8070),
-		street: m(0x9a917f),
-		wall: m(0x6a6378),
-		trim: m(0x4a4452),
-		roof: m(0x7a3b33),
+		floor: m(PALETTE.grass),
+		street: m(PALETTE.path),
+		wall: m(PALETTE.plaster),
+		trim: m(PALETTE.timber),
+		roof: m(PALETTE.roof),
 		pit: m(0x0b0a0d, { roughness: 1 }),
-		pot: m(0xc0794a),
+		pot: m(PALETTE.clay),
 		crate: m(0x9c7a4c),
-		barrel: m(0x7d5a3a),
-		band: m(0x3a3a3a, { metalness: 0.4, roughness: 0.5 }),
+		barrel: m(PALETTE.timber),
+		band: m(PALETTE.iron, { metalness: 0.4, roughness: 0.5 }),
 		crack: m(0x1a1714),
-		crackedWall: m(0x9a92a3),
-		rubble: m(0x77706a),
+		crackedWall: m(PALETTE.stone),
+		rubble: m(PALETTE.stoneDark),
 		chest: m(0xb88a3a),
-		chestTrim: m(0xe8c867, { metalness: 0.6, roughness: 0.4 }),
+		chestTrim: m(PALETTE.gold, { metalness: 0.6, roughness: 0.4 }),
 		inherited: m(0x6b4a8a),
 		banner: m(0xe8e0d0, { side: DoubleSide }),
 		bank: m(0x5a5a62, { metalness: 0.5, roughness: 0.5 }),
-		door: m(0x3b2f2a),
-		doorFrame: m(0x2a2220),
-		barricade: m(0x6e5032),
-		water: m(0x3d7fb8, { transparent: true, opacity: 0.75, roughness: 0.2 }),
+		door: m(PALETTE.timberDark),
+		doorFrame: m(PALETTE.timberDark),
+		barricade: m(PALETTE.timber),
+		water: m(PALETTE.water, { transparent: true, opacity: 0.75, roughness: 0.2 }),
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
-		vine: m(0x3f7a3a),
+		vine: m(PALETTE.leafDark),
+		leaf: m(PALETTE.leaf, { flatShading: true }),
+		bark: m(PALETTE.bark),
+		// Greybox forest colours, unused since the environment kit (#60); kept so open branches merge.
+		tree: m(0x4c5a3c),
+		bramble: m(0x5b3f48),
+		rottenLog: m(0x8a7357),
+		shrine: m(0xa8a294, { emissive: 0x2a2818 }),
+		// Kit brambles draw with this, so the colour-safe setting can darken them all live.
+		brambleKit: vertexColourMaterial().clone(),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
+		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
+		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
 	};
 }
 
@@ -42,7 +56,9 @@ export type WorldMaterials = ReturnType<typeof createMaterials>;
 
 /** Colour-safe swaps: water and its ripples move to value contrast instead of blue. */
 export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
-	mats.water.color.setHex(colourSafe ? 0x2b2b30 : 0x3d7fb8);
+	mats.water.color.setHex(paletteColour('water', colourSafe));
 	mats.ripple.color.setHex(colourSafe ? 0xffffff : 0xbfe3ff);
-	mats.vine.color.setHex(colourSafe ? 0x1f1f1f : 0x3f7a3a);
+	mats.vine.color.setHex(paletteColour('leafDark', colourSafe));
+	// Brambles move from green to near-black, so they part from the grass by value, not hue.
+	mats.brambleKit.color.setHex(colourSafe ? 0x3a3a3a : 0xffffff);
 }

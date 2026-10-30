@@ -1,3 +1,4 @@
+import { applyLighting } from '@art/lighting';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings } from '@core/strings';
 import type { RoomId } from '@core/types';
@@ -25,6 +26,10 @@ export function createWorldSystem(): GameSystem {
 	/** Door the heir arrived through; it re-arms once they step out of the doorway. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
+	/** Wall-clock ms the last room took to build (meshes, colliders, kit pieces), for art:rooms. */
+	let lastBuildMs = 0;
+	/** Set by player:attack and spell:attack (world/ hears them before combat/), cleared each step. */
+	let attackOrigin: { x: number; z: number } | null = null;
 	let clock = 0;
 	let fade = 0;
 	let fadeEl: HTMLDivElement | null = null;
@@ -40,6 +45,8 @@ export function createWorldSystem(): GameSystem {
 		const record = ctx.kingdom.room(roomId);
 		const state = def.states[record.stateId] ?? def.states.base;
 		room = def;
+		const buildStart = performance.now();
+		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
 			{
 				ctx,
@@ -47,10 +54,13 @@ export function createWorldSystem(): GameSystem {
 				smashedThisRun,
 				inheritedOpened: () => inheritedOpenedThisRun || ctx.kingdom.get().inheritedChest.opened,
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
+				attackOrigin: () => attackOrigin,
+				viaDoor,
 			},
 			def,
 			state,
 		);
+		lastBuildMs = performance.now() - buildStart;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -108,15 +118,35 @@ export function createWorldSystem(): GameSystem {
 				'room.chapel': 'Chapel',
 				'room.well-yard': 'Well yard',
 				'room.cellar': 'Cellar',
+				'room.forest-edge': 'Forest edge',
+				'room.bramble-path': 'Bramble path',
+				'room.ember-hollow': 'Ember hollow',
+				'room.mossy-bridge': 'Mossy bridge',
+				'room.woodcutter-camp': 'Woodcutter camp',
+				'room.fallen-oak': 'Fallen oak',
+				'room.swarm-hive': 'Swarm hive',
+				'room.mushroom-ring': 'Mushroom ring',
+				'room.hunter-blind': "Hunter's blind",
+				'room.sunken-path': 'Sunken path',
+				'room.old-shrine': 'Old shrine',
+				'room.thorn-maze': 'Thorn maze',
+				'room.stag-approach': 'Stag approach',
+				'room.guardian-glade': 'Guardian glade',
+				'room.seal-stone': 'Seal stone',
 				'tell.collapsed-floor': 'The floor gave way',
 				'tell.flooded': 'Water under the door',
 				'tell.opened-wall': 'A wall came down',
 				'tell.overgrown': 'Overgrown',
 				'tell.scorched': 'Scorched',
 				'tell.barricaded': 'Barricaded',
+				'tell.cleared': 'Cleared',
+				'tell.fallen-tree': 'A tree came down',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
+			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
+			c.bus.on('player:attack', ({ origin }) => (attackOrigin = origin));
+			c.bus.on('spell:attack', ({ origin }) => (attackOrigin = origin));
 			c.bus.on('run:started', () => {
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = false;
@@ -142,11 +172,13 @@ export function createWorldSystem(): GameSystem {
 							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,
+							buildMs: lastBuildMs,
 						}
 					: null,
 			);
 		},
 		update() {
+			attackOrigin = null;
 			checkDoors();
 			checkPits();
 		},

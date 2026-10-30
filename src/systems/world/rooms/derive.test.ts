@@ -37,4 +37,12 @@ describe('deriveState', () => {
 		expect(s.blockedDoors).toEqual(['north']);
 		expect(s.minGeneration).toBe(3);
 	});
+
+	it('carries chain, deed and NPC fields, inheriting NPCs unless replaced', () => {
+		const withNpc = { ...base, npcs: [{ id: 'smith', role: 'blacksmith', x: 1, z: 1 }] };
+		const s = deriveState(withNpc, { label: 'x', tell: { kind: 'scorched', label: 'l' }, from: ['base', 'overgrown'], deeds: ['fought'] });
+		expect(s).toMatchObject({ from: ['base', 'overgrown'], deeds: ['fought'], npcs: withNpc.npcs });
+		expect(deriveState(withNpc, { label: 'y', tell: { kind: 'cleared', label: 'l' }, npcs: [] }).npcs).toEqual([]);
+	});
 });
+

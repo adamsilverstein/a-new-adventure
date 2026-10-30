@@ -1,4 +1,4 @@
-import type { RoomId, RoomStateId } from '@core/types';
+import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
 
 /**
  * Room data format, shared by world/ (#4, builds rooms) and generation/ (#7,
@@ -29,7 +29,7 @@ export interface DoorDef {
  * may swap palettes.
  */
 export interface DoorTell {
-	kind: 'collapsed-floor' | 'flooded' | 'opened-wall' | 'overgrown' | 'scorched' | 'barricaded';
+	kind: 'collapsed-floor' | 'flooded' | 'opened-wall' | 'overgrown' | 'scorched' | 'barricaded' | 'cleared';
 	/** String-table key for an optional caption, e.g. `tell.flooded`. */
 	label: string;
 }
@@ -38,7 +38,8 @@ export interface DoorTell {
 export interface BlockDef {
 	/** Optional, unique within the room. Lets a changed state remove it (see `deriveState`). */
 	id?: string;
-	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble';
+	/** `tree` blocks like a pillar; a changed state cuts it away like a wall. */
+	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble' | 'tree';
 	x: number;
 	z: number;
 	/** Size along x. */
@@ -58,7 +59,17 @@ export type PropKind =
 	| 'hidden-chest'
 	| 'inherited-chest'
 	| 'bank'
-	| 'house';
+	| 'house'
+	/** Breakable, 1 hp, burnable by spells. */
+	| 'bramble'
+	/** Breaks like a cracked wall, 3 hp. */
+	| 'rotten-log'
+	/** Offers one item per generation (magic/ picks it). */
+	| 'shrine'
+	/** Crest-locked ancestor chest (see KingdomSave.stashes). */
+	| 'stash-chest'
+	/** The forest seal (guardian/). */
+	| 'seal-stone';
 
 export interface PropDef {
 	/** Unique within the room across all states, so cleared ids survive state changes. */
@@ -70,13 +81,29 @@ export interface PropDef {
 	rotation?: number;
 	/** Coin value hint for loot/ when smashed or opened. */
 	loot?: number;
+	/** A detour prize (see prizes.ts): world/ marks it with a glint until it is opened. */
+	prize?: boolean;
 }
 
 export interface SpawnDef {
 	id: string;
-	kind: 'rusher' | 'caster' | 'weak-rusher';
+	/** `guardian` spawns are built by guardian/, the rest by enemies/. */
+	kind: 'rusher' | 'caster' | 'weak-rusher' | 'swarm' | 'guardian';
 	x: number;
 	z: number;
+	/** Swarm size. Default 1. */
+	count?: number;
+}
+
+/** A villager or witness. story/ builds and owns NPCs; world/ only carries the data. */
+export interface NpcDef {
+	id: string;
+	/** Story role, e.g. `blacksmith`, `widow`. story/ maps it to lines and a look. */
+	role: string;
+	x: number;
+	z: number;
+	/** Y rotation in radians. */
+	facing?: number;
 }
 
 /** One authored state of a room. Every room has `base`; changed states carry a tell. */
@@ -92,13 +119,18 @@ export interface RoomStateDef {
 	blockedDoors?: string[];
 	/** Earliest generation this state may be chosen in. Default 2. */
 	minGeneration?: number;
+	/** States this one may follow. Default `['base']`. Lets a room move twice, e.g. base, scorched, regrown. */
+	from?: RoomStateId[];
+	/** Deeds that favour this state when generation/ picks one. */
+	deeds?: ChangeReason[];
+	npcs?: NpcDef[];
 }
 
 export interface RoomDef {
 	id: RoomId;
 	/** String-table key. */
 	name: string;
-	area: 'village' | 'castle';
+	area: 'village' | 'castle' | 'forest';
 	size: { width: number; depth: number };
 	/** Where the heir appears when the room is the run start, or has no matching door. */
 	spawn: { x: number; z: number };
@@ -110,6 +142,8 @@ export interface RoomDef {
 	 * first screen of a run.
 	 */
 	tellBoard?: { x: number; z: number };
+	/** Grid cell on the map screen: x east, y south (the room axes), village around 0, forest at negative y. */
+	map?: { x: number; y: number };
 	/** Wordless onboarding beat this room teaches, if any. */
 	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';
 }

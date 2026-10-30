@@ -1,7 +1,7 @@
 import type { Relic } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { describe, expect, it } from 'vitest';
-import { addRelic, clampToRoom, inMagnetRange, pullStep, spillAmount, splitValue, sprayVelocity } from './rules';
+import { addRelic, clampToRoom, inMagnetRange, pullStep, spillAmount, splitValue, sprayVelocity, relicFromCarried, uniqueRelicId } from './rules';
 import { MAGNET, MAX_COINS_PER_DROP } from './tuning';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -85,3 +85,24 @@ describe('clampToRoom', () => {
 		expect(clampToRoom({ x: 20, y: 0.85, z: -20 }, { width: 10, depth: 8 })).toEqual({ x: 4, y: 0, z: -3 });
 	});
 });
+
+describe('relicFromCarried', () => {
+	const carried = { coins: 36, roomId: 'village', position: { x: 40, y: 1, z: -2 }, generation: 2, heirName: 'Bren' };
+	it('makes nothing from an empty or missing pouch', () => {
+		expect(relicFromCarried(null, [])).toBeNull();
+		expect(relicFromCarried({ ...carried, coins: 0 }, [])).toBeNull();
+	});
+	it('places it inside the room under an unused id', () => {
+		const taken = [{ id: 'relic-2-left', roomId: 'village', position: { x: 0, y: 0, z: 0 }, coins: 1, generation: 2, heirName: 'Bren' }];
+		expect(relicFromCarried(carried, taken, { width: 20, depth: 20 })).toEqual({
+			id: 'relic-2-left-2',
+			roomId: 'village',
+			position: { x: 9, y: 0, z: -2 },
+			coins: 36,
+			generation: 2,
+			heirName: 'Bren',
+		});
+		expect(uniqueRelicId([], 'relic-1')).toBe('relic-1');
+	});
+});
+

@@ -1,15 +1,19 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
+import { Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
+
+/** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
+const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;
 
 /**
  * camera/ (#2): fixed three-quarter overhead follow camera, room framing,
- * cutaway walls. Sole writer of the camera transform.
+ * cutaway walls, cinematic push-ins. Sole writer of the camera transform.
  */
 export function createCameraSystem(): GameSystem {
 	let ctx: GameContext;
@@ -22,6 +26,8 @@ export function createCameraSystem(): GameSystem {
 	const targets = [new Vector3(), new Vector3()];
 	let roomSize: { width: number; depth: number } | null = null;
 	let snap = true;
+	let cinematic: Cinematic | null = null;
+	const lookAt = new Vector3();
 
 	function desiredFocus(): Vector3 | null {
 		const player = ctx.entities.player;
@@ -44,12 +50,33 @@ export function createCameraSystem(): GameSystem {
 				cutaway.restoreAll();
 				snap = true;
 			});
+			c.bus.on('cinematic:request', (request) => {
+				// A new request cuts the running one short; it starts from wherever the camera is now.
+				if (cinematic) c.bus.emit('cinematic:ended', { id: cinematic.request.id });
+				const from = cinematic ? cinematic.pose(gamePose(focus)) : gamePose(focus);
+				cinematic = new Cinematic(request, from);
+				c.bus.emit('cinematic:started', { id: request.id });
+			});
+			c.bus.on('kingdom:reset', () => (cinematic = null));
+			c.debug.expose('cinematic', () => (cinematic ? cinematic.request.id : null));
 			c.debug.expose('camera', () => ({
 				position: { x: c.camera.position.x, y: c.camera.position.y, z: c.camera.position.z },
 				focus: { x: focus.x, y: focus.y, z: focus.z },
 				cutaway: cutaway.count,
 				cut: cutaway.names(),
 			}));
+		},
+		update(dt) {
+			// Timed in simulation steps, so a paused or stepped game holds the shot and player/ never stays locked.
+			if (!cinematic) return;
+			const { input } = ctx;
+			if (cinematic.skippable && SKIP_ACTIONS.some((a) => input.pressed(a))) cinematic.skip();
+			cinematic.advance(dt * 1000);
+			if (cinematic.done) {
+				const { id } = cinematic.request;
+				cinematic = null;
+				ctx.bus.emit('cinematic:ended', { id });
+			}
 		},
 		frame(_alpha, realDt) {
 			const want = desiredFocus();
@@ -60,8 +87,15 @@ export function createCameraSystem(): GameSystem {
 			} else {
 				focus.lerp(want, 1 - Math.exp(-FOLLOW_RATE * realDt));
 			}
-			ctx.camera.position.copy(focus).add(offset);
-			ctx.camera.lookAt(focus);
+			if (cinematic) {
+				const pose = cinematic.pose(gamePose(focus));
+				const at = posePosition(pose);
+				ctx.camera.position.set(at.x, at.y, at.z);
+				ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
+			} else {
+				ctx.camera.position.copy(focus).add(offset);
+				ctx.camera.lookAt(focus);
+			}
 
 			const player = ctx.entities.player!;
 			const p = player.object.getWorldPosition(targets[0]!);

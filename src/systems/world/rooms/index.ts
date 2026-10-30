@@ -10,22 +10,25 @@ import { marketStreet } from './market-street';
 import { potCorridor } from './pot-corridor';
 import { village } from './village';
 import { wellYard } from './well-yard';
+import { withPrizes } from './prizes';
 import { withVariants } from './variants';
 
 export type * from './types';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
+export { PRIZES, withPrizes } from './prizes';
 export { FOREST_ROOMS, FOREST_SETS } from './forest';
 
 /**
  * All rooms, keyed by id: base layouts (one file per room) merged with the
- * per-generation states in variants.ts.
+ * per-generation states in variants.ts, then each changed forest state's
+ * detour prize from prizes.ts.
  *
  * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley
  * loops home through market-street or chapel -> well-yard; cellar hangs off well-yard.
  * The forest starts north of back-alley (see forest/index.ts).
  */
-export const ROOMS: Record<RoomId, RoomDef> = withVariants([
+export const ROOMS: Record<RoomId, RoomDef> = withPrizes(withVariants([
 	village,
 	potCorridor,
 	dashGap,
@@ -36,7 +39,7 @@ export const ROOMS: Record<RoomId, RoomDef> = withVariants([
 	wellYard,
 	cellar,
 	...FOREST_ROOMS,
-]);
+]));
 
 /** The room every run starts in. */
 export const START_ROOM: RoomId = village.id;

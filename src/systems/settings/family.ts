@@ -25,6 +25,8 @@ export interface HeirEntry {
 	finds: string[];
 	/** What happened at the forest seal guardian, if they met it. */
 	guardian: GuardianOutcome | 'met' | null;
+	/** This heir broke a seal (the forest seal stone in M2). */
+	sealBroken: boolean;
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
 }
@@ -60,6 +62,7 @@ export function familyTree(save: Readonly<KingdomSave>): HeirEntry[] {
 			changes: changesBy(save, generation, records),
 			finds: findsBy(save, generation, records),
 			guardian: guardianFor(save, generation),
+			sealBroken: Object.values(save.seals).some((s) => s.broken && s.generation === generation),
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
 		});
 	}

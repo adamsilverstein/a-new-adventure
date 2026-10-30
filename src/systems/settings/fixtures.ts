@@ -5,7 +5,8 @@ const look = (seed: number, age: 'young' | 'adult' | 'old') => ({ seed, age, par
 
 /**
  * A three-generation kingdom for the family tree and map: Aldric fell in the
- * pot corridor, Bren met the stag and fell by the well, Cael is on their run.
+ * pot corridor, Bren spared the stag, broke the seal and fell by the well,
+ * and Cael is on their run.
  * Uses the M2 history fields; tests strip them to check the M1 fallback.
  * Type imports only, so Playwright specs can import it too.
  */
@@ -49,7 +50,7 @@ export function threeGenerations(kingdomId = 'family-fixture'): KingdomSave {
 				opened: false,
 			},
 		],
-		seals: {},
+		seals: { 'seal-stone': { broken: true, generation: 2, heirName: 'Bren', outcome: 'spared' } },
 		systems: {},
 		guardians: { 'old-stag': { met: [2], fought: 1, spared: 1, slain: 0, lastOutcome: 'spared', disposition: 'wary' } },
 		history: [

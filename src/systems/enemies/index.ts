@@ -360,10 +360,12 @@ export function createEnemiesSystem(): GameSystem {
 			for (const g of [...swarms.values()]) {
 				for (const action of stepSwarm(g.swarm, dt, heir, rand)) {
 					if (action.type === 'telegraph') {
-						const lead = g.bodies.find((b) => b !== null);
+						// A sting is one critter's tell; a bunch is the group's, under a live critter's id.
+						const teller = action.member !== undefined ? g.bodies[action.member] : g.bodies.find((b) => b !== null);
 						const position = { x: action.position.x, y: CRITTER_Y, z: action.position.z };
-						ctx.bus.emit('enemy:telegraph', { id: lead?.id ?? g.id, position, durationMs: action.durationMs });
-						ctx.bus.emit('fx:sound', { cue: 'swarm-buzz', position, strength: aliveCount(g.swarm) / SWARM.maxCount });
+						ctx.bus.emit('enemy:telegraph', { id: teller?.id ?? g.id, position, durationMs: action.durationMs });
+						const strength = action.member !== undefined ? 1 / SWARM.maxCount : aliveCount(g.swarm) / SWARM.maxCount;
+						ctx.bus.emit('fx:sound', { cue: 'swarm-buzz', position, strength });
 					} else {
 						ctx.bus.emit('enemy:attack', {
 							id: g.bodies[action.member]?.id ?? g.id,
@@ -470,7 +472,8 @@ export function createEnemiesSystem(): GameSystem {
 					if (!view || !m.alive) return;
 					view.group.position.set(m.x, 0, m.z);
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
-					view.setTelegraph(telling);
+					// A stinging critter buzzes and pulses on its own, outside a bunch.
+					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
 					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
 					cx += m.x;
 					cz += m.z;

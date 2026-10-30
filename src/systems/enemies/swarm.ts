@@ -50,6 +50,21 @@ export const SWARM = {
 	maxCount: 8,
 	/** Hover wobble while circling. */
 	wobble: 0.15,
+	/**
+	 * Stings (#132): between group nips, one critter close to the heir that
+	 * hasn't just been hit buzzes alone for `stingTell`, then darts like a
+	 * nipper. A heir busy swinging at the near side of the cloud gets stung
+	 * from the other, so the swarm can cost hearts without a dodge.
+	 */
+	stingCooldown: [1.0, 1.6] as [number, number],
+	firstSting: 0.5,
+	stingTell: 0.45,
+	/** Critters between these distances can sting: out past a swing's reach, near enough to dart in. */
+	stingRange: [1.2, 3.2] as [number, number],
+	/** A sting's hit request goes when the dart is this far from where the heir stood at launch. */
+	stingStop: 0.4,
+	/** A critter hit this recently is still reeling and won't sting. */
+	stingAfterHit: 0.6,
 } as const;
 
 export type SwarmState = 'spawning' | 'idle' | 'circle' | 'bunch' | 'nip' | 'scatter' | 'dead';
@@ -67,8 +82,16 @@ export interface Critter {
 	fx: number;
 	fz: number;
 	alive: boolean;
-	/** Locked dart direction while nipping; the hit request has been sent once `swung`. */
-	dart: { x: number; z: number; swung: boolean } | null;
+	/**
+	 * Locked dart direction while nipping, and seconds into it. The hit request
+	 * goes at `swingAt` (once, then `swung`). A `lone` sting's dart ends at
+	 * `end` and is the critter's own; a group nip's darts end together.
+	 */
+	dart: { x: number; z: number; swung: boolean; t: number; swingAt: number; end: number; lone: boolean } | null;
+	/** Seconds left of this critter's own sting tell, 0 when not stinging. */
+	tell: number;
+	/** Seconds since it was last hit. */
+	hitAgo: number;
 }
 
 /** One swarm's simulation state on the XZ plane. Pure data so it is unit-testable without Three. */
@@ -78,6 +101,8 @@ export interface Swarm {
 	timer: number;
 	/** Seconds until the next bunch may start. */
 	cooldown: number;
+	/** Seconds until the next lone sting may start. */
+	sting: number;
 	/** Where it hovers when there is no heir to fly at. */
 	homeX: number;
 	homeZ: number;
@@ -91,7 +116,8 @@ export interface Swarm {
 }
 
 export type SwarmAction =
-	| { type: 'telegraph'; durationMs: number; position: Vec2 }
+	/** A group tell, or with `member` one critter's sting tell. */
+	| { type: 'telegraph'; durationMs: number; position: Vec2; member?: number }
 	| { type: 'attack'; member: number; origin: Vec2; direction: Vec2; radius: number };
 
 const GOLDEN_ANGLE = Math.PI * (3 - Math.sqrt(5));
@@ -116,9 +142,9 @@ export function createSwarm(x: number, z: number, count: number | undefined, str
 	const members: Critter[] = [];
 	for (let i = 0; i < n; i++) {
 		const s = slot(i, SWARM.spacing);
-		members.push({ x: x + s.x, z: z + s.z, vx: 0, vz: 0, kx: 0, kz: 0, fx: 0, fz: 1, alive: true, dart: null });
+		members.push({ x: x + s.x, z: z + s.z, vx: 0, vz: 0, kx: 0, kz: 0, fx: 0, fz: 1, alive: true, dart: null, tell: 0, hitAgo: Infinity });
 	}
-	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members };
+	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, sting: SWARM.firstSting, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members };
 }
 
 export function aliveCount(s: Swarm): number {
@@ -147,10 +173,13 @@ export function hitSwarm(s: Swarm, member: number, direction: Vec2, knockback: n
 	const len = Math.hypot(direction.x, direction.z) || 1;
 	m.kx = (direction.x / len) * knockback;
 	m.kz = (direction.z / len) * knockback;
+	// A hit stops this critter's own sting.
+	m.hitAgo = 0;
+	m.tell = 0;
 	if (s.state === 'bunch' || s.state === 'nip') {
 		s.state = 'scatter';
 		s.timer = SWARM.stagger;
-		for (const c of s.members) c.dart = null;
+		for (const c of s.members) if (c.dart && !c.dart.lone) c.dart = null;
 	}
 }
 
@@ -175,6 +204,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 	const decay = Math.max(0, 1 - 10 * dt);
 	for (const m of s.members) {
 		if (!m.alive) continue;
+		m.hitAgo += dt;
 		m.x += m.kx * dt;
 		m.z += m.kz * dt;
 		m.kx *= decay;
@@ -222,6 +252,18 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 				}
 			} else {
 				s.cooldown -= dt;
+				s.sting -= dt;
+				// Not when the group is about to bunch: a sting in flight would leave a gap in the bunch.
+				if (s.sting <= 0 && s.cooldown > SWARM.stingTell + SWARM.nipTime * 2) {
+					const i = stinger(s, target);
+					if (i < 0) s.sting = 0.25;
+					else {
+						const m = s.members[i]!;
+						m.tell = SWARM.stingTell;
+						s.sting = SWARM.stingCooldown[0] + (SWARM.stingCooldown[1] - SWARM.stingCooldown[0]) * rand();
+						out.push({ type: 'telegraph', durationMs: SWARM.stingTell * 1000, position: { x: m.x, z: m.z }, member: i });
+					}
+				}
 				if (s.cooldown <= 0) {
 					s.state = 'bunch';
 					s.timer = SWARM.telegraph;
@@ -247,7 +289,8 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 				s.state = 'nip';
 				s.timer = SWARM.nipTime;
 				const order = s.members
-					.map((m, i) => ({ i, d: m.alive ? Math.hypot(m.x - target.x, m.z - target.z) : Infinity }))
+					// A critter already on its own sting keeps that dart.
+					.map((m, i) => ({ i, d: m.alive && !m.dart ? Math.hypot(m.x - target.x, m.z - target.z) : Infinity }))
 					.filter((o) => o.d < Infinity)
 					.sort((a, b) => a.d - b.d)
 					.slice(0, SWARM.nippers);
@@ -256,7 +299,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 					const dx = target.x - m.x;
 					const dz = target.z - m.z;
 					const d = Math.hypot(dx, dz) || 1;
-					m.dart = { x: dx / d, z: dz / d, swung: false };
+					m.dart = { x: dx / d, z: dz / d, swung: false, t: 0, swingAt: SWARM.nipTime / 2, end: SWARM.nipTime, lone: false };
 				}
 			}
 			break;
@@ -274,16 +317,38 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 	for (let i = 0; i < s.members.length; i++) {
 		const m = s.members[i]!;
 		if (!m.alive) continue;
+		// A sting tell runs out: dart at the heir, aim locked now.
+		if (m.tell > 0) {
+			m.tell -= dt;
+			if (m.tell <= 0) {
+				m.tell = 0;
+				if (target) {
+					const dx = target.x - m.x;
+					const dz = target.z - m.z;
+					const d = Math.hypot(dx, dz) || 1;
+					// It stings from outside a swing's reach, so its hit request comes as it arrives, not mid-dart.
+					const swingAt = Math.max(0, d - SWARM.stingStop) / SWARM.nipSpeed;
+					m.dart = { x: dx / d, z: dz / d, swung: false, t: 0, swingAt, end: swingAt + SWARM.nipTime / 2, lone: true };
+				}
+			}
+		}
 		if (m.dart) {
 			m.x += m.dart.x * SWARM.nipSpeed * dt;
 			m.z += m.dart.z * SWARM.nipSpeed * dt;
 			m.fx = m.dart.x;
 			m.fz = m.dart.z;
+			m.dart.t += dt;
 			// One hit request per dart, at its midpoint, so a dash or side-step at the end of the tell escapes.
-			if (!m.dart.swung && s.timer <= SWARM.nipTime / 2) {
+			if (!m.dart.swung && m.dart.t >= m.dart.swingAt) {
 				m.dart.swung = true;
 				const ahead = SWARM.radius * 0.8;
 				out.push({ type: 'attack', member: i, origin: { x: m.x + m.dart.x * ahead, z: m.z + m.dart.z * ahead }, direction: { x: m.dart.x, z: m.dart.z }, radius: SWARM.hitRadius });
+			}
+			// A lone sting ends on its own; the group's nip ends together below.
+			if (m.dart.lone && m.dart.t >= m.dart.end) {
+				m.vx = m.dart.x * SWARM.speed;
+				m.vz = m.dart.z * SWARM.speed;
+				m.dart = null;
 			}
 			continue;
 		}
@@ -318,7 +383,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 		s.state = 'scatter';
 		s.timer = SWARM.recover;
 		for (const m of s.members) {
-			if (!m.dart) continue;
+			if (!m.dart || m.dart.lone) continue;
 			// Carry the dart's speed into the drift back so it doesn't stop dead.
 			m.vx = m.dart.x * SWARM.speed;
 			m.vz = m.dart.z * SWARM.speed;
@@ -328,6 +393,40 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 
 	separate(s, spacing * 0.9);
 	return out;
+}
+
+/**
+ * The critter that stings next, or -1: one in range that isn't reeling from a
+ * hit, from the flank. The heir is most likely swinging at the nearest
+ * critter, so the sting comes from the one at the widest angle from it.
+ */
+function stinger(s: Swarm, target: Vec2): number {
+	let near = -1;
+	let nearD = Infinity;
+	s.members.forEach((m, i) => {
+		const d = Math.hypot(m.x - target.x, m.z - target.z);
+		if (m.alive && d < nearD) {
+			near = i;
+			nearD = d;
+		}
+	});
+	if (near < 0) return -1;
+	const n = s.members[near]!;
+	const ax = (n.x - target.x) / (nearD || 1);
+	const az = (n.z - target.z) / (nearD || 1);
+	let best = -1;
+	let bestDot = Infinity;
+	s.members.forEach((m, i) => {
+		if (!m.alive || m.dart || m.tell > 0 || m.hitAgo < SWARM.stingAfterHit) return;
+		const d = Math.hypot(m.x - target.x, m.z - target.z);
+		if (d < SWARM.stingRange[0] || d > SWARM.stingRange[1]) return;
+		const dot = ((m.x - target.x) * ax + (m.z - target.z) * az) / d;
+		if (dot < bestDot) {
+			best = i;
+			bestDot = dot;
+		}
+	});
+	return best;
 }
 
 /** Push live, non-darting critters apart to at least `min`. Two passes settle a tight bunch. */

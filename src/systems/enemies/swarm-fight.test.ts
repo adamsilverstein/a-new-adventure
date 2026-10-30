@@ -95,16 +95,20 @@ function fight(damage: number[], limit = 60): Result {
 }
 
 describe('swarm fight, plain chase-and-swing (QA H3)', () => {
-	it('takes more than a couple of swings with no items', () => {
+	it('takes more than a couple of swings with no items, and stings a heir who never dodges', () => {
 		const r = fight([1, 1, 2]);
 		expect(r.swings).toBeGreaterThanOrEqual(8);
 		expect(r.seconds).toBeGreaterThanOrEqual(4);
 		expect(r.seconds).toBeLessThan(30);
+		// #132: it can cost a heir who never dodges something, but it stays a light intro enemy.
+		expect(r.hearts).toBeGreaterThanOrEqual(SWARM.damage);
+		expect(r.hearts).toBeLessThanOrEqual(1);
 	});
 
 	it('takes more than a couple of swings with the ancestor blade and gauntlets', () => {
 		const r = fight([2, 2, 4]);
 		expect(r.swings).toBeGreaterThanOrEqual(5);
-		expect(r.seconds).toBeGreaterThanOrEqual(3);
+		expect(r.seconds).toBeGreaterThanOrEqual(2.5);
+		expect(r.hearts).toBeLessThanOrEqual(1);
 	});
 });

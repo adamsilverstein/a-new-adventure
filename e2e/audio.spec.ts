@@ -167,12 +167,24 @@ test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({
 		undefined,
 		{ timeout: 30_000 },
 	);
-	// Bring it low through combat/, the way guardian.spec does: it kneels and the choice opens.
+	// Bring it low through combat/, the way guardian.spec does: with #119's guard a hit only lands in full
+	// in an opening (dazed or recovering), so step the fight and strike in those. It kneels and the choice opens.
 	await page.evaluate(() => {
-		const g = window.__game as unknown as { guardian: { x: number; z: number; state: string } | null; emit(t: string, p: object): void };
-		for (let i = 0; i < 40 && g.guardian?.state !== 'kneel'; i++) {
-			const { x, z } = g.guardian!;
-			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 2, knockback: 6 });
+		const g = window.__game as unknown as {
+			guardian: { x: number; z: number; state: string } | null;
+			emit(t: string, p: object): void;
+			do(a: string, ...args: unknown[]): unknown;
+			step(n: number): void;
+			ctx: { entities: { player: { teleport(p: object): void } } };
+		};
+		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian!;
+			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			else {
+				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
 		}
 	});
 	const a = await audio(page);

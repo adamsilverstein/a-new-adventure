@@ -66,6 +66,8 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 		const bunched = g.swarms[0]?.state === 'bunch';
 		// Dash a reaction time into the tell, once the wider cloud has pulled in.
 		g.step(24);
+		// A lone critter can sting before the bunch (#132), so judge the dash by the hearts it costs, not by a full 3.
+		const heartsBefore = g.hearts.hearts;
 		const s = g.swarms[0]!;
 		const p = g.ctx.entities.player.position;
 		const dx = s.x - p.x;
@@ -76,10 +78,10 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 		g.step(1);
 		g.press('dash', false);
 		g.step(20);
-		return { bunched, before: s.alive, after: g.swarms[0]?.alive ?? 0, hearts: g.hearts.hearts };
+		return { bunched, before: s.alive, after: g.swarms[0]?.alive ?? 0, heartsBefore, hearts: g.hearts.hearts };
 	});
 	expect(out.bunched).toBe(true);
 	expect(out.before).toBe(8);
 	expect(out.after).toBeLessThanOrEqual(out.before / 2);
-	expect(out.hearts).toBe(3);
+	expect(out.heartsBefore - out.hearts).toBe(0);
 });

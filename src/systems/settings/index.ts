@@ -64,6 +64,7 @@ export function createSettingsSystem(): GameSystem {
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
 	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
+	let resumeButton: HTMLButtonElement;
 	let lastFocus: { el: Element; id: string } | null = null;
 	let quietFocus = false;
 	let capture: { device: Device; action: Action; elapsed: number; padStart: boolean[] } | null = null;
@@ -130,7 +131,8 @@ export function createSettingsSystem(): GameSystem {
 	}
 
 	function build(): void {
-		const resume = el('button', { type: 'button', className: 'ana-primary', autofocus: true }, t('settings.resume'));
+		const resume = el('button', { type: 'button', className: 'ana-primary', autofocus: true, id: 'menu-resume' }, t('settings.resume'));
+		resumeButton = resume;
 		resume.addEventListener('click', () => close());
 		status = el('p', { className: 'ana-status', id: 'settings-status' });
 		status.setAttribute('role', 'status');
@@ -207,7 +209,8 @@ export function createSettingsSystem(): GameSystem {
 		}
 
 		dialog.append(
-			el('header', { className: 'ana-menu-head' }, el('h2', { id: 'settings-title' }, t('settings.title')), tablist, resume),
+			// Resume before the tab row, in reading and Tab order alike.
+			el('header', { className: 'ana-menu-head' }, el('h2', { id: 'settings-title' }, t('settings.title')), resume, tablist),
 			settingsPanel,
 			familyPanel,
 			mapPanel,
@@ -258,7 +261,11 @@ export function createSettingsSystem(): GameSystem {
 	}
 
 	/** Switch tab, drawing Family and Map fresh from the save, and tell listeners which screen is up. */
-	function showTab(next: Tab, focus = true): void {
+	/**
+	 * Where focus goes on a tab switch: the tab itself (mouse, keyboard arrows
+	 * on the tab row) or the tab's first item (pad, opening).
+	 */
+	function showTab(next: Tab, focus: 'tab' | 'content' = 'tab'): void {
 		const prev = tab;
 		tab = next;
 		// A New kingdom question left open would sit hidden on the Settings tab, and B would try to focus into it.
@@ -272,23 +279,28 @@ export function createSettingsSystem(): GameSystem {
 		}
 		if (next === 'family') renderFamily(familyList, familyTree(ctx.kingdom.get()), ROOMS);
 		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
-		if (focus) {
-			const here = next === 'map' ? mapGrid.querySelector<HTMLElement>('[aria-current]') : null;
-			(here ?? tabButtons.get(next))!.focus();
-		}
+		if (focus === 'tab') tabButtons.get(next)!.focus();
+		else if (focus === 'content') firstItem(next).focus();
 		if (prev === next) return;
 		if (prev !== 'settings') ctx.bus.emit('screen:closed', { screen: prev });
 		if (next !== 'settings') ctx.bus.emit('screen:opened', { screen: next });
 	}
 
-	function stepTab(d: number): void {
-		showTab(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length]);
+	/** Resume on Settings, the first heir on Family, the heir's room on Map. */
+	function firstItem(id: Tab): HTMLElement {
+		if (id === 'family') return familyList.querySelector<HTMLElement>('.family-heir') ?? resumeButton;
+		if (id === 'map') return mapGrid.querySelector<HTMLElement>('[aria-current]') ?? mapGrid.querySelector<HTMLElement>('.map-room') ?? resumeButton;
+		return resumeButton;
+	}
+
+	function stepTab(d: number, focus: 'tab' | 'content' = 'tab'): void {
+		showTab(TABS[(TABS.indexOf(tab) + d + TABS.length) % TABS.length], focus);
 	}
 
 	/** The map key opens the map, and closes the menu when the map is already showing. */
 	function toggleMap(): void {
 		if (tab === 'map') close();
-		else showTab('map');
+		else showTab('map', 'content');
 	}
 
 	/** telemetry/ owns the data; the menu only asks for it. */
@@ -408,7 +420,8 @@ export function createSettingsSystem(): GameSystem {
 		dialog.showModal();
 		// Paused first, then which screen: listeners see the menu open before the map or family on top of it.
 		ctx.bus.emit('game:paused', {});
-		showTab(start, start !== 'settings');
+		// Resume first, so it is one press away; the map key opens on the heir's room.
+		showTab(start, 'content');
 		quietFocus = false;
 		lastFocus = document.activeElement ? { el: document.activeElement, id: document.activeElement.id } : null;
 		const pad = firstPad();
@@ -445,14 +458,18 @@ export function createSettingsSystem(): GameSystem {
 	}
 
 	function focusables(): HTMLElement[] {
-		return [...dialog.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter((e) => !e.closest('[hidden]') && !(e as HTMLButtonElement).disabled);
+		// The tab row is left and right (and LB and RB), so up and down never land on it.
+		return [...dialog.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter(
+			(e) => e.getAttribute('role') !== 'tab' && !e.closest('[hidden]') && !(e as HTMLButtonElement).disabled,
+		);
 	}
 
 	function padCommand(cmd: PadCommand): void {
 		const active = document.activeElement as HTMLElement | null;
 		const list = focusables();
 		const i = active ? list.indexOf(active) : -1;
-		const move = (d: number) => list[(i + d + list.length) % list.length]?.focus();
+		// From the tab row (after a click), down goes to Resume and up to the last item.
+		const move = (d: number) => list[i < 0 ? (d > 0 ? 0 : list.length - 1) : (i + d + list.length) % list.length]?.focus();
 		const isRange = active instanceof HTMLInputElement && active.type === 'range';
 		if (active?.classList.contains('map-room') && ['up', 'down', 'left', 'right'].includes(cmd)) {
 			const next = mapNeighbour(active, cmd as 'up' | 'down' | 'left' | 'right');
@@ -461,7 +478,7 @@ export function createSettingsSystem(): GameSystem {
 		switch (cmd) {
 			case 'prevTab':
 			case 'nextTab':
-				return stepTab(cmd === 'prevTab' ? -1 : 1);
+				return stepTab(cmd === 'prevTab' ? -1 : 1, 'content');
 			case 'map':
 				return toggleMap();
 			case 'up':
@@ -476,7 +493,8 @@ export function createSettingsSystem(): GameSystem {
 					active.dispatchEvent(new Event('input', { bubbles: true }));
 					return;
 				}
-				return move(cmd === 'left' ? -1 : 1);
+				// Off a slider (and past the map's edge), left and right switch tabs.
+				return stepTab(cmd === 'left' ? -1 : 1, 'content');
 			case 'activate':
 				if (active && active !== dialog && !isRange) active.click();
 				return;

@@ -145,8 +145,8 @@ test('a gamepad reaches New kingdom, and B backs out of the question', async ({ 
 	};
 	await tap(9);
 	await expect(page.locator('#settings-menu')).toBeVisible();
-	// #93's tab bar sits above Resume in the pad order, so D-pad up from the first tab wraps to the last control: New kingdom.
-	await page.locator('#tab-settings').focus();
+	// The menu opens on Resume, and up and down skip the tab row, so D-pad up wraps straight to the last control: New kingdom.
+	await expect(page.locator('#menu-resume')).toBeFocused();
 	await tap(12);
 	await expect(page.locator('#kingdom-new')).toBeFocused();
 	await tap(0);

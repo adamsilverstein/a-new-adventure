@@ -206,3 +206,69 @@ test('leaving Settings with the New kingdom question open cancels it, so B on an
 	await expect(page.locator('#kingdom-new')).toBeVisible();
 	await expect(page.locator('#kingdom-confirm')).toBeHidden();
 });
+
+test('the pad opens on Resume, up and down skip the tab row, left and right switch tabs (#120)', async ({ page }) => {
+	await page.addInitScript(() => {
+		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+		(window as unknown as { __pad: typeof pad }).__pad = pad;
+		Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+	});
+	await bootFixture(page, 'screens-pad-order');
+	const tap = async (button: number) => {
+		for (const pressed of [true, false]) {
+			await page.evaluate(
+				([b, p]) =>
+					new Promise((done) => {
+						(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number].pressed = p as boolean;
+						requestAnimationFrame(() => requestAnimationFrame(done));
+					}),
+				[button, pressed],
+			);
+		}
+	};
+	const focusedRole = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? document.activeElement?.tagName ?? null);
+	await tap(9);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await page.screenshot({ path: 'docs/pr-media/120/menu-opens-on-resume.png' });
+	for (let i = 0; i < 4; i++) {
+		await tap(13);
+		expect(await focusedRole()).not.toBe('tab');
+	}
+	await tap(12);
+	await tap(12);
+	await tap(12);
+	await tap(12);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	// Up from Resume wraps to the bottom of Settings, never to the tab row.
+	await tap(12);
+	expect(await focusedRole()).not.toBe('tab');
+	await tap(13);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+
+	// Right off a button switches tab, onto that tab's first item.
+	await tap(15);
+	expect(await menuTab(page)).toBe('family');
+	await expect(page.locator('#family-1')).toBeFocused();
+	await tap(14);
+	expect(await menuTab(page)).toBe('settings');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await tap(4);
+	expect(await menuTab(page)).toBe('map');
+	await expect(page.locator('#map-village')).toBeFocused();
+	await tap(5);
+	expect(await menuTab(page)).toBe('settings');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+});
+
+test('keyboard: Resume comes before the tab row, and arrows on a tab switch tabs', async ({ page }) => {
+	await bootFixture(page, 'screens-key-order');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#tab-settings')).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	expect(await menuTab(page)).toBe('family');
+	await expect(page.locator('#tab-family')).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+});

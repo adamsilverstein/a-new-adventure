@@ -11,7 +11,7 @@ Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-s
 
 Rules ([`rules.ts`](rules.ts))
 - Teams: the heir hits enemies and neutral breakables; enemies hit only the heir.
-- **Dash-smash:** while `player.dashing`, any breakable or swarm critter (#57) the heir's body touches takes 1 damage, once per target per dash, bursting along the dash direction. Dash contact does not hurt other enemies. player/ and world/ should not detect dash contact themselves.
+- **Dash-smash:** while `player.dashing`, any breakable the heir's body touches takes 1 damage and any swarm critter (#57) pops outright, once per target per dash, bursting along the dash direction. Dash contact does not hurt other enemies. player/ and world/ should not detect dash contact themselves.
 - **I-frames:** the heir ignores enemy attacks while dashing, for 1 s after taking a hit, and while not `controllable`.
 - Knockback: `HitInfo.direction` is a unit vector away from the hit (biased along the swing) for bodies, and the swing or dash direction for breakables. `knockback` is a speed in m/s; owners apply it in `onHit`.
 - Hearts can be fractional: the damage-taken assist scales damage on the heir (0.5 makes a hit cost half a heart), so hud/ should draw half hearts rather than round. At 0 the heir takes no hits at all (no `player:damaged`, no i-frames).

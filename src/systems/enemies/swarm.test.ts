@@ -40,6 +40,8 @@ describe('swarm', () => {
 
 	it('flocking keeps spacing while circling the heir', () => {
 		const s = createSwarm(0, 0, 8);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		const target = { x: 4, z: 0 };
 		let worst = Infinity;
 		run(s, target, 4, (sw) => {
@@ -51,6 +53,8 @@ describe('swarm', () => {
 
 	it('circles at a distance rather than sitting on the heir', () => {
 		const s = createSwarm(0, 0, 6);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		s.cooldown = 99;
 		const target = { x: 3, z: 0 };
 		run(s, target, 0.8, (sw) => sw.state === 'circle');
@@ -63,6 +67,8 @@ describe('swarm', () => {
 
 	it('bunches tight and buzzes for the whole tell before any nip', () => {
 		const s = createSwarm(0, 0, 8);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		const target = { x: 4, z: 0 };
 		const actions = run(s, target, 6, (_sw, a) => a.some((x) => x.type === 'attack'));
 		const tell = actions.find((x) => x.a.type === 'telegraph')!;
@@ -76,6 +82,8 @@ describe('swarm', () => {
 
 	it('gathers into a bunch about a dash wide by the end of the tell', () => {
 		const s = createSwarm(0, 0, 8);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		const target = { x: 4, z: 0 };
 		run(s, target, 6, (sw) => sw.state === 'bunch');
 		run(s, target, SWARM.telegraph - 2 * DT);
@@ -91,6 +99,8 @@ describe('swarm', () => {
 
 	it('sends nippers at the heir, nearest first, each with one quarter-heart request', () => {
 		const s = createSwarm(0, 0, 6);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		const target = { x: 4, z: 0 };
 		const actions = run(s, target, 6, (sw) => sw.state === 'scatter').filter((x) => x.a.type === 'attack');
 		expect(actions).toHaveLength(SWARM.nippers);
@@ -103,10 +113,52 @@ describe('swarm', () => {
 		expect(SWARM.damage).toBe(0.25);
 	});
 
-	it('waits out the nip cooldown between nips', () => {
+	it('between group nips, a critter just out of swing reach stings alone, after its own tell', () => {
 		const s = createSwarm(0, 0, 6);
 		const target = { x: 4, z: 0 };
-		const tells = run(s, target, 12).filter((x) => x.a.type === 'telegraph').map((x) => x.t);
+		s.cooldown = 99;
+		run(s, target, 1, (sw) => sw.state === 'circle');
+		s.cooldown = 99;
+		s.sting = 0;
+		// One critter in sting range; the rest out of it.
+		s.members.forEach((m, i) => {
+			m.x = i === 3 ? target.x - 2 : target.x - 6;
+			m.z = target.z;
+		});
+		const actions = run(s, target, SWARM.stingTell + SWARM.nipTime);
+		const tell = actions.find((x) => x.a.type === 'telegraph')!;
+		expect(tell.a).toMatchObject({ durationMs: SWARM.stingTell * 1000, member: 3 });
+		const sting = actions.find((x) => x.a.type === 'attack')!;
+		expect(sting.a).toMatchObject({ member: 3 });
+		expect(sting.t - tell.t).toBeGreaterThanOrEqual(SWARM.stingTell + SWARM.nipTime / 2 - 2 * DT);
+		expect(s.state).toBe('circle');
+	});
+
+	it('a critter that was just hit does not sting, and a hit cancels a sting tell', () => {
+		const s = createSwarm(0, 0, 6);
+		const target = { x: 4, z: 0 };
+		run(s, target, 1, (sw) => sw.state === 'circle');
+		s.cooldown = 99;
+		for (const m of s.members) {
+			m.x = target.x - 2;
+			m.z = target.z;
+		}
+		s.members.forEach((_, i) => hitSwarm(s, i, { x: -1, z: 0 }, 0));
+		s.sting = 0;
+		expect(run(s, target, SWARM.stingAfterHit * 0.5).filter((x) => x.a.type === 'telegraph')).toEqual([]);
+		run(s, target, SWARM.stingAfterHit, (_sw, a) => a.some((x) => x.type === 'telegraph'));
+		const i = s.members.findIndex((m) => m.tell > 0);
+		expect(i).toBeGreaterThanOrEqual(0);
+		hitSwarm(s, i, { x: -1, z: 0 }, 0);
+		expect(s.members[i]!.tell).toBe(0);
+	});
+
+	it('waits out the nip cooldown between nips', () => {
+		const s = createSwarm(0, 0, 6);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
+		const target = { x: 4, z: 0 };
+		const tells = run(s, target, 12).filter((x) => x.a.type === 'telegraph' && x.a.member === undefined).map((x) => x.t);
 		expect(tells.length).toBeGreaterThanOrEqual(2);
 		// Tell, dart, drift back out, then the cooldown (0.5 of the way through its range with this rand).
 		const gap = SWARM.telegraph + SWARM.nipTime + SWARM.recover + (SWARM.cooldown[0] + SWARM.cooldown[1]) / 2;
@@ -115,6 +167,8 @@ describe('swarm', () => {
 
 	it('a hit during the tell scatters the swarm and cancels the nip', () => {
 		const s = createSwarm(0, 0, 6);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
 		const target = { x: 4, z: 0 };
 		run(s, target, 6, (sw) => sw.state === 'bunch');
 		hitSwarm(s, 0, { x: 1, z: 0 }, SWARM.knockback);

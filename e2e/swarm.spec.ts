@@ -57,6 +57,8 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 	const out = await game(page, (g) => {
 		// Dash a reaction time into the tell, once the wider cloud has pulled in.
 		g.step(24);
+		// A lone sting (#132) may already have landed while it circled; the dash itself must cost nothing.
+		const heartsBefore = g.hearts.hearts;
 		const s = g.swarms[0]!;
 		const p = g.ctx.entities.player.position;
 		const dx = s.x - p.x;
@@ -67,9 +69,9 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 		g.step(1);
 		g.press('dash', false);
 		g.step(20);
-		return { before: s.alive, after: g.swarms[0]?.alive ?? 0, hearts: g.hearts.hearts };
+		return { before: s.alive, after: g.swarms[0]?.alive ?? 0, lost: heartsBefore - g.hearts.hearts };
 	});
 	expect(out.before).toBe(8);
 	expect(out.after).toBeLessThanOrEqual(out.before / 2);
-	expect(out.hearts).toBe(3);
+	expect(out.lost).toBe(0);
 });

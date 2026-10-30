@@ -240,6 +240,9 @@ export function createLootSystem(): GameSystem {
 			// The pouch still counts during a cinematic; only the sack leaves the shot.
 			c.bus.on('cinematic:started', () => void (sack.hidden = true));
 			c.bus.on('cinematic:ended', () => void (sack.hidden = false));
+			// A reset or new run mid-cinematic never sees its ended event; don't leave the sack hidden.
+			c.bus.on('kingdom:reset', () => void (sack.hidden = false));
+			c.bus.on('run:started', () => void (sack.hidden = false));
 			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
 			leaveCarried();
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();

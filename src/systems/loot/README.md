@@ -5,7 +5,7 @@ Coins sprayed from breakables, chests and enemies, magnet-pulled into the carrie
 | | |
 |---|---|
 | Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered`, `fx:rumble` (on bank) |
-| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` (drops the pouch), `cinematic:started` / `cinematic:ended` (the sack leaves the shot), window `pagehide` and `visibilitychange` |
+| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` (drops the pouch), `cinematic:started` / `cinematic:ended` (the sack leaves the shot; `kingdom:reset` and `run:started` bring it back), window `pagehide` and `visibilitychange` |
 | Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics`, `kingdom.systems.loot` (and `save()` on bank, relic drop and recovery, and on `pagehide` while carrying), the `<roomId>:bank` interactable, Rapier bodies on `Layer.pickup`, scene objects `loot:coins`, `loot:pouch`, `loot:bank-fx`, `loot:relic:<id>`, overlay `.loot-float` |
 | Reads | `world/rooms` (prop `loot` values, the `bank` prop of the current state, room size), `ctx.entities.player` (feet position, `facing`, `controllable`) |
 

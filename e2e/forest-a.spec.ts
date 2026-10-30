@@ -116,6 +116,11 @@ test('the tell on the door ahead rides the screen edge until it comes into view 
 	expect(Math.abs(at.x)).toBeLessThan(1);
 	expect(Math.abs(at.y)).toBeLessThan(1);
 	expect(at.x).toBeGreaterThan(0.5);
+	// Pins are play UI: they hide for the length of a cinematic and come back after (#146).
+	await page.evaluate(() => (window.__game as Any).ctx.bus.emit('cinematic:started', { id: 'test' }));
+	await expect.poll(async () => (await pin())?.visible, { timeout: 5_000 }).toBe(false);
+	await page.evaluate(() => (window.__game as Any).ctx.bus.emit('cinematic:ended', { id: 'test' }));
+	await expect.poll(async () => (await pin())?.visible, { timeout: 5_000 }).toBe(true);
 	// No pin for the door the heir just came through.
 	expect(await page.evaluate(() => Boolean((window.__game as Any).ctx.scene.getObjectByName('tell-pin:south')))).toBe(false);
 	// Near the east door the tell itself is in view, so the pin hides.

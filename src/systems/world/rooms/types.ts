@@ -81,6 +81,8 @@ export interface PropDef {
 	rotation?: number;
 	/** Coin value hint for loot/ when smashed or opened. */
 	loot?: number;
+	/** A detour prize (see prizes.ts): world/ marks it with a glint until it is opened. */
+	prize?: boolean;
 }
 
 export interface SpawnDef {

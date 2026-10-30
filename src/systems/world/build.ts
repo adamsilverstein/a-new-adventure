@@ -32,6 +32,7 @@ import {
 } from './geometry';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { buildGlint } from './glint';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -739,6 +740,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			animators.push((t) => (banner.rotation.y = Math.sin(t * 2.2) * 0.25));
 		}
 		collider(rapier.ColliderDesc.cuboid(w / 2, h / 2, d / 2), Layer.static, prop.x, h / 2, prop.z, prop.rotation ?? 0);
+		if (prop.prize) {
+			// A detour prize: glints until it's opened, so the door's tell promises something (prizes.ts).
+			const glint = buildGlint();
+			glint.group.position.set(prop.x, 0, prop.z);
+			group.add(glint.group);
+			animators.push((t) => glint.animate(t, !isOpen()));
+		}
 		let lidOpen = isOpen() ? 1 : 0;
 		animators.push(() => {
 			const target = isOpen() ? 1 : 0;

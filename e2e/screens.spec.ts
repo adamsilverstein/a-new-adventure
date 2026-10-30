@@ -13,6 +13,8 @@ type Hook = GameHook & {
 };
 
 const MEDIA = 'docs/pr-media/72';
+/** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=1 npx playwright test ...`. */
+const capture = (page: Page, path: string) => (process.env.CAPTURE === '1' ? page.screenshot({ path }).then(() => undefined) : Promise.resolve());
 
 // Boots, plays generations or reloads; slow on a busy machine.
 test.beforeEach(() => test.slow());
@@ -62,7 +64,7 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	await expect(page.locator('#map-seal-stone')).toHaveCount(0);
 	await page.locator('#map-pot-corridor').focus();
 	await expect(page.locator('#map-detail')).toContainText('Changed in generation 2: Floor collapsed across the middle');
-	await page.screenshot({ path: `${MEDIA}/1-map.png` });
+	await capture(page, `${MEDIA}/1-map.png`);
 
 	await page.locator('#tab-family').click();
 	const heirs = page.locator('.family-heir');
@@ -74,7 +76,7 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	await expect(heirs.nth(1)).toContainText('Spared the forest guardian');
 	await expect(heirs.nth(2)).toContainText('On the road now');
 	await expect(heirs.locator('svg[role="img"]')).toHaveCount(3);
-	await page.screenshot({ path: `${MEDIA}/2-family.png` });
+	await capture(page, `${MEDIA}/2-family.png`);
 
 	// M from another tab flips to the map; M on the map closes the menu.
 	await page.keyboard.press('KeyM');
@@ -205,4 +207,70 @@ test('leaving Settings with the New kingdom question open cancels it, so B on an
 	await tap(9);
 	await expect(page.locator('#kingdom-new')).toBeVisible();
 	await expect(page.locator('#kingdom-confirm')).toBeHidden();
+});
+
+test('the pad opens on Resume, up and down skip the tab row, left and right switch tabs (#120)', async ({ page }) => {
+	await page.addInitScript(() => {
+		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+		(window as unknown as { __pad: typeof pad }).__pad = pad;
+		Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+	});
+	await bootFixture(page, 'screens-pad-order');
+	const tap = async (button: number) => {
+		for (const pressed of [true, false]) {
+			await page.evaluate(
+				([b, p]) =>
+					new Promise((done) => {
+						(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number].pressed = p as boolean;
+						requestAnimationFrame(() => requestAnimationFrame(done));
+					}),
+				[button, pressed],
+			);
+		}
+	};
+	const focusedRole = () => page.evaluate(() => document.activeElement?.getAttribute('role') ?? document.activeElement?.tagName ?? null);
+	await tap(9);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await capture(page, 'docs/pr-media/120/menu-opens-on-resume.png');
+	for (let i = 0; i < 4; i++) {
+		await tap(13);
+		expect(await focusedRole()).not.toBe('tab');
+	}
+	await tap(12);
+	await tap(12);
+	await tap(12);
+	await tap(12);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	// Up from Resume wraps to the bottom of Settings, never to the tab row.
+	await tap(12);
+	expect(await focusedRole()).not.toBe('tab');
+	await tap(13);
+	await expect(page.locator('#menu-resume')).toBeFocused();
+
+	// Right off a button switches tab, onto that tab's first item.
+	await tap(15);
+	expect(await menuTab(page)).toBe('family');
+	await expect(page.locator('#family-1')).toBeFocused();
+	await tap(14);
+	expect(await menuTab(page)).toBe('settings');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await tap(4);
+	expect(await menuTab(page)).toBe('map');
+	await expect(page.locator('#map-village')).toBeFocused();
+	await tap(5);
+	expect(await menuTab(page)).toBe('settings');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+});
+
+test('keyboard: Resume comes before the tab row, and arrows on a tab switch tabs', async ({ page }) => {
+	await bootFixture(page, 'screens-key-order');
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#tab-settings')).toBeFocused();
+	await page.keyboard.press('ArrowRight');
+	expect(await menuTab(page)).toBe('family');
+	await expect(page.locator('#tab-family')).toBeFocused();
+	await page.keyboard.press('Shift+Tab');
+	await expect(page.locator('#menu-resume')).toBeFocused();
 });

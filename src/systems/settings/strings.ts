@@ -49,7 +49,7 @@ export function registerSettingsStrings(): void {
 		'settings.kingdom.keep': 'Keep this kingdom',
 		'settings.kingdom.erase': 'Erase and start over',
 		'settings.kingdom.erased': 'Starting a new kingdom...',
-		'settings.padHint': 'D-pad moves, A selects, B goes back, LB and RB switch tabs, Start resumes.',
+		'settings.padHint': 'D-pad up and down move, left and right (or LB and RB) switch tabs, A selects, B goes back, Start resumes.',
 		'settings.tab.settings': 'Settings',
 		'settings.tab.family': 'Family',
 		'settings.tab.map': 'Map',

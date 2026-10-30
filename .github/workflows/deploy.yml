@@ -1,7 +1,8 @@
 name: Deploy
 
-# Builds the release build on every push and keeps it as an artifact. Pushes
-# to main also deploy, but only to targets that are switched on:
+# Builds the release build on pushes to main (and on demand for any branch)
+# and keeps it as an artifact. Pushes to main also deploy, but only to targets
+# that are switched on:
 # - itch.io: needs the BUTLER_API_KEY secret and the ITCH_TARGET variable
 #   (e.g. `adamsilverstein/a-new-adventure`).
 # - GitHub Pages: needs the PAGES_ENABLED variable set to `true` (a private
@@ -10,7 +11,7 @@ name: Deploy
 
 on:
   push:
-    branches: ['**']
+    branches: [main]
   workflow_dispatch:
 
 permissions:

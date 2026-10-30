@@ -4,6 +4,7 @@ import { buildArena } from './arena';
 import { createBrain, damageTaken, fighting, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { shouldYield } from './memory';
 import { FORMS, type GuardianForm } from './tuning';
+import { Rng } from '@core/rng';
 
 /**
  * QA H3 (#76): a plain chase-and-swing fight, simulated step by step. The heir
@@ -24,16 +25,26 @@ const IFRAMES = 1;
 const BARE = [1, 1, 2];
 const KITTED = [2, 2, 4];
 
+/** Hearts a heir starts with, before any heartwood acorns. */
+const HEARTS = 3;
+
 interface Result {
-	/** Seconds from the heir entering to the kneel, or Infinity. */
+	/** Seconds from the heir entering to the kneel, or Infinity if it never kneels. */
 	kneel: number;
+	/** The heir ran out of hearts first. */
+	died: boolean;
 	swings: number;
+	/** Hearts lost. */
 	hearts: number;
 	charges: number;
 }
 
-/** `halfDodge`: the heir side-steps every other charge that would have hit them, as a heir learning the tell would. */
+/**
+ * `halfDodge`: on each charge tell a seeded coin flip decides whether the heir
+ * side-steps it, as a heir learning the tell would about half the time.
+ */
 function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 120): Result {
+	const coin = new Rng(7);
 	const room = guardianGlade;
 	const arena = buildArena(room, room.states.base);
 	const b: Brain = createBrain(form, 0, 0);
@@ -44,21 +55,16 @@ function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 
 	let combo = 0;
 	let busy = 0;
 	let iframes = 0;
-	const out: Result = { kneel: Infinity, swings: 0, hearts: 0, charges: 0 };
-	/** Charges that would have hit so far, and whether the current one was side-stepped. */
-	let threats = 0;
+	const out: Result = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0 };
+	/** The current charge is being side-stepped. */
 	let dodged = false;
 
 	for (let time = 0; time < limit; time += DT) {
 		// The guardian acts; any attack that touches an un-hurt heir lands.
 		for (const a of stepBrain(b, DT, { x: heir.x, z: heir.z, r: HEIR_R }, arena)) {
-			if (a.type === 'telegraph') dodged = false;
-			if (a.type !== 'attack' || iframes > 0 || dodged) continue;
+			if (a.type === 'telegraph') dodged = a.attack === 'charge' && halfDodge && coin.next() < 0.5;
+			if (a.type !== 'attack' || iframes > 0 || (a.attack === 'charge' && dodged)) continue;
 			if (Math.hypot(a.origin.x - heir.x, a.origin.z - heir.z) > a.radius + HEIR_R) continue;
-			if (a.attack === 'charge' && halfDodge && ++threats % 2 === 0) {
-				dodged = true;
-				continue;
-			}
 			b.landed = true;
 			out.hearts += a.attack === 'sweep' ? t.sweep.damage : t.damage;
 			if (a.attack === 'charge') out.charges++;
@@ -66,6 +72,10 @@ function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 
 			heir.kx = a.direction.x * t.knockback;
 			heir.kz = a.direction.z * t.knockback;
 			busy = 0.3;
+			if (out.hearts >= HEARTS) {
+				out.died = true;
+				return out;
+			}
 		}
 		iframes = Math.max(0, iframes - DT);
 
@@ -106,34 +116,36 @@ function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 
 	return out;
 }
 
-/** Hearts a heir starts with, before any heartwood acorns. */
-const HEARTS = 3;
-
 describe('guardian fight, plain chase-and-swing (QA H3)', () => {
 	for (const [kit, damage] of [['no items', BARE], ['blade and gauntlets', KITTED]] as const) {
 		it(`a heir who never dodges sees the stag charge, and reaches the kneel alive (${kit})`, () => {
 			const r = fight('old-stag', damage);
-			expect(r.charges).toBeGreaterThanOrEqual(2);
-			expect(r.kneel).toBeGreaterThanOrEqual(9);
-			expect(r.kneel).toBeLessThan(40);
 			// The spare-or-slay choice is the playtest's third question: a non-dodger must live to see it.
+			expect(r.died).toBe(false);
 			expect(r.hearts).toBeLessThanOrEqual(HEARTS - 1);
+			expect(r.charges).toBeGreaterThanOrEqual(2);
+			expect(r.kneel).toBeGreaterThanOrEqual(10);
+			expect(r.kneel).toBeLessThanOrEqual(18);
 		});
 
-		it(`a heir who dodges half the charges keeps most of their hearts against the stag (${kit})`, () => {
+		it(`a heir who dodges about half the charges loses at most a heart to the stag (${kit})`, () => {
 			const r = fight('old-stag', damage, true);
+			expect(r.died).toBe(false);
 			expect(r.kneel).toBeLessThan(Infinity);
 			expect(r.hearts).toBeLessThanOrEqual(1);
 		});
 
 		it(`the fawn is harder than the stag, but a half-dodger survives it (${kit})`, () => {
 			const stag = fight('old-stag', damage);
+			const stagHalf = fight('old-stag', damage, true);
 			const r = fight('fawn', damage);
 			const half = fight('fawn', damage, true);
-			expect(r.charges).toBeGreaterThanOrEqual(2);
-			expect(r.hearts).toBeGreaterThan(stag.hearts);
-			expect(half.kneel).toBeLessThan(Infinity);
+			// Harder: it lands more charges (in pairs, half a heart each) and costs at least as many hearts.
+			expect(r.charges).toBeGreaterThan(stag.charges);
+			expect(r.hearts).toBeGreaterThanOrEqual(stag.hearts);
+			expect(half.died).toBe(false);
 			expect(half.hearts).toBeLessThanOrEqual(HEARTS - 1);
+			expect(half.kneel).toBeGreaterThan(stagHalf.kneel);
 		});
 	}
 });

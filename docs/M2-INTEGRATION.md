@@ -43,36 +43,22 @@ them. Order is chosen so shared files grow one layer at a time.
 | 16 | `m2-slow-e2e` ([#102](https://github.com/adamsilverstein/a-new-adventure/pull/102)) | - | `e2e/world.spec.ts`: #89's split cracked-wall tests kept over #102's longer timeout on the old single test |
 | - | Moved tips re-merged | #87, #100, #99, #82, #93, #94, #92 | `telemetry/*`: #100's swarm-as-one-kill lines added. `generation/notes.ts`, `rooms.test.ts`, `build.ts`: integration's side, which already holds both forest sets |
 
-### Tips merged in the latest update (0fa7d76)
+### Heads merged in the latest update
 
-| Branch | Tip |
-|---|---|
-| `m2-art` | 3adab89 |
-| `m2-telemetry` | 64cba6b |
-| `m2-ember` | 6d3035f |
-| `m2-magic` | 7af7efe |
-| `m2-music-layers` | 58ad3d4 |
-| `m2-chime` | 401c1ae |
-| `m2-audio` | 6c05111 |
-| `m2-swarm` | 2bb5dd7 |
-| `m2-screens` | 32d1b06 |
-| `m2-reset` | a60379e |
-| `m2-chest` | 537e055 |
-| `m2-generation` | 4f6d175 |
-| `m2-hud-73` | 3199e66 |
-| `m2-witnesses` | 3f34286 |
-| `m2-story` | 570b4ac |
-| `m2-woodcutters` | 674e265 |
-| `m2-village` | 83f89bd |
-| `m2-forest-a-states` | 20e4ca5 |
-| `m2-forest-a` | 1445d7b |
-| `m2-forest-b-states` | 712a7f2 |
-| `m2-forest-b` | 6e59b1b |
-| `m2-guardian` | 2b34db3 |
-| `m2-heir` | b7786ec |
-| `m2-kit` | 273adef |
-| `m2-seal-cinematic` | 3b8aa80 |
-| `m2-slow-e2e` | e05c682 |
+| PR | Branch | Head |
+|---|---|---|
+| #101 | `m2-hud-73` | de2bfb7 |
+| #97 | `m2-chest` | 45df00d (with generation's stash.spec fix, beac729) |
+| #100 | `m2-telemetry` | 64cba6b |
+| #104 | `m2-heir` | b7786ec |
+| #86 | `m2-forest-a` | 998a931 |
+| #94 | `m2-forest-a-states` | 6af332b |
+| #95 | `m2-forest-b-states` | 712a7f2 |
+| #88 | `m2-ember` | 6d3035f |
+| #99 | `m2-music-layers` | a2575fc (music loads as its own chunk) |
+| #103 | `m2-seal-cinematic` | 3b8aa80 |
+| #105 | `m2-kit` | 2390252 (piece cache) |
+| #108 | `mute-playwright` | da1f088 (cherry-picked: every e2e browser runs with `--mute-audio`) |
 
 Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 (#49), which are M1 leftovers against `main`.
@@ -122,6 +108,10 @@ the wasm while it streams. itch.io and GitHub Pages both serve `.wasm`; if a
 host sends the wrong MIME type, wasm-bindgen falls back to a buffer and still
 loads.
 
+### Per-PR stack (art's measurement)
+
+Without this branch's wasm change, the stack is over the target: first load is 1,859.6 KB gzipped on `m2-art`, 1,864.7 KB with the forest and village rooms, and 1,876.4 KB with the kit (the kit's own share is 11.7 KB). That's 16 KB over the brief's 1.86 MB. Serving Rapier's wasm as a file (#109, also here) wins it back with room to spare: the merged build's first load is now 307 KB of JS plus 1,188 KB of wasm, about 1.50 MB, with music in its own 2 KB chunk loaded after the first gesture.
+
 ## Performance
 
 Headed Chromium at 1280x720, 4 s of frames per room after entering, damage
@@ -170,8 +160,8 @@ telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
 | Finding | Cause | Fix |
 |---|---|---|
 | Stale tips | The local update was held during QA's first pass | Pushed (0fa7d76) with every review-fix tip, listed above |
-| `e2e/stash.spec.ts:82`: the heir moved 2.2 m during the stash-open kneel | Test timing, not the hold. On a loaded machine the round trip from `cinematic:started` to the test's dash and attack presses could pass `skipAfterMs` (2 s), where those presses rightly skip the moment | The presses and their checks run in one page task on the cinematic's first frame (7d30d03), 3/3 under load; sent to generation for #97 |
-| `smoke.spec.ts` "M1 loop": `intro:finished` not within 10 s | Software rendering, not one PR. Headless SwiftShader ran the merged build at 2-3 fps under load average ~50 (boot plus card 12-21 s); with a GPU at the same load it was 60 fps and 3.7-5 s. hud/ caps each frame's share of the card at 0.1 s, so below 10 fps the card stretches in wall time. Bisecting the merges at load ~25: #101's chronicle hold adds 1.5 s of card time (15 frames), and the kit takes software rendering from about 15 to 11 fps; m2-contracts alone runs 15-19 fps | The test's intro wait is 30 s with the reason in a comment (00c4c67). The 10 s handoff budget is a GPU number, measured in the page by `hud.spec` |
+| `e2e/stash.spec.ts:82`: the heir moved 2.2 m during the stash-open kneel | Test timing, not the hold. On a loaded machine the round trip from `cinematic:started` to the test's dash and attack presses could pass `skipAfterMs` (2 s), where those presses rightly skip the moment | generation's version from #97 (beac729) replaces mine: the press, the input-lock check and a deliberate skip run in one page task on stepped time, with the move released inside it |
+| `smoke.spec.ts` "M1 loop": `intro:finished` not within 10 s | Software rendering, not one PR. Headless SwiftShader ran the merged build at 2-3 fps under load average ~50 (boot plus card 12-21 s); with a GPU at the same load it was 60 fps and 3.7-5 s. hud/ caps each frame's share of the card at 0.1 s, so below 10 fps the card stretches in wall time. Bisecting the merges at load ~25: #101's chronicle hold adds 1.5 s of card time (15 frames), and the kit takes software rendering from about 15 to 11 fps; m2-contracts alone runs 15-19 fps | #105's piece cache brought software rendering back to 19-20 fps; boot plus the card is now about 4.7 s headless, so the test keeps its 10 s budget (passes 2/2) |
 
 ## Still open
 

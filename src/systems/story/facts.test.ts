@@ -42,6 +42,7 @@ describe('buildFacts', () => {
 			'room:forest-edge:changed': 3,
 			'room:old-shrine': 'base',
 			changedPlace: 'room.forest-edge',
+			changedOthers: 0,
 			changedRooms: 2,
 			changedThisGeneration: 1,
 			roomsVisited: 3,
@@ -69,6 +70,15 @@ describe('buildFacts', () => {
 			pouch: 7,
 			runRooms: 2,
 		});
+	});
+
+	it('names a changed room other than where the last heir fell, and counts the rest', () => {
+		const save = threeGenerations();
+		save.rooms['well-yard'] = { stateId: 'flooded', changedInGeneration: 3, visited: true, cleared: [], scuffs: [] };
+		const f = buildFacts(save, ROOMS);
+		expect(f.lastRoom).toBe('forest-edge');
+		expect(f.changedPlace).toBe('room.well-yard');
+		expect(f.changedOthers).toBe(1);
 	});
 
 	it('leaves the last heir out for the founder', () => {

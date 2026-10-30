@@ -91,8 +91,8 @@ These commits exist only on `m2-integration`. Each one fixes or wires something 
 | ab66723 | story/ reads NPCs from room data only | Needs #89's and #94's NPC spots under story/ |
 | 23752c3 | telemetry-m2 e2e allows story/'s own storylets | Only fails with story/ merged (magic carried the same idea on #100 as 5b32d8d) |
 | 108f76a | hud-m2 stack-count test grants real copies | Only fails with the real magic/ merged |
-| 5b28c7d | `swarm.spec` clears swarm-hive's own swarm and tests in the open lane south of the hive | #82's arena assumed an empty swarm-hive; #86 authors a swarm there and a hive tree at its centre that stopped the dash |
-| 5b28c7d | `kingdom.spec`'s pad test starts D-pad up from the first tab | #93's tab bar sits above Resume in the pad order, so up from Resume walks the tabs first. It fails on #93's own branch too |
+| 9bccd4d | `swarm.spec` clears swarm-hive's own swarm and tests in the open lane south of the hive | #82's arena assumed an empty swarm-hive; #86 authors a swarm there and a hive tree at its centre that stopped the dash |
+| 9bccd4d | `kingdom.spec`'s pad test starts D-pad up from the first tab | #93's tab bar sits above Resume in the pad order, so up from Resume walks the tabs first. It fails on #93's own branch too |
 | 0893797 | M1 loop keeps its 10 s intro budget (reverts 00c4c67's 30 s) | Holds once #105's piece cache is in |
 | 00ba3d8 | #63's forest tests run without skips | Needs #84, #94 and #95 together |
 | 1b44e5c | ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Spans #88 and #97 |
@@ -189,7 +189,7 @@ telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
 
 ## Local full-suite stand-in (CI is blocked by GitHub billing)
 
-On 12575bb, headless and muted, one worker: typecheck and lint clean, 781 unit tests pass, release build 307 KB JS + 1,188 KB wasm gzipped, and 115 of 119 e2e tests pass (5 skipped by design). The four failures were all seams, fixed after that run: the hud-m2 stack count (108f76a), two swarm tests and the kingdom pad test (5b28c7d). Those specs (hud-m2, swarm, kingdom) pass on the current head.
+On 12575bb, headless and muted, one worker: typecheck and lint clean, 781 unit tests pass, release build 307 KB JS + 1,188 KB wasm gzipped, and 115 of 119 e2e tests pass (5 skipped by design). The four failures were all seams, fixed after that run: the hud-m2 stack count (108f76a), two swarm tests and the kingdom pad test (9bccd4d). Those specs (hud-m2, swarm, kingdom) pass on the current head.
 
 ## Still open
 

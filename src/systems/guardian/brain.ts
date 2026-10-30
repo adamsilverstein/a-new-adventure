@@ -18,6 +18,7 @@ export type BrainState =
 	| 'sweep'
 	| 'recover'
 	| 'stagger'
+	| 'retreat'
 	| 'kneel'
 	| 'fallen'
 	| 'friendly';
@@ -45,6 +46,10 @@ export interface Brain {
 	/** The current attack already landed on the heir, so it stops asking. */
 	landed: boolean;
 	poise: number;
+	/** Set by a stagger: the bound back and the charge after it can't be staggered, so its answer always comes. */
+	armour: boolean;
+	/** Its first attack, which is always a charge (the fawn's a chain of two), whatever the heir does. */
+	opened: boolean;
 	/** Seconds spent kneeling. */
 	kneelTime: number;
 	circleDir: 1 | -1;
@@ -86,6 +91,8 @@ export function createBrain(form: GuardianForm, x: number, z: number, circleDir:
 		chain: 0,
 		landed: false,
 		poise: tuning.poise,
+		armour: false,
+		opened: false,
 		kneelTime: 0,
 		circleDir,
 		kx: 0,
@@ -128,6 +135,7 @@ function startSweep(b: Brain, heir: Target): BrainAction {
 function backToCircle(b: Brain): void {
 	b.state = 'circle';
 	b.cooldown = b.tuning.cooldown;
+	b.armour = false;
 }
 
 /** Advance one fixed step. `heir` is null when the heir can't be targeted (dead, in a cutscene). */
@@ -176,10 +184,11 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 			b.cooldown -= dt;
 			// Crowding it draws a quick sweep rather than a wait.
 			const close = dir.d <= t.sweep.range + heir.r;
-			if (close) b.cooldown = Math.min(b.cooldown, 0.35);
+			if (close && b.opened) b.cooldown = Math.min(b.cooldown, 0.35);
 			if (b.cooldown <= 0) {
-				if (close) out.push(startSweep(b, heir));
+				if (close && b.opened) out.push(startSweep(b, heir));
 				else {
+					b.opened = true;
 					b.chain = t.charge.chain;
 					out.push(startCharge(b, t.charge.telegraph, heir));
 				}
@@ -220,7 +229,7 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 				if (b.chain > 0 && heir) out.push(startCharge(b, t.charge.telegraph * t.charge.chainTell, heir));
 				else {
 					b.state = 'recover';
-					b.timer = t.recover;
+					b.timer = t.chargeRecover;
 				}
 			}
 			break;
@@ -255,10 +264,43 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 			break;
 		}
 		case 'recover':
-		case 'dazed':
-		case 'stagger': {
+		case 'dazed': {
 			b.timer -= dt;
 			if (b.timer <= 0) backToCircle(b);
+			break;
+		}
+		case 'stagger': {
+			b.timer -= dt;
+			if (b.timer > 0) break;
+			// It answers a broken guard: bound clear of the heir, then charge.
+			b.state = 'retreat';
+			b.timer = t.retreat.time;
+			break;
+		}
+		case 'retreat': {
+			const away = heir ? towards(heir, b, b.fx, b.fz) : { x: -b.fx, z: -b.fz, d: 0 };
+			const moved = collide(arena, b.x + away.x * t.retreat.speed * dt, b.z + away.z * t.retreat.speed * dt, t.radius);
+			if (moved.blocked && heir) {
+				// Backed into a tree: slide round the heir instead.
+				const side = collide(arena, b.x - away.z * b.circleDir * t.retreat.speed * dt, b.z + away.x * b.circleDir * t.retreat.speed * dt, t.radius);
+				b.x = side.x;
+				b.z = side.z;
+			} else {
+				b.x = moved.x;
+				b.z = moved.z;
+			}
+			if (heir) {
+				const look = towards(b, heir, b.fx, b.fz);
+				face(b, look.x, look.z);
+			}
+			b.timer -= dt;
+			if (b.timer <= 0) {
+				if (heir) {
+					b.opened = true;
+					b.chain = t.charge.chain;
+					out.push(startCharge(b, t.charge.telegraph, heir));
+				} else backToCircle(b);
+			}
 			break;
 		}
 		case 'kneel':
@@ -303,10 +345,11 @@ export function hitBrain(b: Brain, hit: { direction: { x: number; z: number }; k
 	b.kx += hit.direction.x * hit.knockback * b.tuning.knockScale;
 	b.kz += hit.direction.z * hit.knockback * b.tuning.knockScale;
 	b.poise -= hit.amount * (hit.heavy ? 2 : 1);
-	if (b.poise > 0 || b.state === 'charge' || b.state === 'dazed') return false;
+	if (b.poise > 0 || b.armour || b.state === 'charge' || b.state === 'dazed') return false;
 	b.poise = b.tuning.poise;
 	b.state = 'stagger';
 	b.timer = b.tuning.stagger;
+	b.armour = true;
 	return true;
 }
 
@@ -331,4 +374,18 @@ export function befriendBrain(b: Brain, rest: { x: number; z: number }): void {
 /** Whether it is in a state that can hurt the heir or be fought. */
 export function fighting(b: Brain): boolean {
 	return b.state !== 'kneel' && b.state !== 'fallen' && b.state !== 'friendly';
+}
+
+/** Whether it is open to a full hit: dazed by a crash, or recovering from an attack. */
+export function opened(b: Brain): boolean {
+	return b.state === 'dazed' || b.state === 'recover';
+}
+
+/**
+ * Damage a hit of `amount` really does. In an opening, all of it; otherwise its
+ * antlers turn the blow to a chip of `guard`, however strong the weapon, so a
+ * better blade shortens the fight only by punishing its openings well.
+ */
+export function damageTaken(b: Brain, amount: number): number {
+	return opened(b) ? amount : Math.min(amount, b.tuning.guard);
 }

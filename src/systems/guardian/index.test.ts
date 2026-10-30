@@ -90,11 +90,15 @@ describe('guardian system', () => {
 		expect(s.stag()).toMatchObject({ kind: 'enemy', subkind: 'old-stag', maxHealth: FORMS['old-stag'].health });
 	});
 
-	it('kneels at 20% instead of dying, even to an overkill hit', () => {
+	it('kneels at 20% instead of dying, even to an overkill hit in an opening', () => {
 		const s = setup();
 		s.enter('glade');
-		s.hit(10);
+		// Outside an opening its guard turns even a huge blow to a chip.
+		s.hit(100);
 		expect(s.state()?.state).not.toBe('kneel');
+		expect(s.stag()!.health).toBeCloseTo(FORMS['old-stag'].health - FORMS['old-stag'].guard);
+		// Its opening charge ends in a recovery (or a daze): the full blow lands then.
+		for (let i = 0; i < 600 && !['recover', 'dazed'].includes(s.state()?.state ?? ''); i++) s.step(1 / 60);
 		s.hit(100);
 		expect(s.state()?.state).toBe('kneel');
 		expect(s.names()).toContain('guardian:yielded');

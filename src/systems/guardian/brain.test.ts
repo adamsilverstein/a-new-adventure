@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildArena, clearProp } from './arena';
-import { befriendBrain, createBrain, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction } from './brain';
+import { befriendBrain, createBrain, damageTaken, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction } from './brain';
 import { FORMS } from './tuning';
 
 const DT = 1 / 60;
@@ -37,12 +37,43 @@ describe('guardian brain', () => {
 		expect({ x: b.aimX, z: b.aimZ }).toEqual(aim);
 	});
 
-	it('sweeps its antlers when the heir is close', () => {
+	it('opens with a charge even when the heir crowds it, then sweeps its antlers when close', () => {
 		const b = createBrain('old-stag', 0, 0);
 		const heir = { x: 0, z: 2, r: 0.45 };
-		const actions = run(b, FORMS['old-stag'].intro + 1.5, heir);
+		const first = run(b, FORMS['old-stag'].intro + 0.9, heir);
+		expect(first.find((a) => a.type === 'telegraph')).toMatchObject({ attack: 'charge' });
+		while (b.state !== 'circle') run(b, DT, heir);
+		// Crowd it again wherever the charge left it.
+		const close = { x: b.x, z: b.z + 2, r: 0.45 };
+		const actions = run(b, 1.5, close);
 		expect(actions.find((a) => a.type === 'telegraph')).toMatchObject({ attack: 'sweep' });
 		expect(actions.find((a) => a.type === 'attack')).toMatchObject({ attack: 'sweep' });
+	});
+
+	it('answers a broken guard: bounds back, then charges, and can\'t be staggered until that charge is done', () => {
+		const b = createBrain('old-stag', 0, 0);
+		const heir = { x: 0, z: 2, r: 0.45 };
+		b.state = 'circle';
+		const hit = { direction: { x: 0, z: -1 }, knockback: 6, amount: FORMS['old-stag'].poise, heavy: false };
+		expect(hitBrain(b, hit)).toBe(true);
+		run(b, FORMS['old-stag'].stagger + 0.05, heir);
+		expect(b.state).toBe('retreat');
+		expect(hitBrain(b, hit)).toBe(false);
+		const actions = run(b, FORMS['old-stag'].retreat.time, heir);
+		expect(Math.hypot(b.x - heir.x, b.z - heir.z)).toBeGreaterThan(4);
+		expect(actions.find((a) => a.type === 'telegraph')).toMatchObject({ attack: 'charge' });
+		expect(hitBrain(b, hit)).toBe(false);
+		expect(b.state).toBe('charge-tell');
+	});
+
+	it('takes full damage only in an opening; elsewhere a hit is a chip', () => {
+		const b = createBrain('old-stag', 0, 0);
+		b.state = 'circle';
+		expect(damageTaken(b, 4)).toBe(FORMS['old-stag'].guard);
+		b.state = 'dazed';
+		expect(damageTaken(b, 4)).toBe(4);
+		b.state = 'recover';
+		expect(damageTaken(b, 4)).toBe(4);
 	});
 
 	it('is dazed when a charge ends against a tree', () => {
@@ -83,7 +114,7 @@ describe('guardian brain', () => {
 
 		const c = createBrain('old-stag', 0, 0);
 		c.state = 'charge-tell';
-		const heavy = { ...hit, amount: 2, knockback: 12, heavy: true };
+		const heavy = { ...hit, amount: FORMS['old-stag'].poise / 4, knockback: 12, heavy: true };
 		expect(hitBrain(c, heavy)).toBe(false);
 		expect(hitBrain(c, heavy)).toBe(true);
 	});

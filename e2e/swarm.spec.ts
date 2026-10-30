@@ -31,7 +31,7 @@ async function arena(page: Page, kingdom: string): Promise<void> {
 	});
 }
 
-test('a swarm spawns as a group of one-hit critters', async ({ page }) => {
+test('a swarm spawns as a group of small critters', async ({ page }) => {
 	await arena(page, 'swarm-spawn');
 	const id = await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 2, 3.2, 8));
 	expect(id).toBe('swarm-hive:debug-1');
@@ -55,6 +55,8 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 3.2, 8));
 	await page.waitForFunction(() => (window.__game as SwarmHook).swarms[0]?.state === 'bunch', undefined, { timeout: 10_000 });
 	const out = await game(page, (g) => {
+		// Dash a reaction time into the tell, once the wider cloud has pulled in.
+		g.step(24);
 		const s = g.swarms[0]!;
 		const p = g.ctx.entities.player.position;
 		const dx = s.x - p.x;

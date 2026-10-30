@@ -8,7 +8,8 @@ import { SPAWN_GRACE } from './tuning';
  * and cancels the nip.
  */
 export const SWARM = {
-	health: 1,
+	/** Two swings each, so a swing into the cloud doesn't clear it; a dash still pops them outright (combat/). */
+	health: 2,
 	radius: 0.28,
 	/** Slower than the heir's 7 m/s run, so running away works. */
 	speed: 4.6,
@@ -22,7 +23,7 @@ export const SWARM = {
 	/** Radians per second the cloud drifts around the heir. */
 	orbitRate: 0.6,
 	/** Least centre distance between critters while idle or circling. */
-	spacing: 0.8,
+	spacing: 1.4,
 	/** The same while bunched: nearly touching. */
 	bunchSpacing: 0.6,
 	/** Distance from the heir to the bunch's centre during the tell. */

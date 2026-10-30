@@ -214,8 +214,8 @@ describe('combat', () => {
 
 	it('dash contact pops swarm critters along the dash', () => {
 		const s = setup();
-		const a = s.enemy('a', 0.5, 1, 'swarm');
-		const b = s.enemy('b', 0.7, 1, 'swarm');
+		const a = s.enemy('a', 0.5, 2, 'swarm');
+		const b = s.enemy('b', 0.7, 2, 'swarm');
 		const rusher = s.enemy('r1', 0.6);
 		const died: GameEvents['enemy:died'][] = [];
 		s.bus.on('enemy:died', (e) => died.push(e));

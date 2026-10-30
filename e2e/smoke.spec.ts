@@ -352,14 +352,24 @@ async function handOver(page: Page, generation: number): Promise<void> {
 
 const noCinematic = () => !(window.__game as unknown as { cinematic: string | null }).cinematic;
 
-/** Into the glade and swing at the stag through combat/ until it kneels. */
+/**
+ * Into the glade and swing at the stag through combat/ until it kneels. Its
+ * guard turns blows outside an opening to a chip (QA H3), so wait for the
+ * recovery after its opening charge (or a daze) and land one big blow then,
+ * holding the heir inside the ring so a charge can't shove them out of a door.
+ */
 async function bringStagLow(page: Page): Promise<void> {
 	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { form: string } | null }).guardian?.form === 'old-stag');
 	await inGame(page, (g) => {
-		for (let i = 0; i < 40 && g.guardian?.state !== 'kneel'; i++) {
-			const { x, z } = g.guardian;
-			g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 2, knockback: 6 });
+		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian;
+			if (state === 'recover' || state === 'dazed') g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			else {
+				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
 		}
 	});
 	expect(await inGame(page, (g) => g.guardian?.state)).toBe('kneel');

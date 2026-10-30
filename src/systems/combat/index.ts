@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
-import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashDamage, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
 
 /** Hearts every heir starts with, before items. */
 const BASE_HEARTS = newRunState().maxHearts;
@@ -91,7 +91,7 @@ export function createCombatSystem(): GameSystem {
 			const p = target.position();
 			if (!overlaps(here, reach, p, target.radius)) continue;
 			dashHits.add(target.id);
-			applyHit(target, { attackerId: 'player', amount: DASH_SMASH.damage, direction: dashDirection, knockback: DASH_SMASH.knockback, position: p });
+			applyHit(target, { attackerId: 'player', amount: dashDamage(target), direction: dashDirection, knockback: DASH_SMASH.knockback, position: p });
 		}
 	}
 

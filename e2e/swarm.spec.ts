@@ -21,18 +21,19 @@ const game = <T>(page: Page, fn: (g: SwarmHook) => T): Promise<T> => page.evalua
 
 async function arena(page: Page, kingdom: string): Promise<void> {
 	await bootGame(page, kingdom);
-	// The swarm's own room. It now has an authored swarm of its own: clear it so each test sees only the one it spawns.
+	// The swarm's own room. #86 authors a swarm and a hive tree at its centre, so clear the swarm and
+	// use the open lane south of the hive (z 3.2), so each test meets only the swarm it spawns.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'swarm-hive'));
 	await page.evaluate(() => window.__game!.do('clearEnemies'));
 	await game(page, (g) => {
-		g.ctx.entities.player.teleport({ x: -4, y: 0, z: 0 });
+		g.ctx.entities.player.teleport({ x: -4, y: 0, z: 3.2 });
 		g.ctx.entities.player.facing.set(1, 0, 0);
 	});
 }
 
 test('a swarm spawns as a group of small critters', async ({ page }) => {
 	await arena(page, 'swarm-spawn');
-	const id = await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 2, 0, 8));
+	const id = await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 2, 3.2, 8));
 	expect(id).toBe('swarm-hive:debug-1');
 	const enemies = await page.evaluate(() => (window.__game as SwarmHook).enemies.filter((e) => e.kind === 'swarm'));
 	expect(enemies).toHaveLength(8);
@@ -41,7 +42,7 @@ test('a swarm spawns as a group of small critters', async ({ page }) => {
 
 test('the swarm bunches and buzzes before it nips for a quarter heart', async ({ page }) => {
 	await arena(page, 'swarm-nip');
-	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 0, 6));
+	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 3.2, 6));
 	await page.waitForFunction(() => window.__game!.hearts.hearts < 3, undefined, { timeout: 10_000 });
 	expect(await page.evaluate(() => window.__game!.hearts.hearts)).toBeCloseTo(2.75);
 	const events = await page.evaluate(() => window.__game!.events);
@@ -51,7 +52,7 @@ test('the swarm bunches and buzzes before it nips for a quarter heart', async ({
 
 test('one dash through the bunch pops at least half the swarm and cancels the nip', async ({ page }) => {
 	await arena(page, 'swarm-dash');
-	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 0, 8));
+	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 3.2, 8));
 	await page.waitForFunction(() => (window.__game as SwarmHook).swarms[0]?.state === 'bunch', undefined, { timeout: 10_000 });
 	const out = await game(page, (g) => {
 		// Dash a reaction time into the tell, once the wider cloud has pulled in.

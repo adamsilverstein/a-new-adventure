@@ -91,6 +91,8 @@ These commits exist only on `m2-integration`. Each one fixes or wires something 
 | ab66723 | story/ reads NPCs from room data only | Needs #89's and #94's NPC spots under story/ |
 | 23752c3 | telemetry-m2 e2e allows story/'s own storylets | Only fails with story/ merged (magic carried the same idea on #100 as 5b32d8d) |
 | 108f76a | hud-m2 stack-count test grants real copies | Only fails with the real magic/ merged |
+| 9bccd4d | `swarm.spec` clears swarm-hive's own swarm and tests in the open lane south of the hive | #82's arena assumed an empty swarm-hive; #86 authors a swarm there and a hive tree at its centre that stopped the dash |
+| 9bccd4d | `kingdom.spec`'s pad test starts D-pad up from the first tab | #93's tab bar sits above Resume in the pad order, so up from Resume walks the tabs first. It fails on #93's own branch too |
 | 0893797 | M1 loop keeps its 10 s intro budget (reverts 00c4c67's 30 s) | Holds once #105's piece cache is in |
 | 00ba3d8 | #63's forest tests run without skips | Needs #84, #94 and #95 together |
 | 1b44e5c | ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Spans #88 and #97 |
@@ -184,6 +186,10 @@ telemetry from #100 (`gate.runsThatLooked` against `gate.runsWithChanges`,
 | Stale tips | The local update was held during QA's first pass | Pushed (0fa7d76) with every review-fix tip, listed above |
 | `e2e/stash.spec.ts:82`: the heir moved 2.2 m during the stash-open kneel | Test timing, not the hold. On a loaded machine the round trip from `cinematic:started` to the test's dash and attack presses could pass `skipAfterMs` (2 s), where those presses rightly skip the moment | generation's version from #97 (beac729) replaces mine: the press, the input-lock check and a deliberate skip run in one page task on stepped time, with the move released inside it |
 | `smoke.spec.ts` "M1 loop": `intro:finished` not within 10 s | Software rendering, not one PR. Headless SwiftShader ran the merged build at 2-3 fps under load average ~50 (boot plus card 12-21 s); with a GPU at the same load it was 60 fps and 3.7-5 s. hud/ caps each frame's share of the card at 0.1 s, so below 10 fps the card stretches in wall time. Bisecting the merges at load ~25: #101's chronicle hold adds 1.5 s of card time (15 frames), and the kit takes software rendering from about 15 to 11 fps; m2-contracts alone runs 15-19 fps | #105's piece cache brought software rendering back to 19-20 fps; boot plus the card is now about 4.7 s headless, so the test keeps its 10 s budget (passes 2/2) |
+
+## Local full-suite stand-in (CI is blocked by GitHub billing)
+
+On 12575bb, headless and muted, one worker: typecheck and lint clean, 781 unit tests pass, release build 307 KB JS + 1,188 KB wasm gzipped, and 115 of 119 e2e tests pass (5 skipped by design). The four failures were all seams, fixed after that run: the hud-m2 stack count (108f76a), two swarm tests and the kingdom pad test (9bccd4d). Those specs (hud-m2, swarm, kingdom) pass on the current head.
 
 ## Still open
 

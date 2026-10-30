@@ -112,12 +112,13 @@ test.describe('hud M2', () => {
 		await bootGame(page, 'hud-stack');
 		await g(page, (h) => h.emit('item:granted', { itemId: 'fleet-feather', source: 'shrine', stack: 2 }));
 		await expect(page.locator('.hud-item')).toContainText(/Fleet feather x2/i);
-		// An inherited-chest grant has no stack: magic/'s count, sent just before, fills it in.
-		await page.evaluate((mods) => {
-			const h = window.__game as unknown as Hook;
-			h.emit('magic:changed', { items: ['founders-gauntlets'], stacks: { 'founders-gauntlets': 2 }, mods: { ...mods, spell: null } });
+		// An inherited-chest grant has no stack: magic/'s count, sent just before, fills it in. Two real
+		// copies first, since the merged magic/ re-sends its own count on the chest grant (#106).
+		await g(page, (h) => {
+			h.emit('item:granted', { itemId: 'founders-gauntlets', source: 'shrine' });
+			h.emit('item:granted', { itemId: 'founders-gauntlets', source: 'stash' });
 			h.emit('item:granted', { itemId: 'founders-gauntlets', source: 'inherited-chest' });
-		}, MODS);
+		});
 		await expect(page.locator('.hud-item')).toContainText(/gauntlets x2/i);
 	});
 

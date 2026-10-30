@@ -78,12 +78,34 @@ Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 | `tests/telemetry-tells.test.ts`: telemetry's door-tell spots equal world's door positions | telemetry/ repeats world's geometry rule (#100); drift would skew the went-to-look metric | dcf0314 |
 | ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Contract note from #88 | 1b44e5c |
 
+## Integration-only fixes
+
+These commits exist only on `m2-integration`. Each one fixes or wires something that only exists where two or more PRs meet, so the merged game needs them. Merging #106 brings them all in; merging the stack PR by PR leaves them out, and the stack then fails lint (the doubled tell case) and three e2e tests, and misses the cross-PR wiring.
+
+| Commit | What | Why it can't live on one feature branch |
+|---|---|---|
+| 247deca, 187ca9a | One `cleared` case in `buildTell` | Resolving #94's `cleared` next to #105's rewritten `barricaded` left the block twice, so lint failed (no-duplicate-case) |
+| e3411ae | player/ poses the heir on `spell:cast` | #104 added `HeirVisual.onCast`; #88 added the cast. They're on different bases |
+| f74d447, bc4e346 | The grandfather is src/art's heir, aged old and translucent; the chest close-up sits at 3 m | #97's stash scene and #104's heir aren't on one base |
+| dcf0314 (and the `telemetry/tells.ts` lines in the 64cba6b merge) | `tellBoardDoors()` shared by world/ and telemetry/ | Needs world/'s board, telemetry/'s tell spots and the set B boards together |
+| ab66723 | story/ reads NPCs from room data only | Needs #89's and #94's NPC spots under story/ |
+| 23752c3 | telemetry-m2 e2e allows story/'s own storylets | Only fails with story/ merged (magic carried the same idea on #100 as 5b32d8d) |
+| 108f76a | hud-m2 stack-count test grants real copies | Only fails with the real magic/ merged |
+| 0893797 | M1 loop keeps its 10 s intro budget (reverts 00c4c67's 30 s) | Holds once #105's piece cache is in |
+| 00ba3d8 | #63's forest tests run without skips | Needs #84, #94 and #95 together |
+| 1b44e5c | ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Spans #88 and #97 |
+| 94f4e6f | The M2 slice smoke test | Exercises every system together |
+| 2bd6bed | Rapier's wasm as a file | Also in #110, off `main` |
+| 2296e8c | Mute every test browser | A cherry-pick of #108's da1f088 |
+| 5c7fe86, docs | Playtest kit for #34, this report, screenshots and screencast | Integration deliverables |
+
 ## Seam bugs
 
 | Bug | Found by | Fixed by | Status |
 |---|---|---|---|
 | Polish: a tell board next to the door the heir arrives through repeats that door's tell (sunken-path in generation 2 showed "Scorched" twice) | smoke test screenshots | integration, rule agreed with world (dcf0314) | Fixed |
 | `e2e/telemetry-m2.spec.ts` expected exactly one storylet in generation 1; with story/ merged it fires its own as well | targeted e2e on the merged build | integration (23752c3), sent to magic to carry on #100 | Fixed here |
+| `e2e/hud-m2.spec.ts` "item toasts carry the stack count" faked `magic:changed` with 2 gauntlets; the real magic/ handles the inherited-chest grant first and re-sends its own count, 1 | reviewer on the merged build | integration only: the test grants two real copies (shrine, stash) before the chest grant. #101's branch has no magic/, so it keeps its version until both are in `main` | Fixed here |
 | The cast pose and the ancestor swap only exist where #88, #97 and #104 meet | contract notes | integration (e3411ae, f74d447); generation told it can cherry-pick | Fixed here |
 
 Re-merge as branches move; new rows go here with the owner and fix commit.

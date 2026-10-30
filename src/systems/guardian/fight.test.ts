@@ -24,6 +24,8 @@ const IFRAMES = 1;
 /** Swing damage per combo hit: no items, and the strongest M2 kit (ancestor blade plus founder's gauntlets). */
 const BARE = [1, 1, 2];
 const KITTED = [2, 2, 4];
+/** The founder's gauntlets alone: a heavier finisher. QA's non-dodger that died at 12.1 s carried only these. */
+const GAUNTLETS = [1, 1, 3];
 
 /** Hearts a heir starts with, before any heartwood acorns. */
 const HEARTS = 3;
@@ -117,22 +119,24 @@ function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 
 }
 
 describe('guardian fight, plain chase-and-swing (QA H3)', () => {
-	for (const [kit, damage] of [['no items', BARE], ['blade and gauntlets', KITTED]] as const) {
+	for (const [kit, damage] of [['no items', BARE], ['gauntlets', GAUNTLETS], ['blade and gauntlets', KITTED]] as const) {
 		it(`a heir who never dodges sees the stag charge, and reaches the kneel alive (${kit})`, () => {
 			const r = fight('old-stag', damage);
 			// The spare-or-slay choice is the playtest's third question: a non-dodger must live to see it.
+			// QA's real non-dodger took more hits than this sim's (#132: one died at 12.1 s), so keep half the hearts as margin.
 			expect(r.died).toBe(false);
-			expect(r.hearts).toBeLessThanOrEqual(HEARTS - 1);
+			expect(r.hearts).toBeLessThanOrEqual(HEARTS / 2);
 			expect(r.charges).toBeGreaterThanOrEqual(2);
 			expect(r.kneel).toBeGreaterThanOrEqual(8);
 			expect(r.kneel).toBeLessThanOrEqual(18);
 		});
 
-		it(`a heir who dodges about half the charges loses at most a heart to the stag (${kit})`, () => {
+		it(`a heir who dodges about half the charges keeps at least half their hearts against the stag (${kit})`, () => {
 			const r = fight('old-stag', damage, true);
 			expect(r.died).toBe(false);
 			expect(r.kneel).toBeLessThan(Infinity);
-			expect(r.hearts).toBeLessThanOrEqual(1);
+			expect(r.hearts).toBeLessThanOrEqual(HEARTS / 2);
+			expect(r.hearts).toBeLessThanOrEqual(fight('old-stag', damage).hearts);
 		});
 
 		it(`the fawn is harder than the stag, but a half-dodger survives it (${kit})`, () => {

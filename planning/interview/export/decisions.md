@@ -488,3 +488,18 @@
 **Alternatives considered:** A player-chosen stash; an authored chest that always triggers in generation 2
 
 **Consequences:** Stash records in KingdomSave; task #70. With three generations in the slice, generation 3 opens generation 1's chest.
+
+
+## D34: M3 plan: one region per step, built after the M2 playtest  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-30T08:45:37
+- **From questions:** P9-01, P5-05, P6-14
+
+**Decision:** M3 goes one region per step. M3a: the river and ruined bridge (about 15 rooms, three generational states each, the troll guardian with spare or slay, and the ranged caster's role). M3b: the castle dungeon (keys, the teleport network, the tank enemy), still first on the cut list. M3c: the sealed chamber (about 2 rooms, the finale). Each step ships to itch.io and gets a short check before the next starts. M3 is planned now and built after the M2 stranger playtest (#34), whose findings may reshape M3a. Agents draft text lines and magic items against a style guide; the designer spot-checks a sample of each batch, about 10 minutes per room-state.
+
+**Rationale:** Designer's call on 2026-10-30 (#134). One region at a time gives a playable, shippable build after each step and a cut point before the castle; building after #34 means the half-B evidence shapes the river instead of arriving after it; sampled review keeps text and item curation inside the 6 hours a week.
+
+**Alternatives considered:** Build all of M3 in one wave like M2; start building M3a before #34 reports; the designer reviews every line and item
+
+**Consequences:** 15-m3-brief.md details M3a and sketches M3b and M3c. The M3a gate is a short check, not a full stranger playtest. A style guide and per-batch review sheets are wave 1 work. Director minutes per batch are logged, so O1 (leverage) finally gets a measurement.

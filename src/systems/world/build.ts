@@ -33,7 +33,7 @@ import {
 } from './geometry';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
-import { buildTellPin, type TellPin } from './tell-pins';
+import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -846,7 +846,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of animators) a(t);
 			if (pins.length) {
 				ctx.camera.updateMatrixWorld();
-				for (const pin of pins) pin.update(ctx.camera);
+				const spread = spreadPins(pins.map((pin) => pin.aim(ctx.camera)));
+				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}
 		},
 		dispose() {

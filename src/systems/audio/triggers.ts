@@ -48,9 +48,8 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 		bus.on('note:shown', () => chime()),
 		bus.on('loot:banked', () => play('bank')),
 
+		// guardian/ sends its own fight and seal cues (kneel, fall, seal-crack, seal-break) on their beats.
 		bus.on('guardian:encountered', () => play('guardian-call')),
-		bus.on('guardian:yielded', ({ position }) => play('guardian-yield', at(position))),
-		bus.on('seal:broken', () => play('seal-break')),
 
 		bus.on('game:paused', () => play('ui-open')),
 		bus.on('game:resumed', () => play('ui-close')),

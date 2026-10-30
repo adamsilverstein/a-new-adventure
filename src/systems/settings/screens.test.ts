@@ -18,7 +18,8 @@ describe('familyTree', () => {
 			['market-street', 'opened-wall', 'smashed'],
 		]);
 		expect(tree[0]).toMatchObject({ finds: ['founders-gauntlets'], stashed: 'ancestor-blade', guardian: null, coinsBanked: 40 });
-		expect(tree[1]).toMatchObject({ finds: ['ember-charm'], guardian: 'spared', coinsLost: 18 });
+		expect(tree[1]).toMatchObject({ finds: ['ember-charm'], guardian: 'spared', sealBroken: true, coinsLost: 18 });
+		expect(tree.map((h) => h.sealBroken)).toEqual([false, true, false]);
 		expect(tree[1].look).toMatchObject({ seed: 202, age: 'old' });
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
 	});

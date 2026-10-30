@@ -5,9 +5,8 @@
  * damage-taken assist scales hits), so round to quarters rather than wholes.
  */
 export function heartFills(hearts: number, maxHearts: number): number[] {
-	const slots = Math.max(0, Math.ceil(maxHearts));
 	const value = Math.round(Math.max(0, hearts) * 4) / 4;
-	return Array.from({ length: slots }, (_, i) => Math.min(1, Math.max(0, value - i)));
+	return heartCaps(maxHearts).map((cap, i) => Math.min(cap, Math.max(0, value - i)));
 }
 
 /** "2.5" not "2.50", "3" not "3.00". */
@@ -74,4 +73,45 @@ export function bindingGlyph(code: string | number): string {
 export function keyboardGlyph(codes: readonly string[]): string {
 	const code = codes.find((c) => !c.startsWith('Mouse')) ?? codes[0];
 	return code === undefined ? '?' : bindingGlyph(code);
+}
+
+/**
+ * Capacity (0-1) of each heart container. `maxHearts` can be fractional
+ * (heartwood acorns add part hearts), so the last container may be partial
+ * and draws a part outline, rounded to quarters like the fill.
+ */
+export function heartCaps(maxHearts: number): number[] {
+	const max = Math.round(Math.max(0, maxHearts) * 4) / 4;
+	const slots = Math.max(0, Math.ceil(max));
+	return Array.from({ length: slots }, (_, i) => Math.min(1, max - i));
+}
+
+/** Share of a cooldown still to run, 1 just after a cast down to 0 when ready. */
+export function cooldownLeft(now: number, endsAt: number, durationSeconds: number): number {
+	if (durationSeconds <= 0 || now >= endsAt) return 0;
+	return Math.min(1, (endsAt - now) / durationSeconds);
+}
+
+/** "Fleet feather" for the first copy, "Fleet feather x2" from the second. */
+export function stackLabel(name: string, stack: number | undefined): string {
+	return stack !== undefined && stack >= 2 ? `${name} x${stack}` : name;
+}
+
+/** Guardian health as a share of its maximum, 0-1. */
+export function healthShare(health: number, maxHealth: number): number {
+	if (maxHealth <= 0) return 0;
+	return Math.min(1, Math.max(0, health / maxHealth));
+}
+
+/** Where a world-anchored bubble sits on screen: NDC from `Vector3.project` to pixels, clamped inside the edges. */
+export function bubblePlacement(ndc: { x: number; y: number; z: number }, width: number, height: number, margin: number): { x: number; y: number; visible: boolean } {
+	// Behind the camera the projection mirrors: keep the bubble off rather than at a wrong spot.
+	if (ndc.z > 1) return { x: 0, y: 0, visible: false };
+	const x = ((ndc.x + 1) / 2) * width;
+	const y = ((1 - ndc.y) / 2) * height;
+	return {
+		x: Math.min(width - margin, Math.max(margin, x)),
+		y: Math.min(height - margin, Math.max(margin * 2, y)),
+		visible: true,
+	};
 }

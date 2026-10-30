@@ -1,0 +1,122 @@
+[
+	{
+		"room": "village",
+		"calls": 72,
+		"triangles": 21612,
+		"ms": 2.19,
+		"cutawayMs": 0.252,
+		"gpu": "metal"
+	},
+	{
+		"room": "pot-corridor",
+		"calls": 57,
+		"triangles": 10862,
+		"ms": 1.84,
+		"cutawayMs": 0.226,
+		"gpu": "metal"
+	},
+	{
+		"room": "dash-gap",
+		"calls": 44,
+		"triangles": 9450,
+		"ms": 1.84,
+		"cutawayMs": 0.208,
+		"gpu": "metal"
+	},
+	{
+		"room": "cracked-wall",
+		"calls": 105,
+		"triangles": 11496,
+		"ms": 2.62,
+		"cutawayMs": 0.142,
+		"gpu": "metal"
+	},
+	{
+		"room": "back-alley",
+		"calls": 76,
+		"triangles": 12230,
+		"ms": 1.87,
+		"cutawayMs": 0.216,
+		"gpu": "metal"
+	},
+	{
+		"room": "market-street",
+		"calls": 58,
+		"triangles": 14686,
+		"ms": 1.71,
+		"cutawayMs": 0.106,
+		"gpu": "metal"
+	},
+	{
+		"room": "chapel",
+		"calls": 58,
+		"triangles": 10746,
+		"ms": 1.55,
+		"cutawayMs": 0.1,
+		"gpu": "metal"
+	},
+	{
+		"room": "well-yard",
+		"calls": 56,
+		"triangles": 12544,
+		"ms": 2.29,
+		"cutawayMs": 0.118,
+		"gpu": "metal"
+	},
+	{
+		"room": "cellar",
+		"calls": 48,
+		"triangles": 11840,
+		"ms": 1.96,
+		"cutawayMs": 0.276,
+		"gpu": "metal"
+	},
+	{
+		"room": "forest-edge",
+		"calls": 87,
+		"triangles": 24132,
+		"ms": 2.61,
+		"cutawayMs": 0.134,
+		"gpu": "metal"
+	},
+	{
+		"room": "bramble-path",
+		"calls": 96,
+		"triangles": 32556,
+		"ms": 3.08,
+		"cutawayMs": 0.24,
+		"gpu": "metal"
+	},
+	{
+		"room": "mossy-bridge",
+		"calls": 81,
+		"triangles": 23676,
+		"ms": 1.93,
+		"cutawayMs": 0.228,
+		"gpu": "metal"
+	},
+	{
+		"room": "woodcutter-camp",
+		"calls": 96,
+		"triangles": 25648,
+		"ms": 2.05,
+		"cutawayMs": 0.062,
+		"gpu": "metal"
+	},
+	{
+		"room": "old-shrine",
+		"calls": 69,
+		"triangles": 19020,
+		"ms": 1.81,
+		"cutawayMs": 0.058,
+		"gpu": "metal"
+	},
+	{
+		"room": "guardian-glade",
+		"calls": 60,
+		"triangles": 25552,
+		"ms": 2.02,
+		"cutawayMs": 0.088,
+		"gpu": "metal"
+	}
+]

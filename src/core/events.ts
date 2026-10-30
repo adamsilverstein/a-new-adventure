@@ -1,4 +1,4 @@
-import type { RoomId, RoomStateId, Team, Vec3 } from './types';
+import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, HeirMods, ItemSource, RoomId, RoomStateId, Team, Vec3 } from './types';
 import type { Settings } from './settings';
 
 /**
@@ -16,6 +16,10 @@ export interface GameEvents {
 	'intro:finished': { generation: number };
 	/** The player chose "Continue as <heir>" after a death (owner: hud/). generation/ then emits run:started. */
 	'run:continue': { generation: number };
+	/** One per room that changed at a handoff, after generation:started. */
+	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
+	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
+	'stash:opened': { stashId: string; roomId: RoomId; itemId: string; position: Vec3; hiddenBy: { name: string; generation: number; look: HeirLook } };
 
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
@@ -26,6 +30,8 @@ export interface GameEvents {
 	'player:damaged': { amount: number; hearts: number; maxHearts: number; sourceId: string; position: Vec3 };
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };
+	/** Cast pressed while the heir has a spell. A request: magic/ decides whether it fires (cooldown). */
+	'player:cast': { spellId: string; origin: Vec3; direction: Vec3 };
 
 	// Enemies (owner: enemies/; hit and death events owner: combat/)
 	'enemy:spawned': { id: string; kind: string; roomId: RoomId; position: Vec3 };
@@ -37,7 +43,7 @@ export interface GameEvents {
 
 	// Breakables, chests, doors (owner: world/; breakable:smashed owner: combat/)
 	'breakable:smashed': { id: string; kind: string; roomId: RoomId; position: Vec3; direction: Vec3 };
-	'chest:opened': { chestId: string; kind: 'normal' | 'hidden' | 'inherited'; roomId: RoomId; position: Vec3 };
+	'chest:opened': { chestId: string; kind: 'normal' | 'hidden' | 'inherited' | 'shrine' | 'stash'; roomId: RoomId; position: Vec3 };
 	'door:opened': { doorId: string; roomId: RoomId; to: RoomId };
 	'wall:broken': { id: string; roomId: RoomId; position: Vec3 };
 
@@ -52,15 +58,50 @@ export interface GameEvents {
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
 
-	// Inheritance (owner: generation/)
-	'item:granted': { itemId: string; source: 'inherited-chest' | 'chest' | 'relic' };
+	// Inheritance (owner: whichever system grants the item - generation/ for the inherited chest and stashes, magic/ for chests and the shrine)
+	/**
+	 * Any system that hands the heir an item emits this; magic/ records every grant
+	 * in `kingdom.items` and `.finds`. `stack`: copies the family now owns, once magic/ counts them.
+	 */
+	'item:granted': { itemId: string; source: ItemSource; stack?: number };
 	'note:shown': { text: string; author: string };
+
+	// Magic (owner: magic/)
+	/** The family's items or their combined bonuses changed. Emitted on run:started and after every item:granted. */
+	'magic:changed': { items: string[]; stacks: Record<string, number>; mods: HeirMods };
+	/** A cast actually fired. hud/ shows the cooldown. */
+	'spell:cast': { spellId: string; origin: Vec3; direction: Vec3; cooldownMs: number };
+	/** A spell projectile touched something. A request: combat/ resolves it like player:attack (team player). */
+	'spell:attack': { id: string; spellId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; burns: boolean };
+
+	// Guardian and seal (owner: guardian/)
+	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
+	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
+	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
+	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number };
+	'seal:broken': { sealId: string; roomId: RoomId; generation: number; heirName: string; outcome: GuardianOutcome };
+
+	// Story (owner: story/)
+	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
+	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. */
+	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle' };
+	'npc:talked': { npcId: string; roomId: RoomId };
+
+	// Camera (requests: anyone; started and ended owner: camera/)
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number };
+	'cinematic:started': { id: string };
+	'cinematic:ended': { id: string };
 
 	// Feel requests any system may emit; juice/ listens (owner: juice/)
 	'fx:impact': { position: Vec3; strength: number; kind: 'hit' | 'smash' | 'dash' | 'land' | 'death' };
 	'fx:shake': { strength: number; durationMs: number };
 	'fx:rumble': { strong: number; weak: number; durationMs: number };
 	'fx:hitstop': { frames: number };
+
+	// Sound requests any system may emit (owner: audio/)
+	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */
+	'fx:sound': { cue: string; position?: Vec3; strength?: number };
 
 	// Combat bookkeeping (owner: combat/)
 	'combat:hit': { attackerId: string; targetId: string; team: Team; amount: number; position: Vec3 };
@@ -78,6 +119,10 @@ export interface GameEvents {
 
 	// Telemetry (owner: telemetry/; settings/ emits export requests from the pause menu)
 	'telemetry:export': { format: 'download' | 'clipboard' };
+
+	// Screens (owner: settings/)
+	'screen:opened': { screen: 'map' | 'family' };
+	'screen:closed': { screen: 'map' | 'family' };
 }
 
 export type GameEventName = keyof GameEvents;

@@ -1,7 +1,11 @@
 import type { GameContext, GameSystem } from '@core/context';
+import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
 import { t } from '@core/strings';
-import { bindingGlyph, formatHearts, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId } from './model';
+import { BarkLayer } from './barks';
+import { GuardianBar } from './guardian';
+import { bindingGlyph, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { SpellSlot } from './spell';
 import { registerHudStrings } from './strings';
 import './hud.css';
 
@@ -17,6 +21,10 @@ const ITEM_SECONDS = 4;
 const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
+/** Card length when it carries a chronicle line, so the line can be read before it goes. */
+const CHRONICLE_CARD_SECONDS = 3.5;
+/** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
+const GUARDIAN_YIELD_SHARE = 0.2;
 
 const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
 const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
@@ -57,6 +65,7 @@ export function createHudSystem(): GameSystem {
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
 			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
+			<p class="hud-chronicle" hidden></p>
 			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
 		</div>
 		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span></div>
@@ -87,7 +96,20 @@ export function createHudSystem(): GameSystem {
 	const interactEl = $('.hud-interact');
 	const interactKey = $('.hud-interact-key');
 	const interactVerb = $('.hud-interact-verb');
+	const chronicleEl = $('.hud-chronicle');
 	const projected = new Vector3();
+	const barks = new BarkLayer();
+	const spell = new SpellSlot();
+	let guardian: GuardianBar;
+	/** The chronicle line for the coming card. story/ sends it just before generation:started reaches us. */
+	let pendingChronicle: string | null = null;
+	let cardSeconds = CARD_SECONDS;
+	/** A spell:cast answered the Cast press now being handled; without one, magic/ refused it. */
+	let castAnswered = false;
+	/** Copies owned per item, from the latest magic:changed. magic/ sends it before hud/ hears the item:granted. */
+	let stacks: Record<string, number> = {};
+	/** Room of the guardian on the bar. */
+	let guardianRoom = '';
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -133,9 +155,10 @@ export function createHudSystem(): GameSystem {
 	function drawHearts(): void {
 		const { hearts, maxHearts } = ctx.run;
 		const fills = heartFills(hearts, maxHearts);
-		const key = fills.join();
+		const caps = heartCaps(maxHearts);
+		const key = `${fills.join()}|${caps.join()}`;
 		if (key === lastHearts) return;
-		const prev = lastHearts ? lastHearts.split(',').map(Number) : fills;
+		const prev = lastHearts ? (lastHearts.split('|')[0] ?? '').split(',').map(Number) : fills;
 		lastHearts = key;
 		if (heartsEl.children.length !== fills.length) {
 			heartsEl.innerHTML = fills.map(() => `<span class="hud-heart">${svg(HEART_PATH, 'hud-heart-empty')}${svg(HEART_PATH, 'hud-heart-full')}</span>`).join('');
@@ -143,6 +166,9 @@ export function createHudSystem(): GameSystem {
 		fills.forEach((fill, i) => {
 			const heart = heartsEl.children[i] as HTMLElement;
 			heart.style.setProperty('--fill', String(fill));
+			// A part container (fractional max hearts) draws only that much outline.
+			heart.style.setProperty('--cap', String(caps[i] ?? 1));
+			heart.dataset.cap = (caps[i] ?? 1) < 1 ? 'part' : 'full';
 			heart.dataset.fill = fill === 1 ? 'full' : fill === 0 ? 'empty' : 'part';
 			if ((prev[i] ?? fill) > fill) bump(heart, 'hud-lost');
 		});
@@ -183,9 +209,17 @@ export function createHudSystem(): GameSystem {
 		genBox.setAttribute('aria-label', t('hud.generation.label', { generation: k.generation, heir: k.heir.name }));
 	}
 
+	function showChronicle(text: string | null): void {
+		chronicleEl.textContent = text ?? '';
+		chronicleEl.hidden = !text;
+	}
+
 	function showCard(generation: number, heir: string): void {
 		cardGen.textContent = t('hud.card.generation', { generation });
 		cardHeir.textContent = heir;
+		showChronicle(pendingChronicle);
+		cardSeconds = pendingChronicle ? CHRONICLE_CARD_SECONDS : CARD_SECONDS;
+		pendingChronicle = null;
 		death.hidden = true;
 		card.hidden = false;
 		veil.hidden = false;
@@ -199,8 +233,12 @@ export function createHudSystem(): GameSystem {
 		cardTime = -1;
 		card.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
+		// The chronicle line stays under the Continue prompt, where there's time to read it.
 		if (handoff) showPrompt();
-		else veil.hidden = true;
+		else {
+			veil.hidden = true;
+			showChronicle(null);
+		}
 	}
 
 	function showPrompt(): void {
@@ -222,6 +260,7 @@ export function createHudSystem(): GameSystem {
 		prompt = 'confirmed';
 		continueBtn.hidden = true;
 		veil.hidden = true;
+		showChronicle(null);
 	}
 
 	function emitContinue(): void {
@@ -265,6 +304,33 @@ export function createHudSystem(): GameSystem {
 		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
 	}
 
+	/** The Cast binding for the active device, shown on the spell glyph. */
+	function drawSpellKey(): void {
+		if (spell.state === 'none') return;
+		const bindings = ctx.settings.get().bindings;
+		const device = ctx.input.device;
+		spell.setKey(device === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast), device);
+	}
+
+	function spellLabel(spellId: string): string {
+		const key = `spell.${spellId}`;
+		const name = t(key);
+		return name === key ? prettifyId(spellId) : name;
+	}
+
+	/** guardian/ (#65) ids its damageable `<roomId>:<guardianId>`; it is briefly absent at the start of the kneel. */
+	function guardianBody(guardianId: string | null, roomId: string): Damageable | null {
+		return guardianId ? (ctx.entities.damageables.get(`${roomId}:${guardianId}`) ?? null) : null;
+	}
+
+	/** Named by form (the damageable's subkind: old stag or fawn), with guardian/'s strings. */
+	function guardianName(guardianId: string, roomId: string): string {
+		const form = guardianBody(guardianId, roomId)?.subkind ?? guardianId;
+		const key = `guardian.${form}`;
+		const name = t(key);
+		return name === key ? prettifyId(form) : name;
+	}
+
 	function itemLabel(itemId: string): string {
 		const key = `item.${itemId}`;
 		const name = t(key);
@@ -276,10 +342,16 @@ export function createHudSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerHudStrings();
+			guardian = new GuardianBar({ spare: t('hud.guardian.spare'), slay: t('hud.guardian.slay') }, GUARDIAN_YIELD_SHARE);
+			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
+			root.append(spell.root, guardian.root);
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				noteLeft = itemLeft = 0;
+				barks.clear();
+				guardian.hide();
+				spell.reset();
 				noteEl.hidden = itemEl.hidden = true;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
@@ -287,6 +359,9 @@ export function createHudSystem(): GameSystem {
 				continueBtn.hidden = true;
 				if (c.options.skipIntro) {
 					veil.hidden = true;
+					// No card to carry the chronicle: show it as a caption instead.
+					if (pendingChronicle) barks.show(pendingChronicle, null, null, CHRONICLE_CARD_SECONDS * 1000);
+					pendingChronicle = null;
 					c.bus.emit('intro:finished', { generation });
 					// Next frame, not inside generation/'s own emit.
 					autoContinue = handoff;
@@ -331,16 +406,69 @@ export function createHudSystem(): GameSystem {
 				noteLeft = Math.max(NOTE_SECONDS, text.split(/\s+/).length * 0.35);
 				announce(t('hud.announce.note', { author, text }));
 			});
-			c.bus.on('item:granted', ({ itemId }) => {
-				const name = itemLabel(itemId);
+			c.bus.on('item:granted', ({ itemId, stack }) => {
+				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
+				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
 				announce(t('hud.announce.item', { item: name }));
 			});
+
+			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
+			c.bus.on('bark:show', ({ text, speaker, position, durationMs, channel }) => {
+				if (channel === 'chronicle') {
+					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
+					else pendingChronicle = text;
+				} else barks.show(text, speaker, position, durationMs);
+				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
+			});
+			c.bus.on('room:exited', () => {
+				barks.clear();
+				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
+				if (guardian.state !== 'resolved') guardian.hide();
+			});
+
+			// The spell glyph and its cooldown.
+			c.bus.on('magic:changed', ({ mods, stacks: owned }) => {
+				stacks = owned;
+				spell.setSpell(mods.spell?.id ?? null, mods.spell ? t('hud.spell.ready', { spell: spellLabel(mods.spell.id) }) : '');
+			});
+			c.bus.on('spell:cast', ({ spellId, cooldownMs }) => {
+				castAnswered = true;
+				spell.cast(c.time.elapsed, cooldownMs, spellId, t('hud.spell.ready', { spell: spellLabel(spellId) }));
+			});
+			// magic/ answers player:cast first (it runs before hud/), so no spell:cast means it was refused.
+			c.bus.on('player:cast', () => {
+				if (!castAnswered) spell.refused();
+				castAnswered = false;
+			});
+
+			// The seal guardian: bar, yield, outcome.
+			// A friendly guardian has no damageable and no fight: no bar.
+			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
+				if (disposition === 'friendly') return;
+				guardianRoom = roomId;
+				guardian.encounter(guardianId, guardianName(guardianId, roomId));
+			});
+			c.bus.on('guardian:yielded', ({ guardianId }) => {
+				if (guardianId !== guardian.guardianId) return;
+				guardian.yielded();
+				announce(t('hud.announce.yielded', { guardian: guardianName(guardianId, guardianRoom) }));
+			});
+			c.bus.on('guardian:resolved', ({ guardianId, outcome }) => {
+				if (guardianId !== guardian.guardianId) return;
+				const text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
+				guardian.resolved(outcome, text);
+				announce(text);
+			});
+
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			c.bus.on('settings:changed', ({ changed }) => {
+				if (changed.includes('textScale')) barks.remeasure();
+			});
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -354,6 +482,10 @@ export function createHudSystem(): GameSystem {
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
+				barks: barks.lines(),
+				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
+				spell: { state: spell.state, left: spell.left },
+				guardian: { state: guardian.state, share: guardian.share },
 			}));
 		},
 		frame(_alpha, realDt) {
@@ -362,6 +494,9 @@ export function createHudSystem(): GameSystem {
 			drawBank();
 			drawGeneration();
 			drawInteract();
+			drawSpellKey();
+			const rect = ctx.overlay.getBoundingClientRect();
+			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
 			// Buttons only: holding a direction must not stop a mashed attack from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
 			const pressed = confirmHeld && !anyWasHeld;
@@ -377,10 +512,13 @@ export function createHudSystem(): GameSystem {
 			if (prompt === 'confirmed' && !confirmHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += Math.min(realDt, MAX_FRAME_SECONDS);
-				if (cardTime >= CARD_SECONDS || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
+				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
+			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden);
+			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
 			root.remove();

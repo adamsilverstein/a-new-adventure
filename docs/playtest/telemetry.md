@@ -30,7 +30,11 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.secondRunRoomsEntered` | Rooms entered after the village in run 2. 0 with input means they played but stayed in the village |
 | | `gate.deathToSecondRunInputMs` | Run 1 death to their first input as the new heir, so it includes the wait at the Continue prompt. Continue to first input is this minus `deathToContinueMs` |
 | | `gate.secondRunStarted` | A second run record exists. Follows Continue, so not a signal on its own |
-| B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. Check the recording for whether it was on purpose |
+| B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. `sawTell: true` means they saw that room's tell first: within 6 m of its tell-board arm, or of its door tell's icon at least 1.5 s before walking in (every walk to a door passes the icon, so a straight walk-in doesn't count). Check the recording for whether it was on purpose |
+| | `gate.runsWithChanges`, `gate.runsThatLooked` | Heirs who had changed rooms (generation 2+) and how many of them entered at least one. The M2 target is all of them |
+| | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is a strong "went to look" signal |
+| | `gate.foundPrize` | Going to look paid: some heir opened the prize chest in a room changed for their generation |
+| | `gate.prizesOpenedInChangedRooms`, `gate.runsThatOpenedAPrize` | Prize chests (#116) opened in rooms changed for that heir's generation, and how many heirs opened at least one. Every changed forest state hides one, so opening it is the clearest sign of a deliberate detour |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
 
 ### Filling the observation sheet
@@ -52,9 +56,10 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 
 | Field | Meaning |
 |---|---|
-| `schema`, `version` | Always `ana-telemetry`, `1` |
+| `schema`, `version` | Always `ana-telemetry`; version `2` since M2 (M1's version 1 data still loads, with the M2 fields empty). One meaning changed: from version 2 a swarm is one kill in `counts.kills` (M1 had no swarms) |
 | `exportedAt` | ISO time of the export |
 | `sessions[]` | One per page load, oldest first |
+| `targets[]` | The brief's difficulty targets checked against every run in the file. See [Difficulty targets](#difficulty-targets) |
 
 ### Session
 
@@ -92,19 +97,31 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `loot.relicsRecovered[]` | `relicId`, `coins`, `fromGeneration`, `roomId` |
 | `counts.smashes`, `.smashesByKind` | Breakables destroyed (`pot`, `crate`, `cracked-wall`, ...) |
 | `counts.dashSmashes` | Of those, during a dash or within 250 ms after one |
-| `counts.kills`, `.killsByKind` | Enemies killed |
+| `counts.kills`, `.killsByKind` | Enemies killed. A swarm counts once, when its last critter dies, so one swarm of eight doesn't read as eight kills |
+| `counts.swarmCritterKills` | Swarm critters killed, one by one |
 | `counts.dashes`, `.attacks`, `.interacts` | Verb uses |
 | `counts.hitsTaken`, `.heartsLost` | Hits on the heir and hearts lost (fractional with the damage assist) |
 | `counts.chestsOpened`, `.wallsBroken` | Chests (including the inherited one) and cracked walls |
 | `counts.inheritedChestOpened`, `.itemsGranted`, `.notesShown` | Did they take the heirloom and see the note |
-| `rooms[]` | Every room entry in order: `roomId`, `stateId`, `changed` (state isn't `base`), `enteredMs`, `durationMs`, `pouchOnEntry` |
-| `changedRooms` | Rooms the game changed for this generation |
-| `changedRoomsEntered[]` | First entry into each, with `msIntoRun` |
+| `counts.hitsByKind`, `.swarmHits` | Hits taken by the enemy kind behind them; swarm hits on their own |
+| `rooms[]` | Every room entry in order: `roomId`, `stateId`, `changed` (state isn't `base`), `enteredMs`, `durationMs`, `pouchOnEntry`, `hitsTaken` |
+| `changedRooms` | Rooms the game changed for this generation. After a reload mid-generation these come from the save, so the metric doesn't go blank |
+| `changedRoomsEntered[]` | First entry into each, with `msIntoRun` and `sawTell` (near its tell-board arm, or near its door tell at least 1.5 s before walking in) |
+| `prizeChests[]`, `prizesInChangedRooms` | Every prize chest (id `prize-...`) opened: `chestId`, `roomId`, `msIntoRun`, `changedThisGeneration`; and the count of those in rooms changed for this generation |
+| `tellsSeen[]` | First time this run the heir stood within 6 m of each tell for a changed room: `via: 'door'` (measured at the icon world/ draws over the door) or `'board'` (an arm of the village tell board). `roomId` is the room behind the tell, `fromRoomId` where the heir stood |
+| `magic.casts`, `.castsRefused` | Casts that fired, and Cast presses that didn't (today the only reason is the cooldown) |
+| `magic.spellBursts`, `.spellKills`, `.spellSmashes` | Bolt bursts, and enemies and breakables whose last hit was a spell |
+| `magic.finds[]`, `.findsBySource` | Every item granted: `itemId`, `source` (`inherited-chest`, `chest`, `shrine`, `stash`), `stack` (copies owned, when the granting system knows it), `roomId`, `msIntoRun`; and a count per source |
+| `story.barks` | `bark:show` by channel (`bark`, `chronicle`): lines the player saw |
+| `story.npcTalks`, `.storylets` | NPC conversations, storylets fired |
+| `guardian.attempts`, `.encounters[]` | Times the heir met a guardian, with its disposition (`wary`, `hostile`, `friendly`) |
+| `guardian.yielded`, `.outcomes[]` | Times it knelt, and how each encounter ended (`spared`, `slain`, `passed`) |
+| `guardian.sealBroken` | The seal broke this run |
 | `decisions.banked` | Times the pouch went into the bank |
 | `decisions.pushedOn` | Times they left the bank's room carrying coins |
 | `decisions.returnedWithCoins` | Times they came back into it carrying coins |
 | `distanceM` | Metres moved (teleports excluded) |
-| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash` and `input:first` markers |
+| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash`, `spell-kill`, `tell:seen`, `prize` and `input:first` markers, and the guardian, seal, stash, NPC and storylet events |
 
 ## Example: a Go session, abridged
 
@@ -129,6 +146,27 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 ```
 
 Read it as: first dash-smash 41 s in (find it in the recording and judge "unprompted"); after dying they pressed Continue 4 s later and were moving 6 s after the death; within 10 s of run 2 they walked into the collapsed pot corridor. Both halves look like a yes, pending the recording.
+
+## Difficulty targets
+
+`targets[]` checks the brief's targets ([14-m2-brief.md](../../planning/game-design/14-m2-brief.md)) against every run in the file, oldest first. Each entry has `id`, `measure`, `target`, `value`, `met` and `detail` (what was counted). `met: null` means no data yet, not a miss.
+
+| `id` | Target | How it's counted |
+|---|---|---|
+| `run-length` | Median 10-15 min | `activeMs` of runs that ended |
+| `first-run-length` | At least 4 min | The first run in the file |
+| `deaths-before-guardian` | 2-4 | Runs that died before the first run with a `guardian:encountered` |
+| `bank-rate` | 40-70% | Ended runs that banked at least one coin |
+| `relic-to-bank` | 1:3 to 1:1 | Coins lost to relics divided by coins banked |
+| `forest-hits-first-visit` | 0.5-1.5 | Mean `rooms[].hitsTaken` over the first visit to each forest room, per kingdom |
+| `changed-rooms-entered` | Every heir with changes | Ended runs with changed rooms that entered at least one |
+| `guardian-outcomes` | Both spared and slain | Outcomes seen. A tester usually sees one; pool several testers' exports for this one |
+
+Targets read one record per heir: a reload closes the open run as abandoned and the next page load starts the same heir again, so an abandoned run is joined to the next run of the same kingdom and generation (`heirRuns()`). Bank rate counts runs that banked at least one coin.
+
+One browser is usually one tester, so the per-tester targets read straight from one file. For the cross-tester ones (guardian outcomes, and medians across people), pool the `runs` from every tester's file and run `difficultyTargets()` (`src/systems/telemetry/report.ts`) over them.
+
+**Note (QA P10):** with the damage-taken assist at 0%, the heir takes no hits at all: no `player:damaged`, so `hitsTaken`, `hitsByKind` and the forest hits target read 0. Check `settings` in the recording before reading a 0 as "too easy".
 
 ## Tuning difficulty
 

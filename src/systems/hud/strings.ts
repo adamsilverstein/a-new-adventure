@@ -20,5 +20,14 @@ export function registerHudStrings(): void {
 		'hud.announce.banked': 'Banked {amount}. {total} in the bank.',
 		'hud.announce.item': 'Inherited: {item}',
 		'hud.announce.note': 'A note from {author}: {text}',
+		'hud.announce.bark': '{speaker}: {text}',
+		'hud.announce.yielded': '{guardian} kneels. Walk away to spare it, or strike to slay it.',
+		'hud.spell.ready': '{spell} ready',
+		'spell.ember': 'Ember',
+		'hud.guardian.spare': 'Walk away to spare',
+		'hud.guardian.slay': 'Strike to slay',
+		'hud.guardian.spared': '{guardian} spared',
+		'hud.guardian.slain': '{guardian} slain',
+		'hud.guardian.passed': '{guardian} lets you pass',
 	});
 }

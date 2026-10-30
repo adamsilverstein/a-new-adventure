@@ -4,7 +4,7 @@ import type { RoomId, RoomStateId, Vec3 } from '@core/types';
  * The exported JSON. Field-by-field reference and how to read it for the M1
  * gate: docs/playtest/telemetry.md. Bump TELEMETRY_VERSION on breaking changes.
  */
-export const TELEMETRY_VERSION = 1;
+export const TELEMETRY_VERSION = 2;
 
 export interface TelemetryExport {
 	schema: 'ana-telemetry';
@@ -12,6 +12,19 @@ export interface TelemetryExport {
 	exportedAt: string;
 	/** Oldest first. The last one is the live session. */
 	sessions: SessionReport[];
+	/** The brief's difficulty targets, checked against every run in this export. */
+	targets: TargetCheck[];
+}
+
+/** One difficulty target from 14-m2-brief.md. `met` is null when the export has no data for it yet. */
+export interface TargetCheck {
+	id: 'run-length' | 'first-run-length' | 'deaths-before-guardian' | 'bank-rate' | 'relic-to-bank' | 'forest-hits-first-visit' | 'changed-rooms-entered' | 'guardian-outcomes';
+	measure: string;
+	target: string;
+	value: number | string | null;
+	met: boolean | null;
+	/** How the value was counted, e.g. "3 of 4 runs". */
+	detail: string;
 }
 
 /** One page load. */
@@ -56,7 +69,20 @@ export interface GateSummary {
 	deathToSecondRunInputMs: number | null;
 	/** Some later heir entered a room that changed for their generation. */
 	wentToLook: boolean;
-	firstChangedRoomVisit: { sessionRun: number; roomId: RoomId; msIntoRun: number } | null;
+	/** Going to look paid: some heir opened the prize chest (#116) in a room changed for their generation. */
+	foundPrize: boolean;
+	firstChangedRoomVisit: { sessionRun: number; roomId: RoomId; msIntoRun: number; sawTell: boolean } | null;
+	/** Runs with changed rooms (generation 2+), and how many of them entered at least one (brief target: all). */
+	runsWithChanges: number;
+	runsThatLooked: number;
+	/** Of every changed room offered to a heir, how many they entered, and how many after seeing its tell. */
+	changedRoomsOffered: number;
+	changedRoomsEntered: number;
+	changedRoomsEnteredAfterTell: number;
+	/** Prize chests (#116) opened in rooms changed for that heir's generation, summed over those heirs: a deliberate detour. */
+	prizesOpenedInChangedRooms: number;
+	/** Heirs with changed rooms who opened at least one of those rooms' prize chests. */
+	runsThatOpenedAPrize: number;
 	/** Mean of banks + push-ons per run (O9 proxy). */
 	decisionsPerRun: number;
 }
@@ -95,10 +121,22 @@ export interface RunRecord {
 	counts: Counts;
 	/** Rooms in entry order; a room entered twice appears twice. */
 	rooms: RoomVisit[];
-	/** Rooms generation/ changed for this generation (generation:started). */
+	/** Rooms generation/ changed for this generation (generation:started, or the save after a reload). */
 	changedRooms: RoomId[];
-	/** First entry into each changed room, in order. */
-	changedRoomsEntered: { roomId: RoomId; msIntoRun: number }[];
+	/**
+	 * First entry into each changed room, in order. `sawTell`: the heir was near that room's tell-board arm, or
+	 * near its door tell at least TELL_LEAD_MS before walking in (every walk to a door passes the icon).
+	 */
+	changedRoomsEntered: { roomId: RoomId; msIntoRun: number; sawTell: boolean }[];
+	/** First time this run the heir came within TELL_LOOK_M of each tell (a door tell's icon, a tell-board arm) for a changed room. */
+	tellsSeen: TellSeen[];
+	/** Every prize chest (prop id `prize-...`, #116) opened, in order. */
+	prizeChests: PrizeOpened[];
+	/** Of those, the ones in a room changed for this generation: the heir detoured to see what changed. */
+	prizesInChangedRooms: number;
+	magic: MagicRecord;
+	story: StoryRecord;
+	guardian: GuardianRecord;
 	decisions: Decisions;
 	/** Metres walked or dashed (teleports excluded). */
 	distanceM: number;
@@ -147,6 +185,60 @@ export interface Counts {
 	inheritedChestOpened: boolean;
 	itemsGranted: string[];
 	notesShown: number;
+	/** Swarm critters killed. `kills` and `killsByKind.swarm` count a swarm once, when its last critter dies. */
+	swarmCritterKills: number;
+	/** Hits taken by the enemy kind behind them (`rusher`, `caster`, `swarm`, `guardian`...). */
+	hitsByKind: Record<string, number>;
+	swarmHits: number;
+}
+
+export interface PrizeOpened {
+	chestId: string;
+	roomId: RoomId;
+	msIntoRun: number;
+	/** The room is in this run's `changedRooms`. A prize from an older change still counts as a prize, not a detour to a new change. */
+	changedThisGeneration: boolean;
+}
+
+export interface TellSeen {
+	/** The room behind the tell. */
+	roomId: RoomId;
+	/** The icon over the door, or the room's tell-board arm. */
+	via: 'door' | 'board';
+	/** Where the heir stood. */
+	fromRoomId: RoomId;
+	msIntoRun: number;
+}
+
+export interface MagicRecord {
+	/** Casts that fired (`spell:cast`). */
+	casts: number;
+	/** Cast presses magic/ refused (on cooldown). */
+	castsRefused: number;
+	/** Bolt bursts (`spell:attack`). */
+	spellBursts: number;
+	/** Enemies whose killing blow was a spell. */
+	spellKills: number;
+	/** Breakables (pots, brambles...) a spell broke. */
+	spellSmashes: number;
+	finds: { itemId: string; source: string; stack: number | null; roomId: RoomId | null; msIntoRun: number }[];
+	findsBySource: Record<string, number>;
+}
+
+export interface StoryRecord {
+	/** `bark:show` by channel (`bark`, `chronicle`). */
+	barks: Record<string, number>;
+	npcTalks: number;
+	storylets: number;
+}
+
+export interface GuardianRecord {
+	/** Times the heir met a guardian (`guardian:encountered`). */
+	attempts: number;
+	encounters: { guardianId: string; disposition: string; msIntoRun: number }[];
+	yielded: number;
+	outcomes: { guardianId: string; outcome: string; msIntoRun: number }[];
+	sealBroken: boolean;
 }
 
 export interface RoomVisit {
@@ -158,6 +250,8 @@ export interface RoomVisit {
 	/** Null while the heir is still inside. */
 	durationMs: number | null;
 	pouchOnEntry: number;
+	/** `player:damaged` events during this visit. */
+	hitsTaken: number;
 }
 
 /** O9 proxy: the push-on-or-bank choice. */

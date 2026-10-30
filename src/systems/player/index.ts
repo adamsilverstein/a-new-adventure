@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
@@ -13,8 +14,6 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
-/** Family magic item (generation/): heavier finishers and dash strikes. */
-const FOUNDERS_GAUNTLETS = 'founders-gauntlets';
 /** How long after the mouse last moved attacks still aim at it. */
 const MOUSE_AIM_SECONDS = 2;
 
@@ -42,6 +41,8 @@ export function createPlayerSystem(): GameSystem {
 	const lastPointer = { x: NaN, y: NaN };
 	let pointerMovedAt = -Infinity;
 	let interactTarget: Interactable | null = null;
+	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
+	let cinematic: string | null = null;
 
 	const handle: PlayerHandle = {
 		object: root,
@@ -169,23 +170,43 @@ export function createPlayerSystem(): GameSystem {
 
 			c.bus.on('run:started', () => {
 				motor.reset();
-				// Family magic items stack across generations: the gauntlets stay once the family owns them.
-				motor.heavy = c.kingdom.get().items.includes(FOUNDERS_GAUNTLETS);
 				visual.reset();
+				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
+				const save = c.kingdom.get();
+				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
 				handle.controllable = true;
 				root.visible = true;
 			});
-			// Applies the moment generation/ grants the gauntlets; later heirs get them from kingdom.items on run:started.
-			c.bus.on('item:granted', ({ itemId }) => {
-				if (itemId === FOUNDERS_GAUNTLETS) motor.heavy = true;
-			});
+			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
+			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
+			// Pose only for casts magic/ actually fired, so a press inside the cooldown doesn't swing.
+			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
 
+			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
+			c.bus.on('cinematic:started', ({ id }) => {
+				cinematic = id;
+				motor.reset();
+				handle.velocity.set(0, 0, 0);
+				handle.dashing = false;
+				visual.kneeling = id.endsWith(':kneel');
+			});
+			c.bus.on('cinematic:ended', ({ id }) => {
+				if (cinematic !== id) return;
+				cinematic = null;
+				visual.kneeling = false;
+			});
+			c.bus.on('kingdom:reset', () => {
+				cinematic = null;
+				visual.kneeling = false;
+			});
+
 			c.debug.expose('player', () => ({
 				controllable: handle.controllable,
+				cinematic,
 				dashing: handle.dashing,
 				combo: motor.combo,
 				heavy: motor.heavy,
@@ -194,13 +215,18 @@ export function createPlayerSystem(): GameSystem {
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
 				interactTarget: interactTarget?.id ?? null,
 			}));
+			c.debug.expose('heirVisual', () => {
+				const heir = visual.heir;
+				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null };
+			});
+			c.debug.action('heirKneel', (() => visual.kneel()) as never);
 			c.debug.expose('playerTuning', () => ({ ...tuning }));
 			c.debug.action('tunePlayer', ((patch: Partial<Tuning>) => Object.assign(tuning, patch)) as never);
 		},
 		update(dt) {
 			prev.copy(curr);
-			interactTarget = handle.controllable ? nearestInteractable() : null;
-			if (!handle.controllable) {
+			interactTarget = handle.controllable && !cinematic ? nearestInteractable() : null;
+			if (!handle.controllable || cinematic) {
 				curr.copy(root.position);
 				return;
 			}
@@ -236,6 +262,14 @@ export function createPlayerSystem(): GameSystem {
 			handle.velocity.set((to.x - from.x) / dt, 0, (to.z - from.z) / dt);
 			curr.copy(root.position);
 
+			const spell = motor.mods.spell;
+			if (spell && input.pressed('cast')) {
+				// A request: magic/ decides whether it fires (cooldown). Aims like an attack: mouse, then stick, then facing.
+				const dir = intent.aim ?? (Math.hypot(intent.move.x, intent.move.z) > 0.15 ? intent.move : motor.facing);
+				const l = Math.hypot(dir.x, dir.z) || 1;
+				bus.emit('player:cast', { spellId: spell.id, origin: pos(), direction: { x: dir.x / l, y: 0, z: dir.z / l } });
+			}
+
 			if (input.pressed('interact')) {
 				const target = nearestInteractable();
 				bus.emit('player:interact', { position: pos(), targetId: target?.id ?? null });
@@ -246,12 +280,13 @@ export function createPlayerSystem(): GameSystem {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
-			visual.update(realDt, offset, handle.facing, speed, handle.dashing);
+			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 		},
 		dispose() {
 			if (controller) ctx.physics.world.removeCharacterController(controller);
 			if (collider) ctx.physics.world.removeCollider(collider, false);
 			ctx.scene.remove(root);
+			visual.dispose();
 		},
 	};
 }

@@ -6,6 +6,7 @@ export const cellar: RoomDef = {
 	name: 'room.cellar',
 	area: 'village',
 	size: { width: 12, depth: 12 },
+	map: { x: -1, y: 3 },
 	spawn: { x: 0, z: -4 },
 	doors: [{ id: 'north', side: 'north', offset: 0, to: 'well-yard', toDoor: 'south' }],
 	states: {

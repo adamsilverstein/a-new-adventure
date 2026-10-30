@@ -1,0 +1,23 @@
+[
+	{
+		"room": "mushroom-ring",
+		"calls": 84,
+		"triangles": 39834,
+		"ms": 1.83,
+		"gpu": "metal"
+	},
+	{
+		"room": "seal-stone",
+		"calls": 47,
+		"triangles": 25292,
+		"ms": 2.46,
+		"gpu": "metal"
+	},
+	{
+		"room": "swarm-hive",
+		"calls": 72,
+		"triangles": 51182,
+		"ms": 2.26,
+		"gpu": "metal"
+	}
+]

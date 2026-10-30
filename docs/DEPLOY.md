@@ -15,6 +15,12 @@ The release build is `npm run build`. It ignores the URL test flags (`?seed=`,
 Playwright build (`npm run build:e2e`). Vite's `base: './'` keeps asset paths
 relative, so the same `dist/` works on itch.io and on a Pages subpath.
 
+The physics engine ships as a separate `assets/rapier_wasm3d_bg-*.wasm` (about
+3 MB, 1.2 MB gzipped) rather than inside the JS. The host should serve it as
+`application/wasm` so the browser compiles it while it downloads; itch.io and
+GitHub Pages both do. A host that sends another type still works, just a little
+slower to start (wasm-bindgen falls back to fetching the whole file first).
+
 ## Any branch: download a build
 
 Every push uploads `dist/` as the `web-build` artifact. Open the run under
@@ -55,7 +61,8 @@ Pages on a private repository needs a paid GitHub plan. To use it:
 
 ## Checking a deploy
 
-Check it by hand: it boots into the village, a pot smashes, dying shows
+Check it by hand: the browser's network panel shows the `.wasm` loading as
+`application/wasm`, it boots into the village, a pot smashes, dying shows
 "Continue as <heir>" within 10 s, and pressing it starts generation 2.
 
 The release build still installs the `window.__game` debug hook (only the URL

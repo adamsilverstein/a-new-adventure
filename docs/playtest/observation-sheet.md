@@ -47,6 +47,19 @@ Fill these in during play. The definitions are in [gate-scoring.md](gate-scoring
 | Which room, and how did they get there | e.g. "saw the flooded tell at the door, went straight in" |
 | Did they say it was changed, in their words? | |
 
+### C. M2: the forest across generations
+
+| | |
+|---|---|
+| Route at the woodcutter camp (run 1 / 2 / 3) | A (fallen oak) or B (hunters' blind) each time |
+| Run 2: entered a changed forest room? | yes / no; which, and was the tell on screen first |
+| Run 3: entered a changed forest room? | yes / no; which |
+| Read the heir's note at the inherited chest? | run 2 yes / no, run 3 yes / no |
+| Found and used the Ember spell (Cast) unprompted? | __:__, what they cast at first |
+| Grandfather's chest (old shrine) | gen 1 kneel noticed? gen 3 opened? Their words at the moment |
+| The Old Stag | reached? __:__; when it knelt: walked away (spared) / struck (slain) / unclear. Did it look deliberate? |
+| Walked the woodcutter shortcut home (gen 2+)? | yes / no |
+
 ## Timeline
 
 One row per moment worth noting. Use the tag column so the scoring pass is fast.
@@ -85,6 +98,10 @@ Word for word, in order. Mark any follow-up you used.
 2. Why did you (or didn't you) start another run?
    >
 3. What was the most fun thing you did?
+   >
+4. (M2) Tell me about where you went in your later runs, and why.
+   >
+5. (M2) Was there anything you went back to see?
    >
 
 ## Quotes

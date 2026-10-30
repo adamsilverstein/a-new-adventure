@@ -9,13 +9,13 @@ import {
 	MAX_SHAKE,
 	RECIPES,
 	REDUCED_MOTION_SHAKE,
+	smashSoundFor,
 	type DebrisMaterial,
 	type Recipe,
 	type RecipeId,
 	type SoundId,
 } from './recipes';
 import { addScuff, ScuffLayer } from './scuffs';
-import { JingleLadder, Sfx } from './sfx';
 import { Shake } from './shake';
 import { Sparks } from './sparks';
 
@@ -26,19 +26,20 @@ const SOUND_GAP = 0.03;
 
 /**
  * juice/ (#3): the feel layer. Turns gameplay events and `fx:*` requests into
- * hit-stop, screen shake, debris, sparks, sound, rumble and scuff marks that
- * persist in the kingdom save. Tuning is in recipes.ts.
+ * hit-stop, screen shake, debris, sparks, sound requests (`fx:sound`, which
+ * audio/ plays), rumble and scuff marks that persist in the kingdom save.
+ * Tuning is in recipes.ts.
  */
 export function createJuiceSystem(): GameSystem {
 	let ctx: GameContext;
 	let rng: Rng;
 	let debris: Debris;
 	let sparks: Sparks;
-	let sfx: Sfx;
 	const shake = new Shake(MAX_SHAKE);
 	const scuffs = new ScuffLayer();
-	const ladder = new JingleLadder();
 	const lastSound = new Map<SoundId, number>();
+	/** Cues asked of audio/, for the debug hook. */
+	const sounds: Partial<Record<SoundId, number>> = {};
 	/** Prop ids already reacted to, so `breakable:smashed` + `wall:broken` for one wall play once. */
 	const handled = new Map<string, number>();
 	/** Smashes this tick, so a dash through a row of pots shares one debris budget. */
@@ -65,12 +66,14 @@ export function createJuiceSystem(): GameSystem {
 		ctx.input.rumble(Math.min(1, strong), Math.min(1, weak), durationMs);
 	}
 
-	function sound(id: SoundId, pitch: number, gain: number): void {
+	/** juice/ decides when a recipe sounds; audio/ owns how it sounds (pitch, pan, mix). */
+	function sound(id: SoundId, at: Vec3, strength: number): void {
 		const now = ctx.time.elapsed;
 		const last = lastSound.get(id);
 		if (last !== undefined && now - last < SOUND_GAP && now >= last) return;
 		lastSound.set(id, now);
-		sfx.play(id, pitch, gain);
+		sounds[id] = (sounds[id] ?? 0) + 1;
+		ctx.bus.emit('fx:sound', { cue: id, position: at, strength });
 	}
 
 	/** First reaction to `id` wins for a short window. */
@@ -99,7 +102,7 @@ export function createJuiceSystem(): GameSystem {
 		material?: DebrisMaterial;
 		debrisScale?: number;
 		roomId?: RoomId | null;
-		pitch?: number;
+		sound?: SoundId;
 	}
 
 	/** Play a recipe at `at`. `scale` (fx:impact strength) scales shake, debris, sparks and loudness. */
@@ -111,7 +114,8 @@ export function createJuiceSystem(): GameSystem {
 		if (r.debris) debris.burst(at, direction, Math.max(1, Math.round(r.debris.count * scale * (o.debrisScale ?? 1))), r.debris.speed, o.material ?? r.debris.material ?? 'pot');
 		if (r.sparks) sparks.burst(r.sparks.kind, at, Math.round(r.sparks.count * scale), direction === UP ? null : direction);
 		if (r.flash) sparks.pop(at, r.flash * Math.min(1.5, scale));
-		if (r.sound) sound(r.sound, o.pitch ?? rng.range(0.92, 1.08), Math.min(1.2, scale));
+		const cue = o.sound ?? r.sound;
+		if (cue) sound(cue, at, scale);
 		if (r.rumble) rumble(r.rumble.strong * scale, r.rumble.weak * scale, r.rumble.durationMs);
 		if (r.scuff) mark(o.roomId ?? ctx.entities.currentRoomId, at, r.scuff.kind, r.scuff.r * rng.range(0.85, 1.15));
 	}
@@ -144,8 +148,6 @@ export function createJuiceSystem(): GameSystem {
 			rng = c.rng.fork('juice');
 			debris = new Debris(c.physics.rapier, c.physics.world, rng.fork('debris'));
 			sparks = new Sparks(rng.fork('sparks'));
-			sfx = new Sfx();
-			sfx.setVolume(c.settings.get().volume);
 			c.scene.add(debris.group, sparks.mesh, sparks.light, scuffs.group);
 			c.camera.userData.shake = shake.offset;
 			if (c.renderer) {
@@ -176,7 +178,7 @@ export function createJuiceSystem(): GameSystem {
 				bus.on('breakable:smashed', ({ id, kind, roomId, position, direction }) => {
 					if (!firstTime(propKey(roomId, id))) return;
 					const wall = debrisMaterialFor(kind) === 'stone';
-					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind), debrisScale: smashShare() });
+					play(wall ? 'wall' : 'smash', position, direction, 1, { roomId, material: debrisMaterialFor(kind), debrisScale: smashShare(), sound: smashSoundFor(kind) });
 				}),
 				bus.on('wall:broken', ({ id, roomId, position }) => {
 					if (firstTime(propKey(roomId, id))) play('wall', position, UP, 1, { roomId, debrisScale: smashShare() });
@@ -186,15 +188,25 @@ export function createJuiceSystem(): GameSystem {
 					if (team !== 'neutral' || (ctx.entities.damageables.get(targetId)?.health ?? 0) <= 0) return;
 					play('chip', position);
 				}),
-				bus.on('enemy:hit', ({ position, direction }) => play('enemyHit', position, direction)),
-				bus.on('enemy:died', ({ roomId, position }) => play('enemyDied', position, UP, 1, { roomId })),
+				// Swarm critters have one hit point: their death is the whole answer, sharing the tick's budget like a row of pots.
+				bus.on('enemy:hit', ({ kind, position, direction }) => {
+					if (kind !== 'swarm') play('enemyHit', position, direction);
+				}),
+				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
+				bus.on('spell:attack', ({ origin, direction, burns }) => {
+					if (burns) play('ember', origin, direction);
+				}),
+				bus.on('enemy:died', ({ kind, roomId, position }) => {
+					if (kind === 'swarm') play('swarmDied', position, UP, smashShare(), { roomId });
+					else play('enemyDied', position, UP, 1, { roomId });
+				}),
 				bus.on('player:damaged', ({ position }) => play('playerDamaged', position)),
 				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),
 				// Dust kicks out behind the heir.
 				bus.on('player:dash', ({ from, direction }) => play('dash', from, { x: -direction.x, y: 0, z: -direction.z })),
 				bus.on('loot:dropped', ({ position }) => play('lootDropped', position)),
 				bus.on('loot:picked', ({ position }) => {
-					play('lootPicked', position, UP, 1, { pitch: ladder.next(ctx.time.elapsed, rng.range(-1, 1)) });
+					play('lootPicked', position);
 					const heir = ctx.entities.player;
 					if (heir) sparks.burst('pickup', position, 4, null, heir.position);
 				}),
@@ -203,7 +215,6 @@ export function createJuiceSystem(): GameSystem {
 				bus.on('room:entered', ({ roomId }) => showRoom(roomId)),
 				bus.on('room:exited', () => debris.clear()),
 				bus.on('kingdom:reset', () => scuffs.clear()),
-				bus.on('settings:changed', ({ settings }) => sfx.setVolume(settings.volume)),
 			);
 
 			c.debug.expose('juice', () => ({
@@ -215,8 +226,7 @@ export function createJuiceSystem(): GameSystem {
 				sparks: sparks.count,
 				flash: sparks.flashIntensity,
 				scuffs: scuffs.count,
-				sfx: { ...sfx.counts },
-				audio: sfx.state,
+				sfx: { ...sounds },
 				...stats,
 			}));
 		},
@@ -231,7 +241,6 @@ export function createJuiceSystem(): GameSystem {
 			debris.dispose();
 			sparks.dispose();
 			scuffs.dispose();
-			sfx.dispose();
 			ctx.scene.remove(debris.group, sparks.mesh, sparks.light, scuffs.group);
 		},
 	};

@@ -15,6 +15,29 @@ function setup() {
 }
 
 describe('Input', () => {
+	it('stops a bound Tab and middle click from moving focus or autoscrolling', () => {
+		const { target } = setup();
+		const tab = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Tab', repeat: false });
+		target.dispatchEvent(tab);
+		expect(tab.defaultPrevented).toBe(true);
+		const middle = Object.assign(new Event('mousedown', { cancelable: true }), { button: 1 });
+		target.dispatchEvent(middle);
+		expect(middle.defaultPrevented).toBe(true);
+		const left = Object.assign(new Event('mousedown', { cancelable: true }), { button: 0 });
+		target.dispatchEvent(left);
+		expect(left.defaultPrevented).toBe(false);
+	});
+
+	it('leaves Tab alone once it is unbound', () => {
+		const target = new EventTarget();
+		const bindings = structuredClone(DEFAULT_BINDINGS);
+		bindings.keyboard.map = ['KeyM'];
+		new Input(bindings, new EventBus()).attach(target as unknown as Window, target as unknown as HTMLElement);
+		const tab = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Tab', repeat: false });
+		target.dispatchEvent(tab);
+		expect(tab.defaultPrevented).toBe(false);
+	});
+
 	it('maps keys to actions and latches the press for one step', () => {
 		const { target, input } = setup();
 		key(target, 'keydown', 'Space');

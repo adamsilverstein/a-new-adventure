@@ -1,6 +1,6 @@
 import type { Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
-import type { Vec3 } from '@core/types';
+import type { RoomId, Vec3 } from '@core/types';
 import { DENOMINATIONS, MAGNET, MAX_COINS_PER_DROP, MAX_RELICS, SPILL, SPRAY } from './tuning';
 
 /**
@@ -78,10 +78,10 @@ export function pullStep(coin: Pull, target: Vec3, dt: number): boolean {
 	return dist - step <= MAGNET.pickup;
 }
 
-/** Whether a loose coin should start flying to the heir. */
-export function inMagnetRange(coin: Vec3, heirFeet: Vec3, age: number, settle = MAGNET.settle): boolean {
+/** Whether a loose coin should start flying to the heir. `scale` is `HeirMods.magnetRadius` (the lodestone). */
+export function inMagnetRange(coin: Vec3, heirFeet: Vec3, age: number, settle = MAGNET.settle, scale = 1): boolean {
 	if (age < settle) return false;
-	return Math.hypot(coin.x - heirFeet.x, coin.z - heirFeet.z) <= MAGNET.radius;
+	return Math.hypot(coin.x - heirFeet.x, coin.z - heirFeet.z) <= MAGNET.radius * scale;
 }
 
 /** How many coins a hit knocks out of a pouch. */
@@ -94,6 +94,33 @@ export function spillAmount(pouch: number): number {
 export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS): Relic[] {
 	relics.push(relic);
 	return relics.length > cap ? relics.splice(0, relics.length - cap) : [];
+}
+
+/** An id not yet used by any relic: `base`, then `base-2`, `base-3`... */
+export function uniqueRelicId(relics: readonly Relic[], base: string): string {
+	let id = base;
+	for (let n = 2; relics.some((r) => r.id === id); n++) id = `${base}-${n}`;
+	return id;
+}
+
+/** The unbanked pouch as of the last step, saved with every checkpoint so a reload can't eat it (QA P5). */
+export interface Carried {
+	coins: number;
+	roomId: RoomId;
+	position: Vec3;
+	generation: number;
+	heirName: string;
+}
+
+/**
+ * What a reload leaves behind: the carried pouch as a relic where the heir
+ * last stood. Null when there was nothing to carry.
+ */
+export function relicFromCarried(carried: Carried | null, relics: readonly Relic[], size?: { width: number; depth: number }): Relic | null {
+	if (!carried || carried.coins <= 0) return null;
+	const { roomId, position, coins, generation, heirName } = carried;
+	const at = size ? clampToRoom(position, size) : { x: position.x, y: 0, z: position.z };
+	return { id: uniqueRelicId(relics, `relic-${generation}-left`), roomId, position: at, coins, generation, heirName };
 }
 
 /** Keep a point inside a room's walls, `margin` metres in. */

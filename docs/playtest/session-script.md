@@ -20,7 +20,7 @@ One session, about 45 minutes. Say the lines in quotes; don't add to them. The g
 5. Paste the itch.io link in chat.
 6. The brief, word for word:
 
-   > "This is a very early prototype, so the art and sound are placeholders. I'm not going to explain anything, because I want to see what the game teaches on its own. Play however you like for as long as you like. If you'd like to stop, just say so. Thinking out loud is welcome but not required. I'll stay quiet, and at the end I'll ask three questions."
+   > "This is a very early prototype, so the art and sound are placeholders. I'm not going to explain anything, because I want to see what the game teaches on its own. Play however you like for as long as you like. If you'd like to stop, just say so. Thinking out loud is welcome but not required. I'll stay quiet, and at the end I'll ask a few questions."
 
 Then mute and start the clock. Write `00:00` on the sheet at the moment the page loads.
 
@@ -50,7 +50,7 @@ Don't say: what the game is about, that there are heirs or generations, that roo
 Stop play at the first of:
 
 - They say they're done, or ask "is that enough?" Reply: "Totally up to you." If they stop, stop.
-- 30 minutes of play have passed. Say: "We're at about half an hour, so let's stop there whenever you're ready." Let them finish the room they're in.
+- 30 minutes of play have passed (M2: 45 minutes, so three generations fit). Say: "We're about at time, so let's stop there whenever you're ready." Let them finish the room they're in.
 - A crash you can't recover from in 3 minutes.
 
 Write the stop time and why on the sheet. Then:
@@ -66,6 +66,15 @@ Unmute. Ask exactly these, in this order, one at a time. Let silence sit after e
 3. **"What was the most fun thing you did?"**
 
 If they never died, ask 1 as "Did you notice anything change while you played?" and 2 as "What would make you play another run?" and mark the sheet.
+
+### M2: two more, for half B
+
+After the three above, still one at a time, still word for word:
+
+4. **"Tell me about where you went in your later runs, and why."**
+5. **"Was there anything you went back to see?"**
+
+Don't name a room, a change, the chest or the stag. If they mention one, a neutral follow-up is fine.
 
 ### Neutral follow-ups
 

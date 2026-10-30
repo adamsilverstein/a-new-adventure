@@ -245,21 +245,26 @@ test.describe('camera', () => {
 
 	test('cuts away a mesh between the camera and the heir', async ({ page }) => {
 		await bootGame(page, 'camera-cutaway');
-		// Put a big copy of the heir's body halfway along the camera's line of sight.
+		// Put a big opaque box halfway along the camera's line of sight. The heir is skinned now, so its own
+		// mesh can't be cloned as a stand-in (a clone still follows the heir's bones); the dash streak's box can.
 		await page.evaluate(() => {
-			type O = { name: string; clone(): O; position: { set(x: number, y: number, z: number): void }; scale: { setScalar(s: number): void }; children: O[]; parent: O | null; geometry?: unknown };
-			const g = window.__game as unknown as PlayerHook & { ctx: { scene: O & { add(o: O): void; remove(o: O): void; getObjectByName(n: string): O } } };
+			type O = { name: string; visible: boolean; clone(): O; position: { set(x: number, y: number, z: number): void }; scale: { setScalar(s: number): void }; material: { clone(): { transparent: boolean; opacity: number } } & object };
+			const g = window.__game as unknown as PlayerHook & { ctx: { scene: O & { add(o: O): void; getObjectByName(n: string): O } } };
 			const heir = g.playerPosition!;
 			const cam = g.camera.position;
-			const body = g.ctx.scene.getObjectByName('heir-rig')!.children[0]!.children[0]!;
-			const block = body.clone();
-			block.name = 'test-occluder';
+			const block = g.ctx.scene.getObjectByName('heir-streak')!.clone();
+			const mat = block.material.clone();
+			mat.transparent = false;
+			mat.opacity = 1;
+			Object.assign(block, { material: mat, name: 'test-occluder', visible: true });
 			block.scale.setScalar(3);
 			block.position.set((heir.x + cam.x) / 2, (1 + cam.y) / 2, (heir.z + cam.z) / 2);
 			g.ctx.scene.add(block);
 			(window as unknown as { occluder: O }).occluder = block;
 		});
 		await page.waitForFunction(() => (window.__game as unknown as PlayerHook).camera.cut.includes('test-occluder'));
+		// The heir's own mesh is never faded.
+		expect((await game(page, (g) => g.camera.cut)).filter((n) => n.startsWith('heir'))).toEqual([]);
 		await page.evaluate(() => {
 			const o = (window as unknown as { occluder: { removeFromParent(): void } }).occluder;
 			o.removeFromParent();

@@ -1,28 +1,34 @@
-import type { RoomId } from '@core/types';
+import type { RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from './types';
 import { backAlley } from './back-alley';
 import { cellar } from './cellar';
 import { chapel } from './chapel';
 import { crackedWall } from './cracked-wall';
 import { dashGap } from './dash-gap';
+import { FOREST_ROOMS } from './forest';
 import { marketStreet } from './market-street';
 import { potCorridor } from './pot-corridor';
 import { village } from './village';
 import { wellYard } from './well-yard';
+import { withPrizes } from './prizes';
 import { withVariants } from './variants';
 
 export type * from './types';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
+export { PRIZES, withPrizes } from './prizes';
+export { FOREST_ROOMS, FOREST_SETS } from './forest';
 
 /**
  * All rooms, keyed by id: base layouts (one file per room) merged with the
- * per-generation states in variants.ts.
+ * per-generation states in variants.ts, then each changed forest state's
+ * detour prize from prizes.ts.
  *
  * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley
  * loops home through market-street or chapel -> well-yard; cellar hangs off well-yard.
+ * The forest starts north of back-alley (see forest/index.ts).
  */
-export const ROOMS: Record<RoomId, RoomDef> = withVariants([
+export const ROOMS: Record<RoomId, RoomDef> = withPrizes(withVariants([
 	village,
 	potCorridor,
 	dashGap,
@@ -32,7 +38,8 @@ export const ROOMS: Record<RoomId, RoomDef> = withVariants([
 	chapel,
 	wellYard,
 	cellar,
-]);
+	...FOREST_ROOMS,
+]));
 
 /** The room every run starts in. */
 export const START_ROOM: RoomId = village.id;
@@ -48,6 +55,22 @@ export const MAX_DASH_GAP = 1.8;
 /** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. */
 export const SPAWN_CLEARANCE = { melee: 6, ranged: 9 } as const;
 
+/**
+ * Whether a door is barred, given the state of the room it's in and the room behind it.
+ * A door is barred if either side's state bars it, unless either side is in a changed
+ * state that has dropped a bar its base had: clearing a path from one room opens it from both.
+ */
+export function doorBlocked(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: RoomStateId, doorId: string, behindStateId: RoomStateId): boolean {
+	const room = rooms[roomId];
+	const door = room?.doors.find((d) => d.id === doorId);
+	if (!room || !door) return false;
+	const behind = rooms[door.to];
+	const bars = (r: RoomDef | undefined, s: RoomStateId, id: string) => Boolean(r?.states[s]?.blockedDoors?.includes(id));
+	const opens = (r: RoomDef | undefined, s: RoomStateId, id: string) => s !== 'base' && bars(r, 'base', id) && !bars(r, s, id);
+	if (opens(room, stateId, doorId) || opens(behind, behindStateId, door.toDoor)) return false;
+	return bars(room, stateId, doorId) || bars(behind, behindStateId, door.toDoor);
+}
+
 /** Rooms reachable from `start` through doors. */
 export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId, RoomDef> = ROOMS): Set<RoomId> {
 	const seen = new Set<RoomId>();
@@ -61,6 +84,9 @@ export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId,
 	return seen;
 }
 
+/** Closest an NPC may stand to a door (threshold or arrival point) or a prop, so it never blocks a way through or a smash. */
+export const NPC_CLEARANCE = 2;
+
 /** Where the heir arrives through `door`: 1.5 m inside it. Mirrors world/geometry's arrivalPoint. */
 function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
 	const hw = room.size.width / 2 - 1.5;
@@ -71,11 +97,47 @@ function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z:
 	return { x: -hw, z: door.offset };
 }
 
+/**
+ * A tell board skips doors this close to it: the door's own caption shows within 6 m,
+ * so an arm there would only repeat it.
+ */
+export const TELL_BOARD_SKIP_M = 6;
+
+/** Doors a room's tell board may carry an arm for (when the room behind is changed). */
+export function tellBoardDoors(room: RoomDef): RoomDef['doors'] {
+	const board = room.tellBoard;
+	if (!board) return [];
+	return room.doors.filter((d) => {
+		const t = threshold(room, d);
+		return Math.hypot(t.x - board.x, t.z - board.z) >= TELL_BOARD_SKIP_M;
+	});
+}
+
+/** Middle of the doorway, on the wall line. */
+function threshold(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
+	const hw = room.size.width / 2;
+	const hd = room.size.depth / 2;
+	if (door.side === 'north') return { x: door.offset, z: -hd };
+	if (door.side === 'south') return { x: door.offset, z: hd };
+	if (door.side === 'east') return { x: hw, z: door.offset };
+	return { x: -hw, z: door.offset };
+}
+
 /** Data-integrity checks. Returns human-readable problems; empty means valid. */
 export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] {
 	const problems: string[] = [];
+	const mapCells = new Map<string, RoomId>();
 	for (const [key, room] of Object.entries(rooms)) {
 		if (key !== room.id) problems.push(`${key}: key does not match id ${room.id}`);
+		if (room.map) {
+			const cell = `${room.map.x},${room.map.y}`;
+			const other = mapCells.get(cell);
+			if (other) problems.push(`${room.id}: map cell ${cell} is taken by ${other}`);
+			mapCells.set(cell, room.id);
+		}
+		for (const stateId of Object.values(room.states).flatMap((s) => s.from ?? [])) {
+			if (!room.states[stateId]) problems.push(`${room.id}: a state follows unknown state ${stateId}`);
+		}
 		for (const door of room.doors) {
 			const target = rooms[door.to];
 			if (!target) {
@@ -121,6 +183,26 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				const seen = propIds.get(prop.id);
 				if (seen && seen !== prop.kind) problems.push(`${room.id}: prop id ${prop.id} reused for a different kind`);
 				propIds.set(prop.id, prop.kind);
+			}
+			for (const npc of state.npcs ?? []) {
+				if (!inside(npc.x, npc.z)) problems.push(`${room.id}/${stateId}: npc ${npc.id} is outside the room`);
+				if (state.npcs!.some((n) => n !== npc && n.id === npc.id)) problems.push(`${room.id}/${stateId}: npc id ${npc.id} is used twice`);
+				for (const door of room.doors) {
+					const at = arrival(room, door);
+					const sill = threshold(room, door);
+					if (Math.min(Math.hypot(at.x - npc.x, at.z - npc.z), Math.hypot(sill.x - npc.x, sill.z - npc.z)) < NPC_CLEARANCE) {
+						problems.push(`${room.id}/${stateId}: npc ${npc.id} is within ${NPC_CLEARANCE} m of the ${door.id} door`);
+					}
+				}
+				for (const prop of state.props) {
+					if (Math.hypot(prop.x - npc.x, prop.z - npc.z) < NPC_CLEARANCE) problems.push(`${room.id}/${stateId}: npc ${npc.id} is within ${NPC_CLEARANCE} m of prop ${prop.id}`);
+				}
+				for (const block of state.blocks) {
+					if (block.kind === 'water') continue;
+					if (Math.abs(npc.x - block.x) < block.w / 2 + 0.5 && Math.abs(npc.z - block.z) < block.d / 2 + 0.5) {
+						problems.push(`${room.id}/${stateId}: npc ${npc.id} stands in block ${block.id ?? block.kind}`);
+					}
+				}
 			}
 			for (const doorId of state.blockedDoors ?? []) {
 				if (!room.doors.some((d) => d.id === doorId)) problems.push(`${room.id}/${stateId}: blocks unknown door ${doorId}`);

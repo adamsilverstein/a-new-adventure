@@ -6,10 +6,10 @@ const base = () => structuredClone(DEFAULT_BINDINGS);
 
 describe('bind', () => {
 	it('adds a free input to an action', () => {
-		const r = bind(base(), 'keyboard', 'dash', 'KeyQ');
+		const r = bind(base(), 'keyboard', 'dash', 'KeyR');
 		expect(r.ok).toBe(true);
 		if (!r.ok) return;
-		expect(r.bindings.keyboard.dash).toContain('KeyQ');
+		expect(r.bindings.keyboard.dash).toContain('KeyR');
 		expect(r.movedFrom).toBeNull();
 		expect(isValid(r.bindings)).toBe(true);
 	});

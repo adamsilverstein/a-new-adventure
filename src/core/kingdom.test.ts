@@ -52,4 +52,31 @@ describe('KingdomStore', () => {
 		};
 		expect(() => store.save()).not.toThrow();
 	});
+
+	it('loads an M1 save as is and adds the M2 fields with defaults', () => {
+		// A real M1 save shape: every field M1 wrote, none of M2's.
+		const m1 = {
+			version: 1,
+			kingdomId: 'm1',
+			seed: 42,
+			generation: 3,
+			heir: { name: 'Bren', generation: 3 },
+			rooms: { 'pot-corridor': { stateId: 'collapsed', changedInGeneration: 2, visited: true, cleared: ['pot-1'], scuffs: [{ x: 1, z: 2, r: 0.4, kind: 'scorch', generation: 2 }] } },
+			bank: 120,
+			inheritedChest: { itemId: 'founders-gauntlets', note: { text: 'Hit harder.', author: 'Aldric' }, opened: false },
+			relics: [{ id: 'r1', roomId: 'dash-gap', position: { x: 0, y: 0, z: 1 }, coins: 30, generation: 2, heirName: 'Aldric' }],
+			items: ['founders-gauntlets'],
+			history: [{ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'dash-gap', coinsBanked: 0, coinsLost: 30 }],
+			systems: { generation: { pending: null } },
+		};
+		const storage = new MemoryStorage();
+		storage.setItem('ana:kingdom:m1', JSON.stringify(m1));
+		const save = new KingdomStore(storage, new EventBus(), 'm1', 1).get();
+		expect(save).toMatchObject(m1);
+		expect(save.heir.look).toBeUndefined();
+		// The gauntlets were granted before finds existed: magic/ backfills one find per owned item without one, a stack of 1.
+		expect(save.items).toEqual(['founders-gauntlets']);
+		expect(save.finds).toEqual([]);
+		expect(save).toMatchObject({ finds: [], stashes: [], guardians: {}, seals: {} });
+	});
 });

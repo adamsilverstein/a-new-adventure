@@ -41,6 +41,8 @@ export class CoinField {
 	private readonly geometries = new Map<number, CylinderGeometry>();
 	private readonly material = new MeshStandardMaterial({ color: 0xffc83d, emissive: 0x7a4a00, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.35 });
 	private readonly heirCentre = { x: 0, y: 0, z: 0 };
+	/** Magnet radius multiplier from `HeirMods` (magic:changed). */
+	magnetScale = 1;
 
 	constructor(
 		private readonly ctx: GameContext,
@@ -98,7 +100,7 @@ export class CoinField {
 			if (coin.body) {
 				const t = coin.body.translation();
 				const fell = t.y < LOST_BELOW_Y;
-				if (canCollect && (fell || inMagnetRange(t, heir!.position, coin.age, coin.settle))) {
+				if (canCollect && (fell || inMagnetRange(t, heir!.position, coin.age, coin.settle, this.magnetScale))) {
 					coin.pull = { position: { x: t.x, y: t.y, z: t.z }, speed: MAGNET.startSpeed };
 					this.removeBody(coin);
 				} else if (fell) {

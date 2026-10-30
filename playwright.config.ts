@@ -20,7 +20,13 @@ export default defineConfig({
 		baseURL: `http://localhost:${PORT}`,
 		trace: 'retain-on-failure',
 	},
-	projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
+	projects: [
+		{
+			name: 'chromium',
+			// Muted, so test runs never play the game's audio over whatever is on the machine.
+			use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--mute-audio'] } },
+		},
+	],
 	webServer: {
 		// A separate build with VITE_E2E=1 so URL test flags work; release builds ignore them.
 		command: `npm run build:e2e && npx vite preview --outDir dist-e2e --port ${PORT}`,

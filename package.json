@@ -17,7 +17,12 @@
     "e2e": "playwright test",
     "latency": "LATENCY=1 playwright test latency --workers=1",
     "art-spike": "vite --config art-spike/vite.config.ts",
-    "art-spike:capture": "node art-spike/scripts/capture.mjs"
+    "art-spike:capture": "node art-spike/scripts/capture.mjs",
+    "art:capture": "node art-spike/scripts/sheet.mjs",
+    "art:village": "node art-spike/scripts/village.mjs",
+    "art:kit": "node art-spike/scripts/kit.mjs",
+    "art:rooms": "node art-spike/scripts/rooms.mjs",
+    "art:cost": "node art-spike/scripts/cost.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

@@ -1,6 +1,9 @@
 import { t } from '@core/strings';
+import type { Stash } from '@core/kingdom';
 import type { RoomId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
+import { FOREST_A_NOTES } from './notes-forest-a';
+import { FOREST_B_NOTES } from './notes-forest-b';
 import type { RoomChange } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
@@ -13,6 +16,8 @@ export const STRINGS: Record<string, string> = {
 	'note.died': 'I fell in the {room}.',
 	'note.keep': 'The gauntlets are yours now.',
 	'note.change': 'The {room} has changed since I passed.',
+	'note.stash.hidden': 'I left the family blade in a chest in the {room}. Its crest opens for your child, not for you.',
+	'note.stash.ready': '{name} left the family blade in the {room}. The crest should open for you now.',
 	'note.change.pot-corridor.collapsed': 'The pot corridor floor has caved in. Dash across.',
 	'note.change.pot-corridor.collapsed.died': 'The corridor floor caved in where I fell. Dash across.',
 	'note.change.pot-corridor.collapsed.smashed': 'I smashed so many pots in the corridor that the floor gave way. Dash across.',
@@ -22,6 +27,17 @@ export const STRINGS: Record<string, string> = {
 	'note.change.market-street.opened-wall': 'The shop front on market street fell in. Look behind it.',
 	'note.change.market-street.opened-wall.died': 'The shop front fell in where I fell. Look behind it.',
 	'note.change.market-street.opened-wall.smashed': 'I smashed up the market and the shop front fell in. Look behind it.',
+	'note.change.pot-corridor.bridged': 'The village has filled in the corridor collapse and stacked new pots across it.',
+	'note.change.pot-corridor.bridged.died': 'They built a causeway over the hole where I fell, and stacked pots across it.',
+	'note.change.pot-corridor.bridged.smashed': 'I smashed the pots by the old collapse again, and the village has stacked new ones on the causeway.',
+	'note.change.well-yard.overgrown': 'The flood has drained from the well yard and left it wild. Mind the thickets.',
+	'note.change.well-yard.overgrown.died': 'The yard where I fell has gone wild since the flood drained.',
+	'note.change.well-yard.overgrown.fought': 'Since the fight in the well yard nobody tends it. It is all thicket now.',
+	'note.change.market-street.barricaded': 'The shopkeeper has barricaded the broken shop front. Smash in for the new stock.',
+	'note.change.market-street.barricaded.died': 'They barricaded the shop front where I fell. Smash in for the new stock.',
+	'note.change.market-street.barricaded.smashed': 'I smashed up the market again, so the shopkeeper barricaded the shop. Smash in for the new stock.',
+	...FOREST_A_NOTES,
+	...FOREST_B_NOTES,
 };
 
 /** First string key that exists, else the last one. */
@@ -43,8 +59,14 @@ export function changeLine(rooms: Record<RoomId, RoomDef>, change: RoomChange): 
 }
 
 /** The note the fallen heir leaves in the inherited chest for the next one. */
-export function heirNote(rooms: Record<RoomId, RoomDef>, diedIn: RoomId | null, changes: RoomChange[]): string {
+export function heirNote(rooms: Record<RoomId, RoomDef>, diedIn: RoomId | null, changes: RoomChange[], stashes: Stash[] = [], generation = 0): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
-	lines.push(...changes.map((c) => changeLine(rooms, c)), t('note.keep'));
+	lines.push(...changes.map((c) => changeLine(rooms, c)));
+	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
+	for (const s of stashes.filter((x) => !x.opened)) {
+		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));
+		else if (s.opensFrom === generation + 1) lines.push(t('note.stash.ready', { name: s.hiddenBy.name, room: roomName(rooms, s.roomId) }));
+	}
+	lines.push(t('note.keep'));
 	return lines.join(' ');
 }

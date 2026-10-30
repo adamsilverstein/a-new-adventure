@@ -1,4 +1,5 @@
-import type { BlockDef, DoorTell, PropDef, RoomStateDef, SpawnDef } from './types';
+import type { ChangeReason, RoomStateId } from '@core/types';
+import type { BlockDef, DoorTell, NpcDef, PropDef, RoomStateDef, SpawnDef } from './types';
 
 /** A changed room state described as edits to another state, usually `base`. */
 export interface StatePatch {
@@ -14,6 +15,10 @@ export interface StatePatch {
 	spawns?: SpawnDef[];
 	blockedDoors?: string[];
 	minGeneration?: number;
+	from?: RoomStateId[];
+	deeds?: ChangeReason[];
+	/** Replaces the NPC list when given. */
+	npcs?: NpcDef[];
 }
 
 /**
@@ -33,5 +38,9 @@ export function deriveState(from: RoomStateDef, patch: StatePatch): RoomStateDef
 	const blocked = patch.blockedDoors ?? from.blockedDoors;
 	if (blocked) state.blockedDoors = [...blocked];
 	if (patch.minGeneration !== undefined) state.minGeneration = patch.minGeneration;
+	if (patch.from) state.from = [...patch.from];
+	if (patch.deeds) state.deeds = [...patch.deeds];
+	const npcs = patch.npcs ?? from.npcs;
+	if (npcs) state.npcs = npcs.map((n) => ({ ...n }));
 	return state;
 }

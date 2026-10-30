@@ -11,10 +11,12 @@ The forest seal guardian (the Old Stag, D32), its memory of the family, and the 
 
 ## The fight ([`brain.ts`](brain.ts), numbers in [`tuning.ts`](tuning.ts))
 
-- It stands still for its intro (1.4 s), then circles the heir at about 6 m.
+- It stands still for its intro (1.4 s), then circles the heir at about 6 m. Its first attack is always a charge (the fawn's a chain of two), even if the heir crowds it.
 - **Charge:** paws the ground with its head down (0.9 s tell: red pulse, closing ring, the pose). The aim tracks the heir for the first 70%, then locks, so a dash to the side dodges it. A charge into a tree, a stone, a solid prop (bramble, log, crate, barrel; not pots) or the glade's edge **dazes** it. A smashed prop stops counting for 1.6 s (stars, shake): the opening to punish.
-- **Antler sweep:** if the heir crowds it, a quick 0.6 s tell with the head wound back, then one wide hit in front.
-- It is heavy: hits barely move it. Every 5 damage breaks its poise and staggers it out of a wind-up; dash strikes and finishers (knockback 12+) count double. A charge is committed and won't stagger.
+- **Antler sweep:** if the heir crowds it, a quick 0.6 s tell with the head wound back, then one wide hit in front for half a heart.
+- It is heavy: hits barely move it. **Guard (QA H3):** outside an opening a hit only chips it (at most 0.25, whatever the weapon); dazed or recovering after an attack, it takes the full blow. So the fight is won by dodging and punishing, not by standing in front of it, and a better blade shortens it only through the openings.
+- **Poise:** every 12 damage (fawn 10) breaks its poise and staggers it out of a wind-up; dash strikes and finishers (knockback 12+) count double. A charge is committed and won't stagger. A broken guard is answered: after the stagger it bounds back (0.6 s) and charges, and it can't be staggered again until that charge is done, so mashing can't stunlock it.
+- **Length:** a plain chase-and-swing heir that never dodges takes about 24 s to make the stag kneel with no items (19 s with the ancestor blade and gauntlets) and eats about five charges doing it; [`fight.test.ts`](fight.test.ts) simulates it in the real glade. The fawn (38 hp to the stag's 44) lands more.
 - **Yield:** the hit that takes it to 20% health or below (even an overkill) makes it **kneel** instead. It stops attacking, the outline goes and the antlers warm, and a pale ring shows round it. For 0.8 s nothing can hit it, so a combo's follow-through never slays it by accident.
 - **Spare:** leave the glade (any door) while it kneels. Dying there does not count.
 - **Slay:** one deliberate swing by the heir after the grace. Spells and other hits on a kneeling guardian are absorbed.

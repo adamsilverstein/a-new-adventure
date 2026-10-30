@@ -475,7 +475,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 						origin: { x: action.origin.x, y: BODY_Y, z: action.origin.z },
 						direction: { x: action.direction.x, y: 0, z: action.direction.z },
 						radius: action.radius,
-						damage: b.tuning.damage,
+						damage: action.attack === 'sweep' ? b.tuning.sweep.damage : b.tuning.damage,
 						knockback: b.tuning.knockback,
 					});
 				} else {

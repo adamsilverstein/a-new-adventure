@@ -37,6 +37,8 @@ export interface FormTuning {
 		hitRadius: number;
 		/** Hit circle centre ahead of the body. */
 		reach: number;
+		/** Hearts a sweep costs: less than a charge, it mostly shoves a crowding heir back. */
+		damage: number;
 	};
 	/** Vulnerable pause after an attack. */
 	recover: number;
@@ -45,6 +47,14 @@ export interface FormTuning {
 	/** Damage it absorbs before a hit staggers it. Dash strikes count double. */
 	poise: number;
 	stagger: number;
+	/**
+	 * Most damage a hit does outside an opening (dazed, recovering), whatever the
+	 * weapon: antlers and hide turn the blow. The fight is won by punishing its
+	 * mistakes, not by standing in front of it (QA H3).
+	 */
+	guard: number;
+	/** After a stagger it bounds back this far (seconds at `speed`), then charges. Neither can be staggered. */
+	retreat: { time: number; speed: number };
 	damage: number;
 	knockback: number;
 	/** Share of incoming knockback it actually moves: it is heavy. */
@@ -53,35 +63,39 @@ export interface FormTuning {
 
 export const FORMS: Record<GuardianForm, FormTuning> = {
 	'old-stag': {
-		health: 24,
+		health: 44,
 		radius: 1.1,
 		speed: 2.6,
 		holdDistance: 6,
 		cooldown: 1.6,
 		intro: 1.4,
 		charge: { telegraph: 0.9, trackShare: 0.7, speed: 13, time: 0.75, chain: 1, chainTell: 0.6, hitRadius: 1.1 },
-		sweep: { range: 3.2, telegraph: 0.6, hitRadius: 1.7, reach: 1.1 },
+		sweep: { range: 3.2, telegraph: 0.6, hitRadius: 1.7, reach: 1.1, damage: 0.5 },
 		recover: 0.8,
 		dazed: 1.6,
-		poise: 5,
+		poise: 12,
 		stagger: 0.45,
+		guard: 0.25,
+		retreat: { time: 0.6, speed: 9 },
 		damage: 1,
 		knockback: 9,
 		knockScale: 0.15,
 	},
 	fawn: {
-		health: 20,
+		health: 38,
 		radius: 0.75,
 		speed: 4,
 		holdDistance: 8,
 		cooldown: 1.1,
 		intro: 1,
 		charge: { telegraph: 0.65, trackShare: 0.75, speed: 15, time: 0.65, chain: 2, chainTell: 0.7, hitRadius: 0.9 },
-		sweep: { range: 2.6, telegraph: 0.5, hitRadius: 1.4, reach: 0.9 },
+		sweep: { range: 2.6, telegraph: 0.5, hitRadius: 1.4, reach: 0.9, damage: 0.5 },
 		recover: 0.55,
 		dazed: 1.1,
-		poise: 4,
+		poise: 10,
 		stagger: 0.35,
+		guard: 0.25,
+		retreat: { time: 0.55, speed: 11 },
 		damage: 1,
 		knockback: 8,
 		knockScale: 0.3,

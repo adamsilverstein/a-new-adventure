@@ -153,6 +153,14 @@ test('a gamepad reaches New kingdom, and B backs out of the question', async ({ 
 	await expect(page.locator('#kingdom-new')).toBeFocused();
 	await tap(0);
 	await expect(page.locator('#kingdom-keep')).toBeFocused();
+	// Left and right move between Keep and Erase, and stop at the ends rather than switching tab.
+	await tap(15);
+	await expect(page.locator('#kingdom-erase')).toBeFocused();
+	await tap(15);
+	await expect(page.locator('#kingdom-erase')).toBeFocused();
+	await expect(page.locator('#kingdom-confirm')).toBeVisible();
+	await tap(14);
+	await expect(page.locator('#kingdom-keep')).toBeFocused();
 	await tap(1);
 	await expect(page.locator('#kingdom-confirm')).toBeHidden();
 	await expect(page.locator('#kingdom-new')).toBeFocused();

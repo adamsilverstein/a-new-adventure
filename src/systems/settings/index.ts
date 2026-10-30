@@ -63,8 +63,8 @@ export function createSettingsSystem(): GameSystem {
 	let familyList: HTMLElement;
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
-	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
 	let resumeButton: HTMLButtonElement;
+	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
 	let lastFocus: { el: Element; id: string } | null = null;
 	let quietFocus = false;
 	let capture: { device: Device; action: Action; elapsed: number; padStart: boolean[] } | null = null;
@@ -493,7 +493,18 @@ export function createSettingsSystem(): GameSystem {
 					active.dispatchEvent(new Event('input', { bubbles: true }));
 					return;
 				}
-				// Off a slider (and past the map's edge), left and right switch tabs.
+				{
+					// Along a row of buttons (Keep and Erase, the reset pair) left and right move first.
+					const row = active?.closest('.ana-buttons');
+					if (row && active) {
+						const buttons = [...row.querySelectorAll<HTMLElement>('button')].filter((b) => !(b as HTMLButtonElement).disabled);
+						const next = buttons[buttons.indexOf(active) + (cmd === 'left' ? -1 : 1)];
+						if (next) return next.focus();
+						// Past the end of the New kingdom question, stay put: switching tab would cancel it.
+						if (row.closest('.ana-confirm')) return;
+					}
+				}
+				// Off a slider and a button row (and past the map's edge), left and right switch tabs.
 				return stepTab(cmd === 'left' ? -1 : 1, 'content');
 			case 'activate':
 				if (active && active !== dialog && !isRange) active.click();

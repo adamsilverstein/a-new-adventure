@@ -42,6 +42,7 @@ export function gateSummary(session: SessionRecord): GateSummary {
 		secondRunRoomsEntered,
 		deathToSecondRunInputMs: second?.sincePreviousDeathToInputMs ?? null,
 		wentToLook: firstChangedRoomVisit !== null,
+		foundPrize: withChanges.some((r) => r.prizesInChangedRooms > 0),
 		firstChangedRoomVisit,
 		runsWithChanges: withChanges.length,
 		runsThatLooked: withChanges.filter((r) => r.changedRoomsEntered.length > 0).length,

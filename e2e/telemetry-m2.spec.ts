@@ -114,7 +114,7 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	expect(g3).toMatchObject({ generation: 3, magic: { findsBySource: { shrine: 1 } }, guardian: { sealBroken: true } });
 
 	const gate = data.sessions.at(-1)!.gate;
-	expect(gate).toMatchObject({ wentToLook: true, runsThatLooked: 1, changedRoomsEnteredAfterTell: 1, prizesOpenedInChangedRooms: 1, runsThatOpenedAPrize: 1 });
+	expect(gate).toMatchObject({ wentToLook: true, runsThatLooked: 1, changedRoomsEnteredAfterTell: 1, prizesOpenedInChangedRooms: 1, runsThatOpenedAPrize: 1, foundPrize: true });
 	expect(gate.runsWithChanges).toBeGreaterThanOrEqual(1);
 	expect(data.targets.map((t) => t.id)).toEqual(['run-length', 'first-run-length', 'deaths-before-guardian', 'bank-rate', 'relic-to-bank', 'forest-hits-first-visit', 'changed-rooms-entered', 'guardian-outcomes']);
 });

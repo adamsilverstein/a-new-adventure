@@ -33,6 +33,7 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. `sawTell: true` means they saw that room's tell first: within 6 m of its tell-board arm, or of its door tell's icon at least 1.5 s before walking in (every walk to a door passes the icon, so a straight walk-in doesn't count). Check the recording for whether it was on purpose |
 | | `gate.runsWithChanges`, `gate.runsThatLooked` | Heirs who had changed rooms (generation 2+) and how many of them entered at least one. The M2 target is all of them |
 | | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is a strong "went to look" signal |
+| | `gate.foundPrize` | Going to look paid: some heir opened the prize chest in a room changed for their generation |
 | | `gate.prizesOpenedInChangedRooms`, `gate.runsThatOpenedAPrize` | Prize chests (#116) opened in rooms changed for that heir's generation, and how many heirs opened at least one. Every changed forest state hides one, so opening it is the clearest sign of a deliberate detour |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
 

@@ -69,6 +69,8 @@ export interface GateSummary {
 	deathToSecondRunInputMs: number | null;
 	/** Some later heir entered a room that changed for their generation. */
 	wentToLook: boolean;
+	/** Going to look paid: some heir opened the prize chest (#116) in a room changed for their generation. */
+	foundPrize: boolean;
 	firstChangedRoomVisit: { sessionRun: number; roomId: RoomId; msIntoRun: number; sawTell: boolean } | null;
 	/** Runs with changed rooms (generation 2+), and how many of them entered at least one (brief target: all). */
 	runsWithChanges: number;

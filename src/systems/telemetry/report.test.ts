@@ -74,6 +74,7 @@ describe('gateSummary', () => {
 			changedRoomsEnteredAfterTell: 0,
 			prizesOpenedInChangedRooms: 0,
 			runsThatOpenedAPrize: 0,
+			foundPrize: false,
 		});
 	});
 
@@ -107,7 +108,8 @@ describe('gateSummary prizes', () => {
 		const run = (generation: number, changedRooms: string[], prizes: number) =>
 			normalizeRun({ generation, sessionRun: generation, changedRooms, changedRoomsEntered: [], rooms: [], counts: {}, timeline: [], prizesInChangedRooms: prizes, decisions: { banked: 0, pushedOn: 0, returnedWithCoins: 0 } } as unknown as RunRecord);
 		const session: SessionRecord = { sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [run(1, [], 0), run(2, ['fallen-oak'], 1), run(3, ['swarm-hive', 'chapel'], 2), run(4, ['thorn-maze'], 0)] };
-		expect(gateSummary(session)).toMatchObject({ runsWithChanges: 3, prizesOpenedInChangedRooms: 3, runsThatOpenedAPrize: 2 });
+		expect(gateSummary(session)).toMatchObject({ runsWithChanges: 3, prizesOpenedInChangedRooms: 3, runsThatOpenedAPrize: 2, foundPrize: true });
+		expect(gateSummary({ ...session, runs: [run(1, [], 0), run(2, ['fallen-oak'], 0)] })).toMatchObject({ foundPrize: false, prizesOpenedInChangedRooms: 0 });
 	});
 
 	it('joins a reloaded heir\'s prizes', () => {

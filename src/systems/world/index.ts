@@ -154,6 +154,8 @@ export function createWorldSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('run:started', () => {
+				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
+				cinematics.clear();
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = false;
 				enterRoom(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);

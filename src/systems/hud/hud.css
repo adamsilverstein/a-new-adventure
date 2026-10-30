@@ -213,7 +213,8 @@
 	display: grid;
 	justify-items: center;
 	gap: 0.75em;
-	padding-inline: 1em;
+	/* Clear of the spell glyph (4em wide, 1em in from the bottom right) on both sides, so the note stays centred. Both scale with the text. */
+	padding-inline: 5.5em;
 }
 
 .hud-item {

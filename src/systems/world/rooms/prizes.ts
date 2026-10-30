@@ -66,7 +66,7 @@ export const PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = {
 	'sunken-path': {
 		flooded: [prize('ditch-wreck', 1.7, 2.7, DEEP)],
 		// Spilled from the caved-in bend; a pot covers the lost one.
-		collapsed: [prize('bend-spill', 8.7, 2.7, DEEP), pot('bend-pot', 8.7, 1.5, 2)],
+		collapsed: [prize('bend-spill', 6.8, 2.7, DEEP), pot('bend-pot', 8, 2.9, 2)],
 	},
 	'old-shrine': {
 		overgrown: [prize('stone-offering', -5.3, 0.2, DEEP)],

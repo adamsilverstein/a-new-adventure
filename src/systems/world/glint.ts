@@ -2,7 +2,7 @@ import { AdditiveBlending, BoxGeometry, CylinderGeometry, Group, Mesh, MeshBasic
 
 /** Shared across rooms, never disposed: two small materials for every glint in the game. */
 const sparkMat = new MeshBasicMaterial({ color: 0xfff1b8, transparent: true, depthWrite: false, blending: AdditiveBlending });
-const beamMat = new MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.18 });
+const beamMat = new MeshBasicMaterial({ color: 0xffd36b, transparent: true, depthWrite: false, blending: AdditiveBlending, opacity: 0.3 });
 
 /**
  * The detour prize's glint (QA H2): a turning four-point spark over the chest
@@ -14,15 +14,15 @@ export function buildGlint(): { group: Group; animate(t: number, on: boolean): v
 	group.name = 'prize-glint';
 	const spark = new Group();
 	spark.position.y = 1.55;
-	const core = new Mesh(new OctahedronGeometry(0.13), sparkMat);
+	const core = new Mesh(new OctahedronGeometry(0.17), sparkMat);
 	const ray = (w: number, h: number, rz: number) => {
 		const m = new Mesh(new BoxGeometry(w, h, 0.02), sparkMat);
 		m.rotation.z = rz;
 		return m;
 	};
-	spark.add(core, ray(0.06, 0.7, 0), ray(0.06, 0.7, Math.PI / 2), ray(0.04, 0.4, Math.PI / 4), ray(0.04, 0.4, -Math.PI / 4));
-	const beam = new Mesh(new CylinderGeometry(0.22, 0.38, 2.4, 10, 1, true), beamMat);
-	beam.position.y = 1.2;
+	spark.add(core, ray(0.08, 1, 0), ray(0.08, 1, Math.PI / 2), ray(0.05, 0.55, Math.PI / 4), ray(0.05, 0.55, -Math.PI / 4));
+	const beam = new Mesh(new CylinderGeometry(0.25, 0.42, 3, 10, 1, true), beamMat);
+	beam.position.y = 1.5;
 	group.add(spark, beam);
 	for (const m of [core, beam]) m.userData.noCutaway = true;
 	return {

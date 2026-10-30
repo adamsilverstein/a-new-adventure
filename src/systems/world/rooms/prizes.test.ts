@@ -93,8 +93,8 @@ describe('detour prizes (QA H2)', () => {
 				const open = room.doors.filter((d) => !(base.blockedDoors ?? []).includes(d.id));
 				const door = open.sort((a, b) => (steps[a.to] ?? 99) - (steps[b.to] ?? 99))[0]!;
 				const at = arrival(room, door);
-				// Within the follow camera's first view from the doorway (about 21 x 15 m of ground).
-				expect(Math.abs(p.x - at.x)).toBeLessThanOrEqual(9.5);
+				// Within the follow camera's first view from the doorway (about 21 x 15 m of ground), not at its edge.
+				expect(Math.abs(p.x - at.x)).toBeLessThanOrEqual(9);
 				expect(Math.abs(p.z - at.z)).toBeLessThanOrEqual(7);
 				expect(blocked(at, p, state.blocks)?.id).toBeUndefined();
 			});

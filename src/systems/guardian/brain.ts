@@ -229,7 +229,7 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 				if (b.chain > 0 && heir) out.push(startCharge(b, t.charge.telegraph * t.charge.chainTell, heir));
 				else {
 					b.state = 'recover';
-					b.timer = t.recover;
+					b.timer = t.chargeRecover;
 				}
 			}
 			break;

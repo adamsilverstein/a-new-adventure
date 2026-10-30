@@ -32,7 +32,8 @@ interface Result {
 	charges: number;
 }
 
-function fight(form: GuardianForm, damage: number[], limit = 120): Result {
+/** `halfDodge`: the heir side-steps every other charge that would have hit them, as a heir learning the tell would. */
+function fight(form: GuardianForm, damage: number[], halfDodge = false, limit = 120): Result {
 	const room = guardianGlade;
 	const arena = buildArena(room, room.states.base);
 	const b: Brain = createBrain(form, 0, 0);
@@ -44,12 +45,20 @@ function fight(form: GuardianForm, damage: number[], limit = 120): Result {
 	let busy = 0;
 	let iframes = 0;
 	const out: Result = { kneel: Infinity, swings: 0, hearts: 0, charges: 0 };
+	/** Charges that would have hit so far, and whether the current one was side-stepped. */
+	let threats = 0;
+	let dodged = false;
 
 	for (let time = 0; time < limit; time += DT) {
 		// The guardian acts; any attack that touches an un-hurt heir lands.
 		for (const a of stepBrain(b, DT, { x: heir.x, z: heir.z, r: HEIR_R }, arena)) {
-			if (a.type !== 'attack' || iframes > 0) continue;
+			if (a.type === 'telegraph') dodged = false;
+			if (a.type !== 'attack' || iframes > 0 || dodged) continue;
 			if (Math.hypot(a.origin.x - heir.x, a.origin.z - heir.z) > a.radius + HEIR_R) continue;
+			if (a.attack === 'charge' && halfDodge && ++threats % 2 === 0) {
+				dodged = true;
+				continue;
+			}
 			b.landed = true;
 			out.hearts += a.attack === 'sweep' ? t.sweep.damage : t.damage;
 			if (a.attack === 'charge') out.charges++;
@@ -97,21 +106,34 @@ function fight(form: GuardianForm, damage: number[], limit = 120): Result {
 	return out;
 }
 
+/** Hearts a heir starts with, before any heartwood acorns. */
+const HEARTS = 3;
+
 describe('guardian fight, plain chase-and-swing (QA H3)', () => {
 	for (const [kit, damage] of [['no items', BARE], ['blade and gauntlets', KITTED]] as const) {
-		it(`the Old Stag lands a charge and lasts about 20 s or more (${kit})`, () => {
+		it(`a heir who never dodges sees the stag charge, and reaches the kneel alive (${kit})`, () => {
 			const r = fight('old-stag', damage);
-			expect(r.charges).toBeGreaterThanOrEqual(1);
-			expect(r.kneel).toBeGreaterThanOrEqual(18);
-			expect(r.kneel).toBeLessThan(60);
+			expect(r.charges).toBeGreaterThanOrEqual(2);
+			expect(r.kneel).toBeGreaterThanOrEqual(9);
+			expect(r.kneel).toBeLessThan(40);
+			// The spare-or-slay choice is the playtest's third question: a non-dodger must live to see it.
+			expect(r.hearts).toBeLessThanOrEqual(HEARTS - 1);
 		});
 
-		it(`the fawn is harder than the stag (${kit})`, () => {
+		it(`a heir who dodges half the charges keeps most of their hearts against the stag (${kit})`, () => {
+			const r = fight('old-stag', damage, true);
+			expect(r.kneel).toBeLessThan(Infinity);
+			expect(r.hearts).toBeLessThanOrEqual(1);
+		});
+
+		it(`the fawn is harder than the stag, but a half-dodger survives it (${kit})`, () => {
 			const stag = fight('old-stag', damage);
 			const r = fight('fawn', damage);
+			const half = fight('fawn', damage, true);
 			expect(r.charges).toBeGreaterThanOrEqual(2);
-			expect(r.kneel).toBeGreaterThanOrEqual(18);
 			expect(r.hearts).toBeGreaterThan(stag.hearts);
+			expect(half.kneel).toBeLessThan(Infinity);
+			expect(half.hearts).toBeLessThanOrEqual(HEARTS - 1);
 		});
 	}
 });

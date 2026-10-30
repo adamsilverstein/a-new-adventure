@@ -42,6 +42,12 @@ export interface FormTuning {
 	};
 	/** Vulnerable pause after an attack. */
 	recover: number;
+	/**
+	 * Longer pause after a charge, hit or miss: it skids, blows and turns. A heir
+	 * knocked down gets back up and gets a turn; a heir who side-stepped gets a
+	 * bigger one. Keeps a non-dodger alive to the kneel (QA H3).
+	 */
+	chargeRecover: number;
 	/** Stunned after a charge into a tree or the glade's edge: the big opening. */
 	dazed: number;
 	/** Damage it absorbs before a hit staggers it. Dash strikes count double. */
@@ -63,7 +69,7 @@ export interface FormTuning {
 
 export const FORMS: Record<GuardianForm, FormTuning> = {
 	'old-stag': {
-		health: 44,
+		health: 30,
 		radius: 1.1,
 		speed: 2.6,
 		holdDistance: 6,
@@ -72,6 +78,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		charge: { telegraph: 0.9, trackShare: 0.7, speed: 13, time: 0.75, chain: 1, chainTell: 0.6, hitRadius: 1.1 },
 		sweep: { range: 3.2, telegraph: 0.6, hitRadius: 1.7, reach: 1.1, damage: 0.5 },
 		recover: 0.8,
+		chargeRecover: 1.6,
 		dazed: 1.6,
 		poise: 12,
 		stagger: 0.45,
@@ -82,7 +89,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		knockScale: 0.15,
 	},
 	fawn: {
-		health: 38,
+		health: 26,
 		radius: 0.75,
 		speed: 4,
 		holdDistance: 8,
@@ -91,6 +98,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		charge: { telegraph: 0.65, trackShare: 0.75, speed: 15, time: 0.65, chain: 2, chainTell: 0.7, hitRadius: 0.9 },
 		sweep: { range: 2.6, telegraph: 0.5, hitRadius: 1.4, reach: 0.9, damage: 0.5 },
 		recover: 0.55,
+		chargeRecover: 1.6,
 		dazed: 1.1,
 		poise: 10,
 		stagger: 0.35,

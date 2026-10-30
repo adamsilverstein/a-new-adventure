@@ -48,6 +48,8 @@ export interface FormTuning {
 	 * bigger one. Keeps a non-dodger alive to the kneel (QA H3).
 	 */
 	chargeRecover: number;
+	/** Extra pause after a charge that missed: side-stepping it is rewarded with a longer opening. */
+	missRecover: number;
 	/** Stunned after a charge into a tree or the glade's edge: the big opening. */
 	dazed: number;
 	/** Damage it absorbs before a hit staggers it. Dash strikes count double. */
@@ -79,6 +81,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		sweep: { range: 3.2, telegraph: 0.6, hitRadius: 1.7, reach: 1.1, damage: 0.25 },
 		recover: 0.8,
 		chargeRecover: 1.6,
+		missRecover: 0.8,
 		dazed: 1.6,
 		poise: 12,
 		stagger: 0.45,
@@ -99,6 +102,7 @@ export const FORMS: Record<GuardianForm, FormTuning> = {
 		sweep: { range: 2.6, telegraph: 0.5, hitRadius: 1.4, reach: 0.9, damage: 0.5 },
 		recover: 0.55,
 		chargeRecover: 1.2,
+		missRecover: 0.8,
 		dazed: 1.1,
 		poise: 10,
 		stagger: 0.35,

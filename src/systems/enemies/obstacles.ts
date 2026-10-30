@@ -59,6 +59,89 @@ export function resolveCircle(o: Obstacles, x: number, z: number, r: number): { 
 	};
 }
 
+/** A walk round one box, kept between steps so a chaser commits to a side. */
+export interface Detour {
+	box: number;
+	/** Slides along z (pressed against an x face) or along x. */
+	alongZ: boolean;
+	dir: 1 | -1;
+}
+
+/** Whether the segment from `a` to `b` passes through box `i` grown by `r` (slab test). */
+function crosses(o: Obstacles, i: number, a: { x: number; z: number }, b: { x: number; z: number }, r: number): boolean {
+	const box = o.boxes[i]!;
+	let t0 = 0;
+	let t1 = 1;
+	for (const [p, d, lo, hi] of [
+		[a.x, b.x - a.x, box.minX - r, box.maxX + r],
+		[a.z, b.z - a.z, box.minZ - r, box.maxZ + r],
+	] as const) {
+		if (Math.abs(d) < 1e-9) {
+			if (p < lo || p > hi) return false;
+			continue;
+		}
+		const ta = (lo - p) / d;
+		const tb = (hi - p) / d;
+		t0 = Math.max(t0, Math.min(ta, tb));
+		t1 = Math.min(t1, Math.max(ta, tb));
+		if (t0 > t1) return false;
+	}
+	return true;
+}
+
+/**
+ * One chasing step from `from` towards `to` (the brain's straight step), kept
+ * out of boxes, heading for `goal` (the heir). When a box cancels most of the
+ * step, it starts a detour: slide along the face it hit towards that face's
+ * nearer end (not an end flush with the room edge), then round the end, until
+ * the way to the goal is clear of that box. Enemies have no pathfinding, so
+ * this walks them round a long trunk instead of stopping dead behind it (#139).
+ */
+export function stepAround(
+	o: Obstacles,
+	from: { x: number; z: number },
+	to: { x: number; z: number },
+	goal: { x: number; z: number },
+	r: number,
+	detour: Detour | null,
+): { x: number; z: number; detour: Detour | null } {
+	const step = Math.hypot(to.x - from.x, to.z - from.z);
+	if (step < 1e-6) return { ...resolveCircle(o, to.x, to.z, r), detour: null };
+	if (detour && crosses(o, detour.box, from, goal, r * 0.9)) {
+		const b = o.boxes[detour.box]!;
+		const [lo, hi, at] = detour.alongZ ? [b.minZ, b.maxZ, from.z] : [b.minX, b.maxX, from.x];
+		// Still beside the face: slide along it. Past its end: go round, towards the goal's side.
+		const beside = at > lo - r && at < hi + r;
+		let x = from.x;
+		let z = from.z;
+		if (detour.alongZ) {
+			if (beside) z += detour.dir * step;
+			else x += (Math.sign(goal.x - from.x) || 1) * step;
+		} else if (beside) x += detour.dir * step;
+		else z += (Math.sign(goal.z - from.z) || 1) * step;
+		return { ...resolveCircle(o, x, z, r), detour };
+	}
+	const p = resolveCircle(o, to.x, to.z, r);
+	// Enough progress along the intended step: nothing to walk round.
+	const progress = ((p.x - from.x) * (to.x - from.x) + (p.z - from.z) * (to.z - from.z)) / step;
+	if (progress > step * 0.5) return { ...p, detour: null };
+	for (let i = 0; i < o.boxes.length; i++) {
+		const b = o.boxes[i]!;
+		const cx = Math.min(Math.max(p.x, b.minX), b.maxX);
+		const cz = Math.min(Math.max(p.z, b.minZ), b.maxZ);
+		if (Math.hypot(p.x - cx, p.z - cz) > r + 0.05) continue;
+		const alongZ = Math.abs(p.x - cx) > Math.abs(p.z - cz);
+		const [lo, hi, at, edge] = alongZ ? [b.minZ, b.maxZ, p.z, o.halfDepth] : [b.minX, b.maxX, p.x, o.halfWidth];
+		const loOpen = lo - 2 * r > -edge;
+		const hiOpen = hi + 2 * r < edge;
+		const dir: 1 | -1 = loOpen && (!hiOpen || at - lo < hi - at) ? -1 : 1;
+		const next: Detour = { box: i, alongZ, dir };
+		const q = resolveCircle(o, alongZ ? p.x : p.x + dir * step, alongZ ? p.z + dir * step : p.z, r);
+		return { ...q, detour: next };
+	}
+	return { ...p, detour: null };
+}
+
 /** Whether a projectile at (x, z) has hit a wall, a pillar or the room edge. */
 export function blocksShot(o: Obstacles, x: number, z: number): boolean {
 	if (Math.abs(x) > o.halfWidth || Math.abs(z) > o.halfDepth) return true;

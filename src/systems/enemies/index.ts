@@ -3,7 +3,7 @@ import type { Rng } from '@core/rng';
 import type { RoomId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
-import { blocksShot, buildObstacles, resolveCircle, type Obstacles } from './obstacles';
+import { blocksShot, buildObstacles, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
@@ -23,6 +23,8 @@ interface Enemy {
 	brain: Brain;
 	view: EnemyView;
 	unregister: () => void;
+	/** The block it is walking round, if any. */
+	detour: Detour | null;
 }
 
 interface CritterBody {
@@ -75,6 +77,7 @@ export function createEnemiesSystem(): GameSystem {
 			roomId,
 			brain,
 			view,
+			detour: null,
 			unregister: ctx.entities.damageables.add({
 				id,
 				team: 'enemy',
@@ -311,6 +314,7 @@ export function createEnemiesSystem(): GameSystem {
 			const heir = target();
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
+				const from = { x: b.x, z: b.z };
 				for (const action of stepBrain(b, dt, heir)) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
@@ -337,9 +341,18 @@ export function createEnemiesSystem(): GameSystem {
 					}
 				}
 				if (obstacles) {
-					const p = resolveCircle(obstacles, b.x, b.z, b.tuning.radius);
-					b.x = p.x;
-					b.z = p.z;
+					// Chasing, a blocked step slides round the block; anything else (a lunge, knockback) just stops at it.
+					if (b.state === 'chase' && heir) {
+						const p = stepAround(obstacles, from, b, heir, b.tuning.radius, e.detour);
+						e.detour = p.detour;
+						b.x = p.x;
+						b.z = p.z;
+					} else {
+						e.detour = null;
+						const p = resolveCircle(obstacles, b.x, b.z, b.tuning.radius);
+						b.x = p.x;
+						b.z = p.z;
+					}
 				}
 			}
 

@@ -23,8 +23,9 @@ slower to start (wasm-bindgen falls back to fetching the whole file first).
 
 ## Any branch: download a build
 
-Every push uploads `dist/` as the `web-build` artifact. Open the run under
-**Actions > Deploy**, download `web-build`, unzip, and serve it:
+Every push to main uploads `dist/` as the `web-build` artifact. For another
+branch, start one with `gh workflow run deploy.yml --ref <branch>`. Open the
+run under **Actions > Deploy**, download `web-build`, unzip, and serve it:
 
 ```sh
 npx vite preview --outDir path/to/web-build

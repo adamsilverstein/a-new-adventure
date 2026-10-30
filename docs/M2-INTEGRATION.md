@@ -84,6 +84,7 @@ Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 |---|---|---|---|
 | Polish: a tell board next to the door the heir arrives through repeats that door's tell (sunken-path in generation 2 showed "Scorched" twice) | smoke test screenshots | integration, rule agreed with world (dcf0314) | Fixed |
 | `e2e/telemetry-m2.spec.ts` expected exactly one storylet in generation 1; with story/ merged it fires its own as well | targeted e2e on the merged build | integration (23752c3), sent to magic to carry on #100 | Fixed here |
+| `e2e/hud-m2.spec.ts` "item toasts carry the stack count" faked `magic:changed` with 2 gauntlets; the real magic/ handles the inherited-chest grant first and re-sends its own count, 1 | reviewer on the merged build | integration only: the test grants two real copies (shrine, stash) before the chest grant. #101's branch has no magic/, so it keeps its version until both are in `main` | Fixed here |
 | The cast pose and the ancestor swap only exist where #88, #97 and #104 meet | contract notes | integration (e3411ae, f74d447); generation told it can cherry-pick | Fixed here |
 
 Re-merge as branches move; new rows go here with the owner and fix commit.

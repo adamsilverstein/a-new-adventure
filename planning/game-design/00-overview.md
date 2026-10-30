@@ -1,6 +1,6 @@
 # A New Adventure: one-page design
 
-*Interview complete 2026-10-28 (sittings 1-6). Decisions are numbered D1-D26 in [10-decision-log.md](10-decision-log.md); open items O1-O12 in [11-open-questions.md](11-open-questions.md).*
+*Interview complete 2026-10-28 (sittings 1-6). Decisions are numbered D1-D34 in [10-decision-log.md](10-decision-log.md); open items O1-O12 in [11-open-questions.md](11-open-questions.md).*
 
 ## Pitch
 
@@ -59,7 +59,7 @@ A roguelite regular, 25-40, who owns Hades, Rogue Legacy and Dead Cells and foll
 
 ## Documents
 
-[01 Core loop](01-core-loop.md) · [02 Challenge and progression](02-challenge-and-progression.md) · [03 Macro structure](03-macro-structure.md) · [04 Narrative and world](04-narrative-and-world.md) · [05 Feel, art, audio](05-feel-art-audio.md) · 06 Multiplayer (not applicable: single player, P3-16) · [07 Production plan](07-production-plan.md) · [08 Market and business](08-market-and-business.md) · [09 Risks and assumptions](09-risks-and-assumptions.md) · [10 Decision log](10-decision-log.md) · [11 Open questions](11-open-questions.md) · [12 Transcript](12-interview-transcript.md) · [13 Prototype brief](13-prototype-brief.md) · **[14 M2 brief](14-m2-brief.md)**
+[01 Core loop](01-core-loop.md) · [02 Challenge and progression](02-challenge-and-progression.md) · [03 Macro structure](03-macro-structure.md) · [04 Narrative and world](04-narrative-and-world.md) · [05 Feel, art, audio](05-feel-art-audio.md) · 06 Multiplayer (not applicable: single player, P3-16) · [07 Production plan](07-production-plan.md) · [08 Market and business](08-market-and-business.md) · [09 Risks and assumptions](09-risks-and-assumptions.md) · [10 Decision log](10-decision-log.md) · [11 Open questions](11-open-questions.md) · [12 Transcript](12-interview-transcript.md) · [13 Prototype brief](13-prototype-brief.md) · [14 M2 brief](14-m2-brief.md) · **[15 M3 brief](15-m3-brief.md)**
 
 ## A note on confidence
 

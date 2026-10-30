@@ -1,4 +1,4 @@
-# Working plan (v1.1, M1 gate passed, 2026-10-29)
+# Working plan (v1.2, M2 built, M3 planned, 2026-10-30)
 
 The interview is finished: 152 questions answered and 27 decisions made. The full plan is in documents 00-13. This page is the short version.
 
@@ -35,8 +35,15 @@ The prototype shipped to itch.io on 2026-10-29. The designer scored the gate alo
 - **Half B (run 2 to see what changed):** not tested. The M2 stranger playtest ([#34](https://github.com/adamsilverstein/a-new-adventure/issues/34)) has to prove it.
 - **Biggest gaps for M2:** art, audio, level design, magic and progression.
 
-## Next: M2, the village + forest slice ([14](14-m2-brief.md), [07](07-production-plan.md))
-About 15 forest rooms with three generational states each, the first magic item, a swarm enemy, the first seal guardian, salience storylets, the grandfather's-chest moment, family tree and map screens, and art and audio passes. Then 3-5 fresh strangers play it.
+## M2 result
+The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](https://github.com/adamsilverstein/a-new-adventure/pull/106)): 15 forest rooms with three states each, the Ember charm, the swarm, the Old Stag, the grandfather's chest, family tree and map, art and audio passes. Fresh-eyes QA says it is ready for strangers. The hook is still untested.
+
+## Next: the M2 stranger playtest, then M3a ([15](15-m3-brief.md), D34)
+1. **[#34](https://github.com/adamsilverstein/a-new-adventure/issues/34):** 3-5 fresh strangers play the slice. Its findings can reshape M3a.
+2. **M3a, the river and ruined bridge:** 15 rooms with three states each, the bridge troll (pay, fight, spare or slay; the bridge answers the outcome), the caster's river role, seven items, a waystone from the village. Agents draft text and items against a style guide; Adam spot-checks each batch (about 9 hours in all). Ships to itch.io, then a short check.
+3. **M3b, the castle** (first on the cut list), then **M3c, the sealed chamber**, each shipped and checked before the next.
+
+Throughput re-run with M2's history: M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. Director hours are still unlogged, so the estimate is weak until the M3a review log exists.
 
 ## Top risks ([09](09-risks-and-assumptions.md))
 1. Not fun enough (the designer's pre-mortem).

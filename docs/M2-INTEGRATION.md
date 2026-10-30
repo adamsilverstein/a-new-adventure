@@ -60,6 +60,19 @@ them. Order is chosen so shared files grow one layer at a time.
 | #105 | `m2-kit` | 2390252 (piece cache) |
 | #108 | `mute-playwright` | da1f088 (cherry-picked: every e2e browser runs with `--mute-audio`) |
 
+### Post-QA fixes, the final round
+
+| PR | Branch | Head |
+|---|---|---|
+| #114 (H1 tell pins) | `forest-tell-pins` | 9b876bc |
+| #116 (H2 detour prizes) | `m2-detour-prizes` | 4922a56 |
+| #123 (prize telemetry, on #116) | `m2-prize-telemetry` | 7af7cbf |
+| #119 (H3 fight tuning) | `m2-h3-fight-tuning` | 0779623 |
+| #115 (H4 guardian cues) | `m2-guardian-cues` | fe75378 |
+| #122 (pad tabs) | `m2-padtabs` | f5a153a (its kingdom gamepad test, starting from Resume, replaces 9bccd4d's) |
+
+`world/build.ts` keeps both #116's and #114's imports (`buildGlint`, then `buildTellPin`, `spreadPins`, `TellPin`).
+
 Not merged: `m2-plan` (#77, docs only), `controls-docs` (#47) and `m1-gate`
 (#49), which are M1 leftovers against `main`.
 
@@ -92,7 +105,8 @@ These commits exist only on `m2-integration`. Each one fixes or wires something 
 | 23752c3 | telemetry-m2 e2e allows story/'s own storylets | Only fails with story/ merged (magic carried the same idea on #100 as 5b32d8d) |
 | 108f76a | hud-m2 stack-count test grants real copies | Only fails with the real magic/ merged |
 | 9bccd4d | `swarm.spec` clears swarm-hive's own swarm and tests in the open lane south of the hive | #82's arena assumed an empty swarm-hive; #86 authors a swarm there and a hive tree at its centre that stopped the dash |
-| 9bccd4d | `kingdom.spec`'s pad test starts D-pad up from the first tab | #93's tab bar sits above Resume in the pad order, so up from Resume walks the tabs first. It fails on #93's own branch too |
+| 9bccd4d | `kingdom.spec`'s pad test started D-pad up from the first tab | Superseded by #122, which fixes the tab navigation and starts the test from Resume again |
+| 12903a5 | The guardian audio test brings the stag low in its openings | #119's guard turns plain swings into 0.25 chips, so #115's test never reached the kneel cue |
 | 0893797 | M1 loop keeps its 10 s intro budget (reverts 00c4c67's 30 s) | Holds once #105's piece cache is in |
 | 00ba3d8 | #63's forest tests run without skips | Needs #84, #94 and #95 together |
 | 1b44e5c | ARCHITECTURE: magic/ and generation/ also emit `chest:opened` | Spans #88 and #97 |

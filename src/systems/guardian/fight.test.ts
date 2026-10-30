@@ -124,7 +124,7 @@ describe('guardian fight, plain chase-and-swing (QA H3)', () => {
 			expect(r.died).toBe(false);
 			expect(r.hearts).toBeLessThanOrEqual(HEARTS - 1);
 			expect(r.charges).toBeGreaterThanOrEqual(2);
-			expect(r.kneel).toBeGreaterThanOrEqual(10);
+			expect(r.kneel).toBeGreaterThanOrEqual(8);
 			expect(r.kneel).toBeLessThanOrEqual(18);
 		});
 

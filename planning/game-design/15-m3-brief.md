@@ -60,10 +60,10 @@ The river and ruined bridge from [03-macro-structure.md](03-macro-structure.md):
 |---|---|
 | Level design | 15 river rooms beyond the forest seal, each with base plus two generational states (45 room-states). A route choice (south bank or the islands), a generational shortcut (the ferry), and the long way round (the old ford) |
 | Guardian | The bridge troll, Old Tollan (name is a default, see the style guide): talk, pay the toll, fight, spare or slay. It remembers every heir by name. Its outcome changes the bridge itself |
-| The river's own change | The river rises and falls across the region every few generations (Q3), on top of the usual 2-3 deed-driven changes |
+| The river's own change | The river rises and falls across the region every third generation (D37), on top of the usual 2-3 deed-driven changes |
 | Enemies | The ranged caster's river role: perched casters across water, deflecting bolts back, crossfire pairs. Rushers and swarms (midges) return, tuned harder by region (D19). The tank waits for M3b |
 | Magic and progression | Seven new items (catalogue below), a river shrine, the troll's gift. Same stacking rules (0.6 curve) |
-| Travel | A waystone pair lit by breaking the forest seal: the village square to the seal-stone (Q1). Runs still start in the village |
+| Travel | A waystone pair lit by breaking the forest seal: the village square to the seal-stone (D35). Runs still start in the village |
 | Story | River witnesses (the ferryman, the miller's family, a fisher child), the troll's lines, village witnesses who hear about the river, chronicle lines. About 250 lines, drafted by agents against the style guide and spot-checked by Adam |
 | Art | A river kit in `src/art/kit/`: water surface, reeds, willows, the mill, bridge pieces in three conditions, the troll |
 | Audio | A river ambience bed, a river exploration layer on the existing music director, the troll's cues |
@@ -118,7 +118,7 @@ Every river room has `base` plus two authored states, using M2's deed vocabulary
 
 **The bridge chain.** ruined-bridge's states are driven by the troll, not by chance: `base` (broken: missing planks, the troll lives under it), `mended` (deeds `spared`, `paid`), `fallen` (deed `slain`, blocks the north door). generation/ scores a guardian outcome in its room at 200, above a death's 100, so the bridge always answers the troll at the next handoff. Slaying is quicker today and costs the family the bridge for good: every later heir takes the old ford, which is longer and guarded by perched casters. That cost is the point of the choice.
 
-**The river's turn (Q3, recommended).** Every third generation after the family first reaches the river, generation/ fires one `region:event` (`flood`, then `silt` the next time) and moves up to five river rooms that have a `flood` state along their chains, on top of the usual 2-3 changes. One chronicle line and one village bark announce it. It is the region-wide change the macro chart promises, bounded so it stays testable: at most five rooms, always the same rooms for the same seed, never a reroll.
+**The river's turn (D37).** Every third generation after the family first reaches the river, generation/ fires one `region:event` (`flood`, then `silt` the next time) and moves up to five river rooms that have a `flood` state along their chains, on top of the usual 2-3 changes. One chronicle line and one village bark announce it. It is the region-wide change the macro chart promises, bounded so it stays testable: at most five rooms, always the same rooms for the same seed, never a reroll.
 
 **Changes across two regions.** With 30 changeable rooms, picking at random spreads changes thin. generation/ now fills the random part of the 2-3 changes from rooms the family has entered, favouring the area the last heir died in. Forest rooms keep changing when heirs pass through them.
 
@@ -132,7 +132,7 @@ Old Tollan has kept the bridge for a thousand years and remembers the founder. I
 
 The troll stands at the south end of the bridge. Interact talks (D16): one line chosen by story/ from what it remembers. No dialogue trees: the choice is made by acting.
 
-- **Pay the toll.** A toll post beside it (prompt "Pay 30") takes 30 coins from the pouch through `pouch:spend`. The troll steps aside: outcome `paid`. This is the first use of coins beyond banking, and it makes push-or-bank sharper: a full pouch buys a safe crossing (Q2).
+- **Pay the toll.** A toll post beside it (prompt "Pay 30") takes 30 coins from the pouch through `pouch:spend`. The troll steps aside: outcome `paid`. This is the first use of coins beyond banking, and it makes push-or-bank sharper: a full pouch buys a safe crossing (D36).
 - **Fight.** Stepping onto the deck without paying, or striking it, starts the fight.
 - **Walk away.** Nothing is recorded but `met`.
 
@@ -244,7 +244,7 @@ About 10 minutes per room-state (D34), with lines tied to a state counted in its
 
 **Pass rule.** If more than 1 in 10 sampled lines miss the guide, the whole batch goes back to its owner, not just the sampled lines, and the miss becomes a new rule in the guide. Otherwise the sampled fixes go in and the batch merges.
 
-**Director log.** Each review sheet has a "Minutes" line. The lead copies it to `docs/director-log.md` (one row per review: date, batch, minutes, pass or return). That is the first real measurement of director time (O1).
+**Director log (D38).** Each review sheet has a "Minutes" line. The lead copies it to `docs/director-log.md` (one row per review: date, batch, minutes, pass or return). That is the first real measurement of director time (O1).
 
 ## Systems in M3a
 
@@ -459,7 +459,7 @@ Milestone M3a River, label `m3a`. Issues are filed only after the #34 re-read. S
 | W4-01 | Fresh-eyes QA of M3a | `qa` | report only | W3-05 |
 | W4-02 | The M3a check: Adam's session and the go, fix or cut call | Adam, kit by `playtest` | `docs/playtest/` | W4-01 |
 
-28 tasks (M2 had 27). If Q1 is (b), W1-11 drops the waystones and W3-05 checks run length harder.
+28 tasks (M2 had 27).
 
 ## M3a risks
 
@@ -471,7 +471,7 @@ Milestone M3a River, label `m3a`. Issues are filed only after the #34 re-read. S
 | The troll fight is a reskinned stag | A different arena (the deck, breaking planks), a ranged move, the toll, and the bridge that answers the outcome. `fight.test.ts` targets first |
 | Slaying feels free, or sparing always wins | Slaying costs the bridge for good; paying costs coins; telemetry checks no outcome dominates |
 | The waystone skips the forest, so forest changes go unseen | Changes favour the area the heir was in; the forest still holds the shrine and stash |
-| Long walks make runs too long without the waystone | Q1; run length is a target at integration |
+| Runs run long even with the waystone | Run length is a target at integration; the waystone pair is D35 |
 | Contract churn | W1-01 first; later changes are additive one-liners called out in the PR |
 | CI still blocked | The local full-suite stand-in from M2 |
 
@@ -484,13 +484,13 @@ Milestone M3a River, label `m3a`. Issues are filed only after the #34 re-read. S
 | The stag's spare-or-slay never felt like a choice (no pause, or always the same pick) | The troll talks first and its consequences are shown before the choice (the toll post, the bridge's condition from the door) |
 | Runs feel decision-free, or magic makes heirs too strong | Fewer stat items and more verb items (deflect, dash charges); O9 boons reopened |
 | Fights feel too easy or too hard | Region tuning and the troll's targets move before any art |
-| The walk to the forest's end is dull, or runs run long | The waystone becomes certain (Q1) and may light earlier |
+| The walk to the forest's end is dull, or runs run long | The waystone (D35) may light earlier, before the forest seal breaks |
 | Lines are skipped or unread | The line budget falls to about 150, and the spend moves to environmental change |
 | Art or audio still reads as placeholder | The river kit and sound move earlier in wave 1, and the kit gets its own review batch |
 
 ## M3a check (the gate)
 
-A short check, not a full stranger playtest (D34). After W4-01 QA, the build ships to itch.io and Adam plays one session of about 45 minutes: two or three generations into the river, ideally with one returning #34 stranger (Q5). Integration's report gives the telemetry and the director log.
+A short check, not a full stranger playtest (D34). After W4-01 QA, the build ships to itch.io and Adam plays one session of about 45 minutes: two or three generations into the river, with one returning #34 stranger if one is willing (D39). Integration's report gives the telemetry and the director log.
 
 - **Go to M3b:** the river is at least as fun as the forest on Adam's read; the troll choice made Adam (or the stranger) stop and think; at least two troll outcomes seen across sessions and the bot runs; at least one changed river room entered per heir; no Blocks from QA; M3a's director time at or under about 20 hours.
 - **Fix, then go:** one of those misses. Fix that one thing in a short wave and re-check.
@@ -527,9 +527,9 @@ About two rooms behind the last seal. The finale: the fourth (or third) seal bre
 | Code | About 21,000 lines added under `src/` (25,500 in all, with tests, docs and media) | `git diff --shortstat` |
 | Content | 15 rooms, ~45 forest room-states plus village third states (~60 room-states in the game), 1 enemy, 1 guardian, 6 items, ~135 text lines | Room files, `story/content/`, `generation/notes*` |
 | Agents | About 25 named teammates | The session roster |
-| Director hours | **Not logged.** At least the brief's five answers and the merge; at most the 7 wall-clock hours | Commits and PR times only |
+| Director hours | **Under 2 hours.** Adam's estimate after the fact, not a log | Adam, 2026-10-30 |
 
-**Leverage.** If every agent worked the whole 7 hours, that's at most ~175 agent hours. Against 2-7 director hours, that's roughly 25-90x, against the plan's assumed 100x. Treat this as a range, not a measurement.
+**Leverage.** If every agent worked the whole 7 hours, that's at most ~175 agent hours. Against under 2 director hours (Adam's estimate, not a log), that's about 90x or more, in line with the plan's assumed 100x. Idle agents lower it in proportion: if half the agent time was waiting, it's about 45x or more. Treat this as an estimate on both sides, not a measurement.
 
 ### Remaining work
 
@@ -539,7 +539,7 @@ About two rooms behind the last seal. The finale: the fourth (or third) seal bre
 | Room-states | ~210 | ~60 | 45 | 45 | 6 | ~155 |
 | Enemy types | 4 | 3 | (caster's role) | 1 (tank) | 0 | 4 |
 | Guardians | 4 | 1 | 1 | 1 | 1 | 4 (3 without the castle) |
-| Magic items | ~40 | 6 | 7 | ~8 | ~3 | ~24. Recommend lowering the target to about 25 (Q6) |
+| Magic items | ~40 (now ~25, D40) | 6 | 7 | ~8 | ~3 | **~25** (D40, down from ~40) |
 | Text lines | ~1,500 | ~135 | ~250 | ~250 | ~150 | ~785. The 1,500 budget has room; review time is the limit |
 
 ### Director time for M3
@@ -556,7 +556,7 @@ Against the 150-300 available hours, M3 fits with a lot of room, and the origina
 
 ### Where this estimate is weak
 
-1. **Director hours weren't logged in M1 or M2.** The leverage range (25-90x) comes from timestamps, not a log. The director log in this brief fixes that from batch A1 on.
+1. **Director hours weren't logged in M1 or M2.** The leverage figure (about 90x or more) rests on Adam's after-the-fact estimate of under 2 hours, not a log. The director log (D38) fixes that from batch A1 on.
 2. **The 10-minutes-per-room-state review has never been done.** M2 had no per-batch content review; a QA agent stood in. The first batch is the real test, so the lead re-sizes the rest after A1.
 3. **M2 isn't validated yet.** "Built and merged" is not "fun with strangers". If #34 sends M2 back for rework, that time comes out of the same hours.
 4. **Agent hours are an upper bound.** 25 agents x 7 hours assumes everyone was busy the whole time; many waited on others.
@@ -564,31 +564,19 @@ Against the 150-300 available hours, M3 fits with a lot of room, and the origina
 6. **Integration and QA scale with seams, not rooms.** M2 needed a QA round with five Hurts and six fix PRs after integration. M3a has more cross-system seams (the toll, the bridge chain, a second guardian), so plan for at least one fix round.
 7. **Content counts are approximate.** The 135 lines were counted by pattern in the content files, and room-states by room files, not by a script over `ROOMS`.
 
-## Questions for Adam
+## Questions for Adam (answered)
 
-Each has a recommended option first.
+**Answered 2026-10-30: Adam chose the recommended option (a) for all six.** Recorded as accepted decisions in [10-decision-log.md](10-decision-log.md), and the text above now reads as settled:
 
-1. **How do heirs get to the river?**
-   - **(a) Recommended: breaking the forest seal lights a waystone pair,** the village square to the seal-stone. Runs still start at home; the forest stays one step away for its shrine, stash and changes.
-   - (b) No shortcut: heirs walk through the forest every run (about 9 rooms before the river).
-   - (c) Runs start at the last broken seal, not the village.
-2. **Should the troll take a toll?**
-   - **(a) Recommended: yes,** 30 coins from the pouch at the toll post buys safe passage (`paid`). Coins get their first real use, push-or-bank gets sharper, and the troll has three answers, not two.
-   - (b) No toll: fight, then spare or slay, like the stag.
-   - (c) A toll paid in an item instead of coins.
-3. **Should the river change on its own as well as by deeds?**
-   - **(a) Recommended: yes, bounded.** Every third generation after the family reaches the river, it floods (then silts) up to five rooms at once, on top of the usual 2-3 changes.
-   - (b) No: the same 2-3 deed-driven changes per generation as the forest.
-   - (c) Bigger: the river's level is a region-wide state that every river room follows.
-4. **Will you log your minutes per review?**
-   - **(a) Recommended: yes,** one "Minutes" line on each review sheet, copied to `docs/director-log.md` by the lead. It's the only way to measure leverage (O1).
-   - (b) A rough weekly total instead.
-   - (c) No logging; estimate from timestamps as this brief did.
-5. **Who plays the M3a check?**
-   - **(a) Recommended: you, plus one returning #34 stranger if one is willing.** One session of about 45 minutes, with telemetry.
-   - (b) You alone, like the M1 gate.
-   - (c) 3-5 fresh strangers, like #34 (slower, and D34 asked for a short check).
-6. **Should the magic item target drop from about 40 to about 25?**
-   - **(a) Recommended: yes.** Six in M2, seven in M3a, about eight in M3b and three in M3c come to about 24. Forty would mean more stat items that blur together, or side caves that aren't planned.
-   - (b) Keep 40, with the extra items in side caves after launch.
-   - (c) Decide at the M3b brief.
+| # | Question | Answer | Decision |
+|---|---|---|---|
+| 1 | How do heirs get to the river? | Breaking the forest seal lights a waystone pair, the village square to the seal-stone; runs still start at home | D35 |
+| 2 | Should the troll take a toll? | Yes: 30 coins from the pouch at the toll post buys safe passage (`paid`) | D36 |
+| 3 | Should the river change on its own as well as by deeds? | Yes, bounded: every third generation it floods (then silts) up to five rooms, on top of the usual 2-3 changes | D37 |
+| 4 | Will Adam log his minutes per review? | Yes: one "Minutes" line per review sheet, copied to `docs/director-log.md` | D38 |
+| 5 | Who plays the M3a check? | Adam, plus one returning #34 stranger if one is willing | D39 |
+| 6 | Should the item target drop from about 40 to about 25? | Yes | D40 |
+
+Rejected alternatives are listed in each decision: walking the forest every run or starting at the last seal; no toll or an item toll; deed-only change or a region-wide water level; a weekly total or no log; Adam alone or 3-5 fresh strangers; keeping 40 items or deciding at M3b.
+
+Adam also estimated his M2 director time at under 2 hours, which the throughput check above uses.

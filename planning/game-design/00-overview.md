@@ -1,6 +1,6 @@
 # A New Adventure: one-page design
 
-*Interview complete 2026-10-28 (sittings 1-6). Decisions are numbered D1-D34 in [10-decision-log.md](10-decision-log.md); open items O1-O12 in [11-open-questions.md](11-open-questions.md).*
+*Interview complete 2026-10-28 (sittings 1-6). Decisions are numbered D1-D40 in [10-decision-log.md](10-decision-log.md); open items O1-O12 in [11-open-questions.md](11-open-questions.md).*
 
 ## Pitch
 

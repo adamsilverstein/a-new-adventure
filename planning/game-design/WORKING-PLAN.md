@@ -43,7 +43,9 @@ The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](ht
 2. **M3a, the river and ruined bridge:** 15 rooms with three states each, the bridge troll (pay, fight, spare or slay; the bridge answers the outcome), the caster's river role, seven items, a waystone from the village. Agents draft text and items against a style guide; Adam spot-checks each batch (about 9 hours in all). Ships to itch.io, then a short check.
 3. **M3b, the castle** (first on the cut list), then **M3c, the sealed chamber**, each shipped and checked before the next.
 
-Throughput re-run with M2's history: M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. Director hours are still unlogged, so the estimate is weak until the M3a review log exists.
+Adam answered the brief's six questions with the recommended options (D35-D40): the waystone pair, a 30-coin troll toll, bounded river floods, a director-minutes log, the M3a check with one returning stranger, and about 25 items in all.
+
+Throughput re-run with M2's history: under 2 director hours (Adam's estimate) against at most ~175 agent hours puts leverage at about 90x or more, close to the assumed 100x. M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. The figures are estimates until the M3a review log exists.
 
 ## Top risks ([09](09-risks-and-assumptions.md))
 1. Not fun enough (the designer's pre-mortem).

@@ -47,7 +47,7 @@ Director time: ~10 minutes per room-state for batch spot-checks gives ~35 hours.
 
 **Re-run this table after the prototype with measured leverage.** If the figure is well below 100x, drop to the small tier.
 
-**Re-run after M2** in [15-m3-brief.md](15-m3-brief.md#throughput-check-re-run-with-m2-as-evidence-p5-10): the real total is about 55 rooms and 155 room-states (the 70 above assumed four regions of 15), M3 needs about 50 director hours, and director review is the bottleneck. Director time is still unlogged, so the estimate is weak.
+**Re-run after M2** in [15-m3-brief.md](15-m3-brief.md#throughput-check-re-run-with-m2-as-evidence-p5-10): the real total is about 55 rooms and 155 room-states (the 70 above assumed four regions of 15), the item target is now about 25 (D40), M3 needs about 50 director hours, and director review is the bottleneck. M2's director time was under 2 hours by Adam's estimate (not a log), which puts leverage at about 90x or more, so the estimate is still weak.
 
 ## Scope tier (D20)
 

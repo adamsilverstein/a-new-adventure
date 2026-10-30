@@ -87,6 +87,33 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-note')).toContainText('Aldric');
 	});
 
+	test('at 200% text the ancestor note stays clear of the spell glyph (#127)', async ({ page }) => {
+		await bootGame(page, 'hud-note-200');
+		// Let the opening chronicle caption go first, so the screenshot shows only the note and the glyph.
+		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; do(a: string, ...args: unknown[]): unknown };
+			hook.do('setSettings', { textScale: 2 });
+			const spell = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
+			const mods = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, spell, glow: [] };
+			hook.emit('magic:changed', { items: ['ember-charm'], stacks: { 'ember-charm': 1 }, mods });
+			hook.emit('note:shown', {
+				text: 'I fell in the bramble path. The bramble hedges burned down to stumps. Brambles have crept over the pot trail at the forest edge. The gauntlets are yours now.',
+				author: 'Bryn',
+			});
+		});
+		const note = page.locator('.hud-note');
+		const spell = page.locator('.hud-spell');
+		await expect(note).toContainText('Bryn');
+		await expect(spell).toBeVisible();
+		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/127/note-200.png' });
+		const a = (await note.boundingBox())!;
+		const b = (await spell.boundingBox())!;
+		const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+		expect(overlap).toBe(false);
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	});
+
 	test('the first generation card shows, then the first run starts with no prompt', async ({ page }) => {
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-first-card');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);

@@ -6,6 +6,7 @@ import type { RoomId, Vec3 } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { ROOMS, type NpcDef } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
+import { chronicleChanges } from './content/chronicle';
 import { buildFacts, lineVars } from './facts';
 import { buildNpcView, npcHeight, npcsFor, type NpcView } from './npcs';
 import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type StoryChannel, type Storylet } from './storylets';
@@ -56,8 +57,10 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	const facts = (extra: Record<string, FactValue> = {}): Facts => ({ ...buildFacts(ctx.kingdom.get(), ROOMS, ctx.run), ...extra });
 
 	function show(s: Storylet, f: Facts, position: Vec3 | null): void {
-		const text = t(s.line, lineVars(f));
+		const vars = lineVars(f);
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
+		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : '';
+		const text = changes ? `${t(s.line, vars)} ${t(changes, vars)}` : t(s.line, vars);
 		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,

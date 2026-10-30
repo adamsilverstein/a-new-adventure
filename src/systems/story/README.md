@@ -93,7 +93,7 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `room:<id>`, `room:<id>:changed`, `visited:<id>` | A room's state, the generation it changed (non-base only), whether any heir has been |
 | `changedRooms`, `changedThisGeneration`, `roomsVisited` | Counts of the above |
 | `relics`, `relicCoins`, `relic:<roomId>`, `lastRelicWaiting` | Relics waiting where heirs fell; whether the last heir's is still there |
-| `changedPlace` | Name of one room that changed at this handoff |
+| `changedPlace`, `changedOthers` | Name of one room that changed at this handoff (another room than `lastRoom` when there is one, since lines already name that), and how many others changed with it. Any chronicle line that doesn't use `{changedPlace}` gets a sentence naming it added on the card (`chronicleChanges`, QA P6) |
 | `lastFound` | The last item the last heir found |
 | `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
 | `stashesHidden`, `stashesWaiting`, `stashesOpened`, `stashHider`, `stashPlace` | Ancestor chests; waiting means this heir may open one now, and who hid it where |

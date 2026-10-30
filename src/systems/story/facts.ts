@@ -73,11 +73,16 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			if (rec.changedInGeneration === generation) changedNow++;
 		}
 	}
-	// One room that changed at this handoff, by id so the pick is stable.
-	const changedNowId = Object.keys(save.rooms)
+	// One room that changed at this handoff, by id so the pick is stable. Lines already name
+	// where the last heir fell, so a different room comes first.
+	const changedNowIds = Object.keys(save.rooms)
 		.sort()
-		.find((id) => save.rooms[id]?.stateId !== 'base' && save.rooms[id]?.changedInGeneration === generation);
-	if (changedNowId) f.changedPlace = placeName(rooms, changedNowId);
+		.filter((id) => save.rooms[id]?.stateId !== 'base' && save.rooms[id]?.changedInGeneration === generation);
+	const changedNowId = changedNowIds.find((id) => id !== last?.roomId) ?? changedNowIds[0];
+	if (changedNowId) {
+		f.changedPlace = placeName(rooms, changedNowId);
+		f.changedOthers = changedNowIds.length - 1;
+	}
 	f.changedRooms = changed;
 	f.changedThisGeneration = changedNow;
 	f.roomsVisited = visited;

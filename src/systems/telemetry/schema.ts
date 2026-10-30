@@ -69,6 +69,8 @@ export interface GateSummary {
 	deathToSecondRunInputMs: number | null;
 	/** Some later heir entered a room that changed for their generation. */
 	wentToLook: boolean;
+	/** Going to look paid: some heir opened the prize chest (#116) in a room changed for their generation. */
+	foundPrize: boolean;
 	firstChangedRoomVisit: { sessionRun: number; roomId: RoomId; msIntoRun: number; sawTell: boolean } | null;
 	/** Runs with changed rooms (generation 2+), and how many of them entered at least one (brief target: all). */
 	runsWithChanges: number;
@@ -77,6 +79,10 @@ export interface GateSummary {
 	changedRoomsOffered: number;
 	changedRoomsEntered: number;
 	changedRoomsEnteredAfterTell: number;
+	/** Prize chests (#116) opened in rooms changed for that heir's generation, summed over those heirs: a deliberate detour. */
+	prizesOpenedInChangedRooms: number;
+	/** Heirs with changed rooms who opened at least one of those rooms' prize chests. */
+	runsThatOpenedAPrize: number;
 	/** Mean of banks + push-ons per run (O9 proxy). */
 	decisionsPerRun: number;
 }
@@ -124,6 +130,10 @@ export interface RunRecord {
 	changedRoomsEntered: { roomId: RoomId; msIntoRun: number; sawTell: boolean }[];
 	/** First time this run the heir came within TELL_LOOK_M of each tell (a door tell's icon, a tell-board arm) for a changed room. */
 	tellsSeen: TellSeen[];
+	/** Every prize chest (prop id `prize-...`, #116) opened, in order. */
+	prizeChests: PrizeOpened[];
+	/** Of those, the ones in a room changed for this generation: the heir detoured to see what changed. */
+	prizesInChangedRooms: number;
 	magic: MagicRecord;
 	story: StoryRecord;
 	guardian: GuardianRecord;
@@ -180,6 +190,14 @@ export interface Counts {
 	/** Hits taken by the enemy kind behind them (`rusher`, `caster`, `swarm`, `guardian`...). */
 	hitsByKind: Record<string, number>;
 	swarmHits: number;
+}
+
+export interface PrizeOpened {
+	chestId: string;
+	roomId: RoomId;
+	msIntoRun: number;
+	/** The room is in this run's `changedRooms`. A prize from an older change still counts as a prize, not a detour to a new change. */
+	changedThisGeneration: boolean;
 }
 
 export interface TellSeen {

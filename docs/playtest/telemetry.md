@@ -32,7 +32,9 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.secondRunStarted` | A second run record exists. Follows Continue, so not a signal on its own |
 | B2. Went to look? | `gate.wentToLook`, `gate.firstChangedRoomVisit` | A later heir entered a room that changed for their generation, and when. `sawTell: true` means they saw that room's tell first: within 6 m of its tell-board arm, or of its door tell's icon at least 1.5 s before walking in (every walk to a door passes the icon, so a straight walk-in doesn't count). Check the recording for whether it was on purpose |
 | | `gate.runsWithChanges`, `gate.runsThatLooked` | Heirs who had changed rooms (generation 2+) and how many of them entered at least one. The M2 target is all of them |
-| | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is the strongest "went to look" signal the file can give |
+| | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is a strong "went to look" signal |
+| | `gate.foundPrize` | Going to look paid: some heir opened the prize chest in a room changed for their generation |
+| | `gate.prizesOpenedInChangedRooms`, `gate.runsThatOpenedAPrize` | Prize chests (#116) opened in rooms changed for that heir's generation, and how many heirs opened at least one. Every changed forest state hides one, so opening it is the clearest sign of a deliberate detour |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
 
 ### Filling the observation sheet
@@ -105,6 +107,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `rooms[]` | Every room entry in order: `roomId`, `stateId`, `changed` (state isn't `base`), `enteredMs`, `durationMs`, `pouchOnEntry`, `hitsTaken` |
 | `changedRooms` | Rooms the game changed for this generation. After a reload mid-generation these come from the save, so the metric doesn't go blank |
 | `changedRoomsEntered[]` | First entry into each, with `msIntoRun` and `sawTell` (near its tell-board arm, or near its door tell at least 1.5 s before walking in) |
+| `prizeChests[]`, `prizesInChangedRooms` | Every prize chest (id `prize-...`) opened: `chestId`, `roomId`, `msIntoRun`, `changedThisGeneration`; and the count of those in rooms changed for this generation |
 | `tellsSeen[]` | First time this run the heir stood within 6 m of each tell for a changed room: `via: 'door'` (measured at the icon world/ draws over the door) or `'board'` (an arm of the village tell board). `roomId` is the room behind the tell, `fromRoomId` where the heir stood |
 | `magic.casts`, `.castsRefused` | Casts that fired, and Cast presses that didn't (today the only reason is the cooldown) |
 | `magic.spellBursts`, `.spellKills`, `.spellSmashes` | Bolt bursts, and enemies and breakables whose last hit was a spell |
@@ -118,7 +121,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `decisions.pushedOn` | Times they left the bank's room carrying coins |
 | `decisions.returnedWithCoins` | Times they came back into it carrying coins |
 | `distanceM` | Metres moved (teleports excluded) |
-| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash`, `spell-kill`, `tell:seen` and `input:first` markers, and the guardian, seal, stash, NPC and storylet events |
+| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash`, `spell-kill`, `tell:seen`, `prize` and `input:first` markers, and the guardian, seal, stash, NPC and storylet events |
 
 ## Example: a Go session, abridged
 

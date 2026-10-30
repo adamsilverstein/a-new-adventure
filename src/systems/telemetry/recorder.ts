@@ -9,6 +9,9 @@ export const TIMELINE_LIMIT = 400;
 export const ROOM_VISIT_LIMIT = 300;
 /** Per-step movement above this is a teleport (room entry, respawn), not walking. */
 const TELEPORT_M = 1;
+/** Prize chests (#116) are chest props whose id starts with this. */
+export const PRIZE_PREFIX = 'prize-';
+
 /** A heir this close to a tell's icon has looked at it (#74). */
 export const TELL_LOOK_M = 6;
 /**
@@ -130,6 +133,8 @@ export function normalizeRun(run: RunRecord): RunRecord {
 	const r = run as Partial<RunRecord> & RunRecord;
 	r.counts = { ...emptyCounts(), ...r.counts };
 	r.magic ??= emptyMagic();
+	r.prizeChests ??= [];
+	r.prizesInChangedRooms ??= 0;
 	r.story ??= emptyStory();
 	r.guardian ??= emptyGuardian();
 	r.tellsSeen = (r.tellsSeen ?? []).map((t) => ({ ...t, via: t.via ?? 'door' }));
@@ -385,6 +390,8 @@ export class TelemetryRecorder {
 					changedRooms,
 					changedRoomsEntered: [],
 					tellsSeen: [],
+					prizeChests: [],
+					prizesInChangedRooms: 0,
 					magic: emptyMagic(),
 					story: emptyStory(),
 					guardian: emptyGuardian(),
@@ -475,9 +482,15 @@ export class TelemetryRecorder {
 		on('wall:broken', (_p, run) => {
 			run.counts.wallsBroken++;
 		});
-		on('chest:opened', ({ kind }, run) => {
+		on('chest:opened', ({ chestId, kind, roomId }, run) => {
 			run.counts.chestsOpened++;
 			if (kind === 'inherited') run.counts.inheritedChestOpened = true;
+			if ((kind === 'normal' || kind === 'hidden') && chestId.startsWith(PRIZE_PREFIX)) {
+				const changedThisGeneration = run.changedRooms.includes(roomId);
+				run.prizeChests.push({ chestId, roomId, msIntoRun: this.msIntoRun(), changedThisGeneration });
+				if (changedThisGeneration) run.prizesInChangedRooms++;
+				this.log('prize', { roomId, detail: chestId });
+			}
 		});
 		on('enemy:died', ({ id, kind }, run) => {
 			if (kind === 'swarm') {

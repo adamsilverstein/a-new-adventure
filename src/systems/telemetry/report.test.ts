@@ -72,6 +72,9 @@ describe('gateSummary', () => {
 			changedRoomsOffered: 1,
 			changedRoomsEntered: 1,
 			changedRoomsEnteredAfterTell: 0,
+			prizesOpenedInChangedRooms: 0,
+			runsThatOpenedAPrize: 0,
+			foundPrize: false,
 		});
 	});
 
@@ -97,6 +100,23 @@ describe('gateSummary', () => {
 		expect(data.sessions[0]?.totalRunMs).toBe(6500);
 		expect(JSON.parse(JSON.stringify(data))).toEqual(data);
 		expect(exportFilename(data.exportedAt)).toBe('ana-telemetry-2026-10-28T14-03-11.json');
+	});
+});
+
+describe('gateSummary prizes', () => {
+	it('sums prize chests opened in changed rooms over the heirs who had changes', () => {
+		const run = (generation: number, changedRooms: string[], prizes: number) =>
+			normalizeRun({ generation, sessionRun: generation, changedRooms, changedRoomsEntered: [], rooms: [], counts: {}, timeline: [], prizesInChangedRooms: prizes, decisions: { banked: 0, pushedOn: 0, returnedWithCoins: 0 } } as unknown as RunRecord);
+		const session: SessionRecord = { sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [run(1, [], 0), run(2, ['fallen-oak'], 1), run(3, ['swarm-hive', 'chapel'], 2), run(4, ['thorn-maze'], 0)] };
+		expect(gateSummary(session)).toMatchObject({ runsWithChanges: 3, prizesOpenedInChangedRooms: 3, runsThatOpenedAPrize: 2, foundPrize: true });
+		expect(gateSummary({ ...session, runs: [run(1, [], 0), run(2, ['fallen-oak'], 0)] })).toMatchObject({ foundPrize: false, prizesOpenedInChangedRooms: 0 });
+	});
+
+	it('joins a reloaded heir\'s prizes', () => {
+		const a = normalizeRun({ generation: 2, abandoned: true, cause: 'quit', changedRooms: ['fallen-oak'], changedRoomsEntered: [], rooms: [], counts: {}, loot: { banked: 0, bankVisits: 0, lostToRelic: 0, picked: 0 }, prizesInChangedRooms: 1 } as unknown as RunRecord);
+		const b = normalizeRun({ generation: 2, cause: 'died', changedRooms: ['fallen-oak'], changedRoomsEntered: [], rooms: [], counts: {}, loot: { banked: 0, bankVisits: 0, lostToRelic: 0, picked: 0 }, prizesInChangedRooms: 1 } as unknown as RunRecord);
+		const [heir] = heirRuns([{ sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [a, b] }]);
+		expect(heir!.prizesInChangedRooms).toBe(2);
 	});
 });
 

@@ -578,7 +578,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'bramble': {
-				obj.add(kit.bramble({ seed: seedOf(prop.id), material: mats.brambleKit }));
+				obj.add(kit.bramble({ seed: seedOf(prop.id), material: burnt ? mats.brambleSinged : mats.brambleKit }));
 				c = collider(rapier.ColliderDesc.cylinder(0.4, 0.45), Layer.breakable, prop.x, 0.4, prop.z);
 				radius = 0.5;
 				height = 0.4;

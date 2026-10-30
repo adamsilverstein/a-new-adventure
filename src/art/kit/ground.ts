@@ -15,8 +15,9 @@ export interface Rect {
 export type FloorStyle = Area | 'stone' | 'ash';
 
 const GROUND: Record<FloorStyle, { low: number; mid: number; high: number; edge: number }> = {
-	// Burned ground: char in the hollows, grey ash on the rises, so a scorched room reads at once.
-	ash: { low: 0x2a292b, mid: 0x47464a, high: 0x85838a, edge: 0x1c1814 },
+	// Burned ground: pale grey ash with char in the hollows, so a scorched room reads at once while
+	// pits and enemies stay dark against it (about 3:1, like the green floor).
+	ash: { low: 0x7c7872, mid: 0xaaa69e, high: 0xccc8c0, edge: 0x1c1814 },
 	stone: { low: 0x7e766c, mid: 0x9a8f84, high: 0xb2a698, edge: PALETTE.stoneDark },
 	village: { low: 0x4f8a3a, mid: PALETTE.grass, high: 0x86b84e, edge: PALETTE.pathDark },
 	forest: { low: 0x46662a, mid: PALETTE.moss, high: 0x7aa244, edge: PALETTE.barkDark },

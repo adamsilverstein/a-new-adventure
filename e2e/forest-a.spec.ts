@@ -15,6 +15,9 @@ const ROUTE: [room: string, points: [number, number][]][] = [
 	['bramble-path', [[-7, -3], [7, -3], [12, 0]]],
 ];
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type Any = any;
+
 const KEYS = { up: 'KeyW', down: 'KeyS', left: 'KeyA', right: 'KeyD' } as const;
 
 /** Hold the keys that point from the heir towards (x, z) until it gets there or the room changes. */
@@ -84,5 +87,39 @@ test('once the woodcutters clear their camp, the shortcut walks home both ways',
 	// And straight back south through the same door.
 	await steer(page, 'woodcutter-camp', 0, 13);
 	await page.waitForFunction(() => window.__game!.currentRoom === 'forest-edge', null, { timeout: 5_000 });
+	expect(errors).toEqual([]);
+});
+
+test('the tell on the door ahead rides the screen edge until it comes into view (QA H1)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'forest-a-pins', 'room=back-alley');
+	const pin = () =>
+		page.evaluate(() => {
+			const g = window.__game as Any;
+			const o = g.ctx.scene.getObjectByName('tell-pin:east');
+			if (!o) return null;
+			const v = o.getWorldPosition(o.position.clone()).project(g.ctx.camera);
+			return { visible: o.visible as boolean, x: v.x as number, y: v.y as number };
+		});
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.do('setSettings', { damageTaken: 0 });
+		const rec = g.ctx.kingdom.room('bramble-path');
+		rec.stateId = 'scorched';
+		rec.changedInGeneration = 1;
+		g.do('enterRoom', 'forest-edge', 'south');
+	});
+	// Walking in from the village, the east door's tell is past the right edge: its pin shows inside the frame.
+	await expect.poll(async () => (await pin())?.visible, { timeout: 10_000 }).toBe(true);
+	const at = (await pin())!;
+	expect(Math.abs(at.x)).toBeLessThan(1);
+	expect(Math.abs(at.y)).toBeLessThan(1);
+	expect(at.x).toBeGreaterThan(0.5);
+	// No pin for the door the heir just came through.
+	expect(await page.evaluate(() => Boolean((window.__game as Any).ctx.scene.getObjectByName('tell-pin:south')))).toBe(false);
+	// Near the east door the tell itself is in view, so the pin hides.
+	await page.evaluate(() => (window.__game as Any).ctx.entities.player.teleport({ x: 8, y: 0, z: 0 }));
+	await expect.poll(async () => (await pin())?.visible, { timeout: 10_000 }).toBe(false);
 	expect(errors).toEqual([]);
 });

@@ -80,6 +80,8 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	await page.waitForTimeout(2000);
 	await page.evaluate((to) => window.__game!.do('enterRoom', to), door!.to);
 	await steps(page, 2);
+	// Its prize chest (#116): what world/ emits when the heir opens it.
+	await page.evaluate((to) => (window.__game as unknown as Hook).ctx.bus.emit('chest:opened', { chestId: 'prize-test', kind: 'normal', roomId: to, position: { x: 0, y: 0, z: 0 } }), door!.to);
 	await nextHeir(page, 3);
 
 	// Generation 3: the shrine's gift and the seal.
@@ -108,11 +110,11 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 
 	// Standing at that door, the village tell board can be in range too, so other tells may be seen as well.
 	expect(g2!.tellsSeen.map((t) => t.roomId)).toContain(door!.to);
-	expect(g2).toMatchObject({ generation: 2, changedRoomsEntered: [{ roomId: door!.to, sawTell: true }] });
+	expect(g2).toMatchObject({ generation: 2, changedRoomsEntered: [{ roomId: door!.to, sawTell: true }], prizesInChangedRooms: 1, prizeChests: [{ chestId: 'prize-test', roomId: door!.to, changedThisGeneration: true }] });
 	expect(g3).toMatchObject({ generation: 3, magic: { findsBySource: { shrine: 1 } }, guardian: { sealBroken: true } });
 
 	const gate = data.sessions.at(-1)!.gate;
-	expect(gate).toMatchObject({ wentToLook: true, runsThatLooked: 1, changedRoomsEnteredAfterTell: 1 });
+	expect(gate).toMatchObject({ wentToLook: true, runsThatLooked: 1, changedRoomsEnteredAfterTell: 1, prizesOpenedInChangedRooms: 1, runsThatOpenedAPrize: 1 });
 	expect(gate.runsWithChanges).toBeGreaterThanOrEqual(1);
 	expect(data.targets.map((t) => t.id)).toEqual(['run-length', 'first-run-length', 'deaths-before-guardian', 'bank-rate', 'relic-to-bank', 'forest-hits-first-visit', 'changed-rooms-entered', 'guardian-outcomes']);
 });

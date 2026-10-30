@@ -333,6 +333,26 @@ describe('TelemetryRecorder', () => {
 		]);
 	});
 
+	it('records prize chests, and counts the ones in rooms changed this generation as detours', () => {
+		const { bus, advance, startRun, run } = setup();
+		startRun(3, ['fallen-oak']);
+		const open = (chestId: string, roomId: string, kind: 'normal' | 'hidden' | 'inherited' = 'normal') =>
+			bus.emit('chest:opened', { chestId, kind, roomId, position: vec3() });
+		advance(2000);
+		open('prize-oak-hollow', 'fallen-oak');
+		// A prize left from an earlier generation's change, a plain chest, and the inherited chest.
+		open('prize-old-ring', 'mushroom-ring');
+		open('ember-chest', 'ember-hollow');
+		open('inherited-chest', 'village', 'inherited');
+		expect(run(0).prizeChests).toEqual([
+			{ chestId: 'prize-oak-hollow', roomId: 'fallen-oak', msIntoRun: 2000, changedThisGeneration: true },
+			{ chestId: 'prize-old-ring', roomId: 'mushroom-ring', msIntoRun: 2000, changedThisGeneration: false },
+		]);
+		expect(run(0).prizesInChangedRooms).toBe(1);
+		expect(run(0).counts.chestsOpened).toBe(4);
+		expect(run(0).timeline.filter((e) => e.type === 'prize').map((e) => e.detail)).toEqual(['prize-oak-hollow', 'prize-old-ring']);
+	});
+
 	it('reads changed rooms from the save when a reload skipped generation:started', () => {
 		const { bus, state, run } = setup();
 		state.saved = ['pot-corridor'];
@@ -350,6 +370,8 @@ describe('TelemetryRecorder', () => {
 		expect(run.story.barks).toEqual({});
 		expect(run.guardian.outcomes).toEqual([]);
 		expect(run.tellsSeen).toEqual([]);
+		expect(run.prizeChests).toEqual([]);
+		expect(run.prizesInChangedRooms).toBe(0);
 		expect(run.rooms[0]!.hitsTaken).toBe(0);
 		expect(run.changedRoomsEntered[0]!.sawTell).toBe(false);
 	});

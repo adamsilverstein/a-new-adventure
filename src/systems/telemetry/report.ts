@@ -48,6 +48,8 @@ export function gateSummary(session: SessionRecord): GateSummary {
 		changedRoomsOffered: withChanges.reduce((sum, r) => sum + r.changedRooms.length, 0),
 		changedRoomsEntered: entered.length,
 		changedRoomsEnteredAfterTell: entered.filter((e) => e.sawTell).length,
+		prizesOpenedInChangedRooms: withChanges.reduce((sum, r) => sum + r.prizesInChangedRooms, 0),
+		runsThatOpenedAPrize: withChanges.filter((r) => r.prizesInChangedRooms > 0).length,
 		decisionsPerRun: runs.length ? Math.round((decisions / runs.length) * 100) / 100 : 0,
 	};
 }
@@ -103,6 +105,8 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 		changedRooms: [...new Set([...a.changedRooms, ...b.changedRooms])],
 		changedRoomsEntered: entered,
 		tellsSeen: [...a.tellsSeen, ...b.tellsSeen],
+		prizeChests: [...a.prizeChests, ...b.prizeChests],
+		prizesInChangedRooms: a.prizesInChangedRooms + b.prizesInChangedRooms,
 		guardian: { ...b.guardian, attempts: a.guardian.attempts + b.guardian.attempts, outcomes: [...a.guardian.outcomes, ...b.guardian.outcomes] },
 	};
 }

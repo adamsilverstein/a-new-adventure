@@ -1,4 +1,5 @@
 import {
+	BoxGeometry,
 	ConeGeometry,
 	type Material,
 	CylinderGeometry,
@@ -10,7 +11,7 @@ import {
 	TorusGeometry,
 } from 'three';
 import { PALETTE } from '../palette';
-import { lumpy, Parts } from './parts';
+import { charred, lumpy, Parts } from './parts';
 
 /** Footprint of a block-sized piece: width along x, depth along z, height. */
 export interface Footprint {
@@ -18,6 +19,8 @@ export interface Footprint {
 	d: number;
 	h: number;
 	seed?: number;
+	/** Burnt by fire (a scorched room state): charcoal and ash, trees bare. */
+	burnt?: boolean;
 }
 
 export type Area = 'village' | 'forest';
@@ -30,8 +33,38 @@ const wrap = (name: string, parts: Parts, extra?: (g: Group) => void): Group => 
 	return g;
 };
 
-/** One tree into `p`, its trunk base at (x, z). Round crowns in the village, round or pine in the forest. */
-function addTree(p: Parts, x: number, z: number, height: number, crown: number, pine: boolean, seed: number): void {
+/** A Parts that draws charred when `burnt`. */
+const parts = (seed: number, burnt = false): Parts => {
+	const p = new Parts(seed);
+	if (burnt) p.recolour = charred;
+	return p;
+};
+
+/** A burnt tree: a blackened trunk and a few bare branches, no crown. */
+function addDeadTree(p: Parts, x: number, z: number, height: number, crown: number, seed: number): void {
+	const trunkH = height * 0.7;
+	const trunkR = 0.1 + crown * 0.08;
+	p.add(lumpy(new CylinderGeometry(trunkR * 0.45, trunkR * 1.1, trunkH, 6, 2), 0.06, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [x, trunkH / 2, z] });
+	const branches = 3 + Math.floor(p.rng.next() * 2);
+	for (let i = 0; i < branches; i++) {
+		const a = (i / branches) * Math.PI * 2 + p.rng.next();
+		const len = crown * (0.6 + p.rng.next() * 0.5);
+		const y = trunkH * (0.55 + p.rng.next() * 0.4);
+		const tilt = 0.6 + p.rng.next() * 0.5;
+		p.add(new ConeGeometry(trunkR * 0.35, len, 4), {
+			color: PALETTE.barkDark,
+			at: [x + Math.sin(a) * len * 0.35 * Math.sin(tilt), y + len * 0.45 * Math.cos(tilt), z + Math.cos(a) * len * 0.35 * Math.sin(tilt)],
+			rot: [Math.cos(a) * tilt, 0, -Math.sin(a) * tilt],
+		});
+	}
+}
+
+/** One tree into `p`, its trunk base at (x, z). Round crowns in the village, round or pine in the forest; bare when burnt. */
+function addTree(p: Parts, x: number, z: number, height: number, crown: number, pine: boolean, seed: number, burnt = false): void {
+	if (burnt) {
+		addDeadTree(p, x, z, height, crown, seed);
+		return;
+	}
 	const trunkH = pine ? height * 0.35 : height * 0.5;
 	const trunkR = 0.12 + crown * 0.1;
 	p.add(new CylinderGeometry(trunkR * 0.75, trunkR * 1.15, trunkH, 7), { color: PALETTE.barkDark, top: PALETTE.bark, at: [x, trunkH / 2, z] });
@@ -88,8 +121,8 @@ export function tree({ height = 4, crown = 1.4, pine = false, seed = 1 }: { heig
  * block, a row or a small grove for a long or wide one. Crowns reach past the
  * footprint a little, the trunks stay inside the collider.
  */
-export function grove({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): Group {
-	const p = new Parts(seed);
+export function grove({ w, d, h, seed = 1, burnt = false }: Footprint, area: Area = 'forest'): Group {
+	const p = parts(seed, burnt);
 	const spacing = 2.2;
 	const nx = Math.max(1, Math.round(w / spacing));
 	const nz = Math.max(1, Math.round(d / spacing));
@@ -103,7 +136,7 @@ export function grove({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): 
 			const z = -d / 2 + (j + 0.5) * (d / nz) + jz;
 			const pine = area === 'forest' && p.rng.next() < 0.35;
 			const height = h * (1.15 + p.rng.next() * 0.35);
-			addTree(p, x, z, height, crown * (0.9 + p.rng.next() * 0.2), pine, seed + i * 7 + j * 13);
+			addTree(p, x, z, height, crown * (0.9 + p.rng.next() * 0.2), pine, seed + i * 7 + j * 13, burnt);
 		}
 	}
 	return wrap('kit:grove', p);
@@ -175,8 +208,8 @@ function addRock(p: Parts, x: number, z: number, w: number, d: number, h: number
 }
 
 /** Low rubble or a cairn of stones filling a footprint (`rubble` blocks). */
-export function rockPile({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): Group {
-	const p = new Parts(seed);
+export function rockPile({ w, d, h, seed = 1, burnt = false }: Footprint, area: Area = 'forest'): Group {
+	const p = parts(seed, burnt);
 	const n = Math.max(1, Math.min(6, Math.round((w * d) / 0.35)));
 	if (n === 1) addRock(p, 0, 0, w, d, h, area, seed);
 	for (let i = 0; n > 1 && i < n; i++) {
@@ -188,12 +221,22 @@ export function rockPile({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'
 	return wrap('kit:rock-pile', p);
 }
 
-/** A cut stump with its rings showing. */
-export function stump({ seed = 1 }: { seed?: number } = {}): Group {
-	const p = new Parts(seed);
-	p.add(lumpy(new CylinderGeometry(0.32, 0.42, 0.45, 9), 0.06, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [0, 0.225, 0] });
-	p.add(new CylinderGeometry(0.3, 0.3, 0.02, 9), { color: 0xd8b07a, at: [0, 0.46, 0] });
-	p.add(new TorusGeometry(0.17, 0.018, 3, 12), { color: 0xa87a4a, at: [0, 0.475, 0], rot: [Math.PI / 2, 0, 0] });
+/** A cut stump with its rings showing; burnt, a blackened stump still glowing at the heart. */
+export function stump({ seed = 1, burnt = false, w = 0.84, h = 0.45 }: { seed?: number; burnt?: boolean; w?: number; h?: number } = {}): Group {
+	const p = parts(seed, burnt);
+	const r = w / 2;
+	p.add(lumpy(new CylinderGeometry(r * 0.76, r, h, 9), burnt ? 0.14 : 0.06, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [0, h / 2, 0] });
+	if (burnt) {
+		// Charred top, split, with embers in the cracks.
+		p.add(new CylinderGeometry(r * 0.72, r * 0.72, 0.02, 9), { color: 0x1a1410, at: [0, h + 0.01, 0] });
+		for (let i = 0; i < 3; i++) {
+			const a = p.rng.next() * Math.PI * 2;
+			p.add(new BoxGeometry(r * 0.9, 0.025, 0.05), { color: PALETTE.ember, top: 0xffd080, at: [Math.sin(a) * r * 0.2, h + 0.025, Math.cos(a) * r * 0.2], rot: [0, a, 0], keep: true });
+		}
+		return wrap('kit:stump', p);
+	}
+	p.add(new CylinderGeometry(r * 0.72, r * 0.72, 0.02, 9), { color: 0xd8b07a, at: [0, h + 0.01, 0] });
+	p.add(new TorusGeometry(r * 0.4, 0.018, 3, 12), { color: 0xa87a4a, at: [0, h + 0.025, 0], rot: [Math.PI / 2, 0, 0] });
 	return wrap('kit:stump', p);
 }
 
@@ -226,8 +269,8 @@ export function rottenLog({ length = 3, seed = 1 }: { length?: number; seed?: nu
  * A boundary of trees and undergrowth along a wall span (forest rooms):
  * trunks and crowns for the tall sides, a low hedge for the camera side.
  */
-export function treeLine({ w, d, h, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
+export function treeLine({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
+	const p = parts(seed, burnt);
 	const along = w >= d;
 	const len = along ? w : d;
 	const thick = along ? d : w;
@@ -237,11 +280,11 @@ export function treeLine({ w, d, h, seed = 1 }: Footprint): Group {
 		const n = Math.max(1, Math.round(len / 0.9));
 		for (let i = 0; i < n; i++) {
 			const [x, z] = place(-len / 2 + (i + 0.5) * (len / n), (p.rng.next() - 0.5) * thick * 0.3);
-			p.add(lumpy(new IcosahedronGeometry(0.55, 0), 0.2, seed + i), {
+			p.add(lumpy(new IcosahedronGeometry(0.55, 0), burnt ? 0.4 : 0.2, seed + i), {
 				color: PALETTE.leafDark,
 				top: PALETTE.leaf,
 				at: [x, h * 0.55, z],
-				scale: [1.1, (h + 0.2) / 1.1, 1],
+				scale: burnt ? [0.8, (h + 0.1) / 1.4, 0.7] : [1.1, (h + 0.2) / 1.1, 1],
 			});
 		}
 		return wrap('kit:hedge', p);
@@ -249,19 +292,19 @@ export function treeLine({ w, d, h, seed = 1 }: Footprint): Group {
 	const n = Math.max(1, Math.round(len / 1.8));
 	for (let i = 0; i < n; i++) {
 		const [x, z] = place(-len / 2 + (i + 0.5) * (len / n) + (p.rng.next() - 0.5) * 0.5, (p.rng.next() - 0.5) * thick * 0.4);
-		addTree(p, x, z, h * (1.25 + p.rng.next() * 0.35), 1.05 + p.rng.next() * 0.3, p.rng.next() < 0.3, seed + i * 5);
+		addTree(p, x, z, h * (1.25 + p.rng.next() * 0.35), 1.05 + p.rng.next() * 0.3, p.rng.next() < 0.3, seed + i * 5, burnt);
 	}
 	// Undergrowth closes the gaps between trunks.
 	for (let i = 0; i < n * 2; i++) {
 		const [x, z] = place(-len / 2 + p.rng.next() * len, (p.rng.next() - 0.5) * thick);
-		p.add(lumpy(new IcosahedronGeometry(0.6, 0), 0.25, seed * 3 + i), { color: PALETTE.leafDark, top: PALETTE.moss, at: [x, 0.45, z], scale: [1.2, 0.9, 1] });
+		p.add(lumpy(new IcosahedronGeometry(0.6, 0), burnt ? 0.4 : 0.25, seed * 3 + i), { color: PALETTE.leafDark, top: PALETTE.moss, at: [x, burnt ? 0.25 : 0.45, z], scale: burnt ? [0.9, 0.5, 0.8] : [1.2, 0.9, 1] });
 	}
 	return wrap('kit:tree-line', p);
 }
 
 /** Dense bushes filling a footprint, up to `h` tall: thickets and forest hedges. */
-export function thicket({ w, d, h, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
+export function thicket({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
+	const p = parts(seed, burnt);
 	const nx = Math.max(1, Math.round(w / 1.1));
 	const nz = Math.max(1, Math.round(d / 1.1));
 	for (let i = 0; i < nx; i++) {
@@ -269,12 +312,14 @@ export function thicket({ w, d, h, seed = 1 }: Footprint): Group {
 			const x = -w / 2 + (i + 0.5) * (w / nx) + (p.rng.next() - 0.5) * 0.3;
 			const z = -d / 2 + (j + 0.5) * (d / nz) + (p.rng.next() - 0.5) * 0.3;
 			const r = Math.min(w / nx, d / nz) * 0.62 + 0.15;
-			p.add(lumpy(new IcosahedronGeometry(r, 0), 0.22, seed + i * 11 + j), {
+			// Burnt brush is a shrunken, ragged black skeleton of the bush.
+			const k = burnt ? 0.55 : 1;
+			p.add(lumpy(new IcosahedronGeometry(r * k, 0), burnt ? 0.45 : 0.22, seed + i * 11 + j), {
 				color: PALETTE.leafDark,
 				top: p.rng.next() < 0.5 ? PALETTE.leaf : PALETTE.moss,
 				tint: 0.1,
-				at: [x, h * 0.5, z],
-				scale: [1, h / (r * 2) + 0.1, 1],
+				at: [x, h * 0.5 * k, z],
+				scale: [1, (h * k) / (r * k * 2) + 0.1, 1],
 			});
 		}
 	}

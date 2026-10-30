@@ -11,10 +11,13 @@ export interface Rect {
 	d: number;
 }
 
-/** Floor styles: the two outdoor areas, plus flagstones for interiors (cellar, chapel). */
-export type FloorStyle = Area | 'stone';
+/** Floor styles: the two outdoor areas, flagstones for interiors (cellar, chapel), and ash for scorched ground. */
+export type FloorStyle = Area | 'stone' | 'ash';
 
 const GROUND: Record<FloorStyle, { low: number; mid: number; high: number; edge: number }> = {
+	// Burned ground: pale grey ash with char in the hollows, so a scorched room reads at once while
+	// pits and enemies stay dark against it (about 3:1, like the green floor).
+	ash: { low: 0x7c7872, mid: 0xaaa69e, high: 0xccc8c0, edge: 0x1c1814 },
 	stone: { low: 0x7e766c, mid: 0x9a8f84, high: 0xb2a698, edge: PALETTE.stoneDark },
 	village: { low: 0x4f8a3a, mid: PALETTE.grass, high: 0x86b84e, edge: PALETTE.pathDark },
 	forest: { low: 0x46662a, mid: PALETTE.moss, high: 0x7aa244, edge: PALETTE.barkDark },
@@ -68,7 +71,8 @@ export function ground({ x, z, w, d }: Rect, area: FloorStyle = 'village', seed 
  * props, doorways): grass tufts and flowers in the village, ferns, mushrooms
  * and fallen leaves in the forest. One mesh, no shadows, no collision.
  */
-export function scatter({ w, d, area = 'village', seed = 1, avoid = [] }: { w: number; d: number; area?: Area; seed?: number; avoid?: Rect[] }): Mesh {
+export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = false }: { w: number; d: number; area?: Area; seed?: number; avoid?: Rect[]; burnt?: boolean }): Mesh {
+	if (burnt) return ashScatter({ w, d, seed, avoid });
 	const p = new Parts(seed);
 	const count = Math.round(w * d * (area === 'forest' ? 0.12 : 0.09));
 	const blocked = (x: number, z: number) => avoid.some((r) => Math.abs(x - r.x) < r.w / 2 + 0.4 && Math.abs(z - r.z) < r.d / 2 + 0.4);
@@ -114,6 +118,43 @@ export function scatter({ w, d, area = 'village', seed = 1, avoid = [] }: { w: n
 	}
 	// Double-sided: fallen leaves are single planes.
 	const mesh = p.build('kit:scatter', materials.cloth);
+	mesh.castShadow = false;
+	mesh.userData.noCutaway = true;
+	return mesh;
+}
+
+/**
+ * Burned-ground detail: grey ash drifts, charred sticks, glowing embers and the
+ * odd dead tuft. Same density and avoid rules as `scatter`.
+ */
+function ashScatter({ w, d, seed, avoid }: { w: number; d: number; seed: number; avoid: Rect[] }): Mesh {
+	const p = new Parts(seed);
+	const count = Math.round(w * d * 0.12);
+	const blocked = (x: number, z: number) => avoid.some((r) => Math.abs(x - r.x) < r.w / 2 + 0.4 && Math.abs(z - r.z) < r.d / 2 + 0.4);
+	const drift = shape('ash:drift', () => lumpy(new IcosahedronGeometry(0.3, 0), 0.3, 7));
+	const stick = shape('ash:stick', () => new BoxGeometry(0.5, 0.05, 0.06));
+	const ember = shape('ash:ember', () => new OctahedronGeometry(0.05, 0));
+	const blade = shape('scatter:blade', () => new ConeGeometry(0.05, 0.36, 3));
+	for (let i = 0; i < count; i++) {
+		const x = (p.rng.next() - 0.5) * (w - 1);
+		const z = (p.rng.next() - 0.5) * (d - 1);
+		if (blocked(x, z)) continue;
+		const roll = p.rng.next();
+		if (roll < 0.35) {
+			const s = 0.35 + p.rng.next() * 0.5;
+			p.add(drift, { color: 0x5e5852, top: 0x8a847c, at: [x, 0.0, z], scale: [s * 1.4, 0.08, s], rot: [0, p.rng.next() * 3, 0] });
+		} else if (roll < 0.65) {
+			p.add(stick, { color: 0x1a1410, top: 0x3a302a, at: [x, 0.03, z], rot: [0, p.rng.next() * 3, (p.rng.next() - 0.5) * 0.3] });
+		} else if (roll < 0.85) {
+			p.add(ember, { color: PALETTE.ember, top: 0xffd080, at: [x, 0.03, z], scale: [1, 0.5, 1] });
+		} else {
+			// A dead tuft, scorched brown.
+			for (let k = 0; k < 3; k++) {
+				p.add(blade, { color: 0x3a2a1a, top: 0x8a6a3a, at: [x + (k - 1) * 0.07, 0.12, z], rot: [0, 0, (k - 1) * 0.5], scale: [1, 0.6, 1] });
+			}
+		}
+	}
+	const mesh = p.build('kit:scatter');
 	mesh.castShadow = false;
 	mesh.userData.noCutaway = true;
 	return mesh;

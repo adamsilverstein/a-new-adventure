@@ -149,3 +149,34 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	await page.waitForTimeout(800);
 	expect((await music(page)).notes).toBe(before);
 });
+
+test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {
+	test.setTimeout(60_000);
+	const warnings: string[] = [];
+	page.on('console', (m) => m.text().includes('unknown cue') && warnings.push(m.text()));
+	await bootGame(page, 'audio-guardian', 'room=guardian-glade&renderer=none');
+	// Unlock audio with a key no action uses (Shift dashes, which could carry the heir out of the glade).
+	await page.keyboard.press('F10');
+	await page.evaluate(() => window.__game!.do('spawnGuardian', 'old-stag', 0, 0));
+	// Stand still: the stag circles, then telegraphs a charge or a sweep.
+	await page.waitForFunction(
+		() => {
+			const c = (window.__game as unknown as { audio: AudioState }).audio.counts;
+			return (c['guardian-paw'] ?? 0) + (c['guardian-snort'] ?? 0) > 0;
+		},
+		undefined,
+		{ timeout: 30_000 },
+	);
+	// Bring it low through combat/, the way guardian.spec does: it kneels and the choice opens.
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { guardian: { x: number; z: number; state: string } | null; emit(t: string, p: object): void };
+		for (let i = 0; i < 40 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z } = g.guardian!;
+			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 2, knockback: 6 });
+		}
+	});
+	const a = await audio(page);
+	expect(a.counts['guardian-kneel']).toBe(1);
+	expect(a.unknown).toEqual([]);
+	expect(warnings).toEqual([]);
+});

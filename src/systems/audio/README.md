@@ -26,7 +26,7 @@ juice/ maps its feel recipes to cues (`recipes.ts`), so most gameplay sounds nee
 
 ## Cue catalogue
 
-Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, `chime`, `ui`). Add new cues there and list them here. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
+Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian`, `world`, `chime`, `ui`). Add new cues there and list them here. [`catalogue.test.ts`](catalogue.test.ts) fails if any system emits a cue id the catalogue lacks. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
 
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
@@ -51,12 +51,17 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `world`, 
 | `ember-cast` | sfx | fiery swoosh over a warm rising tone | audio/, `spell:cast` |
 | `ember-burn` | sfx | low roar and crackle | audio/, `spell:attack` with `burns` |
 | `guardian-call` | sfx | the Old Stag's deep throbbing bellow | audio/, `guardian:encountered` |
-| `guardian-yield` | sfx | two low tines falling a minor third, a breath | audio/, `guardian:yielded` |
+| `guardian-paw` | sfx | the charge tell: two heavy hoof scrapes, then a rising huff and growl (about 0.6 s), loud and low so it reads over a fight | guardian/, charge telegraph |
+| `guardian-snort` | sfx | the sweep tell: a sharp snort and an antler rattle | guardian/, sweep telegraph |
+| `guardian-crash` | sfx | a heavy wooden crash and splinters | guardian/, a charge ending against a tree or the edge |
+| `guardian-kneel` | sfx | a soft fall to its knees, a long breath, two low tines falling a minor third | guardian/, the yield (spare or slay opens) |
+| `guardian-fall` | sfx | a heavy body falling, a sinking groan, one dark tine | guardian/, the killing blow |
+| `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break |
 | `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
 | `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |
 | `bank` | sfx | a cascade of coins, then a warm bell chord | audio/, `loot:banked` |
 | `heirloom-chime` | sfx | the family motif on a music box, in this generation's key | audio/, see below |
-| `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | audio/, `seal:broken` |
+| `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | guardian/, the light beat of the seal break (1.5 s in) |
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
 
@@ -70,7 +75,7 @@ Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tin
 
 ### Cues audio/ plays itself
 
-Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `loot:banked`, `guardian:encountered`, `guardian:yielded`, `seal:broken`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
+Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `loot:banked`, `guardian:encountered`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
 
 ## Mixer
 

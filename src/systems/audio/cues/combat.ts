@@ -1,7 +1,7 @@
 import type { CueDef } from '.';
 import { semis } from './notes';
 
-/** The heir's sword, hurts, enemy tells, the Ember spell and the Old Stag. */
+/** The heir's sword, hurts, enemy tells and the Ember spell. The Old Stag is in guardian.ts. */
 export const COMBAT_CUES = {
 	/** The sword cutting air: a short swell of band-passed noise. */
 	swing: {
@@ -118,35 +118,6 @@ export const COMBAT_CUES = {
 			s.noiseBurst(t, 0.5, 700 * pitch, 250, 0.45 * gain, 0.8, 0.02);
 			s.ticks(t, 12, 0.5, 2000, 6000, 0.25 * gain);
 			s.tone(t, 'sine', 110 * pitch, 55, 0.3, 0.35 * gain);
-		},
-	},
-	/** The Old Stag's bellow: deep, throbbing, rising then falling away. */
-	'guardian-call': {
-		bus: 'sfx',
-		jitter: 0.03,
-		maxLength: 1.7,
-		minGap: 2,
-		play(s, t, pitch, gain) {
-			const lp = s.lowpass(650 * pitch, 3);
-			const throb = s.tremolo(t, t + 1.4, 5.5, 0.35);
-			const osc = s.swell(t, 'sawtooth', 105 * pitch, 105 * pitch, 0.35, 1.4, 0.4 * gain, [lp, throb]);
-			osc.frequency.setValueAtTime(105 * pitch, t);
-			osc.frequency.exponentialRampToValueAtTime(150 * pitch, t + 0.45);
-			osc.frequency.exponentialRampToValueAtTime(82 * pitch, t + 1.4);
-			s.swell(t, 'sine', 52 * pitch, 41 * pitch, 0.3, 1.4, 0.35 * gain);
-			s.noiseBurst(t, 1.2, 400 * pitch, 200 * pitch, 0.12 * gain, 1, 0.3);
-		},
-	},
-	/** The Stag kneeling: two low tines falling a minor third, and a breath. */
-	'guardian-yield': {
-		bus: 'sfx',
-		jitter: 0,
-		maxLength: 2.4,
-		minGap: 2,
-		play(s, t, pitch, gain) {
-			s.tine(t, 392 * pitch, 0.22 * gain, 1.8);
-			s.tine(t + 0.35, 392 * semis(-3) * pitch, 0.22 * gain, 1.9);
-			s.noiseBurst(t + 0.1, 0.9, 500, 300, 0.1 * gain, 0.8, 0.4);
 		},
 	},
 } satisfies Record<string, CueDef>;

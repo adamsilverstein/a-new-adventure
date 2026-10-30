@@ -2,6 +2,7 @@ import type { BusId } from '../mixer';
 import type { Synth } from '../synth';
 import { CHIME_CUES } from './chime';
 import { COMBAT_CUES } from './combat';
+import { GUARDIAN_CUES } from './guardian';
 import { IMPACT_CUES } from './impacts';
 import { UI_CUES } from './ui';
 import { WORLD_CUES } from './world';
@@ -33,6 +34,7 @@ export interface CueDef {
 export const CUES = {
 	...IMPACT_CUES,
 	...COMBAT_CUES,
+	...GUARDIAN_CUES,
 	...WORLD_CUES,
 	...CHIME_CUES,
 	...UI_CUES,

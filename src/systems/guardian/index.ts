@@ -1,12 +1,12 @@
 import type { GameContext, GameSystem } from '@core/context';
-import type { Damageable } from '@core/entities';
+import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
 import { buildArena, clearProp, type Arena } from './arena';
-import { befriendBrain, createBrain, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
+import { befriendBrain, createBrain, damageTaken, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
 import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
 import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, montageRooms, flickerState, type MontageRoom } from './cinematic';
@@ -128,6 +128,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function makeBody(g: Guardian): Damageable {
 		const t = g.brain.tuning;
+		/** Health before combat/'s cut, which clamps at 0, so the guard can put back what it turned. */
+		let before = t.health;
 		const body: Damageable = {
 			id: g.id,
 			team: 'enemy',
@@ -140,28 +142,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
 			onHit: (hit) => {
 				const b = g.brain;
-				const verdict = judgeHit({ kneeling: b.state === 'kneel', kneelTime: b.kneelTime }, body.health, body.maxHealth, hit.attackerId);
-				if (verdict === 'absorb') {
-					body.health = Math.min(body.maxHealth, body.health + hit.amount);
-					return;
-				}
-				if (verdict === 'slay') {
-					body.health = 0;
-					return;
-				}
-				markFought(g);
-				g.view.flash();
-				if (verdict === 'hurt') {
-					hitBrain(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, heavy: hit.knockback >= HEAVY_KNOCKBACK });
-					return;
-				}
-				// Brought low: it kneels instead of falling, and nothing hurts it for the grace.
-				body.health = Math.max(1, body.health);
-				kneelBrain(b);
-				unregister(g);
-				ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
-				ctx.bus.emit('fx:sound', { cue: 'guardian-kneel', position: body.position() });
-				ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
+				// combat/ took the whole blow; outside an opening its guard turns all but a chip.
+				if (b.state !== 'kneel') body.health = Math.max(0, before - damageTaken(b, hit.amount));
+				judge(hit);
+				before = body.health;
 			},
 			onDeath: () => {
 				fallBrain(g.brain);
@@ -171,6 +155,32 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				resolve(g.guardianId, g.roomId, 'slain');
 			},
 		};
+		/** What the hit means, once its damage is settled: hurt, kneel, or (kneeling) absorb or slay. */
+		function judge(hit: HitInfo): void {
+			const b = g.brain;
+			const verdict = judgeHit({ kneeling: b.state === 'kneel', kneelTime: b.kneelTime }, body.health, body.maxHealth, hit.attackerId);
+			if (verdict === 'absorb') {
+				body.health = before;
+				return;
+			}
+			if (verdict === 'slay') {
+				body.health = 0;
+				return;
+			}
+			markFought(g);
+			g.view.flash();
+			if (verdict === 'hurt') {
+				hitBrain(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, heavy: hit.knockback >= HEAVY_KNOCKBACK });
+				return;
+			}
+			// Brought low: it kneels instead of falling, and nothing hurts it for the grace.
+			body.health = Math.max(1, body.health);
+			kneelBrain(b);
+			unregister(g);
+			ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
+			ctx.bus.emit('fx:sound', { cue: 'guardian-kneel', position: body.position() });
+			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
+		}
 		return body;
 	}
 

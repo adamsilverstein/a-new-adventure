@@ -49,6 +49,8 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin: they've just been there. */
 	viaDoor?: string | null;
+	/** True while a cinematic runs: door-tell edge pins hide. */
+	inCinematic?(): boolean;
 }
 
 export interface DoorVisual {
@@ -854,7 +856,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of animators) a(t);
 			if (pins.length) {
 				ctx.camera.updateMatrixWorld();
-				const spread = spreadPins(pins.map((pin) => pin.aim(ctx.camera)));
+				const hide = env.inCinematic?.() ?? false;
+				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}
 		},

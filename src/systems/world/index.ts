@@ -31,6 +31,8 @@ export function createWorldSystem(): GameSystem {
 	/** Set by player:attack and spell:attack (world/ hears them before combat/), cleared each step. */
 	let attackOrigin: { x: number; z: number } | null = null;
 	let clock = 0;
+	/** Ids of cinematics now running (camera/ may overlap them). */
+	const cinematics = new Set<string>();
 	let fade = 0;
 	let fadeEl: HTMLDivElement | null = null;
 
@@ -56,6 +58,7 @@ export function createWorldSystem(): GameSystem {
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
 				attackOrigin: () => attackOrigin,
 				viaDoor,
+				inCinematic: () => cinematics.size > 0,
 			},
 			def,
 			state,
@@ -147,6 +150,9 @@ export function createWorldSystem(): GameSystem {
 			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
 			c.bus.on('player:attack', ({ origin }) => (attackOrigin = origin));
 			c.bus.on('spell:attack', ({ origin }) => (attackOrigin = origin));
+			// Door-tell edge pins are play UI: they hide while any cinematic runs.
+			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
+			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			c.bus.on('run:started', () => {
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = false;

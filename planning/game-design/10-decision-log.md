@@ -505,3 +505,93 @@
 **Alternatives considered:** Build all of M3 in one wave like M2; start building M3a before #34 reports; the designer reviews every line and item
 
 **Consequences:** 15-m3-brief.md details M3a and sketches M3b and M3c. The M3a gate is a short check, not a full stranger playtest. A style guide and per-batch review sheets are wave 1 work. Director minutes per batch are logged, so O1 (leverage) finally gets a measurement.
+
+
+## D35: M3a travel: a waystone pair lit by the forest seal  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P5-08
+
+**Decision:** Breaking the forest seal lights a waystone pair, the village square to the seal-stone. Runs still start in the village; the forest stays one step away for its shrine, stash and changes.
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30)
+
+**Alternatives considered:** Walk through the forest every run; start runs at the last broken seal
+
+**Consequences:** waystones in KingdomSave, waystone:travel and waystone:lit events; task W1-11. Changes favour the area the heir was in, so forest changes still get seen.
+
+
+## D36: The bridge troll takes a 30-coin toll  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P1-10, P3-14
+
+**Decision:** The troll's toll post takes 30 coins from the pouch for safe passage (outcome paid), alongside fight, spare and slay. Paying mends the bridge for the next heir; the troll names who paid.
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30)
+
+**Alternatives considered:** No toll: fight, spare or slay like the stag; a toll paid in an item
+
+**Consequences:** First use of coins beyond banking (02 Economy). GuardianOutcome adds paid, GuardianMemory adds paid; pouch:spend contract; tasks W2-04, W2-05.
+
+
+## D37: The river changes on its own, bounded  (accepted)
+
+- **Area:** design
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P5-08
+
+**Decision:** Every third generation after the family first reaches the river, it floods (then silts the next time) up to five river rooms at once, on top of the usual 2-3 deed-driven changes. Same rooms for the same seed, never a reroll.
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30)
+
+**Alternatives considered:** Deed-driven changes only, like the forest; a region-wide water level every river room follows
+
+**Consequences:** region:event and regionEvents in the save; ChangeReason adds flood; task W1-10.
+
+
+## D38: Director minutes are logged per review sheet  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P0-02
+
+**Decision:** Each content review sheet carries one Minutes line, which the lead copies to docs/director-log.md (date, batch, minutes, pass or return).
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30); the only way to measure leverage (O1)
+
+**Alternatives considered:** A rough weekly total; no logging, estimated from timestamps
+
+**Consequences:** Task W1-02 creates the log. O1 gets its first measurement from batch A1.
+
+
+## D39: The M3a check: Adam plus one returning stranger  (accepted)
+
+- **Area:** production
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P9-01
+
+**Decision:** The M3a check is one session of about 45 minutes played by the designer, plus one returning #34 stranger if one is willing, with telemetry.
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30); D34 asked for a short check
+
+**Alternatives considered:** The designer alone; 3-5 fresh strangers
+
+**Consequences:** Task W4-02. A full stranger round waits for the launch build.
+
+
+## D40: Magic item target drops to about 25  (accepted)
+
+- **Area:** progression
+- **Date:** 2026-10-30T09:34:55
+- **From questions:** P5-10
+
+**Decision:** The game targets about 25 magic items instead of about 40: six in M2, seven in M3a, about eight in M3b and about three in M3c.
+
+**Rationale:** Designer chose the recommended option in the M3 brief review (2026-10-30); 40 would mean stat items that blur together or unplanned side caves
+
+**Alternatives considered:** Keep 40 with extras in side caves after launch; decide at the M3b brief
+
+**Consequences:** Updates the throughput table in 03 and 15-m3-brief.md.

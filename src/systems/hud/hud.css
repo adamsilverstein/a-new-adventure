@@ -510,12 +510,13 @@
 }
 
 .hud-captions {
-	position: absolute;
-	inset-inline: 0;
-	inset-block-end: 6em;
 	display: grid;
 	justify-items: center;
-	padding-inline: 1em;
+}
+
+/* Alone in the toast column, a caption sits where it always did, 6em up, clear of the bottom corners. */
+.hud-toasts:not(:has(> :not(.hud-captions):not([hidden]))) .hud-captions {
+	margin-block-end: 4em;
 }
 
 /* A place line: no speaker, so no tail; italic like the narrator. */

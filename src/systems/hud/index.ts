@@ -344,6 +344,8 @@ export function createHudSystem(): GameSystem {
 			registerHudStrings();
 			guardian = new GuardianBar({ spare: t('hud.guardian.spare'), slay: t('hud.guardian.slay') }, GUARDIAN_YIELD_SHARE);
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
+			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
+			root.querySelector('.hud-toasts')!.prepend(barks.captions);
 			root.append(spell.root, guardian.root);
 			c.overlay.append(root);
 

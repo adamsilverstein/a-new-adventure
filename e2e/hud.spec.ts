@@ -243,6 +243,24 @@ test.describe('settings menu', () => {
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 
+	test('a place caption stacks above the ancestor note instead of covering it (#142)', async ({ page }) => {
+		await bootGame(page, 'hud-caption-note');
+		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
+			hook.emit('bark:show', { id: 'place-test', text: "Once upon a time, Aldric set out to find the founder's treasure.", speaker: null, position: null, durationMs: 8000, channel: 'bark' });
+			hook.emit('note:shown', { text: 'I fell in the bramble path. The bramble hedges burned down to stumps. The gauntlets are yours now.', author: 'Bryn' });
+		});
+		const caption = page.locator('.hud-captions .hud-bark');
+		const note = page.locator('.hud-note');
+		await expect(caption).toBeVisible();
+		await expect(note).toBeVisible();
+		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/142/caption-note.png' });
+		const a = (await caption.boundingBox())!;
+		const b = (await note.boundingBox())!;
+		expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+	});
+
 	test('remaps keys and moves duplicates', async ({ page }) => {
 		await bootGame(page, 'menu-remap', MENU_ONLY);
 		await page.keyboard.press('Escape');

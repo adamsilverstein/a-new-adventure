@@ -153,6 +153,20 @@ describe('swarm', () => {
 		expect(s.members[i]!.tell).toBe(0);
 	});
 
+	it('a critter already stinging is not picked as a group nipper', () => {
+		const s = createSwarm(0, 0, 6);
+		const target = { x: 4, z: 0 };
+		s.sting = Infinity;
+		run(s, target, 6, (sw) => sw.state === 'bunch');
+		// A long sting, still in flight when the bunch turns into a nip.
+		const lone = { x: 0, z: 1, swung: true, t: 0, swingAt: 0, end: 5, lone: true };
+		const near = s.members.reduce((best, m, i) => (Math.hypot(m.x - target.x, m.z - target.z) < Math.hypot(s.members[best]!.x - target.x, s.members[best]!.z - target.z) ? i : best), 0);
+		s.members[near]!.dart = lone;
+		run(s, target, SWARM.telegraph, (sw) => sw.state === 'nip');
+		expect(s.members[near]!.dart).toBe(lone);
+		expect(s.members.filter((m) => m.dart && !m.dart.lone)).toHaveLength(SWARM.nippers);
+	});
+
 	it('waits out the nip cooldown between nips', () => {
 		const s = createSwarm(0, 0, 6);
 		// Group behaviour only: no lone stings.

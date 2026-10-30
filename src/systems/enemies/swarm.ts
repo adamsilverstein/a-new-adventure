@@ -289,7 +289,8 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 				s.state = 'nip';
 				s.timer = SWARM.nipTime;
 				const order = s.members
-					.map((m, i) => ({ i, d: m.alive ? Math.hypot(m.x - target.x, m.z - target.z) : Infinity }))
+					// A critter already on its own sting keeps that dart.
+					.map((m, i) => ({ i, d: m.alive && !m.dart ? Math.hypot(m.x - target.x, m.z - target.z) : Infinity }))
 					.filter((o) => o.d < Infinity)
 					.sort((a, b) => a.d - b.d)
 					.slice(0, SWARM.nippers);

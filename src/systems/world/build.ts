@@ -16,6 +16,7 @@ import {
 	type Object3D,
 	PlaneGeometry,
 	Sprite,
+	Vector3,
 } from 'three';
 import {
 	doorPosition,
@@ -32,6 +33,7 @@ import {
 } from './geometry';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { buildTellPin, type TellPin } from './tell-pins';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
@@ -44,6 +46,8 @@ export interface BuildEnv {
 	markInheritedOpened(): void;
 	/** Origin of the attack combat/ is resolving this step, if any: long breakables measure from it. */
 	attackOrigin(): { x: number; z: number } | null;
+	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin: they've just been there. */
+	viaDoor?: string | null;
 }
 
 export interface DoorVisual {
@@ -264,6 +268,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 	}
 
+	const pins: TellPin[] = [];
+	const pinTarget = new Vector3();
 	const boardArms: { door: DoorDef; tell: DoorTell }[] = [];
 	const boardDoors = tellBoardDoors(def);
 	const doors = def.doors.map((door) => buildDoor(door));
@@ -385,6 +391,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					visual.animate(t);
 					if (caption) caption.visible = nearDoor < 6;
 				});
+				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
+				const anchor = visual.group.getObjectByName('tell-icon-anchor');
+				if (anchor && door.id !== env.viaDoor && !boardDoors.includes(door)) {
+					const pin = buildTellPin(tell, mats, () => anchor.getWorldPosition(pinTarget), p);
+					pin.group.name = `tell-pin:${door.id}`;
+					group.add(pin.group);
+					pins.push(pin);
+					animators.push(pin.animate);
+				}
 			}
 		}
 
@@ -829,6 +844,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			now = t;
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
+			if (pins.length) {
+				ctx.camera.updateMatrixWorld();
+				for (const pin of pins) pin.update(ctx.camera);
+			}
 		},
 		dispose() {
 			for (const off of unregister) off();

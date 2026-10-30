@@ -67,6 +67,7 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 	};
 	// Icon sits a little into the room and below the top of the frame, so north doors don't lose it off screen.
 	const iconAnchor = new Group();
+	iconAnchor.name = 'tell-icon-anchor';
 	iconAnchor.position.set(anchors.icon.x, anchors.icon.y, anchors.icon.z);
 	group.add(iconAnchor);
 	const icon = tellIcon(tell.kind, mats);

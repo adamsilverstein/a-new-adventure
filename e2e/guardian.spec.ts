@@ -39,13 +39,24 @@ async function enterGlade(page: Page): Promise<GuardianInfo> {
 	return (await guardian(page))!;
 }
 
-/** Swing at it through combat/ until it kneels. */
+/**
+ * Swing at it through combat/ until it kneels. Outside an opening its guard
+ * turns a blow to a chip (QA H3), so wait for the recovery after its opening
+ * charge (or a daze) and land one big blow then.
+ */
 async function bringLow(page: Page): Promise<void> {
 	await page.evaluate(() => {
 		const g = window.__game as GuardianHook;
-		for (let i = 0; i < 40 && g.guardian?.state !== 'kneel'; i++) {
-			const { x, z } = g.guardian!;
-			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 2, knockback: 6 });
+		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian!;
+			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			else {
+				// Hold the heir inside the ring, so a charge's knockback can't shove them out of a door
+				// (leaving would spare it), and keep them alive for the rest of the test.
+				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
 		}
 	});
 	expect((await guardian(page))?.state).toBe('kneel');

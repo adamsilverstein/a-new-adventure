@@ -55,6 +55,7 @@ export function createWorldSystem(): GameSystem {
 				inheritedOpened: () => inheritedOpenedThisRun || ctx.kingdom.get().inheritedChest.opened,
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
 				attackOrigin: () => attackOrigin,
+				viaDoor,
 			},
 			def,
 			state,

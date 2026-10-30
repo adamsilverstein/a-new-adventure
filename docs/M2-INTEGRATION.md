@@ -167,6 +167,12 @@ off, enemies live. Machine load average about 10.
 60 fps everywhere. The glade had one 117 ms frame on entry (the stag's first
 build); worth a pre-warm when the art kit lands.
 
+**Reading triangle counts (QA P9).** `renderer.info.render.triangles` in play
+reads 40k-65k, not the 4-7k above, because it adds up every draw in the frame,
+and the sun's shadow map draws the shadow casters a second time. The table
+counts the camera pass only. Compare like with like: camera pass against
+camera pass, or both passes against both.
+
 ## Input latency
 
 `LATENCY=1 npm run latency`, 25 presses per verb, headless Chromium, one
@@ -178,7 +184,19 @@ worker, load average about 10.
 | Dash | 39.5 ms | 60.0 ms | 69.5 ms | 1.0 ms |
 | Attack | 49.1 ms | 64.1 ms | 64.5 ms | 1.1 ms |
 
-Medians are under 50 ms; the p95s are over. **Open:** re-measure on a quiet machine (or the M1 test machine) before #34. The game's own share is still
+Medians are under 50 ms; the p95s are over. These were software GL: headless
+Chromium falls back to it without a GPU flag, so they overstate a player's
+latency. Since #133 `npm run latency` runs headless and muted on the GPU (Metal
+on macOS) and names the GL backend in its report. On an Apple M5, quiet machine:
+
+| Verb | Median | p95 | Max | After the handler, median |
+|---|---|---|---|---|
+| Move | 8.9 ms | 15.8 ms | 185.2 ms | 8.8 ms |
+| Dash | 7.2 ms | 15.3 ms | 15.6 ms | 7.0 ms |
+| Attack | 7.7 ms | 14.2 ms | 16.2 ms | 7.6 ms |
+
+The move max is a single outlier in 25. Nearly all the time is now after the
+page's keydown handler, waiting for the next frame. **Open:** re-measure on the M1 test machine before #34. The game's own share is still
 about 1 ms (M1: 0.6-0.8 ms), so the rise from M1's 31-33 ms medians is in
 browser input delivery and frame pacing on a loaded machine, not the
 simulation. Re-measure on the M1 test machine before the playtest.

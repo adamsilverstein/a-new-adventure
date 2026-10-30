@@ -29,7 +29,8 @@ interface Bubble {
  */
 export class BarkLayer {
 	readonly root = document.createElement('div');
-	private readonly captions = document.createElement('div');
+	/** Place lines. hud/ moves this into its toast column, so a caption stacks above a note instead of over it. */
+	readonly captions = document.createElement('div');
 	private readonly bubbles: Bubble[] = [];
 	private readonly projected = new Vector3();
 

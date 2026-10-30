@@ -4,18 +4,20 @@ import type { PropDef, RoomDef, RoomStateDef } from '../types';
 /**
  * A narrow way choked with brambles.
  *
- * Tests a route choice in sight of both doors: a tree line splits the way, the open north
+ * Tests a route choice in sight of both doors: a bramble hedge splits the way, the open north
  * lane has two rushers, the south lane is three bramble hedges to dash-smash through with
  * a chest between them. Ember burns the hedges later.
  */
 const base: RoomStateDef = {
 	label: 'Bramble path',
 	blocks: [
-		// The divider, a low hedge of undergrowth: both doors open onto its ends, and the camera sees over it into both lanes.
-		{ id: 'divider', kind: 'tree', x: 0, z: -1, w: 12, d: 1.4, h: 1.2 },
 		{ id: 'lane-oak', kind: 'tree', x: -2.5, z: -4.8, w: 1.2, d: 1.2 },
 	],
 	props: [
+		// The divider is a bramble hedge too, not a solid block: enemies have no pathfinding, so a solid
+		// divider left the lane rushers stuck behind it whenever the heir took the south lane (QA P7).
+		// Rushers push through brambles; the heir smashes through or goes round the ends.
+		...divider(),
 		// Three hedges wall to divider across the south lane.
 		...hedge('w', -4),
 		...hedge('m', 0),
@@ -72,6 +74,11 @@ export const bramblePath: RoomDef = {
 	],
 	states: { base, scorched, overgrown },
 };
+
+/** Fourteen brambles at 0.9 m along z = -1, splitting the lanes from x -6 to 6. A coin in every fourth. */
+function divider(): PropDef[] {
+	return Array.from({ length: 14 }, (_, i) => ({ id: `divider-${i}`, kind: 'bramble', x: -5.85 + i * 0.9, z: -1, ...(i % 4 === 2 ? { loot: 1 } : {}) }));
+}
 
 /** Seven brambles at 0.9 m from the divider to the south wall, a few carrying a coin. */
 function hedge(tag: string, x: number): PropDef[] {

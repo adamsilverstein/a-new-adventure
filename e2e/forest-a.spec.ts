@@ -123,3 +123,28 @@ test('the tell on the door ahead rides the screen edge until it comes into view 
 	await expect.poll(async () => (await pin())?.visible, { timeout: 10_000 }).toBe(false);
 	expect(errors).toEqual([]);
 });
+
+test('the bramble-path lane rushers reach a heir in the south lane (QA P7)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'forest-a-lane-rushers', 'room=bramble-path&renderer=none');
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.do('setSettings', { damageTaken: 0 });
+		// In the south lane between the west and middle hedges, right behind the divider from the rushers.
+		g.ctx.entities.player.teleport({ x: -2, y: 0, z: 2 });
+	});
+	// A rusher comes through the divider and gets into melee range south of it.
+	await expect
+		.poll(
+			() =>
+				page.evaluate(() => {
+					const g = window.__game as Any;
+					const heir = g.playerPosition;
+					return (g.enemies as { kind: string; x: number; z: number }[]).some((e) => e.kind === 'rusher' && e.z > -0.3 && Math.hypot(e.x - heir.x, e.z - heir.z) < 2.6);
+				}),
+			{ timeout: 10_000 },
+		)
+		.toBe(true);
+	expect(errors).toEqual([]);
+});

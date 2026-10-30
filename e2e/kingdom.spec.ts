@@ -21,6 +21,8 @@ type Hook = GameHook & {
 };
 
 const MEDIA = 'docs/pr-media/69';
+/** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=1 npx playwright test ...`. */
+const capture = (page: Page, path: string) => (process.env.CAPTURE === '1' ? page.screenshot({ path }).then(() => undefined) : Promise.resolve());
 
 // Every test boots, plays a generation or reloads at least twice.
 test.beforeEach(() => test.slow());
@@ -72,7 +74,7 @@ test('New kingdom asks first: Keep changes nothing, Erase starts generation 1 on
 	await expect(page.locator('#settings-menu')).toBeVisible();
 	await expect(page.locator('#kingdom-summary')).toHaveText(`Generation 2, ${before.heir}. 15 coins banked.`);
 	await page.locator('#kingdom-new').scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `${MEDIA}/1-kingdom-section.png` });
+	await capture(page, `${MEDIA}/1-kingdom-section.png`);
 
 	await page.locator('#kingdom-new').click();
 	await expect(page.locator('#kingdom-confirm')).toBeVisible();
@@ -80,7 +82,7 @@ test('New kingdom asks first: Keep changes nothing, Erase starts generation 1 on
 	// Keep takes focus, so a second press of Enter or A keeps the kingdom.
 	await expect(page.locator('#kingdom-keep')).toBeFocused();
 	await page.locator('#kingdom-erase').scrollIntoViewIfNeeded();
-	await page.screenshot({ path: `${MEDIA}/2-confirm.png` });
+	await capture(page, `${MEDIA}/2-confirm.png`);
 
 	await page.keyboard.press('Enter');
 	await expect(page.locator('#kingdom-confirm')).toBeHidden();
@@ -105,7 +107,7 @@ test('New kingdom asks first: Keep changes nothing, Erase starts generation 1 on
 	expect(after.kingdom.history).toEqual([]);
 	expect(after.kingdom.relics).toEqual([]);
 	expect(page.url()).not.toContain('fresh');
-	await page.screenshot({ path: `${MEDIA}/3-new-kingdom.png` });
+	await capture(page, `${MEDIA}/3-new-kingdom.png`);
 	expect(errors).toEqual([]);
 });
 
@@ -185,7 +187,7 @@ test('a reload mid-run leaves the pouch as a relic the same heir recovers', asyn
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
 	await page.evaluate(([x, z]) => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: x + 2.5, y: 0, z }), [relic.position.x, relic.position.z]);
 	await page.waitForTimeout(300);
-	await page.screenshot({ path: `${MEDIA}/4-reload-relic.png` });
+	await capture(page, `${MEDIA}/4-reload-relic.png`);
 	await page.evaluate(([x, z]) => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x, y: 0, z }), [relic.position.x, relic.position.z]);
 	await page.waitForFunction(() => window.__game?.events.includes('relic:recovered'));
 	await page.waitForFunction(() => window.__game?.pouch === 36);

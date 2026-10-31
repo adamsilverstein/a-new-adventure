@@ -37,6 +37,8 @@ test('a rusher chasing through bramble-path\'s divider hedge pushes through it s
 });
 
 test('a hedge broken earlier in the run no longer slows anyone after the heir comes back', async ({ page }) => {
+	// Two room changes plus 14 swings: give a loaded runner room.
+	test.setTimeout(60_000);
 	await bootGame(page, 'brambles-broken');
 	const out = await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;

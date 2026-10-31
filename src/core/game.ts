@@ -8,6 +8,7 @@ import { KingdomStore } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
+import { createLook } from './look';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { SettingsStore } from './settings';
@@ -77,6 +78,7 @@ export async function createGame(
 	applySettings();
 
 	for (const system of systems) await system.init(ctx);
+	const look = createLook(ctx);
 
 	const loop = new FixedLoop(time, {
 		beginFrame: () => input.poll(),
@@ -88,7 +90,8 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			render.renderer?.render(render.scene, render.camera);
+			if (look) look.render();
+			else render.renderer?.render(render.scene, render.camera);
 		},
 	});
 
@@ -112,6 +115,7 @@ export async function createGame(
 		systems,
 		dispose() {
 			loop.stop();
+			look?.dispose();
 			for (const system of [...systems].reverse()) system.dispose?.();
 			input.dispose();
 			bus.clear();

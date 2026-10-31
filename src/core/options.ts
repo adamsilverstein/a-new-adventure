@@ -18,6 +18,8 @@ export interface GameOptions {
 	room: string | null;
 	/** ?debug=1 - show debug helpers (physics wireframes, fps) where systems support it. */
 	debug: boolean;
+	/** ?look=amiga - look-dev spike: the Defender of the Crown pixel look. Off in release builds. */
+	look: 'default' | 'amiga';
 }
 
 /** URL flags are honoured in `vite dev` and in the Playwright build (VITE_E2E=1), never in a release build. */
@@ -36,5 +38,6 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',
 		room: p.get('room'),
 		debug: flag('debug'),
+		look: p.get('look') === 'amiga' ? 'amiga' : 'default',
 	};
 }

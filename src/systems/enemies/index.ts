@@ -61,6 +61,12 @@ export function createEnemiesSystem(): GameSystem {
 	/** Spawn points killed this run, so walking back into a room doesn't refill it. */
 	const killed = new Set<string>();
 	let killedRunId = '';
+	/**
+	 * Brambles broken this run, as `roomId:propId`. world/ keeps brambles per run, not in
+	 * `kingdom.rooms[room].cleared`, so enemies track them too: a hedge broken and left
+	 * behind must not slow anyone on the way back.
+	 */
+	const smashedBrambles = new Set<string>();
 	let shotSeq = 0;
 	let debugSeq = 0;
 
@@ -243,13 +249,16 @@ export function createEnemiesSystem(): GameSystem {
 
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				clear();
+				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
 				if (c.run.runId !== killedRunId) {
 					killed.clear();
+					smashedBrambles.clear();
 					killedRunId = c.run.runId;
 				}
 				const room = ROOMS[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
-				obstacles = room && state ? buildObstacles(room, state, c.kingdom.room(roomId).cleared) : null;
+				const broken = [...c.kingdom.room(roomId).cleared, ...[...smashedBrambles].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))];
+				obstacles = room && state ? buildObstacles(room, state, broken) : null;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
@@ -259,8 +268,11 @@ export function createEnemiesSystem(): GameSystem {
 			c.bus.on('room:exited', clear);
 			// A broken bramble stops slowing anyone.
 			c.bus.on('breakable:smashed', ({ id, kind, roomId }) => {
-				if (kind === 'bramble' && obstacles && roomId === c.entities.currentRoomId) clearBramble(obstacles, id);
+				if (kind !== 'bramble') return;
+				smashedBrambles.add(`${roomId}:${id.slice(id.lastIndexOf(':') + 1)}`);
+				if (obstacles && roomId === c.entities.currentRoomId) clearBramble(obstacles, id);
 			});
+			c.bus.on('kingdom:reset', () => smashedBrambles.clear());
 
 			// A shot that landed is spent; a dodged one keeps flying.
 			c.bus.on('combat:hit', (h) => removeShot(h.attackerId));

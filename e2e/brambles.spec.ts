@@ -3,7 +3,11 @@ import { bootGame, type GameHook } from './game';
 
 type Hook = GameHook & {
 	enemies: { id: string; kind: string; x: number; z: number }[];
-	ctx: { time: { speed: number }; entities: { player: { teleport(p: object): void } } };
+	emit(type: string, payload: unknown): void;
+	ctx: {
+		time: { speed: number };
+		entities: { player: { teleport(p: object): void }; damageables: { all(): { id: string; subkind: string; position(): { x: number; z: number } }[] } };
+	};
 };
 
 test('a rusher chasing through bramble-path\'s divider hedge pushes through it slowly (#147)', async ({ page }) => {
@@ -30,4 +34,38 @@ test('a rusher chasing through bramble-path\'s divider hedge pushes through it s
 	expect(out.crossed).toBe(true);
 	// 1.5 m of hedge at full chase speed (3.4 m/s) takes about 26 steps; slowed, well over twice that.
 	expect(out.inHedge).toBeGreaterThan(55);
+});
+
+test('a hedge broken earlier in the run no longer slows anyone after the heir comes back', async ({ page }) => {
+	await bootGame(page, 'brambles-broken');
+	const out = await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		g.do('enterRoom', 'bramble-path');
+		g.do('clearEnemies');
+		g.ctx.time.speed = 0;
+		// Break every divider bramble through combat/, as swings would.
+		for (const d of g.ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble' && d.id.includes('divider'))) {
+			const p = d.position();
+			g.emit('player:attack', { origin: { x: p.x, y: 0.5, z: p.z }, direction: { x: 0, y: 0, z: 1 }, radius: 0.3, damage: 5, knockback: 6 });
+		}
+		const left = g.ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble' && d.id.includes('divider')).length;
+		// Leave and come back: world/ keeps them broken for the run; enemies/ must too.
+		g.do('enterRoom', 'forest-edge');
+		g.do('enterRoom', 'bramble-path');
+		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: 2, y: 0, z: 3 });
+		g.do('spawnEnemy', 'rusher', 2, -3.2);
+		let inHedge = 0;
+		let crossed = false;
+		for (let i = 0; i < 600 && !crossed; i++) {
+			g.step(1);
+			const r = g.enemies[0]!;
+			if (Math.abs(r.z + 1) < 0.75) inHedge++;
+			crossed = r.z > 0;
+		}
+		return { left, inHedge, crossed };
+	});
+	expect(out.left).toBe(0);
+	expect(out.crossed).toBe(true);
+	expect(out.inHedge).toBeLessThan(40);
 });

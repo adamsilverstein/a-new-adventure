@@ -8,7 +8,6 @@ import { KingdomStore } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
-import { createLook } from './look';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { SettingsStore } from './settings';
@@ -78,7 +77,8 @@ export async function createGame(
 	applySettings();
 
 	for (const system of systems) await system.init(ctx);
-	const look = createLook(ctx);
+	// The look-dev spike (#168) loads only behind ?look=amiga, so release builds don't carry it.
+	const look = options.look === 'amiga' ? (await import('./look')).createLook(ctx) : null;
 
 	const loop = new FixedLoop(time, {
 		beginFrame: () => input.poll(),

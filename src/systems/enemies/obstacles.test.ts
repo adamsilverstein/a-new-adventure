@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
 import { createBrain, stepBrain } from './ai';
-import { blocksShot, buildObstacles, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
+import { BRAMBLE_RADIUS, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 
 const room = { size: { width: 10, depth: 8 } };
 const state = {
@@ -85,5 +85,32 @@ describe('enemies walk round long blocks (#139)', () => {
 	it('leaves an open step alone', () => {
 		const o = buildObstacles(room, state);
 		expect(stepAround(o, { x: -4, z: 3 }, { x: -3.9, z: 3 }, { x: 0, z: 3 }, 0.5, null)).toEqual({ x: -3.9, z: 3, detour: null });
+	});
+});
+
+describe('brambles slow enemies (#147)', () => {
+	const props = [
+		{ id: 'b1', kind: 'bramble' as const, x: 2, z: 2 },
+		{ id: 'b2', kind: 'bramble' as const, x: -2, z: 2 },
+		{ id: 'pot', kind: 'pot' as const, x: 0, z: -2 },
+	];
+
+	it('takes brambles from the props, skipping ones already broken, and nothing else', () => {
+		const o = buildObstacles(room, { blocks: [], props }, ['b2']);
+		expect(o.brambles.map((b) => b.id)).toEqual(['b1']);
+		expect(inBramble(o, 2, 2 + BRAMBLE_RADIUS, 0.5)).toBe(true);
+		expect(inBramble(o, -2, 2, 0.5)).toBe(false);
+		expect(inBramble(o, 0, -2, 0.5)).toBe(false);
+	});
+
+	it('a bramble broken in play stops slowing, by prop id or combat id', () => {
+		const o = buildObstacles(room, { blocks: [], props });
+		clearBramble(o, 'room:b1');
+		clearBramble(o, 'b2');
+		expect(o.brambles).toEqual([]);
+	});
+
+	it('rooms without props have no brambles', () => {
+		expect(buildObstacles(room, state).brambles).toEqual([]);
 	});
 });

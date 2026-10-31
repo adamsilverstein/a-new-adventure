@@ -9,25 +9,56 @@ interface Box {
 	solid: boolean;
 }
 
-/** The room as enemies see it: bounds plus axis-aligned boxes they walk around. */
+/** A bramble prop: enemies push through it, slowly (#147). */
+interface Patch {
+	/** The prop id. */
+	id: string;
+	x: number;
+	z: number;
+}
+
+/** The room as enemies see it: bounds, axis-aligned boxes they walk around, and brambles that slow them. */
 export interface Obstacles {
 	halfWidth: number;
 	halfDepth: number;
 	boxes: Box[];
+	brambles: Patch[];
 }
+
+/** A bramble's footprint radius, as world/ builds it. */
+export const BRAMBLE_RADIUS = 0.5;
+/** Share of its step an enemy makes while pushing through a bramble. */
+export const BRAMBLE_SLOW = 0.35;
 
 /** Blocks enemies won't walk into. Gaps too: enemies can't dash, so they stay out of holes. */
 const WALK_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'tree', 'platform', 'rubble', 'gap']);
 const SHOT_BLOCKERS: ReadonlySet<BlockDef['kind']> = new Set(['wall', 'pillar', 'tree']);
 
-export function buildObstacles(room: Pick<RoomDef, 'size'>, state: Pick<RoomStateDef, 'blocks'>): Obstacles {
+/** `cleared`: prop ids already broken this kingdom, whose brambles are gone. */
+export function buildObstacles(
+	room: Pick<RoomDef, 'size'>,
+	state: Pick<RoomStateDef, 'blocks'> & Partial<Pick<RoomStateDef, 'props'>>,
+	cleared: readonly string[] = [],
+): Obstacles {
 	return {
 		halfWidth: room.size.width / 2,
 		halfDepth: room.size.depth / 2,
 		boxes: state.blocks
 			.filter((b) => WALK_BLOCKERS.has(b.kind))
 			.map((b) => ({ minX: b.x - b.w / 2, maxX: b.x + b.w / 2, minZ: b.z - b.d / 2, maxZ: b.z + b.d / 2, solid: SHOT_BLOCKERS.has(b.kind) })),
+		brambles: (state.props ?? []).filter((p) => p.kind === 'bramble' && !cleared.includes(p.id)).map((p) => ({ id: p.id, x: p.x, z: p.z })),
 	};
+}
+
+/** Whether a body of radius `r` at (x, z) is pushing through a bramble. */
+export function inBramble(o: Obstacles, x: number, z: number, r: number): boolean {
+	return o.brambles.some((b) => Math.hypot(x - b.x, z - b.z) < BRAMBLE_RADIUS + r * 0.5);
+}
+
+/** A bramble was broken: it no longer slows anyone. `id` may be the prop id or combat's `room:prop`. */
+export function clearBramble(o: Obstacles, id: string): void {
+	const propId = id.slice(id.lastIndexOf(':') + 1);
+	o.brambles = o.brambles.filter((b) => b.id !== propId);
 }
 
 /** Push a circle out of every box and back inside the room. */

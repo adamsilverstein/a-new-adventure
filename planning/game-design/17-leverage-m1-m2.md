@@ -7,10 +7,12 @@
 - **Director hours, M1 + M2: 1.6 h (low) to 9.0 h (high).** No one logged them, so they are reconstructed from timestamps (method below).
 - **Agent hours, M1 + M2: 49 h to 77 h** of active agent time across the lead, about 30 teammate runs and the review hooks.
 - **Leverage in D1's units (agent hours per director hour): 5x to 48x.** Read literally, that is well below 100x.
-- **But D1's unit measures the wrong thing.** An agent hour did far more work than the human hour D1 had in mind: M1 and M2 shipped about 40,000 lines of tested code in about 77 agent hours at most. What the 100x rule protects is whether the game fits the director's 150-300 hours. Measured directly, it does: **the full game projects to about 60-105 director hours.**
+- **But D1's unit measures the wrong thing.** An agent hour did far more work than the human hour D1 had in mind: M1 and M2 shipped about 40,000 lines of tested code in about 77 agent hours at most. What the 100x rule protects is whether the game fits the director's 150-300 hours. Projected from the measured M1 and M2 rate, it does: **the full game comes to about 52-91 director hours.** That is a projection from estimated inputs, not a measurement.
 - **The evidence supports the medium tier (D20). Do not drop to small.** Two things could still change that. The #34 stranger playtest has not tested quality yet, and the director-hour figure is an estimate until Adam logs his time (see [What to log](#what-to-log-to-make-this-exact)).
 
 ## Records used
+
+The numbers below can be rebuilt with the commands in [Reproduce](#reproduce).
 
 | Record | What it shows |
 |---|---|
@@ -30,9 +32,9 @@ The approved posts are one sitting, not 41 moments: 39 went up between 19:37 and
 |---|---|---|
 | Wall clock | 15.4 h (kickoff 04:00 UTC 10-29 to the gate at 19:23) | 33 h (M2 brief questions at 19:49 UTC 10-29 to the last M2 doc merge). The build itself took 6.9 h, to the #106 merge at 02:40 UTC 10-30 |
 | Features | 12 build issues (#1-#12) plus #18, all done | 9 epics (#25-#33), 27 wave tasks (#50-#76), 6 QA fixes, 12 polish fixes |
-| Commits (non-merge) | 133 | 344 to the M2 merge, 42 after |
+| Commits (non-merge) | 133 | 344 to the M2 merge, 33 in the polish wave |
 | Code in `src/`, `e2e/`, `tests/` | +15,000 lines, 142 files | +23,945 / -877 lines, 261 files; polish +873 / -123 |
-| Content | 8 greybox village rooms with changed states, 2 enemy types, the generation handoff | 15 forest rooms x 3 states (45 room-states), village rework, swarm enemy, the Old Stag guardian, 6 magic items, about 60 witness lines plus chronicle and place templates, art and audio passes |
+| Content | 8 greybox village rooms with changed states, 2 enemy types, the generation handoff | 15 forest rooms x 3 states (45 room-states), village rework, swarm enemy, the Old Stag guardian, 6 magic items, about 135 text lines (the count in [15](15-m3-brief.md), which includes generation notes), art and audio passes |
 | Tested | Unit and e2e suites, a reviewer agent per PR, the designer's own play (D27) | About 700 unit and e2e cases on main now, a reviewer agent per PR, fresh-eyes QA (#76). **Not yet played by strangers (#34)** |
 
 ## Director hours: method and bounds
@@ -63,6 +65,8 @@ The design interview (2026-09-21 to 10-28) is not counted. It is design work don
 
 One blind spot could push the high bound up: time Adam spent watching the terminal without typing leaves no trace. If he watched long build stretches, the real figure is above 9 h.
 
+Adam's own after-the-fact estimate for M2, quoted in [15](15-m3-brief.md), was under 2 hours. That sits inside this doc's M2 range of 0.9-5.1 h.
+
 ## Agent hours
 
 Active agent time is counted from transcript timestamps. The gap between consecutive turns counts as work if it is short; longer gaps count as idle (waiting for a message or a slow test run). Low counts gaps up to 5 minutes, high counts gaps up to 15.
@@ -81,45 +85,55 @@ Agents ran in parallel: up to 15 at once in M2, so 33 wall-clock hours held abou
 |---|---|---|---|
 | Agent hours per director hour (D1's unit) | 3x-24x | 7x-69x | **5x-48x** |
 | Human-equivalent hours per director hour | | | **88x-1,240x** |
-| Director minutes per room-state shipped (everything included) | | 1.2-6.8 min | 1.5-8.3 min |
+| Director minutes per room-state shipped (everything included) | | 1.2-6.8 min | 1.6-9.0 min |
 
 - **D1's unit.** Low leverage pairs the low agent figure with the high director figure, and high leverage pairs the opposite ends.
-- **Human-equivalent.** The ~39,800 lines of tested code are priced at 20-50 lines per human hour. That rate is deliberately generous to humans, so the figure is a floor: 800-2,000 human hours against 9.0 h (low) or 1.6 h (high).
-- **Per room-state.** M1 + M2 shipped about 65 room-states (45 in the forest, about 20 in the village). Director time is divided by them, so the figure covers systems and feel as well as content.
+- **Human-equivalent.** This is a rough order of magnitude, not a floor. It prices the ~39,800 gross added lines (code and tests together, deletions ignored) at 20-50 lines per human hour, which gives 800-2,000 human hours against 9.0 h (low) or 1.6 h (high). Line counts are a weak proxy for work, so read it only as "tens to hundreds of times".
+- **Per room-state.** M1 + M2 shipped about 60 room-states (45 in the forest plus the village's states, as counted in [15](15-m3-brief.md)). Director time is divided by them, so the figure covers systems and feel as well as content.
 
-D1 assumed an agent hour is worth about a human engineering hour, so "100 agent hours per director hour" was standing in for "100 hours of engineering per director hour." Agents turned out to be much faster than that assumption, so D1's own ratio comes out low, while the work done per director hour comes out at or above the 100x the plan needed. **The figure that decides the tier is director hours against scope, so the throughput table below uses that.**
+D1 assumed an agent hour is worth about a human engineering hour, so "100 agent hours per director hour" was standing in for "100 hours of engineering per director hour." Agents turned out to be much faster than that assumption, so D1's own ratio comes out low, while the work done per director hour comes out, roughly, at or above the 100x the plan needed. **The figure that decides the tier is director hours against scope, so the throughput table below uses that.**
 
 ## Throughput table, re-run
 
 ### Content: shipped and left
 
-| Item | Plan (03) | Shipped in M1 + M2 | Left |
-|---|---|---|---|
-| Rooms | ~70 | 23 (8 village, 15 forest) | ~47 |
-| Room-states | ~210 | ~65 | ~145 |
-| Enemy types | 4 | 3 (rusher, caster, swarm) | 1 (tank) |
-| Guardians | 4 | 1 (Old Stag) | 3 |
-| Magic items | ~40 (~25 under [D40](10-decision-log.md#d40-magic-item-target-drops-to-about-25--accepted)) | 6 | ~19-34 |
-| Text lines | ~1,500 | ~60 witness lines plus templates | ~1,400 |
+The totals use the corrected scope from the merged M3 brief ([15](15-m3-brief.md#remaining-work)), not 03's first figures. 03's ~70 rooms assumed four regions of 15, but the macro chart has three regions plus the chamber. 03's older figures are kept as a more cautious check below.
+
+| Item | Plan (03) | Corrected total (15) | Shipped in M1 + M2 | Left |
+|---|---|---|---|---|
+| Rooms | ~70 | ~55 | 23 (8 village, 15 forest) | ~32 |
+| Room-states | ~210 | ~155 | ~60 | ~95 |
+| Enemy types | 4 | 4 | 3 (rusher, caster, swarm) | 1 (tank) |
+| Guardians | 4 | 4 | 1 (Old Stag) | 3 |
+| Magic items | ~40 | ~25 ([D40](10-decision-log.md#d40-magic-item-target-drops-to-about-25--accepted)) | 6 | ~19 |
+| Text lines | ~1,500 | ~785 | ~135 | ~650 |
 
 ### Director hours: plan against projection
 
 | Line | Plan (03) | Projection from M1 + M2 |
 |---|---|---|
-| Content spot-checks at ~10 min per room-state | 35 h (210 room-states) | 24 h (145 room-states left, at D34's planned rate). M2 used none: 0 edited posts and no review comments |
-| Direction of systems and builds | Inside the 150-200 h | 3.6-20 h: the 1.5-8.3 min per room-state measured, applied to the 145 left |
+| Content review | 35 h (210 room-states at ~10 min) | ~20 h: 15's batch plan for M3a (~9 h), M3b (~9 h) and M3c (~2 h), about 10 min per room-state with its lines and items (D34). M2 used none: 0 edited posts and no review comments |
+| Direction of systems and builds | Inside the 150-200 h | 2.5-14.3 h: the 1.6-9.0 min per room-state measured, applied to the ~95 left |
 | Playtests | Inside the 150-200 h | 8-15 h: #34 with 3-5 strangers, the M3a check (D39), a launch round |
 | Briefs, gates and self-play | Inside the 150-200 h | 5.5-8.5 h: M3b, M3c and launch briefs at 0.5-1.5 h each (the M3 brief took 0.4-1.5 h), plus about 1 h of play per shipped step |
-| Overhead | ~40% | 40%: 41-68 h becomes 58-95 h |
+| Overhead | ~40% | 40%: 36-58 h becomes 50-81 h |
 | Already spent | | 2.0-10.5 h (M1 + M2 + M3 planning) |
-| **Total** | **~150-200 h** | **~60-105 h** |
+| **Total** | **~150-200 h** | **~52-91 h** |
 | Available | 150-300 h | 150-300 h |
 
-Content spot-checks are now the largest line. If review takes 20 minutes per room-state instead of 10, the high end rises to about 140 h, which still fits. A full M2-sized rework after #34 would add 2-9 director hours, going by M2's own cost.
+This agrees with 15's own estimate of about 50 h for M3, which leaves out playtests, the hours already spent and the spread in direction time.
+
+Sensitivity:
+
+- **Slower review.** If review takes 20 minutes per room-state instead of 10, the review line doubles to ~40 h and the high end rises to about 120 h.
+- **03's older scope.** Using 03's ~210 room-states (~150 left, 25 h of review) gives about 60-110 h.
+- **Rework.** A full M2-sized rework after #34 would add 2-9 director hours, going by M2's own cost.
+
+All three still fit inside 150 h.
 
 ### Tier
 
-**Medium (D20) holds.** The full game projects to about 60-105 director hours against the 150-300 available, with room for slower review or a rework. The literal 100x test in D1 fails, but only because its unit counts agent hours. Measured as work per director hour or as director hours against scope, the leverage the plan bet on is there.
+**Medium (D20) holds.** The full game projects to about 52-91 director hours against the 150-300 available, with room for slower review, the older scope or a rework. The literal 100x test in D1 fails, but only because its unit counts agent hours. On the rough work-per-director-hour measure, and on director hours against scope, the leverage the plan bet on appears to be there. Both rest on estimated director hours.
 
 What would change the call:
 
@@ -142,3 +156,27 @@ D38 logs minutes per content review sheet. That covers one line of the table. To
 | Agent hours per wave | The transcript-timestamp count above, rerun by the lead at each milestone | Lead |
 
 With those lines in place, the high and low bounds collapse to one number, and this table can be re-run in minutes at every gate.
+
+## Reproduce
+
+The inputs and scripts are in [17-leverage/](17-leverage/):
+
+- `touchpoints.csv` holds Adam's touchpoint times (UTC) and nothing else. They come from the lead session transcript, `~/.claude/posts-log.md` and the #140 merge time.
+- `python3 director.py` clusters them into sittings and prints the low and high minutes.
+- `python3 agent_hours.py` reads the Claude Code transcripts under `~/.claude/projects` on Adam's machine and prints active agent hours by milestone, cap and kind.
+
+Git counts, with M1 = `192533a` (the #46 merge), M2 = `208570e` (the #106 merge) and polish end = `a5c469d` (the #145 merge):
+
+```sh
+git rev-list --count --no-merges 25aeb84..192533a           # M1: 133
+git rev-list --count --no-merges 192533a..208570e           # M2: 344
+git rev-list --count --no-merges 208570e..a5c469d           # polish: 33
+git diff --shortstat 25aeb84 192533a -- src e2e tests       # +15,000
+git diff --shortstat 192533a 208570e -- src e2e tests       # +23,945 / -877
+git diff --shortstat 208570e a5c469d -- src e2e tests       # +873 / -123
+gh pr list --state all --limit 300 --json number,state,baseRefName
+gh project item-list 6 --owner adamsilverstein --limit 300 --format json
+grep a-new-adventure ~/.claude/posts-log.md | grep -o 'review: [a-z]*' | sort | uniq -c   # grows with new posts; 326 when gathered
+```
+
+`25aeb84` is the last commit before the M1 kickoff at 04:00 UTC on 10-29.

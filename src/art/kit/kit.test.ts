@@ -126,3 +126,35 @@ describe('kit', () => {
 		expect(m.geometry.getAttribute('position')?.count ?? 0).toBe(0);
 	});
 });
+
+describe('burnt pieces (scorched rooms)', () => {
+	const greenish = (o: Object3D) => {
+		let green = 0;
+		for (const m of meshes(o)) {
+			const c = m.geometry.getAttribute('color');
+			for (let i = 0; i < c.count; i++) if (c.getY(i) > c.getX(i) * 1.15 && c.getY(i) > c.getZ(i) * 1.15) green++;
+		}
+		return green;
+	};
+
+	it('chars trees, brush and boundary woods: no green left', () => {
+		const f = { w: 4, d: 3, h: 3, seed: 2 };
+		expect(greenish(kit.grove(f))).toBeGreaterThan(0);
+		for (const piece of [kit.grove({ ...f, burnt: true }), kit.thicket({ ...f, burnt: true }), kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 2, burnt: true }), kit.rockPile({ ...f, burnt: true })]) {
+			expect(greenish(piece)).toBe(0);
+		}
+	});
+
+	it('keeps embers glowing on a charred stump', () => {
+		const stump = meshes(kit.stump({ burnt: true }))[0]!;
+		const c = stump.geometry.getAttribute('color');
+		let orange = 0;
+		for (let i = 0; i < c.count; i++) if (c.getX(i) > 0.6 && c.getX(i) > c.getZ(i) * 3) orange++;
+		expect(orange).toBeGreaterThan(0);
+	});
+
+	it('lays ash, not grass, on scorched ground', () => {
+		expect(greenish(kit.ground({ x: 0, z: 0, w: 10, d: 8 }, 'ash', 3))).toBe(0);
+		expect(greenish(kit.scatter({ w: 12, d: 10, area: 'forest', burnt: true }))).toBe(0);
+	});
+});

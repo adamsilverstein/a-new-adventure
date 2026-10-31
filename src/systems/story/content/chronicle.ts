@@ -1,4 +1,4 @@
-import type { Storylet } from '../storylets';
+import type { Facts, Storylet } from '../storylets';
 
 /**
  * Chronicle lines for the generation card: one per generation, the most
@@ -22,6 +22,17 @@ export const CHRONICLE: Storylet[] = [
 	{ id: 'chronicle.seal-open', channel: 'chronicle', when: { lastCause: 'died', sealsBroken: { gte: 1 } }, line: 'story.chronicle.seal-open', cooldown: 2 },
 ];
 
+/**
+ * String key of the sentence that names a changed place on the generation card
+ * (QA P6), for a line that doesn't already: so a stranger who skips the note
+ * and the map still learns where to look. Empty when nothing changed at this handoff.
+ */
+export function chronicleChanges(lineTemplate: string, facts: Readonly<Facts>): string {
+	if (typeof facts.changedPlace !== 'string' || lineTemplate.includes('{changedPlace}')) return '';
+	const others = typeof facts.changedOthers === 'number' ? facts.changedOthers : 0;
+	return others === 0 ? 'story.chronicle.changed.one' : others === 1 ? 'story.chronicle.changed.two' : 'story.chronicle.changed.more';
+}
+
 export const CHRONICLE_STRINGS: Record<string, string> = {
 	'story.chronicle.once-upon': 'Once upon a time, {heir} set out to find the founder\'s treasure.',
 	'story.chronicle.fell': '{lastHeir} fell in the {lastPlace}. Now {heir} takes up the sword.',
@@ -31,7 +42,11 @@ export const CHRONICLE_STRINGS: Record<string, string> = {
 	'story.chronicle.fell-home': '{lastHeir} fell within sight of home, in the {lastPlace}. The village keeps watch for {heir}.',
 	'story.chronicle.fell-forest': '{lastHeir} fell under the old trees of the {lastPlace}. The forest will remember.',
 	'story.chronicle.left-coins': '{lastHeir} fell in the {lastPlace}, coins still in the pouch. They wait there for {heir}.',
-	'story.chronicle.remembers': '{lastHeir} fell in the {lastPlace}, and the kingdom remembers. Some places have changed.',
+	'story.chronicle.remembers': '{lastHeir} fell in the {lastPlace}, and the kingdom remembers. The {changedPlace} is not as it was.',
+	// Added to any card line that doesn't name a changed place itself (see chronicleChanges).
+	'story.chronicle.changed.one': 'The {changedPlace} has changed.',
+	'story.chronicle.changed.two': 'The {changedPlace} and one other place have changed.',
+	'story.chronicle.changed.more': 'The {changedPlace} and {changedOthers} other places have changed.',
 	'story.chronicle.elders': 'First {elderHeir}, then {lastHeir} in the {lastPlace}. Now the tale is {heir}\'s to carry.',
 	'story.chronicle.twice': 'Twice now the {lastPlace} has taken one of the family. {heir} walks in carefully.',
 	'story.chronicle.stash': '{lastHeir} fell in the {lastPlace}. Somewhere, an old chest has waited long enough for {heir}.',

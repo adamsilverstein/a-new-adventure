@@ -69,6 +69,7 @@ export function registerSettingsStrings(): void {
 		'family.guardian.spared': 'Spared the forest guardian',
 		'family.guardian.slain': 'Slew the forest guardian',
 		'family.guardian.passed': 'Passed the forest guardian',
+		'family.seal': 'Broke the forest seal',
 		'family.none': 'Nothing changed yet',
 		'map.hint': 'Rooms the family has seen. Changed rooms show their tell.',
 		'map.changed': 'Changed in generation {generation}: {state}',

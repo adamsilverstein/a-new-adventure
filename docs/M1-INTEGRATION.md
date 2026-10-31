@@ -117,7 +117,7 @@ processes.
 |---|---|
 | Stack, deploy | Build is green. `deploy.yml` uploads the release build on every push; itch.io deploy waits on #17 (page, `BUTLER_API_KEY`, `ITCH_TARGET`). See [DEPLOY.md](DEPLOY.md). No public link yet, which the definition of done needs. |
 | Camera | Done (follow, room clamp, cutaway). |
-| Input | Keyboard, mouse and gamepad, remappable in the pause menu. Gamepad not tested on hardware here. |
+| Input | Keyboard, mouse and gamepad, remappable in the pause menu. Gamepad confirmed on a real controller. |
 | Space | Village plus 8 rooms. |
 | Verbs | Done. |
 | Juice | Done. Sound is placeholder synth, as planned. |

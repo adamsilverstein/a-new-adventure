@@ -7,7 +7,7 @@ Greybox village (family house, a few streets) and 8 linked rooms, doors and tran
 | | |
 |---|---|
 | Emits | `room:entered` (with `spawn`), `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `fx:impact` + `fx:shake` (heir fell into a pit) |
-| Consumes | `run:started` (enter the start room), `settings:changed` (colour-safe palette) |
+| Consumes | `run:started` (enter the start room), `settings:changed` (colour-safe palette), `cinematic:started` / `cinematic:ended` (hide door-tell edge pins) |
 | Writes | `ctx.entities.currentRoomId`, `ctx.run.roomsVisited`, `kingdom.room(id).visited` and `.cleared`, breakable damageables, chest interactables, static colliders |
 | Reads | `kingdom.room(id).stateId` / `.changedInGeneration` (chosen by generation/), `kingdom.inheritedChest.opened`, `ctx.entities.player` (doors, pits) |
 

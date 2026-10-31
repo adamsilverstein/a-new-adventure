@@ -49,6 +49,8 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin: they've just been there. */
 	viaDoor?: string | null;
+	/** True while a cinematic runs: door-tell edge pins hide. */
+	inCinematic?(): boolean;
 }
 
 export interface DoorVisual {
@@ -159,8 +161,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	};
 
 	const area = def.area === 'forest' ? 'forest' : 'village';
+	/** A scorched state burns the whole room: ash floor, bare black trees, charred brush and stumps (QA P5). */
+	const burnt = state.tell?.kind === 'scorched';
 	/** Indoor rooms get flagstones instead of grass. */
-	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : area;
+	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : burnt ? 'ash' : area;
 	/** Stable per-room, per-piece seed, so a room looks the same on every visit. */
 	const seedOf = (key: string): number => {
 		let h = 2166136261;
@@ -233,7 +237,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const r = spanRect(def, side, span);
 			const h = WALL_HEIGHT[side];
 			const seed = seedOf(`wall:${side}:${r.x}:${r.z}`);
-			const piece = area === 'forest' ? kit.treeLine({ w: r.w, d: r.d, h, seed }) : kit.stoneWall({ w: r.w, d: r.d, h, seed });
+			const piece = area === 'forest' ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: r.w, d: r.d, h, seed });
 			solidPiece(r, h, piece, side, `wall:${side}`);
 		}
 	}
@@ -286,7 +290,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return { x: at.x, z: at.z, w: 3, d: 3 };
 		}),
 	];
-	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid }));
+	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt }));
 	ctx.scene.add(group);
 
 	/**
@@ -296,8 +300,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 */
 	function blockPiece(block: BlockDef): Group {
 		const id = block.id ?? '';
-		const f = { w: block.w, d: block.d, h: block.h ?? (block.kind === 'tree' || block.kind === 'wall' || block.kind === 'pillar' ? 3 : 0.6), seed: seedOf(`block:${id || `${block.x}:${block.z}`}`) };
+		const f = { w: block.w, d: block.d, h: block.h ?? (block.kind === 'tree' || block.kind === 'wall' || block.kind === 'pillar' ? 3 : 0.6), seed: seedOf(`block:${id || `${block.x}:${block.z}`}`), burnt };
 		const thin = Math.min(block.w, block.d) < 1.2;
+		if (/stump|^char-/.test(id)) return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
 		if (/tent/.test(id)) return kit.tent(f);
 		if (/campfire/.test(id)) return kit.campfire(f);
 		if (/woodpile/.test(id)) return kit.woodpile(f);
@@ -575,7 +580,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'bramble': {
-				obj.add(kit.bramble({ seed: seedOf(prop.id), material: mats.brambleKit }));
+				obj.add(kit.bramble({ seed: seedOf(prop.id), material: burnt ? mats.brambleSinged : mats.brambleKit }));
 				c = collider(rapier.ColliderDesc.cylinder(0.4, 0.45), Layer.breakable, prop.x, 0.4, prop.z);
 				radius = 0.5;
 				height = 0.4;
@@ -854,7 +859,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of animators) a(t);
 			if (pins.length) {
 				ctx.camera.updateMatrixWorld();
-				const spread = spreadPins(pins.map((pin) => pin.aim(ctx.camera)));
+				const hide = env.inCinematic?.() ?? false;
+				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}
 		},

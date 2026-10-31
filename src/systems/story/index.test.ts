@@ -56,6 +56,29 @@ describe('story system', () => {
 		expect(line?.text).not.toMatch(/\{\w+\}/);
 	});
 
+	it('names a place that changed on the card, whichever line wins (QA P6)', () => {
+		const storage = new MemoryStorage();
+		const save = { ...threeGenerations(), kingdomId: 'test' };
+		save.rooms['well-yard'] = { stateId: 'flooded', changedInGeneration: 3, visited: true, cleared: [], scuffs: [] };
+		storage.setItem('ana:kingdom:test', JSON.stringify(save));
+		const s = setup(storage);
+		s.started();
+		const [line] = s.of('bark:show');
+		expect(line?.text).toContain('well yard');
+		expect(line?.text).not.toContain('Some places');
+		expect(line?.text).not.toMatch(/\{\w+\}/);
+	});
+
+	it('says nothing about changes when nothing changed at this handoff', () => {
+		const storage = new MemoryStorage();
+		const save = { ...threeGenerations(), kingdomId: 'test' };
+		for (const r of Object.values(save.rooms)) r.changedInGeneration = Math.min(r.changedInGeneration, 2);
+		storage.setItem('ana:kingdom:test', JSON.stringify(save));
+		const s = setup(storage);
+		s.started();
+		expect(s.of('bark:show')[0]?.text).not.toMatch(/changed|not as it was/);
+	});
+
 	it('shows the same chronicle line again after a reload instead of firing another', () => {
 		const storage = fixtureStorage();
 		const first = setup(storage);

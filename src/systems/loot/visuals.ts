@@ -133,6 +133,8 @@ export class PouchSack {
 	private readonly body: Mesh;
 	private squash = 0;
 	private shown = 0;
+	/** Out of shot while a cinematic frames the heir up close (the grandfather's chest, the seal). */
+	hidden = false;
 
 	constructor() {
 		this.object.name = 'loot:pouch';
@@ -151,13 +153,13 @@ export class PouchSack {
 	}
 
 	frame(realDt: number, heir: PlayerHandle | null, pouch: number): void {
-		const target = heir && pouch > 0 ? pouchScale(pouch) : 0;
+		const target = heir && pouch > 0 && !this.hidden ? pouchScale(pouch) : 0;
 		this.shown += (target - this.shown) * Math.min(1, realDt * 10);
 		this.squash = Math.max(0, this.squash - realDt * 5);
 		this.object.visible = !!heir && this.shown > 0.05;
 		if (!heir || !this.object.visible) return;
 		const f = heir.facing;
-		this.object.position.set(heir.position.x - f.x * 0.42, heir.position.y + 0.95, heir.position.z - f.z * 0.42);
+		this.object.position.set(heir.position.x - f.x * 0.34, heir.position.y + 0.95, heir.position.z - f.z * 0.34);
 		const s = this.shown;
 		this.body.scale.set(s * (1 + 0.25 * this.squash), s * (1 - 0.2 * this.squash), s * (1 + 0.25 * this.squash));
 	}
@@ -173,9 +175,13 @@ export class PouchSack {
 	}
 }
 
-/** Sack size for a pouch: grows fast at first, then slowly, capped so it never hides the heir. */
+/**
+ * Sack size for a pouch: grows fast at first, then slowly. Capped at about
+ * half a metre across (40-odd coins), so a full pouch reads as a pack on the
+ * heir's back, not a second body (QA P4).
+ */
 export function pouchScale(pouch: number): number {
-	return Math.min(1.9, 0.55 + 0.3 * Math.log2(1 + pouch / 4));
+	return Math.min(1.15, 0.5 + 0.18 * Math.log2(1 + pouch / 4));
 }
 
 interface Flyer {

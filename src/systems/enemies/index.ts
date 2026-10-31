@@ -3,7 +3,7 @@ import type { Rng } from '@core/rng';
 import type { RoomId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
-import { blocksShot, buildObstacles, resolveCircle, type Obstacles } from './obstacles';
+import { blocksShot, buildObstacles, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
@@ -23,6 +23,8 @@ interface Enemy {
 	brain: Brain;
 	view: EnemyView;
 	unregister: () => void;
+	/** The block it is walking round, if any. */
+	detour: Detour | null;
 }
 
 interface CritterBody {
@@ -75,6 +77,7 @@ export function createEnemiesSystem(): GameSystem {
 			roomId,
 			brain,
 			view,
+			detour: null,
 			unregister: ctx.entities.damageables.add({
 				id,
 				team: 'enemy',
@@ -311,6 +314,7 @@ export function createEnemiesSystem(): GameSystem {
 			const heir = target();
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
+				const from = { x: b.x, z: b.z };
 				for (const action of stepBrain(b, dt, heir)) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
@@ -337,9 +341,18 @@ export function createEnemiesSystem(): GameSystem {
 					}
 				}
 				if (obstacles) {
-					const p = resolveCircle(obstacles, b.x, b.z, b.tuning.radius);
-					b.x = p.x;
-					b.z = p.z;
+					// Chasing, a blocked step slides round the block; anything else (a lunge, knockback) just stops at it.
+					if (b.state === 'chase' && heir) {
+						const p = stepAround(obstacles, from, b, heir, b.tuning.radius, e.detour);
+						e.detour = p.detour;
+						b.x = p.x;
+						b.z = p.z;
+					} else {
+						e.detour = null;
+						const p = resolveCircle(obstacles, b.x, b.z, b.tuning.radius);
+						b.x = p.x;
+						b.z = p.z;
+					}
 				}
 			}
 
@@ -347,10 +360,12 @@ export function createEnemiesSystem(): GameSystem {
 			for (const g of [...swarms.values()]) {
 				for (const action of stepSwarm(g.swarm, dt, heir, rand)) {
 					if (action.type === 'telegraph') {
-						const lead = g.bodies.find((b) => b !== null);
+						// A sting is one critter's tell; a bunch is the group's, under a live critter's id.
+						const teller = action.member !== undefined ? g.bodies[action.member] : g.bodies.find((b) => b !== null);
 						const position = { x: action.position.x, y: CRITTER_Y, z: action.position.z };
-						ctx.bus.emit('enemy:telegraph', { id: lead?.id ?? g.id, position, durationMs: action.durationMs });
-						ctx.bus.emit('fx:sound', { cue: 'swarm-buzz', position, strength: aliveCount(g.swarm) / SWARM.maxCount });
+						ctx.bus.emit('enemy:telegraph', { id: teller?.id ?? g.id, position, durationMs: action.durationMs });
+						const strength = action.member !== undefined ? 1 / SWARM.maxCount : aliveCount(g.swarm) / SWARM.maxCount;
+						ctx.bus.emit('fx:sound', { cue: 'swarm-buzz', position, strength });
 					} else {
 						ctx.bus.emit('enemy:attack', {
 							id: g.bodies[action.member]?.id ?? g.id,
@@ -457,7 +472,8 @@ export function createEnemiesSystem(): GameSystem {
 					if (!view || !m.alive) return;
 					view.group.position.set(m.x, 0, m.z);
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
-					view.setTelegraph(telling);
+					// A stinging critter buzzes and pulses on its own, outside a bunch.
+					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
 					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
 					cx += m.x;
 					cz += m.z;

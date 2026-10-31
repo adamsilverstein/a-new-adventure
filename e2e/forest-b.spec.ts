@@ -28,10 +28,22 @@ async function walkThrough(page: Page, from: string, to: string): Promise<void> 
 		east: [hw - inset, door.offset, 1, 0],
 		west: [-hw + inset, door.offset, -1, 0],
 	}[door.side];
-	await page.evaluate(([px, pz]) => (window.__game!.ctx as { entities: { player: { teleport(p: object): void } } }).entities.player.teleport({ x: px, y: 0, z: pz }), [x, z]);
-	await page.evaluate(([vx, vz]) => window.__game!.move(vx!, vz!), [mx, mz]);
-	await page.waitForFunction((id) => window.__game?.currentRoom === id, to, { timeout: 15_000 });
-	await page.evaluate(() => window.__game!.move(0, 0));
+	// Step the sim by hand with the live loop stopped: on a loaded machine the heir otherwise stalls in
+	// real time while the room's enemies keep acting (#159). Five seconds of game time is plenty for 1.4 m.
+	const reached = await page.evaluate(
+		([px, pz, vx, vz, id]) => {
+			const g = window.__game!;
+			const ctx = g.ctx as { time: { speed: number }; entities: { player: { teleport(p: object): void } } };
+			ctx.time.speed = 0;
+			ctx.entities.player.teleport({ x: px, y: 0, z: pz });
+			g.move(vx as number, vz as number);
+			for (let i = 0; i < 300 && g.currentRoom !== id; i++) g.step(1);
+			g.move(0, 0);
+			return g.currentRoom === id;
+		},
+		[x, z, mx, mz, to] as const,
+	);
+	expect(reached, `${from} -> ${to}`).toBe(true);
 }
 
 for (const [name, branch] of [

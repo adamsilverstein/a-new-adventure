@@ -3,7 +3,7 @@ import type { Rng } from '@core/rng';
 import type { RoomId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
-import { blocksShot, buildObstacles, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
+import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
@@ -249,7 +249,7 @@ export function createEnemiesSystem(): GameSystem {
 				}
 				const room = ROOMS[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
-				obstacles = room && state ? buildObstacles(room, state) : null;
+				obstacles = room && state ? buildObstacles(room, state, c.kingdom.room(roomId).cleared) : null;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
@@ -257,6 +257,10 @@ export function createEnemiesSystem(): GameSystem {
 				}
 			});
 			c.bus.on('room:exited', clear);
+			// A broken bramble stops slowing anyone.
+			c.bus.on('breakable:smashed', ({ id, kind, roomId }) => {
+				if (kind === 'bramble' && obstacles && roomId === c.entities.currentRoomId) clearBramble(obstacles, id);
+			});
 
 			// A shot that landed is spent; a dodged one keeps flying.
 			c.bus.on('combat:hit', (h) => removeShot(h.attackerId));
@@ -328,6 +332,11 @@ export function createEnemiesSystem(): GameSystem {
 							knockback: b.tuning.knockback,
 						});
 					} else fire(e, action.origin, action.velocity);
+				}
+				// Pushing through a bramble is slow going (#147); a lunge, once launched, isn't.
+				if (obstacles && b.state !== 'lunge' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {
+					b.x = from.x + (b.x - from.x) * BRAMBLE_SLOW;
+					b.z = from.z + (b.z - from.z) * BRAMBLE_SLOW;
 				}
 				// Bodies stop at the heir rather than walking through; a lunge may pass through.
 				if (heir && b.state !== 'lunge') {

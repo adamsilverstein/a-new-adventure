@@ -31,13 +31,13 @@ It then splits AI use into two categories:
 From the same page's FAQ (checked 2026-10-30):
 
 - Once the build and store page are approved, some survey answers "cannot be edited without first contacting Steam Support." Adding the opt-in model after launch means a support ticket, so it's better to settle the disclosure before the first review.
-- A live AI service with per-call costs has to be paid for through Steam-supported payment methods. That doesn't apply to an on-device model.
+- For a live AI service with per-call costs, the developer needs to "manage both access to that external service on behalf of your players and collecting payment from your player using a Steam-supported payment method." That doesn't apply to an on-device model.
 - Live-Generated AI is banned only for Adult Only Sexual Content, which doesn't apply here.
 
 ### How it changed
 
 - **2024-01-10**, [Valve, "AI Content on Steam"](https://store.steampowered.com/news/group/4145017/view/3862463747997849618) (primary, checked 2026-10-30). This introduced the two categories. The original Pre-Generated definition read "Any kind of content (art/code/sound/etc) created with the help of AI tools during development". **Code was named.** The same post says: "We will also include much of your disclosure on the Steam store page for your game," and it added the overlay report button for Live-Generated content.
-- **2026-01-16**, the rewrite (secondary: [Game Developer, 2026-01-16](https://www.gamedeveloper.com/business/valve-tweaks-and-clarifies-ai-disclosure-rules-for-steam), [PC Gamer](https://www.pcgamer.com/software/ai/steam-updates-ai-disclosure-form-to-specify-that-its-focused-on-ai-generated-content-that-is-consumed-by-players-not-efficiency-tools-used-behind-the-scenes/), [GamingOnLinux, 2026-01-17](https://www.gamingonlinux.com/2026/01/valve-tweak-steam-ai-disclosure-form-for-developers-to-clarify-its-for-content-consumed-by-players/)). It dropped "code" from the definition, added "consumed by players" and the efficiency-tools sentence, and listed artwork, sound, narrative and localization. Game Developer reports that the form's wording is now "AI to generate content for the game" and "AI content generated during gameplay," and that the disclosure covers store page and marketing assets as well as the game.
+- **2026-01-16**, the rewrite (secondary: [Game Developer, 2026-01-16](https://www.gamedeveloper.com/business/valve-tweaks-and-clarifies-ai-disclosure-rules-for-steam), [PC Gamer](https://www.pcgamer.com/software/ai/steam-updates-ai-disclosure-form-to-specify-that-its-focused-on-ai-generated-content-that-is-consumed-by-players-not-efficiency-tools-used-behind-the-scenes/), [GamingOnLinux, 2026-01-17](https://www.gamingonlinux.com/2026/01/valve-tweak-steam-ai-disclosure-form-for-developers-to-clarify-its-for-content-consumed-by-players/)). Reading: comparing the 2024 definition above with the current survey text, the rewrite dropped "code" from the definition, added "consumed by players" and the efficiency-tools sentence, and listed artwork, sound, narrative and localization. None of the 2026 articles states the code removal; it's this note's side-by-side comparison. Game Developer reports that the form's wording is now "AI to generate content for the game" and "AI content generated during gameplay," and that the disclosure covers store page and marketing assets as well as the game.
 - No later change was found in a search on 2026-10-30.
 
 ### Where this game's content lands
@@ -56,7 +56,7 @@ Reading: the code-built art is the honest grey area. You can argue it isn't gene
 
 ### What players see on the store page
 
-Checked 2026-10-30 on a live store page ([THE FINALS](https://store.steampowered.com/app/2073850/)). Under the game description there is a section headed **"AI Generated Content Disclosure"** that reads "The developers describe how their game uses AI Generated Content like this:" followed by the developer's own statement, word for word. Valve's 2024-01-10 post confirms that "much of your disclosure" is shown on the store page. Steam has no player-facing "no AI" filter as of 2026-10-30 (no source found). Third-party browser extensions highlight disclosed games (GamingOnLinux, 2026-01-17).
+Checked 2026-10-30 on a live store page ([THE FINALS](https://store.steampowered.com/app/2073850/)). Under the game description there is a section headed **"AI Generated Content Disclosure"** that reads "The developers describe how their game uses AI Generated Content like this:" followed by the developer's own statement, word for word. Valve's 2024-01-10 post confirms that "much of your disclosure" is shown on the store page. Steam has no player-facing "no AI" filter as of 2026-10-30 (no source found). GamingOnLinux (2026-01-17) mentions a third-party browser extension that highlights games "with generative AI" on Steam.
 
 Reading: the statement is the one piece of AI-use text a wary roguelite player will actually read, so it should be specific, short and plain.
 
@@ -70,7 +70,7 @@ Reading: a capsule rendered from the game's own procedural scene is both "game a
 
 ## 2. itch.io (where M2 ships now)
 
-- **2024-11-20**, [itch.io staff post, "Generative AI disclosure"](https://itch.io/post/11412333) (primary, checked 2026-10-30). A "Generative AI disclosure" field was added to every project's edit page. Answering yes adds the public **AI Generated** tag, plus sub-tags for whichever of **AI Generated Graphics**, **AI Generated Sound**, **AI Generated Text & Dialog** and **AI Generated Code** are ticked. Answering no adds **No AI**. Don't add these tags by hand. The field is mandatory for asset pages; untagged asset pages lose browse indexing.
+- **November 2024**, [itch.io staff post, "Generative AI disclosure"](https://itch.io/post/11412333) (primary, checked 2026-10-30). The visible page shows only "1 year ago"; the 2024-11-20 date comes from the post's timestamp tooltip in the page HTML, and press coverage dates it to November 2024. A "Generative AI disclosure" field was added to every project's edit page. Answering yes adds the public **AI Generated** tag, plus sub-tags for whichever of **AI Generated Graphics**, **AI Generated Sound**, **AI Generated Text & Dialog** and **AI Generated Code** are ticked. Answering no adds **No AI**. Don't add these tags by hand. The field is mandatory for asset pages; untagged asset pages lose browse indexing.
 - [itch.io Quality Guidelines, "Accurately tag your use of generative AI"](https://itch.io/docs/creators/quality-guidelines#ai-disclosure) (undated, checked 2026-10-30). Every project is asked to "accurately tag your project if it contains materials produced by generative AI." Disclosed projects appear on the "AI Assisted" browse page. "Projects using self-contained algorithms without external large datasets don't require the use of generative AI tags", for example "procedural level generation ... dynamic music." Strict enforcement applies to asset pages; games are asked, not forced.
 - Scale on 2026-10-30: 139,449 games tagged [AI Generated](https://itch.io/games/tag-ai-generated) and 421,807 tagged [No AI](https://itch.io/games/tag-no-ai).
 - The [game's itch page](https://adamsilverstein.itch.io/a-new-adventure) returned 404 to a logged-out visitor on 2026-10-30. It's still restricted, so no tag is public yet.
@@ -125,7 +125,7 @@ Primary:
 - [Valve: AI Content on Steam](https://store.steampowered.com/news/group/4145017/view/3862463747997849618) (2024-01-10; checked 2026-10-30)
 - [Steamworks Documentation: Graphical Asset Rules](https://partner.steamgames.com/doc/store/assets/rules) (effective 2022-09-01; checked 2026-10-30)
 - [THE FINALS store page](https://store.steampowered.com/app/2073850/), an example of the public disclosure block (checked 2026-10-30)
-- [itch.io: Generative AI disclosure](https://itch.io/post/11412333) (2024-11-20; checked 2026-10-30)
+- [itch.io: Generative AI disclosure](https://itch.io/post/11412333) (November 2024, timestamp tooltip 2024-11-20; checked 2026-10-30)
 - [itch.io Quality Guidelines](https://itch.io/docs/creators/quality-guidelines#ai-disclosure) (undated; checked 2026-10-30)
 
 Secondary:

@@ -49,6 +49,11 @@ flowchart LR
 | Integration-only fixes where two PRs met (cast pose, the grandfather's heir) | M2-INTEGRATION | This brief names the cross-PR seams per task, so owners agree them before integration |
 | M2 shipped about 135 text lines against a budget of 80 | Counted in `story/content/` and `generation/notes*` | Text is cheap; review is the cost. Hence the style guide and sampled batches below |
 | CI was blocked by GitHub billing | M2-INTEGRATION | Integration keeps the local full-suite stand-in until CI runs again |
+| Scorched rooms didn't look burned; floors and pits need contrast | Polish #143 | The river kit ships burnt variants from day one, and gaps over dark water keep a clear floor-to-pit value step (no colour alone) |
+| A non-dodger died before the stag's kneel | Polish #132 | The troll carries the same survival target (above) |
+| Chasers walk round long blocks, but not round a block flush with the room edge | Polish #139 | Islands and the weir leave an open end or a gap in every long block a chaser must pass; a full-width wall needs a gap or a door |
+| Edge pins showed during cinematics | Polish #146 | The river seal and the troll's gift reuse the hidden-pins rule; their screencasts check it |
+| `barricaded` on an open door read as shut | #95 | `barricaded` only on a door the state blocks, checked by `validateRooms()` |
 
 ## M3a goal
 
@@ -107,7 +112,7 @@ Every river room has `base` plus two authored states, using M2's deed vocabulary
 
 | Deed (`ChangeReason`) | Typical river state | Door tell |
 |---|---|---|
-| `died` | a cairn on the bank, a capsized boat, a broken jetty | `collapsed-floor`, `barricaded` |
+| `died` | a cairn on the bank, a capsized boat, a broken jetty | `collapsed-floor` |
 | `fought` | scorched reeds, a burned-out jetty opens a side path | `scorched` |
 | `smashed` | the miller rebuilds, the ferryman returns, a path is cleared | `cleared` |
 | `visited` / `time` | reeds close a channel, willows overgrow the path | `overgrown` |
@@ -116,9 +121,13 @@ Every river room has `base` plus two authored states, using M2's deed vocabulary
 | `spared`, `paid` (new) | the troll mends the bridge; its garden appears at bridge-foot | `mended` (new) |
 | `slain` (new) | the bridge span falls into the river; a troll cairn at bridge-foot; the old ford's stones are passable | `collapsed-floor` |
 
+**`barricaded` means barred (#95).** In the forest, a `barricaded` tell on a door that was still open read as a shut door on the only route to the guardian. On the river, `barricaded` is used only on a door the state really blocks, and `validateRooms()` (W1-01) fails any state whose `barricaded` tell sits on a door it leaves open.
+
 **The bridge chain.** ruined-bridge's states are driven by the troll, not by chance: `base` (broken: missing planks, the troll lives under it), `mended` (deeds `spared`, `paid`), `fallen` (deed `slain`, blocks the north door). generation/ scores a guardian outcome in its room at 200, above a death's 100, so the bridge always answers the troll at the next handoff. Slaying is quicker today and costs the family the bridge for good: every later heir takes the old ford, which is longer and guarded by perched casters. That cost is the point of the choice.
 
 **The river's turn (D37).** Every third generation after the family first reaches the river, generation/ fires one `region:event` (`flood`, then `silt` the next time) and moves up to five river rooms that have a `flood` state along their chains, on top of the usual 2-3 changes. One chronicle line and one village bark announce it. It is the region-wide change the macro chart promises, bounded so it stays testable: at most five rooms, always the same rooms for the same seed, never a reroll.
+
+**Swarms count once.** generation/ already scores a swarm as one fight per spawn group, not one per critter (`swarmsFought`, since #97), so seven-midge swarms don't outweigh a death or a rusher fight. W1-10 adds a test with a seven-critter swarm to keep it that way.
 
 **Changes across two regions.** With 30 changeable rooms, picking at random spreads changes thin. generation/ now fills the random part of the 2-3 changes from rooms the family has entered, favouring the area the last heir died in. Forest rooms keep changing when heirs pass through them.
 
@@ -147,8 +156,8 @@ The arena is the bridge deck: long, narrow, with gaps where planks are missing (
 | Sweep | 0.6 s: arm wound back, `troll-snort` | A wide hit in front with knockback towards the rail (the rail holds; a gap edge uses M1's single-fall rule) | None: the punish for crowding |
 
 - **Guard and poise** as the stag (QA H3): outside an opening a hit chips 0.25; every 14 damage breaks its poise; it can't be stunlocked.
-- **Health** 40 (stag 30). **Target length:** a plain chase-and-swing heir with M2-level items kneels it in 25-45 s at 100% damage, sees at least two slams and one stuck club, and a half-dodger reaches the yield with a heart left. `fight.test.ts` simulates this before W2 art lands.
-- **Yield** at 20%: it sits down heavily and drops the club (`troll-sit`). Spare by walking off the deck at either end; slay with one deliberate swing after the 0.8 s grace (`troll-fall`). Spells and deflected bolts never slay (the stag's contract).
+- **Health** 40 (stag 30). **Target length:** a plain chase-and-swing heir with M2-level items kneels it in 25-45 s at 100% damage, sees at least two slams and one stuck club, and a half-dodger reaches the yield with a heart left. **A heir who never dodges reaches the kneel with at least half their hearts** (no items, the gauntlets, or blade and gauntlets), the stag's rule from #132, so every stranger gets the spare-or-slay choice. `fight.test.ts` simulates all three before W2 art lands, with the same margin #132 kept for QA's real non-dodger taking more hits than the sim's.
+- **Yield** at 20%: it sits down heavily and drops the club (`troll-sit`). Spare by walking off the deck at either end, which guardian/ detects as leaving the spawn's `arena` (below), not only on `room:exited` as for the stag; slay with one deliberate swing after the 0.8 s grace (`troll-fall`). Spells and deflected bolts never slay (the stag's contract).
 
 ### Memory (W2-04)
 
@@ -190,7 +199,7 @@ Found, never bought (D11). Stacking unchanged: the k-th copy adds `base x 0.6^(k
 | `lantern-moth` | otter-holt hidden chest | Hidden chests and prizes within 6 m glint through walls | `revealRadius` |
 | `bridge-iron` | The troll's gift (above) | +1 smash damage and heavier knockback | none (`smashDamage`) |
 
-The river shrine (heron-island) offers from the river pool first (skipping-stone, reed-whistle, willow-band), then the forest pool, favouring what the family has least of, seeded as in M2. M2's six items plus these seven make 13 of the plan's ~40 (see the throughput check).
+The river shrine (heron-island) offers from the river pool first (skipping-stone, reed-whistle, willow-band), then the forest pool, favouring what the family has least of, seeded as in M2. M2's six items plus these seven make 13 of the game's ~25 (D40, see the throughput check).
 
 ## Text, items and the style guide (D34)
 
@@ -284,8 +293,12 @@ W1-01 adds all of this in one PR, as in M2. Everything is additive; `KINGDOM_SAV
 // Enemies (owner: enemies/)
 /** A timed swing sent a caster's bolt back. */
 'projectile:deflected': { id: string; position: Vec3 };
-/** The returned bolt touched something. A request: combat/ resolves it like spell:attack (team player, never slays a kneeling guardian). */
-'deflect:attack': { id: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
+/**
+ * The returned bolt touched something. A request: combat/ resolves it like spell:attack, team player,
+ * with `attackerId` set to this payload's `id` (`deflect:<projectile id>`), never `'player'`: guardian/
+ * slays a kneeling guardian only on a hit from `'player'`. `casterId` is the damageable that fired it.
+ */
+'deflect:attack': { id: string; casterId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
 
 // Loot (owner: loot/)
 /** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused. */
@@ -338,7 +351,9 @@ Private state (the flood clock, the shrine pool, troll lines said) goes in `ctx.
 ### Room data (`src/systems/world/rooms/types.ts`)
 
 - `RoomDef.area` becomes `RoomArea` (adds `'river'`). River `map` cells at y -10 to -14.
-- `DoorDef` adds `sealedBy?: string` (a seal id; world/ keeps the door shut until that seal is broken). seal-stone gains a north door to willow-gate, `sealedBy: 'seal-stone'`.
+- `DoorDef` adds `sealedBy?: string` (a seal id; world/ keeps the door shut until that seal is broken). seal-stone gains a north door to willow-gate, `sealedBy: 'seal-stone'`. W1-01 updates set B's seal-stone tests, which assume one door ("the end of the only aisle"), and re-shoots the seal-break kneel and montage to check the new door and its sealed look stay out of the framing (tell pins already hide during cinematics, #146).
+- `DoorDef` adds `openedBy?: { roomId: RoomId; states: RoomStateId[] }`: the door is open while that room is in one of those states, even if neither joined room's state opens it. The old ford's door from toll-house opens on `ruined-bridge` in `fallen`; its low-water state opens it through M2's own rule. M2's `doorBlocked()` only sees the two joined rooms, so it gains a state lookup for any room (`stateOf(roomId)`), and world/, telemetry/ and the map screen pass the kingdom's.
+- `SpawnDef` adds `arena?: { x: number; z: number; w: number; d: number }` for guardians: leaving it while the guardian kneels spares it. ruined-bridge's arena is the deck. A guardian with no arena keeps M2's rule (leaving the room).
 - `BlockDef.kind` adds `'plank'`: walkable deck over a gap, with an id; `block:break` turns it into a gap for the visit.
 - `PropKind` adds `'waystone'` and `'toll-post'`.
 - `SpawnDef` adds `perch?: boolean` (casters only).
@@ -358,7 +373,7 @@ Design targets to tune against at integration and check at the M3a check. Region
 | Run length, including the waystone | 10-15 min median |
 | River runs before the troll is first reached | 2-4 |
 | Hits taken per river room on a first visit | 0.8-2 (forest: 0.5-1.5) |
-| Troll fight, non-dodger at 100% damage, M2-level items | Kneels in 25-45 s, after 2+ slams and 1+ stuck club |
+| Troll fight, non-dodger at 100% damage, M2-level items | Kneels in 25-45 s, after 2+ slams and 1+ stuck club, with the heir on at least half their hearts (#132) |
 | Troll outcomes across players | At least two of spare, slay and pay happen |
 | Deflects | At least one per run once the heir has met a perched caster |
 | Changed river rooms entered by the next heir | At least 1 of those changed, as in M2 |
@@ -410,7 +425,7 @@ flowchart LR
 
 | Task | Writes | Shared-file risk |
 |---|---|---|
-| W1-01 Contracts | `src/core/{events,types,kingdom}.ts`, `world/rooms/{types,index}.ts`, `world/rooms/forest/seal-stone.ts` (north door), river stubs | The only W1 task in shared files |
+| W1-01 Contracts | `src/core/{events,types,kingdom}.ts`, `world/rooms/{types,index}.ts`, `world/rooms/forest/{seal-stone.ts,set-b.test.ts}` (north door), river stubs, and one-line `doorBlocked()` call-site changes in world/, telemetry/ and settings/ | The only W1 task in shared files; W1-11 rebases on its `build.ts` line |
 | W1-02 Style guide | `docs/STYLE-GUIDE.md`, `docs/review/`, `docs/director-log.md`, `scripts/review-sheet.ts`, `story/content/content.test.ts` | none |
 | W1-03 River kit | `src/art/kit/**`, `src/art/README.md` | none |
 | W1-04/05/06 River rooms | their files in `world/rooms/river/` | none |
@@ -430,7 +445,7 @@ Milestone M3a River, label `m3a`. Issues are filed only after the #34 re-read. S
 
 | Id | Task | Suggested owner | Owner folder | Depends on |
 |---|---|---|---|---|
-| W1-01 | M3a contracts: events, save fields, room types, river stubs, the sealed north door | `scaffold` | `src/core/`, `src/systems/world/rooms/` | - |
+| W1-01 | M3a contracts: events, save fields, room types (`openedBy`, `arena`, the `barricaded` check), river stubs, the sealed north door and its seal-stone tests | `scaffold` | `src/core/`, `src/systems/world/rooms/` | - |
 | W1-02 | Style guide, review sheets and the director log | `story` | `docs/`, `scripts/`, `src/systems/story/content/` | - |
 | W1-03 | River kit: water, reeds, willows, mill, bridge in three conditions, the troll | `art` | `src/art/kit/` | W1-01 (soft) |
 | W1-04 | River rooms A: base layouts for willow-gate and the south bank | `world` | `src/systems/world/rooms/river/` | W1-01 |

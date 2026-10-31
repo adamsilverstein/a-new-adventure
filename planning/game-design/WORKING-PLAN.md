@@ -1,6 +1,6 @@
 # Working plan (v1.2, M2 built, M3 planned, 2026-10-30)
 
-The interview is finished: 152 questions answered and 27 decisions made. The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made, with 13 more since at the M2 and M3 briefs (40 in all, D1-D40). The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."

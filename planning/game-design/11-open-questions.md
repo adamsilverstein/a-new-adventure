@@ -9,8 +9,8 @@
 - [ ] O2: Consider a two-week jam-scale project before or alongside the prototype to exercise the full ship pipeline (build, store page, upload) with agents. (blocked on: P0-04)
 - [ ] O3: Decide the policy for AI art in Steam store assets (capsule, screenshots) before the Steam port; disclosure is mandatory and capsule backlash is documented. (blocked on: P0-11)
 - [x] O4: Scope of the runtime AI: what exactly does the LLM decide (world-state changes between generations, text/lore, NPC dialogue, quests) versus what is authored or rule-based? (blocked on: P1-05) -> D4
-- [ ] O5: Character art must show family resemblance and age at readable scale in 2D (clip P1-13). Check feasibility and whether the clip needs a close-up or portrait view. (blocked on: P8-08)
-- [ ] O6: Name the visual and setting comparable (and confirm a third comparable, e.g. Rogue Legacy as the heir contrast) (blocked on: P8-08)
+- [x] O5: Character art must show family resemblance and age at readable scale in 2D (clip P1-13). Check feasibility and whether the clip needs a close-up or portrait view. Answered in [16-art-readability.md](16-art-readability.md): yes through costume, and the clip has its close-up; staging fixes F1-F3 wait on Adam.
+- [x] O6: Name the visual and setting comparable (and confirm a third comparable, e.g. Rogue Legacy as the heir contrast). Answered in [16-art-readability.md](16-art-readability.md): Tunic for the look, Hades for the feel, Rogue Legacy 2 as the heir contrast.
 - [ ] O7: Play or watch Rogue Legacy (1 and 2) to confirm it as the closest competitor and look up its sales; the designer does not know it well (blocked on: P2-07)
 - [ ] O8: Stranger test the hook 'the kingdom remembers' with three roguelite players who do not know the designer (e.g. r/roguelites, a Hades/Rogue Legacy Discord); record their words (blocked on: P2-10)
 - [ ] O9: Revisit offered-power choices (Hades-style boons) after the prototype if runs lack decisions (blocked on: P3-20)

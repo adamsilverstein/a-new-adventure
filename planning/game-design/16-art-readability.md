@@ -24,7 +24,7 @@ The same heirs at 1:1 pixels (shown 3x), facing the camera and facing away:
 | | Young (gen 1) | Adult (gen 2) | Old (gen 3) |
 |---|---|---|---|
 | On-screen height at 720p | 68 px | 85 px | 77 px |
-| Head, crown to neck | about 13 px | about 12 px | about 13 px (plus the hunch) |
+| Head, crown to neck | about 13 px | about 12 px | about 20 px: the hunch tips the bald crown towards the camera, so more of the top of the head shows |
 | What says "this age" | Short, big head, short cape, green tunic | Tallest, broad shoulders, long cape, blue tunic | Bald pink crown with a white ring, hunch, brown tunic |
 | What says "this family" | Crimson cape, sash and collar, gold brooch, the sword | same | same |
 
@@ -66,7 +66,7 @@ Each is a few lines in one owner's folder. Together they make the clip show who 
 
 | # | Fix | Where | Size |
 |---|---|---|---|
-| F1 | Keep the ghost's colours: drop the blue emissive (or make it a faint warm one) and raise opacity to about 0.6, so the crimson cape, sash and white beard show through the flicker | `src/systems/generation/stash-scene.ts`, `buildAncestorFigure` | 2-3 lines |
+| F1 | Keep the ghost's colours: drop the blue emissive (or make it a faint warm one) and raise opacity to about 0.6, so the crimson cape, sash and white beard show through the flicker. This also changes #165's capsule, which uses the ghost's blue as its one cool accent | `src/systems/generation/stash-scene.ts`, `buildAncestorFigure` | 2-3 lines |
 | F2 | Turn both faces to the camera: kneel the heir at the chest's front-right, facing it, so the camera sees a three-quarter face; turn the ghost a little towards the camera; nudge `STAGE.focus` right so the heir's head is inside the frame | `src/systems/generation/stash.ts` (`STAGE.kneel`, `STAGE.ancestor`, `STAGE.focus`) | 3 numbers |
 | F3 | Make the opener visibly younger than the ghost. With three generations, `ageFor` gives generation 3 "old", the same age as the ghost. Starting the cycle at adult (gen 1 adult, gen 2 old, gen 3 young) has a young heir open the chest and meet the grandfather they played two runs ago, now old. Alternatively, show the ghost at the age he was when he hid the blade | `src/systems/generation/rules.ts` (`AGES` order), or `stash-scene.ts` (`atAge`) | 1 line |
 

@@ -1,0 +1,78 @@
+[
+	{
+		"scene": "village",
+		"look": "default",
+		"renderMs": 2.64,
+		"frameMs": 16.72
+	},
+	{
+		"scene": "village",
+		"look": "amiga",
+		"renderMs": 3.49,
+		"frameMs": 16.67
+	},
+	{
+		"scene": "village",
+		"look": "amiga 320 amiga32",
+		"renderMs": 1.78
+	},
+	{
+		"scene": "village",
+		"look": "amiga 320 amiga64",
+		"renderMs": 1.69
+	},
+	{
+		"scene": "village",
+		"look": "amiga 400 amiga32",
+		"renderMs": 1.58
+	},
+	{
+		"scene": "village",
+		"look": "amiga 400 amiga64",
+		"renderMs": 1.97
+	},
+	{
+		"scene": "village",
+		"look": "amiga 480 amiga32",
+		"renderMs": 1.47
+	},
+	{
+		"scene": "village",
+		"look": "amiga 480 amiga64",
+		"renderMs": 1.59
+	},
+	{
+		"scene": "forest",
+		"look": "default",
+		"renderMs": 3.14,
+		"frameMs": 16.59
+	},
+	{
+		"scene": "forest",
+		"look": "amiga",
+		"renderMs": 2.79,
+		"frameMs": 16.65
+	},
+	{
+		"scene": "fight",
+		"look": "default",
+		"renderMs": 3.61,
+		"frameMs": 16.72
+	},
+	{
+		"scene": "fight",
+		"look": "amiga",
+		"renderMs": 2.11,
+		"frameMs": 16.66
+	},
+	{
+		"scene": "chest",
+		"look": "default",
+		"renderMs": 3.57
+	},
+	{
+		"scene": "chest",
+		"look": "amiga",
+		"renderMs": 2.2
+	}
+]

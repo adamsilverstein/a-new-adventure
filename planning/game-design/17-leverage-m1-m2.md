@@ -1,6 +1,6 @@
 # 17 Agent leverage in M1 and M2 (O1)
 
-*Measures O1 ([#15](https://github.com/adamsilverstein/a-new-adventure/issues/15)) for M1 and M2 from the records, then re-runs the throughput table in [03-macro-structure.md](03-macro-structure.md). Builds on D1, D20, D25 and D38 (D38 is in [#157](https://github.com/adamsilverstein/a-new-adventure/pull/157)). Evidence gathered 2026-10-30.*
+*Measures O1 ([#15](https://github.com/adamsilverstein/a-new-adventure/issues/15)) for M1 and M2 from the records, then re-runs the throughput table in [03-macro-structure.md](03-macro-structure.md). Builds on D1, D20, D25 and [D38](10-decision-log.md#d38-director-minutes-are-logged-per-review-sheet--accepted). Evidence gathered 2026-10-30.*
 
 ## The answer
 
@@ -99,7 +99,7 @@ D1 assumed an agent hour is worth about a human engineering hour, so "100 agent 
 | Room-states | ~210 | ~65 | ~145 |
 | Enemy types | 4 | 3 (rusher, caster, swarm) | 1 (tank) |
 | Guardians | 4 | 1 (Old Stag) | 3 |
-| Magic items | ~40 (~25 under D40, #157) | 6 | ~19-34 |
+| Magic items | ~40 (~25 under [D40](10-decision-log.md#d40-magic-item-target-drops-to-about-25--accepted)) | 6 | ~19-34 |
 | Text lines | ~1,500 | ~60 witness lines plus templates | ~1,400 |
 
 ### Director hours: plan against projection

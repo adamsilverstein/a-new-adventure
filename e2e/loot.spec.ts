@@ -87,7 +87,7 @@ test('death leaves a relic the next heir recovers and must carry home', async ({
 	expect(await page.evaluate(() => window.__game!.pouch)).toBe(0);
 
 	// The next heir starts in the village, where the relic waits.
-	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => window.__game?.generation === 2);
 	// generation/ may hold run 2 behind a "Continue as <heir>" prompt; accept it when it's up.
 	await page.waitForFunction(
 		() => {

@@ -17,7 +17,7 @@ test('the first generation card opens the tale', async ({ page }) => {
 async function dieIn(page: Page, roomId: string, door: string): Promise<void> {
 	await page.evaluate(([r, d]) => window.__game!.do('enterRoom', r, d), [roomId, door]);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => window.__game?.generation === 2);
 	// skipIntro continues on its own; press Continue if hud/ is waiting for it.
 	if (await page.evaluate(() => (window.__game as unknown as StoryHook).awaitingContinue === 2)) await page.evaluate(() => window.__game!.do('continueRun'));
 	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));

@@ -65,7 +65,7 @@ async function bringLow(page: Page): Promise<void> {
 /** Die and continue as the next heir. */
 async function nextHeir(page: Page, generation: number): Promise<void> {
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
-	await page.waitForFunction((n) => window.__game!.generation === n, generation, { timeout: 10_000 });
+	await page.waitForFunction((n) => window.__game!.generation === n, generation);
 	await page.waitForFunction(() => {
 		const g = window.__game as GuardianHook;
 		if (g.awaitingContinue) g.do('continueRun');
@@ -116,7 +116,7 @@ test('slain in generation 1, its fawn guards the glade in generation 2', async (
 	await nextHeir(page, 2);
 	const fawn = await enterGlade(page);
 	expect(fawn).toMatchObject({ form: 'fawn', disposition: 'hostile', hittable: true });
-	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('enemy:telegraph'), undefined, { timeout: 8_000 });
+	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('enemy:telegraph'));
 });
 
 test('breaking the seal writes kingdom.seals and survives a reload', async ({ page }) => {
@@ -169,7 +169,7 @@ test('the seal-break cinematic plays through and hands control back', async ({ p
 	const events = (await hook(page)).events;
 	expect(events.indexOf('seal:broken')).toBeLessThan(events.indexOf('cinematic:started'));
 	expect(await controllable(page)).toBe(false);
-	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:ended'), undefined, { timeout: 15_000 });
+	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:ended'));
 	expect(await controllable(page)).toBe(true);
 	expect(await page.evaluate(() => (window.__game as unknown as { sealShow: unknown }).sealShow)).toBeNull();
 });

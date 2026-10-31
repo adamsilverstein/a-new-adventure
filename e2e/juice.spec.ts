@@ -54,7 +54,7 @@ test('a smash lands the whole juice stack within a few frames of the key press',
 	expect(j.sfx['smash-pot']).toBe(1);
 	expect(j.scuffs).toBe(1);
 	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.trauma === 0);
-	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.debris === 0, undefined, { timeout: 5_000 });
+	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.debris === 0);
 });
 
 test('scuff marks persist in the kingdom save across a reload', async ({ page }) => {

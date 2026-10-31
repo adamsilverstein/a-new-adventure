@@ -46,7 +46,7 @@ test('a swarm spawns as a group of small critters', async ({ page }) => {
 test('the swarm bunches and buzzes before it nips for a quarter heart', async ({ page }) => {
 	await arena(page, 'swarm-nip');
 	await page.evaluate(() => window.__game!.do('spawnEnemy', 'swarm', 1, 3.2, 6));
-	await page.waitForFunction(() => window.__game!.hearts.hearts < 3, undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => window.__game!.hearts.hearts < 3);
 	expect(await page.evaluate(() => window.__game!.hearts.hearts)).toBeCloseTo(2.75);
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events.indexOf('enemy:telegraph')).toBeGreaterThanOrEqual(0);

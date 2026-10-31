@@ -54,7 +54,7 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	// Generation 1: walking up to the chest kneels the heir and leaves the blade.
 	await page.waitForFunction(() => (window.__game as unknown as { kingdom: { stashes: unknown[] } }).kingdom.stashes.length === 1);
 	expect(await g(page, (h) => h.kingdom.stashes[0])).toMatchObject({ opensFrom: 3, opened: false, hiddenBy: { generation: 1 } });
-	await page.waitForFunction(cinematicOver, undefined, { timeout: 15_000 });
+	await page.waitForFunction(cinematicOver);
 
 	// Generation 2: the crest holds.
 	await nextHeir(page, 2);

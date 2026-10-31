@@ -22,7 +22,8 @@
     "art:village": "node art-spike/scripts/village.mjs",
     "art:kit": "node art-spike/scripts/kit.mjs",
     "art:rooms": "node art-spike/scripts/rooms.mjs",
-    "art:cost": "node art-spike/scripts/cost.mjs"
+    "art:cost": "node art-spike/scripts/cost.mjs",
+    "art:family": "node art-spike/scripts/family.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

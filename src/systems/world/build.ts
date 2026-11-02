@@ -416,7 +416,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		// door the heir just came through. A door with a tell pin already has its arrow.
 		if (!blocked) {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
-			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`));
+			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199).
+			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), tellKind === null);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
 			exitMarkers.push(marker.group);

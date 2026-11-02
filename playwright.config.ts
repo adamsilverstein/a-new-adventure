@@ -23,8 +23,9 @@ export default defineConfig({
 	projects: [
 		{
 			name: 'chromium',
-			// Muted, so test runs never play the game's audio over whatever is on the machine.
-			use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--mute-audio'] } },
+			// Muted, so test runs never play the game's audio over whatever is on the machine. The fake output
+			// keeps the audio clock running even when the host's speakers stall Chromium's real stream (#187).
+			use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--mute-audio', '--disable-audio-output'] } },
 		},
 	],
 	webServer: {

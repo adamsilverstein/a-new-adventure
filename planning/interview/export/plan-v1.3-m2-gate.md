@@ -41,7 +41,8 @@ The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](ht
 ## M2 gate result (D45)
 No human testers were available, so three AI players played a release build of main (fc7ac3d) blind in headless browsers, each as a stranger persona ([gate.md](../../docs/playtest/sessions/gate.md)). **AI proxy go:** proceed with M3 planning, fix the playtest findings first, and run a human stranger test when testers are available.
 - **Half A (dash-smash):** 2 of 3. Two smashed pots off the path; the third only smashed what was in the way.
-- **Half B (run 2 to see what changed):** 3 of 3 for run 2, all after a tell; 1 of 3 across runs 2 and 3, so run-to-run pull is unproven.
+- **Half B (run 2 to see what changed, across runs 2 and 3):** 2 of 3. All three went into a changed room after its tell in run 2; in run 3 one did again, one avoided it, and one died 12 s in, scored like stopping before run 3. Counted as a no, B would be 1 of 3, a pivot.
+- **Designer run (doesn't count):** Adam played the M2 build and found it "pretty fun", with lots to improve, and the room exits hard to find, especially south. That led to the exit markers in [#192](https://github.com/adamsilverstein/a-new-adventure/issues/192) and [#196](https://github.com/adamsilverstein/a-new-adventure/pull/196).
 - **Forest (C):** barely reached. One player spared the Old Stag in its fourth generation; nobody found Ember.
 - **Caveat:** AI players aren't strangers under D24. The run finds bugs and readability problems but can't prove fun, so O8 and O11 stay open.
 - **Top findings:** exits that don't read as exits or don't fire, mouse aim and the controls never taught, attack on the death card skipping the generation card, stray tell labels, blocked exits with no feedback, and harsh early runs (median 1-3 min against a 10-15 min target, O12).

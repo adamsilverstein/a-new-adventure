@@ -4,7 +4,7 @@ import { Vector3 } from 'three';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
 import { SpellSlot } from './spell';
 import { registerHudStrings } from './strings';
 import './hud.css';
@@ -14,8 +14,6 @@ const CARD_SECONDS = 2;
 /** Any press skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
-/** Longest frame the card timers count, so a hitch on boot or death can't eat the card unseen. */
-const MAX_FRAME_SECONDS = 0.1;
 const ITEM_SECONDS = 4;
 /** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
 const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
@@ -122,6 +120,8 @@ export function createHudSystem(): GameSystem {
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
+	/** Whether the last frame ran long: a run of slow frames is a slow machine, not a hitch. */
+	let lastFrameSlow = false;
 	/**
 	 * The "Continue as <heir>" prompt. `confirmed` waits for the confirming
 	 * press to be released before emitting run:continue, so it never reaches
@@ -505,6 +505,8 @@ export function createHudSystem(): GameSystem {
 			anyWasHeld = confirmHeld;
 			const confirmPressed = confirmHeld && !confirmWasHeld;
 			confirmWasHeld = confirmHeld;
+			const wasSlow = lastFrameSlow;
+			lastFrameSlow = realDt > CARD_HITCH_SECONDS;
 			if (paused) return;
 			if (autoContinue) {
 				autoContinue = false;
@@ -513,7 +515,7 @@ export function createHudSystem(): GameSystem {
 			if (prompt === 'shown' && confirmPressed) confirm();
 			if (prompt === 'confirmed' && !confirmHeld) emitContinue();
 			if (cardTime >= 0) {
-				cardTime += Math.min(realDt, MAX_FRAME_SECONDS);
+				cardTime += cardFrameSeconds(realDt, wasSlow);
 				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;

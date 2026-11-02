@@ -40,7 +40,7 @@ Polished village and forest across three generations, one seal, and the grandfat
 | Room-states | ~210 (3 per room) |
 | Enemy types | 4 |
 | Guardians | 4 |
-| Magic items | ~40 |
+| Magic items | ~25 (D40; was ~40) |
 | Text lines | ~1,500 (D21) |
 
 Director time: ~10 minutes per room-state for batch spot-checks gives ~35 hours. Add systems, feel, playtests and ~40% overhead and it comes to **~150-200 director hours** against **150-300 available** (6 h/week for 6-12 months). It fits **only if** the assumed ~100x agent leverage holds (D1, O1). Research calibration: solo developers usually take 3-7 years (finding 15); this plan deliberately bets against that (P10-10).

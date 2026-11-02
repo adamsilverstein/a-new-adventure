@@ -65,12 +65,12 @@ describe('the kneel spot (#173)', () => {
 		const dx = Math.max(Math.abs(STAGE.kneel.x) - 0.6, 0);
 		const dz = Math.max(Math.abs(STAGE.kneel.z) - 0.4, 0);
 		expect(Math.hypot(dx, dz)).toBeGreaterThan(CLEAR);
-		// How far each prop's collider in world/build.ts reaches from its centre; 1.5 m covers the largest.
+		// How far each prop's collider in world/build.ts reaches from its centre; 1.6 m covers the largest, a turned log's corner.
 		const reach: Partial<Record<string, number>> = { pot: 0.3, crate: 0.425 * Math.SQRT2 };
 		for (const [name, st] of states) {
 			for (const p of st.props) {
 				if (p.id === chest.id) continue;
-				expect(Math.hypot(at.x - p.x, at.z - p.z), `${name}:${p.id}`).toBeGreaterThan(CLEAR + (reach[p.kind] ?? 1.5));
+				expect(Math.hypot(at.x - p.x, at.z - p.z), `${name}:${p.id}`).toBeGreaterThan(CLEAR + (reach[p.kind] ?? 1.6));
 			}
 		}
 	});

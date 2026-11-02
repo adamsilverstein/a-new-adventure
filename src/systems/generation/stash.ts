@@ -114,15 +114,16 @@ export function chestToRoom(prop: PropDef, local: Vec3): Vec3 {
 }
 
 /**
- * The stage, in the chest's frame. The heir kneels at its front-left corner,
- * turned to it, and the grandfather stands behind it facing out, so the camera
- * (to the south, low) sees both faces and the blade between them.
+ * The stage, in the chest's frame. The heir kneels at its right side, a little
+ * behind the middle and turned to it, and the grandfather stands behind its
+ * left corner facing out, so the camera (to the south, low) sees both faces,
+ * the heir's three-quarter on, and the blade between them (#173).
  */
 export const STAGE = {
-	kneel: { x: -1.0, y: 0, z: 0.05 },
-	ancestor: { x: 0.7, y: 0.3, z: -0.75 },
+	kneel: { x: 1.05, y: 0, z: -0.95 },
+	ancestor: { x: -0.7, y: 0.3, z: -0.75 },
 	/** Look-at point for the close-up: between the two heads and the lid. */
-	focus: { x: -0.3, y: 1.45, z: -0.3 },
+	focus: { x: 0.15, y: 1.45, z: -0.7 },
 	/**
 	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40). With
 	 * #59's heir at 1.15x the standing grandfather's head leaves the top of that frame,

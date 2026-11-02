@@ -19,7 +19,7 @@ Kept, with the odds accepted knowingly:
 ## Comparables and competitor
 
 - **Gameplay:** Hades (P2-02).
-- **Closest competitor:** Rogue Legacy (P2-07, low confidence; O7: play it and look up sales). Refused from it: the side-on platformer view and the castle that forgets everything (P2-08).
+- **Closest competitor:** Rogue Legacy (P2-07, low confidence; O7: play it and look up sales). Refused from it: the side-on platformer view and the castle that forgets everything (P2-08). Heir systems and sales compared in [../research/rogue-legacy.md](../research/rogue-legacy.md).
 - Visual comparable: still open (O6).
 
 ## Buying story (P2-13)

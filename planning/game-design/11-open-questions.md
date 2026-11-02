@@ -11,7 +11,7 @@
 - [x] O4: Scope of the runtime AI: what exactly does the LLM decide (world-state changes between generations, text/lore, NPC dialogue, quests) versus what is authored or rule-based? (blocked on: P1-05) -> D4
 - [ ] O5: Character art must show family resemblance and age at readable scale in 2D (clip P1-13). Check feasibility and whether the clip needs a close-up or portrait view. (blocked on: P8-08)
 - [ ] O6: Name the visual and setting comparable (and confirm a third comparable, e.g. Rogue Legacy as the heir contrast) (blocked on: P8-08)
-- [ ] O7: Play or watch Rogue Legacy (1 and 2) to confirm it as the closest competitor and look up its sales; the designer does not know it well (blocked on: P2-07)
+- [ ] O7: Play or watch Rogue Legacy (1 and 2) to confirm it as the closest competitor and look up its sales; the designer does not know it well (blocked on: P2-07) Research and videos to watch: [../research/rogue-legacy.md](../research/rogue-legacy.md); stays open until the designer has watched.
 - [ ] O8: Stranger test the hook 'the kingdom remembers' with three roguelite players who do not know the designer (e.g. r/roguelites, a Hades/Rogue Legacy Discord); record their words (blocked on: P2-10)
 - [ ] O9: Revisit offered-power choices (Hades-style boons) after the prototype if runs lack decisions (blocked on: P3-20)
 - [ ] O10: Design the Steam capsule (single image, colours, thumbnail readability); candidate is a still from the grandfather's-chest clip (blocked on: P8-08)

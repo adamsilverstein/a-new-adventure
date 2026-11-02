@@ -37,7 +37,7 @@ export function buildAncestorFigure(look: HeirLook): { group: Group; materials: 
 	ghost.transparent = true;
 	ghost.depthWrite = false;
 	ghost.opacity = 0;
-	ghost.emissive.setHSL(0.11, 0.6, 0.08);
+	ghost.emissive.setHSL(0.11, 0.45, 0.13);
 	return { group: heir.group, materials: [ghost], dispose: () => heir.dispose() };
 }
 

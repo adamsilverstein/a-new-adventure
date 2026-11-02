@@ -1,6 +1,6 @@
 # Working plan (v1.2, M2 built, M3 planned, 2026-10-30)
 
-The interview is finished: 152 questions answered and 27 decisions made, with 13 more since at the M2 and M3 briefs (40 in all, D1-D40). The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made, with 15 more since at the M2 and M3 briefs and the art reviews (42 in all, D1-D42). The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
@@ -44,6 +44,8 @@ The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](ht
 3. **M3b, the castle** (first on the cut list), then **M3c, the sealed chamber**, each shipped and checked before the next.
 
 Adam answered the brief's six questions with the recommended options (D35-D40): the waystone pair, a 30-coin troll toll, bounded river floods, a director-minutes log, the M3a check with one returning stranger, and about 25 items in all.
+
+After the look-dev spike ([#171](https://github.com/adamsilverstein/a-new-adventure/pull/171)) and the chest review ([#162](https://github.com/adamsilverstein/a-new-adventure/pull/162)), Adam chose the Defender of the Crown painted look for set-piece moments only, with play staying 3D (D41), and the chest-scene fixes F1 and F2 before the playtest, with F3 after it (D42).
 
 Throughput re-run with M2's history: under 2 director hours (Adam's estimate) against at most ~175 agent hours puts leverage at about 90x or more, close to the assumed 100x. M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. The figures are estimates until the M3a review log exists.
 

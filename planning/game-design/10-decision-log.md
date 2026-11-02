@@ -1,4 +1,4 @@
-<!-- Generated from interview.db by interview.py export on 2026-10-30. Regenerate rather than edit. -->
+<!-- Generated from interview.db by interview.py export on 2026-11-01. Regenerate rather than edit. -->
 
 # Decision log
 
@@ -595,3 +595,31 @@
 **Alternatives considered:** Keep 40 with extras in side caves after launch; decide at the M3b brief
 
 **Consequences:** Updates the throughput table in 03 and 15-m3-brief.md.
+
+
+## D41: Defender of the Crown's painted look on set-piece moments only  (accepted)
+
+- **Area:** art
+- **Date:** 2026-11-01T20:48:43
+
+**Decision:** The Amiga Defender of the Crown painted pixel look (option A from the #171 look-dev spike) goes on set-piece moments only: the generation card, the chest close-up, the family tree portraits and store art. Play keeps the current 3D look. The aim, in the designer's words: the high-quality pixel aesthetic of Amiga's Defender of the Crown, brought into the modern era with 3D or 2.5D rendering.
+
+**Rationale:** Designer chose option A in the #171 look-dev review (2026-10-30). In play the 1 px outline turned the heir into a stick figure, faces shrank to 3-4 px and the 32-colour play palette cooled the warm light, so play lost the costume read the family relies on (#162). The painted moments carried the Defender of the Crown feel.
+
+**Alternatives considered:** B: the full Amiga look in play, tuned after #34; C: a light pixel hint in play (640 wide, palette and dither, no outline)
+
+**Consequences:** Play keeps D29's warm storybook look. The spike's portrait stage and painted pass move behind a setting instead of the ?look=amiga flag. #171 stays a draft until after #34. Pays off only with D42's F1 and F2.
+
+
+## D42: Chest scene: build F1 and F2 now, F3 after #34  (accepted)
+
+- **Area:** design
+- **Date:** 2026-11-01T20:48:43
+
+**Decision:** From the chest close-up review (16-art-readability.md, #162), build F1 (the ghost keeps the family colours) and F2 (both faces turned to the camera) now, before the stranger playtest. F3 (age order, so a young heir opens the chest) waits for the #34 report.
+
+**Rationale:** Designer's choice (2026-10-30). F1 and F2 are pure staging, and the clip is the store-page moment; F3 changes which age each generation is played at, so it waits for evidence.
+
+**Alternatives considered:** Build F1-F3 now; wait for #34 for all three
+
+**Consequences:** F1 in stash-scene.ts (buildAncestorFigure), F2 in stash.ts (STAGE.kneel, STAGE.ancestor, STAGE.focus). Both change what a stranger sees in the chest scene. F3 (AGES order in rules.ts) is revisited with the #34 report.

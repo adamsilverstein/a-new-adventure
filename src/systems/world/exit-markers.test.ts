@@ -31,6 +31,11 @@ describe('exit markers', () => {
 		const target = new Vector3(0, 0.5, 0);
 		const pin = buildExitPin(mats, () => target, { x: 0, z: 0 });
 		expect(pin.aim(camera)).toBeNull();
+		// Just inside the bottom edge too little of the threshold shows, so the arrow still comes up (#196 review).
+		let z = 0;
+		while (target.set(0, 0.5, z).clone().project(camera).y > -0.96) z += 0.01;
+		expect(target.clone().project(camera).y).toBeGreaterThan(-1);
+		expect(pin.aim(camera)).not.toBeNull();
 		target.set(0, 0.5, 30);
 		const at = pin.aim(camera)!;
 		expect(at.y).toBeLessThan(0);

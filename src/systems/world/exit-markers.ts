@@ -161,8 +161,9 @@ export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: {
 		aim(camera: Camera) {
 			ndc.copy(target()).project(camera);
 			const at = pinPoint(ndc, ndc.z > 1);
-			// Part in frame: the lit threshold shows already.
-			return at?.captionOnly ? null : at;
+			// At the very edge of the frame the threshold is mostly cut off, so the arrow still shows.
+			// Exits have no caption, so it never stacks on anything.
+			return at && { x: at.x, y: at.y };
 		},
 		place(at, camera) {
 			if (!at) {

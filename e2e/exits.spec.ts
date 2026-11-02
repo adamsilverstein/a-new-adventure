@@ -35,7 +35,8 @@ test('every exit is on screen or pinned to the edge from every arrival spot (exi
 					.map((d) => {
 						const anchor = g.ctx.scene.getObjectByName(`exit-marker:${d.id}`)?.getObjectByName('exit-anchor');
 						const v = anchor ? anchor.getWorldPosition(anchor.position.clone()).project(cam) : null;
-						const inFrame = Boolean(v && v.z < 1 && Math.abs(v.x) <= 1 && Math.abs(v.y) <= 1);
+						// Inside world/tell-pins' ON_SCREEN box: the band past it shows too little of a threshold to count.
+						const inFrame = Boolean(v && v.z < 1 && Math.abs(v.x) <= 0.95 && Math.abs(v.y) <= 0.92);
 						const pin = g.ctx.scene.getObjectByName(`exit-pin:${d.id}`) ?? g.ctx.scene.getObjectByName(`tell-pin:${d.id}`);
 						return { room, via, exit: d.id, inFrame, pinned: Boolean(pin?.visible), marker: Boolean(anchor) };
 					});

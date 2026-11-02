@@ -90,3 +90,26 @@ test('exit markers hide during cinematics, and the door just used gets no arrow'
 	await expect.poll(state, { timeout: 5_000 }).toEqual({ marker: true, pin: true, viaPin: false });
 	expect(errors).toEqual([]);
 });
+
+test("a changed room's door keeps its tell marks uncovered: no exit glow or stones on them (#199)", async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'exit-markers-tells', 'renderer=none');
+	const floors = await page.evaluate(() => {
+		const g = window.__game as Any;
+		const rec = g.ctx.kingdom.room('bramble-path');
+		rec.stateId = 'scorched';
+		rec.changedInGeneration = 1;
+		g.do('enterRoom', 'forest-edge', 'south');
+		const count = (door: string) => {
+			let n = 0;
+			g.ctx.scene.getObjectByName(`exit-marker:${door}`)?.traverse((o: { name: string }) => void (o.name === 'exit-floor' && n++));
+			return n;
+		};
+		const world = g.world as { doors: { id: string; tell: string | null }[] };
+		return { east: count('east'), south: count('south'), eastTell: world.doors.find((d) => d.id === 'east')?.tell };
+	});
+	// The east door leads into the scorched room: its scorch mark is bare. The plain south door keeps its stones.
+	expect(floors).toEqual({ east: 0, south: 4, eastTell: 'scorched' });
+	expect(errors).toEqual([]);
+});

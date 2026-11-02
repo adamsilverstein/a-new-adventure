@@ -70,16 +70,20 @@ export function applyExitPalette(mats: ExitMaterials, colourSafe: boolean): void
 /**
  * The lit threshold just inside a door, in the door's local frame (+z into the
  * room, x along the wall): a pool of light, and path stones outdoors or a pair
- * of torches indoors, so every exit reads from anywhere in the room.
+ * of torches indoors, so every exit reads from anywhere in the room. Without
+ * `floor` it leaves the threshold bare, for a door tell's own floor marks (#199).
  */
-export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMaterials, seed: number): { group: Group; anchor: Group; animate: Animator } {
+export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMaterials, seed: number, floor = true): { group: Group; anchor: Group; animate: Animator } {
 	const group = new Group();
 	group.name = 'exit-marker';
-	const pool = new Mesh(new PlaneGeometry(width + 1.4, 3.2), mats.exitGlow);
-	pool.rotation.x = -Math.PI / 2;
-	pool.position.set(0, 0.03, 1.1);
-	pool.renderOrder = 2;
-	group.add(pool);
+	const pool = floor ? new Mesh(new PlaneGeometry(width + 1.4, 3.2), mats.exitGlow) : null;
+	if (pool) {
+		pool.name = 'exit-floor';
+		pool.rotation.x = -Math.PI / 2;
+		pool.position.set(0, 0.03, 1.1);
+		pool.renderOrder = 2;
+		group.add(pool);
+	}
 	if (style === 'indoor') {
 		for (const side of [-1, 1]) {
 			const torch = new Group();
@@ -96,7 +100,7 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 			torch.add(post, flame, halo);
 			group.add(torch);
 		}
-	} else {
+	} else if (floor) {
 		// Three stones stepping in from the sill, a little off a straight line.
 		let s = seed;
 		const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
@@ -106,6 +110,7 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 			stone.rotation.set(-Math.PI / 2, 0, rand() * Math.PI);
 			stone.position.set((i % 2 ? 1 : -1) * 0.22 + (rand() - 0.5) * 0.1, 0.035, 0.55 + i * 0.75);
 			stone.receiveShadow = true;
+			stone.name = 'exit-floor';
 			group.add(stone);
 		}
 	}
@@ -120,7 +125,7 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 		anchor,
 		// A slow breath, so the glow catches the eye without flickering.
 		animate: (t) => {
-			pool.scale.setScalar(1 + 0.04 * Math.sin(t * 1.8 + phase));
+			pool?.scale.setScalar(1 + 0.04 * Math.sin(t * 1.8 + phase));
 		},
 	};
 }

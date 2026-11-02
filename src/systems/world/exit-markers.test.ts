@@ -22,6 +22,23 @@ describe('exit markers', () => {
 		expect(outdoor.anchor.position.z).toBeGreaterThan(0);
 	});
 
+	it('leave the floor bare for a door tell, keeping the torches and the arrow anchor (#199)', () => {
+		const mats = createExitMaterials();
+		const floors = (g: { traverse(f: (o: { name: string }) => void): void }) => {
+			let n = 0;
+			g.traverse((o) => void (o.name === 'exit-floor' && n++));
+			return n;
+		};
+		expect(floors(buildExitMarker(2, 'village', mats, 3).group)).toBe(4);
+		const bare = buildExitMarker(2, 'village', mats, 3, false);
+		expect(floors(bare.group)).toBe(0);
+		expect(bare.anchor.parent).toBe(bare.group);
+		const indoor = buildExitMarker(2, 'indoor', mats, 3, false);
+		expect(floors(indoor.group)).toBe(0);
+		expect(indoor.group.getObjectByName('exit-flame')).toBeDefined();
+		expect(() => bare.animate(1)).not.toThrow();
+	});
+
 	it('pin only an exit that is out of frame, with no icon or caption', () => {
 		const camera = new PerspectiveCamera(40, 16 / 9, 0.1, 100);
 		camera.position.set(0, 10, 8);

@@ -621,3 +621,31 @@
 **Alternatives considered:** Build F1-F3 now; wait for #34 for all three
 
 **Consequences:** F1 in stash-scene.ts (buildAncestorFigure), F2 in stash.ts (STAGE.kneel, STAGE.ancestor, STAGE.focus). Both change what a stranger sees in the chest scene. F3 (AGES order in rules.ts) is revisited with the #34 report.
+
+
+## D43: AI disclosure covers the text, the code, and the code-built art and audio  (accepted)
+
+- **Area:** market
+- **Date:** 2026-11-02T08:50:39
+
+**Decision:** Both stores disclose AI use, and the public statement covers the code-built art and audio as well as the text. Steam: Pre-Generated, with a statement that says AI coding assistants wrote the code that builds the 3D models, animation, music and sound, that no image, 3D or audio generation models were used, and that the in-game text was written with AI. itch.io: Generative AI disclosure Yes, ticking Code and Text & Dialog, with the same statement at the end of the page description to cover the art and audio. The statement makes no claim that the developer reviewed every shipped line.
+
+**Rationale:** Designer's choice (2026-11-02) on open questions 1, 2 and 5 of the #161 note. Disclosing the art and audio costs one sentence and heads off a 'they hid it' thread. The designer does not review every shipped line, so the statement must not say so. itch's procedural exemption covers art and sound made at runtime, so the statement carries them instead of the Graphics and Sound tags.
+
+**Alternatives considered:** Disclose only the text and treat procedural output as not generative AI; also tick itch's Graphics and Sound tags; say every line was reviewed and edited by the developer
+
+**Consequences:** Final wording in planning/research/steam-ai-policy.md and docs/ITCH-PAGE.md. If an image, 3D or audio model ever makes shipped content or a store asset, both disclosures change before it ships. Resolves O3 with D44.
+
+
+## D44: The opt-in in-browser model stays off Steam  (accepted)
+
+- **Area:** technology
+- **Date:** 2026-11-02T08:50:39
+
+**Decision:** D5's opt-in in-browser model does not ship in the Steam version, so the Steam launch discloses Pre-Generated only, with no Live-Generated entry or guardrails description. The model may still exist as a browser-only extra.
+
+**Rationale:** Designer's choice (2026-11-02) on open question 3 of the #161 note. Keeps the first Steam review to one disclosure, with no model licence or guardrails to describe.
+
+**Alternatives considered:** Ship the model on Steam and disclose it as Live-Generated with guardrails; decide at the Steam port
+
+**Consequences:** Adding the model to Steam later means a Steam Support ticket, because survey answers lock once the store page is approved. The Live-Generated drafts in steam-ai-policy.md stay as notes for that case. D5 is unchanged for the browser build.

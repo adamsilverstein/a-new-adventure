@@ -1,4 +1,4 @@
-<!-- Generated from interview.db by interview.py export on 2026-10-28. Regenerate rather than edit. -->
+<!-- Generated from interview.db by interview.py export on 2026-11-02. Regenerate rather than edit. -->
 
 # Open questions and contradictions
 
@@ -6,8 +6,8 @@
 ## Open items
 
 - [ ] O1: Measure real agent leverage during the prototype: director hours in vs shipped, tested features out. Assumed ~100x. (blocked on: P0-02) First measure, M1 + M2: [17-leverage-m1-m2.md](17-leverage-m1-m2.md), an estimate until director time is logged (D38).
-- [ ] O2: Consider a two-week jam-scale project before or alongside the prototype to exercise the full ship pipeline (build, store page, upload) with agents. (blocked on: P0-04)
-- [ ] O3: Decide the policy for AI art in Steam store assets (capsule, screenshots) before the Steam port; disclosure is mandatory and capsule backlash is documented. (blocked on: P0-11)
+- [x] O2: Consider a two-week jam-scale project before or alongside the prototype to exercise the full ship pipeline (build, store page, upload) with agents. (blocked on: P0-04) Answered by M2: the itch build deploys on every merge to main. A Steam pipeline dry run before the Steam port is [#191](https://github.com/adamsilverstein/a-new-adventure/issues/191).
+- [x] O3: Decide the policy for AI art in Steam store assets (capsule, screenshots) before the Steam port; disclosure is mandatory and capsule backlash is documented. (blocked on: P0-11) -> D43
 - [x] O4: Scope of the runtime AI: what exactly does the LLM decide (world-state changes between generations, text/lore, NPC dialogue, quests) versus what is authored or rule-based? (blocked on: P1-05) -> D4
 - [ ] O5: Character art must show family resemblance and age at readable scale in 2D (clip P1-13). Check feasibility and whether the clip needs a close-up or portrait view. (blocked on: P8-08)
 - [ ] O6: Name the visual and setting comparable (and confirm a third comparable, e.g. Rogue Legacy as the heir contrast) (blocked on: P8-08)

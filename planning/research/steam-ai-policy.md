@@ -6,10 +6,10 @@ Compiled 2026-10-30 for [#20](https://github.com/adamsilverstein/a-new-adventure
 
 - **Steam disclosure is needed, and it's light.** The game ships text written by Claude (storylets, captions, names), and Steam names "narrative" as in scope. That alone means ticking **Pre-Generated** in the content survey and writing a short public statement.
 - **Coding agents don't count on Steam.** Since the 2026-01-16 rewrite, Valve says AI development tools and the "efficiency gains" they bring are "not the focus" of the section. Claude writing the TypeScript is not a disclosure item by itself.
-- **Code-built art and audio are a grey zone. Recommendation: disclose them anyway**, worded so it's clear no image or audio models were used. Claude chose the shapes, colours and melodies in that code, so the art was "created with the help of AI tools." Over-disclosing costs one sentence. Getting caught under-disclosing costs trust with the exact players who punish AI art.
-- **The opt-in in-browser model (D5) is Live-Generated** if it ships on Steam. That needs a second tick plus a guardrails description in the survey, and players get an overlay button to report its output. D4's limits already make most of that description.
+- **Code-built art and audio are a grey zone. Recommendation: disclose them anyway**, worded so it's clear no image or audio models were used. Adam agreed on 2026-11-02 (D43). Claude chose the shapes, colours and melodies in that code, so the art was "created with the help of AI tools." Over-disclosing costs one sentence. Getting caught under-disclosing costs trust with the exact players who punish AI art.
+- **The opt-in in-browser model (D5) is Live-Generated** if it ships on Steam. That needs a second tick plus a guardrails description in the survey, and players get an overlay button to report its output. D4's limits already make most of that description. Adam decided on 2026-11-02 that the model stays off Steam (D44), so the Steam launch discloses Pre-Generated only.
 - **Capsule and screenshots: use real renders of the game.** Steam's capsule rules don't mention AI, but the disclosure covers store assets and marketing, and the documented backlash targets AI capsules. A procedural in-game render of the grandfather's chest (O10) keeps the capsule truthful and needs no extra disclosure. If an image model ever makes or touches the capsule, it has to be disclosed.
-- **itch.io: answer "Yes" in the Generative AI disclosure** on the project page, with Code and Text & Dialog ticked at minimum. That adds the public "AI Generated" tag. The page is still restricted, so nothing is public yet.
+- **itch.io: answer "Yes" in the Generative AI disclosure** on the project page, with Code and Text & Dialog ticked at minimum. That adds the public "AI Generated" tag. Adam chose exactly those two, with the art and audio covered by the statement (D43). The page is still restricted, so nothing is public yet.
 - **What Adam needs to decide:** the seven open questions at the bottom. The first three are the ones that change the wording.
 
 ## 1. What Steam requires
@@ -85,19 +85,19 @@ Reading: unlike Steam, itch has a Code sub-tag and no development-tools exemptio
 4. Reuse the same statement on the itch page description and in the game's credits so it reads the same everywhere.
 5. Fill the survey before the first Steam review, since some answers lock once the game is approved.
 
-## 4. Draft disclosure text
+## 4. Disclosure text (D43, D44)
 
-The bracketed parts depend on the open questions.
+Adam settled open questions 1, 2, 3 and 5 on 2026-11-02. The bracket that names the tool is open question 6, still open.
 
 ### Steam "AI Generated Content Disclosure" (public, Pre-Generated)
 
-> A New Adventure is made by one developer directing AI coding assistants ([Claude, by Anthropic]). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. No image, 3D or audio generation models were used, and no art or sound comes from other games or artists. The in-game text (story moments, names and descriptions) was also drafted with AI [and reviewed and edited by the developer].
+> A New Adventure is made by one developer directing AI coding assistants ([Claude, by Anthropic]). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. No image, 3D or audio generation models were used, and no art or sound comes from other games or artists. The in-game text (story moments, names and descriptions) was also written with AI.
 
-If the opt-in model ships, add:
+Not used at launch: the opt-in model stays off Steam (D44). Kept for the support ticket if it's ever added. If it ships on Steam, add:
 
 > Optional: you can choose to download a small AI language model that runs on your own device, with nothing sent online. When it's on, it rewrites dialogue and descriptions and chooses how places change between generations from options the developer wrote. It can't create new places, creatures, items or quests. It's off by default, and the full game plays without it.
 
-### Steam survey, Live-Generated guardrails (seen by Valve; only if the model ships)
+### Steam survey, Live-Generated guardrails (seen by Valve; not used at launch, D44)
 
 > The model is opt-in, off by default and runs on-device. It has two jobs: (1) rewording authored dialogue, lore and descriptions, and (2) choosing a place's next state from a fixed, authored list under authored rules. Every choice is validated against those rules, and invalid output falls back to the authored default. Text output is length-limited, filtered against a blocklist of slurs, sexual and violent terms, and replaced with the authored line if it fails. It cannot add places, creatures, items or quests, and players cannot send it free-form prompts. [Model name and licence.] Players can report output through the Steam overlay.
 
@@ -105,16 +105,18 @@ Reading: "players cannot send it free-form prompts" and the blocklist are not de
 
 ### itch.io
 
-- Generative AI disclosure: **Yes**. Tick **Code**, **Text & Dialog** [and **Graphics**, **Sound**].
-- Add the Steam statement's first paragraph as a line at the end of the description in [docs/ITCH-PAGE.md](../../docs/ITCH-PAGE.md) (a follow-up, not part of this PR).
+- Generative AI disclosure: **Yes**. Tick **Code** and **Text & Dialog** only. Graphics and Sound fall under itch's procedural exemption, and the statement covers them in words (D43).
+- The Steam statement's first paragraph ends the description in [docs/ITCH-PAGE.md](../../docs/ITCH-PAGE.md).
 
 ## 5. Open questions for Adam
 
-1. **Art and audio:** disclose the code-built art and sound as AI-assisted (recommended), or disclose only the text and treat procedural output as not generative AI?
-2. **Text review:** is every shipped line reviewed and edited by you? The statement should only claim it if that's true.
-3. **Opt-in model on Steam:** will D5's in-browser model ship in the Steam version, and which model (its licence matters for the survey)? If it's unsure, launching without it and filing the change through Steam Support later works, but means a support ticket.
+Questions 1, 2, 3 and 5 were answered on 2026-11-02 (D43, D44). Questions 4, 6 and 7 are still open.
+
+1. **Art and audio:** disclose the code-built art and sound as AI-assisted (recommended), or disclose only the text and treat procedural output as not generative AI? *Answered: disclose them (D43).*
+2. **Text review:** is every shipped line reviewed and edited by you? The statement should only claim it if that's true. *Answered: no, so the statement doesn't claim it (D43).*
+3. **Opt-in model on Steam:** will D5's in-browser model ship in the Steam version, and which model (its licence matters for the survey)? If it's unsure, launching without it and filing the change through Steam Support later works, but means a support ticket. *Answered: it stays off Steam; Pre-Generated only at launch (D44).*
 4. **Capsule source (O10):** an in-game render (recommended), a commissioned human artist, or image-model art (needs disclosure and carries the documented backlash)?
-5. **itch sub-tags:** tick Graphics and Sound for consistency with Steam, or only Code and Text & Dialog under itch's procedural exemption?
+5. **itch sub-tags:** tick Graphics and Sound for consistency with Steam, or only Code and Text & Dialog under itch's procedural exemption? *Answered: only Code and Text & Dialog, with the art and audio in the statement (D43).*
 6. **Naming the tool:** name Claude and Anthropic in the public statement, or say "AI coding assistants"?
 7. **Future models:** P0-11 expected AI-generated art and audio to ship. Is that still the plan, or is everything code-built from now on? The answer decides whether the "no image or audio models" sentence can stay.
 

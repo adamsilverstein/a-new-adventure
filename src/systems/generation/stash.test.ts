@@ -46,11 +46,32 @@ describe('the kneel spot (#173)', () => {
 	const chest = shrine.states.base.props.find((p) => p.kind === 'stash-chest')!;
 	const at = chestToRoom(chest, STAGE.kneel);
 
-	it("leaves the heir (radius 0.4, player/'s RADIUS) clear of every block, the plinth included", () => {
-		for (const b of shrine.states.base.blocks) {
-			const dx = Math.max(Math.abs(at.x - b.x) - b.w / 2, 0);
-			const dz = Math.max(Math.abs(at.z - b.z) - b.d / 2, 0);
-			expect(Math.hypot(dx, dz), b.id).toBeGreaterThan(0.4);
+	/** player/'s RADIUS, plus room to spare so the heir doesn't brush anything as they kneel. */
+	const CLEAR = 0.4 + 0.1;
+	const states = Object.entries(shrine.states);
+
+	it('leaves the heir clear of every block, the plinth included, in every state', () => {
+		for (const [name, st] of states) {
+			for (const b of st.blocks) {
+				const dx = Math.max(Math.abs(at.x - b.x) - b.w / 2, 0);
+				const dz = Math.max(Math.abs(at.z - b.z) - b.d / 2, 0);
+				expect(Math.hypot(dx, dz), `${name}:${b.id}`).toBeGreaterThan(CLEAR);
+			}
+		}
+	});
+
+	it("leaves the heir clear of the chest's collider and every other prop (#182)", () => {
+		// world/build.ts gives the chest a 1.2 by 0.8 collider in its own frame.
+		const dx = Math.max(Math.abs(STAGE.kneel.x) - 0.6, 0);
+		const dz = Math.max(Math.abs(STAGE.kneel.z) - 0.4, 0);
+		expect(Math.hypot(dx, dz)).toBeGreaterThan(CLEAR);
+		// How far each prop's collider in world/build.ts reaches from its centre; 1.5 m covers the largest.
+		const reach: Partial<Record<string, number>> = { pot: 0.3, crate: 0.425 * Math.SQRT2 };
+		for (const [name, st] of states) {
+			for (const p of st.props) {
+				if (p.id === chest.id) continue;
+				expect(Math.hypot(at.x - p.x, at.z - p.z), `${name}:${p.id}`).toBeGreaterThan(CLEAR + (reach[p.kind] ?? 1.5));
+			}
 		}
 	});
 

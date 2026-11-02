@@ -120,7 +120,7 @@ export function chestToRoom(prop: PropDef, local: Vec3): Vec3 {
  * sees both faces, the heir's three-quarter on, and the blade between them (#173).
  */
 export const STAGE = {
-	kneel: { x: 1.05, y: 0, z: -0.2 },
+	kneel: { x: 1.15, y: 0, z: -0.15 },
 	/** Where the kneeling heir looks: the chest's front edge, which turns their face towards the camera. */
 	lookAt: { x: 0, y: 0, z: 1.1 },
 	ancestor: { x: -0.7, y: 0.3, z: -0.75 },

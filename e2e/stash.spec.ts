@@ -111,9 +111,9 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	for (const e of ['chest:opened', 'stash:opened', 'item:granted', 'cinematic:ended']) expect(run.tail).toContain(e);
 	expect(run.tail.filter((e) => e === 'chest:opened')).toHaveLength(1);
 	expect(await g(page, (h) => h.kingdom.stashes[0]!.opened)).toBe(true);
-	// Control is back.
+	// Control is back: walk out to the right, away from the chest the heir knelt beside.
 	await page.evaluate(() => {
-		window.__game!.move(-1, 0);
+		window.__game!.move(1, 0);
 		window.__game!.step(20);
 		window.__game!.move(0, 0);
 	});

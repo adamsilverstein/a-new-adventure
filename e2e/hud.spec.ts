@@ -119,7 +119,7 @@ test.describe('hud', () => {
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
-		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), null, { timeout: 8000 });
+		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 		await expect(page.locator('#generation-card')).toBeHidden();
 		// generation/ starts the first run itself: no prompt, and the heir can already move.
 		await expect(page.locator('.hud-veil')).toBeHidden();
@@ -130,8 +130,11 @@ test.describe('hud', () => {
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
 		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
 		test.setTimeout(60_000);
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-death');
-		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 15_000 });
+		// No renderer: the budget is hud/ and generation/ timing, and CI's software GL ran under 10 fps, which
+		// stretched the card to 10.07-10.25 s of game time (#159). #169 keeps the card to real time on slow
+		// frames now, and the at-4-fps test covers that; this one stays on hud/ and generation/ alone.
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-death&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 
 		// The 10 s design budget is game time: a loaded runner's wall clock also counts its own stalls (#98).
 		await page.evaluate(() => {
@@ -151,16 +154,16 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-death')).toBeVisible();
 		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
 		await expect(page.locator('.hud-death')).toContainText('has fallen');
-		await page.waitForFunction(() => window.__game!.generation === 2, null, { timeout: 8000 });
+		await page.waitForFunction(() => window.__game!.generation === 2);
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
-		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2, null, { timeout: 8000 });
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2);
 		// The budget is death to the next heir's card and prompt; time spent on the prompt is the player's.
 		const budget = await page.evaluate(() => (window.__game as unknown as { budget: { died: number; ready: number } }).budget);
 		expect((budget.ready - budget.died) * 1000).toBeLessThan(10_000);
 		// With generation/ gating the handoff the prompt is up; the scaffold stub starts the run itself.
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		if (await prompt.isVisible()) await prompt.click();
-		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'run:started').length === 2, null, { timeout: 8000 });
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'run:started').length === 2);
 		await expect(page.locator('.hud-veil')).toBeHidden();
 	});
 
@@ -190,7 +193,7 @@ test.describe('hud', () => {
 
 	test('a held confirm press continues only once released', async ({ page }) => {
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
-		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 8000 });
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await handoff(page);
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		await expect(prompt).toBeFocused({ timeout: 8000 });

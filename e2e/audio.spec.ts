@@ -125,7 +125,7 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	expect((await music(page)).levels.melody).toBeGreaterThan(0.5);
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
-	await page.waitForFunction(() => (window.__game as unknown as { music: MusicSnap }).music.levels.explore > 0.6, undefined, { timeout: 5_000 });
+	await page.waitForFunction(() => (window.__game as unknown as { music: MusicSnap }).music.levels.explore > 0.6);
 	const inForest = await music(page);
 	expect(inForest.state.area).toBe('forest');
 	expect(inForest.gains.waltz).toBe(0);

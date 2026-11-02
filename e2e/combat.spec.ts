@@ -74,8 +74,8 @@ test('a caster fires a projectile that hurts a heir who stands still', async ({ 
 	await bootGame(page, 'combat-caster');
 	await place(page, 0, 4);
 	await page.evaluate(() => window.__game!.do('spawnEnemy', 'caster', 6, 4));
-	await page.waitForFunction(() => window.__game!.events.includes('enemy:projectile'), undefined, { timeout: 5_000 });
-	await page.waitForFunction(() => window.__game!.hearts.hearts < 3, undefined, { timeout: 5_000 });
+	await page.waitForFunction(() => window.__game!.events.includes('enemy:projectile'));
+	await page.waitForFunction(() => window.__game!.hearts.hearts < 3);
 	const events = await page.evaluate(() => window.__game!.events);
 	expect(events.indexOf('enemy:projectile')).toBeLessThan(events.indexOf('player:damaged'));
 });
@@ -84,8 +84,8 @@ test('three hits end the run and hand over to the next heir', async ({ page }) =
 	await bootGame(page, 'combat-death', 'renderer=none');
 	await place(page, 6, 4);
 	for (const z of [2.5, 4, 5.5]) await page.evaluate((pz) => window.__game!.do('spawnEnemy', 'rusher', 8, pz), z);
-	await page.waitForFunction(() => window.__game!.events.includes('player:died'), undefined, { timeout: 10_000 });
-	await page.waitForFunction(() => window.__game!.generation === 2, undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => window.__game!.events.includes('player:died'));
+	await page.waitForFunction(() => window.__game!.generation === 2);
 	// Hearts refill when run 2 starts. With generation's Continue prompt (#40) that waits for
 	// run:continue, so continue whenever it is waiting; without it, run 2 starts by itself.
 	await page.waitForFunction(() => {

@@ -11,7 +11,9 @@ const PORT = Number(process.env.E2E_PORT ?? (process.env.CI ? 4173 : worktreePor
 
 export default defineConfig({
 	testDir: './e2e',
-	timeout: 30_000,
+	// Software GL with several workers on a busy machine can starve a page for tens of seconds; game-flow
+	// waits carry no shorter limits of their own, so this is the one budget (#159). Timing checks use game time.
+	timeout: 60_000,
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

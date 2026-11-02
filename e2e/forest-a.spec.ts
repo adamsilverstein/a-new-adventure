@@ -60,7 +60,7 @@ test('walk from the village through the north gate to ember-hollow', async ({ pa
 	for (const [room, points] of ROUTE) {
 		expect(await page.evaluate(() => window.__game!.currentRoom)).toBe(room);
 		for (const [x, z] of points) await steer(page, room, x, z);
-		await page.waitForFunction((r) => window.__game!.currentRoom !== r, room, { timeout: 5_000 });
+		await page.waitForFunction((r) => window.__game!.currentRoom !== r, room);
 	}
 	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('ember-hollow');
 	expect(errors).toEqual([]);
@@ -82,11 +82,11 @@ test('once the woodcutters clear their camp, the shortcut walks home both ways',
 	// forest-edge's own state still lists the bar; the camp's cleared state opens it from this side too.
 	await steer(page, 'forest-edge', 0, -5.5);
 	await steer(page, 'forest-edge', 0, -10);
-	await page.waitForFunction(() => window.__game!.currentRoom === 'woodcutter-camp', null, { timeout: 5_000 });
+	await page.waitForFunction(() => window.__game!.currentRoom === 'woodcutter-camp');
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('cleared');
 	// And straight back south through the same door.
 	await steer(page, 'woodcutter-camp', 0, 13);
-	await page.waitForFunction(() => window.__game!.currentRoom === 'forest-edge', null, { timeout: 5_000 });
+	await page.waitForFunction(() => window.__game!.currentRoom === 'forest-edge');
 	expect(errors).toEqual([]);
 });
 

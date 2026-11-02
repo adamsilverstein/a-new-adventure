@@ -143,7 +143,7 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	await page.goto('/?seed=1&fresh=1&kingdom=m1-loop');
 	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the
 	// card at 0.1 s, so a heavily loaded machine (2-3 fps in software) can still stretch it past this.
-	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 	expect(await page.evaluate(() => window.__game!.events)).toContain('run:started');
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
 
@@ -337,7 +337,7 @@ async function useProp(page: Page, suffix: string, dx: number, dz: number): Prom
 /** Hand over to the next heir where the current one stands, and start their run. */
 async function handOver(page: Page, generation: number): Promise<void> {
 	await page.evaluate(() => window.__game!.do('nextGeneration'));
-	await page.waitForFunction((n) => window.__game!.generation === n, generation, { timeout: 15_000 });
+	await page.waitForFunction((n) => window.__game!.generation === n, generation);
 	await page.waitForFunction(
 		() => {
 			// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -394,7 +394,7 @@ test('M2 slice: spell in generation 1, a changed forest room in 2, the grandfath
 	// The first heir into old-shrine leaves the blade in the stash chest.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'old-shrine'));
 	await useProp(page, 'old-shrine:stash-chest', -0.9, 0.9);
-	await page.waitForFunction(() => (window.__game as unknown as { kingdom: { stashes: unknown[] } }).kingdom.stashes.length === 1, undefined, { timeout: 15_000 });
+	await page.waitForFunction(() => (window.__game as unknown as { kingdom: { stashes: unknown[] } }).kingdom.stashes.length === 1);
 	await page.waitForFunction(noCinematic, undefined, { timeout: 20_000 });
 
 	// Die in the hunters' blind.
@@ -413,7 +413,7 @@ test('M2 slice: spell in generation 1, a changed forest room in 2, the grandfath
 	await page.evaluate(() => window.__game!.do('enterRoom', 'old-shrine'));
 	await useProp(page, 'old-shrine:stash-chest', -0.9, 0.9);
 	await page.waitForFunction(() => window.__game!.events.includes('stash:opened'), undefined, { timeout: 20_000 });
-	await page.waitForFunction(() => (window.__game as unknown as { magic: { items: string[] } }).magic.items.includes('ancestor-blade'), undefined, { timeout: 10_000 });
+	await page.waitForFunction(() => (window.__game as unknown as { magic: { items: string[] } }).magic.items.includes('ancestor-blade'));
 	await page.waitForFunction(noCinematic, undefined, { timeout: 20_000 });
 
 	// The Old Stag yields, and walking away spares it.

@@ -16,7 +16,7 @@ test.skip(!process.env.LATENCY, 'Set LATENCY=1 (npm run latency) to measure inpu
  * there and about 10 ms on the GPU (#133).
  */
 const GPU_ARGS = process.platform === 'darwin' ? ['--use-angle=metal', '--enable-gpu'] : ['--enable-gpu', '--ignore-gpu-blocklist'];
-test.use({ headless: true, launchOptions: { args: ['--mute-audio', ...GPU_ARGS] } });
+test.use({ headless: true, launchOptions: { args: ['--mute-audio', '--disable-audio-output', ...GPU_ARGS] } });
 
 const SAMPLES = 25;
 

@@ -29,12 +29,13 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # One worker on the runner took past 25 minutes for the whole suite (#159), so it runs in three
-  # shards side by side, each about a third of the specs.
+  # About 35 minutes of e2e on one worker (#159), so it runs in three shards side by side. --shard splits
+  # by test count in file order, not by time, so the last shard holds screens.spec and smoke.spec and runs
+  # about 21 minutes; the 30-minute cap is a backstop while those specs get faster (#201).
   e2e:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:

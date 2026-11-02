@@ -1,6 +1,7 @@
 import { vertexColourMaterial } from '@art/materials';
 import { PALETTE, paletteColour } from '@art/palette';
 import { DoubleSide, MeshStandardMaterial } from 'three';
+import { applyExitPalette, createExitMaterials } from './exit-markers';
 
 /**
  * Room materials in the warm storybook palette from @art/palette (#51) until
@@ -51,6 +52,7 @@ export function createMaterials() {
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
 		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
+		...createExitMaterials(),
 	};
 }
 
@@ -64,4 +66,5 @@ export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
 	// Brambles move from green to near-black, so they part from the grass by value, not hue.
 	mats.brambleKit.color.setHex(colourSafe ? 0x3a3a3a : 0xffffff);
 	mats.brambleSinged.color.setHex(colourSafe ? 0x3a3a3a : 0x9a8a6a);
+	applyExitPalette(mats, colourSafe);
 }

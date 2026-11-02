@@ -1,6 +1,6 @@
 # Working plan (v1.2, M2 built, M3 planned, 2026-10-30)
 
-The interview is finished: 152 questions answered and 27 decisions made, with 15 more since at the M2 and M3 briefs and the art reviews (42 in all, D1-D42). The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made, with 17 more since at the M2 and M3 briefs, the art reviews and the AI disclosure note (44 in all, D1-D44). The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
@@ -47,6 +47,8 @@ Adam answered the brief's six questions with the recommended options (D35-D40): 
 
 After the look-dev spike ([#171](https://github.com/adamsilverstein/a-new-adventure/pull/171)) and the chest review ([#162](https://github.com/adamsilverstein/a-new-adventure/pull/162)), Adam chose the Defender of the Crown painted look for set-piece moments only, with play staying 3D (D41), and the chest-scene fixes F1 and F2 before the playtest, with F3 after it (D42).
 
+On the AI disclosure note ([#161](https://github.com/adamsilverstein/a-new-adventure/pull/161)), Adam chose to disclose the code-built art and audio along with the text, without claiming every line is reviewed (D43), and to keep the opt-in in-browser model off Steam, so the Steam launch discloses Pre-Generated only (D44).
+
 Throughput re-run with M2's history: under 2 director hours (Adam's estimate) against at most ~175 agent hours puts leverage at about 90x or more, close to the assumed 100x. M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. The figures are estimates until the M3a review log exists.
 
 ## Top risks ([09](09-risks-and-assumptions.md))
@@ -57,4 +59,4 @@ Throughput re-run with M2's history: under 2 director hours (Adam's estimate) ag
 5. The design rests mostly on accepted recommendations, so evidence is low until the prototype.
 
 ## Open items ([11](11-open-questions.md))
-O1 leverage · O2 jam-scale ship practice · O3 Steam AI-art policy · O5 family resemblance in 3D · O6 visual comparable · O7 play Rogue Legacy · O8 stranger-test the hook · O9 boons after the prototype · O10 capsule · O11 prove it's super fun · O12 difficulty telemetry
+O1 leverage · O5 family resemblance in 3D · O6 visual comparable · O7 play Rogue Legacy · O8 stranger-test the hook · O9 boons after the prototype · O10 capsule · O11 prove it's super fun · O12 difficulty telemetry

@@ -27,10 +27,13 @@ Paste-ready copy for the [itch.io page](https://adamsilverstein.itch.io/a-new-ad
 > All controls can be changed from the pause menu, which also has text size, colour-safe, damage, game speed and screen shake settings.
 >
 > Works best in Chrome or Firefox on a laptop or desktop.
+>
+> A New Adventure is made by one developer directing AI coding assistants (Claude, by Anthropic). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. No image, 3D or audio generation models were used, and no art or sound comes from other games or artists. The in-game text (story moments, names and descriptions) was also written with AI.
 
 ## Settings on itch
 
 - Kind of project: HTML
 - Upload: tick "This file will be played in the browser"
 - Viewport: 1280 x 720, with the fullscreen button on
+- Generative AI disclosure: **Yes**, ticking **Code** and **Text & Dialog** only. The last paragraph of the description covers the art and audio (D43, and [steam-ai-policy.md](../planning/research/steam-ai-policy.md)).
 - Visibility: restricted or draft until the playtest sessions, so only people with the link can play

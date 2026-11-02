@@ -39,6 +39,8 @@ async function walkThrough(page: Page, from: string, to: string): Promise<void> 
 			g.move(vx as number, vz as number);
 			for (let i = 0; i < 300 && g.currentRoom !== id; i++) g.step(1);
 			g.move(0, 0);
+			// Unfreeze before the page closes: a frozen loop hung brambles.spec's next page load.
+			ctx.time.speed = 1;
 			return g.currentRoom === id;
 		},
 		[x, z, mx, mz, to] as const,

@@ -78,6 +78,8 @@ test('one dash through the bunch pops at least half the swarm and cancels the ni
 		g.step(1);
 		g.press('dash', false);
 		g.step(20);
+		// Unfreeze before the page closes: a frozen loop hung brambles.spec's next page load.
+		g.ctx.time.speed = 1;
 		return { bunched, before: s.alive, after: g.swarms[0]?.alive ?? 0, heartsBefore, hearts: g.hearts.hearts };
 	});
 	expect(out.bunched).toBe(true);

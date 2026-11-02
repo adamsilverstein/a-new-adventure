@@ -34,6 +34,7 @@ import {
 import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
+import { buildExitMarker, buildExitPin } from './exit-markers';
 import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
 
@@ -49,7 +50,7 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs: door-tell edge pins hide. */
+	/** True while a cinematic runs: exit markers and edge pins hide. */
 	inCinematic?(): boolean;
 }
 
@@ -275,6 +276,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	const pins: TellPin[] = [];
 	const pinTarget = new Vector3();
+	/** Lit thresholds, hidden with the pins during cinematics. */
+	const exitMarkers: Group[] = [];
 	const boardArms: { door: DoorDef; tell: DoorTell }[] = [];
 	const boardDoors = tellBoardDoors(def);
 	const doors = def.doors.map((door) => buildDoor(door));
@@ -406,6 +409,26 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					pins.push(pin);
 					animators.push(pin.animate);
 				}
+			}
+		}
+
+		// Every open exit gets a lit threshold, and an edge arrow while it's off screen, except the
+		// door the heir just came through. A door with a tell pin already has its arrow.
+		if (!blocked) {
+			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
+			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`));
+			marker.group.name = `exit-marker:${door.id}`;
+			local.add(marker.group);
+			exitMarkers.push(marker.group);
+			animators.push(marker.animate);
+			const hasTellPin = pins.some((pin) => pin.group.name === `tell-pin:${door.id}`);
+			if (door.id !== env.viaDoor && !hasTellPin) {
+				const target = new Vector3();
+				const pin = buildExitPin(mats, () => marker.anchor.getWorldPosition(target), p);
+				pin.group.name = `exit-pin:${door.id}`;
+				group.add(pin.group);
+				pins.push(pin);
+				animators.push(pin.animate);
 			}
 		}
 
@@ -857,9 +880,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			now = t;
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
+			const hide = env.inCinematic?.() ?? false;
+			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				ctx.camera.updateMatrixWorld();
-				const hide = env.inCinematic?.() ?? false;
 				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}

@@ -45,6 +45,8 @@ export function createExitMaterials() {
 		exitGlow: new MeshBasicMaterial({ color: EXIT_GLOW.warm, map: falloff, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending }),
 		/** Path stones leading in from the doorway, lit from within. */
 		exitStone: new MeshStandardMaterial({ color: PALETTE.cobble, emissive: EXIT_GLOW.warm, emissiveIntensity: 0.35, roughness: 0.9 }),
+		/** Torch posts. */
+		exitPost: new MeshStandardMaterial({ color: PALETTE.timberDark, roughness: 0.9 }),
 		/** Torch flames. */
 		exitFlame: new MeshBasicMaterial({ color: EXIT_GLOW.warm }),
 		/** The off-screen arrow draws over walls and trees, like the door-tell pins. */
@@ -82,12 +84,16 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 		for (const side of [-1, 1]) {
 			const torch = new Group();
 			torch.position.set(side * (width / 2 + 0.35), 0, 0.3);
-			const post = new Mesh(new CylinderGeometry(0.05, 0.07, 1.5, 6), mats.exitStone);
+			const post = new Mesh(new CylinderGeometry(0.06, 0.08, 1.5, 6), mats.exitPost);
 			post.position.y = 0.75;
-			const flame = new Mesh(new ConeGeometry(0.12, 0.32, 6), mats.exitFlame);
-			flame.position.y = 1.66;
+			const flame = new Mesh(new ConeGeometry(0.17, 0.45, 6), mats.exitFlame);
+			flame.position.y = 1.72;
+			const halo = new Mesh(new PlaneGeometry(1.1, 1.1), mats.exitGlow);
+			halo.position.y = 1.7;
+			halo.rotation.x = -0.9;
+			halo.renderOrder = 2;
 			flame.name = 'exit-flame';
-			torch.add(post, flame);
+			torch.add(post, flame, halo);
 			group.add(torch);
 		}
 	} else {

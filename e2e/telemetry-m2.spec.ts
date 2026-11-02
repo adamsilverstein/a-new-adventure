@@ -38,7 +38,7 @@ async function nextHeir(page: Page, generation: number): Promise<void> {
 
 test('a scripted three-generation run exports every M2 field', async ({ page }) => {
 	test.setTimeout(120_000);
-	await bootGame(page, 'telemetry-m2');
+	await bootGame(page, 'telemetry-m2', 'renderer=none');
 
 	// Generation 1: the Ember charm, a cast that smashes pots, one refused press, story and guardian events, a swarm hit.
 	await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));

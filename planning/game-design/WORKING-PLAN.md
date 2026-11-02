@@ -1,6 +1,6 @@
-# Working plan (v1.2, M2 built, M3 planned, 2026-10-30)
+# Working plan (v1.3, M2 gate AI proxy go, 2026-11-02)
 
-The interview is finished: 152 questions answered and 27 decisions made, with 17 more since at the M2 and M3 briefs, the art reviews and the AI disclosure note (44 in all, D1-D44). The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made, with 20 more since at the M2 and M3 briefs, the art reviews, the AI disclosure note and the M2 gate (47 in all, D1-D47). The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
@@ -36,10 +36,18 @@ The prototype shipped to itch.io on 2026-10-29. The designer scored the gate alo
 - **Biggest gaps for M2:** art, audio, level design, magic and progression.
 
 ## M2 result
-The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](https://github.com/adamsilverstein/a-new-adventure/pull/106)): 15 forest rooms with three states each, the Ember charm, the swarm, the Old Stag, the grandfather's chest, family tree and map, art and audio passes. Fresh-eyes QA says it is ready for strangers. The hook is still untested.
+The village + forest slice ([14](14-m2-brief.md)) is built and merged ([#106](https://github.com/adamsilverstein/a-new-adventure/pull/106)): 15 forest rooms with three states each, the Ember charm, the swarm, the Old Stag, the grandfather's chest, family tree and map, art and audio passes. Fresh-eyes QA said it was ready for strangers. The hook has had an AI proxy test only (D45, below).
 
-## Next: the M2 stranger playtest, then M3a ([15](15-m3-brief.md), D34)
-1. **[#34](https://github.com/adamsilverstein/a-new-adventure/issues/34):** 3-5 fresh strangers play the slice. Its findings can reshape M3a.
+## M2 gate result (D45)
+No human testers were available, so three AI players played a release build of main (fc7ac3d) blind in headless browsers, each as a stranger persona ([gate.md](../../docs/playtest/sessions/gate.md)). **AI proxy go:** proceed with M3 planning, fix the playtest findings first, and run a human stranger test when testers are available.
+- **Half A (dash-smash):** 2 of 3. Two smashed pots off the path; the third only smashed what was in the way.
+- **Half B (run 2 to see what changed):** 3 of 3 for run 2, all after a tell; 1 of 3 across runs 2 and 3, so run-to-run pull is unproven.
+- **Forest (C):** barely reached. One player spared the Old Stag in its fourth generation; nobody found Ember.
+- **Caveat:** AI players aren't strangers under D24. The run finds bugs and readability problems but can't prove fun, so O8 and O11 stay open.
+- **Top findings:** exits that don't read as exits or don't fire, mouse aim and the controls never taught, attack on the death card skipping the generation card, stray tell labels, blocked exits with no feedback, and harsh early runs (median 1-3 min against a 10-15 min target, O12).
+
+## Next: fix the findings, then M3a ([15](15-m3-brief.md), D34, D45)
+1. **The #34 follow-up issues:** fix the merged findings from the AI playtest before M3a build work starts. A human stranger test of the slice runs when testers are available.
 2. **M3a, the river and ruined bridge:** 15 rooms with three states each, the bridge troll (pay, fight, spare or slay; the bridge answers the outcome), the caster's river role, seven items, a waystone from the village. Agents draft text and items against a style guide; Adam spot-checks each batch (about 9 hours in all). Ships to itch.io, then a short check.
 3. **M3b, the castle** (first on the cut list), then **M3c, the sealed chamber**, each shipped and checked before the next.
 
@@ -47,14 +55,14 @@ Adam answered the brief's six questions with the recommended options (D35-D40): 
 
 After the look-dev spike ([#171](https://github.com/adamsilverstein/a-new-adventure/pull/171)) and the chest review ([#162](https://github.com/adamsilverstein/a-new-adventure/pull/162)), Adam chose the Defender of the Crown painted look for set-piece moments only, with play staying 3D (D41), and the chest-scene fixes F1 and F2 before the playtest, with F3 after it (D42).
 
-On the AI disclosure note ([#161](https://github.com/adamsilverstein/a-new-adventure/pull/161)), Adam chose to disclose the code-built art and audio along with the text, without claiming every line is reviewed (D43), and to keep the opt-in in-browser model off Steam, so the Steam launch discloses Pre-Generated only (D44).
+On the AI disclosure note ([#161](https://github.com/adamsilverstein/a-new-adventure/pull/161)), Adam chose to disclose the code-built art and audio along with the text, without claiming every line is reviewed (D43), and to keep the opt-in in-browser model off Steam, so the Steam launch discloses Pre-Generated only (D44). Adam then picked an in-game render of the grandfather's-chest scene, in the painted set-piece look, as the capsule source (D46; the design itself is still O10), and ruled out image and audio models from now on, so everything stays code-built (D47).
 
 Throughput re-run with M2's history: under 2 director hours (Adam's estimate) against at most ~175 agent hours puts leverage at about 90x or more, close to the assumed 100x. M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. The figures are estimates until the M3a review log exists.
 
 ## Top risks ([09](09-risks-and-assumptions.md))
-1. Not fun enough (the designer's pre-mortem).
+1. Not fun enough (the designer's pre-mortem). The M2 AI proxy says the change system reads, but only humans can say it's fun (D45).
 2. The AI 3D art pipeline.
-3. Agent leverage below the assumed 100x.
+3. Agent leverage below the assumed 100x. Estimated at about 90x for M1 + M2; not measured in the M2 playtest.
 4. World-state sprawl.
 5. The design rests mostly on accepted recommendations, so evidence is low until the prototype.
 

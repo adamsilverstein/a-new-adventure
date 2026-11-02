@@ -651,3 +651,48 @@
 **Alternatives considered:** Ship the model on Steam and disclose it as Live-Generated with guardrails; decide at the Steam port
 
 **Consequences:** Adding the model to Steam later means a Steam Support ticket, because survey answers lock once the store page is approved. The Live-Generated drafts in steam-ai-policy.md stay as notes for that case. D5 is unchanged for the browser build.
+
+
+## D45: M2 gate: AI proxy go, stranger test deferred  (accepted)
+
+- **Area:** production
+- **Date:** 2026-11-02T14:20:18
+- **From questions:** P9-01, P9-02
+
+**Decision:** Proceed with M3 planning on the AI-proxy result of the M2 playtest (#34). Fix the playtest findings first. A human stranger test runs when testers are available. Dash-smash unprompted: 2 of 3 AI players. Run 2 to see what changed: 3 of 3 (1 of 3 across runs 2 and 3).
+
+**Rationale:** Designer's call (2026-11-02): no human testers were available, so three AI players played a release build of fc7ac3d blind in headless browsers, each as a stranger persona. Scored per half on the D25 rule in docs/playtest/sessions/gate.md. AI1 and AI2 smashed pots off the path; AI3 only smashed what was in the way. All three pressed Continue and walked into a changed room after its tell in run 2; in run 3 only AI2 did (AI1 avoided the changed room, AI3 died 12 s in). AI players aren't strangers under D24, so this is a proxy: it finds bugs, UI and readability problems but can't prove fun.
+
+**Alternatives considered:** Wait for human strangers before any M3 work (D24, D34); score it a pivot on the M2 runs-2-and-3 reading of half B
+
+**Consequences:** The merged findings in gate.md become follow-up issues, fixed before M3a build work: exits that don't read or fire, untaught mouse aim and controls, attack skipping the generation card, stray tell labels, blocked exits with no feedback, story text slips, early difficulty (O12) and telemetry gaps. O8 and O11 stay open until humans play; O12 stays open with tuning data from three runs. Leverage and input latency were not measured.
+
+
+## D46: Steam capsule source: an in-game render of the grandfather's chest  (accepted)
+
+- **Area:** market
+- **Date:** 2026-11-02T14:20:25
+- **From questions:** P8-08, P0-11
+
+**Decision:** The Steam capsule starts from an in-game render: a still from the grandfather's-chest scene in the painted set-piece look (D41). No commissioned art and no image-model art.
+
+**Rationale:** Designer's choice (2026-11-02) on open question 4 of planning/research/steam-ai-policy.md, the recommended option. A real render keeps the capsule truthful, needs no extra disclosure under D43, and avoids the documented backlash against AI capsules. The chest scene is already the store-page moment (D42), and D41 puts the painted look on store art.
+
+**Alternatives considered:** A commissioned human artist; image-model art, disclosed
+
+**Consequences:** Picks the source only. O10 stays open for the capsule design itself: framing, colours, title treatment and thumbnail readability at Steam's sizes.
+
+
+## D47: No image or audio models; everything is code-built  (accepted)
+
+- **Area:** art
+- **Date:** 2026-11-02T14:20:25
+- **From questions:** P0-11
+
+**Decision:** From now on no image or audio generation models make shipped content or store assets. Art, 3D models, animation, music and sound are all built in code, as they are today.
+
+**Rationale:** Designer's choice (2026-11-02) on open question 7 of planning/research/steam-ai-policy.md. P0-11 expected AI-generated art and audio to ship; the M1 and M2 builds made all of it in code instead, and the D43 statement says no image, 3D or audio models were used.
+
+**Alternatives considered:** Keep P0-11's plan for model-generated art and audio, and change both disclosures when it ships
+
+**Consequences:** The 'no image, 3D or audio generation models' sentence in the D43 statement stays true and stays in. Updates P0-11's expectation. If a model is ever used for shipped content or a store asset, this decision is superseded first and both disclosures change before it ships (D43).

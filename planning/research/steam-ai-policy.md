@@ -8,9 +8,9 @@ Compiled 2026-10-30 for [#20](https://github.com/adamsilverstein/a-new-adventure
 - **Coding agents don't count on Steam.** Since the 2026-01-16 rewrite, Valve says AI development tools and the "efficiency gains" they bring are "not the focus" of the section. Claude writing the TypeScript is not a disclosure item by itself.
 - **Code-built art and audio are a grey zone. Recommendation: disclose them anyway**, worded so it's clear no image or audio models were used. Adam agreed on 2026-11-02 (D43). Claude chose the shapes, colours and melodies in that code, so the art was "created with the help of AI tools." Over-disclosing costs one sentence. Getting caught under-disclosing costs trust with the exact players who punish AI art.
 - **The opt-in in-browser model (D5) is Live-Generated** if it ships on Steam. That needs a second tick plus a guardrails description in the survey, and players get an overlay button to report its output. D4's limits already make most of that description. Adam decided on 2026-11-02 that the model stays off Steam (D44), so the Steam launch discloses Pre-Generated only.
-- **Capsule and screenshots: use real renders of the game.** Steam's capsule rules don't mention AI, but the disclosure covers store assets and marketing, and the documented backlash targets AI capsules. A procedural in-game render of the grandfather's chest (O10) keeps the capsule truthful and needs no extra disclosure. If an image model ever makes or touches the capsule, it has to be disclosed.
+- **Capsule and screenshots: use real renders of the game.** Steam's capsule rules don't mention AI, but the disclosure covers store assets and marketing, and the documented backlash targets AI capsules. A procedural in-game render of the grandfather's chest (O10) keeps the capsule truthful and needs no extra disclosure. Adam chose that source on 2026-11-02 (D46). If an image model ever makes or touches the capsule, it has to be disclosed.
 - **itch.io: answer "Yes" in the Generative AI disclosure** on the project page, with Code and Text & Dialog ticked at minimum. That adds the public "AI Generated" tag. Adam chose exactly those two, with the art and audio covered by the statement (D43). The page is still restricted, so nothing is public yet.
-- **What Adam needs to decide:** the seven open questions at the bottom. The first three are the ones that change the wording.
+- **What Adam needed to decide:** the seven questions at the bottom, all answered on 2026-11-02 (D43, D44, D46, D47).
 
 ## 1. What Steam requires
 
@@ -110,15 +110,15 @@ Reading: "players cannot send it free-form prompts" and the blocklist are not de
 
 ## 5. Open questions for Adam
 
-Questions 1, 2, 3, 5 and 6 were answered on 2026-11-02 (D43, D44). Questions 4 and 7 are still open.
+All seven are answered: 1, 2, 3, 5 and 6 on 2026-11-02 (D43, D44), and 4 and 7 later the same day (D46, D47).
 
 1. **Art and audio:** disclose the code-built art and sound as AI-assisted (recommended), or disclose only the text and treat procedural output as not generative AI? *Answered: disclose them (D43).*
 2. **Text review:** is every shipped line reviewed and edited by you? The statement should only claim it if that's true. *Answered: no, so the statement doesn't claim it (D43).*
 3. **Opt-in model on Steam:** will D5's in-browser model ship in the Steam version, and which model (its licence matters for the survey)? If it's unsure, launching without it and filing the change through Steam Support later works, but means a support ticket. *Answered: it stays off Steam; Pre-Generated only at launch (D44).*
-4. **Capsule source (O10):** an in-game render (recommended), a commissioned human artist, or image-model art (needs disclosure and carries the documented backlash)?
+4. **Capsule source (O10):** an in-game render (recommended), a commissioned human artist, or image-model art (needs disclosure and carries the documented backlash)? *Answered: an in-game render, a still from the grandfather's-chest scene in the painted set-piece look (D46). The capsule design itself is still O10.*
 5. **itch sub-tags:** tick Graphics and Sound for consistency with Steam, or only Code and Text & Dialog under itch's procedural exemption? *Answered: only Code and Text & Dialog, with the art and audio in the statement (D43).*
 6. **Naming the tool:** name Claude and Anthropic in the public statement, or say "AI coding assistants"? *Answered: name them, as "AI coding assistants (Claude, by Anthropic)" (2026-11-02).*
-7. **Future models:** P0-11 expected AI-generated art and audio to ship. Is that still the plan, or is everything code-built from now on? The answer decides whether the "no image or audio models" sentence can stay.
+7. **Future models:** P0-11 expected AI-generated art and audio to ship. Is that still the plan, or is everything code-built from now on? The answer decides whether the "no image or audio models" sentence can stay. *Answered: everything is code-built from now on, with no image or audio models, so the sentence stays (D47).*
 
 ## Sources
 

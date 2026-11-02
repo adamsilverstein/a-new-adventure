@@ -1,0 +1,3439 @@
+{
+  "schema": "ana-telemetry",
+  "version": 2,
+  "exportedAt": "2026-11-02T22:12:33.848Z",
+  "sessions": [
+    {
+      "sessionId": "828c8e01-ea32-4c38-b264-2c93c3090bf4",
+      "kingdomId": "default",
+      "seed": 598408103,
+      "startedAt": "2026-11-02T21:23:09.671Z",
+      "lastActiveAt": "2026-11-02T22:12:33.848Z",
+      "activeMs": 841503,
+      "pausedMs": 2122695,
+      "runs": [
+        {
+          "runId": "g1-r1",
+          "sessionRun": 1,
+          "generation": 1,
+          "heir": "Aldric",
+          "startedAt": "2026-11-02T21:23:09.678Z",
+          "endedAt": "2026-11-02T21:25:06.467Z",
+          "activeMs": 101908,
+          "pausedMs": 14881,
+          "gameMs": 94850,
+          "cause": "died",
+          "abandoned": false,
+          "continued": true,
+          "deathToContinueMs": 16978,
+          "introMs": 5815,
+          "firstInputMs": 17240,
+          "sincePreviousDeathMs": null,
+          "sincePreviousDeathToInputMs": null,
+          "death": {
+            "roomId": "market-street",
+            "position": {
+              "x": 6.82297923049191e-7,
+              "y": 0.85,
+              "z": 3.484182119369507
+            },
+            "msIntoRun": 99135,
+            "sourceId": "market-street:rusher-1",
+            "killer": "rusher",
+            "coinsCarried": 6
+          },
+          "loot": {
+            "picked": 8,
+            "banked": 0,
+            "bankVisits": 0,
+            "carriedAtEnd": 6,
+            "lostToRelic": 6,
+            "spilled": 2,
+            "relicsRecovered": []
+          },
+          "counts": {
+            "smashes": 3,
+            "dashSmashes": 0,
+            "smashesByKind": {
+              "pot": 3
+            },
+            "kills": 0,
+            "killsByKind": {},
+            "dashes": 0,
+            "attacks": 7,
+            "interacts": 2,
+            "hitsTaken": 3,
+            "heartsLost": 3,
+            "chestsOpened": 1,
+            "wallsBroken": 0,
+            "inheritedChestOpened": true,
+            "itemsGranted": [
+              "founders-gauntlets"
+            ],
+            "notesShown": 1,
+            "hitsByKind": {
+              "rusher": 3
+            },
+            "swarmHits": 0,
+            "swarmCritterKills": 0
+          },
+          "rooms": [
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 17,
+              "durationMs": 85600,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "market-street",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 85627,
+              "durationMs": 13508,
+              "pouchOnEntry": 6,
+              "hitsTaken": 3
+            }
+          ],
+          "changedRooms": [],
+          "changedRoomsEntered": [],
+          "tellsSeen": [],
+          "prizeChests": [],
+          "prizesInChangedRooms": 0,
+          "magic": {
+            "casts": 0,
+            "castsRefused": 0,
+            "spellBursts": 0,
+            "spellKills": 0,
+            "spellSmashes": 0,
+            "finds": [
+              {
+                "itemId": "founders-gauntlets",
+                "source": "inherited-chest",
+                "stack": null,
+                "roomId": "village",
+                "msIntoRun": 28439
+              }
+            ],
+            "findsBySource": {
+              "inherited-chest": 1
+            }
+          },
+          "story": {
+            "barks": {
+              "bark": 1,
+              "chronicle": 1
+            },
+            "npcTalks": 1,
+            "storylets": 2
+          },
+          "guardian": {
+            "attempts": 0,
+            "encounters": [],
+            "yielded": 0,
+            "outcomes": [],
+            "sealBroken": false
+          },
+          "decisions": {
+            "banked": 0,
+            "pushedOn": 1,
+            "returnedWithCoins": 0
+          },
+          "distanceM": 44.44561297147466,
+          "timeline": [
+            {
+              "ms": 0,
+              "type": "run:started",
+              "detail": 1
+            },
+            {
+              "ms": 17,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 5815,
+              "type": "intro:finished"
+            },
+            {
+              "ms": 17240,
+              "type": "input:first"
+            },
+            {
+              "ms": 18343,
+              "type": "game:paused"
+            },
+            {
+              "ms": 18343,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 28439,
+              "type": "chest:opened",
+              "roomId": "village",
+              "detail": "inherited"
+            },
+            {
+              "ms": 28439,
+              "type": "item:granted",
+              "detail": "founders-gauntlets"
+            },
+            {
+              "ms": 28441,
+              "type": "note:shown"
+            },
+            {
+              "ms": 47213,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 66543,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 67260,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 68527,
+              "type": "npc:talked",
+              "roomId": "village",
+              "detail": "elder"
+            },
+            {
+              "ms": 68527,
+              "type": "storylet:fired",
+              "roomId": "village",
+              "detail": "elder.oath-gate"
+            },
+            {
+              "ms": 85627,
+              "type": "room:entered",
+              "roomId": "market-street",
+              "detail": "base"
+            },
+            {
+              "ms": 95725,
+              "type": "player:damaged",
+              "detail": 2
+            },
+            {
+              "ms": 97409,
+              "type": "player:damaged",
+              "detail": 1
+            },
+            {
+              "ms": 99134,
+              "type": "player:damaged",
+              "detail": 0
+            },
+            {
+              "ms": 99135,
+              "type": "player:died",
+              "roomId": "market-street",
+              "detail": "market-street:rusher-1"
+            },
+            {
+              "ms": 99135,
+              "type": "relic:dropped",
+              "roomId": "market-street",
+              "detail": 6
+            },
+            {
+              "ms": 101908,
+              "type": "run:ended",
+              "detail": "died"
+            },
+            {
+              "ms": 101908,
+              "type": "generation:started",
+              "detail": "market-street,ember-hollow"
+            },
+            {
+              "ms": 101908,
+              "type": "storylet:fired",
+              "detail": "chronicle.left-coins"
+            },
+            {
+              "ms": 102605,
+              "type": "intro:finished"
+            },
+            {
+              "ms": 116112,
+              "type": "run:continue",
+              "detail": 2
+            }
+          ]
+        },
+        {
+          "runId": "g2-r2",
+          "sessionRun": 2,
+          "generation": 2,
+          "heir": "Cael",
+          "startedAt": "2026-11-02T21:25:20.672Z",
+          "endedAt": "2026-11-02T21:29:44.581Z",
+          "activeMs": 62272,
+          "pausedMs": 201637,
+          "gameMs": 57000,
+          "cause": "died",
+          "abandoned": false,
+          "continued": true,
+          "deathToContinueMs": 21430,
+          "introMs": 65814,
+          "firstInputMs": 2737,
+          "sincePreviousDeathMs": 16978,
+          "sincePreviousDeathToInputMs": 19715,
+          "death": {
+            "roomId": "pot-corridor",
+            "position": {
+              "x": -3.0002024173736572,
+              "y": 0.85,
+              "z": 0
+            },
+            "msIntoRun": 60046,
+            "sourceId": "pot-corridor:weak-1",
+            "killer": "weak-rusher",
+            "coinsCarried": 11
+          },
+          "loot": {
+            "picked": 19,
+            "banked": 6,
+            "bankVisits": 1,
+            "carriedAtEnd": 11,
+            "lostToRelic": 11,
+            "spilled": 2,
+            "relicsRecovered": [
+              {
+                "relicId": "relic-1",
+                "coins": 6,
+                "fromGeneration": 1,
+                "roomId": "market-street"
+              }
+            ]
+          },
+          "counts": {
+            "smashes": 5,
+            "dashSmashes": 0,
+            "smashesByKind": {
+              "pot": 5
+            },
+            "kills": 0,
+            "killsByKind": {},
+            "dashes": 0,
+            "attacks": 7,
+            "interacts": 5,
+            "hitsTaken": 3,
+            "heartsLost": 3,
+            "chestsOpened": 1,
+            "wallsBroken": 0,
+            "inheritedChestOpened": true,
+            "itemsGranted": [
+              "founders-gauntlets"
+            ],
+            "notesShown": 1,
+            "hitsByKind": {
+              "rusher": 2,
+              "weak-rusher": 1
+            },
+            "swarmHits": 0,
+            "swarmCritterKills": 0
+          },
+          "rooms": [
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 9,
+              "durationMs": 12964,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "market-street",
+              "stateId": "opened-wall",
+              "changed": true,
+              "enteredMs": 12979,
+              "durationMs": 7303,
+              "pouchOnEntry": 0,
+              "hitsTaken": 2
+            },
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 20286,
+              "durationMs": 34715,
+              "pouchOnEntry": 6,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "pot-corridor",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 55008,
+              "durationMs": 5038,
+              "pouchOnEntry": 7,
+              "hitsTaken": 1
+            }
+          ],
+          "changedRooms": [
+            "market-street",
+            "ember-hollow"
+          ],
+          "changedRoomsEntered": [
+            {
+              "roomId": "market-street",
+              "msIntoRun": 12979,
+              "sawTell": true
+            }
+          ],
+          "tellsSeen": [
+            {
+              "roomId": "market-street",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 355
+            },
+            {
+              "roomId": "market-street",
+              "via": "door",
+              "fromRoomId": "village",
+              "msIntoRun": 9868
+            }
+          ],
+          "prizeChests": [],
+          "prizesInChangedRooms": 0,
+          "magic": {
+            "casts": 0,
+            "castsRefused": 0,
+            "spellBursts": 0,
+            "spellKills": 0,
+            "spellSmashes": 0,
+            "finds": [
+              {
+                "itemId": "founders-gauntlets",
+                "source": "inherited-chest",
+                "stack": null,
+                "roomId": "village",
+                "msIntoRun": 28616
+              }
+            ],
+            "findsBySource": {
+              "inherited-chest": 1
+            }
+          },
+          "story": {
+            "barks": {
+              "bark": 2,
+              "chronicle": 1
+            },
+            "npcTalks": 0,
+            "storylets": 3
+          },
+          "guardian": {
+            "attempts": 0,
+            "encounters": [],
+            "yielded": 0,
+            "outcomes": [],
+            "sealBroken": false
+          },
+          "decisions": {
+            "banked": 1,
+            "pushedOn": 1,
+            "returnedWithCoins": 1
+          },
+          "distanceM": 107.35392214036283,
+          "timeline": [
+            {
+              "ms": 0,
+              "type": "run:started",
+              "detail": 2
+            },
+            {
+              "ms": 9,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 9,
+              "type": "storylet:fired",
+              "roomId": "village",
+              "detail": "place.home"
+            },
+            {
+              "ms": 355,
+              "type": "tell:seen",
+              "roomId": "market-street"
+            },
+            {
+              "ms": 2623,
+              "type": "game:paused"
+            },
+            {
+              "ms": 2623,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 2737,
+              "type": "input:first"
+            },
+            {
+              "ms": 5244,
+              "type": "game:paused"
+            },
+            {
+              "ms": 5244,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 8405,
+              "type": "game:paused"
+            },
+            {
+              "ms": 8405,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 9868,
+              "type": "tell:seen",
+              "roomId": "market-street"
+            },
+            {
+              "ms": 11395,
+              "type": "game:paused"
+            },
+            {
+              "ms": 11395,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 12979,
+              "type": "room:entered",
+              "roomId": "market-street",
+              "detail": "opened-wall"
+            },
+            {
+              "ms": 12980,
+              "type": "storylet:fired",
+              "roomId": "market-street",
+              "detail": "place.opened-wall"
+            },
+            {
+              "ms": 14840,
+              "type": "game:paused"
+            },
+            {
+              "ms": 14840,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 15704,
+              "type": "relic:recovered",
+              "roomId": "market-street",
+              "detail": 6
+            },
+            {
+              "ms": 17007,
+              "type": "player:damaged",
+              "detail": 2
+            },
+            {
+              "ms": 17156,
+              "type": "game:paused"
+            },
+            {
+              "ms": 17156,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 18355,
+              "type": "game:paused"
+            },
+            {
+              "ms": 18355,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 18762,
+              "type": "player:damaged",
+              "detail": 1
+            },
+            {
+              "ms": 19645,
+              "type": "game:paused"
+            },
+            {
+              "ms": 19645,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 20286,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 22053,
+              "type": "game:paused"
+            },
+            {
+              "ms": 22053,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 25568,
+              "type": "game:paused"
+            },
+            {
+              "ms": 25568,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 28247,
+              "type": "game:paused"
+            },
+            {
+              "ms": 28247,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 28616,
+              "type": "chest:opened",
+              "roomId": "village",
+              "detail": "inherited"
+            },
+            {
+              "ms": 28616,
+              "type": "item:granted",
+              "detail": "founders-gauntlets"
+            },
+            {
+              "ms": 28617,
+              "type": "note:shown"
+            },
+            {
+              "ms": 29907,
+              "type": "game:paused"
+            },
+            {
+              "ms": 29907,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 33372,
+              "type": "game:paused"
+            },
+            {
+              "ms": 33372,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 34879,
+              "type": "loot:banked",
+              "detail": 6
+            },
+            {
+              "ms": 36085,
+              "type": "game:paused"
+            },
+            {
+              "ms": 36085,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 39217,
+              "type": "game:paused"
+            },
+            {
+              "ms": 39217,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 43516,
+              "type": "game:paused"
+            },
+            {
+              "ms": 43516,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 46950,
+              "type": "game:paused"
+            },
+            {
+              "ms": 46950,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 51390,
+              "type": "game:paused"
+            },
+            {
+              "ms": 51390,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 52055,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 52741,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 52742,
+              "type": "breakable:smashed",
+              "roomId": "village",
+              "detail": "pot"
+            },
+            {
+              "ms": 54478,
+              "type": "game:paused"
+            },
+            {
+              "ms": 54478,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 55008,
+              "type": "room:entered",
+              "roomId": "pot-corridor",
+              "detail": "base"
+            },
+            {
+              "ms": 56922,
+              "type": "game:paused"
+            },
+            {
+              "ms": 56922,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 57606,
+              "type": "breakable:smashed",
+              "roomId": "pot-corridor",
+              "detail": "pot"
+            },
+            {
+              "ms": 57607,
+              "type": "breakable:smashed",
+              "roomId": "pot-corridor",
+              "detail": "pot"
+            },
+            {
+              "ms": 58792,
+              "type": "game:paused"
+            },
+            {
+              "ms": 58792,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 60045,
+              "type": "player:damaged",
+              "detail": 0
+            },
+            {
+              "ms": 60046,
+              "type": "player:died",
+              "roomId": "pot-corridor",
+              "detail": "pot-corridor:weak-1"
+            },
+            {
+              "ms": 60047,
+              "type": "relic:dropped",
+              "roomId": "pot-corridor",
+              "detail": 11
+            },
+            {
+              "ms": 60721,
+              "type": "game:paused"
+            },
+            {
+              "ms": 60721,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 62272,
+              "type": "run:ended",
+              "detail": "died"
+            },
+            {
+              "ms": 62272,
+              "type": "generation:started",
+              "detail": "pot-corridor,market-street"
+            },
+            {
+              "ms": 62272,
+              "type": "storylet:fired",
+              "detail": "chronicle.elders"
+            },
+            {
+              "ms": 65814,
+              "type": "intro:finished"
+            },
+            {
+              "ms": 81476,
+              "type": "run:continue",
+              "detail": 3
+            }
+          ]
+        },
+        {
+          "runId": "g3-r3",
+          "sessionRun": 3,
+          "generation": 3,
+          "heir": "Osric",
+          "startedAt": "2026-11-02T21:30:03.785Z",
+          "endedAt": "2026-11-02T21:32:04.911Z",
+          "activeMs": 14602,
+          "pausedMs": 106523,
+          "gameMs": 11317,
+          "cause": "died",
+          "abandoned": false,
+          "continued": true,
+          "deathToContinueMs": 21236,
+          "introMs": 18305,
+          "firstInputMs": 2314,
+          "sincePreviousDeathMs": 21430,
+          "sincePreviousDeathToInputMs": 23744,
+          "death": {
+            "roomId": "well-yard",
+            "position": {
+              "x": 4.235443115234375,
+              "y": 0.85,
+              "z": 1.5041424036026
+            },
+            "msIntoRun": 12509,
+            "sourceId": "well-yard:rusher-1",
+            "killer": "rusher",
+            "coinsCarried": 0
+          },
+          "loot": {
+            "picked": 0,
+            "banked": 0,
+            "bankVisits": 0,
+            "carriedAtEnd": 0,
+            "lostToRelic": 0,
+            "spilled": 0,
+            "relicsRecovered": []
+          },
+          "counts": {
+            "smashes": 0,
+            "dashSmashes": 0,
+            "smashesByKind": {},
+            "kills": 0,
+            "killsByKind": {},
+            "dashes": 0,
+            "attacks": 1,
+            "interacts": 0,
+            "hitsTaken": 3,
+            "heartsLost": 3,
+            "chestsOpened": 0,
+            "wallsBroken": 0,
+            "inheritedChestOpened": false,
+            "itemsGranted": [],
+            "notesShown": 0,
+            "hitsByKind": {
+              "rusher": 3
+            },
+            "swarmHits": 0,
+            "swarmCritterKills": 0
+          },
+          "rooms": [
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 5,
+              "durationMs": 3639,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "well-yard",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 3651,
+              "durationMs": 8858,
+              "pouchOnEntry": 0,
+              "hitsTaken": 3
+            }
+          ],
+          "changedRooms": [
+            "pot-corridor",
+            "market-street"
+          ],
+          "changedRoomsEntered": [],
+          "tellsSeen": [
+            {
+              "roomId": "pot-corridor",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 362
+            },
+            {
+              "roomId": "market-street",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 362
+            }
+          ],
+          "prizeChests": [],
+          "prizesInChangedRooms": 0,
+          "magic": {
+            "casts": 0,
+            "castsRefused": 0,
+            "spellBursts": 0,
+            "spellKills": 0,
+            "spellSmashes": 0,
+            "finds": [],
+            "findsBySource": {}
+          },
+          "story": {
+            "barks": {
+              "bark": 1,
+              "chronicle": 1
+            },
+            "npcTalks": 0,
+            "storylets": 2
+          },
+          "guardian": {
+            "attempts": 0,
+            "encounters": [],
+            "yielded": 0,
+            "outcomes": [],
+            "sealBroken": false
+          },
+          "decisions": {
+            "banked": 0,
+            "pushedOn": 0,
+            "returnedWithCoins": 0
+          },
+          "distanceM": 20.055223930384987,
+          "timeline": [
+            {
+              "ms": 0,
+              "type": "run:started",
+              "detail": 3
+            },
+            {
+              "ms": 5,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 6,
+              "type": "storylet:fired",
+              "roomId": "village",
+              "detail": "place.home"
+            },
+            {
+              "ms": 362,
+              "type": "tell:seen",
+              "roomId": "pot-corridor"
+            },
+            {
+              "ms": 362,
+              "type": "tell:seen",
+              "roomId": "market-street"
+            },
+            {
+              "ms": 2085,
+              "type": "game:paused"
+            },
+            {
+              "ms": 2085,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 2314,
+              "type": "input:first"
+            },
+            {
+              "ms": 3651,
+              "type": "room:entered",
+              "roomId": "well-yard",
+              "detail": "base"
+            },
+            {
+              "ms": 5787,
+              "type": "game:paused"
+            },
+            {
+              "ms": 5787,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 7221,
+              "type": "game:paused"
+            },
+            {
+              "ms": 7221,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 8929,
+              "type": "player:damaged",
+              "detail": 2
+            },
+            {
+              "ms": 9320,
+              "type": "game:paused"
+            },
+            {
+              "ms": 9320,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 10331,
+              "type": "game:paused"
+            },
+            {
+              "ms": 10331,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 10752,
+              "type": "player:damaged",
+              "detail": 1
+            },
+            {
+              "ms": 11705,
+              "type": "game:paused"
+            },
+            {
+              "ms": 11705,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 12508,
+              "type": "player:damaged",
+              "detail": 0
+            },
+            {
+              "ms": 12509,
+              "type": "player:died",
+              "roomId": "well-yard",
+              "detail": "well-yard:rusher-1"
+            },
+            {
+              "ms": 12511,
+              "type": "game:paused"
+            },
+            {
+              "ms": 12511,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 13747,
+              "type": "game:paused"
+            },
+            {
+              "ms": 13747,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 14602,
+              "type": "run:ended",
+              "detail": "died"
+            },
+            {
+              "ms": 14602,
+              "type": "generation:started",
+              "detail": "well-yard,guardian-glade"
+            },
+            {
+              "ms": 14602,
+              "type": "storylet:fired",
+              "detail": "chronicle.remembers"
+            },
+            {
+              "ms": 15230,
+              "type": "game:paused"
+            },
+            {
+              "ms": 15230,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 18305,
+              "type": "intro:finished"
+            },
+            {
+              "ms": 33745,
+              "type": "run:continue",
+              "detail": 4
+            }
+          ]
+        },
+        {
+          "runId": "g4-r4",
+          "sessionRun": 4,
+          "generation": 4,
+          "heir": "Nye",
+          "startedAt": "2026-11-02T21:32:43.384Z",
+          "endedAt": null,
+          "activeMs": 610162,
+          "pausedMs": 1780324,
+          "gameMs": null,
+          "cause": null,
+          "abandoned": false,
+          "continued": null,
+          "deathToContinueMs": null,
+          "introMs": null,
+          "firstInputMs": 2655,
+          "sincePreviousDeathMs": 21237,
+          "sincePreviousDeathToInputMs": 23892,
+          "death": null,
+          "loot": {
+            "picked": 285,
+            "banked": 44,
+            "bankVisits": 1,
+            "carriedAtEnd": 0,
+            "lostToRelic": 0,
+            "spilled": 77,
+            "relicsRecovered": [
+              {
+                "relicId": "relic-2",
+                "coins": 11,
+                "fromGeneration": 2,
+                "roomId": "pot-corridor"
+              }
+            ]
+          },
+          "counts": {
+            "smashes": 24,
+            "dashSmashes": 0,
+            "smashesByKind": {
+              "pot": 5,
+              "cracked-wall": 1,
+              "crate": 1,
+              "bramble": 16,
+              "barrel": 1
+            },
+            "kills": 18,
+            "killsByKind": {
+              "weak-rusher": 1,
+              "rusher": 13,
+              "caster": 3,
+              "swarm": 1
+            },
+            "dashes": 8,
+            "attacks": 188,
+            "interacts": 30,
+            "hitsTaken": 9,
+            "heartsLost": 1.875,
+            "chestsOpened": 8,
+            "wallsBroken": 1,
+            "inheritedChestOpened": false,
+            "itemsGranted": [
+              "lodestone"
+            ],
+            "notesShown": 0,
+            "hitsByKind": {
+              "rusher": 5,
+              "caster": 2,
+              "swarm": 2
+            },
+            "swarmHits": 2,
+            "swarmCritterKills": 6
+          },
+          "rooms": [
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 5,
+              "durationMs": 19172,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "pot-corridor",
+              "stateId": "collapsed",
+              "changed": true,
+              "enteredMs": 19182,
+              "durationMs": 18357,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "dash-gap",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 37546,
+              "durationMs": 9196,
+              "pouchOnEntry": 16,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "cracked-wall",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 46754,
+              "durationMs": 22997,
+              "pouchOnEntry": 19,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "dash-gap",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 69754,
+              "durationMs": 10315,
+              "pouchOnEntry": 34,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "cracked-wall",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 80071,
+              "durationMs": 2658,
+              "pouchOnEntry": 34,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "back-alley",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 82736,
+              "durationMs": 20967,
+              "pouchOnEntry": 34,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "market-street",
+              "stateId": "barricaded",
+              "changed": true,
+              "enteredMs": 103707,
+              "durationMs": 14918,
+              "pouchOnEntry": 38,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "village",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 118629,
+              "durationMs": 35547,
+              "pouchOnEntry": 44,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "well-yard",
+              "stateId": "flooded",
+              "changed": true,
+              "enteredMs": 154186,
+              "durationMs": 6078,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "cellar",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 160271,
+              "durationMs": 14566,
+              "pouchOnEntry": 0,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "well-yard",
+              "stateId": "flooded",
+              "changed": true,
+              "enteredMs": 174840,
+              "durationMs": 11346,
+              "pouchOnEntry": 21,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "chapel",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 186191,
+              "durationMs": 47005,
+              "pouchOnEntry": 21,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "back-alley",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 233200,
+              "durationMs": 5702,
+              "pouchOnEntry": 36,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "forest-edge",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 238917,
+              "durationMs": 16942,
+              "pouchOnEntry": 36,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "bramble-path",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 255896,
+              "durationMs": 28244,
+              "pouchOnEntry": 40,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "ember-hollow",
+              "stateId": "collapsed",
+              "changed": true,
+              "enteredMs": 284161,
+              "durationMs": 45808,
+              "pouchOnEntry": 69,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "mossy-bridge",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 329984,
+              "durationMs": 18889,
+              "pouchOnEntry": 91,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "woodcutter-camp",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 348891,
+              "durationMs": 9708,
+              "pouchOnEntry": 91,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "fallen-oak",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 358611,
+              "durationMs": 16381,
+              "pouchOnEntry": 98,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "swarm-hive",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 375013,
+              "durationMs": 31247,
+              "pouchOnEntry": 103,
+              "hitsTaken": 2
+            },
+            {
+              "roomId": "mushroom-ring",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 406279,
+              "durationMs": 16392,
+              "pouchOnEntry": 112,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "thorn-maze",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 422693,
+              "durationMs": 85251,
+              "pouchOnEntry": 120,
+              "hitsTaken": 1
+            },
+            {
+              "roomId": "stag-approach",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 507962,
+              "durationMs": 13951,
+              "pouchOnEntry": 149,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "guardian-glade",
+              "stateId": "overgrown",
+              "changed": true,
+              "enteredMs": 521929,
+              "durationMs": 36397,
+              "pouchOnEntry": 149,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "stag-approach",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 558329,
+              "durationMs": 7262,
+              "pouchOnEntry": 164,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "guardian-glade",
+              "stateId": "overgrown",
+              "changed": true,
+              "enteredMs": 565594,
+              "durationMs": 12158,
+              "pouchOnEntry": 164,
+              "hitsTaken": 0
+            },
+            {
+              "roomId": "seal-stone",
+              "stateId": "base",
+              "changed": false,
+              "enteredMs": 577763,
+              "durationMs": null,
+              "pouchOnEntry": 164,
+              "hitsTaken": 0
+            }
+          ],
+          "changedRooms": [
+            "well-yard",
+            "guardian-glade"
+          ],
+          "changedRoomsEntered": [
+            {
+              "roomId": "well-yard",
+              "msIntoRun": 154186,
+              "sawTell": true
+            },
+            {
+              "roomId": "guardian-glade",
+              "msIntoRun": 521929,
+              "sawTell": true
+            }
+          ],
+          "tellsSeen": [
+            {
+              "roomId": "pot-corridor",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 397
+            },
+            {
+              "roomId": "market-street",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 397
+            },
+            {
+              "roomId": "well-yard",
+              "via": "board",
+              "fromRoomId": "village",
+              "msIntoRun": 397
+            },
+            {
+              "roomId": "well-yard",
+              "via": "door",
+              "fromRoomId": "village",
+              "msIntoRun": 4811
+            },
+            {
+              "roomId": "pot-corridor",
+              "via": "door",
+              "fromRoomId": "village",
+              "msIntoRun": 14801
+            },
+            {
+              "roomId": "market-street",
+              "via": "door",
+              "fromRoomId": "back-alley",
+              "msIntoRun": 95359
+            },
+            {
+              "roomId": "ember-hollow",
+              "via": "door",
+              "fromRoomId": "bramble-path",
+              "msIntoRun": 278081
+            },
+            {
+              "roomId": "guardian-glade",
+              "via": "board",
+              "fromRoomId": "stag-approach",
+              "msIntoRun": 507962
+            },
+            {
+              "roomId": "guardian-glade",
+              "via": "door",
+              "fromRoomId": "stag-approach",
+              "msIntoRun": 516083
+            }
+          ],
+          "prizeChests": [
+            {
+              "chestId": "prize-cairn-offering",
+              "roomId": "ember-hollow",
+              "msIntoRun": 288569,
+              "changedThisGeneration": false
+            },
+            {
+              "chestId": "prize-thicket-cache",
+              "roomId": "guardian-glade",
+              "msIntoRun": 528321,
+              "changedThisGeneration": true
+            }
+          ],
+          "prizesInChangedRooms": 1,
+          "magic": {
+            "casts": 0,
+            "castsRefused": 0,
+            "spellBursts": 0,
+            "spellKills": 0,
+            "spellSmashes": 0,
+            "finds": [
+              {
+                "itemId": "lodestone",
+                "source": "shrine",
+                "stack": 1,
+                "roomId": "mushroom-ring",
+                "msIntoRun": 411523
+              }
+            ],
+            "findsBySource": {
+              "shrine": 1
+            }
+          },
+          "story": {
+            "barks": {
+              "bark": 8
+            },
+            "npcTalks": 1,
+            "storylets": 8
+          },
+          "guardian": {
+            "attempts": 2,
+            "encounters": [
+              {
+                "guardianId": "old-stag",
+                "disposition": "wary",
+                "msIntoRun": 521929
+              },
+              {
+                "guardianId": "old-stag",
+                "disposition": "friendly",
+                "msIntoRun": 565595
+              }
+            ],
+            "yielded": 1,
+            "outcomes": [
+              {
+                "guardianId": "old-stag",
+                "outcome": "spared",
+                "msIntoRun": 558326
+              }
+            ],
+            "sealBroken": true
+          },
+          "decisions": {
+            "banked": 1,
+            "pushedOn": 0,
+            "returnedWithCoins": 1
+          },
+          "distanceM": 734.7558272716518,
+          "timeline": [
+            {
+              "ms": 0,
+              "type": "run:started",
+              "detail": 4
+            },
+            {
+              "ms": 5,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 5,
+              "type": "storylet:fired",
+              "roomId": "village",
+              "detail": "place.home"
+            },
+            {
+              "ms": 397,
+              "type": "tell:seen",
+              "roomId": "pot-corridor"
+            },
+            {
+              "ms": 397,
+              "type": "tell:seen",
+              "roomId": "market-street"
+            },
+            {
+              "ms": 397,
+              "type": "tell:seen",
+              "roomId": "well-yard"
+            },
+            {
+              "ms": 1568,
+              "type": "game:paused"
+            },
+            {
+              "ms": 1568,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 2404,
+              "type": "game:paused"
+            },
+            {
+              "ms": 2404,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 2655,
+              "type": "input:first"
+            },
+            {
+              "ms": 4597,
+              "type": "game:paused"
+            },
+            {
+              "ms": 4597,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 4811,
+              "type": "tell:seen",
+              "roomId": "well-yard"
+            },
+            {
+              "ms": 10102,
+              "type": "game:paused"
+            },
+            {
+              "ms": 10102,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 10214,
+              "type": "npc:talked",
+              "roomId": "village",
+              "detail": "elder"
+            },
+            {
+              "ms": 10215,
+              "type": "storylet:fired",
+              "roomId": "village",
+              "detail": "elder.elders"
+            },
+            {
+              "ms": 11961,
+              "type": "game:paused"
+            },
+            {
+              "ms": 11961,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 14801,
+              "type": "tell:seen",
+              "roomId": "pot-corridor"
+            },
+            {
+              "ms": 18295,
+              "type": "game:paused"
+            },
+            {
+              "ms": 18295,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 19182,
+              "type": "room:entered",
+              "roomId": "pot-corridor",
+              "detail": "collapsed"
+            },
+            {
+              "ms": 19183,
+              "type": "storylet:fired",
+              "roomId": "pot-corridor",
+              "detail": "place.collapsed"
+            },
+            {
+              "ms": 22345,
+              "type": "game:paused"
+            },
+            {
+              "ms": 22345,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 23354,
+              "type": "relic:recovered",
+              "roomId": "pot-corridor",
+              "detail": 11
+            },
+            {
+              "ms": 25131,
+              "type": "game:paused"
+            },
+            {
+              "ms": 25131,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 26864,
+              "type": "game:paused"
+            },
+            {
+              "ms": 26864,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 28001,
+              "type": "game:paused"
+            },
+            {
+              "ms": 28001,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 29047,
+              "type": "game:paused"
+            },
+            {
+              "ms": 29047,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 30340,
+              "type": "game:paused"
+            },
+            {
+              "ms": 30340,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 30730,
+              "type": "enemy:died",
+              "roomId": "pot-corridor",
+              "detail": "weak-rusher"
+            },
+            {
+              "ms": 31877,
+              "type": "game:paused"
+            },
+            {
+              "ms": 31877,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 33085,
+              "type": "breakable:smashed",
+              "roomId": "pot-corridor",
+              "detail": "pot"
+            },
+            {
+              "ms": 36795,
+              "type": "game:paused"
+            },
+            {
+              "ms": 36795,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 37546,
+              "type": "room:entered",
+              "roomId": "dash-gap",
+              "detail": "base"
+            },
+            {
+              "ms": 40157,
+              "type": "game:paused"
+            },
+            {
+              "ms": 40157,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 41940,
+              "type": "game:paused"
+            },
+            {
+              "ms": 41940,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 44317,
+              "type": "game:paused"
+            },
+            {
+              "ms": 44317,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 44572,
+              "type": "breakable:smashed",
+              "roomId": "dash-gap",
+              "detail": "pot"
+            },
+            {
+              "ms": 46754,
+              "type": "room:entered",
+              "roomId": "cracked-wall",
+              "detail": "base"
+            },
+            {
+              "ms": 49804,
+              "type": "game:paused"
+            },
+            {
+              "ms": 49804,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 53227,
+              "type": "wall:broken",
+              "roomId": "cracked-wall"
+            },
+            {
+              "ms": 53228,
+              "type": "breakable:smashed",
+              "roomId": "cracked-wall",
+              "detail": "cracked-wall"
+            },
+            {
+              "ms": 54210,
+              "type": "game:paused"
+            },
+            {
+              "ms": 54210,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 55231,
+              "type": "chest:opened",
+              "roomId": "cracked-wall",
+              "detail": "hidden"
+            },
+            {
+              "ms": 56793,
+              "type": "game:paused"
+            },
+            {
+              "ms": 56793,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 64701,
+              "type": "game:paused"
+            },
+            {
+              "ms": 64701,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 69455,
+              "type": "game:paused"
+            },
+            {
+              "ms": 69455,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 69754,
+              "type": "room:entered",
+              "roomId": "dash-gap",
+              "detail": "base"
+            },
+            {
+              "ms": 75575,
+              "type": "game:paused"
+            },
+            {
+              "ms": 75575,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 80071,
+              "type": "room:entered",
+              "roomId": "cracked-wall",
+              "detail": "base"
+            },
+            {
+              "ms": 81120,
+              "type": "game:paused"
+            },
+            {
+              "ms": 81120,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 82736,
+              "type": "room:entered",
+              "roomId": "back-alley",
+              "detail": "base"
+            },
+            {
+              "ms": 82737,
+              "type": "storylet:fired",
+              "roomId": "back-alley",
+              "detail": "place.gate"
+            },
+            {
+              "ms": 86284,
+              "type": "game:paused"
+            },
+            {
+              "ms": 86284,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 86387,
+              "type": "player:damaged",
+              "detail": 2.75
+            },
+            {
+              "ms": 87579,
+              "type": "game:paused"
+            },
+            {
+              "ms": 87579,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 89013,
+              "type": "game:paused"
+            },
+            {
+              "ms": 89013,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 89124,
+              "type": "enemy:died",
+              "roomId": "back-alley",
+              "detail": "rusher"
+            },
+            {
+              "ms": 90495,
+              "type": "game:paused"
+            },
+            {
+              "ms": 90495,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 95054,
+              "type": "game:paused"
+            },
+            {
+              "ms": 95054,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 95359,
+              "type": "tell:seen",
+              "roomId": "market-street"
+            },
+            {
+              "ms": 98610,
+              "type": "game:paused"
+            },
+            {
+              "ms": 98610,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 103129,
+              "type": "game:paused"
+            },
+            {
+              "ms": 103129,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 103707,
+              "type": "room:entered",
+              "roomId": "market-street",
+              "detail": "barricaded"
+            },
+            {
+              "ms": 106574,
+              "type": "game:paused"
+            },
+            {
+              "ms": 106574,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 106901,
+              "type": "player:damaged",
+              "detail": 2.5
+            },
+            {
+              "ms": 107449,
+              "type": "game:paused"
+            },
+            {
+              "ms": 107449,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 107573,
+              "type": "breakable:smashed",
+              "roomId": "market-street",
+              "detail": "pot"
+            },
+            {
+              "ms": 108571,
+              "type": "game:paused"
+            },
+            {
+              "ms": 108571,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 109674,
+              "type": "game:paused"
+            },
+            {
+              "ms": 109674,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 109898,
+              "type": "enemy:died",
+              "roomId": "market-street",
+              "detail": "rusher"
+            },
+            {
+              "ms": 111065,
+              "type": "game:paused"
+            },
+            {
+              "ms": 111065,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 116997,
+              "type": "game:paused"
+            },
+            {
+              "ms": 116997,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 118629,
+              "type": "room:entered",
+              "roomId": "village",
+              "detail": "base"
+            },
+            {
+              "ms": 121813,
+              "type": "game:paused"
+            },
+            {
+              "ms": 121813,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 125145,
+              "type": "game:paused"
+            },
+            {
+              "ms": 125145,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 127104,
+              "type": "game:paused"
+            },
+            {
+              "ms": 127104,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 128745,
+              "type": "loot:banked",
+              "detail": 44
+            },
+            {
+              "ms": 129873,
+              "type": "game:paused"
+            },
+            {
+              "ms": 129873,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 134764,
+              "type": "game:paused"
+            },
+            {
+              "ms": 134764,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 138579,
+              "type": "game:paused"
+            },
+            {
+              "ms": 138579,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 147212,
+              "type": "game:paused"
+            },
+            {
+              "ms": 147212,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 150188,
+              "type": "game:paused"
+            },
+            {
+              "ms": 150188,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 153350,
+              "type": "game:paused"
+            },
+            {
+              "ms": 153350,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 154186,
+              "type": "room:entered",
+              "roomId": "well-yard",
+              "detail": "flooded"
+            },
+            {
+              "ms": 154186,
+              "type": "storylet:fired",
+              "roomId": "well-yard",
+              "detail": "place.flooded"
+            },
+            {
+              "ms": 156971,
+              "type": "game:paused"
+            },
+            {
+              "ms": 156971,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 160271,
+              "type": "room:entered",
+              "roomId": "cellar",
+              "detail": "base"
+            },
+            {
+              "ms": 162957,
+              "type": "game:paused"
+            },
+            {
+              "ms": 162957,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 165185,
+              "type": "game:paused"
+            },
+            {
+              "ms": 165185,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 166845,
+              "type": "enemy:died",
+              "roomId": "cellar",
+              "detail": "caster"
+            },
+            {
+              "ms": 167270,
+              "type": "breakable:smashed",
+              "roomId": "cellar",
+              "detail": "crate"
+            },
+            {
+              "ms": 167700,
+              "type": "game:paused"
+            },
+            {
+              "ms": 167700,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 169121,
+              "type": "chest:opened",
+              "roomId": "cellar",
+              "detail": "normal"
+            },
+            {
+              "ms": 170295,
+              "type": "game:paused"
+            },
+            {
+              "ms": 170295,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 170557,
+              "type": "game:paused"
+            },
+            {
+              "ms": 170557,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 174840,
+              "type": "room:entered",
+              "roomId": "well-yard",
+              "detail": "flooded"
+            },
+            {
+              "ms": 174840,
+              "type": "storylet:fired",
+              "roomId": "well-yard",
+              "detail": "place.fell-here"
+            },
+            {
+              "ms": 176728,
+              "type": "game:paused"
+            },
+            {
+              "ms": 176728,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 181918,
+              "type": "game:paused"
+            },
+            {
+              "ms": 181918,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 182250,
+              "type": "player:damaged",
+              "detail": 2.25
+            },
+            {
+              "ms": 184075,
+              "type": "game:paused"
+            },
+            {
+              "ms": 184075,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 185371,
+              "type": "game:paused"
+            },
+            {
+              "ms": 185371,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 186191,
+              "type": "room:entered",
+              "roomId": "chapel",
+              "detail": "base"
+            },
+            {
+              "ms": 186192,
+              "type": "storylet:fired",
+              "roomId": "chapel",
+              "detail": "place.chapel"
+            },
+            {
+              "ms": 188807,
+              "type": "game:paused"
+            },
+            {
+              "ms": 188807,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 191188,
+              "type": "game:paused"
+            },
+            {
+              "ms": 191188,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 193623,
+              "type": "game:paused"
+            },
+            {
+              "ms": 193623,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 195503,
+              "type": "game:paused"
+            },
+            {
+              "ms": 195503,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 196525,
+              "type": "game:paused"
+            },
+            {
+              "ms": 196525,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 197156,
+              "type": "player:damaged",
+              "detail": 2
+            },
+            {
+              "ms": 197631,
+              "type": "game:paused"
+            },
+            {
+              "ms": 197631,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 199534,
+              "type": "game:paused"
+            },
+            {
+              "ms": 199534,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 201059,
+              "type": "game:paused"
+            },
+            {
+              "ms": 201059,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 202723,
+              "type": "enemy:died",
+              "roomId": "chapel",
+              "detail": "caster"
+            },
+            {
+              "ms": 203191,
+              "type": "game:paused"
+            },
+            {
+              "ms": 203191,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 204538,
+              "type": "game:paused"
+            },
+            {
+              "ms": 204538,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 207243,
+              "type": "game:paused"
+            },
+            {
+              "ms": 207243,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 211408,
+              "type": "game:paused"
+            },
+            {
+              "ms": 211408,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 214512,
+              "type": "game:paused"
+            },
+            {
+              "ms": 214512,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 215573,
+              "type": "chest:opened",
+              "roomId": "chapel",
+              "detail": "normal"
+            },
+            {
+              "ms": 217095,
+              "type": "game:paused"
+            },
+            {
+              "ms": 217095,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 223869,
+              "type": "game:paused"
+            },
+            {
+              "ms": 223869,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 226763,
+              "type": "game:paused"
+            },
+            {
+              "ms": 226763,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 233200,
+              "type": "room:entered",
+              "roomId": "back-alley",
+              "detail": "base"
+            },
+            {
+              "ms": 237172,
+              "type": "game:paused"
+            },
+            {
+              "ms": 237172,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 238917,
+              "type": "room:entered",
+              "roomId": "forest-edge",
+              "detail": "base"
+            },
+            {
+              "ms": 238917,
+              "type": "storylet:fired",
+              "roomId": "forest-edge",
+              "detail": "place.forest"
+            },
+            {
+              "ms": 242712,
+              "type": "game:paused"
+            },
+            {
+              "ms": 242712,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 244726,
+              "type": "game:paused"
+            },
+            {
+              "ms": 244726,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 246771,
+              "type": "game:paused"
+            },
+            {
+              "ms": 246771,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 247914,
+              "type": "game:paused"
+            },
+            {
+              "ms": 247914,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 248047,
+              "type": "enemy:died",
+              "roomId": "forest-edge",
+              "detail": "rusher"
+            },
+            {
+              "ms": 249022,
+              "type": "game:paused"
+            },
+            {
+              "ms": 249022,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 255337,
+              "type": "game:paused"
+            },
+            {
+              "ms": 255337,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 255896,
+              "type": "room:entered",
+              "roomId": "bramble-path",
+              "detail": "base"
+            },
+            {
+              "ms": 259707,
+              "type": "game:paused"
+            },
+            {
+              "ms": 259707,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 261028,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 261029,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 261029,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 261029,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 262796,
+              "type": "game:paused"
+            },
+            {
+              "ms": 262796,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 263886,
+              "type": "game:paused"
+            },
+            {
+              "ms": 263886,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 264371,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 264372,
+              "type": "enemy:died",
+              "roomId": "bramble-path",
+              "detail": "rusher"
+            },
+            {
+              "ms": 265757,
+              "type": "game:paused"
+            },
+            {
+              "ms": 265757,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 266529,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 266530,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 267735,
+              "type": "game:paused"
+            },
+            {
+              "ms": 267735,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 267838,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 267839,
+              "type": "breakable:smashed",
+              "roomId": "bramble-path",
+              "detail": "bramble"
+            },
+            {
+              "ms": 267839,
+              "type": "enemy:died",
+              "roomId": "bramble-path",
+              "detail": "rusher"
+            },
+            {
+              "ms": 269130,
+              "type": "game:paused"
+            },
+            {
+              "ms": 269130,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 272912,
+              "type": "game:paused"
+            },
+            {
+              "ms": 272912,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 273043,
+              "type": "chest:opened",
+              "roomId": "bramble-path",
+              "detail": "normal"
+            },
+            {
+              "ms": 275136,
+              "type": "game:paused"
+            },
+            {
+              "ms": 275136,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 278081,
+              "type": "tell:seen",
+              "roomId": "ember-hollow"
+            },
+            {
+              "ms": 282471,
+              "type": "game:paused"
+            },
+            {
+              "ms": 282471,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 284161,
+              "type": "room:entered",
+              "roomId": "ember-hollow",
+              "detail": "collapsed"
+            },
+            {
+              "ms": 286193,
+              "type": "game:paused"
+            },
+            {
+              "ms": 286193,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 288569,
+              "type": "chest:opened",
+              "roomId": "ember-hollow",
+              "detail": "normal"
+            },
+            {
+              "ms": 288569,
+              "type": "prize",
+              "roomId": "ember-hollow",
+              "detail": "prize-cairn-offering"
+            },
+            {
+              "ms": 290261,
+              "type": "game:paused"
+            },
+            {
+              "ms": 290261,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 291221,
+              "type": "enemy:died",
+              "roomId": "ember-hollow",
+              "detail": "rusher"
+            },
+            {
+              "ms": 291822,
+              "type": "game:paused"
+            },
+            {
+              "ms": 291822,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 294744,
+              "type": "player:damaged",
+              "detail": 1.75
+            },
+            {
+              "ms": 295849,
+              "type": "game:paused"
+            },
+            {
+              "ms": 295849,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 296827,
+              "type": "enemy:died",
+              "roomId": "ember-hollow",
+              "detail": "rusher"
+            },
+            {
+              "ms": 297286,
+              "type": "game:paused"
+            },
+            {
+              "ms": 297286,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 298915,
+              "type": "game:paused"
+            },
+            {
+              "ms": 298915,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 303004,
+              "type": "game:paused"
+            },
+            {
+              "ms": 303004,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 307638,
+              "type": "game:paused"
+            },
+            {
+              "ms": 307638,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 310885,
+              "type": "game:paused"
+            },
+            {
+              "ms": 310885,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 315203,
+              "type": "game:paused"
+            },
+            {
+              "ms": 315203,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 321190,
+              "type": "game:paused"
+            },
+            {
+              "ms": 321190,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 326620,
+              "type": "game:paused"
+            },
+            {
+              "ms": 326620,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 326910,
+              "type": "breakable:smashed",
+              "roomId": "ember-hollow",
+              "detail": "bramble"
+            },
+            {
+              "ms": 326911,
+              "type": "breakable:smashed",
+              "roomId": "ember-hollow",
+              "detail": "bramble"
+            },
+            {
+              "ms": 328379,
+              "type": "game:paused"
+            },
+            {
+              "ms": 328379,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 329984,
+              "type": "room:entered",
+              "roomId": "mossy-bridge",
+              "detail": "base"
+            },
+            {
+              "ms": 333845,
+              "type": "game:paused"
+            },
+            {
+              "ms": 333845,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 335445,
+              "type": "game:paused"
+            },
+            {
+              "ms": 335445,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 338087,
+              "type": "game:paused"
+            },
+            {
+              "ms": 338087,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 340597,
+              "type": "game:paused"
+            },
+            {
+              "ms": 340597,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 340683,
+              "type": "player:damaged",
+              "detail": 1.5
+            },
+            {
+              "ms": 341479,
+              "type": "game:paused"
+            },
+            {
+              "ms": 341479,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 346110,
+              "type": "game:paused"
+            },
+            {
+              "ms": 346110,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 347603,
+              "type": "game:paused"
+            },
+            {
+              "ms": 347603,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 348891,
+              "type": "room:entered",
+              "roomId": "woodcutter-camp",
+              "detail": "base"
+            },
+            {
+              "ms": 351885,
+              "type": "game:paused"
+            },
+            {
+              "ms": 351885,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 353041,
+              "type": "breakable:smashed",
+              "roomId": "woodcutter-camp",
+              "detail": "barrel"
+            },
+            {
+              "ms": 353042,
+              "type": "enemy:died",
+              "roomId": "woodcutter-camp",
+              "detail": "rusher"
+            },
+            {
+              "ms": 353512,
+              "type": "game:paused"
+            },
+            {
+              "ms": 353512,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 354997,
+              "type": "game:paused"
+            },
+            {
+              "ms": 354997,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 358611,
+              "type": "room:entered",
+              "roomId": "fallen-oak",
+              "detail": "base"
+            },
+            {
+              "ms": 360833,
+              "type": "game:paused"
+            },
+            {
+              "ms": 360833,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 361697,
+              "type": "game:paused"
+            },
+            {
+              "ms": 361697,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 363054,
+              "type": "enemy:died",
+              "roomId": "fallen-oak",
+              "detail": "rusher"
+            },
+            {
+              "ms": 363419,
+              "type": "game:paused"
+            },
+            {
+              "ms": 363419,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 365349,
+              "type": "game:paused"
+            },
+            {
+              "ms": 365349,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 367976,
+              "type": "game:paused"
+            },
+            {
+              "ms": 367976,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 368242,
+              "type": "breakable:smashed",
+              "roomId": "fallen-oak",
+              "detail": "bramble"
+            },
+            {
+              "ms": 371172,
+              "type": "game:paused"
+            },
+            {
+              "ms": 371172,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 375013,
+              "type": "room:entered",
+              "roomId": "swarm-hive",
+              "detail": "base"
+            },
+            {
+              "ms": 379335,
+              "type": "game:paused"
+            },
+            {
+              "ms": 379335,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 379851,
+              "type": "player:damaged",
+              "detail": 1.4375
+            },
+            {
+              "ms": 380078,
+              "type": "game:paused"
+            },
+            {
+              "ms": 380078,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 380196,
+              "type": "breakable:smashed",
+              "roomId": "swarm-hive",
+              "detail": "pot"
+            },
+            {
+              "ms": 380652,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 381096,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 381097,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 381536,
+              "type": "game:paused"
+            },
+            {
+              "ms": 381536,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 382749,
+              "type": "player:damaged",
+              "detail": 1.375
+            },
+            {
+              "ms": 382751,
+              "type": "game:paused"
+            },
+            {
+              "ms": 382751,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 382908,
+              "type": "breakable:smashed",
+              "roomId": "swarm-hive",
+              "detail": "pot"
+            },
+            {
+              "ms": 382908,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 384087,
+              "type": "game:paused"
+            },
+            {
+              "ms": 384087,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 385729,
+              "type": "game:paused"
+            },
+            {
+              "ms": 385729,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 386886,
+              "type": "game:paused"
+            },
+            {
+              "ms": 386886,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 388507,
+              "type": "game:paused"
+            },
+            {
+              "ms": 388507,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 389575,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 390302,
+              "type": "game:paused"
+            },
+            {
+              "ms": 390302,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 391613,
+              "type": "game:paused"
+            },
+            {
+              "ms": 391613,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 392548,
+              "type": "enemy:died",
+              "roomId": "swarm-hive",
+              "detail": "swarm"
+            },
+            {
+              "ms": 393180,
+              "type": "game:paused"
+            },
+            {
+              "ms": 393180,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 399077,
+              "type": "game:paused"
+            },
+            {
+              "ms": 399077,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 405018,
+              "type": "game:paused"
+            },
+            {
+              "ms": 405018,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 406279,
+              "type": "room:entered",
+              "roomId": "mushroom-ring",
+              "detail": "base"
+            },
+            {
+              "ms": 409604,
+              "type": "game:paused"
+            },
+            {
+              "ms": 409604,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 411523,
+              "type": "chest:opened",
+              "roomId": "mushroom-ring",
+              "detail": "shrine"
+            },
+            {
+              "ms": 411523,
+              "type": "item:granted",
+              "detail": "lodestone"
+            },
+            {
+              "ms": 413437,
+              "type": "game:paused"
+            },
+            {
+              "ms": 413437,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 414937,
+              "type": "enemy:died",
+              "roomId": "mushroom-ring",
+              "detail": "rusher"
+            },
+            {
+              "ms": 415357,
+              "type": "game:paused"
+            },
+            {
+              "ms": 415357,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 416755,
+              "type": "game:paused"
+            },
+            {
+              "ms": 416755,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 418102,
+              "type": "enemy:died",
+              "roomId": "mushroom-ring",
+              "detail": "rusher"
+            },
+            {
+              "ms": 418530,
+              "type": "game:paused"
+            },
+            {
+              "ms": 418530,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 419601,
+              "type": "game:paused"
+            },
+            {
+              "ms": 419601,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 422693,
+              "type": "room:entered",
+              "roomId": "thorn-maze",
+              "detail": "base"
+            },
+            {
+              "ms": 426872,
+              "type": "game:paused"
+            },
+            {
+              "ms": 426872,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 427163,
+              "type": "player:damaged",
+              "detail": 1.125
+            },
+            {
+              "ms": 427915,
+              "type": "game:paused"
+            },
+            {
+              "ms": 427915,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 428980,
+              "type": "game:paused"
+            },
+            {
+              "ms": 428980,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 429992,
+              "type": "game:paused"
+            },
+            {
+              "ms": 429992,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 431824,
+              "type": "game:paused"
+            },
+            {
+              "ms": 431824,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 432845,
+              "type": "game:paused"
+            },
+            {
+              "ms": 432845,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 434748,
+              "type": "game:paused"
+            },
+            {
+              "ms": 434748,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 435576,
+              "type": "game:paused"
+            },
+            {
+              "ms": 435576,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 436529,
+              "type": "game:paused"
+            },
+            {
+              "ms": 436529,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 437734,
+              "type": "game:paused"
+            },
+            {
+              "ms": 437734,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 439012,
+              "type": "enemy:died",
+              "roomId": "thorn-maze",
+              "detail": "rusher"
+            },
+            {
+              "ms": 439510,
+              "type": "game:paused"
+            },
+            {
+              "ms": 439510,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 441312,
+              "type": "game:paused"
+            },
+            {
+              "ms": 441312,
+              "type": "game:resumed"
+            },
+            {
+              "ms": 443495,
+              "type": "breakable:smashed",
+              "roomId": "thorn-maze",
+              "detail": "bramble"
+            },
+            {
+              "ms": 444010,
+              "type": "game:paused"
+            }
+          ]
+        }
+      ],
+      "runCount": 4,
+      "totalRunMs": 788944,
+      "gate": {
+        "dashSmashed": false,
+        "firstDashSmash": null,
+        "continuePressed": true,
+        "deathToContinueMs": 16978,
+        "endedWithoutContinue": false,
+        "secondRunStarted": true,
+        "secondRunEngaged": true,
+        "secondRunRoomsEntered": 3,
+        "deathToSecondRunInputMs": 19715,
+        "wentToLook": true,
+        "foundPrize": true,
+        "firstChangedRoomVisit": {
+          "sessionRun": 2,
+          "roomId": "market-street",
+          "msIntoRun": 12979,
+          "sawTell": true
+        },
+        "runsWithChanges": 3,
+        "runsThatLooked": 2,
+        "changedRoomsOffered": 6,
+        "changedRoomsEntered": 3,
+        "changedRoomsEnteredAfterTell": 3,
+        "prizesOpenedInChangedRooms": 1,
+        "runsThatOpenedAPrize": 1,
+        "decisionsPerRun": 1
+      }
+    }
+  ],
+  "targets": [
+    {
+      "id": "run-length",
+      "measure": "Median run length (min)",
+      "target": "10-15",
+      "value": 1.04,
+      "met": false,
+      "detail": "3 ended runs (a reload's halves joined)"
+    },
+    {
+      "id": "first-run-length",
+      "measure": "First run length (min)",
+      "target": "at least 4",
+      "value": 1.7,
+      "met": false,
+      "detail": "run g1-r1"
+    },
+    {
+      "id": "deaths-before-guardian",
+      "measure": "Deaths before the guardian is first reached",
+      "target": "2-4",
+      "value": 3,
+      "met": true,
+      "detail": "reached in run 4"
+    },
+    {
+      "id": "bank-rate",
+      "measure": "Runs that bank at least once",
+      "target": "40-70%",
+      "value": 0.33,
+      "met": false,
+      "detail": "1 of 3 ended runs"
+    },
+    {
+      "id": "relic-to-bank",
+      "measure": "Coins lost to relics per coin banked",
+      "target": "1:3 to 1:1 (0.33-1)",
+      "value": 0.34,
+      "met": true,
+      "detail": "17 lost, 50 banked"
+    },
+    {
+      "id": "forest-hits-first-visit",
+      "measure": "Hits taken per forest room, first visit",
+      "target": "0.5-1.5",
+      "value": 0.45,
+      "met": false,
+      "detail": "11 first visits"
+    },
+    {
+      "id": "changed-rooms-entered",
+      "measure": "Next heirs who entered at least one changed room",
+      "target": "every heir with changes",
+      "value": 0.5,
+      "met": false,
+      "detail": "1 of 2 ended runs with changed rooms"
+    },
+    {
+      "id": "guardian-outcomes",
+      "measure": "Guardian outcomes seen",
+      "target": "both spared and slain (across testers)",
+      "value": "spared",
+      "met": false,
+      "detail": "pool exports from several testers for this one"
+    }
+  ]
+}

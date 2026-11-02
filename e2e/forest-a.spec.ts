@@ -153,3 +153,31 @@ test('the bramble-path lane rushers reach a heir in the south lane (QA P7)', asy
 		.toBe(true);
 	expect(errors).toEqual([]);
 });
+
+test('a cinematic cut short by a death never hides the pins in the next run (#155)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'forest-a-cinematic-reset', 'room=back-alley');
+	// A cinematic starts and the heir dies before it ends, so cinematic:ended never comes.
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.ctx.bus.emit('cinematic:started', { id: 'cut-short' });
+		g.do('nextGeneration');
+	});
+	await page.waitForFunction(() => {
+		const g = window.__game as Any;
+		if (g.awaitingContinue) g.do('continueRun');
+		return g.generation === 2 && g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+	});
+	// The next run walks into forest-edge with the bramble path changed: its east pin shows.
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.do('setSettings', { damageTaken: 0 });
+		const rec = g.ctx.kingdom.room('bramble-path');
+		rec.stateId = 'scorched';
+		rec.changedInGeneration = 2;
+		g.do('enterRoom', 'forest-edge', 'south');
+	});
+	await expect.poll(() => page.evaluate(() => Boolean((window.__game as Any).ctx.scene.getObjectByName('tell-pin:east')?.visible)), { timeout: 10_000 }).toBe(true);
+	expect(errors).toEqual([]);
+});

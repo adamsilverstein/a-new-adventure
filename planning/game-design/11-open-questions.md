@@ -5,7 +5,7 @@
 
 ## Open items
 
-- [ ] O1: Measure real agent leverage during the prototype: director hours in vs shipped, tested features out. Assumed ~100x. (blocked on: P0-02)
+- [ ] O1: Measure real agent leverage during the prototype: director hours in vs shipped, tested features out. Assumed ~100x. (blocked on: P0-02) First measure, M1 + M2: [17-leverage-m1-m2.md](17-leverage-m1-m2.md), an estimate until director time is logged (D38).
 - [ ] O2: Consider a two-week jam-scale project before or alongside the prototype to exercise the full ship pipeline (build, store page, upload) with agents. (blocked on: P0-04)
 - [ ] O3: Decide the policy for AI art in Steam store assets (capsule, screenshots) before the Steam port; disclosure is mandatory and capsule backlash is documented. (blocked on: P0-11)
 - [x] O4: Scope of the runtime AI: what exactly does the LLM decide (world-state changes between generations, text/lore, NPC dialogue, quests) versus what is authored or rule-based? (blocked on: P1-05) -> D4

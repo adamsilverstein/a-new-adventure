@@ -1,0 +1,33 @@
+{
+	"generations": [
+		{
+			"age": "young",
+			"height": 1.7,
+			"hair": "crop",
+			"beard": "none",
+			"screenPx": 68,
+			"headPx": 13
+		},
+		{
+			"age": "adult",
+			"height": 2.08,
+			"hair": "crop",
+			"beard": "none",
+			"screenPx": 85,
+			"headPx": 12
+		},
+		{
+			"age": "old",
+			"height": 1.9,
+			"hair": "ring",
+			"beard": "short",
+			"screenPx": 77,
+			"headPx": 20
+		}
+	],
+	"chest": {
+		"cinematic": "stash-open:kneel",
+		"heir": "Fenna",
+		"generation": 3
+	}
+}

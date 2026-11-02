@@ -130,9 +130,9 @@ test.describe('hud', () => {
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
 		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
 		test.setTimeout(60_000);
-		// No renderer: the budget is hud/ and generation/ timing, and the card counts at most 0.1 s per frame
-		// (MAX_FRAME_SECONDS), so CI's software GL under 10 fps stretched it to 10.07-10.25 s of game time (#159).
-		// #169 tracks making the card's pace independent of frame rate.
+		// No renderer: the budget is hud/ and generation/ timing, and CI's software GL ran under 10 fps, which
+		// stretched the card to 10.07-10.25 s of game time (#159). #169 keeps the card to real time on slow
+		// frames now, and the at-4-fps test covers that; this one stays on hud/ and generation/ alone.
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-death&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 

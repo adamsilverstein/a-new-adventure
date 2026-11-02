@@ -21,7 +21,7 @@ await mkdir(out, { recursive: true });
 
 const server = await createServer({ root: repo, configFile: `${repo}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=metal', '--ignore-gpu-blocklist'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output', '--use-angle=metal', '--ignore-gpu-blocklist'] });
 const notes = {};
 
 /** A fresh page on a fresh kingdom, the heir in `room`. */

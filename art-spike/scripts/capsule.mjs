@@ -38,7 +38,7 @@ const CAPSULES = [
 
 const server = await createServer({ root: repo, configFile: `${repo}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output'] });
 const page = await browser.newPage({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 2 });
 page.on('pageerror', (e) => console.error('pageerror', e.message));
 

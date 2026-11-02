@@ -21,7 +21,7 @@ await mkdir(out, { recursive: true });
 
 const server = await createServer({ configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 
 const AGES = ['young', 'adult', 'old'];
 /** Centre crop at 720p around a single heir at the origin (the game keeps the heir near screen centre). */

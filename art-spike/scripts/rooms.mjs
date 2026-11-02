@@ -47,7 +47,7 @@ await server.listen();
 // The real GPU where there is one (Metal on a Mac), so frame times mean something; ART_SWIFTSHADER=1 for CI-like software GL.
 const browser = await chromium.launch({
 	headless: true,
-	args: ['--mute-audio', ...(process.env.ART_SWIFTSHADER === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--ignore-gpu-blocklist'])],
+	args: ['--mute-audio', '--disable-audio-output', ...(process.env.ART_SWIFTSHADER === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--ignore-gpu-blocklist'])],
 });
 
 const stats = [];

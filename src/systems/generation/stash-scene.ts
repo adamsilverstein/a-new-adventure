@@ -26,6 +26,7 @@ const ANCESTOR_SCALE = 1.15;
 /**
  * The grandfather: src/art's heir for the stored look, aged old, on its own
  * translucent copy of the heir material (`ownMaterial()` keeps the warm rim).
+ * Only a faint warm glow on top, so his cape, sash and hair keep the family's colours (#173).
  */
 export function buildAncestorFigure(look: HeirLook): { group: Group; materials: MeshStandardMaterial[]; dispose(): void } {
 	const heir = buildHeir(atAge(look, 'old'));
@@ -36,7 +37,7 @@ export function buildAncestorFigure(look: HeirLook): { group: Group; materials: 
 	ghost.transparent = true;
 	ghost.depthWrite = false;
 	ghost.opacity = 0;
-	ghost.emissive.setHSL(0.58, 0.5, 0.45);
+	ghost.emissive.setHSL(0.11, 0.6, 0.08);
 	return { group: heir.group, materials: [ghost], dispose: () => heir.dispose() };
 }
 

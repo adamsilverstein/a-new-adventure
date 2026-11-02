@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -100,5 +100,39 @@ describe('M2 HUD maths', () => {
 		expect(bubblePlacement({ x: 0, y: 0, z: 0.5 }, 800, 600, 20)).toEqual({ x: 400, y: 300, visible: true });
 		expect(bubblePlacement({ x: 2, y: 2, z: 0.5 }, 800, 600, 20)).toEqual({ x: 780, y: 40, visible: true });
 		expect(bubblePlacement({ x: 0, y: 0, z: 1.5 }, 800, 600, 20).visible).toBe(false);
+	});
+});
+
+describe('cardFrameSeconds', () => {
+	/** Seconds of real time until a card of `seconds` finishes, at the given frame times. */
+	const cardWall = (seconds: number, frames: (i: number) => number) => {
+		let card = 0;
+		let wall = 0;
+		let slow = false;
+		for (let i = 0; card < seconds; i++) {
+			const dt = frames(i);
+			card += cardFrameSeconds(dt, slow);
+			slow = dt > CARD_HITCH_SECONDS;
+			wall += dt;
+		}
+		return wall;
+	};
+
+	it('counts normal frames in full', () => {
+		expect(cardFrameSeconds(1 / 60, false)).toBe(1 / 60);
+		expect(cardFrameSeconds(1 / 60, true)).toBe(1 / 60);
+		expect(cardWall(2, () => 1 / 60)).toBeCloseTo(2, 1);
+	});
+
+	it('clamps a lone hitch so it cannot eat the card unseen', () => {
+		expect(cardFrameSeconds(3, false)).toBe(CARD_HITCH_SECONDS);
+		// A 1.5 s hitch on the first frame leaves almost all of the card to see.
+		expect(cardWall(2, (i) => (i === 0 ? 1.5 : 1 / 60))).toBeGreaterThan(1.5 + 1.8);
+	});
+
+	it('keeps to real time on a machine that stays slow (#169)', () => {
+		expect(cardFrameSeconds(0.25, true)).toBe(0.25);
+		// At 4 fps the 3.5 s chronicle card takes about 3.6 s, not the 8.75 s a per-frame clamp gave.
+		expect(cardWall(3.5, () => 0.25)).toBeLessThan(3.5 + 0.25 + 0.1);
 	});
 });

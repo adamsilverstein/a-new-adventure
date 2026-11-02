@@ -115,3 +115,15 @@ export function bubblePlacement(ndc: { x: number; y: number; z: number }, width:
 		visible: true,
 	};
 }
+
+/** Longest lone frame the card counts, so a hitch on boot or death can't eat the card unseen. */
+export const CARD_HITCH_SECONDS = 0.1;
+
+/**
+ * Seconds of card a frame counts. A lone long frame is a hitch and counts at
+ * most `CARD_HITCH_SECONDS`; once the frame before was slow too, the machine is
+ * just slow, so frames count in full and the card keeps to real time (#169).
+ */
+export function cardFrameSeconds(realDt: number, lastFrameSlow: boolean): number {
+	return realDt > CARD_HITCH_SECONDS && !lastFrameSlow ? CARD_HITCH_SECONDS : realDt;
+}

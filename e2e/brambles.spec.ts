@@ -29,6 +29,7 @@ test('a rusher chasing through bramble-path\'s divider hedge pushes through it s
 			if (Math.abs(r.z + 1) < 0.75) inHedge++;
 			crossed = r.z > 0;
 		}
+		g.ctx.time.speed = 1;
 		return { inHedge, crossed };
 	});
 	expect(out.crossed).toBe(true);
@@ -65,6 +66,8 @@ test('a hedge broken earlier in the run no longer slows anyone after the heir co
 			if (Math.abs(r.z + 1) < 0.75) inHedge++;
 			crossed = r.z > 0;
 		}
+		// Unfreeze before the page closes: left frozen after the smashes, it hung the browser and the next test's page load.
+		g.ctx.time.speed = 1;
 		return { left, inHedge, crossed };
 	});
 	expect(out.left).toBe(0);

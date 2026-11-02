@@ -164,6 +164,30 @@ test.describe('hud', () => {
 		await expect(page.locator('.hud-veil')).toBeHidden();
 	});
 
+	test('at about 4 fps the death still hands off to the next heir within 10 s of wall clock', async ({ page }) => {
+		test.setTimeout(90_000);
+		// A slow laptop: every frame takes 240 ms. The card used to count only 0.1 s of each, so it ran 2.4x long (#169).
+		await page.addInitScript(() => {
+			window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 240);
+			window.cancelAnimationFrame = (id) => window.clearTimeout(id);
+		});
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-slow&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; wall?: { died?: number; ready?: number } };
+			const wall: { died?: number; ready?: number } = (hook.wall = {});
+			hook.bus.on('player:died', () => (wall.died ??= performance.now()));
+			hook.bus.on('intro:finished', () => {
+				if (wall.died !== undefined) wall.ready ??= performance.now();
+			});
+			window.__game!.do('damagePlayer', 10);
+		});
+		await page.waitForFunction(() => window.__game!.events.filter((e) => e === 'intro:finished').length === 2);
+		const wall = await page.evaluate(() => (window.__game as unknown as { wall: { died: number; ready: number } }).wall);
+		expect(wall.ready - wall.died).toBeLessThan(10_000);
+		expect(await g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(2);
+	});
+
 	test('a held confirm press continues only once released', async ({ page }) => {
 		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 8000 });

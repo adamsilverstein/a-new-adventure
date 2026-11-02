@@ -114,15 +114,18 @@ export function chestToRoom(prop: PropDef, local: Vec3): Vec3 {
 }
 
 /**
- * The stage, in the chest's frame. The heir kneels at its front-left corner,
- * turned to it, and the grandfather stands behind it facing out, so the camera
- * (to the south, low) sees both faces and the blade between them.
+ * The stage, in the chest's frame. The heir kneels at its right side, clear of
+ * old-shrine's plinth, turned to the chest's front corner, and the grandfather
+ * stands behind its left corner facing out, so the camera (to the south, low)
+ * sees both faces, the heir's three-quarter on, and the blade between them (#173).
  */
 export const STAGE = {
-	kneel: { x: -1.0, y: 0, z: 0.05 },
-	ancestor: { x: 0.7, y: 0.3, z: -0.75 },
+	kneel: { x: 1.05, y: 0, z: -0.2 },
+	/** Where the kneeling heir looks: the chest's front edge, which turns their face towards the camera. */
+	lookAt: { x: 0, y: 0, z: 1.1 },
+	ancestor: { x: -0.7, y: 0.3, z: -0.75 },
 	/** Look-at point for the close-up: between the two heads and the lid. */
-	focus: { x: -0.3, y: 1.45, z: -0.3 },
+	focus: { x: 0.15, y: 1.45, z: -0.4 },
 	/**
 	 * The art spike asked for heads near 120 px at 720p (about 2.5 m at fov 40). With
 	 * #59's heir at 1.15x the standing grandfather's head leaves the top of that frame,
@@ -131,11 +134,12 @@ export const STAGE = {
 	distance: 3,
 } as const;
 
-/** Unit facing from the kneel spot to the chest, in room coordinates. */
+/** Unit facing from the kneel spot to `STAGE.lookAt`, in room coordinates. */
 export function kneelFacing(prop: PropDef): Vec3 {
 	const from = chestToRoom(prop, STAGE.kneel);
-	const dx = prop.x - from.x;
-	const dz = prop.z - from.z;
+	const to = chestToRoom(prop, STAGE.lookAt);
+	const dx = to.x - from.x;
+	const dz = to.z - from.z;
 	const l = Math.hypot(dx, dz) || 1;
 	return { x: dx / l, y: 0, z: dz / l };
 }

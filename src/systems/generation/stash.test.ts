@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { newKingdom } from '@core/kingdom';
-import { HIDE_TIMING, OPEN_TIMING, STAGE, STASH_ITEM, chestToRoom, newStash, openFrame, stashStatus } from './stash';
+import { ROOMS } from '../world/rooms';
+import { HIDE_TIMING, OPEN_TIMING, STAGE, STASH_ITEM, chestToRoom, kneelFacing, newStash, openFrame, stashStatus } from './stash';
 
 const prop = { id: 'stash-chest', kind: 'stash-chest' as const, x: 0, z: -2.2 };
 
@@ -37,6 +38,26 @@ describe('stash rules', () => {
 		const turned = chestToRoom({ ...prop, rotation: Math.PI }, STAGE.kneel);
 		expect(turned.x).toBeCloseTo(-STAGE.kneel.x);
 		expect(turned.z).toBeCloseTo(-2.2 - STAGE.kneel.z);
+	});
+});
+
+describe('the kneel spot (#173)', () => {
+	const shrine = ROOMS['old-shrine'];
+	const chest = shrine.states.base.props.find((p) => p.kind === 'stash-chest')!;
+	const at = chestToRoom(chest, STAGE.kneel);
+
+	it("leaves the heir (radius 0.4, player/'s RADIUS) clear of every block, the plinth included", () => {
+		for (const b of shrine.states.base.blocks) {
+			const dx = Math.max(Math.abs(at.x - b.x) - b.w / 2, 0);
+			const dz = Math.max(Math.abs(at.z - b.z) - b.d / 2, 0);
+			expect(Math.hypot(dx, dz), b.id).toBeGreaterThan(0.4);
+		}
+	});
+
+	it('turns the heir towards the camera (+z), not away from it', () => {
+		const f = kneelFacing(chest);
+		expect(f.x).toBeLessThan(0);
+		expect(f.z).toBeGreaterThan(0.5);
 	});
 });
 

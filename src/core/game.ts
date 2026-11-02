@@ -78,6 +78,9 @@ export async function createGame(
 
 	for (const system of systems) await system.init(ctx);
 
+	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
+	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
+	let draw = true;
 	const loop = new FixedLoop(time, {
 		beginFrame: () => input.poll(),
 		step: (dt) => {
@@ -88,7 +91,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			render.renderer?.render(render.scene, render.camera);
+			if (draw) render.renderer?.render(render.scene, render.camera);
 		},
 	});
 
@@ -97,7 +100,14 @@ export async function createGame(
 		ctx,
 		bus,
 		/** Advance N fixed steps synchronously, for deterministic tests. */
-		step: (n = 1) => loop.stepN(n),
+		step: (n = 1) => {
+			draw = false;
+			try {
+				loop.stepN(n);
+			} finally {
+				draw = true;
+			}
+		},
 		emit: <K extends keyof GameEvents>(type: K, payload: GameEvents[K]) => bus.emit(type, payload),
 		press: (action: Parameters<Input['inject']>[0], down = true) => input.inject(action, down),
 		move: (x: number, y: number) => input.injectMove(x === 0 && y === 0 ? null : { x, y }),

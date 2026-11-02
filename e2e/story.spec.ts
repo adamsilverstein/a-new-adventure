@@ -9,7 +9,7 @@ type StoryHook = {
 const story = (page: Page) => page.evaluate(() => (window.__game as unknown as StoryHook).story.shown);
 
 test('the first generation card opens the tale', async ({ page }) => {
-	await bootGame(page, 'story-first');
+	await bootGame(page, 'story-first', 'renderer=none');
 	expect((await story(page)).map((l) => l.id)).toContain('chronicle.once-upon');
 });
 
@@ -26,7 +26,7 @@ async function dieIn(page: Page, roomId: string, door: string): Promise<void> {
 
 test('after a death and Continue, the chronicle says where the last heir fell', async ({ page }) => {
 	test.slow();
-	await bootGame(page, 'story-death');
+	await bootGame(page, 'story-death', 'renderer=none');
 	await dieIn(page, 'pot-corridor', 'west');
 
 	const events = await page.evaluate(() => window.__game!.events);
@@ -38,7 +38,7 @@ test('after a death and Continue, the chronicle says where the last heir fell', 
 
 test('after a death in the well yard, the elder names it', async ({ page }) => {
 	test.slow();
-	await bootGame(page, 'story-elder');
+	await bootGame(page, 'story-elder', 'renderer=none');
 	await dieIn(page, 'well-yard', 'east');
 	await page.evaluate(() => (window.__game as unknown as StoryHook).ctx.entities.player.teleport({ x: 1.3, y: 0, z: -2.2 }));
 	await page.evaluate(() => window.__game!.press('interact'));

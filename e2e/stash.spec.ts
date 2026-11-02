@@ -48,7 +48,7 @@ test('generation 1 hides the blade, generation 2 finds it locked, generation 3 o
 	test.slow();
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'stash-three');
+	await bootGame(page, 'stash-three', 'renderer=none');
 	test.skip(!(await atTheChest(page)), 'old-shrine has no stash-chest in this build yet (#54)');
 
 	// Generation 1: walking up to the chest kneels the heir and leaves the blade.

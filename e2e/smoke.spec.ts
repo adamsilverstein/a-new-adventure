@@ -20,7 +20,7 @@ test('boots into the village and exposes window.__game', async ({ page }) => {
 });
 
 test('smashing a pot fills the pouch', async ({ page }) => {
-	await bootGame(page, 'smash');
+	await bootGame(page, 'smash', 'renderer=none');
 	// Stand left of pot-1 (3, 0), face east, attack.
 	await page.evaluate(() => {
 		const g = window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } } } };
@@ -33,7 +33,7 @@ test('smashing a pot fills the pouch', async ({ page }) => {
 });
 
 test('dying hands over to the next generation', async ({ page }) => {
-	await bootGame(page, 'death');
+	await bootGame(page, 'death', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	// Run 2 starts when the player picks "Continue as <heir>"; the M1 loop test checks the prompt holds it.
 	await continueAsNextHeir(page);
@@ -262,13 +262,13 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 });
 
 test('M1 persistence: the changed kingdom and family items survive a reload', async ({ page }) => {
-	await bootGame(page, 'm1-reload');
+	await bootGame(page, 'm1-reload', 'renderer=none');
 	await openInheritedChest(page);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await continueAsNextHeir(page);
 	const before = await inGame(page, (g) => ({ rooms: g.kingdom.rooms, items: g.kingdom.items, heir: g.heir }));
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=m1-reload');
+	await page.goto('/?seed=1&skipIntro=1&kingdom=m1-reload&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await inGame(page, (g) => ({ rooms: g.kingdom.rooms, items: g.kingdom.items, heir: g.heir, heavy: g.player.heavy }));
 	expect(after.heir).toBe(before.heir);
@@ -278,7 +278,7 @@ test('M1 persistence: the changed kingdom and family items survive a reload', as
 });
 
 test('M1 seam: a relic dropped where the floor later collapses can still be recovered', async ({ page }) => {
-	await bootGame(page, 'm1-relic-gap');
+	await bootGame(page, 'm1-relic-gap', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
 	await teleport(page, 0, 0);
 	await page.evaluate(() => window.__game!.do('dropLoot', 5));
@@ -379,7 +379,7 @@ test('M2 slice: spell in generation 1, a changed forest room in 2, the grandfath
 	test.setTimeout(240_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'm2-slice');
+	await bootGame(page, 'm2-slice', 'renderer=none');
 
 	// Generation 1: the ember-hollow chest grants the Ember charm, and Cast fires it.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ember-hollow'));
@@ -427,7 +427,7 @@ test('M2 slice: a second kingdom slays the guardian, and its fawn guards the gla
 	test.setTimeout(120_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'm2-slay');
+	await bootGame(page, 'm2-slay', 'renderer=none');
 	await bringStagLow(page);
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { hittable: boolean } }).guardian?.hittable === true);
 	await inGame(page, (g) => {

@@ -31,7 +31,7 @@ async function smashPot(page: Page): Promise<void> {
 }
 
 test('records a run, the death and an engaged run 2', async ({ page }) => {
-	await bootGame(page, 'telemetry-runs');
+	await bootGame(page, 'telemetry-runs', 'renderer=none');
 	await smashPot(page);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	type Hook = { awaitingContinue?: number | null; telemetry: ExportLike; emit(t: string, p: object): void };
@@ -71,7 +71,7 @@ test('records a run, the death and an engaged run 2', async ({ page }) => {
 });
 
 test('persists to localStorage across reloads', async ({ page }) => {
-	await bootGame(page, 'telemetry-persist');
+	await bootGame(page, 'telemetry-persist', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('saveTelemetry'));
 	const first = (await telemetry(page)).sessions.at(-1)!.sessionId;
 	const stored = await page.evaluate(() => localStorage.getItem('ana:telemetry'));
@@ -85,7 +85,7 @@ test('persists to localStorage across reloads', async ({ page }) => {
 });
 
 test('F8 and the telemetry:export event download a JSON file', async ({ page }) => {
-	await bootGame(page, 'telemetry-download');
+	await bootGame(page, 'telemetry-download', 'renderer=none');
 	const byKey = page.waitForEvent('download');
 	await page.keyboard.press('F8');
 	const download = await byKey;
@@ -102,7 +102,7 @@ test('F8 and the telemetry:export event download a JSON file', async ({ page }) 
 
 test('Shift+F8 copies the export to the clipboard', async ({ page, context }) => {
 	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-	await bootGame(page, 'telemetry-copy');
+	await bootGame(page, 'telemetry-copy', 'renderer=none');
 	await page.keyboard.press('Shift+F8');
 	await expect(page.locator('.telemetry-toast')).toHaveText(/copied/i);
 	const text = await page.evaluate(() => navigator.clipboard.readText());

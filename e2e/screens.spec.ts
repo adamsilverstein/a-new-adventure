@@ -15,6 +15,8 @@ type Hook = GameHook & {
 const MEDIA = 'docs/pr-media/72';
 /** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=1 npx playwright test ...`. */
 const capture = (page: Page, path: string) => (process.env.CAPTURE === '1' ? page.screenshot({ path }).then(() => undefined) : Promise.resolve());
+/** The menus are DOM, so skip WebGL unless capturing PR shots: software GL made each pad tap's two frames slow on CI (#205). */
+const RENDERER = process.env.CAPTURE === '1' ? '' : 'renderer=none';
 
 // Boots, plays generations or reloads; slow on a busy machine.
 test.beforeEach(() => test.slow());
@@ -25,7 +27,7 @@ const menuTab = (page: Page) => page.evaluate(() => (window.__game as unknown as
 async function bootFixture(page: Page, kingdom: string): Promise<void> {
 	const save = JSON.stringify(threeGenerations(kingdom));
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s), [kingdom, save]);
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}`);
+	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
 }
@@ -91,7 +93,7 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 });
 
 test('after three real generations the family lists three heirs, and the map shows the changed room', async ({ page }) => {
-	await bootGame(page, 'screens-real');
+	await bootGame(page, 'screens-real', RENDERER);
 	// Die in the pot corridor: the death room always changes, so its new state shows on the map.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
 	await page.waitForFunction(() => window.__game?.currentRoom === 'pot-corridor');
@@ -160,7 +162,12 @@ test('a gamepad opens the map with Back, switches tabs with LB and RB, and close
 
 test('Tab opens the map from the game, moves focus inside the menu, and arrows walk the map', async ({ page }) => {
 	await bootFixture(page, 'screens-tab');
-	await page.locator('canvas').first().focus().catch(() => undefined);
+	// Focus the game itself: its canvas when it draws, the page body without a renderer.
+	await page.evaluate(() => {
+		const canvas = document.querySelector('canvas');
+		if (canvas) canvas.focus();
+		else (document.activeElement as HTMLElement | null)?.blur();
+	});
 	await page.keyboard.press('Tab');
 	await expect(page.locator('#panel-map')).toBeVisible();
 	expect(await menuTab(page)).toBe('map');

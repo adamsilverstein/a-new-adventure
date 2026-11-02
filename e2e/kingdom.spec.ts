@@ -23,6 +23,8 @@ type Hook = GameHook & {
 const MEDIA = 'docs/pr-media/69';
 /** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=1 npx playwright test ...`. */
 const capture = (page: Page, path: string) => (process.env.CAPTURE === '1' ? page.screenshot({ path }).then(() => undefined) : Promise.resolve());
+/** The menu and the save are what's under test, so skip WebGL unless capturing PR shots (#205). */
+const RENDERER = process.env.CAPTURE === '1' ? '' : 'renderer=none';
 
 // Every test boots, plays a generation or reloads at least twice.
 test.beforeEach(() => test.slow());
@@ -34,7 +36,7 @@ const saved = (page: Page, kingdom: string) => page.evaluate((k) => localStorage
 
 /** Load the kingdom from its save, as a returning player would (no ?fresh). */
 async function returnTo(page: Page, kingdom: string): Promise<void> {
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}`);
+	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
 
@@ -46,7 +48,7 @@ async function fillPouch(page: Page, value: number): Promise<void> {
 
 /** Generation 2 with coins in the bank: a kingdom worth keeping. */
 async function playOneGeneration(page: Page, kingdom: string): Promise<void> {
-	await bootGame(page, kingdom);
+	await bootGame(page, kingdom, RENDERER);
 	await fillPouch(page, 15);
 	await page.evaluate(() => window.__game!.do('bank'));
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
@@ -93,6 +95,9 @@ test('New kingdom asks first: Keep changes nothing, Erase starts generation 1 on
 	// Closing the menu also cancels: it opens on the plain button next time.
 	await page.locator('#kingdom-new').click();
 	await page.keyboard.press('Escape');
+	// Let the close finish before reopening: settings/ stays paused until the next frame resumes the game.
+	await expect(page.locator('#settings-menu')).toBeHidden();
+	await page.waitForFunction(() => !(window.__game as unknown as Hook).paused);
 	await page.keyboard.press('Escape');
 	await expect(page.locator('#kingdom-new')).toBeVisible();
 	await expect(page.locator('#kingdom-confirm')).toBeHidden();
@@ -169,7 +174,7 @@ test('a gamepad reaches New kingdom, and B backs out of the question', async ({ 
 });
 
 test('a reload mid-run leaves the pouch as a relic the same heir recovers', async ({ page }) => {
-	await bootGame(page, 'reload-pouch');
+	await bootGame(page, 'reload-pouch', RENDERER);
 	// Back in through the save, so the reload below keeps it (?fresh would wipe it).
 	await returnTo(page, 'reload-pouch');
 	await fillPouch(page, 36);

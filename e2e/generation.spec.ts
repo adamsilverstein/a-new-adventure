@@ -53,7 +53,7 @@ async function expectNote(page: Page, text: string): Promise<void> {
 }
 
 test('the first heir finds the founder\'s gauntlets and note', async ({ page }) => {
-	await bootGame(page, 'gen-founder');
+	await bootGame(page, 'gen-founder', 'renderer=none');
 	await openInheritedChest(page);
 	expect(await page.evaluate(() => window.__game!.events)).toContain('item:granted');
 	await expectNote(page, 'gauntlets');
@@ -63,7 +63,7 @@ test('dying hands the sword to a new heir and the kingdom visibly changes', asyn
 	test.slow();
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await bootGame(page, 'gen-death');
+	await bootGame(page, 'gen-death', 'renderer=none');
 	const firstHeir = await page.evaluate(() => window.__game!.heir);
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor', 'west'));
@@ -109,11 +109,11 @@ test('dying hands the sword to a new heir and the kingdom visibly changes', asyn
 });
 
 test('the change survives a reload: one kingdom, no rerolls', async ({ page }) => {
-	await bootGame(page, 'gen-reload');
+	await bootGame(page, 'gen-reload', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await continueAsNextHeir(page);
 	const before = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
-	await page.goto('/?seed=1&skipIntro=1&kingdom=gen-reload');
+	await page.goto('/?seed=1&skipIntro=1&kingdom=gen-reload&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
 	expect(after.heir).toBe(before.heir);
@@ -158,7 +158,7 @@ for (const [roomId, neighbour] of [
 ] as const) {
 	test(`dying in ${roomId} changes it: room:changed fires and the door into it shows the tell`, async ({ page }) => {
 		test.slow();
-		await bootGame(page, `gen-tell-${roomId}`);
+		await bootGame(page, `gen-tell-${roomId}`, 'renderer=none');
 		const candidates = await gen(page, (g) => g.changeableRooms);
 		expect(candidates).toContain(roomId);
 		await recordRoomChanges(page);
@@ -171,7 +171,7 @@ for (const [roomId, neighbour] of [
 
 test('a changed room changes again for the next heir, with a new tell', async ({ page }) => {
 	test.slow();
-	await bootGame(page, 'gen-chain');
+	await bootGame(page, 'gen-chain', 'renderer=none');
 	await recordRoomChanges(page);
 	await dieIn(page, 'pot-corridor', 2);
 	expect(await tellInto(page, 'village', 'pot-corridor')).toBe('collapsed-floor');

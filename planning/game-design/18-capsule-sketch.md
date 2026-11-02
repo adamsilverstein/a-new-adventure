@@ -17,6 +17,8 @@ The same page says the logotype must read easily against the art, and no text be
 
 ## How the stills were made
 
+**Re-render:** `npm run art:capsule` (default output `docs/pr-media/23`, or pass a folder) redoes the recommended stills and every capsule below in one go, headless and muted. Run it after the chest scene changes. The exploration passes (all times and framings) are not part of it.
+
 All from the real game (the e2e build, `?seed=1`), headless Chromium with `--mute-audio`, no game code changed. Via `window.__game`, generation 1 walks into old-shrine and hides the blade, two `nextGeneration` calls make the grandchild, then the heir presses interact at the chest. The sim is stepped to a set number of ms into `OPEN_TIMING`, then frozen with `ctx.time.hitStop()` while rendering keeps going. A wrapper around `ctx.renderer.render` swaps the camera for each framing and grabs the canvas, so no HUD sits in the shot.
 
 Times tried: 1900, 2000, 2700, 3500, 4100 and 4300 ms (grandfather placing the blade, grandfather fading, blade in the chest, heir lifting the glowing blade). Framings tried: the game's own push-in, low, close, wide, front, side, high and tight.

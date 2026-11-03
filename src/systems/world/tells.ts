@@ -28,18 +28,23 @@ export type Animator = (t: number) => void;
 /** Door-local placement (`x` along the door, height `y`, metres into the room `z`) of a tell's icon and caption. */
 export interface TellAnchors {
 	icon: { x: number; y: number; z: number };
-	caption: { y: number; z: number };
+	caption: { x: number; y: number; z: number };
 }
 
 /**
- * Where a door's tell floats. The camera looks north, so anything high on a north door
- * sits above the top of the view while the heir is in the room; those come further in
- * and lower, with the icon beside the door so it doesn't sit on the arriving heir's head.
+ * Where a door's tell floats: over the doorway on screen, so it reads as the door's sign and
+ * never as a pad on the floor beside it (#208). The camera looks north and down, so height
+ * shows as distance up the screen. A north door's icon hangs centred in front of the opening,
+ * low enough to stay under the top of the view. An east or west door's tell moves along the
+ * wall towards the camera, so its height doesn't lift it up the screen past the opening.
  * tests/door-tells.test.ts projects every tell through the real camera rig.
  */
 export function tellAnchors(side: WallSide): TellAnchors {
-	if (side === 'north') return { icon: { x: 1.6, y: 1.6, z: 2.2 }, caption: { y: 0.9, z: 3.4 } };
-	return { icon: { x: 0, y: 2.6, z: 1.8 }, caption: { y: 2.1, z: 3 } };
+	if (side === 'north') return { icon: { x: 0, y: 1.9, z: 0.9 }, caption: { x: 0, y: 0.9, z: 3.4 } };
+	if (side === 'south') return { icon: { x: 0, y: 2.6, z: 1.8 }, caption: { x: 0, y: 2.1, z: 3 } };
+	// Door-local +x runs south along an east wall and north along a west one (build.ts SIDE_YAW).
+	const south = side === 'east' ? 1 : -1;
+	return { icon: { x: south * 1.2, y: 2.6, z: 2.6 }, caption: { x: south * 1.2, y: 2.1, z: 3.4 } };
 }
 
 export interface TellVisual {
@@ -179,8 +184,9 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 	}
 
 	// A tell that changed this generation pulses; older ones sit still.
+	// Upright and turned to the camera by build.ts, so it reads as a badge on the icon, never a ring on the floor (#208).
 	const halo = new Mesh(new TorusGeometry(0.5, 0.04, 6, 24), mats.tellIcon);
-	halo.rotation.x = Math.PI / 2;
+	halo.name = 'tell-halo';
 	halo.visible = fresh;
 	iconAnchor.add(halo);
 	animators.push((t) => {
@@ -196,7 +202,7 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 	const caption = captionSprite(tr(tell.label));
 	if (caption) {
 		// Inward from the door and low, so it stays on screen at the room's edges and under the top of the view.
-		caption.position.set(0, anchors.caption.y, anchors.caption.z);
+		caption.position.set(anchors.caption.x, anchors.caption.y, anchors.caption.z);
 		caption.visible = false;
 		caption.name = 'tell-caption';
 		group.add(caption);

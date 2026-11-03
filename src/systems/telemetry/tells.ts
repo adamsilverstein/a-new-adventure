@@ -8,7 +8,9 @@ import type { TellSpot } from './recorder';
  * tests/telemetry-tells.test.ts pins the two together.
  */
 export function tellIconAnchor(side: WallSide): { x: number; z: number } {
-	return side === 'north' ? { x: 1.6, z: 2.2 } : { x: 0, z: 1.8 };
+	if (side === 'north') return { x: 0, z: 0.9 };
+	if (side === 'south') return { x: 0, z: 1.8 };
+	return { x: side === 'east' ? 1.2 : -1.2, z: 2.6 };
 }
 
 /** Centre of a door on its wall, room-local. Mirrors world/geometry's doorPosition; rooms build at the origin. */

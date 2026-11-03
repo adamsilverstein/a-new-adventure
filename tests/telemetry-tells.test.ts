@@ -24,7 +24,7 @@ describe('telemetry tell positions match world/', () => {
 		// Same transform as tests/door-tells.test.ts's anchor() (#94).
 		expect(doorTellSpot(room, door)).toEqual({ x: p.x + n.x * a.z + n.z * a.x, z: p.z + n.z * a.z - n.x * a.x });
 		// The icon floats inside the room, never on the wall line.
-		expect(Math.hypot(doorTellSpot(room, door).x - p.x, doorTellSpot(room, door).z - p.z)).toBeGreaterThan(1);
+		expect(Math.hypot(doorTellSpot(room, door).x - p.x, doorTellSpot(room, door).z - p.z)).toBeGreaterThan(0.8);
 	});
 
 	it.runIf(tellAnchors)('uses world/tells.ts tellAnchors for every side', () => {

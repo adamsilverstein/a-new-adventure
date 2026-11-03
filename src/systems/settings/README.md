@@ -13,7 +13,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 
 - The `pause` action (Esc, P, Start by default) opens a native modal `<dialog>`. Esc always opens and closes it, even if remapped away from pause.
 - Paused = `ctx.time.speed = 0`: fixed steps stop, `frame()` keeps running. Core resets the speed from `gameSpeed` on `settings:changed`; this system re-zeroes it after (it is first in the list, but core subscribes earlier).
-- Closing the menu does not resume at once: simulation stays frozen until every non-movement action is released, then input latches are cleared and `game:resumed` fires. Enter clicks Resume on keydown and A, B and Start close from the pad, and all of them are game bindings, so this keeps the closing press (and anything pressed in the menu) away from the heir. `__game.paused` stays true until then.
+- Closing the menu does not resume at once: simulation stays frozen until the buttons down on the first frame after closing (the closing press) are released, then their latches are cleared and `game:resumed` fires. Presses latched while the menu was open are dropped on that first frame. A press made after closing is the player's next move and is kept: Space tapped as Esc comes up still dashes, and M opens the map once play resumes (#214). Enter clicks Resume on keydown and A, B and Start close from the pad, and all of them are game bindings, so this keeps the closing press (and anything pressed in the menu) away from the heir. `__game.paused` stays true until then.
 - The context menu is suppressed while the menu is open, so binding right click works.
 
 ## Settings

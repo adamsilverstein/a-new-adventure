@@ -103,7 +103,7 @@ export interface RunRecord {
 	/** `quit` with `abandoned` when the tab closed mid-run. */
 	cause: 'died' | 'banked' | 'quit' | null;
 	abandoned: boolean;
-	/** Active ms after run:started until hud's intro card finished (null: skipped or not reported). */
+	/** Active ms the generation card for this heir was up, generation:started to intro:finished (null: skipped or not reported). */
 	introMs: number | null;
 	/** Active ms after run:started until the first move, dash, attack or interact. Null: never played. */
 	firstInputMs: number | null;

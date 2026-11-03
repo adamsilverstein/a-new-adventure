@@ -54,3 +54,16 @@ for (const [room, door, mx, my] of [
 		if (out.firstHit !== null) expect(out.firstHit).toBeGreaterThanOrEqual(4.5);
 	});
 }
+
+test('walking home to the village refills the hearts', async ({ page }) => {
+	await bootGame(page, 'difficulty-home', 'renderer=none');
+	const hearts = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.do('enterRoom', 'market-street', 'south');
+		g.do('damagePlayer', 2);
+		const hurt = g.hearts.hearts;
+		g.do('enterRoom', 'village', 'north');
+		return { hurt, home: g.hearts.hearts, max: g.hearts.max, healed: g.events.includes('player:healed') };
+	});
+	expect(hearts).toEqual({ hurt: 1, home: 3, max: 3, healed: true });
+});

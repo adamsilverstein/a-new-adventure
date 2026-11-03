@@ -250,4 +250,24 @@ describe('combat', () => {
 		expect(s.heir.health).toBe(3);
 		expect(s.ctx.run.hearts).toBe(3);
 	});
+
+	it('refills the hearts when the heir walks home to the village, and only then', () => {
+		const s = setup();
+		const healed: number[] = [];
+		s.bus.on('player:healed', ({ amount }) => healed.push(amount));
+		s.heir.health = 1;
+		const spawn = { x: 0, y: 0, z: 0 };
+		s.bus.emit('room:entered', { roomId: 'market-street', stateId: 'base', fromRoomId: 'village', doorId: 'south', spawn });
+		expect(s.heir.health).toBe(1);
+		// A fresh start in the village (new run, reload) isn't a walk home; run:started fills those.
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn });
+		expect(s.heir.health).toBe(1);
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'market-street', doorId: 'north', spawn });
+		expect(s.heir.health).toBe(3);
+		expect(s.ctx.run.hearts).toBe(3);
+		expect(healed).toEqual([2]);
+		// Already full: no heal event.
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'well-yard', doorId: 'west', spawn });
+		expect(healed).toEqual([2]);
+	});
 });

@@ -189,6 +189,24 @@ describe('TelemetryRecorder', () => {
 		expect(run(0).timeline.filter((e) => e.type === 'route').map((e) => e.detail)).toEqual(['pot-corridor', 'fallen-oak']);
 	});
 
+	it('does not count leaving a guardian, spared or fled, as a skipped fight (#16)', () => {
+		const { bus, startRun, run } = setup();
+		const at = vec3();
+		const glade = (outcome: 'spared' | null) => {
+			bus.emit('room:entered', { roomId: 'guardian-glade', stateId: 'base', fromRoomId: 'stag-approach', doorId: 's', spawn: at });
+			bus.emit('guardian:encountered', { guardianId: 'stag', roomId: 'guardian-glade', disposition: 'wary', generation: 1 });
+			bus.emit('enemy:spawned', { id: 'guardian-glade:stag', kind: 'stag', roomId: 'guardian-glade', position: at });
+			if (outcome) bus.emit('guardian:resolved', { guardianId: 'stag', roomId: 'guardian-glade', outcome, generation: 1 });
+			bus.emit('room:exited', { roomId: 'guardian-glade' });
+		};
+		startRun(1);
+		glade('spared');
+		glade(null);
+		expect(run(0).guardian.outcomes.map((o) => o.outcome)).toEqual(['spared']);
+		expect(run(0).decisions.fightsSkipped).toBe(0);
+		expect(run(0).decisions.skipped).toEqual([]);
+	});
+
 	it('records fights skipped: rooms left with enemies alive, a swarm as one (#16)', () => {
 		const { bus, advance, startRun, die, run } = setup();
 		const at = vec3();

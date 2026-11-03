@@ -37,7 +37,7 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.prizesOpenedInChangedRooms`, `gate.runsThatOpenedAPrize` | Prize chests (#116) opened in rooms changed for that heir's generation, and how many heirs opened at least one. Every changed forest state hides one, so opening it is the clearest sign of a deliberate detour |
 | O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Kept as it was so it compares with the AI1-AI3 exports. Near 0 suggests runs feel decision-free |
 | | `gate.routePicksPerRun` | Mean route picks per run: exits taken from a fork room (3+ doors: village, back alley, well yard, forest edge, woodcutter camp, thorn maze), not counting going back the way they came. A barricaded door still counts as a door, so a fork with one door shut is still a fork here (#16) |
-| | `gate.fightsSkippedPerRun` | Mean rooms left (not by dying) with enemies still alive. A swarm counts as one enemy; guardians aren't counted (their spare-or-slay is in `guardian.outcomes`). An enemy the heir never got near still counts, so check the recording for whether it was a choice (#16) |
+| | `gate.fightsSkippedPerRun` | Mean rooms left (not by dying) with enemies still alive. A swarm counts as one enemy. Guardians aren't counted, spared or fled: guardian/ spawns them as enemies, but their spare-or-slay is in `guardian.outcomes`. An enemy the heir never got near still counts, so check the recording for whether it was a choice (#16) |
 | | `gate.choicesPerRun` | Banks, push-ons, route picks and skipped fights per run: every choice telemetry sees. Read it next to question 6 on the sheet; it counts choices made, not whether they felt like choices |
 
 ### Filling the observation sheet

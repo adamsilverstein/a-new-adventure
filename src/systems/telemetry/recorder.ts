@@ -203,6 +203,8 @@ export class TelemetryRecorder {
 	private swarmAlive = new Map<string, Set<string>>();
 	/** Enemies alive in the current room (swarms by group), from enemy:spawned since room:entered. */
 	private roomAlive = new Set<string>();
+	/** Guardian body ids (`roomId:guardianId`): guardian/ spawns them as enemies, but spare-or-slay is its own choice. */
+	private guardianIds = new Set<string>();
 	/** The room the heir came into the current room from: leaving back there isn't a route pick. */
 	private cameFrom: string | null = null;
 	/** The heir just left a fork room by a fresh door; the next room:entered says where to. */
@@ -430,7 +432,7 @@ export class TelemetryRecorder {
 			}),
 			bus.on('enemy:spawned', ({ id, kind, roomId }) => {
 				this.enemyKinds.set(id, kind);
-				if (this.run && roomId === this.roomId) this.roomAlive.add(kind === 'swarm' ? swarmGroup(id) : id);
+				if (this.run && roomId === this.roomId && !this.guardianIds.has(id)) this.roomAlive.add(kind === 'swarm' ? swarmGroup(id) : id);
 				if (kind !== 'swarm') return;
 				const group = swarmGroup(id);
 				const alive = this.swarmAlive.get(group) ?? new Set<string>();
@@ -581,7 +583,8 @@ export class TelemetryRecorder {
 		on('storylet:fired', (_p, run) => {
 			run.story.storylets++;
 		});
-		on('guardian:encountered', ({ guardianId, disposition }, run) => {
+		on('guardian:encountered', ({ guardianId, roomId, disposition }, run) => {
+			this.guardianIds.add(`${roomId}:${guardianId}`);
 			run.guardian.attempts++;
 			run.guardian.encounters.push({ guardianId, disposition, msIntoRun: this.msIntoRun() });
 		});

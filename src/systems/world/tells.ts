@@ -174,9 +174,11 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 		case 'barricaded': {
 			// Spare boards propped against the wall either side: the room behind was boarded up, but
 			// boards across this opening would read as a barred door (#204).
-			piece(kit.plank({ w: 2.2, seed: 7 }), -1.45, 1.05, 0.25, 1.25);
-			piece(kit.plank({ w: 2.2, seed: 8 }), 1.45, 1.05, 0.25, -1.25);
-			piece(kit.plank({ w: 1.8, seed: 9 }), 1.75, 0.85, 0.35, -1.4);
+			// Two wide boards a side, so they still read from across the room (#249 review).
+			for (const [side, seed] of [[-1, 7], [1, 8]] as const) {
+				piece(kit.plank({ w: 2.4, h: 0.36, seed }), side * 1.55, 1.15, 0.25, -side * 1.25);
+				piece(kit.plank({ w: 2.1, h: 0.36, seed: seed + 10 }), side * 1.85, 1.0, 0.35, -side * 1.35);
+			}
 			break;
 		}
 		case 'cleared': {

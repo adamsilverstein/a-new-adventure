@@ -638,6 +638,29 @@
 	inset-block-start: 100%;
 }
 
+/* A fresh room the fit had to leave out (#251): a small arrow just outside the box's edge, pointing toward it. */
+.minimap-edge {
+	position: absolute;
+	inset-inline-start: calc(50% - 0.4em);
+	inline-size: 0;
+	block-size: 0;
+	border-inline: 0.4em solid transparent;
+}
+
+.minimap-edge[hidden] {
+	display: none;
+}
+
+.minimap-edge-north {
+	inset-block-start: -0.45em;
+	border-block-end: 0.4em solid var(--mm-fresh);
+}
+
+.minimap-edge-south {
+	inset-block-end: -0.45em;
+	border-block-start: 0.4em solid var(--mm-fresh);
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.minimap {
 		transition: none;

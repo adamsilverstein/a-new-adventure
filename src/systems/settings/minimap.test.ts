@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapRoom } from './mapgrid';
-import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale } from './minimap';
+import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale, missedFresh } from './minimap';
 
 const room = (roomId: string, x: number, y: number, extra: Partial<MapRoom> = {}): MapRoom => ({
 	roomId,
@@ -96,5 +96,30 @@ describe('fitting the minimap (#245)', () => {
 		expect(minimapCells(both, 2, 0).map((c) => c.roomId)).toEqual(['village', 'market-street']);
 		// An old change doesn't stretch it.
 		expect(minimapCells(rooms, 3, 0).map((c) => c.roomId)).toEqual(['village']);
+	});
+
+	it('stretches both ways, the nearer way, or not at all, and marks what it left out (#251)', () => {
+		const fresh = { stateId: 'x', stateLabel: 'X', changedInGeneration: 2 };
+		const rooms = [
+			room('woodcutter-camp', 1, -2, { current: true }),
+			room('old-shrine', 0, -5, fresh),
+			room('sunken-path', 0, -4),
+			room('hunter-blind', 0, -3),
+			room('bramble-path', 1, -1),
+			room('forest-edge', 0, -1),
+			room('back-alley', 0, 0),
+			room('market-street', 0, 1, fresh),
+		];
+		const ids = (stretch: 'both' | 'near' | 'none') => minimapCells(rooms, 2, 0, stretch).map((c) => c.roomId);
+		expect(ids('both')).toEqual(rooms.map((r) => r.roomId));
+		// A tie (3 up, 3 down) keeps north.
+		expect(ids('near')).toEqual(['woodcutter-camp', 'old-shrine', 'sunken-path', 'hunter-blind']);
+		expect(ids('none')).toEqual(['woodcutter-camp']);
+		expect(missedFresh(rooms, 2, minimapCells(rooms, 2, 0, 'both'))).toEqual({ north: false, south: false });
+		expect(missedFresh(rooms, 2, minimapCells(rooms, 2, 0, 'near'))).toEqual({ north: false, south: true });
+		expect(missedFresh(rooms, 2, minimapCells(rooms, 2, 0, 'none'))).toEqual({ north: true, south: true });
+		// The nearer side wins when they differ.
+		const closerSouth = rooms.map((r) => (r.roomId === 'market-street' ? { ...r, stateLabel: null } : r.roomId === 'bramble-path' ? { ...r, ...fresh } : r));
+		expect(minimapCells(closerSouth, 2, 0, 'near').map((c) => c.roomId)).toEqual(['woodcutter-camp', 'bramble-path', 'forest-edge']);
 	});
 });

@@ -152,9 +152,12 @@ describe('loot', () => {
 		enter('village');
 		const spot = ctx.entities.interactables.get('village:bank')!;
 		expect(spot.position()).toEqual({ x: bankProp.x, y: 0, z: bankProp.z });
-		expect(spot.enabled()).toBe(false);
-		ctx.run.pouch = 17;
+		// Usable with an empty pouch too, so the box always carries its label; nothing is banked.
 		expect(spot.enabled()).toBe(true);
+		expect(spot.labelled).toBe(true);
+		spot.interact();
+		expect(of('loot:banked')).toEqual([]);
+		ctx.run.pouch = 17;
 		spot.interact();
 		expect(ctx.run.pouch).toBe(0);
 		expect(kingdom.get().bank).toBe(17);

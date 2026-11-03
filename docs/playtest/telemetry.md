@@ -35,7 +35,10 @@ Each session has a `gate` block computed from its runs. It's a cross-check for y
 | | `gate.changedRoomsOffered`, `.changedRoomsEntered`, `.changedRoomsEnteredAfterTell` | Every changed room offered across those heirs, how many were entered, and how many of those after the heir saw the tell. Entered-after-tell is a strong "went to look" signal |
 | | `gate.foundPrize` | Going to look paid: some heir opened the prize chest in a room changed for their generation |
 | | `gate.prizesOpenedInChangedRooms`, `gate.runsThatOpenedAPrize` | Prize chests (#116) opened in rooms changed for that heir's generation, and how many heirs opened at least one. Every changed forest state hides one, so opening it is the clearest sign of a deliberate detour |
-| O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Near 0 suggests runs feel decision-free |
+| O9 decisions | `gate.decisionsPerRun` | Mean banks plus push-ons per run. Kept as it was so it compares with the AI1-AI3 exports. Near 0 suggests runs feel decision-free |
+| | `gate.routePicksPerRun` | Mean route picks per run: exits taken from a fork room (3+ doors: village, back alley, well yard, forest edge, woodcutter camp, thorn maze), not counting going back the way they came. A barricaded door still counts as a door, so a fork with one door shut is still a fork here (#16) |
+| | `gate.fightsSkippedPerRun` | Mean rooms left (not by dying) with enemies still alive. A swarm counts as one enemy. Guardians aren't counted, spared or fled: guardian/ spawns them as enemies, but their spare-or-slay is in `guardian.outcomes`. An enemy the heir never got near still counts, so check the recording for whether it was a choice (#16) |
+| | `gate.choicesPerRun` | Banks, push-ons, route picks and skipped fights per run: every choice telemetry sees. Read it next to question 6 on the sheet; it counts choices made, not whether they felt like choices |
 
 ### Filling the observation sheet
 
@@ -83,7 +86,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `activeMs`, `pausedMs` | Length played (to `run:ended`, so it includes the 2 s handoff after a death), time paused |
 | `gameMs` | Simulation time from the game (slower with the game-speed assist) |
 | `cause`, `abandoned` | `died`, `banked` or `quit`. `abandoned: true` means the tab closed mid-run |
-| `introMs` | When the generation card finished (null with `skipIntro` or before hud/ reports it) |
+| `introMs` | How long this heir's generation card was up, `generation:started` to `intro:finished`, in active ms. After a death the card shows before the Continue prompt, so the prompt wait is not in it (#214). Null with `skipIntro` or before hud/ reports it. Exports before #214 measured run start to the next `intro:finished`, so runs after the first carry the next heir's card plus the whole run |
 | `firstInputMs` | First move, dash, attack or interact. Null: the heir was never played |
 | `continued`, `deathToContinueMs` | For a run that ended in a death: whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
 | `sincePreviousDeathMs` | Previous heir's death to this run's start. Run 2 waits for Continue, so this is about `deathToContinueMs` |
@@ -120,8 +123,10 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `decisions.banked` | Times the pouch went into the bank |
 | `decisions.pushedOn` | Times they left the bank's room carrying coins |
 | `decisions.returnedWithCoins` | Times they came back into it carrying coins |
+| `decisions.routePicks`, `.routes[]` | Exits taken from a fork room by a door other than the way in: `roomId` (the fork), `toRoomId`, `msIntoRun`. Also logged as `route` on the timeline |
+| `decisions.fightsSkipped`, `.skipped[]` | Rooms left with enemies alive: `roomId`, `enemiesLeft` (swarms as one), `msIntoRun`. Also logged as `fight:skipped` on the timeline |
 | `distanceM` | Metres moved (teleports excluded) |
-| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash`, `spell-kill`, `tell:seen`, `prize` and `input:first` markers, and the guardian, seal, stash, NPC and storylet events |
+| `timeline[]` | Up to 400 notable events: `ms`, `type`, optional `roomId` and `detail`. Includes `dash-smash`, `spell-kill`, `tell:seen`, `prize`, `route`, `fight:skipped` and `input:first` markers, and the guardian, seal, stash, NPC and storylet events |
 
 ## Example: a Go session, abridged
 
@@ -140,7 +145,10 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
     "deathToSecondRunInputMs": 6100,
     "wentToLook": true,
     "firstChangedRoomVisit": { "sessionRun": 2, "roomId": "pot-corridor", "msIntoRun": 9800 },
-    "decisionsPerRun": 1.5
+    "decisionsPerRun": 1.5,
+    "routePicksPerRun": 2,
+    "fightsSkippedPerRun": 0.5,
+    "choicesPerRun": 4
   }
 }
 ```

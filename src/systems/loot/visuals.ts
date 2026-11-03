@@ -282,7 +282,7 @@ export class BankFx {
 /** "+12" style captions that rise and fade over a world point, in the DOM overlay. */
 export class FloatText {
 	private readonly root: HTMLElement | null;
-	private items: { el: HTMLElement; at: Vector3; t: number }[] = [];
+	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number }[] = [];
 	private readonly v = new Vector3();
 
 	constructor(overlay: HTMLElement | undefined) {
@@ -296,7 +296,8 @@ export class FloatText {
 		overlay.appendChild(this.root);
 	}
 
-	show(text: string, at: Vec3, big = false): void {
+	/** `seconds` is how long it takes to rise and fade; a line to read wants longer than a number. */
+	show(text: string, at: Vec3, big = false, seconds = 1.3): void {
 		if (!this.root) return;
 		const el = document.createElement('div');
 		el.textContent = text;
@@ -310,14 +311,14 @@ export class FloatText {
 			whiteSpace: 'nowrap',
 		});
 		this.root.appendChild(el);
-		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0 });
+		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds });
 	}
 
 	frame(realDt: number, camera: Camera): void {
 		if (!this.root) return;
 		for (let i = this.items.length - 1; i >= 0; i--) {
 			const item = this.items[i];
-			item.t += realDt / 1.3;
+			item.t += realDt / item.seconds;
 			this.v.copy(item.at).setY(item.at.y + item.t * 1.2).project(camera);
 			item.el.style.left = `${(this.v.x * 0.5 + 0.5) * 100}%`;
 			item.el.style.top = `${(-this.v.y * 0.5 + 0.5) * 100}%`;

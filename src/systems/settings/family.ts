@@ -19,6 +19,10 @@ export interface HeirEntry {
 	roomId: RoomId | null;
 	coinsBanked: number;
 	coinsLost: number;
+	/** This heir's relics still lying in the world. */
+	waiting: { roomId: RoomId; coins: number }[];
+	/** Coins from this heir's relics a later heir picked up, and who. */
+	recovered: { coins: number; by: string }[];
 	/** Rooms that changed because of this heir, seen by the next one. */
 	changes: HeirChange[];
 	/** Magic item ids found during this heir's run. */
@@ -59,6 +63,8 @@ export function familyTree(save: Readonly<KingdomSave>): HeirEntry[] {
 			roomId: isLiving ? null : (last?.roomId ?? null),
 			coinsBanked: records.reduce((n, r) => n + r.coinsBanked, 0),
 			coinsLost: records.reduce((n, r) => n + r.coinsLost, 0),
+			waiting: save.relics.filter((r) => r.generation === generation).map((r) => ({ roomId: r.roomId, coins: r.coins })),
+			recovered: records.flatMap((r) => r.recovered ?? []).map((r) => ({ ...r })),
 			changes: changesBy(save, generation, records),
 			finds: findsBy(save, generation, records),
 			guardian: guardianFor(save, generation),

@@ -225,6 +225,22 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('player:died', ({ roomId }) => {
 				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
 			});
+			// loot/ turns the pouch and any loose coins into the relic after recordDeath, so its count is the true one (#212).
+			c.bus.on('relic:dropped', ({ coins }) => {
+				c.kingdom.update((s) => {
+					const record = s.history.at(-1);
+					if (record?.generation === s.generation && record.cause === 'died') record.coinsLost = coins;
+				});
+			});
+			// The Family tab says who brought an heir's coins back.
+			c.bus.on('relic:recovered', ({ coins, fromGeneration }) => {
+				c.kingdom.update((s) => {
+					const record = [...s.history].reverse().find((r) => r.generation === fromGeneration);
+					if (record) (record.recovered ??= []).push({ coins, by: s.heir.name });
+				});
+				// loot/ saved the relic gone just before this; keep the two together.
+				c.kingdom.save();
+			});
 			c.bus.on('chest:opened', ({ kind }) => {
 				if (kind === 'inherited') openInheritedChest();
 			});

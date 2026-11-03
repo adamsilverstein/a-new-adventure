@@ -13,7 +13,7 @@ function twoRunSession({ dashSmash, look, play, cont = true }: { dashSmash: bool
 	let moving = false;
 	const rec = new TelemetryRecorder(
 		bus,
-		{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => moving, enemyKind: () => undefined, changedRooms: () => [], tells: () => [] },
+		{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => moving, enemyKind: () => undefined, changedRooms: () => [], tells: () => [], doorCount: () => 2 },
 		{ now: () => now, iso: () => new Date(now).toISOString() },
 		{ sessionId: 's', kingdomId: 'k', seed: 1 },
 	);
@@ -117,6 +117,28 @@ describe('gateSummary prizes', () => {
 		const b = normalizeRun({ generation: 2, cause: 'died', changedRooms: ['fallen-oak'], changedRoomsEntered: [], rooms: [], counts: {}, loot: { banked: 0, bankVisits: 0, lostToRelic: 0, picked: 0 }, prizesInChangedRooms: 1 } as unknown as RunRecord);
 		const [heir] = heirRuns([{ sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [a, b] }]);
 		expect(heir!.prizesInChangedRooms).toBe(2);
+	});
+});
+
+describe('gateSummary choices (#16)', () => {
+	it('averages route picks and skipped fights per run, and keeps decisionsPerRun as banks plus push-ons', () => {
+		const run = (sessionRun: number, decisions: object) => normalizeRun({ sessionRun, changedRooms: [], changedRoomsEntered: [], rooms: [], counts: {}, timeline: [], decisions } as unknown as RunRecord);
+		const session: SessionRecord = {
+			sessionId: 's',
+			startedAt: '',
+			lastActiveAt: '',
+			kingdomId: 'k',
+			seed: 1,
+			activeMs: 0,
+			pausedMs: 0,
+			runs: [
+				// Recorded before #16: no route or fight fields.
+				run(1, { banked: 1, pushedOn: 0, returnedWithCoins: 0 }),
+				run(2, { banked: 1, pushedOn: 1, returnedWithCoins: 0, routePicks: 3, routes: [], fightsSkipped: 2, skipped: [] }),
+			],
+		};
+		expect(gateSummary(session)).toMatchObject({ decisionsPerRun: 1.5, routePicksPerRun: 1.5, fightsSkippedPerRun: 1, choicesPerRun: 4 });
+		expect(session.runs[0]!.decisions).toMatchObject({ routePicks: 0, routes: [], fightsSkipped: 0, skipped: [] });
 	});
 });
 

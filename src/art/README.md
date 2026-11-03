@@ -28,6 +28,7 @@ flowchart LR
 | `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
 | `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
 | `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
+| `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
 | `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
 `HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three.

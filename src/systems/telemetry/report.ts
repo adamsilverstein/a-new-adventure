@@ -31,6 +31,9 @@ export function gateSummary(session: SessionRecord): GateSummary {
 	const second = runs.find((r) => r.sessionRun === 2);
 	const secondRunRoomsEntered = Math.max(0, (second?.rooms.length ?? 0) - 1);
 	const decisions = runs.reduce((sum, r) => sum + r.decisions.banked + r.decisions.pushedOn, 0);
+	const routePicks = runs.reduce((sum, r) => sum + (r.decisions.routePicks ?? 0), 0);
+	const fightsSkipped = runs.reduce((sum, r) => sum + (r.decisions.fightsSkipped ?? 0), 0);
+	const perRun = (n: number) => (runs.length ? Math.round((n / runs.length) * 100) / 100 : 0);
 	return {
 		dashSmashed: runs.some((r) => r.counts.dashSmashes > 0),
 		firstDashSmash,
@@ -51,7 +54,10 @@ export function gateSummary(session: SessionRecord): GateSummary {
 		changedRoomsEnteredAfterTell: entered.filter((e) => e.sawTell).length,
 		prizesOpenedInChangedRooms: withChanges.reduce((sum, r) => sum + r.prizesInChangedRooms, 0),
 		runsThatOpenedAPrize: withChanges.filter((r) => r.prizesInChangedRooms > 0).length,
-		decisionsPerRun: runs.length ? Math.round((decisions / runs.length) * 100) / 100 : 0,
+		decisionsPerRun: perRun(decisions),
+		routePicksPerRun: perRun(routePicks),
+		fightsSkippedPerRun: perRun(fightsSkipped),
+		choicesPerRun: perRun(decisions + routePicks + fightsSkipped),
 	};
 }
 

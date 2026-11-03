@@ -57,7 +57,7 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	expect(await menuTab(page)).toBe('map');
 	expect(await page.evaluate(() => window.__game!.events)).toContain('screen:opened');
 	await expect(page.locator('#map-pot-corridor')).toHaveAttribute('data-tell', 'collapsed-floor');
-	await expect(page.locator('#map-well-yard')).toHaveAttribute('aria-label', /Bren's relic, 18 coins/);
+	await expect(page.locator('#map-well-yard')).toHaveAttribute('aria-label', /Bren's lost pouch, 18 coins/);
 	await expect(page.locator('#map-old-shrine')).toHaveAttribute('aria-label', /ancestor's chest/);
 	await expect(page.locator('#map-village')).toHaveAttribute('aria-current', 'location');
 	await expect(page.locator('#map-village')).toBeFocused();
@@ -77,6 +77,11 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	await expect(heirs.nth(0)).toContainText('Hid the');
 	await expect(heirs.nth(1)).toContainText('Spared the forest guardian');
 	await expect(heirs.nth(1)).toContainText('Broke the forest seal');
+	// Each coin fact once per card (#237): banked, then where Bren's dropped coins are, in one line.
+	const coinLines = await heirs.evaluateAll((cards) => cards.map((c) => [...c.querySelectorAll('.family-coins')].map((li) => li.textContent)));
+	for (const lines of coinLines) expect(new Set(lines).size).toBe(lines.length);
+	expect(coinLines[0]).toEqual(['40 coins banked']);
+	expect(coinLines[1]).toEqual(['24 coins banked', '18 coins still lie in the well yard']);
 	await expect(heirs.nth(0)).not.toContainText('seal');
 	await expect(heirs.nth(2)).toContainText('On the road now');
 	await expect(heirs.locator('svg[role="img"]')).toHaveCount(3);

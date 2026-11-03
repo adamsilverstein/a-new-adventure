@@ -95,14 +95,23 @@ test('opening the inherited chest plays the heirloom chime', async ({ page }) =>
 	expect(a.counts['chest-open']).toBe(1);
 });
 
-test('every cue renders inside its length budget and never clips', async ({ page }) => {
+/**
+ * Quietest peak a cue may have at the loudest settings (#219), so a new cue
+ * can't land lost under the rest, as the swing and dash once did (about
+ * -24 dB here): -20 dB for effects, -30 dB for menu ticks. A cue meant to
+ * sit under everything has its own floor.
+ */
+const PEAK_FLOOR = { sfx: 0.1, ui: 0.03, music: 0.1 };
+const QUIET_FLOOR: Record<string, number> = { 'coin-glint': 0.03 };
+
+test('every cue renders inside its length budget, never clips and is loud enough to hear', async ({ page }) => {
 	test.setTimeout(60_000);
 	await bootGame(page, 'audio-measure', 'renderer=none');
-	const cues = await page.evaluate(() => window.__game!.do('measureCues') as Promise<{ cue: string; peak: number; length: number; maxLength: number }[]>);
+	const cues = await page.evaluate(() => window.__game!.do('measureCues') as Promise<{ cue: string; bus: 'sfx' | 'ui' | 'music'; peak: number; length: number; maxLength: number }[]>);
 	expect(cues.length).toBeGreaterThan(20);
 	for (const c of cues) {
 		expect.soft(c.peak, `${c.cue} peak`).toBeLessThan(0.99);
-		expect.soft(c.peak, `${c.cue} is silent`).toBeGreaterThan(0.01);
+		expect.soft(c.peak, `${c.cue} is too quiet for its bus`).toBeGreaterThan(QUIET_FLOOR[c.cue] ?? PEAK_FLOOR[c.bus]);
 		expect.soft(c.length, `${c.cue} length`).toBeLessThanOrEqual(c.maxLength);
 	}
 });

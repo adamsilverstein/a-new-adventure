@@ -6,7 +6,7 @@
 const table = new Map<string, string>([
 	['generation.card', 'Generation {generation}: {heir}'],
 	['prompt.open', 'Open'],
-	['prompt.bank', 'Bank'],
+	['prompt.bank', 'Bank coins'],
 	['prompt.door', 'Enter'],
 ]);
 

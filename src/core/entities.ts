@@ -54,6 +54,8 @@ export interface Interactable {
 	radius: number;
 	/** Short string-table key for a prompt, e.g. `prompt.open`. */
 	prompt: string;
+	/** Show the prompt's verb beside the key cap, for things a stranger wouldn't guess (the bank). Wordless otherwise. */
+	labelled?: boolean;
 	/** Whether it can be used right now. */
 	enabled(): boolean;
 	interact(): void;

@@ -6,17 +6,25 @@ import { BarkLayer } from './barks';
 import { GuardianBar } from './guardian';
 import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
 import { SpellSlot } from './spell';
+import { TeachPanel, teachKeys, type TeachDevice } from './teach';
 import { registerHudStrings } from './strings';
 import './hud.css';
 
 /** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
 const CARD_SECONDS = 2;
-/** Any press skips the card after this, so a held button from the last life doesn't. */
+/** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
-const ITEM_SECONDS = 4;
-/** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
-const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
+const ITEM_SECONDS = 5;
+/**
+ * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
+ * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
+ */
+const CONFIRM_ACTIONS = ['interact'] as const;
+/** The pad's south button (A / Cross), the menu confirm. It also confirms the prompt, but never skips the card. */
+const PAD_CONFIRM_BUTTON = 0;
+/** Pad A is Dash in play, so it confirms only on a press that starts this long after the prompt shows. */
+const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
@@ -57,7 +65,7 @@ export function createHudSystem(): GameSystem {
 		</div>
 		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
-			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-name"></span></div>
+			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
 			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
@@ -79,6 +87,7 @@ export function createHudSystem(): GameSystem {
 	const heirEl = $('.hud-heir');
 	const itemEl = $('.hud-item');
 	const itemName = $('.hud-item-name');
+	const itemDesc = $('.hud-item-desc');
 	const noteEl = $('.hud-note');
 	const noteText = $('.hud-note-text');
 	const noteAuthor = $('.hud-note-author');
@@ -99,6 +108,10 @@ export function createHudSystem(): GameSystem {
 	const barks = new BarkLayer();
 	const spell = new SpellSlot();
 	let guardian: GuardianBar;
+	let teach: TeachPanel;
+	/** The first-run controls and the Cast line each show once per page load. */
+	let controlsTaught = false;
+	let castTaught = false;
 	/** The chronicle line for the coming card. story/ sends it just before generation:started reaches us. */
 	let pendingChronicle: string | null = null;
 	let cardSeconds = CARD_SECONDS;
@@ -129,6 +142,9 @@ export function createHudSystem(): GameSystem {
 	 */
 	let prompt: 'none' | 'shown' | 'confirmed' = 'none';
 	let confirmWasHeld = false;
+	let padConfirmWasHeld = false;
+	/** Real seconds the prompt has been up, for pad A's lockout. */
+	let promptTime = 0;
 	/** ?skipIntro=1: continue on the next frame, without a prompt. */
 	let autoContinue = false;
 	/**
@@ -252,6 +268,8 @@ export function createHudSystem(): GameSystem {
 		prompt = 'shown';
 		// Only a fresh press confirms, not one still held from skipping the card.
 		confirmWasHeld = true;
+		padConfirmWasHeld = true;
+		promptTime = 0;
 		continueBtn.focus({ focusVisible: true } as FocusOptions);
 	}
 
@@ -261,6 +279,11 @@ export function createHudSystem(): GameSystem {
 		continueBtn.hidden = true;
 		veil.hidden = true;
 		showChronicle(null);
+	}
+
+	function padConfirmHeld(): boolean {
+		const pad = navigator.getGamepads?.().find((p) => p?.connected);
+		return pad?.buttons[PAD_CONFIRM_BUTTON]?.pressed ?? false;
 	}
 
 	function emitContinue(): void {
@@ -293,6 +316,7 @@ export function createHudSystem(): GameSystem {
 			interactKey.textContent = glyph;
 			interactKey.dataset.device = device;
 			interactVerb.textContent = t(target.prompt);
+			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.hidden = false;
 			announce(t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() }));
 		}
@@ -304,12 +328,33 @@ export function createHudSystem(): GameSystem {
 		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
 	}
 
+	const device = (): TeachDevice => ctx.input.device;
+
+	/** The Cast binding for the active device. */
+	function castGlyph(): string {
+		const bindings = ctx.settings.get().bindings;
+		return device() === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast);
+	}
+
 	/** The Cast binding for the active device, shown on the spell glyph. */
 	function drawSpellKey(): void {
 		if (spell.state === 'none') return;
-		const bindings = ctx.settings.get().bindings;
-		const device = ctx.input.device;
-		spell.setKey(device === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast), device);
+		spell.setKey(castGlyph(), device());
+	}
+
+	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
+	function drawTeach(realDt: number): void {
+		if (teach.mode === 'none' || paused) return;
+		const { input } = ctx;
+		if (teach.mode === 'controls') {
+			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
+			if (ctx.entities.player?.controllable) {
+				const m = input.move();
+				if (m.x !== 0 || m.y !== 0) teach.mark('move');
+				for (const step of ['attack', 'dash', 'interact'] as const) if (input.held(step)) teach.mark(step);
+			}
+		}
+		if (veil.hidden) teach.update(realDt);
 	}
 
 	function spellLabel(spellId: string): string {
@@ -346,6 +391,8 @@ export function createHudSystem(): GameSystem {
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
 			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
 			root.querySelector('.hud-toasts')!.prepend(barks.captions);
+			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
+			root.querySelector('.hud-toasts')!.append(teach.root);
 			root.append(spell.root, guardian.root);
 			c.overlay.append(root);
 
@@ -375,8 +422,14 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				handoff = false;
 				autoContinue = false;
+				// The first heir of a kingdom learns the controls for whatever is in their hands (#211).
+				if (!controlsTaught && c.kingdom.get().generation === 1) {
+					controlsTaught = true;
+					teach.showControls(teachKeys(c.settings.get().bindings, device()), device());
+				}
 			});
 			c.bus.on('player:died', () => {
+				teach.hide();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
 				death.hidden = false;
@@ -409,13 +462,24 @@ export function createHudSystem(): GameSystem {
 				announce(t('hud.announce.note', { author, text }));
 			});
 			c.bus.on('item:granted', ({ itemId, stack }) => {
+				// magic/ has already sent the new spell, so the slot knows it. Teach Cast the first time there is one.
+				const spellId = spell.root.dataset.spell;
+				if (!castTaught && spell.state !== 'none' && spellId) {
+					castTaught = true;
+					teach.showCast(t('hud.teach.cast', { spell: spellLabel(spellId), key: castGlyph() }));
+				}
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
+				// What it does, in a line, when magic/ has one (#215).
+				const descKey = `item.${itemId}.desc`;
+				const desc = t(descKey);
+				itemDesc.textContent = desc === descKey ? '' : desc;
+				itemDesc.hidden = !itemDesc.textContent;
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
-				announce(t('hud.announce.item', { item: name }));
+				announce(t('hud.announce.item', { item: itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name }));
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
@@ -461,13 +525,22 @@ export function createHudSystem(): GameSystem {
 			});
 			c.bus.on('guardian:resolved', ({ guardianId, outcome }) => {
 				if (guardianId !== guardian.guardianId) return;
-				const text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
+				let text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
+				// Once an earlier heir broke the seal there is no way to open: the M2 forest has the one seal.
+				const sealStands = !Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
+				if (outcome !== 'passed' && sealStands) text += ` ${t('hud.guardian.way-open')}`;
 				guardian.resolved(outcome, text);
 				announce(text);
 			});
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			// Space is Dash: stop the focused button turning it into a click.
+			const noSpace = (e: KeyboardEvent) => {
+				if (e.code === 'Space') e.preventDefault();
+			};
+			continueBtn.addEventListener('keydown', noSpace);
+			continueBtn.addEventListener('keyup', noSpace);
 			c.bus.on('settings:changed', ({ changed }) => {
 				if (changed.includes('textScale')) barks.remeasure();
 			});
@@ -484,9 +557,11 @@ export function createHudSystem(): GameSystem {
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
+				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
 				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
 				spell: { state: spell.state, left: spell.left },
+				teach: { mode: teach.mode, text: teach.text, tried: teach.tried },
 				guardian: { state: guardian.state, share: guardian.share },
 			}));
 		},
@@ -497,14 +572,18 @@ export function createHudSystem(): GameSystem {
 			drawGeneration();
 			drawInteract();
 			drawSpellKey();
+			drawTeach(realDt);
 			const rect = ctx.overlay.getBoundingClientRect();
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
-			// Buttons only: holding a direction must not stop a mashed attack from skipping the card.
+			// Buttons only: holding a direction must not stop an Interact press from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
 			const pressed = confirmHeld && !anyWasHeld;
 			anyWasHeld = confirmHeld;
 			const confirmPressed = confirmHeld && !confirmWasHeld;
 			confirmWasHeld = confirmHeld;
+			const padHeld = padConfirmHeld();
+			const padPressed = padHeld && !padConfirmWasHeld;
+			padConfirmWasHeld = padHeld;
 			const wasSlow = lastFrameSlow;
 			lastFrameSlow = realDt > CARD_HITCH_SECONDS;
 			if (paused) return;
@@ -512,8 +591,11 @@ export function createHudSystem(): GameSystem {
 				autoContinue = false;
 				emitContinue();
 			}
-			if (prompt === 'shown' && confirmPressed) confirm();
-			if (prompt === 'confirmed' && !confirmHeld) emitContinue();
+			if (prompt === 'shown') {
+				promptTime += realDt;
+				if (confirmPressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
+			}
+			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += cardFrameSeconds(realDt, wasSlow);
 				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();

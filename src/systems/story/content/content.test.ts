@@ -14,7 +14,7 @@ describe('story content', () => {
 	/** Facts the snapshot always or sometimes has, plus the ones triggers add (room entry, talking). */
 	const known = new Set([
 		...Object.keys(buildFacts(threeGenerations(), ROOMS)),
-		...['pouch', 'runRooms', 'lastRelicWaiting', 'lastFound', 'elderHeir', 'changedPlace', 'stashHider', 'stashPlace'],
+		...['pouch', 'runRooms', 'lastRelicWaiting', 'lastFound', 'elderHeir', 'changedPlace', 'changedElsewhere', 'changedUnseen', 'stashHider', 'stashPlace'],
 		...['here', 'hereState', 'cameFrom', 'hereChangedNow', 'relicHere', 'hereIsLastRoom', 'npc', 'npcId'],
 	]);
 	const perId = /^(room|visited|deaths|relic|item|guardian|seal):[\w-]+(:\w+)?$/;

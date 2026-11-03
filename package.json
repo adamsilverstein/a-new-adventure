@@ -24,7 +24,8 @@
     "art:rooms": "node art-spike/scripts/rooms.mjs",
     "art:cost": "node art-spike/scripts/cost.mjs",
     "art:family": "node art-spike/scripts/family.mjs",
-    "art:capsule": "node art-spike/scripts/capsule.mjs"
+    "art:capsule": "node art-spike/scripts/capsule.mjs",
+    "art:setpiece": "node art-spike/scripts/setpiece.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "^0.21.0",

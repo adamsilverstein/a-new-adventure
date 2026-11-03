@@ -10,6 +10,7 @@ import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
+import { createSetPieces } from './setpiece';
 import { SettingsStore } from './settings';
 import { browserStorage } from './storage';
 
@@ -77,6 +78,7 @@ export async function createGame(
 	applySettings();
 
 	for (const system of systems) await system.init(ctx);
+	const setPieces = createSetPieces(ctx);
 
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
@@ -91,7 +93,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw) render.renderer?.render(render.scene, render.camera);
+			if (draw && !setPieces?.render()) render.renderer?.render(render.scene, render.camera);
 		},
 	});
 
@@ -122,6 +124,7 @@ export async function createGame(
 		systems,
 		dispose() {
 			loop.stop();
+			setPieces?.dispose();
 			for (const system of [...systems].reverse()) system.dispose?.();
 			input.dispose();
 			bus.clear();

@@ -197,14 +197,139 @@ test.describe('hud', () => {
 		await handoff(page);
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		await expect(prompt).toBeFocused({ timeout: 8000 });
-		// Space is dash: the press that confirms must not carry into the new run.
-		await page.keyboard.down('Space');
+		// E is also Interact in play: the press that confirms must not carry into the new run.
+		await page.keyboard.down('KeyE');
 		await expect(prompt).toBeHidden();
 		await page.waitForTimeout(150);
 		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
-		await page.keyboard.up('Space');
+		await page.keyboard.up('KeyE');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('chest:opened');
+	});
+
+	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
+		test.setTimeout(60_000);
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			// Card length in game time: generation:started to intro:finished.
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
+			const at: { shown?: number; done?: number } = (hook.cardAt = {});
+			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (at.shown !== undefined) at.done ??= hook.ctx.time.elapsed;
+			});
+			window.__game!.do('damagePlayer', 10);
+		});
+		await expect(page.locator('.hud-death')).toBeVisible();
+		// A losing fight's mashing: J (attack) and Space (dash) all the way through the death veil and the card.
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		for (let i = 0; i < 80 && !(await prompt.isVisible()); i++) {
+			await page.keyboard.press(i % 2 ? 'Space' : 'KeyJ');
+			await page.waitForTimeout(100);
+		}
+		await expect(prompt).toBeVisible();
+		// The card ran its full 2 s: mashing didn't skip it.
+		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
+		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(1.9);
+		for (let i = 0; i < 10; i++) {
+			await page.keyboard.press(i % 2 ? 'Space' : 'KeyJ');
+			await page.waitForTimeout(100);
+		}
+		await expect(prompt).toBeVisible();
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		// Interact still confirms.
+		await page.keyboard.press('KeyE');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+	});
+
+	test('pad A mashed through the card does not skip it, and a fresh A confirms the prompt (#207)', async ({ page }) => {
+		test.setTimeout(60_000);
+		await page.addInitScript(() => {
+			const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+			(window as unknown as { __pad: typeof pad }).__pad = pad;
+			Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+		});
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-pad-a&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
+			const at: { shown?: number; done?: number; promptWall?: number } = (hook.cardAt = {});
+			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (at.shown === undefined) return;
+				at.done ??= hook.ctx.time.elapsed;
+				// hud/ shows the prompt in the same call that emits intro:finished.
+				at.promptWall ??= performance.now();
+			});
+		});
+		// Two frames down and two up, so every poll sees each edge however slow the frames are.
+		const tapA = async () => {
+			for (const pressed of [true, false]) {
+				await page.evaluate(
+					(p) =>
+						new Promise((done) => {
+							const w = window as unknown as { __pad: { buttons: { pressed: boolean }[] }; tapDone?: number };
+							w.__pad.buttons[0]!.pressed = p;
+							requestAnimationFrame(() =>
+								requestAnimationFrame(() => {
+									w.tapDone = performance.now();
+									done(undefined);
+								}),
+							);
+						}),
+					pressed,
+				);
+			}
+		};
+		await handoff(page);
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		for (let i = 0; i < 60 && !(await prompt.isVisible()); i++) await tapA();
+		await expect(prompt).toBeVisible();
+		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
+		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(1.9);
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		// Inside the 0.3 s lockout a fresh A is ignored. Timed in the page from when the prompt showed, and
+		// only checked when the whole tap fit inside the lockout on this runner.
+		await tapA();
+		const tapMs = await page.evaluate(() => {
+			const w = window as unknown as { tapDone: number; __game: { cardAt: { promptWall: number } } };
+			return w.tapDone - w.__game.cardAt.promptWall;
+		});
+		if (tapMs < 250) {
+			await page.waitForTimeout(100);
+			expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+			await expect(prompt).toBeVisible();
+		}
+		// Past the lockout, a fresh A confirms; run:continue waits for its release.
+		await page.waitForTimeout(400);
+		await tapA();
 		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
 		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
+	});
+
+	test('Interact skips the card only after its 0.5 s lockout', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-lockout&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
+			const at: { shown?: number; done?: number } = (hook.cardAt = {});
+			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (at.shown !== undefined) at.done ??= hook.ctx.time.elapsed;
+			});
+		});
+		await handoff(page);
+		// Mash E from the first frame of the card: the early presses are locked out, a later one skips it.
+		const card = page.locator('#generation-card');
+		for (let i = 0; i < 40 && (await card.isVisible()); i++) {
+			await page.keyboard.press('KeyE');
+			await page.waitForTimeout(50);
+		}
+		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
+		// One 60 fps frame of slack: the lockout boundary measured 0.4999 s.
+		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(0.5 - 1 / 60);
+		expect(cardAt.done - cardAt.shown).toBeLessThan(1.9);
 	});
 
 	test('skipIntro continues a handoff without a prompt', async ({ page }) => {

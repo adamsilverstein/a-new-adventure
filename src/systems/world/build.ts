@@ -396,8 +396,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const visual = buildTell(tell, mats, fresh, door.side);
 				local.add(visual.group);
 				const caption = visual.group.getObjectByName('tell-caption');
+				const halo = visual.group.getObjectByName('tell-halo');
 				animators.push((t) => {
 					visual.animate(t);
+					if (halo?.visible) halo.lookAt(ctx.camera.position);
 					if (caption) caption.visible = nearDoor < 6;
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.

@@ -272,3 +272,34 @@ test.describe('camera', () => {
 		await page.waitForFunction(() => !(window.__game as unknown as PlayerHook).camera.cut.includes('test-occluder'));
 	});
 });
+
+test('at the side of a wide room the heir stands upright on screen and its swing arc stays flat (#208)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'player-upright', 'room=woodcutter-camp&renderer=none');
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { do(a: string, ...x: unknown[]): void; ctx: { entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } } } };
+		g.do('setSettings', { damageTaken: 0 });
+		g.ctx.entities.player.teleport({ x: 12, y: 0, z: 0 });
+		g.ctx.entities.player.facing.set(-1, 0, 0);
+	});
+	await page.waitForTimeout(500);
+	const seen = await page.evaluate(() => {
+		// eslint-disable-next-line @typescript-eslint/no-explicit-any
+		const g = window.__game as any;
+		const scene = g.ctx.scene;
+		scene.updateMatrixWorld(true);
+		const swing = scene.getObjectByName('heir-swing');
+		const upright = scene.getObjectByName('heir-upright');
+		swing.geometry.computeBoundingBox();
+		const box = new swing.geometry.boundingBox.constructor().setFromObject(swing);
+		const q = upright.getWorldQuaternion(upright.quaternion.clone());
+		const up = upright.up.clone().applyQuaternion(q);
+		return { arc: [box.min.y, box.max.y], bodyLean: Math.abs(up.x) };
+	});
+	// The body leans to counter the view's splay out here; the arc doesn't.
+	expect(seen.bodyLean).toBeGreaterThan(0.1);
+	expect(seen.arc[0]).toBeCloseTo(0.6, 2);
+	expect(seen.arc[1]).toBeCloseTo(0.6, 2);
+	expect(errors).toEqual([]);
+});

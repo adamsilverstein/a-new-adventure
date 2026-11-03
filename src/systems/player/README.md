@@ -35,7 +35,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 - **Family items** arrive as `HeirMods` on `magic:changed` (magic/ emits it on `run:started` and after every grant). `attackDamage` adds to every swing; `smashRadius` and `smashDamage` scale the combo finisher and dash strike, with a matching bigger swing arc (the founder's gauntlets: 1.5x radius, +1 damage); `dashDistance` lengthens the dash at the same speed.
 - **Cast** (Q, V, middle click, LB): with `mods.spell` set, emits `player:cast` aimed like an attack (mouse, then stick, then facing). It's a request; magic/ owns the cooldown and the bolt.
 - `PlayerHandle.controllable` is false while dead; combat/ calls the player damageable's `onDeath`. The body tips over; `run:started` restores it.
-- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation; `heir-turn` carries facing, squash, lean and the fall, and holds the art heir (`heir-young`, `heir-adult` or `heir-old`, one skinned mesh), the swing arc (`heir-swing`) and the dash streak (`heir-streak`). juice/ can attach to `heir` or `heir-rig`.
+- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation; `heir-turn` carries facing, squash, lean and the fall, and holds `heir-upright`, the swing arc (`heir-swing`) and the dash streak (`heir-streak`). `heir-upright` rolls the art heir (`heir-young`, `heir-adult` or `heir-old`, one skinned mesh) so it stands upright on screen at the sides of the view (`upright.ts`, #208); the arc and streak stay flat. juice/ can attach to `heir` or `heir-rig`.
 
 ## The heir on screen (#59)
 

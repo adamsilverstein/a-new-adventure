@@ -73,6 +73,19 @@ async function nextHeir(page: Page, generation: number): Promise<void> {
 	});
 }
 
+test('once an earlier heir broke the seal, the spare says nothing about the way to it (#235)', async ({ page }) => {
+	await bootGame(page, 'guardian-spare-seal-gone', 'room=guardian-glade&renderer=none');
+	await page.evaluate(() =>
+		(window.__game!.ctx as { kingdom: { update(f: (k: { seals: Record<string, object> }) => void): void } }).kingdom.update((k) => {
+			k.seals['seal-stone'] = { broken: true, generation: 0, heirName: 'Someone', outcome: 'spared' };
+		}),
+	);
+	await enterGlade(page);
+	await bringLow(page);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'stag-approach'));
+	await expect(page.locator('.hud-guardian-outcome')).toHaveText('The Old Stag spared.');
+});
+
 test('spared in generation 1, the stag is friendly in generation 2', async ({ page }) => {
 	await bootGame(page, 'guardian-spare', 'room=guardian-glade&renderer=none');
 	const first = await enterGlade(page);

@@ -1,12 +1,12 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Rng } from '@core/rng';
 import type { RoomId } from '@core/types';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, START_ROOM } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
-import { SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
+import { HOME_EXIT_CALM, SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
@@ -70,10 +70,10 @@ export function createEnemiesSystem(): GameSystem {
 	let shotSeq = 0;
 	let debugSeq = 0;
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string): Enemy {
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0): Enemy {
 		const tuning = TUNING[kind];
 		const id = `${roomId}:${spawnId}`;
-		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1);
+		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm);
 		const view = createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
@@ -247,7 +247,7 @@ export function createEnemiesSystem(): GameSystem {
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
-			c.bus.on('room:entered', ({ roomId, stateId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId }) => {
 				clear();
 				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
 				if (c.run.runId !== killedRunId) {
@@ -259,10 +259,11 @@ export function createEnemiesSystem(): GameSystem {
 				const state = room?.states[stateId] ?? room?.states.base;
 				const broken = [...c.kingdom.room(roomId).cleared, ...[...smashedBrambles].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))];
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
+				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
-					else if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id);
+					else if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id, calm);
 				}
 			});
 			c.bus.on('room:exited', clear);

@@ -1,5 +1,6 @@
-import { PerspectiveCamera, Vector3 } from 'three';
+import { Box3, type Mesh, PerspectiveCamera, type PlaneGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { DOOR_TRIGGER_DEPTH } from './geometry';
 import { EXIT_GLOW, applyExitPalette, buildExitMarker, buildExitPin, createExitMaterials } from './exit-markers';
 
 describe('exit markers', () => {
@@ -7,7 +8,7 @@ describe('exit markers', () => {
 		const mats = createExitMaterials();
 		expect(mats.exitGlow.color.getHex()).toBe(EXIT_GLOW.warm);
 		applyExitPalette(mats, true);
-		for (const m of [mats.exitGlow, mats.exitFlame, mats.exitPin]) expect(m.color.getHex()).toBe(0xffffff);
+		for (const m of [mats.exitGlow, mats.exitSill, mats.exitArrow, mats.exitFlame, mats.exitPin]) expect(m.color.getHex()).toBe(0xffffff);
 		expect(mats.exitStone.emissive.getHex()).toBe(0xffffff);
 		applyExitPalette(mats, false);
 		expect(mats.exitGlow.color.getHex()).toBe(EXIT_GLOW.warm);
@@ -29,7 +30,7 @@ describe('exit markers', () => {
 			g.traverse((o) => void (o.name === 'exit-floor' && n++));
 			return n;
 		};
-		expect(floors(buildExitMarker(2, 'village', mats, 3).group)).toBe(4);
+		expect(floors(buildExitMarker(2, 'village', mats, 3).group)).toBe(3);
 		const bare = buildExitMarker(2, 'village', mats, 3, false);
 		expect(floors(bare.group)).toBe(0);
 		expect(bare.anchor.parent).toBe(bare.group);
@@ -37,6 +38,33 @@ describe('exit markers', () => {
 		expect(floors(indoor.group)).toBe(0);
 		expect(indoor.group.getObjectByName('exit-flame')).toBeDefined();
 		expect(() => bare.animate(1)).not.toThrow();
+	});
+
+	it('light exactly the floor that takes the heir through, with chevrons pointing out (#208)', () => {
+		const mats = createExitMaterials();
+		const marker = buildExitMarker(2, 'village', mats, 5);
+		const pool = marker.group.getObjectByProperty('material', mats.exitSill) as Mesh<PlaneGeometry>;
+		const box = new Box3().setFromObject(pool);
+		expect(box.min.x).toBeCloseTo(-1);
+		expect(box.max.x).toBeCloseTo(1);
+		expect(box.max.z).toBeCloseTo(DOOR_TRIGGER_DEPTH);
+		// Every lit stone sits inside the trigger.
+		marker.group.traverse((o) => {
+			if (o.name !== 'exit-floor' || o === pool) return;
+			const b = new Box3().setFromObject(o);
+			expect(b.max.z).toBeLessThan(DOOR_TRIGGER_DEPTH);
+			expect(Math.max(-b.min.x, b.max.x)).toBeLessThan(1);
+		});
+		// Chevrons stay on the threshold as they drift, and a door tell's bare floor keeps them.
+		for (const t of [0, 0.4, 1.3, 2.7]) {
+			marker.animate(t);
+			marker.group.traverse((o) => {
+				if (o.name === 'exit-arrow') expect(o.position.z).toBeLessThanOrEqual(DOOR_TRIGGER_DEPTH);
+			});
+		}
+		let arrows = 0;
+		buildExitMarker(2, 'village', mats, 5, false).group.traverse((o) => void (o.name === 'exit-arrow' && arrows++));
+		expect(arrows).toBe(2);
 	});
 
 	it('pin only an exit that is out of frame, with no icon or caption', () => {

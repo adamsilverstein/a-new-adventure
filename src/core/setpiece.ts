@@ -1,0 +1,68 @@
+import type { SetPiecePainter } from '@art/look/index';
+import { lookFor } from '@art/index';
+import type { GameContext } from './context';
+
+/** Which set piece is on screen, if any. */
+export type SetPieceMode = 'card' | 'chest' | null;
+
+/** The chest close-ups: generation/'s stash cinematics (opening the grandfather's chest, hiding one). */
+const isChestShot = (id: string) => id.startsWith('stash-');
+
+/**
+ * The painted set pieces (D41, option A): the generation card and the chest
+ * close-up render through src/art/look's painted pixel look; play never does.
+ * The painter loads in its own chunk after boot, and until it arrives the
+ * set pieces draw as before. Without a renderer this returns null.
+ */
+export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(): void } | null {
+	const renderer = ctx.renderer;
+	if (!renderer) return null;
+	let card = false;
+	const chest = new Set<string>();
+	let painter: SetPiecePainter | null = null;
+	let disposed = false;
+	const root = document.documentElement;
+
+	import('@art/look/index')
+		.then((m) => {
+			if (!disposed) painter = m.createSetPiecePainter(renderer);
+		})
+		// A chunk that fails to load leaves the set pieces as they were.
+		.catch((error: unknown) => console.warn('Painted set pieces unavailable:', error));
+
+	const off = [
+		ctx.bus.on('generation:started', () => (card = !ctx.options.skipIntro)),
+		ctx.bus.on('intro:finished', () => (card = false)),
+		ctx.bus.on('run:continue', () => (card = false)),
+		ctx.bus.on('cinematic:started', ({ id }) => void (isChestShot(id) && chest.add(id))),
+		ctx.bus.on('cinematic:ended', ({ id }) => void chest.delete(id)),
+		// A chest shot cut short by a death or reload never sends its end.
+		ctx.bus.on('run:started', () => chest.clear()),
+	];
+
+	const mode = (): SetPieceMode => (card ? 'card' : chest.size > 0 ? 'chest' : null);
+	ctx.debug.expose('setPiece', () => ({ mode: mode(), loaded: painter !== null, painted: painter !== null && mode() !== null }));
+
+	return {
+		/** Draw this frame's set piece and return true, or return false for the game's own render. */
+		render() {
+			const m = painter ? mode() : null;
+			if ((root.dataset.setpiece ?? null) !== m) {
+				if (m) root.dataset.setpiece = m;
+				else delete root.dataset.setpiece;
+			}
+			if (!painter || !m) return false;
+			if (m === 'card') {
+				const save = ctx.kingdom.get();
+				painter.card(save.heir.look ?? lookFor(save.seed, save.generation, 'young'), save.generation, ctx.camera.aspect);
+			} else painter.scene(ctx.scene, ctx.camera);
+			return true;
+		},
+		dispose() {
+			disposed = true;
+			for (const unsubscribe of off) unsubscribe();
+			painter?.dispose();
+			delete root.dataset.setpiece;
+		},
+	};
+}

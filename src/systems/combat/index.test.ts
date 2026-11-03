@@ -250,4 +250,85 @@ describe('combat', () => {
 		expect(s.heir.health).toBe(3);
 		expect(s.ctx.run.hearts).toBe(3);
 	});
+
+	it('refills the hearts when the heir walks home from a trip past the rooms next to the village, and only then', () => {
+		const s = setup();
+		const healed: number[] = [];
+		s.bus.on('player:healed', ({ amount }) => healed.push(amount));
+		const spawn = { x: 0, y: 0, z: 0 };
+		const walk = (from: string | null, to: string) => s.bus.emit('room:entered', { roomId: to, stateId: 'base', fromRoomId: from, doorId: from ? 'd' : null, spawn });
+		s.heir.health = 1;
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'dash-gap');
+		expect(s.heir.health).toBe(1);
+		// A fresh start in the village (new run, reload) isn't a walk home; run:started fills those.
+		walk(null, 'village');
+		expect(s.heir.health).toBe(1);
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'dash-gap');
+		walk('dash-gap', 'pot-corridor');
+		walk('pot-corridor', 'village');
+		expect(s.heir.health).toBe(3);
+		expect(s.ctx.run.hearts).toBe(3);
+		expect(healed).toEqual([2]);
+	});
+
+	it('does not refill for a hop out of the village and back (#239)', () => {
+		const s = setup();
+		const spawn = { x: 0, y: 0, z: 0 };
+		const walk = (from: string | null, to: string) => s.bus.emit('room:entered', { roomId: to, stateId: 'base', fromRoomId: from, doorId: from ? 'd' : null, spawn });
+		s.heir.health = 1;
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'village');
+		expect(s.heir.health).toBe(1);
+		// Home once already: the next trip has to go deep again before it heals.
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'dash-gap');
+		walk('dash-gap', 'pot-corridor');
+		walk('pot-corridor', 'village');
+		expect(s.heir.health).toBe(3);
+		s.heir.health = 1;
+		walk('village', 'market-street');
+		walk('market-street', 'village');
+		expect(s.heir.health).toBe(1);
+		// The village re-entered from itself (a debug re-entry) never heals, even after a trip.
+		walk('village', 'well-yard');
+		walk('well-yard', 'chapel');
+		walk('chapel', 'village');
+		expect(s.heir.health).toBe(3);
+		s.heir.health = 1;
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'dash-gap');
+		walk('village', 'village');
+		expect(s.heir.health).toBe(1);
+	});
+
+	it('starts each run with no trip out', () => {
+		const s = setup();
+		const spawn = { x: 0, y: 0, z: 0 };
+		const walk = (from: string | null, to: string) => s.bus.emit('room:entered', { roomId: to, stateId: 'base', fromRoomId: from, doorId: from ? 'd' : null, spawn });
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'dash-gap');
+		s.bus.emit('run:started', { runId: 'r2', generation: 2, heirName: 'Bryn' });
+		s.heir.health = 1;
+		walk('village', 'pot-corridor');
+		walk('pot-corridor', 'village');
+		expect(s.heir.health).toBe(1);
+	});
+
+	it('does not refill again while the heir stays in the village', () => {
+		const s = setup();
+		const spawn = { x: 0, y: 0, z: 0 };
+		s.heir.health = 1;
+		s.bus.emit('room:entered', { roomId: 'back-alley', stateId: 'base', fromRoomId: 'market-street', doorId: 'south', spawn });
+		s.bus.emit('room:entered', { roomId: 'market-street', stateId: 'base', fromRoomId: 'back-alley', doorId: 'north', spawn });
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'market-street', doorId: 'north', spawn });
+		expect(s.heir.health).toBe(3);
+		s.combat.update?.(HURT_IFRAMES + 0.1);
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2);
+		for (let i = 0; i < 120; i++) s.combat.update?.(1 / 60);
+		expect(s.heir.health).toBe(2);
+		expect(s.ctx.run.hearts).toBe(2);
+	});
 });

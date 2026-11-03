@@ -2,7 +2,6 @@ import { isShared, kit } from '@art/kit/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { groups, Layer } from '@core/physics';
-import { t as tr } from '@core/strings';
 import type { RoomId } from '@core/types';
 import {
 	BoxGeometry,
@@ -36,7 +35,8 @@ import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type D
 import { buildGlint } from './glint';
 import { buildExitMarker, buildExitPin } from './exit-markers';
 import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
-import { buildTell, captionSprite, tellIcon, type Animator } from './tells';
+import { placeClearOfHeir } from './caption-clear';
+import { buildTell, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -125,6 +125,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const doorAnimators: ((player: { x: number; z: number } | null) => void)[] = [];
 	const liveBreakables = new Set<string>();
 	let now = 0;
+	/** Where the heir stands this frame, for keeping door captions off it. */
+	let heirAt: { x: number; z: number } | null = null;
 	const record = ctx.kingdom.room(roomId);
 
 	const mesh = (geo: BufferGeometry, mat: Material, parent: Group = group): Mesh => {
@@ -397,10 +399,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				local.add(visual.group);
 				const caption = visual.group.getObjectByName('tell-caption');
 				const halo = visual.group.getObjectByName('tell-halo');
+				const captionHome = caption?.position.clone();
 				animators.push((t) => {
 					visual.animate(t);
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
-					if (caption) caption.visible = nearDoor < 6;
+					if (!caption || !captionHome) return;
+					caption.visible = nearDoor < 6;
+					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = visual.group.getObjectByName('tell-icon-anchor');
@@ -484,7 +489,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		collider(rapier.ColliderDesc.cuboid(block.w / 2, h / 2, block.d / 2), Layer.static, block.x, h / 2, block.z);
 	}
 
-	/** Signpost with an arm per changed room, each pointing at its door and carrying that tell's icon. */
+	/** Signpost with an arm per changed room, each pointing at its door and carrying that tell's icon (no words, #210). */
 	function buildTellBoard(at: { x: number; z: number }, arms: { door: DoorDef; tell: DoorTell }[]): void {
 		const board = new Group();
 		board.name = 'tell-board';
@@ -513,14 +518,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			icon.group.scale.setScalar(0.8);
 			icon.group.position.set(0, 0.45, 1.25);
 			arm.add(icon.group);
+			// No caption: the words live at the door, once (#210). Floating out in the square they strayed
+			// onto the bank box and the heir, and doubled up with the door's own.
 			animators.push(icon.animate);
-			// Caption past the arrow's tip, in the direction it points, so captions never cover each other or the icons.
-			const caption = captionSprite(tr(tell.label));
-			if (caption) {
-				caption.scale.multiplyScalar(0.8);
-				caption.position.set(Math.sin(yaw) * 2.6, arm.position.y + 0.2, Math.cos(yaw) * 2.6);
-				board.add(caption);
-			}
 		});
 	}
 
@@ -881,12 +881,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		breakables: () => [...liveBreakables],
 		animate(t, player) {
 			now = t;
+			heirAt = player;
+			// Captions and pins project through the camera; bring it up to date even when nothing renders.
+			ctx.camera.updateMatrixWorld();
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
 			const hide = env.inCinematic?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
-				ctx.camera.updateMatrixWorld();
 				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}

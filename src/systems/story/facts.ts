@@ -42,6 +42,7 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			f.lastPlace = placeName(rooms, last.roomId);
 			f.lastArea = rooms[last.roomId]?.area ?? 'village';
 			f.lastRoomDeaths = (f[`deaths:${last.roomId}`] as number | undefined) ?? 0;
+			f.lastRoomDeathsWord = countWord(f.lastRoomDeaths);
 			if (save.relics.some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
 		}
 		const lastFound = last.finds?.[last.finds.length - 1];
@@ -158,6 +159,13 @@ export function heirLine(history: KingdomSave['history']): string {
 	for (let i = 0; i < history.length; i++) if (history[i + 1]?.generation !== history[i].generation) names.push(history[i].heirName);
 	if (names.length <= HEIR_LINE_NAMES) return names.join(', then ');
 	return `${names[0]}, then ${names.length - 2} more, then ${names[names.length - 1]}`;
+}
+
+const COUNT_WORDS = ['None', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten'];
+
+/** A count to open a sentence with: spelled out up to ten, then "More than ten". */
+export function countWord(n: number): string {
+	return COUNT_WORDS[n] ?? 'More than ten';
 }
 
 /** Placeholder values for a line: every string or number fact with a plain name. */

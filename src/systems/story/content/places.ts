@@ -22,7 +22,7 @@ export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
 	'story.place.fell-here-2': 'The ground still remembers {lastHeir}. Step softly here.',
 	'story.place.fell-here-3': '{lastHeir} made a last stand here. The air is very still.',
-	'story.place.fell-here-again': '{lastRoomDeaths} of the family have fallen here now, {lastHeir} the latest.',
+	'story.place.fell-here-again': '{lastRoomDeathsWord} of the family have fallen here now, {lastHeir} the latest.',
 	'story.place.relic-here': "Something of the family's glints here, left by a fallen heir.",
 	'story.place.flooded': "Water laps over the well's lip. The yard has become a pond.",
 	'story.place.collapsed': 'The floor has given way. Old pots lie in pieces far below.',

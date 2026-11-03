@@ -4,7 +4,7 @@ import { registerStrings, t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { STORYLETS, STORY_STRINGS } from './content';
 import { chronicleChanges } from './content/chronicle';
-import { buildFacts, heirLine, lineVars } from './facts';
+import { buildFacts, countWord, heirLine, lineVars } from './facts';
 import { matches as cond, type Facts, type Storylet } from './storylets';
 
 registerStrings(STORY_STRINGS);
@@ -98,6 +98,12 @@ describe('family story text (#212)', () => {
 		// The lines that tie a death to a named change stay quiet.
 		expect(matches(storylet('chronicle.remembers'), facts)).toBe(false);
 		expect(matches(storylet('elder.changed'), { ...facts, npc: 'elder' })).toBe(false);
+	});
+
+	it('spells out the count when a room has taken more than one of the family (#235)', () => {
+		const facts = { ...buildFacts(ai2Gen4(), ROOMS), lastRoomDeaths: 2, lastRoomDeathsWord: countWord(2) };
+		expect(line('story.place.fell-here-again', facts)).toBe('Two of the family have fallen here now, Osric the latest.');
+		expect([countWord(10), countWord(11)]).toEqual(['Ten', 'More than ten']);
 	});
 
 	it('has more than one way to say where the last heir fell', () => {

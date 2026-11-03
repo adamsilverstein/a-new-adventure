@@ -1,0 +1,9 @@
+/**
+ * The painted set-piece look (D41, option A), after the Defender of the Crown
+ * look-dev spike (#171). core/setpiece.ts loads this on demand, so it stays out
+ * of the first-load bundle.
+ */
+export { LOOKS, PixelLook, type PixelLookSettings } from './pixel-look';
+export { buildPortrait, type PortraitStage } from './portrait';
+export { ocs, PAINTED_64, PALETTES, type LookPalette } from './palettes';
+export { createSetPiecePainter, type SetPiecePainter } from './setpiece';

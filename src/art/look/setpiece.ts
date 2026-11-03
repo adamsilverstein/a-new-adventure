@@ -1,0 +1,59 @@
+import type { HeirLook } from '@core/types';
+import type { Camera, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { LOOKS, PixelLook } from './pixel-look';
+import { buildPortrait, type PortraitStage } from './portrait';
+
+/**
+ * The card veil clears over the painted portrait and darkens only under the
+ * text at the bottom. Scoped to `data-setpiece='card'` on <html>, which core
+ * sets only while the painted card is on screen.
+ */
+const CARD_CSS = `
+	[data-setpiece='card'] .hud-veil[data-mode='card'] { background: linear-gradient(to bottom, transparent 50%, #0b0a0dd9 80%); align-content: end; padding-block-end: 13vh; }
+	[data-setpiece='card'] .hud-chronicle { inset-block-end: 4vh; }
+	[data-setpiece='card'] .hud-card-heir, [data-setpiece='card'] .hud-card-gen { text-shadow: 2px 2px 0 #110d11; }
+`;
+
+/** Draws the painted set pieces (D41, option A): the generation card portrait and the chest close-up. */
+export interface SetPiecePainter {
+	/** The new heir's painted portrait, at `aspect`. Rebuilt when `key` (the generation) changes. */
+	card(look: HeirLook, key: number, aspect: number): void;
+	/** The game's own frame through the painted palette. */
+	scene(scene: Scene, camera: Camera): void;
+	dispose(): void;
+}
+
+export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter {
+	const pixel = new PixelLook(renderer, LOOKS.painted);
+	let portrait: PortraitStage | null = null;
+	let portraitKey = Number.NaN;
+	const style = document.createElement('style');
+	style.textContent = CARD_CSS;
+	document.head.appendChild(style);
+
+	const fit = (camera: PerspectiveCamera, aspect: number) => {
+		if (camera.aspect === aspect) return;
+		camera.aspect = aspect;
+		camera.updateProjectionMatrix();
+	};
+
+	return {
+		card(look, key, aspect) {
+			if (!portrait || portraitKey !== key) {
+				portrait?.dispose();
+				portrait = buildPortrait(look);
+				portraitKey = key;
+			}
+			fit(portrait.camera, aspect);
+			pixel.render(portrait.scene, portrait.camera);
+		},
+		scene(scene, camera) {
+			pixel.render(scene, camera);
+		},
+		dispose() {
+			pixel.dispose();
+			portrait?.dispose();
+			style.remove();
+		},
+	};
+}

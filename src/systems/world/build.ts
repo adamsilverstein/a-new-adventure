@@ -36,7 +36,7 @@ import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
-import { buildTell, tellIcon, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -405,7 +405,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 
 		// Tell for the room behind this door.
-		let tellKind: string | null = null;
+		let tellKind: DoorTell['kind'] | null = null;
 		if (target) {
 			const behind = ctx.kingdom.room(door.to);
 			const tell = target.states[behind.stateId]?.tell;
@@ -441,8 +441,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		// door the heir just came through. A door with a tell pin already has its arrow.
 		if (!blocked) {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
-			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199).
-			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), tellKind === null);
+			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199),
+			// unless it leaves the floor bare (#204).
+			const bare = tellKind === null || BARE_THRESHOLD_TELLS.has(tellKind);
+			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), bare);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
 			exitMarkers.push(marker.group);

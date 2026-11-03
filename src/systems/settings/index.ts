@@ -5,7 +5,7 @@ import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { layoutRooms, mapRooms } from './mapgrid';
-import { Minimap, minimapCells } from './minimap';
+import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapScale } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
@@ -385,6 +385,29 @@ export function createSettingsSystem(): GameSystem {
 		renderFooter(footDevice);
 	}
 
+	/**
+	 * Draw the minimap for `roomId`, fitted to the top band (#245): it never
+	 * reaches the toast column or the spell glyph. It shrinks to fit, and
+	 * past MINIMAP_MIN_SCALE shows fewer rows instead.
+	 */
+	function drawMinimap(roomId: string | null): void {
+		if (!roomId) return;
+		const save = ctx.kingdom.get();
+		const known = mapRooms(save, ROOMS, roomId, layout);
+		const box = ctx.overlay.getBoundingClientRect();
+		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
+		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms.
+		const room = { width: box.width * MINIMAP_MAX_SHARE.width - em, height: box.height * MINIMAP_MAX_SHARE.height - 5 * em };
+		for (let reach = MINIMAP_REACH.y; reach >= 0; reach--) {
+			minimap.render(minimapCells(known, save.generation, reach));
+			const { scale, fits } = minimapScale(minimap.naturalSize(), room);
+			if (fits || reach === 0) {
+				minimap.setScale(Math.max(scale, 0.35));
+				return;
+			}
+		}
+	}
+
 	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help. */
 	function renderFooter(device: Device): void {
 		footDevice = device;
@@ -607,10 +630,13 @@ export function createSettingsSystem(): GameSystem {
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.
 			c.bus.on('room:entered', ({ roomId }) => {
-				const save = c.kingdom.get();
-				minimap.render(minimapCells(mapRooms(save, ROOMS, roomId, layout), save.generation));
+				drawMinimap(roomId);
 				minimap.flash();
 			});
+			// Refit when the room for it changes: window size and text size (#245).
+			const refit = () => drawMinimap(c.entities.currentRoomId);
+			window.addEventListener('resize', refit);
+			cleanups.push(() => window.removeEventListener('resize', refit));
 			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
 			c.bus.on('cinematic:ended', () => minimap.block('cinematic', false));
 			c.bus.on('player:died', () => minimap.block('dead', true));
@@ -677,11 +703,12 @@ export function createSettingsSystem(): GameSystem {
 				window.removeEventListener('contextmenu', noContext, true);
 			});
 
-			c.bus.on('settings:changed', () => {
+			c.bus.on('settings:changed', ({ changed }) => {
 				// Core's handler ran first and restored the time scale from gameSpeed.
 				if (paused) c.time.speed = 0;
 				if (paused) sync();
 				minimap.setAlways(c.settings.get().minimap);
+				if (changed.includes('textScale')) drawMinimap(c.entities.currentRoomId);
 			});
 
 			c.debug.action('setSettings', ((patch: Parameters<typeof c.settings.set>[0]) => c.settings.set(patch)) as never);

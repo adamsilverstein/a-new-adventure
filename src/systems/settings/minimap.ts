@@ -4,6 +4,23 @@ import type { MapRoom } from './mapgrid';
 export const MINIMAP_SECONDS = 2;
 /** Rows and columns of the kingdom shown around the heir's room, so a long forest never fills the screen. */
 export const MINIMAP_REACH = { x: 2, y: 3 };
+/**
+ * The minimap's box (#245): the top band of the screen, clear of the toast
+ * column and the spell glyph at the bottom. Shares of the overlay's size.
+ */
+export const MINIMAP_MAX_SHARE = { width: 0.3, height: 0.45 };
+/** Smallest scale before the minimap shows fewer rows instead of shrinking further. */
+export const MINIMAP_MIN_SCALE = 0.5;
+
+/**
+ * How far to scale a minimap of `natural` size (at scale 1) to fit `room`.
+ * Never above 1; `fits` is false when it would go below MINIMAP_MIN_SCALE.
+ */
+export function minimapScale(natural: { width: number; height: number }, room: { width: number; height: number }): { scale: number; fits: boolean } {
+	if (natural.width <= 0 || natural.height <= 0) return { scale: 1, fits: true };
+	const scale = Math.min(1, room.width / natural.width, room.height / natural.height);
+	return scale >= MINIMAP_MIN_SCALE ? { scale, fits: true } : { scale: Math.max(scale, 0), fits: false };
+}
 
 export interface MinimapCell {
 	roomId: string;
@@ -18,13 +35,13 @@ export interface MinimapCell {
 
 /**
  * The cells to draw (#193): known rooms within MINIMAP_REACH of the heir's
- * room, placed on the map screen's grid. `generation` is the living heir's;
+ * room (`reachY` rows up and down), placed on the map screen's grid. `generation` is the living heir's;
  * a room changed in it changed at the last life's end.
  */
-export function minimapCells(known: MapRoom[], generation: number): MinimapCell[] {
+export function minimapCells(known: MapRoom[], generation: number, reachY = MINIMAP_REACH.y): MinimapCell[] {
 	const here = known.find((r) => r.current);
 	if (!here) return [];
-	const near = known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= MINIMAP_REACH.y);
+	const near = known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= reachY);
 	const minX = Math.min(...near.map((r) => r.cell.x));
 	const minY = Math.min(...near.map((r) => r.cell.y));
 	return near.map((r) => ({
@@ -80,6 +97,20 @@ export class Minimap {
 				return cell;
 			}),
 		);
+	}
+
+	/** Scale the rooms (sized in em), 1 = natural size. The box's place and padding stay put under the generation. */
+	setScale(scale: number): void {
+		this.grid.style.fontSize = scale === 1 ? '' : `${scale}em`;
+	}
+
+	/** The rooms' size at scale 1, from layout (it lays out while faded, so this works hidden too). */
+	naturalSize(): { width: number; height: number } {
+		const prev = this.grid.style.fontSize;
+		this.grid.style.fontSize = '';
+		const r = this.grid.getBoundingClientRect();
+		this.grid.style.fontSize = prev;
+		return { width: r.width, height: r.height };
 	}
 
 	/** Entered a room: show for MINIMAP_SECONDS. */

@@ -24,13 +24,21 @@ test.describe('attack aim without a mouse', () => {
 	}
 	const swing = (page: Page): Promise<Dir> =>
 		game(page, (g) => (g.bus.log.find((e) => e.type === 'player:attack')?.payload.direction as { x: number; z: number } | undefined) ?? null);
+	/**
+	 * Quarter speed: the 2 s mouse window is game time, so it lasts 8 s of real time and a loaded runner can't
+	 * let it run out before the key press. Without this the first two cases could pass against main.
+	 */
+	async function boot(page: Page, kingdom: string): Promise<void> {
+		await bootGame(page, kingdom);
+		await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 0.25 }));
+	}
 	async function topLeft(page: Page): Promise<void> {
 		const box = (await page.locator('canvas').first().boundingBox())!;
 		await page.mouse.move(box.x + 10, box.y + 10);
 	}
 
 	test('a key attack after clicking Resume swings the way the heir faces, not at the button', async ({ page }) => {
-		await bootGame(page, 'aim-resume');
+		await boot(page, 'aim-resume');
 		await topLeft(page);
 		await page.keyboard.press('Escape');
 		await page.getByRole('button', { name: 'Resume' }).click();
@@ -41,7 +49,7 @@ test.describe('attack aim without a mouse', () => {
 	});
 
 	test('a key attack while walking swings along the walk, even just after the mouse moved', async ({ page }) => {
-		await bootGame(page, 'aim-walk');
+		await boot(page, 'aim-walk');
 		await placeFacingEast(page);
 		await topLeft(page);
 		await page.keyboard.down('KeyD');
@@ -52,14 +60,14 @@ test.describe('attack aim without a mouse', () => {
 	});
 
 	test('a key attack just after moving the mouse still aims at it, and a click always does', async ({ page }) => {
-		await bootGame(page, 'aim-mouse');
+		await boot(page, 'aim-mouse');
 		await placeFacingEast(page);
 		await topLeft(page);
 		await page.waitForTimeout(100);
 		await page.keyboard.press('KeyJ');
 		await expect.poll(async () => (await swing(page))?.x ?? 1).toBeLessThan(0);
-		// Parked well past the key window: a click still aims up and left.
-		await page.waitForTimeout(2500);
+		// Parked well past the key window, 180 steps (3 s of game time): a click still aims up and left.
+		await page.evaluate(() => window.__game!.step(180));
 		await placeFacingEast(page);
 		await page.mouse.down();
 		await page.mouse.up();

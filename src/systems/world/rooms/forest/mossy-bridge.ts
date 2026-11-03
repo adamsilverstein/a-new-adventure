@@ -20,6 +20,10 @@ const base: RoomStateDef = {
 		{ id: 'shallows-e-n', kind: 'water', x: -3.7, z: -5.125, w: 1.1, d: 3.75 },
 		// The side channel that makes the island. It runs into the main channel, so no seam is left where they meet.
 		{ id: 'side-channel', kind: 'gap', x: 3.5, z: -2.5, w: 17, d: 1.5 },
+		// Shallows along both banks of the side channel, so from the camera it reads as a stream to dash, not a cliff up to a ledge (#215).
+		// The south strip starts clear of the flooded state's ford-wreck prize.
+		{ id: 'side-shallows-s', kind: 'water', x: 5.4, z: -1.3, w: 12.7, d: 0.9 },
+		{ id: 'side-shallows-n', kind: 'water', x: 4.3, z: -3.65, w: 14.9, d: 0.8 },
 		// What's left of the bridge: its stones on either bank.
 		{ id: 'bridge-w-1', kind: 'rubble', x: -6.4, z: -1.5, w: 0.7, d: 0.6, h: 0.4 },
 		{ id: 'bridge-w-2', kind: 'rubble', x: -6.4, z: 1.5, w: 0.7, d: 0.6, h: 0.4 },

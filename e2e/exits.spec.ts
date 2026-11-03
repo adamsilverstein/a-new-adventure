@@ -215,3 +215,31 @@ test('walking straight into every exit of every room fires it, and so does stand
 	expect(misses.filter((m) => !(m.room === 'ember-hollow' && m.door === 'north'))).toEqual([]);
 	expect(errors).toEqual([]);
 });
+
+test('a shove back towards the door the heir came in by never throws them out; heading back on purpose does (#231 review)', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'exit-rearm', 'renderer=none');
+	const room = await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.do('setSettings', { damageTaken: 0 });
+		// In through dash-gap's west door (wall at x=-10), arriving at x=-8.5.
+		g.do('enterRoom', 'dash-gap', 'west');
+		g.step(1);
+		// Knocked back onto the lit threshold with no input: still here.
+		g.ctx.entities.player.teleport({ x: -9.3, y: 0, z: 0.4 });
+		g.step(30);
+		return g.currentRoom;
+	});
+	expect(room).toBe('dash-gap');
+	// Steering back out takes them through.
+	const after = await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.move(-1, 0);
+		for (let i = 0; i < 60 && g.currentRoom === 'dash-gap'; i++) g.step(1);
+		g.move(0, 0);
+		return g.currentRoom;
+	});
+	expect(after).toBe('pot-corridor');
+	expect(errors).toEqual([]);
+});

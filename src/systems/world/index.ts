@@ -3,10 +3,10 @@ import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
-import { arrivalPoint, inDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, inDoorway, inward } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
-import { ROOMS, START_ROOM, type RoomDef } from './rooms';
+import { ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
 
 /** Real seconds the black fade takes to clear after a room transition. */
 const FADE_SECONDS = 0.22;
@@ -23,7 +23,7 @@ export function createWorldSystem(): GameSystem {
 	let inheritedOpenedThisRun = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
-	/** Door the heir arrived through; it re-arms once they step out of the doorway. */
+	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
 	/** Wall-clock ms the last room took to build (meshes, colliders, kit pieces), for art:rooms. */
@@ -76,16 +76,20 @@ export function createWorldSystem(): GameSystem {
 		ctx.kingdom.save();
 	}
 
+	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
+	function headingInto(door: DoorDef): boolean {
+		const move = ctx.input.move();
+		const n = inward(door.side);
+		return -(move.x * n.x + move.y * n.z) > 0.5;
+	}
+
 	function checkDoors(): void {
 		const player = ctx.entities.player;
 		if (!room || !built || !player || !player.controllable) return;
 		for (const door of built.doors) {
-			const inside = inDoorway(room, door.def, player.position);
-			if (!inside) {
-				if (disarmedDoor === door.def.id) disarmedDoor = null;
-				continue;
-			}
-			if (disarmedDoor === door.def.id || door.blocked) continue;
+			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
+			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;
+			if (!inDoorway(room, door.def, player.position) || disarmedDoor === door.def.id || door.blocked) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);
 			return;

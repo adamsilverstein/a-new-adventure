@@ -12,9 +12,10 @@ export const PORTRAIT_PIXELS = 56;
  * each heir with a look: cached ones at once, new ones one per frame, so
  * opening the tab never stalls. The painter loads on first use, in the same
  * chunk as the card and chest set pieces. Without a renderer, or if the
- * chunk fails, the placeholders stay.
+ * chunk fails, the placeholders stay. Painting stops as soon as the tab
+ * isn't showing (`showing`), so none paint during play.
  */
-export function createFamilyPortraits(renderer: WebGLRenderer | null) {
+export function createFamilyPortraits(renderer: WebGLRenderer | null, showing: () => boolean) {
 	const cache = new Map<string, ImageData>();
 	let painter: Promise<BustPainter | null> | null = null;
 	let pass = 0;
@@ -60,11 +61,13 @@ export function createFamilyPortraits(renderer: WebGLRenderer | null) {
 				else todo.push({ generation: heir.generation, look: heir.look, key });
 			}
 			if (!todo.length) return;
-			void load().then((p) => {
-				if (!p) return;
+			void load().then(async (p) => {
+				if (!p || run !== pass) return;
+				// Compile the portrait's shaders off the main thread first, where the browser can.
+				await p.warm(todo[0]!.look);
 				const next = () => {
-					// A newer fill (the tab reopened) or a closed game takes over.
-					if (run !== pass || disposed) return;
+					// A newer fill, the menu closing or the tab changing (stop, or no longer showing), or a closed game ends this run.
+					if (run !== pass || disposed || !showing()) return;
 					const job = todo.shift();
 					if (!job) return;
 					const image = cache.get(job.key) ?? p.paint(job.look, PORTRAIT_PIXELS);
@@ -75,6 +78,10 @@ export function createFamilyPortraits(renderer: WebGLRenderer | null) {
 				};
 				next();
 			});
+		},
+		/** Drop what's left of the queue: the Family tab closed, so nothing paints during play. */
+		stop(): void {
+			pass++;
 		},
 		/** For tests: portraits painted so far, and how many are cached. */
 		stats: () => ({ painted, cached: cache.size }),

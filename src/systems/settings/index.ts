@@ -287,7 +287,7 @@ export function createSettingsSystem(): GameSystem {
 			const heirs = familyTree(ctx.kingdom.get());
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
-		}
+		} else portraits.stop();
 		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
@@ -449,6 +449,7 @@ export function createSettingsSystem(): GameSystem {
 	 * are game bindings, so resuming at once would hand that press to the heir.
 	 */
 	function onClosed(): void {
+		portraits.stop();
 		if (!paused) return;
 		capture = null;
 		cancelReset(false);
@@ -557,7 +558,7 @@ export function createSettingsSystem(): GameSystem {
 		id: 'settings',
 		init(c) {
 			ctx = c;
-			portraits = createFamilyPortraits(c.renderer);
+			portraits = createFamilyPortraits(c.renderer, () => dialog.open && tab === 'family');
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();

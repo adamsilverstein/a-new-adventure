@@ -5,7 +5,7 @@ Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-s
 | | |
 |---|---|
 | Emits | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
-| Consumes | `player:attack`, `spell:attack` (magic/'s bolt bursts, team player), `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts), `magic:changed` (`mods.maxHearts` on top of the base 3) |
+| Consumes | `player:attack`, `spell:attack` (magic/'s bolt bursts, team player), `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts), `room:entered` (walking home into the village refills hearts, #213), `magic:changed` (`mods.maxHearts` on top of the base 3) |
 | Writes | `Damageable.health` / `.maxHealth`, `ctx.run.hearts`, `ctx.run.maxHearts` |
 | Reads | `ctx.entities.damageables`, `ctx.entities.player` (`dashing`, `controllable`, `position`), `ctx.settings.damageTaken` (applied to damage on the heir only) |
 

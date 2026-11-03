@@ -5,12 +5,13 @@ Three enemy types, melee rusher, ranged caster and the swarm (#57), plus the onb
 | | |
 |---|---|
 | Emits | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile`, `fx:impact` (a swing swats a projectile), `fx:sound` (`swarm-buzz` with each swarm tell; `strength` is the share of a full swarm still alive) |
-| Consumes | `room:entered` (spawn from `ROOMS[roomId].states[stateId].spawns`), `room:exited` (despawn), `player:attack` (swats projectiles), `combat:hit` (a projectile that landed is spent) |
+| Consumes | `room:entered` (spawn from `ROOMS[roomId].states[stateId].spawns`; `fromRoomId` sets the home-exit calm), `room:exited` (despawn), `player:attack` (swats projectiles), `combat:hit` (a projectile that landed is spent) |
 | Writes | enemy damageables (`kind: 'enemy'`, `team: 'enemy'`, `subkind: 'rusher' \| 'caster' \| 'weak-rusher' \| 'swarm'`, id `roomId:spawnId`, or `roomId:spawnId.index` per swarm critter), scene objects |
 | Reads | `ctx.entities.player`, `world/rooms` data (room size and blocks as obstacles) |
 
 Behaviour ([`ai.ts`](ai.ts), numbers in [`tuning.ts`](tuning.ts))
 - Spawn: 0.7 s harmless fade-in. Enemies killed this run stay dead when the heir walks back in.
+- Home-exit calm (#213): in a room entered from the village, rushers and casters stay idle for 3 s after the heir walks in (fade-in included), unless the heir comes within 4 m or hits them (`HOME_EXIT_CALM`). Swarms don't wait; none sit next to the village.
 - Rusher: chases inside aggro range, then winds up (0.55 s, aim locked at the start), lunges, and sends one `enemy:attack` mid-lunge. Dash or side-step during the tell to dodge. Then a 0.8 s recovery window.
 - Caster: holds 5-8 m from the heir and circles; every 2.4 s it winds up (0.6 s, tracks aim) and fires a slow (6.5 m/s) projectile. Projectiles stop at walls and pillars, not gaps.
 - Projectiles are simulated here. Touching the heir sends one `enemy:attack` (id = projectile id); if combat/ lands it, the shot is spent, otherwise (dash i-frames) it flies on. The heir's swing destroys them.

@@ -59,8 +59,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	function show(s: Storylet, f: Facts, position: Vec3 | null): void {
 		const vars = lineVars(f);
 		const channel = s.channel === 'chronicle' ? 'chronicle' : 'bark';
-		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : '';
-		const text = changes ? `${t(s.line, vars)} ${t(changes, vars)}` : t(s.line, vars);
+		const changes = channel === 'chronicle' ? chronicleChanges(t(s.line), f) : [];
+		const text = [t(s.line, vars), ...changes.map((key) => t(key, vars))].join(' ');
 		const speaker = s.speaker ? t(s.speaker) : null;
 		ctx.bus.emit('bark:show', {
 			id: s.id,

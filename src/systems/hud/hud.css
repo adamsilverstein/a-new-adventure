@@ -229,6 +229,15 @@
 	font-weight: 700;
 }
 
+.hud-item-text {
+	display: grid;
+}
+
+.hud-item-desc {
+	font-size: 0.8em;
+	font-weight: 400;
+}
+
 .hud-star {
 	inline-size: 1.3em;
 	block-size: 1.3em;

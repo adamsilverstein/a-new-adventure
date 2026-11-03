@@ -7,6 +7,7 @@ import { familyTree } from './family';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapScale } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
+import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
@@ -69,6 +70,7 @@ export function createSettingsSystem(): GameSystem {
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
 	const panels = new Map<Tab, HTMLElement>();
 	let familyList: HTMLElement;
+	let portraits: ReturnType<typeof createFamilyPortraits>;
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
 	let resumeButton: HTMLButtonElement;
@@ -293,7 +295,11 @@ export function createSettingsSystem(): GameSystem {
 			button.tabIndex = selected ? 0 : -1;
 			panels.get(id)!.hidden = !selected;
 		}
-		if (next === 'family') renderFamily(familyList, familyTree(ctx.kingdom.get()), ROOMS);
+		if (next === 'family') {
+			const heirs = familyTree(ctx.kingdom.get());
+			renderFamily(familyList, heirs, ROOMS);
+			portraits.fill(familyList, heirs);
+		} else portraits.stop();
 		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
@@ -497,6 +503,7 @@ export function createSettingsSystem(): GameSystem {
 	 * are game bindings, so resuming at once would hand that press to the heir.
 	 */
 	function onClosed(): void {
+		portraits.stop();
 		if (!paused) return;
 		capture = null;
 		cancelReset(false);
@@ -623,6 +630,7 @@ export function createSettingsSystem(): GameSystem {
 		id: 'settings',
 		init(c) {
 			ctx = c;
+			portraits = createFamilyPortraits(c.renderer, () => dialog.open && tab === 'family');
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();
@@ -716,6 +724,7 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.action('closeMenu', (() => close()) as never);
 			c.debug.expose('paused', () => paused);
 			c.debug.expose('menuTab', () => (paused ? tab : null));
+			c.debug.expose('familyPortraits', () => portraits.stats());
 		},
 		frame(_alpha, realDt) {
 			minimap.update(realDt);
@@ -768,6 +777,7 @@ export function createSettingsSystem(): GameSystem {
 		dispose() {
 			if (paused && tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
 			for (const fn of cleanups) fn();
+			portraits.dispose();
 			dialog.remove();
 			minimap.root.remove();
 		},

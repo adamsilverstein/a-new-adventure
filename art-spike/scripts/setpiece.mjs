@@ -1,6 +1,7 @@
 /**
- * Stills of the painted set pieces (D41): the generation card and the chest
- * close-up, 2000 ms into the opening. Headless, muted Chromium at 1280x720.
+ * Stills of the painted set pieces (D41): the generation card, the chest
+ * close-up 2000 ms into the opening, and the Family tab's portraits with the
+ * colour-safe setting off and on. Headless, muted Chromium at 1280x720.
  * ROOT points at another checkout (say, main) for the matching before shots.
  *
  *   ART_GAME_PORT=5428 [ROOT=/path/to/checkout] node art-spike/scripts/setpiece.mjs <outDir> <label>
@@ -14,7 +15,7 @@ const root = process.env.ROOT ? `${process.env.ROOT.replace(/\/$/, '')}/` : file
 const out = process.argv[2] ?? 'docs/pr-media/setpiece';
 const label = process.argv[3] ?? 'after';
 const port = Number(process.env.ART_GAME_PORT ?? 5428);
-/** ONLY=card or ONLY=chest shoots just that one, for iterating. */
+/** ONLY=card, ONLY=chest or ONLY=family shoots just that one, for iterating. */
 const only = process.env.ONLY ?? null;
 await mkdir(out, { recursive: true });
 
@@ -80,6 +81,33 @@ try {
 		await page.waitForTimeout(200);
 		await page.screenshot({ path: `${out}/chest-${label}.png` });
 		console.log('shot chest', label, await page.evaluate(() => window.__game.setPiece ?? 'no set pieces'));
+		await page.close();
+	}
+
+	// The Family tab after four heirs, colour-safe off and on.
+	if (!only || only === 'family') {
+		const page = await newPage();
+		await page.goto(url(`kingdom=setpiece-family-${label}&skipIntro=1&room=village`));
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
+		for (const gen of [2, 3, 4]) {
+			await page.evaluate(() => window.__game.do('nextGeneration'));
+			await page.waitForFunction((n) => window.__game.generation === n, gen, { timeout: 30_000 });
+			if (await page.evaluate(() => window.__game.awaitingContinue !== null)) await page.evaluate(() => window.__game.do('continueRun'));
+			await page.waitForFunction(() => window.__game.events.lastIndexOf('run:started') > window.__game.events.lastIndexOf('player:died'), null, { timeout: 30_000 });
+		}
+		for (const safe of [false, true]) {
+			await page.evaluate((on) => window.__game.do('setSettings', { colourSafe: on }), safe);
+			await page.evaluate(() => window.__game.do('openMenu', 'family'));
+			await page.waitForFunction(() => window.__game.menuTab === 'family', null, { timeout: 10_000 });
+			// Wait for every painted portrait, where this build paints them.
+			await page.waitForFunction(() => !window.__game.familyPortraits || document.querySelectorAll('.family-portrait-painted').length >= 4, null, { timeout: 30_000 });
+			await page.waitForTimeout(400);
+			await page.screenshot({ path: `${out}/family-${safe ? 'safe' : 'default'}-${label}.png` });
+			console.log('shot family', safe ? 'colour-safe' : 'default', label, await page.evaluate(() => window.__game.familyPortraits ?? 'no portraits'));
+			await page.evaluate(() => window.__game.do('closeMenu'));
+			await page.waitForFunction(() => !window.__game.paused, null, { timeout: 10_000 });
+			await page.waitForTimeout(300);
+		}
 		await page.close();
 	}
 } finally {

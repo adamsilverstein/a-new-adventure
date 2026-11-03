@@ -643,3 +643,8 @@
 		transition: none;
 	}
 }
+
+/* Painted portraits (#238): low-res pixels scaled up crisp, like the card. */
+.family-portrait-painted {
+	image-rendering: pixelated;
+}

@@ -29,8 +29,16 @@ export interface PortraitStage {
 	scene: Scene;
 	camera: PerspectiveCamera;
 	heir: HeirModel;
+	/** Swap in another heir, keeping the sky, land and lights. */
+	setHeir(look: HeirLook): void;
 	dispose(): void;
 }
+
+/**
+ * `card`: waist-up on the right third with the castle over the left shoulder, 16:9.
+ * `bust`: head and shoulders, centred and square, for the family tree.
+ */
+export type PortraitFraming = 'card' | 'bust';
 
 function sky(): Mesh {
 	const geo = new SphereGeometry(80, 24, 16);
@@ -95,39 +103,60 @@ function landscape(): Mesh {
 	return p.build('portrait:landscape');
 }
 
-/** Build the portrait stage for `look`: heir waist-up on the right third, castle on the left. */
-export function buildPortrait(look: HeirLook): PortraitStage {
+/** Build the portrait stage for `look`, framed for the generation card or the family tree. */
+export function buildPortrait(look: HeirLook, framing: PortraitFraming = 'card'): PortraitStage {
 	const scene = new Scene();
 	scene.background = new Color(0x1a1a33);
 	scene.add(sky(), landscape());
-	const heir = buildHeir(look);
-	heir.group.position.set(0.75, 0, 0);
-	heir.group.rotation.y = -0.45;
-	heir.pose('idle', 0.6);
-	scene.add(heir.group);
 	// Low gold key from the left, a cool sky fill, and a hot rim from the setting sun behind.
 	const key = new DirectionalLight(0xffcc88, 3.2);
 	key.position.set(-4, 3, 5);
 	const rim = new DirectionalLight(0xff9955, 2.6);
 	rim.position.set(3, 2, -6);
 	scene.add(key, rim, new HemisphereLight(0x8899cc, 0x442a1a, 0.9));
-	// Waist-up, the head on the upper third, the castle over the left shoulder.
-	const camera = new PerspectiveCamera(30, 16 / 9, 0.1, 300);
-	const headY = heir.height * 0.88;
-	camera.position.set(0.1, headY - 0.05, 2.4);
-	camera.lookAt(0.25, headY - 0.12, 0);
-	return {
+	const camera = new PerspectiveCamera(30, framing === 'card' ? 16 / 9 : 1, 0.1, 300);
+
+	const place = (heir: HeirModel) => {
+		heir.pose('idle', 0.6);
+		scene.add(heir.group);
+		const headY = heir.height * 0.88;
+		if (framing === 'card') {
+			// Waist-up, the head on the upper third, the castle over the left shoulder.
+			heir.group.position.set(0.75, 0, 0);
+			heir.group.rotation.y = -0.45;
+			camera.position.set(0.1, headY - 0.05, 2.4);
+			camera.lookAt(0.25, headY - 0.12, 0);
+		} else {
+			// Head and shoulders, a three-quarter turn, the castle hill low behind.
+			heir.group.position.set(0, 0, 0);
+			heir.group.rotation.y = -0.35;
+			camera.position.set(0.05, headY + 0.02, 1.05);
+			camera.lookAt(0, headY - 0.06, 0);
+		}
+		camera.updateProjectionMatrix();
+	};
+
+	const stage: PortraitStage = {
 		scene,
 		camera,
-		heir,
+		heir: buildHeir(look),
+		setHeir(next) {
+			scene.remove(stage.heir.group);
+			stage.heir.dispose();
+			stage.heir = buildHeir(next);
+			place(stage.heir);
+		},
 		dispose() {
-			heir.dispose();
+			stage.heir.dispose();
+			scene.remove(stage.heir.group);
 			scene.traverse((o) => {
-				if (o instanceof Mesh && o !== heir.mesh) {
+				if (o instanceof Mesh) {
 					o.geometry.dispose();
 					(o.material as MeshBasicMaterial).dispose?.();
 				}
 			});
 		},
 	};
+	place(stage.heir);
+	return stage;
 }

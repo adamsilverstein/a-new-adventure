@@ -4,6 +4,7 @@
  * of the first-load bundle.
  */
 export { LOOKS, PixelLook, type PixelLookSettings } from './pixel-look';
-export { buildPortrait, type PortraitStage } from './portrait';
+export { createBustPainter, type BustPainter } from './bust';
+export { buildPortrait, type PortraitFraming, type PortraitStage } from './portrait';
 export { ocs, PAINTED_64, PALETTES, type LookPalette } from './palettes';
 export { createSetPiecePainter, type SetPiecePainter } from './setpiece';

@@ -198,10 +198,34 @@ export class PixelLook {
 	/** Render `scene` from `camera` through the look, to the canvas. */
 	render(scene: Scene, camera: Camera): void {
 		const r = this.renderer;
-		const s = this.settings;
 		r.getSize(this.size);
-		const w = s.width;
-		const h = Math.max(1, Math.round((w * this.size.y) / Math.max(1, this.size.x)));
+		const w = this.settings.width;
+		const target = r.getRenderTarget();
+		this.paint(scene, camera, w, Math.max(1, Math.round((w * this.size.y) / Math.max(1, this.size.x))));
+		this.quad.material = this.blit;
+		r.setRenderTarget(target);
+		r.render(this.quad, this.ortho);
+	}
+
+	/** Render `scene` from `camera` through the look at `width` x `height` and read the pixels back, top row first. */
+	capture(scene: Scene, camera: Camera, width: number, height: number): ImageData {
+		const r = this.renderer;
+		const target = r.getRenderTarget();
+		this.paint(scene, camera, width, height);
+		const raw = new Uint8Array(width * height * 4);
+		r.readRenderTargetPixels(this.pixels, 0, 0, width, height, raw);
+		r.setRenderTarget(target);
+		// GL rows run bottom-up.
+		const out = new ImageData(width, height);
+		const row = width * 4;
+		for (let y = 0; y < height; y++) out.data.set(raw.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+		return out;
+	}
+
+	/** The scene render and the quantize pass, into `this.pixels` at `w` x `h`. */
+	private paint(scene: Scene, camera: Camera, w: number, h: number): void {
+		const r = this.renderer;
+		const s = this.settings;
 		if (this.scene.width !== w || this.scene.height !== h) {
 			this.scene.setSize(w, h);
 			this.pixels.setSize(w, h);
@@ -221,14 +245,10 @@ export class PixelLook {
 		u.cameraNear!.value = cam.near ?? 0.1;
 		u.cameraFar!.value = cam.far ?? 200;
 
-		const target = r.getRenderTarget();
 		r.setRenderTarget(this.scene);
 		r.render(scene, camera);
 		this.quad.material = this.quantize;
 		r.setRenderTarget(this.pixels);
-		r.render(this.quad, this.ortho);
-		this.quad.material = this.blit;
-		r.setRenderTarget(target);
 		r.render(this.quad, this.ortho);
 	}
 

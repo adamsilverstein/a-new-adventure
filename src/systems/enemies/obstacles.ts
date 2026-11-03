@@ -90,12 +90,169 @@ export function resolveCircle(o: Obstacles, x: number, z: number, r: number): { 
 	};
 }
 
-/** A walk round one box, kept between steps so a chaser commits to a side. */
+/** A walk round blocks along a grid path, kept between steps so a chaser commits to a route. */
 export interface Detour {
-	box: number;
-	/** Slides along z (pressed against an x face) or along x. */
-	alongZ: boolean;
-	dir: 1 | -1;
+	/** Waypoints still to reach, nearest first. Empty: the goal can't be reached from here. */
+	path: { x: number; z: number }[];
+	/** Where the goal was when the path was planned. */
+	goal: { x: number; z: number };
+	/** Steps left before planning again. */
+	ttl: number;
+}
+
+/** Grid spacing for chaser paths, in metres. */
+const CELL = 0.25;
+/** Steps a planned path is followed before it is planned again. */
+const REPLAN_STEPS = 30;
+/** How far the goal may move, in metres, before the path is planned again. */
+const REPLAN_DRIFT = 1;
+
+/** Which cells a body of one radius can stand in, built once per room and radius. */
+interface Grid {
+	cols: number;
+	rows: number;
+	free: Uint8Array;
+}
+
+const grids = new WeakMap<Obstacles, Map<number, Grid>>();
+
+function overlapsBox(o: Obstacles, x: number, z: number, r: number): boolean {
+	return o.boxes.some((b) => {
+		const dx = x - Math.min(Math.max(x, b.minX), b.maxX);
+		const dz = z - Math.min(Math.max(z, b.minZ), b.maxZ);
+		return dx * dx + dz * dz < r * r;
+	});
+}
+
+function gridFor(o: Obstacles, r: number): Grid {
+	let byRadius = grids.get(o);
+	if (!byRadius) grids.set(o, (byRadius = new Map()));
+	let g = byRadius.get(r);
+	if (g) return g;
+	const cols = Math.max(1, Math.round((o.halfWidth * 2) / CELL));
+	const rows = Math.max(1, Math.round((o.halfDepth * 2) / CELL));
+	const free = new Uint8Array(cols * rows);
+	for (let i = 0; i < free.length; i++) {
+		const c = cellCentre(o, cols, i);
+		const inside = Math.abs(c.x) <= o.halfWidth - r * 0.9 && Math.abs(c.z) <= o.halfDepth - r * 0.9;
+		free[i] = inside && !overlapsBox(o, c.x, c.z, r * 0.9) ? 1 : 0;
+	}
+	g = { cols, rows, free };
+	byRadius.set(r, g);
+	return g;
+}
+
+function cellCentre(o: Obstacles, cols: number, i: number): { x: number; z: number } {
+	return { x: -o.halfWidth + ((i % cols) + 0.5) * CELL, z: -o.halfDepth + (Math.floor(i / cols) + 0.5) * CELL };
+}
+
+function cellAt(o: Obstacles, g: Grid, x: number, z: number): number {
+	const cx = Math.min(g.cols - 1, Math.max(0, Math.floor((x + o.halfWidth) / CELL)));
+	const cz = Math.min(g.rows - 1, Math.max(0, Math.floor((z + o.halfDepth) / CELL)));
+	return cz * g.cols + cx;
+}
+
+/** The free cell nearest (x, z), searching a few rings out; -1 if none. */
+function nearestFree(o: Obstacles, g: Grid, x: number, z: number): number {
+	const home = cellAt(o, g, x, z);
+	if (g.free[home]) return home;
+	const hx = home % g.cols;
+	const hz = Math.floor(home / g.cols);
+	let best = -1;
+	let bestD = Infinity;
+	for (let ring = 1; ring <= 4 && best < 0; ring++) {
+		for (let dz = -ring; dz <= ring; dz++) {
+			for (let dx = -ring; dx <= ring; dx++) {
+				if (Math.max(Math.abs(dx), Math.abs(dz)) !== ring) continue;
+				const cx = hx + dx;
+				const cz = hz + dz;
+				if (cx < 0 || cz < 0 || cx >= g.cols || cz >= g.rows) continue;
+				const i = cz * g.cols + cx;
+				if (!g.free[i]) continue;
+				const c = cellCentre(o, g.cols, i);
+				const d = Math.hypot(c.x - x, c.z - z);
+				if (d < bestD) [best, bestD] = [i, d];
+			}
+		}
+	}
+	return best;
+}
+
+/** A* over the grid, 8-way without cutting corners. Cell indices from start to goal, or null. */
+function findPath(g: Grid, start: number, goal: number): number[] | null {
+	const n = g.free.length;
+	const cost = new Float32Array(n).fill(Infinity);
+	const came = new Int32Array(n).fill(-1);
+	const closed = new Uint8Array(n);
+	const gx = goal % g.cols;
+	const gz = Math.floor(goal / g.cols);
+	const h = (i: number) => {
+		const dx = Math.abs((i % g.cols) - gx);
+		const dz = Math.abs(Math.floor(i / g.cols) - gz);
+		return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz);
+	};
+	// Binary heap of [f, cell].
+	const heap: [number, number][] = [];
+	const push = (f: number, i: number) => {
+		heap.push([f, i]);
+		let k = heap.length - 1;
+		while (k > 0) {
+			const p = (k - 1) >> 1;
+			if (heap[p]![0] <= heap[k]![0]) break;
+			[heap[p], heap[k]] = [heap[k]!, heap[p]!];
+			k = p;
+		}
+	};
+	const pop = (): number => {
+		const top = heap[0]![1];
+		const last = heap.pop()!;
+		if (heap.length) {
+			heap[0] = last;
+			let k = 0;
+			for (;;) {
+				const l = 2 * k + 1;
+				const r = l + 1;
+				let m = k;
+				if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l;
+				if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r;
+				if (m === k) break;
+				[heap[m], heap[k]] = [heap[k]!, heap[m]!];
+				k = m;
+			}
+		}
+		return top;
+	};
+	cost[start] = 0;
+	push(h(start), start);
+	while (heap.length) {
+		const i = pop();
+		if (closed[i]) continue;
+		if (i === goal) {
+			const path = [i];
+			for (let k = came[i]!; k >= 0; k = came[k]!) path.push(k);
+			return path.reverse();
+		}
+		closed[i] = 1;
+		const ix = i % g.cols;
+		const iz = Math.floor(i / g.cols);
+		for (let dz = -1; dz <= 1; dz++) {
+			for (let dx = -1; dx <= 1; dx++) {
+				if (!dx && !dz) continue;
+				const nx = ix + dx;
+				const nz = iz + dz;
+				if (nx < 0 || nz < 0 || nx >= g.cols || nz >= g.rows) continue;
+				const j = nz * g.cols + nx;
+				if (!g.free[j] || closed[j]) continue;
+				if (dx && dz && (!g.free[iz * g.cols + nx] || !g.free[nz * g.cols + ix])) continue;
+				const c = cost[i]! + (dx && dz ? Math.SQRT2 : 1);
+				if (c >= cost[j]!) continue;
+				cost[j] = c;
+				came[j] = i;
+				push(c + h(j), j);
+			}
+		}
+	}
+	return null;
 }
 
 /** Whether the segment from `a` to `b` passes through box `i` grown by `r` (slab test). */
@@ -120,13 +277,29 @@ function crosses(o: Obstacles, i: number, a: { x: number; z: number }, b: { x: n
 	return true;
 }
 
+/** Whether a body of radius `r` can walk straight from `a` to `b` without touching a box. */
+function clearWalk(o: Obstacles, a: { x: number; z: number }, b: { x: number; z: number }, r: number): boolean {
+	for (let i = 0; i < o.boxes.length; i++) if (crosses(o, i, a, b, r)) return false;
+	return true;
+}
+
+/** Plan a path of waypoints from `from` to `goal`, or an empty one if the goal can't be reached. */
+function plan(o: Obstacles, from: { x: number; z: number }, goal: { x: number; z: number }, r: number): Detour {
+	const g = gridFor(o, r);
+	const goalCell = nearestFree(o, g, goal.x, goal.z);
+	const start = nearestFree(o, g, from.x, from.z);
+	const cells = start >= 0 && goalCell >= 0 ? findPath(g, start, goalCell) : null;
+	const path = cells ? cells.slice(1).map((i) => cellCentre(o, g.cols, i)) : [];
+	return { path, goal: { x: goal.x, z: goal.z }, ttl: REPLAN_STEPS };
+}
+
 /**
  * One chasing step from `from` towards `to` (the brain's straight step), kept
- * out of boxes, heading for `goal` (the heir). When a box cancels most of the
- * step, it starts a detour: slide along the face it hit towards that face's
- * nearer end (not an end flush with the room edge), then round the end, until
- * the way to the goal is clear of that box. Enemies have no pathfinding, so
- * this walks them round a long trunk instead of stopping dead behind it (#139).
+ * out of boxes, heading for `goal` (the heir). When boxes block the way, it
+ * plans a path over a coarse grid of the room and follows it, cutting to the
+ * farthest waypoint it can walk to straight. So a chaser gets round long
+ * blocks, blocks flush with the room edge at one end, and runs of touching
+ * blocks (#139, #154). A goal no path reaches (across a gap) stops it at the block.
  */
 export function stepAround(
 	o: Obstacles,
@@ -138,39 +311,31 @@ export function stepAround(
 ): { x: number; z: number; detour: Detour | null } {
 	const step = Math.hypot(to.x - from.x, to.z - from.z);
 	if (step < 1e-6) return { ...resolveCircle(o, to.x, to.z, r), detour: null };
-	if (detour && crosses(o, detour.box, from, goal, r * 0.9)) {
-		const b = o.boxes[detour.box]!;
-		const [lo, hi, at] = detour.alongZ ? [b.minZ, b.maxZ, from.z] : [b.minX, b.maxX, from.x];
-		// Still beside the face: slide along it. Past its end: go round, towards the goal's side.
-		const beside = at > lo - r && at < hi + r;
-		let x = from.x;
-		let z = from.z;
-		if (detour.alongZ) {
-			if (beside) z += detour.dir * step;
-			else x += (Math.sign(goal.x - from.x) || 1) * step;
-		} else if (beside) x += detour.dir * step;
-		else z += (Math.sign(goal.z - from.z) || 1) * step;
-		return { ...resolveCircle(o, x, z, r), detour };
-	}
 	const p = resolveCircle(o, to.x, to.z, r);
-	// Enough progress along the intended step: nothing to walk round.
-	const progress = ((p.x - from.x) * (to.x - from.x) + (p.z - from.z) * (to.z - from.z)) / step;
-	if (progress > step * 0.5) return { ...p, detour: null };
-	for (let i = 0; i < o.boxes.length; i++) {
-		const b = o.boxes[i]!;
-		const cx = Math.min(Math.max(p.x, b.minX), b.maxX);
-		const cz = Math.min(Math.max(p.z, b.minZ), b.maxZ);
-		if (Math.hypot(p.x - cx, p.z - cz) > r + 0.05) continue;
-		const alongZ = Math.abs(p.x - cx) > Math.abs(p.z - cz);
-		const [lo, hi, at, edge] = alongZ ? [b.minZ, b.maxZ, p.z, o.halfDepth] : [b.minX, b.maxX, p.x, o.halfWidth];
-		const loOpen = lo - 2 * r > -edge;
-		const hiOpen = hi + 2 * r < edge;
-		const dir: 1 | -1 = loOpen && (!hiOpen || at - lo < hi - at) ? -1 : 1;
-		const next: Detour = { box: i, alongZ, dir };
-		const q = resolveCircle(o, alongZ ? p.x : p.x + dir * step, alongZ ? p.z + dir * step : p.z, r);
-		return { ...q, detour: next };
+	if (clearWalk(o, from, goal, r * 0.9)) return { ...p, detour: null };
+	const drift = detour ? Math.hypot(goal.x - detour.goal.x, goal.z - detour.goal.z) : Infinity;
+	if (!detour || detour.ttl <= 0 || drift > REPLAN_DRIFT) detour = plan(o, from, goal, r);
+	else detour = { ...detour, ttl: detour.ttl - 1 };
+	const path = detour.path;
+	if (!path.length) return { ...p, detour };
+	// Drop waypoints already reached, then aim at the farthest one in straight view.
+	while (path.length > 1 && Math.hypot(path[0]!.x - from.x, path[0]!.z - from.z) < step) path.shift();
+	let aim = path[0]!;
+	for (let k = path.length - 1; k > 0; k--) {
+		if (clearWalk(o, from, path[k]!, r * 0.9)) {
+			aim = path[k]!;
+			path.splice(0, k);
+			break;
+		}
 	}
-	return { ...p, detour: null };
+	const dx = aim.x - from.x;
+	const dz = aim.z - from.z;
+	const d = Math.hypot(dx, dz);
+	const s = Math.min(step, d);
+	const q = d > 1e-6 ? resolveCircle(o, from.x + (dx / d) * s, from.z + (dz / d) * s, r) : p;
+	if (d <= step) path.shift();
+	// Route walked: plan afresh next step if the way is still blocked.
+	return { ...q, detour: path.length ? detour : null };
 }
 
 /** Whether a projectile at (x, z) has hit a wall, a pillar or the room edge. */

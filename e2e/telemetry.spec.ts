@@ -108,3 +108,26 @@ test('Shift+F8 copies the export to the clipboard', async ({ page, context }) =>
 	const text = await page.evaluate(() => navigator.clipboard.readText());
 	expect((JSON.parse(text) as ExportLike).schema).toBe('ana-telemetry');
 });
+
+test('records route picks at forks and fights skipped (#16)', async ({ page }) => {
+	await bootGame(page, 'telemetry-choices', 'renderer=none');
+	type Decisions = { routes: { roomId: string; toRoomId: string }[]; skipped: { roomId: string; enemiesLeft: number }[] };
+	type Hook = { telemetry: { sessions: { runs: { decisions: Decisions }[]; gate: { routePicksPerRun: number; fightsSkippedPerRun: number; choicesPerRun: number } }[] } };
+	// The village has three doors: leaving it is a pick. Leaving the well yard with enemies alive is a skipped fight.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'well-yard'));
+	await page.waitForFunction(() => window.__game?.currentRoom === 'well-yard');
+	await page.evaluate(() => window.__game!.do('spawnEnemy', 'rusher', 4, 4));
+	await page.evaluate(() => window.__game!.do('enterRoom', 'cellar'));
+	await page.waitForFunction(() => window.__game?.currentRoom === 'cellar');
+
+	const session = await page.evaluate(() => (window.__game as unknown as Hook).telemetry.sessions.at(-1)!);
+	const decisions = session.runs.at(-1)!.decisions;
+	expect(decisions.routes).toEqual([
+		expect.objectContaining({ roomId: 'village', toRoomId: 'well-yard' }),
+		expect.objectContaining({ roomId: 'well-yard', toRoomId: 'cellar' }),
+	]);
+	// The yard's own enemies plus the one spawned here.
+	expect(decisions.skipped).toEqual([expect.objectContaining({ roomId: 'well-yard' })]);
+	expect(decisions.skipped[0]!.enemiesLeft).toBeGreaterThanOrEqual(1);
+	expect(session.gate).toMatchObject({ routePicksPerRun: 2, fightsSkippedPerRun: 1 });
+});

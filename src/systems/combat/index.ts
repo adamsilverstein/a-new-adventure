@@ -1,6 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
+import { START_ROOM } from '../world/rooms';
 import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashDamage, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
 
 /** Hearts every heir starts with, before items. */
@@ -133,6 +134,11 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
 			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
+			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts.
+			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {
+				const body = c.entities.damageables.get('player');
+				if (roomId === START_ROOM && fromRoomId !== null && body) heal(body.maxHealth);
+			});
 			c.bus.on('run:started', ({ runId }) => {
 				filledRunId = runId;
 				iframes = 0;

@@ -14,7 +14,7 @@ const CARD_SECONDS = 2;
 /** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
-const ITEM_SECONDS = 4;
+const ITEM_SECONDS = 5;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
  * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
@@ -64,7 +64,7 @@ export function createHudSystem(): GameSystem {
 		</div>
 		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
-			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-name"></span></div>
+			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
 			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
@@ -86,6 +86,7 @@ export function createHudSystem(): GameSystem {
 	const heirEl = $('.hud-heir');
 	const itemEl = $('.hud-item');
 	const itemName = $('.hud-item-name');
+	const itemDesc = $('.hud-item-desc');
 	const noteEl = $('.hud-note');
 	const noteText = $('.hud-note-text');
 	const noteAuthor = $('.hud-note-author');
@@ -429,10 +430,15 @@ export function createHudSystem(): GameSystem {
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
+				// What it does, in a line, when magic/ has one (#215).
+				const descKey = `item.${itemId}.desc`;
+				const desc = t(descKey);
+				itemDesc.textContent = desc === descKey ? '' : desc;
+				itemDesc.hidden = !itemDesc.textContent;
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
-				announce(t('hud.announce.item', { item: name }));
+				announce(t('hud.announce.item', { item: itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name }));
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
@@ -507,6 +513,7 @@ export function createHudSystem(): GameSystem {
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteText.textContent,
 				item: itemEl.hidden ? null : itemName.textContent,
+				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
 				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
 				spell: { state: spell.state, left: spell.left },

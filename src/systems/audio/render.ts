@@ -107,6 +107,7 @@ export function seedRandom(seed: number): () => void {
 
 export interface CueMeasure {
 	cue: string;
+	bus: CueDef['bus'];
 	/** Loudest sample, 1 is full scale. */
 	peak: number;
 	/** Seconds until the sound last rises above -60 dB. */
@@ -148,7 +149,7 @@ export async function measureCues(): Promise<CueMeasure[]> {
 				if (v > 0.001 && i > last) last = i;
 			}
 		}
-		out.push({ cue, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
+		out.push({ cue, bus: def.bus, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
 	}
 	return out;
 }
@@ -167,6 +168,36 @@ export async function renderMusic(timeline: [number, MusicState][], seconds: num
 			music.setState(state, at);
 		}
 		music.update(t);
+	}
+	return ac.startRendering();
+}
+
+/**
+ * Render cues over the music in one context, through the game's own mixer and
+ * limiter, at the default settings: the mix checks in the listening pack.
+ */
+export async function renderMix(state: MusicState, hits: Hit[], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	let now = 0;
+	Object.defineProperty(ac, 'currentTime', { get: () => now });
+	Object.defineProperty(ac, 'state', { get: () => 'running' });
+	const engine = new AudioEngine(DEFAULT_SETTINGS, { target: null, offline: true, create: () => ac, clock: () => now, random: () => 0.5, key: () => key, noise: seeded(7) });
+	let music: Music | null = null;
+	engine.whenReady((c, mixer) => {
+		music = new Music(c, mixer, { key: () => key, noise: seeded(7) });
+		music.setState(state, 0);
+	});
+	// The engine makes its context on the first play: a silent tick at 0 builds it, and the music with it.
+	engine.play('ui-move', { gain: 0 });
+	const pending = [...hits].sort((a, b) => a.at - b.at);
+	for (let t = 0; t < seconds; t += 0.05) {
+		while (pending.length && pending[0]!.at <= t + 0.05) {
+			const hit = pending.shift()!;
+			now = hit.at;
+			engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
+		}
+		now = t;
+		(music as Music | null)?.update(t);
 	}
 	return ac.startRendering();
 }

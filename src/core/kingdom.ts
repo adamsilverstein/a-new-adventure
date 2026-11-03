@@ -86,6 +86,8 @@ export interface GenerationRecord {
 	changes?: { roomId: RoomId; from: RoomStateId; to: RoomStateId; reason: ChangeReason }[];
 	/** Item ids found during this heir's run. */
 	finds?: string[];
+	/** Coins from this heir's relics that a later heir picked up, and who. */
+	recovered?: { coins: number; by: string }[];
 }
 
 export interface ItemFind {

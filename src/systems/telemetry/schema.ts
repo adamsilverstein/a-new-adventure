@@ -83,8 +83,14 @@ export interface GateSummary {
 	prizesOpenedInChangedRooms: number;
 	/** Heirs with changed rooms who opened at least one of those rooms' prize chests. */
 	runsThatOpenedAPrize: number;
-	/** Mean of banks + push-ons per run (O9 proxy). */
+	/** Mean of banks + push-ons per run (O9 proxy). Kept as it was for comparison with older exports. */
 	decisionsPerRun: number;
+	/** Mean route picks per run: exits taken from a fork room (#16). */
+	routePicksPerRun: number;
+	/** Mean fights skipped per run: rooms left with enemies still alive (#16). */
+	fightsSkippedPerRun: number;
+	/** Mean of banks + push-ons + route picks + fights skipped per run: every choice telemetry sees (#16). */
+	choicesPerRun: number;
 }
 
 export interface RunRecord {
@@ -103,7 +109,7 @@ export interface RunRecord {
 	/** `quit` with `abandoned` when the tab closed mid-run. */
 	cause: 'died' | 'banked' | 'quit' | null;
 	abandoned: boolean;
-	/** Active ms after run:started until hud's intro card finished (null: skipped or not reported). */
+	/** Active ms the generation card for this heir was up, generation:started to intro:finished (null: skipped or not reported). */
 	introMs: number | null;
 	/** Active ms after run:started until the first move, dash, attack or interact. Null: never played. */
 	firstInputMs: number | null;
@@ -254,7 +260,7 @@ export interface RoomVisit {
 	hitsTaken: number;
 }
 
-/** O9 proxy: the push-on-or-bank choice. */
+/** O9 proxy: the push-on-or-bank choice, which way to go, and whether to fight. */
 export interface Decisions {
 	/** Times the pouch went into the bank. */
 	banked: number;
@@ -262,6 +268,27 @@ export interface Decisions {
 	pushedOn: number;
 	/** Times the heir came back into a bank room carrying coins. */
 	returnedWithCoins: number;
+	/** Exits taken from a fork room (FORK_DOORS or more doors), not counting going back the way they came (#16). */
+	routePicks: number;
+	routes: RoutePick[];
+	/** Rooms left (not by dying) with enemies still alive (#16). A swarm counts as one enemy. */
+	fightsSkipped: number;
+	skipped: FightSkipped[];
+}
+
+export interface RoutePick {
+	/** The fork room. */
+	roomId: RoomId;
+	/** Where the heir went from it. */
+	toRoomId: RoomId;
+	msIntoRun: number;
+}
+
+export interface FightSkipped {
+	roomId: RoomId;
+	/** Enemies (swarms as one) still alive when the heir left. */
+	enemiesLeft: number;
+	msIntoRun: number;
 }
 
 export interface TimelineEntry {

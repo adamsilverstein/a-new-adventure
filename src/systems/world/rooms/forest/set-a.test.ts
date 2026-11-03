@@ -196,6 +196,9 @@ describe('forest set A', () => {
 	it('ember-hollow: the Ember chest is open to walk up to, the north exit is behind brambles', () => {
 		const room = ROOMS['ember-hollow']!;
 		expect(prop(room, 'ember-chest').kind).toBe('chest');
+		// It glints, and the hollow's sides stay low, so the open mouth reads from the camera (#215).
+		expect(prop(room, 'ember-chest').glint).toBe(true);
+		for (const id of ['hollow-w', 'hollow-e']) expect(room.states.base!.blocks.find((b) => b.id === id)!.h).toBeLessThanOrEqual(1.2);
 		expect(reaches(room, 'west', prop(room, 'ember-chest'), {}, CHEST_REACH)).toBe(true);
 		expect(reaches(room, 'west', arrival(room, 'north'))).toBe(false);
 		expect(reaches(room, 'west', arrival(room, 'north'), { breaking: true })).toBe(true);

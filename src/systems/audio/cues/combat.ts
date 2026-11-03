@@ -9,7 +9,7 @@ export const COMBAT_CUES = {
 		jitter: 0.1,
 		maxLength: 0.25,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.14, 800 * pitch, 3200 * pitch, 0.35 * gain, 2.2, 0.035);
+			s.noiseBurst(t, 0.14, 800 * pitch, 3200 * pitch, 0.85 * gain, 2.2, 0.035);
 		},
 	},
 	/** The sword landing on an enemy: a punchy knock with a bright edge. */
@@ -29,8 +29,8 @@ export const COMBAT_CUES = {
 		jitter: 0.08,
 		maxLength: 0.35,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.22, 500 * pitch, 2400 * pitch, 0.16 * gain, 1.3, 0.05);
-			s.swell(t, 'sine', 120 * pitch, 70 * pitch, 0.04, 0.18, 0.08 * gain);
+			s.noiseBurst(t, 0.22, 500 * pitch, 2400 * pitch, 0.4 * gain, 1.3, 0.05);
+			s.swell(t, 'sine', 120 * pitch, 70 * pitch, 0.04, 0.18, 0.2 * gain);
 		},
 	},
 	/** The heir hurt: a falling sting with a sour second, so it never reads as a reward. */

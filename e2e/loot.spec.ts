@@ -61,6 +61,13 @@ test('a smashed pot sprays coins that fly into the pouch', async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
+test('a hit that spills coins says so (#215)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-cue', 'renderer=none');
+	await fillPouch(page, 20);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 1));
+	await expect(page.locator('.loot-float')).toContainText(/Dropped \d+ - grab them!/);
+});
+
 test('banking at the family house keeps the coins across a reload', async ({ page }) => {
 	await bootGame(page, 'loot-bank');
 	await fillPouch(page, 12);

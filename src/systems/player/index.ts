@@ -5,7 +5,7 @@ import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
 import type { Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
-import { pointerOnGround } from './aim';
+import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { BODY_CENTRE, HeirVisual } from './visual';
@@ -14,8 +14,7 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
-/** How long after the mouse last moved attacks still aim at it. */
-const MOUSE_AIM_SECONDS = 2;
+const MOVE_ACTIONS = ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const;
 
 /**
  * player/ (#2): the heir controller - move, dash, attack, smash, interact.
@@ -38,8 +37,8 @@ export function createPlayerSystem(): GameSystem {
 	const prev = new Vector3();
 	const curr = new Vector3();
 	const offset = new Vector3();
-	const lastPointer = { x: NaN, y: NaN };
-	let pointerMovedAt = -Infinity;
+	const mouseAim = new MouseAim();
+	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
@@ -69,15 +68,13 @@ export function createPlayerSystem(): GameSystem {
 	const pos = (): Vec3 => ({ x: root.position.x, y: BODY_CENTRE, z: root.position.z });
 	const flat = (v: Vec2): Vec3 => ({ x: v.x, y: 0, z: v.z });
 
+	/** Mouse aim (see MouseAim for when), or null to aim along the move direction or facing. */
 	function aim(): Vec2 | null {
 		const { input, time } = ctx;
 		const p = input.pointer;
-		if (p.x !== lastPointer.x || p.y !== lastPointer.y) {
-			if (!Number.isNaN(lastPointer.x)) pointerMovedAt = time.elapsed;
-			lastPointer.x = p.x;
-			lastPointer.y = p.y;
-		}
-		if (input.device !== 'keyboard' || time.elapsed - pointerMovedAt > MOUSE_AIM_SECONDS) return null;
+		mouseAim.observe(p, time.elapsed, MOVE_ACTIONS.some((a) => input.pressed(a)));
+		const clicked = input.pressedByMouse('attack') || input.pressedByMouse('cast');
+		if (!mouseAim.active(time.elapsed, input.device, clicked)) return null;
 		const ground = pointerOnGround(ctx.camera, p, 0.5);
 		if (!ground) return null;
 		const v = { x: ground.x - root.position.x, z: ground.z - root.position.z };
@@ -176,7 +173,9 @@ export function createPlayerSystem(): GameSystem {
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
 				handle.controllable = true;
 				root.visible = true;
+				rebasePointer();
 			});
+			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
 			// Pose only for casts magic/ actually fired, so a press inside the cooldown doesn't swing.

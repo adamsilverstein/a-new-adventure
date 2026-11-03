@@ -19,6 +19,8 @@ export class Input {
 	/** Codes pressed since the last poll, so a press and release inside one frame still counts. */
 	private tapped = new Set<string>();
 	private pressedLatch = new Set<Action>();
+	/** Actions whose latched press came from a mouse button. */
+	private mouseLatch = new Set<Action>();
 	private releasedLatch = new Set<Action>();
 	private injected = new Set<Action>();
 	private injectedMove: Axis | null = null;
@@ -111,7 +113,10 @@ export class Input {
 		for (const action of ACTIONS) {
 			const held = this.isHeldRaw(action, padButtons);
 			const was = this.prevHeld.has(action);
-			if (held && !was) this.pressedLatch.add(action);
+			if (held && !was) {
+				this.pressedLatch.add(action);
+				if (this.isHeldByMouse(action)) this.mouseLatch.add(action);
+			}
 			if (!held && was) this.releasedLatch.add(action);
 			if (held) this.prevHeld.add(action);
 			else this.prevHeld.delete(action);
@@ -122,6 +127,7 @@ export class Input {
 	/** Clear latched edges once a fixed step has consumed them. */
 	endStep(): void {
 		this.pressedLatch.clear();
+		this.mouseLatch.clear();
 		this.releasedLatch.clear();
 	}
 
@@ -131,6 +137,11 @@ export class Input {
 
 	pressed(action: Action): boolean {
 		return this.pressedLatch.has(action);
+	}
+
+	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */
+	pressedByMouse(action: Action): boolean {
+		return this.mouseLatch.has(action);
 	}
 
 	released(action: Action): boolean {
@@ -165,6 +176,10 @@ export class Input {
 		if (this.injected.has(action)) return true;
 		if (this.bindings.keyboard[action].some((code) => this.down.has(code) || this.tapped.has(code))) return true;
 		return this.bindings.gamepad[action].some((i) => padButtons[i]);
+	}
+
+	private isHeldByMouse(action: Action): boolean {
+		return this.bindings.keyboard[action].some((code) => code.startsWith('Mouse') && (this.down.has(code) || this.tapped.has(code)));
 	}
 
 	private firstPad(): Gamepad | null {

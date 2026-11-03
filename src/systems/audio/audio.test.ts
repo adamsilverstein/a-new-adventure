@@ -15,6 +15,7 @@ import { AudioEngine, MAX_VOICES } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
+import { GLINT_EVERY, GLINT_RANGE } from './triggers';
 import { VoicePool } from './voices';
 
 const defaults = { volume: DEFAULT_SETTINGS.volume, musicVolume: DEFAULT_SETTINGS.musicVolume, sfxVolume: DEFAULT_SETTINGS.sfxVolume };
@@ -261,6 +262,59 @@ describe('audio system', () => {
 		t.bus.emit('game:paused', {});
 		expect(t.state().counts).toEqual({ 'chest-open': 2, 'heirloom-chime': 1, 'rusher-tell': 1, swing: 1, 'ui-open': 1 });
 		expect(t.state().unknown).toEqual([]);
+		t.audio.dispose!();
+	});
+
+	it('marks the run\'s story beats: a fall, the next heir, a room won, a heart back', () => {
+		const t = setup();
+		const at = { x: 0, y: 0, z: 0 };
+		t.bus.emit('enemy:spawned', { id: 'r1', kind: 'rusher', roomId: 'village', position: at });
+		t.bus.emit('enemy:spawned', { id: 'r2', kind: 'rusher', roomId: 'village', position: at });
+		t.bus.emit('enemy:died', { id: 'r1', kind: 'rusher', roomId: 'village', position: at });
+		expect(t.state().counts['room-clear']).toBeUndefined();
+		t.bus.emit('enemy:died', { id: 'r2', kind: 'rusher', roomId: 'village', position: at });
+		t.bus.emit('player:healed', { amount: 1, hearts: 3, maxHearts: 3 });
+		t.bus.emit('player:died', { position: at, roomId: 'village', sourceId: 'r3' });
+		t.bus.emit('generation:started', { generation: 2, heirName: 'Jory', changedRooms: [] });
+		expect(t.state().counts).toEqual({ 'room-clear': 1, heal: 1, fallen: 1, 'new-heir': 1 });
+		t.audio.dispose!();
+	});
+
+	it('leaves the guardian\'s fight to its own ending cues, and forgets a room\'s enemies on exit', () => {
+		const t = setup();
+		const at = { x: 0, y: 0, z: 0 };
+		t.bus.emit('guardian:encountered', { guardianId: 'stag', roomId: 'village', disposition: 'hostile', generation: 1 });
+		t.bus.emit('enemy:spawned', { id: 'g', kind: 'stag', roomId: 'village', position: at });
+		t.bus.emit('enemy:died', { id: 'g', kind: 'stag', roomId: 'village', position: at });
+		t.bus.emit('room:exited', { roomId: 'village' });
+		t.bus.emit('enemy:spawned', { id: 'r1', kind: 'rusher', roomId: 'village', position: at });
+		t.bus.emit('room:exited', { roomId: 'village' });
+		t.bus.emit('enemy:died', { id: 'r1', kind: 'rusher', roomId: 'village', position: at });
+		expect(t.state().counts['room-clear']).toBeUndefined();
+		t.audio.dispose!();
+	});
+
+	it('glints coins left on the ground near the heir, every few seconds, until they are picked up', () => {
+		const t = setup();
+		t.ctx.entities.player = { position: { x: 0, y: 0, z: 0 } } as never;
+		const glints = () => t.state().counts['coin-glint'] ?? 0;
+		const wait = (s: number) => {
+			t.ctx.time.elapsed += s;
+			t.audio.frame!(0, 0);
+		};
+		t.bus.emit('loot:dropped', { dropId: 'far', position: { x: GLINT_RANGE + 2, y: 0, z: 0 }, value: 1, sourceId: 'pot' });
+		wait(GLINT_EVERY + 0.1);
+		expect(glints()).toBe(0);
+		t.bus.emit('loot:dropped', { dropId: 'near', position: { x: 2, y: 0, z: 0 }, value: 1, sourceId: 'pot' });
+		wait(1);
+		expect(glints(), 'the spill sparkles first').toBe(0);
+		wait(GLINT_EVERY);
+		expect(glints()).toBe(1);
+		wait(0.5);
+		expect(glints()).toBe(1);
+		t.bus.emit('loot:picked', { dropId: 'near', value: 1, pouch: 1, position: { x: 2, y: 0, z: 0 } });
+		wait(GLINT_EVERY + 0.1);
+		expect(glints()).toBe(1);
 		t.audio.dispose!();
 	});
 

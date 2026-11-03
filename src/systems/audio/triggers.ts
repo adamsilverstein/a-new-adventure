@@ -6,19 +6,31 @@ import { panFor } from './spatial';
 /** The chime waits for the lid's creak and sparkle before it starts. */
 const CHIME_AFTER_CHEST = 0.35;
 
+/** The fallen phrase waits for the hurt sting; room-clear for the last crunch. */
+const FALLEN_AFTER_HURT = 0.35;
+const CLEAR_AFTER_CRUNCH = 0.5;
+/** The card's phrase lands just after the card starts to show. */
+const NEW_HEIR_DELAY = 0.2;
+
+/** Dropped coins glint about this often (seconds) while one is within range (metres) of the heir. */
+export const GLINT_EVERY = 2.8;
+export const GLINT_RANGE = 7;
+
 /** Which tell each enemy kind winds up with. Swarms send their own `swarm-buzz` per group. */
 const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell' };
 
 /**
  * Moments audio/ hears for itself, for sounds that are not a juice/ feel
  * recipe: the sword, tells, doors, chests, the bank, the heirloom chime,
- * Ember, the guardian and menus. Emitters never send `fx:sound` for these, or
+ * Ember, the guardian, menus and the run's story beats (#219). Emitters never send `fx:sound` for these, or
  * they would play twice. Returns the unsubscribers.
  */
 export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOptions) => void): (() => void)[] {
 	const { bus } = c;
 	const at = (position: Vec3 | null | undefined): PlayOptions => ({ pan: panFor(position ?? undefined, c.entities.player?.position) });
 	const kinds = new Map<string, string>();
+	/** The room's fight is the guardian's, which has its own ending cues. */
+	let guardianRoom = false;
 	const chime = (o: PlayOptions = {}) => play('heirloom-chime', o);
 
 	return [
@@ -29,8 +41,14 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 		}),
 
 		bus.on('enemy:spawned', ({ id, kind }) => kinds.set(id, kind)),
-		bus.on('enemy:died', ({ id }) => kinds.delete(id)),
-		bus.on('room:exited', () => kinds.clear()),
+		// The last enemy in the room down: the room is won.
+		bus.on('enemy:died', ({ id }) => {
+			if (kinds.delete(id) && kinds.size === 0 && !guardianRoom) play('room-clear', { delay: CLEAR_AFTER_CRUNCH });
+		}),
+		bus.on('room:exited', () => {
+			kinds.clear();
+			guardianRoom = false;
+		}),
 		bus.on('enemy:telegraph', ({ id, position }) => {
 			const cue = TELLS[kinds.get(id) ?? ''];
 			if (cue) play(cue, at(position));
@@ -49,11 +67,60 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 		bus.on('loot:banked', () => play('bank')),
 
 		// guardian/ sends its own fight and seal cues (kneel, fall, seal-crack, seal-break) on their beats.
-		bus.on('guardian:encountered', () => play('guardian-call')),
+		bus.on('guardian:encountered', () => {
+			guardianRoom = true;
+			play('guardian-call');
+		}),
+
+		bus.on('player:healed', () => play('heal')),
+		bus.on('player:died', () => play('fallen', { delay: FALLEN_AFTER_HURT })),
+		bus.on('generation:started', () => play('new-heir', { delay: NEW_HEIR_DELAY })),
 
 		bus.on('game:paused', () => play('ui-open')),
 		bus.on('game:resumed', () => play('ui-close')),
 		bus.on('screen:opened', () => play('ui-open')),
 		bus.on('screen:closed', () => play('ui-close')),
 	];
+}
+
+/**
+ * Coins left on the ground glint now and then while the heir is near them
+ * (gate finding 15: a spill had no "pick them up" cue). Call `tick()` every
+ * frame; game time stops under the pause menu, so they do too.
+ */
+export class CoinGlints {
+	private readonly drops = new Map<string, Vec3>();
+	private last = 0;
+	readonly offs: (() => void)[];
+
+	constructor(
+		private readonly c: GameContext,
+		private readonly play: (cue: string, o?: PlayOptions) => void,
+	) {
+		const { bus } = c;
+		this.offs = [
+			bus.on('loot:dropped', ({ dropId, position }) => {
+				this.drops.set(dropId, position);
+				// The spill has its own sparkle: the first glint waits a full beat.
+				this.last = c.time.elapsed;
+			}),
+			bus.on('loot:picked', ({ dropId }) => void this.drops.delete(dropId)),
+			bus.on('room:exited', () => this.drops.clear()),
+		];
+	}
+
+	tick(): void {
+		const now = this.c.time.elapsed;
+		const heir = this.c.entities.player?.position;
+		if (!heir || this.drops.size === 0 || now - this.last < GLINT_EVERY) return;
+		let nearest: Vec3 | null = null;
+		let best = GLINT_RANGE;
+		for (const p of this.drops.values()) {
+			const d = Math.hypot(p.x - heir.x, p.z - heir.z);
+			if (d <= best) [nearest, best] = [p, d];
+		}
+		if (!nearest) return;
+		this.last = now;
+		this.play('coin-glint', { pan: panFor(nearest, heir) });
+	}
 }

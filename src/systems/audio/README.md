@@ -26,7 +26,7 @@ juice/ maps its feel recipes to cues (`recipes.ts`), so most gameplay sounds nee
 
 ## Cue catalogue
 
-Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian`, `world`, `chime`, `ui`). Add new cues there and list them here. [`catalogue.test.ts`](catalogue.test.ts) fails if any system emits a cue id the catalogue lacks. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
+Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian`, `world`, `chime`, `moments`, `ui`). Add new cues there and list them here. [`catalogue.test.ts`](catalogue.test.ts) fails if any system emits a cue id the catalogue lacks. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
 
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
@@ -64,6 +64,12 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | guardian/, the light beat of the seal break (1.5 s in) |
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
+| `fallen` | sfx | the heirloom motif slowed, an octave down and in minor, settling on a low minor third; in this generation's key | audio/, `player:died`, 0.35 s after the hurt sting |
+| `new-heir` | sfx | do-mi-sol-do rising, a high shimmer and a warm chord; in the new generation's key | audio/, `generation:started` (the generation card) |
+| `room-clear` | sfx | two soft toms falling away, then sol resolving up to do | audio/, the last `enemy:died` in a room, 0.5 s after the crunch; not in the guardian's room |
+| `heal` | sfx | a warm rising fifth under three climbing tines | audio/, `player:healed` |
+| `coin-glint` | sfx | one faint high glint | audio/, every 2.8 s while dropped coins lie within 7 m of the heir, until picked up or the room is left |
+| `blocked` | sfx | a dull, short wooden knock | emitted by world/ for blocked exits (#209) |
 
 The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.
 
@@ -75,7 +81,7 @@ Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tin
 
 ### Cues audio/ plays itself
 
-Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `loot:banked`, `guardian:encountered`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
+Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
 
 ## Mixer
 

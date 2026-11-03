@@ -270,4 +270,18 @@ describe('combat', () => {
 		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'well-yard', doorId: 'west', spawn });
 		expect(healed).toEqual([2]);
 	});
+
+	it('does not refill again while the heir stays in the village', () => {
+		const s = setup();
+		const spawn = { x: 0, y: 0, z: 0 };
+		s.heir.health = 1;
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'market-street', doorId: 'north', spawn });
+		expect(s.heir.health).toBe(3);
+		s.combat.update?.(HURT_IFRAMES + 0.1);
+		s.enemyAttack();
+		expect(s.heir.health).toBe(2);
+		for (let i = 0; i < 120; i++) s.combat.update?.(1 / 60);
+		expect(s.heir.health).toBe(2);
+		expect(s.ctx.run.hearts).toBe(2);
+	});
 });

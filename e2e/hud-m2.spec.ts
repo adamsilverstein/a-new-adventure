@@ -122,6 +122,16 @@ test.describe('hud M2', () => {
 		await expect(page.locator('.hud-item')).toContainText(/gauntlets x2/i);
 	});
 
+	test('item toasts say what the item does (#215)', async ({ page }) => {
+		await bootGame(page, 'hud-item-desc');
+		await g(page, (h) => h.emit('item:granted', { itemId: 'lodestone', source: 'shrine', stack: 1 }));
+		await expect(page.locator('.hud-item-name')).toHaveText('Lodestone');
+		await expect(page.locator('.hud-item-desc')).toHaveText('Coins fly to you from further away.');
+		// An item with no line shows the name alone.
+		await g(page, (h) => h.emit('item:granted', { itemId: 'mystery-thing', source: 'shrine', stack: 1 }));
+		await expect(page.locator('.hud-item-desc')).toBeHidden();
+	});
+
 	test('a fractional max heart draws a part container', async ({ page }) => {
 		await bootGame(page, 'hud-acorn');
 		await g(page, (h) => {

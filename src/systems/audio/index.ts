@@ -5,7 +5,7 @@ import { AudioEngine } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { panFor } from './spatial';
-import { listenForCues } from './triggers';
+import { CoinGlints, listenForCues } from './triggers';
 
 /** Loudest an `fx:sound` strength may push a cue, so a big fx:impact stays inside the limiter. */
 const MAX_STRENGTH = 1.2;
@@ -18,6 +18,7 @@ const MAX_STRENGTH = 1.2;
 export function createAudioSystem(): GameSystem {
 	let engine: AudioEngine;
 	let director: MusicDirector;
+	let glints: CoinGlints;
 	let music: Music | null = null;
 	let paused = false;
 	let disposed = false;
@@ -37,6 +38,7 @@ export function createAudioSystem(): GameSystem {
 			const { bus } = c;
 			const key = () => chimeKey(c.kingdom.get().generation);
 			director = new MusicDirector(bus, (s) => music?.setState(s));
+			glints = new CoinGlints(c, (cue, o) => engine.play(cue, o));
 			// The music starts with the context, on the first key or pointer press. Its code loads
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
@@ -52,6 +54,7 @@ export function createAudioSystem(): GameSystem {
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
 				),
 				...listenForCues(c, (cue, o) => engine.play(cue, o)),
+				...glints.offs,
 				bus.on('run:started', () => music?.rekey()),
 				bus.on('game:paused', () => {
 					paused = true;
@@ -78,6 +81,7 @@ export function createAudioSystem(): GameSystem {
 			if (TEST_FLAGS_ENABLED) c.debug.action('measureCues', (() => import('./render').then((r) => r.measureCues())) as never);
 		},
 		frame() {
+			glints.tick();
 			if (music && engine.state === 'running' && (engine.mixer?.level('music') ?? 0) > 0) music.update();
 		},
 		dispose() {

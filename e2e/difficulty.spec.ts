@@ -55,15 +55,19 @@ for (const [room, door, mx, my] of [
 	});
 }
 
-test('walking home to the village refills the hearts', async ({ page }) => {
+test('walking home from a trip past the first room refills the hearts, and a hop back does not (#239)', async ({ page }) => {
 	await bootGame(page, 'difficulty-home', 'renderer=none');
 	const hearts = await page.evaluate(() => {
 		const g = window.__game as Hook;
 		g.do('enterRoom', 'market-street', 'south');
 		g.do('damagePlayer', 2);
-		const hurt = g.hearts.hearts;
 		g.do('enterRoom', 'village', 'north');
-		return { hurt, home: g.hearts.hearts, max: g.hearts.max, healed: g.events.includes('player:healed') };
+		const hop = g.hearts.hearts;
+		g.do('enterRoom', 'market-street', 'south');
+		g.do('enterRoom', 'back-alley', 'south');
+		g.do('enterRoom', 'market-street', 'north');
+		g.do('enterRoom', 'village', 'north');
+		return { hop, home: g.hearts.hearts, max: g.hearts.max, healed: g.events.includes('player:healed') };
 	});
-	expect(hearts).toEqual({ hurt: 1, home: 3, max: 3, healed: true });
+	expect(hearts).toEqual({ hop: 1, home: 3, max: 3, healed: true });
 });

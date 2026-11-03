@@ -1,8 +1,11 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
-import { START_ROOM } from '../world/rooms';
+import { ROOMS, START_ROOM } from '../world/rooms';
 import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashDamage, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+
+/** The village and the rooms through its doors: a walk home from one of these is a door-hop, not a trip (#239). */
+const NEAR_HOME = new Set([START_ROOM, ...(ROOMS[START_ROOM]?.doors.map((d) => d.to) ?? [])]);
 
 /** Hearts every heir starts with, before items. */
 const BASE_HEARTS = newRunState().maxHearts;
@@ -29,6 +32,8 @@ export function createCombatSystem(): GameSystem {
 	/** Breakables already smashed by the current dash, so one dash hits each once. */
 	let dashHits = new Set<string>();
 	let dashDirection: Vec3 = { x: 0, y: 0, z: 1 };
+	/** The heir has been past the rooms next to the village since they were last home, so walking home heals (#239). */
+	let tripOut = false;
 	/** The run whose hearts this system has filled; a new runId means run:started hasn't reached combat yet. */
 	let filledRunId: string | null = null;
 
@@ -134,14 +139,21 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
 			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
-			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts.
+			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts,
+			// once per trip past the rooms next to it, so stepping out and back mid-fight doesn't (#239).
 			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {
+				if (roomId !== START_ROOM) {
+					if (!NEAR_HOME.has(roomId)) tripOut = true;
+					return;
+				}
 				const body = c.entities.damageables.get('player');
-				if (roomId === START_ROOM && fromRoomId !== null && body) heal(body.maxHealth);
+				if (tripOut && fromRoomId !== null && fromRoomId !== roomId && body) heal(body.maxHealth);
+				tripOut = false;
 			});
 			c.bus.on('run:started', ({ runId }) => {
 				filledRunId = runId;
 				iframes = 0;
+				tripOut = false;
 				const player = c.entities.damageables.get('player');
 				if (player) player.health = player.maxHealth = c.run.maxHearts;
 				c.run.hearts = c.run.maxHearts;

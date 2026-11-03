@@ -6,6 +6,7 @@ import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { mapRooms } from './mapgrid';
 import { PadNavigator, type PadCommand } from './padnav';
+import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
 import { renderFamily, renderMap } from './screens';
@@ -81,6 +82,10 @@ export function createSettingsSystem(): GameSystem {
 	const toggles = new Map<'colourSafe' | 'rumble' | 'shake', HTMLInputElement>();
 	let status: HTMLElement;
 	let controls: HTMLElement;
+	/** Footer controls and menu keys, drawn for the last device used (#211). */
+	let footControls: HTMLElement;
+	let footNav: HTMLElement;
+	let footDevice: Device = 'keyboard';
 	let shakeRow: HTMLElement;
 	let reset: KingdomReset;
 	let kingdomSummary: HTMLElement;
@@ -149,6 +154,9 @@ export function createSettingsSystem(): GameSystem {
 			announce(t('settings.resetDone'));
 		});
 
+		footControls = el('p', { className: 'ana-hint ana-foot-controls', id: 'pause-controls' });
+		footNav = el('p', { className: 'ana-hint', id: 'pause-nav' });
+
 		const tablist = el('div', { className: 'ana-tabs' });
 		tablist.setAttribute('role', 'tablist');
 		tablist.setAttribute('aria-labelledby', 'settings-title');
@@ -214,7 +222,7 @@ export function createSettingsSystem(): GameSystem {
 			settingsPanel,
 			familyPanel,
 			mapPanel,
-			el('footer', { className: 'ana-menu-foot' }, status, el('p', { className: 'ana-hint' }, t('settings.padHint'))),
+			el('footer', { className: 'ana-menu-foot' }, status, footControls, footNav),
 		);
 	}
 
@@ -365,6 +373,22 @@ export function createSettingsSystem(): GameSystem {
 		shakeRow.hidden = s.screenShake === 0;
 		syncKingdom();
 		renderControls();
+		renderFooter(footDevice);
+	}
+
+	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help. */
+	function renderFooter(device: Device): void {
+		footDevice = device;
+		footControls.dataset.device = device;
+		footControls.replaceChildren(
+			...controlLines(ctx.settings.get().bindings, device).map(({ action, keys }) =>
+				el('span', { className: 'ana-foot-control' }, ...keys.map((k) => el('kbd', {}, k)), ' ', t(action === 'move' ? 'settings.move' : `action.${action}`)),
+			),
+		);
+		if (device === 'keyboard' && ctx.settings.get().bindings.keyboard.attack.includes('Mouse0')) {
+			footControls.append(el('span', { className: 'ana-foot-aim' }, t('settings.aimHint')));
+		}
+		footNav.textContent = t(device === 'gamepad' ? 'settings.padHint' : 'settings.keysHint');
 	}
 
 	function announce(text: string): void {
@@ -412,6 +436,7 @@ export function createSettingsSystem(): GameSystem {
 		if (paused) return;
 		paused = true;
 		ctx.time.speed = 0;
+		footDevice = ctx.input.device;
 		sync();
 		announce('');
 		tab = 'settings';
@@ -518,6 +543,23 @@ export function createSettingsSystem(): GameSystem {
 		}
 	}
 
+	/**
+	 * Arrow keys walk the menu like the d-pad (#211): up and down move, left
+	 * and right move along a button row or switch tabs. Sliders, the tab row
+	 * and the map keep their own arrow handling. True when the key was used.
+	 */
+	function arrowKey(e: KeyboardEvent): boolean {
+		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+		const cmd = ARROWS[e.code];
+		if (!cmd || e.altKey || e.ctrlKey || e.metaKey) return false;
+		const active = document.activeElement as HTMLElement | null;
+		if (!active || !dialog.contains(active) || active instanceof HTMLInputElement || active.classList.contains('map-room')) return false;
+		if (active.getAttribute('role') === 'tab' && (cmd === 'left' || cmd === 'right')) return false;
+		e.preventDefault();
+		padCommand(cmd);
+		return true;
+	}
+
 	/** The nearest map room in a direction, so the d-pad walks the map like the map, not like a list. */
 	function mapNeighbour(from: HTMLElement, dir: 'up' | 'down' | 'left' | 'right'): HTMLElement | null {
 		const at = (e: HTMLElement) => ({ x: Number(e.dataset.x), y: Number(e.dataset.y) });
@@ -551,7 +593,10 @@ export function createSettingsSystem(): GameSystem {
 				lastFocus = { el: target, id: target.id };
 				if (!quietFocus && !same) ctx.bus.emit('fx:sound', { cue: 'ui-move' });
 			});
-			const notPad = () => delete dialog.dataset.input;
+			const notPad = () => {
+				delete dialog.dataset.input;
+				if (footDevice !== 'keyboard') renderFooter('keyboard');
+			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
 
@@ -563,6 +608,7 @@ export function createSettingsSystem(): GameSystem {
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);
 					return;
 				}
+				if (paused && !resuming && arrowKey(e)) return;
 				if (e.repeat) return;
 				const pauseKeys = ctx.settings.get().bindings.keyboard.pause;
 				// Esc always opens and closes the menu, even when remapped away from pause.
@@ -646,6 +692,7 @@ export function createSettingsSystem(): GameSystem {
 			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), [...pad.axes], realDt)) {
 				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
 				dialog.dataset.input = 'pad';
+				if (footDevice !== 'gamepad') renderFooter('gamepad');
 				padCommand(cmd);
 			}
 		},

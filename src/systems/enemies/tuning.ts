@@ -84,3 +84,10 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 
 /** Seconds an enemy fades in for after spawning, harmless, so room entry is never a cheap hit. */
 export const SPAWN_GRACE = 0.7;
+
+/**
+ * The first room through each village exit (#213): its enemies stay put for `seconds` after the heir
+ * walks in (spawn fade included), so a heir who stops to look isn't charged. Walking within `wake`
+ * metres, or landing a hit, ends it early.
+ */
+export const HOME_EXIT_CALM = { seconds: 3, wake: 4 } as const;

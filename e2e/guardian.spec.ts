@@ -87,6 +87,8 @@ test('spared in generation 1, the stag is friendly in generation 2', async ({ pa
 	await page.evaluate(() => window.__game!.do('enterRoom', 'stag-approach'));
 	const memory = (await hook(page)).kingdom.guardians['old-stag'];
 	expect(memory).toMatchObject({ spared: 1, slain: 0, disposition: 'friendly' });
+	// The spare confirms itself in the next room, with the next step (#215).
+	await expect(page.locator('.hud-guardian-outcome')).toHaveText('The Old Stag spared. The way to the seal is open.');
 
 	await nextHeir(page, 2);
 	const second = await enterGlade(page);
@@ -172,6 +174,8 @@ test('the seal-break cinematic plays through and hands control back', async ({ p
 	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('cinematic:ended'));
 	expect(await controllable(page)).toBe(true);
 	expect(await page.evaluate(() => (window.__game as unknown as { sealShow: unknown }).sealShow)).toBeNull();
+	// The beat after it: a caption with the next step (#215).
+	await expect(page.locator('.hud-captions')).toContainText('Go home and tell the family.');
 });
 
 test('the seal-break cinematic can be skipped after 2 s, not before', async ({ page }) => {

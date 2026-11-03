@@ -23,6 +23,28 @@ export const WORLD_CUES = {
 			for (let i = 0; i < 3; i++) s.tone(t + i * 0.03, 'sine', (2093 + i * 330) * pitch, 2093 * pitch, 0.12, 0.12 * gain);
 		},
 	},
+	/** Coins still on the ground near the heir: one faint high glint, now and then, so they read as worth picking up. */
+	'coin-glint': {
+		bus: 'sfx',
+		jitter: 0.12,
+		maxLength: 0.6,
+		play(s, t, pitch, gain) {
+			s.tine(t, 2637 * pitch, 0.08 * gain, 0.5);
+			s.tone(t + 0.04, 'sine', 3951 * pitch, 3951 * pitch, 0.18, 0.025 * gain);
+		},
+	},
+	/** Walking into a way that won't open: a dull wooden knock, low and short, so it reads as "not here". */
+	blocked: {
+		bus: 'sfx',
+		jitter: 0.06,
+		maxLength: 0.35,
+		minGap: 0.3,
+		play(s, t, pitch, gain) {
+			s.tone(t, 'sine', 150 * pitch, 85 * pitch, 0.14, 0.6 * gain);
+			s.noiseBurst(t, 0.08, 420 * pitch, 260 * pitch, 0.4 * gain, 1.4);
+			s.tone(t + 0.07, 'sine', 120 * pitch, 70 * pitch, 0.12, 0.3 * gain);
+		},
+	},
 	/** A wooden door: a short creak, then the thunk of it swinging home. */
 	door: {
 		bus: 'sfx',
@@ -50,9 +72,9 @@ export const WORLD_CUES = {
 			bp.frequency.value = 1100 * pitch;
 			bp.Q.value = 5;
 			const grain = s.tremolo(t, t + 0.3, 36, 0.6);
-			s.swell(t, 'sawtooth', 200 * pitch, 150 * pitch, 0.08, 0.3, 0.25 * gain, [bp, grain]);
-			s.noiseBurst(t + 0.02, 0.03, 3500, 3000, 0.3 * gain, 4);
-			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.1 * gain));
+			s.swell(t, 'sawtooth', 200 * pitch, 150 * pitch, 0.08, 0.3, 0.5 * gain, [bp, grain]);
+			s.noiseBurst(t + 0.02, 0.03, 3500, 3000, 0.6 * gain, 4);
+			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.2 * gain));
 		},
 	},
 	/** Banking at the family house: a cascade of coins, then a warm bell chord. */

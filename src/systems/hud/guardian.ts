@@ -12,8 +12,8 @@ const STRIKE = icon('<path d="M20 3l-1.5 5.5L9 18l-3-3 9.5-9.5zM7.5 16.5 4 20M5 
 
 export type GuardianBarState = 'hidden' | 'fight' | 'yield' | 'resolved';
 
-/** Seconds the outcome stays up after the encounter ends. */
-const OUTCOME_SECONDS = 2.5;
+/** Seconds the outcome stays up after the encounter ends. A spare resolves on the room change, so it needs long enough to read there. */
+const OUTCOME_SECONDS = 4.5;
 
 /**
  * The guardian's health bar (#73): top centre, with a notch where it yields.

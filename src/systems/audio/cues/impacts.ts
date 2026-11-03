@@ -49,9 +49,9 @@ export const IMPACT_CUES = {
 		jitter: 0.1,
 		maxLength: 0.4,
 		play(s, t, pitch, gain) {
-			s.ticks(t, 11, 0.16, 3500 * pitch, 7000 * pitch, 0.45 * gain);
-			s.noiseBurst(t, 0.22, 2600 * pitch, 1500 * pitch, 0.3 * gain, 0.7, 0.02);
-			s.tone(t, 'triangle', 420 * pitch, 260 * pitch, 0.05, 0.25 * gain);
+			s.ticks(t, 11, 0.16, 3500 * pitch, 7000 * pitch, 1.1 * gain);
+			s.noiseBurst(t, 0.22, 2600 * pitch, 1500 * pitch, 0.75 * gain, 0.7, 0.02);
+			s.tone(t, 'triangle', 420 * pitch, 260 * pitch, 0.05, 0.6 * gain);
 		},
 	},
 	/** Rotten wood: a soft, dull give and a crumble. */

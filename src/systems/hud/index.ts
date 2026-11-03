@@ -467,7 +467,10 @@ export function createHudSystem(): GameSystem {
 			});
 			c.bus.on('guardian:resolved', ({ guardianId, outcome }) => {
 				if (guardianId !== guardian.guardianId) return;
-				const text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
+				let text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
+				// Once an earlier heir broke the seal there is no way to open: the M2 forest has the one seal.
+				const sealStands = !Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
+				if (outcome !== 'passed' && sealStands) text += ` ${t('hud.guardian.way-open')}`;
 				guardian.resolved(outcome, text);
 				announce(text);
 			});

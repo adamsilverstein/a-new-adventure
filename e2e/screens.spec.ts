@@ -77,6 +77,11 @@ test('the fixture kingdom: M opens the map, the Family tab lists three heirs', a
 	await expect(heirs.nth(0)).toContainText('Hid the');
 	await expect(heirs.nth(1)).toContainText('Spared the forest guardian');
 	await expect(heirs.nth(1)).toContainText('Broke the forest seal');
+	// Each coin fact once per card (#237).
+	const coinLines = await heirs.evaluateAll((cards) => cards.map((c) => [...c.querySelectorAll('.family-coins')].map((li) => li.textContent)));
+	for (const lines of coinLines) expect(new Set(lines).size).toBe(lines.length);
+	expect(coinLines[0]).toEqual(['40 coins banked']);
+	expect(coinLines[1]).toEqual(['24 coins banked', '18 coins dropped where they fell', '18 coins still lie in the well yard']);
 	await expect(heirs.nth(0)).not.toContainText('seal');
 	await expect(heirs.nth(2)).toContainText('On the road now');
 	await expect(heirs.locator('svg[role="img"]')).toHaveCount(3);

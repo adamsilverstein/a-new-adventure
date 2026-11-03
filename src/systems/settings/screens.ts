@@ -125,7 +125,6 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 	for (const heir of heirs) {
 		const facts = el('ul', { className: 'family-facts' });
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
-		if (heir.coinsBanked) fact('family-coins', t('family.banked', { coins: heir.coinsBanked }));
 		for (const text of coinLines(heir, rooms)) fact('family-coins', text);
 		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
 		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));

@@ -51,7 +51,7 @@ export function registerSettingsStrings(): void {
 		'settings.kingdom.erased': 'Starting a new kingdom...',
 		'settings.keysHint': 'Arrow keys move and switch tabs, Enter selects, Esc resumes.',
 		'settings.move': 'Move',
-		'settings.aimHint': 'Clicking attacks toward the cursor; keys attack the way you face.',
+		'settings.aimHint': 'A click aims at the cursor; keys swing the way you move.',
 		'settings.padHint': 'D-pad up and down move, left and right (or LB and RB) switch tabs, A selects, B goes back, Start resumes.',
 		'settings.tab.settings': 'Settings',
 		'settings.tab.family': 'Family',

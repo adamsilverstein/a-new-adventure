@@ -55,7 +55,7 @@ test.describe('teaching the controls', () => {
 			els.map((e) => [...e.querySelectorAll('kbd')].map((k) => k.textContent).join(' ') + ': ' + e.lastChild!.textContent),
 		);
 		expect(lines).toEqual(['W A S D: Move', 'J Left click: Attack', 'Space Right click: Dash', 'E: Interact', 'Q Middle click: Cast', 'M: Map', 'Esc: Pause']);
-		await expect(page.locator('#pause-controls')).toContainText('toward the cursor');
+		await expect(page.locator('#pause-controls')).toContainText('A click aims at the cursor');
 		await expect(page.locator('#pause-nav')).toHaveText('Arrow keys move and switch tabs, Enter selects, Esc resumes.');
 		await expect(page.locator('.ana-menu-foot')).not.toContainText('D-pad');
 		// Focus opens on Resume, off the tab row: Right still switches tab.

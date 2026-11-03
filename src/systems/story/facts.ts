@@ -47,6 +47,8 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		const lastFound = last.finds?.[last.finds.length - 1];
 		if (lastFound) f.lastFound = lastFound;
 	}
+	const line = heirLine(save.history);
+	if (line) f.heirLine = line;
 	const elder = save.history[save.history.length - 2];
 	if (elder) {
 		f.elderHeir = elder.heirName;
@@ -73,16 +75,21 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			if (rec.changedInGeneration === generation) changedNow++;
 		}
 	}
-	// One room that changed at this handoff, by id so the pick is stable. Lines already name
-	// where the last heir fell, so a different room comes first.
+	// One room that changed at this handoff, by id so the pick is stable. Only rooms an heir has
+	// seen, so the map can show it; the rest are counted as unseen. Lines already name where the
+	// last heir fell, so a different room comes first.
 	const changedNowIds = Object.keys(save.rooms)
 		.sort()
 		.filter((id) => save.rooms[id]?.stateId !== 'base' && save.rooms[id]?.changedInGeneration === generation);
-	const changedNowId = changedNowIds.find((id) => id !== last?.roomId) ?? changedNowIds[0];
+	const seenIds = changedNowIds.filter((id) => save.rooms[id]?.visited);
+	const changedNowId = seenIds.find((id) => id !== last?.roomId) ?? seenIds[0];
 	if (changedNowId) {
 		f.changedPlace = placeName(rooms, changedNowId);
-		f.changedOthers = changedNowIds.length - 1;
+		f.changedOthers = seenIds.length - 1;
+		// Lines that say "since X fell there, Y changed" need Y to be another room.
+		if (changedNowId !== last?.roomId) f.changedElsewhere = true;
 	}
+	if (changedNowIds.length > seenIds.length) f.changedUnseen = changedNowIds.length - seenIds.length;
 	f.changedRooms = changed;
 	f.changedThisGeneration = changedNow;
 	f.roomsVisited = visited;
@@ -136,6 +143,21 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		f.runRooms = run.roomsVisited.length;
 	}
 	return f;
+}
+
+/** Past heirs this many or fewer are all named in `heirLine`; past that, the middle ones are counted. */
+export const HEIR_LINE_NAMES = 4;
+
+/**
+ * The family's heirs so far, oldest first: "Aldric, then Jory, then Osric".
+ * One name per generation. A long line keeps the founder and the last heir
+ * and counts the rest: "Aldric, then 4 more, then Osric".
+ */
+export function heirLine(history: KingdomSave['history']): string {
+	const names: string[] = [];
+	for (let i = 0; i < history.length; i++) if (history[i + 1]?.generation !== history[i].generation) names.push(history[i].heirName);
+	if (names.length <= HEIR_LINE_NAMES) return names.join(', then ');
+	return `${names[0]}, then ${names.length - 2} more, then ${names[names.length - 1]}`;
 }
 
 /** Placeholder values for a line: every string or number fact with a plain name. */

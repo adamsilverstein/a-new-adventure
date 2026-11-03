@@ -39,6 +39,7 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 
 	return {
 		card(look, key, aspect) {
+			pixel.settings = LOOKS.painted;
 			if (!portrait || portraitKey !== key) {
 				portrait?.dispose();
 				portrait = buildPortrait(look);
@@ -48,6 +49,7 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 			pixel.render(portrait.scene, portrait.camera);
 		},
 		scene(scene, camera) {
+			pixel.settings = LOOKS.chest;
 			pixel.render(scene, camera);
 		},
 		dispose() {

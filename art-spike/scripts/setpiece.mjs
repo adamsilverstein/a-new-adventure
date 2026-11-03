@@ -14,6 +14,8 @@ const root = process.env.ROOT ? `${process.env.ROOT.replace(/\/$/, '')}/` : file
 const out = process.argv[2] ?? 'docs/pr-media/setpiece';
 const label = process.argv[3] ?? 'after';
 const port = Number(process.env.ART_GAME_PORT ?? 5428);
+/** ONLY=card or ONLY=chest shoots just that one, for iterating. */
+const only = process.env.ONLY ?? null;
 await mkdir(out, { recursive: true });
 
 const server = await createServer({ root, configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
@@ -33,7 +35,7 @@ const settle = (page) =>
 
 try {
 	// The generation card: no skipIntro, so it shows on boot.
-	{
+	if (!only || only === 'card') {
 		const page = await newPage();
 		await page.goto(url(`kingdom=setpiece-card-${label}&room=village`));
 		await page.waitForFunction(() => window.__game?.hud?.card, null, { timeout: 90_000 });
@@ -44,7 +46,7 @@ try {
 	}
 
 	// The chest: generation 1 hides, generation 3 opens.
-	{
+	if (!only || only === 'chest') {
 		const page = await newPage();
 		await page.goto(url(`kingdom=setpiece-chest-${label}&skipIntro=1&room=village`));
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });

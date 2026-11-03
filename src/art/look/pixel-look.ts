@@ -25,6 +25,8 @@ export interface PixelLookSettings {
 	dither: number;
 	/** Dark 1 px outline where depth jumps. */
 	outline: boolean;
+	/** Match colours by redmean distance, which keeps muted reds apart from golds, instead of luma-weighted. */
+	redmean: boolean;
 	/** Exposure and warmth before quantizing (the painted look lifts and warms the light). */
 	exposure: number;
 	warmth: number;
@@ -32,7 +34,9 @@ export interface PixelLookSettings {
 
 export const LOOKS = {
 	/** Set pieces: 480 wide, the warm painted palette, soft dither, no outline. */
-	painted: { width: 480, palette: 'painted64', dither: 0.45, outline: false, exposure: 1.12, warmth: 0.08 },
+	painted: { width: 480, palette: 'painted64', dither: 0.45, outline: false, redmean: false, exposure: 1.12, warmth: 0.08 },
+	/** The chest close-up: the game's own light, unwarmed, so the ancestor keeps the family colours (D42). */
+	chest: { width: 480, palette: 'painted64', dither: 0.45, outline: false, redmean: true, exposure: 1, warmth: 0 },
 } satisfies Record<string, PixelLookSettings>;
 
 const MAX_COLOURS = 64;
@@ -46,6 +50,7 @@ uniform vec3 palette[${MAX_COLOURS}];
 uniform int colours;
 uniform float dither;
 uniform float outline;
+uniform float redmean;
 uniform float exposure;
 uniform float warmth;
 uniform float cameraNear;
@@ -101,8 +106,17 @@ void main() {
 	float bestD = 1e9;
 	for (int k = 0; k < ${MAX_COLOURS}; k++) {
 		if (k >= colours) break;
-		vec3 d = (c - palette[k]) * vec3(0.30, 0.59, 0.11);
-		float dd = dot(d, d);
+		vec3 d = c - palette[k];
+		float dd;
+		if (redmean > 0.5) {
+			// Redmean weighs red and blue by how red the pair is, so the translucent ancestor's
+			// sash stays rust against its ochre body instead of both snapping to gold.
+			float rm = 0.5 * (c.r + palette[k].r);
+			dd = (2.0 + rm) * d.r * d.r + 4.0 * d.g * d.g + (3.0 - rm) * d.b * d.b;
+		} else {
+			d *= vec3(0.30, 0.59, 0.11);
+			dd = dot(d, d);
+		}
 		if (dd < bestD) { bestD = dd; best = palette[k]; }
 	}
 	if (outline > 0.5) {
@@ -167,6 +181,7 @@ export class PixelLook {
 				colours: { value: 0 },
 				dither: { value: 0 },
 				outline: { value: 0 },
+				redmean: { value: 0 },
 				exposure: { value: 1 },
 				warmth: { value: 0 },
 				cameraNear: { value: 0.1 },
@@ -198,6 +213,7 @@ export class PixelLook {
 		u.colours!.value = Math.min(MAX_COLOURS, colours.length);
 		u.dither!.value = s.dither;
 		u.outline!.value = s.outline ? 1 : 0;
+		u.redmean!.value = s.redmean ? 1 : 0;
 		u.exposure!.value = s.exposure * r.toneMappingExposure;
 		u.warmth!.value = s.warmth;
 		(u.resolution!.value as Vector2).set(w, h);

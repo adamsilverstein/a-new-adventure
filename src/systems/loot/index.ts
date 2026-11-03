@@ -82,7 +82,11 @@ export function createLootSystem(): GameSystem {
 
 	function bank(): void {
 		const amount = ctx.run.pouch;
-		if (amount <= 0) return;
+		if (amount <= 0) {
+			// Always usable, so the box always says what it is for (#211); an empty pouch gets an answer, not silence.
+			if (bankSpot) floats.show(t('loot.bankEmpty'), { x: bankSpot.x, y: 2, z: bankSpot.z }, false);
+			return;
+		}
 		ctx.run.pouch = 0;
 		slice.carried = null;
 		ctx.kingdom.update((s) => (s.bank += amount));
@@ -109,8 +113,9 @@ export function createLootSystem(): GameSystem {
 			roomId: id,
 			radius: BANK_RADIUS,
 			prompt: 'prompt.bank',
+			labelled: true,
 			position: () => position,
-			enabled: () => ctx.run.pouch > 0,
+			enabled: () => true,
 			interact: bank,
 		});
 	}
@@ -227,6 +232,7 @@ export function createLootSystem(): GameSystem {
 			rng = c.rng.fork('loot');
 			registerStrings({
 				'loot.banked': '+{amount} banked',
+				'loot.bankEmpty': 'No coins to bank',
 				'relic.name': '{heir} fell here',
 				'relic.left': '{heir} left this here',
 				'relic.coins': '{coins} coins',

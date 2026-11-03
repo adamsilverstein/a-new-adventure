@@ -11,12 +11,15 @@ import './hud.css';
 
 /** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
 const CARD_SECONDS = 2;
-/** Any press skips the card after this, so a held button from the last life doesn't. */
+/** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
 const ITEM_SECONDS = 4;
-/** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
-const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
+/**
+ * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
+ * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
+ */
+const CONFIRM_ACTIONS = ['interact'] as const;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
@@ -468,6 +471,12 @@ export function createHudSystem(): GameSystem {
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			// Space is Dash: stop the focused button turning it into a click.
+			const noSpace = (e: KeyboardEvent) => {
+				if (e.code === 'Space') e.preventDefault();
+			};
+			continueBtn.addEventListener('keydown', noSpace);
+			continueBtn.addEventListener('keyup', noSpace);
 			c.bus.on('settings:changed', ({ changed }) => {
 				if (changed.includes('textScale')) barks.remeasure();
 			});
@@ -499,7 +508,7 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			const rect = ctx.overlay.getBoundingClientRect();
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
-			// Buttons only: holding a direction must not stop a mashed attack from skipping the card.
+			// Buttons only: holding a direction must not stop an Interact press from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
 			const pressed = confirmHeld && !anyWasHeld;
 			anyWasHeld = confirmHeld;

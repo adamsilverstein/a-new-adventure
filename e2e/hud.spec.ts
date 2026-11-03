@@ -197,14 +197,14 @@ test.describe('hud', () => {
 		await handoff(page);
 		const prompt = page.getByRole('button', { name: /^Continue as / });
 		await expect(prompt).toBeFocused({ timeout: 8000 });
-		// Space is dash: the press that confirms must not carry into the new run.
-		await page.keyboard.down('Space');
+		// E is also Interact in play: the press that confirms must not carry into the new run.
+		await page.keyboard.down('KeyE');
 		await expect(prompt).toBeHidden();
 		await page.waitForTimeout(150);
 		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
-		await page.keyboard.up('Space');
+		await page.keyboard.up('KeyE');
 		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
-		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
+		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('chest:opened');
 	});
 
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
@@ -241,6 +241,29 @@ test.describe('hud', () => {
 		// Interact still confirms.
 		await page.keyboard.press('KeyE');
 		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+	});
+
+	test('Interact skips the card only after its 0.5 s lockout', async ({ page }) => {
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-lockout&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
+			const at: { shown?: number; done?: number } = (hook.cardAt = {});
+			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (at.shown !== undefined) at.done ??= hook.ctx.time.elapsed;
+			});
+		});
+		await handoff(page);
+		// Mash E from the first frame of the card: the early presses are locked out, a later one skips it.
+		const card = page.locator('#generation-card');
+		for (let i = 0; i < 40 && (await card.isVisible()); i++) {
+			await page.keyboard.press('KeyE');
+			await page.waitForTimeout(50);
+		}
+		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
+		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(0.5);
+		expect(cardAt.done - cardAt.shown).toBeLessThan(1.9);
 	});
 
 	test('skipIntro continues a handoff without a prompt', async ({ page }) => {

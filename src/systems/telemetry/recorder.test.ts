@@ -132,6 +132,35 @@ describe('TelemetryRecorder', () => {
 		expect(run(1).continued).toBeNull();
 	});
 
+	it('times only the generation card as introMs, on the run of the heir it introduces (#214)', () => {
+		const { bus, advance, die, run } = setup();
+		// Run 1: game:ready announces the generation, then starts the run under the card.
+		bus.emit('generation:started', { generation: 1, heirName: 'Heir 1', changedRooms: [] });
+		bus.emit('run:started', { runId: 'g1', generation: 1, heirName: 'Heir 1' });
+		advance(2000);
+		bus.emit('intro:finished', { generation: 1 });
+		advance(60_000);
+		die();
+		// The handoff: the next heir's card, then a long wait at the Continue prompt.
+		bus.emit('generation:started', { generation: 2, heirName: 'Heir 2', changedRooms: [] });
+		advance(3500);
+		bus.emit('intro:finished', { generation: 2 });
+		advance(90_000);
+		bus.emit('run:continue', { generation: 2 });
+		bus.emit('run:started', { runId: 'g2', generation: 2, heirName: 'Heir 2' });
+		advance(5000);
+		expect(run(0).introMs).toBe(2000);
+		expect(run(1).introMs).toBe(3500);
+	});
+
+	it('leaves introMs null when skipIntro ends the card as it starts', () => {
+		const { bus, run } = setup();
+		bus.emit('generation:started', { generation: 1, heirName: 'Heir 1', changedRooms: [] });
+		bus.emit('intro:finished', { generation: 1 });
+		bus.emit('run:started', { runId: 'g1', generation: 1, heirName: 'Heir 1' });
+		expect(run(0).introMs).toBeNull();
+	});
+
 	it('excludes pause-menu and hidden-tab time', () => {
 		const { bus, rec, advance, startRun, run } = setup();
 		startRun(1);

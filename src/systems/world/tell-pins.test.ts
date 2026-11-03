@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
+import { bottomBand, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
 
 describe('pinPoint', () => {
 	it('hides the pin while the tell is on screen', () => {
@@ -17,9 +17,9 @@ describe('pinPoint', () => {
 		expect(right.y / right.x).toBeCloseTo(0.1 / 1.03);
 		// woodcutter-camp's shortcut tell, far below the frame.
 		const below = pinPoint({ x: 0.05, y: -2.8 })!;
-		// The bottom band sits above hud/'s bottom captions (#246 review).
 		expect(below.y).toBeCloseTo(-PIN_EDGE.bottom);
-		expect(PIN_EDGE.bottom).toBeLessThan(0.6);
+		// With a raised bottom band, it sits on that instead.
+		expect(pinPoint({ x: 0.05, y: -2.8 }, false, 0.5)!.y).toBeCloseTo(-0.5);
 		expect(Math.abs(below.x)).toBeLessThan(PIN_EDGE.x);
 	});
 
@@ -59,5 +59,28 @@ describe('spreadPins', () => {
 	it('leaves well-spaced pins where they are', () => {
 		const pins = [{ x: 0.2, y: PIN_EDGE.y }, { x: -0.5, y: PIN_EDGE.y }];
 		expect(spreadPins(pins)).toEqual(pins);
+	});
+});
+
+describe('bottomBand (#249 review)', () => {
+	it('keeps bottom pins above the top of the HUD stack at any window size', () => {
+		// The HUD's bottom stack, in CSS pixels from the bottom: roughly the same at every size, so a larger share of a small frame.
+		for (const [height, stack] of [
+			[720, 140],
+			[540, 140],
+			[450, 140],
+			[360, 130],
+		] as const) {
+			const band = bottomBand(height - stack, height);
+			// The stack's top in normalised units; the pin's centre sits clear above it.
+			const top = -1 + (2 * stack) / height;
+			expect(-band).toBeGreaterThan(top + 0.1);
+			expect(band).toBeLessThanOrEqual(PIN_EDGE.bottom);
+		}
+	});
+
+	it('falls back to the default band with no HUD, and never rises to the middle', () => {
+		expect(bottomBand(null, 720)).toBe(PIN_EDGE.bottom);
+		expect(bottomBand(10, 720)).toBeGreaterThanOrEqual(0.15);
 	});
 });

@@ -34,7 +34,7 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
+import { bottomBand, buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
@@ -900,6 +900,19 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, kit.house(f), 'interior', 'house');
 	}
 
+	/**
+	 * The bottom band for edge pins: just above the top of hud/'s bottom stack (captions, notes,
+	 * the controls hint), read from the DOM since its height in screen units changes with the
+	 * window size (#249 review).
+	 */
+	function hudBottomBand(): number {
+		const stack = ctx.overlay.querySelector('.hud-toasts');
+		if (!stack) return bottomBand(null, 0);
+		const frame = ctx.overlay.getBoundingClientRect();
+		const top = stack.getBoundingClientRect().top - frame.top;
+		return bottomBand(top, frame.height);
+	}
+
 	return {
 		group,
 		doors,
@@ -916,7 +929,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const hide = env.inCinematic?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
-				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
+				const bottom = hudBottomBand();
+				const spread = spreadPins(
+					pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
+					bottom,
+				);
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}
 		},

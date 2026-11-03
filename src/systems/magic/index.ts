@@ -16,6 +16,13 @@ const STRINGS: Record<string, string> = {
 	'item.lodestone': 'Lodestone',
 	'item.heartwood-acorn': 'Heartwood acorn',
 	'item.ancestor-blade': 'Ancestor\'s blade',
+	// One line on what each does, under its name on hud/'s toast (#215).
+	'item.founders-gauntlets.desc': 'Your smashes hit harder and wider.',
+	'item.ember-charm.desc': 'Cast to throw a bolt of fire.',
+	'item.fleet-feather.desc': 'Your dash carries further.',
+	'item.lodestone.desc': 'Coins fly to you from further away.',
+	'item.heartwood-acorn.desc': 'Adds half a heart.',
+	'item.ancestor-blade.desc': 'Your sword hits harder.',
 	'prompt.shrine': 'Receive',
 };
 

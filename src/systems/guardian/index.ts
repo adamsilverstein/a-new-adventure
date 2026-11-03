@@ -54,6 +54,8 @@ interface Show {
 
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
+/** How long the caption after the seal break stays up. */
+const SEAL_AFTER_MS = 7000;
 
 /** Private, per kingdom: how this generation's encounter ended, and which generations fought. */
 interface Slice {
@@ -280,8 +282,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		}
 	}
 
-	/** Clear the stage: at the end, on a skip, or leaving the room. The seal stays broken. */
-	function endShow(): void {
+	/**
+	 * Clear the stage: at the end, on a skip, or leaving the room. The seal stays broken.
+	 * `played` (the end or a skip) adds the beat after it: a caption that says where to go next.
+	 */
+	function endShow(played = false): void {
 		if (!show) return;
 		for (const c of show.cards) {
 			c.diorama.group.removeFromParent();
@@ -290,6 +295,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		show = null;
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (caption) caption.hidden = true;
+		if (played) ctx.bus.emit('bark:show', { id: 'seal-after', text: t('seal.after'), speaker: null, position: null, durationMs: SEAL_AFTER_MS, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>): Seal {
@@ -349,6 +355,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
+				'seal.after': 'The seal is broken. Go home and tell the family.',
 			});
 			if (typeof document !== 'undefined') {
 				caption = document.createElement('div');
@@ -373,7 +380,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
 			c.bus.on('cinematic:ended', ({ id }) => {
-				if (id === SEAL_SHOT.id) endShow();
+				if (id === SEAL_SHOT.id) endShow(true);
 			});
 
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
@@ -468,7 +475,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					ctx.bus.emit('fx:rumble', { strong: 0.8, weak: 0.5, durationMs: 500 });
 				});
 				// Without camera/ (or if it never ends the shot), the stage still clears on time.
-				if (show.ms >= BEATS.end + 500) endShow();
+				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
 			const g = guardian;
 			if (!g || !arena) return;

@@ -31,8 +31,8 @@ export function registerHudStrings(): void {
 		'hud.teach.cast': '{spell} found. Press {key} to cast it.',
 		'hud.guardian.spare': 'Walk away to spare',
 		'hud.guardian.slay': 'Strike to slay',
-		'hud.guardian.spared': '{guardian} spared',
-		'hud.guardian.slain': '{guardian} slain',
+		'hud.guardian.spared': '{guardian} spared. The way to the seal is open.',
+		'hud.guardian.slain': '{guardian} slain. The way to the seal is open.',
 		'hud.guardian.passed': '{guardian} lets you pass',
 	});
 }

@@ -56,6 +56,10 @@ export function createSettingsSystem(): GameSystem {
 	let paused = false;
 	/** The menu has closed but a button that closed it (Enter, A, B, Start) is still down. */
 	let resuming = false;
+	/** Buttons down on the first frame after the menu closed: the closing press. Only these hold the resume (#214). */
+	let closingHeld: Action[] | null = null;
+	/** The map key went down while resuming: open the map once play resumes. */
+	let mapWhileResuming = false;
 	let pauseWasHeld = false;
 	let mapWasHeld = false;
 	let tab: Tab = 'settings';
@@ -470,6 +474,8 @@ export function createSettingsSystem(): GameSystem {
 		if (tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
 		tab = 'settings';
 		resuming = true;
+		closingHeld = null;
+		mapWhileResuming = false;
 		delete dialog.dataset.input;
 	}
 
@@ -477,9 +483,14 @@ export function createSettingsSystem(): GameSystem {
 		resuming = false;
 		paused = false;
 		ctx.time.speed = ctx.settings.get().gameSpeed;
-		// Drop presses latched while paused (Space on a switch, A on a button).
-		ctx.input.endStep();
+		// Presses made since the menu closed are the player's next move: drop only the closing press's edges.
+		ctx.input.endStep(closingHeld ?? undefined);
+		closingHeld = null;
 		ctx.bus.emit('game:resumed', {});
+		if (mapWhileResuming) {
+			mapWhileResuming = false;
+			open('map');
+		}
 	}
 
 	function focusables(): HTMLElement[] {
@@ -667,7 +678,12 @@ export function createSettingsSystem(): GameSystem {
 				return;
 			}
 			if (resuming) {
-				if (!BUTTON_ACTIONS.some((a) => ctx.input.held(a))) finishResume();
+				if (!closingHeld) {
+					closingHeld = BUTTON_ACTIONS.filter((a) => ctx.input.held(a));
+					// Drop presses latched while paused (Space on a switch, A on a button) and the closing press.
+					ctx.input.endStep();
+				} else if (mapRising && !closingHeld.includes('map')) mapWhileResuming = true;
+				if (!closingHeld.some((a) => ctx.input.held(a))) finishResume();
 				return;
 			}
 			if (capture) {

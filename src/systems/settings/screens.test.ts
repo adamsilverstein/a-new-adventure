@@ -24,6 +24,20 @@ describe('familyTree', () => {
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
 	});
 
+	it("lists each heir's relics still waiting and the coins a later heir picked up (#212)", () => {
+		const save = threeGenerations();
+		save.relics.push({ id: 'relic-1', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, coins: 2, generation: 1, heirName: 'Aldric' });
+		// Aldric's record says nothing was lost (loose coins at death in an older save), but the relic is there.
+		let tree = familyTree(save);
+		expect(tree[0]).toMatchObject({ waiting: [{ roomId: 'pot-corridor', coins: 2 }], recovered: [] });
+		expect(tree[1]).toMatchObject({ waiting: [{ roomId: 'well-yard', coins: 18 }], recovered: [] });
+		// Cael picks up Bren's pouch.
+		save.relics = save.relics.filter((r) => r.id !== 'relic-2');
+		save.history[1]!.recovered = [{ coins: 18, by: 'Cael' }];
+		tree = familyTree(save);
+		expect(tree[1]).toMatchObject({ waiting: [], recovered: [{ coins: 18, by: 'Cael' }] });
+	});
+
 	it('reads an M1 save, which has no changes or finds in its history', () => {
 		const save = threeGenerations();
 		save.history = save.history.map(({ look: _l, changes: _c, finds: _f, ...rest }) => rest);

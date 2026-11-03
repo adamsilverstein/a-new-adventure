@@ -112,8 +112,11 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		const facts = el('ul', { className: 'family-facts' });
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
 		if (heir.coinsBanked) fact('family-coins', t('family.banked', { coins: heir.coinsBanked }));
-		if (heir.coinsLost) fact('family-coins', t('family.lost', { coins: heir.coinsLost }));
-		for (const c of heir.changes) fact('family-change', t('family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
+		for (const r of heir.waiting) fact('family-coins', t('family.waiting', { coins: r.coins, room: inSentence(roomName(rooms, r.roomId)) }));
+		for (const r of heir.recovered) fact('family-coins', t('family.recovered', { coins: r.coins, heir: r.by }));
+		// Coins neither waiting nor picked up: an M1 save, or a relic past the cap.
+		if (heir.coinsLost && !heir.waiting.length && !heir.recovered.length) fact('family-coins', t('family.lost', { coins: heir.coinsLost }));
+		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
 		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
 		if (heir.guardian) fact('family-guardian', t(`family.guardian.${heir.guardian}`));

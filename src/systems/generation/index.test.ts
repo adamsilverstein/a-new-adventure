@@ -67,6 +67,26 @@ describe('generation lifecycle', () => {
 		expect(new Set(history.map((h) => JSON.stringify(h.look!.params))).size).toBe(2);
 	});
 
+	it('records the relic coins as lost, loose ones too, and who picked them up later (#212)', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		// Coins still loose at death: the pouch is empty, but loot/ puts them in the relic.
+		s.run.pouch = 0;
+		s.bus.emit('player:died', died('well-yard'));
+		s.bus.emit('relic:dropped', { relicId: 'relic-1', roomId: 'well-yard', position: { x: 0, y: 0, z: 0 }, coins: 2 });
+		expect(s.kingdom.get().history[0]).toMatchObject({ heirName: 'Aldric', coinsLost: 2 });
+		s.step(HANDOFF_DELAY_S + 0.1);
+		s.bus.emit('run:continue', { generation: 2 });
+		const heir = s.kingdom.get().heir.name;
+		s.bus.emit('relic:recovered', { relicId: 'relic-1', roomId: 'well-yard', coins: 2, fromGeneration: 1 });
+		expect(s.kingdom.get().history[0]!.recovered).toEqual([{ coins: 2, by: heir }]);
+		// Saved with the relic's removal, so a reload keeps it.
+		expect(JSON.parse(s.storage.getItem('ana:kingdom:test')!).history[0].recovered).toEqual([{ coins: 2, by: heir }]);
+		// The heir's own reload relic has no history record yet: nothing to note.
+		s.bus.emit('relic:recovered', { relicId: 'relic-2-left', roomId: 'village', coins: 3, fromGeneration: 2 });
+		expect(s.kingdom.get().history.every((h) => h.generation !== 2)).toBe(true);
+	});
+
 	it('backfills a missing look on an M1 save without changing anything else', () => {
 		const storage = new MemoryStorage();
 		const first = setup(storage);

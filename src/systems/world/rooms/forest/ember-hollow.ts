@@ -14,8 +14,9 @@ const base: RoomStateDef = {
 	blocks: [
 		// The hollow: trees on three sides, open to the south and low at the sides so the camera sees in.
 		{ id: 'hollow-n', kind: 'tree', x: -4, z: 2.6, w: 5, d: 1.2 },
-		{ id: 'hollow-w', kind: 'tree', x: -6.9, z: 4.6, w: 1.2, d: 3.2, h: 1.8 },
-		{ id: 'hollow-e', kind: 'tree', x: -1.1, z: 4.6, w: 1.2, d: 3.2, h: 1.8 },
+		// Waist-high, so the camera reads the open south mouth past them (#215).
+		{ id: 'hollow-w', kind: 'tree', x: -6.9, z: 4.6, w: 1.2, d: 3.2, h: 1.1 },
+		{ id: 'hollow-e', kind: 'tree', x: -1.1, z: 4.6, w: 1.2, d: 3.2, h: 1.1 },
 		// A narrow lane to the north door.
 		{ id: 'gate-w', kind: 'tree', x: -3, z: -7.5, w: 4, d: 3 },
 		{ id: 'gate-e', kind: 'tree', x: 3, z: -7.5, w: 4, d: 3 },
@@ -24,7 +25,8 @@ const base: RoomStateDef = {
 		{ id: 'oak-se', kind: 'tree', x: 6, z: 6, w: 1.6, d: 1.6, h: 1.8 },
 	],
 	props: [
-		{ id: 'ember-chest', kind: 'chest', x: -4, z: 4.6, loot: 5 },
+		// Glints like a detour prize: no playtester found Ember without it (#215).
+		{ id: 'ember-chest', kind: 'chest', x: -4, z: 4.6, loot: 5, glint: true },
 		{ id: 'mouth-pot-1', kind: 'pot', x: -6, z: 7.5, loot: 1 },
 		{ id: 'mouth-pot-2', kind: 'pot', x: -2, z: 7.6, loot: 1 },
 		{ id: 'gate-bramble-1', kind: 'bramble', x: -0.5, z: -6.3 },

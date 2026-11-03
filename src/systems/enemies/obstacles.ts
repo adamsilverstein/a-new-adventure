@@ -133,7 +133,7 @@ interface Grid {
 	stamp: number;
 	/** Binary heap of open cells by f, grown on demand (cells can be pushed more than once). */
 	heapCell: Int32Array;
-	heapF: Float32Array;
+	heapF: Float64Array;
 }
 
 const grids = new WeakMap<Obstacles, Map<number, Grid>>();
@@ -174,7 +174,7 @@ function gridFor(o: Obstacles, r: number): Grid {
 		closed: new Uint32Array(n),
 		stamp: 0,
 		heapCell: new Int32Array(Math.max(16, n >> 2)),
-		heapF: new Float32Array(Math.max(16, n >> 2)),
+		heapF: new Float64Array(Math.max(16, n >> 2)),
 	};
 	byRadius.set(r, g);
 	return g;
@@ -274,7 +274,7 @@ function findPath(g: Grid, start: number, goal: number): number[] | null {
 	const push = (f: number, cell: number) => {
 		if (size === g.heapCell.length) {
 			const cells = new Int32Array(size * 2);
-			const fs = new Float32Array(size * 2);
+			const fs = new Float64Array(size * 2);
 			cells.set(g.heapCell);
 			fs.set(g.heapF);
 			g.heapCell = cells;

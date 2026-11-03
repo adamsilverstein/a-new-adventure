@@ -38,6 +38,22 @@ describe('Input', () => {
 		expect(tab.defaultPrevented).toBe(false);
 	});
 
+	it('says whether a press came from the mouse, so a click attack can aim at the cursor', () => {
+		const { target, input } = setup();
+		target.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }));
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.endStep();
+		expect(input.pressedByMouse('attack')).toBe(false);
+		target.dispatchEvent(Object.assign(new Event('mouseup'), { button: 0 }));
+		input.poll();
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+		expect(input.pressedByMouse('attack')).toBe(false);
+	});
+
 	it('maps keys to actions and latches the press for one step', () => {
 		const { target, input } = setup();
 		key(target, 'keydown', 'Space');

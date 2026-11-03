@@ -78,7 +78,7 @@ describe('door tells stay on screen', () => {
 		const cam = cameraAt(room, at);
 		const a = tellAnchors(door.side);
 		expect(onScreen(cam, anchor(room, door, a.icon.x, a.icon.y, a.icon.z), ICON_RADIUS, ICON_RADIUS), 'icon').toBe(true);
-		expect(onScreen(cam, anchor(room, door, 0, a.caption.y, a.caption.z), captionWidth(label) / 2, 0.3), `caption "${label}"`).toBe(true);
+		expect(onScreen(cam, anchor(room, door, a.caption.x, a.caption.y, a.caption.z), captionWidth(label) / 2, 0.3), `caption "${label}"`).toBe(true);
 	});
 
 	it('shows each branch door of thorn-maze from the other branch door (#62)', () => {

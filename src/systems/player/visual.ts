@@ -1,6 +1,6 @@
 import { buildHeir, type HeirClip, type HeirModel } from '@art/index';
 import type { HeirLook } from '@core/types';
-import { type AnimationAction, BoxGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshBasicMaterial, type MeshStandardMaterial, RingGeometry, type Vector3 } from 'three';
+import { type AnimationAction, BoxGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
 
 /** Body half-height plus radius: the collider's centre sits this high above the feet. */
 export const BODY_CENTRE = 0.85;
@@ -15,6 +15,9 @@ const RUN_LEAN = 0.12;
 const CROSSFADE = 0.08;
 /** Size of the art heir on screen: 1.15x art's true size (1.48-1.73 m) so it reads at the game camera. The collider never changes with it. */
 export const HEIR_SCALE = 1.15;
+
+const ROLL = new Quaternion();
+const Z_AXIS = new Vector3(0, 0, 1);
 
 /** One-shot clips layered over the idle and walk blend. */
 type OneShotClip = Exclude<HeirClip, 'idle' | 'walk'>;
@@ -53,6 +56,9 @@ export class HeirVisual {
 	/** Child of the player root; offset for interpolation and squash. */
 	readonly rig = new Group();
 	private readonly turn = new Group();
+	/** Between `turn` and the art heir: rolls the body alone upright on screen, so the swing arc and streak stay flat (#208). */
+	private readonly upright = new Group();
+	private screenRoll = 0;
 	private model: HeirModel | null = null;
 	private material: MeshStandardMaterial | null = null;
 	private key = '';
@@ -87,6 +93,8 @@ export class HeirVisual {
 		// Yaw last, so lean and the fall tip along facing.
 		this.turn.rotation.order = 'YXZ';
 		this.rig.add(this.turn);
+		this.upright.name = 'heir-upright';
+		this.turn.add(this.upright);
 
 		// Flat arc in front of the heir, facing +z in the turn group's space.
 		this.swing = new Mesh(new RingGeometry(0.45, 1.5, 20, 1, Math.PI / 2 - 1.1, 2.2), this.swingMat);
@@ -124,7 +132,7 @@ export class HeirVisual {
 		// Own copy of the shared material for the hit flash.
 		this.material = model.ownMaterial();
 		model.group.scale.setScalar(HEIR_SCALE);
-		this.turn.add(model.group);
+		this.upright.add(model.group);
 		this.model = model;
 		this.idle = model.mixer.clipAction(model.clips.idle).play();
 		this.walk = model.mixer.clipAction(model.clips.walk).play();
@@ -313,12 +321,20 @@ export class HeirVisual {
 		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
 
 		this.rig.position.copy(offset);
+		// A roll about world z, carried into turn's frame: turn^-1 * Rz * turn.
+		if (this.screenRoll === 0) this.upright.quaternion.identity();
+		else this.upright.quaternion.copy(this.turn.quaternion).invert().multiply(ROLL.setFromAxisAngle(Z_AXIS, this.screenRoll)).multiply(this.turn.quaternion);
+	}
+
+	/** Roll the body (only) about world z, radians: player/upright.ts's angle that stands it upright on screen. */
+	setScreenRoll(roll: number): void {
+		this.screenRoll = roll;
 	}
 
 	private disposeModel(): void {
 		if (!this.model) return;
 		this.stopOneShots();
-		this.turn.remove(this.model.group);
+		this.upright.remove(this.model.group);
 		// Also frees the material copy from ownMaterial().
 		this.model.dispose();
 		this.model = null;

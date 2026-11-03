@@ -4,6 +4,7 @@ import {
 	ConeGeometry,
 	CylinderGeometry,
 	DataTexture,
+	DoubleSide,
 	Group,
 	Mesh,
 	MeshBasicMaterial,
@@ -11,11 +12,14 @@ import {
 	Plane,
 	PlaneGeometry,
 	Raycaster,
+	Shape,
+	ShapeGeometry,
 	Vector2,
 	Vector3,
 	type Camera,
 } from 'three';
 import { PALETTE } from '@art/palette';
+import { DOOR_TRIGGER_DEPTH } from './geometry';
 import { pinPoint, type TellPin } from './tell-pins';
 import type { Animator } from './tells';
 
@@ -40,9 +44,26 @@ export function createExitMaterials() {
 	}
 	const falloff = new DataTexture(data, size, size);
 	falloff.needsUpdate = true;
+	// Even light across the opening, fading only at its sides and its inner edge, so the lit patch is the trigger's shape.
+	const sill = new Uint8Array(size * size * 4);
+	for (let y = 0; y < size; y++) {
+		for (let x = 0; x < size; x++) {
+			const u = (x + 0.5) / size;
+			const v = (y + 0.5) / size;
+			const side = Math.min(1, Math.min(u, 1 - u) / 0.12);
+			const inner = Math.min(1, (1 - v) / 0.25);
+			sill.set([255, 255, 255, Math.round(side * inner * 255)], (y * size + x) * 4);
+		}
+	}
+	const sillMap = new DataTexture(sill, size, size);
+	sillMap.needsUpdate = true;
 	return {
-		/** A soft pool of light on the threshold floor. */
+		/** A soft glow round a torch flame. */
 		exitGlow: new MeshBasicMaterial({ color: EXIT_GLOW.warm, map: falloff, transparent: true, opacity: 0.55, depthWrite: false, blending: AdditiveBlending }),
+		/** Light across the threshold: exactly the floor that takes the heir through. */
+		exitSill: new MeshBasicMaterial({ color: EXIT_GLOW.warm, map: sillMap, transparent: true, opacity: 0.5, depthWrite: false, blending: AdditiveBlending }),
+		/** Chevrons on the threshold, pointing out through the door. */
+		exitArrow: new MeshBasicMaterial({ color: EXIT_PIN.warm, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide }),
 		/** Path stones leading in from the doorway, lit from within. */
 		exitStone: new MeshStandardMaterial({ color: PALETTE.cobble, emissive: EXIT_GLOW.warm, emissiveIntensity: 0.35, roughness: 0.9 }),
 		/** Torch posts. */
@@ -62,28 +83,61 @@ export type ExitMaterials = ReturnType<typeof createExitMaterials>;
 export function applyExitPalette(mats: ExitMaterials, colourSafe: boolean): void {
 	const c = colourSafe ? EXIT_GLOW.safe : EXIT_GLOW.warm;
 	mats.exitGlow.color.setHex(c);
+	mats.exitSill.color.setHex(c);
+	mats.exitArrow.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
 	mats.exitStone.emissive.setHex(c);
 	mats.exitFlame.color.setHex(c);
 	mats.exitPin.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
 }
 
+/** How far the threshold floor runs out past the wall line, onto the sill. */
+const SILL_OUT = 0.6;
+
+/** A flat chevron pointing along -z (out through the door), `size` metres across. */
+function chevronGeometry(size: number): ShapeGeometry {
+	const h = size / 2;
+	const t = size * 0.28;
+	const shape = new Shape();
+	shape.moveTo(-h, h * 0.6);
+	shape.lineTo(0, -h * 0.4);
+	shape.lineTo(h, h * 0.6);
+	shape.lineTo(h, h * 0.6 + t);
+	shape.lineTo(0, -h * 0.4 + t);
+	shape.lineTo(-h, h * 0.6 + t);
+	shape.closePath();
+	// Shape space is x/y; lay it on the floor so its point (-y) aims at -z.
+	return new ShapeGeometry(shape).rotateX(Math.PI / 2);
+}
+
 /**
  * The lit threshold just inside a door, in the door's local frame (+z into the
- * room, x along the wall): a pool of light, and path stones outdoors or a pair
- * of torches indoors, so every exit reads from anywhere in the room. Without
- * `floor` it leaves the threshold bare, for a door tell's own floor marks (#199).
+ * room, x along the wall). The light covers exactly the floor that takes the
+ * heir through (the opening's width, out to DOOR_TRIGGER_DEPTH), and chevrons
+ * on it point out through the door (#208). Outdoors two path stones sit on it;
+ * indoors a pair of torches flank it, so every exit reads from anywhere in the
+ * room. Without `floor` it leaves the light and stones off, for a door tell's
+ * own floor marks (#199); the chevrons stay, so the door is still the target.
  */
 export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMaterials, seed: number, floor = true): { group: Group; anchor: Group; animate: Animator } {
 	const group = new Group();
 	group.name = 'exit-marker';
-	const pool = floor ? new Mesh(new PlaneGeometry(width + 1.4, 3.2), mats.exitGlow) : null;
+	const depth = SILL_OUT + DOOR_TRIGGER_DEPTH;
+	const pool = floor ? new Mesh(new PlaneGeometry(width, depth), mats.exitSill) : null;
 	if (pool) {
 		pool.name = 'exit-floor';
 		pool.rotation.x = -Math.PI / 2;
-		pool.position.set(0, 0.03, 1.1);
+		pool.position.set(0, 0.03, (DOOR_TRIGGER_DEPTH - SILL_OUT) / 2);
 		pool.renderOrder = 2;
 		group.add(pool);
 	}
+	// Two chevrons, one behind the other, drifting out through the door.
+	const chevrons = [0, 1].map(() => {
+		const c = new Mesh(chevronGeometry(Math.min(0.9, width * 0.45)), mats.exitArrow);
+		c.name = 'exit-arrow';
+		c.renderOrder = 3;
+		group.add(c);
+		return c;
+	});
 	if (style === 'indoor') {
 		for (const side of [-1, 1]) {
 			const torch = new Group();
@@ -101,31 +155,39 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 			group.add(torch);
 		}
 	} else if (floor) {
-		// Three stones stepping in from the sill, a little off a straight line.
+		// Two stones either side of the chevrons, on the lit floor, so standing on them takes the heir through.
 		let s = seed;
 		const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
-		for (let i = 0; i < 3; i++) {
-			const r = (style === 'forest' ? 0.26 : 0.3) + rand() * 0.06;
+		for (const side of [-1, 1]) {
+			const r = (style === 'forest' ? 0.24 : 0.27) + rand() * 0.05;
 			const stone = new Mesh(new CircleGeometry(r, 7), mats.exitStone);
 			stone.rotation.set(-Math.PI / 2, 0, rand() * Math.PI);
-			stone.position.set((i % 2 ? 1 : -1) * 0.22 + (rand() - 0.5) * 0.1, 0.035, 0.55 + i * 0.75);
+			stone.position.set(side * (width / 2 - 0.4) + (rand() - 0.5) * 0.1, 0.035, 0.35 + rand() * 0.3);
 			stone.receiveShadow = true;
 			stone.name = 'exit-floor';
 			group.add(stone);
 		}
 	}
-	// What the edge arrow aims at and what e2e checks is in frame: the threshold, at knee height.
+	// What the edge arrow aims at and what e2e checks is in frame: the middle of the lit threshold, at knee height.
 	const anchor = new Group();
 	anchor.name = 'exit-anchor';
-	anchor.position.set(0, 0.5, 1.1);
+	anchor.position.set(0, 0.5, DOOR_TRIGGER_DEPTH / 2);
 	group.add(anchor);
 	const phase = (seed % 1000) / 160;
+	const place = (t: number) => {
+		chevrons.forEach((c, i) => {
+			// From the inner edge of the light out to the wall line, fading in and out.
+			const k = (t * 0.6 + phase + i / chevrons.length) % 1;
+			c.position.set(0, 0.04, DOOR_TRIGGER_DEPTH - 0.15 - k * (DOOR_TRIGGER_DEPTH - 0.1));
+			c.scale.setScalar(Math.sin(k * Math.PI) ** 0.5);
+		});
+	};
+	place(0);
 	return {
 		group,
 		anchor,
-		// A slow breath, so the glow catches the eye without flickering.
 		animate: (t) => {
-			pool?.scale.setScalar(1 + 0.04 * Math.sin(t * 1.8 + phase));
+			place(t);
 		},
 	};
 }

@@ -109,8 +109,10 @@ test('the tell on the door ahead rides the screen edge until it comes into view 
 		rec.stateId = 'scorched';
 		rec.changedInGeneration = 1;
 		g.do('enterRoom', 'forest-edge', 'south');
+		// Over on the west side: since #208 the east tell sits over its opening and just shows from the south door.
+		g.ctx.entities.player.teleport({ x: -8, y: 0, z: 4 });
 	});
-	// Walking in from the village, the east door's tell is past the right edge: its pin shows inside the frame.
+	// From the west side, the east door's tell is past the right edge: its pin shows inside the frame.
 	await expect.poll(async () => (await pin())?.visible, { timeout: 10_000 }).toBe(true);
 	const at = (await pin())!;
 	expect(Math.abs(at.x)).toBeLessThan(1);
@@ -177,6 +179,8 @@ test('a cinematic cut short by a death never hides the pins in the next run (#15
 		rec.stateId = 'scorched';
 		rec.changedInGeneration = 2;
 		g.do('enterRoom', 'forest-edge', 'south');
+		// Over on the west side, where the east tell is out of frame (#208).
+		g.ctx.entities.player.teleport({ x: -8, y: 0, z: 4 });
 	});
 	await expect.poll(() => page.evaluate(() => Boolean((window.__game as Any).ctx.scene.getObjectByName('tell-pin:east')?.visible)), { timeout: 10_000 }).toBe(true);
 	expect(errors).toEqual([]);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalPoint, doorPosition, inDoorway, inRect, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
 import { ROOMS, type RoomDef } from './rooms';
 
 const area = (rects: { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
@@ -40,6 +40,23 @@ describe('doors', () => {
 		expect(inDoorway(room, west, { x: -9.6, z: 0.5 })).toBe(true);
 		expect(inDoorway(room, west, arrivalPoint(room, west))).toBe(false);
 		expect(inDoorway(room, west, { x: -9.6, z: 1.5 })).toBe(false);
+	});
+
+	it('trigger anywhere on the lit threshold, out to the edges of the opening (#208)', () => {
+		expect(inDoorway(room, west, { x: -9.1, z: 0.9 })).toBe(true);
+		expect(inDoorway(room, west, { x: -9.1, z: -0.9 })).toBe(true);
+		// Pressed against the jamb, half on the light.
+		expect(inDoorway(room, west, { x: -9.6, z: 1.15 })).toBe(true);
+		expect(inDoorway(room, west, { x: -9.6, z: 1.3 })).toBe(false);
+	});
+
+	it('re-arm the arrival door only once the heir is well clear of it (#231 review)', () => {
+		// At the arrival point, or knocked back towards the door from it: still disarmed.
+		expect(clearOfArrival(room, west, arrivalPoint(room, west))).toBe(false);
+		expect(clearOfArrival(room, west, { x: -9.2, z: 0.3 })).toBe(false);
+		// Walked on in, or off to the side.
+		expect(clearOfArrival(room, west, { x: -7.6, z: 0 })).toBe(true);
+		expect(clearOfArrival(room, west, { x: -8.5, z: 1.8 })).toBe(true);
 	});
 
 	it('cut openings out of the boundary wall', () => {

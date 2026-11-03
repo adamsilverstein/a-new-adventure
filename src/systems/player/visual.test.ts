@@ -1,5 +1,5 @@
 import { lookFor, materials } from '@art/index';
-import { SkinnedMesh, Vector3 } from 'three';
+import { Box3, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HeirVisual } from './visual';
 
@@ -159,5 +159,27 @@ describe('HeirVisual', () => {
 		v.reset();
 		frames(v, DT);
 		expect(turn.rotation.x).toBeLessThan(0.01);
+	});
+
+	it('rolls the body upright on screen but keeps the swing arc and streak flat (#208 review)', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 1, 'young'));
+		const west = new Vector3(-1, 0, 0);
+		// The roll player/ sets at the side of a wide room.
+		v.setScreenRoll(0.45);
+		for (const facing of [west, east, new Vector3(0, 0, -1)]) {
+			for (let t = 0; t < 0.3; t += DT) v.update(DT, still, facing, 0, false);
+			v.rig.updateMatrixWorld(true);
+			// The arc lies flat at 0.6 m whichever way the heir faces.
+			const arc = new Box3().setFromObject(v.rig.getObjectByName('heir-swing')!);
+			expect(arc.min.y).toBeCloseTo(0.6, 3);
+			expect(arc.max.y).toBeCloseTo(0.6, 3);
+			const streak = new Box3().setFromObject(v.rig.getObjectByName('heir-streak')!);
+			expect(streak.max.y - streak.min.y).toBeCloseTo(0.9, 3);
+			// The body is rolled about world z: its up axis leans in x, not z.
+			const up = new Vector3(0, 1, 0).applyQuaternion(v.rig.getObjectByName('heir-upright')!.children[0]!.getWorldQuaternion(new Quaternion()));
+			expect(up.x).toBeCloseTo(-Math.sin(0.45), 3);
+			expect(up.z).toBeCloseTo(0, 3);
+		}
 	});
 });

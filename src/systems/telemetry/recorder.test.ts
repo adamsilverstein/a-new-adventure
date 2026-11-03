@@ -17,6 +17,7 @@ function setup() {
 		enemyKind: () => undefined,
 		changedRooms: () => state.saved,
 		tells: () => state.tells,
+		doorCount: (roomId) => ({ village: 3, 'woodcutter-camp': 4 })[roomId] ?? 2,
 	};
 	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1 });
 	const advance = (ms: number) => {
@@ -188,7 +189,77 @@ describe('TelemetryRecorder', () => {
 		bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'pot-corridor', doorId: 'w', spawn: vec3() });
 		rec.step(vec3());
 		bus.emit('loot:banked', { amount: 4, bankTotal: 4 });
-		expect(run(0).decisions).toEqual({ banked: 1, pushedOn: 1, returnedWithCoins: 1 });
+		expect(run(0).decisions).toMatchObject({ banked: 1, pushedOn: 1, returnedWithCoins: 1 });
+	});
+
+	it('records route picks: leaving a fork room by a door other than the way in (#16)', () => {
+		const { bus, advance, startRun, run } = setup();
+		const walk = (from: string, to: string) => {
+			bus.emit('room:exited', { roomId: from });
+			bus.emit('room:entered', { roomId: to, stateId: 'base', fromRoomId: from, doorId: 'd', spawn: vec3() });
+		};
+		startRun(1);
+		advance(1000);
+		// The village has three doors: the first exit of a run is a pick.
+		walk('village', 'pot-corridor');
+		// Two doors: no choice to make.
+		walk('pot-corridor', 'dash-gap');
+		walk('dash-gap', 'woodcutter-camp');
+		// Back out the way the heir came in: a retreat, not a pick.
+		walk('woodcutter-camp', 'dash-gap');
+		walk('dash-gap', 'woodcutter-camp');
+		advance(500);
+		walk('woodcutter-camp', 'fallen-oak');
+		expect(run(0).decisions.routePicks).toBe(2);
+		expect(run(0).decisions.routes).toEqual([
+			{ roomId: 'village', toRoomId: 'pot-corridor', msIntoRun: 1000 },
+			{ roomId: 'woodcutter-camp', toRoomId: 'fallen-oak', msIntoRun: 1500 },
+		]);
+		expect(run(0).timeline.filter((e) => e.type === 'route').map((e) => e.detail)).toEqual(['pot-corridor', 'fallen-oak']);
+	});
+
+	it('does not count leaving a guardian, spared or fled, as a skipped fight (#16)', () => {
+		const { bus, startRun, run } = setup();
+		const at = vec3();
+		const glade = (outcome: 'spared' | null) => {
+			bus.emit('room:entered', { roomId: 'guardian-glade', stateId: 'base', fromRoomId: 'stag-approach', doorId: 's', spawn: at });
+			bus.emit('guardian:encountered', { guardianId: 'stag', roomId: 'guardian-glade', disposition: 'wary', generation: 1 });
+			bus.emit('enemy:spawned', { id: 'guardian-glade:stag', kind: 'stag', roomId: 'guardian-glade', position: at });
+			if (outcome) bus.emit('guardian:resolved', { guardianId: 'stag', roomId: 'guardian-glade', outcome, generation: 1 });
+			bus.emit('room:exited', { roomId: 'guardian-glade' });
+		};
+		startRun(1);
+		glade('spared');
+		glade(null);
+		expect(run(0).guardian.outcomes.map((o) => o.outcome)).toEqual(['spared']);
+		expect(run(0).decisions.fightsSkipped).toBe(0);
+		expect(run(0).decisions.skipped).toEqual([]);
+	});
+
+	it('records fights skipped: rooms left with enemies alive, a swarm as one (#16)', () => {
+		const { bus, advance, startRun, die, run } = setup();
+		const at = vec3();
+		startRun(1);
+		bus.emit('room:exited', { roomId: 'village' });
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'e', spawn: at });
+		bus.emit('enemy:spawned', { id: 'pot-corridor:r1', kind: 'rusher', roomId: 'pot-corridor', position: at });
+		bus.emit('enemy:spawned', { id: 'pot-corridor:sw.0', kind: 'swarm', roomId: 'pot-corridor', position: at });
+		bus.emit('enemy:spawned', { id: 'pot-corridor:sw.1', kind: 'swarm', roomId: 'pot-corridor', position: at });
+		bus.emit('enemy:died', { id: 'pot-corridor:sw.0', kind: 'swarm', roomId: 'pot-corridor', position: at });
+		advance(2000);
+		bus.emit('room:exited', { roomId: 'pot-corridor' });
+		// Cleared rooms aren't skipped fights.
+		bus.emit('room:entered', { roomId: 'dash-gap', stateId: 'base', fromRoomId: 'pot-corridor', doorId: 'w', spawn: at });
+		bus.emit('enemy:spawned', { id: 'dash-gap:r1', kind: 'rusher', roomId: 'dash-gap', position: at });
+		bus.emit('enemy:died', { id: 'dash-gap:r1', kind: 'rusher', roomId: 'dash-gap', position: at });
+		bus.emit('room:exited', { roomId: 'dash-gap' });
+		// Dying with enemies around isn't skipping them.
+		bus.emit('room:entered', { roomId: 'cracked-wall', stateId: 'base', fromRoomId: 'dash-gap', doorId: 's', spawn: at });
+		bus.emit('enemy:spawned', { id: 'cracked-wall:r1', kind: 'rusher', roomId: 'cracked-wall', position: at });
+		die('cracked-wall', 'cracked-wall:r1');
+		bus.emit('room:exited', { roomId: 'cracked-wall' });
+		expect(run(0).decisions.fightsSkipped).toBe(1);
+		expect(run(0).decisions.skipped).toEqual([{ roomId: 'pot-corridor', enemiesLeft: 2, msIntoRun: 2000 }]);
 	});
 
 	it('marks an open run abandoned when the tab closes', () => {

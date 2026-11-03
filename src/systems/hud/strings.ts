@@ -26,8 +26,10 @@ export function registerHudStrings(): void {
 		'spell.ember': 'Ember',
 		'hud.guardian.spare': 'Walk away to spare',
 		'hud.guardian.slay': 'Strike to slay',
-		'hud.guardian.spared': '{guardian} spared. The way to the seal is open.',
-		'hud.guardian.slain': '{guardian} slain. The way to the seal is open.',
+		'hud.guardian.spared': '{guardian} spared.',
+		'hud.guardian.slain': '{guardian} slain.',
+		// Added after spared or slain while the seal still stands.
+		'hud.guardian.way-open': 'The way to the seal is open.',
 		'hud.guardian.passed': '{guardian} lets you pass',
 	});
 }

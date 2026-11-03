@@ -8,6 +8,7 @@ import { Group, Vector3 } from 'three';
 import { pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
+import { uprightRoll } from './upright';
 import { BODY_CENTRE, HeirVisual } from './visual';
 
 const RADIUS = 0.4;
@@ -38,6 +39,7 @@ export function createPlayerSystem(): GameSystem {
 	const prev = new Vector3();
 	const curr = new Vector3();
 	const offset = new Vector3();
+	const upright = new Vector3();
 	const lastPointer = { x: NaN, y: NaN };
 	let pointerMovedAt = -Infinity;
 	let interactTarget: Interactable | null = null;
@@ -281,6 +283,8 @@ export function createPlayerSystem(): GameSystem {
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
+			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
+			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},
 		dispose() {
 			if (controller) ctx.physics.world.removeCharacterController(controller);

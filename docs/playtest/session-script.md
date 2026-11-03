@@ -76,6 +76,14 @@ After the three above, still one at a time, still word for word:
 
 Don't name a room, a change, the chest or the stag. If they mention one, a neutral follow-up is fine.
 
+### O9: one more, for choices ([#16](https://github.com/adamsilverstein/a-new-adventure/issues/16))
+
+Last, after 4 and 5, word for word:
+
+6. **"During a run, did you feel you had choices to make, or not really?"**
+
+Either answer is fine; write it down as said. If they say yes, "Can you tell me more about that?" Don't name banking, routes, fights, upgrades or anything they could pick, and don't ask what they'd want to choose.
+
 ### Neutral follow-ups
 
 Use only these, only to get more of what they already said. Never introduce a new idea (no "did you notice the flooded room?", no "was the dash fun?").

@@ -30,13 +30,19 @@ export interface PixelLookSettings {
 	/** Exposure and warmth before quantizing (the painted look lifts and warms the light). */
 	exposure: number;
 	warmth: number;
+	/**
+	 * Pull orange-reds toward red before quantizing, 0 = off. The translucent
+	 * ancestor's sash renders as a rust only a little redder than its ochre body;
+	 * this pushes it to the family red and leaves the body, greens and blues alone.
+	 */
+	redPull: number;
 }
 
 export const LOOKS = {
 	/** Set pieces: 480 wide, the warm painted palette, soft dither, no outline. */
-	painted: { width: 480, palette: 'painted64', dither: 0.45, outline: false, redmean: false, exposure: 1.12, warmth: 0.08 },
+	painted: { width: 480, palette: 'painted64', dither: 0.45, outline: false, redmean: false, exposure: 1.12, warmth: 0.08, redPull: 0 },
 	/** The chest close-up: the game's own light, unwarmed, so the ancestor keeps the family colours (D42). */
-	chest: { width: 480, palette: 'painted64', dither: 0.45, outline: false, redmean: true, exposure: 1, warmth: 0 },
+	chest: { width: 480, palette: 'chest64', dither: 0, outline: false, redmean: true, exposure: 1, warmth: 0, redPull: 0.9 },
 } satisfies Record<string, PixelLookSettings>;
 
 const MAX_COLOURS = 64;
@@ -53,6 +59,7 @@ uniform float outline;
 uniform float redmean;
 uniform float exposure;
 uniform float warmth;
+uniform float redPull;
 uniform float cameraNear;
 uniform float cameraFar;
 varying vec2 vUv;
@@ -100,6 +107,11 @@ void main() {
 	vec3 lin = texture2D(tColor, vUv).rgb * exposure;
 	lin *= vec3(1.0 + warmth, 1.0 + warmth * 0.4, 1.0 - warmth);
 	vec3 c = toSrgb(clamp(neutral(lin), 0.0, 1.0));
+	if (redPull > 0.0 && c.r > c.g && c.g > c.b) {
+		// Where green sits in the red-to-blue span: about 0.4 for the sash, 0.6 for the ochre body.
+		float h = (c.g - c.b) / max(c.r - c.b, 1e-4);
+		c.g = c.b + (c.g - c.b) * (1.0 - redPull * smoothstep(0.52, 0.38, h));
+	}
 	// Ordered dither: nudge by the Bayer threshold, about one palette step, before snapping.
 	c += bayer(gl_FragCoord.xy) * dither * 0.12;
 	vec3 best = palette[0];
@@ -184,6 +196,7 @@ export class PixelLook {
 				redmean: { value: 0 },
 				exposure: { value: 1 },
 				warmth: { value: 0 },
+				redPull: { value: 0 },
 				cameraNear: { value: 0.1 },
 				cameraFar: { value: 200 },
 			},
@@ -216,6 +229,7 @@ export class PixelLook {
 		u.redmean!.value = s.redmean ? 1 : 0;
 		u.exposure!.value = s.exposure * r.toneMappingExposure;
 		u.warmth!.value = s.warmth;
+		u.redPull!.value = s.redPull;
 		(u.resolution!.value as Vector2).set(w, h);
 		const cam = camera as Camera & { near?: number; far?: number };
 		u.cameraNear!.value = cam.near ?? 0.1;

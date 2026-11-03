@@ -32,8 +32,6 @@ export const PAINTED_64 = snap([
 	0x554444, 0x776655, 0x998877, 0xbbaa99, 0xddccbb, 0xffeedd,
 	// Skin, a long ramp for faces.
 	0x663322, 0x884433, 0xaa5544, 0xcc7755, 0xdd9977, 0xeebb99, 0xffddbb,
-	// The translucent ancestor in the chest scene: a rust sash on an ochre body, kept apart (D42).
-	0xaa6633, 0x997744,
 	// Crimson and gold, the family.
 	0x550a0a, 0x771111, 0x992211, 0xbb2222, 0xdd3322, 0x996611, 0xbb8822, 0xddaa33, 0xffcc55, 0xffee99,
 	// Hair, white and grey.
@@ -44,8 +42,16 @@ export const PAINTED_64 = snap([
 	0x442244, 0x663355,
 ]);
 
-export type LookPalette = 'painted64';
+/**
+ * The chest close-up's palette: the painted 62 plus two slots for the
+ * translucent ancestor, an ochre for the body and a family red for the sash,
+ * so F1's family colours (D42) survive the quantize.
+ */
+export const CHEST_64 = snap([...PAINTED_64, 0x997744, 0xaa4433]);
+
+export type LookPalette = 'painted64' | 'chest64';
 
 export const PALETTES: Record<LookPalette, number[]> = {
 	painted64: PAINTED_64,
+	chest64: CHEST_64,
 };

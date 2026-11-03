@@ -5,5 +5,5 @@
  */
 export { LOOKS, PixelLook, type PixelLookSettings } from './pixel-look';
 export { buildPortrait, type PortraitStage } from './portrait';
-export { ocs, PAINTED_64, PALETTES, type LookPalette } from './palettes';
+export { CHEST_64, ocs, PAINTED_64, PALETTES, type LookPalette } from './palettes';
 export { createSetPiecePainter, type SetPiecePainter } from './setpiece';

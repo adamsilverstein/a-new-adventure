@@ -29,7 +29,7 @@ export const UI_CUES = {
 		jitter: 0.02,
 		maxLength: 0.4,
 		play(s, t, pitch, gain) {
-			s.tine(t, C5 * semis(12) * pitch, 0.1 * gain, 0.25);
+			s.tine(t, C5 * semis(12) * pitch, 0.14 * gain, 0.25);
 		},
 	},
 } satisfies Record<string, CueDef>;

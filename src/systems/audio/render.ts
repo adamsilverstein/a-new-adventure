@@ -107,6 +107,7 @@ export function seedRandom(seed: number): () => void {
 
 export interface CueMeasure {
 	cue: string;
+	bus: CueDef['bus'];
 	/** Loudest sample, 1 is full scale. */
 	peak: number;
 	/** Seconds until the sound last rises above -60 dB. */
@@ -148,7 +149,7 @@ export async function measureCues(): Promise<CueMeasure[]> {
 				if (v > 0.001 && i > last) last = i;
 			}
 		}
-		out.push({ cue, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
+		out.push({ cue, bus: def.bus, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
 	}
 	return out;
 }

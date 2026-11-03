@@ -1,0 +1,106 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame } from './game';
+
+type Minimap = { visible: boolean; rooms: string[]; current: string | null; fresh: string[] };
+type MinimapHook = {
+	minimap: Minimap;
+	ctx: {
+		bus: { emit(type: string, payload: unknown): void };
+		kingdom: { update(fn: (s: { generation: number; rooms: Record<string, { stateId: string; changedInGeneration: number }> }) => void): void };
+	};
+};
+const game = <T>(page: Page, fn: (g: MinimapHook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+const minimap = (page: Page) => game(page, (g) => g.minimap);
+const enter = (page: Page, room: string) => page.evaluate((r) => window.__game!.do('enterRoom', r), room);
+
+/** #193: a glance at the kingdom on entering each room, or all the time with the setting on. */
+test.describe('minimap', () => {
+	test('fades in on entering a room with the heir marked, then fades out', async ({ page }) => {
+		await bootGame(page, 'minimap-fade', 'renderer=none');
+		await enter(page, 'market-street');
+		await expect.poll(() => minimap(page)).toMatchObject({ visible: true, current: 'market-street' });
+		expect((await minimap(page)).rooms).toEqual(expect.arrayContaining(['market-street', 'village']));
+		await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
+		// About 2 s of real time, then gone.
+		await expect.poll(async () => (await minimap(page)).visible, { timeout: 5_000 }).toBe(false);
+		await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'false');
+		await enter(page, 'village');
+		await expect.poll(() => minimap(page)).toMatchObject({ visible: true, current: 'village' });
+	});
+
+	test('flags a room changed at the last life', async ({ page }) => {
+		await bootGame(page, 'minimap-fresh', 'renderer=none');
+		await enter(page, 'market-street');
+		await game(page, (g) =>
+			g.ctx.kingdom.update((s) => {
+				s.rooms['market-street'].stateId = 'opened-wall';
+				s.rooms['market-street'].changedInGeneration = s.generation;
+			}),
+		);
+		await enter(page, 'village');
+		await expect.poll(async () => (await minimap(page)).fresh).toEqual(['market-street']);
+	});
+
+	test('the setting keeps it up, the choice survives a reload, and a cinematic still hides it', async ({ page }) => {
+		await bootGame(page, 'minimap-always', 'renderer=none');
+		await page.keyboard.press('Escape');
+		await page.getByRole('switch', { name: 'Always show the minimap' }).check();
+		// Paused, it hides: the Map tab is there.
+		expect((await minimap(page)).visible).toBe(false);
+		await page.keyboard.press('Escape');
+		// Resumed and well past the fade, it stays.
+		await page.waitForTimeout(3_000);
+		expect((await minimap(page)).visible).toBe(true);
+
+		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=minimap-always');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		await page.waitForTimeout(3_000);
+		expect((await minimap(page)).visible).toBe(true);
+
+		await game(page, (g) => g.ctx.bus.emit('cinematic:started', { id: 'test' }));
+		expect((await minimap(page)).visible).toBe(false);
+		await game(page, (g) => g.ctx.bus.emit('cinematic:ended', { id: 'test' }));
+		expect((await minimap(page)).visible).toBe(true);
+	});
+});
+
+/** Every room on the map, from world/rooms (#245's worst case is a fully known kingdom). */
+const ALL_ROOMS = ['back-alley', 'bramble-path', 'cellar', 'chapel', 'cracked-wall', 'dash-gap', 'ember-hollow', 'fallen-oak', 'forest-edge', 'guardian-glade', 'hunter-blind', 'market-street', 'mossy-bridge', 'mushroom-ring', 'old-shrine', 'pot-corridor', 'seal-stone', 'stag-approach', 'sunken-path', 'swarm-hive', 'thorn-maze', 'village', 'well-yard', 'woodcutter-camp'];
+
+/** #245's review sizes: 800x450 at 150% hid the spell ring entirely. */
+const FITS = [
+	{ width: 800, height: 450, text: 1.5 },
+	{ width: 1280, height: 720, text: 2 },
+	{ width: 640, height: 360, text: 1 },
+	{ width: 640, height: 360, text: 1.25 },
+];
+
+for (const { width, height: viewHeight, text } of FITS) {
+	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: viewHeight });
+		await bootGame(page, `minimap-fit-${width}-${text}`, 'renderer=none');
+		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
+		await page.evaluate((ids) => {
+			const g = window.__game as unknown as { ctx: { kingdom: { update(fn: (s: { rooms: Record<string, unknown> }) => void): void } } };
+			g.ctx.kingdom.update((s) => {
+				for (const id of ids) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+			});
+		}, ALL_ROOMS);
+		await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+		await expect(page.locator('.hud-spell')).toBeVisible();
+		// The middle of the forest: the most rooms in reach.
+		for (const room of ['woodcutter-camp', 'mossy-bridge', 'village']) {
+			await enter(page, room);
+			await expect.poll(async () => (await minimap(page)).current).toBe(room);
+			const { mm, spell, height } = await page.evaluate(() => {
+				const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().toJSON() as DOMRect;
+				return { mm: r('#minimap'), spell: r('.hud-spell'), height: window.innerHeight };
+			});
+			const overlaps = mm.left < spell.right && spell.left < mm.right && mm.top < spell.bottom && spell.top < mm.bottom;
+			expect(overlaps, `${room}: minimap ${JSON.stringify(mm)} vs spell ${JSON.stringify(spell)}`).toBe(false);
+			// The top band only: the toast column lives in the lower half.
+			expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
+			expect((await minimap(page)).rooms.length).toBeGreaterThan(1);
+		}
+	});
+}

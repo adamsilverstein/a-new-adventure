@@ -15,6 +15,15 @@ describe('SettingsStore', () => {
 		expect(new SettingsStore(storage, bus).get().gameSpeed).toBe(0.5);
 	});
 
+	it('keeps the minimap choice across sessions, off by default, and ignores a bad value (#193)', () => {
+		const storage = new MemoryStorage();
+		expect(new SettingsStore(storage, new EventBus()).get().minimap).toBe(false);
+		new SettingsStore(storage, new EventBus()).set({ minimap: true });
+		expect(new SettingsStore(storage, new EventBus()).get().minimap).toBe(true);
+		storage.setItem('ana:settings', JSON.stringify({ minimap: 'yes' }));
+		expect(new SettingsStore(storage, new EventBus()).get().minimap).toBe(false);
+	});
+
 	it('merges saved bindings over defaults', () => {
 		const storage = new MemoryStorage();
 		storage.setItem('ana:settings', JSON.stringify({ bindings: { keyboard: { dash: ['KeyL'] } } }));

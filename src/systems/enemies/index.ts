@@ -23,7 +23,7 @@ interface Enemy {
 	brain: Brain;
 	view: EnemyView;
 	unregister: () => void;
-	/** The block it is walking round, if any. */
+	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
 }
 

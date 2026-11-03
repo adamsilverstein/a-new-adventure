@@ -68,7 +68,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `new-heir` | sfx | do-mi-sol-do rising, a high shimmer and a warm chord; in the new generation's key | audio/, `generation:started` (the generation card) |
 | `room-clear` | sfx | two soft toms falling away, then sol resolving up to do | audio/, the last `enemy:died` in a room, 0.5 s after the crunch; not in the guardian's room |
 | `heal` | sfx | a warm rising fifth under three climbing tines | audio/, `player:healed` |
-| `coin-glint` | sfx | one faint high glint | audio/, every 2.8 s while dropped coins lie within 7 m of the heir, until picked up or the room is left |
+| `coin-glint` | sfx | one faint high glint | audio/, every 2.8 s while dropped coins lie within 7 m of the heir, until the last is picked up, the room is left or the heir falls |
 | `blocked` | sfx | a dull, short wooden knock | emitted by world/ for blocked exits (#209) |
 
 The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.

@@ -35,8 +35,8 @@ interface ClearState {
  * Put a door tell's caption (or icon) at `home` (its parent's local space), moved up or down the
  * screen just far enough that it doesn't cover the heir (#210). It takes the shorter way, keeps
  * to the side it took until the other is clearly shorter, and stays inside the frame (#241
- * review). It is never short of clear of the heir: easing over `dt` seconds only softens the
- * way home, and the far side of a switch (#249 review). Captions are camera-facing sprites, so
+ * review). It is never short of clear of the heir, so moving off it or switching sides is
+ * immediate; easing over `dt` seconds only softens the way home (#249 review). Captions are camera-facing sprites, so
  * they move along the camera's up axis and keep their size. `size` defaults to the object's scale.
  */
 export function placeClearOfHeir(

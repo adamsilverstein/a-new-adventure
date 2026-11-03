@@ -309,3 +309,64 @@ for (const [w, h] of [
 		expect(errors).toEqual([]);
 	});
 }
+
+for (const [w, h, textScale] of [
+	[640, 360, 1],
+	[960, 540, 1.5],
+] as const) {
+	test(`with a caption up, no edge pin lands on the heir, at ${w}x${h} and text ${textScale}x (#249)`, async ({ page }) => {
+		test.setTimeout(180_000);
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `pins-heir-${w}`, 'renderer=none');
+		await page.evaluate((textScale) => (window.__game as Any).do('setSettings', { textScale, damageTaken: 0 }), textScale);
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			const seenRooms = new Set<string>();
+			const queue = ['village'];
+			const arrivals: [string, string][] = [];
+			while (queue.length) {
+				const room = queue.shift()!;
+				if (seenRooms.has(room)) continue;
+				seenRooms.add(room);
+				g.do('enterRoom', room);
+				for (const d of g.world.doors) {
+					arrivals.push([room, d.id]);
+					queue.push(d.to);
+				}
+			}
+			const hits: string[] = [];
+			let pinned = 0;
+			// Each arrival, then the middle of the room and partway towards its south wall, where the heir sits mid-screen.
+			const spots = arrivals.flatMap(([room, via]) => [[room, via, null], [room, via, [0, 0]], [room, via, [0, 3]]] as [string, string, [number, number] | null][]);
+			for (const [room, via, at] of spots) {
+				g.do('enterRoom', room, via);
+				if (at) g.ctx.entities.player.teleport({ x: at[0], y: 0, z: at[1] });
+				// A caption up along the bottom, as a room's place line shows on entry.
+				g.ctx.bus.emit('bark:show', { id: 'test-caption', text: 'The branches close overhead. Somewhere ahead, the seal is waiting.', speaker: null, position: null, durationMs: 60_000, channel: 'bark' });
+				await new Promise((r) => setTimeout(r, 300));
+				const cam = g.ctx.camera;
+				cam.updateMatrixWorld();
+				const V = cam.position.clone();
+				const right = V.clone().setFromMatrixColumn(cam.matrixWorld, 0);
+				const ndc = (v: Any) => v.clone().project(cam);
+				const p = g.ctx.entities.player.position;
+				const fx = ndc(V.clone().set(p.x, 0, p.z)).x;
+				const half = Math.abs(ndc(V.clone().set(p.x, 0, p.z).addScaledVector(right, 0.55)).x - fx);
+				const heir = { x0: fx - half, x1: fx + half, y0: ndc(V.clone().set(p.x, 0, p.z + 0.4)).y, y1: ndc(V.clone().set(p.x, 2.3, p.z)).y };
+				g.ctx.scene.traverse((o: Any) => {
+					if (!o.visible || !/^(exit|tell)-pin:/.test(o.name)) return;
+					pinned++;
+					const c = ndc(o.getWorldPosition(o.position.clone()));
+					if (c.x + 0.08 > heir.x0 && c.x - 0.08 < heir.x1 && c.y + 0.1 > heir.y0 && c.y - 0.1 < heir.y1) hits.push(`${o.name} in ${room} from ${via}${at ? ` at ${at}` : ''}`);
+				});
+			}
+			return { hits, pinned, arrivals: arrivals.length };
+		});
+		expect(seen.arrivals).toBeGreaterThan(40);
+		expect(seen.pinned).toBeGreaterThan(20);
+		expect(seen.hits).toEqual([]);
+		expect(errors).toEqual([]);
+	});
+}

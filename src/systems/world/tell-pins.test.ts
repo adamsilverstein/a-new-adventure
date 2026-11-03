@@ -63,25 +63,25 @@ describe('spreadPins', () => {
 });
 
 describe('bottomBand (#249 review)', () => {
-	it('keeps bottom pins above the top of the HUD stack at any window size', () => {
+	it('keeps bottom pins above the top of the HUD stack where there is room, and out of the middle where there is not', () => {
 		// The HUD's bottom stack, in CSS pixels from the bottom: roughly the same at every size, so a larger share of a small frame.
 		for (const [height, stack] of [
 			[720, 140],
-			[540, 140],
-			[450, 140],
-			[360, 130],
+			[720, 100],
+			[540, 80],
 		] as const) {
 			const band = bottomBand(height - stack, height);
-			// The stack's top in normalised units; the pin's centre sits clear above it.
 			const top = -1 + (2 * stack) / height;
 			expect(-band).toBeGreaterThan(top + 0.1);
 			expect(band).toBeLessThanOrEqual(PIN_EDGE.bottom);
 		}
+		// 640x360 with a caption up: the stack fills nearly half the frame, and the band stops short of the heir.
+		expect(bottomBand(360 - 160, 360)).toBe(0.45);
 	});
 
-	it('falls back to the default band with no HUD, and never rises to the middle', () => {
+	it('falls back to the default band with no HUD, and never rises towards the middle', () => {
 		expect(bottomBand(null, 720)).toBe(PIN_EDGE.bottom);
-		expect(bottomBand(10, 720)).toBeGreaterThanOrEqual(0.15);
+		expect(bottomBand(10, 720)).toBe(0.45);
 	});
 });
 

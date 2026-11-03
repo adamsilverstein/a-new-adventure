@@ -7,11 +7,15 @@ import { captionSprite, tellIcon, type Animator } from './tells';
 /**
  * How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD
  * corners. `y` is the top. `bottom` is the default bottom band; world/ raises it each frame to
- * clear whatever hud/ shows along the bottom (`bottomBand`), so a caption never covers a pin (#246, #249 reviews).
+ * clear whatever hud/ shows along the bottom (`bottomBand`), so a caption doesn't cover a pin (#246, #249 reviews).
  */
 export const PIN_EDGE = { x: 0.86, y: 0.74, bottom: 0.74 };
-/** The bottom band never rises above this, however tall the bottom of the HUD gets. */
-const BOTTOM_BAND_MIN = 0.15;
+/**
+ * The bottom band never rises above this, however tall the bottom of the HUD gets: any higher
+ * and the south pins land on the heir in the middle of the view (#249 review). On a small
+ * window with a caption up, a pin overlapping the caption beats one sitting on the heir.
+ */
+const BOTTOM_BAND_MIN = 0.45;
 /** Half a pin's height on screen plus a gap, normalised: how far above the HUD's top a pin's centre sits. */
 const PIN_CLEARANCE = 0.14;
 

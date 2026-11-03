@@ -6,6 +6,7 @@ import { BarkLayer } from './barks';
 import { GuardianBar } from './guardian';
 import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
 import { SpellSlot } from './spell';
+import { TeachPanel, teachKeys, type TeachDevice } from './teach';
 import { registerHudStrings } from './strings';
 import './hud.css';
 
@@ -107,6 +108,10 @@ export function createHudSystem(): GameSystem {
 	const barks = new BarkLayer();
 	const spell = new SpellSlot();
 	let guardian: GuardianBar;
+	let teach: TeachPanel;
+	/** The first-run controls and the Cast line each show once per page load. */
+	let controlsTaught = false;
+	let castTaught = false;
 	/** The chronicle line for the coming card. story/ sends it just before generation:started reaches us. */
 	let pendingChronicle: string | null = null;
 	let cardSeconds = CARD_SECONDS;
@@ -311,6 +316,7 @@ export function createHudSystem(): GameSystem {
 			interactKey.textContent = glyph;
 			interactKey.dataset.device = device;
 			interactVerb.textContent = t(target.prompt);
+			interactEl.dataset.labelled = String(!!target.labelled);
 			interactEl.hidden = false;
 			announce(t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() }));
 		}
@@ -322,12 +328,33 @@ export function createHudSystem(): GameSystem {
 		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
 	}
 
+	const device = (): TeachDevice => ctx.input.device;
+
+	/** The Cast binding for the active device. */
+	function castGlyph(): string {
+		const bindings = ctx.settings.get().bindings;
+		return device() === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast);
+	}
+
 	/** The Cast binding for the active device, shown on the spell glyph. */
 	function drawSpellKey(): void {
 		if (spell.state === 'none') return;
-		const bindings = ctx.settings.get().bindings;
-		const device = ctx.input.device;
-		spell.setKey(device === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast), device);
+		spell.setKey(castGlyph(), device());
+	}
+
+	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
+	function drawTeach(realDt: number): void {
+		if (teach.mode === 'none' || paused) return;
+		const { input } = ctx;
+		if (teach.mode === 'controls') {
+			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
+			if (ctx.entities.player?.controllable) {
+				const m = input.move();
+				if (m.x !== 0 || m.y !== 0) teach.mark('move');
+				for (const step of ['attack', 'dash', 'interact'] as const) if (input.held(step)) teach.mark(step);
+			}
+		}
+		if (veil.hidden) teach.update(realDt);
 	}
 
 	function spellLabel(spellId: string): string {
@@ -364,6 +391,8 @@ export function createHudSystem(): GameSystem {
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
 			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
 			root.querySelector('.hud-toasts')!.prepend(barks.captions);
+			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
+			root.querySelector('.hud-toasts')!.append(teach.root);
 			root.append(spell.root, guardian.root);
 			c.overlay.append(root);
 
@@ -393,8 +422,14 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				handoff = false;
 				autoContinue = false;
+				// The first heir of a kingdom learns the controls for whatever is in their hands (#211).
+				if (!controlsTaught && c.kingdom.get().generation === 1) {
+					controlsTaught = true;
+					teach.showControls(teachKeys(c.settings.get().bindings, device()), device());
+				}
 			});
 			c.bus.on('player:died', () => {
+				teach.hide();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
 				death.hidden = false;
@@ -427,6 +462,12 @@ export function createHudSystem(): GameSystem {
 				announce(t('hud.announce.note', { author, text }));
 			});
 			c.bus.on('item:granted', ({ itemId, stack }) => {
+				// magic/ has already sent the new spell, so the slot knows it. Teach Cast the first time there is one.
+				const spellId = spell.root.dataset.spell;
+				if (!castTaught && spell.state !== 'none' && spellId) {
+					castTaught = true;
+					teach.showCast(t('hud.teach.cast', { spell: spellLabel(spellId), key: castGlyph() }));
+				}
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
@@ -520,6 +561,7 @@ export function createHudSystem(): GameSystem {
 				barks: barks.lines(),
 				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
 				spell: { state: spell.state, left: spell.left },
+				teach: { mode: teach.mode, text: teach.text, tried: teach.tried },
 				guardian: { state: guardian.state, share: guardian.share },
 			}));
 		},
@@ -530,6 +572,7 @@ export function createHudSystem(): GameSystem {
 			drawGeneration();
 			drawInteract();
 			drawSpellKey();
+			drawTeach(realDt);
 			const rect = ctx.overlay.getBoundingClientRect();
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
 			// Buttons only: holding a direction must not stop an Interact press from skipping the card.

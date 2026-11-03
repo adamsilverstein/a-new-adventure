@@ -88,7 +88,7 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `generation`, `heir`, `bank`, `heirs` | Current generation and heir, banked coins, heirs before this one |
 | `deaths`, `deaths:<roomId>` | Family deaths, in total and per room |
 | `founder` | The first heir's name |
-| `lastHeir`, `lastCause`, `lastRoom`, `lastPlace`, `lastArea`, `lastRoomDeaths`, `lastCoinsLost`, `lastCoinsBanked` | The heir before this one. `lastPlace` is the room's name, lower-cased for mid-sentence |
+| `lastHeir`, `lastCause`, `lastRoom`, `lastPlace`, `lastArea`, `lastRoomDeaths`, `lastRoomDeathsWord`, `lastCoinsLost`, `lastCoinsBanked` | The heir before this one. `lastPlace` is the room's name, lower-cased for mid-sentence; `lastRoomDeathsWord` is the count spelled out to open a sentence ("Two", up to "Ten", then "More than ten") |
 | `elderHeir`, `elderCause`, `elderRoom`, `elderPlace` | The heir before that |
 | `heirLine` | Every heir before this one, oldest first: "Aldric, then Jory, then Osric". Past four, the middle is counted ("Aldric, then 4 more, then Wren"). Ends with `lastHeir`, so a line can put `{lastPlace}` right after it |
 | `room:<id>`, `room:<id>:changed`, `visited:<id>` | A room's state, the generation it changed (non-base only), whether any heir has been |

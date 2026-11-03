@@ -26,6 +26,7 @@ describe('buildFacts', () => {
 			lastPlace: 'room.forest-edge',
 			lastArea: 'forest',
 			lastRoomDeaths: 1,
+			lastRoomDeathsWord: 'One',
 			lastRelicWaiting: true,
 			lastFound: 'ember-charm',
 			heirLine: 'Aldric, then Brenna',

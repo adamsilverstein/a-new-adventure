@@ -70,11 +70,19 @@ test.describe('teaching the controls', () => {
 		await game(page, (g) => g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 }));
 		await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Bank coins');
 		await expect(page.locator('#hud-interact')).toContainText('Bank coins');
+		// Floats live 1.3 s of real time, which a loaded runner can spend before a poll: record them as they appear.
+		await page.evaluate(() => {
+			const seen: string[] = ((window as unknown as { floatsSeen: string[] }).floatsSeen = []);
+			new MutationObserver((records) => {
+				for (const r of records) for (const n of r.addedNodes) seen.push(n.textContent ?? '');
+			}).observe(document.querySelector('.loot-float')!, { childList: true });
+		});
+		const floats = () => page.evaluate(() => (window as unknown as { floatsSeen: string[] }).floatsSeen);
 		await page.keyboard.press('KeyE');
-		await expect(page.locator('.loot-float', { hasText: 'No coins to bank' })).toHaveCount(1);
+		await expect.poll(floats).toEqual(['No coins to bank']);
 		expect(await game(page, (g) => g.bus.log.some((e) => e.type === 'loot:banked'))).toBe(false);
 		await game(page, (g) => (g.ctx.run.pouch = 6));
 		await page.keyboard.press('KeyE');
-		await expect(page.locator('.loot-float', { hasText: '+6 banked' })).toHaveCount(1);
+		await expect.poll(floats).toEqual(['No coins to bank', '+6 banked']);
 	});
 });

@@ -254,10 +254,13 @@ test.describe('hud', () => {
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
 			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
-			const at: { shown?: number; done?: number } = (hook.cardAt = {});
+			const at: { shown?: number; done?: number; promptWall?: number } = (hook.cardAt = {});
 			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
 			hook.bus.on('intro:finished', () => {
-				if (at.shown !== undefined) at.done ??= hook.ctx.time.elapsed;
+				if (at.shown === undefined) return;
+				at.done ??= hook.ctx.time.elapsed;
+				// hud/ shows the prompt in the same call that emits intro:finished.
+				at.promptWall ??= performance.now();
 			});
 		});
 		// Two frames down and two up, so every poll sees each edge however slow the frames are.
@@ -266,8 +269,14 @@ test.describe('hud', () => {
 				await page.evaluate(
 					(p) =>
 						new Promise((done) => {
-							(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[0]!.pressed = p;
-							requestAnimationFrame(() => requestAnimationFrame(done));
+							const w = window as unknown as { __pad: { buttons: { pressed: boolean }[] }; tapDone?: number };
+							w.__pad.buttons[0]!.pressed = p;
+							requestAnimationFrame(() =>
+								requestAnimationFrame(() => {
+									w.tapDone = performance.now();
+									done(undefined);
+								}),
+							);
 						}),
 					pressed,
 				);
@@ -280,10 +289,14 @@ test.describe('hud', () => {
 		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
 		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(1.9);
 		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
-		// Inside the 0.3 s lockout a fresh A is ignored. Only checked when the tap fit in the window on this runner.
-		const shownAt = Date.now();
+		// Inside the 0.3 s lockout a fresh A is ignored. Timed in the page from when the prompt showed, and
+		// only checked when the whole tap fit inside the lockout on this runner.
 		await tapA();
-		if (Date.now() - shownAt < 250) {
+		const tapMs = await page.evaluate(() => {
+			const w = window as unknown as { tapDone: number; __game: { cardAt: { promptWall: number } } };
+			return w.tapDone - w.__game.cardAt.promptWall;
+		});
+		if (tapMs < 250) {
 			await page.waitForTimeout(100);
 			expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
 			await expect(prompt).toBeVisible();

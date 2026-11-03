@@ -499,3 +499,36 @@
 	margin: 0;
 	text-align: center;
 }
+
+/* Footer controls (#211): the inputs for the device in use, key caps then the action. */
+.ana-foot-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3em 1em;
+	flex-basis: 100%;
+}
+
+.ana-foot-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
+	white-space: nowrap;
+}
+
+.ana-foot-controls kbd {
+	padding: 0 0.35em;
+	border: 0.08em solid var(--menu-muted);
+	border-block-end-width: 0.18em;
+	border-radius: 0.25em;
+	font: inherit;
+	color: var(--menu-fg, inherit);
+}
+
+.ana-foot-controls[data-device='gamepad'] kbd {
+	border-radius: 1em;
+	border-block-end-width: 0.08em;
+}
+
+.ana-foot-aim {
+	flex-basis: 100%;
+}

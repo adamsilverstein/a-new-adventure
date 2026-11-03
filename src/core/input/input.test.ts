@@ -38,6 +38,22 @@ describe('Input', () => {
 		expect(tab.defaultPrevented).toBe(false);
 	});
 
+	it('says whether a press came from the mouse, so a click attack can aim at the cursor', () => {
+		const { target, input } = setup();
+		target.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }));
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.endStep();
+		expect(input.pressedByMouse('attack')).toBe(false);
+		target.dispatchEvent(Object.assign(new Event('mouseup'), { button: 0 }));
+		input.poll();
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+		expect(input.pressedByMouse('attack')).toBe(false);
+	});
+
 	it('maps keys to actions and latches the press for one step', () => {
 		const { target, input } = setup();
 		key(target, 'keydown', 'Space');
@@ -48,6 +64,27 @@ describe('Input', () => {
 		input.poll();
 		expect(input.pressed('dash')).toBe(false);
 		expect(input.held('dash')).toBe(true);
+	});
+
+	it('clears only the named actions\' edges when given some', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'Escape');
+		key(target, 'keydown', 'Space');
+		input.poll();
+		input.endStep(['pause']);
+		expect(input.pressed('pause')).toBe(false);
+		expect(input.pressed('dash')).toBe(true);
+	});
+
+	it('drops the mouse source with the edge: a Resume click held on close never aims an attack', () => {
+		const { target, input } = setup();
+		// Mouse0 is attack: the click that closed the menu is still down when the partial endStep runs.
+		target.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0 }));
+		input.poll();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.endStep(['attack']);
+		expect(input.pressed('attack')).toBe(false);
+		expect(input.pressedByMouse('attack')).toBe(false);
 	});
 
 	it('does not lose a tap released before the next poll', () => {

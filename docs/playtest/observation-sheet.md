@@ -103,6 +103,8 @@ Word for word, in order. Mark any follow-up you used.
    >
 5. (M2) Was there anything you went back to see?
    >
+6. (O9) During a run, did you feel you had choices to make, or not really?
+   >
 
 ## Quotes
 
@@ -130,6 +132,10 @@ The game logs each run locally (length, death spot, loot carried vs banked, room
 | Stopped at the prompt (`gate.endedWithoutContinue`) | yes / no |
 | Played into a room after Continue (`gate.secondRunEngaged`, supporting only) | yes / no |
 | Changed rooms entered | |
+| Banks and push-ons per run (`gate.decisionsPerRun`) | |
+| Route picks per run (`gate.routePicksPerRun`) | |
+| Fights skipped per run (`gate.fightsSkippedPerRun`) | |
+| All choices per run (`gate.choicesPerRun`) | |
 
 If your notes and the file disagree, trust the recording, and note the mismatch here for the telemetry owner ([#9](https://github.com/adamsilverstein/a-new-adventure/issues/9)).
 

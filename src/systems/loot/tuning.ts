@@ -45,8 +45,9 @@ export const LOST_BELOW_Y = -1.5;
 /**
  * Getting hit spills part of the pouch as loose coins that can be won back:
  * the fatter the pouch, the more a hit costs. Set `fraction` to 0 to disable.
+ * `cueSeconds`: how long the "grab them" line over the heir stays up.
  */
-export const SPILL = { fraction: 0.15, min: 1, max: 12, settle: 1.1, speedScale: 1.3 };
+export const SPILL = { fraction: 0.15, min: 1, max: 12, settle: 1.1, speedScale: 1.3, cueSeconds: 2.4 };
 
 /** Relics: at most this many wait in the kingdom; the oldest is lost when a new one drops. */
 export const MAX_RELICS = 3;

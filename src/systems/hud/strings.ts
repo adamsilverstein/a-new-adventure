@@ -24,10 +24,17 @@ export function registerHudStrings(): void {
 		'hud.announce.yielded': '{guardian} kneels. Walk away to spare it, or strike to slay it.',
 		'hud.spell.ready': '{spell} ready',
 		'spell.ember': 'Ember',
+		'hud.teach.move': 'Move',
+		'hud.teach.attack': 'Attack',
+		'hud.teach.dash': 'Dash',
+		'hud.teach.interact': 'Use',
+		'hud.teach.cast': '{spell} found. Press {key} to cast it.',
 		'hud.guardian.spare': 'Walk away to spare',
 		'hud.guardian.slay': 'Strike to slay',
-		'hud.guardian.spared': '{guardian} spared',
-		'hud.guardian.slain': '{guardian} slain',
+		'hud.guardian.spared': '{guardian} spared.',
+		'hud.guardian.slain': '{guardian} slain.',
+		// Added after spared or slain while the seal still stands.
+		'hud.guardian.way-open': 'The way to the seal is open.',
 		'hud.guardian.passed': '{guardian} lets you pass',
 	});
 }

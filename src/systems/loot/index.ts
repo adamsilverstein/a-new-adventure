@@ -82,7 +82,11 @@ export function createLootSystem(): GameSystem {
 
 	function bank(): void {
 		const amount = ctx.run.pouch;
-		if (amount <= 0) return;
+		if (amount <= 0) {
+			// Always usable, so the box always says what it is for (#211); an empty pouch gets an answer, not silence.
+			if (bankSpot) floats.show(t('loot.bankEmpty'), { x: bankSpot.x, y: 2, z: bankSpot.z }, false);
+			return;
+		}
 		ctx.run.pouch = 0;
 		slice.carried = null;
 		ctx.kingdom.update((s) => (s.bank += amount));
@@ -109,8 +113,9 @@ export function createLootSystem(): GameSystem {
 			roomId: id,
 			radius: BANK_RADIUS,
 			prompt: 'prompt.bank',
+			labelled: true,
 			position: () => position,
-			enabled: () => ctx.run.pouch > 0,
+			enabled: () => true,
 			interact: bank,
 		});
 	}
@@ -227,6 +232,9 @@ export function createLootSystem(): GameSystem {
 			rng = c.rng.fork('loot');
 			registerStrings({
 				'loot.banked': '+{amount} banked',
+				'loot.bankEmpty': 'No coins to bank',
+				'loot.spilled': 'Dropped {amount} coins - grab them!',
+				'loot.spilled.one': 'Dropped 1 coin - grab it!',
 				'relic.name': '{heir} fell here',
 				'relic.left': '{heir} left this here',
 				'relic.coins': '{coins} coins',
@@ -276,7 +284,10 @@ export function createLootSystem(): GameSystem {
 					const n = spillAmount(ctx.run.pouch);
 					if (n <= 0) return;
 					ctx.run.pouch -= n;
-					drop('pouch', n, heirCentre() ?? position, { settle: SPILL.settle, speedScale: SPILL.speedScale });
+					const at = heirCentre() ?? position;
+					drop('pouch', n, at, { settle: SPILL.settle, speedScale: SPILL.speedScale });
+					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
+					floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					const feet = ctx.entities.player?.position;

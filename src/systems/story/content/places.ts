@@ -3,7 +3,11 @@ import type { Storylet } from '../storylets';
 /** Ambient lines on entering a room. No speaker: hud/ shows them as the narrator. */
 export const PLACES: Storylet[] = [
 	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
+	// Three ways to say it, drawn by seed, so each heir's death spot doesn't read the same (#212).
 	{ id: 'place.fell-here', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here', cooldown: 1 },
+	{ id: 'place.fell-here-2', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here-2', cooldown: 1 },
+	{ id: 'place.fell-here-3', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here-3', cooldown: 1 },
+	{ id: 'place.fell-here-again', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died', lastRoomDeaths: { gte: 2 } }, line: 'story.place.fell-here-again', cooldown: 1 },
 	{ id: 'place.relic-here', channel: 'place', when: { relicHere: true }, line: 'story.place.relic-here', cooldown: 1 },
 	{ id: 'place.flooded', channel: 'place', when: { here: 'well-yard', hereState: 'flooded' }, line: 'story.place.flooded', once: true },
 	{ id: 'place.collapsed', channel: 'place', when: { here: 'pot-corridor', hereState: 'collapsed' }, line: 'story.place.collapsed', once: true },
@@ -16,6 +20,9 @@ export const PLACES: Storylet[] = [
 export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.home': 'Someone has left flowers on the doorstep for {lastHeir}.',
 	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
+	'story.place.fell-here-2': 'The ground still remembers {lastHeir}. Step softly here.',
+	'story.place.fell-here-3': '{lastHeir} made a last stand here. The air is very still.',
+	'story.place.fell-here-again': '{lastRoomDeathsWord} of the family have fallen here now, {lastHeir} the latest.',
 	'story.place.relic-here': "Something of the family's glints here, left by a fallen heir.",
 	'story.place.flooded': "Water laps over the well's lip. The yard has become a pond.",
 	'story.place.collapsed': 'The floor has given way. Old pots lie in pieces far below.',

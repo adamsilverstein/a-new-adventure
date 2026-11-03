@@ -1,7 +1,10 @@
 import { newKingdom } from '@core/kingdom';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, type RoomDef } from '../world/rooms';
+import { registerStrings } from '@core/strings';
 import { familyTree } from './family';
+import { coinLines } from './screens';
+import { registerSettingsStrings } from './strings';
 import { threeGenerations } from './fixtures';
 import { layoutRooms, mapRooms } from './mapgrid';
 
@@ -22,6 +25,30 @@ describe('familyTree', () => {
 		expect(tree.map((h) => h.sealBroken)).toEqual([false, true, false]);
 		expect(tree[1].look).toMatchObject({ seed: 202, age: 'old' });
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
+	});
+
+	it("lists each heir's relics still waiting and the coins a later heir picked up (#212)", () => {
+		const save = threeGenerations();
+		save.relics.push({ id: 'relic-1', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, coins: 2, generation: 1, heirName: 'Aldric' });
+		// Aldric's record says nothing was lost (loose coins at death in an older save), but the relic is there.
+		let tree = familyTree(save);
+		expect(tree[0]).toMatchObject({ waiting: [{ roomId: 'pot-corridor', coins: 2 }], recovered: [] });
+		expect(tree[1]).toMatchObject({ waiting: [{ roomId: 'well-yard', coins: 18 }], recovered: [] });
+		// Cael picks up Bren's pouch.
+		save.relics = save.relics.filter((r) => r.id !== 'relic-2');
+		save.history[1]!.recovered = [{ coins: 18, by: 'Cael' }];
+		tree = familyTree(save);
+		expect(tree[1]).toMatchObject({ waiting: [], recovered: [{ coins: 18, by: 'Cael' }] });
+	});
+
+	it('says how many coins were dropped even when some were picked up, so a relic lost to the cap still counts (#235)', () => {
+		registerSettingsStrings();
+		registerStrings({ 'room.well-yard': 'Well yard' });
+		const heir = { ...familyTree(threeGenerations())[1]!, coinsBanked: 0, coinsLost: 30, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [{ coins: 12, by: 'Cael' }] };
+		expect(coinLines(heir, ROOMS)).toEqual(['30 coins dropped where they fell', '10 coins still lie in the well yard', '12 coins picked up by Cael']);
+		expect(coinLines({ ...heir, coinsLost: 0, waiting: [], recovered: [] }, ROOMS)).toEqual([]);
+		// All of them still in one place: one line says both.
+		expect(coinLines({ ...heir, coinsBanked: 5, coinsLost: 10, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [] }, ROOMS)).toEqual(['5 coins banked', '10 coins still lie in the well yard']);
 	});
 
 	it('reads an M1 save, which has no changes or finds in its history', () => {

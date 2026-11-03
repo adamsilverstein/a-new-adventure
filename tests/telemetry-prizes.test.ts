@@ -32,7 +32,7 @@ describe('telemetry counts every real prize chest', () => {
 		const bus = new EventBus<GameEvents>();
 		const rec = new TelemetryRecorder(
 			bus,
-			{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => false, enemyKind: () => undefined, changedRooms: () => [], tells: () => [] },
+			{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => false, enemyKind: () => undefined, changedRooms: () => [], tells: () => [], doorCount: () => 2 },
 			{ now: () => 0, iso: () => new Date(0).toISOString() },
 			{ sessionId: 's', kingdomId: 'k', seed: 1 },
 		);

@@ -2,6 +2,8 @@ import { Group, PerspectiveCamera, Sprite, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { placeClearOfHeir } from './caption-clear';
 
+const DT = 1 / 60;
+
 /** The game's rig over `focus`: 52 degrees down, 16.5 m back, 40 degree fov, 16:9. */
 function rigCamera(focus = new Vector3()): PerspectiveCamera {
 	const cam = new PerspectiveCamera(40, 16 / 9, 0.1, 200);
@@ -38,9 +40,9 @@ describe('placeClearOfHeir (#210)', () => {
 		caption.scale.set(3, 0.6, 1);
 		door.add(caption);
 		const home = new Vector3(1.2, 2.1, 3.4);
-		placeClearOfHeir(caption, home, { x: -8, z: 4 }, rigCamera());
+		placeClearOfHeir(caption, home, { x: -8, z: 4 }, rigCamera(), DT);
 		expect(caption.position.toArray()).toEqual(home.toArray());
-		placeClearOfHeir(caption, home, null, rigCamera());
+		placeClearOfHeir(caption, home, null, rigCamera(), DT);
 		expect(caption.position.toArray()).toEqual(home.toArray());
 	});
 
@@ -73,7 +75,7 @@ describe('placeClearOfHeir (#210)', () => {
 		expect(caption.position.toArray()).toEqual(home.toArray());
 	});
 
-	it('eases over rather than jumping, and keeps to its side as the heir walks under it (#241 review)', () => {
+	it('clears the heir on the first frame, eases home, and keeps to its side as the heir walks under it (#241, #249 reviews)', () => {
 		const door = new Group();
 		door.position.set(15, 0, 1);
 		door.rotation.y = -Math.PI / 2;
@@ -84,18 +86,29 @@ describe('placeClearOfHeir (#210)', () => {
 		const cam = rigCamera(new Vector3(9, 0, 1));
 		door.updateMatrixWorld();
 		const world = caption.parent!.localToWorld(home.clone());
-		// First frame: part of the way only.
 		const heir = { x: world.x + 0.4, z: world.z + 0.5 };
-		placeClearOfHeir(caption, home, heir, cam);
-		const first = caption.position.distanceTo(home);
+		// One frame, even a slow one: already clear.
+		for (const dt of [1 / 60, 1 / 7]) {
+			settle(caption, home, { x: 0, z: -8 }, cam);
+			placeClearOfHeir(caption, home, heir, cam, dt);
+			caption.updateMatrixWorld();
+			const r = rects(caption, heir, cam);
+			expect(overlap(r.cap, r.heirBox)).toBe(false);
+		}
+		// Going home once the heir has moved off glides rather than snapping, by time not frames.
 		settle(caption, home, heir, cam);
-		const full = caption.position.distanceTo(home);
-		expect(first).toBeGreaterThan(0);
-		expect(first).toBeLessThan(full * 0.5);
+		const away = caption.position.distanceTo(home);
+		placeClearOfHeir(caption, home, { x: 0, z: -8 }, cam, 1 / 60);
+		const fast = caption.position.distanceTo(home);
+		expect(fast).toBeGreaterThan(0);
+		expect(fast).toBeLessThan(away);
+		settle(caption, home, heir, cam);
+		placeClearOfHeir(caption, home, { x: 0, z: -8 }, cam, 1 / 20);
+		expect(caption.position.distanceTo(home)).toBeLessThan(fast);
 		// Walk the heir slowly through: the caption changes side at most once.
 		const sides: number[] = [];
 		for (let dz = -1.5; dz <= 2.5; dz += 0.05) {
-			placeClearOfHeir(caption, home, { x: world.x + 0.4, z: world.z + dz }, cam);
+			placeClearOfHeir(caption, home, { x: world.x + 0.4, z: world.z + dz }, cam, DT);
 			const side = (caption.userData.clear as { side: number }).side;
 			if (side !== 0 && side !== sides[sides.length - 1]) sides.push(side);
 		}
@@ -128,6 +141,6 @@ describe('placeClearOfHeir (#210)', () => {
 
 /** Run enough frames for the eased caption to settle. */
 function settle(caption: Sprite, home: Vector3, heir: { x: number; z: number }, cam: PerspectiveCamera): void {
-	for (let i = 0; i < 60; i++) placeClearOfHeir(caption, home, heir, cam);
+	for (let i = 0; i < 60; i++) placeClearOfHeir(caption, home, heir, cam, DT);
 	caption.updateMatrixWorld();
 }

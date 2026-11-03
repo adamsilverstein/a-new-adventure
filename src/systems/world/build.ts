@@ -423,14 +423,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const captionHome = caption?.position.clone();
 				const icon = visual.group.getObjectByName('tell-icon-anchor');
 				const iconHome = icon?.position.clone();
+				let lastT: number | null = null;
 				animators.push((t) => {
+					const dt = lastT === null ? 0 : t - lastT;
+					lastT = t;
 					visual.animate(t);
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
-					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, TELL_ICON_SIZE);
+					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
 					caption.visible = nearDoor < 6;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera);
+					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = visual.group.getObjectByName('tell-icon-anchor');

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapRoom } from './mapgrid';
-import { MINIMAP_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapScale } from './minimap';
+import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale } from './minimap';
 
 const room = (roomId: string, x: number, y: number, extra: Partial<MapRoom> = {}): MapRoom => ({
 	roomId,
@@ -67,5 +67,14 @@ describe('fitting the minimap (#245)', () => {
 	it('says it does not fit once the scale would drop below the floor', () => {
 		const tight = minimapScale({ width: 100, height: 300 }, { width: 100, height: 300 * (MINIMAP_MIN_SCALE - 0.1) });
 		expect(tight.fits).toBe(false);
+	});
+
+	it('lets the neighbouring rows shrink further before dropping them (#247)', () => {
+		expect(minimapFloor(1)).toBe(MINIMAP_NEIGHBOUR_MIN_SCALE);
+		expect(minimapFloor(2)).toBe(MINIMAP_MIN_SCALE);
+		expect(minimapFloor(0)).toBe(MINIMAP_MIN_SCALE);
+		const room = { width: 100, height: 45 };
+		expect(minimapScale({ width: 100, height: 100 }, room).fits).toBe(false);
+		expect(minimapScale({ width: 100, height: 100 }, room, minimapFloor(1))).toEqual({ scale: 0.45, fits: true });
 	});
 });

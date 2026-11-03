@@ -11,15 +11,28 @@ export const MINIMAP_REACH = { x: 2, y: 3 };
 export const MINIMAP_MAX_SHARE = { width: 0.3, height: 0.45 };
 /** Smallest scale before the minimap shows fewer rows instead of shrinking further. */
 export const MINIMAP_MIN_SCALE = 0.5;
+/**
+ * The floor with one row either side of the heir (#247). Dropping those rows
+ * hides the rooms north and south, often the changed one the map is for, so
+ * they get to shrink further first.
+ */
+export const MINIMAP_NEIGHBOUR_MIN_SCALE = 0.4;
+
+/** The scale floor for a minimap showing `reach` rows either side of the heir. */
+export const minimapFloor = (reach: number): number => (reach === 1 ? MINIMAP_NEIGHBOUR_MIN_SCALE : MINIMAP_MIN_SCALE);
 
 /**
  * How far to scale a minimap of `natural` size (at scale 1) to fit `room`.
- * Never above 1; `fits` is false when it would go below MINIMAP_MIN_SCALE.
+ * Never above 1; `fits` is false when it would go below `floor`.
  */
-export function minimapScale(natural: { width: number; height: number }, room: { width: number; height: number }): { scale: number; fits: boolean } {
+export function minimapScale(
+	natural: { width: number; height: number },
+	room: { width: number; height: number },
+	floor = MINIMAP_MIN_SCALE,
+): { scale: number; fits: boolean } {
 	if (natural.width <= 0 || natural.height <= 0) return { scale: 1, fits: true };
 	const scale = Math.min(1, room.width / natural.width, room.height / natural.height);
-	return scale >= MINIMAP_MIN_SCALE ? { scale, fits: true } : { scale: Math.max(scale, 0), fits: false };
+	return scale >= floor ? { scale, fits: true } : { scale: Math.max(scale, 0), fits: false };
 }
 
 export interface MinimapCell {

@@ -207,6 +207,42 @@ test.describe('hud', () => {
 		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('player:dash');
 	});
 
+	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
+		test.setTimeout(60_000);
+		await page.goto('/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => {
+			// Card length in game time: generation:started to intro:finished.
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
+			const at: { shown?: number; done?: number } = (hook.cardAt = {});
+			hook.bus.on('generation:started', () => (at.shown ??= hook.ctx.time.elapsed));
+			hook.bus.on('intro:finished', () => {
+				if (at.shown !== undefined) at.done ??= hook.ctx.time.elapsed;
+			});
+			window.__game!.do('damagePlayer', 10);
+		});
+		await expect(page.locator('.hud-death')).toBeVisible();
+		// A losing fight's mashing: J (attack) and Space (dash) all the way through the death veil and the card.
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		for (let i = 0; i < 80 && !(await prompt.isVisible()); i++) {
+			await page.keyboard.press(i % 2 ? 'Space' : 'KeyJ');
+			await page.waitForTimeout(100);
+		}
+		await expect(prompt).toBeVisible();
+		// The card ran its full 2 s: mashing didn't skip it.
+		const cardAt = await page.evaluate(() => (window.__game as unknown as { cardAt: { shown: number; done: number } }).cardAt);
+		expect(cardAt.done - cardAt.shown).toBeGreaterThanOrEqual(1.9);
+		for (let i = 0; i < 10; i++) {
+			await page.keyboard.press(i % 2 ? 'Space' : 'KeyJ');
+			await page.waitForTimeout(100);
+		}
+		await expect(prompt).toBeVisible();
+		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');
+		// Interact still confirms.
+		await page.keyboard.press('KeyE');
+		await expect.poll(() => page.evaluate(() => window.__game!.events)).toContain('run:continue');
+	});
+
 	test('skipIntro continues a handoff without a prompt', async ({ page }) => {
 		await bootGame(page, 'hud-skip', 'renderer=none');
 		expect(await page.evaluate(() => window.__game!.events)).not.toContain('run:continue');

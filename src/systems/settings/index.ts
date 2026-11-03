@@ -5,7 +5,7 @@ import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { layoutRooms, mapRooms } from './mapgrid';
-import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapScale } from './minimap';
+import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
@@ -394,7 +394,8 @@ export function createSettingsSystem(): GameSystem {
 	/**
 	 * Draw the minimap for `roomId`, fitted to the top band (#245): it never
 	 * reaches the toast column or the spell glyph. It shrinks to fit, and
-	 * past MINIMAP_MIN_SCALE shows fewer rows instead.
+	 * past its floor (lower with just the neighbouring rows, #247) shows
+	 * fewer rows instead.
 	 */
 	function drawMinimap(roomId: string | null): void {
 		if (!roomId) return;
@@ -406,7 +407,7 @@ export function createSettingsSystem(): GameSystem {
 		const room = { width: box.width * MINIMAP_MAX_SHARE.width - em, height: box.height * MINIMAP_MAX_SHARE.height - 5 * em };
 		for (let reach = MINIMAP_REACH.y; reach >= 0; reach--) {
 			minimap.render(minimapCells(known, save.generation, reach));
-			const { scale, fits } = minimapScale(minimap.naturalSize(), room);
+			const { scale, fits } = minimapScale(minimap.naturalSize(), room, minimapFloor(reach));
 			if (fits || reach === 0) {
 				minimap.setScale(Math.max(scale, 0.35));
 				return;

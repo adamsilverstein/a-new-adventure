@@ -73,23 +73,35 @@ const FITS = [
 	{ width: 1280, height: 720, text: 2 },
 	{ width: 640, height: 360, text: 1 },
 	{ width: 640, height: 360, text: 1.25 },
+	// #247: here the map used to fall back to the heir's own row and lose the changed room above.
+	{ width: 693, height: 390, text: 1.5 },
+];
+
+/** Each checked room, and a changed room one row away that must stay on the map (#247). */
+const CHECKS = [
+	{ room: 'woodcutter-camp', changed: 'bramble-path' },
+	{ room: 'mossy-bridge', changed: 'bramble-path' },
+	{ room: 'village', changed: 'market-street' },
 ];
 
 for (const { width, height: viewHeight, text } of FITS) {
-	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245)`, async ({ page }) => {
+	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245, #247)`, async ({ page }) => {
 		await page.setViewportSize({ width, height: viewHeight });
 		await bootGame(page, `minimap-fit-${width}-${text}`, 'renderer=none');
 		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
 		await page.evaluate((ids) => {
-			const g = window.__game as unknown as { ctx: { kingdom: { update(fn: (s: { rooms: Record<string, unknown> }) => void): void } } };
+			const g = window.__game as unknown as { ctx: { kingdom: { update(fn: (s: { generation: number; rooms: Record<string, unknown> }) => void): void } } };
 			g.ctx.kingdom.update((s) => {
 				for (const id of ids) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+				// Changed at the last life's end: the rooms the map exists to point at.
+				s.rooms['market-street'] = { stateId: 'opened-wall', changedInGeneration: s.generation, visited: true, cleared: [], scuffs: [] };
+				s.rooms['bramble-path'] = { stateId: 'scorched', changedInGeneration: s.generation, visited: true, cleared: [], scuffs: [] };
 			});
 		}, ALL_ROOMS);
 		await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
 		await expect(page.locator('.hud-spell')).toBeVisible();
 		// The middle of the forest: the most rooms in reach.
-		for (const room of ['woodcutter-camp', 'mossy-bridge', 'village']) {
+		for (const { room, changed } of CHECKS) {
 			await enter(page, room);
 			await expect.poll(async () => (await minimap(page)).current).toBe(room);
 			const { mm, spell, height } = await page.evaluate(() => {
@@ -101,6 +113,7 @@ for (const { width, height: viewHeight, text } of FITS) {
 			// The top band only: the toast column lives in the lower half.
 			expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
 			expect((await minimap(page)).rooms.length).toBeGreaterThan(1);
+			expect((await minimap(page)).fresh, `${room}: the changed ${changed} one row away`).toContain(changed);
 		}
 	});
 }

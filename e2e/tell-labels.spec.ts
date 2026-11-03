@@ -90,6 +90,18 @@ function look(page: Page, at: string, room: string, via: string | null, heir: [n
 			// A couple of pixels' grace, so touching edges don't count.
 			const hit = (a: Rect, b: Rect) => a.x0 + 2 < b.x1 && b.x0 + 2 < a.x1 && a.y0 + 2 < b.y1 && b.y0 + 2 < a.y1;
 			const overlaps: string[] = [];
+			// Door tell icons must stay off the heir too (#241 review).
+			const heirBox = heirRect();
+			scene.traverse((o: Any) => {
+				if (o.name !== 'tell-icon-anchor' || !heirBox || !shown(o)) return;
+				let door = '';
+				for (let n = o.parent; n && !door; n = n.parent) if (/^door:/.test(n.name)) door = n.name;
+				// The icon inside its halo, which turns to face the camera: a 1.2 m camera-facing square.
+				const c = o.getWorldPosition(V.clone());
+				const pts = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => toPx(c.clone().addScaledVector(right, sx * 0.6).addScaledVector(up, sy * 0.6))));
+				const r = { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
+				if (door && hit(r, heirBox)) overlaps.push(`the ${door} tell icon on the heir`);
+			});
 			labels.forEach((a, i) => {
 				labels.slice(i + 1).forEach((b) => hit(a, b) && overlaps.push(`"${a.text}" (${a.owner}) on "${b.text}" (${b.owner})`));
 				for (const [name, r] of things) if (r && hit(a, r)) overlaps.push(`"${a.text}" (${a.owner}) on the ${name}`);

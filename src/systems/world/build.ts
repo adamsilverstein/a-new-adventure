@@ -38,6 +38,9 @@ import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
+/** A door tell's icon with its halo, on screen, metres. */
+const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
+
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
 	ctx: GameContext;
@@ -418,9 +421,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const caption = visual.group.getObjectByName('tell-caption');
 				const halo = visual.group.getObjectByName('tell-halo');
 				const captionHome = caption?.position.clone();
+				const icon = visual.group.getObjectByName('tell-icon-anchor');
+				const iconHome = icon?.position.clone();
 				animators.push((t) => {
 					visual.animate(t);
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
+					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
+					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
 					caption.visible = nearDoor < 6;
 					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera);

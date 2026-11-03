@@ -61,8 +61,7 @@ describe('placeClearOfHeir (#210)', () => {
 			caption.position.copy(home);
 			caption.updateMatrixWorld();
 			if (overlap(rects(caption, heir, cam).cap, rects(caption, heir, cam).heirBox)) covered++;
-			placeClearOfHeir(caption, home, heir, cam);
-			caption.updateMatrixWorld();
+			settle(caption, home, heir, cam);
 			const r = rects(caption, heir, cam);
 			expect(overlap(r.cap, r.heirBox)).toBe(false);
 			// Moved only as far as it had to: within one heir's height of where it was.
@@ -70,7 +69,65 @@ describe('placeClearOfHeir (#210)', () => {
 		}
 		// The walk past put the heir under the caption more than once.
 		expect(covered).toBeGreaterThan(2);
-		placeClearOfHeir(caption, home, { x: 0, z: -8 }, cam);
+		settle(caption, home, { x: 0, z: -8 }, cam);
 		expect(caption.position.toArray()).toEqual(home.toArray());
 	});
+
+	it('eases over rather than jumping, and keeps to its side as the heir walks under it (#241 review)', () => {
+		const door = new Group();
+		door.position.set(15, 0, 1);
+		door.rotation.y = -Math.PI / 2;
+		const caption = new Sprite();
+		caption.scale.set(3, 0.6, 1);
+		door.add(caption);
+		const home = new Vector3(0, 2.1, 3);
+		const cam = rigCamera(new Vector3(9, 0, 1));
+		door.updateMatrixWorld();
+		const world = caption.parent!.localToWorld(home.clone());
+		// First frame: part of the way only.
+		const heir = { x: world.x + 0.4, z: world.z + 0.5 };
+		placeClearOfHeir(caption, home, heir, cam);
+		const first = caption.position.distanceTo(home);
+		settle(caption, home, heir, cam);
+		const full = caption.position.distanceTo(home);
+		expect(first).toBeGreaterThan(0);
+		expect(first).toBeLessThan(full * 0.5);
+		// Walk the heir slowly through: the caption changes side at most once.
+		const sides: number[] = [];
+		for (let dz = -1.5; dz <= 2.5; dz += 0.05) {
+			placeClearOfHeir(caption, home, { x: world.x + 0.4, z: world.z + dz }, cam);
+			const side = (caption.userData.clear as { side: number }).side;
+			if (side !== 0 && side !== sides[sides.length - 1]) sides.push(side);
+		}
+		expect(sides.length).toBeLessThanOrEqual(2);
+	});
+
+	it('stays inside the frame', () => {
+		const door = new Group();
+		door.position.set(0, 0, -8);
+		const caption = new Sprite();
+		caption.scale.set(3, 0.6, 1);
+		door.add(caption);
+		// High on a north door, with the camera following the heir right under it.
+		const home = new Vector3(0, 2.6, 0.6);
+		const cam = rigCamera(new Vector3(0, 0, -4.5));
+		door.updateMatrixWorld();
+		const world = caption.parent!.localToWorld(home.clone());
+		let moved = 0;
+		for (let dz = -0.5; dz <= 3; dz += 0.5) {
+			const heir = { x: world.x, z: world.z + dz };
+			settle(caption, home, heir, cam);
+			if (caption.position.distanceTo(home) > 0.01) moved++;
+			const r = rects(caption, heir, cam);
+			expect(r.cap.y1).toBeLessThanOrEqual(0.95 + 1e-6);
+			expect(r.cap.y0).toBeGreaterThanOrEqual(-0.95 - 1e-6);
+		}
+		expect(moved).toBeGreaterThan(0);
+	});
 });
+
+/** Run enough frames for the eased caption to settle. */
+function settle(caption: Sprite, home: Vector3, heir: { x: number; z: number }, cam: PerspectiveCamera): void {
+	for (let i = 0; i < 60; i++) placeClearOfHeir(caption, home, heir, cam);
+	caption.updateMatrixWorld();
+}

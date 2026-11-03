@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBrain, staggerBrain, stepBrain, type Brain, type BrainAction } from './ai';
-import { SPAWN_GRACE } from './tuning';
+import { HOME_EXIT_CALM, SPAWN_GRACE } from './tuning';
 
 const DT = 1 / 60;
 
@@ -16,6 +16,43 @@ function run(b: Brain, target: { x: number; z: number } | null, seconds: number,
 }
 
 describe('enemy AI', () => {
+	describe('home-exit calm (#213)', () => {
+		// Just inside aggro range, well outside the wake distance.
+		const far = { x: 8, z: 0 };
+
+		it('stays idle for the calm, then gives chase', () => {
+			const b = createBrain('rusher', 0, 0, 1, HOME_EXIT_CALM.seconds);
+			run(b, far, HOME_EXIT_CALM.seconds - 0.05);
+			expect(b.state).toBe('idle');
+			expect(b.x).toBe(0);
+			run(b, far, 0.1);
+			expect(b.state).toBe('chase');
+		});
+
+		it('wakes early when the heir walks close', () => {
+			const b = createBrain('rusher', 0, 0, 1, HOME_EXIT_CALM.seconds);
+			run(b, far, SPAWN_GRACE + 0.1);
+			expect(b.state).toBe('idle');
+			run(b, { x: HOME_EXIT_CALM.wake - 0.1, z: 0 }, 2 * DT);
+			expect(b.state).toBe('chase');
+		});
+
+		it('wakes when hit', () => {
+			const b = createBrain('rusher', 0, 0, 1, HOME_EXIT_CALM.seconds);
+			run(b, far, SPAWN_GRACE + 0.1);
+			staggerBrain(b, { x: -1, z: 0 }, 1);
+			expect(b.calm).toBe(0);
+			run(b, far, b.tuning.stagger + 0.05);
+			expect(b.state).toBe('chase');
+		});
+
+		it('without a calm, notices the heir as soon as it has spawned in', () => {
+			const b = createBrain('rusher', 0, 0);
+			run(b, far, SPAWN_GRACE + 0.05);
+			expect(b.state).toBe('chase');
+		});
+	});
+
 	it('is harmless while spawning in', () => {
 		const b = createBrain('rusher', 0, 0);
 		const actions = run(b, { x: 1, z: 0 }, SPAWN_GRACE - 0.05);

@@ -127,6 +127,17 @@ describe('enemies path round blocks with no open end (#154)', () => {
 		expect(p.detour?.path).toEqual([]);
 	});
 
+	it('plans the same path again on reused scratch, and gives up at once across a gap (#234)', () => {
+		const o = roomObstacles('woodcutter-camp');
+		const from = { x: 2.2, z: -8.5 };
+		const plan = () => stepAround(o, from, { x: 2.1, z: -8.5 }, { x: -2.2, z: -8.5 }, 0.5, null).detour!.path;
+		const first = plan();
+		expect(first.length).toBeGreaterThan(0);
+		for (let k = 0; k < 5; k++) expect(plan()).toEqual(first);
+		const gap = buildObstacles(open, { blocks: [{ kind: 'gap', x: 0, z: 0, w: 20, d: 1.5 }] });
+		expect(stepAround(gap, { x: 0, z: -2 }, { x: 0, z: -1.9 }, { x: 0, z: 3 }, 0.5, null).detour?.path).toEqual([]);
+	});
+
 	it('reaches every heir it could walk to, in every room state', () => {
 		const r = 0.5;
 		let seed = 7;

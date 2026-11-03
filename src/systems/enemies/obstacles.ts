@@ -107,21 +107,44 @@ const REPLAN_STEPS = 30;
 /** How far the goal may move, in metres, before the path is planned again. */
 const REPLAN_DRIFT = 1;
 
-/** Which cells a body of one radius can stand in, built once per room and radius. */
+/**
+ * Share of the body radius the grid and straight-walk checks keep clear of boxes. A little under
+ * the full radius resolveCircle pushes out to, so a path squeezes through a gap a body just fits
+ * (the push-out lets it brush both sides) and a body pressed flush against a face isn't boxed in.
+ */
+const WALK_SLACK = 0.9;
+
+/**
+ * Which cells a body of one radius can stand in, built once per Obstacles (each room entry) and
+ * radius. `part` labels connected free cells, so an unreachable goal is known without a search.
+ * The rest is A* scratch, reused between plans: a cell's `cost` and `came` are current only when
+ * its `seen` stamp is this plan's, and it is closed when `closed` is.
+ */
 interface Grid {
 	cols: number;
 	rows: number;
 	free: Uint8Array;
+	/** Connected part per cell, -1 where blocked. */
+	part: Int32Array;
+	cost: Float32Array;
+	came: Int32Array;
+	seen: Uint32Array;
+	closed: Uint32Array;
+	stamp: number;
+	/** Binary heap of open cells by f, grown on demand (cells can be pushed more than once). */
+	heapCell: Int32Array;
+	heapF: Float32Array;
 }
 
 const grids = new WeakMap<Obstacles, Map<number, Grid>>();
 
 function overlapsBox(o: Obstacles, x: number, z: number, r: number): boolean {
-	return o.boxes.some((b) => {
+	for (const b of o.boxes) {
 		const dx = x - Math.min(Math.max(x, b.minX), b.maxX);
 		const dz = z - Math.min(Math.max(z, b.minZ), b.maxZ);
-		return dx * dx + dz * dz < r * r;
-	});
+		if (dx * dx + dz * dz < r * r) return true;
+	}
+	return false;
 }
 
 function gridFor(o: Obstacles, r: number): Grid {
@@ -131,19 +154,71 @@ function gridFor(o: Obstacles, r: number): Grid {
 	if (g) return g;
 	const cols = Math.max(1, Math.round((o.halfWidth * 2) / CELL));
 	const rows = Math.max(1, Math.round((o.halfDepth * 2) / CELL));
-	const free = new Uint8Array(cols * rows);
-	for (let i = 0; i < free.length; i++) {
-		const c = cellCentre(o, cols, i);
-		const inside = Math.abs(c.x) <= o.halfWidth - r * 0.9 && Math.abs(c.z) <= o.halfDepth - r * 0.9;
-		free[i] = inside && !overlapsBox(o, c.x, c.z, r * 0.9) ? 1 : 0;
+	const n = cols * rows;
+	const free = new Uint8Array(n);
+	const keep = r * WALK_SLACK;
+	for (let i = 0; i < n; i++) {
+		const x = cellX(o, cols, i);
+		const z = cellZ(o, cols, i);
+		const inside = Math.abs(x) <= o.halfWidth - keep && Math.abs(z) <= o.halfDepth - keep;
+		free[i] = inside && !overlapsBox(o, x, z, keep) ? 1 : 0;
 	}
-	g = { cols, rows, free };
+	g = {
+		cols,
+		rows,
+		free,
+		part: labelParts(free, cols, rows),
+		cost: new Float32Array(n),
+		came: new Int32Array(n),
+		seen: new Uint32Array(n),
+		closed: new Uint32Array(n),
+		stamp: 0,
+		heapCell: new Int32Array(Math.max(16, n >> 2)),
+		heapF: new Float32Array(Math.max(16, n >> 2)),
+	};
 	byRadius.set(r, g);
 	return g;
 }
 
-function cellCentre(o: Obstacles, cols: number, i: number): { x: number; z: number } {
-	return { x: -o.halfWidth + ((i % cols) + 0.5) * CELL, z: -o.halfDepth + (Math.floor(i / cols) + 0.5) * CELL };
+/**
+ * Flood-fill free cells into connected parts, 4-way. A* moves 8-way but never cuts a corner,
+ * so a diagonal step always has a 4-way route beside it: the parts match what A* can reach.
+ */
+function labelParts(free: Uint8Array, cols: number, rows: number): Int32Array {
+	const part = new Int32Array(free.length).fill(-1);
+	const queue = new Int32Array(free.length);
+	let next = 0;
+	for (let s = 0; s < free.length; s++) {
+		if (!free[s] || part[s]! >= 0) continue;
+		let head = 0;
+		let tail = 0;
+		queue[tail++] = s;
+		part[s] = next;
+		const visit = (j: number) => {
+			if (!free[j] || part[j] !== -1) return;
+			part[j] = next;
+			queue[tail++] = j;
+		};
+		while (head < tail) {
+			const i = queue[head++]!;
+			const x = i % cols;
+			const z = (i - x) / cols;
+			if (x > 0) visit(i - 1);
+			if (x < cols - 1) visit(i + 1);
+			if (z > 0) visit(i - cols);
+			if (z < rows - 1) visit(i + cols);
+		}
+		next++;
+	}
+	return part;
+}
+
+function cellX(o: Obstacles, cols: number, i: number): number {
+	return -o.halfWidth + ((i % cols) + 0.5) * CELL;
+}
+
+function cellZ(o: Obstacles, cols: number, i: number): number {
+	return -o.halfDepth + (Math.floor(i / cols) + 0.5) * CELL;
 }
 
 function cellAt(o: Obstacles, g: Grid, x: number, z: number): number {
@@ -169,8 +244,7 @@ function nearestFree(o: Obstacles, g: Grid, x: number, z: number): number {
 				if (cx < 0 || cz < 0 || cx >= g.cols || cz >= g.rows) continue;
 				const i = cz * g.cols + cx;
 				if (!g.free[i]) continue;
-				const c = cellCentre(o, g.cols, i);
-				const d = Math.hypot(c.x - x, c.z - z);
+				const d = Math.hypot(cellX(o, g.cols, i) - x, cellZ(o, g.cols, i) - z);
 				if (d < bestD) [best, bestD] = [i, d];
 			}
 		}
@@ -180,72 +254,95 @@ function nearestFree(o: Obstacles, g: Grid, x: number, z: number): number {
 
 /** A* over the grid, 8-way without cutting corners. Cell indices from start to goal, or null. */
 function findPath(g: Grid, start: number, goal: number): number[] | null {
-	const n = g.free.length;
-	const cost = new Float32Array(n).fill(Infinity);
-	const came = new Int32Array(n).fill(-1);
-	const closed = new Uint8Array(n);
-	const gx = goal % g.cols;
-	const gz = Math.floor(goal / g.cols);
+	if (g.part[start] !== g.part[goal]) return null;
+	const { cols, rows, free, cost, came, seen, closed } = g;
+	// A fresh stamp invalidates every cell's scratch at once; on wrap, clear the stamps.
+	if (++g.stamp === 0xffffffff) {
+		seen.fill(0);
+		closed.fill(0);
+		g.stamp = 1;
+	}
+	const stamp = g.stamp;
+	const gx = goal % cols;
+	const gz = Math.floor(goal / cols);
 	const h = (i: number) => {
-		const dx = Math.abs((i % g.cols) - gx);
-		const dz = Math.abs(Math.floor(i / g.cols) - gz);
+		const dx = Math.abs((i % cols) - gx);
+		const dz = Math.abs(Math.floor(i / cols) - gz);
 		return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz);
 	};
-	// Binary heap of [f, cell].
-	const heap: [number, number][] = [];
-	const push = (f: number, i: number) => {
-		heap.push([f, i]);
-		let k = heap.length - 1;
+	let size = 0;
+	const push = (f: number, cell: number) => {
+		if (size === g.heapCell.length) {
+			const cells = new Int32Array(size * 2);
+			const fs = new Float32Array(size * 2);
+			cells.set(g.heapCell);
+			fs.set(g.heapF);
+			g.heapCell = cells;
+			g.heapF = fs;
+		}
+		const hc = g.heapCell;
+		const hf = g.heapF;
+		let k = size++;
 		while (k > 0) {
 			const p = (k - 1) >> 1;
-			if (heap[p]![0] <= heap[k]![0]) break;
-			[heap[p], heap[k]] = [heap[k]!, heap[p]!];
+			if (hf[p]! <= f) break;
+			hc[k] = hc[p]!;
+			hf[k] = hf[p]!;
 			k = p;
 		}
+		hc[k] = cell;
+		hf[k] = f;
 	};
 	const pop = (): number => {
-		const top = heap[0]![1];
-		const last = heap.pop()!;
-		if (heap.length) {
-			heap[0] = last;
+		const hc = g.heapCell;
+		const hf = g.heapF;
+		const top = hc[0]!;
+		size--;
+		if (size > 0) {
+			const cell = hc[size]!;
+			const f = hf[size]!;
 			let k = 0;
 			for (;;) {
 				const l = 2 * k + 1;
-				const r = l + 1;
-				let m = k;
-				if (l < heap.length && heap[l]![0] < heap[m]![0]) m = l;
-				if (r < heap.length && heap[r]![0] < heap[m]![0]) m = r;
-				if (m === k) break;
-				[heap[m], heap[k]] = [heap[k]!, heap[m]!];
+				if (l >= size) break;
+				const m = l + 1 < size && hf[l + 1]! < hf[l]! ? l + 1 : l;
+				if (hf[m]! >= f) break;
+				hc[k] = hc[m]!;
+				hf[k] = hf[m]!;
 				k = m;
 			}
+			hc[k] = cell;
+			hf[k] = f;
 		}
 		return top;
 	};
+	seen[start] = stamp;
 	cost[start] = 0;
+	came[start] = -1;
 	push(h(start), start);
-	while (heap.length) {
+	while (size > 0) {
 		const i = pop();
-		if (closed[i]) continue;
+		if (closed[i] === stamp) continue;
 		if (i === goal) {
 			const path = [i];
 			for (let k = came[i]!; k >= 0; k = came[k]!) path.push(k);
 			return path.reverse();
 		}
-		closed[i] = 1;
-		const ix = i % g.cols;
-		const iz = Math.floor(i / g.cols);
+		closed[i] = stamp;
+		const ix = i % cols;
+		const iz = (i - ix) / cols;
 		for (let dz = -1; dz <= 1; dz++) {
 			for (let dx = -1; dx <= 1; dx++) {
 				if (!dx && !dz) continue;
 				const nx = ix + dx;
 				const nz = iz + dz;
-				if (nx < 0 || nz < 0 || nx >= g.cols || nz >= g.rows) continue;
-				const j = nz * g.cols + nx;
-				if (!g.free[j] || closed[j]) continue;
-				if (dx && dz && (!g.free[iz * g.cols + nx] || !g.free[nz * g.cols + ix])) continue;
+				if (nx < 0 || nz < 0 || nx >= cols || nz >= rows) continue;
+				const j = nz * cols + nx;
+				if (!free[j] || closed[j] === stamp) continue;
+				if (dx && dz && (!free[iz * cols + nx] || !free[nz * cols + ix])) continue;
 				const c = cost[i]! + (dx && dz ? Math.SQRT2 : 1);
-				if (c >= cost[j]!) continue;
+				if (seen[j] === stamp && c >= cost[j]!) continue;
+				seen[j] = stamp;
 				cost[j] = c;
 				came[j] = i;
 				push(c + h(j), j);
@@ -289,7 +386,7 @@ function plan(o: Obstacles, from: { x: number; z: number }, goal: { x: number; z
 	const goalCell = nearestFree(o, g, goal.x, goal.z);
 	const start = nearestFree(o, g, from.x, from.z);
 	const cells = start >= 0 && goalCell >= 0 ? findPath(g, start, goalCell) : null;
-	const path = cells ? cells.slice(1).map((i) => cellCentre(o, g.cols, i)) : [];
+	const path = cells ? cells.slice(1).map((i) => ({ x: cellX(o, g.cols, i), z: cellZ(o, g.cols, i) })) : [];
 	return { path, goal: { x: goal.x, z: goal.z }, ttl: REPLAN_STEPS };
 }
 
@@ -312,7 +409,7 @@ export function stepAround(
 	const step = Math.hypot(to.x - from.x, to.z - from.z);
 	if (step < 1e-6) return { ...resolveCircle(o, to.x, to.z, r), detour: null };
 	const p = resolveCircle(o, to.x, to.z, r);
-	if (clearWalk(o, from, goal, r * 0.9)) return { ...p, detour: null };
+	if (clearWalk(o, from, goal, r * WALK_SLACK)) return { ...p, detour: null };
 	const drift = detour ? Math.hypot(goal.x - detour.goal.x, goal.z - detour.goal.z) : Infinity;
 	if (!detour || detour.ttl <= 0 || drift > REPLAN_DRIFT) detour = plan(o, from, goal, r);
 	else detour = { ...detour, ttl: detour.ttl - 1 };
@@ -322,7 +419,7 @@ export function stepAround(
 	while (path.length > 1 && Math.hypot(path[0]!.x - from.x, path[0]!.z - from.z) < step) path.shift();
 	let aim = path[0]!;
 	for (let k = path.length - 1; k > 0; k--) {
-		if (clearWalk(o, from, path[k]!, r * 0.9)) {
+		if (clearWalk(o, from, path[k]!, r * WALK_SLACK)) {
 			aim = path[k]!;
 			path.splice(0, k);
 			break;

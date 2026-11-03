@@ -1,12 +1,15 @@
 import { applyLighting } from '@art/lighting';
 import type { GameContext, GameSystem } from '@core/context';
-import { registerStrings } from '@core/strings';
+import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
-import { arrivalPoint, clearOfArrival, inDoorway, inward } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
+
+/** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
+const BARRED_REPEAT = 2.5;
 
 /** Real seconds the black fade takes to clear after a room transition. */
 const FADE_SECONDS = 0.22;
@@ -34,6 +37,8 @@ export function createWorldSystem(): GameSystem {
 	/** Ids of cinematics now running (camera/ may overlap them). */
 	const cinematics = new Set<string>();
 	let fade = 0;
+	/** Game time a barred door last answered. */
+	let barredAt = -Infinity;
 	let fadeEl: HTMLDivElement | null = null;
 
 	/** `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`. */
@@ -59,6 +64,7 @@ export function createWorldSystem(): GameSystem {
 				attackOrigin: () => attackOrigin,
 				viaDoor,
 				inCinematic: () => cinematics.size > 0,
+				onBarred: barred,
 			},
 			def,
 			state,
@@ -76,6 +82,17 @@ export function createWorldSystem(): GameSystem {
 		ctx.kingdom.save();
 	}
 
+	/** A barred door answers a bump, a swing or a press: a short line over it and a dull knock (#209). */
+	function barred(doorId: string): void {
+		if (!room || ctx.time.elapsed - barredAt < BARRED_REPEAT) return;
+		const door = room.doors.find((d) => d.id === doorId);
+		if (!door) return;
+		barredAt = ctx.time.elapsed;
+		const p = doorPosition(room, door);
+		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t('door.barred'), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+	}
+
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
 	function headingInto(door: DoorDef): boolean {
 		const move = ctx.input.move();
@@ -89,7 +106,10 @@ export function createWorldSystem(): GameSystem {
 		for (const door of built.doors) {
 			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
 			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;
-			if (!inDoorway(room, door.def, player.position) || disarmedDoor === door.def.id || door.blocked) continue;
+			if (!inDoorway(room, door.def, player.position)) continue;
+			// Only a push into it answers: a heir standing still on the threshold mustn't knock forever (#246 review).
+			if (door.blocked && headingInto(door.def)) barred(door.def.id);
+			if (disarmedDoor === door.def.id || door.blocked) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);
 			return;
@@ -148,11 +168,18 @@ export function createWorldSystem(): GameSystem {
 				'tell.barricaded': 'Barricaded',
 				'tell.cleared': 'Cleared',
 				'tell.fallen-tree': 'A tree came down',
+				'door.barred': 'Barred shut. Something on the other side has to change first.',
+				'prompt.barred': 'Try the door',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
 			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
-			c.bus.on('player:attack', ({ origin }) => (attackOrigin = origin));
+			c.bus.on('player:attack', ({ origin, radius }) => {
+				attackOrigin = origin;
+				// A swing that reaches a barred door gets the door's answer.
+				const hit = room && built?.doors.find((d) => d.blocked && nearDoorway(room!, d.def, origin, radius));
+				if (hit) barred(hit.def.id);
+			});
 			c.bus.on('spell:attack', ({ origin }) => (attackOrigin = origin));
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));

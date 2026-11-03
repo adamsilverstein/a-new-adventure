@@ -1,0 +1,135 @@
+import type { Bindings } from '@core/input/bindings';
+import { bindingGlyph, keyboardGlyph } from './model';
+
+export type TeachDevice = 'keyboard' | 'gamepad';
+export type TeachStep = 'move' | 'attack' | 'dash' | 'interact';
+
+export const TEACH_STEPS: readonly TeachStep[] = ['move', 'attack', 'dash', 'interact'];
+
+/** Key glyphs for each first-run step on a device, read from the live bindings so remaps show. */
+export function teachKeys(bindings: Bindings, device: TeachDevice): Record<TeachStep, string[]> {
+	if (device === 'gamepad') {
+		const pad = (a: keyof Bindings['gamepad'], fallback: number) => [bindingGlyph(bindings.gamepad[a][0] ?? fallback)];
+		return { move: ['L stick'], attack: pad('attack', 2), dash: pad('dash', 0), interact: pad('interact', 3) };
+	}
+	const k = bindings.keyboard;
+	const move = [k.moveUp, k.moveLeft, k.moveDown, k.moveRight].map((codes) => keyboardGlyph(codes));
+	// A click attack aims at the cursor, so it is worth naming beside the key.
+	const attack = [keyboardGlyph(k.attack), ...(k.attack.includes('Mouse0') ? ['Click'] : [])];
+	return { move, attack, dash: [keyboardGlyph(k.dash)], interact: [keyboardGlyph(k.interact)] };
+}
+
+/** Real seconds the first-run panel stays up if the heir never tries everything. */
+export const TEACH_SECONDS = 20;
+/** Real seconds it lingers once every step has been tried. */
+export const TEACH_DONE_SECONDS = 1.5;
+/** Real seconds the Cast line stays up. */
+export const CAST_SECONDS = 6;
+
+/**
+ * First-run controls (#211): a small panel above the toasts listing move,
+ * attack, dash and interact for the device in use. Each line ticks off once
+ * it is tried, and the panel goes when all four are done or after
+ * TEACH_SECONDS. The same panel later carries the one-line Cast hint.
+ */
+export class TeachPanel {
+	readonly root = document.createElement('div');
+	private readonly rows = new Map<TeachStep, HTMLElement>();
+	private readonly castRow = document.createElement('p');
+	private done = new Set<TeachStep>();
+	private left = 0;
+	mode: 'none' | 'controls' | 'cast' = 'none';
+
+	constructor(labels: Record<TeachStep, string>) {
+		this.root.className = 'hud-teach';
+		this.root.id = 'hud-teach';
+		this.root.hidden = true;
+		const list = document.createElement('ul');
+		for (const step of TEACH_STEPS) {
+			const row = document.createElement('li');
+			row.dataset.step = step;
+			const caps = document.createElement('span');
+			caps.className = 'hud-teach-keys';
+			const label = document.createElement('span');
+			label.className = 'hud-teach-label';
+			label.textContent = labels[step];
+			row.append(caps, label);
+			list.append(row);
+			this.rows.set(step, row);
+		}
+		this.castRow.className = 'hud-teach-cast';
+		this.root.append(list, this.castRow);
+	}
+
+	/** Show the four controls for `device`. */
+	showControls(keys: Record<TeachStep, string[]>, device: TeachDevice): void {
+		this.mode = 'controls';
+		this.done.clear();
+		this.left = TEACH_SECONDS;
+		this.root.dataset.mode = 'controls';
+		for (const row of this.rows.values()) delete row.dataset.done;
+		this.setKeys(keys, device);
+		this.root.hidden = false;
+	}
+
+	/** Redraw the key caps, e.g. after the player picks up a gamepad. */
+	setKeys(keys: Record<TeachStep, string[]>, device: TeachDevice): void {
+		this.root.dataset.device = device;
+		for (const step of TEACH_STEPS) {
+			const caps = this.rows.get(step)!.querySelector<HTMLElement>('.hud-teach-keys')!;
+			const sig = keys[step].join('\n');
+			if (caps.dataset.keys === sig) continue;
+			caps.dataset.keys = sig;
+			caps.replaceChildren(
+				...keys[step].map((k) => {
+					const cap = document.createElement('kbd');
+					cap.textContent = k;
+					return cap;
+				}),
+			);
+		}
+	}
+
+	/** Tick a step off. Once all four are done the panel lingers briefly, then goes. */
+	mark(step: TeachStep): void {
+		if (this.mode !== 'controls' || this.done.has(step)) return;
+		this.done.add(step);
+		this.rows.get(step)!.dataset.done = 'true';
+		if (this.done.size === TEACH_STEPS.length) this.left = Math.min(this.left, TEACH_DONE_SECONDS);
+	}
+
+	/** One line on how to cast the spell just found. Replaces the controls if they are still up. */
+	showCast(text: string): void {
+		this.mode = 'cast';
+		this.left = CAST_SECONDS;
+		this.root.dataset.mode = 'cast';
+		this.castRow.textContent = text;
+		this.root.hidden = false;
+	}
+
+	hide(): void {
+		this.mode = 'none';
+		this.left = 0;
+		this.root.hidden = true;
+	}
+
+	/** Count down in real seconds while play runs. */
+	update(realDt: number): void {
+		if (this.mode === 'none') return;
+		this.left -= realDt;
+		if (this.left <= 0) this.hide();
+	}
+
+	/** Steps ticked off, for tests. */
+	get tried(): TeachStep[] {
+		return TEACH_STEPS.filter((s) => this.done.has(s));
+	}
+
+	get text(): string | null {
+		if (this.root.hidden) return null;
+		if (this.mode === 'cast') return this.castRow.textContent;
+		return [...this.rows.values()]
+			.map((r) => `${[...r.querySelectorAll('kbd')].map((k) => k.textContent).join(' ')} ${r.querySelector('.hud-teach-label')!.textContent}`)
+			.join(', ');
+	}
+}

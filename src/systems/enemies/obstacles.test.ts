@@ -127,6 +127,50 @@ describe('enemies path round blocks with no open end (#154)', () => {
 		expect(p.detour?.path).toEqual([]);
 	});
 
+	it('plans the same path again on reused scratch, and gives up at once across a gap (#234)', () => {
+		const o = roomObstacles('woodcutter-camp');
+		const from = { x: 2.2, z: -8.5 };
+		const plan = () => stepAround(o, from, { x: 2.1, z: -8.5 }, { x: -2.2, z: -8.5 }, 0.5, null).detour!.path;
+		const first = plan();
+		expect(first.length).toBeGreaterThan(0);
+		for (let k = 0; k < 5; k++) expect(plan()).toEqual(first);
+		const gap = buildObstacles(open, { blocks: [{ kind: 'gap', x: 0, z: 0, w: 20, d: 1.5 }] });
+		expect(stepAround(gap, { x: 0, z: -2 }, { x: 0, z: -1.9 }, { x: 0, z: 3 }, 0.5, null).detour?.path).toEqual([]);
+	});
+
+	it('plans the same paths as before the scratch reuse (#234)', () => {
+		// Expected lengths and FNV-1a hashes of the planned waypoints come from #221's planner (893ee71).
+		// The first ten differ when the heap keys are float32: rounding the octile term reorders near-ties.
+		const cases: [RoomId, string, number, { x: number; z: number }, { x: number; z: number }, number, string][] = [
+			['village', 'base', 0.45, { x: 2.5, z: 1 }, { x: -0.5, z: -5.25 }, 3, 'dd7402b9'],
+			['pot-corridor', 'base', 0.45, { x: 2.25, z: -2 }, { x: 9, z: 1.25 }, 29, '28b2dd9f'],
+			['cracked-wall', 'base', 0.45, { x: -6.75, z: -2 }, { x: 6.75, z: 2.25 }, 55, '4d592760'],
+			['back-alley', 'base', 0.5, { x: 9, z: -2.25 }, { x: -7.5, z: -0.25 }, 63, '1ab18245'],
+			['market-street', 'base', 0.5, { x: -6, z: -7.25 }, { x: 5.25, z: 3 }, 56, '9fa450b8'],
+			['chapel', 'base', 0.45, { x: 6.5, z: -0.75 }, { x: 0, z: -4.25 }, 9, '9d4cf451'],
+			['well-yard', 'base', 0.45, { x: -6.5, z: -2.25 }, { x: 1.75, z: 4.25 }, 24, '5ecceaa'],
+			['forest-edge', 'base', 0.45, { x: 3.5, z: -5.75 }, { x: 5.25, z: 4.75 }, 40, '2e85551f'],
+			['bramble-path', 'scorched', 0.5, { x: -7.75, z: -4 }, { x: 1, z: 3 }, 4, '465994ab'],
+			['ember-hollow', 'base', 0.45, { x: 2.25, z: 5.75 }, { x: -5, z: -1.75 }, 18, 'ae1eb524'],
+			['village', 'base', 0.5, { x: 6, z: 6.25 }, { x: 12.5, z: -4.25 }, 40, '3962b7f0'],
+			['pot-corridor', 'base', 0.5, { x: -9, z: -1.75 }, { x: 6.5, z: -1.5 }, 9, 'a21fbad6'],
+		];
+		const hash = (path: { x: number; z: number }[]) => {
+			let h = 2166136261;
+			for (const c of path.map((p) => `${p.x},${p.z};`).join('')) h = Math.imul(h ^ c.charCodeAt(0), 16777619) >>> 0;
+			return h.toString(16);
+		};
+		// One Obstacles per room state, so a repeated room plans on scratch an earlier case left behind.
+		const rooms = new Map<string, Obstacles>();
+		for (const [roomId, stateId, r, from, goal, length, expected] of cases) {
+			const key = `${roomId}/${stateId}`;
+			const o = rooms.get(key) ?? roomObstacles(roomId, stateId);
+			rooms.set(key, o);
+			const path = stepAround(o, from, { x: from.x + 0.05, z: from.z }, goal, r, null).detour?.path ?? [];
+			expect({ roomId, length: path.length, hash: hash(path) }).toEqual({ roomId, length, hash: expected });
+		}
+	});
+
 	it('reaches every heir it could walk to, in every room state', () => {
 		const r = 0.5;
 		let seed = 7;

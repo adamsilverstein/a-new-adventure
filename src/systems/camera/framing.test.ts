@@ -21,6 +21,17 @@ describe('camera framing', () => {
 		expect(clampToRoom({ x: 4, z: 3 }, { width: 8, depth: 6 }, half)).toEqual({ x: 0, z: 0 });
 	});
 
+	it('follows the heir far enough south to keep the south wall in frame (#208)', () => {
+		const half = groundHalfExtents(RIG, 16 / 9);
+		expect(half.near).toBeGreaterThan(5);
+		expect(half.near).toBeLessThan(half.z);
+		// The old storehouse, 14 m deep: the heir at its south exit.
+		const focus = clampToRoom({ x: -4, z: 6.6 }, { width: 16, depth: 14 }, half);
+		expect(focus.z + half.near).toBeGreaterThanOrEqual(7 + 1 - 1e-9);
+		// North stays where it was.
+		expect(clampToRoom({ x: 0, z: -100 }, { width: 16, depth: 14 }, half).z).toBeCloseTo(-Math.max(0, 8 - half.z));
+	});
+
 	it('leads along velocity, capped', () => {
 		expect(lookAhead({ x: 5, z: 0 }).x).toBeCloseTo(0.6);
 		expect(Math.hypot(lookAhead({ x: 100, z: 100 }).x, lookAhead({ x: 100, z: 100 }).z)).toBeCloseTo(1.2);

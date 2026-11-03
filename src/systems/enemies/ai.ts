@@ -1,5 +1,5 @@
 import type { Vec2 } from '@core/types';
-import { SPAWN_GRACE, TUNING, type EnemyKind, type EnemyTuning } from './tuning';
+import { HOME_EXIT_CALM, SPAWN_GRACE, TUNING, type EnemyKind, type EnemyTuning } from './tuning';
 
 export type BrainState = 'spawning' | 'idle' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'dead';
 
@@ -24,6 +24,8 @@ export interface Brain {
 	strafe: 1 | -1;
 	/** Melee: the hit request for this lunge has been sent. */
 	swung: boolean;
+	/** Seconds left before an idle enemy notices the heir beyond `HOME_EXIT_CALM.wake`. */
+	calm: number;
 }
 
 export type BrainAction =
@@ -31,7 +33,7 @@ export type BrainAction =
 	| { type: 'attack'; origin: Vec2; direction: Vec2; radius: number }
 	| { type: 'projectile'; origin: Vec2; velocity: Vec2 };
 
-export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -1 = 1): Brain {
+export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -1 = 1, calm = 0): Brain {
 	const tuning = TUNING[kind];
 	return {
 		kind,
@@ -47,12 +49,14 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		cooldown: (tuning.ranged?.cooldown ?? 0) / 2,
 		strafe,
 		swung: false,
+		calm,
 	};
 }
 
 /** Knock back and interrupt. A hit during the red tell cancels the attack: aggression is rewarded. */
 export function staggerBrain(b: Brain, direction: Vec2, knockback: number): void {
 	if (b.state === 'dead') return;
+	b.calm = 0;
 	const len = Math.hypot(direction.x, direction.z) || 1;
 	b.kx = (direction.x / len) * knockback;
 	b.kz = (direction.z / len) * knockback;
@@ -89,6 +93,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 		b.z += dirZ * speed * dt;
 	};
 	if (b.cooldown > 0 && b.state !== 'telegraph') b.cooldown -= dt;
+	if (b.calm > 0) b.calm = Math.max(0, b.calm - dt);
 
 	switch (b.state) {
 		case 'spawning':
@@ -103,7 +108,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			return out;
 
 		case 'idle':
-			if (target && dist <= t.aggro) b.state = 'chase';
+			if (target && dist <= t.aggro && (b.calm <= 0 || dist <= HOME_EXIT_CALM.wake)) b.state = 'chase';
 			return out;
 
 		case 'chase': {

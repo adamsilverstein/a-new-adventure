@@ -11,12 +11,19 @@ import './hud.css';
 
 /** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
 const CARD_SECONDS = 2;
-/** Any press skips the card after this, so a held button from the last life doesn't. */
+/** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
 const ITEM_SECONDS = 5;
-/** Presses that confirm the continue prompt. Pause stays with the menu; moving never confirms. */
-const CONFIRM_ACTIONS = ['dash', 'attack', 'interact'] as const;
+/**
+ * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
+ * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
+ */
+const CONFIRM_ACTIONS = ['interact'] as const;
+/** The pad's south button (A / Cross), the menu confirm. It also confirms the prompt, but never skips the card. */
+const PAD_CONFIRM_BUTTON = 0;
+/** Pad A is Dash in play, so it confirms only on a press that starts this long after the prompt shows. */
+const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
@@ -130,6 +137,9 @@ export function createHudSystem(): GameSystem {
 	 */
 	let prompt: 'none' | 'shown' | 'confirmed' = 'none';
 	let confirmWasHeld = false;
+	let padConfirmWasHeld = false;
+	/** Real seconds the prompt has been up, for pad A's lockout. */
+	let promptTime = 0;
 	/** ?skipIntro=1: continue on the next frame, without a prompt. */
 	let autoContinue = false;
 	/**
@@ -253,6 +263,8 @@ export function createHudSystem(): GameSystem {
 		prompt = 'shown';
 		// Only a fresh press confirms, not one still held from skipping the card.
 		confirmWasHeld = true;
+		padConfirmWasHeld = true;
+		promptTime = 0;
 		continueBtn.focus({ focusVisible: true } as FocusOptions);
 	}
 
@@ -262,6 +274,11 @@ export function createHudSystem(): GameSystem {
 		continueBtn.hidden = true;
 		veil.hidden = true;
 		showChronicle(null);
+	}
+
+	function padConfirmHeld(): boolean {
+		const pad = navigator.getGamepads?.().find((p) => p?.connected);
+		return pad?.buttons[PAD_CONFIRM_BUTTON]?.pressed ?? false;
 	}
 
 	function emitContinue(): void {
@@ -474,6 +491,12 @@ export function createHudSystem(): GameSystem {
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
+			// Space is Dash: stop the focused button turning it into a click.
+			const noSpace = (e: KeyboardEvent) => {
+				if (e.code === 'Space') e.preventDefault();
+			};
+			continueBtn.addEventListener('keydown', noSpace);
+			continueBtn.addEventListener('keyup', noSpace);
 			c.bus.on('settings:changed', ({ changed }) => {
 				if (changed.includes('textScale')) barks.remeasure();
 			});
@@ -506,12 +529,15 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			const rect = ctx.overlay.getBoundingClientRect();
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
-			// Buttons only: holding a direction must not stop a mashed attack from skipping the card.
+			// Buttons only: holding a direction must not stop an Interact press from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
 			const pressed = confirmHeld && !anyWasHeld;
 			anyWasHeld = confirmHeld;
 			const confirmPressed = confirmHeld && !confirmWasHeld;
 			confirmWasHeld = confirmHeld;
+			const padHeld = padConfirmHeld();
+			const padPressed = padHeld && !padConfirmWasHeld;
+			padConfirmWasHeld = padHeld;
 			const wasSlow = lastFrameSlow;
 			lastFrameSlow = realDt > CARD_HITCH_SECONDS;
 			if (paused) return;
@@ -519,8 +545,11 @@ export function createHudSystem(): GameSystem {
 				autoContinue = false;
 				emitContinue();
 			}
-			if (prompt === 'shown' && confirmPressed) confirm();
-			if (prompt === 'confirmed' && !confirmHeld) emitContinue();
+			if (prompt === 'shown') {
+				promptTime += realDt;
+				if (confirmPressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
+			}
+			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += cardFrameSeconds(realDt, wasSlow);
 				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();

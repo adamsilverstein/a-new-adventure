@@ -55,6 +55,21 @@ test('a barred exit looks barred, and walking, swinging or pressing E at it answ
 	expect(bumped.filter((a) => a.startsWith('line:door-blocked:')).length).toBe(1);
 	expect(bumped).toContain('sound:blocked');
 
+	// Standing still on the threshold for 5 s: no more answers. Pushing into it again: one.
+	await pause();
+	await answers(page);
+	await page.evaluate(() => (window.__game as Any).step(300));
+	expect((await answers(page)).length).toBeLessThanOrEqual(1);
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.move(0, -1);
+		g.step(20);
+		g.move(0, 0);
+	});
+	const pushed = await answers(page);
+	expect(pushed.filter((a) => a.startsWith('line:door-blocked:')).length).toBe(1);
+	expect(pushed).toContain('sound:blocked');
+
 	// Swinging at it.
 	await pause();
 	await page.evaluate(() => {

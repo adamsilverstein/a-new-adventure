@@ -52,7 +52,9 @@ describe('doors', () => {
 
 	it('reach a door from a swing or a press in front of it (#209)', () => {
 		expect(nearDoorway(room, west, { x: -8.8, z: 0.5 }, 1.5)).toBe(true);
-		expect(nearDoorway(room, west, { x: -8.8, z: 2.3 }, 1.5)).toBe(true);
+		expect(nearDoorway(room, west, { x: -8.8, z: 0.9 }, 1.5)).toBe(true);
+		// In front of the wall beside the opening: that's the wall, not the door.
+		expect(nearDoorway(room, west, { x: -8.8, z: 1.4 }, 1.5)).toBe(false);
 		expect(nearDoorway(room, west, { x: -8.2, z: 0 }, 1.5)).toBe(false);
 		expect(nearDoorway(room, west, { x: -8.8, z: 3 }, 1.5)).toBe(false);
 	});

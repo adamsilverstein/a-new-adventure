@@ -47,6 +47,8 @@ describe('familyTree', () => {
 		const heir = { ...familyTree(threeGenerations())[1]!, coinsBanked: 0, coinsLost: 30, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [{ coins: 12, by: 'Cael' }] };
 		expect(coinLines(heir, ROOMS)).toEqual(['30 coins dropped where they fell', '10 coins still lie in the well yard', '12 coins picked up by Cael']);
 		expect(coinLines({ ...heir, coinsLost: 0, waiting: [], recovered: [] }, ROOMS)).toEqual([]);
+		// All of them still in one place: one line says both.
+		expect(coinLines({ ...heir, coinsBanked: 5, coinsLost: 10, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [] }, ROOMS)).toEqual(['5 coins banked', '10 coins still lie in the well yard']);
 	});
 
 	it('reads an M1 save, which has no changes or finds in its history', () => {

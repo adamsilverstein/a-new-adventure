@@ -108,12 +108,14 @@ function stateText(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: stri
 /**
  * An heir's coin lines: banked, dropped at death, then where the dropped coins
  * are now. The dropped line shows whenever any were lost, so coins past the
- * relic cap aren't hidden behind a partial recovery.
+ * relic cap aren't hidden behind a partial recovery. When all of them still
+ * lie in one place, that one line says both.
  */
 export function coinLines(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): string[] {
 	const lines: string[] = [];
 	if (heir.coinsBanked) lines.push(t('family.banked', { coins: heir.coinsBanked }));
-	if (heir.coinsLost) lines.push(t('family.lost', { coins: heir.coinsLost }));
+	const allWaiting = heir.waiting.length === 1 && heir.waiting[0]!.coins === heir.coinsLost && !heir.recovered.length;
+	if (heir.coinsLost && !allWaiting) lines.push(t('family.lost', { coins: heir.coinsLost }));
 	for (const r of heir.waiting) lines.push(t('family.waiting', { coins: r.coins, room: inSentence(roomName(rooms, r.roomId)) }));
 	for (const r of heir.recovered) lines.push(t('family.recovered', { coins: r.coins, heir: r.by }));
 	return lines;

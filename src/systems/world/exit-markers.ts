@@ -25,6 +25,8 @@ import type { Animator } from './tells';
 
 /** Warm lamplight for exits; colour-safe swaps it for white, so exits read by value alone. */
 export const EXIT_GLOW = { warm: PALETTE.sun, safe: 0xffffff } as const;
+/** A barred door's cross. */
+const EXIT_BARRED = { warm: 0xb8443a, safe: 0xffffff } as const;
 /** The edge arrow: paler than the glow, so it stands off its dark rim. */
 const EXIT_PIN = { warm: 0xffe8c0, safe: 0xffffff } as const;
 
@@ -66,6 +68,10 @@ export function createExitMaterials() {
 		exitArrow: new MeshBasicMaterial({ color: EXIT_PIN.warm, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide }),
 		/** Path stones leading in from the doorway, lit from within. */
 		exitStone: new MeshStandardMaterial({ color: PALETTE.cobble, emissive: EXIT_GLOW.warm, emissiveIntensity: 0.35, roughness: 0.9 }),
+		/** The cross on a barred door's threshold: rust red, and white when colour-safe; it reads by shape either way. */
+		exitBarred: new MeshBasicMaterial({ color: EXIT_BARRED.warm, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide }),
+		/** A dark patch under the cross, so it reads on light floors too. */
+		exitBarredShade: new MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0.45, depthWrite: false }),
 		/** Torch posts. */
 		exitPost: new MeshStandardMaterial({ color: PALETTE.timberDark, roughness: 0.9 }),
 		/** Torch flames. */
@@ -85,6 +91,7 @@ export function applyExitPalette(mats: ExitMaterials, colourSafe: boolean): void
 	mats.exitGlow.color.setHex(c);
 	mats.exitSill.color.setHex(c);
 	mats.exitArrow.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
+	mats.exitBarred.color.setHex(colourSafe ? EXIT_BARRED.safe : EXIT_BARRED.warm);
 	mats.exitStone.emissive.setHex(c);
 	mats.exitFlame.color.setHex(c);
 	mats.exitPin.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
@@ -190,6 +197,29 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 			place(t);
 		},
 	};
+}
+
+/**
+ * A barred door's threshold, in the same door-local frame: a dark patch with a cross on it
+ * where an open door has its light and chevrons, so which doors go through reads at a glance (#209).
+ */
+export function buildBarredMarker(width: number, mats: ExitMaterials): Group {
+	const group = new Group();
+	group.name = 'exit-barred';
+	const shade = new Mesh(new PlaneGeometry(width, DOOR_TRIGGER_DEPTH), mats.exitBarredShade);
+	shade.rotation.x = -Math.PI / 2;
+	shade.position.set(0, 0.03, DOOR_TRIGGER_DEPTH / 2);
+	shade.renderOrder = 2;
+	group.add(shade);
+	const span = Math.min(width, DOOR_TRIGGER_DEPTH) * 0.95;
+	for (const a of [Math.PI / 4, -Math.PI / 4]) {
+		const bar = new Mesh(new PlaneGeometry(span * 1.25, 0.16), mats.exitBarred);
+		bar.rotation.set(-Math.PI / 2, 0, a);
+		bar.position.set(0, 0.04, DOOR_TRIGGER_DEPTH / 2);
+		bar.renderOrder = 3;
+		group.add(bar);
+	}
+	return group;
 }
 
 /** Pins float at this height, like the door-tell pins. */

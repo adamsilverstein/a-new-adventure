@@ -33,7 +33,7 @@ import {
 import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
-import { buildExitMarker, buildExitPin } from './exit-markers';
+import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { buildTell, tellIcon, type Animator } from './tells';
@@ -52,6 +52,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs: exit markers and edge pins hide. */
 	inCinematic?(): boolean;
+	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
+	onBarred?(doorId: string): void;
 }
 
 export interface DoorVisual {
@@ -384,6 +386,22 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				local.add(plank);
 			}
 			collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.2, 1.5, along ? 0.2 : w / 2), Layer.static, p.x, 1.5, p.z);
+			// A cross where an open door has its light, and an answer when the heir presses E at it (#209).
+			const barred = buildBarredMarker(w, mats);
+			local.add(barred);
+			exitMarkers.push(barred);
+			const at = { x: p.x + n.x * 0.9, y: 0, z: p.z + n.z * 0.9 };
+			unregister.push(
+				ctx.entities.interactables.add({
+					id: `${roomId}:door:${door.id}`,
+					roomId,
+					radius: 1.6,
+					prompt: 'prompt.barred',
+					position: () => at,
+					enabled: () => true,
+					interact: () => env.onBarred?.(door.id),
+				}),
+			);
 		}
 
 		// Tell for the room behind this door.

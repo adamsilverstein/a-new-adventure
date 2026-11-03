@@ -1,7 +1,7 @@
 import { Box3, type Mesh, PerspectiveCamera, type PlaneGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { DOOR_TRIGGER_DEPTH } from './geometry';
-import { EXIT_GLOW, applyExitPalette, buildExitMarker, buildExitPin, createExitMaterials } from './exit-markers';
+import { EXIT_GLOW, applyExitPalette, buildBarredMarker, buildExitMarker, buildExitPin, createExitMaterials } from './exit-markers';
 
 describe('exit markers', () => {
 	it('glow warm, and go white under the colour-safe setting', () => {
@@ -65,6 +65,22 @@ describe('exit markers', () => {
 		let arrows = 0;
 		buildExitMarker(2, 'village', mats, 5, false).group.traverse((o) => void (o.name === 'exit-arrow' && arrows++));
 		expect(arrows).toBe(2);
+	});
+
+	it('mark a barred door with a cross on its threshold, with no light or chevrons (#209)', () => {
+		const mats = createExitMaterials();
+		const barred = buildBarredMarker(2, mats);
+		const names: string[] = [];
+		barred.traverse((o) => names.push(o.name));
+		expect(names).not.toContain('exit-arrow');
+		expect(names).not.toContain('exit-floor');
+		const box = new Box3().setFromObject(barred);
+		expect(box.max.z).toBeLessThanOrEqual(DOOR_TRIGGER_DEPTH + 1e-6);
+		expect(Math.max(-box.min.x, box.max.x)).toBeLessThanOrEqual(1 + 1e-6);
+		applyExitPalette(mats, true);
+		expect(mats.exitBarred.color.getHex()).toBe(0xffffff);
+		applyExitPalette(mats, false);
+		expect(mats.exitBarred.color.getHex()).not.toBe(0xffffff);
 	});
 
 	it('pin only an exit that is out of frame, with no icon or caption', () => {

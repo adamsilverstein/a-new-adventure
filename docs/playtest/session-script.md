@@ -82,7 +82,7 @@ Last, after 4 and 5, word for word:
 
 6. **"During a run, did you feel you had choices to make, or not really?"**
 
-Either answer is fine; write it down as said. If they say yes, "Can you tell me more about that?" Don't name banking, routes, fights, upgrades or anything they could pick, and don't ask what they'd want to choose.
+Either answer is fine; write it down as said. Whichever they say, follow with "Can you tell me more about that?", so both answers get the same treatment. Don't name banking, routes, fights, upgrades or anything they could pick, and don't ask what they'd want to choose.
 
 ### Neutral follow-ups
 

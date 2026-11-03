@@ -205,6 +205,29 @@ describe('guardian system', () => {
 		expect(showOf(s)).toBeNull();
 	});
 
+	it('after the seal break, a caption says where to go next; leaving mid-show does not', () => {
+		const s = setup();
+		const afterSeal = () => s.events.filter((e) => e.type === 'bark:show' && (e.payload as { id: string }).id === 'seal-after');
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		s.step(1);
+		expect(afterSeal()).toHaveLength(0);
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect(afterSeal()).toHaveLength(1);
+		expect(afterSeal()[0]!.payload).toMatchObject({ text: 'The seal is broken. Go home and tell the family.', speaker: null, position: null, channel: 'bark' });
+
+		// A walk out of the room mid-show clears the stage without the caption.
+		const t = setup();
+		t.enter('glade');
+		bringLow(t);
+		t.enter('seal');
+		t.entities.interactables.get('seal:seal-stone')!.interact();
+		t.enter('village');
+		expect(t.events.some((e) => e.type === 'bark:show')).toBe(false);
+	});
+
 	it('clears the stage on time even with no camera to end the shot', () => {
 		const s = setup();
 		s.enter('glade');

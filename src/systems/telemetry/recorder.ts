@@ -187,6 +187,10 @@ export class TelemetryRecorder {
 	private dashEndedAt = -Infinity;
 	private lastDeathActive: number | null = null;
 	private pendingChanged: string[] = [];
+	/** Active ms when the latest generation card showed, until it finished. */
+	private cardShownActive: number | null = null;
+	/** A card that finished before its heir's run started: after a death it shows before the Continue prompt. */
+	private pendingIntro: { generation: number; ms: number } | null = null;
 	private enemyKinds = new Map<string, string>();
 	private lastPos: Vec3 | null = null;
 	private visitBankChecked = true;
@@ -363,6 +367,20 @@ export class TelemetryRecorder {
 		this.offs.push(
 			bus.on('generation:started', ({ changedRooms }) => {
 				this.pendingChanged = [...changedRooms];
+				this.cardShownActive = this.activeNow();
+				this.pendingIntro = null;
+			}),
+			bus.on('intro:finished', ({ generation }) => {
+				if (this.cardShownActive === null) return;
+				const ms = round(this.activeNow() - this.cardShownActive);
+				this.cardShownActive = null;
+				// skipIntro ends the card in the same instant it starts: no card was shown.
+				if (ms <= 0) return;
+				const run = this.run;
+				if (run && !run.endedAt && run.generation === generation) {
+					if (run.introMs === null) run.introMs = ms;
+					this.dirty = true;
+				} else this.pendingIntro = { generation, ms };
 			}),
 			bus.on('run:started', ({ runId, generation, heirName }) => {
 				if (this.run && !this.run.endedAt) this.abandon();
@@ -417,6 +435,8 @@ export class TelemetryRecorder {
 					timeline: [],
 				};
 				this.pendingChanged = [];
+				if (this.pendingIntro?.generation === generation) run.introMs = this.pendingIntro.ms;
+				this.pendingIntro = null;
 				this.session.runs.push(run);
 				this.run = run;
 				this.log('run:started', { detail: generation });
@@ -449,9 +469,6 @@ export class TelemetryRecorder {
 			on(type, (p) => this.log(type, detail(p)));
 		}
 
-		on('intro:finished', (_p, run) => {
-			if (run.introMs === null) run.introMs = this.msIntoRun();
-		});
 		on('room:entered', ({ roomId, stateId, fromRoomId }, run) => {
 			this.closeVisit();
 			if (this.leftFork !== null && fromRoomId === this.leftFork && roomId !== this.cameFrom) {

@@ -29,6 +29,8 @@ sequenceDiagram
     G->>G: run:started (village)
 ```
 
+The death record's `coinsLost` is first the pouch, then the relic's coins when loot/ emits `relic:dropped` on the same event (loose coins at death go in the relic too). `relic:recovered` adds `{ coins, by }` to the fallen heir's record's `recovered` and saves, for the Family tab (#212).
+
 `run:ended` fires at the handoff, with the run's length measured at death; if a reload lands mid-handoff, `game:ready` emits it before applying the pending heir. A broken cracked wall counts as one smash (`wall:broken`), not two. After a death the next run does not start on its own: hud/ shows "Continue as <heir>" and emits `run:continue { generation }`, and only then does generation/ emit `run:started`. That press is the prototype's "started run 2" signal (telemetry records death-to-continue time). A `run:continue` for any other generation, or a second one, is ignored. The first run at `game:ready`, including after a reload, starts without a prompt. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
 
 ## Which rooms change

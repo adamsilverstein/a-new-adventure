@@ -28,6 +28,7 @@ describe('buildFacts', () => {
 			lastRoomDeaths: 1,
 			lastRelicWaiting: true,
 			lastFound: 'ember-charm',
+			heirLine: 'Aldric, then Brenna',
 			elderHeir: 'Aldric',
 			elderCause: 'died',
 			elderRoom: 'pot-corridor',

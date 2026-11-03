@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { RoomId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { createBrain, stepBrain } from './ai';
 import { BRAMBLE_RADIUS, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
@@ -48,45 +49,145 @@ describe('enemy obstacles', () => {
 	});
 });
 
-describe('enemies walk round long blocks (#139)', () => {
-	/** Chase the heir from `start` through room data, as enemies/ does; true once it winds up a lunge. */
-	function reaches(roomId: 'fallen-oak' | 'woodcutter-camp', start: { x: number; z: number }, heir: { x: number; z: number }, step = stepAround): boolean {
-		const room = ROOMS[roomId]!;
-		const o = buildObstacles(room, room.states.base!);
-		const b = createBrain('rusher', start.x, start.z);
-		let detour: Detour | null = null;
-		for (let t = 0; t < 8; t += 1 / 60) {
-			const from = { x: b.x, z: b.z };
-			const actions = stepBrain(b, 1 / 60, heir);
-			if (actions.some((a) => a.type === 'telegraph')) return true;
-			const p: { x: number; z: number; detour: Detour | null } = b.state === 'chase' ? step(o, from, b, heir, b.tuning.radius, detour) : { ...resolveCircle(o, b.x, b.z, b.tuning.radius), detour: null };
-			detour = p.detour;
-			b.x = p.x;
-			b.z = p.z;
-		}
-		return false;
-	}
-	const straight = (o: Obstacles, _from: { x: number; z: number }, to: { x: number; z: number }, _goal: unknown, r: number) => ({ ...resolveCircle(o, to.x, to.z, r), detour: null });
+type Step = (o: Obstacles, from: { x: number; z: number }, to: { x: number; z: number }, goal: { x: number; z: number }, r: number, detour: Detour | null) => { x: number; z: number; detour: Detour | null };
 
+/** Chase the heir from `start`, as enemies/ does; true once it winds up a lunge. */
+function chase(o: Obstacles, start: { x: number; z: number }, heir: { x: number; z: number }, step: Step = stepAround, seconds = 8): boolean {
+	const b = createBrain('rusher', start.x, start.z);
+	let detour: Detour | null = null;
+	for (let t = 0; t < seconds; t += 1 / 60) {
+		const from = { x: b.x, z: b.z };
+		const actions = stepBrain(b, 1 / 60, heir);
+		if (actions.some((a) => a.type === 'telegraph')) return true;
+		const p: ReturnType<Step> = b.state === 'chase' ? step(o, from, b, heir, b.tuning.radius, detour) : { ...resolveCircle(o, b.x, b.z, b.tuning.radius), detour: null };
+		detour = p.detour;
+		b.x = p.x;
+		b.z = p.z;
+	}
+	return false;
+}
+
+function roomObstacles(roomId: RoomId, stateId = 'base'): Obstacles {
+	const room = ROOMS[roomId];
+	return buildObstacles(room, room.states[stateId]!);
+}
+
+const straight: Step = (o, _from, to, _goal, r) => ({ ...resolveCircle(o, to.x, to.z, r), detour: null });
+
+describe('enemies walk round long blocks (#139)', () => {
 	it("gets round fallen-oak's trunk to a heir standing right behind it", () => {
+		const o = roomObstacles('fallen-oak');
 		const start = { x: -1.5, z: 3 };
 		const heir = { x: -1.5, z: -3 };
-		expect(reaches('fallen-oak', start, heir, straight)).toBe(false);
-		expect(reaches('fallen-oak', start, heir)).toBe(true);
+		expect(chase(o, start, heir, straight)).toBe(false);
+		expect(chase(o, start, heir)).toBe(true);
 	});
 
 	it("gets round the woodcutter camp's fork, away from the end against the wall", () => {
+		const o = roomObstacles('woodcutter-camp');
 		const start = { x: 2.2, z: -8.5 };
 		const heir = { x: -2.2, z: -8.5 };
-		expect(reaches('woodcutter-camp', start, heir, straight)).toBe(false);
-		expect(reaches('woodcutter-camp', start, heir)).toBe(true);
+		expect(chase(o, start, heir, straight)).toBe(false);
+		expect(chase(o, start, heir)).toBe(true);
 	});
 
 	it('leaves an open step alone', () => {
 		const o = buildObstacles(room, state);
-		expect(stepAround(o, { x: -4, z: 3 }, { x: -3.9, z: 3 }, { x: 0, z: 3 }, 0.5, null)).toEqual({ x: -3.9, z: 3, detour: null });
+		expect(stepAround(o, { x: -4, z: 3 }, { x: -3.9, z: 3 }, { x: -2, z: 3 }, 0.5, null)).toEqual({ x: -3.9, z: 3, detour: null });
 	});
 });
+
+describe('enemies path round blocks with no open end (#154)', () => {
+	const open = { size: { width: 20, depth: 14 } };
+
+	it('gets round a run of touching blocks flush with the room edge at one end', () => {
+		// Two walls end to end from the west edge, and a third turning south at the far end: a hook.
+		const o = buildObstacles(open, {
+			blocks: [
+				{ kind: 'wall', x: -7, z: 0, w: 6, d: 1 },
+				{ kind: 'wall', x: -1, z: 0, w: 6, d: 1 },
+				{ kind: 'wall', x: 1.5, z: -2.5, w: 1, d: 4 },
+			],
+		});
+		const start = { x: -3, z: -2 };
+		const heir = { x: -3, z: 3 };
+		expect(chase(o, start, heir, straight)).toBe(false);
+		expect(chase(o, start, heir)).toBe(true);
+	});
+
+	it('gets out of the pocket in ember-hollow collapsed', () => {
+		const o = roomObstacles('ember-hollow', 'collapsed');
+		expect(chase(o, { x: -6.25, z: 0.25 }, { x: -3.25, z: 6.25 })).toBe(true);
+	});
+
+	it('still stops at a gap with no way round', () => {
+		const o = buildObstacles(open, { blocks: [{ kind: 'gap', x: 0, z: 0, w: 20, d: 1.5 }] });
+		const p = stepAround(o, { x: 0, z: -1.3 }, { x: 0, z: -1.2 }, { x: 0, z: 3 }, 0.5, null);
+		expect(p.z).toBeLessThanOrEqual(-1.25);
+		expect(p.detour?.path).toEqual([]);
+	});
+
+	it('reaches every heir it could walk to, in every room state', () => {
+		const r = 0.5;
+		let seed = 7;
+		const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+		const stalls: string[] = [];
+		for (const [id, def] of Object.entries(ROOMS)) {
+			for (const [stateId, roomState] of Object.entries(def.states)) {
+				if (!roomState) continue;
+				const o = buildObstacles(def, roomState);
+				const spots = walkable(o, r);
+				for (let k = 0, tries = 0; k < 400 && tries < 12; k++) {
+					const a = spots[Math.floor(rand() * spots.length)]!;
+					const h = spots[Math.floor(rand() * spots.length)]!;
+					const d = Math.hypot(a.x - h.x, a.z - h.z);
+					// Within aggro, on the same side of any gap.
+					if (a.part !== h.part || d < 3 || d > 8.5) continue;
+					tries++;
+					if (!chase(o, a, h, stepAround, 15)) stalls.push(`${id}/${stateId} (${a.x}, ${a.z}) -> (${h.x}, ${h.z})`);
+				}
+			}
+		}
+		expect(stalls).toEqual([]);
+	});
+});
+
+/** Cell centres a body of radius `r` fits at, labelled by which connected part of the room they're in. */
+function walkable(o: Obstacles, r: number): { x: number; z: number; part: number }[] {
+	const cell = 0.5;
+	const cols = Math.floor((o.halfWidth * 2) / cell);
+	const rows = Math.floor((o.halfDepth * 2) / cell);
+	const at = (i: number) => ({ x: -o.halfWidth + ((i % cols) + 0.5) * cell, z: -o.halfDepth + (Math.floor(i / cols) + 0.5) * cell });
+	const fits = (i: number) => {
+		const p = at(i);
+		const q = resolveCircle(o, p.x, p.z, r * 1.05);
+		return Math.hypot(q.x - p.x, q.z - p.z) < 1e-6;
+	};
+	const part = new Int32Array(cols * rows).fill(-1);
+	const out: { x: number; z: number; part: number }[] = [];
+	let n = 0;
+	for (let i = 0; i < part.length; i++) {
+		if (part[i] !== -1 || !fits(i)) continue;
+		const queue = [i];
+		part[i] = n;
+		while (queue.length) {
+			const k = queue.pop()!;
+			out.push({ ...at(k), part: n });
+			const kx = k % cols;
+			for (const j of [kx > 0 ? k - 1 : -1, kx < cols - 1 ? k + 1 : -1, k - cols, k + cols]) {
+				if (j < 0 || j >= part.length || part[j] !== -1) continue;
+				if (!fits(j)) {
+					part[j] = -2;
+					continue;
+				}
+				part[j] = n;
+				queue.push(j);
+			}
+		}
+		n++;
+	}
+	return out;
+}
 
 describe('brambles slow enemies (#147)', () => {
 	const props = [

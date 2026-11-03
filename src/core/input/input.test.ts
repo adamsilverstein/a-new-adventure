@@ -50,6 +50,16 @@ describe('Input', () => {
 		expect(input.held('dash')).toBe(true);
 	});
 
+	it('clears only the named actions\' edges when given some', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'Escape');
+		key(target, 'keydown', 'Space');
+		input.poll();
+		input.endStep(['pause']);
+		expect(input.pressed('pause')).toBe(false);
+		expect(input.pressed('dash')).toBe(true);
+	});
+
 	it('does not lose a tap released before the next poll', () => {
 		const { target, input } = setup();
 		key(target, 'keydown', 'KeyJ');

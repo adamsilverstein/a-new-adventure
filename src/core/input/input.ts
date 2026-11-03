@@ -119,10 +119,17 @@ export class Input {
 		this.tapped.clear();
 	}
 
-	/** Clear latched edges once a fixed step has consumed them. */
-	endStep(): void {
-		this.pressedLatch.clear();
-		this.releasedLatch.clear();
+	/** Clear latched edges once a fixed step has consumed them; with `actions`, only theirs. */
+	endStep(actions?: readonly Action[]): void {
+		if (!actions) {
+			this.pressedLatch.clear();
+			this.releasedLatch.clear();
+			return;
+		}
+		for (const action of actions) {
+			this.pressedLatch.delete(action);
+			this.releasedLatch.delete(action);
+		}
 	}
 
 	held(action: Action): boolean {

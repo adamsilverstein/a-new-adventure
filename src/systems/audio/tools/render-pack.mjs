@@ -1,5 +1,5 @@
 /**
- * Render the listening pack (#219): every music state, a run tour, two mix
+ * Render the listening pack (#219): every music state, a run tour, mix
  * checks (cues over the music, through the game's mixer and limiter), the
  * whole cue catalogue and the chime in four keys. Offline only, in a muted
  * headless browser, so nothing plays aloud.
@@ -105,10 +105,27 @@ const villageHits = timeline((add) => {
 	add('ui-close', 1.5);
 });
 
+/** The run's story beats (#219) as they land in play, over the forest music. */
+const momentHits = timeline((add) => {
+	add('hit', 0.3, 0.3);
+	add('crunch', 0.5, 0.3);
+	add('room-clear', 1.6, 0);
+	add('sparkle', 2.8, 0.3);
+	add('coin-glint', 2.8, 0.3);
+	add('coin-glint', 1.5, 0.3);
+	add('heal', 2, 0);
+	add('blocked', 0.8, 0);
+	add('blocked', 1.5, 0);
+	add('hurt', 0.35, 0);
+	add('fallen', 5, 0);
+	add('new-heir', 3, 0);
+});
+
 /** [file, music state, cues, length]. */
 const MIXES = [
 	['08-mix-forest-fight', { ...F, enemies: 3 }, fightHits, 18],
 	['09-mix-village-life', V, villageHits, 20],
+	['12-mix-new-moments', F, momentHits, 26],
 ];
 
 async function compress(wav) {

@@ -11,6 +11,12 @@ export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 /** Seconds after the context starts before the first downbeat. */
 const LEAD_IN = 0.15;
 
+/**
+ * Fixed lift on the whole music mix (+6 dB). #219's renders put it about
+ * 20 dB under the effect peaks at the default settings, nearly lost in play.
+ */
+export const MUSIC_TRIM = 2;
+
 /** Music level under the pause menu: still there, out of the way. */
 export const PAUSED_LEVEL = 0.3;
 
@@ -37,6 +43,7 @@ export class Music {
 	private readonly noise: AudioBuffer;
 	/** Every stem goes through this on its way to the music bus, so pausing can pull the whole mix down. */
 	private readonly out: GainNode;
+	private readonly trim: GainNode;
 	private key: number | null = null;
 	private keyBar = -1;
 	private rekeyPending = false;
@@ -53,7 +60,9 @@ export class Music {
 		this.noise = makeNoise(ac, opts.noise);
 		this.seq = new Sequencer(ac.currentTime + LEAD_IN);
 		this.out = ac.createGain();
-		this.out.connect(mixer.bus('music'));
+		this.trim = ac.createGain();
+		this.trim.gain.value = MUSIC_TRIM;
+		this.out.connect(this.trim).connect(mixer.bus('music'));
 		const stems = {} as Record<StemId, GainNode>;
 		for (const id of STEMS) {
 			const g = ac.createGain();
@@ -123,6 +132,7 @@ export class Music {
 	dispose(): void {
 		for (const id of STEMS) this.stems[id].disconnect();
 		this.out.disconnect();
+		this.trim.disconnect();
 	}
 
 	/** The key for notes in `bar` (bars count from the start, not the loop). Notes arrive in time order. */

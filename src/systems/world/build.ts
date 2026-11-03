@@ -784,7 +784,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			animators.push((t) => (banner.rotation.y = Math.sin(t * 2.2) * 0.25));
 		}
 		collider(rapier.ColliderDesc.cuboid(w / 2, h / 2, d / 2), Layer.static, prop.x, h / 2, prop.z, prop.rotation ?? 0);
-		if (prop.prize) {
+		if (prop.prize || prop.glint) {
 			// A detour prize: glints until it's opened, so the door's tell promises something (prizes.ts).
 			const glint = buildGlint();
 			glint.group.position.set(prop.x, 0, prop.z);

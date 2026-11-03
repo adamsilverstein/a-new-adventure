@@ -13,7 +13,7 @@ export const CHRONICLE: Storylet[] = [
 	{ id: 'chronicle.fell-home', channel: 'chronicle', when: { lastCause: 'died', lastRoom: 'village' }, line: 'story.chronicle.fell-home' },
 	{ id: 'chronicle.fell-forest', channel: 'chronicle', when: { lastCause: 'died', lastArea: 'forest' }, line: 'story.chronicle.fell-forest' },
 	{ id: 'chronicle.left-coins', channel: 'chronicle', when: { lastCause: 'died', lastCoinsLost: { gte: 1 } }, line: 'story.chronicle.left-coins' },
-	{ id: 'chronicle.remembers', channel: 'chronicle', when: { lastCause: 'died', changedThisGeneration: { gte: 1 } }, line: 'story.chronicle.remembers' },
+	{ id: 'chronicle.remembers', channel: 'chronicle', when: { lastCause: 'died', changedElsewhere: true }, line: 'story.chronicle.remembers' },
 	{ id: 'chronicle.elders', channel: 'chronicle', when: { lastCause: 'died', generation: { gte: 3 } }, line: 'story.chronicle.elders' },
 	{ id: 'chronicle.twice', channel: 'chronicle', when: { lastCause: 'died', lastRoomDeaths: { gte: 2 }, generation: { gte: 3 } }, line: 'story.chronicle.twice', once: true },
 	{ id: 'chronicle.stash', channel: 'chronicle', when: { lastCause: 'died', stashesWaiting: { gte: 1 }, generation: { gte: 3 } }, line: 'story.chronicle.stash', once: true },
@@ -23,14 +23,22 @@ export const CHRONICLE: Storylet[] = [
 ];
 
 /**
- * String key of the sentence that names a changed place on the generation card
+ * String keys of the sentences that name what changed on the generation card
  * (QA P6), for a line that doesn't already: so a stranger who skips the note
- * and the map still learns where to look. Empty when nothing changed at this handoff.
+ * and the map still learns where to look. Only rooms an heir has seen are
+ * named, since the map can show them; the rest are owned up to without a
+ * name (#212). Empty when nothing changed at this handoff.
  */
-export function chronicleChanges(lineTemplate: string, facts: Readonly<Facts>): string {
-	if (typeof facts.changedPlace !== 'string' || lineTemplate.includes('{changedPlace}')) return '';
-	const others = typeof facts.changedOthers === 'number' ? facts.changedOthers : 0;
-	return others === 0 ? 'story.chronicle.changed.one' : others === 1 ? 'story.chronicle.changed.two' : 'story.chronicle.changed.more';
+export function chronicleChanges(lineTemplate: string, facts: Readonly<Facts>): string[] {
+	const keys: string[] = [];
+	const unseen = typeof facts.changedUnseen === 'number' && facts.changedUnseen > 0;
+	const named = typeof facts.changedPlace === 'string';
+	if (named && !lineTemplate.includes('{changedPlace}')) {
+		const others = typeof facts.changedOthers === 'number' ? facts.changedOthers : 0;
+		keys.push(others === 0 ? 'story.chronicle.changed.one' : others === 1 ? 'story.chronicle.changed.two' : 'story.chronicle.changed.more');
+	}
+	if (unseen) keys.push(named ? 'story.chronicle.changed.unseen' : 'story.chronicle.changed.unseen-only');
+	return keys;
 }
 
 export const CHRONICLE_STRINGS: Record<string, string> = {
@@ -47,7 +55,11 @@ export const CHRONICLE_STRINGS: Record<string, string> = {
 	'story.chronicle.changed.one': 'The {changedPlace} has changed.',
 	'story.chronicle.changed.two': 'The {changedPlace} and one other place have changed.',
 	'story.chronicle.changed.more': 'The {changedPlace} and {changedOthers} other places have changed.',
-	'story.chronicle.elders': 'First {elderHeir}, then {lastHeir} in the {lastPlace}. Now the tale is {heir}\'s to carry.',
+	// Rooms no heir has entered: the map can't show them, so the card doesn't name them.
+	'story.chronicle.changed.unseen': 'Somewhere no heir has been, something has changed too.',
+	'story.chronicle.changed.unseen-only': 'Somewhere no heir has been, something has changed.',
+	// heirLine ends with lastHeir, so the place belongs to them alone (#212).
+	'story.chronicle.elders': 'First {heirLine}, who fell in the {lastPlace}. Now the tale is {heir}\'s to carry.',
 	'story.chronicle.twice': 'Twice now the {lastPlace} has taken one of the family. {heir} walks in carefully.',
 	'story.chronicle.stash': '{lastHeir} fell in the {lastPlace}. Somewhere, an old chest has waited long enough for {heir}.',
 	'story.chronicle.mercy': '{lastHeir} fell in the {lastPlace}. Deep in the forest, the Old Stag remembers a mercy.',

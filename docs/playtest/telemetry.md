@@ -83,7 +83,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `activeMs`, `pausedMs` | Length played (to `run:ended`, so it includes the 2 s handoff after a death), time paused |
 | `gameMs` | Simulation time from the game (slower with the game-speed assist) |
 | `cause`, `abandoned` | `died`, `banked` or `quit`. `abandoned: true` means the tab closed mid-run |
-| `introMs` | When the generation card finished (null with `skipIntro` or before hud/ reports it) |
+| `introMs` | How long this heir's generation card was up, `generation:started` to `intro:finished`, in active ms. After a death the card shows before the Continue prompt, so the prompt wait is not in it (#214). Null with `skipIntro` or before hud/ reports it. Exports before #214 measured run start to the next `intro:finished`, so runs after the first carry the next heir's card plus the whole run |
 | `firstInputMs` | First move, dash, attack or interact. Null: the heir was never played |
 | `continued`, `deathToContinueMs` | For a run that ended in a death: whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
 | `sincePreviousDeathMs` | Previous heir's death to this run's start. Run 2 waits for Continue, so this is about `deathToContinueMs` |

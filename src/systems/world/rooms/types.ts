@@ -83,6 +83,8 @@ export interface PropDef {
 	loot?: number;
 	/** A detour prize (see prizes.ts): world/ marks it with a glint until it is opened. */
 	prize?: boolean;
+	/** Glint like a prize without being one: a chest worth pointing at (the Ember chest, #215). */
+	glint?: boolean;
 }
 
 export interface SpawnDef {

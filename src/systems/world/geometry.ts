@@ -80,6 +80,15 @@ export function inDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: numb
 	return depth < DOOR_TRIGGER_DEPTH && depth > -2 && Math.abs(along) < doorWidth(door) / 2 + DOOR_TRIGGER_SLACK;
 }
 
+/** True when `pos` is within `reach` of a door's opening, from inside the room and in line with it: a swing there hits the door, not the wall beside it. */
+export function nearDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: number }, reach: number): boolean {
+	const p = doorPosition(def, door);
+	const n = inward(door.side);
+	const depth = (pos.x - p.x) * n.x + (pos.z - p.z) * n.z;
+	const along = isNorthSouth(door.side) ? pos.x - p.x : pos.z - p.z;
+	return depth < reach && depth > -2 && Math.abs(along) < doorWidth(door) / 2;
+}
+
 /** Solid spans of one boundary wall, as [from, to] along the wall, with door openings cut out. */
 export function wallSpans(def: RoomDef, side: WallSide): [number, number][] {
 	const half = (isNorthSouth(side) ? def.size.width : def.size.depth) / 2 + WALL_THICKNESS;

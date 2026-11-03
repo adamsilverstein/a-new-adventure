@@ -500,6 +500,150 @@
 	text-align: center;
 }
 
+/* Footer controls (#211): the inputs for the device in use, key caps then the action. */
+.ana-foot-controls {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.3em 1em;
+	flex-basis: 100%;
+}
+
+.ana-foot-control {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
+	white-space: nowrap;
+}
+
+.ana-foot-controls kbd {
+	padding: 0 0.35em;
+	border: 0.08em solid var(--menu-muted);
+	border-block-end-width: 0.18em;
+	border-radius: 0.25em;
+	font: inherit;
+	color: var(--menu-fg, inherit);
+}
+
+.ana-foot-controls[data-device='gamepad'] kbd {
+	border-radius: 1em;
+	border-block-end-width: 0.08em;
+}
+
+.ana-foot-aim {
+	flex-basis: 100%;
+}
+
+/*
+ * The minimap (#193): the kingdom around the heir, top right under the
+ * generation. The heir's room is filled and larger; a room changed at the
+ * last life's end has a dashed border and a diamond, so neither reads by
+ * colour alone.
+ */
+.minimap {
+	--mm-room: #f4efe6;
+	--mm-here: #f0c35a;
+	--mm-fresh: #ff8a3d;
+	--mm-gap: 0.55em;
+
+	position: absolute;
+	inset-block-start: 4em;
+	inset-inline-end: 0.75em;
+	padding: 0.5em;
+	border-radius: 0.4em;
+	background: #15131acc;
+	opacity: 0;
+	transition: opacity 0.5s ease-out;
+}
+
+:root[data-colour-safe='true'] .minimap {
+	--mm-here: #ffffff;
+	--mm-fresh: #ffb000;
+}
+
+.minimap[data-visible='true'] {
+	opacity: 1;
+	transition-duration: 0.2s;
+}
+
+.minimap-grid {
+	display: grid;
+	grid-auto-columns: 2em;
+	grid-auto-rows: 1.35em;
+	gap: var(--mm-gap);
+}
+
+.minimap-room {
+	position: relative;
+	border: 0.15em solid var(--mm-room);
+	border-radius: 0.2em;
+	background: #f4efe633;
+}
+
+.minimap-room[data-current='true'] {
+	border-color: var(--mm-here);
+	background: var(--mm-here);
+	box-shadow: 0 0 0 0.12em #000, 0 0 0.5em var(--mm-here);
+	scale: 1.15;
+}
+
+.minimap-room[data-fresh='true'] {
+	border-style: dashed;
+	border-color: var(--mm-fresh);
+}
+
+.minimap-room[data-fresh='true']::after {
+	content: '';
+	position: absolute;
+	inset-block-start: -0.4em;
+	inset-inline-end: -0.4em;
+	inline-size: 0.6em;
+	block-size: 0.6em;
+	background: var(--mm-fresh);
+	rotate: 45deg;
+}
+
+/* Links: a short bar across the gap toward each known neighbour. */
+.minimap-link {
+	position: absolute;
+	background: var(--mm-room);
+}
+
+.minimap-link-east,
+.minimap-link-west {
+	inset-block-start: calc(50% - 0.06em);
+	inline-size: calc(var(--mm-gap) / 2 + 0.12em);
+	block-size: 0.12em;
+}
+
+.minimap-link-east {
+	inset-inline-start: 100%;
+}
+
+.minimap-link-west {
+	inset-inline-end: 100%;
+}
+
+.minimap-link-north,
+.minimap-link-south {
+	inset-inline-start: calc(50% - 0.06em);
+	inline-size: 0.12em;
+	block-size: calc(var(--mm-gap) / 2 + 0.12em);
+}
+
+.minimap-link-north {
+	inset-block-end: 100%;
+}
+
+.minimap-link-south {
+	inset-block-start: 100%;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.minimap {
+		transition: none;
+	}
+}
+
 /* Painted portraits (#238): low-res pixels scaled up crisp, like the card. */
 .family-portrait-painted {
 	image-rendering: pixelated;

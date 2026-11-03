@@ -244,6 +244,74 @@
 	color: var(--hud-gold);
 }
 
+/* First-run controls and the Cast line (#211): key caps over a short word, ticked off (struck and dimmed) once tried. */
+.hud-teach {
+	padding: 0.4em 0.9em;
+	border-radius: 0.5em;
+	background: var(--hud-panel);
+	font-weight: 700;
+	animation: hud-rise 0.4s ease-out;
+}
+
+.hud-teach ul {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 0.4em 1.1em;
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.hud-teach li {
+	display: flex;
+	align-items: center;
+	gap: 0.35em;
+	transition: opacity 0.3s;
+}
+
+.hud-teach li[data-done='true'] {
+	opacity: 0.45;
+}
+
+.hud-teach li[data-done='true'] .hud-teach-label {
+	text-decoration: line-through;
+}
+
+.hud-teach-keys {
+	display: flex;
+	gap: 0.2em;
+}
+
+.hud-teach kbd {
+	display: inline-grid;
+	place-items: center;
+	min-inline-size: 1.5em;
+	block-size: 1.5em;
+	padding: 0 0.3em;
+	border: 0.1em solid var(--hud-fg);
+	border-block-end-width: 0.22em;
+	border-radius: 0.3em;
+	background: #2f2a37;
+	font: inherit;
+	font-size: 0.9em;
+}
+
+/* Pad buttons are round, as on the interact prompt. */
+.hud-teach[data-device='gamepad'] kbd {
+	border-radius: 1em;
+	border-block-end-width: 0.1em;
+}
+
+.hud-teach[data-mode='cast'] ul,
+.hud-teach[data-mode='controls'] .hud-teach-cast {
+	display: none;
+}
+
+.hud-teach-cast {
+	margin: 0;
+}
+
 /* The ancestor's note: parchment, the one place the HUD uses many words. */
 .hud-note {
 	max-inline-size: 28em;
@@ -466,6 +534,16 @@
 	overflow: hidden;
 	clip-path: inset(50%);
 	white-space: nowrap;
+}
+
+/* A labelled target (the bank) shows its verb, since nothing else says what the box is for (#211). */
+.hud-interact[data-labelled='true'] .hud-interact-verb {
+	position: static;
+	inline-size: auto;
+	block-size: auto;
+	overflow: visible;
+	clip-path: none;
+	padding-inline-end: 0.3em;
 }
 
 /* Pad buttons are round, keys are square: the shape says which device. */

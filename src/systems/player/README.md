@@ -17,7 +17,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 |---|---|
 | Move | Snappy: about 40 ms to most of run speed (7 m/s), same to stop. A little step bounce in the visual. |
 | Dash | Instant, about 3.4 m in 0.16 s along the stick (or facing), exits at run speed, 0.12 s cooldown. Passes through breakables and enemies; stopped by static walls. Cancels attack recovery. |
-| Attack | Three-hit combo inside 0.45 s, the third bigger. Short lunge, movement slowed while recovering. With the mouse in use it aims at the pointer, else along the stick or facing. |
+| Attack | Three-hit combo inside 0.45 s, the third bigger. Short lunge, movement slowed while recovering. A click aims at the pointer. A key attack aims there only if the mouse moved in play in the last 2 s and no move key was pressed since (moves made in a menu or on a card don't count); otherwise it goes along the stick, the walk or facing (#211). |
 | Dash strike | Attack mid-dash: one big hit (radius 1.4, damage 2) that ends the dash. This is the dash-smash. |
 | Smash | Attacking a breakable, or dashing through one. combat/ resolves dash contact itself while `PlayerHandle.dashing` is true (once per breakable per dash); player/ emits no attack for it. |
 | Interact | Nearest enabled interactable within its radius. |

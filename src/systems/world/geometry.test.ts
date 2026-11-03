@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearDoorway, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
 import { ROOMS, type RoomDef } from './rooms';
 
 const area = (rects: { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
@@ -48,6 +48,15 @@ describe('doors', () => {
 		// Pressed against the jamb, half on the light.
 		expect(inDoorway(room, west, { x: -9.6, z: 1.15 })).toBe(true);
 		expect(inDoorway(room, west, { x: -9.6, z: 1.3 })).toBe(false);
+	});
+
+	it('reach a door from a swing or a press in front of it (#209)', () => {
+		expect(nearDoorway(room, west, { x: -8.8, z: 0.5 }, 1.5)).toBe(true);
+		expect(nearDoorway(room, west, { x: -8.8, z: 0.9 }, 1.5)).toBe(true);
+		// In front of the wall beside the opening: that's the wall, not the door.
+		expect(nearDoorway(room, west, { x: -8.8, z: 1.4 }, 1.5)).toBe(false);
+		expect(nearDoorway(room, west, { x: -8.2, z: 0 }, 1.5)).toBe(false);
+		expect(nearDoorway(room, west, { x: -8.8, z: 3 }, 1.5)).toBe(false);
 	});
 
 	it('re-arm the arrival door only once the heir is well clear of it (#231 review)', () => {

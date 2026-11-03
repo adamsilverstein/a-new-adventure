@@ -42,12 +42,16 @@ export const PAINTED_64 = snap([
 	0x442244, 0x663355,
 ]);
 
+/** Dusk-sky purples the card's sky needs and a chest close-up never shows. */
+export const CHEST_DROPS = [0x443355, 0x664466];
+
 /**
- * The chest close-up's palette: the painted 62 plus two slots for the
- * translucent ancestor, an ochre for the body and a family red for the sash,
- * so F1's family colours (D42) survive the quantize.
+ * The chest close-up's palette: the painted palette without its two dusk
+ * purples, plus an ochre for the translucent ancestor's body and a family red
+ * for its sash, so F1's family colours (D42) survive the quantize, and two
+ * dark wood browns so a timber door reads as wood rather than crimson.
  */
-export const CHEST_64 = snap([...PAINTED_64, 0x997744, 0xaa4433]);
+export const CHEST_64 = snap([...PAINTED_64.filter((c) => !CHEST_DROPS.includes(c)), 0x997744, 0xaa4433, 0x442200, 0x663311]);
 
 export type LookPalette = 'painted64' | 'chest64';
 

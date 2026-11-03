@@ -22,6 +22,9 @@ export const TELL_LOOK_M = 6;
  */
 export const TELL_LEAD_MS = 1500;
 
+/** A room with this many doors is a fork: leaving it by any door but the one the heir came in by is a route pick (#16). */
+export const FORK_DOORS = 3;
+
 /** A tell in the heir's room for the changed room behind a door: the icon over the door, or an arm of the village tell board. */
 export interface TellSpot {
 	roomId: string;
@@ -45,6 +48,8 @@ export interface RecorderView {
 	changedRooms(generation: number): string[];
 	/** Tells in the room the heir is in now. */
 	tells(): TellSpot[];
+	/** How many doors a room has. */
+	doorCount(roomId: string): number;
 }
 
 export interface Clock {
@@ -137,6 +142,7 @@ export function normalizeRun(run: RunRecord): RunRecord {
 	r.prizesInChangedRooms ??= 0;
 	r.story ??= emptyStory();
 	r.guardian ??= emptyGuardian();
+	r.decisions = { ...emptyDecisions(), ...r.decisions };
 	r.tellsSeen = (r.tellsSeen ?? []).map((t) => ({ ...t, via: t.via ?? 'door' }));
 	r.changedRoomsEntered = (r.changedRoomsEntered ?? []).map((e) => ({ ...e, sawTell: e.sawTell ?? false }));
 	for (const visit of r.rooms ?? []) visit.hitsTaken ??= 0;
@@ -148,7 +154,7 @@ function emptyLoot(): LootRecord {
 }
 
 function emptyDecisions(): Decisions {
-	return { banked: 0, pushedOn: 0, returnedWithCoins: 0 };
+	return { banked: 0, pushedOn: 0, returnedWithCoins: 0, routePicks: 0, routes: [], fightsSkipped: 0, skipped: [] };
 }
 
 const bump = (map: Record<string, number>, key: string) => {
@@ -195,6 +201,12 @@ export class TelemetryRecorder {
 	private roomId: string | null = null;
 	/** Live critters per swarm (spawn group id), from enemy:spawned. */
 	private swarmAlive = new Map<string, Set<string>>();
+	/** Enemies alive in the current room (swarms by group), from enemy:spawned since room:entered. */
+	private roomAlive = new Set<string>();
+	/** The room the heir came into the current room from: leaving back there isn't a route pick. */
+	private cameFrom: string | null = null;
+	/** The heir just left a fork room by a fresh door; the next room:entered says where to. */
+	private leftFork: string | null = null;
 	private offs: (() => void)[] = [];
 
 	constructor(
@@ -363,6 +375,9 @@ export class TelemetryRecorder {
 				this.lastHitBySpell.clear();
 				// enemies/ respawns every swarm at a new run, so groups start over.
 				this.swarmAlive.clear();
+				this.roomAlive.clear();
+				this.cameFrom = null;
+				this.leftFork = null;
 				// A reload mid-generation skips generation:started; the save still says what changed.
 				const changedRooms = this.pendingChanged.length ? this.pendingChanged : this.view.changedRooms(generation);
 				const run: RunRecord = {
@@ -413,8 +428,9 @@ export class TelemetryRecorder {
 				dead.deathToContinueMs = round(this.activeNow() - this.lastDeathActive);
 				this.dirty = true;
 			}),
-			bus.on('enemy:spawned', ({ id, kind }) => {
+			bus.on('enemy:spawned', ({ id, kind, roomId }) => {
 				this.enemyKinds.set(id, kind);
+				if (this.run && roomId === this.roomId) this.roomAlive.add(kind === 'swarm' ? swarmGroup(id) : id);
 				if (kind !== 'swarm') return;
 				const group = swarmGroup(id);
 				const alive = this.swarmAlive.get(group) ?? new Set<string>();
@@ -434,8 +450,16 @@ export class TelemetryRecorder {
 		on('intro:finished', (_p, run) => {
 			if (run.introMs === null) run.introMs = this.msIntoRun();
 		});
-		on('room:entered', ({ roomId, stateId }, run) => {
+		on('room:entered', ({ roomId, stateId, fromRoomId }, run) => {
 			this.closeVisit();
+			if (this.leftFork !== null && fromRoomId === this.leftFork && roomId !== this.cameFrom) {
+				run.decisions.routePicks++;
+				run.decisions.routes.push({ roomId: fromRoomId, toRoomId: roomId, msIntoRun: this.msIntoRun() });
+				this.log('route', { roomId: fromRoomId, detail: roomId });
+			}
+			this.leftFork = null;
+			this.cameFrom = fromRoomId;
+			this.roomAlive.clear();
 			this.roomId = roomId;
 			this.tellSpots = null;
 			const enteredMs = this.msIntoRun();
@@ -448,9 +472,16 @@ export class TelemetryRecorder {
 				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs, sawTell });
 			}
 		});
-		on('room:exited', (_p, run) => {
+		on('room:exited', ({ roomId }, run) => {
 			if (run.endedAt || run.death) return;
 			if (this.view.pouch() > 0 && this.view.bankHere()) run.decisions.pushedOn++;
+			if (this.roomAlive.size > 0) {
+				run.decisions.fightsSkipped++;
+				run.decisions.skipped.push({ roomId, enemiesLeft: this.roomAlive.size, msIntoRun: this.msIntoRun() });
+				this.log('fight:skipped', { roomId, detail: this.roomAlive.size });
+			}
+			this.roomAlive.clear();
+			if (this.view.doorCount(roomId) >= FORK_DOORS) this.leftFork = roomId;
 			this.closeVisit();
 		});
 		on('player:dash', (_p, run) => {
@@ -493,6 +524,7 @@ export class TelemetryRecorder {
 			}
 		});
 		on('enemy:died', ({ id, kind }, run) => {
+			if (kind !== 'swarm') this.roomAlive.delete(id);
 			if (kind === 'swarm') {
 				// One swarm of eight is one kill for difficulty, like generation/'s deeds: count it when the last critter dies.
 				run.counts.swarmCritterKills++;
@@ -500,6 +532,7 @@ export class TelemetryRecorder {
 				alive?.delete(id);
 				if (alive && alive.size > 0) return;
 				this.swarmAlive.delete(swarmGroup(id));
+				this.roomAlive.delete(swarmGroup(id));
 			}
 			run.counts.kills++;
 			bump(run.counts.killsByKind, kind);

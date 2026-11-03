@@ -123,6 +123,7 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 						Object.entries(c.kingdom.get().rooms)
 							.filter(([, r]) => r.changedInGeneration === generation && r.stateId !== 'base')
 							.map(([id]) => id),
+					doorCount: (roomId) => ROOMS[roomId]?.doors.length ?? 0,
 					tells: () => {
 						const def = ROOMS[c.entities.currentRoomId ?? ''];
 						return def ? tellSpots(def, ROOMS, (id) => c.kingdom.get().rooms[id]?.stateId ?? 'base') : [];

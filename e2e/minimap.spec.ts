@@ -75,6 +75,9 @@ const FITS = [
 	{ width: 640, height: 360, text: 1.25 },
 	// #247: here the map used to fall back to the heir's own row and lose the changed room above.
 	{ width: 693, height: 390, text: 1.5 },
+	// #250: these still fell to one row, lost the changed neighbour, and drew it bigger than the 3-row map.
+	{ width: 640, height: 360, text: 1.5, tightest: true },
+	{ width: 800, height: 450, text: 2, tightest: true },
 ];
 
 /** Each checked room, and a changed room one row away that must stay on the map (#247). */
@@ -84,8 +87,8 @@ const CHECKS = [
 	{ room: 'village', changed: 'market-street' },
 ];
 
-for (const { width, height: viewHeight, text } of FITS) {
-	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245, #247)`, async ({ page }) => {
+for (const { width, height: viewHeight, text, tightest } of FITS) {
+	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245, #247, #250)`, async ({ page }) => {
 		await page.setViewportSize({ width, height: viewHeight });
 		await bootGame(page, `minimap-fit-${width}-${text}`, 'renderer=none');
 		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
@@ -114,6 +117,11 @@ for (const { width, height: viewHeight, text } of FITS) {
 			expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
 			expect((await minimap(page)).rooms.length).toBeGreaterThan(1);
 			expect((await minimap(page)).fresh, `${room}: the changed ${changed} one row away`).toContain(changed);
+			if (tightest) {
+				// Dropping rows never grows the rooms back to full size (#250).
+				const scale = await page.evaluate(() => parseFloat((document.querySelector('.minimap-grid') as HTMLElement).style.fontSize || '1'));
+				expect(scale, `${room}: room scale`).toBeLessThan(0.5);
+			}
 		}
 	});
 }

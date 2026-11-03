@@ -102,7 +102,7 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 [`music/`](music/) plays a slow lullaby waltz (3/4, 84 BPM, a 16-bar loop of about 34 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run.
 
-Five stems run on one `Sequencer` clock, each with its own gain under the music bus:
+Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:
 
 | Stem | Sound |
 |---|---|
@@ -131,7 +131,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 - **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key. Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
 - **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
-- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. Samples are saved as MP3 when ffmpeg is installed.
+- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, and the chime. Samples are saved as MP3 when ffmpeg is installed.
 
 ## Debug
 

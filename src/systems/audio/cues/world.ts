@@ -50,9 +50,9 @@ export const WORLD_CUES = {
 			bp.frequency.value = 1100 * pitch;
 			bp.Q.value = 5;
 			const grain = s.tremolo(t, t + 0.3, 36, 0.6);
-			s.swell(t, 'sawtooth', 200 * pitch, 150 * pitch, 0.08, 0.3, 0.25 * gain, [bp, grain]);
-			s.noiseBurst(t + 0.02, 0.03, 3500, 3000, 0.3 * gain, 4);
-			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.1 * gain));
+			s.swell(t, 'sawtooth', 200 * pitch, 150 * pitch, 0.08, 0.3, 0.5 * gain, [bp, grain]);
+			s.noiseBurst(t + 0.02, 0.03, 3500, 3000, 0.6 * gain, 4);
+			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.2 * gain));
 		},
 	},
 	/** Banking at the family house: a cascade of coins, then a warm bell chord. */

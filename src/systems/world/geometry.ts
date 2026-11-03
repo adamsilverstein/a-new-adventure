@@ -55,6 +55,22 @@ export function arrivalPoint(def: RoomDef, door: DoorDef): Vec3 {
 	return { x: p.x + n.x * ARRIVAL_INSET, y: 0, z: p.z + n.z * ARRIVAL_INSET };
 }
 
+/**
+ * A door the heir just came through re-arms once they are this far in (well past the arrival
+ * point) or this far to the side of its opening, or head back into it (world/index.ts), so a
+ * knockback towards it from the arrival point doesn't throw them straight out again.
+ */
+export const DOOR_REARM = { depth: 2.2, side: 0.6 } as const;
+
+/** Whether the heir at `pos` is clear of a door they arrived through, so it can take them back out. */
+export function clearOfArrival(def: RoomDef, door: DoorDef, pos: { x: number; z: number }): boolean {
+	const p = doorPosition(def, door);
+	const n = inward(door.side);
+	const depth = (pos.x - p.x) * n.x + (pos.z - p.z) * n.z;
+	const along = isNorthSouth(door.side) ? pos.x - p.x : pos.z - p.z;
+	return depth > DOOR_REARM.depth || Math.abs(along) > doorWidth(door) / 2 + DOOR_REARM.side;
+}
+
 /** True when `pos` is inside the door opening (give or take DOOR_TRIGGER_SLACK) and at (or past) the trigger depth. */
 export function inDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: number }): boolean {
 	const p = doorPosition(def, door);

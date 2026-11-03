@@ -284,7 +284,7 @@ export function createPlayerSystem(): GameSystem {
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
-			visual.rig.rotation.z = uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset));
+			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},
 		dispose() {
 			if (controller) ctx.physics.world.removeCharacterController(controller);

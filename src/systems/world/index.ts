@@ -3,10 +3,10 @@ import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
-import { arrivalPoint, doorPosition, inDoorway, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
-import { ROOMS, START_ROOM, type RoomDef } from './rooms';
+import { ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
@@ -26,7 +26,7 @@ export function createWorldSystem(): GameSystem {
 	let inheritedOpenedThisRun = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
-	/** Door the heir arrived through; it re-arms once they step out of the doorway. */
+	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
 	/** Wall-clock ms the last room took to build (meshes, colliders, kit pieces), for art:rooms. */
@@ -93,15 +93,20 @@ export function createWorldSystem(): GameSystem {
 		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t('door.barred'), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
+	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
+	function headingInto(door: DoorDef): boolean {
+		const move = ctx.input.move();
+		const n = inward(door.side);
+		return -(move.x * n.x + move.y * n.z) > 0.5;
+	}
+
 	function checkDoors(): void {
 		const player = ctx.entities.player;
 		if (!room || !built || !player || !player.controllable) return;
 		for (const door of built.doors) {
-			const inside = inDoorway(room, door.def, player.position);
-			if (!inside) {
-				if (disarmedDoor === door.def.id) disarmedDoor = null;
-				continue;
-			}
+			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
+			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;
+			if (!inDoorway(room, door.def, player.position)) continue;
 			if (door.blocked) barred(door.def.id);
 			if (disarmedDoor === door.def.id || door.blocked) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });

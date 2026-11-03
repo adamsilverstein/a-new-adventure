@@ -89,7 +89,8 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
  * frame; game time stops under the pause menu, so they do too.
  */
 export class CoinGlints {
-	private readonly drops = new Map<string, Vec3>();
+	/** Each spill's spot and the coins of it still on the ground (a spill is several coins, picked one by one). */
+	private readonly drops = new Map<string, { at: Vec3; left: number }>();
 	private last = 0;
 	readonly offs: (() => void)[];
 
@@ -99,13 +100,19 @@ export class CoinGlints {
 	) {
 		const { bus } = c;
 		this.offs = [
-			bus.on('loot:dropped', ({ dropId, position }) => {
-				this.drops.set(dropId, position);
+			bus.on('loot:dropped', ({ dropId, position, value }) => {
+				this.drops.set(dropId, { at: position, left: value });
 				// The spill has its own sparkle: the first glint waits a full beat.
 				this.last = c.time.elapsed;
 			}),
-			bus.on('loot:picked', ({ dropId }) => void this.drops.delete(dropId)),
+			bus.on('loot:picked', ({ dropId, value }) => {
+				const drop = this.drops.get(dropId);
+				if (drop && (drop.left -= value) <= 0) this.drops.delete(dropId);
+			}),
 			bus.on('room:exited', () => this.drops.clear()),
+			// A fallen heir's loose coins go into the relic without a pickup, and the room isn't left until Continue.
+			bus.on('player:died', () => this.drops.clear()),
+			bus.on('relic:dropped', () => this.drops.clear()),
 		];
 	}
 
@@ -115,7 +122,7 @@ export class CoinGlints {
 		if (!heir || this.drops.size === 0 || now - this.last < GLINT_EVERY) return;
 		let nearest: Vec3 | null = null;
 		let best = GLINT_RANGE;
-		for (const p of this.drops.values()) {
+		for (const { at: p } of this.drops.values()) {
 			const d = Math.hypot(p.x - heir.x, p.z - heir.z);
 			if (d <= best) [nearest, best] = [p, d];
 		}

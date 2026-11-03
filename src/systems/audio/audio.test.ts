@@ -305,7 +305,7 @@ describe('audio system', () => {
 		t.bus.emit('loot:dropped', { dropId: 'far', position: { x: GLINT_RANGE + 2, y: 0, z: 0 }, value: 1, sourceId: 'pot' });
 		wait(GLINT_EVERY + 0.1);
 		expect(glints()).toBe(0);
-		t.bus.emit('loot:dropped', { dropId: 'near', position: { x: 2, y: 0, z: 0 }, value: 1, sourceId: 'pot' });
+		t.bus.emit('loot:dropped', { dropId: 'near', position: { x: 2, y: 0, z: 0 }, value: 2, sourceId: 'pot' });
 		wait(1);
 		expect(glints(), 'the spill sparkles first').toBe(0);
 		wait(GLINT_EVERY);
@@ -314,7 +314,25 @@ describe('audio system', () => {
 		expect(glints()).toBe(1);
 		t.bus.emit('loot:picked', { dropId: 'near', value: 1, pouch: 1, position: { x: 2, y: 0, z: 0 } });
 		wait(GLINT_EVERY + 0.1);
-		expect(glints()).toBe(1);
+		expect(glints(), 'one coin of the spill is still there').toBe(2);
+		t.bus.emit('loot:picked', { dropId: 'near', value: 1, pouch: 2, position: { x: 2, y: 0, z: 0 } });
+		wait(GLINT_EVERY + 0.1);
+		expect(glints()).toBe(2);
+		t.audio.dispose!();
+	});
+
+	it('stops glinting when the heir falls and the loose coins go into the relic', () => {
+		const t = setup();
+		const at = { x: 0, y: 0, z: 0 };
+		t.ctx.entities.player = { position: at } as never;
+		t.bus.emit('loot:dropped', { dropId: 'd1', position: { x: 1, y: 0, z: 0 }, value: 3, sourceId: 'player' });
+		t.bus.emit('player:died', { position: at, roomId: 'village', sourceId: 'r1' });
+		t.bus.emit('relic:dropped', { relicId: 'relic-1', roomId: 'village', position: at, coins: 3 });
+		for (let i = 0; i < 6; i++) {
+			t.ctx.time.elapsed += GLINT_EVERY + 0.1;
+			t.audio.frame!(0, 0);
+		}
+		expect(t.state().counts['coin-glint'] ?? 0).toBe(0);
 		t.audio.dispose!();
 	});
 

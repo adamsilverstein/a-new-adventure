@@ -48,13 +48,24 @@ export interface MinimapCell {
 
 /**
  * The cells to draw (#193): known rooms within MINIMAP_REACH of the heir's
- * room (`reachY` rows up and down), placed on the map screen's grid. `generation` is the living heir's;
+ * room (`reachY` rows up and down, out to the nearest fresh room each side), placed
+ * on the map screen's grid. `generation` is the living heir's;
  * a room changed in it changed at the last life's end.
  */
 export function minimapCells(known: MapRoom[], generation: number, reachY = MINIMAP_REACH.y): MinimapCell[] {
 	const here = known.find((r) => r.current);
 	if (!here) return [];
-	const near = known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= reachY);
+	const isFresh = (r: MapRoom) => r.stateLabel !== null && r.changedInGeneration === generation;
+	const inColumns = known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= MINIMAP_REACH.y);
+	// Rows kept on each side: `reachY`, stretched to the nearest fresh room on that side the full window
+	// would show (#250). The rows between stay too, so the grid keeps its true distances.
+	const nearestFresh = (side: -1 | 1) => {
+		const dys = inColumns.filter(isFresh).map((r) => (r.cell.y - here.cell.y) * side).filter((d) => d > 0);
+		return dys.length ? Math.min(...dys) : 0;
+	};
+	const up = Math.max(reachY, nearestFresh(-1));
+	const down = Math.max(reachY, nearestFresh(1));
+	const near = inColumns.filter((r) => r.cell.y >= here.cell.y - up && r.cell.y <= here.cell.y + down);
 	const minX = Math.min(...near.map((r) => r.cell.x));
 	const minY = Math.min(...near.map((r) => r.cell.y));
 	return near.map((r) => ({
@@ -62,7 +73,7 @@ export function minimapCells(known: MapRoom[], generation: number, reachY = MINI
 		col: r.cell.x - minX + 1,
 		row: r.cell.y - minY + 1,
 		current: r.current,
-		fresh: r.stateLabel !== null && r.changedInGeneration === generation,
+		fresh: isFresh(r),
 		links: r.links,
 	}));
 }

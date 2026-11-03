@@ -405,13 +405,16 @@ export function createSettingsSystem(): GameSystem {
 		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
 		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms.
 		const room = { width: box.width * MINIMAP_MAX_SHARE.width - em, height: box.height * MINIMAP_MAX_SHARE.height - 5 * em };
+		let wider = 1;
 		for (let reach = MINIMAP_REACH.y; reach >= 0; reach--) {
 			minimap.render(minimapCells(known, save.generation, reach));
 			const { scale, fits } = minimapScale(minimap.naturalSize(), room, minimapFloor(reach));
 			if (fits || reach === 0) {
-				minimap.setScale(Math.max(scale, 0.35));
+				// The last step drops rows, not size: no bigger than the reach-1 map it replaces (#250).
+				minimap.setScale(Math.max(reach === 0 ? Math.min(scale, wider) : scale, 0.35));
 				return;
 			}
+			wider = scale;
 		}
 	}
 

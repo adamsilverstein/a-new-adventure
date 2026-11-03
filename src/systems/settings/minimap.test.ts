@@ -77,4 +77,24 @@ describe('fitting the minimap (#245)', () => {
 		expect(minimapScale({ width: 100, height: 100 }, room).fits).toBe(false);
 		expect(minimapScale({ width: 100, height: 100 }, room, minimapFloor(1))).toEqual({ scale: 0.45, fits: true });
 	});
+
+	it('keeps the rows out to a fresh room when the reach drops (#250)', () => {
+		const rooms = [
+			room('village', 0, 2, { current: true }),
+			room('market-street', 0, 1, { stateId: 'opened-wall', stateLabel: 'Opened', changedInGeneration: 2 }),
+			room('back-alley', 0, 0),
+			room('pot-corridor', 1, 3),
+		];
+		expect(minimapCells(rooms, 2, 0).map((c) => c.roomId)).toEqual(['village', 'market-street']);
+		// Only the side with the fresh room stretches.
+		expect(minimapCells(rooms, 2, 0).some((c) => c.roomId === 'pot-corridor')).toBe(false);
+		// A fresh room two rows off keeps the row between, so distances stay true.
+		const far = rooms.map((r) => (r.roomId === 'back-alley' ? { ...r, stateId: 'x', stateLabel: 'X', changedInGeneration: 2 } : r.roomId === 'market-street' ? { ...r, stateLabel: null, changedInGeneration: 0 } : r));
+		expect(minimapCells(far, 2, 0).map((c) => c.roomId)).toEqual(['village', 'market-street', 'back-alley']);
+		// Only out to the nearest fresh room on a side, not every one.
+		const both = far.map((r) => (r.roomId === 'market-street' ? { ...r, stateLabel: 'Opened', changedInGeneration: 2 } : r));
+		expect(minimapCells(both, 2, 0).map((c) => c.roomId)).toEqual(['village', 'market-street']);
+		// An old change doesn't stretch it.
+		expect(minimapCells(rooms, 3, 0).map((c) => c.roomId)).toEqual(['village']);
+	});
 });

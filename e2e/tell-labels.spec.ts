@@ -261,3 +261,51 @@ for (const fps of [60, 7]) {
 		expect(errors).toEqual([]);
 	});
 }
+
+for (const [w, h] of [
+	[960, 540],
+	[640, 360],
+] as const) {
+	test(`edge pins keep clear of the minimap shown always, at ${w}x${h} (#249)`, async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `pins-minimap-${w}`, 'renderer=none');
+		await page.evaluate(() => (window.__game as Any).do('setSettings', { minimap: true, damageTaken: 0 }));
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			const f = g.ctx.overlay.getBoundingClientRect();
+			const map = g.ctx.overlay.querySelector('.minimap');
+			const b = map.getBoundingClientRect();
+			const box = { x0: (2 * (b.left - f.left)) / f.width - 1, x1: (2 * (b.right - f.left)) / f.width - 1, y0: 1 - (2 * (b.bottom - f.top)) / f.height, y1: 1 - (2 * (b.top - f.top)) / f.height };
+			const hits: string[] = [];
+			let pinned = 0;
+			// Spots along the south and west of two wide rooms, so exits to the north and east ride the top-right edges.
+			for (const [room, spots] of [
+				['woodcutter-camp', [[-10, 7], [-5, 7], [0, 7], [-10, 0]]],
+				['village', [[-12, 8], [-6, 8], [-12, 0]]],
+				['forest-edge', [[-10, 6], [-10, 0], [0, 6]]],
+			] as const) {
+				for (const [x, z] of spots) {
+					g.do('enterRoom', room);
+					g.ctx.entities.player.teleport({ x, y: 0, z });
+					await new Promise((r) => setTimeout(r, 350));
+					const cam = g.ctx.camera;
+					cam.updateMatrixWorld();
+					g.ctx.scene.traverse((o: Any) => {
+						if (!o.visible || !/^(exit|tell)-pin:/.test(o.name)) return;
+						pinned++;
+						const p = o.getWorldPosition(o.position.clone()).project(cam);
+						// The pin's own size on screen, about 0.08 by 0.1 normalised.
+						if (p.x + 0.08 > box.x0 && p.x - 0.08 < box.x1 && p.y + 0.1 > box.y0 && p.y - 0.1 < box.y1) hits.push(`${o.name} in ${room} at ${x},${z}`);
+					});
+				}
+			}
+			return { hits, pinned };
+		});
+		expect(seen.pinned).toBeGreaterThan(5);
+		expect(seen.hits).toEqual([]);
+		expect(errors).toEqual([]);
+	});
+}

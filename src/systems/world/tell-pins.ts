@@ -80,6 +80,33 @@ export function spreadPins(points: (PinAt | null)[], bottom: number = PIN_EDGE.b
 	return out;
 }
 
+/** A screen box, normalised, that pins keep clear of: the minimap in the top-right corner. */
+export interface ScreenBox {
+	x0: number;
+	x1: number;
+	y0: number;
+	y1: number;
+}
+
+/** Half a pin's size on screen plus a gap, normalised, for keeping clear of a box. */
+const PIN_HALF = { x: 0.1, y: 0.12 };
+
+/**
+ * Move pins out from under `box` (#249 review: the minimap, shown always, sits where the
+ * top-right pins go). A pin on the right edge slides down below it; one on the top edge slides
+ * left of it. Nulls pass through.
+ */
+export function keepClear(points: (PinAt | null)[], box: ScreenBox | null): (PinAt | null)[] {
+	if (!box) return points;
+	return points.map((p) => {
+		if (!p) return p;
+		const under = p.x + PIN_HALF.x > box.x0 && p.x - PIN_HALF.x < box.x1 && p.y + PIN_HALF.y > box.y0 && p.y - PIN_HALF.y < box.y1;
+		if (!under) return p;
+		const onRight = Math.abs(p.x - PIN_EDGE.x) < 1e-6;
+		return onRight ? { ...p, y: box.y0 - PIN_HALF.y } : { ...p, x: box.x0 - PIN_HALF.x };
+	});
+}
+
 export interface TellPin {
 	group: Group;
 	/** Where this frame's pin goes on screen, or null while the tell is in view; `bottom` is the bottom band. */

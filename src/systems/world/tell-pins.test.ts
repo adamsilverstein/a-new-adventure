@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bottomBand, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
+import { bottomBand, keepClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
 
 describe('pinPoint', () => {
 	it('hides the pin while the tell is on screen', () => {
@@ -82,5 +82,25 @@ describe('bottomBand (#249 review)', () => {
 	it('falls back to the default band with no HUD, and never rises to the middle', () => {
 		expect(bottomBand(null, 720)).toBe(PIN_EDGE.bottom);
 		expect(bottomBand(10, 720)).toBeGreaterThanOrEqual(0.15);
+	});
+});
+
+describe('keepClear (#249 review)', () => {
+	// The minimap at 960x540, normalised.
+	const minimap = { x0: 0.875, x1: 0.975, y0: 0.62, y1: 0.76 };
+
+	it('slides a right-edge pin below the minimap and a top-edge one left of it', () => {
+		const [right, top, clear, none] = keepClear([{ x: PIN_EDGE.x, y: 0.7 }, { x: 0.8, y: PIN_EDGE.y }, { x: PIN_EDGE.x, y: -0.2 }, null], minimap);
+		expect(right!.x).toBe(PIN_EDGE.x);
+		expect(right!.y).toBeLessThan(minimap.y0 - 0.1);
+		expect(top!.y).toBe(PIN_EDGE.y);
+		expect(top!.x).toBeLessThan(minimap.x0 - 0.05);
+		expect(clear).toEqual({ x: PIN_EDGE.x, y: -0.2 });
+		expect(none).toBeNull();
+	});
+
+	it('leaves pins alone with no minimap', () => {
+		const pins = [{ x: PIN_EDGE.x, y: 0.7 }];
+		expect(keepClear(pins, null)).toBe(pins);
 	});
 });

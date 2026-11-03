@@ -34,7 +34,7 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { bottomBand, buildTellPin, spreadPins, type TellPin } from './tell-pins';
+import { bottomBand, buildTellPin, keepClear, spreadPins, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
@@ -916,6 +916,18 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return bottomBand(top, frame.height);
 	}
 
+	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
+	function minimapBox(): ScreenBox | null {
+		const map = ctx.overlay.querySelector('.minimap');
+		if (!map) return null;
+		const b = map.getBoundingClientRect();
+		if (b.width === 0 || b.height === 0) return null;
+		const f = ctx.overlay.getBoundingClientRect();
+		const nx = (px: number) => (2 * (px - f.left)) / f.width - 1;
+		const ny = (py: number) => 1 - (2 * (py - f.top)) / f.height;
+		return { x0: nx(b.left), x1: nx(b.right), y0: ny(b.bottom), y1: ny(b.top) };
+	}
+
 	return {
 		group,
 		doors,
@@ -933,9 +945,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				const bottom = hudBottomBand();
-				const spread = spreadPins(
-					pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
-					bottom,
+				const spread = keepClear(
+					spreadPins(
+						pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
+						bottom,
+					),
+					minimapBox(),
 				);
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}

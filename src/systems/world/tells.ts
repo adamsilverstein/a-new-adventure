@@ -293,6 +293,8 @@ export function captionSprite(text: string): Sprite | null {
 	const sprite = new Sprite(new SpriteMaterial({ map: new CanvasTexture(canvas), depthTest: false }));
 	sprite.scale.set((canvas.width / canvas.height) * 0.6, 0.6, 1);
 	sprite.renderOrder = 10;
+	// Tests find captions, and read their words, by this.
+	sprite.userData.caption = text;
 	// Captions are decoration: keep them out of raycasts (camera/ cutaway rays carry no camera, which Sprite.raycast needs).
 	sprite.raycast = () => {};
 	return sprite;

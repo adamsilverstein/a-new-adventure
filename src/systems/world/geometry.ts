@@ -20,6 +20,8 @@ export const ARRIVAL_INSET = 1.5;
  * Deep enough that the whole lit threshold (exit-markers.ts) fires, short of the arrival point (#208).
  */
 export const DOOR_TRIGGER_DEPTH = 1;
+/** Past each side of the opening, so a heir half on the lit floor, pressed to the jamb, still goes through. */
+export const DOOR_TRIGGER_SLACK = 0.2;
 
 export const doorWidth = (door: DoorDef): number => door.width ?? 2;
 
@@ -53,13 +55,13 @@ export function arrivalPoint(def: RoomDef, door: DoorDef): Vec3 {
 	return { x: p.x + n.x * ARRIVAL_INSET, y: 0, z: p.z + n.z * ARRIVAL_INSET };
 }
 
-/** True when `pos` is inside the door opening and at (or past) the trigger depth. */
+/** True when `pos` is inside the door opening (give or take DOOR_TRIGGER_SLACK) and at (or past) the trigger depth. */
 export function inDoorway(def: RoomDef, door: DoorDef, pos: { x: number; z: number }): boolean {
 	const p = doorPosition(def, door);
 	const n = inward(door.side);
 	const depth = (pos.x - p.x) * n.x + (pos.z - p.z) * n.z;
 	const along = isNorthSouth(door.side) ? pos.x - p.x : pos.z - p.z;
-	return depth < DOOR_TRIGGER_DEPTH && depth > -2 && Math.abs(along) < doorWidth(door) / 2;
+	return depth < DOOR_TRIGGER_DEPTH && depth > -2 && Math.abs(along) < doorWidth(door) / 2 + DOOR_TRIGGER_SLACK;
 }
 
 /** Solid spans of one boundary wall, as [from, to] along the wall, with door openings cut out. */

@@ -23,9 +23,12 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 	let disposed = false;
 	const root = document.documentElement;
 
-	void import('@art/look/index').then((m) => {
-		if (!disposed) painter = m.createSetPiecePainter(renderer);
-	});
+	import('@art/look/index')
+		.then((m) => {
+			if (!disposed) painter = m.createSetPiecePainter(renderer);
+		})
+		// A chunk that fails to load leaves the set pieces as they were.
+		.catch((error: unknown) => console.warn('Painted set pieces unavailable:', error));
 
 	const off = [
 		ctx.bus.on('generation:started', () => (card = !ctx.options.skipIntro)),
@@ -38,7 +41,7 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 	];
 
 	const mode = (): SetPieceMode => (card ? 'card' : chest.size > 0 ? 'chest' : null);
-	ctx.debug.expose('setPiece', () => ({ mode: mode(), painted: painter !== null && mode() !== null }));
+	ctx.debug.expose('setPiece', () => ({ mode: mode(), loaded: painter !== null, painted: painter !== null && mode() !== null }));
 
 	return {
 		/** Draw this frame's set piece and return true, or return false for the game's own render. */

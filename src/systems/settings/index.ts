@@ -6,6 +6,7 @@ import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { mapRooms } from './mapgrid';
 import { PadNavigator, type PadCommand } from './padnav';
+import { createFamilyPortraits } from './portraits';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
 import { renderFamily, renderMap } from './screens';
@@ -65,6 +66,7 @@ export function createSettingsSystem(): GameSystem {
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
 	const panels = new Map<Tab, HTMLElement>();
 	let familyList: HTMLElement;
+	let portraits: ReturnType<typeof createFamilyPortraits>;
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
 	let resumeButton: HTMLButtonElement;
@@ -281,7 +283,11 @@ export function createSettingsSystem(): GameSystem {
 			button.tabIndex = selected ? 0 : -1;
 			panels.get(id)!.hidden = !selected;
 		}
-		if (next === 'family') renderFamily(familyList, familyTree(ctx.kingdom.get()), ROOMS);
+		if (next === 'family') {
+			const heirs = familyTree(ctx.kingdom.get());
+			renderFamily(familyList, heirs, ROOMS);
+			portraits.fill(familyList, heirs);
+		}
 		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
@@ -551,6 +557,7 @@ export function createSettingsSystem(): GameSystem {
 		id: 'settings',
 		init(c) {
 			ctx = c;
+			portraits = createFamilyPortraits(c.renderer);
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();
@@ -618,6 +625,7 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.action('closeMenu', (() => close()) as never);
 			c.debug.expose('paused', () => paused);
 			c.debug.expose('menuTab', () => (paused ? tab : null));
+			c.debug.expose('familyPortraits', () => portraits.stats());
 		},
 		frame(_alpha, realDt) {
 			const held = ctx.input.held('pause');
@@ -668,6 +676,7 @@ export function createSettingsSystem(): GameSystem {
 		dispose() {
 			if (paused && tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
 			for (const fn of cleanups) fn();
+			portraits.dispose();
 			dialog.remove();
 		},
 	};

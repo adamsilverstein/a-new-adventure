@@ -208,6 +208,24 @@ export class PixelLook {
 		this.quad.frustumCulled = false;
 	}
 
+	/**
+	 * Compile `scene`'s materials as this look renders them, and the quantize
+	 * pass, ahead of the first capture, in parallel where the browser supports
+	 * it. Programs are created at once against the right targets; only the wait
+	 * is async.
+	 */
+	compile(scene: Scene, camera: Camera): Promise<unknown> {
+		const r = this.renderer;
+		const target = r.getRenderTarget();
+		r.setRenderTarget(this.scene);
+		const sceneReady = r.compileAsync(scene, camera);
+		this.quad.material = this.quantize;
+		r.setRenderTarget(this.pixels);
+		const quadReady = r.compileAsync(this.quad, this.ortho);
+		r.setRenderTarget(target);
+		return Promise.all([sceneReady, quadReady]);
+	}
+
 	/** Render `scene` from `camera` through the look, to the canvas. */
 	render(scene: Scene, camera: Camera): void {
 		const r = this.renderer;

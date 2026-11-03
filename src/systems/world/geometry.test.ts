@@ -42,6 +42,12 @@ describe('doors', () => {
 		expect(inDoorway(room, west, { x: -9.6, z: 1.5 })).toBe(false);
 	});
 
+	it('trigger anywhere on the lit threshold, out to the edges of the opening (#208)', () => {
+		expect(inDoorway(room, west, { x: -9.1, z: 0.9 })).toBe(true);
+		expect(inDoorway(room, west, { x: -9.1, z: -0.9 })).toBe(true);
+		expect(inDoorway(room, west, { x: -9.1, z: 1.1 })).toBe(false);
+	});
+
 	it('cut openings out of the boundary wall', () => {
 		const spans = wallSpans(room, 'north');
 		const half = room.size.width / 2 + WALL_THICKNESS;

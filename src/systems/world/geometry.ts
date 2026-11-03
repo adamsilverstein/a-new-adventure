@@ -15,8 +15,11 @@ export const WALL_THICKNESS = 0.5;
 export const WALL_HEIGHT: Record<WallSide, number> = { north: 3, east: 3, west: 3, south: 0.6 };
 /** How far inside a door the heir arrives. */
 export const ARRIVAL_INSET = 1.5;
-/** The heir crosses a door once its centre is this close to the wall line, inside the opening. */
-export const DOOR_TRIGGER_DEPTH = 0.6;
+/**
+ * The heir crosses a door once its centre is this close to the wall line, inside the opening.
+ * Deep enough that the whole lit threshold (exit-markers.ts) fires, short of the arrival point (#208).
+ */
+export const DOOR_TRIGGER_DEPTH = 1;
 
 export const doorWidth = (door: DoorDef): number => door.width ?? 2;
 

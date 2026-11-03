@@ -110,6 +110,6 @@ test("a changed room's door keeps its tell marks uncovered: no exit glow or ston
 		return { east: count('east'), south: count('south'), eastTell: world.doors.find((d) => d.id === 'east')?.tell };
 	});
 	// The east door leads into the scorched room: its scorch mark is bare. The plain south door keeps its stones.
-	expect(floors).toEqual({ east: 0, south: 4, eastTell: 'scorched' });
+	expect(floors).toEqual({ east: 0, south: 3, eastTell: 'scorched' });
 	expect(errors).toEqual([]);
 });

@@ -5,7 +5,7 @@ import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { layoutRooms, mapRooms } from './mapgrid';
-import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale } from './minimap';
+import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
@@ -403,13 +403,35 @@ export function createSettingsSystem(): GameSystem {
 		const known = mapRooms(save, ROOMS, roomId, layout);
 		const box = ctx.overlay.getBoundingClientRect();
 		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
-		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms.
+		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms. A south edge
+		// arrow hangs 0.45em below it, inside the 5% between the band and the screen's middle.
 		const room = { width: box.width * MINIMAP_MAX_SHARE.width - em, height: box.height * MINIMAP_MAX_SHARE.height - 5 * em };
-		for (let reach = MINIMAP_REACH.y; reach >= 0; reach--) {
-			minimap.render(minimapCells(known, save.generation, reach));
-			const { scale, fits } = minimapScale(minimap.naturalSize(), room, minimapFloor(reach));
-			if (fits || reach === 0) {
-				minimap.setScale(Math.max(scale, 0.35));
+		// Largest reach first; at each, the full stretch toward fresh rooms, then the nearer side, then none
+		// (#251). The first that fits at its floor wins.
+		let wider = 1;
+		for (let reach = MINIMAP_REACH.y; reach >= 1; reach--) {
+			for (const stretch of ['both', 'near', 'none'] as const) {
+				const cells = minimapCells(known, save.generation, reach, stretch);
+				minimap.render(cells, missedFresh(known, save.generation, cells));
+				const { scale, fits } = minimapScale(minimap.naturalSize(), room, minimapFloor(reach));
+				if (fits) {
+					minimap.setScale(scale);
+					minimap.block('fit', false);
+					return;
+				}
+				if (reach === 1 && stretch === 'none') wider = scale;
+			}
+		}
+		// Reach 0, the last resort (#251): the heir's row, stretched toward fresh rooms as far as stays readable,
+		// at whatever scale fits the box but no bigger than the reach-1 map it replaces (#250); no map at all
+		// once even the heir's row is too small.
+		for (const stretch of ['both', 'near', 'none'] as const) {
+			const cells = minimapCells(known, save.generation, 0, stretch);
+			minimap.render(cells, missedFresh(known, save.generation, cells));
+			const scale = Math.min(minimapScale(minimap.naturalSize(), room, 0).scale, wider);
+			if (scale >= MINIMAP_UNREADABLE_SCALE || stretch === 'none') {
+				minimap.setScale(Math.max(scale, 0.01));
+				minimap.block('fit', scale < MINIMAP_UNREADABLE_SCALE);
 				return;
 			}
 		}
@@ -655,6 +677,7 @@ export function createSettingsSystem(): GameSystem {
 				rooms: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-room')].map((e) => e.dataset.room),
 				current: minimap.root.querySelector<HTMLElement>('[data-current]')?.dataset.room ?? null,
 				fresh: [...minimap.root.querySelectorAll<HTMLElement>('[data-fresh]')].map((e) => e.dataset.room),
+				edges: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-edge:not([hidden])')].map((e) => (e.classList.contains('minimap-edge-north') ? 'north' : 'south')),
 			}));
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {

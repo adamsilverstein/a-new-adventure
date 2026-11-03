@@ -75,6 +75,9 @@ const FITS = [
 	{ width: 640, height: 360, text: 1.25 },
 	// #247: here the map used to fall back to the heir's own row and lose the changed room above.
 	{ width: 693, height: 390, text: 1.5 },
+	// #250: these still fell to one row, lost the changed neighbour, and drew it bigger than the 3-row map.
+	{ width: 640, height: 360, text: 1.5, tightest: true },
+	{ width: 800, height: 450, text: 2, tightest: true },
 ];
 
 /** Each checked room, and a changed room one row away that must stay on the map (#247). */
@@ -84,8 +87,8 @@ const CHECKS = [
 	{ room: 'village', changed: 'market-street' },
 ];
 
-for (const { width, height: viewHeight, text } of FITS) {
-	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245, #247)`, async ({ page }) => {
+for (const { width, height: viewHeight, text, tightest } of FITS) {
+	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245, #247, #250)`, async ({ page }) => {
 		await page.setViewportSize({ width, height: viewHeight });
 		await bootGame(page, `minimap-fit-${width}-${text}`, 'renderer=none');
 		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
@@ -114,6 +117,51 @@ for (const { width, height: viewHeight, text } of FITS) {
 			expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
 			expect((await minimap(page)).rooms.length).toBeGreaterThan(1);
 			expect((await minimap(page)).fresh, `${room}: the changed ${changed} one row away`).toContain(changed);
+			if (tightest) {
+				// Dropping rows never grows the rooms back to full size (#250).
+				const scale = await page.evaluate(() => parseFloat((document.querySelector('.minimap-grid') as HTMLElement).style.fontSize || '1'));
+				expect(scale, `${room}: room scale`).toBeLessThan(0.5);
+			}
 		}
+	});
+}
+
+/** #251: changed rooms 3 rows up and 3 down used to stretch the map past the band at every reach. */
+for (const { width, height: viewHeight, text } of [
+	{ width: 800, height: 450, text: 2 },
+	{ width: 640, height: 360, text: 1.5 },
+	{ width: 640, height: 360, text: 1.25 },
+	{ width: 693, height: 390, text: 1.5 },
+	{ width: 480, height: 270, text: 1 },
+]) {
+	test(`changed rooms 3 up and 3 down still fit at ${width}x${viewHeight} and ${text * 100}% text, with an arrow for any left out (#251)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: viewHeight });
+		await bootGame(page, `minimap-up3down3-${width}-${text}`, 'renderer=none');
+		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
+		await page.evaluate((ids) => {
+			const g = window.__game as unknown as { ctx: { kingdom: { update(fn: (s: { generation: number; rooms: Record<string, unknown> }) => void): void } } };
+			g.ctx.kingdom.update((s) => {
+				for (const id of ids) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+				s.rooms['old-shrine'] = { stateId: 'overgrown', changedInGeneration: s.generation, visited: true, cleared: [], scuffs: [] };
+				s.rooms['market-street'] = { stateId: 'opened-wall', changedInGeneration: s.generation, visited: true, cleared: [], scuffs: [] };
+			});
+		}, ALL_ROOMS);
+		await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+		await enter(page, 'woodcutter-camp');
+		await expect.poll(async () => (await minimap(page)).current).toBe('woodcutter-camp');
+		const state = (await minimap(page)) as Minimap & { edges: string[] };
+		if (!state.visible) return; // Too small to draw at all: hidden, which is fine.
+		const { mm, spell, height, arrowBottom } = await page.evaluate(() => {
+			const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().toJSON() as DOMRect;
+			const south = document.querySelector('.minimap-edge-south:not([hidden])');
+			return { mm: r('#minimap'), spell: r('.hud-spell'), height: window.innerHeight, arrowBottom: south ? south.getBoundingClientRect().bottom : 0 };
+		});
+		const overlaps = mm.left < spell.right && spell.left < mm.right && mm.top < spell.bottom && spell.top < mm.bottom;
+		expect(overlaps, `minimap ${JSON.stringify(mm)} vs spell ${JSON.stringify(spell)}`).toBe(false);
+		expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
+		expect(arrowBottom, 'south arrow').toBeLessThanOrEqual(height * 0.5);
+		// Each changed room is on the map or pointed at from the edge on its side.
+		expect(state.fresh.includes('old-shrine') || state.edges.includes('north'), 'old-shrine, north').toBe(true);
+		expect(state.fresh.includes('market-street') || state.edges.includes('south'), 'market-street, south').toBe(true);
 	});
 }

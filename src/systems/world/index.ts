@@ -107,7 +107,8 @@ export function createWorldSystem(): GameSystem {
 			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
 			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;
 			if (!inDoorway(room, door.def, player.position)) continue;
-			if (door.blocked) barred(door.def.id);
+			// Only a push into it answers: a heir standing still on the threshold mustn't knock forever (#246 review).
+			if (door.blocked && headingInto(door.def)) barred(door.def.id);
 			if (disarmedDoor === door.def.id || door.blocked) continue;
 			ctx.bus.emit('door:opened', { doorId: door.def.id, roomId: room.id, to: door.def.to });
 			enterRoom(door.def.to, door.def.toDoor);

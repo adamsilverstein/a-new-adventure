@@ -14,6 +14,8 @@ export function registerSettingsStrings(): void {
 		'settings.textScale': 'Text size',
 		'settings.colourSafe': 'Colour-safe palette',
 		'settings.colourSafe.hint': 'Tells use shape, pattern and brightness as well as colour. On, they also avoid red and green.',
+		'settings.minimap': 'Always show the minimap',
+		'settings.minimap.hint': 'Off, the minimap shows for a moment on entering each room.',
 		'settings.screenShake': 'Screen shake',
 		'settings.shakeStrength': 'Shake strength',
 		'settings.rumble': 'Controller rumble',

@@ -5,9 +5,13 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 | | |
 |---|---|
 | Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
-| Consumes | `settings:changed` |
+| Consumes | `settings:changed`, `room:entered`, `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap) |
 | Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
 | Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map) |
+
+## Minimap (#193)
+
+[`minimap.ts`](minimap.ts): the Map tab's data (`mapRooms`), drawn small at the top right under the generation. Known rooms within 2 columns and 3 rows of the heir, with bars for links between known rooms. The heir's room is filled and larger. A room changed at the last life's end (`changedInGeneration` is the living heir's generation) has a dashed border and a diamond, so it doesn't read by colour alone. The colour-safe palette swaps both colours. It's redrawn on `room:entered`, shows for 2 s of real time (a hitch counts at most 0.1 s), then fades. The `minimap` setting ("Always show the minimap", in Display, off by default, persisted by core) keeps it up. It's hidden during a cinematic, from `player:died` to `run:started`, and while the menu is open. It's `aria-hidden`, since the Map tab carries the same facts as text. Debug: `__game.minimap` (`visible`, `rooms`, `current`, `fresh`).
 
 ## Pausing
 

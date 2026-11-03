@@ -4,7 +4,8 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
-import { mapRooms } from './mapgrid';
+import { layoutRooms, mapRooms } from './mapgrid';
+import { Minimap, minimapCells } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
@@ -59,6 +60,8 @@ export function createSettingsSystem(): GameSystem {
 	let pauseWasHeld = false;
 	let mapWasHeld = false;
 	let tab: Tab = 'settings';
+	const minimap = new Minimap();
+	const layout = layoutRooms(ROOMS);
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
 	const panels = new Map<Tab, HTMLElement>();
 	let familyList: HTMLElement;
@@ -79,7 +82,7 @@ export function createSettingsSystem(): GameSystem {
 	dialog.className = 'ana-menu';
 	dialog.setAttribute('aria-labelledby', 'settings-title');
 	const sliders = new Map<SliderKey, { input: HTMLInputElement; output: HTMLOutputElement }>();
-	const toggles = new Map<'colourSafe' | 'rumble' | 'shake', HTMLInputElement>();
+	const toggles = new Map<'colourSafe' | 'rumble' | 'shake' | 'minimap', HTMLInputElement>();
 	let status: HTMLElement;
 	let controls: HTMLElement;
 	/** Footer controls and menu keys, drawn for the last device used (#211). */
@@ -113,7 +116,7 @@ export function createSettingsSystem(): GameSystem {
 		return el('div', { className: 'ana-row' }, el('label', { htmlFor: id }, label), input, output);
 	}
 
-	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake', label: string, hint?: string): HTMLElement {
+	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap', label: string, hint?: string): HTMLElement {
 		const id = `setting-${key}`;
 		const input = el('input', { type: 'checkbox', id });
 		input.setAttribute('role', 'switch');
@@ -194,6 +197,7 @@ export function createSettingsSystem(): GameSystem {
 					t('settings.display'),
 					sliderRow(SLIDERS.textScale),
 					toggleRow('colourSafe', t('settings.colourSafe'), t('settings.colourSafe.hint')),
+					toggleRow('minimap', t('settings.minimap'), t('settings.minimap.hint')),
 				),
 				section(
 					t('settings.feel'),
@@ -369,6 +373,7 @@ export function createSettingsSystem(): GameSystem {
 		if (s.screenShake > 0) lastShake = s.screenShake;
 		toggles.get('colourSafe')!.checked = s.colourSafe;
 		toggles.get('rumble')!.checked = s.rumble;
+		toggles.get('minimap')!.checked = s.minimap;
 		toggles.get('shake')!.checked = s.screenShake > 0;
 		shakeRow.hidden = s.screenShake === 0;
 		syncKingdom();
@@ -436,6 +441,7 @@ export function createSettingsSystem(): GameSystem {
 		if (paused) return;
 		paused = true;
 		ctx.time.speed = 0;
+		minimap.block('paused', true);
 		footDevice = ctx.input.device;
 		sync();
 		announce('');
@@ -476,6 +482,7 @@ export function createSettingsSystem(): GameSystem {
 	function finishResume(): void {
 		resuming = false;
 		paused = false;
+		minimap.block('paused', false);
 		ctx.time.speed = ctx.settings.get().gameSpeed;
 		// Drop presses latched while paused (Space on a switch, A on a button).
 		ctx.input.endStep();
@@ -585,7 +592,24 @@ export function createSettingsSystem(): GameSystem {
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
 			build();
-			c.overlay.append(dialog);
+			c.overlay.append(minimap.root, dialog);
+			minimap.setAlways(c.settings.get().minimap);
+			// The minimap (#193): the Map tab's data, drawn small on entering each room.
+			c.bus.on('room:entered', ({ roomId }) => {
+				const save = c.kingdom.get();
+				minimap.render(minimapCells(mapRooms(save, ROOMS, roomId, layout), save.generation));
+				minimap.flash();
+			});
+			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
+			c.bus.on('cinematic:ended', () => minimap.block('cinematic', false));
+			c.bus.on('player:died', () => minimap.block('dead', true));
+			c.bus.on('run:started', () => minimap.block('dead', false));
+			c.debug.expose('minimap', () => ({
+				visible: minimap.visible,
+				rooms: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-room')].map((e) => e.dataset.room),
+				current: minimap.root.querySelector<HTMLElement>('[data-current]')?.dataset.room ?? null,
+				fresh: [...minimap.root.querySelectorAll<HTMLElement>('[data-fresh]')].map((e) => e.dataset.room),
+			}));
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {
 				const target = e.target as HTMLElement;
@@ -646,6 +670,7 @@ export function createSettingsSystem(): GameSystem {
 				// Core's handler ran first and restored the time scale from gameSpeed.
 				if (paused) c.time.speed = 0;
 				if (paused) sync();
+				minimap.setAlways(c.settings.get().minimap);
 			});
 
 			c.debug.action('setSettings', ((patch: Parameters<typeof c.settings.set>[0]) => c.settings.set(patch)) as never);
@@ -655,6 +680,7 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.expose('menuTab', () => (paused ? tab : null));
 		},
 		frame(_alpha, realDt) {
+			minimap.update(realDt);
 			const held = ctx.input.held('pause');
 			const rising = held && !pauseWasHeld;
 			pauseWasHeld = held;
@@ -700,6 +726,7 @@ export function createSettingsSystem(): GameSystem {
 			if (paused && tab !== 'settings') ctx.bus.emit('screen:closed', { screen: tab });
 			for (const fn of cleanups) fn();
 			dialog.remove();
+			minimap.root.remove();
 		},
 	};
 }

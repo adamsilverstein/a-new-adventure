@@ -63,3 +63,44 @@ test.describe('minimap', () => {
 		expect((await minimap(page)).visible).toBe(true);
 	});
 });
+
+/** Every room on the map, from world/rooms (#245's worst case is a fully known kingdom). */
+const ALL_ROOMS = ['back-alley', 'bramble-path', 'cellar', 'chapel', 'cracked-wall', 'dash-gap', 'ember-hollow', 'fallen-oak', 'forest-edge', 'guardian-glade', 'hunter-blind', 'market-street', 'mossy-bridge', 'mushroom-ring', 'old-shrine', 'pot-corridor', 'seal-stone', 'stag-approach', 'sunken-path', 'swarm-hive', 'thorn-maze', 'village', 'well-yard', 'woodcutter-camp'];
+
+/** #245's review sizes: 800x450 at 150% hid the spell ring entirely. */
+const FITS = [
+	{ width: 800, height: 450, text: 1.5 },
+	{ width: 1280, height: 720, text: 2 },
+	{ width: 640, height: 360, text: 1 },
+	{ width: 640, height: 360, text: 1.25 },
+];
+
+for (const { width, height: viewHeight, text } of FITS) {
+	test(`a fully known kingdom stays clear of the spell glyph and the toasts at ${width}x${viewHeight} and ${text * 100}% text (#245)`, async ({ page }) => {
+		await page.setViewportSize({ width, height: viewHeight });
+		await bootGame(page, `minimap-fit-${width}-${text}`, 'renderer=none');
+		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t, minimap: true }), text);
+		await page.evaluate((ids) => {
+			const g = window.__game as unknown as { ctx: { kingdom: { update(fn: (s: { rooms: Record<string, unknown> }) => void): void } } };
+			g.ctx.kingdom.update((s) => {
+				for (const id of ids) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+			});
+		}, ALL_ROOMS);
+		await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+		await expect(page.locator('.hud-spell')).toBeVisible();
+		// The middle of the forest: the most rooms in reach.
+		for (const room of ['woodcutter-camp', 'mossy-bridge', 'village']) {
+			await enter(page, room);
+			await expect.poll(async () => (await minimap(page)).current).toBe(room);
+			const { mm, spell, height } = await page.evaluate(() => {
+				const r = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().toJSON() as DOMRect;
+				return { mm: r('#minimap'), spell: r('.hud-spell'), height: window.innerHeight };
+			});
+			const overlaps = mm.left < spell.right && spell.left < mm.right && mm.top < spell.bottom && spell.top < mm.bottom;
+			expect(overlaps, `${room}: minimap ${JSON.stringify(mm)} vs spell ${JSON.stringify(spell)}`).toBe(false);
+			// The top band only: the toast column lives in the lower half.
+			expect(mm.bottom).toBeLessThanOrEqual(height * 0.5);
+			expect((await minimap(page)).rooms.length).toBeGreaterThan(1);
+		}
+	});
+}

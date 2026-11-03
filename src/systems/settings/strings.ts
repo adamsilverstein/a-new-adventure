@@ -61,7 +61,7 @@ export function registerSettingsStrings(): void {
 		'family.fate.quit': 'Left the road unfinished',
 		'family.fate.living': 'On the road now',
 		'family.banked': '{coins} coins banked',
-		// Relics still in the world, then ones a later heir picked up (#212). family.lost is for coins with neither.
+		// Coins dropped at death, then where they are now: still in the world, or picked up by a later heir (#212).
 		'family.waiting': '{coins} coins still lie in the {room}',
 		'family.recovered': '{coins} coins picked up by {heir}',
 		'family.lost': '{coins} coins dropped where they fell',

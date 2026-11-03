@@ -105,6 +105,20 @@ function stateText(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: stri
 	return state?.tell ? label(state.tell.label, stateId) : (state?.label ?? stateId);
 }
 
+/**
+ * An heir's coin lines: banked, dropped at death, then where the dropped coins
+ * are now. The dropped line shows whenever any were lost, so coins past the
+ * relic cap aren't hidden behind a partial recovery.
+ */
+export function coinLines(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): string[] {
+	const lines: string[] = [];
+	if (heir.coinsBanked) lines.push(t('family.banked', { coins: heir.coinsBanked }));
+	if (heir.coinsLost) lines.push(t('family.lost', { coins: heir.coinsLost }));
+	for (const r of heir.waiting) lines.push(t('family.waiting', { coins: r.coins, room: inSentence(roomName(rooms, r.roomId)) }));
+	for (const r of heir.recovered) lines.push(t('family.recovered', { coins: r.coins, heir: r.by }));
+	return lines;
+}
+
 /** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
 export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
 	list.replaceChildren();
@@ -112,10 +126,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		const facts = el('ul', { className: 'family-facts' });
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
 		if (heir.coinsBanked) fact('family-coins', t('family.banked', { coins: heir.coinsBanked }));
-		for (const r of heir.waiting) fact('family-coins', t('family.waiting', { coins: r.coins, room: inSentence(roomName(rooms, r.roomId)) }));
-		for (const r of heir.recovered) fact('family-coins', t('family.recovered', { coins: r.coins, heir: r.by }));
-		// Coins neither waiting nor picked up: an M1 save, or a relic past the cap.
-		if (heir.coinsLost && !heir.waiting.length && !heir.recovered.length) fact('family-coins', t('family.lost', { coins: heir.coinsLost }));
+		for (const text of coinLines(heir, rooms)) fact('family-coins', text);
 		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
 		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());

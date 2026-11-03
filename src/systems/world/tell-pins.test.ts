@@ -17,7 +17,9 @@ describe('pinPoint', () => {
 		expect(right.y / right.x).toBeCloseTo(0.1 / 1.03);
 		// woodcutter-camp's shortcut tell, far below the frame.
 		const below = pinPoint({ x: 0.05, y: -2.8 })!;
-		expect(below.y).toBeCloseTo(-PIN_EDGE.y);
+		// The bottom band sits above hud/'s bottom captions (#246 review).
+		expect(below.y).toBeCloseTo(-PIN_EDGE.bottom);
+		expect(PIN_EDGE.bottom).toBeLessThan(0.6);
 		expect(Math.abs(below.x)).toBeLessThan(PIN_EDGE.x);
 	});
 
@@ -25,7 +27,8 @@ describe('pinPoint', () => {
 		for (const [x, y] of [[3, 3], [-5, 0.2], [0.1, 9], [-1.2, -1.1]] as const) {
 			const at = pinPoint({ x, y })!;
 			expect(Math.abs(at.x)).toBeLessThanOrEqual(PIN_EDGE.x + 1e-9);
-			expect(Math.abs(at.y)).toBeLessThanOrEqual(PIN_EDGE.y + 1e-9);
+			expect(at.y).toBeLessThanOrEqual(PIN_EDGE.y + 1e-9);
+			expect(at.y).toBeGreaterThanOrEqual(-PIN_EDGE.bottom - 1e-9);
 		}
 	});
 

@@ -4,8 +4,12 @@ import type { WorldMaterials } from './materials';
 import type { DoorTell } from './rooms';
 import { captionSprite, tellIcon, type Animator } from './tells';
 
-/** How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD corners. */
-export const PIN_EDGE = { x: 0.86, y: 0.74 };
+/**
+ * How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD
+ * corners. `y` is the top; the bottom band sits higher, above hud/'s captions and controls hint,
+ * so a line shown at the bottom never covers a pin (#246 review).
+ */
+export const PIN_EDGE = { x: 0.86, y: 0.74, bottom: 0.55 };
 /** A tell this far inside the frame is fully on screen, so its pin hides. */
 const ON_SCREEN = { x: 0.95, y: 0.92 };
 /** Closest two pins may sit along the same edge, in normalised screen units, so their captions don't overlap. */
@@ -33,7 +37,7 @@ export function pinPoint(ndc: { x: number; y: number }, behind = false): PinAt |
 	// Behind the camera the projection flips; flip it back so the pin still points the right way.
 	const x = behind ? -ndc.x : ndc.x;
 	const y = behind ? -ndc.y : ndc.y;
-	const s = Math.min(PIN_EDGE.x / Math.max(Math.abs(x), 1e-6), PIN_EDGE.y / Math.max(Math.abs(y), 1e-6));
+	const s = Math.min(PIN_EDGE.x / Math.max(Math.abs(x), 1e-6), (y < 0 ? PIN_EDGE.bottom : PIN_EDGE.y) / Math.max(Math.abs(y), 1e-6));
 	return captionOnly ? { x: x * s, y: y * s, captionOnly } : { x: x * s, y: y * s };
 }
 
@@ -52,9 +56,12 @@ export function spreadPins(points: (PinAt | null)[]): (PinAt | null)[] {
 		const limit = along === 'y' ? PIN_EDGE.y : PIN_EDGE.x;
 		pins.sort((a, b) => a[along] - b[along]);
 		for (let i = 1; i < pins.length; i++) pins[i]![along] = Math.max(pins[i]![along], pins[i - 1]![along] + PIN_GAP);
-		// If that pushed the last ones off the end, slide the run back inside.
+		// If that pushed the last ones off the end, slide the run back inside, but not past the other end.
 		const over = pins[pins.length - 1]![along] - limit;
 		if (over > 0) for (const p of pins) p[along] -= over;
+		const low = along === 'y' ? -PIN_EDGE.bottom : -PIN_EDGE.x;
+		const under = low - pins[0]![along];
+		if (under > 0) for (const p of pins) p[along] += under;
 	}
 	return out;
 }

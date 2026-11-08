@@ -45,7 +45,7 @@ const MUSIC = [
 			[0, V],
 			[22, F],
 			[40, { ...F, enemies: 3 }],
-			[56, F],
+			[56, F, true],
 			[66, { ...F, guardian: true }],
 			[86, { ...F, guardian: true, mourning: true }],
 			[98, V],
@@ -121,11 +121,33 @@ const momentHits = timeline((add) => {
 	add('new-heir', 3, 0);
 });
 
-/** [file, music state, cues, length]. */
+/** A fight from the first spawn to the last crunch (#256): the lift in, then the drums handing over to room-clear. */
+const clearHits = (() => {
+	const hits = timeline((add) => {
+		add('rusher-tell', 0.6, 0.4);
+		add('swing', 0.25);
+		add('hit', 0.5, 0.3);
+		add('swing', 0.25);
+		add('crunch', 2.5, 0.3);
+		add('caster-tell', 0.9, -0.5);
+		add('caster-shot', 1.5, -0.5);
+		add('swing', 0.3, -0.3);
+		add('hit', 0.6, -0.3);
+		add('swing', 0.3, -0.3);
+		add('crunch', 2, -0.3);
+		add('swing', 0.3, 0.2);
+		add('crunch', 0, 0.2);
+	}).map((h) => ({ ...h, at: h.at + 4 }));
+	const last = hits.at(-1).at;
+	return { hits: [...hits, { cue: 'room-clear', at: last + 0.5 }], clear: last };
+})();
+
+/** [file, music state or timeline, cues, length]. */
 const MIXES = [
 	['08-mix-forest-fight', { ...F, enemies: 3 }, fightHits, 18],
 	['09-mix-village-life', V, villageHits, 20],
 	['12-mix-new-moments', F, momentHits, 26],
+	['13-mix-fight-to-clear', [[0, F], [5, { ...F, enemies: 3 }], [clearHits.clear, F, true]], clearHits.hits, clearHits.clear + 8],
 ];
 
 async function compress(wav) {

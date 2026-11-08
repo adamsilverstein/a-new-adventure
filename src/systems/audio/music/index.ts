@@ -3,8 +3,8 @@ import { C5, semis } from '../cues/notes';
 import { makeNoise, Synth } from '../synth';
 import { bass, bed, drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, LOOP_BEATS, STEMS, type StemId } from './score';
-import { Sequencer, type ScheduledNote } from './sequencer';
+import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, STEMS, type StemId } from './score';
+import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 
@@ -22,6 +22,11 @@ export const ROOM_WET = 0.24;
 
 /** Where each player stands, left to right, so the band has some width. */
 const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
+
+/** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
+export const CLEAR_HANDOVER = 0.5;
+
+const fighting = (s: MusicState) => !s.mourning && (s.enemies > 0 || s.guardian);
 
 /** Music level under the pause menu: still there, out of the way. */
 export const PAUSED_LEVEL = 0.3;
@@ -56,6 +61,11 @@ export class Music {
 	private keyBar = -1;
 	private rekeyPending = false;
 	private paused = false;
+	/** One-off notes outside the loop (the fight's lift and its resolve), in time order. */
+	private extra: ScheduledNote[] = [];
+	/** The fight's loop stays quiet before this beat (under the lift) and from `quietFrom` (after a clear). */
+	private holdUntil = 0;
+	private quietFrom = Infinity;
 	notes = 0;
 	/** Average milliseconds of main-thread time per `update()`. */
 	updateMs = 0;
@@ -85,15 +95,47 @@ export class Music {
 		this.stems = stems;
 	}
 
-	/** Move every stem toward its level for `state`, starting at context time `at`. */
-	setState(state: MusicState, at = this.ac.currentTime): void {
+	/**
+	 * Move every stem toward its level for `state`, starting at context time
+	 * `at`. A fight starting lifts in with an accent (#256); `cleared` (the
+	 * last enemy down) rolls the drums into the `room-clear` cue instead of
+	 * letting them fade.
+	 */
+	setState(state: MusicState, at = this.ac.currentTime, cleared = false): void {
 		const next = layerGains(state);
+		const lift = fighting(state) && !fighting(this.state);
+		const resolve = cleared && !fighting(state) && fighting(this.state);
+		if (lift) this.lift(at);
+		if (resolve) this.resolve(at);
 		for (const id of STEMS) {
 			if (next[id] === this.targets[id]) continue;
-			this.stems[id].gain.setTargetAtTime(next[id], at, fadeTime(id, next[id] > this.targets[id]));
+			const rising = next[id] > this.targets[id];
+			if (id === 'combat' && resolve) this.stems[id].gain.setTargetAtTime(next[id], at + CLEAR_HANDOVER, 0.25);
+			// The accent has to land at full strength, so the drums come straight in.
+			else if (id === 'combat' && lift) this.stems[id].gain.setTargetAtTime(next[id], at, 0.02);
+			else this.stems[id].gain.setTargetAtTime(next[id], at, fadeTime(id, rising));
 		}
 		this.state = state;
 		this.targets = next;
+	}
+
+	/** The accent on the next eighth, then a climb to the first downbeat a bar or more on, where the groove starts. */
+	private lift(at: number): void {
+		const from = Math.ceil(this.seq.beatAt(at + 0.05) * 2) / 2;
+		const to = Math.ceil((from + BEATS_PER_BAR) / BEATS_PER_BAR) * BEATS_PER_BAR;
+		const chord = CHORDS[Math.floor(from / BEATS_PER_BAR) % BARS]!;
+		this.extra = liftNotes(from, to, chord).map(({ beat, note }) => ({ stem: 'combat' as const, time: this.seq.timeOf(beat), beat, note, loop: Math.floor(beat / LOOP_BEATS) }));
+		this.holdUntil = to;
+		this.quietFrom = Infinity;
+	}
+
+	/** Stop the loop where it's been handed out to, and roll the toms into the cue. */
+	private resolve(at: number): void {
+		this.quietFrom = this.seq.cursor;
+		this.extra = RESOLVE.map(({ at: dt, note }) => {
+			const beat = this.seq.beatAt(at + dt);
+			return { stem: 'combat' as const, time: at + dt, beat, note, loop: Math.floor(beat / LOOP_BEATS) };
+		});
 	}
 
 	/**
@@ -114,7 +156,15 @@ export class Music {
 	/** Schedule the notes due in the next lookahead window. */
 	update(now = this.ac.currentTime): void {
 		const t0 = this.opts.perfNow?.();
-		const due = this.seq.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002);
+		const due = this.seq
+			.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002)
+			.filter((n) => n.stem !== 'combat' || (n.beat >= this.holdUntil && n.beat < this.quietFrom));
+		const horizon = now + LOOKAHEAD;
+		if (this.extra.length && this.extra[0]!.time < horizon) {
+			const k = this.extra.findIndex((n) => n.time >= horizon);
+			due.push(...this.extra.splice(0, k < 0 ? this.extra.length : k));
+			due.sort((a, b) => a.time - b.time);
+		}
 		for (const n of due) this.play(n);
 		this.notes += due.length;
 		if (t0 !== undefined) this.updateMs += ((this.opts.perfNow!() - t0) - this.updateMs) * 0.05;
@@ -209,7 +259,9 @@ export class Music {
 			case 'explore':
 				return note.note >= 12 ? mbira(s, t, hz, vel * 0.7, dur, 0.08) : marimba(s, t, hz, vel, 0.085);
 			case 'combat':
-				return note.drum ? drum(s, t, note.drum, vel) : bass(s, t, hz, vel);
+				// Low notes are the bass bars; the fills' runs and stabs sit higher on the marimba.
+				if (note.drum) return drum(s, t, note.drum, vel);
+				return note.note < -24 ? bass(s, t, hz, vel) : marimba(s, t, hz, vel, 0.09);
 		}
 	}
 }

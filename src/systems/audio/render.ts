@@ -156,16 +156,17 @@ export async function measureCues(): Promise<CueMeasure[]> {
 
 /**
  * Render the music through a timeline of game states (`[seconds, state]`),
- * at the default settings. For PR samples and the CPU estimate.
+ * at the default settings. For PR samples and the CPU estimate. A third
+ * entry of `true` marks the change as a room clear.
  */
-export async function renderMusic(timeline: [number, MusicState][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+export async function renderMusic(timeline: [number, MusicState, boolean?][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
 	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key, noise: seeded(7) });
 	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
 	for (let t = 0; t < seconds; t += 0.05) {
 		while (pending.length && pending[0]![0] <= t + 0.3) {
-			const [at, state] = pending.shift()!;
-			music.setState(state, at);
+			const [at, state, cleared] = pending.shift()!;
+			music.setState(state, at, cleared);
 		}
 		music.update(t);
 	}
@@ -175,8 +176,9 @@ export async function renderMusic(timeline: [number, MusicState][], seconds: num
 /**
  * Render cues over the music in one context, through the game's own mixer and
  * limiter, at the default settings: the mix checks in the listening pack.
+ * `state` is one music state, or a timeline like `renderMusic`'s.
  */
-export async function renderMix(state: MusicState, hits: Hit[], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+export async function renderMix(state: MusicState | [number, MusicState, boolean?][], hits: Hit[], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
 	let now = 0;
 	Object.defineProperty(ac, 'currentTime', { get: () => now });
@@ -185,8 +187,9 @@ export async function renderMix(state: MusicState, hits: Hit[], seconds: number,
 	let music: Music | null = null;
 	engine.whenReady((c, mixer) => {
 		music = new Music(c, mixer, { key: () => key, noise: seeded(7) });
-		music.setState(state, 0);
+		if (!Array.isArray(state)) music.setState(state, 0);
 	});
+	const states = Array.isArray(state) ? [...state].sort((a, b) => a[0] - b[0]) : [];
 	// The engine makes its context on the first play: a silent tick at 0 builds it, and the music with it.
 	engine.play('ui-move', { gain: 0 });
 	const pending = [...hits].sort((a, b) => a.at - b.at);
@@ -197,6 +200,10 @@ export async function renderMix(state: MusicState, hits: Hit[], seconds: number,
 			engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
 		}
 		now = t;
+		while (music && states.length && states[0]![0] <= t + 0.05) {
+			const [at, next, cleared] = states.shift()!;
+			(music as Music).setState(next, at, cleared);
+		}
 		(music as Music | null)?.update(t);
 	}
 	return ac.startRendering();

@@ -102,13 +102,30 @@ const PIN_HALF = { x: 0.1, y: 0.12 };
  */
 export function keepClear(points: (PinAt | null)[], box: ScreenBox | null): (PinAt | null)[] {
 	if (!box) return points;
-	return points.map((p) => {
+	const onRight = (p: PinAt) => Math.abs(p.x - PIN_EDGE.x) < 1e-6;
+	let moved = false;
+	const out = points.map((p) => {
 		if (!p) return p;
 		const under = p.x + PIN_HALF.x > box.x0 && p.x - PIN_HALF.x < box.x1 && p.y + PIN_HALF.y > box.y0 && p.y - PIN_HALF.y < box.y1;
 		if (!under) return p;
-		const onRight = Math.abs(p.x - PIN_EDGE.x) < 1e-6;
-		return onRight ? { ...p, y: box.y0 - PIN_HALF.y } : { ...p, x: box.x0 - PIN_HALF.x };
+		moved = true;
+		return onRight(p) ? { ...p, y: box.y0 - PIN_HALF.y } : { ...p, x: box.x0 - PIN_HALF.x };
 	});
+	if (!moved) return out;
+	// Moved pins land on one spot, so step the rest of their edge away from the box, PIN_GAP apart.
+	const restack = (pins: PinAt[], along: 'x' | 'y', start: number) => {
+		pins.sort((a, b) => b[along] - a[along]);
+		let next = start;
+		for (const p of pins) {
+			if (p[along] > next) p[along] = next;
+			next = p[along] - PIN_GAP;
+		}
+	};
+	const right = out.filter((p): p is PinAt => !!p && onRight(p) && p.y < box.y1);
+	const top = out.filter((p): p is PinAt => !!p && !onRight(p) && Math.abs(p.y - PIN_EDGE.y) < 1e-6 && p.x < box.x1);
+	restack(right, 'y', box.y0 - PIN_HALF.y);
+	restack(top, 'x', box.x0 - PIN_HALF.x);
+	return out;
 }
 
 export interface TellPin {

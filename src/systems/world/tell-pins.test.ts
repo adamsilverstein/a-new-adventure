@@ -99,6 +99,25 @@ describe('keepClear (#249 review)', () => {
 		expect(none).toBeNull();
 	});
 
+	it('keeps moved pins PIN_GAP apart from each other and from pins already below (#249 review)', () => {
+		const out = keepClear(
+			[
+				{ x: PIN_EDGE.x, y: 0.72 },
+				{ x: PIN_EDGE.x, y: 0.64 },
+				{ x: PIN_EDGE.x, y: 0.45 },
+				{ x: 0.9, y: PIN_EDGE.y },
+				{ x: 0.7, y: PIN_EDGE.y },
+			],
+			minimap,
+		) as { x: number; y: number }[];
+		const right = out.slice(0, 3).map((p) => p.y).sort((a, b) => b - a);
+		expect(right[0]).toBeLessThanOrEqual(minimap.y0 - 0.12 + 1e-9);
+		for (let i = 1; i < right.length; i++) expect(right[i - 1]! - right[i]!).toBeGreaterThanOrEqual(PIN_GAP - 1e-9);
+		const top = out.slice(3).map((p) => p.x).sort((a, b) => b - a);
+		expect(top[0]).toBeLessThanOrEqual(minimap.x0 - 0.1 + 1e-9);
+		expect(top[0]! - top[1]!).toBeGreaterThanOrEqual(PIN_GAP - 1e-9);
+	});
+
 	it('leaves pins alone with no minimap', () => {
 		const pins = [{ x: PIN_EDGE.x, y: 0.7 }];
 		expect(keepClear(pins, null)).toBe(pins);

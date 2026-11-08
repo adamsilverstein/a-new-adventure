@@ -20,7 +20,7 @@
 | No "what now" after the seal; sparing showed nothing (F9) | #215 | The river seal reuses the where-next caption, pointing at the castle portcullis; sparing the troll confirms at once | W3-01, W2-04 |
 | Family story text slips (F10) | #212 | The style-guide lint gains a check for multi-heir lines naming the wrong place | W1-02 |
 | Changes in rooms the player couldn't find (F11) | #212 | Already in the brief: changes favour rooms the family entered; every river room has a map cell | W1-10, W3-03 |
-| Art or audio reads as placeholder (the last row of the table) | - | Adam's listening notes on [#261](https://github.com/adamsilverstein/a-new-adventure/pull/261): the music still sounds synthesized; he wants real-sounding instruments, an ethereal guitar. The river sound builds on that refinement ([#AUDIO_ISSUE](https://github.com/adamsilverstein/a-new-adventure/issues/AUDIO_ISSUE)), which runs alongside wave 1 | W2-09 |
+| Art or audio reads as placeholder (the last row of the table) | - | Adam's listening notes on [#261](https://github.com/adamsilverstein/a-new-adventure/pull/261): the music still sounds synthesized; he wants real-sounding instruments, an ethereal guitar. The river sound builds on that refinement ([#262](https://github.com/adamsilverstein/a-new-adventure/issues/262)), which runs alongside wave 1 | W2-09 |
 
 O8 and O11 stay open: only humans can say it's fun. The human stranger test ([#216](https://github.com/adamsilverstein/a-new-adventure/issues/216)) runs when testers are available, and the M3a check keeps its returning stranger if one is willing (D39).
 

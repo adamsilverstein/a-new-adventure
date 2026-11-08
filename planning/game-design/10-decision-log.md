@@ -1,4 +1,4 @@
-<!-- Generated from interview.db by interview.py export on 2026-11-02. Regenerate rather than edit. -->
+<!-- Generated from interview.db by interview.py export on 2026-11-07. Regenerate rather than edit. -->
 
 # Decision log
 
@@ -696,3 +696,17 @@
 **Alternatives considered:** Keep P0-11's plan for model-generated art and audio, and change both disclosures when it ships
 
 **Consequences:** The 'no image, 3D or audio generation models' sentence in the D43 statement stays true and stays in. Updates P0-11's expectation. If a model is ever used for shipped content or a store asset, this decision is superseded first and both disclosures change before it ships (D43).
+
+
+## D48: Audio direction: a natural mbira and marimba waltz that moves with play  (accepted)
+
+- **Area:** audio
+- **Date:** 2026-11-07T21:45:13
+
+**Decision:** Keep the storybook waltz and the heirloom motif, but replace today's synth timbres with mbira and marimba-like struck tines and bars that sound natural rather than synthesised. Music may be rendered in advance and shipped as audio files, still built in code (D47 stands). The music carries the mood: it is highly dynamic and responsive to the scene, so there are no village or forest ambient beds for now (the M3 river bed stays planned). Concretely: raise the music about 6 dB; fix the quiet cue outliers first, then judge which cues grate; give the fight layer fills, a lift when a fight starts and a resolve when the room clears; add a B theme and variations that change as the player gets further into the world; give death its own sting (the heirloom motif, slowed and minor) before the pad.
+
+**Rationale:** Designer's answers to the #219 listening pack (2026-11-07). The waltz ties to the heirloom chime, the game's signature, but today's tone reads as synthesised. Adam allowed AI-generated audio, then chose code-built, pre-rendered stems as the route, which needs no account and keeps the D43 and D47 disclosures true.
+
+**Alternatives considered:** A darker folk palette (fiddle, lute, drone); AI-generated stems from an external music tool, which would supersede D47 and change both disclosures; quiet synthesised ambient beds for village and forest
+
+**Consequences:** Pre-rendered stems add audio files to the build, so bundle size and loading need watching. Follow-up issues split the work: mix and cue levels, fight fills and room-clear resolve, the death and new-heir stings, the new instruments, and a longer score that varies with depth. No reference soundtracks were named; the next listening pack is the check.

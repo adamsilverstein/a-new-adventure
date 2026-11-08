@@ -1,6 +1,6 @@
 # Working plan (v1.3, M2 gate AI proxy go, 2026-11-02)
 
-The interview is finished: 152 questions answered and 27 decisions made, with 20 more since at the M2 and M3 briefs, the art reviews, the AI disclosure note and the M2 gate (47 in all, D1-D47). The full plan is in documents 00-13. This page is the short version.
+The interview is finished: 152 questions answered and 27 decisions made, with 20 more since at the M2 and M3 briefs, the art reviews, the AI disclosure note, the M2 gate and the first audio listening pass (48 in all, D1-D48). The full plan is in documents 00-13. This page is the short version.
 
 ## Pitch (D26)
 "An action roguelite where every death passes the sword to your heir, and the kingdom remembers everything your family did."
@@ -56,7 +56,7 @@ Adam answered the brief's six questions with the recommended options (D35-D40): 
 
 After the look-dev spike ([#171](https://github.com/adamsilverstein/a-new-adventure/pull/171)) and the chest review ([#162](https://github.com/adamsilverstein/a-new-adventure/pull/162)), Adam chose the Defender of the Crown painted look for set-piece moments only, with play staying 3D (D41), and the chest-scene fixes F1 and F2 before the playtest, with F3 after it (D42).
 
-On the AI disclosure note ([#161](https://github.com/adamsilverstein/a-new-adventure/pull/161)), Adam chose to disclose the code-built art and audio along with the text, without claiming every line is reviewed (D43), and to keep the opt-in in-browser model off Steam, so the Steam launch discloses Pre-Generated only (D44). Adam then picked an in-game render of the grandfather's-chest scene, in the painted set-piece look, as the capsule source (D46; the design itself is still O10), and ruled out image and audio models from now on, so everything stays code-built (D47).
+On the AI disclosure note ([#161](https://github.com/adamsilverstein/a-new-adventure/pull/161)), Adam chose to disclose the code-built art and audio along with the text, without claiming every line is reviewed (D43), and to keep the opt-in in-browser model off Steam, so the Steam launch discloses Pre-Generated only (D44). Adam then picked an in-game render of the grandfather's-chest scene, in the painted set-piece look, as the capsule source (D46; the design itself is still O10), and ruled out image and audio models from now on, so everything stays code-built (D47). After the first audio listening pack ([#219](https://github.com/adamsilverstein/a-new-adventure/issues/219)), Adam kept the storybook waltz but asked for natural mbira and marimba-like instruments in place of the synth tone, fight fills, a score that varies deeper into the world, and music that carries each scene's mood instead of ambient beds; the stems can be pre-rendered from code (D48). The louder music and the death sting he asked for had already landed in [#227](https://github.com/adamsilverstein/a-new-adventure/pull/227).
 
 Throughput re-run with M2's history: under 2 director hours (Adam's estimate) against at most ~175 agent hours puts leverage at about 90x or more, close to the assumed 100x. M3 needs about 50 director hours, so the plan fits; director review, not agent time, is the bottleneck. The figures are estimates until the M3a review log exists.
 

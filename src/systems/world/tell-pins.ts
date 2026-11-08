@@ -4,8 +4,30 @@ import type { WorldMaterials } from './materials';
 import type { DoorTell } from './rooms';
 import { captionSprite, tellIcon, type Animator } from './tells';
 
-/** How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD corners. */
-export const PIN_EDGE = { x: 0.86, y: 0.74 };
+/**
+ * How far from the centre a pin sits, in normalised screen units: clear of the frame and the HUD
+ * corners. `y` is the top. `bottom` is the default bottom band; world/ raises it each frame to
+ * clear whatever hud/ shows along the bottom (`bottomBand`), so a caption doesn't cover a pin (#246, #249 reviews).
+ */
+export const PIN_EDGE = { x: 0.86, y: 0.74, bottom: 0.74 };
+/**
+ * The bottom band never rises above this, however tall the bottom of the HUD gets: any higher
+ * and the south pins land on the heir in the middle of the view (#249 review). On a small
+ * window with a caption up, a pin overlapping the caption beats one sitting on the heir.
+ */
+const BOTTOM_BAND_MIN = 0.45;
+/** Half a pin's height on screen plus a gap, normalised: how far above the HUD's top a pin's centre sits. */
+const PIN_CLEARANCE = 0.14;
+
+/**
+ * The bottom band for pins, from the top edge of the HUD's bottom stack (captions, notes, the
+ * controls hint) in pixels from the top of a frame `height` pixels tall.
+ */
+export function bottomBand(hudTop: number | null, height: number): number {
+	if (hudTop === null || height <= 0) return PIN_EDGE.bottom;
+	const ndc = 1 - (2 * hudTop) / height;
+	return Math.max(BOTTOM_BAND_MIN, Math.min(PIN_EDGE.bottom, -(ndc + PIN_CLEARANCE)));
+}
 /** A tell this far inside the frame is fully on screen, so its pin hides. */
 const ON_SCREEN = { x: 0.95, y: 0.92 };
 /** Closest two pins may sit along the same edge, in normalised screen units, so their captions don't overlap. */
@@ -27,13 +49,13 @@ export interface PinAt {
  * icon is in frame but right at the edge gets only its caption pinned, so two icons never
  * stack (review of #114).
  */
-export function pinPoint(ndc: { x: number; y: number }, behind = false): PinAt | null {
+export function pinPoint(ndc: { x: number; y: number }, behind = false, bottom: number = PIN_EDGE.bottom): PinAt | null {
 	if (!behind && Math.abs(ndc.x) <= ON_SCREEN.x && Math.abs(ndc.y) <= ON_SCREEN.y) return null;
 	const captionOnly = !behind && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
 	// Behind the camera the projection flips; flip it back so the pin still points the right way.
 	const x = behind ? -ndc.x : ndc.x;
 	const y = behind ? -ndc.y : ndc.y;
-	const s = Math.min(PIN_EDGE.x / Math.max(Math.abs(x), 1e-6), PIN_EDGE.y / Math.max(Math.abs(y), 1e-6));
+	const s = Math.min(PIN_EDGE.x / Math.max(Math.abs(x), 1e-6), (y < 0 ? bottom : PIN_EDGE.y) / Math.max(Math.abs(y), 1e-6));
 	return captionOnly ? { x: x * s, y: y * s, captionOnly } : { x: x * s, y: y * s };
 }
 
@@ -41,7 +63,7 @@ export function pinPoint(ndc: { x: number; y: number }, behind = false): PinAt |
  * Spread pins that share an edge so none sits within PIN_GAP of another along it.
  * Returns new points in the same order; nulls (hidden pins) pass through.
  */
-export function spreadPins(points: (PinAt | null)[]): (PinAt | null)[] {
+export function spreadPins(points: (PinAt | null)[], bottom: number = PIN_EDGE.bottom): (PinAt | null)[] {
 	const out = points.map((p) => (p ? { ...p } : null));
 	// Left and right edges run along y; top and bottom along x.
 	const edgeOf = (p: { x: number; y: number }) => (Math.abs(Math.abs(p.x) - PIN_EDGE.x) < 1e-6 ? `x${Math.sign(p.x)}` : `y${Math.sign(p.y)}`);
@@ -52,17 +74,64 @@ export function spreadPins(points: (PinAt | null)[]): (PinAt | null)[] {
 		const limit = along === 'y' ? PIN_EDGE.y : PIN_EDGE.x;
 		pins.sort((a, b) => a[along] - b[along]);
 		for (let i = 1; i < pins.length; i++) pins[i]![along] = Math.max(pins[i]![along], pins[i - 1]![along] + PIN_GAP);
-		// If that pushed the last ones off the end, slide the run back inside.
+		// If that pushed the last ones off the end, slide the run back inside, but not past the other end.
 		const over = pins[pins.length - 1]![along] - limit;
 		if (over > 0) for (const p of pins) p[along] -= over;
+		const low = along === 'y' ? -bottom : -PIN_EDGE.x;
+		const under = low - pins[0]![along];
+		if (under > 0) for (const p of pins) p[along] += under;
 	}
+	return out;
+}
+
+/** A screen box, normalised, that pins keep clear of: the minimap in the top-right corner. */
+export interface ScreenBox {
+	x0: number;
+	x1: number;
+	y0: number;
+	y1: number;
+}
+
+/** Half a pin's size on screen plus a gap, normalised, for keeping clear of a box. */
+const PIN_HALF = { x: 0.1, y: 0.12 };
+
+/**
+ * Move pins out from under `box` (#249 review: the minimap, shown always, sits where the
+ * top-right pins go). A pin on the right edge slides down below it; one on the top edge slides
+ * left of it. Nulls pass through.
+ */
+export function keepClear(points: (PinAt | null)[], box: ScreenBox | null): (PinAt | null)[] {
+	if (!box) return points;
+	const onRight = (p: PinAt) => Math.abs(p.x - PIN_EDGE.x) < 1e-6;
+	let moved = false;
+	const out = points.map((p) => {
+		if (!p) return p;
+		const under = p.x + PIN_HALF.x > box.x0 && p.x - PIN_HALF.x < box.x1 && p.y + PIN_HALF.y > box.y0 && p.y - PIN_HALF.y < box.y1;
+		if (!under) return p;
+		moved = true;
+		return onRight(p) ? { ...p, y: box.y0 - PIN_HALF.y } : { ...p, x: box.x0 - PIN_HALF.x };
+	});
+	if (!moved) return out;
+	// Moved pins land on one spot, so step the rest of their edge away from the box, PIN_GAP apart.
+	const restack = (pins: PinAt[], along: 'x' | 'y', start: number) => {
+		pins.sort((a, b) => b[along] - a[along]);
+		let next = start;
+		for (const p of pins) {
+			if (p[along] > next) p[along] = next;
+			next = p[along] - PIN_GAP;
+		}
+	};
+	const right = out.filter((p): p is PinAt => !!p && onRight(p) && p.y < box.y1);
+	const top = out.filter((p): p is PinAt => !!p && !onRight(p) && Math.abs(p.y - PIN_EDGE.y) < 1e-6 && p.x < box.x1);
+	restack(right, 'y', box.y0 - PIN_HALF.y);
+	restack(top, 'x', box.x0 - PIN_HALF.x);
 	return out;
 }
 
 export interface TellPin {
 	group: Group;
-	/** Where this frame's pin goes on screen, or null while the tell is in view. */
-	aim(camera: Camera): PinAt | null;
+	/** Where this frame's pin goes on screen, or null while the tell is in view; `bottom` is the bottom band. */
+	aim(camera: Camera, bottom?: number): PinAt | null;
 	/** Place the pin at a screen point from aim (after spreadPins), or hide it. */
 	place(at: PinAt | null, camera: Camera): void;
 	animate: Animator;
@@ -109,10 +178,10 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 	return {
 		group,
 		animate: icon.animate,
-		aim(camera) {
+		aim(camera, bottom) {
 			ndc.copy(target()).project(camera);
 			// project() puts points behind the camera at z > 1.
-			return pinPoint(ndc, ndc.z > 1);
+			return pinPoint(ndc, ndc.z > 1, bottom);
 		},
 		place(at, camera) {
 			if (!at) {

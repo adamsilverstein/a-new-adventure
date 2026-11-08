@@ -90,6 +90,18 @@ function look(page: Page, at: string, room: string, via: string | null, heir: [n
 			// A couple of pixels' grace, so touching edges don't count.
 			const hit = (a: Rect, b: Rect) => a.x0 + 2 < b.x1 && b.x0 + 2 < a.x1 && a.y0 + 2 < b.y1 && b.y0 + 2 < a.y1;
 			const overlaps: string[] = [];
+			// Door tell icons must stay off the heir too (#241 review).
+			const heirBox = heirRect();
+			scene.traverse((o: Any) => {
+				if (o.name !== 'tell-icon-anchor' || !heirBox || !shown(o)) return;
+				let door = '';
+				for (let n = o.parent; n && !door; n = n.parent) if (/^door:/.test(n.name)) door = n.name;
+				// The icon inside its halo, which turns to face the camera: a 1.2 m camera-facing square.
+				const c = o.getWorldPosition(V.clone());
+				const pts = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => toPx(c.clone().addScaledVector(right, sx * 0.6).addScaledVector(up, sy * 0.6))));
+				const r = { x0: Math.min(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), x1: Math.max(...pts.map((p) => p.x)), y1: Math.max(...pts.map((p) => p.y)) };
+				if (door && hit(r, heirBox)) overlaps.push(`the ${door} tell icon on the heir`);
+			});
 			labels.forEach((a, i) => {
 				labels.slice(i + 1).forEach((b) => hit(a, b) && overlaps.push(`"${a.text}" (${a.owner}) on "${b.text}" (${b.owner})`));
 				for (const [name, r] of things) if (r && hit(a, r)) overlaps.push(`"${a.text}" (${a.owner}) on the ${name}`);
@@ -143,3 +155,218 @@ test('tell labels: one per exit, at its own door, never on each other, the bank,
 	expect(seen.flatMap((s) => s.labels).length).toBeGreaterThan(5);
 	expect(errors).toEqual([]);
 });
+
+/**
+ * Walk the heir at a door and, after every rendered frame, measure how much of each door caption
+ * and icon covers the heir. `fps` throttles requestAnimationFrame, as a slow machine would (#249 review).
+ */
+for (const fps of [60, 7]) {
+	test(`walking at a door, no tell caption or icon ever covers the heir, at ${fps} fps (#249)`, async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.addInitScript((fps: number) => {
+			const w = window as Any;
+			const raf = window.requestAnimationFrame.bind(window);
+			w.__frameHooks = [] as (() => void)[];
+			let last = 0;
+			window.requestAnimationFrame = (cb: FrameRequestCallback) =>
+				raf(function tick(now: number) {
+					// Throttled: wait out the frame, as a slower display would.
+					if (now - last < 1000 / fps - 2) return raf(tick);
+					last = now;
+					cb(now);
+					for (const h of w.__frameHooks) h();
+				});
+		}, fps);
+		await bootGame(page, `tell-labels-walk-${fps}`, 'renderer=none');
+		const worst = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			g.do('setSettings', { damageTaken: 0 });
+			for (const [room, state] of [
+				['well-yard', 'flooded'],
+				['market-street', 'barricaded'],
+				['pot-corridor', 'collapsed'],
+			]) {
+				const rec = g.ctx.kingdom.room(room);
+				rec.stateId = state;
+				rec.changedInGeneration = 1;
+			}
+			const scene = g.ctx.scene;
+			const cam = g.ctx.camera;
+			type Rect = { x0: number; y0: number; x1: number; y1: number };
+			const V = cam.position.clone();
+			const ndc = (v: Any) => v.clone().project(cam);
+			const box = (c: Any, hw: number, hh: number): Rect => {
+				const right = V.clone().setFromMatrixColumn(cam.matrixWorld, 0);
+				const up = V.clone().setFromMatrixColumn(cam.matrixWorld, 1);
+				const ps = [-1, 1].flatMap((sx) => [-1, 1].map((sy) => ndc(c.clone().addScaledVector(right, sx * hw).addScaledVector(up, sy * hh))));
+				return { x0: Math.min(...ps.map((p: Any) => p.x)), x1: Math.max(...ps.map((p: Any) => p.x)), y0: Math.min(...ps.map((p: Any) => p.y)), y1: Math.max(...ps.map((p: Any) => p.y)) };
+			};
+			const area = (r: Rect) => Math.max(0, r.x1 - r.x0) * Math.max(0, r.y1 - r.y0);
+			const shared = (a: Rect, b: Rect) => area({ x0: Math.max(a.x0, b.x0), x1: Math.min(a.x1, b.x1), y0: Math.max(a.y0, b.y0), y1: Math.min(a.y1, b.y1) });
+			// The heir as drawn (see heirRect above): upright over its feet, 2.3 m tall, 1.1 m wide, 0.4 m of floor in front.
+			const heirBox = (): Rect => {
+				const h = g.ctx.entities.player.position;
+				const right = V.clone().setFromMatrixColumn(cam.matrixWorld, 0);
+				const fx = ndc(V.clone().set(h.x, 0, h.z)).x;
+				const half = Math.abs(ndc(V.clone().set(h.x, 0, h.z).addScaledVector(right, 0.55)).x - fx);
+				return { x0: fx - half, x1: fx + half, y0: ndc(V.clone().set(h.x, 0, h.z + 0.4)).y, y1: ndc(V.clone().set(h.x, 2.3, h.z)).y };
+			};
+			let worst = 0;
+			let frames = 0;
+			const sample = () => {
+				frames++;
+				scene.updateMatrixWorld(true);
+				cam.updateMatrixWorld();
+				const heir = heirBox();
+				scene.traverse((o: Any) => {
+					let shown = true;
+					for (let n = o; n; n = n.parent) if (!n.visible) shown = false;
+					if (!shown) return;
+					let r: Rect | null = null;
+					if (o.isSprite && o.userData.caption && o.name === 'tell-caption') r = box(o.getWorldPosition(V.clone()), o.scale.x / 2, o.scale.y / 2);
+					if (o.name === 'tell-icon-anchor') r = box(o.getWorldPosition(V.clone()), 0.6, 0.6);
+					if (r && shared(r, heir) / area(r) > worst) {
+						worst = shared(r, heir) / area(r);
+						(window as Any).__worstAt = `${o.name} on ${o.parent?.parent?.name ?? ''} with the heir at ${g.ctx.entities.player.position.x.toFixed(2)},${g.ctx.entities.player.position.z.toFixed(2)}`;
+					}
+				});
+			};
+			// Walk up to each changed door from 6 m in, and stop at it.
+			const walks: [number, number, number, number][] = [
+				[-1.5, -4.5, 0, -1],
+				[-9.5, 1, -1, 0],
+				[9.5, 1, 1, 0],
+			];
+			for (const [x, z, mx, mz] of walks) {
+				g.do('enterRoom', 'village');
+				g.ctx.entities.player.teleport({ x, y: 0, z });
+				await new Promise((r) => setTimeout(r, 400));
+				(window as Any).__frameHooks.push(sample);
+				g.move(mx, mz);
+				const start = performance.now();
+				await new Promise<void>((done) => {
+					const check = () => (g.currentRoom !== 'village' || performance.now() - start > 4000 ? done() : setTimeout(check, 30));
+					check();
+				});
+				g.move(0, 0);
+				(window as Any).__frameHooks.length = 0;
+			}
+			return { worst, frames, at: (window as Any).__worstAt };
+		});
+		expect(worst.frames).toBeGreaterThan(10);
+		// Nothing covers more than 2% of itself over the heir, on any frame.
+		expect(worst.worst, worst.at).toBeLessThanOrEqual(0.02);
+		expect(errors).toEqual([]);
+	});
+}
+
+for (const [w, h] of [
+	[960, 540],
+	[640, 360],
+] as const) {
+	test(`edge pins keep clear of the minimap shown always, at ${w}x${h} (#249)`, async ({ page }) => {
+		test.setTimeout(120_000);
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `pins-minimap-${w}`, 'renderer=none');
+		await page.evaluate(() => (window.__game as Any).do('setSettings', { minimap: true, damageTaken: 0 }));
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			const f = g.ctx.overlay.getBoundingClientRect();
+			const map = g.ctx.overlay.querySelector('.minimap');
+			const b = map.getBoundingClientRect();
+			const box = { x0: (2 * (b.left - f.left)) / f.width - 1, x1: (2 * (b.right - f.left)) / f.width - 1, y0: 1 - (2 * (b.bottom - f.top)) / f.height, y1: 1 - (2 * (b.top - f.top)) / f.height };
+			const hits: string[] = [];
+			let pinned = 0;
+			// Spots along the south and west of two wide rooms, so exits to the north and east ride the top-right edges.
+			for (const [room, spots] of [
+				['woodcutter-camp', [[-10, 7], [-5, 7], [0, 7], [-10, 0]]],
+				['village', [[-12, 8], [-6, 8], [-12, 0]]],
+				['forest-edge', [[-10, 6], [-10, 0], [0, 6]]],
+			] as const) {
+				for (const [x, z] of spots) {
+					g.do('enterRoom', room);
+					g.ctx.entities.player.teleport({ x, y: 0, z });
+					await new Promise((r) => setTimeout(r, 350));
+					const cam = g.ctx.camera;
+					cam.updateMatrixWorld();
+					g.ctx.scene.traverse((o: Any) => {
+						if (!o.visible || !/^(exit|tell)-pin:/.test(o.name)) return;
+						pinned++;
+						const p = o.getWorldPosition(o.position.clone()).project(cam);
+						// The pin's own size on screen, about 0.08 by 0.1 normalised.
+						if (p.x + 0.08 > box.x0 && p.x - 0.08 < box.x1 && p.y + 0.1 > box.y0 && p.y - 0.1 < box.y1) hits.push(`${o.name} in ${room} at ${x},${z}`);
+					});
+				}
+			}
+			return { hits, pinned };
+		});
+		expect(seen.pinned).toBeGreaterThan(5);
+		expect(seen.hits).toEqual([]);
+		expect(errors).toEqual([]);
+	});
+}
+
+for (const [w, h, textScale] of [
+	[640, 360, 1],
+	[960, 540, 1.5],
+] as const) {
+	test(`with a caption up, no edge pin lands on the heir, at ${w}x${h} and text ${textScale}x (#249)`, async ({ page }) => {
+		test.setTimeout(180_000);
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.setViewportSize({ width: w, height: h });
+		await bootGame(page, `pins-heir-${w}`, 'renderer=none');
+		await page.evaluate((textScale) => (window.__game as Any).do('setSettings', { textScale, damageTaken: 0 }), textScale);
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Any;
+			const seenRooms = new Set<string>();
+			const queue = ['village'];
+			const arrivals: [string, string][] = [];
+			while (queue.length) {
+				const room = queue.shift()!;
+				if (seenRooms.has(room)) continue;
+				seenRooms.add(room);
+				g.do('enterRoom', room);
+				for (const d of g.world.doors) {
+					arrivals.push([room, d.id]);
+					queue.push(d.to);
+				}
+			}
+			const hits: string[] = [];
+			let pinned = 0;
+			// Each arrival, then the middle of the room and partway towards its south wall, where the heir sits mid-screen.
+			const spots = arrivals.flatMap(([room, via]) => [[room, via, null], [room, via, [0, 0]], [room, via, [0, 3]]] as [string, string, [number, number] | null][]);
+			for (const [room, via, at] of spots) {
+				g.do('enterRoom', room, via);
+				if (at) g.ctx.entities.player.teleport({ x: at[0], y: 0, z: at[1] });
+				// A caption up along the bottom, as a room's place line shows on entry.
+				g.ctx.bus.emit('bark:show', { id: 'test-caption', text: 'The branches close overhead. Somewhere ahead, the seal is waiting.', speaker: null, position: null, durationMs: 60_000, channel: 'bark' });
+				await new Promise((r) => setTimeout(r, 300));
+				const cam = g.ctx.camera;
+				cam.updateMatrixWorld();
+				const V = cam.position.clone();
+				const right = V.clone().setFromMatrixColumn(cam.matrixWorld, 0);
+				const ndc = (v: Any) => v.clone().project(cam);
+				const p = g.ctx.entities.player.position;
+				const fx = ndc(V.clone().set(p.x, 0, p.z)).x;
+				const half = Math.abs(ndc(V.clone().set(p.x, 0, p.z).addScaledVector(right, 0.55)).x - fx);
+				const heir = { x0: fx - half, x1: fx + half, y0: ndc(V.clone().set(p.x, 0, p.z + 0.4)).y, y1: ndc(V.clone().set(p.x, 2.3, p.z)).y };
+				g.ctx.scene.traverse((o: Any) => {
+					if (!o.visible || !/^(exit|tell)-pin:/.test(o.name)) return;
+					pinned++;
+					const c = ndc(o.getWorldPosition(o.position.clone()));
+					if (c.x + 0.08 > heir.x0 && c.x - 0.08 < heir.x1 && c.y + 0.1 > heir.y0 && c.y - 0.1 < heir.y1) hits.push(`${o.name} in ${room} from ${via}${at ? ` at ${at}` : ''}`);
+				});
+			}
+			return { hits, pinned, arrivals: arrivals.length };
+		});
+		expect(seen.arrivals).toBeGreaterThan(40);
+		expect(seen.pinned).toBeGreaterThan(20);
+		expect(seen.hits).toEqual([]);
+		expect(errors).toEqual([]);
+	});
+}

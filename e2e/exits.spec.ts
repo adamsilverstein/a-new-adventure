@@ -114,6 +114,37 @@ test("a changed room's door keeps its tell marks uncovered: no exit glow or ston
 	expect(errors).toEqual([]);
 });
 
+test("a changed room's door whose tell leaves the floor bare keeps its exit light and stones (#204)", async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'exit-markers-bare', 'renderer=none');
+	const floors = await page.evaluate(() => {
+		const g = window.__game as Any;
+		for (const [room, state] of [
+			['market-street', 'barricaded'],
+			['well-yard', 'flooded'],
+		]) {
+			const rec = g.ctx.kingdom.room(room);
+			rec.stateId = state;
+			rec.changedInGeneration = 1;
+		}
+		g.do('enterRoom', 'village');
+		const count = (door: string, name: string) => {
+			let n = 0;
+			g.ctx.scene.getObjectByName(`exit-marker:${door}`)?.traverse((o: { name: string }) => void (o.name === name && n++));
+			return n;
+		};
+		const world = g.world as { doors: { id: string; tell: string | null }[] };
+		return {
+			north: [world.doors.find((d) => d.id === 'north')?.tell, count('north', 'exit-floor'), count('north', 'exit-arrow')],
+			west: [world.doors.find((d) => d.id === 'west')?.tell, count('west', 'exit-floor'), count('west', 'exit-arrow')],
+		};
+	});
+	// Barricaded leaves the threshold bare, so it keeps the light; the flood's water keeps its floor to itself.
+	expect(floors).toEqual({ north: ['barricaded', 3, 2], west: ['flooded', 0, 2] });
+	expect(errors).toEqual([]);
+});
+
 test('walking straight into every exit of every room fires it, and so does standing anywhere on its light (#208)', async ({ page }) => {
 	test.setTimeout(240_000);
 	const errors: string[] = [];

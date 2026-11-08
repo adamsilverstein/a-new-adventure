@@ -47,6 +47,13 @@ export function tellAnchors(side: WallSide): TellAnchors {
 	return { icon: { x: south * 1.2, y: 2.6, z: 2.6 }, caption: { x: south * 1.2, y: 2.1, z: 3.4 } };
 }
 
+/**
+ * Tells that leave the threshold floor bare, so their door keeps its exit light and stones
+ * as well as the tell (#204). The rest mark the floor itself (water, scorch, cracks, rubble,
+ * thicket), and the light would cover them (#199).
+ */
+export const BARE_THRESHOLD_TELLS: ReadonlySet<DoorTell['kind']> = new Set(['barricaded', 'cleared']);
+
 export interface TellVisual {
 	group: Group;
 	animate: Animator;
@@ -165,8 +172,13 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			break;
 		}
 		case 'barricaded': {
-			piece(kit.plank({ w: 2.6, seed: 7 }), 0, 1.2, 0.3, 0.6);
-			piece(kit.plank({ w: 2.6, seed: 8 }), 0, 1.2, 0.36, -0.6);
+			// Spare boards propped against the wall either side: the room behind was boarded up, but
+			// boards across this opening would read as a barred door (#204).
+			// Two wide boards a side, so they still read from across the room (#249 review).
+			for (const [side, seed] of [[-1, 7], [1, 8]] as const) {
+				piece(kit.plank({ w: 2.4, h: 0.36, seed }), side * 1.55, 1.15, 0.25, -side * 1.25);
+				piece(kit.plank({ w: 2.1, h: 0.36, seed: seed + 10 }), side * 1.85, 1.0, 0.35, -side * 1.35);
+			}
 			break;
 		}
 		case 'cleared': {

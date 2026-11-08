@@ -255,9 +255,9 @@ export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: {
 		animate: (t) => {
 			arrow.position.z = 0.1 * Math.sin(t * 4);
 		},
-		aim(camera: Camera) {
+		aim(camera: Camera, bottom?: number) {
 			ndc.copy(target()).project(camera);
-			const at = pinPoint(ndc, ndc.z > 1);
+			const at = pinPoint(ndc, ndc.z > 1, bottom);
 			// At the very edge of the frame the threshold is mostly cut off, so the arrow still shows.
 			// Exits have no caption, so it never stacks on anything.
 			return at && { x: at.x, y: at.y };

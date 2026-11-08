@@ -34,9 +34,12 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildTellPin, spreadPins, type TellPin } from './tell-pins';
+import { bottomBand, buildTellPin, keepClear, spreadPins, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
-import { buildTell, tellIcon, type Animator } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+
+/** A door tell's icon with its halo, on screen, metres. */
+const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -405,7 +408,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 
 		// Tell for the room behind this door.
-		let tellKind: string | null = null;
+		let tellKind: DoorTell['kind'] | null = null;
 		if (target) {
 			const behind = ctx.kingdom.room(door.to);
 			const tell = target.states[behind.stateId]?.tell;
@@ -418,12 +421,19 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const caption = visual.group.getObjectByName('tell-caption');
 				const halo = visual.group.getObjectByName('tell-halo');
 				const captionHome = caption?.position.clone();
+				const icon = visual.group.getObjectByName('tell-icon-anchor');
+				const iconHome = icon?.position.clone();
+				let lastT: number | null = null;
 				animators.push((t) => {
+					const dt = lastT === null ? 0 : t - lastT;
+					lastT = t;
 					visual.animate(t);
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
+					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
+					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
 					caption.visible = nearDoor < 6;
-					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera);
+					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
 				const anchor = visual.group.getObjectByName('tell-icon-anchor');
@@ -441,8 +451,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		// door the heir just came through. A door with a tell pin already has its arrow.
 		if (!blocked) {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
-			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199).
-			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), tellKind === null);
+			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199),
+			// unless it leaves the floor bare (#204).
+			const bare = tellKind === null || BARE_THRESHOLD_TELLS.has(tellKind);
+			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), bare);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
 			exitMarkers.push(marker.group);
@@ -891,6 +903,32 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, kit.house(f), 'interior', 'house');
 	}
 
+	/**
+	 * The bottom band for edge pins: just above the top of hud/'s bottom stack (captions, notes,
+	 * the controls hint), read from the DOM since its height in screen units changes with the
+	 * window size (#249 review).
+	 */
+	function hudBottomBand(): number {
+		const stack = ctx.overlay.querySelector('.hud-toasts');
+		if (!stack) return bottomBand(null, 0);
+		const frame = ctx.overlay.getBoundingClientRect();
+		const top = stack.getBoundingClientRect().top - frame.top;
+		return bottomBand(top, frame.height);
+	}
+
+	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
+	function minimapBox(): ScreenBox | null {
+		const map = ctx.overlay.querySelector<HTMLElement>('.minimap');
+		// It fades out with opacity but stays laid out, so its box is only in the way while shown.
+		if (!map || map.dataset.visible !== 'true') return null;
+		const b = map.getBoundingClientRect();
+		if (b.width === 0 || b.height === 0) return null;
+		const f = ctx.overlay.getBoundingClientRect();
+		const nx = (px: number) => (2 * (px - f.left)) / f.width - 1;
+		const ny = (py: number) => 1 - (2 * (py - f.top)) / f.height;
+		return { x0: nx(b.left), x1: nx(b.right), y0: ny(b.bottom), y1: ny(b.top) };
+	}
+
 	return {
 		group,
 		doors,
@@ -907,7 +945,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const hide = env.inCinematic?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
-				const spread = spreadPins(pins.map((pin) => (hide ? null : pin.aim(ctx.camera))));
+				const bottom = hudBottomBand();
+				const spread = keepClear(
+					spreadPins(
+						pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
+						bottom,
+					),
+					minimapBox(),
+				);
 				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
 			}
 		},

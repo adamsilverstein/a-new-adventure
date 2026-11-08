@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
+import { bottomBand, keepClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
 
 describe('pinPoint', () => {
 	it('hides the pin while the tell is on screen', () => {
@@ -17,7 +17,9 @@ describe('pinPoint', () => {
 		expect(right.y / right.x).toBeCloseTo(0.1 / 1.03);
 		// woodcutter-camp's shortcut tell, far below the frame.
 		const below = pinPoint({ x: 0.05, y: -2.8 })!;
-		expect(below.y).toBeCloseTo(-PIN_EDGE.y);
+		expect(below.y).toBeCloseTo(-PIN_EDGE.bottom);
+		// With a raised bottom band, it sits on that instead.
+		expect(pinPoint({ x: 0.05, y: -2.8 }, false, 0.5)!.y).toBeCloseTo(-0.5);
 		expect(Math.abs(below.x)).toBeLessThan(PIN_EDGE.x);
 	});
 
@@ -25,7 +27,8 @@ describe('pinPoint', () => {
 		for (const [x, y] of [[3, 3], [-5, 0.2], [0.1, 9], [-1.2, -1.1]] as const) {
 			const at = pinPoint({ x, y })!;
 			expect(Math.abs(at.x)).toBeLessThanOrEqual(PIN_EDGE.x + 1e-9);
-			expect(Math.abs(at.y)).toBeLessThanOrEqual(PIN_EDGE.y + 1e-9);
+			expect(at.y).toBeLessThanOrEqual(PIN_EDGE.y + 1e-9);
+			expect(at.y).toBeGreaterThanOrEqual(-PIN_EDGE.bottom - 1e-9);
 		}
 	});
 
@@ -56,5 +59,67 @@ describe('spreadPins', () => {
 	it('leaves well-spaced pins where they are', () => {
 		const pins = [{ x: 0.2, y: PIN_EDGE.y }, { x: -0.5, y: PIN_EDGE.y }];
 		expect(spreadPins(pins)).toEqual(pins);
+	});
+});
+
+describe('bottomBand (#249 review)', () => {
+	it('keeps bottom pins above the top of the HUD stack where there is room, and out of the middle where there is not', () => {
+		// The HUD's bottom stack, in CSS pixels from the bottom: roughly the same at every size, so a larger share of a small frame.
+		for (const [height, stack] of [
+			[720, 140],
+			[720, 100],
+			[540, 80],
+		] as const) {
+			const band = bottomBand(height - stack, height);
+			const top = -1 + (2 * stack) / height;
+			expect(-band).toBeGreaterThan(top + 0.1);
+			expect(band).toBeLessThanOrEqual(PIN_EDGE.bottom);
+		}
+		// 640x360 with a caption up: the stack fills nearly half the frame, and the band stops short of the heir.
+		expect(bottomBand(360 - 160, 360)).toBe(0.45);
+	});
+
+	it('falls back to the default band with no HUD, and never rises towards the middle', () => {
+		expect(bottomBand(null, 720)).toBe(PIN_EDGE.bottom);
+		expect(bottomBand(10, 720)).toBe(0.45);
+	});
+});
+
+describe('keepClear (#249 review)', () => {
+	// The minimap at 960x540, normalised.
+	const minimap = { x0: 0.875, x1: 0.975, y0: 0.62, y1: 0.76 };
+
+	it('slides a right-edge pin below the minimap and a top-edge one left of it', () => {
+		const [right, top, clear, none] = keepClear([{ x: PIN_EDGE.x, y: 0.7 }, { x: 0.8, y: PIN_EDGE.y }, { x: PIN_EDGE.x, y: -0.2 }, null], minimap);
+		expect(right!.x).toBe(PIN_EDGE.x);
+		expect(right!.y).toBeLessThan(minimap.y0 - 0.1);
+		expect(top!.y).toBe(PIN_EDGE.y);
+		expect(top!.x).toBeLessThan(minimap.x0 - 0.05);
+		expect(clear).toEqual({ x: PIN_EDGE.x, y: -0.2 });
+		expect(none).toBeNull();
+	});
+
+	it('keeps moved pins PIN_GAP apart from each other and from pins already below (#249 review)', () => {
+		const out = keepClear(
+			[
+				{ x: PIN_EDGE.x, y: 0.72 },
+				{ x: PIN_EDGE.x, y: 0.64 },
+				{ x: PIN_EDGE.x, y: 0.45 },
+				{ x: 0.9, y: PIN_EDGE.y },
+				{ x: 0.7, y: PIN_EDGE.y },
+			],
+			minimap,
+		) as { x: number; y: number }[];
+		const right = out.slice(0, 3).map((p) => p.y).sort((a, b) => b - a);
+		expect(right[0]).toBeLessThanOrEqual(minimap.y0 - 0.12 + 1e-9);
+		for (let i = 1; i < right.length; i++) expect(right[i - 1]! - right[i]!).toBeGreaterThanOrEqual(PIN_GAP - 1e-9);
+		const top = out.slice(3).map((p) => p.x).sort((a, b) => b - a);
+		expect(top[0]).toBeLessThanOrEqual(minimap.x0 - 0.1 + 1e-9);
+		expect(top[0]! - top[1]!).toBeGreaterThanOrEqual(PIN_GAP - 1e-9);
+	});
+
+	it('leaves pins alone with no minimap', () => {
+		const pins = [{ x: PIN_EDGE.x, y: 0.7 }];
+		expect(keepClear(pins, null)).toBe(pins);
 	});
 });

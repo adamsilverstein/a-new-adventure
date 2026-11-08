@@ -116,7 +116,7 @@ Five stems run on one `Sequencer` clock, each with its own gain, and the mix goe
 | `melody` | the tune on an mbira: tine modes, a thumb click and the buzzers' rattle |
 | `waltz` | marimba oom-pah-pah, the root on the low bars |
 | `explore` | rippling marimba arpeggio in eighths, a high mbira echo every other bar |
-| `combat` | frame drum, tom, shaker eighths and a low marimba bass |
+| `combat` | frame drum, tom, shaker eighths and a low marimba bass, in three bar patterns with a fill closing each four-bar phrase (a marimba run at bars 8 and 16) |
 
 The instruments are modal (D48, #255): each bar or tine is a few sine partials at its own, mostly inharmonic ratios, the higher ones dying faster, plus a short noise strike that a harder touch brightens. Low bars ring longer than high ones. Notes land up to 12 ms late and vary a little in touch, as a player would. Each stem has a fixed place left to right, and the whole mix plays in a small wooden room: a convolver over about 1.3 s of warm, decaying stereo noise generated at start-up (`ROOM_WET`), so nothing is downloaded or pre-rendered.
 
@@ -132,6 +132,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 - Area comes from `room:entered` (`RoomDef.area`); enemies from `enemy:spawned` / `enemy:died`, cleared on `room:exited`; the guardian fight from `guardian:encountered` (not when friendly) until `guardian:yielded` or `guardian:resolved`; mourning from `player:died` until `run:started`. Cinematics duck the whole music bus (see Mixer).
 - Drums come in with a 0.15 s time constant (well inside a second); other stems rise over about 1.5 s and leave over about 2.5 s.
+- A fight starting (#256) comes in on an accent on the next eighth (frame drum and a marimba chord at full strength), then a bar or so of toms and marimba climbing the chord into the next downbeat, where the loop picks up. When the last enemy in a room dies (the director passes `cleared`), the loop stops where it's been scheduled to, a soft tom roll swells over the half second to the `room-clear` cue, and the drums fade from there (`CLEAR_HANDOVER`). Leaving mid-fight just fades them.
 - The music starts with the context on the first key or pointer press. `frame()` schedules 0.3 s ahead; with the music bus at zero nothing is scheduled. If frames stop (a background tab), the clock skips ahead to the next beat instead of playing the backlog.
 - Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the synthesis runs on the audio thread. Offline, 30 s of a forest fight renders in about 2.1 s on an M-series Mac (about 7% of one core), up from 1.4 s before the #255 instruments and room.
 
@@ -139,7 +140,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 - **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key. Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
 - **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
-- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, and the chime. Samples are saved as MP3 when ffmpeg is installed.
+- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, the chime, and a fight from first spawn to `room-clear` (13). Samples are saved as MP3 when ffmpeg is installed.
 
 ## Debug
 

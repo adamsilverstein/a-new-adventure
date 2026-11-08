@@ -93,13 +93,82 @@ const explore: NoteEvent[] = CHORDS.flatMap((chord, i) => {
 	return notes;
 });
 
-/** Light percussion and a pulsing bass: frame drum on one, tom on the and-of-two, shaker eighths. */
-const combat: NoteEvent[] = CHORDS.flatMap((chord, i) => [
-	{ beat: at(i + 1, 0), note: 0, dur: 0.5, vel: 1, drum: 'kick' as const },
-	{ beat: at(i + 1, 1.5), note: 0, dur: 0.5, vel: 0.7, drum: 'tom' as const },
-	...[0, 0.5, 1, 1.5, 2, 2.5].map((b) => ({ beat: at(i + 1, b), note: 0, dur: 0.25, vel: b % 1 === 0 ? 0.5 : 0.8, drum: 'shaker' as const })),
-	...[0, 1, 2].map((b) => ({ beat: at(i + 1, b), note: chord[0]! - 24, dur: 0.8, vel: b === 0 ? 1 : 0.7 })),
-]);
+/** Shaker eighths, leaning on the off-beats. */
+const shaker = (bar: number, vel = 1): NoteEvent[] =>
+	[0, 0.5, 1, 1.5, 2, 2.5].map((b) => ({ beat: at(bar, b), note: 0, dur: 0.25, vel: (b % 1 === 0 ? 0.5 : 0.8) * vel, drum: 'shaker' as const }));
+const hit = (bar: number, b: number, kind: 'kick' | 'tom', vel: number): NoteEvent => ({ beat: at(bar, b), note: 0, dur: 0.5, vel, drum: kind });
+/** Bass bars on each beat. Notes this low play on the bass; higher ones on the marimba (index.ts). */
+const pulse = (bar: number, root: number): NoteEvent[] => [0, 1, 2].map((b) => ({ beat: at(bar, b), note: root - 24, dur: 0.8, vel: b === 0 ? 1 : 0.7 }));
+const bar = (bar: number, b: number, note: number, vel: number, dur = 0.5): NoteEvent => ({ beat: at(bar, b), note, dur, vel });
+
+/**
+ * The fight's bar patterns (#256), so it isn't one loop: the plain groove, an
+ * answering one with a second kick and a marimba stab on the off-beat, and a
+ * busier one with toms on two and three. The fourth bar of every phrase is a fill.
+ */
+const GROOVES: ((n: number, chord: readonly number[]) => NoteEvent[])[] = [
+	(n) => [hit(n, 0, 'kick', 1), hit(n, 1.5, 'tom', 0.7), ...shaker(n)],
+	(n, c) => [hit(n, 0, 'kick', 1), hit(n, 2, 'kick', 0.55), hit(n, 1.5, 'tom', 0.6), bar(n, 1.5, c[2]!, 0.55), bar(n, 2.5, c[1]!, 0.45), ...shaker(n, 0.8)],
+	(n) => [hit(n, 0, 'kick', 1), hit(n, 1, 'tom', 0.55), hit(n, 2, 'tom', 0.7), hit(n, 2.5, 'tom', 0.5), ...shaker(n)],
+];
+
+/**
+ * Fills on the last bar of each four-bar phrase. A short one rolls the toms
+ * down over beats two and three; the phrase-ending one at bars 8 and 16 runs
+ * up the chord on the marimba against the toms, into the next downbeat.
+ */
+function fill(n: number, c: readonly number[], big: boolean): NoteEvent[] {
+	if (!big) return [hit(n, 0, 'kick', 1), ...[1, 1.5, 2, 2.5].map((b, k) => hit(n, b, 'tom', 0.5 + k * 0.12)), ...shaker(n, 0.6)];
+	const run = [c[0]!, c[1]!, c[2]!, c[0]! + 12, c[1]! + 12];
+	return [
+		hit(n, 0, 'kick', 1),
+		...run.map((note, k) => bar(n, 0.5 + k * 0.5, note, 0.5 + k * 0.1)),
+		hit(n, 2, 'tom', 0.75),
+		hit(n, 2.5, 'tom', 0.9),
+		hit(n, 2.5, 'kick', 0.6),
+	];
+}
+
+/** The fight: frame drum, toms, shaker and bass bars, varied bar to bar with a fill every four bars. */
+const combat: NoteEvent[] = CHORDS.flatMap((chord, i) => {
+	const n = i + 1;
+	const drums = n % 4 === 0 ? fill(n, chord, n % 8 === 0) : GROOVES[i % 4 === 2 ? (i < 8 ? 0 : 2) : i % 4]!(n, chord);
+	// The pulse rests under the big fill so the run speaks.
+	return n % 8 === 0 ? [...drums, ...pulse(n, chord[0]!).slice(0, 1)] : [...drums, ...pulse(n, chord[0]!)];
+});
+
+/**
+ * The lift when a fight starts (#256): an accent, then toms climbing in
+ * eighths with the marimba running up the chord, into the downbeat at `to`
+ * where the groove takes over. Beats are absolute, from the music's clock.
+ */
+export function liftNotes(from: number, to: number, chord: readonly number[]): { beat: number; note: NoteEvent }[] {
+	const out: { beat: number; note: NoteEvent }[] = [
+		{ beat: from, note: { beat: 0, note: 0, dur: 0.5, vel: 1, drum: 'kick' } },
+		{ beat: from, note: { beat: 0, note: chord[0]! - 24, dur: 1, vel: 1 } },
+		{ beat: from, note: { beat: 0, note: chord[0]!, dur: 1, vel: 1 } },
+		{ beat: from, note: { beat: 0, note: chord[2]!, dur: 1, vel: 0.8 } },
+	];
+	const shape = [chord[0]!, chord[1]!, chord[2]!];
+	const steps = Math.round((to - from) * 2);
+	for (let k = 1; k < steps; k++) {
+		const rise = k / steps;
+		out.push({ beat: from + k / 2, note: { beat: 0, note: 0, dur: 0.5, vel: 0.4 + 0.5 * rise, drum: 'tom' } });
+		out.push({ beat: from + k / 2, note: { beat: 0, note: shape[k % 3]! + 12 * Math.floor(k / 3), dur: 0.5, vel: 0.45 + 0.45 * rise } });
+	}
+	out.push({ beat: to, note: { beat: 0, note: chord[0]! + 12, dur: 1, vel: 1 } });
+	return out;
+}
+
+/**
+ * The fight resolving into the `room-clear` cue (#227), which starts `CLEAR_AFTER_CRUNCH` (0.5 s) after the
+ * last enemy dies: a soft tom roll swelling over that half second, so the drums hand over to the cue's toms
+ * instead of just fading. Times are seconds after the death.
+ */
+export const RESOLVE: readonly { at: number; note: NoteEvent }[] = [0.12, 0.22, 0.31, 0.39].map((at, k) => ({
+	at,
+	note: { beat: 0, note: 0, dur: 0.25, vel: 0.35 + k * 0.15, drum: 'tom' as const },
+}));
 
 export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, combat };
 

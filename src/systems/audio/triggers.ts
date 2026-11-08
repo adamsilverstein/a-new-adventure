@@ -8,6 +8,7 @@ const CHIME_AFTER_CHEST = 0.35;
 
 /** The fallen phrase waits for the hurt sting; room-clear for the last crunch. */
 const FALLEN_AFTER_HURT = 0.35;
+/** The music hands its drums over to room-clear at the same moment (music/index.ts CLEAR_HANDOVER). */
 const CLEAR_AFTER_CRUNCH = 0.5;
 /** The card's phrase lands just after the card starts to show. */
 const NEW_HEIR_DELAY = 0.2;

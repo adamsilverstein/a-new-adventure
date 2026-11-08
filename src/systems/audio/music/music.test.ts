@@ -2,7 +2,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
-import { Music, PAUSED_LEVEL, ROOM_WET } from '.';
+import { CLEAR_HANDOVER, Music, PAUSED_LEVEL, ROOM_WET } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
@@ -11,7 +11,7 @@ import { MusicDirector } from './director';
 import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 import type { STEMS } from './score';
 import { LOOP_BEATS, SCORE, secondsPerBeat } from './score';
-import { LOOKAHEAD, notesBetween, Sequencer } from './sequencer';
+import { LOOKAHEAD, notesBetween, Sequencer, type ScheduledNote } from './sequencer';
 
 const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 
@@ -200,5 +200,120 @@ describe('instruments (#255)', () => {
 		const ac = new FakeAudioContext();
 		new Music(ac as unknown as BaseAudioContext, new Mixer(ac as unknown as BaseAudioContext, DEFAULT_SETTINGS), { noise: () => 0.5 });
 		expect(ac.gains.some((g) => g.gain.value === ROOM_WET)).toBe(true);
+	});
+});
+
+describe('the fight layer (#256)', () => {
+	const combatBars = () => {
+		const bars = new Map<number, string[]>();
+		for (const n of SCORE.combat) {
+			const bar = Math.floor(n.beat / 3);
+			bars.set(bar, [...(bars.get(bar) ?? []), `${n.beat % 3}:${n.drum ?? (n.note < -24 ? 'bass' : 'bar')}`]);
+		}
+		return [...bars.values()].map((b) => b.sort().join(' '));
+	};
+
+	it('varies bar to bar, with a fill closing every four-bar phrase', () => {
+		const bars = combatBars();
+		expect(bars).toHaveLength(16);
+		expect(new Set(bars).size).toBeGreaterThanOrEqual(5);
+		const fills = [3, 7, 11, 15];
+		for (const i of fills) {
+			expect(bars.filter((b, j) => b === bars[i] && !fills.includes(j))).toHaveLength(0);
+			const late = SCORE.combat.filter((n) => Math.floor(n.beat / 3) === i && n.beat % 3 >= 1);
+			expect(late.filter((n) => n.drum === 'tom' || (!n.drum && n.note >= -24)).length).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	function setup() {
+		const fake = new FakeAudioContext();
+		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5 });
+		const played: ScheduledNote[] = [];
+		const play = (music as unknown as { play: (n: ScheduledNote) => void }).play.bind(music);
+		(music as unknown as { play: (n: ScheduledNote) => void }).play = (n) => {
+			played.push(n);
+			play(n);
+		};
+		const run = (until: number) => {
+			for (let t = fake.currentTime; t <= until; t += 1 / 60) {
+				fake.currentTime = t;
+				music.update(t);
+			}
+		};
+		const combat = (from = 0, to = Infinity) => played.filter((n) => n.stem === 'combat' && n.time >= from && n.time < to);
+		music.setState(forest, 0);
+		return { fake, music, run, combat };
+	}
+	const fromScore = (n: ScheduledNote) => SCORE.combat.includes(n.note);
+
+	it('comes in on an accent and a one-bar climb into the groove', () => {
+		const t = setup();
+		t.run(5);
+		t.music.setState({ ...forest, enemies: 3 }, t.fake.currentTime);
+		const start = t.fake.currentTime;
+		t.run(start + 6);
+		const notes = t.combat();
+		const accent = notes[0]!;
+		expect(accent.note.drum).toBe('kick');
+		expect(accent.note.vel).toBe(1);
+		expect(fromScore(accent)).toBe(false);
+		expect(accent.time - start).toBeLessThan(0.5);
+		const groove = notes.find(fromScore)!;
+		// The loop picks up on a downbeat after at least a bar of climb.
+		expect(groove.beat % 3).toBe(0);
+		expect(groove.beat - accent.beat).toBeGreaterThanOrEqual(3);
+		const climb = notes.filter((n) => n.time > accent.time && n.time < groove.time);
+		expect(climb.every((n) => !fromScore(n))).toBe(true);
+		const toms = climb.filter((n) => n.note.drum === 'tom').map((n) => n.note.vel);
+		expect(toms.length).toBeGreaterThanOrEqual(5);
+		expect(toms).toEqual([...toms].sort((a, b) => a - b));
+	});
+
+	it('rolls into the room-clear cue when the last enemy dies, then stops', () => {
+		const t = setup();
+		t.music.setState({ ...forest, enemies: 2 }, 0);
+		t.run(8);
+		const death = t.fake.currentTime;
+		t.music.setState(forest, death, true);
+		t.run(death + 4);
+		// Only what was already handed out plays from the loop; then the roll, swelling into the cue.
+		expect(t.combat(death + LOOKAHEAD).filter(fromScore)).toHaveLength(0);
+		const roll = t.combat(death).filter((n) => !fromScore(n));
+		expect(roll.map((n) => n.note.drum)).toEqual(['tom', 'tom', 'tom', 'tom']);
+		expect(roll.map((n) => n.note.vel)).toEqual([...roll.map((n) => n.note.vel)].sort((a, b) => a - b));
+		expect(Math.max(...roll.map((n) => n.time))).toBeLessThan(death + CLEAR_HANDOVER);
+	});
+
+	it('just fades when the heir leaves mid-fight', () => {
+		const t = setup();
+		t.music.setState({ ...forest, enemies: 2 }, 0);
+		t.run(8);
+		const exit = t.fake.currentTime;
+		t.music.setState(forest, exit);
+		t.run(exit + 4);
+		expect(t.combat(exit + LOOKAHEAD).every(fromScore)).toBe(true);
+	});
+
+	it('marks the last death in a room as a clear, but not leaving it or a guardian fight', () => {
+		const bus = new EventBus<GameEvents>();
+		const clears: boolean[] = [];
+		new MusicDirector(bus, (_, cleared) => clears.push(!!cleared));
+		const at = { x: 0, y: 0, z: 0 };
+		const spawn = (id: string) => bus.emit('enemy:spawned', { id, kind: 'rusher', roomId: 'r', position: at });
+		const die = (id: string) => bus.emit('enemy:died', { id, kind: 'rusher', roomId: 'r', position: at });
+		spawn('a');
+		spawn('b');
+		die('a');
+		die('b');
+		expect(clears).toEqual([false, false, false, true]);
+		clears.length = 0;
+		spawn('c');
+		bus.emit('room:exited', { roomId: 'r' });
+		expect(clears).toEqual([false, false]);
+		clears.length = 0;
+		bus.emit('guardian:encountered', { guardianId: 'stag', roomId: 'g', disposition: 'friendly', generation: 1 });
+		spawn('d');
+		die('d');
+		expect(clears).toEqual([false, false]);
 	});
 });

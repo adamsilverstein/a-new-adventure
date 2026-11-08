@@ -11,15 +11,31 @@ export const MINIMAP_REACH = { x: 2, y: 3 };
 export const MINIMAP_MAX_SHARE = { width: 0.3, height: 0.45 };
 /** Smallest scale before the minimap shows fewer rows instead of shrinking further. */
 export const MINIMAP_MIN_SCALE = 0.5;
+/**
+ * The floor with one row either side of the heir (#247). Dropping those rows
+ * hides the rooms north and south, often the changed one the map is for, so
+ * they get to shrink further first.
+ */
+export const MINIMAP_NEIGHBOUR_MIN_SCALE = 0.4;
+
+/** Below this the rooms are too small to read, so the minimap hides rather than draw specks (#251). */
+export const MINIMAP_UNREADABLE_SCALE = 0.2;
+
+/** The scale floor for a minimap showing `reach` rows either side of the heir. */
+export const minimapFloor = (reach: number): number => (reach === 1 ? MINIMAP_NEIGHBOUR_MIN_SCALE : MINIMAP_MIN_SCALE);
 
 /**
  * How far to scale a minimap of `natural` size (at scale 1) to fit `room`.
- * Never above 1; `fits` is false when it would go below MINIMAP_MIN_SCALE.
+ * Never above 1; `fits` is false when it would go below `floor`.
  */
-export function minimapScale(natural: { width: number; height: number }, room: { width: number; height: number }): { scale: number; fits: boolean } {
+export function minimapScale(
+	natural: { width: number; height: number },
+	room: { width: number; height: number },
+	floor = MINIMAP_MIN_SCALE,
+): { scale: number; fits: boolean } {
 	if (natural.width <= 0 || natural.height <= 0) return { scale: 1, fits: true };
 	const scale = Math.min(1, room.width / natural.width, room.height / natural.height);
-	return scale >= MINIMAP_MIN_SCALE ? { scale, fits: true } : { scale: Math.max(scale, 0), fits: false };
+	return scale >= floor ? { scale, fits: true } : { scale: Math.max(scale, 0), fits: false };
 }
 
 export interface MinimapCell {
@@ -35,13 +51,44 @@ export interface MinimapCell {
 
 /**
  * The cells to draw (#193): known rooms within MINIMAP_REACH of the heir's
- * room (`reachY` rows up and down), placed on the map screen's grid. `generation` is the living heir's;
+ * room (`reachY` rows up and down, out to the nearest fresh room each side), placed
+ * on the map screen's grid. `generation` is the living heir's;
  * a room changed in it changed at the last life's end.
  */
-export function minimapCells(known: MapRoom[], generation: number, reachY = MINIMAP_REACH.y): MinimapCell[] {
+/** How far past `reachY` the rows stretch toward fresh rooms: both sides, the nearer side only, or not at all. */
+export type MinimapStretch = 'both' | 'near' | 'none';
+
+const isFresh = (r: MapRoom, generation: number) => r.stateLabel !== null && r.changedInGeneration === generation;
+
+/** Known rooms in the full window around the heir (MINIMAP_REACH), with the heir's room. */
+function inWindow(known: MapRoom[]): { here: MapRoom; rooms: MapRoom[] } | null {
 	const here = known.find((r) => r.current);
-	if (!here) return [];
-	const near = known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= reachY);
+	if (!here) return null;
+	return { here, rooms: known.filter((r) => Math.abs(r.cell.x - here.cell.x) <= MINIMAP_REACH.x && Math.abs(r.cell.y - here.cell.y) <= MINIMAP_REACH.y) };
+}
+
+export function minimapCells(known: MapRoom[], generation: number, reachY = MINIMAP_REACH.y, stretch: MinimapStretch = 'both'): MinimapCell[] {
+	const window = inWindow(known);
+	if (!window) return [];
+	const { here, rooms: inColumns } = window;
+	// Rows kept on each side: `reachY`, stretched to the nearest fresh room on that side the full window
+	// would show (#250), as far as `stretch` allows (the fit picks it, #251). The rows between stay too,
+	// so the grid keeps its true distances.
+	const nearestFresh = (side: -1 | 1) => {
+		const dys = inColumns.filter((r) => isFresh(r, generation)).map((r) => (r.cell.y - here.cell.y) * side).filter((d) => d > 0);
+		return dys.length ? Math.min(...dys) : 0;
+	};
+	let freshUp = nearestFresh(-1);
+	let freshDown = nearestFresh(1);
+	if (stretch === 'none') freshUp = freshDown = 0;
+	else if (stretch === 'near' && freshUp && freshDown) {
+		// Keep the closer side (north on a tie), drop the other.
+		if (freshUp <= freshDown) freshDown = 0;
+		else freshUp = 0;
+	}
+	const up = Math.max(reachY, freshUp);
+	const down = Math.max(reachY, freshDown);
+	const near = inColumns.filter((r) => r.cell.y >= here.cell.y - up && r.cell.y <= here.cell.y + down);
 	const minX = Math.min(...near.map((r) => r.cell.x));
 	const minY = Math.min(...near.map((r) => r.cell.y));
 	return near.map((r) => ({
@@ -49,9 +96,23 @@ export function minimapCells(known: MapRoom[], generation: number, reachY = MINI
 		col: r.cell.x - minX + 1,
 		row: r.cell.y - minY + 1,
 		current: r.current,
-		fresh: r.stateLabel !== null && r.changedInGeneration === generation,
+		fresh: isFresh(r, generation),
 		links: r.links,
 	}));
+}
+
+/** Sides with a fresh room in the full window that `cells` leaves out, for the edge markers (#251). */
+export function missedFresh(known: MapRoom[], generation: number, cells: MinimapCell[]): { north: boolean; south: boolean } {
+	const window = inWindow(known);
+	const shown = new Set(cells.map((c) => c.roomId));
+	const out = { north: false, south: false };
+	if (!window) return out;
+	for (const r of window.rooms) {
+		if (!isFresh(r, generation) || shown.has(r.roomId)) continue;
+		if (r.cell.y < window.here.cell.y) out.north = true;
+		else if (r.cell.y > window.here.cell.y) out.south = true;
+	}
+	return out;
 }
 
 /**
@@ -65,7 +126,7 @@ export class Minimap {
 	private readonly grid = document.createElement('div');
 	private left = 0;
 	private always = false;
-	/** Reasons it must stay hidden: 'cinematic', 'dead', 'paused'. */
+	/** Reasons it must stay hidden: 'cinematic', 'dead', 'paused', 'fit' (no room to draw it). */
 	private readonly blocked = new Set<string>();
 
 	constructor() {
@@ -79,7 +140,17 @@ export class Minimap {
 		this.sync();
 	}
 
-	render(cells: MinimapCell[]): void {
+	/** Draw `cells`; `missed` puts a small arrow on the box's top or bottom edge toward a fresh room left out. */
+	render(cells: MinimapCell[], missed = { north: false, south: false }): void {
+		for (const side of ['north', 'south'] as const) {
+			let edge = this.root.querySelector<HTMLElement>(`.minimap-edge-${side}`);
+			if (!edge) {
+				edge = document.createElement('span');
+				edge.className = `minimap-edge minimap-edge-${side}`;
+				this.root.append(edge);
+			}
+			edge.hidden = !missed[side];
+		}
 		this.grid.replaceChildren(
 			...cells.map((c) => {
 				const cell = document.createElement('span');

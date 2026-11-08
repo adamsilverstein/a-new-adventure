@@ -39,3 +39,94 @@ test('without a renderer there are no set pieces to paint', async ({ page }) => 
 	await bootGame(page, 'setpiece-none', 'renderer=none');
 	expect(await page.evaluate(() => 'setPiece' in (window.__game as object))).toBe(false);
 });
+
+test.describe('family tree portraits', () => {
+	type Stats = { painted: number; cached: number };
+	const stats = (page: Page) => page.evaluate(() => (window.__game as unknown as { familyPortraits: Stats }).familyPortraits);
+	const painted = (page: Page) => page.evaluate(() => document.querySelectorAll('.family-portrait-painted').length);
+
+	async function heirs(page: Page, count: number, query = ''): Promise<void> {
+		await bootGame(page, `setpiece-family-${count}-${query || 'webgl'}`, query);
+		for (let generation = 2; generation <= count; generation++) {
+			await page.evaluate(() => window.__game!.do('nextGeneration'));
+			await page.waitForFunction((n) => window.__game!.generation === n, generation);
+			if (await page.evaluate(() => (window.__game as unknown as { awaitingContinue: number | null }).awaitingContinue !== null)) {
+				await page.evaluate(() => window.__game!.do('continueRun'));
+			}
+		}
+	}
+	const twoHeirs = (page: Page, query = '') => heirs(page, 2, query);
+
+	test('are painted when the tab opens, and cached for the next time', async ({ page }) => {
+		await twoHeirs(page);
+		expect(await stats(page)).toEqual({ painted: 0, cached: 0 });
+		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+		await expect.poll(() => painted(page)).toBe(2);
+		expect(await stats(page)).toEqual({ painted: 2, cached: 2 });
+		const label = await page.evaluate(() => document.querySelector('.family-portrait-painted')!.getAttribute('aria-label'));
+		expect(label).toMatch(/^Portrait of /);
+		await page.evaluate(() => window.__game!.do('closeMenu'));
+		await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
+		// Cached portraits swap in as the tab renders, with nothing new painted.
+		const reopened = await page.evaluate(() => {
+			window.__game!.do('openMenu', 'family');
+			return document.querySelectorAll('.family-portrait-painted').length;
+		});
+		expect(reopened).toBe(2);
+		expect(await stats(page)).toEqual({ painted: 2, cached: 2 });
+	});
+
+	/** In the page, the moment the first portrait paints: run `action` ('close' or 'map') and return the count. */
+	const atFirstPaint = (page: Page, action: 'close' | 'map') =>
+		page.evaluate(
+			(act) =>
+				new Promise<number>((done) => {
+					const g = window.__game as unknown as { familyPortraits: Stats; do(a: string): void };
+					const poll = () => {
+						if (g.familyPortraits.painted < 1) return void requestAnimationFrame(poll);
+						if (act === 'close') g.do('closeMenu');
+						else document.querySelector<HTMLElement>('[role="tab"][aria-controls="panel-map"]')!.click();
+						done(g.familyPortraits.painted);
+					};
+					poll();
+				}),
+			action,
+		);
+	const frames = (page: Page, n: number) =>
+		page.evaluate(
+			(count) =>
+				new Promise<void>((done) => {
+					let left = count;
+					const tick = () => (--left ? requestAnimationFrame(tick) : done());
+					requestAnimationFrame(tick);
+				}),
+			n,
+		);
+
+	test('stop painting when the menu closes, so none paint during play', async ({ page }) => {
+		await heirs(page, 8);
+		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+		const atClose = await atFirstPaint(page, 'close');
+		expect(atClose).toBe(1);
+		await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
+		// Thirty frames of play: the queue would paint one portrait a frame if it were still running.
+		await frames(page, 30);
+		expect((await stats(page)).painted).toBe(1);
+	});
+
+	test('stop painting when the menu switches to another tab', async ({ page }) => {
+		await heirs(page, 8);
+		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+		expect(await atFirstPaint(page, 'map')).toBe(1);
+		expect(await page.evaluate(() => (window.__game as unknown as { menuTab: string }).menuTab)).toBe('map');
+		await frames(page, 30);
+		expect((await stats(page)).painted).toBe(1);
+	});
+
+	test('keep the placeholders without a renderer', async ({ page }) => {
+		await twoHeirs(page, 'renderer=none');
+		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+		await expect.poll(() => page.evaluate(() => document.querySelectorAll('svg.family-portrait').length)).toBe(2);
+		expect(await painted(page)).toBe(0);
+	});
+});

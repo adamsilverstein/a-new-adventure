@@ -106,17 +106,19 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 ## Music
 
-[`music/`](music/) plays a slow lullaby waltz (3/4, 84 BPM, a 16-bar loop of about 34 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run.
+[`music/`](music/) plays a slow lullaby waltz on marimba and mbira (3/4, 84 BPM, a 16-bar loop of about 34 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run.
 
 Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:
 
 | Stem | Sound |
 |---|---|
-| `pad` | two detuned sines and a filtered triangle holding the chord |
-| `melody` | the tune on the music box |
-| `waltz` | plucked oom-pah-pah |
-| `explore` | rippling pluck arpeggio in eighths, a high tine echo every other bar |
-| `combat` | frame drum, tom, shaker eighths and a rounded bass pulse |
+| `pad` | a soft bed under the bar's chord, like a bowed bar: a sine and a quiet octave, slow to bloom |
+| `melody` | the tune on an mbira: tine modes, a thumb click and the buzzers' rattle |
+| `waltz` | marimba oom-pah-pah, the root on the low bars |
+| `explore` | rippling marimba arpeggio in eighths, a high mbira echo every other bar |
+| `combat` | frame drum, tom, shaker eighths and a low marimba bass |
+
+The instruments are modal (D48, #255): each bar or tine is a few sine partials at its own, mostly inharmonic ratios, the higher ones dying faster, plus a short noise strike that a harder touch brightens. Low bars ring longer than high ones. Notes land up to 12 ms late and vary a little in touch, as a player would. Each stem has a fixed place left to right, and the whole mix plays in a small wooden room: a convolver over about 1.3 s of warm, decaying stereo noise generated at start-up (`ROOM_WET`), so nothing is downloaded or pre-rendered.
 
 Game state only moves stem gains, so stems never drift: a stem that fades in rejoins on the shared beat, and a stem at zero isn't scheduled at all. [`director.ts`](music/director.ts) reads the state from events, and [`mix.ts`](music/mix.ts) maps it to levels:
 
@@ -131,7 +133,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 - Area comes from `room:entered` (`RoomDef.area`); enemies from `enemy:spawned` / `enemy:died`, cleared on `room:exited`; the guardian fight from `guardian:encountered` (not when friendly) until `guardian:yielded` or `guardian:resolved`; mourning from `player:died` until `run:started`. Cinematics duck the whole music bus (see Mixer).
 - Drums come in with a 0.15 s time constant (well inside a second); other stems rise over about 1.5 s and leave over about 2.5 s.
 - The music starts with the context on the first key or pointer press. `frame()` schedules 0.3 s ahead; with the music bus at zero nothing is scheduled. If frames stop (a background tab), the clock skips ahead to the next beat instead of playing the backlog.
-- Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the synthesis runs on the audio thread.
+- Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the synthesis runs on the audio thread. Offline, 30 s of a forest fight renders in about 2.1 s on an M-series Mac (about 7% of one core), up from 1.4 s before the #255 instruments and room.
 
 ## Adding to it (wave 2)
 

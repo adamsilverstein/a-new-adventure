@@ -2,7 +2,9 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
-import { Music, PAUSED_LEVEL } from '.';
+import { Music, PAUSED_LEVEL, ROOM_WET } from '.';
+import { makeNoise, Synth } from '../synth';
+import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
 import { MusicDirector } from './director';
@@ -169,5 +171,34 @@ describe('music director', () => {
 		expect(d.state.area).toBe('village');
 		expect(states.length).toBeGreaterThan(5);
 		d.dispose();
+	});
+});
+
+describe('instruments (#255)', () => {
+	const synthOn = (ac: FakeAudioContext) => new Synth(ac as unknown as BaseAudioContext, makeNoise(ac as unknown as BaseAudioContext), ac.createGain() as unknown as AudioNode);
+	const ringFor = (ac: FakeAudioContext) => Math.max(...ac.sources.filter((s) => s.kind === 'oscillator').map((s) => s.stopped! - s.started!));
+
+	it('rings a low marimba bar longer than a high one', () => {
+		const low = new FakeAudioContext();
+		marimba(synthOn(low), 0, 130, 1);
+		const high = new FakeAudioContext();
+		marimba(synthOn(high), 0, 1046, 1);
+		expect(ringFor(low)).toBeGreaterThan(ringFor(high) * 1.5);
+	});
+
+	it('brightens a harder stroke without making the fundamental much louder', () => {
+		const soft = new FakeAudioContext();
+		mbira(synthOn(soft), 0, 523, 0.3, 0.7);
+		const hard = new FakeAudioContext();
+		mbira(synthOn(hard), 0, 523, 1, 0.7);
+		const peak = (ac: FakeAudioContext) => ac.gains.map((g) => g.gain.target).filter((v) => v > 0.001);
+		expect(peak(hard).length).toBeGreaterThanOrEqual(peak(soft).length);
+		expect(Math.max(...peak(hard))).toBeLessThan(Math.max(...peak(soft)) * 2);
+	});
+
+	it('plays the music in a room built in code', () => {
+		const ac = new FakeAudioContext();
+		new Music(ac as unknown as BaseAudioContext, new Mixer(ac as unknown as BaseAudioContext, DEFAULT_SETTINGS), { noise: () => 0.5 });
+		expect(ac.gains.some((g) => g.gain.value === ROOM_WET)).toBe(true);
 	});
 });

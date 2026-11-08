@@ -1,7 +1,7 @@
 import type { Mixer } from '../mixer';
 import { C5, semis } from '../cues/notes';
 import { makeNoise, Synth } from '../synth';
-import { bass, drum, musicBox, pad, pluck } from './instruments';
+import { bass, bed, drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
 import { BARS, BEATS_PER_BAR, LOOP_BEATS, STEMS, type StemId } from './score';
 import { Sequencer, type ScheduledNote } from './sequencer';
@@ -16,6 +16,12 @@ const LEAD_IN = 0.15;
  * 20 dB under the effect peaks at the default settings, nearly lost in play.
  */
 export const MUSIC_TRIM = 2;
+
+/** How much of the small wooden room the music plays in (#255). */
+export const ROOM_WET = 0.24;
+
+/** Where each player stands, left to right, so the band has some width. */
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
 
 /** Music level under the pause menu: still there, out of the way. */
 export const PAUSED_LEVEL = 0.3;
@@ -44,6 +50,8 @@ export class Music {
 	/** Every stem goes through this on its way to the music bus, so pausing can pull the whole mix down. */
 	private readonly out: GainNode;
 	private readonly trim: GainNode;
+	private readonly room: AudioNode[] = [];
+	private readonly random: () => number;
 	private key: number | null = null;
 	private keyBar = -1;
 	private rekeyPending = false;
@@ -57,17 +65,21 @@ export class Music {
 		mixer: Mixer,
 		private readonly opts: MusicOptions = {},
 	) {
+		this.random = opts.noise ?? Math.random;
 		this.noise = makeNoise(ac, opts.noise);
 		this.seq = new Sequencer(ac.currentTime + LEAD_IN);
 		this.out = ac.createGain();
 		this.trim = ac.createGain();
 		this.trim.gain.value = MUSIC_TRIM;
 		this.out.connect(this.trim).connect(mixer.bus('music'));
+		this.buildRoom();
 		const stems = {} as Record<StemId, GainNode>;
 		for (const id of STEMS) {
 			const g = ac.createGain();
 			g.gain.value = this.targets[id];
-			g.connect(this.out);
+			const pan = ac.createStereoPanner();
+			pan.pan.value = STEM_PAN[id];
+			g.connect(pan).connect(this.out);
 			stems[id] = g;
 		}
 		this.stems = stems;
@@ -133,6 +145,38 @@ export class Music {
 		for (const id of STEMS) this.stems[id].disconnect();
 		this.out.disconnect();
 		this.trim.disconnect();
+		for (const n of this.room) n.disconnect();
+	}
+
+	/**
+	 * A small wooden room over the whole mix, so the bars and tines ring into
+	 * a space instead of straight out of the speakers: a convolver over about
+	 * 1.3 s of warm, decaying stereo noise, generated here, so nothing is downloaded.
+	 */
+	private buildRoom(): void {
+		const ac = this.ac;
+		if (typeof (ac as Partial<BaseAudioContext>).createConvolver !== 'function') return;
+		const rate = ac.sampleRate;
+		const len = Math.floor(rate * 1.3);
+		const ir = ac.createBuffer(2, len, rate);
+		for (let ch = 0; ch < 2; ch++) {
+			const data = ir.getChannelData(ch);
+			let lp = 0;
+			for (let i = 0; i < len; i++) {
+				const time = i / rate;
+				// Darker as it decays, like air and wood soaking up the highs.
+				const k = 0.55 + 0.4 * Math.exp(-time * 6);
+				lp += k * ((this.random() * 2 - 1) - lp);
+				// About -60 dB at 1.2 s, with a short gap before the first reflections.
+				data[i] = time < 0.008 ? 0 : lp * Math.exp(-time * 5.8);
+			}
+		}
+		const conv = ac.createConvolver();
+		conv.buffer = ir;
+		const wet = ac.createGain();
+		wet.gain.value = ROOM_WET;
+		this.out.connect(conv).connect(wet).connect(this.trim);
+		this.room.push(conv, wet);
 	}
 
 	/** The key for notes in `bar` (bars count from the start, not the loop). Notes arrive in time order. */
@@ -151,17 +195,21 @@ export class Music {
 		const s = new Synth(this.ac, this.noise, this.stems[stem], this.opts.noise);
 		const dur = note.dur * this.seq.spb;
 		const hz = C5 * semis(note.note + this.keyAt(Math.floor(beat / BEATS_PER_BAR)));
+		// Players are never perfectly on the grid or even: a few milliseconds late and a little uneven in touch.
+		const t = stem === 'pad' ? time : time + this.random() * 0.012;
+		const vel = Math.min(1, note.vel * (0.9 + this.random() * 0.2));
 		switch (stem) {
 			case 'pad':
-				return pad(s, time, hz, note.vel, dur);
+				return bed(s, t, hz, note.vel, dur);
 			case 'melody':
-				return musicBox(s, time, hz, note.vel, dur);
+				return mbira(s, t, hz, vel, dur, 0.13);
 			case 'waltz':
-				return pluck(s, time, hz, note.vel, dur);
+				// The low root on one sits on the bass bars; the chord answers higher up.
+				return marimba(s, t, hz, vel, note.note < -12 ? 0.13 : 0.075);
 			case 'explore':
-				return note.note >= 12 ? musicBox(s, time, hz, note.vel * 0.7, dur) : pluck(s, time, hz, note.vel, dur);
+				return note.note >= 12 ? mbira(s, t, hz, vel * 0.7, dur, 0.08) : marimba(s, t, hz, vel, 0.085);
 			case 'combat':
-				return note.drum ? drum(s, time, note.drum, note.vel) : bass(s, time, hz, note.vel, dur);
+				return note.drum ? drum(s, t, note.drum, vel) : bass(s, t, hz, vel);
 		}
 	}
 }

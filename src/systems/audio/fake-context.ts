@@ -77,6 +77,9 @@ export class FakeAudioContext {
 	createBiquadFilter() {
 		return Object.assign(new FakeNode('filter'), { type: 'lowpass', Q: new FakeParam(1), frequency: new FakeParam(350) });
 	}
+	createConvolver() {
+		return Object.assign(new FakeNode('convolver'), { buffer: null as unknown });
+	}
 	createOscillator() {
 		const s = new FakeSource('oscillator');
 		this.sources.push(s);

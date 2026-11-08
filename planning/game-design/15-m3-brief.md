@@ -2,9 +2,27 @@
 
 *The hand-off to the M3 build agents. Builds on D34 (M3 one region per step), [14-m2-brief.md](14-m2-brief.md), [03-macro-structure.md](03-macro-structure.md) and the merged M2 slice ([#106](https://github.com/adamsilverstein/a-new-adventure/pull/106), [docs/M2-INTEGRATION.md](../../docs/M2-INTEGRATION.md)). Planning issue: [#134](https://github.com/adamsilverstein/a-new-adventure/issues/134).*
 
-## Status: planned, not started
+## Status: M3a re-read against #34, issues filed
 
 **Build starts after the M2 stranger playtest ([#34](https://github.com/adamsilverstein/a-new-adventure/issues/34)).** This brief is the plan on today's evidence. #34 is the first real test of the hook, and its findings can reshape M3a: change the room count, move budget from content to tells, or change the troll. [What #34 could change](#what-34-could-change-in-m3a) lists the findings that would. The lead re-reads this brief against the #34 report before filing any M3a issue.
+
+### The #34 re-read (2026-11-08)
+
+#34 ran as an AI proxy ([gate.md](../../docs/playtest/sessions/gate.md)): three AI players, a go on the rule, readability proven and fun not. Every finding has a merged fix ([#207](https://github.com/adamsilverstein/a-new-adventure/issues/207)-[#215](https://github.com/adamsilverstein/a-new-adventure/issues/215), [#204](https://github.com/adamsilverstein/a-new-adventure/issues/204)). Read against [What #34 could change](#what-34-could-change-in-m3a), **M3a goes ahead as written: 15 rooms, the troll, the river's turn.** None of the table's triggers fired: the tells reached all three players (11 of 11 changed rooms entered after their tell), runs had choices once they lasted, and the stag spare was the strongest moment in any session. The findings add these rules to the tasks:
+
+| #34 finding | Fixed by | M3a rule | Task |
+|---|---|---|---|
+| Exits didn't read as exits; blocked exits gave no feedback (F1, F7) | #192, #204, #208, #209, #246 | River rooms get exit markers and barred-exit feedback from their first PR; the room tests cover river doors | W1-04, 05, 06 |
+| Attack aim and controls weren't taught (F2, F5) | #211 | Deflect is a new verb, so it's taught the same way: a one-time hint at the first perched caster | W3-02 |
+| Early runs short and harsh (F3, O12) | #213, #239 | River tuning stays harder (D19); integration measures hits per room with Assist off as well as on | W3-05 |
+| Attack on the death card skipped the card (F4) | #207 | The toll is paid with interact only; attack near the post never pays or starts talk | W2-04 |
+| Chests that couldn't be opened or reached (F8) | #215 | Every river chest and prize is reachable in every state, with its prompt from the side the heir arrives | W1-04, 05, 06, W2-01, 02, 03 |
+| No "what now" after the seal; sparing showed nothing (F9) | #215 | The river seal reuses the where-next caption, pointing at the castle portcullis; sparing the troll confirms at once | W3-01, W2-04 |
+| Family story text slips (F10) | #212 | The style-guide lint gains a check for multi-heir lines naming the wrong place | W1-02 |
+| Changes in rooms the player couldn't find (F11) | #212 | Already in the brief: changes favour rooms the family entered; every river room has a map cell | W1-10, W3-03 |
+| Art or audio reads as placeholder (the last row of the table) | - | Adam's listening notes on [#261](https://github.com/adamsilverstein/a-new-adventure/pull/261): the music still sounds synthesized; he wants real-sounding instruments, an ethereal guitar. The river sound builds on that refinement ([#AUDIO_ISSUE](https://github.com/adamsilverstein/a-new-adventure/issues/AUDIO_ISSUE)), which runs alongside wave 1 | W2-09 |
+
+O8 and O11 stay open: only humans can say it's fun. The human stranger test ([#216](https://github.com/adamsilverstein/a-new-adventure/issues/216)) runs when testers are available, and the M3a check keeps its returning stranger if one is willing (D39).
 
 ## The question
 
@@ -441,7 +459,7 @@ flowchart LR
 
 ## Task list
 
-Milestone M3a River, label `m3a`. Issues are filed only after the #34 re-read. Suggested owners are role names; the lead maps them to the live roster.
+Milestone M3a River, label `m3a`. Issues were filed after the #34 re-read, under the tracking issue (TRACKING). Suggested owners are role names; the lead maps them to the live roster.
 
 | Id | Task | Suggested owner | Owner folder | Depends on |
 |---|---|---|---|---|

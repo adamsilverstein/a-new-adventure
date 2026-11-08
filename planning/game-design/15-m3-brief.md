@@ -459,7 +459,7 @@ flowchart LR
 
 ## Task list
 
-Milestone M3a River, label `m3a`. Issues were filed after the #34 re-read, under the tracking issue (TRACKING). Suggested owners are role names; the lead maps them to the live roster.
+Milestone M3a River, label `m3a`. Issues were filed after the #34 re-read, under the tracking issue ([#263](https://github.com/adamsilverstein/a-new-adventure/issues/263)). Suggested owners are role names; the lead maps them to the live roster.
 
 | Id | Task | Suggested owner | Owner folder | Depends on |
 |---|---|---|---|---|

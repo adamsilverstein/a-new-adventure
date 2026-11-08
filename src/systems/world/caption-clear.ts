@@ -99,6 +99,7 @@ export function placeClearOfHeir(
 	if (state.side !== 0 && side !== state.side && fits(state.side) && cost(state.side) <= cost(side) + HYSTERESIS) side = state.side;
 	state.side = side;
 	// Clamped to the frame: if neither side fits, it stops at the edge rather than leaving the screen.
-	const shiftNdc = side > 0 ? raise - over(1) : -(lower - over(-1));
+	// Never towards the heir, though: a home already past the edge stays put rather than stepping onto it.
+	const shiftNdc = side > 0 ? Math.max(0, raise - over(1)) : Math.min(0, -(lower - over(-1)));
 	settle(shiftNdc / perUp, perUp, up, side);
 }

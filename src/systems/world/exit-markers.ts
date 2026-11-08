@@ -20,7 +20,7 @@ import {
 } from 'three';
 import { PALETTE } from '@art/palette';
 import { DOOR_TRIGGER_DEPTH } from './geometry';
-import { pinPoint, type TellPin } from './tell-pins';
+import { pinPoint, type PinAt, type TellPin } from './tell-pins';
 import type { Animator } from './tells';
 
 /** Warm lamplight for exits; colour-safe swaps it for white, so exits read by value alone. */
@@ -250,6 +250,7 @@ export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: {
 	const plane = new Plane(new Vector3(0, 1, 0), -PIN_HEIGHT);
 	const hit = new Vector3();
 	const screen = new Vector2();
+	const point: PinAt = { x: 0, y: 0 };
 	return {
 		group,
 		animate: (t) => {
@@ -257,10 +258,11 @@ export function buildExitPin(mats: ExitMaterials, target: () => Vector3, door: {
 		},
 		aim(camera: Camera, bottom?: number) {
 			ndc.copy(target()).project(camera);
-			const at = pinPoint(ndc, ndc.z > 1, bottom);
+			const at = pinPoint(ndc, ndc.z > 1, bottom, point);
 			// At the very edge of the frame the threshold is mostly cut off, so the arrow still shows.
 			// Exits have no caption, so it never stacks on anything.
-			return at && { x: at.x, y: at.y };
+			if (at) at.captionOnly = false;
+			return at;
 		},
 		place(at, camera) {
 			if (!at) {

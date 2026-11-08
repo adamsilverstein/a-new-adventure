@@ -123,3 +123,24 @@ describe('keepClear (#249 review)', () => {
 		expect(keepClear(pins, null)).toBe(pins);
 	});
 });
+
+describe('pin loop reuses its points (#200)', () => {
+	it('pinPoint writes into the point it is given', () => {
+		const out = { x: 0, y: 0 };
+		expect(pinPoint({ x: 3, y: 0 }, false, PIN_EDGE.bottom, out)).toBe(out);
+		expect(out).toEqual({ ...pinPoint({ x: 3, y: 0 }), captionOnly: false });
+		expect(pinPoint({ x: 0, y: 0 }, false, PIN_EDGE.bottom, out)).toBeNull();
+	});
+
+	it('spreadPins and keepClear in place match their copying forms', () => {
+		const make = () => [{ x: PIN_EDGE.x, y: 0.7 }, { x: PIN_EDGE.x, y: 0.68 }, null, { x: 0.9, y: PIN_EDGE.y }, { x: -0.2, y: -PIN_EDGE.bottom }, { x: -0.1, y: -PIN_EDGE.bottom }];
+		const minimap = { x0: 0.875, x1: 0.975, y0: 0.62, y1: 0.76 };
+		const copied = keepClear(spreadPins(make()), minimap);
+		const points = make();
+		const objects = points.slice();
+		const moved = keepClear(spreadPins(points, PIN_EDGE.bottom, true), minimap, true);
+		expect(moved).toBe(points);
+		moved.forEach((p, i) => expect(p).toBe(objects[i]));
+		expect(moved).toEqual(copied);
+	});
+});

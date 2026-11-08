@@ -34,7 +34,7 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { bottomBand, buildTellPin, keepClear, spreadPins, type ScreenBox, type TellPin } from './tell-pins';
+import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
@@ -282,6 +282,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	const pins: TellPin[] = [];
+	/** This frame's pin points, one per pin, reused so the pin loop allocates nothing (#200). */
+	const aims: (PinAt | null)[] = [];
 	const pinTarget = new Vector3();
 	/** Lit thresholds, hidden with the pins during cinematics. */
 	const exitMarkers: Group[] = [];
@@ -904,12 +906,44 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	/**
+	 * Where hud/ and the minimap sit, for the pins: re-read from the DOM only after one of them, or
+	 * the overlay, changes size or the minimap shows or hides, since reading boxes every frame can
+	 * force a layout (#200).
+	 */
+	let hudLayoutDirty = true;
+	let pinBottom: number = PIN_EDGE.bottom;
+	let pinAvoid: ScreenBox | null = null;
+	const watched = new Set<Element>();
+	const markDirty = () => {
+		hudLayoutDirty = true;
+	};
+	const resizes = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(markDirty);
+	const shows = typeof MutationObserver === 'undefined' ? null : new MutationObserver(markDirty);
+	function watch(el: Element | null, attributes = false): void {
+		if (!el || watched.has(el)) return;
+		watched.add(el);
+		hudLayoutDirty = true;
+		resizes?.observe(el);
+		if (attributes) shows?.observe(el, { attributes: true, attributeFilter: ['data-visible'] });
+	}
+	function readHudLayout(): void {
+		const stack = ctx.overlay.querySelector('.hud-toasts');
+		const map = ctx.overlay.querySelector<HTMLElement>('.minimap');
+		watch(ctx.overlay);
+		watch(stack);
+		watch(map, true);
+		if (!hudLayoutDirty && resizes && shows) return;
+		hudLayoutDirty = false;
+		pinBottom = hudBottomBand(stack);
+		pinAvoid = minimapBox(map);
+	}
+
+	/**
 	 * The bottom band for edge pins: just above the top of hud/'s bottom stack (captions, notes,
 	 * the controls hint), read from the DOM since its height in screen units changes with the
 	 * window size (#249 review).
 	 */
-	function hudBottomBand(): number {
-		const stack = ctx.overlay.querySelector('.hud-toasts');
+	function hudBottomBand(stack: Element | null): number {
 		if (!stack) return bottomBand(null, 0);
 		const frame = ctx.overlay.getBoundingClientRect();
 		const top = stack.getBoundingClientRect().top - frame.top;
@@ -917,8 +951,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
-	function minimapBox(): ScreenBox | null {
-		const map = ctx.overlay.querySelector<HTMLElement>('.minimap');
+	function minimapBox(map: HTMLElement | null): ScreenBox | null {
 		// It fades out with opacity but stays laid out, so its box is only in the way while shown.
 		if (!map || map.dataset.visible !== 'true') return null;
 		const b = map.getBoundingClientRect();
@@ -945,18 +978,18 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const hide = env.inCinematic?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
-				const bottom = hudBottomBand();
-				const spread = keepClear(
-					spreadPins(
-						pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
-						bottom,
-					),
-					minimapBox(),
-				);
-				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
+				readHudLayout();
+				const bottom = pinBottom;
+				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
+				aims.length = pins.length;
+				for (let i = 0; i < pins.length; i++) aims[i] = hide ? null : pins[i]!.aim(ctx.camera, bottom);
+				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 		},
 		dispose() {
+			resizes?.disconnect();
+			shows?.disconnect();
 			for (const off of unregister) off();
 			for (const c of colliders) world.removeCollider(c, false);
 			colliders.clear();

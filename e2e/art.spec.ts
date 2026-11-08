@@ -118,6 +118,12 @@ test('re-entering rooms and smashing props never grows GPU geometry', async ({ p
 			do(a: string, ...args: unknown[]): unknown;
 		};
 		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		// The camera eases after the heir, so an exit chevron can come into view, and upload, a few frames late.
+		// Count once it has settled.
+		const settle = async () => {
+			await new Promise((r) => setTimeout(r, 1000));
+			await frame();
+		};
 		const out: number[] = [];
 		// Kit pieces are cached and shared between visits; everything else a room builds is freed when it unloads
 		// or, for a smashed prop, at once. So after the first lap the count holds steady.
@@ -126,7 +132,7 @@ test('re-entering rooms and smashing props never grows GPU geometry', async ({ p
 			await frame();
 			g.do('enterRoom', 'village', 'east');
 			g.ctx.entities.damageables.get('village:pot-1')?.onDeath?.();
-			await frame();
+			await settle();
 			out.push(g.ctx.renderer!.info.memory.geometries);
 		}
 		return out;

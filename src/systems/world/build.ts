@@ -918,8 +918,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
 	function minimapBox(): ScreenBox | null {
-		const map = ctx.overlay.querySelector('.minimap');
-		if (!map) return null;
+		const map = ctx.overlay.querySelector<HTMLElement>('.minimap');
+		// It fades out with opacity but stays laid out, so its box is only in the way while shown.
+		if (!map || map.dataset.visible !== 'true') return null;
 		const b = map.getBoundingClientRect();
 		if (b.width === 0 || b.height === 0) return null;
 		const f = ctx.overlay.getBoundingClientRect();

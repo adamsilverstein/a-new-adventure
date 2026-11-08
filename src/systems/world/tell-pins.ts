@@ -49,30 +49,47 @@ export interface PinAt {
  * icon is in frame but right at the edge gets only its caption pinned, so two icons never
  * stack (review of #114).
  */
-export function pinPoint(ndc: { x: number; y: number }, behind = false, bottom: number = PIN_EDGE.bottom): PinAt | null {
+export function pinPoint(ndc: { x: number; y: number }, behind = false, bottom: number = PIN_EDGE.bottom, out?: PinAt): PinAt | null {
 	if (!behind && Math.abs(ndc.x) <= ON_SCREEN.x && Math.abs(ndc.y) <= ON_SCREEN.y) return null;
 	const captionOnly = !behind && Math.abs(ndc.x) <= 1 && Math.abs(ndc.y) <= 1;
 	// Behind the camera the projection flips; flip it back so the pin still points the right way.
 	const x = behind ? -ndc.x : ndc.x;
 	const y = behind ? -ndc.y : ndc.y;
 	const s = Math.min(PIN_EDGE.x / Math.max(Math.abs(x), 1e-6), (y < 0 ? bottom : PIN_EDGE.y) / Math.max(Math.abs(y), 1e-6));
+	if (out) {
+		// Reused every frame by the pins, so nothing is allocated (#200).
+		out.x = x * s;
+		out.y = y * s;
+		out.captionOnly = captionOnly;
+		return out;
+	}
 	return captionOnly ? { x: x * s, y: y * s, captionOnly } : { x: x * s, y: y * s };
 }
 
+/** Per-edge scratch lists for spreadPins and keepClear, reused so a frame allocates nothing (#200). */
+const EDGES: PinAt[][] = [[], [], [], []];
+const byX = (a: PinAt, b: PinAt) => a.x - b.x;
+const byY = (a: PinAt, b: PinAt) => a.y - b.y;
+const byXDown = (a: PinAt, b: PinAt) => b.x - a.x;
+const byYDown = (a: PinAt, b: PinAt) => b.y - a.y;
+const onSide = (p: PinAt) => Math.abs(Math.abs(p.x) - PIN_EDGE.x) < 1e-6;
+
 /**
  * Spread pins that share an edge so none sits within PIN_GAP of another along it.
- * Returns new points in the same order; nulls (hidden pins) pass through.
+ * Returns new points in the same order, or with `inPlace` moves the given ones and returns
+ * the same array; nulls (hidden pins) pass through.
  */
-export function spreadPins(points: (PinAt | null)[], bottom: number = PIN_EDGE.bottom): (PinAt | null)[] {
-	const out = points.map((p) => (p ? { ...p } : null));
-	// Left and right edges run along y; top and bottom along x.
-	const edgeOf = (p: { x: number; y: number }) => (Math.abs(Math.abs(p.x) - PIN_EDGE.x) < 1e-6 ? `x${Math.sign(p.x)}` : `y${Math.sign(p.y)}`);
-	const groups = new Map<string, { x: number; y: number }[]>();
-	for (const p of out) if (p) groups.set(edgeOf(p), [...(groups.get(edgeOf(p)) ?? []), p]);
-	for (const [edge, pins] of groups) {
-		const along = edge.startsWith('x') ? 'y' : 'x';
+export function spreadPins(points: (PinAt | null)[], bottom: number = PIN_EDGE.bottom, inPlace = false): (PinAt | null)[] {
+	const out = inPlace ? points : points.map((p) => (p ? { ...p } : null));
+	// Left and right edges run along y (lists 0 and 1); bottom and top along x (2 and 3).
+	for (const e of EDGES) e.length = 0;
+	for (const p of out) if (p) EDGES[onSide(p) ? (p.x < 0 ? 0 : 1) : p.y < 0 ? 2 : 3]!.push(p);
+	for (let e = 0; e < EDGES.length; e++) {
+		const pins = EDGES[e]!;
+		if (!pins.length) continue;
+		const along = e < 2 ? 'y' : 'x';
 		const limit = along === 'y' ? PIN_EDGE.y : PIN_EDGE.x;
-		pins.sort((a, b) => a[along] - b[along]);
+		pins.sort(along === 'y' ? byY : byX);
 		for (let i = 1; i < pins.length; i++) pins[i]![along] = Math.max(pins[i]![along], pins[i - 1]![along] + PIN_GAP);
 		// If that pushed the last ones off the end, slide the run back inside, but not past the other end.
 		const over = pins[pins.length - 1]![along] - limit;
@@ -81,6 +98,7 @@ export function spreadPins(points: (PinAt | null)[], bottom: number = PIN_EDGE.b
 		const under = low - pins[0]![along];
 		if (under > 0) for (const p of pins) p[along] += under;
 	}
+	for (const e of EDGES) e.length = 0;
 	return out;
 }
 
@@ -98,39 +116,49 @@ const PIN_HALF = { x: 0.1, y: 0.12 };
 /**
  * Move pins out from under `box` (#249 review: the minimap, shown always, sits where the
  * top-right pins go). A pin on the right edge slides down below it; one on the top edge slides
- * left of it. Nulls pass through.
+ * left of it. Returns new points, or with `inPlace` moves the given ones; nulls pass through.
  */
-export function keepClear(points: (PinAt | null)[], box: ScreenBox | null): (PinAt | null)[] {
+export function keepClear(points: (PinAt | null)[], box: ScreenBox | null, inPlace = false): (PinAt | null)[] {
 	if (!box) return points;
-	const onRight = (p: PinAt) => Math.abs(p.x - PIN_EDGE.x) < 1e-6;
-	let moved = false;
-	const out = points.map((p) => {
-		if (!p) return p;
-		const under = p.x + PIN_HALF.x > box.x0 && p.x - PIN_HALF.x < box.x1 && p.y + PIN_HALF.y > box.y0 && p.y - PIN_HALF.y < box.y1;
-		if (!under) return p;
-		moved = true;
-		return onRight(p) ? { ...p, y: box.y0 - PIN_HALF.y } : { ...p, x: box.x0 - PIN_HALF.x };
-	});
-	if (!moved) return out;
-	// Moved pins land on one spot, so step the rest of their edge away from the box, PIN_GAP apart.
-	const restack = (pins: PinAt[], along: 'x' | 'y', start: number) => {
-		pins.sort((a, b) => b[along] - a[along]);
-		let next = start;
-		for (const p of pins) {
-			if (p[along] > next) p[along] = next;
-			next = p[along] - PIN_GAP;
+	let any = false;
+	for (const p of points) if (p && isUnder(p, box)) any = true;
+	if (!any) return points;
+	const out = inPlace ? points : points.map((p) => (p && isUnder(p, box) ? { ...p } : p));
+	const [right, top] = EDGES as [PinAt[], PinAt[]];
+	right.length = top.length = 0;
+	for (const p of out) {
+		if (!p) continue;
+		if (isUnder(p, box)) {
+			if (onRight(p)) p.y = box.y0 - PIN_HALF.y;
+			else p.x = box.x0 - PIN_HALF.x;
 		}
-	};
-	const right = out.filter((p): p is PinAt => !!p && onRight(p) && p.y < box.y1);
-	const top = out.filter((p): p is PinAt => !!p && !onRight(p) && Math.abs(p.y - PIN_EDGE.y) < 1e-6 && p.x < box.x1);
-	restack(right, 'y', box.y0 - PIN_HALF.y);
-	restack(top, 'x', box.x0 - PIN_HALF.x);
+		if (onRight(p) && p.y < box.y1) right.push(p);
+		else if (!onRight(p) && Math.abs(p.y - PIN_EDGE.y) < 1e-6 && p.x < box.x1) top.push(p);
+	}
+	// Moved pins land on one spot, so step the rest of their edge away from the box, PIN_GAP apart.
+	restack(right.sort(byYDown), 'y', box.y0 - PIN_HALF.y);
+	restack(top.sort(byXDown), 'x', box.x0 - PIN_HALF.x);
+	right.length = top.length = 0;
 	return out;
+}
+
+const onRight = (p: PinAt) => Math.abs(p.x - PIN_EDGE.x) < 1e-6;
+const isUnder = (p: PinAt, box: ScreenBox) => p.x + PIN_HALF.x > box.x0 && p.x - PIN_HALF.x < box.x1 && p.y + PIN_HALF.y > box.y0 && p.y - PIN_HALF.y < box.y1;
+
+function restack(pins: PinAt[], along: 'x' | 'y', start: number): void {
+	let next = start;
+	for (const p of pins) {
+		if (p[along] > next) p[along] = next;
+		next = p[along] - PIN_GAP;
+	}
 }
 
 export interface TellPin {
 	group: Group;
-	/** Where this frame's pin goes on screen, or null while the tell is in view; `bottom` is the bottom band. */
+	/**
+	 * Where this frame's pin goes on screen, or null while the tell is in view; `bottom` is the
+	 * bottom band. The point is the pin's own, rewritten each frame.
+	 */
 	aim(camera: Camera, bottom?: number): PinAt | null;
 	/** Place the pin at a screen point from aim (after spreadPins), or hide it. */
 	place(at: PinAt | null, camera: Camera): void;
@@ -175,13 +203,14 @@ export function buildTellPin(tell: DoorTell, mats: WorldMaterials, target: () =>
 	const plane = new Plane(new Vector3(0, 1, 0), -PIN_HEIGHT);
 	const hit = new Vector3();
 	const screen = new Vector2();
+	const at: PinAt = { x: 0, y: 0 };
 	return {
 		group,
 		animate: icon.animate,
 		aim(camera, bottom) {
 			ndc.copy(target()).project(camera);
 			// project() puts points behind the camera at z > 1.
-			return pinPoint(ndc, ndc.z > 1, bottom);
+			return pinPoint(ndc, ndc.z > 1, bottom, at);
 		},
 		place(at, camera) {
 			if (!at) {

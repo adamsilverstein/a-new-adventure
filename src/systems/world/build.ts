@@ -34,7 +34,7 @@ import type { WorldMaterials } from './materials';
 import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { bottomBand, buildTellPin, keepClear, spreadPins, type ScreenBox, type TellPin } from './tell-pins';
+import { bottomBand, buildTellPin, keepClear, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 
@@ -282,6 +282,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	const pins: TellPin[] = [];
+	/** This frame's pin points, one per pin, reused so the pin loop allocates nothing (#200). */
+	const aims: (PinAt | null)[] = [];
 	const pinTarget = new Vector3();
 	/** Lit thresholds, hidden with the pins during cinematics. */
 	const exitMarkers: Group[] = [];
@@ -946,14 +948,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				const bottom = hudBottomBand();
-				const spread = keepClear(
-					spreadPins(
-						pins.map((pin) => (hide ? null : pin.aim(ctx.camera, bottom))),
-						bottom,
-					),
-					minimapBox(),
-				);
-				pins.forEach((pin, i) => pin.place(spread[i]!, ctx.camera));
+				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
+				aims.length = pins.length;
+				for (let i = 0; i < pins.length; i++) aims[i] = hide ? null : pins[i]!.aim(ctx.camera, bottom);
+				keepClear(spreadPins(aims, bottom, true), minimapBox(), true);
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 		},
 		dispose() {

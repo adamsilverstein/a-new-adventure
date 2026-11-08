@@ -26,7 +26,7 @@ export function threeGenerations(): KingdomSave {
 		stashes: [
 			{ id: 'stash-1', roomId: 'old-shrine', propId: 'stash-chest', itemId: 'ancestor-blade', position: { x: 0, y: 0, z: 0 }, hiddenBy: { name: 'Aldric', generation: 1, look }, opensFrom: 3, opened: false },
 		],
-		guardians: { 'old-stag': { met: [2], fought: 1, spared: 1, slain: 0, lastOutcome: 'spared', disposition: 'friendly' } },
+		guardians: { 'old-stag': { met: [2], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'spared', disposition: 'friendly' } },
 		seals: { 'forest-seal': { broken: false, generation: null, heirName: null, outcome: null } },
 		history: [
 			{ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'pot-corridor', coinsBanked: 40, coinsLost: 0 },

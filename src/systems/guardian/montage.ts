@@ -18,6 +18,7 @@ const BLOCK_COLOURS: Record<BlockDef['kind'], number> = {
 	water: 0x4f8fb8,
 	rubble: 0x7d7064,
 	tree: 0x3f7a3a,
+	plank: 0x8f6a44,
 };
 
 export interface Diorama {

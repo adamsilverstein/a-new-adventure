@@ -8,7 +8,7 @@ import { KNEEL_GRACE, YIELD_SHARE, type GuardianForm } from './tuning';
  */
 
 export function newMemory(): GuardianMemory {
-	return { met: [], fought: 0, spared: 0, slain: 0, lastOutcome: null, disposition: 'wary' };
+	return { met: [], fought: 0, spared: 0, slain: 0, paid: 0, gifted: false, lastOutcome: null, disposition: 'wary' };
 }
 
 /** Fill fields an older or hand-edited save may lack. */
@@ -20,6 +20,8 @@ export function normaliseMemory(m: Partial<GuardianMemory> | undefined): Guardia
 		fought: m.fought ?? 0,
 		spared: m.spared ?? 0,
 		slain: m.slain ?? 0,
+		paid: m.paid ?? 0,
+		gifted: m.gifted ?? false,
 		lastOutcome: m.lastOutcome ?? null,
 		disposition: m.disposition ?? dispositionFor({ lastOutcome: m.lastOutcome ?? null }),
 	};

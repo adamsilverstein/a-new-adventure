@@ -51,8 +51,10 @@ export function threeGenerations(kingdomId = 'family-fixture'): KingdomSave {
 			},
 		],
 		seals: { 'seal-stone': { broken: true, generation: 2, heirName: 'Bren', outcome: 'spared' } },
+		waystones: {},
+		regionEvents: [],
 		systems: {},
-		guardians: { 'old-stag': { met: [2], fought: 1, spared: 1, slain: 0, lastOutcome: 'spared', disposition: 'wary' } },
+		guardians: { 'old-stag': { met: [2], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'spared', disposition: 'wary' } },
 		history: [
 			{
 				generation: 1,

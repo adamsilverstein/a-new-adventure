@@ -158,9 +158,13 @@ describe('forest set B base layouts', () => {
 		}
 	});
 
-	it('puts the seal stone at the end of the only aisle', () => {
+	it('puts the seal stone at the end of the aisle, with the river door sealed off to the side', () => {
 		const r = room('seal-stone');
-		expect(r.doors).toHaveLength(1);
+		expect(r.doors.map((d) => d.id)).toEqual(['south', 'river']);
+		const river = r.doors.find((d) => d.id === 'river')!;
+		expect(river.sealedBy).toBe('seal-stone');
+		// Not in the north wall, which the seal-break shot looks straight at.
+		expect(river.side).not.toBe('north');
 		const seal = r.states.base.props.find((p) => p.kind === 'seal-stone')!;
 		expect(route(r, r.spawn, { x: seal.x, z: seal.z + 1.2 }, false)).not.toBeNull();
 	});

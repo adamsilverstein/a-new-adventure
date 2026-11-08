@@ -53,10 +53,11 @@ const cleared = deriveState(overgrown, {
 });
 
 /**
- * The forest seal, the end of the slice (guardian/, #65 and #71). A dead end on
- * purpose: one door, one aisle of low stones from it straight to the seal, two
- * tall stones and a still pool behind it to frame the seal-break cinematic.
- * Nothing to fight or smash on the way, so the only thing to do here is the seal.
+ * The forest seal, the end of the slice (guardian/, #65 and #71): one aisle of
+ * low stones from the south door straight to the seal, two tall stones and a
+ * still pool behind it to frame the seal-break cinematic. Nothing to fight or
+ * smash on the way, so the only thing to do here is the seal. The door on to
+ * the river (M3a) stays sealed until the seal is broken.
  */
 export const sealStone: RoomDef = {
 	id: 'seal-stone',
@@ -67,6 +68,9 @@ export const sealStone: RoomDef = {
 	spawn: { x: 0, z: 6.5 },
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'guardian-glade', toDoor: 'north' },
+		// The way on to the river (M3a), sealed until the forest seal breaks. In the west
+		// wall behind the stones rather than the north wall, which the seal-break shot looks straight at.
+		{ id: 'river', side: 'west', offset: -4.5, to: 'willow-gate', toDoor: 'south', sealedBy: 'seal-stone' },
 	],
 	states: {
 		base,

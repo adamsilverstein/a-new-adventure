@@ -1,4 +1,4 @@
-import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, HeirMods, ItemSource, RoomId, RoomStateId, Team, Vec3 } from './types';
+import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, HeirMods, ItemSource, RoomArea, RoomId, RoomStateId, Team, Vec3 } from './types';
 import type { Settings } from './settings';
 
 /**
@@ -18,6 +18,8 @@ export interface GameEvents {
 	'run:continue': { generation: number };
 	/** One per room that changed at a handoff, after generation:started. */
 	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
+	/** The river's turn at this handoff (D37). One event, after generation:started and before its room:changed lines. */
+	'region:event': { area: RoomArea; kind: 'flood' | 'silt'; generation: number; rooms: RoomId[] };
 	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
 	'stash:opened': { stashId: string; roomId: RoomId; itemId: string; position: Vec3; hiddenBy: { name: string; generation: number; look: HeirLook } };
 
@@ -40,12 +42,28 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** A timed swing sent a caster's bolt back. */
+	'projectile:deflected': { id: string; position: Vec3 };
+	/**
+	 * The returned bolt touched something. A request: combat/ resolves it like spell:attack, team player,
+	 * with `attackerId` set to this payload's `id` (`deflect:<projectile id>`), never `'player'`: guardian/
+	 * slays a kneeling guardian only on a hit from `'player'`. `casterId` is the damageable that fired it.
+	 */
+	'deflect:attack': { id: string; casterId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
 
 	// Breakables, chests, doors (owner: world/; breakable:smashed owner: combat/)
 	'breakable:smashed': { id: string; kind: string; roomId: RoomId; position: Vec3; direction: Vec3 };
 	'chest:opened': { chestId: string; kind: 'normal' | 'hidden' | 'inherited' | 'shrine' | 'stash'; roomId: RoomId; position: Vec3 };
 	'door:opened': { doorId: string; roomId: RoomId; to: RoomId };
 	'wall:broken': { id: string; roomId: RoomId; position: Vec3 };
+	/** Request: remove a block by id for the rest of this visit (a plank the troll's slam breaks). */
+	'block:break': { roomId: RoomId; blockId: string; cause: string };
+	'block:broken': { roomId: RoomId; blockId: string; position: Vec3 };
+	/** A door kept shut by `sealedBy` is open, because its seal is broken. Fired on room entry and on seal:broken. */
+	'door:unsealed': { roomId: RoomId; doorId: string; sealId: string };
+	/** Request: travel between two lit waystones. world/ moves the heir as through a door. */
+	'waystone:travel': { from: string; to: string };
+	'waystone:lit': { waystoneId: string; roomId: RoomId; generation: number };
 
 	// Rooms (owner: world/)
 	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3 };
@@ -57,6 +75,10 @@ export interface GameEvents {
 	'loot:banked': { amount: number; bankTotal: number };
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
+	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused. */
+	'pouch:spend': { requestId: string; coins: number; reason: string };
+	'pouch:spent': { requestId: string; coins: number; reason: string; pouch: number };
+	'pouch:refused': { requestId: string; coins: number; reason: string; pouch: number };
 
 	// Inheritance (owner: whichever system grants the item - generation/ for the inherited chest and stashes, magic/ for chests and the shrine)
 	/**
@@ -80,6 +102,8 @@ export interface GameEvents {
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
 	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number };
 	'seal:broken': { sealId: string; roomId: RoomId; generation: number; heirName: string; outcome: GuardianOutcome };
+	/** The heir paid a guardian's toll (the troll's 30 coins). guardian:resolved follows with outcome `paid`. */
+	'guardian:toll': { guardianId: string; roomId: RoomId; coins: number; generation: number };
 
 	// Story (owner: story/)
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };

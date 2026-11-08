@@ -48,6 +48,8 @@ const TELL_ICONS: Record<DoorTell['kind'], string> = {
 	scorched: 'M8 15c-4 0-5-4-3-7 1 2 2 2 2 0 0-3 2-5 2-6 1 3 4 5 4 8s-2 5-5 5z',
 	barricaded: 'M2 3l12 10 M14 3L2 13 M1 8h14',
 	cleared: 'M3 9h10v5H3z M5 9V6 M11 9V5 M8 9V7',
+	mended: 'M1 7h14 M1 10h14 M3 7v3 M7 7v3 M11 7v3 M2 10l-1 4 M14 10l1 4',
+	silted: 'M1 12q3-3 7-1t7-1 M3 8q2-1 4 0 M9 6q2-1 4 0',
 };
 
 export const tellIcon = (kind: DoorTell['kind']) => svg('0 0 16 16', `map-icon map-tell-${kind}`, { d: TELL_ICONS[kind] });

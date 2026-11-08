@@ -1,8 +1,9 @@
+import type { RoomArea } from '@core/types';
 import type { StemId } from './score';
 
 /** What the game is doing, as far as the music cares. */
 export interface MusicState {
-	area: 'village' | 'forest' | 'castle';
+	area: RoomArea;
 	/** Live enemies in the room. */
 	enemies: number;
 	/** The guardian fight is on. */
@@ -23,7 +24,8 @@ export function layerGains(s: MusicState): Record<StemId, number> {
 	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, combat: 0 };
 	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: 0.6, combat: 1 };
 	// The castle has no theme of its own yet (M3), so it plays the village waltz.
-	const forest = s.area === 'forest';
+	// The river has no layer of its own until #283 (W2-09), so it plays the forest's.
+	const forest = s.area === 'forest' || s.area === 'river';
 	const fight = s.enemies > 0;
 	return {
 		pad: 0.8,

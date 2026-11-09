@@ -21,7 +21,6 @@ const PROP_HALF: Partial<Record<PropKind, [number, number]>> = {
 	barrel: [0.36, 0.36],
 	chest: [0.5, 0.35],
 	'hidden-chest': [0.5, 0.35],
-	'toll-post': [0.3, 0.3],
 };
 /** Close enough to open a chest (interact radius 1.4 m), measured from the chest's edge. */
 const CHEST_REACH = 1.2;
@@ -221,12 +220,13 @@ describe('river set A base layouts (#267)', () => {
 		expect(swarms[0]!.count).toBeUndefined();
 	});
 
-	it('toll-house: the toll post stands by the road to the bridge, and the ford is shut until the bridge falls', () => {
+	it('toll-house: a sign by the east door warns of the toll ahead, and the ford is shut until the bridge falls', () => {
 		const room = ROOMS['toll-house']!;
-		const post = room.states.base.props.filter((p) => p.kind === 'toll-post');
-		expect(post).toHaveLength(1);
-		expect(reaches(room, 'east', post[0]!, false, 1)).toBe(true);
-		expect(reaches(room, 'west', post[0]!, false, 1)).toBe(true);
+		// The toll post stands by the troll on ruined-bridge, not here.
+		expect(room.states.base.props.some((p) => p.kind === 'toll-post')).toBe(false);
+		const sign = room.tellBoard!;
+		expect(Math.hypot(sign.x - arrival(room, 'east').x, sign.z - arrival(room, 'east').z)).toBeLessThan(4);
+		expect(grid(room, false).isOpen(sign.x, sign.z)).toBe(true);
 		expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'base')).toBe(true);
 	});
 

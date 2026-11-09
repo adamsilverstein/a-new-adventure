@@ -1,8 +1,7 @@
 import type { RoomDef, RoomStateDef } from '../types';
 
 /**
- * The toll-keeper's house in the north-west corner, a road east towards the bridge with a sign
- * by the east door, and the old ford's shallows under the north door. Two rushers on
+ * The toll-keeper's house in the north-west corner, a road east towards the bridge, and the old ford's shallows under the north door. Two rushers on
  * the road. The ford door is barred from old-ford's side until the water falls or the bridge does.
  */
 const base: RoomStateDef = {
@@ -29,7 +28,7 @@ const base: RoomStateDef = {
 };
 
 /**
- * The troll's toll post, before the bridge. The old ford is north, shut until the water falls or the bridge does.
+ * The toll-keeper's house on the road to the bridge; the toll itself is paid at the troll's post on ruined-bridge. The old ford is north, shut until the water falls or the bridge does.
  */
 export const tollHouse: RoomDef = {
 	id: 'toll-house',
@@ -38,8 +37,6 @@ export const tollHouse: RoomDef = {
 	size: { width: 20, depth: 16 },
 	map: { x: 0, y: -12 },
 	spawn: { x: 0, z: 2 },
-	// The sign by the road to the bridge warns of the toll ahead; the toll post itself stands by the troll on ruined-bridge.
-	tellBoard: { x: 6, z: -2.2 },
 	doors: [
 		{ id: 'west', side: 'west', offset: 0, to: 'drowned-orchard', toDoor: 'east' },
 		{ id: 'east', side: 'east', offset: 0, to: 'bridge-foot', toDoor: 'west' },

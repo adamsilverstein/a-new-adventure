@@ -220,13 +220,9 @@ describe('river set A base layouts (#267)', () => {
 		expect(swarms[0]!.count).toBeUndefined();
 	});
 
-	it('toll-house: a sign by the east door warns of the toll ahead, and the ford is shut until the bridge falls', () => {
+	it('toll-house: no toll post (it stands by the troll on ruined-bridge), and the ford is shut until the bridge falls', () => {
 		const room = ROOMS['toll-house']!;
-		// The toll post stands by the troll on ruined-bridge, not here.
 		expect(room.states.base.props.some((p) => p.kind === 'toll-post')).toBe(false);
-		const sign = room.tellBoard!;
-		expect(Math.hypot(sign.x - arrival(room, 'east').x, sign.z - arrival(room, 'east').z)).toBeLessThan(4);
-		expect(grid(room, false).isOpen(sign.x, sign.z)).toBe(true);
 		expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'base')).toBe(true);
 	});
 

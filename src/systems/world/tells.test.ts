@@ -1,10 +1,10 @@
 import { Box3, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createMaterials } from './materials';
-import { BARE_THRESHOLD_TELLS, buildTell } from './tells';
+import { BARE_THRESHOLD_TELLS, buildTell, tellIcon } from './tells';
 import type { DoorTell } from './rooms';
 
-const KINDS: DoorTell['kind'][] = ['collapsed-floor', 'flooded', 'opened-wall', 'overgrown', 'scorched', 'barricaded', 'cleared'];
+const KINDS: DoorTell['kind'][] = ['collapsed-floor', 'flooded', 'opened-wall', 'overgrown', 'scorched', 'barricaded', 'cleared', 'mended', 'silted'];
 
 /** Boxes of a tell's own pieces, leaving out the icon and caption floating over it. */
 function pieces(kind: DoorTell['kind']): Box3[] {
@@ -32,10 +32,21 @@ describe('door tells (#204)', () => {
 	});
 
 	it("never put anything across a passable door's opening, so a changed door doesn't read as barred", () => {
-		for (const kind of ['barricaded', 'cleared'] as const) {
+		for (const kind of ['barricaded', 'cleared', 'mended'] as const) {
 			// Over the middle of the opening, between knee and head height.
 			const across = pieces(kind).filter((b) => b.max.x > -0.5 && b.min.x < 0.5 && b.max.y > 0.6 && b.min.y < 1.9 && b.min.z < 0.6);
 			expect(across, kind).toEqual([]);
+		}
+	});
+
+	it('dress the threshold and name the change with an icon for every kind, the river\'s mended and silted too', () => {
+		for (const kind of KINDS) {
+			expect(pieces(kind).length, kind).toBeGreaterThan(0);
+			const icon = tellIcon(kind, createMaterials());
+			let meshes = 0;
+			icon.group.traverse((o) => o instanceof Mesh && meshes++);
+			expect(meshes, kind).toBeGreaterThan(0);
+			icon.animate(1.3);
 		}
 	});
 });

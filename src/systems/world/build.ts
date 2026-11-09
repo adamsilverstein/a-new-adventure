@@ -4,6 +4,7 @@ import type { GameContext } from '@core/context';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
 import {
+	AdditiveBlending,
 	BoxGeometry,
 	type BufferGeometry,
 	ConeGeometry,
@@ -12,9 +13,11 @@ import {
 	IcosahedronGeometry,
 	type Material,
 	Mesh,
+	MeshBasicMaterial,
 	type Object3D,
 	PlaneGeometry,
 	Sprite,
+	TorusGeometry,
 	Vector3,
 } from 'three';
 import {
@@ -37,9 +40,20 @@ import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { showsSeal } from './seals';
+import { waystonesIn, type WaystoneDef } from './waystones';
 
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
+
+/** Seconds a door's seal slab takes to sink into the ground once its seal breaks. */
+const SEAL_SINK_SECONDS = 1.4;
+
+/** Seconds a broken plank takes to tumble out of sight. */
+const PLANK_FALL_SECONDS = 0.8;
+
+/** A plank's id: its block id, or its place for an unnamed one. */
+export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -57,12 +71,30 @@ export interface BuildEnv {
 	inCinematic?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
+	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
+	waystoneLit?(id: string): boolean;
+	/** The heir pressed E at a lit waystone whose partner is lit too. */
+	onWaystone?(stone: WaystoneDef): void;
 }
 
 export interface DoorVisual {
 	def: DoorDef;
 	blocked: boolean;
-	tell: string | null;
+	tell: DoorTell['kind'] | null;
+	/** The seal this door waits on (`sealedBy` on either side), if any. */
+	seal: string | null;
+	/** Shut by its seal right now: it shows the seal slab, not planks. */
+	sealed: boolean;
+}
+
+/** A shut door's bar, lifted when the door opens. */
+interface Barrier {
+	open(): void;
+}
+
+interface LivePlank {
+	collider: RAPIER.Collider;
+	piece: Group;
 }
 
 export interface BuiltRoom {
@@ -73,6 +105,14 @@ export interface BuiltRoom {
 	tellBoard: string[];
 	/** Live breakable ids in this room. */
 	breakables(): string[];
+	/** Plank ids still whole this visit. */
+	planks(): string[];
+	/** Waystone ids standing in this room. */
+	waystones: string[];
+	/** Drop a plank for the rest of this visit: it becomes a gap. Its centre, or null if there's no such whole plank. */
+	breakPlank(id: string): { x: number; y: number; z: number } | null;
+	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
+	unseal(sealId: string): string[];
 	animate(t: number, player: { x: number; z: number } | null): void;
 	dispose(): void;
 }
@@ -197,23 +237,34 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return piece;
 	};
 
-	// Floor, with real holes where the state has gaps.
+	// Floor, with real holes where the state has gaps and under every plank (a plank is floor in its own rectangle).
 	const { width, depth } = def.size;
-	const gaps: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
+	const holes: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
+	const planks = state.blocks.filter((b) => b.kind === 'plank');
 	const slab = 0.5;
-	for (const r of subtractRects({ x: 0, z: 0, w: width, d: depth }, gaps)) {
+	for (const r of subtractRects({ x: 0, z: 0, w: width, d: depth }, [...holes, ...planks])) {
 		group.add(kit.ground(r, floor, seedOf('ground'), slab));
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	}
-	// Pits: earth walls dropping to black, faces inward only. Shallower near the
-	// camera side, so none shows under the low south wall (QA P3).
-	for (const g of gaps) {
+	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
+	const buildPit = (g: Rect): void => {
 		const toSouth = depth / 2 + WALL_THICKNESS - (g.z + g.d / 2);
 		const pit = kit.pit({ w: g.w, d: g.d, depth: Math.min(2.5, 0.6 + toSouth * 1.2), seed: seedOf(`pit:${g.x}:${g.z}`) });
 		pit.position.set(g.x, 0, g.z);
 		pit.name = 'pit';
 		group.add(pit);
-	}
+	};
+	for (const g of holes) buildPit(g);
+	const live = new Map<string, LivePlank>();
+	for (const plank of planks) live.set(plankId(plank), buildPlank(plank));
+	/** What the heir can fall through: the gaps, plus planks broken this visit. */
+	const gaps: Rect[] = [];
+	const refreshGaps = (): void => {
+		gaps.length = 0;
+		gaps.push(...holes);
+		for (const p of planks) if (!live.has(plankId(p))) gaps.push({ x: p.x, z: p.z, w: p.w, d: p.d });
+	};
+	refreshGaps();
 	// A relic dropped where the floor later gave way rests on a mound of the fallen
 	// floor, level with the lip, instead of hanging over the dark (QA P2). Visual only:
 	// the pit still drops the heir, and loot/ recovers the relic from the lip.
@@ -289,14 +340,25 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const exitMarkers: Group[] = [];
 	const boardArms: { door: DoorDef; tell: DoorTell }[] = [];
 	const boardDoors = tellBoardDoors(def);
+	const sealBroken = (id: string): boolean => RIVER_OPEN && ctx.kingdom.get().seals[id]?.broken === true;
+	/** The seal a door waits on: its own `sealedBy`, or the one on the far side's matching door. */
+	const sealOf = (door: DoorDef): string | null => door.sealedBy ?? ROOMS[door.to]?.doors.find((d) => d.id === door.toDoor)?.sealedBy ?? null;
+	const blockedNow = (door: DoorDef): boolean =>
+		doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken });
+	/** Per sealed door: open it live when its seal breaks. */
+	const unsealers = new Map<string, () => boolean>();
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
 	for (const prop of state.props) buildProp(prop);
+	// Waystones wait for the river (RIVER_OPEN), like the door they lead towards.
+	const stones = env.waystoneLit && RIVER_OPEN ? waystonesIn(roomId) : [];
+	for (const stone of stones) buildWaystone(stone, env.waystoneLit!);
 	// Grass, flowers, ferns and pebbles, kept off blocks, props, gaps and doorways.
 	const avoid = [
 		...state.blocks,
 		...state.props.map((p) => ({ x: p.x, z: p.z, w: 1.6, d: 1.6 })),
+		...stones.map((p) => ({ x: p.x, z: p.z, w: 1.8, d: 1.8 })),
 		...def.doors.map((door) => {
 			const at = doorPosition(def, door);
 			return { x: at.x, z: at.z, w: 3, d: 3 };
@@ -382,54 +444,114 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let swing = 0;
 		let nearDoor = Infinity;
 
-		const blocked = doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken: (id) => RIVER_OPEN && ctx.kingdom.get().seals[id]?.broken === true });
-		if (blocked) {
+		const seal = sealOf(door);
+		const visual: DoorVisual = { def: door, blocked: blockedNow(door), tell: null, seal, sealed: false };
+		visual.sealed = showsSeal(RIVER_OPEN, visual.blocked, seal, sealBroken);
+
+		/** What every shut door has: a collider in the opening, a cross where an open door has its light, and an answer when the heir presses E at it (#209). */
+		const shut = (): Barrier => {
+			const c = collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.2, 1.5, along ? 0.2 : w / 2), Layer.static, p.x, 1.5, p.z);
+			const cross = buildBarredMarker(w, mats);
+			local.add(cross);
+			exitMarkers.push(cross);
+			const at = { x: p.x + n.x * 0.9, y: 0, z: p.z + n.z * 0.9 };
+			const off = ctx.entities.interactables.add({
+				id: `${roomId}:door:${door.id}`,
+				roomId,
+				radius: 1.6,
+				prompt: 'prompt.barred',
+				position: () => at,
+				enabled: () => true,
+				interact: () => env.onBarred?.(door.id),
+			});
+			unregister.push(off);
+			return {
+				open() {
+					removeCollider(c);
+					cross.removeFromParent();
+					exitMarkers.splice(exitMarkers.indexOf(cross), 1);
+					off();
+				},
+			};
+		};
+
+		/** Crossed planks: barred by a room's state. */
+		const barricade = (): Barrier => {
 			for (const rz of [0.5, -0.5]) {
 				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });
 				plank.position.set(0, 1.1, 0.15 + rz * 0.05);
 				plank.rotation.z = rz;
 				local.add(plank);
 			}
-			collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.2, 1.5, along ? 0.2 : w / 2), Layer.static, p.x, 1.5, p.z);
-			// A cross where an open door has its light, and an answer when the heir presses E at it (#209).
-			const barred = buildBarredMarker(w, mats);
-			local.add(barred);
-			exitMarkers.push(barred);
-			const at = { x: p.x + n.x * 0.9, y: 0, z: p.z + n.z * 0.9 };
-			unregister.push(
-				ctx.entities.interactables.add({
-					id: `${roomId}:door:${door.id}`,
-					roomId,
-					radius: 1.6,
-					prompt: 'prompt.barred',
-					position: () => at,
-					enabled: () => true,
-					interact: () => env.onBarred?.(door.id),
-				}),
-			);
-		}
+			return shut();
+		};
+
+		/**
+		 * Held by a seal: a dressed stone slab filling the opening with the seal's
+		 * rune ring on it, so it reads as something broken elsewhere, not a barricade
+		 * to hit. When the seal breaks it sinks into the ground, after any cinematic,
+		 * so the heir sees the way open.
+		 */
+		const sealBarrier = (): Barrier => {
+			const h = low ? 1.3 : 2.9;
+			const stone = new Group();
+			stone.name = `door-seal:${door.id}`;
+			local.add(stone);
+			mesh(new BoxGeometry(w + 0.3, h, 0.4), mats.sealSlab, stone).position.set(0, h / 2, 0.05);
+			const ring = new Group();
+			ring.name = 'door-seal-rune';
+			ring.position.set(0, h * 0.55, 0.27);
+			stone.add(ring);
+			mesh(new TorusGeometry(Math.min(0.55, h * 0.3), 0.07, 6, 20), mats.sealRune, ring).castShadow = false;
+			mesh(new BoxGeometry(0.09, Math.min(0.9, h * 0.5), 0.05), mats.sealRune, ring).castShadow = false;
+			if (!low) stone.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: door.side }));
+			const bars = shut();
+			let opened = false;
+			let sinkFrom: number | null = null;
+			animators.push((t) => {
+				if (!stone.parent) return;
+				ring.scale.setScalar(1 + Math.sin(t * 2) * 0.06);
+				if (!opened) return;
+				if (sinkFrom === null) {
+					if (env.inCinematic?.()) return;
+					sinkFrom = t;
+				}
+				const k = Math.min(1, (t - sinkFrom) / SEAL_SINK_SECONDS);
+				stone.position.y = -h * k * k;
+				if (k < 1) return;
+				stone.removeFromParent();
+				stone.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+			});
+			return {
+				open() {
+					opened = true;
+					bars.open();
+				},
+			};
+		};
+
+		let barrier: Barrier | null = visual.blocked ? (visual.sealed ? sealBarrier() : barricade()) : null;
 
 		// Tell for the room behind this door.
-		let tellKind: DoorTell['kind'] | null = null;
 		if (target) {
 			const behind = ctx.kingdom.room(door.to);
 			const tell = target.states[behind.stateId]?.tell;
 			if (behind.stateId !== 'base' && tell) {
-				tellKind = tell.kind;
+				visual.tell = tell.kind;
 				if (boardDoors.includes(door)) boardArms.push({ door, tell });
 				const fresh = behind.changedInGeneration === ctx.kingdom.get().generation && behind.changedInGeneration > 0;
-				const visual = buildTell(tell, mats, fresh, door.side);
-				local.add(visual.group);
-				const caption = visual.group.getObjectByName('tell-caption');
-				const halo = visual.group.getObjectByName('tell-halo');
+				const shown = buildTell(tell, mats, fresh, door.side);
+				local.add(shown.group);
+				const caption = shown.group.getObjectByName('tell-caption');
+				const halo = shown.group.getObjectByName('tell-halo');
 				const captionHome = caption?.position.clone();
-				const icon = visual.group.getObjectByName('tell-icon-anchor');
+				const icon = shown.group.getObjectByName('tell-icon-anchor');
 				const iconHome = icon?.position.clone();
 				let lastT: number | null = null;
 				animators.push((t) => {
 					const dt = lastT === null ? 0 : t - lastT;
 					lastT = t;
-					visual.animate(t);
+					shown.animate(t);
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
@@ -438,7 +560,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
-				const anchor = visual.group.getObjectByName('tell-icon-anchor');
+				const anchor = shown.group.getObjectByName('tell-icon-anchor');
 				if (anchor && door.id !== env.viaDoor && !boardDoors.includes(door)) {
 					const pin = buildTellPin(tell, mats, () => anchor.getWorldPosition(pinTarget), p);
 					pin.group.name = `tell-pin:${door.id}`;
@@ -449,13 +571,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			}
 		}
 
-		// Every open exit gets a lit threshold, and an edge arrow while it's off screen, except the
-		// door the heir just came through. A door with a tell pin already has its arrow.
-		if (!blocked) {
+		/**
+		 * Every open exit gets a lit threshold, and an edge arrow while it's off screen, except the
+		 * door the heir just came through. A door with a tell pin already has its arrow.
+		 */
+		const openExit = (): void => {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
 			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199),
 			// unless it leaves the floor bare (#204).
-			const bare = tellKind === null || BARE_THRESHOLD_TELLS.has(tellKind);
+			const bare = visual.tell === null || BARE_THRESHOLD_TELLS.has(visual.tell);
 			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), bare);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
@@ -470,15 +594,27 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				pins.push(pin);
 				animators.push(pin.animate);
 			}
-		}
+		};
+		if (!visual.blocked) openExit();
+
+		unsealers.set(door.id, () => {
+			if (!visual.sealed || !barrier) return false;
+			visual.sealed = false;
+			barrier.open();
+			visual.blocked = blockedNow(door);
+			// Still barred by a room's state: the seal gives way to planks.
+			barrier = visual.blocked ? barricade() : null;
+			if (!visual.blocked) openExit();
+			return true;
+		});
 
 		doorAnimators.push((player) => {
 			nearDoor = player ? Math.hypot(player.x - p.x, player.z - p.z) : Infinity;
-			const open = !blocked && nearDoor < 3 ? 1 : 0;
+			const open = !visual.blocked && nearDoor < 3 ? 1 : 0;
 			swing += (open - swing) * 0.25;
 			hinge.rotation.y = swing * 1.4;
 		});
-		return { def: door, blocked, tell: tellKind };
+		return visual;
 	}
 
 	/** A timber arch with leaves on top, so the way into the forest reads from across the room. */
@@ -884,6 +1020,92 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		collider(rapier.ColliderDesc.cuboid(0.6, 1.3, 0.35), Layer.static, prop.x, 1.3, prop.z);
 	}
 
+	/**
+	 * A weak plank: walkable deck over a gap with a dark split across it, until
+	 * `block:break` drops it (W1-08's troll slam). The floor is cut away under it, and
+	 * its pit is already there for when it goes.
+	 */
+	function buildPlank(block: BlockDef): LivePlank {
+		const id = plankId(block);
+		buildPit(block);
+		const piece = new Group();
+		piece.name = `plank:${id}`;
+		piece.position.set(block.x, 0, block.z);
+		// Boards span the short side, laid edge to edge along the long one, a split across every other.
+		const across = block.w <= block.d;
+		const span = across ? block.w : block.d;
+		const run = across ? block.d : block.w;
+		const n = Math.max(2, Math.round(run / 0.34));
+		for (let i = 0; i < n; i++) {
+			const board = new Group();
+			board.add(kit.plank({ w: span + 0.2, h: 0.08, d: (run / n) * 0.9, seed: seedOf(`plank:${id}:${i}`) }));
+			const t = -run / 2 + (i + 0.5) * (run / n);
+			board.position.set(across ? 0 : t, -0.03, across ? t : 0);
+			board.rotation.y = (across ? 0 : Math.PI / 2) + ((seedOf(`tilt:${id}:${i}`) % 7) - 3) * 0.012;
+			piece.add(board);
+			if (i % 2) continue;
+			const split = mesh(new BoxGeometry(span * 0.6, 0.02, 0.05), mats.plankSplit, board);
+			split.position.set(span * 0.08, 0.045, 0);
+			split.rotation.y = 0.15;
+		}
+		piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
+		group.add(piece);
+		const c = collider(rapier.ColliderDesc.cuboid(block.w / 2, slab / 2, block.d / 2), Layer.static, block.x, -slab / 2, block.z);
+		return { collider: c, piece };
+	}
+
+	/**
+	 * One of the waystone pair (D35): a standing stone with a carved rune ring.
+	 * Dull until the forest seal breaks; lit, the rune glows and a pale shaft
+	 * rises from it (value and shape, so it reads colour-safe), and E travels.
+	 */
+	function buildWaystone(stone: WaystoneDef, lit: (id: string) => boolean): void {
+		const obj = new Group();
+		obj.name = `waystone:${stone.id}`;
+		obj.position.set(stone.x, 0, stone.z);
+		group.add(obj);
+		obj.add(kit.standingStone({ w: 0.9, d: 0.7, h: 2.2, seed: seedOf(`waystone:${stone.id}`) }));
+		obj.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: 'interior' }));
+		const rune = mats.waystoneRune.clone();
+		ownedMaterials.push(rune);
+		const ring = new Group();
+		ring.name = 'waystone-rune';
+		ring.position.set(0, 1.35, 0.33);
+		obj.add(ring);
+		mesh(new TorusGeometry(0.26, 0.05, 6, 18), rune, ring).castShadow = false;
+		mesh(new BoxGeometry(0.06, 0.42, 0.04), rune, ring).castShadow = false;
+		const shaftMat = new MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
+		ownedMaterials.push(shaftMat);
+		const shaft = new Mesh(new CylinderGeometry(0.35, 0.6, 4, 12, 1, true), shaftMat);
+		shaft.name = 'waystone-shaft';
+		shaft.position.y = 2;
+		shaft.userData.noCutaway = true;
+		shaft.visible = false;
+		obj.add(shaft);
+		collider(rapier.ColliderDesc.cylinder(1.1, 0.5), Layer.static, stone.x, 1.1, stone.z);
+		const isLit = () => lit(stone.id);
+		let glow = isLit() ? 1 : 0;
+		animators.push((t) => {
+			glow += ((isLit() ? 1 : 0) - glow) * 0.06;
+			rune.emissiveIntensity = glow * (1.4 + Math.sin(t * 2.4) * 0.3);
+			shaft.visible = glow > 0.02;
+			shaftMat.opacity = glow * (0.22 + Math.sin(t * 1.3) * 0.05);
+			shaft.rotation.y = t * 0.4;
+		});
+		const at = { x: stone.x, y: 0, z: stone.z };
+		unregister.push(
+			ctx.entities.interactables.add({
+				id: `${roomId}:waystone:${stone.id}`,
+				roomId,
+				radius: 1.7,
+				prompt: 'prompt.waystone',
+				position: () => at,
+				enabled: () => isLit() && lit(stone.to),
+				interact: () => env.onWaystone?.(stone),
+			}),
+		);
+	}
+
 	/** The shrine. magic/ owns the offer; this is only the altar and its collider. */
 	function buildShrine(prop: PropDef): void {
 		const obj = new Group();
@@ -968,6 +1190,34 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		gaps,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
 		breakables: () => [...liveBreakables],
+		planks: () => [...live.keys()],
+		waystones: stones.map((w) => w.id),
+		breakPlank(id) {
+			const plank = live.get(id);
+			const block = planks.find((b) => plankId(b) === id);
+			if (!plank || !block) return null;
+			live.delete(id);
+			removeCollider(plank.collider);
+			refreshGaps();
+			// It tumbles into the dark and is gone.
+			const { piece } = plank;
+			const spin = seedOf(id) % 2 ? 1 : -1;
+			let from: number | null = null;
+			animators.push((t) => {
+				if (!piece.parent) return;
+				from ??= t;
+				const age = t - from;
+				piece.position.y = -2.5 * age * age;
+				piece.rotation.set(spin * age * 1.2, 0, spin * age * 2);
+				if (age < PLANK_FALL_SECONDS) return;
+				piece.removeFromParent();
+				piece.traverse((o) => o instanceof Mesh && !isShared(o.geometry) && o.geometry.dispose());
+			});
+			return { x: block.x, y: 0, z: block.z };
+		},
+		unseal(sealId) {
+			return doors.filter((d) => d.seal === sealId && unsealers.get(d.def.id)?.()).map((d) => d.def.id);
+		},
 		animate(t, player) {
 			now = t;
 			heirAt = player;

@@ -6,7 +6,9 @@ import { buildRoom, type BuiltRoom } from './build';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
-import { RIVER_NAMES, ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
+import { plankBreakCue } from './planks';
+import { RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
+import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
@@ -40,9 +42,14 @@ export function createWorldSystem(): GameSystem {
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
 	let fadeEl: HTMLDivElement | null = null;
+	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
+	const devPlanks = new Map<RoomId, BlockDef[]>();
 
-	/** `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`. */
-	function enterRoom(roomId: RoomId, viaDoor: string | null, newRun = false): void {
+	/**
+	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
+	 * `at`: where the heir appears when they come by waystone rather than a door.
+	 */
+	function enterRoom(roomId: RoomId, viaDoor: string | null, newRun = false, at?: { x: number; z: number }): void {
 		const def = ROOMS[roomId];
 		if (!def) throw new Error(`Unknown room ${roomId}`);
 		const fromRoomId = newRun ? null : (room?.id ?? null);
@@ -50,7 +57,9 @@ export function createWorldSystem(): GameSystem {
 		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
 		built?.dispose();
 		const record = ctx.kingdom.room(roomId);
-		const state = def.states[record.stateId] ?? def.states.base;
+		const authored = def.states[record.stateId] ?? def.states.base;
+		const extra = devPlanks.get(roomId);
+		const state = extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
 		room = def;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
@@ -65,6 +74,8 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				inCinematic: () => cinematics.size > 0,
 				onBarred: barred,
+				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
+				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
 			},
 			def,
 			state,
@@ -75,11 +86,35 @@ export function createWorldSystem(): GameSystem {
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
 		disarmedDoor = door?.id ?? null;
-		const spawn = door ? arrivalPoint(def, door) : { x: def.spawn.x, y: 0, z: def.spawn.z };
+		const spawn = door ? arrivalPoint(def, door) : at ? { x: at.x, y: 0, z: at.z } : { x: def.spawn.x, y: 0, z: def.spawn.z };
 		pits.reset(built.gaps, spawn);
 		if (transition) fade = 1;
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
+		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
+		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
+	}
+
+	/** Light every waystone whose seal is broken (D35). `generation`: the heir who lit them. */
+	function lightWaystones(generation: number): void {
+		if (!RIVER_OPEN) return;
+		const due = dueToLight(ctx.kingdom.get());
+		if (!due.length) return;
+		ctx.kingdom.update((k) => {
+			for (const w of due) k.waystones[w.id] = { lit: true, generation };
+		});
+		for (const w of due) ctx.bus.emit('waystone:lit', { waystoneId: w.id, roomId: w.roomId, generation });
+		ctx.kingdom.save();
+	}
+
+	/** Move the heir from one lit waystone to its partner, as through a door. */
+	function travel(from: string, to: string): void {
+		const player = ctx.entities.player;
+		const there: WaystoneDef | undefined = WAYSTONES[to];
+		if (!room || !there || !player?.controllable || WAYSTONES[from]?.roomId !== room.id) return;
+		if (!canTravel(ctx.kingdom.get(), from, to)) return;
+		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: player.position.x, y: 1, z: player.position.z } });
+		enterRoom(there.roomId, null, false, there.arrive);
 	}
 
 	/** A barred door answers a bump, a swing or a press: a short line over it and a dull knock (#209). */
@@ -87,10 +122,11 @@ export function createWorldSystem(): GameSystem {
 		if (!room || ctx.time.elapsed - barredAt < BARRED_REPEAT) return;
 		const door = room.doors.find((d) => d.id === doorId);
 		if (!door) return;
+		const sealed = built?.doors.find((d) => d.def.id === doorId)?.sealed === true;
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t('door.barred'), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : 'door.barred'), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -172,7 +208,9 @@ export function createWorldSystem(): GameSystem {
 				'tell.silted': 'Silted up',
 				'tell.fallen-tree': 'A tree came down',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
+				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
+				'prompt.waystone': 'Travel',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
@@ -187,11 +225,29 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
+			c.bus.on('seal:broken', ({ sealId, generation }) => {
+				lightWaystones(generation);
+				if (!room || !built || !RIVER_OPEN) return;
+				for (const doorId of built.unseal(sealId)) c.bus.emit('door:unsealed', { roomId: room.id, doorId, sealId });
+			});
+			c.bus.on('block:break', ({ roomId, blockId, cause }) => {
+				if (!room || !built || roomId !== room.id) return;
+				const at = built.breakPlank(blockId);
+				if (!at) return;
+				// The wooden smash, unless the cause plays its own (the troll's slam sends plank-break).
+				if (plankBreakCue(cause)) c.bus.emit('fx:sound', { cue: 'smash-log', position: { x: at.x, y: 0, z: at.z } });
+				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
+				c.bus.emit('block:broken', { roomId, blockId, position: at });
+			});
+			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
 				cinematics.clear();
 				smashedThisRun.clear();
 				inheritedOpenedThisRun = false;
+				// A seal broken before the waystones existed (or before the river opened) lights them now.
+				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
+				lightWaystones(seal?.generation ?? c.kingdom.get().generation);
 				enterRoom(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);
 			});
 
@@ -204,13 +260,21 @@ export function createWorldSystem(): GameSystem {
 
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
+			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.
+			c.debug.action('placePlank', ((id: string, x: number, z: number, w: number, d: number) => {
+				if (!room) return;
+				devPlanks.set(room.id, [...(devPlanks.get(room.id) ?? []).filter((b) => b.id !== id), { id, kind: 'plank', x, z, w, d }]);
+				enterRoom(room.id, null);
+			}) as never);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room
 					? {
 							room: room.id,
-							doors: built.doors.map((d) => ({ id: d.def.id, to: d.def.to, tell: d.tell, blocked: d.blocked })),
+							doors: built.doors.map((d) => ({ id: d.def.id, to: d.def.to, tell: d.tell, blocked: d.blocked, seal: d.seal, sealed: d.sealed })),
 							breakables: built.breakables(),
+							planks: built.planks(),
+							waystones: built.waystones,
 							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,

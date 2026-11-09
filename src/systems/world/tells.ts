@@ -52,7 +52,7 @@ export function tellAnchors(side: WallSide): TellAnchors {
  * as well as the tell (#204). The rest mark the floor itself (water, scorch, cracks, rubble,
  * thicket), and the light would cover them (#199).
  */
-export const BARE_THRESHOLD_TELLS: ReadonlySet<DoorTell['kind']> = new Set(['barricaded', 'cleared']);
+export const BARE_THRESHOLD_TELLS: ReadonlySet<DoorTell['kind']> = new Set(['barricaded', 'cleared', 'mended']);
 
 export interface TellVisual {
 	group: Group;
@@ -193,6 +193,28 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			}
 			break;
 		}
+		case 'mended': {
+			// New boards stacked beside the threshold and a mallet left on them: someone mended what was broken.
+			[0, 0.08, -0.05].forEach((ry, i) => {
+				piece(kit.plank({ w: 1.1, h: 0.08, d: 0.3, seed: 11 + i }), -1.55, 0.05 + i * 0.1, 0.7).rotation.y = Math.PI / 2 + ry;
+			});
+			add(new BoxGeometry(0.3, 0.16, 0.16), mats.doorFrame, 1.5, 0.08, 0.6);
+			add(new CylinderGeometry(0.04, 0.04, 0.5, 6), mats.barricade, 1.5, 0.05, 0.95, Math.PI / 2, 0, 0);
+			break;
+		}
+		case 'silted': {
+			// Low banks of silt washed over the threshold where the water fell back.
+			for (const [x, z, sx, sz] of [
+				[-0.5, 0.45, 0.9, 0.5],
+				[0.45, 0.8, 0.8, 0.45],
+				[0.05, 0.25, 0.6, 0.3],
+			] as const) {
+				const bank = add(new SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), mats.silt, x, 0, z);
+				bank.scale.set(sx, 0.07, sz);
+				bank.castShadow = false;
+			}
+			break;
+		}
 	}
 
 	// A tell that changed this generation pulses; older ones sit still.
@@ -278,6 +300,23 @@ export function tellIcon(kind: DoorTell['kind'], mats: WorldMaterials): TellVisu
 			head.position.set(0.12, 0.22, 0);
 			head.rotation.z = -Math.PI / 2;
 			animate = (t) => (shape.rotation.z = Math.max(0, Math.sin(t * 3)) * 0.6);
+			break;
+		}
+		case 'mended': {
+			// A mallet that taps.
+			part(new BoxGeometry(0.07, 0.55, 0.07));
+			part(new BoxGeometry(0.34, 0.18, 0.18)).position.y = 0.3;
+			animate = (t) => (shape.rotation.z = -Math.abs(Math.sin(t * 3.2)) * 0.5);
+			break;
+		}
+		case 'silted': {
+			// Three flat layers settling on each other.
+			const layers = [0, 1, 2].map((i) => {
+				const m = part(new BoxGeometry(0.55 - i * 0.12, 0.08, 0.3));
+				m.position.y = -0.15 + i * 0.13;
+				return m;
+			});
+			animate = (t) => layers.forEach((m, i) => (m.position.y = -0.15 + i * (0.11 + Math.abs(Math.sin(t * 1.6)) * 0.04)));
 			break;
 		}
 	}

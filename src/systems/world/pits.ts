@@ -22,9 +22,12 @@ export class PitTracker {
 	private safe: { x: number; z: number } | null = null;
 	private gaps: Rect[] = [];
 	private held = false;
+	/** Where the heir came into the room: the last resort when no lip is clear of every gap. */
+	private start = { x: 0, z: 0 };
 
 	reset(gaps: Rect[], start: { x: number; z: number }): void {
 		this.gaps = gaps;
+		this.start = { x: start.x, z: start.z };
 		this.safe = { x: start.x, z: start.z };
 		this.held = false;
 	}
@@ -39,20 +42,42 @@ export class PitTracker {
 		if (dashing) return null;
 		const gap = this.gaps.find((g) => inRect(pos, g, this.held ? -LIP : FALL_MARGIN));
 		if (!gap) return null;
-		if (this.held) return { kind: 'hold', to: pushOut(pos, gap) };
+		if (this.held) return { kind: 'hold', to: this.landing(pos, gap) };
 		return this.safe ? this.fall() : null;
 	}
 
 	private fall(): PitResult {
 		this.held = true;
+		// The floor can go after the heir stood on it (a plank that broke under them): land on the lip instead.
+		const gone = this.gaps.find((g) => inRect(this.safe!, g, -LIP));
+		if (gone) this.safe = this.landing(this.safe!, gone);
 		return { kind: 'fall', to: { ...this.safe! } };
 	}
-}
 
-/** Nearest point just outside `gap` (by LIP) from `pos`, across the closest edge. */
-function pushOut(pos: { x: number; z: number }, gap: Rect): { x: number; z: number } {
-	const dx = gap.w / 2 + LIP - Math.abs(pos.x - gap.x);
-	const dz = gap.d / 2 + LIP - Math.abs(pos.z - gap.z);
-	if (dx < dz) return { x: gap.x + Math.sign(pos.x - gap.x || -1) * (gap.w / 2 + LIP), z: pos.z };
-	return { x: pos.x, z: gap.z + Math.sign(pos.z - gap.z || -1) * (gap.d / 2 + LIP) };
+	/**
+	 * A spot on `gap`'s lip clear of every gap: the nearest edge first, stepping
+	 * on through any gap that touches it (a broken plank beside a missing one),
+	 * then the other edges, then where the heir came in.
+	 */
+	private landing(pos: { x: number; z: number }, gap: Rect): { x: number; z: number } {
+		const inside = (p: { x: number; z: number }) => this.gaps.find((g) => inRect(p, g, -LIP + 1e-6));
+		const edges = [
+			{ x: pos.x, z: gap.z - gap.d / 2 - LIP },
+			{ x: pos.x, z: gap.z + gap.d / 2 + LIP },
+			{ x: gap.x - gap.w / 2 - LIP, z: pos.z },
+			{ x: gap.x + gap.w / 2 + LIP, z: pos.z },
+		].sort((a, b) => Math.hypot(a.x - pos.x, a.z - pos.z) - Math.hypot(b.x - pos.x, b.z - pos.z));
+		for (const edge of edges) {
+			let p = edge;
+			// Carry on the same way through touching gaps, a few at most.
+			for (let i = 0; i <= this.gaps.length; i++) {
+				const g = inside(p);
+				if (!g) return p;
+				const dx = Math.sign(p.x - pos.x);
+				const dz = Math.sign(p.z - pos.z);
+				p = dx ? { x: g.x + dx * (g.w / 2 + LIP), z: p.z } : { x: p.x, z: g.z + dz * (g.d / 2 + LIP) };
+			}
+		}
+		return { ...this.start };
+	}
 }

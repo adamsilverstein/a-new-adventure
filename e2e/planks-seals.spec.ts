@@ -144,3 +144,67 @@ test('a broken plank is a gap for the rest of the visit and whole again next vis
 	expect((await world(page)).gaps).toEqual([]);
 	expect(errors).toEqual([]);
 });
+
+/** PR screenshots for #274, only when asked: `CAPTURE=1 npx playwright test e2e/planks-seals.spec.ts -g capture`. */
+test('capture the sealed door, a waystone lit and a plank breaking', async ({ page }) => {
+	test.skip(process.env.CAPTURE !== '1', 'PR media only');
+	test.setTimeout(180_000);
+	const dir = 'docs/pr-media/274';
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await bootGame(page, 'planks-seals-capture', 'room=guardian-glade');
+	const stand = (x: number, z: number) => page.evaluate(([x, z]) => (window.__game!.ctx as { entities: { player: { teleport(p: object): void } } }).entities.player.teleport({ x, y: 0, z }), [x, z] as const);
+
+	await breakSealForShots(page, async () => {
+		await stand(-4.5, -2.5);
+		await page.waitForTimeout(1200);
+		await page.screenshot({ path: `${dir}/1-river-door-sealed.png` });
+	});
+	await page.waitForFunction(() => window.__game!.events.includes('cinematic:ended'));
+	await stand(-4.5, -2.5);
+	await page.waitForTimeout(2500);
+	await page.screenshot({ path: `${dir}/2-river-door-open.png` });
+	await stand(-2.6, 4.8);
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: `${dir}/3-waystone-lit-seal-stone.png` });
+	await useWaystone(page, -4.6, 3.2);
+	await page.waitForFunction(() => window.__game!.currentRoom === 'village');
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: `${dir}/4-waystone-lit-village.png` });
+
+	// A plank over the broken lane's gap, the heir on the far side.
+	await inGame(page, (g) => {
+		g.do('enterRoom', 'dash-gap');
+		g.do('placePlank', 'deck-1', 0, 1, 1.5, 2);
+	});
+	await stand(1.6, 2.4);
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: `${dir}/5-plank-whole.png` });
+	await inGame(page, (g) => g.emit('block:break', { roomId: 'dash-gap', blockId: 'deck-1', cause: 'troll-slam' }));
+	await page.waitForTimeout(1500);
+	await page.screenshot({ path: `${dir}/6-plank-gone.png` });
+});
+
+/** breakSeal, with a moment before the press to photograph the sealed door. */
+async function breakSealForShots(page: Page, before: () => Promise<void>): Promise<void> {
+	await inGame(page, (g) => {
+		g.do('spawnGuardian', 'old-stag', 0, 0);
+		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian;
+			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			else {
+				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
+		}
+	});
+	await inGame(page, (g) => {
+		g.do('enterRoom', 'seal-stone');
+		g.do('placeSeal', 'seal-stone', 0, -2);
+	});
+	await before();
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.6 }));
+	await page.waitForTimeout(300);
+	await page.keyboard.press('KeyE');
+	await page.waitForFunction(() => window.__game!.events.includes('seal:broken'));
+}

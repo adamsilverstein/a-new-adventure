@@ -191,8 +191,13 @@ describe('river set B, the islands (#268)', () => {
 		const [a, b] = perched.map((s) => ({ x: s.x - landing.x, z: s.z - landing.z }));
 		const cos = (a!.x * b!.x + a!.z * b!.z) / (Math.hypot(a!.x, a!.z) * Math.hypot(b!.x, b!.z));
 		expect(Math.abs(cos)).toBeLessThan(0.3);
-		// Neither is in walking reach from the landing: water keeps the heir off.
-		for (const s of perched) expect(reaches(room, 'south', s, { breaking: true }, 1.5), s.id).toBe(false);
+		// Gaps keep the heir off both perches: neither is in walking reach from either door, and each is a dash away.
+		for (const door of ['south', 'west']) {
+			for (const s of perched) {
+				expect(reaches(room, door, s, { breaking: true }, 1.5), `${door} -> ${s.id}`).toBe(false);
+				expect(reaches(room, door, s, { breaking: true, dashing: true }, 1.5), `${door} -> ${s.id} dashing`).toBe(true);
+			}
+		}
 	});
 
 	it('otter-holt: both hidden chests sit behind cracked walls in the bank', () => {

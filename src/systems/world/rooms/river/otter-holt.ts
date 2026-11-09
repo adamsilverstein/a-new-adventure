@@ -6,6 +6,7 @@ import type { RoomDef, RoomStateDef } from '../types';
  * A high bank runs along the north wall with two holts dug into it, each walled off with a
  * cracked wall: break in for a hidden chest. The east holt is on the near side; the west one,
  * with the lantern moth's chest, is past a dash over the stream and the two rushers there.
+ * The east holt's `otter-chest` holds coins only, no item.
  */
 const base: RoomStateDef = {
 	label: 'Otter holt',

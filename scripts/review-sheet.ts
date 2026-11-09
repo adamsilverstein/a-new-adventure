@@ -85,22 +85,40 @@ export function sample(keys: readonly string[], seed: number): Set<string> {
 	return new Set(pool.slice(0, Math.ceil(pool.length / 3)));
 }
 
-/** `'key.with.dots': 'text'` entries from every string table in src (one per line), story/'s built tables on top. */
-export function allStrings(srcDir = join(repo, 'src')): Record<string, string> {
+/**
+ * `'key.with.dots': 'text'` entries from every string table in src (one per
+ * line), story/'s built tables on top. `unparsed` lists line keys the pattern
+ * saw but couldn't read (a template literal, a value on the next line, a
+ * trailing comment), so a sheet never drops them silently.
+ */
+export function readStrings(srcDir = join(repo, 'src')): { strings: Record<string, string>; unparsed: string[] } {
 	const out: Record<string, string> = {};
+	const seen = new Set<string>();
 	const entry = /^\s*(['"])([a-z][\w:-]*(?:\.[\w:-]+)+)\1\s*:\s*(['"])((?:\\.|(?!\3)[^\\\n])*)\3\s*,?\s*$/gm;
+	const lineKey = /^\s*(['"])((?:note|item|tell|room|story|prompt)\.[\w.:-]+)\1\s*:/gm;
 	const walk = (dir: string): void => {
 		for (const d of readdirSync(dir, { withFileTypes: true })) {
 			const path = join(dir, d.name);
 			if (d.isDirectory()) walk(path);
 			else if (d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')) {
-				for (const m of readFileSync(path, 'utf8').matchAll(entry)) out[m[2]!] = m[4]!.replace(/\\(.)/g, '$1');
+				const text = readFileSync(path, 'utf8');
+				for (const m of text.matchAll(entry)) out[m[2]!] = m[4]!.replace(/\\(.)/g, '$1');
+				for (const m of text.matchAll(lineKey)) seen.add(m[2]!);
 			}
 		}
 	};
 	walk(srcDir);
-	return { ...out, ...STORY_STRINGS };
+	const strings = { ...out, ...STORY_STRINGS };
+	return { strings, unparsed: [...seen].filter((k) => strings[k] === undefined).sort() };
 }
+
+export const allStrings = (srcDir?: string): Record<string, string> => readStrings(srcDir).strings;
+
+/** A storylet's `when`, short, for the sheet's "Fires on" column. */
+const firesOn = (s: Storylet): string =>
+	Object.entries(s.when)
+		.map(([k, v]) => `${k} ${typeof v === 'object' ? JSON.stringify(v).replace(/[{}"]/g, '').replace(/:/g, ' ') : v}`)
+		.join(', ') || 'small talk';
 
 /** Story lines that fire only in this room-state (or, for base, in this room whatever its state). */
 function storyKeysFor(roomId: string, stateId: string, storylets: readonly Storylet[]): string[] {
@@ -116,10 +134,19 @@ function storyKeysFor(roomId: string, stateId: string, storylets: readonly Story
 
 const escape = (text: string): string => text.replace(/\|/g, '\\|');
 
-/** Build every section, the sampled set and the lint problems for a manifest. */
-export function collect(m: Manifest, strings: Readonly<Record<string, string>>, rooms: Readonly<Record<string, RoomDef>> = ROOMS, storylets: readonly Storylet[] = STORYLETS) {
+export interface CollectOptions {
+	rooms?: Readonly<Record<string, RoomDef>>;
+	storylets?: readonly Storylet[];
+	/** From readStrings(): keys in source the script couldn't read. */
+	unparsed?: readonly string[];
+}
+
+/** Build every section, the sampled set, the lint problems and what's missing for a manifest. */
+export function collect(m: Manifest, strings: Readonly<Record<string, string>>, { rooms = ROOMS, storylets = STORYLETS, unparsed = [] }: CollectOptions = {}) {
 	const sections: { heading: string; items: Section[] }[] = [];
 	const missing: string[] = [];
+	const extra: LintProblem[] = [];
+	const prefixes: string[] = [];
 	const lineKeys: string[] = [];
 	const use = (keys: string[]): string[] => {
 		const found = [...new Set(keys)].filter((k) => {
@@ -144,38 +171,49 @@ export function collect(m: Manifest, strings: Readonly<Record<string, string>>, 
 			const prizes = state.props.filter((p) => p.prize).map((p) => `${p.kind} \`${p.id}\`${p.loot ? `, ${p.loot} coins` : ''}`);
 			const facts = [`**Label:** ${state.label}`, `**Prize:** ${prizes.length ? prizes.join('; ') : stateId === 'base' ? 'none (base)' : '**none**'}`];
 			if (state.deeds?.length) facts.push(`**Deeds:** ${state.deeds.join(', ')}`);
-			const notes = byPrefix(`note.change.${roomId}.${stateId}`).filter((k) => k === `note.change.${roomId}.${stateId}` || k.startsWith(`note.change.${roomId}.${stateId}.`));
+			const base = `note.change.${roomId}.${stateId}`;
+			prefixes.push(base);
+			const notes = byPrefix(base).filter((k) => k === base || k.startsWith(`${base}.`));
+			if (stateId !== 'base' && !notes.length) missing.push(base);
 			const tell = state.tell ? [state.tell.label] : [];
 			states.push({ title: `${strings[room.name] ?? roomId} (\`${roomId}\`): ${stateId}`, shot: `${m.batch}/${roomId}-${stateId}.png`, facts, lines: use([...tell, ...notes, ...storyKeysFor(roomId, stateId, storylets)]) });
 		}
 	}
 	if (states.length) sections.push({ heading: 'Room-states', items: states });
 
-	const people = (m.characters ?? []).map((role) => ({
-		title: `${strings[`story.npc.${role}`] ?? role} (\`${role}\`)`,
-		facts: [],
-		lines: use([`story.npc.${role}`, ...byPrefix(`story.${role}.`)]),
-	}));
+	const people = (m.characters ?? []).map((role) => {
+		prefixes.push(`story.${role}.`);
+		const own = byPrefix(`story.${role}.`);
+		if (!own.length) missing.push(`story.${role}.*`);
+		return { title: `${strings[`story.npc.${role}`] ?? role} (\`${role}\`)`, facts: [], lines: use([`story.npc.${role}`, ...own]) };
+	});
 	if (people.length) sections.push({ heading: 'Characters', items: people });
 
+	for (const id of m.items ?? []) prefixes.push(`item.${id}`);
 	const items = (m.items ?? []).map((id) => ({ title: `\`${id}\``, facts: [], lines: use([`item.${id}`, `item.${id}.desc`, `item.${id}.tree`]) }));
 	if (items.length) sections.push({ heading: 'Items', items });
 
 	const other = (m.keys ?? []).flatMap((k) => (k.endsWith('.') ? byPrefix(k) : [k]));
 	if (other.length) sections.push({ heading: 'Other lines', items: [{ title: 'Other lines', facts: [], lines: use(other) }] });
 
+	const onSheet = new Set(lineKeys);
+	for (const k of m.unsure ?? []) if (!onSheet.has(k)) missing.push(`${k} (marked unsure, not on the sheet)`);
+	for (const k of unparsed) if (prefixes.some((p) => k === p || k.startsWith(p.endsWith('.') ? p : `${p}.`))) extra.push({ key: k, rule: 'unparsed', message: 'the script can\'t read this line: keep it on one line, in plain quotes, with no trailing comment' });
+	for (const k of onSheet) if (kindOf(k) === 'other') extra.push({ key: k, rule: 'kind', message: 'no style rules for this key prefix; see the guide\'s key names' });
+	const fires: Record<string, string> = {};
+	for (const s of storylets) if (onSheet.has(s.line)) fires[s.line] = fires[s.line] ? `${fires[s.line]}; ${firesOn(s)}` : firesOn(s);
 	const sampled = sample(lineKeys, seedOf(m.batch));
-	const sheetStrings = Object.fromEntries([...new Set(lineKeys)].map((k) => [k, strings[k]!]));
-	return { sections, sampled, missing, problems: lintLines(sheetStrings), lineCount: new Set(lineKeys).size };
+	const sheetStrings = Object.fromEntries([...onSheet].map((k) => [k, strings[k]!]));
+	return { sections, sampled, missing, fires, problems: [...lintLines(sheetStrings), ...extra], lineCount: onSheet.size };
 }
 
 /** The sheet's markdown. `hasShot` says whether a screenshot exists at a sheet-relative path. */
-export function render(m: Manifest, strings: Readonly<Record<string, string>>, data: ReturnType<typeof collect>, hasShot: (path: string) => boolean = () => true): string {
+export function render(m: Manifest, strings: Readonly<Record<string, string>>, data: ReturnType<typeof collect>, hasShot: (path: string) => boolean = () => true, docs = '..'): string {
 	const unsure = new Set(m.unsure ?? []);
 	const out: string[] = [
 		`# Review sheet: ${m.batch}`,
 		'',
-		`Generated by \`npm run review-sheet\` from \`${m.batch}.json\`. Rules: [the style guide](../STYLE-GUIDE.md). Seed ${seedOf(m.batch)}.`,
+		`Generated by \`npm run review-sheet\` from \`${m.batch}.json\`. Rules: [the style guide](${docs}/STYLE-GUIDE.md). Seed ${seedOf(m.batch)}.`,
 		'',
 		`**Read:** every screenshot, every item name, every line marked **read** (a seeded third: ${data.sampled.size} of ${data.lineCount}) and every line marked **unsure**.`,
 		'',
@@ -193,15 +231,18 @@ export function render(m: Manifest, strings: Readonly<Record<string, string>>, d
 			if (heading !== 'Other lines') out.push('', `### ${s.title}`);
 			if (s.shot) out.push('', hasShot(s.shot) ? `![${s.title}](${s.shot})` : `_No screenshot yet: run with \`--shots\`._`);
 			if (s.facts.length) out.push('', ...s.facts.map((f) => `- ${f}`));
-			out.push('', '| Read | Key | Line | Words |', '|---|---|---|---|');
+			out.push('', '| Read | Key | Line | Words | Fires on |', '|---|---|---|---|---|');
 			for (const key of s.lines) {
 				const mark = [kindOf(key) === 'item-name' || data.sampled.has(key) ? '**read**' : '', unsure.has(key) ? '**unsure**' : ''].filter(Boolean).join(' ');
 				const text = strings[key]!;
-				out.push(`| ${mark} | \`${key}\` | ${escape(text)} | ${wordCount(text)} |`);
+				const words = wordCount(text);
+				// A bark aims for 15 words; the lint stops it at 25.
+				const count = kindOf(key) === 'bark' && words > 15 ? `**${words}**` : String(words);
+				out.push(`| ${mark} | \`${key}\` | ${escape(text)} | ${count} | ${escape(data.fires[key] ?? '')} |`);
 			}
 		}
 	}
-	out.push('', '## Minutes', '', 'Adam fills this in; the lead copies it to [the director log](../director-log.md).', '', '**Minutes:** ___ | **Sampled lines missed:** ___ of ' + data.sampled.size + ' | **Result:** pass / return | **New rules:** ___', '');
+	out.push('', '## Minutes', '', `Adam fills this in; the lead copies it to [the director log](${docs}/director-log.md).`, '', '**Minutes:** ___ | **Sampled lines missed:** ___ of ' + data.sampled.size + ' | **Result:** pass / return | **New rules:** ___', '');
 	return out.join('\n');
 }
 
@@ -255,11 +296,11 @@ export async function main(args: string[]): Promise<number> {
 	const outAt = args.indexOf('--out');
 	const outDir = outAt >= 0 && args[outAt + 1] ? resolve(args[outAt + 1]!) : dirname(resolve(file));
 	if (args.includes('--shots')) await captureShots(m, outDir);
-	const strings = allStrings();
-	const data = collect(m, strings);
+	const { strings, unparsed } = readStrings();
+	const data = collect(m, strings, { unparsed });
 	const sheet = join(outDir, `${m.batch}.md`);
 	mkdirSync(outDir, { recursive: true });
-	writeFileSync(sheet, render(m, strings, data, (p) => existsSync(join(outDir, p))));
+	writeFileSync(sheet, render(m, strings, data, (p) => existsSync(join(outDir, p)), relative(outDir, join(repo, 'docs')) || '.'));
 	console.log(`wrote ${relative(repo, sheet)}: ${data.lineCount} lines, ${data.sampled.size} sampled, ${data.problems.length} lint problems, ${data.missing.length} missing`);
 	for (const p of data.problems as LintProblem[]) console.error(`  ${p.key} ${p.rule}: ${p.message}`);
 	for (const k of data.missing) console.error(`  missing ${k}`);

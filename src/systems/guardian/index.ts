@@ -4,11 +4,26 @@ import type { GuardianMemory } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
-import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
-import { buildArena, clearProp, type Arena } from './arena';
-import { befriendBrain, createBrain, damageTaken, fallBrain, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
+import { ROOMS, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
+import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
+import {
+	befriendFighter,
+	createFighter,
+	fallFighter,
+	guardFighter,
+	hitFighter,
+	isTroll,
+	kneelFighter,
+	provokeFighter,
+	restSpot,
+	stepFighter,
+	tellProgress,
+	type Fighter,
+	type FighterAction,
+} from './fighter';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
-import { KNEEL_GRACE, REST_SPOT, SEAL_KEEPERS } from './tuning';
+import { DEV_DECK, KNEEL_GRACE, SEAL_KEEPERS } from './tuning';
+import { createTrollView } from './troll-view';
 import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, montageRooms, flickerState, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
 import { createGuardianView, createSealView, type GuardianView, type SealView } from './views';
@@ -25,8 +40,12 @@ interface Guardian {
 	guardianId: string;
 	roomId: RoomId;
 	disposition: GuardianDisposition;
-	brain: Brain;
+	brain: Fighter;
 	view: GuardianView;
+	/** Its fight floor (the troll's deck): leaving it while it kneels spares it. Without one, leaving the room does. */
+	floor: Rect | null;
+	/** The heir was on `floor` last step, so stepping off it can be told from never having stepped on. */
+	heirOnFloor: boolean;
 	body: Damageable | null;
 	unregister: (() => void) | null;
 	/** Last frame's position, for the walk cycle. */
@@ -130,8 +149,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function makeBody(g: Guardian): Damageable {
 		const t = g.brain.tuning;
+		const troll = isTroll(g.brain);
 		/** Health before combat/'s cut, which clamps at 0, so the guard can put back what it turned. */
 		let before = t.health;
+		/** What got through its guard on this hit. */
+		let dealt = 0;
 		const body: Damageable = {
 			id: g.id,
 			team: 'enemy',
@@ -145,15 +167,18 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			onHit: (hit) => {
 				const b = g.brain;
 				// combat/ took the whole blow; outside an opening its guard turns all but a chip.
-				if (b.state !== 'kneel') body.health = Math.max(0, before - damageTaken(b, hit.amount));
+				if (b.state !== 'kneel') {
+					dealt = guardFighter(b, hit.amount);
+					body.health = Math.max(0, before - dealt);
+				}
 				judge(hit);
 				before = body.health;
 			},
 			onDeath: () => {
-				fallBrain(g.brain);
+				fallFighter(g.brain);
 				unregister(g);
 				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
-				ctx.bus.emit('fx:sound', { cue: 'guardian-fall', position: body.position() });
+				ctx.bus.emit('fx:sound', { cue: troll ? 'troll-fall' : 'guardian-fall', position: body.position() });
 				resolve(g.guardianId, g.roomId, 'slain');
 			},
 		};
@@ -172,40 +197,46 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			markFought(g);
 			g.view.flash();
 			if (verdict === 'hurt') {
-				hitBrain(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, heavy: hit.knockback >= HEAVY_KNOCKBACK });
+				hitFighter(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, dealt, heavy: hit.knockback >= HEAVY_KNOCKBACK });
 				return;
 			}
 			// Brought low: it kneels instead of falling, and nothing hurts it for the grace.
 			body.health = Math.max(1, body.health);
-			kneelBrain(b);
+			kneelFighter(b);
 			unregister(g);
 			ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
-			ctx.bus.emit('fx:sound', { cue: 'guardian-kneel', position: body.position() });
+			ctx.bus.emit('fx:sound', { cue: troll ? 'troll-sit' : 'guardian-kneel', position: body.position() });
 			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
 		}
 		return body;
 	}
 
-	function spawnGuardian(roomId: RoomId, guardianId: string, x: number, z: number): Guardian | null {
+	function spawnGuardian(roomId: RoomId, spawn: Pick<SpawnDef, 'id' | 'x' | 'z' | 'arena'>): Guardian | null {
+		const { id: guardianId, x, z } = spawn;
 		const m = memory(guardianId);
 		const done = resolvedNow(guardianId);
 		// Slain this generation: the glade stays empty until the fawn takes it up.
 		if (done === 'slain') return null;
-		const form = formFor(m);
+		const form = formFor(m, guardianId);
+		// Slain for good (the troll): nobody keeps this spot any more.
+		if (!form) return null;
 		const disposition: GuardianDisposition = done ? 'friendly' : dispositionFor(m);
-		const brain = createBrain(form, x, z, rng.next() < 0.5 ? 1 : -1);
+		const brain = createFighter(form, x, z, rng.next() < 0.5 ? 1 : -1);
+		const floor = spawn.arena ? { ...spawn.arena } : null;
+		if (arena && floor) arena.bounds = floor;
 		if (disposition === 'friendly') {
-			befriendBrain(brain, REST_SPOT);
+			const rest = restSpot(form, spawn, floor ?? undefined, brain.tuning.radius);
+			befriendFighter(brain, rest);
 			// Already resolved this generation: it is resting where it went.
 			if (done) {
-				brain.x = REST_SPOT.x;
-				brain.z = REST_SPOT.z;
+				brain.x = rest.x;
+				brain.z = rest.z;
 			}
 		}
-		const view = createGuardianView(form);
+		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, body: null, unregister: null, px: brain.x, pz: brain.z };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, px: brain.x, pz: brain.z };
 		if (disposition !== 'friendly') {
 			g.body = makeBody(g);
 			register(g);
@@ -344,6 +375,92 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
 	}
 
+	/**
+	 * The troll's deck: stepping onto it starts the fight, and stepping off it
+	 * while the troll sits spares it (dying there does not). Only a step off
+	 * counts, so a heir who brought it low from the bank must walk on and off.
+	 */
+	function watchFloor(g: Guardian, heir: { x: number; z: number } | null): void {
+		if (!g.floor || !heir) return;
+		const on = inRect(g.floor, heir.x, heir.z);
+		if (on && g.brain.state === 'guard') provokeFighter(g.brain);
+		if (!on && g.heirOnFloor && g.brain.state === 'kneel' && !heirDown) spareInPlace(g);
+		g.heirOnFloor = on;
+	}
+
+	/** Spared without leaving the room: it gets up and steps aside, and can no longer be slain. */
+	function spareInPlace(g: Guardian): void {
+		resolve(g.guardianId, g.roomId, 'spared');
+		unregister(g);
+		g.body = null;
+		g.disposition = 'friendly';
+		befriendFighter(g.brain, restSpot(g.brain.form, g.brain.rest, g.floor ?? undefined, g.brain.tuning.radius));
+	}
+
+	/** Turn one brain action into events. */
+	function act(g: Guardian, action: FighterAction): void {
+		const b = g.brain;
+		const here = { x: b.x, y: BODY_Y, z: b.z };
+		switch (action.type) {
+			case 'telegraph':
+				ctx.bus.emit('enemy:telegraph', { id: g.id, position: here, durationMs: action.durationMs });
+				// Cue ids stay literal here: audio/'s catalogue test reads them from the emit.
+				ctx.bus.emit('fx:sound', {
+					cue: action.attack === 'charge' ? 'guardian-paw' : action.attack === 'slam' ? 'troll-heave' : action.attack === 'lob' ? 'troll-grunt' : isTroll(b) ? 'troll-snort' : 'guardian-snort',
+					position: here,
+				});
+				break;
+			case 'attack': {
+				// The stag's numbers live in its tuning; the troll's actions carry their own.
+				const own = 'damage' in action ? action : null;
+				const stag = isTroll(b) ? null : b.tuning;
+				ctx.bus.emit('enemy:attack', {
+					id: g.id,
+					origin: { x: action.origin.x, y: BODY_Y, z: action.origin.z },
+					direction: { x: action.direction.x, y: 0, z: action.direction.z },
+					radius: action.radius,
+					damage: own ? own.damage : action.attack === 'sweep' ? stag!.sweep.damage : stag!.damage,
+					knockback: own ? own.knockback : stag!.knockback,
+				});
+				break;
+			}
+			case 'crash': {
+				const at = { x: action.x, y: BODY_Y, z: action.z };
+				ctx.bus.emit('fx:impact', { position: at, strength: 1, kind: 'land' });
+				ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 350 });
+				ctx.bus.emit('fx:rumble', { strong: 0.7, weak: 0.4, durationMs: 300 });
+				ctx.bus.emit('fx:sound', { cue: 'guardian-crash', position: at });
+				break;
+			}
+			case 'slam': {
+				const at = { x: action.x, y: 0.1, z: action.z };
+				ctx.bus.emit('fx:impact', { position: at, strength: 1, kind: 'land' });
+				ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 380 });
+				ctx.bus.emit('fx:rumble', { strong: 0.8, weak: 0.5, durationMs: 320 });
+				ctx.bus.emit('fx:sound', { cue: 'troll-slam', position: at });
+				// A weak plank under the club gives way: world/ turns it into a gap and answers with block:broken.
+				if (arena && isTroll(b)) {
+					for (const blockId of planksNear(arena, action.x, action.z, b.tuning.slam.plankRadius)) {
+						ctx.bus.emit('block:break', { roomId: g.roomId, blockId, cause: 'troll-slam' });
+						ctx.bus.emit('fx:sound', { cue: 'plank-break', position: at });
+					}
+				}
+				break;
+			}
+			case 'stuck':
+				ctx.bus.emit('fx:sound', { cue: 'troll-stuck', position: { x: action.x, y: 0.5, z: action.z } });
+				break;
+			case 'throw':
+				break;
+			case 'land': {
+				const at = { x: action.x, y: 0.1, z: action.z };
+				ctx.bus.emit('fx:impact', { position: at, strength: 0.8, kind: 'land' });
+				ctx.bus.emit('fx:shake', { strength: 0.4, durationMs: 250 });
+				break;
+			}
+		}
+	}
+
 	return {
 		id: 'guardian',
 		init(c) {
@@ -354,6 +471,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Display names by form (the damageable's subkind), for hud/'s guardian bar.
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
+				'guardian.troll': 'Old Tollan',
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 			});
@@ -390,7 +508,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				const gone = new Set([...(c.kingdom.get().rooms[roomId]?.cleared ?? []), ...[...smashed].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))]);
 				arena = room ? buildArena(room, state, gone) : null;
 				for (const s of state?.spawns ?? []) {
-					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s.id, s.x, s.z);
+					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s);
 				}
 				for (const p of state?.props ?? []) {
 					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p);
@@ -420,6 +538,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				smashed.add(id);
 				if (arena && roomId === c.entities.currentRoomId) clearProp(arena, id.slice(roomId.length + 1));
 			});
+			// A plank the troll's slam broke is a gap now: it won't walk into it.
+			c.bus.on('block:broken', ({ roomId, blockId }) => {
+				if (arena && roomId === c.entities.currentRoomId) breakPlank(arena, blockId);
+			});
 			// The current attack landed: stop asking combat/ for it.
 			c.bus.on('combat:hit', ({ attackerId }) => {
 				if (guardian && attackerId === guardian.id) guardian.brain.landed = true;
@@ -440,6 +562,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					hittable: g.unregister !== null,
 					x: g.brain.x,
 					z: g.brain.z,
+					...(isTroll(g.brain)
+						? { ring: { x: g.brain.ringX, z: g.brain.ringZ }, boulder: g.brain.boulder ? { x: g.brain.boulder.x, z: g.brain.boulder.z } : null, slams: g.brain.slams, stuckClubs: g.brain.stuckClubs, floor: g.floor }
+						: {}),
 				};
 			});
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId) } : null));
@@ -450,7 +575,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				if (!room) throw new Error('spawnGuardian: no room');
 				if (!guardian) {
 					arena ??= buildArena(rooms[room] ?? { size: { width: 30, depth: 26 } }, undefined);
-					guardian = spawnGuardian(room, guardianId, x, z);
+					// The troll needs a deck: use the room's own if its data has a troll spawn, else a stand-in.
+					const deck = Object.values(rooms[room]?.states ?? {}).flatMap((st) => st.spawns).find((sp) => sp.id === guardianId)?.arena;
+					guardian = spawnGuardian(room, { id: guardianId, x, z, arena: guardianId === 'troll' ? (deck ?? { ...DEV_DECK }) : undefined });
 				}
 				return guardian?.id ?? null;
 			}) as never);
@@ -481,28 +608,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (!g || !arena) return;
 			const b = g.brain;
 			const heir = target();
+			watchFloor(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
-			for (const action of stepBrain(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) {
-				if (action.type === 'telegraph') {
-					ctx.bus.emit('enemy:telegraph', { id: g.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
-					ctx.bus.emit('fx:sound', { cue: action.attack === 'charge' ? 'guardian-paw' : 'guardian-snort', position: { x: b.x, y: BODY_Y, z: b.z } });
-				} else if (action.type === 'attack') {
-					ctx.bus.emit('enemy:attack', {
-						id: g.id,
-						origin: { x: action.origin.x, y: BODY_Y, z: action.origin.z },
-						direction: { x: action.direction.x, y: 0, z: action.direction.z },
-						radius: action.radius,
-						damage: action.attack === 'sweep' ? b.tuning.sweep.damage : b.tuning.damage,
-						knockback: b.tuning.knockback,
-					});
-				} else {
-					const at = { x: action.x, y: BODY_Y, z: action.z };
-					ctx.bus.emit('fx:impact', { position: at, strength: 1, kind: 'land' });
-					ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 350 });
-					ctx.bus.emit('fx:rumble', { strong: 0.7, weak: 0.4, durationMs: 300 });
-					ctx.bus.emit('fx:sound', { cue: 'guardian-crash', position: at });
-				}
-			}
+			for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
 		},
 		frame(_alpha, realDt) {
 			const g = guardian;
@@ -513,8 +621,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				g.pz = b.z;
 				g.view.group.position.set(b.x, 0, b.z);
 				g.view.group.rotation.y = Math.atan2(b.fx, b.fz);
-				const telling = b.state === 'charge-tell' || b.state === 'sweep-tell';
-				g.view.animate(realDt, b.state, telling && b.tellTotal > 0 ? 1 - b.timer / b.tellTotal : null, speed);
+				g.view.animate(realDt, b.state, tellProgress(b), speed);
 			}
 			for (let i = fallen.length - 1; i >= 0; i--) {
 				const view = fallen[i]!;

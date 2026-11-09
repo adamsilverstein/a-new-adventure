@@ -1,5 +1,7 @@
 /** The two shapes the forest guardian takes: the Old Stag, or its fawn once the stag has been slain. */
-export type GuardianForm = 'old-stag' | 'fawn';
+export type StagForm = 'old-stag' | 'fawn';
+/** Every guardian form. The form is the damageable's subkind and names its string key (`guardian.<form>`). */
+export type GuardianForm = StagForm | 'troll';
 
 /**
  * Per-form numbers. Seconds, metres, metres per second. The stag is a slow,
@@ -69,7 +71,7 @@ export interface FormTuning {
 	knockScale: number;
 }
 
-export const FORMS: Record<GuardianForm, FormTuning> = {
+export const FORMS: Record<StagForm, FormTuning> = {
 	'old-stag': {
 		health: 30,
 		radius: 1.1,
@@ -124,4 +126,104 @@ export const REST_SPOT = { x: -5, z: -3 } as const;
 /** Which guardian keeps which seal: seal id (the seal-stone prop id) to guardian id (its spawn id). */
 export const SEAL_KEEPERS: Record<string, string> = {
 	'seal-stone': 'old-stag',
+	'river-seal': 'troll',
 };
+
+/**
+ * The bridge troll (Old Tollan, M3a). Seconds, metres, metres per second,
+ * hearts. Big and slow: it lumbers along the deck and holds the heir at club
+ * length. Crowding it draws the sweep; standing off draws the slam (which
+ * lands at club length, past a heir who hugs it); far off draws a boulder.
+ */
+export interface TrollTuning {
+	health: number;
+	radius: number;
+	speed: number;
+	/** Distance it likes to hold from the heir: about where its club lands. */
+	holdDistance: number;
+	/** Seconds between attacks while it stalks the heir. */
+	cooldown: number;
+	/** Sweeps in a row at a heir who crowds it before it slams anyway (and the slam lands past them). */
+	sweepsPerSlam: number;
+	/** Seconds after the heir steps onto the deck before it moves. */
+	intro: number;
+	slam: {
+		/** Club raised; the landing ring follows the heir for `trackShare` of it, then locks. */
+		telegraph: number;
+		trackShare: number;
+		/** Where the club lands, ahead of its body. */
+		reach: number;
+		hitRadius: number;
+		damage: number;
+		knockback: number;
+		/** The shockwave runs this far along the deck, away from the troll. */
+		wave: number;
+		waveRadius: number;
+		/** A missed slam sticks the club in the deck: the big opening. */
+		stuck: number;
+		/** Pause after a slam that landed. */
+		recover: number;
+		/** A plank within this of the club's landing point breaks. */
+		plankRadius: number;
+	};
+	lob: {
+		/** Lobs instead of slamming when the heir is at least this far. */
+		range: number;
+		/** Longest wait between attacks while the heir is that far. */
+		cooldown: number;
+		telegraph: number;
+		/** The landing ring tracks the heir for this share of the tell. */
+		trackShare: number;
+		/** Seconds the boulder is in the air. */
+		flight: number;
+		hitRadius: number;
+		damage: number;
+		knockback: number;
+		/** Vulnerable after the throw. */
+		recover: number;
+	};
+	sweep: {
+		/** Sweeps instead of slamming when the heir is this close. */
+		range: number;
+		telegraph: number;
+		reach: number;
+		hitRadius: number;
+		damage: number;
+		/** Shoves the heir sideways, towards the rail. */
+		knockback: number;
+		/** Not an opening: crowding it is what the sweep punishes. */
+		recover: number;
+	};
+	/** Damage it absorbs before a hit staggers it. Dash strikes count double. */
+	poise: number;
+	stagger: number;
+	/** Most damage a hit does outside an opening (the stuck club, the throw's recovery). */
+	guard: number;
+	/** Seconds after a guarded chip in which further guarded blows glance off. */
+	glance: number;
+	/** After a stagger it steps back this far (seconds at `speed`), then slams. Neither can be staggered. */
+	retreat: { time: number; speed: number };
+	knockScale: number;
+}
+
+export const TROLL: TrollTuning = {
+	health: 40,
+	radius: 1.3,
+	speed: 1.8,
+	holdDistance: 4.4,
+	cooldown: 3.75,
+	sweepsPerSlam: 2,
+	intro: 0.8,
+	slam: { telegraph: 1, trackShare: 0.5, reach: 4.6, hitRadius: 1, damage: 0.5, knockback: 8, wave: 3, waveRadius: 0.6, stuck: 1.8, recover: 0.8, plankRadius: 0.6 },
+	lob: { range: 7, cooldown: 1.2, telegraph: 0.8, trackShare: 0.6, flight: 0.7, hitRadius: 1.2, damage: 0.5, knockback: 5, recover: 1 },
+	sweep: { range: 2.8, telegraph: 0.6, reach: 1.3, hitRadius: 1.9, damage: 0.25, knockback: 10, recover: 0.6 },
+	poise: 14,
+	stagger: 0.45,
+	guard: 0.25,
+	glance: 0.6,
+	retreat: { time: 0.6, speed: 4 },
+	knockScale: 0.08,
+};
+
+/** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
+export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

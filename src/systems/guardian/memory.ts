@@ -37,8 +37,13 @@ export function dispositionFor(m: Pick<GuardianMemory, 'lastOutcome'>): Guardian
 	return 'wary';
 }
 
-/** The stag until an heir slays it; its fawn keeps the glade after that, for good. */
-export function formFor(m: Pick<GuardianMemory, 'slain'>): GuardianForm {
+/**
+ * The form a guardian takes for the next heir, or null when none comes. The
+ * stag until an heir slays it; its fawn keeps the glade after that, for good.
+ * A slain troll leaves the bridge empty for good.
+ */
+export function formFor(m: Pick<GuardianMemory, 'slain'>, guardianId = 'old-stag'): GuardianForm | null {
+	if (guardianId === 'troll') return m.slain > 0 ? null : 'troll';
 	return m.slain > 0 ? 'fawn' : 'old-stag';
 }
 

@@ -26,6 +26,17 @@ export interface Brain {
 	swung: boolean;
 	/** Seconds left before an idle enemy notices the heir beyond `HOME_EXIT_CALM.wake`. */
 	calm: number;
+	/** Ranged: the spot a perched caster holds. It never closes or circles, and walks back here after a knockback. */
+	perch: Vec2 | null;
+}
+
+export interface BrainOptions {
+	/** Area-adjusted numbers (`tuningFor`); the base numbers by default. */
+	tuning?: EnemyTuning;
+	/** Ranged only: hold the spawn point. */
+	perch?: boolean;
+	/** Seconds before the first wind-up may start; half the cooldown by default. */
+	firstShot?: number;
 }
 
 export type BrainAction =
@@ -33,8 +44,8 @@ export type BrainAction =
 	| { type: 'attack'; origin: Vec2; direction: Vec2; radius: number }
 	| { type: 'projectile'; origin: Vec2; velocity: Vec2 };
 
-export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -1 = 1, calm = 0): Brain {
-	const tuning = TUNING[kind];
+export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -1 = 1, calm = 0, opts: BrainOptions = {}): Brain {
+	const tuning = opts.tuning ?? TUNING[kind];
 	return {
 		kind,
 		tuning,
@@ -46,10 +57,11 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		fz: 1,
 		kx: 0,
 		kz: 0,
-		cooldown: (tuning.ranged?.cooldown ?? 0) / 2,
+		cooldown: opts.firstShot ?? (tuning.ranged?.cooldown ?? 0) / 2,
 		strafe,
 		swung: false,
 		calm,
+		perch: opts.perch && tuning.ranged ? { x, z } : null,
 	};
 }
 
@@ -125,7 +137,15 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 				} else move(b.fx, b.fz, t.speed);
 			} else if (t.ranged) {
 				const r = t.ranged;
-				if (dist < r.near) move(-b.fx, -b.fz, t.speed);
+				if (b.perch) {
+					const hx = b.perch.x - b.x;
+					const hz = b.perch.z - b.z;
+					const away = Math.hypot(hx, hz);
+					if (away > 0.05) {
+						const s = Math.min(t.speed, away / dt);
+						move(hx / away, hz / away, s);
+					}
+				} else if (dist < r.near) move(-b.fx, -b.fz, t.speed);
 				else if (dist > r.far) move(b.fx, b.fz, t.speed);
 				else move(-b.fz * b.strafe, b.fx * b.strafe, t.speed * 0.5);
 				if (b.cooldown <= 0 && dist <= t.aggro) {

@@ -25,7 +25,8 @@ export interface DoorDef {
 	sealedBy?: string;
 	/**
 	 * Open while another room is in one of these states, even if neither joined room's
-	 * state opens it: the old ford's door opens when the bridge has fallen.
+	 * state opens it: the old ford's door opens when the bridge has fallen. It also wins over
+	 * `blockedDoors`, so a flooded ford can't soft-lock the seal once the bridge is down.
 	 */
 	openedBy?: { roomId: RoomId; states: RoomStateId[] };
 }
@@ -47,7 +48,8 @@ export interface BlockDef {
 	id?: string;
 	/**
 	 * `tree` blocks like a pillar; a changed state cuts it away like a wall. A `plank` is
-	 * walkable deck over a gap: give it an id, and `block:break` turns it into a gap for the visit.
+	 * walkable floor in its own rectangle, not laid over a `gap` block: give it an id, and
+	 * `block:break` turns that rectangle into a gap for the visit, so it must be dashable.
 	 */
 	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble' | 'tree' | 'plank';
 	x: number;

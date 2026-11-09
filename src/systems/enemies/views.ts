@@ -23,6 +23,8 @@ const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const SHOT = new MeshStandardMaterial({ color: 0xffb060, emissive: 0xff6a20, emissiveIntensity: 1.2 });
+/** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
+const SHOT_RETURNED = new MeshStandardMaterial({ color: 0xe8f4ff, emissive: 0x9cc8ff, emissiveIntensity: 1.4 });
 const ringGeometry = new RingGeometry(0.92, 1, 40);
 const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = new SphereGeometry(1, 14, 10);
@@ -286,6 +288,8 @@ export function createSwarmTellView(): SwarmTellView {
 
 export interface ShotView {
 	group: Group;
+	/** Switch to the returned look. */
+	setDeflected(): void;
 }
 
 export function createShotView(radius: number): ShotView {
@@ -299,5 +303,11 @@ export function createShotView(radius: number): ShotView {
 	shadow.position.y = 0.02;
 	shadow.scale.setScalar(radius);
 	group.add(ball, shadow);
-	return { group };
+	return {
+		group,
+		setDeflected() {
+			ball.material = SHOT_RETURNED;
+			ball.scale.setScalar(radius * 1.35);
+		},
+	};
 }

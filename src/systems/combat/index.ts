@@ -131,6 +131,8 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('enemy:attack', (a) => resolve({ attackerId: a.id, team: 'enemy', ...a }));
 			// magic/'s bolts burst like a heir swing: enemies and breakables (brambles included), never the heir.
 			c.bus.on('spell:attack', ({ id, origin, direction, radius, damage, knockback }) => resolve({ attackerId: id, team: 'player', origin, direction, radius, damage, knockback }));
+			// A bolt the heir deflected (enemies/): team player, credited to `deflect:<projectile id>`, so it never slays a kneeling guardian.
+			c.bus.on('deflect:attack', ({ id, origin, direction, radius, damage, knockback }) => resolve({ attackerId: id, team: 'player', origin, direction, radius, damage, knockback }));
 			c.bus.on('player:dash', ({ direction }) => {
 				dashHits = new Set();
 				dashDirection = directionXZ({ x: 0, y: 0, z: 0 }, direction, dashDirection);

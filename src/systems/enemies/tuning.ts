@@ -1,4 +1,5 @@
 import type { SpawnDef } from '../world/rooms';
+import type { RoomArea } from '@core/types';
 
 /** Single-body kinds enemies/ builds. guardian/ owns `guardian`; `swarm` is a group, tuned in swarm.ts. */
 export type EnemyKind = Exclude<SpawnDef['kind'], 'swarm' | 'guardian'>;
@@ -91,3 +92,61 @@ export const SPAWN_GRACE = 0.7;
  * metres, or landing a hit, ends it early.
  */
 export const HOME_EXIT_CALM = { seconds: 3, wake: 4 } as const;
+
+/** Per-area changes to the base numbers (D19: each region is harder than the last). */
+export interface AreaTuning {
+	/** Added to `health`, per kind. */
+	health?: Partial<Record<EnemyKind, number>>;
+	/** Multiplies `recover`, per kind. */
+	recover?: Partial<Record<EnemyKind, number>>;
+	/** Swarm size when a spawn has no `count`. */
+	swarmCount?: number;
+}
+
+/**
+ * The river: rushers take one more hit and recover 10% sooner, midge swarms are seven strong.
+ * Casters get one more hit too, so a deflected bolt (2 damage) staggers a caster rather than killing it.
+ */
+export const AREA_TUNING: Record<RoomArea, AreaTuning> = {
+	village: {},
+	forest: {},
+	river: { health: { rusher: 1, caster: 1 }, recover: { rusher: 0.9 }, swarmCount: 7 },
+	castle: {},
+};
+
+/** One kind's numbers in an area. Unknown or missing areas get the base numbers. */
+export function tuningFor(kind: EnemyKind, area: RoomArea | undefined): EnemyTuning {
+	const base = TUNING[kind];
+	const a = area ? AREA_TUNING[area] : undefined;
+	if (!a) return base;
+	return { ...base, health: base.health + (a.health?.[kind] ?? 0), recover: base.recover * (a.recover?.[kind] ?? 1) };
+}
+
+/** Swarm size for a spawn: its own `count`, else the area's, else swarm.ts's default. */
+export function swarmCountFor(count: number | undefined, area: RoomArea | undefined): number | undefined {
+	return count ?? (area ? AREA_TUNING[area]?.swarmCount : undefined);
+}
+
+/**
+ * Deflect (W1-07): a swing that meets a caster's bolt within `windowMs` of the bolt reaching the heir
+ * (plus `HeirMods.deflectWindowMs`) sends it back. Earlier or off-line, the swing only swats it.
+ */
+export const DEFLECT = {
+	windowMs: 180,
+	damage: 2,
+	knockback: 8,
+	/** Returned bolts fly this much faster than they came. */
+	speedScale: 1.6,
+	life: 3,
+	/** A remembered swing counts for a late bolt only if the bolt comes from in front: cosine against the swing. */
+	facing: 0,
+} as const;
+
+/**
+ * Seconds before a room's `index`-th perched caster first winds up. Odd ones wait a half cooldown more,
+ * so a crossfire pair fires in turn and the heir has to turn between them.
+ */
+export function perchedFirstShot(index: number): number {
+	const cooldown = TUNING.caster.ranged!.cooldown;
+	return cooldown * (index % 2 === 0 ? 0.5 : 1);
+}

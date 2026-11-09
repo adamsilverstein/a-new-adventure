@@ -126,3 +126,40 @@ describe('enemy AI', () => {
 		expect(b.state).toBe('idle');
 	});
 });
+
+describe('perched casters (W1-07)', () => {
+	it('hold their spot whether the heir is near or far, and keep firing', () => {
+		const b = createBrain('caster', 0, 0, 1, 0, { perch: true });
+		const near = run(b, { x: 2, z: 0 }, 3);
+		expect(Math.hypot(b.x, b.z)).toBeLessThan(0.01);
+		const far = run(b, { x: 11, z: 0 }, 3);
+		expect(Math.hypot(b.x, b.z)).toBeLessThan(0.01);
+		expect([...near, ...far].filter((a) => a.type === 'projectile').length).toBeGreaterThanOrEqual(2);
+	});
+
+	it('walk back to the perch after a knockback', () => {
+		const b = createBrain('caster', 0, 0, 1, 0, { perch: true });
+		run(b, { x: 6, z: 0 }, SPAWN_GRACE + 0.1);
+		staggerBrain(b, { x: -1, z: 0 }, 8);
+		run(b, { x: 6, z: 0 }, 0.3);
+		expect(b.x).toBeLessThan(-0.3);
+		run(b, { x: 6, z: 0 }, 2);
+		expect(Math.hypot(b.x, b.z)).toBeLessThan(0.06);
+	});
+
+	it('a caster without a perch still closes and circles', () => {
+		const b = createBrain('caster', 0, 0);
+		run(b, { x: 11, z: 0 }, 2);
+		expect(b.x).toBeGreaterThan(0.5);
+	});
+
+	it('perch means nothing to a rusher', () => {
+		expect(createBrain('rusher', 0, 0, 1, 0, { perch: true }).perch).toBeNull();
+	});
+
+	it('takes area tuning and a first-shot delay', () => {
+		const b = createBrain('caster', 0, 0, 1, 0, { tuning: { ...createBrain('caster', 0, 0).tuning, health: 3 }, firstShot: 2 });
+		expect(b.tuning.health).toBe(3);
+		expect(b.cooldown).toBe(2);
+	});
+});

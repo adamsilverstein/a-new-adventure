@@ -45,6 +45,9 @@ export class PitTracker {
 
 	private fall(): PitResult {
 		this.held = true;
+		// The floor can go after the heir stood on it (a plank that broke under them): land on the lip instead.
+		const gone = this.gaps.find((g) => inRect(this.safe!, g, -LIP));
+		if (gone) this.safe = pushOut(this.safe!, gone);
 		return { kind: 'fall', to: { ...this.safe! } };
 	}
 }

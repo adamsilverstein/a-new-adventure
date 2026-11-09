@@ -54,4 +54,16 @@ describe('PitTracker', () => {
 		expect(pits.step({ x: -0.5, y: 0, z: 0 }, false)).toBeNull();
 		expect(pits.step({ x: 5, y: FALL_Y - 1, z: 0 }, false)).toEqual({ kind: 'fall', to: { x: -8, z: 0 } });
 	});
+
+	it('lands a heir on the lip when the floor they last stood on gives way (a broken plank)', () => {
+		const gaps = [gap];
+		const pits = new PitTracker();
+		pits.reset(gaps, { x: -8, z: 0 });
+		pits.step({ x: 3, y: 0, z: 0 }, false);
+		// world/ grows the same list in place when a plank breaks under the heir.
+		gaps.push({ x: 3, z: 0, w: 2, d: 2 });
+		const r = pits.step({ x: 3, y: 0, z: 0 }, false);
+		expect(r?.kind).toBe('fall');
+		expect(r!.to).toEqual({ x: 3, z: -1.4 });
+	});
 });

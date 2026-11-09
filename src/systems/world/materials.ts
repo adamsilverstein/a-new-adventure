@@ -54,6 +54,8 @@ export function createMaterials() {
 		sealRune: m(0x9fe8d0, { emissive: 0x3fb89a, emissiveIntensity: 0.9 }),
 		/** A waystone's carved rune: dull until the pair is lit (cloned per stone, since lighting animates it). */
 		waystoneRune: m(0x4a5560, { emissive: 0x8fd8ff, emissiveIntensity: 0 }),
+		/** Silt left on a threshold when the river fell back (the `silted` tell): pale sand, apart from grass by value. */
+		silt: m(0xd8c89a),
 		/** Weak planks: a dark split across each, so a deck that can give way reads before it does. */
 		plankSplit: m(0x14100c),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),

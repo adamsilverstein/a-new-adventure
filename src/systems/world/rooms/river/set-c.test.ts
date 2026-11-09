@@ -122,8 +122,14 @@ describe('river set C', () => {
 			expect(inDeck(troll)).toBe(true);
 			expect(troll.z, 'south half of the deck').toBeGreaterThan(0);
 			for (const door of room.doors) expect(inDeck(arrival(room, door.id)), door.id).toBe(false);
-			// The toll post is paid from the bank.
-			expect(inDeck(base.props.find((p) => p.kind === 'toll-post')!)).toBe(false);
+			// The toll post is paid from the south bank, reached from the door without setting foot on the deck.
+			const post = base.props.find((p) => p.kind === 'toll-post')!;
+			expect(post.id).toBe('toll-post');
+			expect(inDeck(post)).toBe(false);
+			expect(post.z).toBeGreaterThan(BRIDGE_DECK.d / 2);
+			// Reached on the bank alone: with the deck's south end walled off, the post is still in reach.
+			const bankOnly: RoomDef = { ...room, states: { base: { ...base, blocks: [...base.blocks, { kind: 'wall', x: 0, z: BRIDGE_DECK.d / 2 - 0.15, w: BRIDGE_DECK.w, d: 0.3 }] } } };
+			expect(walker(bankOnly, 'south').near(post, 1)).toBe(true);
 		});
 
 		it('rails keep the heir on the deck: the river either side is out of reach', () => {

@@ -23,7 +23,7 @@ const base: RoomStateDef = {
 		{ id: 'plank-2', kind: 'plank', x: 1.25, z: -3, w: 2.5, d: 1.2 },
 	],
 	props: [
-		// On the south bank by the deck's end, so paying never means stepping on to the deck.
+		// Beside the troll at the foot of the deck (Adam, 2026-11-09), on the bank: paying never means stepping on to the arena. W2-04 (#278) renders it.
 		{ id: 'toll-post', kind: 'toll-post', x: -3.6, z: 11.9 },
 		{ id: 'bank-pot-n-1', kind: 'pot', x: -4.6, z: -11.9, loot: 2 },
 		{ id: 'bank-pot-n-2', kind: 'pot', x: 4.4, z: -12, loot: 2 },

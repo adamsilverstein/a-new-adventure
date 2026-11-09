@@ -1,4 +1,5 @@
-import { applyLighting, createLights, kit, type LightingArea } from '@art/index';
+import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
+import { riverKit, BRIDGE_WATER_DEPTH, type BridgeCondition, type TrollPose } from '@art/kit/river/index';
 import { Box3, Group, NeutralToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 
 /**
@@ -79,6 +80,112 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	},
 };
 
+/** River pieces (#266), shot with `KIT_SET=river`. Pieces that sit below the floor cut a hole in the ground. */
+const HOLES: Record<string, { w: number; d: number }> = {};
+const RIVER: Record<string, (area: Area) => Object3D> = {
+	'river water': () => riverKit.water({ w: 6, d: 3, seed: 2 }).group,
+	'ford water': () => riverKit.water({ w: 4, d: 3, shallow: true, seed: 3 }).group,
+	'burnt water': () => riverKit.water({ w: 4, d: 3, burnt: true, seed: 4 }).group,
+	sandbar: () => riverKit.sandbar({ w: 3, d: 2, seed: 2 }),
+	reeds: () => riverKit.reeds({ w: 3, d: 1.5, seed: 2 }),
+	'reeds burnt': () => riverKit.reeds({ w: 3, d: 1.5, seed: 2, burnt: true }),
+	willow: () => riverKit.willow({ seed: 2 }),
+	'willow burnt': () => riverKit.willow({ seed: 2, burnt: true }),
+	willows: () => riverKit.willows({ w: 6, d: 2, h: 3, seed: 3 }),
+	mill: () => riverKit.mill({ seed: 2 }).group,
+	'mill burnt': () => riverKit.mill({ seed: 2, burnt: true }).group,
+	'bridge broken': () => bridgeScene('broken'),
+	'bridge mended': () => bridgeScene('mended'),
+	'bridge fallen': () => bridgeScene('fallen'),
+	'weak plank': () => {
+		const g = new Group();
+		const a = riverKit.deckPlank({ w: 3, d: 1, seed: 1 });
+		const b = riverKit.deckPlank({ w: 3, d: 0.64, weak: true, seed: 2 });
+		const c = riverKit.deckPlank({ w: 3, d: 1, seed: 3 });
+		a.position.z = -0.82;
+		c.position.z = 0.82;
+		g.add(a, b, c);
+		g.position.y = 0.3;
+		return g;
+	},
+	troll: () => withHeir(trollIn('idle')),
+	'troll heave': () => trollIn('heave'),
+	'troll slam': () => trollIn('slam'),
+	'troll stuck': () => trollIn('stuck'),
+	'troll lob': () => {
+		const t = trollIn('lob');
+		const b = riverKit.boulder({ seed: 2 });
+		b.position.set(0.78, 4.0, 0.6);
+		t.add(b);
+		return t;
+	},
+	'troll sweep': () => trollIn('sweep'),
+	'troll sit': () => trollIn('sit'),
+	'troll fall': () => trollIn('fall'),
+	'toll post': () => riverKit.tollPost({ seed: 2 }),
+	cairn: () => riverKit.cairn({ seed: 2 }),
+	'troll cairn': () => riverKit.cairn({ troll: true, seed: 3 }),
+	boat: () => riverKit.boat({ seed: 2 }),
+	'capsized boat': () => riverKit.boat({ capsized: true, seed: 2 }),
+	'reed caster': () => withHeir(riverKit.reedCaster({ seed: 2 }).group),
+	'river bank': () => {
+		const g = new Group();
+		g.add(riverKit.water({ w: 12, d: 3.5, seed: 5 }).group);
+		const near = riverKit.reeds({ w: 4, d: 1, seed: 6 });
+		near.position.set(-3, 0, 2.4);
+		const far = riverKit.willows({ w: 7, d: 1.6, h: 3, seed: 7 });
+		far.position.set(1.5, 0, -3);
+		const m = riverKit.mill({ w: 4, d: 3.2, h: 3.2, seed: 3 }).group;
+		m.position.set(-4.6, 0, -3.6);
+		const c = riverKit.reedCaster({ seed: 4 }).group;
+		const isle = riverKit.sandbar({ w: 2.2, d: 1.4, seed: 4 });
+		isle.position.set(3, -0.2, 0);
+		c.position.set(3, 0.05, 0);
+		g.add(near, far, m, isle, c);
+		return g;
+	},
+};
+HOLES['river water'] = { w: 6, d: 3 };
+HOLES['ford water'] = { w: 4, d: 3 };
+HOLES['burnt water'] = { w: 4, d: 3 };
+HOLES['river bank'] = { w: 12, d: 3.5 };
+for (const c of ['broken', 'mended', 'fallen']) HOLES[`bridge ${c}`] = { w: 10.4, d: 5 };
+Object.assign(PIECES, RIVER);
+
+/** The bridge along x over a stretch of deep water, as in ruined-bridge; broken with a weak board in its middle gap. */
+function bridgeScene(condition: BridgeCondition): Object3D {
+	const g = new Group();
+	const gaps = [
+		[-3.6, -2.6],
+		[-0.32, 0.32],
+		[2.3, 3.2],
+	] as const;
+	g.add(riverKit.water({ w: 10.4, d: 5, depth: BRIDGE_WATER_DEPTH, seed: 9 }).group);
+	g.add(riverKit.bridge({ w: 3, d: 12, condition, gaps, along: 'x', seed: 4 }));
+	if (condition === 'broken') {
+		const weak = riverKit.deckPlank({ w: 3, d: 0.64, weak: true, seed: 5 });
+		weak.rotation.y = Math.PI / 2;
+		g.add(weak);
+	}
+	return g;
+}
+
+function trollIn(pose: TrollPose): Group {
+	const t = riverKit.troll({ seed: 1 });
+	t.pose(pose);
+	return t.group;
+}
+
+/** An adult heir beside a figure, for scale. */
+function withHeir(o: Object3D): Object3D {
+	const g = new Group();
+	const heir = buildHeir(lookFor(1, 2, 'adult'));
+	heir.group.position.set(1.8, 0, 0.6);
+	heir.group.rotation.y = -0.5;
+	g.add(o, heir.group);
+	return g;
+}
+
 let ground: Object3D | null = null;
 let piece: Object3D | null = null;
 
@@ -91,15 +198,15 @@ function show(name: string, area: Area = 'village') {
 	const box = new Box3().setFromObject(piece);
 	const sphere = box.getBoundingSphere(new Sphere());
 	const span = Math.max(4, sphere.radius * 2.6);
-	const holes = name === 'pit' ? [{ x: 0, z: 0, w: 3, d: 2 }] : [];
+	const hole = name === 'pit' ? { w: 3, d: 2 } : HOLES[name];
 	const g = new Group();
-	// Ground round the piece, with a hole for the pit.
-	const rects = holes.length
+	// Ground round the piece, with a hole for a pit or water.
+	const rects = hole
 		? [
-				{ x: 0, z: -span / 4 - 0.5, w: span, d: span / 2 - 1 },
-				{ x: 0, z: span / 4 + 0.5, w: span, d: span / 2 - 1 },
-				{ x: -span / 4 - 0.75, z: 0, w: span / 2 - 1.5, d: 2 },
-				{ x: span / 4 + 0.75, z: 0, w: span / 2 - 1.5, d: 2 },
+				{ x: 0, z: -(span / 2 + hole.d / 2) / 2, w: span, d: span / 2 - hole.d / 2 },
+				{ x: 0, z: (span / 2 + hole.d / 2) / 2, w: span, d: span / 2 - hole.d / 2 },
+				{ x: -(span / 2 + hole.w / 2) / 2, z: 0, w: span / 2 - hole.w / 2, d: hole.d },
+				{ x: (span / 2 + hole.w / 2) / 2, z: 0, w: span / 2 - hole.w / 2, d: hole.d },
 			]
 		: [{ x: 0, z: 0, w: span, d: span }];
 	for (const r of rects) g.add(kit.ground(r, area, 1));
@@ -130,6 +237,7 @@ declare global {
 }
 window.__kit = {
 	names: Object.keys(PIECES),
+	river: Object.keys(RIVER),
 	show,
 	stats: () => {
 		let calls = 0;

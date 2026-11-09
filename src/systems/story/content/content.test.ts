@@ -79,6 +79,8 @@ describe('style guide lint', () => {
 		expect(rules({ 'story.elder.a': 'The ford \u2014 gone.' })).toEqual(['story.elder.a banned-char']);
 		expect(rules({ 'story.elder.a': 'The ford is gone!' })).toEqual(['story.elder.a exclaim']);
 		expect(rules({ 'story.child.a': 'The ford is gone!' })).toEqual([]);
+		expect(rules({ 'story.fisher-child.a': 'A fish!' })).toEqual([]);
+		expect(rules({ 'story.childminder.a': 'A fish!' })).toEqual(['story.childminder.a exclaim']);
 		expect(rules({ 'story.elder.a': 'The water is gray.' })).toEqual(['story.elder.a spelling']);
 		expect(rules({ 'story.elder.a': 'There was blood on the bank.' })).toEqual(['story.elder.a avoid']);
 		expect(rules({ 'story.elder.a': 'The ford is gone' })).toEqual(['story.elder.a punctuation']);

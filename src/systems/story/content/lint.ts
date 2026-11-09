@@ -56,8 +56,8 @@ const BANNED_CHARS = /[–—…‘’“”]|--/;
 /** Shipped M2 lines with an exclamation mark outside a child's line. New lines never join this list. */
 export const EXCLAIM_GRANDFATHERED: ReadonlySet<string> = new Set(['story.elder.acorn', 'story.shopkeeper.coins', 'story.shopkeeper.shop', 'story.widow.gauntlets']);
 
-/** Children may exclaim; nobody else does. */
-const mayExclaim = (key: string): boolean => key.startsWith('story.child.') || EXCLAIM_GRANDFATHERED.has(key);
+/** Children (`child`, `fisher-child`) may exclaim; nobody else does. */
+const mayExclaim = (key: string): boolean => /^story\.([\w-]+-)?child\./.test(key) || EXCLAIM_GRANDFATHERED.has(key);
 
 /** American spellings the code and text don't use (British house style). */
 const US_SPELLINGS = /\b(color\w*|honor\w*|favor\w*|neighbor\w*|armor\w*|gray|center\w*|theater|traveled|traveling|jewelry|practicing|practiced|mold\w*)\b/i;

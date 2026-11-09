@@ -5,7 +5,7 @@ Hit resolution, health, hearts, knockback, invulnerability frames, death, dash-s
 | | |
 |---|---|
 | Emits | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` |
-| Consumes | `player:attack`, `spell:attack` (magic/'s bolt bursts, team player), `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts), `room:entered` (walking home into the village refills hearts, #213, once per trip past the rooms next to it, so a hop out and back doesn't, #239), `magic:changed` (`mods.maxHearts` on top of the base 3) |
+| Consumes | `player:attack`, `spell:attack` (magic/'s bolt bursts, team player), `deflect:attack` (a caster's bolt the heir sent back, team player), `enemy:attack` (melee swings and projectiles touching the heir), `player:dash` (starts a dash-smash), `player:dash-ended` (contact check at the final dash spot), `run:started` (refill hearts), `room:entered` (walking home into the village refills hearts, #213, once per trip past the rooms next to it, so a hop out and back doesn't, #239), `magic:changed` (`mods.maxHearts` on top of the base 3) |
 | Writes | `Damageable.health` / `.maxHealth`, `ctx.run.hearts`, `ctx.run.maxHearts` |
 | Reads | `ctx.entities.damageables`, `ctx.entities.player` (`dashing`, `controllable`, `position`), `ctx.settings.damageTaken` (applied to damage on the heir only) |
 
@@ -17,6 +17,6 @@ Rules ([`rules.ts`](rules.ts))
 - Hearts can be fractional: the damage-taken assist scales damage on the heir (0.5 makes a hit cost half a heart), so hud/ should draw half hearts rather than round. At 0 the heir takes no hits at all (no `player:damaged`, no i-frames).
 - **Max hearts** are the base 3 plus `HeirMods.maxHearts` (the heartwood acorn, in quarter hearts: +0.5, +0.75, +1). An acorn granted mid-run raises the max and gives the new part straight away (`player:healed`); later heirs start full at the new max.
 - Owners of damageables (player/, enemies/, world/) only react via `onHit` / `onDeath`; they never emit hit or death events themselves.
-- `sourceId` / `attackerId` is `player` (sword swings and dash strikes only), a spell burst's `spell:attack.id` (`ember#n`, never `player`: guardian/ treats `player` on a yielded guardian as a deliberate killing blow), an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
+- `sourceId` / `attackerId` is `player` (sword swings and dash strikes only), a spell burst's `spell:attack.id` (`ember#n`), a returned bolt's `deflect:attack.id` (`deflect:room:spawn#n`) (never `player`: guardian/ treats `player` on a yielded guardian as a deliberate killing blow), an enemy id (`room:spawn`), or a projectile id (`room:spawn#n`).
 
 Debug: `__game.do('damagePlayer', n)` (ignores i-frames), `__game.do('healPlayer', n)`, `__game.invulnerable`.

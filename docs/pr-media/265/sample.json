@@ -1,0 +1,6 @@
+{
+  "batch": "sample",
+  "rooms": ["forest-edge", "well-yard"],
+  "characters": ["woodcutter"],
+  "unsure": ["story.woodcutter.slain"]
+}

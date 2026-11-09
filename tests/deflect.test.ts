@@ -28,7 +28,7 @@ const glade: RoomDef = {
 };
 
 /** enemies/, combat/ and guardian/ on one bus, the heir at (0, 0) facing +x. */
-function setup(roomId: string) {
+function setup(roomId: string, deflect = true) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
 	entities.currentRoomId = roomId;
@@ -41,7 +41,7 @@ function setup(roomId: string) {
 	const debug = new Debug();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 1);
 	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug, rng: new Rng(1), settings: { get: () => ({ damageTaken: 1 }) } } as unknown as GameContext;
-	const systems = [createEnemiesSystem(), createCombatSystem(), createGuardianSystem({ glade })];
+	const systems = [createEnemiesSystem({ deflect }), createCombatSystem(), createGuardianSystem({ glade })];
 	for (const s of systems) s.init(ctx);
 	const hook: Record<string, unknown> = {};
 	debug.install(hook, {});
@@ -82,6 +82,16 @@ describe('deflect (W1-07)', () => {
 		// River casters have 3 health: the bolt staggers rather than kills.
 		const caster = (s.debug.snapshot().enemies as { id: string; state: string; health: number; perch: boolean }[]).find((e) => e.id === casterId);
 		expect(caster).toMatchObject({ state: 'stagger', health: 1, perch: true });
+		expect(s.heir.health).toBe(3);
+	});
+
+	it('with the river shut (release builds before #289) a timely swing only swats', () => {
+		const s = setup('reed-shallows', false);
+		s.game.do('spawnPerched', 7, 0);
+		waitForBolt(s, 1.4);
+		s.swing();
+		expect(s.types()).not.toContain('projectile:deflected');
+		expect(s.game.projectiles).toEqual([]);
 		expect(s.heir.health).toBe(3);
 	});
 

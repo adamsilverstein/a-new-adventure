@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
-import { ROOMS, START_ROOM } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
@@ -49,7 +49,9 @@ interface SwarmGroup {
  * and enemy projectiles. Attacks are requests: `enemy:attack` for melee and
  * for a projectile touching the heir; combat/ decides whether they land.
  */
-export function createEnemiesSystem(): GameSystem {
+export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSystem {
+	/** Deflect ships with the river (#289): release builds swat every bolt, as in M2. */
+	const canDeflect = opts.deflect ?? RIVER_OPEN;
 	let ctx: GameContext;
 	let rng: Rng;
 	let obstacles: Obstacles | null = null;
@@ -317,7 +319,10 @@ export function createEnemiesSystem(): GameSystem {
 					}
 				}
 			});
-			c.bus.on('room:exited', clear);
+			c.bus.on('room:exited', () => {
+				clear();
+				lastSwing = null;
+			});
 			// A broken bramble stops slowing anyone.
 			c.bus.on('breakable:smashed', ({ id, kind, roomId }) => {
 				if (kind !== 'bramble') return;
@@ -334,7 +339,7 @@ export function createEnemiesSystem(): GameSystem {
 				lastSwing = { at: now, direction: { x: a.direction.x, z: a.direction.z } };
 				const heir = target();
 				for (const { p } of [...shots.values()]) {
-					const verdict = judgeSwing(p, { origin: { x: a.origin.x, z: a.origin.z }, radius: a.radius }, heir, deflectWindow);
+					const verdict = judgeSwing(p, { origin: { x: a.origin.x, z: a.origin.z }, radius: a.radius }, canDeflect ? heir : null, deflectWindow);
 					if (verdict === 'deflect') deflect(p);
 					else if (verdict === 'swat') {
 						removeShot(p.id);
@@ -532,7 +537,7 @@ export function createEnemiesSystem(): GameSystem {
 			strikeWithReturned();
 			for (const p of step.touching) {
 				// The heir swung a moment ago and this bolt came from that side: the swing meets it after all.
-				if (heir && lastSwing && lateDeflect(p, { direction: lastSwing.direction, age: now - lastSwing.at }, heir, deflectWindow, DEFLECT.facing)) {
+				if (canDeflect && heir && lastSwing && lateDeflect(p, { direction: lastSwing.direction, age: now - lastSwing.at }, heir, deflectWindow, DEFLECT.facing)) {
 					deflect(p);
 					continue;
 				}

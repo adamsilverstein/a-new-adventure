@@ -91,6 +91,8 @@ describe('river stubs (M3a contracts, #264)', () => {
 
 	it('fails planks without an id or too wide to dash, perches on non-casters and arenas outside the room', () => {
 		const base = ROOMS['reed-shallows']!.states.base;
+		// Its east edge always runs past the east wall, whatever the room's size.
+		const arenaX = ROOMS['reed-shallows']!.size.width / 2;
 		const room: RoomDef = {
 			...ROOMS['reed-shallows']!,
 			states: {
@@ -102,7 +104,7 @@ describe('river stubs (M3a contracts, #264)', () => {
 					],
 					spawns: [
 						{ id: 'r', kind: 'rusher', x: 0, z: 0, perch: true },
-						{ id: 'g', kind: 'guardian', x: 0, z: 0, arena: { x: 5, z: 0, w: 12, d: 4 } },
+						{ id: 'g', kind: 'guardian', x: 0, z: 0, arena: { x: arenaX, z: 0, w: 12, d: 4 } },
 					],
 				},
 			},

@@ -1,27 +1,66 @@
-import type { RoomDef } from '../types';
+import type { RoomDef, RoomStateDef } from '../types';
+
+/**
+ * The first crossfire (W1-07). One perched caster on a reed spit by the north wall, one on an
+ * island in the middle; from the west half of the lanes they shoot at right angles, so the heir
+ * learns to deflect one bolt while watching the other. The spit and the island are ringed by deep
+ * water a dash wide: dash over to silence a caster, or walk the lanes round and take the bolts.
+ * A size up from the stub's 20 x 16 by choice: the pair would fit there, but the extra room gives
+ * the heir space to move between the bolts.
+ */
+const base: RoomStateDef = {
+	label: 'Reed shallows',
+	blocks: [
+		// The reed spit by the north wall, ringed by deep water.
+		{ id: 'spit-front', kind: 'gap', x: -4.5, z: -5.25, w: 8, d: 1.5 },
+		{ id: 'spit-w', kind: 'gap', x: -7.75, z: -7.5, w: 1.5, d: 3 },
+		{ id: 'spit-e', kind: 'gap', x: -1.25, z: -7.5, w: 1.5, d: 3 },
+		// The pool round the middle island.
+		{ id: 'pool-n', kind: 'gap', x: 0, z: -1.75, w: 6, d: 1.5 },
+		{ id: 'pool-s', kind: 'gap', x: 0, z: 2.75, w: 6, d: 1.5 },
+		{ id: 'pool-w', kind: 'gap', x: -2.25, z: 0.5, w: 1.5, d: 3 },
+		{ id: 'pool-e', kind: 'gap', x: 2.25, z: 0.5, w: 1.5, d: 3 },
+		// Shallows the lanes wade through.
+		{ id: 'shallows-s', kind: 'water', x: 0, z: 6.2, w: 18, d: 3.2 },
+		{ id: 'shallows-n', kind: 'water', x: 6, z: -6.5, w: 10, d: 4 },
+		{ id: 'shallows-w', kind: 'water', x: -10, z: -3.5, w: 3, d: 4 },
+		// Reed clumps, low enough to shoot over.
+		{ id: 'reeds-sw', kind: 'rubble', x: -6.5, z: 5, w: 1.2, d: 0.8, h: 0.5 },
+		{ id: 'reeds-se', kind: 'rubble', x: 7, z: 3.5, w: 1.2, d: 0.8, h: 0.5 },
+		{ id: 'willow-sw', kind: 'tree', x: -10.5, z: 7.5, w: 1.4, d: 1.4 },
+		{ id: 'willow-ne', kind: 'tree', x: 10.3, z: -7.2, w: 1.6, d: 1.6 },
+		{ id: 'willow-n', kind: 'tree', x: 8, z: -6, w: 1.4, d: 1.4 },
+	],
+	props: [
+		{ id: 'reed-chest', kind: 'chest', x: 5.5, z: -7.8, loot: 12 },
+		{ id: 'reed-pot-1', kind: 'pot', x: -6, z: 7.3, loot: 2 },
+		{ id: 'reed-pot-2', kind: 'pot', x: -7.2, z: 7.6, loot: 2 },
+		{ id: 'reed-pot-3', kind: 'pot', x: 4.5, z: 2.5, loot: 2 },
+		{ id: 'reed-barrel', kind: 'barrel', x: 9, z: 6.5, loot: 4 },
+	],
+	// Fire order is spawn order (W1-07): the spit first, then the island.
+	spawns: [
+		{ id: 'caster-spit', kind: 'caster', x: -4.5, z: -7.5, perch: true },
+		{ id: 'caster-island', kind: 'caster', x: 0, z: 0.5, perch: true },
+		{ id: 'reed-rusher', kind: 'rusher', x: 5, z: 5.5 },
+	],
+};
 
 /**
  * Reeds over shallow water, and the first perched casters.
- *
- * A stub from the M3a contracts (#264): set A's room work (#267) lays out its base.
  */
 export const reedShallows: RoomDef = {
 	id: 'reed-shallows',
 	name: 'room.reed-shallows',
 	area: 'river',
-	size: { width: 20, depth: 16 },
+	size: { width: 24, depth: 18 },
 	map: { x: 0, y: -10 },
-	spawn: { x: 0, z: 0 },
+	spawn: { x: 7, z: 1 },
 	doors: [
 		{ id: 'east', side: 'east', offset: 0, to: 'willow-gate', toDoor: 'west' },
 		{ id: 'west', side: 'west', offset: 0, to: 'mill-race', toDoor: 'east' },
 	],
 	states: {
-		base: {
-			label: 'Reed shallows',
-			blocks: [],
-			props: [],
-			spawns: [],
-		},
+		base,
 	},
 };

@@ -171,12 +171,12 @@ test('capture the sealed door, a waystone lit and a plank breaking', async ({ pa
 	await page.waitForTimeout(1500);
 	await page.screenshot({ path: `${dir}/4-waystone-lit-village.png` });
 
-	// A plank over the broken lane's gap, the heir on the far side.
+	// A plank laid in the broken lane, floor in its own rectangle, the heir beside it.
 	await inGame(page, (g) => {
 		g.do('enterRoom', 'dash-gap');
-		g.do('placePlank', 'deck-1', 0, 1, 1.5, 2);
+		g.do('placePlank', 'deck-1', 6.5, -1.5, 1.5, 2);
 	});
-	await stand(1.6, 2.4);
+	await stand(8, 0);
 	await page.waitForTimeout(1500);
 	await page.screenshot({ path: `${dir}/5-plank-whole.png` });
 	await inGame(page, (g) => g.emit('block:break', { roomId: 'dash-gap', blockId: 'deck-1', cause: 'troll-slam' }));

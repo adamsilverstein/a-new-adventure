@@ -1031,12 +1031,24 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (!holes.some((g) => inRect(block, g))) buildPit(block);
 		const piece = new Group();
 		piece.name = `plank:${id}`;
-		piece.position.set(block.x, -0.1, block.z);
-		piece.add(kit.planks({ w: block.w, d: block.d, h: 0.14, seed: seedOf(`plank:${id}`) }));
-		const along = block.w >= block.d;
-		const split = mesh(new BoxGeometry(along ? block.w * 0.75 : 0.07, 0.02, along ? 0.07 : block.d * 0.75), mats.plankSplit, piece);
-		split.position.y = 0.12;
-		split.rotation.y = 0.1;
+		piece.position.set(block.x, 0, block.z);
+		// Boards span the short side, laid edge to edge along the long one, a split across every other.
+		const across = block.w <= block.d;
+		const span = across ? block.w : block.d;
+		const run = across ? block.d : block.w;
+		const n = Math.max(2, Math.round(run / 0.34));
+		for (let i = 0; i < n; i++) {
+			const board = new Group();
+			board.add(kit.plank({ w: span + 0.2, h: 0.08, d: (run / n) * 0.9, seed: seedOf(`plank:${id}:${i}`) }));
+			const t = -run / 2 + (i + 0.5) * (run / n);
+			board.position.set(across ? 0 : t, -0.03, across ? t : 0);
+			board.rotation.y = (across ? 0 : Math.PI / 2) + ((seedOf(`tilt:${id}:${i}`) % 7) - 3) * 0.012;
+			piece.add(board);
+			if (i % 2) continue;
+			const split = mesh(new BoxGeometry(span * 0.6, 0.02, 0.05), mats.plankSplit, board);
+			split.position.set(span * 0.08, 0.045, 0);
+			split.rotation.y = 0.15;
+		}
 		piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
 		group.add(piece);
 		const c = collider(rapier.ColliderDesc.cuboid(block.w / 2, slab / 2, block.d / 2), Layer.static, block.x, -slab / 2, block.z);
@@ -1196,7 +1208,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				if (!piece.parent) return;
 				from ??= t;
 				const age = t - from;
-				piece.position.y = -0.1 - 6 * age * age;
+				piece.position.y = -2.5 * age * age;
 				piece.rotation.set(spin * age * 1.2, 0, spin * age * 2);
 				if (age < PLANK_FALL_SECONDS) return;
 				piece.removeFromParent();

@@ -44,7 +44,7 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 	'item.willow-band.desc': 'Clear a room to win back a quarter heart.',
 	'item.willow-band.tree': 'Was given a willow band on Heron island.',
 	'item.ferrymans-coin': 'Ferryman\'s coin',
-	'item.ferrymans-coin.desc': 'Recovered relics pay a quarter more.',
+	'item.ferrymans-coin.desc': 'Coins recovered where an heir fell are worth more.',
 	'item.ferrymans-coin.tree': 'Was given the ferryman\'s coin once the ferry ran again.',
 	'item.lantern-moth': 'Lantern moth',
 	'item.lantern-moth.desc': 'Hidden chests nearby glint through walls.',

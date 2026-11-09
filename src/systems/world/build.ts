@@ -23,7 +23,6 @@ import {
 import {
 	doorPosition,
 	doorWidth,
-	inRect,
 	inward,
 	nearestOnSegment,
 	type Rect,
@@ -237,7 +236,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return piece;
 	};
 
-	// Floor, with real holes where the state has gaps and under every plank.
+	// Floor, with real holes where the state has gaps and under every plank (a plank is floor in its own rectangle).
 	const { width, depth } = def.size;
 	const holes: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
 	const planks = state.blocks.filter((b) => b.kind === 'plank');
@@ -257,12 +256,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	for (const g of holes) buildPit(g);
 	const live = new Map<string, LivePlank>();
 	for (const plank of planks) live.set(plankId(plank), buildPlank(plank));
-	/** What the heir can fall through: the gaps less the planks still over them, plus planks broken this visit. */
+	/** What the heir can fall through: the gaps, plus planks broken this visit. */
 	const gaps: Rect[] = [];
 	const refreshGaps = (): void => {
-		const whole = planks.filter((p) => live.has(plankId(p)));
 		gaps.length = 0;
-		for (const g of holes) gaps.push(...subtractRects(g, whole));
+		gaps.push(...holes);
 		for (const p of planks) if (!live.has(plankId(p))) gaps.push({ x: p.x, z: p.z, w: p.w, d: p.d });
 	};
 	refreshGaps();
@@ -1023,12 +1021,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	/**
 	 * A weak plank: walkable deck over a gap with a dark split across it, until
-	 * `block:break` drops it (W1-08's troll slam). The floor under it is already cut away.
+	 * `block:break` drops it (W1-08's troll slam). The floor is cut away under it, and
+	 * its pit is already there for when it goes.
 	 */
 	function buildPlank(block: BlockDef): LivePlank {
 		const id = plankId(block);
-		// Its own pit, unless it lies over a gap that already has one.
-		if (!holes.some((g) => inRect(block, g))) buildPit(block);
+		buildPit(block);
 		const piece = new Group();
 		piece.name = `plank:${id}`;
 		piece.position.set(block.x, 0, block.z);

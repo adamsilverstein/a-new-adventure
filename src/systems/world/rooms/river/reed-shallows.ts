@@ -5,7 +5,8 @@ import type { RoomDef, RoomStateDef } from '../types';
  * island in the middle; from the west half of the lanes they shoot at right angles, so the heir
  * learns to deflect one bolt while watching the other. The spit and the island are ringed by deep
  * water a dash wide: dash over to silence a caster, or walk the lanes round and take the bolts.
- * Wider than a stub so both casters sit outside the 9 m door clearance.
+ * A size up from the stub's 20 x 16 by choice: the pair would fit there, but the extra room gives
+ * the heir space to move between the bolts.
  */
 const base: RoomStateDef = {
 	label: 'Reed shallows',

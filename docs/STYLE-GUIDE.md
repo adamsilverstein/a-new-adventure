@@ -26,7 +26,7 @@ Ten shipped lines the M2 playtest quoted as working (#34). New lines should sit 
 Warm, bright, a little bittersweet (04, D29): Wind Waker with Hades' family warmth.
 
 - **Plain words.** Short Anglo-Saxon words over long Latin ones: "fell", "home", "coins", "lamp".
-- **Death is "fell".** Heirs fall; they are never killed, slain or hurt on the page. No blood or bodies (**lint**: blood, gore, guts, corpse, killed, murder). Guardians may be "felled" or "slain" in the spare-or-slay sense.
+- **Death is "fell".** Heirs fall; they never die, are never killed and are never dead on the page. No blood or bodies (**lint**: blood, gore, guts, corpse, killed, murder, died, dies, dead, slew). "Slain" and "felled" are for guardians, in the spare-or-slay sense, and only in lines whose key names one (`guardian`, `troll`, `stag`, `fawn`, `slain`, `slay`, `spared`, `mercy`) (**lint**).
 - **Kind, not sad.** A death line ends on something someone does about it: a lamp, flowers, a bell, a job for the next heir.
 - **Small talk is small.** A line with no fact is about the speaker's own life (the shop, the axe, the pots), never lore.
 - **No "relic".** Players see coins and a pouch, not a relic (#34 F10) (**lint**).
@@ -43,8 +43,8 @@ Warm, bright, a little bittersweet (04, D29): Wind Waker with Hades' family warm
 | Item name (`item.<id>`) | 3 | 2 | |
 | Item find line (`item.<id>.desc`) | 12 | 8 | |
 | Item family-tree line (`item.<id>.tree`) | 15 | 8 | |
-| Door tell caption (`tell.*`) | 5 | 3 | No full stop |
-| Names, prompts (`room.*`, `story.npc.*`, `prompt.*`) | 4 | 2 | No full stop |
+| Door tell caption (`tell.*`) | 5 | 3 | No full stop (**lint**) |
+| Names, prompts (`room.*`, `story.npc.*`, `prompt.*`) | 4 | 2 | No full stop (**lint** on names) |
 
 A `{token}` counts as one word. Sentences end with a full stop or a question mark (**lint**).
 
@@ -53,13 +53,13 @@ A `{token}` counts as one word. Sentences end with a full stop or a question mar
 Every line names a real fact (an heir, a place, a deed, an item, a count) or is small talk. No line invents a place, creature, item or event that isn't in the data: the same rule as runtime AI (D4). "The river" is fine on the river; "the old mill fire" is not, unless a room state says the mill burned.
 
 - A line that fires on a fact says it: a line matching `lastRoom` names `{lastPlace}`; a chronicle after a death says where (**test**).
-- A line that names several heirs (`{heirLine}`, `{deaths}`) gives `{lastPlace}` to `{lastHeir}` alone (#34 F10). "First Jory, then Osric in the market street" read as if both fell there. Write "First {heirLine}, who fell in the {lastPlace}", or put `{lastHeir}` in the sentence with the place (**lint**).
+- A line that names another heir (`{heirLine}`, `{deaths}`, `{elderHeir}`, `{founder}`, `{stashHider}`) gives `{lastPlace}` to `{lastHeir}` alone (#34 F10). "First Jory, then Osric in the market street" read as if both fell there. Write "First {heirLine}, who fell in the {lastPlace}" (or "who was lost"), or put `{lastHeir}` before the place with no other heir between them: "{lastHeir} fell in the {lastPlace}" (**lint**).
 - Only rooms an heir has seen are named; the rest are owned up to without a name (#212).
 - A line shown many times needs siblings, so it never reads word for word twice in a row (#212: three ways to say "fell here").
 
 ## Tokens
 
-Only the facts story/ builds (`src/systems/story/facts.ts`) and the ones triggers add. Unknown tokens fail the lint. The common ones:
+Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and the ones triggers add, listed in `STORY_TOKENS` in `lint.ts`. Notes and item lines use only `{room}` and `{name}`; tells and names use none; prompts use `{coins}` and `{toll}`. Any other token fails the lint. The common ones:
 
 | Token | Fills with |
 |---|---|
@@ -74,15 +74,16 @@ Only the facts story/ builds (`src/systems/story/facts.ts`) and the ones trigger
 | `{lastCoinsLost}` | Coins `{lastHeir}` dropped |
 | `{changedPlace}`, `{changedOthers}` | A changed room an heir has seen, and how many more changed |
 | `{stashHider}`, `{stashPlace}` | Who hid a stash, and where |
+| `{toll}` | The troll's toll in coins (30), from the troll's memory (W2-04 provides it) |
 | `{room}`, `{item}`, `{coins}` | Inside notes, hud and family-tab strings, filled by their own system |
 
-A PR that adds a fact for lines (the troll's payer, the river's turn) adds its token to this table in the same PR.
+A PR that adds a fact for lines (the troll's payer, the river's turn) adds its token to this table and to `STORY_TOKENS` in the same PR.
 
 ## House style (**lint**)
 
-- British spelling, as the code: colour, honour, favourite, grey, centre, practising.
+- British spelling, as the code: colour, honour, favourite, harbour, behaviour, grey, centre, traveller, axe, cosy, plough, smoulder, practising, and -ise and -yse (organise, analyse). Size, prize, seize and capsize keep their z. Not "gotten".
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
-- No exclamation marks outside children's lines (`story.child.*`, and the river's fisher child). Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
+- No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
 - Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes, `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
@@ -92,9 +93,9 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 |---|---|---|
 | Name | 1-3 words naming a physical thing, sentence case | "Fleet feather", "Lodestone" |
 | Find line (`.desc`) | What it does in play terms, second person or imperative, 12 words or fewer | "Your dash carries further." |
-| Family-tree line (`.tree`) | Past tense, names the deed, 15 words or fewer. New for M3a: M2 items show the generic "Found the {item}" | "Taken from the chest in the fishers' hut." (draft, M3a) |
+| Family-tree line (`.tree`) | Past tense, names the deed, 15 words or fewer. New for M3a: M2 items show the generic "Found the {item}" | "Taken from the chest in the Fisher's hut." (draft, M3a) |
 
-No numbers in a find line ("+25%"); say what changes ("Recovered coins pay more").
+No digits in a find line ("+25%") (**lint**); say what changes ("Recovered coins pay more").
 
 ## Characters
 
@@ -138,12 +139,12 @@ Who: two cutters at the cleared camp, sharing one name. Wants: a safe path and a
 
 ### Old Tollan, the bridge troll (`troll`, M3a)
 Who: has kept the bridge for a thousand years and remembers the founder. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel. Short sentences, haggles. Draft lines for calibration; W2-08 writes the set.
-- "Thirty coins to cross. Your founder paid twenty, but that was a while ago."
-- "You've {lastHeir}'s chin. They paid. Will you?"
+- "{toll} coins to cross, {heir}. The bridge doesn't mend itself."
+- "You've {lastHeir}'s chin. They paid. Will you?" (fires when `{lastHeir}` paid)
 - "Fine. Keep your coins. I'll keep my bridge."
 
 ### River witnesses (M3a, cards written by W2-07)
-The ferryman (ferry-landing), the miller's family (mill-race) and the fisher child (fishers-hut) get cards in W2-07's PR, in this shape. The fisher child may exclaim; the others follow Maren and Tobin.
+The ferryman (ferry-landing), the miller's family (mill-race) and the fisher child (`fisher-child`, in the Fisher's hut) get cards in W2-07's PR, in this shape. The fisher child may exclaim; the others follow Maren and Tobin.
 
 ## Batches and the review sheet
 

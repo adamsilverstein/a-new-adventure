@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { inRect } from './geometry';
 import { FALL_Y, PitTracker } from './pits';
 
 describe('PitTracker', () => {
@@ -65,5 +66,21 @@ describe('PitTracker', () => {
 		const r = pits.step({ x: 3, y: 0, z: 0 }, false);
 		expect(r?.kind).toBe('fall');
 		expect(r!.to).toEqual({ x: 3, z: -1.4 });
+	});
+
+	it('lands clear of a gap touching the one the heir fell through (a broken plank beside a missing one)', () => {
+		// The troll deck: a missing plank and a broken one side by side across a 3 m deck.
+		const missing = { x: 0, z: 0, w: 3, d: 1.5 };
+		const plank = { x: 0, z: 2, w: 3, d: 1.5 };
+		const gaps = [missing];
+		const pits = new PitTracker();
+		pits.reset(gaps, { x: 0, z: 8 });
+		// On the plank, nearer the missing one: its nearest lip is inside the missing plank.
+		pits.step({ x: 0, y: 0, z: 1.6 }, false);
+		gaps.push(plank);
+		const r = pits.step({ x: 0, y: 0, z: 1.6 }, false);
+		expect(r?.kind).toBe('fall');
+		expect(r!.to.z).toBeCloseTo(-1.15);
+		for (const g of gaps) expect(inRect(r!.to, g), JSON.stringify(r!.to)).toBe(false);
 	});
 });

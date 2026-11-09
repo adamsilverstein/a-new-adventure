@@ -5,7 +5,7 @@ import { registerStrings } from '@core/strings';
 import type { Mesh } from 'three';
 import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
-import { addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, stacksFrom } from './rules';
+import { addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, shrinePoolFor, stacksFrom, type ShrinePool } from './rules';
 import { BOLT, canCast, stepBolt, type Bolt } from './spell';
 import { BoltView, BurstView } from './views';
 
@@ -26,15 +26,49 @@ const STRINGS: Record<string, string> = {
 	'prompt.shrine': 'Receive',
 };
 
+/**
+ * M3a's items batch: name, find line (the toast) and family-tree line.
+ * PLACEHOLDER: pending the style guide (#265); the batch is redrafted against it.
+ */
+const RIVER_ITEM_STRINGS: Record<string, string> = {
+	'item.kingfisher-feather': 'Kingfisher feather',
+	'item.kingfisher-feather.desc': 'Dash twice before you tire.',
+	'item.kingfisher-feather.tree': 'Found a kingfisher feather in the fisher\'s hut.',
+	'item.skipping-stone': 'Skipping stone',
+	'item.skipping-stone.desc': 'Your ember bolts skip on to a second foe.',
+	'item.skipping-stone.tree': 'Was given a skipping stone on Heron island.',
+	'item.reed-whistle': 'Reed whistle',
+	'item.reed-whistle.desc': 'More time to send a bolt back.',
+	'item.reed-whistle.tree': 'Was given a reed whistle on Heron island.',
+	'item.willow-band': 'Willow band',
+	'item.willow-band.desc': 'Clear a room to win back a quarter heart.',
+	'item.willow-band.tree': 'Was given a willow band on Heron island.',
+	'item.ferrymans-coin': 'Ferryman\'s coin',
+	'item.ferrymans-coin.desc': 'Recovered relics pay a quarter more.',
+	'item.ferrymans-coin.tree': 'Was given the ferryman\'s coin once the ferry ran again.',
+	'item.lantern-moth': 'Lantern moth',
+	'item.lantern-moth.desc': 'Hidden chests nearby glint through walls.',
+	'item.lantern-moth.tree': 'Found a lantern moth in the otter holt.',
+	'item.bridge-iron': 'Bridge iron',
+	'item.bridge-iron.desc': 'Your finishing blow hits harder.',
+	'item.bridge-iron.tree': 'Was given the bridge iron by the troll.',
+};
+
 /** How close the heir must stand to a shrine to use it. */
 const SHRINE_REACH = 1.6;
 
-/** Persisted in `kingdom.systems.magic`. */
-interface MagicSlice {
+/** One shrine's offers and takings. */
+interface ShrineSlice {
 	/** The shrine's item per generation, fixed the first time that generation starts. */
 	offers: Record<number, string>;
 	/** Generations whose heir has taken the shrine's item. Optional: saves from before #64 lack it. */
 	taken?: number[];
+}
+
+/** Persisted in `kingdom.systems.magic`: the forest shrine at the top level (M2's shape), the river's under `river`. */
+interface MagicSlice extends ShrineSlice {
+	/** Optional: M2 saves lack it. */
+	river?: ShrineSlice;
 }
 
 interface LiveBolt {
@@ -75,7 +109,9 @@ export function createMagicSystem(): GameSystem {
 		ctx.bus.emit('item:granted', { itemId, source, stack: (stacks()[itemId] ?? 0) + 1 });
 	}
 
-	const shrineTaken = () => (slice.taken ?? []).includes(ctx.kingdom.get().generation);
+	const shrineSlice = (pool: ShrinePool): ShrineSlice => (pool === 'forest' ? slice : (slice.river ??= { offers: {} }));
+	const poolOf = (room: RoomId): ShrinePool => shrinePoolFor(ROOMS[room]?.area);
+	const shrineTaken = (pool: ShrinePool = 'forest') => (shrineSlice(pool).taken ?? []).includes(ctx.kingdom.get().generation);
 
 	/** world/ builds the shrine's plinth; magic/ makes it usable, since it owns the offer. */
 	function registerShrines(room: RoomId, stateId: string): void {
@@ -93,19 +129,21 @@ export function createMagicSystem(): GameSystem {
 					position: () => position,
 					radius: SHRINE_REACH,
 					prompt: 'prompt.shrine',
-					enabled: () => !shrineTaken(),
+					enabled: () => !shrineTaken(poolOf(room)),
 					interact: () => ctx.bus.emit('chest:opened', { chestId: prop.id, kind: 'shrine', roomId: room, position }),
 				}),
 			);
 		}
 	}
 
-	function openShrine(): void {
+	/** Each shrine gives one item per generation. */
+	function openShrine(room: RoomId): void {
+		const pool = poolOf(room);
 		const generation = ctx.kingdom.get().generation;
-		const taken = (slice.taken ??= []);
+		const taken = (shrineSlice(pool).taken ??= []);
 		if (taken.includes(generation)) return;
 		taken.push(generation);
-		grant(offerFor(generation), 'shrine');
+		grant(offerFor(generation, pool), 'shrine');
 	}
 
 	function cast(origin: Vec3, direction: Vec3): void {
@@ -179,11 +217,12 @@ export function createMagicSystem(): GameSystem {
 		});
 	}
 
-	function offerFor(generation: number): string {
-		let offer = slice.offers[generation];
+	function offerFor(generation: number, pool: ShrinePool = 'forest'): string {
+		const offers = shrineSlice(pool).offers;
+		let offer = offers[generation];
 		if (!offer) {
-			offer = shrineOffer(ctx.kingdom.get().seed, generation, stacks());
-			slice.offers[generation] = offer;
+			offer = shrineOffer(ctx.kingdom.get().seed, generation, stacks(), pool);
+			offers[generation] = offer;
 		}
 		return offer;
 	}
@@ -204,6 +243,7 @@ export function createMagicSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerStrings(STRINGS);
+			registerStrings(RIVER_ITEM_STRINGS);
 			slice = c.kingdom.slice<MagicSlice>('magic', () => ({ offers: {} }));
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<MagicSlice>('magic', () => ({ offers: {} }));
@@ -214,7 +254,8 @@ export function createMagicSystem(): GameSystem {
 			// Before world, player and combat in the system order, so they all see the mods before the run begins.
 			c.bus.on('run:started', ({ generation }) => {
 				backfill();
-				offerFor(generation);
+				offerFor(generation, 'forest');
+				offerFor(generation, 'river');
 				ctx.kingdom.save();
 				lastCast = null;
 				clearBolts();
@@ -228,8 +269,8 @@ export function createMagicSystem(): GameSystem {
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));
 			c.bus.on('player:cast', ({ origin, direction }) => cast(origin, direction));
 			c.bus.on('chest:opened', ({ chestId, kind, roomId: room }) => {
-				if (kind === 'shrine') return openShrine();
-				if (kind !== 'normal') return;
+				if (kind === 'shrine') return openShrine(room);
+				if (kind !== 'normal' && kind !== 'hidden') return;
 				const itemId = chestItem(room, chestId, stacks());
 				if (itemId) grant(itemId, 'chest');
 			});
@@ -242,7 +283,9 @@ export function createMagicSystem(): GameSystem {
 					stacks: current,
 					mods: modsFor(current),
 					offer: slice.offers[generation] ?? null,
-					shrineTaken: shrineTaken(),
+					shrineTaken: shrineTaken('forest'),
+					riverOffer: slice.river?.offers[generation] ?? null,
+					riverShrineTaken: shrineTaken('river'),
 					cooldownLeftMs: mods.spell && lastCast !== null ? Math.max(0, mods.spell.cooldownMs - (now() - lastCast)) : 0,
 					bolts: [...bolts.values()].map(({ bolt }) => ({ id: bolt.id, x: bolt.x, z: bolt.z, travelled: bolt.travelled })),
 				};

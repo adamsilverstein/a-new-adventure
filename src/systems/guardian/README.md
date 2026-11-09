@@ -1,13 +1,15 @@
 # guardian/ - owner #65 / #71
 
-The forest seal guardian (the Old Stag, D32), its memory of the family, and the seal stone.
+The seal guardians (the forest's Old Stag, D32, and the river's bridge troll, M3a), their memory of the family, and the seal stones.
+
+Each guardian is keyed by its spawn id (`old-stag`, `troll`) and takes a form per id ([`memory.ts`](memory.ts) `formFor`): the stag or its fawn, the troll or nobody once it is slain. [`fighter.ts`](fighter.ts) gives index.ts one face over each form's brain, so the spawn, the yield, the spare, the slay and the seal run the same for every guardian.
 
 | | |
 |---|---|
-| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`; like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
-| Consumes | `room:entered` (spawn the guardian and the seal from room data), `room:exited` (spare, pass), `combat:hit` (its attack landed), `player:died`, `run:started` |
+| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`; like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; `block:break` (a plank under the troll's slam); feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
+| Consumes | `room:entered` (spawn the guardian and the seal from room data), `room:exited` (spare, pass), `combat:hit` (its attack landed), `block:broken` (a broken plank is a gap to the troll), `player:died`, `run:started` |
 | Writes | `kingdom.guardians`, `kingdom.seals`, private slice `systems.guardian` (this generation's outcome per guardian), the guardian's damageable, the seal's interactable, scene objects |
-| Reads | `SpawnDef` with `kind: 'guardian'` and the `seal-stone` prop from `world/rooms`, `ctx.entities.player` |
+| Reads | `SpawnDef` with `kind: 'guardian'` (and its `arena`), `plank` blocks and the `seal-stone` prop from `world/rooms`, `ctx.entities.player` |
 
 ## The fight ([`brain.ts`](brain.ts), numbers in [`tuning.ts`](tuning.ts))
 
@@ -23,6 +25,19 @@ The forest seal guardian (the Old Stag, D32), its memory of the family, and the 
 - **Slay:** one deliberate swing by the heir after the grace. Spells and other hits on a kneeling guardian are absorbed.
 - **Contract this relies on:** melee swings and dash strikes resolve with `attackerId: 'player'`; spell hits must resolve with the spell's own `spell:attack.id` (never `'player'`). Otherwise a stray Ember bolt would slay a kneeling guardian.
 
+## The bridge troll ([`troll.ts`](troll.ts), numbers in [`tuning.ts`](tuning.ts) `TROLL`)
+
+Old Tollan (40 hp) keeps the ruined bridge. Its spawn's `arena` is the deck, and the troll stays on it.
+
+- **Guard:** it stands and watches until the heir steps onto the deck or strikes it, then waits 0.8 s and lumbers after them, holding them at club length (about 4.4 m).
+- **Club slam** (heir at club length, or a hugging heir after two sweeps): 1.0 s tell with the club raised, a shadow and a closing red ring where it lands (`troll-heave`). The ring follows the heir for half the tell, then locks. The club lands 4.6 m out: half a heart, and a shockwave 3 m along the deck away from the troll. A plank within 0.6 m of the landing point breaks (`block:break`, `plank-break`). **A slam that misses sticks the club in the deck for 1.8 s** (`troll-stuck`): the big opening. It lands past a heir who hugs the troll, so crowding it is how a heir earns the stuck club.
+- **Boulder lob** (heir 7 m or more away): 0.8 s tell with a stone held up and a landing ring that tracks then locks (`troll-grunt`). The stone flies 0.7 s and lands on the ring for half a heart, whatever the heir did meanwhile. It is an area hit, not a projectile, so it can't be deflected. The 1.0 s recovery after the throw is an opening.
+- **Sweep** (heir crowding it): 0.6 s tell with the arm wound back (`troll-snort`), a wide quarter-heart hit in front that shoves the heir sideways towards the rail. No opening after it.
+- **Guard and poise** as the stag (QA H3): outside an opening a hit chips 0.25, and further guarded blows in the next 0.6 s glance off (so mashing can't kneel it before the stuck club matters). Every 14 damage that gets through breaks its poise and staggers it out of a wind-up; it steps back and answers at once, armoured, so it can't be stunlocked. The stuck club never staggers.
+- **Length:** [`fight.test.ts`](fight.test.ts) puts the same plain chase-and-swing heir on a stand-in deck ([`fixtures.ts`](fixtures.ts), until #269 lays out ruined-bridge). One who never dodges kneels it in 25-45 s (about 32, 29 and 28 s with no items, the gauntlets, and blade and gauntlets), sees two or more slams and a stuck club, and keeps at least half their hearts (#132's margin). One who dodges every other attack reaches the yield with a heart left.
+- **Yield** at 20%: it sits down heavily and drops the club (`troll-sit`). **Spare** by stepping off the deck (or leaving the room) while it sits: only a step off counts, so a heir who brought it low from the bank must walk on and off. It gets up and steps aside to the deck's west rail. **Slay** with one deliberate swing after the 0.8 s grace (`troll-fall`). Spells and deflected bolts never slay (`attackerId` must be `'player'`).
+- Memory, talk, the toll and the gift are W2-04 (#278). Today a spared troll is friendly next time, and a slain one never comes back.
+
 ## Memory ([`memory.ts`](memory.ts))
 
 `kingdom.guardians[guardianId]` (`GuardianMemory`): `met` (generations), `fought` (generations that landed a hit), `spared`, `slain`, `lastOutcome`, `disposition`.
@@ -36,7 +51,7 @@ The forest seal guardian (the Old Stag, D32), its memory of the family, and the 
 - Once the stag is slain its fawn keeps the glade for good; a spared fawn is friendly in turn.
 - Within the generation that resolved it: spared or passed, it rests aside; slain, the glade is empty.
 - Walking past a friendly guardian into the room with the seal it keeps resolves it as `passed`.
-- Guardian and seal ids are data: the guardian id is the spawn id (`old-stag`), the seal id is the prop id (`seal-stone`). [`SEAL_KEEPERS`](tuning.ts) says which guardian keeps which seal.
+- Guardian and seal ids are data: the guardian id is the spawn id (`old-stag`, `troll`), the seal id is the prop id (`seal-stone`, `river-seal`). [`SEAL_KEEPERS`](tuning.ts) says which guardian keeps which seal.
 
 ## The seal
 
@@ -57,16 +72,16 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 
 ## Combat hooks
 
-The damageable id is `${roomId}:${guardianId}` (e.g. `guardian-glade:old-stag`); the `guardian:*` events carry the bare `guardianId` plus `roomId`. Display names are string keys by form: `guardian.old-stag`, `guardian.fawn`.
+The damageable id is `${roomId}:${guardianId}` (e.g. `guardian-glade:old-stag`); the `guardian:*` events carry the bare `guardianId` plus `roomId`. Display names are string keys by form: `guardian.old-stag`, `guardian.fawn`, `guardian.troll`.
 
 
 guardian/ owns the guardian end to end, so combat/ needs no special case:
-- Its damageable is `{ id: 'roomId:spawnId', team: 'enemy', kind: 'enemy', subkind: 'old-stag' | 'fawn' }`; combat/ resolves hits and emits `enemy:hit` / `enemy:died` as for any enemy.
+- Its damageable is `{ id: 'roomId:spawnId', team: 'enemy', kind: 'enemy', subkind: 'old-stag' | 'fawn' | 'troll' }`; combat/ resolves hits and emits `enemy:hit` / `enemy:died` as for any enemy.
 - The yield, the grace and the deliberate strike are all decided in `onHit` (combat/ calls it before its death check): it clamps health to at least 1 on the yield, restores health on an absorbed hit, and sets 0 on the slay. During the grace the damageable is unregistered.
 - Its attacks are `enemy:attack` requests with its id; a charge keeps asking each step until `combat:hit` says it landed. Dash contact does not hurt it (combat/'s rule for every enemy but swarms).
 
 ## Debug
 
-`__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none.
+`__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position; for the troll also `ring`, `boulder`, `slams`, `stuckClubs`, `floor`), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none. `spawnGuardian('troll', 0, 8)` in `?room=ruined-bridge` uses the room's deck, or a 5 by 22 m stand-in while the room is a stub.
 
-`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-crack`, `seal-break`.
+`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-crack`, `seal-break`. The troll: `troll-heave` (slam tell), `troll-grunt` (lob tell), `troll-snort` (sweep tell), `troll-slam`, `troll-stuck`, `troll-sit`, `troll-fall`, `plank-break`. audio/ plays the troll's as the stag's pitched down until #283.

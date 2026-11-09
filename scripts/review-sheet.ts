@@ -1,0 +1,267 @@
+/**
+ * Build a content batch's review sheet (docs/STYLE-GUIDE.md, D34, D38).
+ *
+ *   npm run review-sheet -- docs/review/<batch>.json [--shots] [--out <dir>]
+ *
+ * The manifest names the batch's room-states, characters and items, plus the
+ * line keys the author marked unsure. The sheet lists, per room-state, its
+ * screenshot, tell, prize and lines; per character, their lines; per item, its
+ * name, find line and family-tree line. A third of the lines, picked by a seed
+ * from the batch name, are marked for Adam to read. Every line on the sheet is
+ * linted, and the script exits 1 if any line fails. `--shots` captures the
+ * screenshots first, from the real game. Run through scripts/run.mjs, which
+ * closes its module runner after import, so imports stay static.
+ */
+import { existsSync, readdirSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { basename, dirname, join, relative, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { chromium } from '@playwright/test';
+import { createServer } from 'vite';
+import type { RoomDef } from '../src/systems/world/rooms';
+import { ROOMS } from '../src/systems/world/rooms';
+import { STORYLETS, STORY_STRINGS } from '../src/systems/story/content';
+import { lintLines, kindOf, wordCount, type LintProblem } from '../src/systems/story/content/lint';
+import type { Storylet } from '../src/systems/story/storylets';
+
+export interface Manifest {
+	/** Batch id, e.g. `A1`. Seeds the sample, names the sheet. */
+	batch: string;
+	/** Room ids; every non-base state is reviewed, and base too when `base` is true. */
+	rooms?: string[];
+	base?: boolean;
+	/** Speaker roles: every `story.<role>.*` line, e.g. `elder`, `troll`. */
+	characters?: string[];
+	/** Item ids: `item.<id>`, `item.<id>.desc`, `item.<id>.tree`. */
+	items?: string[];
+	/** Other string keys or key prefixes (ending in `.`) the batch adds, e.g. `story.chronicle.river`. */
+	keys?: string[];
+	/** Keys the author is unsure of. Adam reads all of them. */
+	unsure?: string[];
+}
+
+export interface SheetLine {
+	key: string;
+	text: string;
+	sampled: boolean;
+	unsure: boolean;
+}
+
+export interface Section {
+	title: string;
+	/** Screenshot path relative to the sheet, if any. */
+	shot?: string;
+	facts: string[];
+	lines: string[];
+}
+
+const repo = fileURLToPath(new URL('..', import.meta.url));
+
+/** FNV-1a, so the same batch always samples the same lines. */
+export function seedOf(text: string): number {
+	let h = 0x811c9dc5;
+	for (const ch of text) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193) >>> 0;
+	return h;
+}
+
+function mulberry32(seed: number): () => number {
+	let a = seed;
+	return () => {
+		a = (a + 0x6d2b79f5) >>> 0;
+		let t = a;
+		t = Math.imul(t ^ (t >>> 15), t | 1);
+		t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+		return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+	};
+}
+
+/** A seeded third (rounded up) of `keys`, independent of their order. Item names are never sampled: Adam reads them all. */
+export function sample(keys: readonly string[], seed: number): Set<string> {
+	const pool = [...new Set(keys)].filter((k) => kindOf(k) !== 'item-name').sort();
+	const rand = mulberry32(seed);
+	for (let i = pool.length - 1; i > 0; i--) {
+		const j = Math.floor(rand() * (i + 1));
+		[pool[i], pool[j]] = [pool[j]!, pool[i]!];
+	}
+	return new Set(pool.slice(0, Math.ceil(pool.length / 3)));
+}
+
+/** `'key.with.dots': 'text'` entries from every string table in src (one per line), story/'s built tables on top. */
+export function allStrings(srcDir = join(repo, 'src')): Record<string, string> {
+	const out: Record<string, string> = {};
+	const entry = /^\s*(['"])([a-z][\w:-]*(?:\.[\w:-]+)+)\1\s*:\s*(['"])((?:\\.|(?!\3)[^\\\n])*)\3\s*,?\s*$/gm;
+	const walk = (dir: string): void => {
+		for (const d of readdirSync(dir, { withFileTypes: true })) {
+			const path = join(dir, d.name);
+			if (d.isDirectory()) walk(path);
+			else if (d.name.endsWith('.ts') && !d.name.endsWith('.test.ts')) {
+				for (const m of readFileSync(path, 'utf8').matchAll(entry)) out[m[2]!] = m[4]!.replace(/\\(.)/g, '$1');
+			}
+		}
+	};
+	walk(srcDir);
+	return { ...out, ...STORY_STRINGS };
+}
+
+/** Story lines that fire only in this room-state (or, for base, in this room whatever its state). */
+function storyKeysFor(roomId: string, stateId: string, storylets: readonly Storylet[]): string[] {
+	return storylets
+		.filter((s) => {
+			const w = s.when;
+			if (w[`room:${roomId}`] === stateId) return true;
+			if (w.here !== roomId) return false;
+			return stateId === 'base' ? w.hereState === undefined || w.hereState === 'base' : w.hereState === stateId;
+		})
+		.map((s) => s.line);
+}
+
+const escape = (text: string): string => text.replace(/\|/g, '\\|');
+
+/** Build every section, the sampled set and the lint problems for a manifest. */
+export function collect(m: Manifest, strings: Readonly<Record<string, string>>, rooms: Readonly<Record<string, RoomDef>> = ROOMS, storylets: readonly Storylet[] = STORYLETS) {
+	const sections: { heading: string; items: Section[] }[] = [];
+	const missing: string[] = [];
+	const lineKeys: string[] = [];
+	const use = (keys: string[]): string[] => {
+		const found = [...new Set(keys)].filter((k) => {
+			if (strings[k] !== undefined) return true;
+			missing.push(k);
+			return false;
+		});
+		lineKeys.push(...found);
+		return found;
+	};
+	const byPrefix = (prefix: string) => Object.keys(strings).filter((k) => k.startsWith(prefix)).sort();
+
+	const states: Section[] = [];
+	for (const roomId of m.rooms ?? []) {
+		const room = rooms[roomId];
+		if (!room) {
+			missing.push(`room ${roomId}`);
+			continue;
+		}
+		for (const [stateId, state] of Object.entries(room.states)) {
+			if (stateId === 'base' && !m.base) continue;
+			const prizes = state.props.filter((p) => p.prize).map((p) => `${p.kind} \`${p.id}\`${p.loot ? `, ${p.loot} coins` : ''}`);
+			const facts = [`**Label:** ${state.label}`, `**Prize:** ${prizes.length ? prizes.join('; ') : stateId === 'base' ? 'none (base)' : '**none**'}`];
+			if (state.deeds?.length) facts.push(`**Deeds:** ${state.deeds.join(', ')}`);
+			const notes = byPrefix(`note.change.${roomId}.${stateId}`).filter((k) => k === `note.change.${roomId}.${stateId}` || k.startsWith(`note.change.${roomId}.${stateId}.`));
+			const tell = state.tell ? [state.tell.label] : [];
+			states.push({ title: `${strings[room.name] ?? roomId} (\`${roomId}\`): ${stateId}`, shot: `${m.batch}/${roomId}-${stateId}.png`, facts, lines: use([...tell, ...notes, ...storyKeysFor(roomId, stateId, storylets)]) });
+		}
+	}
+	if (states.length) sections.push({ heading: 'Room-states', items: states });
+
+	const people = (m.characters ?? []).map((role) => ({
+		title: `${strings[`story.npc.${role}`] ?? role} (\`${role}\`)`,
+		facts: [],
+		lines: use([`story.npc.${role}`, ...byPrefix(`story.${role}.`)]),
+	}));
+	if (people.length) sections.push({ heading: 'Characters', items: people });
+
+	const items = (m.items ?? []).map((id) => ({ title: `\`${id}\``, facts: [], lines: use([`item.${id}`, `item.${id}.desc`, `item.${id}.tree`]) }));
+	if (items.length) sections.push({ heading: 'Items', items });
+
+	const other = (m.keys ?? []).flatMap((k) => (k.endsWith('.') ? byPrefix(k) : [k]));
+	if (other.length) sections.push({ heading: 'Other lines', items: [{ title: 'Other lines', facts: [], lines: use(other) }] });
+
+	const sampled = sample(lineKeys, seedOf(m.batch));
+	const sheetStrings = Object.fromEntries([...new Set(lineKeys)].map((k) => [k, strings[k]!]));
+	return { sections, sampled, missing, problems: lintLines(sheetStrings), lineCount: new Set(lineKeys).size };
+}
+
+/** The sheet's markdown. `hasShot` says whether a screenshot exists at a sheet-relative path. */
+export function render(m: Manifest, strings: Readonly<Record<string, string>>, data: ReturnType<typeof collect>, hasShot: (path: string) => boolean = () => true): string {
+	const unsure = new Set(m.unsure ?? []);
+	const out: string[] = [
+		`# Review sheet: ${m.batch}`,
+		'',
+		`Generated by \`npm run review-sheet\` from \`${m.batch}.json\`. Rules: [the style guide](../STYLE-GUIDE.md). Seed ${seedOf(m.batch)}.`,
+		'',
+		`**Read:** every screenshot, every item name, every line marked **read** (a seeded third: ${data.sampled.size} of ${data.lineCount}) and every line marked **unsure**.`,
+		'',
+		'**Pass rule:** if more than 1 in 10 sampled lines miss the guide, the whole batch goes back and each miss becomes a new rule in the guide. Otherwise the sampled fixes go in and the batch merges.',
+		'',
+		'## Lint',
+		'',
+	];
+	if (!data.problems.length && !data.missing.length) out.push('Clean: every line passes the mechanical rules.');
+	for (const p of data.problems) out.push(`- \`${p.key}\` ${p.rule}: ${p.message}`);
+	for (const k of data.missing) out.push(`- \`${k}\` missing`);
+	for (const { heading, items } of data.sections) {
+		out.push('', `## ${heading}`);
+		for (const s of items) {
+			if (heading !== 'Other lines') out.push('', `### ${s.title}`);
+			if (s.shot) out.push('', hasShot(s.shot) ? `![${s.title}](${s.shot})` : `_No screenshot yet: run with \`--shots\`._`);
+			if (s.facts.length) out.push('', ...s.facts.map((f) => `- ${f}`));
+			out.push('', '| Read | Key | Line | Words |', '|---|---|---|---|');
+			for (const key of s.lines) {
+				const mark = [kindOf(key) === 'item-name' || data.sampled.has(key) ? '**read**' : '', unsure.has(key) ? '**unsure**' : ''].filter(Boolean).join(' ');
+				const text = strings[key]!;
+				out.push(`| ${mark} | \`${key}\` | ${escape(text)} | ${wordCount(text)} |`);
+			}
+		}
+	}
+	out.push('', '## Minutes', '', 'Adam fills this in; the lead copies it to [the director log](../director-log.md).', '', '**Minutes:** ___ | **Sampled lines missed:** ___ of ' + data.sampled.size + ' | **Result:** pass / return | **New rules:** ___', '');
+	return out.join('\n');
+}
+
+/** Screenshot each room-state from the real game, with sound off. */
+async function captureShots(m: Manifest, outDir: string): Promise<void> {
+	const port = Number(process.env.REVIEW_PORT ?? 5310);
+	const server = await createServer({ root: repo, configFile: join(repo, 'vite.config.ts'), server: { port, strictPort: true }, logLevel: 'warn' });
+	await server.listen();
+	const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output'] });
+	try {
+		for (const roomId of m.rooms ?? []) {
+			for (const stateId of Object.keys(ROOMS[roomId]?.states ?? {})) {
+				if (stateId === 'base' && !m.base) continue;
+				const page = await browser.newPage({ viewport: { width: 1280, height: 720 } });
+				await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=review-${m.batch}&room=${roomId}`);
+				await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
+				await page.evaluate(
+					([id, state]) => {
+						const g = window.__game!;
+						const ctx = g.ctx as { kingdom: { room(id: string): object }; time: { speed: number } };
+						Object.assign(ctx.kingdom.room(id!), { stateId: state, changedInGeneration: 1 });
+						g.do('reloadRoom');
+					},
+					[roomId, stateId],
+				);
+				await page.waitForTimeout(1200);
+				await page.evaluate(() => {
+					(window.__game!.ctx as { time: { speed: number } }).time.speed = 0;
+				});
+				const path = join(outDir, m.batch, `${roomId}-${stateId}.png`);
+				mkdirSync(dirname(path), { recursive: true });
+				await page.screenshot({ path });
+				console.log('shot', relative(repo, path));
+				await page.close();
+			}
+		}
+	} finally {
+		await browser.close();
+		await server.close();
+	}
+}
+
+export async function main(args: string[]): Promise<number> {
+	const file = args.find((a) => a.endsWith('.json'));
+	if (!file) {
+		console.error('usage: npm run review-sheet -- docs/review/<batch>.json [--shots] [--out <dir>]');
+		return 2;
+	}
+	const m = JSON.parse(readFileSync(resolve(file), 'utf8')) as Manifest;
+	if (!m.batch) m.batch = basename(file, '.json');
+	const outAt = args.indexOf('--out');
+	const outDir = outAt >= 0 && args[outAt + 1] ? resolve(args[outAt + 1]!) : dirname(resolve(file));
+	if (args.includes('--shots')) await captureShots(m, outDir);
+	const strings = allStrings();
+	const data = collect(m, strings);
+	const sheet = join(outDir, `${m.batch}.md`);
+	mkdirSync(outDir, { recursive: true });
+	writeFileSync(sheet, render(m, strings, data, (p) => existsSync(join(outDir, p))));
+	console.log(`wrote ${relative(repo, sheet)}: ${data.lineCount} lines, ${data.sampled.size} sampled, ${data.problems.length} lint problems, ${data.missing.length} missing`);
+	for (const p of data.problems as LintProblem[]) console.error(`  ${p.key} ${p.rule}: ${p.message}`);
+	for (const k of data.missing) console.error(`  missing ${k}`);
+	return data.problems.length || data.missing.length ? 1 : 0;
+}

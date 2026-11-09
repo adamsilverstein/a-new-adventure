@@ -65,8 +65,8 @@ describe('style guide lint', () => {
 	const rules = (strings: Record<string, string>) => lintLines(strings).map((p) => `${p.key} ${p.rule}`);
 
 	it('sorts keys into kinds', () => {
-		expect(['story.elder.hello', 'story.chronicle.fell', 'story.place.home', 'story.npc.elder', 'note.died', 'item.lodestone', 'item.lodestone.desc', 'item.lodestone.tree', 'tell.flooded', 'room.village', 'prompt.talk', 'hud.x'].map(kindOf)).toEqual(
-			['bark', 'chronicle', 'place', 'name', 'note', 'item-name', 'item-find', 'item-tree', 'tell', 'name', 'prompt', 'other'],
+		expect(['story.elder.hello', 'story.chronicle.fell', 'story.place.home', 'story.npc.elder', 'note.died', 'note.founder.author', 'item.lodestone', 'item.lodestone.desc', 'item.lodestone.tree', 'tell.flooded', 'room.village', 'prompt.talk', 'hud.x'].map(kindOf)).toEqual(
+			['bark', 'chronicle', 'place', 'name', 'note', 'name', 'item-name', 'item-find', 'item-tree', 'tell', 'name', 'prompt', 'other'],
 		);
 	});
 

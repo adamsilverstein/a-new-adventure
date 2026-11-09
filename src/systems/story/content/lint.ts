@@ -21,7 +21,7 @@ export function kindOf(key: string): LineKind {
 		if (parts[1] === 'npc') return 'name';
 		return 'bark';
 	}
-	if (parts[0] === 'note') return 'note';
+	if (parts[0] === 'note') return parts.at(-1) === 'author' ? 'name' : 'note';
 	if (parts[0] === 'item') return parts.length === 2 ? 'item-name' : parts[2] === 'desc' ? 'item-find' : parts[2] === 'tree' ? 'item-tree' : 'other';
 	if (parts[0] === 'tell') return 'tell';
 	if (parts[0] === 'room' || parts[0] === 'guardian') return 'name';

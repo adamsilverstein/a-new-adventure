@@ -129,13 +129,13 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 	const club = new Group();
 	club.position.set(0, -1.35, 0);
 	right.add(club);
-	const shaft = part(track(new CylinderGeometry(0.12, 0.26, 2.2, 7)), wood, club);
+	const shaft = part(track(new CylinderGeometry(0.12, 0.3, 3, 7)), wood, club);
 	shaft.rotation.x = Math.PI / 2;
-	shaft.position.z = 1.0;
+	shaft.position.z = 1.4;
 	for (let i = 0; i < 4; i++) {
 		const knot = part(track(new ConeGeometry(0.07, 0.18, 4)), bone, club, false);
 		const a = (i / 4) * Math.PI * 2;
-		knot.position.set(Math.cos(a) * 0.24, Math.sin(a) * 0.24, 1.8);
+		knot.position.set(Math.cos(a) * 0.28, Math.sin(a) * 0.28, 2.6);
 		knot.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2);
 	}
 
@@ -218,12 +218,12 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 				tR = -2.9;
 				tLean = -0.2;
 			} else if (state === 'slam' || state === 'recover') {
-				tR = 1.25;
-				tLean = 0.45;
+				tR = 1.05;
+				tLean = 0.55;
 			} else if (state === 'stuck') {
 				// Tugging at the club wedged in the boards.
-				tR = 1.25 + Math.sin(clock * 9) * 0.08;
-				tLean = 0.5 + Math.sin(clock * 9) * 0.06;
+				tR = 1.05 + Math.sin(clock * 9) * 0.06;
+				tLean = 0.6 + Math.sin(clock * 9) * 0.06;
 			} else if (state === 'lob-tell') {
 				tL = -2.8;
 				tLean = -0.15;

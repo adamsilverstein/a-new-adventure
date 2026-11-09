@@ -109,6 +109,14 @@ describe('troll brain', () => {
 		expect(b.boulder).toBeNull();
 	});
 
+	it('answers a heir who stands off with boulders from where it stands, soon', () => {
+		const b = createTroll(0, -8);
+		provokeTroll(b);
+		const actions = run(b, TROLL.intro + TROLL.lob.cooldown + TROLL.lob.telegraph + 0.1, { x: 0, z: 4, r: 0.45 });
+		expect(actions.some((a) => a.type === 'throw')).toBe(true);
+		expect(b.z).toBe(-8);
+	});
+
 	it('sweeps a crowding heir towards the rail, with no opening after it', () => {
 		const b = ready(0, 0);
 		const actions = run(b, TROLL.sweep.telegraph + 0.05, { x: 0.8, z: 2.4, r: 0.45 });

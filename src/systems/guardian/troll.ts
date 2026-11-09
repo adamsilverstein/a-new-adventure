@@ -217,14 +217,18 @@ export function stepTroll(b: TrollBrain, dt: number, heir: Target | null, arena:
 			const dir = towards(b, heir, b.fx, b.fz);
 			b.fx = dir.x;
 			b.fz = dir.z;
+			const far = dir.d - heir.r >= t.lob.range;
 			// Lumber towards club length; it never backs off, so crowding it is the heir's call.
-			if (dir.d > t.holdDistance) {
+			// A heir standing off is answered with boulders from where it stands.
+			if (dir.d > t.holdDistance && !far) {
 				const step = Math.min(t.speed * dt, dir.d - t.holdDistance);
 				const moved = collide(arena, b.x + dir.x * step, b.z + dir.z * step, t.radius);
 				b.x = moved.x;
 				b.z = moved.z;
 			}
 			b.cooldown -= dt;
+			// A heir standing off (plinking with a spell) draws a boulder soon.
+			if (far) b.cooldown = Math.min(b.cooldown, t.lob.cooldown);
 			if (b.cooldown > 0) break;
 			out.push(start(b, choose(b, heir), heir));
 			break;

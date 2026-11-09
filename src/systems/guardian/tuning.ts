@@ -169,6 +169,8 @@ export interface TrollTuning {
 	lob: {
 		/** Lobs instead of slamming when the heir is at least this far. */
 		range: number;
+		/** Longest wait between attacks while the heir is that far. */
+		cooldown: number;
 		telegraph: number;
 		/** The landing ring tracks the heir for this share of the tell. */
 		trackShare: number;
@@ -213,7 +215,7 @@ export const TROLL: TrollTuning = {
 	sweepsPerSlam: 2,
 	intro: 0.8,
 	slam: { telegraph: 1, trackShare: 0.5, reach: 4.6, hitRadius: 1, damage: 0.5, knockback: 8, wave: 3, waveRadius: 0.6, stuck: 1.8, recover: 0.8, plankRadius: 0.6 },
-	lob: { range: 7, telegraph: 0.8, trackShare: 0.6, flight: 0.7, hitRadius: 1.2, damage: 0.5, knockback: 5, recover: 1 },
+	lob: { range: 7, cooldown: 1.2, telegraph: 0.8, trackShare: 0.6, flight: 0.7, hitRadius: 1.2, damage: 0.5, knockback: 5, recover: 1 },
 	sweep: { range: 2.8, telegraph: 0.6, reach: 1.3, hitRadius: 1.9, damage: 0.25, knockback: 10, recover: 0.6 },
 	poise: 14,
 	stagger: 0.45,

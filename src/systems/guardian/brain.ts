@@ -1,5 +1,5 @@
 import { collide, type Arena } from './arena';
-import { FORMS, type FormTuning, type GuardianForm } from './tuning';
+import { FORMS, type FormTuning, type StagForm } from './tuning';
 
 /**
  * The guardian's fight, as a pure state machine (index.ts turns its actions
@@ -24,7 +24,7 @@ export type BrainState =
 	| 'friendly';
 
 export interface Brain {
-	form: GuardianForm;
+	form: StagForm;
 	tuning: FormTuning;
 	state: BrainState;
 	/** Seconds left in the current state. */
@@ -72,7 +72,7 @@ export interface Target {
 	r: number;
 }
 
-export function createBrain(form: GuardianForm, x: number, z: number, circleDir: 1 | -1 = 1): Brain {
+export function createBrain(form: StagForm, x: number, z: number, circleDir: 1 | -1 = 1): Brain {
 	const tuning = FORMS[form];
 	return {
 		form,

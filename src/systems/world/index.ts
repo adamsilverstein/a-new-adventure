@@ -6,6 +6,7 @@ import { buildRoom, type BuiltRoom } from './build';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
+import { plankBreakCue } from './planks';
 import { RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -229,12 +230,12 @@ export function createWorldSystem(): GameSystem {
 				if (!room || !built || !RIVER_OPEN) return;
 				for (const doorId of built.unseal(sealId)) c.bus.emit('door:unsealed', { roomId: room.id, doorId, sealId });
 			});
-			c.bus.on('block:break', ({ roomId, blockId }) => {
+			c.bus.on('block:break', ({ roomId, blockId, cause }) => {
 				if (!room || !built || roomId !== room.id) return;
 				const at = built.breakPlank(blockId);
 				if (!at) return;
-				// Until audio/ has the plank-break cue (W2-09), the wooden smash stands in.
-				c.bus.emit('fx:sound', { cue: 'smash-log', position: { x: at.x, y: 0, z: at.z } });
+				// The wooden smash, unless the cause plays its own (the troll's slam sends plank-break).
+				if (plankBreakCue(cause)) c.bus.emit('fx:sound', { cue: 'smash-log', position: { x: at.x, y: 0, z: at.z } });
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});

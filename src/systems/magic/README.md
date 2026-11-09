@@ -4,11 +4,11 @@ Item catalogue, stacking with diminishing returns, `HeirMods`, the ember chest a
 
 | | |
 |---|---|
-| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst), `item:granted` with `source: 'chest'` (ember-hollow) or `'shrine'`, with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
-| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` in ember-hollow, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `kingdom:reset` |
-| Writes | `ctx.entities.interactables` (shrine props), `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the shrine's item per generation; `taken`: generations that took it) |
+| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst), `item:granted` with `source: 'chest'` (`CHEST_ITEMS`), `'shrine'` or `'gift'` (`ROOM_GIFTS`), with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
+| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` and `hidden` for `CHEST_ITEMS`, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `kingdom:reset` |
+| Writes | `ctx.entities.interactables` (shrine props), `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the forest shrine's item per generation; `taken`: generations that took it; `river`: the same for the river shrine) |
 | Reads | `world/rooms` (shrine props), `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact), static colliders (bolt walls) |
-| Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, cooldownLeftMs, bolts }`; `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
+| Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, riverOffer, riverShrineTaken, cooldownLeftMs, bolts }`; `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
 
 ## Items
 
@@ -22,6 +22,15 @@ Pure rules and the catalogue live in `rules.ts`. Ids are data, not types, so a r
 | `lodestone` | Shrine | Coin magnet radius x1.5 | x2.25 |
 | `heartwood-acorn` | Shrine | +0.5 max hearts | +1 (quarter hearts, see below) |
 | `ancestor-blade` | Grandfather's chest | +1 attack damage on every swing; the sword glows (`mods.glow`) | +2.5 |
+| `kingfisher-feather` | fishers-hut `kingfisher-chest` (once per family) | `dashCharges` +1: a second dash before the cooldown | always 2 dashes; recharge x0.7 (see below) |
+| `skipping-stone` | River shrine | `spell.bounces` 1: the bolt skips on to a second target | 2 skips from four copies; nothing without a spell |
+| `reed-whistle` | River shrine | `deflectWindowMs` +60 (180 to 240 ms) | +150 ms |
+| `willow-band` | River shrine | `healOnClear` a quarter heart when a room's enemies are all down | half a heart (quarter hearts) |
+| `ferrymans-coin` | The ferryman's gift: magic/ grants it (`source: 'gift'`) the first time an heir enters ferry-landing in `cleared` (`roomGift`) | `relicBonus` x1.25 on recovered relic coins | x1.625 |
+| `lantern-moth` | otter-holt `moth-chest`, a hidden chest (once per family) | `revealRadius` 6 m: hidden chests and prizes glint through walls | 15 m |
+| `bridge-iron` | The troll's gift (guardian/, `source: 'gift'`) | `smashDamage` +1 (heavier knockback is player/'s, keyed off smash damage, #280) | +2.5 |
+
+M3a's mods are rules only here; player/, combat/ and loot/ apply them (#280, #279). Item names, find lines (`item.<id>.desc`) and family-tree lines (`item.<id>.tree`) for the river items are placeholders until the style guide (#265); the items batch redrafts them.
 
 ## Stacking curve
 
@@ -40,7 +49,11 @@ xychart-beta
     line [1.00, 1.60, 1.96, 2.18, 2.30, 2.38, 2.43, 2.46, 2.47, 2.48]
 ```
 
-`maxHearts` snaps down to quarter hearts in `modsFor` (magic/ owns the rounding), so hud/ can draw it exactly: one acorn +0.5, two or three +0.75, four or more +1. Flooring keeps it under the cap.
+`maxHearts` snaps down to quarter hearts in `modsFor` (magic/ owns the rounding), so hud/ can draw it exactly: one acorn +0.5, two or three +0.75, four or more +1. Flooring keeps it under the cap. `healOnClear` snaps the same way: one to three willow bands a quarter heart, four or more a half.
+
+`spell.bounces` floors to whole skips (one to three stones 1, four or more 2) and is set only when a spell is active; with no skipping stone it is absent.
+
+`dashCharges` stacks like any bonus (1, 1.6, 1.96, ...). `dashChargeCount(mods)` turns it into dashes: the base 1 plus one for any feather, never a third. The part past the first copy shortens the recharge: `dashRechargeScale(mods)` is `1 - 0.2 x (dashCharges - 1)`, so 0.88 for two feathers, down to 0.7 at the limit. player/ uses both (#280).
 
 ## Rules
 
@@ -48,6 +61,7 @@ xychart-beta
 - **The inherited chest** hands down the same heirloom every generation, so a grant with `source: 'inherited-chest'` adds a find only if the family has none of that item yet (`addsCopy`). The gauntlets stay a stack of 1. Chests, the shrine and stashes always add a copy.
 - **M1 backfill.** M1 saves have `items: ['founders-gauntlets']` and `finds: []`. On `run:started`, every owned item without a find gets one (`source: 'inherited-chest'`, generation 1, the founder's name from history), so the gauntlets stack 1 instead of 0.
 - **Shrine offer** (`shrineOffer`): one of the shrine items (ember-charm, fleet-feather, lodestone, heartwood-acorn) the family has fewest copies of, picked by a stream seeded from `kingdom.seed` and the generation. magic/ fixes it in the slice the first time a generation starts, so a grant later that generation doesn't change it.
+- **The river shrine** (any `shrine` prop in a `river` room, heron-island): draws on the river pool (skipping-stone, reed-whistle, willow-band) and the forest pool together, takes what the family has fewest of, and lets a river item win any tie, so it offers river items first and forest items once the family holds more river items than forest ones. Its own seeded stream (`shrine:river:<generation>`). The skipping stone is left out of either pool until the family has the ember charm (`needs`). Each shrine gives one item per generation; the river's offers and takings live under `systems.magic.river`, so M2 slices load unchanged.
 
 ## Ember (#64)
 

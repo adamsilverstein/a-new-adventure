@@ -85,12 +85,37 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
 
+### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
+
+Same rules as the kit above, but **not** exported from `@art/index` or `kit/index`: the river loads after the title card (M3a definition of done), so world/ imports it on demand. A test fails if either index starts importing it.
+
+```ts
+const { riverKit, animateWater } = await import('@art/kit/river/index');
+const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
+// each frame: animateWater(stream, t)
+```
+
+| Piece | Notes |
+|---|---|
+| `water({ w, d, along?, shallow?, depth?, burnt? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken foam at the banks; `flow` is the current's streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `shallow` shows ford stones; `burnt` floats ash. 2 draw calls |
+| `sandbar` | Silt bar for a `silted` state: sand, driftwood, reeds |
+| `reeds`, `willow`, `willows` | Reed beds with cattails (an `overgrown` channel), a weeping willow, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
+| `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Stone and boards under thatch, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
+| `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
+| `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
+| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's cairn with its club (`slain`), a boat or a capsized one (`died`), the lobbed boulder |
+| `troll()` | `{ group, rig, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
+| `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
+
+Open water (`RIVER.deep`) is under a third of the value of grass, path and every deck colour (tested), so a gap over water reads as a drop in greyscale, not by hue (#143). River colours live in `RIVER` (`kit/river/common.ts`) so they stay in the river chunk.
+
 ## Review captures
 
 ```sh
 npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
+KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

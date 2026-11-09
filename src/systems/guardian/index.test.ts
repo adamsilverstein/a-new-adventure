@@ -10,7 +10,8 @@ import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
 import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
-import { FORMS, KNEEL_GRACE } from './tuning';
+import { testDeck } from './fixtures';
+import { FORMS, KNEEL_GRACE, TROLL } from './tuning';
 
 const glade: RoomDef = {
 	id: 'glade',
@@ -34,7 +35,7 @@ const sealRoom: RoomDef = {
 	states: { base: { label: 'Seal', blocks: [], props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] } },
 };
 const village: RoomDef = { ...sealRoom, id: 'village', states: { base: { label: 'Village', blocks: [], props: [], spawns: [] } } };
-const ROOMS = { glade, seal: sealRoom, village };
+const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck };
 
 function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
@@ -236,5 +237,164 @@ describe('guardian system', () => {
 		s.entities.interactables.get('seal:seal-stone')!.interact();
 		s.step(10);
 		expect(showOf(s)).toBeNull();
+	});
+});
+
+describe('guardian system, the bridge troll', () => {
+	const deck = testDeck.states.base.spawns[0]!.arena!;
+	const troll = (s: ReturnType<typeof setup>) => s.entities.damageables.get('test-deck:troll');
+	const cues = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'fx:sound').map((e) => (e.payload as { cue: string }).cue);
+	/** Hit the troll the way combat/ does. */
+	const strike = (s: ReturnType<typeof setup>, amount: number, attackerId = 'player') => {
+		const d = troll(s);
+		if (!d) return;
+		d.health = Math.max(0, d.health - amount);
+		d.onHit?.({ attackerId, amount, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() });
+		if (d.health <= 0) d.onDeath?.({ attackerId, amount, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() });
+	};
+	const onDeck = (s: ReturnType<typeof setup>, z = 4) => s.entities.player!.position.set(0, 0, z);
+	const offDeck = (s: ReturnType<typeof setup>) => s.entities.player!.position.set(0, 0, deck.z + deck.d / 2 + 1);
+	/** Wait for the club to stick (or a throw's recovery), then land one big blow, until it sits. */
+	const bringTrollLow = (s: ReturnType<typeof setup>) => {
+		for (let i = 0; i < 6000 && s.state()?.state !== 'kneel'; i++) {
+			if (['stuck', 'lob-recover'].includes(s.state()?.state ?? '')) strike(s, 100);
+			else s.step(1 / 60);
+		}
+		expect(s.state()?.state).toBe('kneel');
+	};
+	const enterDeck = (s: ReturnType<typeof setup>) => {
+		offDeck(s);
+		s.enter('test-deck');
+	};
+
+	it('meets the heir as Old Tollan with 40 health, and guards the deck until the heir steps on', () => {
+		const s = setup();
+		enterDeck(s);
+		expect(troll(s)).toMatchObject({ subkind: 'troll', maxHealth: TROLL.health });
+		expect(s.events.find((e) => e.type === 'enemy:spawned')?.payload).toMatchObject({ kind: 'troll' });
+		s.step(5);
+		expect(s.state()?.state).toBe('guard');
+		expect(s.names()).not.toContain('enemy:telegraph');
+		onDeck(s);
+		s.step(TROLL.intro + 0.1);
+		expect(s.state()?.state).not.toBe('guard');
+	});
+
+	it('sends its cues through fx:sound with the brief\'s ids', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s, 8 - TROLL.holdDistance);
+		s.step(6);
+		// The heir stands at club length and never moves, so the slam lands there.
+		expect(cues(s)).toEqual(expect.arrayContaining(['troll-heave', 'troll-slam']));
+		// Crowd it: a sweep. A far heir draws a boulder.
+		onDeck(s, 6);
+		s.step(8);
+		expect(cues(s)).toContain('troll-snort');
+		onDeck(s, -8);
+		s.step(8);
+		expect(cues(s)).toContain('troll-grunt');
+		bringTrollLow(s);
+		expect(cues(s)).toContain('troll-sit');
+		s.step(KNEEL_GRACE + 0.05);
+		strike(s, 1);
+		expect(cues(s)).toContain('troll-fall');
+		expect(cues(s).every((c) => !c.startsWith('guardian-'))).toBe(true);
+	});
+
+	it('a missed slam sticks the club with a troll-stuck cue', () => {
+		const s = setup();
+		enterDeck(s);
+		// Hug it, so the club lands past the heir.
+		onDeck(s, 6);
+		for (let i = 0; i < 3000 && !cues(s).includes('troll-stuck'); i++) {
+			const g = s.state() as unknown as { x: number; z: number };
+			s.entities.player!.position.set(g.x, 0, g.z - 2.4);
+			s.step(1 / 60);
+		}
+		expect(cues(s)).toContain('troll-stuck');
+	});
+
+	it('a slam on a weak plank asks world/ to break it, and a broken plank stops the troll', () => {
+		const s = setup();
+		enterDeck(s);
+		// Stand so the club lands on plank-1 (z 1): club length north of the troll.
+		const breaks = () => s.events.filter((e) => e.type === 'block:break').map((e) => e.payload);
+		for (let i = 0; i < 3000 && breaks().length === 0; i++) {
+			const g = s.state() as unknown as { x: number; z: number };
+			s.entities.player!.position.set(0, 0, g.z - TROLL.slam.reach < 1 ? 1 : Math.min(4, g.z - TROLL.slam.reach));
+			s.step(1 / 60);
+		}
+		expect(breaks()[0]).toEqual({ roomId: 'test-deck', blockId: 'plank-1', cause: 'troll-slam' });
+		expect(cues(s)).toContain('plank-break');
+		s.bus.emit('block:broken', { roomId: 'test-deck', blockId: 'plank-1', position: { x: 0, y: 0, z: 1 } });
+		// The heir across the gap: the troll won't follow into it.
+		onDeck(s, -4);
+		s.step(6);
+		expect((s.state() as unknown as { z: number }).z).toBeGreaterThan(1);
+	});
+
+	it('spells and deflected bolts never slay it; one deliberate swing after the grace does', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		expect(s.names()).toContain('guardian:yielded');
+		s.step(KNEEL_GRACE + 0.05);
+		strike(s, 50, 'ember#3');
+		strike(s, 50, 'deflect:bolt-7');
+		expect(s.state()?.state).toBe('kneel');
+		expect(troll(s)?.health).toBeGreaterThan(0);
+		strike(s, 1);
+		expect(s.state()?.state).toBe('fallen');
+		expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ guardianId: 'troll', outcome: 'slain' });
+		// No troll, ever again.
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('test-deck');
+		expect(s.state()).toBeNull();
+	});
+
+	it('stepping off the deck while it sits spares it, without leaving the room', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.step(0.2);
+		expect(s.names()).not.toContain('guardian:resolved');
+		offDeck(s);
+		s.step(0.1);
+		expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ guardianId: 'troll', roomId: 'test-deck', outcome: 'spared', generation: 1 });
+		expect(s.kingdom.get().guardians.troll).toMatchObject({ spared: 1, disposition: 'friendly' });
+		// It gets up and steps aside, and can't be slain any more.
+		expect(s.state()?.state).toBe('friendly');
+		expect(troll(s)).toBeUndefined();
+	});
+
+	it('leaving by a door while it sits spares it too; dying beside it does not', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.enter('village');
+		expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ outcome: 'spared' });
+
+		const t = setup();
+		enterDeck(t);
+		onDeck(t);
+		bringTrollLow(t);
+		t.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'test-deck', sourceId: 'debug' });
+		offDeck(t);
+		t.step(0.1);
+		t.enter('village');
+		expect(t.names()).not.toContain('guardian:resolved');
+	});
+
+	it('the stag and the troll keep separate memories', () => {
+		const s = setup();
+		s.enter('glade');
+		enterDeck(s);
+		expect(Object.keys(s.kingdom.get().guardians).sort()).toEqual(['old-stag', 'troll']);
+		expect(s.kingdom.get().guardians.troll?.met).toEqual([1]);
 	});
 });

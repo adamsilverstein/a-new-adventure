@@ -5,6 +5,7 @@ import { COMBAT_CUES } from './combat';
 import { GUARDIAN_CUES } from './guardian';
 import { IMPACT_CUES } from './impacts';
 import { MOMENT_CUES } from './moments';
+import { TROLL_CUES } from './troll';
 import { UI_CUES } from './ui';
 import { WORLD_CUES } from './world';
 
@@ -36,6 +37,7 @@ export const CUES = {
 	...IMPACT_CUES,
 	...COMBAT_CUES,
 	...GUARDIAN_CUES,
+	...TROLL_CUES,
 	...WORLD_CUES,
 	...CHIME_CUES,
 	...MOMENT_CUES,

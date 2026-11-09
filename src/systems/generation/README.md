@@ -4,9 +4,9 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 
 | | |
 |---|---|
-| Emits | `generation:started`, `room:changed` (one per change, right after `generation:started`), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show` |
-| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `loot:banked`, `kingdom:reset` |
-| Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, slice `systems.generation` |
+| Emits | `generation:started`, `region:event` (the river's turn, right after `generation:started`), `room:changed` (one per change, after those), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show` |
+| Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `guardian:resolved`, `loot:banked`, `kingdom:reset` |
+| Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, `.regionEvents`, slice `systems.generation` (with the flood clock, `riverReachedIn`) |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
 ## Lifecycle
@@ -37,11 +37,13 @@ The death record's `coinsLost` is first the pouch, then the relic's coins when l
 
 Rules live in `rules.ts` (pure, unit-tested). For the next generation:
 
-1. **Candidates** are rooms whose current state has a successor: a non-base state that lists the current state in `from` (default `['base']`) and is allowed this generation (`minGeneration`, default 2). So a room moves forward along its chain, e.g. base, then scorched, then regrown, and never goes back to base or rerolls.
-2. Each candidate scores what the last heir did there: **died** 100, each smash or broken wall 3, every 3 brambles 3, each kill 3 (a swarm counts once per spawn group, not per critter), every 3 Ember hits (`spell:attack` in that room) 3, visited 1.
-3. Highest scores change first, so the death room always leads when it can still change; ties break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
+1. **Candidates** are rooms whose current state has a successor: a non-base state that lists the current state in `from` (default `['base']`) and is allowed this generation (`minGeneration`, default 2). So a room moves forward along its chain, e.g. base, then scorched, then regrown, and never goes back to base or rerolls. A **reserved** state, one whose `deeds` are all event deeds (`spared`, `slain`, `paid`, `flood`), is never a candidate by chance: only its guardian outcome, or the river's turn, reaches it (`reservedState` in `rules.ts`).
+2. Each candidate scores what the last heir did there: **a guardian outcome** 200 (only where some successor answers it, see below), **died** 100, each smash or broken wall 3, every 3 brambles 3, each kill 3 (a swarm counts once per spawn group, not per critter), every 3 Ember hits (`spell:attack` in that room) 3, visited 1.
+3. Highest scores change first, so a guardian's room and then the death room always lead when they can still change. Equal scores rank by **area** (M3a): rooms the family has entered (this run or before, `RoomRecord.visited`) first, and among them rooms in the area the last heir died in. Ties left break by `Rng(kingdom.seed).fork('generation:<n>')`, so the same deeds always give the same kingdom.
 4. Count: one per room the heir left a mark on, at least 2 and at most 3.
-5. **Which state:** the heir's deeds in that room, strongest first (`died`, `smashed`, `fought`, then `visited` and `time`, which stand in for each other), are matched against each successor's `deeds`. The first deed some successor lists wins; ties and no match at all fall to the seed.
+5. **Which state:** the heir's deeds in that room, strongest first (a guardian outcome, `died`, `smashed`, `fought`, then `visited` and `time`, which stand in for each other), are matched against each successor's `deeds`. The first deed some successor lists wins; ties and no match at all fall to the seed.
+
+So with thirty changeable rooms the quiet part of the 2-3 changes lands where players will look: an heir who dies on the islands changes the river rooms they walked through, while forest rooms they fought through on the way still change (a fight outscores a walk).
 
 ```mermaid
 flowchart LR
@@ -53,6 +55,31 @@ flowchart LR
 ```
 
 The strongest deed is the change's `reason` (`died`, `smashed`, `fought`, `visited`, `time`), and it picks the note's wording. `reason` says why the room changed, not which deed chose the state: an heir who died and fought where no state lists `died` gives `reason: 'died'` and, say, the scorched state. story/ and telemetry should read it that way. At the handoff each change emits `room:changed { roomId, from, to, generation, reason }` after `generation:started`, and the fallen heir's `history` entry lists the same changes (`from` / `to`), so the family tree can say what each heir changed. A reload mid-handoff announces them once, from the session that applies them.
+
+## Guardian deeds and the bridge chain (M3a)
+
+`guardian:resolved { guardianId, roomId, outcome }` records a deed in that run's `roomId` and in `GUARDIAN_ROOMS[guardianId]` (`rules.ts`; the troll's is `['bridge-foot']`). `guardianDeed()` maps outcomes to `ChangeReason`s: `spared`, `slain` and `paid` are themselves; `passed` records nothing, so a friendly troll's bridge stays as it is. The deed scores 200 only in a room with a successor that lists it, so the stag, whose rooms answer no guardian deed, changes nothing it didn't in M2.
+
+**For the bridge chain (W2-03, #277).** The mapping is plain `deeds` data, so the rooms need nothing else from generation/:
+
+| Room | State | `deeds` | `from` |
+|---|---|---|---|
+| ruined-bridge | `mended` | `['spared', 'paid']` | `['base']` |
+| ruined-bridge | `fallen` | `['slain']` | `['base', 'mended']` |
+| bridge-foot | the garden | `['spared', 'paid']` | `['base']` |
+| bridge-foot | the troll cairn | `['slain']` | `['base', '<garden>']` |
+
+Keep those `deeds` to guardian reasons only, so the states stay reserved and chance never moves the bridge. Both rooms change at the next handoff (200 each, above the death room). A mended bridge has no successor for `paid` or `spared`, so later tolls leave it mended; `slain` still drops it. `region.test.ts` and `two-regions.test.ts` run this against stand-ins (`river-stand-ins.ts`) until the real states land.
+
+## The river's turn (M3a, D37)
+
+Rules in `region.ts`. The flood clock is `riverReachedIn` in the slice: the generation whose heir first entered a river room. At each handoff to generation `n` where `n - riverReachedIn` is a positive multiple of 3, generation/ also picks a turn:
+
+- **Kind:** `flood` unless the last river turn was a flood, then `silt`. If no room can take that kind, the other; if none can, there is no turn.
+- **Rooms:** up to five river rooms not already among this handoff's 2-3 changes, picked by `Rng(seed).fork('region:<n>')`, each moved to a successor listing `flood`. A successor whose tell is `silted` is a silt state (it follows a flooded one); any other `flood` state is a flood.
+- Decided at the death with the heir and saved in `pending`, so a reload never rerolls it. At the handoff it is pushed to `kingdom.regionEvents`, and `region:event { area, kind, generation, rooms }` fires once after `generation:started`, before the `room:changed` lines (the turn's own changes come last, `reason: 'flood'`). `changedRooms` includes them. They are not in the heir's `history[].changes` or note: they aren't the heir's deeds.
+
+**For hud/ (W3-02) and the family tree (W3-03).** The card's river line reads `region:event`, or after a reload `kingdom.regionEvents.find((e) => e.generation === generation)`. Each entry has the kind and the rooms. story/ (W2-07) announces it with one chronicle line and one village bark on the same event.
 
 **Village chains (M2).** Each changed village room has a third state that follows its M1 one, with a different door tell so the second change reads as new:
 
@@ -109,4 +136,4 @@ Author it in `world/rooms/variants.ts` or the room's file (see world/'s README).
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`. Stashes are in `__game.kingdom.stashes`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`, `__game.regionEvents`, `__game.riverReachedIn` (the flood clock). Stashes are in `__game.kingdom.stashes`.

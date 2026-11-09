@@ -22,7 +22,7 @@ export interface WaystoneDef {
  */
 export const WAYSTONES: Record<string, WaystoneDef> = {
 	'village-square': { id: 'village-square', roomId: 'village', x: -4, z: 4, to: 'seal-stone', sealId: 'seal-stone', arrive: { x: -4, z: 2.4 } },
-	// South-west of the aisle, on the way to the river door and out of the seal-break shot.
+	// South-west of the aisle near the way in, well away from the seal.
 	'seal-stone': { id: 'seal-stone', roomId: 'seal-stone', x: -4.6, z: 3.2, to: 'village-square', sealId: 'seal-stone', arrive: { x: -3.3, z: 3.2 } },
 };
 

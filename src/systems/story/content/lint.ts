@@ -59,15 +59,70 @@ export const EXCLAIM_GRANDFATHERED: ReadonlySet<string> = new Set(['story.elder.
 /** Children (`child`, `fisher-child`) may exclaim; nobody else does. */
 const mayExclaim = (key: string): boolean => /^story\.([\w-]+-)?child\./.test(key) || EXCLAIM_GRANDFATHERED.has(key);
 
-/** American spellings the code and text don't use (British house style). */
-const US_SPELLINGS = /\b(color\w*|honor\w*|favor\w*|neighbor\w*|armor\w*|gray|center\w*|theater|traveled|traveling|jewelry|practicing|practiced|mold\w*)\b/i;
+/** American spellings the code and text don't use (British house style). No leading `\b` on the first group, so "discolored" is caught too. */
+const US_SPELLINGS = new RegExp(
+	[
+		'(color|honor|favor)\\w*',
+		'\\b(harbor|rumor|labor|humor|valor|odor|vigor|splendor|endeavor|behavior|parlor|neighbor|armor)(s|ed|ing|ful|less|hood|y)?\\b',
+		'\\b(gray|center\\w*|theater|traveled|traveling|traveler\\w*|jewelry|practicing|practiced|mold\\w*|ax|gotten|cozy|plow\\w*|smolder\\w*)\\b',
+	].join('|'),
+	'i',
+);
 
-/** Gore and words that read oddly to a player (#34: "relic" for a coin pouch). Heirs fall; they aren't killed. */
-const AVOID = /\b(blood\w*|gore|gory|guts|corpse\w*|killed|murder\w*|relics?)\b/i;
+/** -ize and -yze words; British text uses -ise and -yse. */
+const IZE = /\b\w+(ize|izes|ized|izing|yze|yzes|yzed|yzing)\b/gi;
+/** Words that are spelled -ize in British English too. */
+const IZE_OK = /^(\w*siz(e|es|ed|ing)|priz(e|es|ed|ing)|seiz(e|es|ed|ing)|maize|baize)$/i;
 
-/** Tokens that name more than one heir, and the place token only the last heir owns. */
-const MULTI_HEIR = ['{heirLine}', '{deaths}'];
+/** Gore, and words that read oddly to a player (#34: "relic" for a coin pouch). Heirs fall; they don't die or get killed. */
+const AVOID = /\b(blood\w*|gore|gory|guts|corpse\w*|killed|murder\w*|relics?|died|dies|dead|slew)\b/i;
+/** Spare-or-slay words, only in lines about a guardian. */
+const SLAY = /\b(slain|felled)\b/i;
+const aboutGuardian = (key: string): boolean => /(guardian|troll|stag|fawn|slain|slay|spared|mercy)/.test(key);
+
+/** Tokens that name an heir. All but `{lastHeir}` (and `{heir}`, who is alive) name someone other than the last to fall. */
+const OTHER_HEIRS = ['heirLine', 'deaths', 'elderHeir', 'founder', 'stashHider'];
 const LAST_PLACE = '{lastPlace}';
+
+/**
+ * Every token a story line may use: the facts story/facts.ts builds and the
+ * ones triggers add. content.test.ts checks this covers buildFacts().
+ */
+export const STORY_TOKENS: ReadonlySet<string> = new Set([
+	...['bank', 'changedElsewhere', 'changedOthers', 'changedPlace', 'changedRooms', 'changedThisGeneration', 'changedUnseen', 'deaths', 'elderCause', 'elderHeir', 'elderPlace', 'elderRoom'],
+	...['finds', 'founder', 'generation', 'guardiansSlain', 'guardiansSpared', 'heir', 'heirLine', 'heirs', 'items', 'lastArea', 'lastCause', 'lastCoinsBanked', 'lastCoinsLost', 'lastFound'],
+	...['lastHeir', 'lastPlace', 'lastRelicWaiting', 'lastRoom', 'lastRoomDeaths', 'lastRoomDeathsWord', 'pouch', 'relicCoins', 'relics', 'roomsVisited', 'runRooms', 'sealsBroken'],
+	...['stashesHidden', 'stashesOpened', 'stashesWaiting', 'stashHider', 'stashPlace'],
+	// Added by triggers: room entry and talking.
+	...['here', 'hereState', 'cameFrom', 'hereChangedNow', 'relicHere', 'hereIsLastRoom', 'npc', 'npcId'],
+	// The troll's toll in coins: guardian/ provides it with the troll's memory (W2-04).
+	'toll',
+]);
+
+const NO_TOKENS: ReadonlySet<string> = new Set();
+const ROOM_TOKENS: ReadonlySet<string> = new Set(['room', 'name']);
+
+/** The tokens a line of this kind may use; `undefined` for kinds the lint doesn't check. */
+export function tokensFor(kind: LineKind): ReadonlySet<string> | undefined {
+	switch (kind) {
+		case 'bark':
+		case 'chronicle':
+		case 'place':
+			return STORY_TOKENS;
+		case 'note':
+		case 'item-name':
+		case 'item-find':
+		case 'item-tree':
+			return ROOM_TOKENS;
+		case 'prompt':
+			return new Set(['coins', 'toll']);
+		case 'tell':
+		case 'name':
+			return NO_TOKENS;
+		default:
+			return undefined;
+	}
+}
 
 /** Words in a template, with each `{token}` as one word. */
 export const wordCount = (text: string): number => text.split(/\s+/).filter((w) => /[\w{]/.test(w)).length;
@@ -76,22 +131,29 @@ const sentencesOf = (text: string): string[] => text.split(/(?<=[.?!])\s+/);
 
 /**
  * #34 F10: "First Jory, then Osric in the market street" read as if both fell
- * there. A line that names several heirs may name the last place only in a
- * sentence that also names `{lastHeir}`, or as "{heirLine}, who ... {lastPlace}",
- * where the clause belongs to the last name alone.
+ * there. A line that names another heir may name the last place only where it
+ * plainly belongs to the last heir: `{lastHeir}` before `{lastPlace}` with no
+ * other heir between them, or "{heirLine}, who fell ... {lastPlace}".
  */
 export function multiHeirPlaceOk(text: string): boolean {
-	if (!text.includes(LAST_PLACE) || !MULTI_HEIR.some((t) => text.includes(t))) return true;
+	if (!text.includes(LAST_PLACE) || !OTHER_HEIRS.some((t) => text.includes(`{${t}}`))) return true;
+	const other = new RegExp(`\\{(${OTHER_HEIRS.join('|')})\\}`);
 	return sentencesOf(text)
 		.filter((s) => s.includes(LAST_PLACE))
-		.every((s) => s.includes('{lastHeir}') || /\{heirLine\}, who\b[^.?!]*\{lastPlace\}/.test(s));
+		.every((s) => {
+			if (/\{heirLine\}, who (fell|was lost)\b[^.?!]*\{lastPlace\}/.test(s)) return true;
+			const at = s.indexOf(LAST_PLACE);
+			const last = s.lastIndexOf('{lastHeir}', at);
+			return last >= 0 && !other.test(s.slice(last, at));
+		});
 }
 
 const normalise = (text: string): string => text.toLowerCase().replace(/[^\w{}]+/g, ' ').trim();
 
 /**
  * Check `strings` (key to template) against the guide's mechanical rules.
- * `tokens`, when given, is every placeholder the lines may use.
+ * Tokens are checked against `tokensFor()` the line's kind, or against
+ * `tokens` for every line when given.
  */
 export function lintLines(strings: Readonly<Record<string, string>>, tokens?: ReadonlySet<string>): LintProblem[] {
 	const problems: LintProblem[] = [];
@@ -104,8 +166,11 @@ export function lintLines(strings: Readonly<Record<string, string>>, tokens?: Re
 		if (/\s{2,}|^\s|\s$/.test(text)) add(key, 'spacing', 'double, leading or trailing space');
 		const us = US_SPELLINGS.exec(text);
 		if (us) add(key, 'spelling', `British spelling, not "${us[0]}"`);
-		const avoid = AVOID.exec(text);
+		for (const m of text.matchAll(IZE)) if (!IZE_OK.test(m[0])) add(key, 'spelling', `British spelling, not "${m[0]}"`);
+		const avoid = AVOID.exec(text) ?? (aboutGuardian(key) ? null : SLAY.exec(text));
 		if (avoid) add(key, 'avoid', `avoid "${avoid[0]}"`);
+		if (kind === 'item-find' && /\d/.test(text)) add(key, 'digits', 'say what changes, not a number');
+		if ((kind === 'tell' || kind === 'name') && /\.$/.test(text)) add(key, 'punctuation', 'no full stop on a tell or name');
 		const words = wordCount(text);
 		if (words > MAX_WORDS[kind]) add(key, 'length', `${words} words; a ${kind} has at most ${MAX_WORDS[kind]}`);
 		const chars = MAX_CHARS[kind];
@@ -113,10 +178,11 @@ export function lintLines(strings: Readonly<Record<string, string>>, tokens?: Re
 		if (SENTENCES.has(kind) && !/[.?!]["']?$/.test(text)) add(key, 'punctuation', 'end a sentence with a full stop or question mark');
 		const stray = text.replace(/\{\w+\}/g, '');
 		if (/[{}]/.test(stray)) add(key, 'token', 'a brace that isn\'t a {token}');
+		const allowed = tokens ?? tokensFor(kind);
 		for (const m of text.matchAll(/\{(\w+)\}/g)) {
 			const name = m[1]!;
 			if (!/^[a-z][A-Za-z]*$/.test(name)) add(key, 'token', `{${name}} is not a camelCase token`);
-			else if (tokens && !tokens.has(name)) add(key, 'token', `{${name}} is not a defined token`);
+			else if (allowed && !allowed.has(name)) add(key, 'token', `{${name}} is not a token a ${kind} may use`);
 		}
 		if (!multiHeirPlaceOk(text)) add(key, 'multi-heir', 'a line naming several heirs gives {lastPlace} to {lastHeir} alone (#34 F10)');
 		const norm = normalise(text);

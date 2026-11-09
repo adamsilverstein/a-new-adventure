@@ -4,7 +4,7 @@ import { buildFacts } from '../facts';
 import { threeGenerations } from '../fixtures/three-generations';
 import { placeholders, validateStorylets } from '../storylets';
 import { STORYLETS, STORY_STRINGS } from '.';
-import { EXCLAIM_GRANDFATHERED, kindOf, lintLines, multiHeirPlaceOk, wordCount } from './lint';
+import { EXCLAIM_GRANDFATHERED, STORY_TOKENS, kindOf, lintLines, multiHeirPlaceOk, wordCount } from './lint';
 import { WITNESS_NAMES } from './witnesses';
 
 describe('story content', () => {
@@ -12,12 +12,12 @@ describe('story content', () => {
 		expect(validateStorylets(STORYLETS, STORY_STRINGS)).toEqual([]);
 	});
 
-	/** Facts the snapshot always or sometimes has, plus the ones triggers add (room entry, talking). */
-	const known = new Set([
-		...Object.keys(buildFacts(threeGenerations(), ROOMS)),
-		...['pouch', 'runRooms', 'lastRelicWaiting', 'lastFound', 'elderHeir', 'changedPlace', 'changedElsewhere', 'changedUnseen', 'stashHider', 'stashPlace'],
-		...['here', 'hereState', 'cameFrom', 'hereChangedNow', 'relicHere', 'hereIsLastRoom', 'npc', 'npcId'],
-	]);
+	/** Facts the snapshot always or sometimes has, plus the ones triggers add (room entry, talking): lint.ts's STORY_TOKENS. */
+	const known = STORY_TOKENS;
+
+	it('knows every fact the snapshot builds as a token', () => {
+		for (const fact of Object.keys(buildFacts(threeGenerations(), ROOMS)).filter((f) => /^\w+$/.test(f))) expect(STORY_TOKENS, fact).toContain(fact);
+	});
 	const perId = /^(room|visited|deaths|relic|item|guardian|seal):[\w-]+(:\w+)?$/;
 
 	it('only uses placeholders the facts provide', () => {
@@ -48,12 +48,8 @@ describe('story content', () => {
 		}
 	});
 
-	it('keeps lines short', () => {
-		for (const [key, text] of Object.entries(STORY_STRINGS)) expect(text.length, key).toBeLessThanOrEqual(110);
-	});
-
 	it('follows the style guide (docs/STYLE-GUIDE.md)', () => {
-		expect(lintLines(STORY_STRINGS, known)).toEqual([]);
+		expect(lintLines(STORY_STRINGS)).toEqual([]);
 	});
 
 	it('only grandfathers lines that still exist', () => {
@@ -81,8 +77,18 @@ describe('style guide lint', () => {
 		expect(rules({ 'story.child.a': 'The ford is gone!' })).toEqual([]);
 		expect(rules({ 'story.fisher-child.a': 'A fish!' })).toEqual([]);
 		expect(rules({ 'story.childminder.a': 'A fish!' })).toEqual(['story.childminder.a exclaim']);
-		expect(rules({ 'story.elder.a': 'The water is gray.' })).toEqual(['story.elder.a spelling']);
-		expect(rules({ 'story.elder.a': 'There was blood on the bank.' })).toEqual(['story.elder.a avoid']);
+		for (const us of ['The water is gray.', 'A discolored sail.', 'The harbor is calm.', 'A traveler waits.', 'Mind the ax.', 'It has gotten cold.', 'A cozy hut.', 'The river will smolder.', 'They organized the ferry.', 'Analyze the ford.']) {
+			expect(rules({ 'story.elder.a': us }), us).toEqual(['story.elder.a spelling']);
+		}
+		expect(rules({ 'story.elder.a': 'Take the prize, then seize the day, whatever its size.' })).toEqual([]);
+		expect(rules({ 'story.elder.a': 'The boat capsized. Organise the oars.' })).toEqual([]);
+		for (const gore of ['There was blood on the bank.', 'Aldric died here.', 'The dead keep watch.', 'The troll slew them.']) {
+			expect(rules({ 'story.elder.a': gore }), gore).toEqual(['story.elder.a avoid']);
+		}
+		expect(rules({ 'story.elder.a': 'The Old Stag was slain.' })).toEqual(['story.elder.a avoid']);
+		expect(rules({ 'story.elder.slain': 'The Old Stag was slain.', 'story.troll.felled': 'The family felled the troll.' })).toEqual([]);
+		expect(rules({ 'item.x.desc': 'Recovered coins pay 25% more.' })).toEqual(['item.x.desc digits']);
+		expect(rules({ 'tell.x': 'Flooded.', 'room.x': 'Weir.' })).toEqual(['tell.x punctuation', 'room.x punctuation']);
 		expect(rules({ 'story.elder.a': 'The ford is gone' })).toEqual(['story.elder.a punctuation']);
 		expect(rules({ 'story.elder.a': 'The {Ford} is gone.' })).toEqual(['story.elder.a token']);
 		expect(rules({ 'story.elder.a': 'The {ford is gone.' })).toEqual(['story.elder.a token']);
@@ -92,8 +98,15 @@ describe('style guide lint', () => {
 		expect(rules({ 'story.elder.a': Array.from({ length: 26 }, () => 'go').join(' ') + '.' })).toEqual(['story.elder.a length']);
 	});
 
-	it('checks tokens against the defined set', () => {
-		expect(lintLines({ 'story.elder.a': '{heir} and {troll}.' }, new Set(['heir'])).map((p) => p.message)).toEqual(['{troll} is not a defined token']);
+	it('checks tokens against the set for each kind of line', () => {
+		expect(lintLines({ 'story.elder.a': '{heir} and {troll}.' }, new Set(['heir'])).map((p) => p.message)).toEqual(['{troll} is not a token a bark may use']);
+		expect(rules({ 'story.elder.a': '{lastHeir} paid {toll}.', 'note.change.weir.flooded': 'The {room} flooded.' })).toEqual([]);
+		// A note is written by the heir before, and only knows its room.
+		expect(rules({ 'note.change.weir.flooded': '{lastHeir} saw the {room} flood.', 'item.x.tree': 'Found by {heir}.', 'tell.x': '{room}' })).toEqual([
+			'note.change.weir.flooded token',
+			'item.x.tree token',
+			'tell.x token',
+		]);
 	});
 
 	it('gives the last place to the last heir alone in a line naming several (#34 F10)', () => {
@@ -103,6 +116,13 @@ describe('style guide lint', () => {
 		expect(multiHeirPlaceOk('{deaths} heirs fell in the {lastPlace}.')).toBe(false);
 		expect(multiHeirPlaceOk('First {heirLine}, who fell in the {lastPlace}. Now the tale is {heir}\'s to carry.')).toBe(true);
 		expect(multiHeirPlaceOk('{deaths} heirs now. {lastHeir} fell in the {lastPlace}.')).toBe(true);
+		// {lastHeir} anywhere in the sentence isn't enough: it must own the place.
+		expect(multiHeirPlaceOk('First {heirLine} in the {lastPlace}, and {lastHeir} is missed.')).toBe(false);
+		expect(multiHeirPlaceOk('{lastHeir} and {founder} both loved the {lastPlace}.')).toBe(false);
+		expect(multiHeirPlaceOk('{stashHider} hid coins where {lastHeir} fell, in the {lastPlace}.')).toBe(true);
+		expect(multiHeirPlaceOk('{elderHeir} walked the {lastPlace} first.')).toBe(false);
+		expect(multiHeirPlaceOk('First {heirLine}, who loved the {lastPlace}.')).toBe(false);
+		expect(multiHeirPlaceOk('First {heirLine}, who was lost in the {lastPlace}.')).toBe(true);
 		expect(multiHeirPlaceOk('{lastHeir} fell in the {lastPlace}.')).toBe(true);
 		expect(rules({ 'story.chronicle.x': 'First {heirLine} in the {lastPlace}.' })).toEqual(['story.chronicle.x multi-heir']);
 	});

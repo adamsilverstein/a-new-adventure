@@ -40,6 +40,7 @@ import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
+import { showsSeal } from './seals';
 import { waystonesIn, type WaystoneDef } from './waystones';
 
 /** A door tell's icon with its halo, on screen, metres. */
@@ -445,7 +446,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 		const seal = sealOf(door);
 		const visual: DoorVisual = { def: door, blocked: blockedNow(door), tell: null, seal, sealed: false };
-		visual.sealed = visual.blocked && seal !== null && !sealBroken(seal);
+		visual.sealed = showsSeal(RIVER_OPEN, visual.blocked, seal, sealBroken);
 
 		/** What every shut door has: a collider in the opening, a cross where an open door has its light, and an answer when the heir presses E at it (#209). */
 		const shut = (): Barrier => {

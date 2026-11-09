@@ -79,4 +79,32 @@ describe('KingdomStore', () => {
 		expect(save.finds).toEqual([]);
 		expect(save).toMatchObject({ finds: [], stashes: [], guardians: {}, seals: {} });
 	});
+
+	it('loads an M2 save as is and adds the M3a fields with defaults', () => {
+		// The shape the M2 build on itch writes: guardians and seals, no waystones, river turns or tolls.
+		const m2 = {
+			version: 1,
+			kingdomId: 'm2',
+			seed: 9,
+			generation: 4,
+			heir: { name: 'Osric', generation: 4, look: { seed: 4, age: 'adult', params: {} } },
+			rooms: { 'bramble-path': { stateId: 'scorched', changedInGeneration: 3, visited: true, cleared: [], scuffs: [] } },
+			bank: 40,
+			inheritedChest: { itemId: null, note: null, opened: true },
+			relics: [],
+			items: ['ember'],
+			finds: [{ itemId: 'ember', generation: 2, heirName: 'Bren', roomId: 'ember-hollow', source: 'chest' }],
+			stashes: [],
+			guardians: { 'old-stag': { met: [3], fought: 1, spared: 1, slain: 0, lastOutcome: 'spared', disposition: 'friendly' } },
+			seals: { 'seal-stone': { broken: true, generation: 3, heirName: 'Jory', outcome: 'spared' } },
+			history: [],
+			systems: {},
+		};
+		const storage = new MemoryStorage();
+		storage.setItem('ana:kingdom:m2', JSON.stringify(m2));
+		const save = new KingdomStore(storage, new EventBus(), 'm2', 1).get();
+		expect(save).toMatchObject({ ...m2, guardians: { 'old-stag': { ...m2.guardians['old-stag'], paid: 0, gifted: false } } });
+		expect(save.waystones).toEqual({});
+		expect(save.regionEvents).toEqual([]);
+	});
 });

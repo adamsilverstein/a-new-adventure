@@ -1,7 +1,7 @@
 import type { EventBus } from './bus';
 import type { GameEvents } from './events';
 import { STORAGE_PREFIX, type KeyValueStorage } from './storage';
-import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, ItemSource, RoomId, RoomStateId, Vec3 } from './types';
+import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, ItemSource, RoomArea, RoomId, RoomStateId, Vec3 } from './types';
 
 /**
  * The kingdom's persistent world-state: everything the next heir inherits.
@@ -34,8 +34,20 @@ export interface KingdomSave {
 	/** Keyed by seal id. Written by guardian/. */
 	seals: Record<string, SealRecord>;
 	history: GenerationRecord[];
+	/** Keyed by waystone id. Written by world/. */
+	waystones: Record<string, { lit: boolean; generation: number | null }>;
+	/** The river's turns, in order. Written by generation/. Feeds the chronicle and the family tree. */
+	regionEvents: RegionEvent[];
 	/** Namespaced per-system data, so systems can persist without editing this schema. Use `slice()`. */
 	systems: Record<string, unknown>;
+}
+
+/** One of the river's turns (D37): a flood, or the silt it leaves when it falls back. */
+export interface RegionEvent {
+	area: RoomArea;
+	kind: 'flood' | 'silt';
+	generation: number;
+	rooms: RoomId[];
 }
 
 export interface RoomRecord {
@@ -119,6 +131,10 @@ export interface GuardianMemory {
 	fought: number;
 	spared: number;
 	slain: number;
+	/** Tolls paid. Absent in M2 saves; filled with 0 on load. */
+	paid: number;
+	/** The guardian's gift has been given (the troll's, once). Absent in M2 saves; filled with false on load. */
+	gifted: boolean;
 	lastOutcome: GuardianOutcome | null;
 	disposition: GuardianDisposition;
 }
@@ -150,8 +166,15 @@ export function newKingdom(kingdomId: string, seed: number): KingdomSave {
 		guardians: {},
 		seals: {},
 		history: [],
+		waystones: {},
+		regionEvents: [],
 		systems: {},
 	};
+}
+
+/** A guardian's memory with the M3a fields an M2 save lacks. */
+function withGuardianDefaults(memory: GuardianMemory): GuardianMemory {
+	return { ...memory, paid: memory.paid ?? 0, gifted: memory.gifted ?? false };
 }
 
 export class KingdomStore {
@@ -222,7 +245,9 @@ export class KingdomStore {
 			// Prototype policy: an incompatible save starts a fresh kingdom rather than migrating.
 			if (!parsed || parsed.version !== KINGDOM_SAVE_VERSION) return null;
 			// Fill fields an older v1 save may lack.
-			return { ...newKingdom(this.kingdomId, parsed.seed ?? 0), ...parsed };
+			const save = { ...newKingdom(this.kingdomId, parsed.seed ?? 0), ...parsed };
+			save.guardians = Object.fromEntries(Object.entries(save.guardians).map(([id, m]) => [id, withGuardianDefaults(m)]));
+			return save;
 		} catch {
 			return null;
 		}

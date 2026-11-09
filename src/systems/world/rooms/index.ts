@@ -6,6 +6,7 @@ import { chapel } from './chapel';
 import { crackedWall } from './cracked-wall';
 import { dashGap } from './dash-gap';
 import { FOREST_ROOMS } from './forest';
+import { RIVER_ROOMS } from './river';
 import { marketStreet } from './market-street';
 import { potCorridor } from './pot-corridor';
 import { village } from './village';
@@ -18,6 +19,7 @@ export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
 export { PRIZES, withPrizes } from './prizes';
 export { FOREST_ROOMS, FOREST_SETS } from './forest';
+export { RIVER_NAMES, RIVER_OPEN, RIVER_ROOMS, RIVER_SETS } from './river';
 
 /**
  * All rooms, keyed by id: base layouts (one file per room) merged with the
@@ -26,7 +28,8 @@ export { FOREST_ROOMS, FOREST_SETS } from './forest';
  *
  * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley
  * loops home through market-street or chapel -> well-yard; cellar hangs off well-yard.
- * The forest starts north of back-alley (see forest/index.ts).
+ * The forest starts north of back-alley (see forest/index.ts), and the river north of
+ * the forest's seal-stone (see river/index.ts).
  */
 export const ROOMS: Record<RoomId, RoomDef> = withPrizes(withVariants([
 	village,
@@ -39,6 +42,7 @@ export const ROOMS: Record<RoomId, RoomDef> = withPrizes(withVariants([
 	wellYard,
 	cellar,
 	...FOREST_ROOMS,
+	...RIVER_ROOMS,
 ]));
 
 /** The room every run starts in. */
@@ -55,16 +59,31 @@ export const MAX_DASH_GAP = 1.8;
 /** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. */
 export const SPAWN_CLEARANCE = { melee: 6, ranged: 9 } as const;
 
+/** What a door check may need to know beyond the two joined rooms. Leave out what doesn't apply; missing means base state, unbroken seals. */
+export interface DoorWorld {
+	/** The state of any room, for `openedBy`. */
+	stateOf?: (roomId: RoomId) => RoomStateId;
+	/** Whether a seal is broken, for `sealedBy`. */
+	sealBroken?: (sealId: string) => boolean;
+}
+
 /**
  * Whether a door is barred, given the state of the room it's in and the room behind it.
  * A door is barred if either side's state bars it, unless either side is in a changed
  * state that has dropped a bar its base had: clearing a path from one room opens it from both.
+ * Two M3a rules sit on top: a door `openedBy` another room's state opens while that room is
+ * in it, and a door `sealedBy` a seal stays shut until the seal breaks, whatever the states say.
  */
-export function doorBlocked(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: RoomStateId, doorId: string, behindStateId: RoomStateId): boolean {
+export function doorBlocked(rooms: Record<RoomId, RoomDef>, roomId: RoomId, stateId: RoomStateId, doorId: string, behindStateId: RoomStateId, world: DoorWorld = {}): boolean {
 	const room = rooms[roomId];
 	const door = room?.doors.find((d) => d.id === doorId);
 	if (!room || !door) return false;
 	const behind = rooms[door.to];
+	const back = behind?.doors.find((d) => d.id === door.toDoor);
+	const seal = door.sealedBy ?? back?.sealedBy;
+	if (seal && !(world.sealBroken?.(seal) ?? false)) return true;
+	const opener = door.openedBy ?? back?.openedBy;
+	if (opener && opener.states.includes(world.stateOf?.(opener.roomId) ?? 'base')) return false;
 	const bars = (r: RoomDef | undefined, s: RoomStateId, id: string) => Boolean(r?.states[s]?.blockedDoors?.includes(id));
 	const opens = (r: RoomDef | undefined, s: RoomStateId, id: string) => s !== 'base' && bars(r, 'base', id) && !bars(r, s, id);
 	if (opens(room, stateId, doorId) || opens(behind, behindStateId, door.toDoor)) return false;
@@ -144,6 +163,15 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				problems.push(`${room.id}.${door.id}: leads to unknown room ${door.to}`);
 				continue;
 			}
+			// Only the room: its states may land later than the door (ruined-bridge's `fallen` comes with the bridge chain, W2-03).
+			if (door.openedBy && !rooms[door.openedBy.roomId]) problems.push(`${room.id}.${door.id}: opened by unknown room ${door.openedBy.roomId}`);
+			else if (door.openedBy) {
+				const opener = rooms[door.openedBy.roomId];
+				// Checked once the opener has states of its own, so a stub can name a state that lands later.
+				if (Object.keys(opener.states).length > 1) {
+					for (const s of door.openedBy.states) if (!opener.states[s]) problems.push(`${room.id}.${door.id}: opened by unknown state ${door.openedBy.roomId}/${s}`);
+				}
+			}
 			const back = target.doors.find((d) => d.id === door.toDoor);
 			if (!back) problems.push(`${room.id}.${door.id}: ${door.to} has no door ${door.toDoor}`);
 			else if (back.to !== room.id || back.toDoor !== door.id) {
@@ -164,11 +192,18 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 			const blockIds = state.blocks.flatMap((b) => (b.id ? [b.id] : []));
 			if (new Set(blockIds).size !== blockIds.length) problems.push(`${room.id}/${stateId}: duplicate block id`);
 			for (const block of state.blocks) {
-				if (block.kind === 'gap' && Math.min(block.w, block.d) > MAX_DASH_GAP) {
-					problems.push(`${room.id}/${stateId}: gap ${block.id ?? ''} is wider than a dash (${MAX_DASH_GAP} m)`);
+				if ((block.kind === 'gap' || block.kind === 'plank') && Math.min(block.w, block.d) > MAX_DASH_GAP) {
+					problems.push(`${room.id}/${stateId}: ${block.kind} ${block.id ?? ''} is wider than a dash (${MAX_DASH_GAP} m)`);
 				}
+				if (block.kind === 'plank' && !block.id) problems.push(`${room.id}/${stateId}: plank needs an id`);
 			}
 			for (const spawn of state.spawns) {
+				if (spawn.perch && spawn.kind !== 'caster') problems.push(`${room.id}/${stateId}: spawn ${spawn.id} perches but isn't a caster`);
+				if (spawn.arena) {
+					const a = spawn.arena;
+					if (spawn.kind !== 'guardian') problems.push(`${room.id}/${stateId}: spawn ${spawn.id} has an arena but isn't a guardian`);
+					if (Math.abs(a.x) + a.w / 2 > width / 2 || Math.abs(a.z) + a.d / 2 > depth / 2) problems.push(`${room.id}/${stateId}: arena of ${spawn.id} runs outside the room`);
+				}
 				const clearance = spawn.kind === 'caster' ? SPAWN_CLEARANCE.ranged : SPAWN_CLEARANCE.melee;
 				for (const door of room.doors) {
 					const at = arrival(room, door);
@@ -206,6 +241,15 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 			}
 			for (const doorId of state.blockedDoors ?? []) {
 				if (!room.doors.some((d) => d.id === doorId)) problems.push(`${room.id}/${stateId}: blocks unknown door ${doorId}`);
+			}
+			// On the river, `barricaded` means barred (#95): its tell shows on every door into the room, so the state must bar them all.
+			if (room.area === 'river' && state.tell?.kind === 'barricaded') {
+				for (const door of room.doors) {
+					if (!state.blockedDoors?.includes(door.id)) problems.push(`${room.id}/${stateId}: barricaded tell on the ${door.id} door, which this state leaves open`);
+					// `openedBy` wins over bars, so such a door can be open whatever this state says.
+					const back = rooms[door.to]?.doors.find((d) => d.id === door.toDoor);
+					if (door.openedBy || back?.openedBy) problems.push(`${room.id}/${stateId}: barricaded tell on the ${door.id} door, which another room's state can open`);
+				}
 			}
 		}
 	}

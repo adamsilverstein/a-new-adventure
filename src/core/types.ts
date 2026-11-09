@@ -25,8 +25,15 @@ export type Team = 'player' | 'enemy' | 'neutral';
 
 export const vec3 = (x = 0, y = 0, z = 0): Vec3 => ({ x, y, z });
 
-/** Strongest deed behind a room change, strongest first. `time` means nobody touched it. */
-export type ChangeReason = 'died' | 'smashed' | 'fought' | 'visited' | 'time';
+/**
+ * The deed behind a room change. M2's five run strongest first, and `time` means nobody
+ * touched it. M3a adds a guardian's outcome in its room (`spared`, `slain`, `paid`) and
+ * the river's own turn (`flood`, D37).
+ */
+export type ChangeReason = 'died' | 'smashed' | 'fought' | 'visited' | 'time' | 'spared' | 'slain' | 'paid' | 'flood';
+
+/** Which part of the kingdom a room belongs to. */
+export type RoomArea = 'village' | 'forest' | 'river' | 'castle';
 
 export type HeirAge = 'young' | 'adult' | 'old';
 
@@ -38,13 +45,13 @@ export interface HeirLook {
 }
 
 /** Where a magic item came from. */
-export type ItemSource = 'inherited-chest' | 'chest' | 'shrine' | 'stash' | 'relic';
+export type ItemSource = 'inherited-chest' | 'chest' | 'shrine' | 'stash' | 'relic' | 'gift';
 
 /** How a guardian greets the heir, from what earlier heirs did to it. */
 export type GuardianDisposition = 'wary' | 'hostile' | 'friendly';
 
-/** How an encounter ended: spared when it yielded, slain, or passed (a friendly guardian let the heir by). */
-export type GuardianOutcome = 'spared' | 'slain' | 'passed';
+/** How an encounter ended: spared when it yielded, slain, passed (a friendly guardian let the heir by), or paid (the troll's toll). */
+export type GuardianOutcome = 'spared' | 'slain' | 'passed' | 'paid';
 
 /** A spell the heir can cast. Ids and numbers come from magic/'s catalogue. */
 export interface SpellMods {
@@ -52,6 +59,8 @@ export interface SpellMods {
 	damage: number;
 	radius: number;
 	cooldownMs: number;
+	/** Extra targets a bolt skips on to (the skipping stone). Absent means none. */
+	bounces?: number;
 }
 
 /** Combined bonuses from the family's items. Multipliers are 1 and bonuses 0 with no items. Written by magic/. */
@@ -69,6 +78,16 @@ export interface HeirMods {
 	/** Added to the base 3. May be fractional (half hearts). */
 	maxHearts: number;
 	spell: SpellMods | null;
+	/** Dashes before the cooldown, added to the base 1. */
+	dashCharges: number;
+	/** Milliseconds added to the base 180 ms window for deflecting a bolt. */
+	deflectWindowMs: number;
+	/** Multiplier on coins from a recovered relic. */
+	relicBonus: number;
+	/** Metres within which hidden chests and prizes glint through walls; 0 is off. */
+	revealRadius: number;
+	/** Hearts back when a room's enemies are all down. */
+	healOnClear: number;
 	/** Item ids with a visible effect on the heir, e.g. the ancestor blade's glow. */
 	glow: string[];
 }
@@ -82,5 +101,10 @@ export const noMods = (): HeirMods => ({
 	magnetRadius: 1,
 	maxHearts: 0,
 	spell: null,
+	dashCharges: 0,
+	deflectWindowMs: 0,
+	relicBonus: 1,
+	revealRadius: 0,
+	healOnClear: 0,
 	glow: [],
 });

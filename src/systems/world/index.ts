@@ -6,7 +6,7 @@ import { buildRoom, type BuiltRoom } from './build';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
-import { ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
+import { RIVER_NAMES, ROOMS, START_ROOM, type DoorDef, type RoomDef } from './rooms';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
@@ -160,6 +160,7 @@ export function createWorldSystem(): GameSystem {
 				'room.stag-approach': 'Stag approach',
 				'room.guardian-glade': 'Guardian glade',
 				'room.seal-stone': 'Seal stone',
+				...RIVER_NAMES,
 				'tell.collapsed-floor': 'The floor gave way',
 				'tell.flooded': 'Water under the door',
 				'tell.opened-wall': 'A wall came down',
@@ -167,6 +168,8 @@ export function createWorldSystem(): GameSystem {
 				'tell.scorched': 'Scorched',
 				'tell.barricaded': 'Barricaded',
 				'tell.cleared': 'Cleared',
+				'tell.mended': 'Mended',
+				'tell.silted': 'Silted up',
 				'tell.fallen-tree': 'A tree came down',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
 				'prompt.barred': 'Try the door',

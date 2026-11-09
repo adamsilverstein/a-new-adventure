@@ -31,7 +31,7 @@ import {
 	yRotation,
 } from './geometry';
 import type { WorldMaterials } from './materials';
-import { doorBlocked, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
+import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
@@ -382,7 +382,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let swing = 0;
 		let nearDoor = Infinity;
 
-		const blocked = doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId);
+		const blocked = doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken: (id) => RIVER_OPEN && ctx.kingdom.get().seals[id]?.broken === true });
 		if (blocked) {
 			for (const rz of [0.5, -0.5]) {
 				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });

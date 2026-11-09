@@ -1,4 +1,4 @@
-import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
+import type { ChangeReason, RoomArea, RoomId, RoomStateId } from '@core/types';
 
 /**
  * Room data format, shared by world/ (#4, builds rooms) and generation/ (#7,
@@ -21,6 +21,14 @@ export interface DoorDef {
 	to: RoomId;
 	/** Door id in the target room the heir arrives through. */
 	toDoor: string;
+	/** A seal id: the door stays shut until that seal is broken (the forest seal's north door, M3a). */
+	sealedBy?: string;
+	/**
+	 * Open while another room is in one of these states, even if neither joined room's
+	 * state opens it: the old ford's door opens when the bridge has fallen. It also wins over
+	 * `blockedDoors`, so a flooded ford can't soft-lock the seal once the bridge is down.
+	 */
+	openedBy?: { roomId: RoomId; states: RoomStateId[] };
 }
 
 /**
@@ -29,7 +37,7 @@ export interface DoorDef {
  * may swap palettes.
  */
 export interface DoorTell {
-	kind: 'collapsed-floor' | 'flooded' | 'opened-wall' | 'overgrown' | 'scorched' | 'barricaded' | 'cleared';
+	kind: 'collapsed-floor' | 'flooded' | 'opened-wall' | 'overgrown' | 'scorched' | 'barricaded' | 'cleared' | 'mended' | 'silted';
 	/** String-table key for an optional caption, e.g. `tell.flooded`. */
 	label: string;
 }
@@ -38,8 +46,12 @@ export interface DoorTell {
 export interface BlockDef {
 	/** Optional, unique within the room. Lets a changed state remove it (see `deriveState`). */
 	id?: string;
-	/** `tree` blocks like a pillar; a changed state cuts it away like a wall. */
-	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble' | 'tree';
+	/**
+	 * `tree` blocks like a pillar; a changed state cuts it away like a wall. A `plank` is
+	 * walkable floor in its own rectangle, not laid over a `gap` block: give it an id, and
+	 * `block:break` turns that rectangle into a gap for the visit, so it must be dashable.
+	 */
+	kind: 'wall' | 'pillar' | 'platform' | 'gap' | 'water' | 'rubble' | 'tree' | 'plank';
 	x: number;
 	z: number;
 	/** Size along x. */
@@ -69,7 +81,11 @@ export type PropKind =
 	/** Crest-locked ancestor chest (see KingdomSave.stashes). */
 	| 'stash-chest'
 	/** The forest seal (guardian/). */
-	| 'seal-stone';
+	| 'seal-stone'
+	/** One of a lit pair the heir travels between (world/, M3a). */
+	| 'waystone'
+	/** Where the troll's toll is paid (guardian/, M3a). */
+	| 'toll-post';
 
 export interface PropDef {
 	/** Unique within the room across all states, so cleared ids survive state changes. */
@@ -95,6 +111,10 @@ export interface SpawnDef {
 	z: number;
 	/** Swarm size. Default 1. */
 	count?: number;
+	/** Casters only: hold this spot and never close in (the river's perched casters). */
+	perch?: boolean;
+	/** Guardians only: the fight's floor. Leaving it while the guardian kneels spares it; without one, leaving the room does. */
+	arena?: { x: number; z: number; w: number; d: number };
 }
 
 /** A villager or witness. story/ builds and owns NPCs; world/ only carries the data. */
@@ -132,7 +152,7 @@ export interface RoomDef {
 	id: RoomId;
 	/** String-table key. */
 	name: string;
-	area: 'village' | 'castle' | 'forest';
+	area: RoomArea;
 	size: { width: number; depth: number };
 	/** Where the heir appears when the room is the run start, or has no matching door. */
 	spawn: { x: number; z: number };
@@ -144,7 +164,7 @@ export interface RoomDef {
 	 * first screen of a run.
 	 */
 	tellBoard?: { x: number; z: number };
-	/** Grid cell on the map screen: x east, y south (the room axes), village around 0, forest at negative y. */
+	/** Grid cell on the map screen: x east, y south (the room axes), village around 0, forest at negative y, the river above it. */
 	map?: { x: number; y: number };
 	/** Wordless onboarding beat this room teaches, if any. */
 	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';

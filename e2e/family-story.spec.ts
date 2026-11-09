@@ -48,6 +48,8 @@ function ai2Kingdom(kingdomId: string): KingdomSave {
 		finds: [{ itemId: 'founders-gauntlets', generation: 1, heirName: 'Aldric', roomId: 'village', source: 'inherited-chest' }],
 		stashes: [],
 		seals: {},
+		waystones: {},
+		regionEvents: [],
 		systems: {},
 		guardians: {},
 		history: [

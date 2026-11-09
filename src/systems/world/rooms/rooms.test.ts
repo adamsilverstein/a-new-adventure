@@ -24,9 +24,9 @@ describe('room data', () => {
 		expect(changeableRooms().map((r) => r.id)).toEqual(expect.arrayContaining(['market-street', 'pot-corridor', 'well-yard', ...FOREST_SETS.a, ...FOREST_SETS.b]));
 	});
 
-	it('has the village plus eight rooms and fifteen forest rooms, all reachable from home', () => {
-		expect(Object.keys(ROOMS)).toHaveLength(24);
-		expect(reachableRooms().size).toBe(24);
+	it('has the village plus eight rooms, fifteen forest rooms and fifteen river rooms, all reachable from home', () => {
+		expect(Object.keys(ROOMS)).toHaveLength(39);
+		expect(reachableRooms().size).toBe(39);
 	});
 
 	it('reaches every forest room from the village through open base-state doors', () => {

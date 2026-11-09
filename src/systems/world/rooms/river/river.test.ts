@@ -102,7 +102,7 @@ describe('river stubs (M3a contracts, #264)', () => {
 					],
 					spawns: [
 						{ id: 'r', kind: 'rusher', x: 0, z: 0, perch: true },
-						{ id: 'g', kind: 'guardian', x: 0, z: 0, arena: { x: 5, z: 0, w: 12, d: 4 } },
+						{ id: 'g', kind: 'guardian', x: 0, z: 0, arena: { x: 7, z: 0, w: 12, d: 4 } },
 					],
 				},
 			},

@@ -1,0 +1,156 @@
+# Style guide for lines and items
+
+The rubric for every line and item an agent drafts (D34). Adam samples each content batch against it, so a miss becomes a new rule here, not a rewrite request. It describes the voice M2 already ships in `src/systems/story/content/`, `src/systems/generation/notes*.ts` and `src/systems/magic/`; where M3a needs something new, the rule says so.
+
+The mechanical rules (marked **lint**) are checked by `src/systems/story/content/lint.ts`, which runs in `content.test.ts` over story/'s lines and in `scripts/review-sheet.ts` over every line on a batch's sheet. A lint miss never reaches Adam.
+
+## Anchor lines
+
+Ten shipped lines the M2 playtest quoted as working (#34). New lines should sit comfortably beside them.
+
+| Line | Who | Why it works |
+|---|---|---|
+| "{lastHeir}'s coins still lie in the {lastPlace}. Go and bring them home." | Old Maren | A fact, a place and a job, in thirteen words |
+| "We found {lastHeir}'s tracks heading for the {lastPlace}. We'll keep a lamp lit here." | A woodcutter | Kindness shown, not said |
+| "I lit a lamp in the window for {lastHeir}. I'll light one for you too, {heir}." | Widow Rowena | "Ominous and warm at once" (AI2) |
+| "{deaths} lamps burn in my window now. They make the alley warm at night." | Widow Rowena | Grief counted, then turned warm |
+| "Someone has left flowers on the doorstep for {lastHeir}." | Narrator | "Cute, the village mourns" (AI1) |
+| "This is where {lastHeir} fell. The place feels quieter for it." | Narrator | "It remembers my dead" (AI1). One of three, so it doesn't repeat (#212) |
+| "Water laps over the well's lip. The yard has become a pond." | Narrator | The change, seen, in plain words |
+| "North stands the forest gate. The trees beyond are older than the kingdom." | Narrator | Points the way and hints at history |
+| "Mind the forest gate. The old tales say the seal lies somewhere past it." | Old Maren | A goal, given as small talk |
+| "These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home." | The founder's note | The whole game in two sentences |
+
+## Voice
+
+Warm, bright, a little bittersweet (04, D29): Wind Waker with Hades' family warmth.
+
+- **Plain words.** Short Anglo-Saxon words over long Latin ones: "fell", "home", "coins", "lamp".
+- **Death is "fell".** Heirs fall; they are never killed, slain or hurt on the page. No blood or bodies (**lint**: blood, gore, guts, corpse, killed, murder). Guardians may be "felled" or "slain" in the spare-or-slay sense.
+- **Kind, not sad.** A death line ends on something someone does about it: a lamp, flowers, a bell, a job for the next heir.
+- **Small talk is small.** A line with no fact is about the speaker's own life (the shop, the axe, the pots), never lore.
+- **No "relic".** Players see coins and a pouch, not a relic (#34 F10) (**lint**).
+- **The troll is gruff and fond, never cruel.** It grumbles, haggles and teases; it does not threaten the family.
+
+## Length
+
+| Kind (key prefix) | Most words (**lint**) | Aim | Notes |
+|---|---|---|---|
+| Bark: a witness line (`story.<role>.*`) | 25 | 15 | Fits a bubble at 200% text. At most 110 characters before tokens are filled (**lint**) |
+| Place line (`story.place.*`) | 25 | 12 | Narrator, present tense, what the heir sees |
+| Chronicle (`story.chronicle.*`) | 25 | 15 | One per generation card, 110 characters |
+| Inherited note (`note.change.*`) | 25 | 12 | One change per line, first person past heir, at most 140 characters. Shipped notes use one to three short sentences |
+| Item name (`item.<id>`) | 3 | 2 | |
+| Item find line (`item.<id>.desc`) | 12 | 8 | |
+| Item family-tree line (`item.<id>.tree`) | 15 | 8 | |
+| Door tell caption (`tell.*`) | 5 | 3 | No full stop |
+| Names, prompts (`room.*`, `story.npc.*`, `prompt.*`) | 4 | 2 | No full stop |
+
+A `{token}` counts as one word. Sentences end with a full stop or a question mark (**lint**).
+
+## Facts only
+
+Every line names a real fact (an heir, a place, a deed, an item, a count) or is small talk. No line invents a place, creature, item or event that isn't in the data: the same rule as runtime AI (D4). "The river" is fine on the river; "the old mill fire" is not, unless a room state says the mill burned.
+
+- A line that fires on a fact says it: a line matching `lastRoom` names `{lastPlace}`; a chronicle after a death says where (**test**).
+- A line that names several heirs (`{heirLine}`, `{deaths}`) gives `{lastPlace}` to `{lastHeir}` alone (#34 F10). "First Jory, then Osric in the market street" read as if both fell there. Write "First {heirLine}, who fell in the {lastPlace}", or put `{lastHeir}` in the sentence with the place (**lint**).
+- Only rooms an heir has seen are named; the rest are owned up to without a name (#212).
+- A line shown many times needs siblings, so it never reads word for word twice in a row (#212: three ways to say "fell here").
+
+## Tokens
+
+Only the facts story/ builds (`src/systems/story/facts.ts`) and the ones triggers add. Unknown tokens fail the lint. The common ones:
+
+| Token | Fills with |
+|---|---|
+| `{heir}` | The current heir's name |
+| `{lastHeir}` | The heir before, who fell or came home |
+| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard") |
+| `{founder}` | The first heir's name |
+| `{heirLine}` | Every past heir in order, "Aldric, then Jory, then Osric"; the middle is counted past five |
+| `{elderHeir}` | The earliest past heir |
+| `{deaths}` | How many heirs have fallen, as a number |
+| `{lastRoomDeathsWord}` | How many fell in the last room, as a word ("Two") |
+| `{lastCoinsLost}` | Coins `{lastHeir}` dropped |
+| `{changedPlace}`, `{changedOthers}` | A changed room an heir has seen, and how many more changed |
+| `{stashHider}`, `{stashPlace}` | Who hid a stash, and where |
+| `{room}`, `{item}`, `{coins}` | Inside notes, hud and family-tab strings, filled by their own system |
+
+A PR that adds a fact for lines (the troll's payer, the river's turn) adds its token to this table in the same PR.
+
+## House style (**lint**)
+
+- British spelling, as the code: colour, honour, favourite, grey, centre, practising.
+- No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
+- No exclamation marks outside children's lines (`story.child.*`, and the river's fisher child). Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
+- No double spaces. No two lines with the same words.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes, `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+
+## Items
+
+| Line | Rule | Example |
+|---|---|---|
+| Name | 1-3 words naming a physical thing, sentence case | "Fleet feather", "Lodestone" |
+| Find line (`.desc`) | What it does in play terms, second person or imperative, 12 words or fewer | "Your dash carries further." |
+| Family-tree line (`.tree`) | Past tense, names the deed, 15 words or fewer. New for M3a: M2 items show the generic "Found the {item}" | "Taken from the chest in the fishers' hut." (draft, M3a) |
+
+No numbers in a find line ("+25%"); say what changes ("Recovered coins pay more").
+
+## Characters
+
+One card per speaker. A new speaker gets a card in the PR that adds their first line. Witness names must never be heir names (`tests/names.test.ts`).
+
+### Narrator (place lines, chronicle)
+Who: the storybook voice. Wants: to show the heir what changed and who it remembers. Present tense for places, past for the chronicle.
+- "Water laps over the well's lip. The yard has become a pond."
+- "{lastHeir} fell under the old trees of the {lastPlace}. The forest will remember."
+- "Twice now the {lastPlace} has taken one of the family. {heir} walks in carefully."
+
+### Old Maren (`elder`)
+Who: the oldest villager, under the oak; has known every heir. Wants: the family to bank its coins and come home. Speaks like a grandmother: fond, practical.
+- "Bank your coins, child. A full pouch is a heavy thing to lose."
+- "{lastHeir} fell in the {lastPlace}. We rang the bell for them at dusk."
+- "I bounced {heirLine} on my knee. Now here you are, {heir}."
+
+### Pip (`child`)
+Who: a village child who counts things. Wants: adventure, and to hold the treasure. The only villager who exclaims.
+- "When I grow up I'm going into the forest too!"
+- "There's a shiny pouch in the {lastPlace}. I didn't touch it. Much."
+- "The well flooded and now there are frogs! Hundreds! Well, six."
+
+### Tobin the shopkeeper (`shopkeeper`)
+Who: sells rope, lamps and loaves. Wants: trade, and a quiet life. Dry humour about money.
+- "Rope, lamps, a good loaf. Some things the kingdom keeps the same."
+- "Poor {lastHeir}. They always paid a coin over the price and said I had earned it."
+- "The well flooded, so I'm selling buckets. Don't look at me like that."
+
+### Widow Rowena (`widow`)
+Who: a woodcutter's widow by the forest gate. Wants: the heirs to come home as her husband didn't. Lights a lamp for each.
+- "I lit a lamp in the window for {lastHeir}. I'll light one for you too, {heir}."
+- "{deaths} lamps burn in my window now. They make the alley warm at night."
+- "Going into the forest? Keep to the paths my husband cut. They'll bring you home."
+
+### The woodcutters (`woodcutter`)
+Who: two cutters at the cleared camp, sharing one name. Wants: a safe path and a warm fire. Gentle, a little wry.
+- "We heard about {lastHeir}. The forest is kinder near our fire. Rest a moment."
+- "Mind the axe. It's sharper than it looks, and it looks very sharp."
+- "No stag at dusk anymore. Only the fawn, watching us from the ferns."
+
+### Old Tollan, the bridge troll (`troll`, M3a)
+Who: has kept the bridge for a thousand years and remembers the founder. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel. Short sentences, haggles. Draft lines for calibration; W2-08 writes the set.
+- "Thirty coins to cross. Your founder paid twenty, but that was a while ago."
+- "You've {lastHeir}'s chin. They paid. Will you?"
+- "Fine. Keep your coins. I'll keep my bridge."
+
+### River witnesses (M3a, cards written by W2-07)
+The ferryman (ferry-landing), the miller's family (mill-race) and the fisher child (fishers-hut) get cards in W2-07's PR, in this shape. The fisher child may exclaim; the others follow Maren and Tobin.
+
+## Batches and the review sheet
+
+Each content PR is one batch with a sheet, `docs/review/<batch>.md`, built by `npm run review-sheet -- docs/review/<batch>.json --shots`. See [review/README.md](review/README.md) for the manifest. Adam reads every screenshot, every item name, a seeded third of the lines and every line marked unsure.
+
+**Pass rule.** If more than 1 in 10 sampled lines miss this guide, the whole batch goes back to its owner, and each miss becomes a new rule below. Otherwise the sampled fixes go in and the batch merges. Adam's minutes go on the sheet's Minutes line, and the lead copies them to [director-log.md](director-log.md) (D38).
+
+## Rules added from reviews
+
+None yet. Each entry: date, batch, the miss, the rule, and whether the lint checks it.

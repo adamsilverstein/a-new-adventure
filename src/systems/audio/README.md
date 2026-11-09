@@ -56,6 +56,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `guardian-crash` | sfx | a heavy wooden crash and splinters | guardian/, a charge ending against a tree or the edge |
 | `guardian-kneel` | sfx | a soft fall to its knees, a long breath, two low tines falling a minor third | guardian/, the yield (spare or slay opens) |
 | `guardian-fall` | sfx | a heavy body falling, a sinking groan, one dark tine | guardian/, the killing blow |
+| `troll-heave`, `troll-slam`, `troll-grunt`, `troll-snort`, `troll-stuck`, `troll-sit`, `troll-fall`, `plank-break` | sfx | placeholders: the stag's cues pitched down, until the river sound pass (#283) | guardian/, the troll's slam, lob and sweep tells, slam, stuck club, sit and fall; a plank its slam breaks |
 | `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break |
 | `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
 | `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |

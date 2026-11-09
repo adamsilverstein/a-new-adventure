@@ -1,11 +1,12 @@
 import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
-import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
+import type { RegionEvent } from '@core/kingdom';
 import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
 import { HEIRLOOM, STRINGS, heirNote } from './notes';
-import { ageFor, chooseChanges, emptyDeeds, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
+import { planHandoff } from './region';
+import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
 
 /** Seconds from death to the next heir's run. The 3 s generation card follows, well under the 10 s budget. */
@@ -19,6 +20,8 @@ interface Handoff {
 	note: { text: string; author: string };
 	/** The fallen heir's run, so `run:ended` still fires if a reload lands mid-handoff. */
 	ended: { runId: string; durationMs: number };
+	/** The river's turn at this handoff, decided with the heir. Absent in handoffs saved before M3a. */
+	region?: { event: RegionEvent; changes: RoomChange[] } | null;
 }
 
 interface GenerationSlice {
@@ -27,6 +30,8 @@ interface GenerationSlice {
 	changes: Record<number, RoomChange[]>;
 	/** Stash ids opened but not yet granted: the blade is handed over at the flare, so a reload mid-cinematic still grants it. */
 	pendingGrants?: string[];
+	/** The flood clock: the generation whose heir first entered the river, or null/absent. */
+	riverReachedIn?: number | null;
 }
 
 /**
@@ -73,15 +78,18 @@ export function createGenerationSystem(): GameSystem {
 		if (roomId) deedsIn(roomId).died = true;
 		for (const id of ctx.run.roomsVisited) deedsIn(id).visited = true;
 		const generation = save.generation + 1;
-		const changes = chooseChanges({
+		const { changes, region } = planHandoff({
 			rooms: ROOMS,
 			records: save.rooms,
 			deeds,
+			seed: save.seed,
 			generation,
-			rng: new Rng(save.seed).fork(`generation:${generation}`),
+			regionEvents: save.regionEvents,
+			riverReachedIn: slice.riverReachedIn ?? null,
 		});
 		slice.pending = {
 			generation,
+			region,
 			heirName: heirNameFor(save.seed, generation),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
@@ -106,16 +114,17 @@ export function createGenerationSystem(): GameSystem {
 	}
 
 	/** Make the pending heir current: new generation, changed rooms, refilled chest. Returns the changes made, with `from` filled in. */
-	function applyHandoff(): Required<RoomChange>[] {
+	function applyHandoff(): { changes: Required<RoomChange>[]; region: RegionEvent | null } {
 		const next = slice.pending;
-		if (!next) return [];
+		if (!next) return { changes: [], region: null };
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
 			s.heir = { name: next.heirName, generation: next.generation, look: lookFor(s.seed, next.generation, ageFor(next.generation)) };
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
+			if (next.region) s.regionEvents.push(next.region.event);
 		});
-		const made = next.changes.map((change) => {
+		const made = [...next.changes, ...(next.region?.changes ?? [])].map((change) => {
 			const rec = ctx.kingdom.room(change.roomId);
 			const from = rec.stateId;
 			rec.stateId = change.stateId;
@@ -125,12 +134,13 @@ export function createGenerationSystem(): GameSystem {
 		slice.changes[next.generation] = made;
 		slice.pending = null;
 		ctx.kingdom.save();
-		return made;
+		return { changes: made, region: next.region?.event ?? null };
 	}
 
-	/** One `room:changed` per change, after `generation:started` so listeners see the new generation. */
-	function announceChanges(changes: Required<RoomChange>[]): void {
+	/** The river's turn, then one `room:changed` per change, after `generation:started` so listeners see the new generation. */
+	function announceChanges({ changes, region }: ReturnType<typeof applyHandoff>): void {
 		const { generation } = ctx.kingdom.get();
+		if (region) ctx.bus.emit('region:event', region);
 		for (const { roomId, from, stateId, reason } of changes) ctx.bus.emit('room:changed', { roomId, from, to: stateId, generation, reason });
 	}
 
@@ -141,9 +151,9 @@ export function createGenerationSystem(): GameSystem {
 
 	function handoff(): void {
 		handoffAt = null;
-		const changes = applyHandoff();
+		const applied = applyHandoff();
 		announceGeneration();
-		announceChanges(changes);
+		announceChanges(applied);
 		// The next run waits for the player to choose to continue: that choice is the prototype's "started run 2" signal.
 		awaitingContinue = ctx.kingdom.get().generation;
 	}
@@ -185,7 +195,7 @@ export function createGenerationSystem(): GameSystem {
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
-				const changes = applyHandoff();
+				const applied = applyHandoff();
 				const save = c.kingdom.get();
 				if (save.generation === 1 && !save.inheritedChest.itemId && !save.inheritedChest.opened) {
 					c.kingdom.update((s) => {
@@ -195,7 +205,7 @@ export function createGenerationSystem(): GameSystem {
 				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
 				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
 				announceGeneration();
-				announceChanges(changes);
+				announceChanges(applied);
 				stashes.resume();
 				startRun();
 			});
@@ -220,7 +230,16 @@ export function createGenerationSystem(): GameSystem {
 				const roomId = c.entities.currentRoomId;
 				if (roomId) deedsIn(roomId).burned++;
 			});
-			c.bus.on('room:entered', ({ roomId }) => void (deedsIn(roomId).visited = true));
+			c.bus.on('room:entered', ({ roomId }) => {
+				deedsIn(roomId).visited = true;
+				if (ROOMS[roomId]?.area === 'river' && slice.riverReachedIn == null) slice.riverReachedIn = c.kingdom.get().generation;
+			});
+			// A guardian's outcome is a deed in its room and the rooms that answer it (GUARDIAN_ROOMS).
+			c.bus.on('guardian:resolved', ({ guardianId, roomId, outcome }) => {
+				const deed = guardianDeed(outcome);
+				if (!deed) return;
+				for (const id of [roomId, ...(GUARDIAN_ROOMS[guardianId] ?? [])]) deedsIn(id).guardian = deed;
+			});
 			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
 			c.bus.on('player:died', ({ roomId }) => {
 				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
@@ -257,6 +276,8 @@ export function createGenerationSystem(): GameSystem {
 			c.debug.expose('pendingHeir', () => slice.pending);
 			c.debug.expose('deeds', () => deeds);
 			c.debug.expose('history', () => c.kingdom.get().history);
+			c.debug.expose('regionEvents', () => c.kingdom.get().regionEvents);
+			c.debug.expose('riverReachedIn', () => slice.riverReachedIn ?? null);
 			c.debug.expose('changeableRooms', () => changeableRooms().map((r) => r.id));
 		},
 		update() {

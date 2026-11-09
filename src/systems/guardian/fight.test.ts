@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { guardianGlade } from '../world/rooms/forest/guardian-glade';
-import { buildArena } from './arena';
+import { buildArena, inRect } from './arena';
 import { createBrain, damageTaken, fighting, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
 import { shouldYield } from './memory';
-import { FORMS, type GuardianForm } from './tuning';
+import { testDeck } from './fixtures';
+import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting } from './troll';
+import { FORMS, TROLL, type StagForm } from './tuning';
 
 /**
  * QA H3 (#76): a plain chase-and-swing fight, simulated step by step. The heir
@@ -48,7 +50,7 @@ interface Result {
 type HalfDodge = 'first' | 'second';
 const HALF_DODGES: HalfDodge[] = ['first', 'second'];
 
-function fight(form: GuardianForm, damage: number[], halfDodge: HalfDodge | false = false, limit = 120): Result {
+function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = false, limit = 120): Result {
 	/** Charges that would have hit so far. */
 	let threats = 0;
 	const room = guardianGlade;
@@ -163,4 +165,128 @@ describe('guardian fight, plain chase-and-swing (QA H3)', () => {
 			}
 		});
 	}
+});
+
+interface TrollResult extends Result {
+	slams: number;
+	stuck: number;
+	lobs: number;
+	sweeps: number;
+}
+
+/**
+ * The troll on its deck (M3 brief, W1-08). The same plain heir walks onto the
+ * deck from the south, which starts the fight, then chases and mashes the
+ * combo. The rails hold it on the deck. `halfDodge` side-steps every other
+ * attack that would have hit.
+ */
+function trollFight(damage: number[], halfDodge: HalfDodge | false = false, limit = 120): TrollResult {
+	const room = testDeck;
+	const spawn = room.states.base.spawns[0]!;
+	const deck = spawn.arena!;
+	const arena = { ...buildArena(room, room.states.base), bounds: deck };
+	const b = createTroll(spawn.x, spawn.z);
+	const t = TROLL;
+	let health = t.health;
+	const heir = { x: 0, z: room.spawn.z, kx: 0, kz: 0 };
+	let combo = 0;
+	let busy = 0;
+	let iframes = 0;
+	let threats = 0;
+	let dodged = false;
+	const out: TrollResult = { kneel: Infinity, died: false, swings: 0, hearts: 0, charges: 0, slams: 0, stuck: 0, lobs: 0, sweeps: 0 };
+
+	for (let time = 0; time < limit; time += DT) {
+		if (inRect(deck, heir.x, heir.z)) provokeTroll(b);
+		for (const a of stepTroll(b, DT, { x: heir.x, z: heir.z, r: HEIR_R }, arena)) {
+			if (a.type === 'telegraph') {
+				dodged = false;
+				if (a.attack === 'lob') out.lobs++;
+				if (a.attack === 'sweep') out.sweeps++;
+			}
+			if (a.type !== 'attack' || iframes > 0 || dodged) continue;
+			if (Math.hypot(a.origin.x - heir.x, a.origin.z - heir.z) > a.radius + HEIR_R) continue;
+			if (halfDodge && threats++ % 2 === (halfDodge === 'first' ? 0 : 1)) {
+				dodged = true;
+				continue;
+			}
+			b.landed = true;
+			out.hearts += a.damage;
+			iframes = IFRAMES;
+			heir.kx = a.direction.x * a.knockback;
+			heir.kz = a.direction.z * a.knockback;
+			busy = 0.3;
+			if (out.hearts >= HEARTS) {
+				out.died = true;
+				break;
+			}
+		}
+		out.slams = b.slams;
+		out.stuck = b.stuckClubs;
+		if (out.died) return out;
+		iframes = Math.max(0, iframes - DT);
+
+		heir.x += heir.kx * DT;
+		heir.z += heir.kz * DT;
+		heir.kx *= Math.exp(-10 * DT);
+		heir.kz *= Math.exp(-10 * DT);
+		// The rails hold the heir on the deck once they are on it.
+		if (inRect(deck, heir.x, heir.z)) heir.x = Math.min(Math.max(heir.x, deck.x - deck.w / 2 + HEIR_R), deck.x + deck.w / 2 - HEIR_R);
+		const dx = b.x - heir.x;
+		const dz = b.z - heir.z;
+		const d = Math.hypot(dx, dz) || 1;
+		busy -= DT;
+		if (busy > 0) continue;
+		const inReach = d - t.radius <= REACH + RADIUS[combo]! - 0.2;
+		if (!inReach) {
+			const step = Math.min(RUN * DT, d - t.radius - HEIR_R);
+			heir.x += (dx / d) * step;
+			heir.z += (dz / d) * step;
+			combo = 0;
+			continue;
+		}
+		const hx = heir.x + (dx / d) * REACH;
+		const hz = heir.z + (dz / d) * REACH;
+		out.swings++;
+		if (Math.hypot(b.x - hx, b.z - hz) <= RADIUS[combo]! + t.radius && trollFighting(b)) {
+			const amount = damage[combo]!;
+			if (b.state === 'guard') provokeTroll(b);
+			const dealt = trollDamageTaken(b, amount);
+			health -= dealt;
+			if (shouldYield(health, t.health)) {
+				sitTroll(b);
+				out.kneel = time;
+				return out;
+			}
+			hitTroll(b, { direction: { x: dx / d, z: dz / d }, knockback: KNOCKBACK[combo]!, amount: dealt, heavy: false });
+		}
+		busy = RECOVERY[combo]!;
+		combo = (combo + 1) % 3;
+	}
+	return out;
+}
+
+describe('troll fight, plain chase-and-swing on the deck (M3 brief)', () => {
+	for (const [kit, damage] of [['no items', BARE], ['gauntlets', GAUNTLETS], ['blade and gauntlets', KITTED]] as const) {
+		it(`a heir who never dodges kneels it in 25-45 s, after 2+ slams and a stuck club, on half their hearts (${kit})`, () => {
+			const r = trollFight(damage);
+			// The stag's rule from #132, with the same margin: QA's real non-dodger takes more hits than the sim's.
+			expect(r.died).toBe(false);
+			expect(r.hearts).toBeLessThanOrEqual(HEARTS / 2);
+			expect(r.slams).toBeGreaterThanOrEqual(2);
+			expect(r.stuck).toBeGreaterThanOrEqual(1);
+			expect(r.kneel).toBeGreaterThanOrEqual(25);
+			expect(r.kneel).toBeLessThanOrEqual(45);
+		});
+
+		for (const phase of HALF_DODGES) {
+			it(`a heir who dodges every other attack (from the ${phase}) reaches the yield with a heart left (${kit})`, () => {
+				const r = trollFight(damage, phase);
+				expect(r.died).toBe(false);
+				expect(r.kneel).toBeLessThan(Infinity);
+				expect(r.hearts).toBeLessThanOrEqual(HEARTS - 1);
+			});
+		}
+	}
+
 });

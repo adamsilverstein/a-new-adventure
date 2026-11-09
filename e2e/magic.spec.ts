@@ -46,3 +46,28 @@ test('the inherited chest grants the gauntlets as a stack of 1, and a reload kee
 	const changed = await game(page, (g) => g.ctx.bus.log.find((e) => e.type === 'magic:changed')!.payload);
 	expect(changed.stacks).toEqual({ 'founders-gauntlets': 1 });
 });
+
+type RiverHook = {
+	magic: { stacks: Record<string, number>; riverOffer: string | null; riverShrineTaken: boolean; mods: Record<string, number> };
+	ctx: { bus: { emit(type: string, payload: object): void } };
+};
+const river = <T>(page: Page, fn: (g: RiverHook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+test('the river shrine grants a river item once per generation, and a reload keeps it (#272)', async ({ page }) => {
+	await bootGame(page, 'magic-river');
+	const offer = (await river(page, (g) => g.magic)).riverOffer;
+	// No ember charm yet, so no skipping stone.
+	expect(['reed-whistle', 'willow-band']).toContain(offer);
+
+	// heron-island's shrine prop comes with set B's rooms (#268); open it the way its interactable will.
+	const open = () => river(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'heron-island', position: { x: 0, y: 0, z: 0 } }));
+	await open();
+	await open();
+	const after = await river(page, (g) => g.magic);
+	expect(after).toMatchObject({ stacks: { [offer!]: 1 }, riverShrineTaken: true });
+	expect(after.mods[offer === 'reed-whistle' ? 'deflectWindowMs' : 'healOnClear']).toBe(offer === 'reed-whistle' ? 60 : 0.25);
+
+	await page.goto('/?seed=1&skipIntro=1&kingdom=magic-river');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('magic:changed'));
+	expect(await river(page, (g) => g.magic)).toMatchObject({ stacks: { [offer!]: 1 }, riverOffer: offer, riverShrineTaken: true });
+});

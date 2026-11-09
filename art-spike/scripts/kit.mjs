@@ -4,6 +4,7 @@
  *
  *   npm run art:kit                         # into art-spike/screenshots/kit
  *   ART_SPIKE_PORT=5300 node art-spike/scripts/kit.mjs <outDir>
+ *   KIT_SET=river npm run art:kit -- <outDir>   # only the river kit (#266)
  */
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,7 +26,8 @@ try {
 	page.on('pageerror', (e) => console.error('pageerror', e));
 	await page.goto(`http://localhost:${port}/kit.html`);
 	await page.waitForFunction(() => window.__kit !== undefined);
-	const names = await page.evaluate(() => window.__kit.names);
+	const river = process.env.KIT_SET === 'river';
+	const names = await page.evaluate((r) => (r ? window.__kit.river : window.__kit.names), river);
 	const tiles = [];
 	for (const name of names) {
 		const area = FOREST.has(name) ? 'forest' : 'village';
@@ -45,7 +47,7 @@ try {
 		figure { margin: 0; }
 		img { display: block; width: 360px; height: 300px; }
 		figcaption { padding: 4px 2px; } span { opacity: 0.7; }
-	</style><h1>src/art environment kit: every piece, game camera pitch, village or forest light</h1><div class="grid">${cells.join('')}</div>`);
+	</style><h1>${river ? 'src/art river kit (#266): every piece, game camera pitch, village light' : 'src/art environment kit: every piece, game camera pitch, village or forest light'}</h1><div class="grid">${cells.join('')}</div>`);
 	await sheet.screenshot({ path: `${out}/kit-sheet.png`, fullPage: true });
 	console.log('shot kit-sheet');
 } finally {

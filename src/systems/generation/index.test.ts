@@ -195,6 +195,20 @@ describe('generation lifecycle', () => {
 		expect(s.deeds()['bramble-path']).toMatchObject({ smashed: 0, brambles: 4 });
 	});
 
+	it('counts a seven-critter swarm as one fight, so it never outweighs a death or a rusher fight', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		const at = { x: 0, y: 0, z: 0 };
+		for (let i = 0; i < 7; i++) s.bus.emit('enemy:died', { id: `swarm-hive:midges.${i}`, kind: 'swarm', roomId: 'swarm-hive', position: at });
+		s.bus.emit('enemy:died', { id: 'bramble-path:r1', kind: 'rusher', roomId: 'bramble-path', position: at });
+		s.bus.emit('enemy:died', { id: 'bramble-path:r2', kind: 'rusher', roomId: 'bramble-path', position: at });
+		expect(s.deeds()['swarm-hive']?.fought).toBe(1);
+		s.bus.emit('player:died', died('pot-corridor'));
+		const changes = s.kingdom.get().history[0]!.changes!;
+		expect(changes[0]).toMatchObject({ roomId: 'pot-corridor', reason: 'died' });
+		expect(changes.map((c) => c.roomId)).toEqual(['pot-corridor', 'bramble-path', 'swarm-hive']);
+	});
+
 	it('counts a broken cracked wall once', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });

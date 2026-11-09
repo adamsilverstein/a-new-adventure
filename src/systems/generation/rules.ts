@@ -1,7 +1,7 @@
 import type { RoomRecord } from '@core/kingdom';
 import { Rng } from '@core/rng';
-import type { ChangeReason, HeirAge, RoomId, RoomStateId } from '@core/types';
-import type { RoomDef } from '../world/rooms';
+import type { ChangeReason, GuardianOutcome, HeirAge, RoomArea, RoomId, RoomStateId } from '@core/types';
+import type { RoomDef, RoomStateDef } from '../world/rooms';
 
 /**
  * Pure rules for what the kingdom remembers between heirs. Kept free of the
@@ -20,6 +20,38 @@ export interface RoomDeeds {
 	/** Ember hits (`spell:attack`). Every `EMBER_PER_FIGHT` count as one fight. */
 	burned: number;
 	visited: boolean;
+	/** How a guardian encounter in or answering this room ended this run, if it left a deed. */
+	guardian: GuardianDeed | null;
+}
+
+/** Guardian outcomes that change rooms. `passed` leaves things as they are. */
+export type GuardianDeed = Extract<ChangeReason, 'spared' | 'slain' | 'paid'>;
+
+/** Deeds only an event can supply: a guardian's outcome or the river's turn. */
+export const EVENT_REASONS: readonly ChangeReason[] = ['spared', 'slain', 'paid', 'flood'];
+
+/** A guardian outcome in its room outweighs a death, so the bridge always answers the troll. */
+export const GUARDIAN_SCORE = 200;
+
+/**
+ * Rooms besides the guardian's own that answer its outcome, keyed by guardian id.
+ * The troll's outcome also changes bridge-foot (its garden or its cairn, W2-03).
+ */
+export const GUARDIAN_ROOMS: Record<string, readonly RoomId[]> = {
+	troll: ['bridge-foot'],
+};
+
+export function guardianDeed(outcome: GuardianOutcome): GuardianDeed | null {
+	return outcome === 'passed' ? null : outcome;
+}
+
+/**
+ * A state reached only through its deed: every deed it lists is a guardian outcome
+ * or `flood`. Chance and the area fill never pick it, so the bridge answers only the
+ * troll and floods come only with the river's turn.
+ */
+export function reservedState(state: RoomStateDef | undefined): boolean {
+	return Boolean(state?.deeds?.length && state.deeds.every((r) => EVENT_REASONS.includes(r)));
 }
 
 /** Moved to core so `room:changed` can carry it. Re-exported for existing imports. */
@@ -41,7 +73,7 @@ export const EMBER_PER_FIGHT = 3;
 export const BRAMBLES_PER_SMASH = 3;
 
 export function emptyDeeds(): RoomDeeds {
-	return { died: false, smashed: 0, brambles: 0, fought: 0, burned: 0, visited: false };
+	return { died: false, smashed: 0, brambles: 0, fought: 0, burned: 0, visited: false, guardian: null };
 }
 
 function smashes(d: RoomDeeds): number {
@@ -52,9 +84,9 @@ function fights(d: RoomDeeds): number {
 	return d.fought + Math.floor(d.burned / EMBER_PER_FIGHT);
 }
 
-/** How strongly a room remembers the heir. Dying there outweighs everything else. */
+/** How strongly a room remembers the heir. A guardian's outcome, then dying there, outweigh everything else. */
 export function deedScore(d: RoomDeeds): number {
-	return (d.died ? 100 : 0) + 3 * smashes(d) + 3 * fights(d) + (d.visited ? 1 : 0);
+	return (d.guardian ? GUARDIAN_SCORE : 0) + (d.died ? 100 : 0) + 3 * smashes(d) + 3 * fights(d) + (d.visited ? 1 : 0);
 }
 
 /**
@@ -64,6 +96,7 @@ export function deedScore(d: RoomDeeds): number {
  */
 export function reasonsFor(d: RoomDeeds): ChangeReason[] {
 	const out: ChangeReason[] = [];
+	if (d.guardian) out.push(d.guardian);
 	if (d.died) out.push('died');
 	if (smashes(d) > 0) out.push('smashed');
 	if (fights(d) > 0) out.push('fought');
@@ -98,11 +131,13 @@ export function favouredStates(room: RoomDef, successors: RoomStateId[], d: Room
 
 /**
  * Pick 2-3 rooms to change for the heir of `generation`, from rooms whose
- * current state has a successor. Rooms the last heir died in, smashed up or
- * fought through go first, so the death room leads; the rest are filled by
- * `rng`. Each picks the state whose `deeds` best match what the heir did
- * there. Changes are permanent and only move forward along `from` chains:
- * a room never goes back to base or rerolls.
+ * current state has a successor. A guardian's outcome leads (but only in a room
+ * with a state that answers it), then the room the last heir died in, then rooms
+ * they smashed up or fought through. The rest are filled from rooms the family
+ * has entered, favouring the area the heir died in, then by `rng`. Each picks
+ * the state whose `deeds` best match what the heir did there. Changes are
+ * permanent and only move forward along `from` chains: a room never goes back
+ * to base or rerolls. Reserved states (see `reservedState`) need their deed.
  */
 export function chooseChanges(opts: {
 	rooms: Record<RoomId, RoomDef>;
@@ -112,15 +147,26 @@ export function chooseChanges(opts: {
 	rng: Rng;
 }): Required<RoomChange>[] {
 	const { rooms, records, deeds, generation, rng } = opts;
+	const diedIn = Object.keys(deeds).find((id) => deeds[id]?.died);
+	const deathArea: RoomArea | undefined = diedIn ? rooms[diedIn]?.area : undefined;
 	const candidates = Object.values(rooms)
 		.map((room) => {
 			const current = records[room.id]?.stateId ?? 'base';
-			const d = deeds[room.id] ?? emptyDeeds();
-			return { room, current, d, score: deedScore(d), states: successorsOf(room, current, generation) };
+			const heard = deeds[room.id] ?? emptyDeeds();
+			const states = successorsOf(room, current, generation).filter((id) => {
+				const s = room.states[id];
+				return !reservedState(s) || (heard.guardian !== null && Boolean(s?.deeds?.includes(heard.guardian)));
+			});
+			// A guardian outcome counts only where some state answers it (the stag's room has none).
+			const answered = heard.guardian !== null && states.some((id) => room.states[id]?.deeds?.includes(heard.guardian!));
+			const d = answered ? heard : { ...heard, guardian: null };
+			const entered = d.visited || Boolean(records[room.id]?.visited);
+			const affinity = (entered ? 2 : 0) + (deathArea && room.area === deathArea ? 1 : 0);
+			return { room, current, d, score: deedScore(d), affinity, states };
 		})
 		.filter((c) => c.states.length > 0);
-	// Shuffle first so equal scores break by seed, then a stable sort by score.
-	const ranked = rng.shuffle(candidates).sort((a, b) => b.score - a.score);
+	// Shuffle first so equal ranks break by seed, then a stable sort by score and area.
+	const ranked = rng.shuffle(candidates).sort((a, b) => b.score - a.score || b.affinity - a.affinity);
 	const withDeeds = ranked.filter((c) => c.score > 0).length;
 	const count = Math.min(ranked.length, Math.max(MIN_CHANGES, Math.min(MAX_CHANGES, withDeeds)));
 	return ranked.slice(0, count).map((c) => ({

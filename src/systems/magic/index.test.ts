@@ -11,7 +11,7 @@ import { noMods } from '@core/types';
 import { Scene } from 'three';
 import { createMagicSystem } from '.';
 import { ROOMS } from '../world/rooms';
-import { SHRINE_POOL } from './rules';
+import { RIVER_SHRINE_POOL, SHRINE_POOL } from './rules';
 
 const GAUNTLETS = 'founders-gauntlets';
 
@@ -45,7 +45,9 @@ function setup(storage = new MemoryStorage(), kingdomId = 'test') {
 		return d;
 	};
 	const shrine = () => bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0, y: 0, z: 0 } });
-	return { bus, kingdom, log, of, start, grant, offer, storage, step, cast, snapshot, pot, shrine, entities };
+	const riverShrine = () => bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'heron-island', position: { x: 0, y: 0, z: 0 } });
+	const river = () => debug.snapshot().magic as { riverOffer: string | null; riverShrineTaken: boolean; shrineTaken: boolean };
+	return { bus, kingdom, log, of, start, grant, offer, storage, step, cast, snapshot, pot, shrine, riverShrine, river, entities };
 }
 
 describe('magic system', () => {
@@ -285,5 +287,67 @@ describe('magic system', () => {
 		} finally {
 			if (added) props.pop();
 		}
+	});
+
+	it('the river shrine grants a river item, once per generation, apart from the forest shrine', () => {
+		const s = setup();
+		s.start();
+		const offer = s.river().riverOffer!;
+		expect(RIVER_SHRINE_POOL).toContain(offer);
+		s.riverShrine();
+		s.riverShrine();
+		expect(s.of('item:granted')).toEqual([{ itemId: offer, source: 'shrine', stack: 1 }]);
+		expect(s.river()).toMatchObject({ riverShrineTaken: true, shrineTaken: false });
+		// The forest shrine still gives its own this generation.
+		s.shrine();
+		expect(s.of('item:granted')).toHaveLength(2);
+		expect(SHRINE_POOL).toContain(s.of('item:granted')[1]!.itemId);
+		expect(s.river().shrineTaken).toBe(true);
+	});
+
+	it('keeps an M2 slice working, adding the river shrine beside it', () => {
+		const s = setup();
+		s.kingdom.update((k) => {
+			k.systems.magic = { offers: { 1: 'lodestone' }, taken: [1] };
+		});
+		s.bus.emit('kingdom:reset', { kingdomId: 'test' });
+		s.start();
+		expect(s.offer()).toBe('lodestone');
+		expect(s.river()).toMatchObject({ shrineTaken: true, riverShrineTaken: false });
+		s.riverShrine();
+		expect(RIVER_SHRINE_POOL).toContain(s.of('item:granted').at(-1)!.itemId);
+	});
+
+	it('grants the river chests\' items: the kingfisher feather from a chest, the lantern moth from a hidden one', () => {
+		const s = setup();
+		s.start();
+		s.bus.emit('chest:opened', { chestId: 'kingfisher-chest', kind: 'normal', roomId: 'fishers-hut', position: { x: 0, y: 0, z: 0 } });
+		s.bus.emit('chest:opened', { chestId: 'moth-chest', kind: 'hidden', roomId: 'otter-holt', position: { x: 0, y: 0, z: 0 } });
+		s.bus.emit('chest:opened', { chestId: 'moth-chest', kind: 'hidden', roomId: 'otter-holt', position: { x: 0, y: 0, z: 0 } });
+		expect(s.of('item:granted')).toEqual([
+			{ itemId: 'kingfisher-feather', source: 'chest', stack: 1 },
+			{ itemId: 'lantern-moth', source: 'chest', stack: 1 },
+		]);
+		expect(s.of('magic:changed').at(-1)!.mods).toMatchObject({ dashCharges: 1, revealRadius: 6 });
+	});
+
+	it('names every catalogue item, with a find line and a family-tree line for the river ones', () => {
+		setup();
+		for (const id of ['kingfisher-feather', 'skipping-stone', 'reed-whistle', 'willow-band', 'ferrymans-coin', 'lantern-moth', 'bridge-iron']) {
+			for (const key of [`item.${id}`, `item.${id}.desc`, `item.${id}.tree`]) expect(t(key), key).not.toBe(key);
+		}
+	});
+
+	it('gifts the ferryman\'s coin the first time an heir finds the ferry running', () => {
+		const s = setup();
+		s.start();
+		const enter = (stateId: string) => s.bus.emit('room:entered', { roomId: 'ferry-landing', stateId, fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		enter('base');
+		expect(s.of('item:granted')).toEqual([]);
+		enter('cleared');
+		enter('cleared');
+		expect(s.of('item:granted')).toEqual([{ itemId: 'ferrymans-coin', source: 'gift', stack: 1 }]);
+		expect(s.kingdom.get().finds.at(-1)).toMatchObject({ itemId: 'ferrymans-coin', roomId: 'ferry-landing', source: 'gift' });
+		expect(s.of('magic:changed').at(-1)!.mods.relicBonus).toBe(1.25);
 	});
 });

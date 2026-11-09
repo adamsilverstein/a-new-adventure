@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { Rng } from '@core/rng';
 import { registerStrings } from '@core/strings';
 import type { RoomRecord } from '@core/kingdom';
-import type { ChangeReason } from '@core/types';
+import type { ChangeReason, GuardianOutcome } from '@core/types';
 import { ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
 import { STRINGS, heirNote } from './notes';
-import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, heirNameFor, reasonFor, type RoomDeeds } from './rules';
+import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, GUARDIAN_ROOMS, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, guardianDeed, heirNameFor, reasonFor, reservedState, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
 	label,
@@ -283,5 +283,122 @@ describe('ageFor', () => {
 	it('runs young, adult, old down the line, then round again', () => {
 		expect([1, 2, 3, 4, 5, 6].map(ageFor)).toEqual(['young', 'adult', 'old', 'young', 'adult', 'old']);
 		expect(ageFor(0)).toBe('young');
+	});
+});
+
+describe('guardian deeds', () => {
+	/** A bridge whose states only the troll's outcome reaches, as W2-03 authors it. */
+	const bridge = (): RoomDef => ({
+		...room('ruined-bridge'),
+		area: 'river',
+		states: {
+			base: state('broken', false),
+			mended: state('mended', true, { deeds: ['spared', 'paid'] }),
+			fallen: state('fallen', true, { deeds: ['slain'], from: ['base', 'mended'] }),
+		},
+	});
+	const rooms = { ...ROOMS, 'ruined-bridge': bridge() };
+
+	it('scores a guardian outcome above a death, so the bridge always answers the troll', () => {
+		expect(deedScore(deeds({ guardian: 'spared' }))).toBeGreaterThan(deedScore(deeds({ died: true, smashed: 9, fought: 9 })));
+		for (let seed = 1; seed < 30; seed++) {
+			for (const [outcome, to] of [['spared', 'mended'], ['paid', 'mended'], ['slain', 'fallen']] as const) {
+				const changes = chooseChanges({
+					rooms,
+					records: {},
+					deeds: { 'ruined-bridge': deeds({ guardian: outcome, visited: true }), 'well-yard': deeds({ died: true }), chapel: deeds({ fought: 3 }) },
+					generation: 2,
+					rng: new Rng(seed),
+				});
+				expect(changes[0]).toEqual({ roomId: 'ruined-bridge', from: 'base', stateId: to, reason: outcome });
+				expect(changes[1]).toMatchObject({ roomId: 'well-yard', reason: 'died' });
+			}
+		}
+	});
+
+	it('never moves the bridge by chance, however often the heir walks it or dies on it', () => {
+		for (let seed = 1; seed < 40; seed++) {
+			const changes = chooseChanges({ rooms: { 'ruined-bridge': bridge(), chapel: ROOMS.chapel! }, records: {}, deeds: { 'ruined-bridge': deeds({ died: true, fought: 2, visited: true }) }, generation: 2, rng: new Rng(seed) });
+			expect(changes.map((c) => c.roomId)).not.toContain('ruined-bridge');
+		}
+	});
+
+	it('moves a mended bridge on to fallen when a later heir slays the troll, and leaves it when they pay again', () => {
+		const records = { 'ruined-bridge': record('mended') };
+		const slain = chooseChanges({ rooms, records, deeds: { 'ruined-bridge': deeds({ guardian: 'slain' }) }, generation: 4, rng: new Rng(1) });
+		expect(slain[0]).toEqual({ roomId: 'ruined-bridge', from: 'mended', stateId: 'fallen', reason: 'slain' });
+		const paid = chooseChanges({ rooms, records, deeds: { 'ruined-bridge': deeds({ guardian: 'paid' }) }, generation: 4, rng: new Rng(1) });
+		expect(paid.map((c) => c.roomId)).not.toContain('ruined-bridge');
+	});
+
+	it('ignores an outcome in a room with no state that answers it, as in the stag\'s forest', () => {
+		const glade = forestRoom('glade', true);
+		for (let seed = 1; seed < 20; seed++) {
+			const changes = chooseChanges({ rooms: { glade, ...ROOMS }, records: {}, deeds: { glade: deeds({ guardian: 'spared', visited: true }), 'well-yard': deeds({ died: true }) }, generation: 2, rng: new Rng(seed) });
+			expect(changes[0]).toMatchObject({ roomId: 'well-yard', reason: 'died' });
+			const inGlade = changes.find((c) => c.roomId === 'glade');
+			if (inGlade) expect(inGlade.reason).toBe('visited');
+		}
+	});
+
+	it('maps outcomes to deeds, and passing leaves none', () => {
+		expect(['spared', 'slain', 'paid', 'passed'].map((o) => guardianDeed(o as GuardianOutcome))).toEqual(['spared', 'slain', 'paid', null]);
+		expect(GUARDIAN_ROOMS.troll).toEqual(['bridge-foot']);
+	});
+
+	it('reserves states listing only event deeds', () => {
+		expect(reservedState(state('mended', true, { deeds: ['spared', 'paid'] }))).toBe(true);
+		expect(reservedState(state('high water', true, { deeds: ['flood'] }))).toBe(true);
+		expect(reservedState(state('reeds', true, { deeds: ['flood', 'time'] }))).toBe(false);
+		expect(reservedState(state('plain'))).toBe(false);
+	});
+});
+
+describe('changes across two regions', () => {
+	const area = (r: RoomDef, a: RoomDef['area']): RoomDef => ({ ...r, area: a });
+	const TWO: Record<string, RoomDef> = Object.fromEntries(
+		[
+			area(room('f1', 'x'), 'forest'),
+			area(room('f2', 'x'), 'forest'),
+			area(room('f3', 'x'), 'forest'),
+			area(room('r1', 'x'), 'river'),
+			area(room('r2', 'x'), 'river'),
+			area(room('r3', 'x'), 'river'),
+			area(room('v1', 'x'), 'village'),
+		].map((r) => [r.id, r]),
+	);
+
+	it('fills the quiet changes from rooms the heir passed through in the area they died in', () => {
+		for (let seed = 1; seed < 40; seed++) {
+			const changes = chooseChanges({
+				rooms: TWO,
+				records: {},
+				deeds: { f1: deeds({ visited: true }), f2: deeds({ visited: true }), r1: deeds({ visited: true }), r2: deeds({ visited: true }), r3: deeds({ died: true, visited: true }) },
+				generation: 2,
+				rng: new Rng(seed),
+			});
+			expect(changes.map((c) => c.roomId).sort()).toEqual(['r1', 'r2', 'r3']);
+		}
+	});
+
+	it('keeps changing forest rooms the heir fought through on the way to the river', () => {
+		for (let seed = 1; seed < 40; seed++) {
+			const changes = chooseChanges({
+				rooms: TWO,
+				records: {},
+				deeds: { f1: deeds({ visited: true, fought: 2 }), r1: deeds({ visited: true }), r2: deeds({ visited: true }), r3: deeds({ died: true, visited: true }) },
+				generation: 2,
+				rng: new Rng(seed),
+			});
+			expect(changes.map((c) => c.roomId)).toEqual(['r3', 'f1', expect.stringMatching(/^r[12]$/)]);
+		}
+	});
+
+	it('fills an idle heir\'s changes from rooms the family has entered before', () => {
+		const records = { v1: { ...record('base', 0), visited: true }, f3: { ...record('base', 0), visited: true } };
+		for (let seed = 1; seed < 40; seed++) {
+			const changes = chooseChanges({ rooms: TWO, records, deeds: {}, generation: 2, rng: new Rng(seed) });
+			expect(changes.map((c) => c.roomId).sort()).toEqual(['f3', 'v1']);
+		}
 	});
 });

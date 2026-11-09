@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "e2e": "playwright test",
+    "review-sheet": "node scripts/run.mjs scripts/review-sheet.ts",
     "latency": "LATENCY=1 playwright test latency --workers=1",
     "art-spike": "vite --config art-spike/vite.config.ts",
     "art-spike:capture": "node art-spike/scripts/capture.mjs",

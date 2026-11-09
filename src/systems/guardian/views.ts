@@ -18,7 +18,8 @@ import {
 	type Object3D,
 } from 'three';
 import type { BrainState } from './brain';
-import type { GuardianForm } from './tuning';
+import type { TrollState } from './troll';
+import type { StagForm } from './tuning';
 
 /**
  * Greybox guardian visuals, built from primitives until src/art has a kit
@@ -45,14 +46,14 @@ const ANTLER_WARM = 0xffd27a;
 export interface GuardianView {
 	group: Group;
 	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
-	animate(realDt: number, state: BrainState, tell: number | null, speed: number): void;
+	animate(realDt: number, state: BrainState | TrollState, tell: number | null, speed: number): void;
 	flash(): void;
 	/** After a slay: whether the fall and fade have finished. */
 	gone(): boolean;
 	dispose(): void;
 }
 
-export function createGuardianView(form: GuardianForm): GuardianView {
+export function createGuardianView(form: StagForm): GuardianView {
 	const fawn = form === 'fawn';
 	const s = fawn ? 0.85 : 1.35;
 	const group = new Group();

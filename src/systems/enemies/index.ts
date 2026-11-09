@@ -1,12 +1,12 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Rng } from '@core/rng';
-import type { RoomId } from '@core/types';
+import type { RoomArea, RoomId } from '@core/types';
 import { ROOMS, START_ROOM } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
-import { stepProjectiles, type Projectile } from './projectiles';
+import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
-import { HOME_EXIT_CALM, SPAWN_GRACE, TUNING, type EnemyKind } from './tuning';
+import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
@@ -69,11 +69,21 @@ export function createEnemiesSystem(): GameSystem {
 	const smashedBrambles = new Set<string>();
 	let shotSeq = 0;
 	let debugSeq = 0;
+	/** Deflect window in seconds: the base plus `HeirMods.deflectWindowMs`. */
+	let deflectWindow = DEFLECT.windowMs / 1000;
+	/** Simulated seconds, for the age of the last swing. */
+	let now = 0;
+	/** The heir's last swing, so a bolt arriving just after it is still met (the swing came early). */
+	let lastSwing: { at: number; direction: { x: number; z: number } } | null = null;
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0): Enemy {
-		const tuning = TUNING[kind];
+	function areaOf(roomId: RoomId): RoomArea | undefined {
+		return ROOMS[roomId]?.area;
+	}
+
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number } = {}): Enemy {
+		const tuning = tuningFor(kind, areaOf(roomId));
 		const id = `${roomId}:${spawnId}`;
-		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm);
+		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
 		const view = createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
@@ -113,7 +123,7 @@ export function createEnemiesSystem(): GameSystem {
 
 	function spawnSwarm(roomId: RoomId, x: number, z: number, spawnId: string, count: number | undefined): SwarmGroup | null {
 		const id = `${roomId}:${spawnId}`;
-		const swarm = createSwarm(x, z, count, rng.next() < 0.5 ? 1 : -1);
+		const swarm = createSwarm(x, z, swarmCountFor(count, areaOf(roomId)), rng.next() < 0.5 ? 1 : -1);
 		swarm.members.forEach((_, i) => {
 			if (killed.has(`${id}.${i}`)) killSwarmMember(swarm, i);
 		});
@@ -233,6 +243,43 @@ export function createEnemiesSystem(): GameSystem {
 		});
 	}
 
+	/** A timed swing sends the bolt back at whoever fired it. */
+	function deflect(p: Projectile): void {
+		const owner = enemies.get(p.ownerId);
+		deflectBolt(p, owner ? { x: owner.brain.x, z: owner.brain.z } : null, DEFLECT.speedScale, DEFLECT.life);
+		const position = { x: p.x, y: SHOT_Y, z: p.z };
+		ctx.bus.emit('projectile:deflected', { id: p.id, position });
+		ctx.bus.emit('fx:impact', { position, strength: 0.7, kind: 'hit' });
+		shots.get(p.id)?.view.setDeflected();
+	}
+
+	/** Returned bolts hit the first enemy-team body they touch (the guardian included); combat/ resolves it. */
+	function strikeWithReturned(): void {
+		const room = ctx.entities.currentRoomId;
+		const bodies: { id: string; x: number; z: number; r: number }[] = [];
+		for (const d of ctx.entities.damageables.all()) {
+			if (d.team !== 'enemy' || d.health <= 0 || d.roomId !== room) continue;
+			const at = d.position();
+			bodies.push({ id: d.id, x: at.x, z: at.z, r: d.radius });
+		}
+		for (const { p } of [...shots.values()]) {
+			if (!p.deflected) continue;
+			const hit = firstTouch(p, bodies);
+			if (!hit) continue;
+			const speed = Math.hypot(p.vx, p.vz) || 1;
+			removeShot(p.id);
+			ctx.bus.emit('deflect:attack', {
+				id: `deflect:${p.id}`,
+				casterId: p.ownerId,
+				origin: { x: p.x, y: SHOT_Y, z: p.z },
+				direction: { x: p.vx / speed, y: 0, z: p.vz / speed },
+				radius: p.radius,
+				damage: DEFLECT.damage,
+				knockback: DEFLECT.knockback,
+			});
+		}
+	}
+
 	/** The heir as a target, or null when enemies should stand down. */
 	function target(): { x: number; z: number; r: number } | null {
 		const player = ctx.entities.player;
@@ -260,10 +307,14 @@ export function createEnemiesSystem(): GameSystem {
 				const broken = [...c.kingdom.room(roomId).cleared, ...[...smashedBrambles].filter((k) => k.startsWith(`${roomId}:`)).map((k) => k.slice(roomId.length + 1))];
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
+				let perched = 0;
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
-					else if (!killed.has(`${roomId}:${s.id}`)) spawn(s.kind, roomId, s.x, s.z, s.id, calm);
+					else if (!killed.has(`${roomId}:${s.id}`)) {
+						const perch = s.perch === true && s.kind === 'caster';
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, perch ? { perch, firstShot: perchedFirstShot(perched++) } : {});
+					}
 				}
 			});
 			c.bus.on('room:exited', clear);
@@ -278,14 +329,21 @@ export function createEnemiesSystem(): GameSystem {
 			// A shot that landed is spent; a dodged one keeps flying.
 			c.bus.on('combat:hit', (h) => removeShot(h.attackerId));
 
-			// A swing swats enemy shots out of the air.
+			// A swing swats enemy shots out of the air, or, timed to a bolt about to land, sends it back.
 			c.bus.on('player:attack', (a) => {
+				lastSwing = { at: now, direction: { x: a.direction.x, z: a.direction.z } };
+				const heir = target();
 				for (const { p } of [...shots.values()]) {
-					if (Math.hypot(p.x - a.origin.x, p.z - a.origin.z) <= a.radius + p.radius) {
+					const verdict = judgeSwing(p, { origin: { x: a.origin.x, z: a.origin.z }, radius: a.radius }, heir, deflectWindow);
+					if (verdict === 'deflect') deflect(p);
+					else if (verdict === 'swat') {
 						removeShot(p.id);
 						c.bus.emit('fx:impact', { position: { x: p.x, y: SHOT_Y, z: p.z }, strength: 0.4, kind: 'hit' });
 					}
 				}
+			});
+			c.bus.on('magic:changed', ({ mods }) => {
+				deflectWindow = (DEFLECT.windowMs + mods.deflectWindowMs) / 1000;
 			});
 
 			c.debug.expose('enemies', () => [
@@ -296,6 +354,7 @@ export function createEnemiesSystem(): GameSystem {
 					health: c.entities.damageables.get(e.id)?.health ?? 0,
 					x: e.brain.x,
 					z: e.brain.z,
+					perch: e.brain.perch !== null,
 				})),
 				...[...swarms.values()].flatMap((g) =>
 					g.swarm.members.flatMap((m, i) => {
@@ -318,7 +377,8 @@ export function createEnemiesSystem(): GameSystem {
 					};
 				}),
 			);
-			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz })));
+			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, deflected: p.deflected === true })));
+			c.debug.expose('deflectWindowMs', () => Math.round(deflectWindow * 1000));
 			c.debug.action('spawnEnemy', ((kind: EnemyKind | 'swarm', x: number, z: number, count?: number) => {
 				const room = c.entities.currentRoomId;
 				if (room && kind === 'swarm') return spawnSwarm(room, x, z, `debug-${++debugSeq}`, count)?.id ?? null;
@@ -326,8 +386,16 @@ export function createEnemiesSystem(): GameSystem {
 				return spawn(kind, room, x, z, `debug-${++debugSeq}`).id;
 			}) as never);
 			c.debug.action('clearEnemies', (() => clear()) as never);
+			// A perched caster where the room has none, for tests and the deflect capture.
+			c.debug.action('spawnPerched', ((x: number, z: number) => {
+				const room = c.entities.currentRoomId;
+				if (!room) throw new Error('spawnPerched: no room');
+				const n = [...enemies.values()].filter((e) => e.brain.perch && e.roomId === room).length;
+				return spawn('caster', room, x, z, `debug-${++debugSeq}`, 0, { perch: true, firstShot: perchedFirstShot(n) }).id;
+			}) as never);
 		},
 		update(dt) {
+			now += dt;
 			const heir = target();
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
@@ -461,7 +529,13 @@ export function createEnemiesSystem(): GameSystem {
 				heir,
 			);
 			for (const p of step.expired) removeShot(p.id);
+			strikeWithReturned();
 			for (const p of step.touching) {
+				// The heir swung a moment ago and this bolt came from that side: the swing meets it after all.
+				if (heir && lastSwing && lateDeflect(p, { direction: lastSwing.direction, age: now - lastSwing.at }, heir, deflectWindow, DEFLECT.facing)) {
+					deflect(p);
+					continue;
+				}
 				const owner = enemies.get(p.ownerId);
 				const tuning = owner?.brain.tuning ?? TUNING.caster;
 				const speed = Math.hypot(p.vx, p.vz) || 1;

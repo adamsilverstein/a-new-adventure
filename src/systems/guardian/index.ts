@@ -22,7 +22,7 @@ import {
 	type FighterAction,
 } from './fighter';
 import { dispositionFor, formFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome } from './memory';
-import { CUES, DEV_DECK, KNEEL_GRACE, SEAL_KEEPERS } from './tuning';
+import { DEV_DECK, KNEEL_GRACE, SEAL_KEEPERS } from './tuning';
 import { createTrollView } from './troll-view';
 import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, montageRooms, flickerState, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
@@ -149,7 +149,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function makeBody(g: Guardian): Damageable {
 		const t = g.brain.tuning;
-		const cues = CUES[g.brain.form];
+		const troll = isTroll(g.brain);
 		/** Health before combat/'s cut, which clamps at 0, so the guard can put back what it turned. */
 		let before = t.health;
 		/** What got through its guard on this hit. */
@@ -178,7 +178,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				fallFighter(g.brain);
 				unregister(g);
 				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
-				ctx.bus.emit('fx:sound', { cue: cues.fall, position: body.position() });
+				ctx.bus.emit('fx:sound', { cue: troll ? 'troll-fall' : 'guardian-fall', position: body.position() });
 				resolve(g.guardianId, g.roomId, 'slain');
 			},
 		};
@@ -205,7 +205,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			kneelFighter(b);
 			unregister(g);
 			ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
-			ctx.bus.emit('fx:sound', { cue: cues.kneel, position: body.position() });
+			ctx.bus.emit('fx:sound', { cue: troll ? 'troll-sit' : 'guardian-kneel', position: body.position() });
 			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
 		}
 		return body;
@@ -400,12 +400,15 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** Turn one brain action into events. */
 	function act(g: Guardian, action: FighterAction): void {
 		const b = g.brain;
-		const cues = CUES[b.form];
 		const here = { x: b.x, y: BODY_Y, z: b.z };
 		switch (action.type) {
 			case 'telegraph':
 				ctx.bus.emit('enemy:telegraph', { id: g.id, position: here, durationMs: action.durationMs });
-				ctx.bus.emit('fx:sound', { cue: cues.tell[action.attack]!, position: here });
+				// Cue ids stay literal here: audio/'s catalogue test reads them from the emit.
+				ctx.bus.emit('fx:sound', {
+					cue: action.attack === 'charge' ? 'guardian-paw' : action.attack === 'slam' ? 'troll-heave' : action.attack === 'lob' ? 'troll-grunt' : isTroll(b) ? 'troll-snort' : 'guardian-snort',
+					position: here,
+				});
 				break;
 			case 'attack': {
 				// The stag's numbers live in its tuning; the troll's actions carry their own.

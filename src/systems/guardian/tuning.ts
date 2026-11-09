@@ -223,12 +223,5 @@ export const TROLL: TrollTuning = {
 	knockScale: 0.08,
 };
 
-/** `fx:sound` cues per form. The troll's ids are the ones in the M3 brief. */
-export const CUES: Record<GuardianForm, { tell: Record<string, string>; kneel: string; fall: string }> = {
-	'old-stag': { tell: { charge: 'guardian-paw', sweep: 'guardian-snort' }, kneel: 'guardian-kneel', fall: 'guardian-fall' },
-	fawn: { tell: { charge: 'guardian-paw', sweep: 'guardian-snort' }, kneel: 'guardian-kneel', fall: 'guardian-fall' },
-	troll: { tell: { slam: 'troll-heave', lob: 'troll-grunt', sweep: 'troll-snort' }, kneel: 'troll-sit', fall: 'troll-fall' },
-};
-
 /** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
 export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

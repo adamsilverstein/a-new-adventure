@@ -31,6 +31,15 @@ describe('guardian memory', () => {
 		expect(formFor(m)).toBe('fawn');
 	});
 
+	it('keeps a form per guardian: the troll, until one heir slays it for good', () => {
+		const m = newMemory();
+		expect(formFor(m, 'troll')).toBe('troll');
+		recordOutcome(m, 'spared');
+		expect(formFor(m, 'troll')).toBe('troll');
+		recordOutcome(m, 'slain');
+		expect(formFor(m, 'troll')).toBeNull();
+	});
+
 	it('records each generation that met it once', () => {
 		const m = newMemory();
 		recordMeeting(m, 1);

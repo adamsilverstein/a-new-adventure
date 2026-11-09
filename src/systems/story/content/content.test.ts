@@ -4,6 +4,7 @@ import { buildFacts } from '../facts';
 import { threeGenerations } from '../fixtures/three-generations';
 import { placeholders, validateStorylets } from '../storylets';
 import { STORYLETS, STORY_STRINGS } from '.';
+import { EXCLAIM_GRANDFATHERED, kindOf, lintLines, multiHeirPlaceOk, wordCount } from './lint';
 import { WITNESS_NAMES } from './witnesses';
 
 describe('story content', () => {
@@ -49,5 +50,58 @@ describe('story content', () => {
 
 	it('keeps lines short', () => {
 		for (const [key, text] of Object.entries(STORY_STRINGS)) expect(text.length, key).toBeLessThanOrEqual(110);
+	});
+
+	it('follows the style guide (docs/STYLE-GUIDE.md)', () => {
+		expect(lintLines(STORY_STRINGS, known)).toEqual([]);
+	});
+
+	it('only grandfathers lines that still exist', () => {
+		for (const key of EXCLAIM_GRANDFATHERED) expect(STORY_STRINGS[key], key).toContain('!');
+	});
+});
+
+describe('style guide lint', () => {
+	const rules = (strings: Record<string, string>) => lintLines(strings).map((p) => `${p.key} ${p.rule}`);
+
+	it('sorts keys into kinds', () => {
+		expect(['story.elder.hello', 'story.chronicle.fell', 'story.place.home', 'story.npc.elder', 'note.died', 'item.lodestone', 'item.lodestone.desc', 'item.lodestone.tree', 'tell.flooded', 'room.village', 'prompt.talk', 'hud.x'].map(kindOf)).toEqual(
+			['bark', 'chronicle', 'place', 'name', 'note', 'item-name', 'item-find', 'item-tree', 'tell', 'name', 'prompt', 'other'],
+		);
+	});
+
+	it('counts a token as one word', () => {
+		expect(wordCount('{lastHeir} fell in the {lastPlace}.')).toBe(5);
+		expect(wordCount('Ten - and more.')).toBe(3);
+	});
+
+	it('catches each mechanical rule', () => {
+		expect(rules({ 'story.elder.a': 'The ford \u2014 gone.' })).toEqual(['story.elder.a banned-char']);
+		expect(rules({ 'story.elder.a': 'The ford is gone!' })).toEqual(['story.elder.a exclaim']);
+		expect(rules({ 'story.child.a': 'The ford is gone!' })).toEqual([]);
+		expect(rules({ 'story.elder.a': 'The water is gray.' })).toEqual(['story.elder.a spelling']);
+		expect(rules({ 'story.elder.a': 'There was blood on the bank.' })).toEqual(['story.elder.a avoid']);
+		expect(rules({ 'story.elder.a': 'The ford is gone' })).toEqual(['story.elder.a punctuation']);
+		expect(rules({ 'story.elder.a': 'The {Ford} is gone.' })).toEqual(['story.elder.a token']);
+		expect(rules({ 'story.elder.a': 'The {ford is gone.' })).toEqual(['story.elder.a token']);
+		expect(rules({ 'story.elder.a': 'The ford is gone.', 'story.child.b': 'The ford is gone.' })).toEqual(['story.child.b duplicate']);
+		expect(rules({ 'item.x': 'A very old bent nail' })).toEqual(['item.x length']);
+		expect(rules({ 'item.x.desc': 'Your dash carries much further over water, mud, reeds, stones and every gap.' })).toEqual(['item.x.desc length']);
+		expect(rules({ 'story.elder.a': Array.from({ length: 26 }, () => 'go').join(' ') + '.' })).toEqual(['story.elder.a length']);
+	});
+
+	it('checks tokens against the defined set', () => {
+		expect(lintLines({ 'story.elder.a': '{heir} and {troll}.' }, new Set(['heir'])).map((p) => p.message)).toEqual(['{troll} is not a defined token']);
+	});
+
+	it('gives the last place to the last heir alone in a line naming several (#34 F10)', () => {
+		// The line AI2 read as both heirs falling in the market street.
+		expect(multiHeirPlaceOk('First {heirLine} in the {lastPlace}.')).toBe(false);
+		expect(multiHeirPlaceOk('First {heirLine}. They fell in the {lastPlace}.')).toBe(false);
+		expect(multiHeirPlaceOk('{deaths} heirs fell in the {lastPlace}.')).toBe(false);
+		expect(multiHeirPlaceOk('First {heirLine}, who fell in the {lastPlace}. Now the tale is {heir}\'s to carry.')).toBe(true);
+		expect(multiHeirPlaceOk('{deaths} heirs now. {lastHeir} fell in the {lastPlace}.')).toBe(true);
+		expect(multiHeirPlaceOk('{lastHeir} fell in the {lastPlace}.')).toBe(true);
+		expect(rules({ 'story.chronicle.x': 'First {heirLine} in the {lastPlace}.' })).toEqual(['story.chronicle.x multi-heir']);
 	});
 });

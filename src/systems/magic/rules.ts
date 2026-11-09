@@ -81,7 +81,8 @@ export function shrinePoolFor(area: string | undefined): ShrinePool {
 /** Total of `copies` copies of a bonus worth `base`: base x (1 + 0.6 + 0.36 + ...). Never reaches 2.5x base. */
 export function stacked(base: number, copies: number): number {
 	if (copies <= 0) return 0;
-	return base * (1 - DECAY ** copies) * STACK_LIMIT;
+	// Copies' worth first, so one copy is exactly base (no float noise on 6 m).
+	return base * ((1 - DECAY ** copies) / (1 - DECAY));
 }
 
 /** Copies per item id, counted from the family's finds. */
@@ -196,5 +197,17 @@ export const CHEST_ITEMS: Readonly<Record<string, string>> = {
 /** The item chest `chestId` in `roomId` grants, or null. Once per family: later copies come from the shrine. */
 export function chestItem(roomId: string, chestId: string, stacks: Readonly<Record<string, number>>): string | null {
 	const itemId = CHEST_ITEMS[`${roomId}:${chestId}`];
+	return itemId && !(stacks[itemId] ?? 0) ? itemId : null;
+}
+
+/** Room states (`<roomId>:<stateId>`) whose people give the family an item the first time an heir enters. */
+export const ROOM_GIFTS: Readonly<Record<string, string>> = {
+	// The ferryman's thanks once the ferry runs again.
+	'ferry-landing:cleared': 'ferrymans-coin',
+};
+
+/** The item entering `roomId` in `stateId` gifts, or null. Once per family. */
+export function roomGift(roomId: string, stateId: string, stacks: Readonly<Record<string, number>>): string | null {
+	const itemId = ROOM_GIFTS[`${roomId}:${stateId}`];
 	return itemId && !(stacks[itemId] ?? 0) ? itemId : null;
 }

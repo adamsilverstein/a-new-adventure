@@ -5,7 +5,7 @@ import { registerStrings } from '@core/strings';
 import type { Mesh } from 'three';
 import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
-import { addsCopy, backfillFinds, chestItem, modsFor, shrineOffer, shrinePoolFor, stacksFrom, type ShrinePool } from './rules';
+import { addsCopy, backfillFinds, chestItem, modsFor, roomGift, shrineOffer, shrinePoolFor, stacksFrom, type ShrinePool } from './rules';
 import { BOLT, canCast, stepBolt, type Bolt } from './spell';
 import { BoltView, BurstView } from './views';
 
@@ -264,6 +264,8 @@ export function createMagicSystem(): GameSystem {
 			c.bus.on('room:entered', (e) => {
 				roomId = e.roomId;
 				registerShrines(e.roomId, e.stateId);
+				const gift = roomGift(e.roomId, e.stateId, stacks());
+				if (gift) grant(gift, 'gift');
 			});
 			c.bus.on('room:exited', clearBolts);
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));

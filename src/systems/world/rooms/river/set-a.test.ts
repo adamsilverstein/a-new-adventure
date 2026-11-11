@@ -25,8 +25,8 @@ const PROP_HALF: Partial<Record<PropKind, [number, number]>> = {
 /** Close enough to open a chest (interact radius 1.4 m), measured from the chest's edge. */
 const CHEST_REACH = 1.2;
 
-function grid(room: RoomDef, dashing: boolean) {
-	const state = room.states.base;
+function grid(room: RoomDef, dashing: boolean, stateId = 'base') {
+	const state = room.states[stateId]!;
 	const { width, depth } = room.size;
 	const nx = Math.round(width / CELL);
 	const nz = Math.round(depth / CELL);
@@ -95,8 +95,8 @@ function arrival(room: RoomDef, doorId: string): { x: number; z: number } {
 	return { x: -hw, z: door.offset };
 }
 
-function reaches(room: RoomDef, from: string, to: { x: number; z: number }, dashing = false, reach = 0.3): boolean {
-	const g = grid(room, dashing);
+function reaches(room: RoomDef, from: string, to: { x: number; z: number }, dashing = false, reach = 0.3, stateId = 'base'): boolean {
+	const g = grid(room, dashing, stateId);
 	const at = arrival(room, from);
 	return g.near(g.flood(at.x, at.z), to.x, to.z, reach).length > 0;
 }
@@ -235,5 +235,108 @@ describe('river set A base layouts (#267)', () => {
 		expect(validateRooms(rooms).filter((p) => p.includes('npc'))).toEqual([]);
 		expect(MILL_RACE_WITNESSES.map((n) => n.role)).toContain('miller');
 		expect(FERRY_LANDING_WITNESSES.map((n) => n.role)).toEqual(['ferryman']);
+	});
+});
+
+/** Rooms whose states are authored so far (#275): batch A1, then A2. */
+const AUTHORED = ['willow-gate', 'reed-shallows', 'mill-race'];
+const changed = rooms.flatMap((room) => Object.keys(room.states).filter((s) => s !== 'base').map((stateId) => [`${room.id}/${stateId}`, room, stateId] as const));
+const allStates = rooms.flatMap((room) => Object.keys(room.states).map((stateId) => [`${room.id}/${stateId}`, room, stateId] as const));
+
+describe('river set A states (#275)', () => {
+	it.each(AUTHORED.map((id) => [id, ROOMS[id]!] as const))('%s: two changed states, each with a label, a tell, deeds, a prize and a chain back to base', (_, room) => {
+		const ids = Object.keys(room.states).filter((s) => s !== 'base');
+		expect(ids).toHaveLength(2);
+		for (const id of ids) {
+			const s = room.states[id]!;
+			expect(s.label, id).not.toBe(room.states.base.label);
+			expect(s.tell, id).toBeDefined();
+			expect(s.deeds?.length, id).toBeGreaterThan(0);
+			expect(s.props.filter((p) => p.prize), id).toHaveLength(1);
+			for (const f of s.from ?? ['base']) expect(room.states[f], `${id} from ${f}`).toBeDefined();
+		}
+	});
+
+	it.each(allStates)('%s: every door walks to every other without a dash (#139)', (_, room, stateId) => {
+		for (const a of room.doors) {
+			for (const b of room.doors) expect(reaches(room, a.id, arrival(room, b.id), false, 0.3, stateId), `${a.id} -> ${b.id}`).toBe(true);
+		}
+	});
+
+	it.each(allStates)('%s: arrivals stand clear, and every chest and prize opens from every door (#215)', (_, room, stateId) => {
+		const g = grid(room, false, stateId);
+		expect(g.isOpen(room.spawn.x, room.spawn.z), 'spawn').toBe(true);
+		for (const door of room.doors) expect(g.isOpen(arrival(room, door.id).x, arrival(room, door.id).z), `${door.id} arrival`).toBe(true);
+		const loot = room.states[stateId]!.props.filter((p) => LOOT_KINDS.has(p.kind) && (p.loot ?? 0) > 0);
+		for (const door of room.doors) {
+			for (const p of loot) expect(reaches(room, door.id, p, true, p.kind === 'chest' ? CHEST_REACH : 1, stateId), `${door.id} -> ${p.id}`).toBe(true);
+		}
+	});
+
+	it.each(changed)('%s: a prize the heir can walk up to from the door they come in by, on the near side', (_, room, stateId) => {
+		const [p] = room.states[stateId]!.props.filter((q) => q.prize);
+		// Every door reaches it on foot, from cells on the side of it that door faces.
+		for (const door of room.doors) {
+			const at = arrival(room, door.id);
+			const g = grid(room, false, stateId);
+			const near = g.near(g.flood(at.x, at.z), p!.x, p!.z, CHEST_REACH + 0.5);
+			expect(near.length, `${door.id} -> ${p!.id}`).toBeGreaterThan(0);
+			const facing = near.filter((c) => (c.x - p!.x) * (at.x - p!.x) + (c.z - p!.z) * (at.z - p!.z) > 0);
+			expect(facing.length, `${door.id} side of ${p!.id}`).toBeGreaterThan(0);
+		}
+	});
+
+	it.each(allStates)('%s: nothing spawns in a doorway, and casters stay perched', (_, room, stateId) => {
+		const spawns = room.states[stateId]!.spawns;
+		expect(spawns.length).toBeGreaterThan(0);
+		for (const s of spawns.filter((x) => x.kind === 'caster')) expect(s.perch ?? false, s.id).toBe(room.states.base.spawns.find((b) => b.id === s.id)?.perch ?? false);
+	});
+
+	it('only floods and silts on the river\'s turn: flood states list no other deed, and a silted one follows a flooded one', () => {
+		for (const [, room, stateId] of changed) {
+			const s = room.states[stateId]!;
+			if (!s.deeds!.includes('flood')) continue;
+			expect(s.deeds, `${room.id}/${stateId}`).toEqual(['flood']);
+			if (s.tell!.kind === 'silted') for (const f of s.from!) expect(room.states[f]!.tell?.kind, `${room.id}/${stateId} from ${f}`).toBe('flooded');
+		}
+	});
+
+	it('willow-gate: the ferry stays barred in every state, so only the ferryman opens it', () => {
+		for (const stateId of Object.keys(ROOMS['willow-gate']!.states)) {
+			expect(doorBlocked(ROOMS, 'willow-gate', stateId, 'ferry', 'base', { sealBroken: () => true }), stateId).toBe(true);
+		}
+	});
+
+	it('willow-gate: high water leaves the jetty and the lawn dry, with a backwater hole by the east door', () => {
+		const room = ROOMS['willow-gate']!;
+		expect(reaches(room, 'south', arrival(room, 'ferry'), false, 0.3, 'flooded')).toBe(true);
+		expect(grid(room, false, 'flooded').isOpen(6.5, -1.75)).toBe(false);
+		expect(grid(room, false, 'base').isOpen(6.5, -1.75)).toBe(true);
+	});
+
+	it('reed-shallows: high water drowns the north lane, so the walk west is the south lane', () => {
+		const room = ROOMS['reed-shallows']!;
+		expect(reaches(room, 'east', { x: 0, z: -3.5 }, false, 0.3, 'base')).toBe(true);
+		expect(reaches(room, 'east', { x: 0, z: -3.5 }, false, 0.3, 'flooded')).toBe(false);
+		expect(reaches(room, 'east', { x: 0, z: 6 }, false, 0.3, 'flooded')).toBe(true);
+	});
+
+	it('reed-shallows: silt lets the heir walk out to both casters, which a dash took before', () => {
+		const room = ROOMS['reed-shallows']!;
+		for (const c of room.states.silted.spawns.filter((s) => s.kind === 'caster')) {
+			expect(reaches(room, 'east', c, false, 1.5, 'flooded'), `${c.id} walked to in flood`).toBe(false);
+			expect(reaches(room, 'east', c, false, 1.5, 'silted'), `${c.id} walked to in silt`).toBe(true);
+		}
+	});
+
+	it('mill-race: mended, the yard has two footbridges; fallen in, the yard is a dash', () => {
+		const room = ROOMS['mill-race']!;
+		const chest = prop(room, 'mill-chest');
+		const cleared = room.states.cleared;
+		expect(cleared.blocks.filter((b) => b.kind === 'plank').map((b) => b.id).sort()).toEqual(['mill-bridge', 'race-bridge']);
+		const oneBridge: RoomDef = { ...room, states: { ...room.states, cleared: { ...cleared, blocks: cleared.blocks.filter((b) => b.id !== 'race-bridge') } } };
+		expect(reaches(oneBridge, 'east', chest, false, CHEST_REACH, 'cleared')).toBe(true);
+		expect(reaches(room, 'east', chest, false, CHEST_REACH, 'collapsed')).toBe(false);
+		expect(reaches(room, 'east', chest, true, CHEST_REACH, 'collapsed')).toBe(true);
 	});
 });

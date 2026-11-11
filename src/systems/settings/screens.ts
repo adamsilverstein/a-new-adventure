@@ -200,19 +200,18 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	// Rows and columns with no known room shrink to a gap: distance still reads, without a wall of empty space.
 	const track = (from: number, to: number, used: Set<number>, size: string) =>
 		Array.from({ length: to - from + 1 }, (_, i) => (used.has(from + i) ? size : 'var(--map-empty)')).join(' ');
-	// The first column holds the region names; each region's rows sit on a band (the forest, the river above it).
-	grid.style.gridTemplateColumns = `auto ${track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)')}`;
+	// The first column is room for the region names; each region's rows sit on a band (the forest, the river above it).
+	grid.style.gridTemplateColumns = `var(--map-band-name) ${track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)')}`;
 	grid.style.gridTemplateRows = track(minY, maxY, new Set(known.map((r) => r.cell.y)), 'var(--map-row)');
 	for (const band of mapBands(known)) {
-		const strip = el('div', { className: `map-band map-band-${band.area}` });
+		// The name is the band's child, so it sticks only as far as its own band runs.
 		const name = el('span', { className: 'map-band-name' }, t(`map.area.${band.area}`).replace(/^./, (c) => c.toUpperCase()));
-		for (const part of [strip, name]) {
-			part.style.gridRow = `${band.from - minY + 1} / ${band.to - minY + 2}`;
-			part.dataset.area = band.area;
-			// Each room's label names its region, so the bands are for the eye only.
-			part.setAttribute('aria-hidden', 'true');
-			grid.append(part);
-		}
+		const strip = el('div', { className: `map-band map-band-${band.area}` }, name);
+		strip.style.gridRow = `${band.from - minY + 1} / ${band.to - minY + 2}`;
+		strip.dataset.area = name.dataset.area = band.area;
+		// Each room's label names its region, so the bands are for the eye only.
+		strip.setAttribute('aria-hidden', 'true');
+		grid.append(strip);
 	}
 	for (const room of known) {
 		const text = describeRoom(room, rooms);

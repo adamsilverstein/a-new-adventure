@@ -130,22 +130,42 @@ test('two regions: the map bands the river above the forest, and the family tree
 	for (const right of names) expect(right).toBeLessThanOrEqual(firstRoom + 1);
 	expect(await page.locator('#panel-map').evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
 
-	// Scrolled halfway down the forest, its name is still in view (it sticks while its band is).
-	const visibleName = () =>
-		page.evaluate(() => {
-			const panel = document.querySelector('#panel-map')!.getBoundingClientRect();
-			return [...document.querySelectorAll<HTMLElement>('.map-band-name')].filter((e) => {
-				const r = e.getBoundingClientRect();
-				return r.top >= panel.top - 1 && r.bottom <= panel.bottom + 1;
-			}).map((e) => e.dataset.area);
+	// Each name sticks to the top of the panel while its band is in view and stops at the band's end, so
+	// at any scroll position, at 100% and 200% text, no two names overlap and each lies inside its own band.
+	for (const textScale of [2, 1]) {
+		await page.evaluate((scale) => window.__game!.do('setSettings', { textScale: scale }), textScale);
+		const checked = await page.evaluate(async () => {
+			const panel = document.querySelector<HTMLElement>('#panel-map')!;
+			const frame = () => new Promise((done) => requestAnimationFrame(done));
+			const mid = (area: string) => {
+				const band = panel.querySelector<HTMLElement>(`.map-band-${area}`)!.getBoundingClientRect();
+				return panel.scrollTop + band.top + band.height / 2 - panel.getBoundingClientRect().top;
+			};
+			const end = panel.scrollHeight - panel.clientHeight;
+			const stops = [0, mid('river'), mid('forest'), end, ...Array.from({ length: 40 }, (_, i) => (end * i) / 39)];
+			const problems: string[] = [];
+			for (const top of stops) {
+				panel.scrollTop = top;
+				await frame();
+				const names = [...panel.querySelectorAll<HTMLElement>('.map-band-name')].map((e) => ({ area: e.dataset.area!, box: e.getBoundingClientRect(), band: e.closest('.map-band')!.getBoundingClientRect() }));
+				for (const [i, a] of names.entries()) {
+					if (a.box.top < a.band.top - 1 || a.box.bottom > a.band.bottom + 1) problems.push(`${a.area} outside its band at ${Math.round(top)}`);
+					for (const b of names.slice(i + 1)) if (a.box.top < b.box.bottom && b.box.top < a.box.bottom) problems.push(`${a.area} over ${b.area} at ${Math.round(top)}`);
+				}
+			}
+			panel.scrollTop = mid('forest');
+			await frame();
+			const view = panel.getBoundingClientRect();
+			const forest = panel.querySelector<HTMLElement>('.map-band-name[data-area="forest"]')!.getBoundingClientRect();
+			// Its start is at the top of the panel (at 200% text a 720p panel is shorter than the whole name).
+			const midForestNamed = forest.top >= view.top - 1 && forest.top <= view.top + 40;
+			panel.scrollTop = 0;
+			return { problems, midForestNamed, scrolls: end > 0 };
 		});
-	await page.locator('#panel-map').evaluate((e) => {
-		const forest = e.querySelector<HTMLElement>('.map-band-forest')!.getBoundingClientRect();
-		e.scrollTop += forest.top + forest.height / 2 - e.getBoundingClientRect().top;
-	});
-	expect(await visibleName()).toContain('forest');
-	await page.locator('#panel-map').evaluate((e) => (e.scrollTop = 0));
-	expect(await visibleName()).toContain('river');
+		expect(checked.problems, `text ${textScale}`).toEqual([]);
+		// Scrolled halfway down the forest, its name still starts at the top of the panel.
+		if (checked.scrolls) expect(checked.midForestNamed, `text ${textScale}`).toBe(true);
+	}
 
 	// Changes show their tells: the troll's mended bridge, the weir, and the river's own turn.
 	await expect(page.locator('#map-ruined-bridge')).toHaveAttribute('data-tell', 'mended');
@@ -162,6 +182,9 @@ test('two regions: the map bands the river above the forest, and the family tree
 	await page.keyboard.press('ArrowUp');
 	await expect(page.locator('#map-willow-gate')).toBeFocused();
 	if (process.env.PR_MEDIA) {
+		// Mid-scroll at 720p: the river's name has stopped at its band's end, the forest's has taken the top.
+		await page.locator('#panel-map').evaluate((e) => (e.scrollTop = 429));
+		await shoot(page, 'map-two-regions-scrolled');
 		// Tall enough for all three bands at once, then the colour-safe palette (the forest band goes amber).
 		await page.setViewportSize({ width: 1280, height: 1640 });
 		await page.locator('#panel-map').evaluate((e) => (e.scrollTop = 0));

@@ -1,7 +1,8 @@
 import { readFileSync, readdirSync } from 'node:fs';
 import { BoxGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { createTrollBody, hull, kitPose, loadTrollKit } from './troll-body';
+import { createTrollBody, loadTrollKit } from './troll-body';
+import { hull, kitPose } from './troll-kit-body';
 
 describe("the troll's body", () => {
 	it('loads the river kit only lazily, so it stays out of the first load', () => {
@@ -9,7 +10,12 @@ describe("the troll's body", () => {
 		const sources = readdirSync(dir).filter((f) => f.endsWith('.ts') && !f.endsWith('.test.ts'));
 		const statics = sources.filter((f) => /^import (?!type\b)[^;]*from '@art\/kit\/river/m.test(readFileSync(new URL(f, dir), 'utf8')));
 		expect(statics).toEqual([]);
-		expect(readFileSync(new URL('troll-body.ts', dir), 'utf8')).toContain("import('@art/kit/river/index')");
+		const loader = readFileSync(new URL('troll-body.ts', dir), 'utf8');
+		expect(loader).toContain("import('@art/kit/river/index')");
+		// The code that poses the kit troll rides in with it; nothing else may import it.
+		expect(loader).toContain("import('./troll-kit-body')");
+		const importers = sources.filter((f) => /from '\.\/troll-kit-body'/.test(readFileSync(new URL(f, dir), 'utf8')));
+		expect(importers).toEqual([]);
 	});
 
 	it('is the stand-in until the kit is in, then the kit troll: seven meshes, each with an outline hull', async () => {

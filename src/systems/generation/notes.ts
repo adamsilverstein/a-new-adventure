@@ -1,10 +1,9 @@
 import { t } from '@core/strings';
 import type { Stash } from '@core/kingdom';
 import type { RoomId } from '@core/types';
-import type { RoomDef } from '../world/rooms';
+import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
-import { RIVER_B1_NOTES } from './notes-river-b1';
 import type { RoomChange } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
@@ -39,7 +38,7 @@ export const STRINGS: Record<string, string> = {
 	'note.change.market-street.barricaded.smashed': 'I smashed up the market again, so the shopkeeper barricaded the shop. Smash in for the new stock.',
 	...FOREST_A_NOTES,
 	...FOREST_B_NOTES,
-	...RIVER_B1_NOTES,
+	...RIVER_NOTES,
 };
 
 /** First string key that exists, else the last one. */

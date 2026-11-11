@@ -1,3 +1,4 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
 
 /**
@@ -32,6 +33,42 @@ const base: RoomStateDef = {
 	],
 };
 
+/**
+ * High water (the river's turn): the stream splits round a new islet, so the far side is two
+ * dashes away and the rushers are penned on the islet between them. The flood washed a chest
+ * up on the near bank.
+ */
+const flooded = deriveState(base, {
+	label: 'The stream split round a new islet',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	addBlocks: [
+		{ id: 'flood-stream', kind: 'gap', x: -3, z: 1.5, w: 1.5, d: 13 },
+		{ id: 'flood-shallows', kind: 'water', x: -4.1, z: 1.5, w: 0.7, d: 13 },
+	],
+	addProps: [{ id: 'prize-stream-wreck', kind: 'chest', x: 3.6, z: -2.5, loot: 15, prize: true }],
+	// On the islet: they can't cross the water either side.
+	spawns: [
+		{ id: 'west-rusher', kind: 'rusher', x: -1, z: 4 },
+		{ id: 'west-weak', kind: 'weak-rusher', x: -1, z: -2.5 },
+	],
+});
+
+/**
+ * Cleared (smashed): the holts were dug through behind the bank, so once both cracked walls are
+ * down, a passage runs from one holt to the other round the head of the stream: the far side
+ * without a dash. Only a low lip of the bank is left in front of it.
+ */
+const cleared = deriveState(base, {
+	label: 'The holts were dug through behind the bank',
+	tell: { kind: 'cleared', label: 'tell.cleared' },
+	deeds: ['smashed'],
+	removeBlocks: ['bank-mid'],
+	addBlocks: [{ id: 'bank-lip', kind: 'rubble', x: 0.5, z: -5.25, w: 11, d: 0.5, h: 0.6 }],
+	// Left by the diggers at the foot of the bank, clear of the passage so it never blocks it.
+	addProps: [{ id: 'prize-diggers-cache', kind: 'chest', x: 3.8, z: -3.9, loot: 15, prize: true }],
+});
+
 export const otterHolt: RoomDef = {
 	id: 'otter-holt',
 	name: 'room.otter-holt',
@@ -43,5 +80,5 @@ export const otterHolt: RoomDef = {
 		{ id: 'east', side: 'east', offset: 0, to: 'weir', toDoor: 'west' },
 		{ id: 'west', side: 'west', offset: 0, to: 'bridge-foot', toDoor: 'east' },
 	],
-	states: { base },
+	states: { base, flooded, cleared },
 };

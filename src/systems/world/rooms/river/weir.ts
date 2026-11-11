@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * Crossfire over the weir.
@@ -43,13 +44,13 @@ const flooded = deriveState(base, {
 	label: 'The pond overtopped the weir and cut the landing in two',
 	tell: { kind: 'flooded', label: 'tell.flooded' },
 	deeds: ['flood'],
+	// High water takes the jammed boards and the cairn with it.
+	from: ['base', 'collapsed'],
 	// Runs into the tailrace and the islet channel, so no seam is left.
 	addBlocks: [
 		{ id: 'overspill', kind: 'gap', x: 1, z: 2, w: 10, d: 1.5 },
 		{ id: 'overspill-shallows', kind: 'water', x: 1, z: 3.1, w: 8.5, d: 0.7 },
 	],
-	// Washed over the weir onto the landing's north strip.
-	addProps: [{ id: 'prize-weir-wreck', kind: 'chest', x: 1, z: 0, loot: 12, prize: true }],
 });
 
 /**
@@ -69,8 +70,6 @@ const collapsed = deriveState(base, {
 		{ id: 'weir-boards', kind: 'plank', x: -4, z: 4, w: 1.5, d: 1.5 },
 		{ id: 'cairn', kind: 'rubble', x: -1.5, z: 1, w: 1, d: 1, h: 0.8 },
 	],
-	// An offering left at the cairn.
-	addProps: [{ id: 'prize-cairn-offering', kind: 'chest', x: -1.5, z: 2.7, loot: 12, prize: true }],
 });
 
 export const weir: RoomDef = {
@@ -85,4 +84,24 @@ export const weir: RoomDef = {
 		{ id: 'west', side: 'west', offset: 0, to: 'otter-holt', toDoor: 'east' },
 	],
 	states: { base, flooded, collapsed },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed over the weir onto the landing's north strip.
+		flooded: [prize('weir-wreck', 1, 0)],
+		// An offering left at the cairn.
+		collapsed: [prize('cairn-offering', -1.5, 2.7)],
+	},
+	notes: {
+		'note.change.weir.flooded': 'The pond spilled over the weir and cut the landing in two. More dashing under the casters.',
+		'note.change.weir.collapsed': 'The weir broke, and its boards jammed across the race below. You can walk over to the west bank.',
+		'note.change.weir.collapsed.died': 'The weir broke where I fell. Its boards jammed across the race below, so you can walk to the west bank.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.weir.flooded', text: 'The pond spills over the weir. A new channel cuts the landing in two.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.weir.flooded-2', text: 'Water still pours over the weir and across the landing.' },
+		{ state: 'collapsed', key: 'story.place.weir.collapsed', text: 'The weir has broken. Its boards lie jammed across the race below.', changedNow: true },
+		{ state: 'collapsed', key: 'story.place.weir.collapsed-2', text: 'A cairn stands on the landing, by the broken weir.' },
+	],
 };

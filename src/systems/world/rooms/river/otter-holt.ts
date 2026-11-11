@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * Hidden chests in the banks.
@@ -46,7 +47,6 @@ const flooded = deriveState(base, {
 		{ id: 'flood-stream', kind: 'gap', x: -3, z: 1.5, w: 1.5, d: 13 },
 		{ id: 'flood-shallows', kind: 'water', x: -4.1, z: 1.5, w: 0.7, d: 13 },
 	],
-	addProps: [{ id: 'prize-stream-wreck', kind: 'chest', x: 3.6, z: -2.5, loot: 15, prize: true }],
 	// On the islet: they can't cross the water either side.
 	spawns: [
 		{ id: 'west-rusher', kind: 'rusher', x: -1, z: 4 },
@@ -63,10 +63,9 @@ const cleared = deriveState(base, {
 	label: 'The bank between the holts was dug away',
 	tell: { kind: 'cleared', label: 'tell.cleared' },
 	deeds: ['smashed'],
+	from: ['base', 'flooded'],
 	removeBlocks: ['bank-mid'],
 	addBlocks: [{ id: 'bank-lip', kind: 'rubble', x: 0.5, z: -5.25, w: 11, d: 0.5, h: 0.6 }],
-	// Left by the diggers at the foot of the bank, clear of the passage so it never blocks it.
-	addProps: [{ id: 'prize-diggers-cache', kind: 'chest', x: 3.8, z: -3.9, loot: 15, prize: true }],
 });
 
 export const otterHolt: RoomDef = {
@@ -81,4 +80,23 @@ export const otterHolt: RoomDef = {
 		{ id: 'west', side: 'west', offset: 0, to: 'bridge-foot', toDoor: 'east' },
 	],
 	states: { base, flooded, cleared },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed up on the near bank.
+		flooded: [prize('stream-wreck', 3.6, -2.5)],
+		// Left by the diggers at the foot of the bank, clear of the passage so it never blocks it.
+		cleared: [prize('diggers-cache', 3.8, -3.9)],
+	},
+	notes: {
+		'note.change.otter-holt.flooded': 'High water split the stream at the otter holt. Two dashes to the far side now.',
+		'note.change.otter-holt.cleared': 'The bank between the otter holts has been dug away. Break both walls and walk round the stream.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.otter-holt.flooded', text: 'High water has split the stream in two. An islet stands between.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.otter-holt.flooded-2', text: 'The stream still runs in two channels round the islet.' },
+		{ state: 'cleared', key: 'story.place.otter-holt.cleared', text: 'The bank between the holts has been dug away.', changedNow: true },
+		{ state: 'cleared', key: 'story.place.otter-holt.cleared-2', text: 'Only a low lip of earth is left where the high bank stood.' },
+	],
 };

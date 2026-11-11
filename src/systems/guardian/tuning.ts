@@ -160,8 +160,11 @@ export const TALK = {
 	giftRange: 4.5,
 } as const;
 
-/** The gift: a short push-in on the troll while the item is handed over. Hidden pins, as for every cinematic (#146). */
-export const GIFT_SHOT = { id: 'troll-gift', distance: 7, pushMs: 600, holdMs: 2600, skipAfterMs: 1000 } as const;
+/**
+ * The gift: a push-in that frames the troll and the heir while the item is handed over (beats in gift.ts).
+ * Hidden pins, as for every cinematic (#146).
+ */
+export const GIFT_SHOT = { id: 'troll-gift', distance: 10, pushMs: 600, holdMs: 3400, skipAfterMs: 1200 } as const;
 
 /**
  * The bridge troll (Old Tollan, M3a). Seconds, metres, metres per second,

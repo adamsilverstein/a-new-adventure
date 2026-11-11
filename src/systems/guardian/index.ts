@@ -23,7 +23,9 @@ import {
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, TALK, TOLLS } from './tuning';
-import { createTrollView } from './troll-view';
+import { GIFT_BEATS, giftAt } from './gift';
+import { loadTrollKit } from './troll-body';
+import { createTrollView, type TrollView } from './troll-view';
 import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
 import { createGuardianView, createSealView, type GuardianView, type SealGate, type SealView } from './views';
@@ -87,6 +89,8 @@ interface Toll {
 	unregister: () => void;
 }
 
+/** Where the gift lands: about the heir's hands. */
+const GIFT_HANDS_Y = 1;
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
 
@@ -111,10 +115,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let toll: Toll | null = null;
 	/** Toll requests sent this session, for unique request ids. */
 	let tollRequests = 0;
-	/** The gift shot is playing: the troll is handing its gift over. */
-	let gifting = false;
-	/** ms into the gift shot, so it ends on time even if no camera answers. */
-	let giftMs = 0;
+	/** The gift shot while it plays: the troll is handing its gift over. */
+	let gift: { g: Guardian; itemId: string; ms: number; granted: boolean } | null = null;
 	/** Slain guardians still falling over after the fight. */
 	const fallen: GuardianView[] = [];
 	let arena: Arena | null = null;
@@ -285,7 +287,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			position: () => ({ x: g.brain.x, y: TALK.headY, z: g.brain.z }),
 			radius: TALK.radius,
 			prompt: 'prompt.talk',
-			enabled: () => guardian === g && !gifting && !heirDown && (g.brain.state === 'guard' || g.brain.state === 'friendly'),
+			enabled: () => guardian === g && !gift && !heirDown && (g.brain.state === 'guard' || g.brain.state === 'friendly'),
 			interact: () => talk(g),
 		});
 	}
@@ -351,26 +353,43 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	/**
 	 * Two generations of friendship (#278): the friendly troll hands the heir its
-	 * gift once, when they come near. A short push-in, its laugh and a line, and
-	 * magic/ records the item.
+	 * gift once, when they come near. It turns to them and holds the iron out
+	 * through a push-in (gift.ts), with its laugh and a line.
 	 */
-	function giveGift(g: Guardian, itemId: string): void {
-		memory(g.guardianId).gifted = true;
-		ctx.kingdom.save();
-		gifting = true;
-		giftMs = 0;
-		const at = { x: g.brain.x, y: BODY_Y, z: g.brain.z };
-		ctx.bus.emit('cinematic:request', { id: GIFT_SHOT.id, focus: { x: at.x, y: 1.8, z: at.z }, distance: GIFT_SHOT.distance, pushMs: GIFT_SHOT.pushMs, holdMs: GIFT_SHOT.holdMs, skipAfterMs: GIFT_SHOT.skipAfterMs });
-		ctx.bus.emit('fx:sound', { cue: 'troll-laugh', position: at });
+	function giveGift(g: Guardian, itemId: string, heir: { x: number; z: number }): void {
+		gift = { g, itemId, ms: 0, granted: false };
+		const b = g.brain;
+		const d = Math.hypot(heir.x - b.x, heir.z - b.z);
+		if (d > 1e-3) {
+			b.fx = (heir.x - b.x) / d;
+			b.fz = (heir.z - b.z) / d;
+		}
+		// Frame the pair: the camera looks between them.
+		ctx.bus.emit('cinematic:request', { id: GIFT_SHOT.id, focus: { x: (b.x + heir.x) / 2, y: 1.5, z: (b.z + heir.z) / 2 }, distance: GIFT_SHOT.distance, pushMs: GIFT_SHOT.pushMs, holdMs: GIFT_SHOT.holdMs, skipAfterMs: GIFT_SHOT.skipAfterMs });
+		ctx.bus.emit('fx:sound', { cue: 'troll-laugh', position: { x: b.x, y: BODY_Y, z: b.z } });
 		talk(g);
-		ctx.bus.emit('item:granted', { itemId, source: 'gift' });
+	}
+
+	/** The iron reaches the heir: magic/ records it. `gifted` is saved first, so a reload never gives it twice. */
+	function grantGift(): void {
+		if (!gift || gift.granted) return;
+		gift.granted = true;
+		memory(gift.g.guardianId).gifted = true;
+		ctx.kingdom.save();
+		ctx.bus.emit('item:granted', { itemId: gift.itemId, source: 'gift' });
+	}
+
+	/** The shot is over: on time, skipped, or cut short. A gift begun is always given. */
+	function endGift(): void {
+		grantGift();
+		gift = null;
 	}
 
 	/** A friendly troll with its gift due, the heir close, and nothing resolved yet this generation (so not the heir who just passed). */
 	function watchGift(g: Guardian, heir: { x: number; z: number } | null): void {
-		if (gifting || !heir || g.disposition !== 'friendly' || resolvedNow(g.guardianId)) return;
-		const gift = giftFor(normaliseMemory(ctx.kingdom.get().guardians[g.guardianId]), g.guardianId);
-		if (gift && Math.hypot(heir.x - g.brain.x, heir.z - g.brain.z) <= TALK.giftRange) giveGift(g, gift);
+		if (gift || !heir || g.disposition !== 'friendly' || resolvedNow(g.guardianId)) return;
+		const itemId = giftFor(normaliseMemory(ctx.kingdom.get().guardians[g.guardianId]), g.guardianId);
+		if (itemId && Math.hypot(heir.x - g.brain.x, heir.z - g.brain.z) <= TALK.giftRange) giveGift(g, itemId, heir);
 	}
 
 	function removeGuardian(): void {
@@ -518,7 +537,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function clear(): void {
 		endShow();
-		gifting = false;
+		endGift();
 		removeToll();
 		removeGuardian();
 		removeSeal();
@@ -669,7 +688,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
 			c.bus.on('cinematic:ended', ({ id }) => {
 				if (id === SEAL_SHOT.id) endShow(true);
-				if (id === GIFT_SHOT.id) gifting = false;
+				if (id === GIFT_SHOT.id) endGift();
 			});
 			c.bus.on('pouch:spent', ({ requestId }) => tollPaid(requestId));
 			c.bus.on('pouch:refused', ({ requestId }) => tollRefused(requestId));
@@ -706,6 +725,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 			c.bus.on('player:died', () => (heirDown = true));
 			c.bus.on('run:started', () => {
+				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
+				void loadTrollKit();
 				heirDown = false;
 				smashed.clear();
 			});
@@ -738,11 +759,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					x: g.brain.x,
 					z: g.brain.z,
 					...(isTroll(g.brain)
-						? { ring: { x: g.brain.ringX, z: g.brain.ringZ }, boulder: g.brain.boulder ? { x: g.brain.boulder.x, z: g.brain.boulder.z } : null, slams: g.brain.slams, stuckClubs: g.brain.stuckClubs, floor: g.floor }
+						? { kitBody: (g.view as TrollView).kitBody(), ring: { x: g.brain.ringX, z: g.brain.ringZ }, boulder: g.brain.boulder ? { x: g.brain.boulder.x, z: g.brain.boulder.z } : null, slams: g.brain.slams, stuckClubs: g.brain.stuckClubs, floor: g.floor }
 						: {}),
 				};
 			});
-			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting } : null));
+			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
@@ -781,7 +802,12 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
 			if (seal && seal.afterMs !== null) seal.afterMs += dt * 1000;
-			if (gifting && (giftMs += dt * 1000) >= GIFT_SHOT.pushMs * 2 + GIFT_SHOT.holdMs + 500) gifting = false;
+			if (gift) {
+				gift.ms += dt * 1000;
+				if (gift.ms >= GIFT_BEATS.land) grantGift();
+				// Without camera/ (or if it never ends the shot), it still ends on time.
+				if (gift.ms >= GIFT_BEATS.end + 500) endGift();
+			}
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;
@@ -789,6 +815,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			watchFloor(g, heir);
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
+			// Handing its gift over, it stands where it is, turned to the heir.
+			if (gift?.g === g) return;
 			for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
 		},
 		frame(_alpha, realDt) {
@@ -800,6 +828,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				g.pz = b.z;
 				g.view.group.position.set(b.x, 0, b.z);
 				g.view.group.rotation.y = Math.atan2(b.fx, b.fz);
+				if (isTroll(b)) {
+					const heir = ctx.entities.player?.position;
+					(g.view as TrollView).offer(gift?.g === g && heir ? { ...giftAt(gift.ms), to: { x: heir.x, y: GIFT_HANDS_Y, z: heir.z } } : null);
+				}
 				g.view.animate(realDt, b.state, tellProgress(b), speed);
 			}
 			for (let i = fallen.length - 1; i >= 0; i--) {

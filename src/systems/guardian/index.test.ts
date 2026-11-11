@@ -11,6 +11,7 @@ import { MemoryStorage } from '@core/storage';
 import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
+import { GIFT_BEATS } from './gift';
 import { FORMS, KNEEL_GRACE, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
@@ -593,18 +594,25 @@ describe('guardian system, the bridge troll', () => {
 		expect(gifts()).toEqual([]);
 		onDeck(s, 6);
 		s.step(1 / 60);
-		expect(gifts()).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
-		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift' });
+		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift', focus: { z: 7 } });
 		expect(cues(s)).toContain('troll-laugh');
-		expect(s.events.at(-1)?.type).toBe('item:granted');
+		expect(s.events.at(-1)?.type).toBe('npc:talked');
+		// It turns to the heir and holds the iron out; nothing is theirs until it lands.
+		expect(s.state()).toMatchObject({ x: expect.any(Number), state: 'friendly' });
+		expect(gifts()).toEqual([]);
+		expect(s.kingdom.get().guardians.troll?.gifted).toBe(false);
+		s.step(GIFT_BEATS.land / 1000 - 0.1);
+		expect(gifts()).toEqual([]);
+		s.step(0.15);
+		expect(gifts()).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
 		expect(s.kingdom.get().guardians.troll?.gifted).toBe(true);
 		// No talking over the shot. With no camera here to end it, it ends on time.
 		expect(talkTo(s)!.enabled()).toBe(false);
 		s.step(1);
 		expect(talkTo(s)!.enabled()).toBe(false);
-		s.step(3.5);
+		s.step(2);
 		expect(talkTo(s)!.enabled()).toBe(true);
-				// Never again, not even after a reload.
+		// Never again, not even after a reload.
 		s.step(2);
 		const again = setup(s.storage);
 		expect(again.kingdom.get().guardians.troll).toMatchObject({ gifted: true, lastOutcome: 'passed' });
@@ -614,6 +622,50 @@ describe('guardian system, the bridge troll', () => {
 		again.step(2);
 		expect(again.events.some((e) => e.type === 'item:granted')).toBe(false);
 		expect(gifts()).toHaveLength(1);
+	});
+
+	/** A kingdom two generations into the troll's friendship, its gift due, with the heir on the bank. */
+	const giftDue = () => {
+		const s = setup();
+		s.kingdom.update((k) => {
+			k.generation = 3;
+			k.guardians.troll = { met: [1, 2], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'passed', disposition: 'friendly', deeds: [] };
+		});
+		enterDeck(s);
+		return s;
+	};
+
+	it('a skipped gift is still given, once', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(1.3);
+		expect(payloads(s, 'item:granted')).toEqual([]);
+		s.bus.emit('cinematic:ended', { id: 'troll-gift' });
+		expect(payloads(s, 'item:granted')).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		expect(talkTo(s)!.enabled()).toBe(true);
+		s.step(5);
+		expect(payloads(s, 'item:granted')).toHaveLength(1);
+	});
+
+	it('a gift cut short by leaving the room is still given, and saved', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(0.5);
+		s.enter('village');
+		expect(payloads(s, 'item:granted')).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		expect(setup(s.storage).kingdom.get().guardians.troll?.gifted).toBe(true);
+	});
+
+	it('the troll stands still and faces the heir while it hands the gift over', () => {
+		const s = giftDue();
+		// Come at it from the north-east while it is still walking to the rail.
+		s.entities.player!.position.set(1.5, 0, 5);
+		const at = () => s.state() as unknown as { x: number; z: number };
+		s.step(1 / 60);
+		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift' });
+		const { x, z } = at();
+		s.step(2);
+		expect(at()).toMatchObject({ x, z });
 	});
 
 	it('slain: no troll, no talk and no toll at its post', () => {

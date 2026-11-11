@@ -55,12 +55,12 @@ const flooded = deriveState(base, {
 });
 
 /**
- * Cleared (smashed): the holts were dug through behind the bank, so once both cracked walls are
+ * Cleared (smashed): the bank between the holts was dug away, so once both cracked walls are
  * down, a passage runs from one holt to the other round the head of the stream: the far side
  * without a dash. Only a low lip of the bank is left in front of it.
  */
 const cleared = deriveState(base, {
-	label: 'The holts were dug through behind the bank',
+	label: 'The bank between the holts was dug away',
 	tell: { kind: 'cleared', label: 'tell.cleared' },
 	deeds: ['smashed'],
 	removeBlocks: ['bank-mid'],

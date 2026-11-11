@@ -43,9 +43,9 @@ const overgrown = deriveState(base, {
 	tell: { kind: 'overgrown', label: 'tell.overgrown' },
 	deeds: ['visited', 'time'],
 	addBlocks: [
-		{ id: 'sapling-w', kind: 'tree', x: -5.5, z: 1.2, w: 1, d: 1 },
-		{ id: 'sapling-e', kind: 'tree', x: 5.8, z: 1.8, w: 1, d: 1 },
-		{ id: 'sapling-n', kind: 'tree', x: 0.5, z: -1.6, w: 1, d: 1 },
+		{ id: 'willow-sapling-w', kind: 'tree', x: -5.5, z: 1.2, w: 1, d: 1 },
+		{ id: 'willow-sapling-e', kind: 'tree', x: 5.8, z: 1.8, w: 1, d: 1 },
+		{ id: 'willow-sapling-n', kind: 'tree', x: 0.5, z: -1.6, w: 1, d: 1 },
 		// Low enough to see and shoot over, and clear of the walk to the jetty.
 		{ id: 'reeds-w', kind: 'rubble', x: -1.5, z: -3, w: 2.6, d: 0.7, h: 0.5 },
 		{ id: 'reeds-e', kind: 'rubble', x: 8.2, z: -3, w: 2.4, d: 0.7, h: 0.5 },

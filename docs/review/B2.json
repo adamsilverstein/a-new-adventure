@@ -1,0 +1,8 @@
+{
+  "batch": "B2",
+  "rooms": ["weir", "otter-holt"],
+  "characters": [],
+  "items": [],
+  "keys": [],
+  "unsure": ["note.change.weir.collapsed", "note.change.otter-holt.cleared"]
+}

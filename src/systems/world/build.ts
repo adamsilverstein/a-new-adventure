@@ -1,4 +1,5 @@
 import { isShared, kit } from '@art/kit/index';
+import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { groups, Layer } from '@core/physics';
@@ -42,6 +43,7 @@ import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { waystonesIn, type WaystoneDef } from './waystones';
+import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, without } from './river';
 
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
@@ -51,6 +53,12 @@ const SEAL_SINK_SECONDS = 1.4;
 
 /** Seconds a broken plank takes to tumble out of sight. */
 const PLANK_FALL_SECONDS = 0.8;
+
+/** How far below the floor walkable river shallows sit: just under the heir's feet, so they wade. */
+const SHALLOWS_DEPTH = 0.06;
+
+/** Radians a second the mill wheel turns. */
+const MILL_WHEEL_SPEED = 0.6;
 
 /** A plank's id: its block id, or its place for an unnamed one. */
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
@@ -75,6 +83,8 @@ export interface BuildEnv {
 	waystoneLit?(id: string): boolean;
 	/** The heir pressed E at a lit waystone whose partner is lit too. */
 	onWaystone?(stone: WaystoneDef): void;
+	/** The river kit, once world/ has loaded it (after the title card). Without it a river room builds in the forest's kit. */
+	river?: typeof RiverKit | null;
 }
 
 export interface DoorVisual {
@@ -236,16 +246,29 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z);
 		return piece;
 	};
+	/** A block another piece draws: its collider only. */
+	const solidCollider = (r: Rect, h: number): void => void collider(rapier.ColliderDesc.cuboid(r.w / 2, h / 2, r.d / 2), Layer.static, r.x, h / 2, r.z);
+
+	// The river kit for a river room (#284): water, the bridge, the mill, willows and reeds over the same colliders.
+	const river = def.area === 'river' ? (env.river ?? null) : null;
+	const bridge = river ? bridgeLayout(def.states.base, state, record.stateId) : null;
+	/** The river under the bridge: the bridge's own footprint and the water blocks either side of it. */
+	const bridgeRiver: Rect[] = bridge ? [bridge.rect, ...state.blocks.filter((b) => b.kind === 'water' && meets(b, bridge.rect))] : [];
 
 	// Floor, with real holes where the state has gaps and under every plank (a plank is floor in its own rectangle).
 	const { width, depth } = def.size;
 	const holes: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
 	const planks = state.blocks.filter((b) => b.kind === 'plank');
+	/** River channels: open water in every gap and under every plank, joined into one river where they touch. */
+	const deepWater = river ? disjoint([...bridgeRiver, ...holes, ...planks]) : [];
+	/** Walkable shallows: water blocks, drawn just below the floor so the heir wades. */
+	const shallows = river ? without(disjoint(state.blocks.filter((b) => b.kind === 'water' && !bridgeRiver.includes(b))), deepWater) : [];
 	const slab = 0.5;
-	for (const r of subtractRects({ x: 0, z: 0, w: width, d: depth }, [...holes, ...planks])) {
-		group.add(kit.ground(r, floor, seedOf('ground'), slab));
-		collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
-	}
+	const room: Rect = { x: 0, z: 0, w: width, d: depth };
+	for (const r of subtractRects(room, [...holes, ...planks])) collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
+	// The ground is cut round river water too, though the heir still walks on the shallows and the bridge deck.
+	for (const r of river ? subtractRects(room, [...deepWater, ...shallows]) : subtractRects(room, [...holes, ...planks])) group.add(kit.ground(r, floor, seedOf('ground'), slab));
+	if (river) buildRiver(river);
 	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
 	const buildPit = (g: Rect): void => {
 		const toSouth = depth / 2 + WALL_THICKNESS - (g.z + g.d / 2);
@@ -254,7 +277,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		pit.name = 'pit';
 		group.add(pit);
 	};
-	for (const g of holes) buildPit(g);
+	if (!river) for (const g of holes) buildPit(g);
 	const live = new Map<string, LivePlank>();
 	for (const plank of planks) live.set(plankId(plank), buildPlank(plank));
 	/** What the heir can fall through: the gaps, plus planks broken this visit. */
@@ -296,17 +319,22 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const r = spanRect(def, side, span);
 			const h = WALL_HEIGHT[side];
 			const seed = seedOf(`wall:${side}:${r.x}:${r.z}`);
-			const piece = area === 'forest' ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: r.w, d: r.d, h, seed });
+			// The river's banks are wooded like the forest's edge, not walled like the village.
+			const piece = area === 'forest' || river ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: r.w, d: r.d, h, seed });
 			solidPiece(r, h, piece, side, `wall:${side}`);
 		}
 	}
 
+	/** The river's mill: a `wall` named `mill`. */
+	const millBlock = river ? state.blocks.find((b) => b.kind === 'wall' && b.id === 'mill') : undefined;
 	// Static blocks.
 	for (const block of state.blocks) {
 		switch (block.kind) {
 			case 'gap':
 				break;
 			case 'water': {
+				// River water is drawn whole by buildRiver.
+				if (river) break;
 				const banks = kit.banks({ w: block.w, d: block.d, seed: seedOf(`water:${block.id ?? block.x}`) });
 				banks.position.set(block.x, 0, block.z);
 				group.add(banks);
@@ -322,6 +350,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'wall':
 			case 'pillar':
 				if (block.id === 'well') buildWell(block);
+				// The kit bridge and mill draw their own rails and wheel: these blocks keep only their colliders.
+				else if (bridge?.rails.has(block.id ?? '') || (millBlock && block.id === 'mill-wheel')) solidCollider(block, block.h ?? 3);
+				else if (river && block === millBlock) buildMill(river, block);
 				else solidPiece(block, block.h ?? 3, blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
 				break;
 			case 'platform':
@@ -359,6 +390,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		...state.blocks,
 		...state.props.map((p) => ({ x: p.x, z: p.z, w: 1.6, d: 1.6 })),
 		...stones.map((p) => ({ x: p.x, z: p.z, w: 1.8, d: 1.8 })),
+		...(bridge ? [bridge.rect] : []),
 		...def.doors.map((door) => {
 			const at = doorPosition(def, door);
 			return { x: at.x, z: at.z, w: 3, d: 3 };
@@ -376,6 +408,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const id = block.id ?? '';
 		const f = { w: block.w, d: block.d, h: block.h ?? (block.kind === 'tree' || block.kind === 'wall' || block.kind === 'pillar' ? 3 : 0.6), seed: seedOf(`block:${id || `${block.x}:${block.z}`}`), burnt };
 		const thin = Math.min(block.w, block.d) < 1.2;
+		const fromRiver = river && riverPiece(river, block, f);
+		if (fromRiver) return fromRiver;
 		if (/stump|^char-/.test(id)) return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
 		if (/tent/.test(id)) return kit.tent(f);
 		if (/campfire/.test(id)) return kit.campfire(f);
@@ -720,6 +754,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'seal-stone':
 				buildMarker(prop);
 				return;
+			case 'toll-post':
+				buildTollPost(prop);
+				return;
 		}
 	}
 
@@ -1027,10 +1064,22 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 */
 	function buildPlank(block: BlockDef): LivePlank {
 		const id = plankId(block);
-		buildPit(block);
 		const piece = new Group();
 		piece.name = `plank:${id}`;
 		piece.position.set(block.x, 0, block.z);
+		const c = collider(rapier.ColliderDesc.cuboid(block.w / 2, slab / 2, block.d / 2), Layer.static, block.x, -slab / 2, block.z);
+		group.add(piece);
+		if (river) {
+			// Over the river: a weak deck board on the troll's bridge (dark, sagging, split), sound boards on a jetty
+			// or footbridge. The water under it is already there for when it goes.
+			const across = boardsAlongZ(block, [...holes, ...state.blocks.filter((b) => b.kind === 'water')]);
+			const board = river.riverKit.deckPlank({ w: across ? block.d : block.w, d: across ? block.w : block.d, weak: !!bridge && meets(block, bridge.deck), seed: seedOf(`plank:${id}`), burnt });
+			if (across) board.rotation.y = Math.PI / 2;
+			piece.add(board);
+			piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
+			return { collider: c, piece };
+		}
+		buildPit(block);
 		// Boards span the short side, laid edge to edge along the long one, a split across every other.
 		const across = block.w <= block.d;
 		const span = across ? block.w : block.d;
@@ -1049,9 +1098,100 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			split.rotation.y = 0.15;
 		}
 		piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
-		group.add(piece);
-		const c = collider(rapier.ColliderDesc.cuboid(block.w / 2, slab / 2, block.d / 2), Layer.static, block.x, -slab / 2, block.z);
 		return { collider: c, piece };
+	}
+
+	/**
+	 * The river's water and the troll's bridge. Every gap and plank is open water,
+	 * joined where they touch so a channel has banks only where it meets dry ground;
+	 * water blocks are shallows the heir wades through. Visual only: gaps still drop
+	 * the heir and the shallows are still floor.
+	 */
+	function buildRiver({ riverKit, animateWater, BRIDGE_WATER_DEPTH }: typeof RiverKit): void {
+		const pieces: RiverKit.WaterPiece[] = [];
+		const water = (r: Rect, joined: Rect[], options: Partial<RiverKit.WaterOptions>): void => {
+			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined), burnt, ...options });
+			piece.group.position.set(r.x, 0, r.z);
+			piece.group.name = 'water';
+			group.add(piece.group);
+			pieces.push(piece);
+		};
+		// Under the bridge the river is deep, so the piers stand clear of it, and it runs across the deck.
+		for (const r of deepWater) water(r, deepWater, bridge && overlaps(r, bridge.rect) ? { depth: BRIDGE_WATER_DEPTH, along: bridge.along === 'z' ? 'x' : 'z' } : {});
+		const wet = [...shallows, ...deepWater];
+		for (const r of shallows) water(r, wet, { shallow: true, depth: SHALLOWS_DEPTH, stones: 0.35 });
+		animators.push((t) => {
+			for (const p of pieces) animateWater(p, t);
+		});
+		if (!bridge) return;
+		const { rect, along, condition, gaps, fills } = bridge;
+		const z = along === 'z';
+		const piece = riverKit.bridge({ w: z ? rect.w : rect.d, d: z ? rect.d : rect.w, condition, gaps, along, seed: seedOf('bridge'), burnt });
+		piece.position.set(rect.x, 0, rect.z);
+		piece.name = `bridge:${condition}`;
+		group.add(piece);
+		// Sound boards beside a gap or weak plank that doesn't span the deck.
+		if (condition === 'broken') {
+			for (const f of fills) {
+				const deck = riverKit.deckPlank({ w: z ? f.w : f.d, d: z ? f.d : f.w, seed: seedOf(`deck:${f.x}:${f.z}`), burnt });
+				deck.position.set(f.x, 0, f.z);
+				if (!z) deck.rotation.y = Math.PI / 2;
+				piece.add(deck);
+				deck.position.sub(piece.position);
+			}
+		}
+		piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
+	}
+
+	/** The mill, turned so its wheel stands on the room's `mill-wheel` block, the wheel turning. */
+	function buildMill({ riverKit }: typeof RiverKit, block: BlockDef): void {
+		const wheelBlock = state.blocks.find((b) => b.id === 'mill-wheel') ?? null;
+		const pose = millPose(block, wheelBlock);
+		const h = block.h ?? 3;
+		const mill = riverKit.mill({ w: pose.w, d: pose.d, h: h * 1.2, seed: seedOf('mill'), burnt });
+		const turned = new Group();
+		turned.rotation.y = pose.yaw;
+		mill.group.scale.x = pose.mirror ? -1 : 1;
+		turned.add(mill.group);
+		solidPiece(block, h, turned, 'interior', 'block:mill');
+		animators.push((t) => (mill.wheel.rotation.x = t * MILL_WHEEL_SPEED));
+	}
+
+	/**
+	 * A river kit piece for a block, by kind and by what its id names (`willow-*`,
+	 * `reeds-*`, `sandbar`, `boat`, `cairn`, `*-post`), or null for the shared kit.
+	 * State teams name new blocks this way to get the piece they want.
+	 */
+	function riverPiece({ riverKit }: typeof RiverKit, block: BlockDef, f: { w: number; d: number; h: number; seed: number; burnt: boolean }): Group | null {
+		const id = block.id ?? '';
+		if (/reed/.test(id)) return riverKit.reeds({ ...f, h: Math.max(1, f.h * 2) });
+		if (/sand|silt/.test(id)) return riverKit.sandbar(f);
+		if (/boat/.test(id)) {
+			const boat = riverKit.boat({ capsized: /capsized|upturned|wreck/.test(id), seed: f.seed });
+			if (f.w > f.d) boat.rotation.y = Math.PI / 2;
+			return boat;
+		}
+		if (/cairn/.test(id)) return riverKit.cairn({ troll: /troll/.test(id), seed: f.seed });
+		if (/fire-ring/.test(id)) return kit.campfire(f);
+		if (/fallen-(apple|tree)/.test(id)) return kit.log(f);
+		if (/post/.test(id)) return kit.stump({ w: Math.max(0.3, Math.min(f.w, f.d)), h: f.h, seed: f.seed, burnt });
+		if (block.kind === 'pillar' && /stone/.test(id)) return kit.standingStone(f);
+		if (block.kind === 'tree' && /willow/.test(id)) {
+			if (Math.max(f.w, f.d) > 2.6) return riverKit.willows(f);
+			return riverKit.willow({ height: 3.6 + (f.seed % 7) * 0.12, crown: Math.min(1.8, Math.max(1.1, Math.max(f.w, f.d))), seed: f.seed, burnt });
+		}
+		return null;
+	}
+
+	/** The troll's toll post: guardian/ registers the "Pay" interactable at it (W2-04); this is the post and its collider. */
+	function buildTollPost(prop: PropDef): void {
+		if (!river) return;
+		const post = river.riverKit.tollPost({ seed: seedOf(prop.id) });
+		post.name = `toll-post:${prop.id}`;
+		post.position.set(prop.x, 0, prop.z);
+		post.rotation.y = prop.rotation ?? 0;
+		group.add(post);
+		collider(rapier.ColliderDesc.cylinder(0.95, 0.2), Layer.static, prop.x, 0.95, prop.z);
 	}
 
 	/**

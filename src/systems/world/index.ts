@@ -1,4 +1,5 @@
 import { applyLighting } from '@art/lighting';
+import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
@@ -44,6 +45,29 @@ export function createWorldSystem(): GameSystem {
 	let fadeEl: HTMLDivElement | null = null;
 	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
 	const devPlanks = new Map<RoomId, BlockDef[]>();
+	/** The river kit, loaded after the title card so it stays out of the first load (M3a definition of done). */
+	let river: typeof RiverKit | null = null;
+	let riverLoading: Promise<void> | null = null;
+	/** Counts runs, so a start that waited on the river kit doesn't land in a run that has moved on. */
+	let runs = 0;
+
+	function loadRiver(): Promise<void> {
+		riverLoading ??= import('@art/kit/river/index').then(
+			(m) => void (river = m),
+			// Offline or a failed chunk: the river rooms build with the forest's kit instead.
+			() => undefined,
+		);
+		return riverLoading;
+	}
+
+	/** Enter a room, waiting for the river kit first if it's a river room and the kit is on its way. */
+	function enterWhenReady(roomId: RoomId, viaDoor: string | null, newRun = false): Promise<void> | void {
+		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enterRoom(roomId, viaDoor, newRun);
+		const run = runs;
+		return loadRiver().then(() => {
+			if (run === runs) enterRoom(roomId, viaDoor, newRun);
+		});
+	}
 
 	/**
 	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
@@ -72,6 +96,7 @@ export function createWorldSystem(): GameSystem {
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
 				attackOrigin: () => attackOrigin,
 				viaDoor,
+				river,
 				inCinematic: () => cinematics.size > 0,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -248,7 +273,10 @@ export function createWorldSystem(): GameSystem {
 				// A seal broken before the waystones existed (or before the river opened) lights them now.
 				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
 				lightWaystones(seal?.generation ?? c.kingdom.get().generation);
-				enterRoom(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);
+				runs++;
+				// The title card is behind us: fetch the river kit now, long before a heir can walk to the river.
+				if (RIVER_OPEN) void loadRiver();
+				void enterWhenReady(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);
 			});
 
 			if (typeof document !== 'undefined') {
@@ -258,7 +286,7 @@ export function createWorldSystem(): GameSystem {
 				c.overlay.appendChild(fadeEl);
 			}
 
-			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
+			c.debug.action('enterRoom', ((id: string, door?: string) => enterWhenReady(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.
 			c.debug.action('placePlank', ((id: string, x: number, z: number, w: number, d: number) => {
@@ -279,6 +307,7 @@ export function createWorldSystem(): GameSystem {
 							gaps: built.gaps,
 							falls,
 							buildMs: lastBuildMs,
+							riverKit: river !== null,
 						}
 					: null,
 			);

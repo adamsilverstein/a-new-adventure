@@ -15,15 +15,48 @@ const x0 = (r: Rect) => r.x - r.w / 2;
 const x1 = (r: Rect) => r.x + r.w / 2;
 const z0 = (r: Rect) => r.z - r.d / 2;
 const z1 = (r: Rect) => r.z + r.d / 2;
-const overlaps = (a: Rect, b: Rect) => x0(a) < x1(b) - EPS && x0(b) < x1(a) - EPS && z0(a) < z1(b) - EPS && z0(b) < z1(a) - EPS;
+export const overlaps = (a: Rect, b: Rect): boolean => x0(a) < x1(b) - EPS && x0(b) < x1(a) - EPS && z0(a) < z1(b) - EPS && z0(b) < z1(a) - EPS;
 const rect = ({ x, z, w, d }: Rect): Rect => ({ x, z, w, d });
 
-/** `rects` cut into pieces that don't overlap: each loses what earlier ones already cover. */
+/** Whether two rectangles overlap or share a stretch of edge. */
+export const meets = (a: Rect, b: Rect): boolean =>
+	x0(a) <= x1(b) + EPS && x0(b) <= x1(a) + EPS && z0(a) <= z1(b) + EPS && z0(b) <= z1(a) + EPS && (Math.min(x1(a), x1(b)) - Math.max(x0(a), x0(b)) > EPS || Math.min(z1(a), z1(b)) - Math.max(z0(a), z0(b)) > EPS);
+
+/**
+ * `rects` cut into pieces that don't overlap. Rectangles that share a whole edge
+ * join first, and the longest go first, so a channel stays one piece and what
+ * crosses it is cut round it.
+ */
 export function disjoint(rects: readonly Rect[]): Rect[] {
 	const out: Rect[] = [];
-	for (const r of rects) {
+	const long = (r: Rect) => Math.max(r.w, r.d);
+	for (const r of merged(rects).sort((a, b) => long(b) - long(a))) {
 		const under = out.filter((o) => overlaps(o, r));
 		out.push(...(under.length ? subtractRects(rect(r), under) : [rect(r)]));
+	}
+	return out;
+}
+
+/** Joins rectangles that share a whole edge, until none do. */
+export function merged(rects: readonly Rect[]): Rect[] {
+	const out = rects.map(rect);
+	const same = (a: number, b: number) => Math.abs(a - b) < EPS;
+	for (let joined = true; joined; ) {
+		joined = false;
+		for (let i = 0; i < out.length && !joined; i++) {
+			for (let j = i + 1; j < out.length && !joined; j++) {
+				const a = out[i]!;
+				const b = out[j]!;
+				const row = same(z0(a), z0(b)) && same(z1(a), z1(b)) && (same(x1(a), x0(b)) || same(x1(b), x0(a)));
+				const column = same(x0(a), x0(b)) && same(x1(a), x1(b)) && (same(z1(a), z0(b)) || same(z1(b), z0(a)));
+				if (!row && !column) continue;
+				const lo = row ? Math.min(x0(a), x0(b)) : Math.min(z0(a), z0(b));
+				const hi = row ? Math.max(x1(a), x1(b)) : Math.max(z1(a), z1(b));
+				out[i] = row ? { x: (lo + hi) / 2, z: a.z, w: hi - lo, d: a.d } : { x: a.x, z: (lo + hi) / 2, w: a.w, d: hi - lo };
+				out.splice(j, 1);
+				joined = true;
+			}
+		}
 	}
 	return out;
 }
@@ -80,9 +113,6 @@ export function openBanks(r: Rect, joined: readonly Rect[]): WaterBank[] {
 	}
 	return out;
 }
-
-/** The current's axis for a piece of water: along the block it came from, so fragments of one channel flow together. */
-export const flowAxis = (r: Rect): 'x' | 'z' => (r.w >= r.d ? 'x' : 'z');
 
 export interface BridgeLayout {
 	/** The whole bridge, rails included: where the kit piece and the deep water under it go. */

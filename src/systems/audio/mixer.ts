@@ -1,4 +1,5 @@
 import type { Settings } from '@core/settings';
+import { hallImpulse } from './space';
 
 /** Every cue and music layer plays into one of these. All three feed `master`. */
 export type BusId = 'music' | 'sfx' | 'ui';
@@ -15,6 +16,18 @@ const TRIM: Record<BusId, number> = { music: 1, sfx: 1 / 0.9, ui: 1 / 0.9 };
 export const DUCK_LEVEL = 0.35;
 const DUCK_IN = 0.08;
 const DUCK_OUT = 0.25;
+
+/**
+ * How much of each bus goes to the shared hall (#262), so the music and the
+ * effects sound like one place. The music sits deep in it; effects only a
+ * little, so a fight stays clear. A cue can send more of itself (`CueDef.wet`).
+ */
+export const HALL_SEND: Record<BusId, number> = { music: 0.42, sfx: 0.08, ui: 0.06 };
+
+export interface MixerOptions {
+	/** Build the hall. Off for the cue measurements, whose length budget is the dry sound. */
+	hall?: boolean;
+}
 
 export interface BusLevels {
 	master: number;
@@ -38,21 +51,27 @@ export function busLevels(s: Pick<Settings, 'volume' | 'musicVolume' | 'sfxVolum
  *
  *   music -> duck -\
  *   sfx -----------+-> master -> limiter -> destination
- *   ui ------------/
+ *   ui ------------/      ^
+ *    (each, a little) -> hall
  *
  * Ducking has its own gain under the music bus, so the music slider and a
- * cinematic never fight over one AudioParam.
+ * cinematic never fight over one AudioParam. Every bus sends some of itself
+ * to one hall after its slider, so its echo follows the slider too.
  */
 export class Mixer {
 	readonly master: GainNode;
 	private readonly buses: Record<BusId, GainNode>;
 	private readonly duckGain: GainNode;
+	/** Extra hall sends for cues that want more space, one per bus, at the bus's level. */
+	private readonly sends: Partial<Record<BusId, GainNode>> = {};
+	private readonly hall: AudioNode | null;
 	private levels: BusLevels;
 	private ducked = false;
 
 	constructor(
 		private readonly ac: BaseAudioContext,
 		settings: Pick<Settings, 'volume' | 'musicVolume' | 'sfxVolume'>,
+		opts: MixerOptions = {},
 	) {
 		this.levels = busLevels(settings);
 		this.master = ac.createGain();
@@ -72,6 +91,39 @@ export class Mixer {
 			return g;
 		};
 		this.buses = { music: bus('music', this.duckGain), sfx: bus('sfx', this.master), ui: bus('ui', this.master) };
+		this.hall = opts.hall === false || typeof (ac as Partial<BaseAudioContext>).createConvolver !== 'function' ? null : this.buildHall();
+	}
+
+	/**
+	 * Where a cue sends extra of itself into the hall. It follows the bus's
+	 * slider. Null without a hall.
+	 */
+	send(id: BusId): AudioNode | null {
+		if (!this.hall) return null;
+		let g = this.sends[id];
+		if (!g) {
+			g = this.ac.createGain();
+			g.gain.value = this.levels[id];
+			g.connect(this.hall);
+			this.sends[id] = g;
+		}
+		return g;
+	}
+
+	private buildHall(): AudioNode {
+		const ac = this.ac;
+		const conv = ac.createConvolver();
+		conv.buffer = hallImpulse(ac);
+		conv.connect(this.master);
+		const tap = (from: AudioNode, level: number) => {
+			const g = ac.createGain();
+			g.gain.value = level;
+			from.connect(g).connect(conv);
+		};
+		tap(this.duckGain, HALL_SEND.music);
+		tap(this.buses.sfx, HALL_SEND.sfx);
+		tap(this.buses.ui, HALL_SEND.ui);
+		return conv;
 	}
 
 	/** Where a cue or a music layer connects its output. */
@@ -88,7 +140,10 @@ export class Mixer {
 		this.levels = busLevels(settings);
 		const t = this.ac.currentTime;
 		this.master.gain.setTargetAtTime(this.levels.master, t, 0.02);
-		for (const id of ['music', 'sfx', 'ui'] as const) this.buses[id].gain.setTargetAtTime(this.levels[id], t, 0.02);
+		for (const id of ['music', 'sfx', 'ui'] as const) {
+			this.buses[id].gain.setTargetAtTime(this.levels[id], t, 0.02);
+			this.sends[id]?.gain.setTargetAtTime(this.levels[id], t, 0.02);
+		}
 	}
 
 	/** Pull the music down under a cinematic, or bring it back. */

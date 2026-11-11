@@ -18,6 +18,10 @@ export interface CueDef {
 	maxLength: number;
 	/** The same cue asked for again within this many seconds is dropped (one chime for a chest and its note). */
 	minGap?: number;
+	/** Extra share of the cue sent to the shared hall, over its bus's own send: musical moments ring out like the music. */
+	wet?: number;
+	/** Played on the guitars (`Synth.pluck`), so the engine renders its notes ahead for each new key. */
+	strings?: boolean;
 	/** Transposed to the current generation's key (the heirloom chime). */
 	keyed?: boolean;
 	/**

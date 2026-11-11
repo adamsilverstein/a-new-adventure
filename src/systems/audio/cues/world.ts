@@ -92,7 +92,7 @@ export const WORLD_CUES = {
 				s.tone(t + i * 0.055, 'triangle', 1318.5 * p, 1318.5 * p, 0.2, 0.16 * gain);
 				s.tone(t + i * 0.055 + 0.03, 'sine', 1975.5 * p, 1975.5 * p, 0.22, 0.1 * gain);
 			}
-			[-12, -5, 0, 4, 7].forEach((n, i) => s.pluck(t + 0.5 + i * 0.035, 'nylon', (C5 / 2) * semis(n) * pitch, 0.19 * gain, { vel: 0.75, damp: 1.3 - i * 0.03 }));
+			[-12, -5, 0, 4, 7].forEach((n, i) => s.pluck(t + 0.5 + i * 0.035, 'nylon', (C5 / 2) * semis(n) * pitch, 0.1 * gain, { vel: 0.75, damp: 1.3 - i * 0.03 }));
 		},
 	},
 } satisfies Record<string, CueDef>;

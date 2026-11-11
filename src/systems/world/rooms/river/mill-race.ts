@@ -54,12 +54,12 @@ const cleared = deriveState(base, {
 	removeBlocks: ['race-n'],
 	addBlocks: [
 		{ id: 'race-n-1', kind: 'gap', x: -3.25, z: -2.35, w: 1.5, d: 1.7 },
-		{ id: 'mill-bridge', kind: 'plank', x: -3.25, z: -0.75, w: 1.5, d: 1.5 },
+		{ id: 'race-bridge-n', kind: 'plank', x: -3.25, z: -0.75, w: 1.5, d: 1.5 },
 		{ id: 'race-n-2', kind: 'gap', x: -3.25, z: 1.375, w: 1.5, d: 2.75 },
 	],
 	addProps: [
-		{ id: 'willow-crate-1', kind: 'crate', x: 4.5, z: -5.5, loot: 3 },
-		{ id: 'willow-crate-2', kind: 'crate', x: 5.4, z: -6.3, loot: 3 },
+		{ id: 'crate-willow-1', kind: 'crate', x: 4.5, z: -5.5, loot: 3 },
+		{ id: 'crate-willow-2', kind: 'crate', x: 5.4, z: -6.3, loot: 3 },
 	],
 });
 

@@ -350,7 +350,7 @@ describe('river set A states (#275)', () => {
 		const room = ROOMS['mill-race']!;
 		const chest = prop(room, 'mill-chest');
 		const cleared = room.states.cleared;
-		expect(cleared.blocks.filter((b) => b.kind === 'plank').map((b) => b.id).sort()).toEqual(['mill-bridge', 'race-bridge']);
+		expect(cleared.blocks.filter((b) => b.kind === 'plank').map((b) => b.id).sort()).toEqual(['race-bridge', 'race-bridge-n']);
 		const oneBridge: RoomDef = { ...room, states: { ...room.states, cleared: { ...cleared, blocks: cleared.blocks.filter((b) => b.id !== 'race-bridge') } } };
 		expect(reaches(oneBridge, 'east', chest, false, CHEST_REACH, 'cleared')).toBe(true);
 		expect(reaches(room, 'east', chest, false, CHEST_REACH, 'collapsed')).toBe(false);

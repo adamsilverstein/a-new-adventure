@@ -4,7 +4,7 @@ import { stringBank, type VoiceId } from '../string-bank';
 import { makeNoise, Synth } from '../synth';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
@@ -24,13 +24,28 @@ export const ECHO_WET = 0.2;
 const ECHO_FEEDBACK = 0.34;
 
 /** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
-const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore'];
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river'];
 
-/** The guitar each stem plays, for warming its notes. The fight's bass is the only muted one. */
-const STEM_VOICE: Record<StemId, VoiceId> = { pad: 'swell', melody: 'nylon', waltz: 'nylon', explore: 'twelve', combat: 'muted' };
+/** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass is the only muted string. */
+export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
+	if (note.drum || note.inst) return null;
+	switch (stem) {
+		case 'pad':
+			return 'swell';
+		case 'melody':
+		case 'waltz':
+			return 'nylon';
+		case 'explore':
+			return 'twelve';
+		case 'river':
+			return note.note <= -12 ? 'nylon' : 'twelve';
+		case 'combat':
+			return note.note < -24 ? 'muted' : null;
+	}
+}
 
 /** Where each player stands, left to right, so the band has some width. */
-const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06 };
 
 /** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
 export const CLEAR_HANDOVER = 0.5;
@@ -119,10 +134,16 @@ export class Music {
 		if (this.warmed.has(key)) return;
 		this.warmed.add(key);
 		const bank = stringBank(this.ac);
+		const notes = new Map<VoiceId, Set<number>>();
 		for (const id of STEMS) {
-			const hzs = SCORE[id].filter((n) => !n.drum && !n.inst && (id !== 'combat' || n.note < -24)).map((n) => C5 * semis(n.note + key));
-			bank.warm(STEM_VOICE[id], new Set(hzs));
+			for (const n of SCORE[id]) {
+				const voice = noteVoice(id, n);
+				if (!voice) continue;
+				if (!notes.has(voice)) notes.set(voice, new Set());
+				notes.get(voice)!.add(C5 * semis(n.note + key));
+			}
 		}
+		for (const [voice, hzs] of notes) bank.warm(voice, hzs);
 	}
 
 	/**
@@ -323,6 +344,8 @@ export class Music {
 				return s.pluck(t, 'nylon', hz, (note.note < -12 ? 0.09 : 0.06) * (0.5 + 0.5 * vel), { vel, damp });
 			case 'explore':
 				return s.pluck(t, 'twelve', hz, 0.13 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
+			case 'river':
+				return s.pluck(t, noteVoice(stem, note)!, hz, (note.note <= -12 ? 0.1 : 0.12) * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'combat':
 				// Low notes are the muted bass string; the fills' runs and stabs are on the marimba, in support.
 				if (note.drum) return drum(s, t, note.drum, vel);

@@ -17,15 +17,21 @@ const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 
 describe('layer gains', () => {
 	it('gives each game state its own mix', () => {
-		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, combat: 0 });
+		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0 });
 		expect(layerGains(forest)).toMatchObject({ explore: 1, waltz: 0, combat: 0 });
 		expect(layerGains(forest).melody).toBeLessThan(0.5);
 		const fight = layerGains({ ...forest, enemies: 3 });
 		expect(fight.combat).toBe(1);
 		expect(fight.melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...CALM_VILLAGE, enemies: 1 })).toMatchObject({ combat: 1, waltz: 0.5 });
-		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, combat: 1 });
-		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, combat: 0 });
+		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1 });
+		// The river (#283): its own falling ripple in place of the forest's arpeggio, and in place of it in the troll's fight.
+		const river: MusicState = { ...CALM_VILLAGE, area: 'river' };
+		expect(layerGains(river)).toMatchObject({ river: 1, explore: 0, waltz: 0, combat: 0 });
+		expect(layerGains(river).melody).toBeLessThan(layerGains(forest).melody);
+		expect(layerGains({ ...river, guardian: true })).toMatchObject({ river: 0.6, explore: 0, combat: 1 });
+		expect(layerGains(forest).river).toBe(0);
+		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0 });
 	});
 });
 

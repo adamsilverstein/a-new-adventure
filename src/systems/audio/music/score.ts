@@ -13,8 +13,8 @@ export const BARS = 16;
 export const LOOP_BEATS = BARS * BEATS_PER_BAR;
 
 /** The stems, all on one clock. Game state only moves their gains. */
-export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'combat';
-export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'combat'];
+export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'river' | 'combat';
+export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'combat'];
 
 /** A note in the loop. `beat` counts from the loop's start; `dur` is in beats. */
 export interface NoteEvent {
@@ -120,6 +120,19 @@ const explore: NoteEvent[] = CHORDS.flatMap((chord, i) => {
 	return notes;
 });
 
+/**
+ * The river (#283): the thumb low on the root, then a ripple falling down
+ * the chord on the twelve-string, like water running over stones. Every
+ * other bar one more note trails after it. Notes from C4 down are the nylon's.
+ */
+const river: NoteEvent[] = CHORDS.flatMap((chord, i) => [
+	{ beat: at(i + 1, 0), note: chord[0]! - 12, dur: 3, vel: 0.8 },
+	{ beat: at(i + 1, 1), note: chord[2]! + 12, dur: 1, vel: 0.5 },
+	{ beat: at(i + 1, 1.5), note: chord[1]! + 12, dur: 1, vel: 0.42 },
+	{ beat: at(i + 1, 2), note: chord[0]! + 12, dur: 1.5, vel: 0.38 },
+	...(i % 2 === 1 ? [{ beat: at(i + 1, 2.5), note: chord[2]!, dur: 1.5, vel: 0.32 }] : []),
+]);
+
 /** Shaker on the off-beats only: the even eighths made the fight sound machine-made. */
 const shaker = (bar: number, vel = 1): NoteEvent[] =>
 	[0.5, 1.5, 2.5].map((b) => ({ beat: at(bar, b), note: 0, dur: 0.25, vel: 0.75 * vel, drum: 'shaker' as const }));
@@ -197,6 +210,6 @@ export const RESOLVE: readonly { at: number; note: NoteEvent }[] = [0.12, 0.22, 
 	note: { beat: 0, note: 0, dur: 0.25, vel: 0.35 + k * 0.15, drum: 'tom' as const },
 }));
 
-export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, combat };
+export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, river, combat };
 
 export const secondsPerBeat = (bpm = BPM) => 60 / bpm;

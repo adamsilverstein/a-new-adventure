@@ -351,7 +351,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'pillar':
 				if (block.id === 'well') buildWell(block);
 				// The kit bridge and mill draw their own rails and wheel: these blocks keep only their colliders.
-				else if (bridge?.rails.has(block.id ?? '') || (millBlock && block.id === 'mill-wheel')) solidCollider(block, block.h ?? 3);
+				else if (bridge?.drawn.has(block.id ?? '') || (millBlock && block.id === 'mill-wheel')) solidCollider(block, block.h ?? 3);
 				else if (river && block === millBlock) buildMill(river, block);
 				else solidPiece(block, block.h ?? 3, blockPiece(block), 'interior', `block:${block.id ?? block.kind}`);
 				break;
@@ -1124,14 +1124,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const p of pieces) animateWater(p, t);
 		});
 		if (!bridge) return;
-		const { rect, along, condition, gaps, fills } = bridge;
+		const { rect, along, condition, look, gaps, fills } = bridge;
 		const z = along === 'z';
-		const piece = riverKit.bridge({ w: z ? rect.w : rect.d, d: z ? rect.d : rect.w, condition, gaps, along, seed: seedOf('bridge'), burnt });
+		const piece = riverKit.bridge({ w: z ? rect.w : rect.d, d: z ? rect.d : rect.w, condition: look, gaps, along, seed: seedOf('bridge'), burnt });
 		piece.position.set(rect.x, 0, rect.z);
 		piece.name = `bridge:${condition}`;
 		group.add(piece);
 		// Sound boards beside a gap or weak plank that doesn't span the deck.
-		if (condition === 'broken') {
+		if (look === 'broken') {
 			for (const f of fills) {
 				const deck = riverKit.deckPlank({ w: z ? f.w : f.d, d: z ? f.d : f.w, seed: seedOf(`deck:${f.x}:${f.z}`), burnt });
 				deck.position.set(f.x, 0, f.z);

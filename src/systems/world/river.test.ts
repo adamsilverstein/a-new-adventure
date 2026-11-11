@@ -53,7 +53,7 @@ describe('the troll bridge', () => {
 		expect(layout.along).toBe('z');
 		expect(layout.rect).toMatchObject({ x: 0, w: 5.6, d: 22 });
 		expect(layout.deck.w).toBeCloseTo(5);
-		expect([...layout.rails].sort()).toEqual(['rail-e', 'rail-w']);
+		expect([...layout.drawn].sort()).toEqual(['rail-e', 'rail-w']);
 		expect(layout.gaps).toHaveLength(3);
 		expect(layout.condition).toBe('broken');
 		// missing-1 and plank-2 cover part of the deck's width, so sound boards fill the rest of their rows.
@@ -72,9 +72,40 @@ describe('the troll bridge', () => {
 		const base = ruinedBridge.states.base;
 		const whole: RoomStateDef = { ...base, tell: { kind: 'mended', label: 'tell.mended' }, blocks: base.blocks.filter((b) => b.kind !== 'gap' && b.kind !== 'plank') };
 		const mended = bridgeLayout(base, whole, 'mended')!;
-		expect(mended.condition).toBe('mended');
+		expect(mended.look).toBe('mended');
 		expect(mended.gaps).toHaveLength(3);
-		expect(bridgeLayout(base, { ...base, tell: { kind: 'mended', label: 'tell.mended' } }, 'mended')!.condition).toBe('broken');
+		expect(bridgeLayout(base, { ...base, tell: { kind: 'mended', label: 'tell.mended' } }, 'mended')!.look).toBe('broken');
+	});
+
+	it('draws a fallen state that cuts its own break as a broken bridge, placed from the base rails', () => {
+		const base = ruinedBridge.states.base;
+		const keep = base.blocks.filter((b) => !['rail-w', 'rail-e', 'missing-1', 'plank-1', 'plank-2'].includes(b.id ?? ''));
+		// The shape #277's fallen state takes: rail stubs each end, river where the span was, logs across the ends, piers in the river.
+		const fallen: RoomStateDef = {
+			...base,
+			deeds: ['slain'],
+			blocks: [
+				...keep,
+				{ id: 'rail-w-s', kind: 'wall', x: -2.65, z: 6.7, w: 0.3, d: 8.6, h: 1 },
+				{ id: 'rail-e-s', kind: 'wall', x: 2.65, z: 6.7, w: 0.3, d: 8.6, h: 1 },
+				{ id: 'rail-w-n', kind: 'wall', x: -2.65, z: -9.575, w: 0.3, d: 2.85, h: 1 },
+				{ id: 'rail-e-n', kind: 'wall', x: 2.65, z: -9.575, w: 0.3, d: 2.85, h: 1 },
+				{ id: 'fallen-log-s', kind: 'rubble', x: 0, z: 2.6, w: 5, d: 0.6, h: 0.6 },
+				{ id: 'span-river', kind: 'water', x: 0, z: -2.65, w: 5, d: 10.5 },
+				{ id: 'stump-pier-1', kind: 'pillar', x: 0, z: -5, w: 0.8, d: 0.8, h: 0.6 },
+				{ id: 'stump-pier-2', kind: 'pillar', x: 0, z: 0, w: 0.8, d: 0.8, h: 0.6 },
+				{ id: 'fallen-log-n', kind: 'rubble', x: 0, z: -8.15, w: 5, d: 0.6, h: 0.6 },
+			],
+		};
+		const layout = bridgeLayout(base, fallen, 'fallen')!;
+		expect(layout.rect).toMatchObject({ x: 0, z: 0, w: 5.6, d: 22 });
+		expect(layout.condition).toBe('fallen');
+		expect(layout.look).toBe('broken');
+		expect(layout.gaps).toEqual([[-7.9, 2.6]]);
+		expect(layout.fills).toEqual([]);
+		expect([...layout.drawn].sort()).toEqual(['rail-e-n', 'rail-e-s', 'rail-w-n', 'rail-w-s', 'stump-pier-1', 'stump-pier-2']);
+		// Without a break of its own, the kit's fallen bridge.
+		expect(bridgeLayout(base, { ...base, blocks: keep }, 'fallen')!.look).toBe('fallen');
 	});
 
 	it('is only where a room has a pair of rails', () => {

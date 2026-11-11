@@ -101,5 +101,5 @@ test('media: the bridge up close', async ({ page }) => {
 		await page.screenshot({ path: `docs/pr-media/284/${file}.png` });
 	};
 	await shoot('ruined-bridge', { x: 1.5, z: -0.5 }, 'bridge-deck');
-	await shoot('ruined-bridge', { x: 0, z: 11.5 }, 'bridge-fallen', 'fallen');
+	await shoot('ruined-bridge', { x: 0, z: 6 }, 'bridge-fallen', 'fallen');
 });

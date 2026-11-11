@@ -191,6 +191,14 @@ describe('two regions (#287)', () => {
 		expect(tree.map((h) => h.turns.length)).toEqual([0, 0, 0, 1, 0]);
 		expect(turnLine(tree[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
 		expect(turnLine({ kind: 'silt', rooms: ['old-ford'] }, ROOMS)).toBe('After they fell, the river sank and left silt in the old ford');
+		// Unvisited rooms are never named (the map hides them too); with none visited the line names no room.
+		save.rooms['old-ford']!.visited = false;
+		save.regionEvents[0]!.rooms.push('heron-island');
+		expect(turnLine(familyTree(save, ROOMS)[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows and the toll house');
+		for (const id of save.regionEvents[0]!.rooms) if (save.rooms[id]) save.rooms[id]!.visited = false;
+		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([{ kind: 'flood', rooms: [] }]);
+		expect(turnLine({ kind: 'flood', rooms: [] }, ROOMS)).toBe('After they fell, the river rose');
+		expect(turnLine({ kind: 'silt', rooms: [] }, ROOMS)).toBe('After they fell, the river sank and left silt behind');
 		// An M2 save has no region events at all.
 		delete (save as Partial<typeof save>).regionEvents;
 		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([]);

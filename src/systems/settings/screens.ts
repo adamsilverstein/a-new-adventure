@@ -145,8 +145,9 @@ export const sealLine = (seal: { area: string | null }) => byArea('family.seal',
 
 const LIST = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
 
-/** "After they fell, the river rose over the mill race and the weir". */
+/** "After they fell, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
 export function turnLine(turn: HeirEntry['turns'][number], rooms: Record<RoomId, RoomDef>): string {
+	if (!turn.rooms.length) return t(`family.turn.${turn.kind}.unseen`);
 	const names = turn.rooms.map((id) => t('family.turn.room', { room: inSentence(roomName(rooms, id)) }));
 	return t(`family.turn.${turn.kind}`, { rooms: LIST.format(names) });
 }

@@ -86,9 +86,12 @@ export function registerSettingsStrings(): void {
 		'family.seal': 'Broke a seal',
 		'family.seal.forest': 'Broke the forest seal',
 		'family.seal.river': 'Broke the river seal',
-		// The river's turn (D37) that followed an heir. {rooms} is a list: "the mill race, the weir and the old ford".
+		// The river's turn (D37) that followed an heir. {rooms} lists the visited ones: "the mill race, the weir and the old ford".
 		'family.turn.flood': 'After they fell, the river rose over {rooms}',
 		'family.turn.silt': 'After they fell, the river sank and left silt in {rooms}',
+		// None of the rooms it changed has been visited, so none is named.
+		'family.turn.flood.unseen': 'After they fell, the river rose',
+		'family.turn.silt.unseen': 'After they fell, the river sank and left silt behind',
 		'family.turn.room': 'the {room}',
 		'family.none': 'Nothing changed yet',
 		'map.hint': 'Rooms the family has seen. Changed rooms show their tell.',

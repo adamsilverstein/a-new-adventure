@@ -39,7 +39,7 @@ export interface HeirEntry {
 	guardians: GuardianDeed[];
 	/** Seals this heir broke, the forest's first. */
 	seals: { sealId: string; area: RoomArea | null }[];
-	/** The river's turns that followed this heir, met by the next one. */
+	/** The river's turns that followed this heir, met by the next one. `rooms` holds only rooms the family has visited. */
 	turns: { kind: RegionEvent['kind']; rooms: RoomId[] }[];
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
@@ -84,7 +84,7 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 				.map(([sealId]) => ({ sealId, area: places.seals.get(sealId)?.area ?? null }))
 				.sort((a, b) => places.rank(a.sealId, 'seals') - places.rank(b.sealId, 'seals')),
 			// A turn dated generation N + 1 came at this heir's handoff, like the changes above.
-			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: [...e.rooms] })),
+			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: e.rooms.filter((id) => save.rooms[id]?.visited) })),
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
 		});
 	}

@@ -51,7 +51,8 @@ describe('chooseRiverTurn', () => {
 		const t = turn({}, [], 3, river.slice(0, 10))!;
 		for (const id of t.event.rooms) expect(river.slice(0, 10)).not.toContain(id);
 		expect(turn({}, [], 3, river)).toBeNull();
-		expect(chooseRiverTurn({ rooms: ROOMS, records: {}, generation: 7, previous: [], exclude: [], rng: new Rng(1) })).toBeNull();
+		const stubs = Object.fromEntries(Object.values(ROOMS).map((r) => [r.id, r.area === 'river' ? { ...r, states: { base: r.states.base } } : r]));
+		expect(chooseRiverTurn({ rooms: stubs, records: {}, generation: 7, previous: [], exclude: [], rng: new Rng(1) })).toBeNull();
 	});
 });
 
@@ -126,10 +127,10 @@ describe('a 20-generation kingdom across two regions', () => {
 		});
 	}
 
-	it('the real rooms keep the forest changing and fire no river turn until the river has flood states', () => {
+	it('the real rooms keep the forest changing, and their river turns move only flood states', () => {
 		for (let seed = 1; seed <= 10; seed++) {
 			const { handoffs } = simulate(ROOMS, seed);
-			expect(handoffs.every((h) => h.region === null)).toBe(true);
+			for (const c of handoffs.flatMap((h) => h.region?.changes ?? [])) expect(ROOMS[c.roomId]!.states[c.stateId]!.deeds).toContain('flood');
 			const forest = handoffs.flatMap((h) => h.changes).filter((c) => ROOMS[c.roomId]!.area === 'forest');
 			expect(forest.length, `seed ${seed}`).toBeGreaterThan(10);
 		}

@@ -1,3 +1,4 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
 
 /** The deck, bank to bank: the troll's fight floor (its spawn's `arena`). Matches guardian/'s stand-in deck, DEV_DECK. */
@@ -34,6 +35,55 @@ const base: RoomStateDef = {
 };
 
 /**
+ * The troll mended its bridge for a family that spared it or paid (#277): the gap and the weak
+ * planks are whole again. The troll and its post stay, and guardian/ decides how it greets the heir.
+ */
+const mended = deriveState(base, {
+	label: 'The troll mended its bridge',
+	tell: { kind: 'mended', label: 'tell.mended' },
+	deeds: ['spared', 'paid'],
+	removeBlocks: ['missing-1', 'plank-1', 'plank-2'],
+	addProps: [
+		// The troll's offcuts and coins left on the south bank, beside the deck, off the arena.
+		{ id: 'prize-mending-box', kind: 'chest', x: 1.8, z: 11.9, loot: 15, prize: true },
+	],
+});
+
+/**
+ * The family slew the troll and the span fell into the river with it (#277): the deck ends in
+ * broken timbers a third of the way out, and the north door is gone for good. Every later heir
+ * takes the old ford, which toll-house's `openedBy` opens on this state.
+ */
+const fallen = deriveState(base, {
+	label: 'The span fell into the river',
+	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	deeds: ['slain'],
+	from: ['base', 'mended'],
+	removeBlocks: ['rail-w', 'rail-e', 'missing-1', 'plank-1', 'plank-2'],
+	addBlocks: [
+		// What's left of the deck, rail to rail, ending in the timbers that broke.
+		{ id: 'rail-w-s', kind: 'wall', x: -2.65, z: 6.7, w: 0.3, d: 8.6, h: 1 },
+		{ id: 'rail-e-s', kind: 'wall', x: 2.65, z: 6.7, w: 0.3, d: 8.6, h: 1 },
+		{ id: 'fallen-log-s', kind: 'rubble', x: 0, z: 2.6, w: 5.6, d: 0.5, h: 0.45 },
+		// The river runs through where the span was, round two stumps of its piers.
+		{ id: 'span-river', kind: 'water', x: 0, z: -2.65, w: 5, d: 10.5 },
+		{ id: 'stump-pier-1', kind: 'pillar', x: -1.2, z: -1, w: 0.7, d: 0.7, h: 0.8 },
+		{ id: 'stump-pier-2', kind: 'pillar', x: 1.3, z: -5.2, w: 0.7, d: 0.7, h: 0.6 },
+		// The north end's stub, seen across the water.
+		{ id: 'fallen-log-n', kind: 'rubble', x: 0, z: -8.15, w: 5.6, d: 0.5, h: 0.45 },
+		{ id: 'rail-w-n', kind: 'wall', x: -2.65, z: -9.6, w: 0.3, d: 2.9, h: 1 },
+		{ id: 'rail-e-n', kind: 'wall', x: 2.65, z: -9.6, w: 0.3, d: 2.9, h: 1 },
+	],
+	removeProps: ['toll-post'],
+	addProps: [
+		// What the troll kept under its bridge, washed up on the broken end.
+		{ id: 'prize-troll-hoard', kind: 'chest', x: 1, z: 4.8, loot: 15, prize: true },
+	],
+	spawns: [],
+	blockedDoors: ['north'],
+});
+
+/**
  * The troll's bridge. A long, narrow deck runs bank to bank between rails, with the river
  * under both sides; the 2 m banks at each end are off the deck, so walking off it while
  * the troll sits spares it. The weak planks and the gap match the deck guardian/ tuned
@@ -50,5 +100,5 @@ export const ruinedBridge: RoomDef = {
 		{ id: 'south', side: 'south', offset: 0, to: 'bridge-foot', toDoor: 'north' },
 		{ id: 'north', side: 'north', offset: 0, to: 'river-seal', toDoor: 'south' },
 	],
-	states: { base },
+	states: { base, mended, fallen },
 };

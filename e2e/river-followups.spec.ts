@@ -27,9 +27,13 @@ const witnesses = (page: Page) =>
 		return (g.ctx.entities.interactables.all() as { id: string }[]).map((i) => i.id).filter((id) => id.startsWith(`${g.currentRoom}:npc:`)).sort();
 	});
 
-/** Stand at (x, z), press interact, and give back who spoke. Polls, as story.spec does: the line follows the press by a frame or two. */
+/**
+ * Stand at (x, z), press interact, and give back who spoke. Polls, as story.spec does: the line
+ * follows the press by a frame or two. Counts spoken lines only, since the room's place line can land in between.
+ */
 async function talkAt(page: Page, x: number, z: number): Promise<string | null> {
-	const shown = () => page.evaluate(() => (window.__game as Any).story.shown.length as number);
+	const spoken = () => page.evaluate(() => ((window.__game as Any).story.shown as { speaker: string | null }[]).filter((l) => l.speaker).map((l) => l.speaker));
+	const shown = async () => (await spoken()).length;
 	const before = await shown();
 	await page.evaluate(
 		([px, pz]) => {
@@ -43,7 +47,7 @@ async function talkAt(page: Page, x: number, z: number): Promise<string | null> 
 		[x, z],
 	);
 	await expect.poll(shown).toBeGreaterThan(before);
-	return page.evaluate(() => (window.__game as Any).story.shown.at(-1).speaker as string | null);
+	return (await spoken()).at(-1) ?? null;
 }
 
 /** Every door tell caption built in the room. */

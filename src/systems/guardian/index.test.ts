@@ -36,7 +36,13 @@ const sealRoom: RoomDef = {
 	states: { base: { label: 'Seal', blocks: [], props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] } },
 };
 const village: RoomDef = { ...sealRoom, id: 'village', states: { base: { label: 'Village', blocks: [], props: [], spawns: [] } } };
-const riverSeal: RoomDef = { ...sealRoom, id: 'river-seal', states: { base: { label: 'River seal', blocks: [], props: [{ id: 'river-seal', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] } } };
+const riverSeal: RoomDef = {
+	...sealRoom,
+	id: 'river-seal',
+	states: {
+		base: { label: 'River seal', blocks: [{ id: 'portcullis', kind: 'wall', x: 0, z: -7.55, w: 3.6, d: 0.4, h: 3.2 }], props: [{ id: 'river-seal', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] },
+	},
+};
 const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck, 'river-seal': riverSeal };
 
 function setup(storage = new MemoryStorage()) {
@@ -74,7 +80,7 @@ function setup(storage = new MemoryStorage()) {
 	const names = () => events.map((e) => e.type);
 	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string } | null);
 	const debugSnapshot = () => ctx.debug.snapshot();
-	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot };
+	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
 }
 
 /** Beat it down to its kneel. */
@@ -432,7 +438,7 @@ describe('guardian system, the bridge troll', () => {
 		post(s)!.interact();
 		expect(payloads(s, 'pouch:spend')).toEqual([expect.objectContaining({ coins: 30, reason: 'toll' })]);
 		expect(payloads(s, 'guardian:toll')).toEqual([{ guardianId: 'troll', roomId: 'test-deck', coins: 30, generation: 1 }]);
-		expect(payloads(s, 'guardian:resolved')).toEqual([{ guardianId: 'troll', roomId: 'test-deck', outcome: 'paid', generation: 1 }]);
+		expect(payloads(s, 'guardian:resolved')).toEqual([{ guardianId: 'troll', roomId: 'test-deck', outcome: 'paid', generation: 1, seal: { id: 'river-seal', broken: false } }]);
 		// guardian:toll comes first, then the outcome.
 		expect(s.names().indexOf('guardian:toll')).toBeLessThan(s.names().indexOf('guardian:resolved'));
 		const heirName = s.kingdom.get().heir.name;
@@ -672,5 +678,90 @@ describe('guardian system, the bridge troll', () => {
 		enterDeck(s);
 		expect(Object.keys(s.kingdom.get().guardians).sort()).toEqual(['old-stag', 'troll']);
 		expect(s.kingdom.get().guardians.troll?.met).toEqual([1]);
+	});
+
+	it('says which seal a resolved guardian keeps, and whether it still stands (hud/ reads it)', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ guardianId: 'old-stag', seal: { id: 'seal-stone', broken: false } });
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		// The forest seal is broken; the troll's own seal still stands, so the way to it is news.
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		expect(payloads(s, 'guardian:resolved').at(-1)).toMatchObject({ guardianId: 'troll', outcome: 'spared', seal: { id: 'river-seal', broken: false } });
+		// A later heir, once the river seal is broken too.
+		s.enter('river-seal');
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('glade');
+		s.enter('seal');
+		expect(payloads(s, 'guardian:resolved').at(-1)).toMatchObject({ guardianId: 'old-stag', outcome: 'passed', seal: { id: 'seal-stone', broken: true } });
+	});
+
+	it('after the river seal, the caption points at the castle gate and light runs to the portcullis (#215)', () => {
+		const s = setup();
+		const sealOf = () => s.debugSnapshot().seal as { way: { run: number; glow: number } };
+		const afterSeal = () => payloads(s, 'bark:show').filter((p) => (p as { id: string }).id === 'seal-after');
+		const gateBars = () => {
+			const bars: unknown[] = [];
+			s.scene.traverse((o) => void (o.name === 'guardian:seal-way:bar' && bars.push(o)));
+			return bars;
+		};
+		pouchOf(s, 45);
+		enterDeck(s);
+		post(s)!.interact();
+		s.enter('river-seal');
+		expect(sealOf().way).toEqual({ run: 0, glow: 0 });
+		expect(gateBars().length).toBeGreaterThan(3);
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.step(1.5);
+		expect(sealOf().way.run).toBe(0);
+		// The light sets off after the burst and reaches the gate during the montage.
+		s.step(1);
+		expect(sealOf().way.run).toBeGreaterThan(0);
+		expect(sealOf().way.run).toBeLessThan(1);
+		s.step(1);
+		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
+		// The shot ends (or is skipped): the caption names the gate, and the gate stays lit while it is up.
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect(afterSeal()).toHaveLength(1);
+		expect(afterSeal()[0]).toMatchObject({ text: 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.', durationMs: 7000 });
+		s.step(6.9);
+		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
+		s.step(1.5);
+		expect(sealOf().way.glow).toBe(0);
+		// A later visit: the seal is spent and nothing points anywhere.
+		s.enter('village');
+		s.enter('river-seal');
+		s.step(1);
+		expect(sealOf().way).toEqual({ run: 0, glow: 0 });
+	});
+
+	it('a skipped river seal still lights the whole way to the gate', () => {
+		const s = setup();
+		pouchOf(s, 45);
+		enterDeck(s);
+		post(s)!.interact();
+		s.enter('river-seal');
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.step(2);
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect((s.debugSnapshot().seal as { way: unknown }).way).toEqual({ run: 1, glow: 1 });
+	});
+
+	it('the forest seal has no gate beyond it: no light runs anywhere', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		let bars = 0;
+		s.scene.traverse((o) => void (o.name === 'guardian:seal-way:bar' && bars++));
+		expect(bars).toBe(0);
 	});
 });

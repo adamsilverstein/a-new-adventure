@@ -330,8 +330,16 @@ export interface SealView {
 	 * BEATS), or null while the seal is whole. A seal broken before this room
 	 * was entered shows its final, spent look.
 	 */
-	animate(realDt: number, ready: boolean, breakMs: number | null): void;
+	animate(realDt: number, ready: boolean, breakMs: number | null, way?: { run: number; glow: number }): void;
 	dispose(): void;
+}
+
+/** The gate the light runs to once the seal breaks, relative to the seal: its face, width and height. */
+export interface SealGate {
+	dx: number;
+	dz: number;
+	w: number;
+	h: number;
 }
 
 /** world/'s stone is 1.2 x 2.6 x 0.7; its face towards the heir is at z +0.35. */
@@ -348,6 +356,8 @@ const CRACKS: [number, number, number, number][] = [
 	[0.32, 1.85, 0.3, -1.3],
 ];
 
+/** The rails of light start this far from the seal's centre, clear of its ring. */
+const WAY_FROM = 1.2;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 
 /**
@@ -356,7 +366,7 @@ const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
  * light run up its face, then the light bursts out: a column into the sky and
  * a wave across the ground.
  */
-export function createSealView(): SealView {
+export function createSealView(gate?: SealGate): SealView {
 	const group = new Group();
 	group.name = 'guardian:seal';
 	const glow = new MeshStandardMaterial({ color: 0xcfe9ff, emissive: 0x7fc8ff, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0.9 });
@@ -389,11 +399,58 @@ export function createSealView(): SealView {
 	}
 	group.add(ring, shaft, wave, cracks);
 
+	// The way on (#215): two rails of light from the seal to the gate, and the gate's bars lit.
+	const wayMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false });
+	const wayGeometry = new BoxGeometry(1, 1, 1);
+	const way = new Group();
+	way.name = 'guardian:seal-way';
+	way.visible = false;
+	const rails: Mesh[] = [];
+	if (gate) {
+		const length = Math.hypot(gate.dx, gate.dz);
+		way.rotation.y = Math.atan2(gate.dx, gate.dz);
+		// Either side of the stone, so the kneel shot sees them past it.
+		for (const side of [-1, 1]) {
+			const rail = new Mesh(wayGeometry, wayMat);
+			rail.position.set(side * Math.min(1.1, gate.w / 2 - 0.3), 0.05, WAY_FROM);
+			rail.userData.length = length - WAY_FROM;
+			rails.push(rail);
+			way.add(rail);
+		}
+		const bars = Math.max(3, Math.round(gate.w / 0.6));
+		for (let i = 0; i < bars; i++) {
+			const bar = new Mesh(wayGeometry, wayMat);
+			bar.name = 'guardian:seal-way:bar';
+			bar.scale.set(0.08, gate.h - 0.3, 0.05);
+			bar.position.set(-gate.w / 2 + ((i + 0.5) * gate.w) / bars, (gate.h - 0.3) / 2, length - 0.04);
+			way.add(bar);
+		}
+		for (const y of [0.9, gate.h - 0.5]) {
+			const cross = new Mesh(wayGeometry, wayMat);
+			cross.name = 'guardian:seal-way:bar';
+			cross.scale.set(gate.w, 0.08, 0.05);
+			cross.position.set(0, y, length - 0.04);
+			way.add(cross);
+		}
+		group.add(way);
+	}
+
 	let clock = 0;
 	return {
 		group,
-		animate(realDt, ready, breakMs) {
+		animate(realDt, ready, breakMs, lit) {
 			clock += realDt;
+			way.visible = !!lit && lit.glow > 0.01;
+			if (way.visible && lit) {
+				// A slow pulse, well under the flash limit.
+				wayMat.opacity = lit.glow * (0.6 + Math.sin(clock * 2.4) * 0.15);
+				for (const rail of rails) {
+					const len = Math.max(0.001, (rail.userData.length as number) * lit.run);
+					rail.scale.set(0.12, 0.03, len);
+					rail.position.z = WAY_FROM + len / 2;
+				}
+				for (const m of way.children) if (m.name === 'guardian:seal-way:bar') m.visible = lit.run >= 1;
+			}
 			if (breakMs === null) {
 				ring.visible = true;
 				ring.scale.setScalar(1);
@@ -434,6 +491,8 @@ export function createSealView(): SealView {
 			column.dispose();
 			waveMat.dispose();
 			crackMat.dispose();
+			wayMat.dispose();
+			wayGeometry.dispose();
 			torus.dispose();
 			shaftGeometry.dispose();
 			waveGeometry.dispose();

@@ -129,6 +129,16 @@ export const SEAL_KEEPERS: Record<string, string> = {
 	'river-seal': 'troll',
 };
 
+/**
+ * After a seal breaks (#215): the caption that says where to go next and, for a
+ * seal with a way on beyond it, the block in its room the light runs to (the
+ * river seal's castle portcullis).
+ */
+export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
+	'seal-stone': { caption: 'seal.after' },
+	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
+};
+
 /** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
 export const TOLLS: Record<string, number> = { troll: 30 };
 

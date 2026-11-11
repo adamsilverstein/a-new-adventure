@@ -4,7 +4,7 @@ import type { GuardianMemory } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
-import { ROOMS, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
+import { ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
 import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
 import {
 	befriendFighter,
@@ -22,11 +22,11 @@ import {
 	type FighterAction,
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
-import { DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, TALK, TOLLS } from './tuning';
+import { DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, TALK, TOLLS } from './tuning';
 import { createTrollView } from './troll-view';
-import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, montageRooms, flickerState, type MontageRoom } from './cinematic';
+import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
-import { createGuardianView, createSealView, type GuardianView, type SealView } from './views';
+import { createGuardianView, createSealView, type GuardianView, type SealGate, type SealView } from './views';
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
@@ -63,6 +63,8 @@ interface Seal {
 	z: number;
 	/** ms since this seal's break started, or null while whole. Large for one broken before the heir walked in. */
 	breakMs: number | null;
+	/** ms since its break's show ended (played or skipped): the caption is up and the way on is lit. Null otherwise. */
+	afterMs: number | null;
 	unregister: () => void;
 }
 
@@ -87,8 +89,6 @@ interface Toll {
 
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
-/** How long the caption after the seal break stays up. */
-const SEAL_AFTER_MS = 7000;
 
 /** Private, per kingdom: how this generation's encounter ended, and which generations fought. */
 interface Slice {
@@ -148,7 +148,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		recordOutcome(memory(guardianId), outcome, { generation: generation(), heirName: ctx.kingdom.get().heir.name });
 		slice().resolved[guardianId] = { generation: generation(), outcome };
 		ctx.kingdom.save();
-		ctx.bus.emit('guardian:resolved', { guardianId, roomId, outcome, generation: generation() });
+		const sealId = Object.keys(SEAL_KEEPERS).find((id) => SEAL_KEEPERS[id] === guardianId);
+		ctx.bus.emit('guardian:resolved', { guardianId, roomId, outcome, generation: generation(), ...(sealId ? { seal: { id: sealId, broken: sealBroken(sealId) } } : {}) });
 	}
 
 	function markFought(g: Guardian): void {
@@ -466,11 +467,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		show = null;
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (caption) caption.hidden = true;
-		if (played) ctx.bus.emit('bark:show', { id: 'seal-after', text: t('seal.after'), speaker: null, position: null, durationMs: SEAL_AFTER_MS, channel: 'bark' });
+		if (!played) return;
+		if (seal) seal.afterMs = 0;
+		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(SEAL_NEXT[seal?.sealId ?? '']?.caption ?? 'seal.after'), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
-	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>): Seal {
-		const view = createSealView();
+	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
+		const view = createSealView(gate);
 		view.group.position.set(prop.x, 0, prop.z);
 		ctx.scene.add(view.group);
 		const s: Seal = {
@@ -480,6 +483,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			x: prop.x,
 			z: prop.z,
 			breakMs: sealBroken(prop.id) ? SPENT : null,
+			afterMs: null,
 			unregister: () => {},
 		};
 		s.unregister = ctx.entities.interactables.add({
@@ -493,6 +497,16 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		});
 		return s;
 	}
+
+	/** The gate beyond a seal (the river seal's portcullis), from the room's blocks: its south face, relative to the seal. */
+	function gateOf(prop: Pick<PropDef, 'id' | 'x' | 'z'>, blocks: readonly BlockDef[]): SealGate | undefined {
+		const id = SEAL_NEXT[prop.id]?.gate;
+		const b = id ? blocks.find((x) => x.id === id) : undefined;
+		return b ? { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 } : undefined;
+	}
+
+	/** The light towards the gate: running during the show, lit while the caption after it is up. */
+	const sealWay = (s: Seal) => wayAt(show ? show.ms : null, s.afterMs);
 
 	function removeSeal(): void {
 		if (!seal) return;
@@ -629,6 +643,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.troll': 'Old Tollan',
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
+				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.',
 			});
 			if (typeof document !== 'undefined') {
 				caption = document.createElement('div');
@@ -669,7 +684,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s);
 				}
 				for (const p of state?.props ?? []) {
-					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p);
+					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, state?.blocks ?? []));
 					// The post belongs to the guardian here, if it charges one; no guardian (slain), no toll.
 					if (p.kind === 'toll-post' && !toll && guardian && TOLLS[guardian.guardianId]) toll = placeToll(roomId, p, guardian.guardianId);
 				}
@@ -728,7 +743,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				};
 			});
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting } : null));
-			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId) } : null));
+			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
@@ -765,6 +780,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Without camera/ (or if it never ends the shot), the stage still clears on time.
 				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
+			if (seal && seal.afterMs !== null) seal.afterMs += dt * 1000;
 			if (gifting && (giftMs += dt * 1000) >= GIFT_SHOT.pushMs * 2 + GIFT_SHOT.holdMs + 500) gifting = false;
 			const g = guardian;
 			if (!g || !arena) return;
@@ -795,7 +811,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					fallen.splice(i, 1);
 				}
 			}
-			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs);
+			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal));
 			if (show) {
 				let line: string | null = null;
 				// Screen shake off is the nearest reduced-motion switch: no flicker then.

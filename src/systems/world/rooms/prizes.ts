@@ -1,4 +1,5 @@
 import type { RoomId, RoomStateId } from '@core/types';
+import { RIVER_PRIZES } from './river';
 import type { PropDef, RoomDef } from './types';
 
 /** Coins in a detour prize. A normal chest holds 12 (loot/'s CHEST_LOOT); deeper rooms pay a little more. */
@@ -89,6 +90,8 @@ export const PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = {
 		overgrown: [prize('seal-offering', -6.3, 6.2, DEEP)],
 		cleared: [prize('pilgrims-offering', 3.2, 0.7, DEEP)],
 	},
+	// River prizes live in each room's own file (river/content.ts).
+	...RIVER_PRIZES,
 };
 
 /** Add each state's prize props. Returns new objects; inputs are untouched. */

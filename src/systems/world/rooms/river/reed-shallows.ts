@@ -58,7 +58,10 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	removeBlocks: ['reeds-sw', 'reeds-se', 'shallows-s'],
 	addBlocks: [
-		// Joins the spit's moat and the island's pool into one deep stretch, in two strips so each stays a dash wide.
+		// The drowned lane is meant to block, not to be dashed: with the spit's moat and the island's pool it makes
+		// one 3.5 m hole, past a dash. Nothing needs crossing it: the spit is a dash over its west or east moat,
+		// the island over the south pool, and the walk west takes the south lane. Two strips only because
+		// validateRooms checks each gap block on its own; set-a.test holds the rest reachable with the lane shut.
 		{ id: 'drowned-lane-n', kind: 'gap', x: 0, z: -4, w: 6, d: 1 },
 		{ id: 'drowned-lane-s', kind: 'gap', x: 0, z: -3, w: 6, d: 1 },
 		{ id: 'high-s', kind: 'water', x: 0, z: 6.25, w: 24, d: 5.5 },

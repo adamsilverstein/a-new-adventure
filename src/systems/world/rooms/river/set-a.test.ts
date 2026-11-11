@@ -321,6 +321,21 @@ describe('river set A states (#275)', () => {
 		expect(reaches(room, 'east', { x: 0, z: 6 }, false, 0.3, 'flooded')).toBe(true);
 	});
 
+	it('reed-shallows: nothing in the flood needs a dash across the drowned lane', () => {
+		const room = ROOMS['reed-shallows']!;
+		const flooded = room.states.flooded;
+		// The lane as a wall: even dashing every other gap, the heir must still reach every door, chest and caster.
+		const shut: RoomDef = {
+			...room,
+			states: { ...room.states, flooded: { ...flooded, blocks: flooded.blocks.map((b) => (b.id?.startsWith('drowned-lane') ? { ...b, kind: 'wall' as const } : b)) } },
+		};
+		for (const door of room.doors) {
+			for (const other of room.doors) expect(reaches(shut, door.id, arrival(room, other.id), true, 0.3, 'flooded'), `${door.id} -> ${other.id}`).toBe(true);
+			for (const p of flooded.props.filter((q) => LOOT_KINDS.has(q.kind))) expect(reaches(shut, door.id, p, true, p.kind === 'chest' ? CHEST_REACH : 1, 'flooded'), `${door.id} -> ${p.id}`).toBe(true);
+			for (const c of flooded.spawns.filter((s) => s.kind === 'caster')) expect(reaches(shut, door.id, c, true, 1.5, 'flooded'), `${door.id} -> ${c.id}`).toBe(true);
+		}
+	});
+
 	it('reed-shallows: silt lets the heir walk out to both casters, which a dash took before', () => {
 		const room = ROOMS['reed-shallows']!;
 		for (const c of room.states.silted.spawns.filter((s) => s.kind === 'caster')) {

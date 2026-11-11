@@ -53,7 +53,7 @@ Add it to a file in `content/` and its text to that file's strings. `npm test` c
 | `channel` | `chronicle` (generation card), `place` (entering a room), `bark` (a speaker) |
 | `when` | Fact name to condition. A bare value means equal; or `{ eq, ne, gt, gte, lt, lte, in, exists }`, all of which must hold. Each key adds one to salience |
 | `line` | String key. `{name}` placeholders are filled from text and number facts with plain names |
-| `weight` | Relative chance among equally specific matches (default 1) |
+| `weight` | Relative chance among equally specific matches (default 1). `chronicle.remembers` carries 0.5, so the family line (`chronicle.elders`) is drawn about twice as often against it (#323) |
 | `once` | Fire at most once per kingdom |
 | `cooldown` | Generations before it may fire again (default 0) |
 | `speaker` | String key for who says it; absent for the narrator |

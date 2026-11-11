@@ -48,7 +48,8 @@ export const CHRONICLE: Storylet[] = [
 	{ id: 'chronicle.fell-home', channel: 'chronicle', when: { lastCause: 'died', lastRoom: 'village' }, line: 'story.chronicle.fell-home' },
 	{ id: 'chronicle.fell-forest', channel: 'chronicle', when: { lastCause: 'died', lastArea: 'forest' }, line: 'story.chronicle.fell-forest' },
 	{ id: 'chronicle.left-coins', channel: 'chronicle', when: { lastCause: 'died', lastCoinsLost: { gte: 1 } }, line: 'story.chronicle.left-coins' },
-	{ id: 'chronicle.remembers', channel: 'chronicle', when: { lastCause: 'died', changedElsewhere: true }, line: 'story.chronicle.remembers' },
+	// Half weight (#323): since #295 a seen room changes at most handoffs, and the card names it anyway (chronicleChanges).
+	{ id: 'chronicle.remembers', channel: 'chronicle', when: { lastCause: 'died', changedElsewhere: true }, line: 'story.chronicle.remembers', weight: 0.5 },
 	{ id: 'chronicle.elders', channel: 'chronicle', when: { lastCause: 'died', generation: { gte: 3 } }, line: 'story.chronicle.elders' },
 	{ id: 'chronicle.twice', channel: 'chronicle', when: { lastCause: 'died', lastRoomDeaths: { gte: 2 }, generation: { gte: 3 } }, line: 'story.chronicle.twice', once: true },
 	{ id: 'chronicle.stash', channel: 'chronicle', when: { lastCause: 'died', stashesWaiting: { gte: 1 }, generation: { gte: 3 } }, line: 'story.chronicle.stash', once: true },

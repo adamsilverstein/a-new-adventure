@@ -5,7 +5,6 @@ import type { RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
 import { RIVER_B1_NOTES } from './notes-river-b1';
-import { RIVER_B2_NOTES } from './notes-river-b2';
 import type { RoomChange } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
@@ -41,7 +40,6 @@ export const STRINGS: Record<string, string> = {
 	...FOREST_A_NOTES,
 	...FOREST_B_NOTES,
 	...RIVER_B1_NOTES,
-	...RIVER_B2_NOTES,
 };
 
 /** First string key that exists, else the last one. */

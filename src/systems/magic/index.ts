@@ -97,6 +97,8 @@ export function createMagicSystem(): GameSystem {
 	let shrines: (() => void)[] = [];
 	/** The willow band has paid out for this room visit. */
 	let clearHealed = false;
+	/** Damageable ids of guardians that have yielded this visit: beaten, though still alive. */
+	const yielded = new Set<string>();
 
 	const stacks = () => stacksFrom(ctx.kingdom.get().finds);
 	const now = () => ctx.time.elapsed * 1000;
@@ -235,10 +237,13 @@ export function createMagicSystem(): GameSystem {
 		bursts.push(view);
 	}
 
-	/** The willow band: a heart back (in quarters) once a room's last foe is down. Once per visit. */
+	/**
+	 * The willow band: a heart back (in quarters) once a room's last foe is down
+	 * or has yielded (#322). Once per visit, so slaying a kneeling guardian pays nothing more.
+	 */
 	function healOnClear(room: RoomId): void {
 		if (mods.healOnClear <= 0 || clearHealed || room !== ctx.entities.currentRoomId) return;
-		for (const d of ctx.entities.damageables.all()) if (d.team === 'enemy' && d.health > 0 && d.roomId === room) return;
+		for (const d of ctx.entities.damageables.all()) if (d.team === 'enemy' && d.health > 0 && d.roomId === room && !yielded.has(d.id)) return;
 		clearHealed = true;
 		ctx.bus.emit('heal:request', { amount: mods.healOnClear, sourceId: 'willow-band' });
 	}
@@ -298,12 +303,18 @@ export function createMagicSystem(): GameSystem {
 			c.bus.on('room:entered', (e) => {
 				roomId = e.roomId;
 				clearHealed = false;
+				yielded.clear();
 				registerShrines(e.roomId, e.stateId);
 				const gift = roomGift(e.roomId, e.stateId, stacks());
 				if (gift) grant(gift, 'gift');
 			});
 			c.bus.on('room:exited', clearBolts);
 			c.bus.on('enemy:died', ({ roomId: room }) => healOnClear(room));
+			// The fight is won at the kneel, before the spare-or-slay choice. guardian/'s body is `<roomId>:<guardianId>`.
+			c.bus.on('guardian:yielded', ({ guardianId, roomId: room }) => {
+				yielded.add(`${room}:${guardianId}`);
+				healOnClear(room);
+			});
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));
 			c.bus.on('player:cast', ({ origin, direction }) => cast(origin, direction));
 			c.bus.on('chest:opened', ({ chestId, kind, roomId: room }) => {

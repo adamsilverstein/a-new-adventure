@@ -4,8 +4,8 @@ Item catalogue, stacking with diminishing returns, `HeirMods`, the ember chest a
 
 | | |
 |---|---|
-| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst; a skipping bolt sends one per burst, same `id`), `heal:request` (`sourceId: 'willow-band'`, a cleared room), `item:granted` with `source: 'chest'` (`CHEST_ITEMS`), `'shrine'` or `'gift'` (`ROOM_GIFTS`), with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
-| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` and `hidden` for `CHEST_ITEMS`, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `enemy:died` (the willow band's clear check), `kingdom:reset` |
+| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst; a skipping bolt sends one per burst, same `id`), `heal:request` (`sourceId: 'willow-band'`, a cleared room or a guardian's yield), `item:granted` with `source: 'chest'` (`CHEST_ITEMS`), `'shrine'` or `'gift'` (`ROOM_GIFTS`), with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
+| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` and `hidden` for `CHEST_ITEMS`, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `enemy:died` and `guardian:yielded` (the willow band's clear check), `kingdom:reset` |
 | Writes | `ctx.entities.interactables` (shrine props), `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the forest shrine's item per generation; `taken`: generations that took it; `river`: the same for the river shrine) |
 | Reads | `world/rooms` (shrine props), `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact, skip targets, whether a room is clear), static colliders (bolt walls) |
 | Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, riverOffer, riverShrineTaken, cooldownLeftMs, bolts }` (each bolt with `skips` left and the ids it has `struck`); `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
@@ -25,7 +25,7 @@ Pure rules and the catalogue live in `rules.ts`. Ids are data, not types, so a r
 | `kingfisher-feather` | fishers-hut `kingfisher-chest` (once per family) | `dashCharges` +1: a second dash before the cooldown | always 2 dashes; recharge x0.7 (see below) |
 | `skipping-stone` | River shrine | `spell.bounces` 1: the bolt skips on to a second target | 2 skips from four copies; nothing without a spell |
 | `reed-whistle` | River shrine | `deflectWindowMs` +60 (180 to 240 ms) | +150 ms |
-| `willow-band` | River shrine | `healOnClear` a quarter heart when a room's enemies are all down | half a heart (quarter hearts) |
+| `willow-band` | River shrine | `healOnClear` a quarter heart when a room's enemies are all down or yielded | half a heart (quarter hearts) |
 | `ferrymans-coin` | The ferryman's gift: magic/ grants it (`source: 'gift'`) the first time an heir enters ferry-landing in `cleared` (`roomGift`) | `relicBonus` x1.25 on recovered relic coins | x1.625 |
 | `lantern-moth` | otter-holt `moth-chest`, a hidden chest (once per family) | `revealRadius` 6 m: hidden chests and prizes glint through walls | 15 m |
 | `bridge-iron` | The troll's gift (guardian/, `source: 'gift'`) | `smashDamage` +1 (heavier knockback is player/'s, keyed off smash damage, #280) | +2.5 |
@@ -73,7 +73,13 @@ xychart-beta
 
 ## Heal on clear (the willow band)
 
-When an `enemy:died` leaves no live enemy-team damageable in the heir's room, magic/ sends `heal:request` for `mods.healOnClear` hearts; combat/ heals up to the max and sends `player:healed`. Once per room visit. A guardian that yields and is spared stays alive, so its room doesn't count as cleared.
+When an `enemy:died` leaves no live enemy-team damageable in the heir's room, magic/ sends `heal:request` for `mods.healOnClear` hearts; combat/ heals up to the max and sends `player:healed`. Once per room visit.
+
+A guardian's fight is won when it kneels, so `guardian:yielded` runs the same check and the band heals then, before the spare-or-slay choice (#322). Sparing and slaying are worth the same quarter heart, for the troll and the Old Stag alike:
+
+- The kneeling guardian stays alive, but from its yield it no longer counts as a foe for the rest of the visit (its damageable is `<roomId>:<guardianId>`).
+- Slaying it afterwards doesn't heal again: the visit has already paid.
+- If another enemy is still up at the yield, the heal waits for that enemy's `enemy:died`.
 
 ## Notes
 

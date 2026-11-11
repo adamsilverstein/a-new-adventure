@@ -95,6 +95,8 @@ export const STORY_TOKENS: ReadonlySet<string> = new Set([
 	...['stashesHidden', 'stashesOpened', 'stashesWaiting', 'stashHider', 'stashPlace'],
 	// The river (M3a): deaths in the last heir's area, and the river's turns.
 	...['lastAreaDeaths', 'lastRiverTurn', 'riverTurn', 'riverTurnPlace', 'riverTurns'],
+	// Who last paid, spared or slew a guardian (#278), and the moment in a guardian's fight a line answers (#282).
+	...['trollPayer', 'trollSparer', 'trollSlayer', 'oldStagPayer', 'oldStagSparer', 'oldStagSlayer', 'moment'],
 	// Added by triggers: room entry and talking.
 	...['here', 'hereState', 'cameFrom', 'hereChangedNow', 'relicHere', 'hereIsLastRoom', 'npc', 'npcId'],
 	// The troll's toll in coins: guardian/ provides it with the troll's memory (W2-04).

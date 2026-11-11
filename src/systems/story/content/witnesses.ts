@@ -1,7 +1,7 @@
 import type { Condition, Storylet } from '../storylets';
 
 /** `[name, when, text, overrides?]`. An empty `when` is small talk: it repeats. Anything else is said once per generation. */
-type Line = [name: string, when: Record<string, Condition>, text: string, extra?: Partial<Storylet>];
+export type Line = [name: string, when: Record<string, Condition>, text: string, extra?: Partial<Storylet>];
 
 /** Who stands where, by role: the village (#55), the forest (#94) and the river (M3a). The role is the `npc` fact a witness line matches on. */
 export const WITNESS_NAMES: Record<string, string> = {
@@ -18,10 +18,12 @@ export const WITNESS_NAMES: Record<string, string> = {
 	'miller-child': "Tam, the miller's boy",
 	/** In fishers-hut (`FISHERS_HUT_WITNESSES`). The one river witness who may exclaim. */
 	'fisher-child': 'Minnow',
+	/** The bridge troll: guardian/ owns it and announces its talk with `npc:talked`; its lines are in troll.ts. */
+	troll: 'Old Tollan',
 };
 
 /** Storylets and their text for one witness. */
-function witness(role: string, lines: Line[]): { storylets: Storylet[]; strings: Record<string, string> } {
+export function witness(role: string, lines: Line[]): { storylets: Storylet[]; strings: Record<string, string> } {
 	const storylets: Storylet[] = [];
 	const strings: Record<string, string> = {};
 	for (const [name, when, text, extra] of lines) {

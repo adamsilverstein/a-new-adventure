@@ -31,6 +31,8 @@ export interface GameEvents {
 	'player:interact': { position: Vec3; targetId: string | null };
 	'player:damaged': { amount: number; hearts: number; maxHearts: number; sourceId: string; position: Vec3 };
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
+	/** A request any system may make: combat/ heals the heir by `amount` hearts, up to their max, and sends player:healed if that changed anything. */
+	'heal:request': { amount: number; sourceId: string };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };
 	/** Cast pressed while the heir has a spell. A request: magic/ decides whether it fires (cooldown). */
 	'player:cast': { spellId: string; origin: Vec3; direction: Vec3 };

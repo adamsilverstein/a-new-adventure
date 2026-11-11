@@ -141,6 +141,7 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
 			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
+			c.bus.on('heal:request', ({ amount }) => heal(amount));
 			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts,
 			// once per trip past the rooms next to it, so stepping out and back mid-fight doesn't (#239).
 			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {

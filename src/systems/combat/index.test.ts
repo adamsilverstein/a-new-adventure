@@ -251,6 +251,19 @@ describe('combat', () => {
 		expect(s.ctx.run.hearts).toBe(3);
 	});
 
+	it('answers a heal request (the willow band) up to the max', () => {
+		const s = setup();
+		s.enemyAttack();
+		const healed: number[] = [];
+		s.bus.on('player:healed', ({ amount }) => healed.push(amount));
+		s.bus.emit('heal:request', { amount: 0.25, sourceId: 'willow-band' });
+		expect(s.heir.health).toBe(2.25);
+		s.bus.emit('heal:request', { amount: 5, sourceId: 'willow-band' });
+		expect(s.heir.health).toBe(3);
+		s.bus.emit('heal:request', { amount: 0.25, sourceId: 'willow-band' });
+		expect(healed).toEqual([0.25, 0.75]);
+	});
+
 	it('refills the hearts when the heir walks home from a trip past the rooms next to the village, and only then', () => {
 		const s = setup();
 		const healed: number[] = [];

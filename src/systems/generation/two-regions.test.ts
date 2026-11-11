@@ -7,7 +7,10 @@ import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import type * as Rooms from '../world/rooms';
+import { ROOMS } from '../world/rooms';
 import { HANDOFF_DELAY_S, createGenerationSystem } from '.';
+import { changeLine } from './notes';
+import type { RoomChange } from './rules';
 
 // The river's states land in wave 2; until then generation/ runs against stand-ins.
 vi.mock('../world/rooms', async (importOriginal) => {
@@ -114,6 +117,19 @@ describe('the river\'s turn in play', () => {
 		expect(s.kingdom.get().regionEvents).toEqual([event]);
 		// The heir's own history keeps to their deeds; the river's turn is its own record.
 		expect(s.kingdom.get().history.at(-1)!.changes!.every((c) => c.reason !== 'flood')).toBe(true);
+	});
+
+	it('tells the next heir what the river did in the note, but keeps it out of the fallen heir\'s deeds', () => {
+		const s = setup();
+		toFirstTurn(s);
+		const pending = s.debug.snapshot().pendingHeir as { region: { changes: RoomChange[] }; note: { text: string } };
+		const turn = pending.region.changes;
+		expect(turn.length).toBeGreaterThan(0);
+		for (const change of turn) expect(pending.note.text).toContain(changeLine(ROOMS, change));
+		const own = s.kingdom.get().history.at(-1)!.changes!;
+		expect(own.some((c) => c.reason === 'flood' || turn.some((t) => t.roomId === c.roomId))).toBe(false);
+		s.step(HANDOFF_DELAY_S + 0.1);
+		expect(s.kingdom.get().inheritedChest.note!.text).toBe(pending.note.text);
 	});
 
 	it('lands on the same river\'s turn after a reload mid-handoff, and for the same seed', () => {

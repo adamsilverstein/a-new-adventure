@@ -54,7 +54,8 @@ const overgrown = deriveState(base, {
 
 /**
  * The river's turn: high water drowns the near bank to the rocks, and a backwater opens a deep
- * hole by the east door. The lawn and the jetty stay dry, so every door still walks.
+ * hole by the east door. The lawn and the jetty stay dry, so every door still walks. Built from
+ * base on purpose: a flood after `overgrown` tears out the young willows and the reeds with them.
  */
 const flooded = deriveState(base, {
 	label: 'High water over the near bank, and a backwater by the east door',

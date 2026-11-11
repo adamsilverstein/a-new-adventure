@@ -156,6 +156,26 @@ describe('guardian system', () => {
 		expect(s.stag()?.subkind).toBe('fawn');
 	});
 
+	it('a slain stag never locks the forest seal: its fawn keeps the glade and can be resolved', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.step(KNEEL_GRACE + 0.05);
+		s.hit(1);
+		s.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'glade', sourceId: 'debug' });
+		s.nextGeneration();
+		s.bus.emit('run:started', { generation: 2, heirName: 'Brenna' } as never);
+		s.enter('seal');
+		const seal = s.entities.interactables.get('seal:seal-stone')!;
+		// The fawn still stands between the heir and the seal.
+		expect(seal.enabled()).toBe(false);
+		s.enter('glade');
+		expect(s.state()?.form).toBe('fawn');
+		bringLow(s);
+		s.enter('seal');
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
+	});
+
 	it('dying beside a kneeling guardian does not spare it', () => {
 		const s = setup();
 		s.enter('glade');
@@ -604,6 +624,43 @@ describe('guardian system, the bridge troll', () => {
 		enterDeck(s);
 		expect(post(s)).toBeUndefined();
 		expect(talkTo(s)).toBeUndefined();
+	});
+
+	it('a slain troll leaves its seal ready for every later heir, even if its slayer died first', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.step(KNEEL_GRACE + 0.05);
+		strike(s, 1);
+		// The slayer dies before reaching the seal.
+		s.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'test-deck', sourceId: 'debug' });
+		s.nextGeneration();
+		s.bus.emit('run:started', { generation: 2, heirName: 'Brenna' } as never);
+		s.enter('village');
+		s.enter('river-seal');
+		const seal = s.entities.interactables.get('seal:river-seal')!;
+		expect(seal.enabled()).toBe(true);
+		seal.interact();
+		expect(payloads(s, 'seal:broken').at(-1)).toMatchObject({ sealId: 'river-seal', generation: 2, outcome: 'slain' });
+	});
+
+	it('a troll still at the bridge bars its seal until this heir passes, pays or spares it', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		// The next heir reaches the seal without crossing the bridge: not ready.
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(false);
+		// Walking past the friendly troll to the seal resolves it as passed.
+		enterDeck(s);
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(true);
 	});
 
 	it('the stag and the troll keep separate memories', () => {

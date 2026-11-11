@@ -593,7 +593,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				show.ms += dt * 1000;
 				if (seal && seal.breakMs !== null && seal.breakMs < SPENT) seal.breakMs = show.ms;
 				beat('crack', BEATS.crack, () => {
-					ctx.bus.emit('fx:sound', { cue: 'seal-crack' });
+					// The river seal cracks with the river rushing in (#283).
+					ctx.bus.emit('fx:sound', { cue: seal?.sealId === 'river-seal' ? 'river-seal-crack' : 'seal-crack' });
 					ctx.bus.emit('fx:shake', { strength: 0.25, durationMs: 700 });
 				});
 				beat('light', BEATS.light, () => {

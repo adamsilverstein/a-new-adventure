@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * The fisher child, and the kingfisher feather.
@@ -46,8 +47,6 @@ const flooded = deriveState(base, {
 		{ id: 'high-channel-s', kind: 'gap', x: 0, z: 1.6, w: 20, d: 1.5 },
 		{ id: 'high-shallows-s', kind: 'water', x: 0, z: 2.65, w: 20, d: 0.7 },
 	],
-	// Washed onto the sandbar where the footbridge came down.
-	addProps: [{ id: 'prize-footbridge-wreck', kind: 'chest', x: -2, z: -0.3, loot: 12, prize: true }],
 });
 
 /**
@@ -68,8 +67,6 @@ const silted = deriveState(flooded, {
 		{ id: 'shallows-n-w', kind: 'water', x: -2.5, z: -4.6, w: 15, d: 0.7 },
 		{ id: 'silt-ford', kind: 'water', x: 7.5, z: -3.5, w: 5, d: 1.5 },
 	],
-	removeProps: ['prize-footbridge-wreck'],
-	addProps: [{ id: 'prize-silt-cache', kind: 'chest', x: -5, z: -0.4, loot: 12, prize: true }],
 });
 
 export const fishersHut: RoomDef = {
@@ -84,4 +81,23 @@ export const fishersHut: RoomDef = {
 		{ id: 'north', side: 'north', offset: 0, to: 'weir', toDoor: 'south' },
 	],
 	states: { base, flooded, silted },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed onto the sandbar where the footbridge came down.
+		flooded: [prize('footbridge-wreck', -2, -0.3)],
+		// Left on the sandbar as the water fell.
+		silted: [prize('silt-cache', -5, -0.4)],
+	},
+	notes: {
+		'note.change.fishers-hut.flooded': "The river rose over the footbridge at the fisher's hut. You will have to dash.",
+		'note.change.fishers-hut.silted': "The flood took the fisher's footbridge, but silt has closed the far channel at its east end.",
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.fishers-hut.flooded', text: "The river has risen over the fisher's footbridge.", changedNow: true },
+		{ state: 'flooded', key: 'story.place.fishers-hut.flooded-2', text: 'Water still runs where the footbridge stood.' },
+		{ state: 'silted', key: 'story.place.fishers-hut.silted', text: 'The water is down, but the footbridge is gone. Silt fills the far channel by the fence.', changedNow: true },
+		{ state: 'silted', key: 'story.place.fishers-hut.silted-2', text: 'Silt has closed the far channel by the drying fence.' },
+	],
 };

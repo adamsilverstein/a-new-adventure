@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * Dash gaps over the water, stone to stone.
@@ -43,8 +44,6 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	// Bank to bank across both stones, running into all three channels.
 	addBlocks: [{ id: 'high-water', kind: 'gap', x: 0, z: 0, w: 10.5, d: 1.5 }],
-	// Washed up on the west stone's south end, a dash from the bank.
-	addProps: [{ id: 'prize-stone-wreck', kind: 'chest', x: -2.25, z: 2.5, loot: 12, prize: true }],
 });
 
 /**
@@ -62,8 +61,6 @@ const silted = deriveState(flooded, {
 		{ id: 'channel-mid-n', kind: 'gap', x: 0, z: -3.5, w: 1.5, d: 9 },
 		{ id: 'sandbar-pool', kind: 'water', x: 0, z: 2.2, w: 1.5, d: 1.2 },
 	],
-	removeProps: ['prize-stone-wreck'],
-	addProps: [{ id: 'prize-sandbar-cache', kind: 'chest', x: 0, z: 6.6, loot: 12, prize: true }],
 });
 
 export const steppingStones: RoomDef = {
@@ -78,4 +75,23 @@ export const steppingStones: RoomDef = {
 		{ id: 'east', side: 'east', offset: 0, to: 'heron-island', toDoor: 'west' },
 	],
 	states: { base, flooded, silted },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed up on the west stone's south end, a dash from the bank.
+		flooded: [prize('stone-wreck', -2.25, 2.5)],
+		// Left on the new sandbar.
+		silted: [prize('sandbar-cache', 0, 6.6)],
+	},
+	notes: {
+		'note.change.stepping-stones.flooded': 'High water runs over the middle of the stepping stones. Cross at their ends.',
+		'note.change.stepping-stones.silted': 'The river fell back and left a sandbar between the stepping stones. Two dashes now, not three.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.stepping-stones.flooded', text: 'The river runs high over the stepping stones. Their middles are under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.stepping-stones.flooded-2', text: 'High water still runs over the middle of the stones.' },
+		{ state: 'silted', key: 'story.place.stepping-stones.silted', text: 'The water has fallen back. A sandbar joins the stepping stones.', changedNow: true },
+		{ state: 'silted', key: 'story.place.stepping-stones.silted-2', text: 'Sand lies between the stones where the river ran.' },
+	],
 };

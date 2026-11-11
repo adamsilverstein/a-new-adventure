@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * The river shrine.
@@ -47,7 +48,6 @@ const overgrown = deriveState(base, {
 		{ id: 'reeds-w', kind: 'tree', x: -3.1, z: 0.4, w: 1.3, d: 7.3, h: 1.2 },
 		{ id: 'shore-w-s', kind: 'water', x: -3.4, z: 6.4, w: 0.7, d: 3.2 },
 	],
-	addProps: [{ id: 'prize-heron-nest', kind: 'chest', x: -1.2, z: -1.6, loot: 12, prize: true }],
 });
 
 /**
@@ -66,7 +66,6 @@ const flooded = deriveState(base, {
 		{ id: 'flood-channel', kind: 'gap', x: 6, z: 2.375, w: 1.5, d: 11.25 },
 		{ id: 'flood-shore', kind: 'water', x: 4.9, z: 2.6, w: 0.7, d: 10.8 },
 	],
-	addProps: [{ id: 'prize-island-wreck', kind: 'chest', x: -1.6, z: 5.8, loot: 12, prize: true }],
 	spawns: [
 		{ id: 'island-rusher', kind: 'rusher', x: 2.5, z: 4.5 },
 		{ id: 'island-weak', kind: 'weak-rusher', x: 2.5, z: -0.5 },
@@ -85,4 +84,23 @@ export const heronIsland: RoomDef = {
 		{ id: 'north', side: 'north', offset: 0, to: 'fishers-hut', toDoor: 'south' },
 	],
 	states: { base, overgrown, flooded },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// In the lee of the reeds.
+		overgrown: [prize('heron-nest', -1.2, -1.6)],
+		// Washed against the island's south-west corner.
+		flooded: [prize('island-wreck', -1.6, 5.8)],
+	},
+	notes: {
+		'note.change.heron-island.overgrown': 'Reeds have closed the west shore of heron island. Dash over at the south end.',
+		'note.change.heron-island.flooded': 'High water cut the east end off heron island. The chest there is a dash further.',
+	},
+	places: [
+		{ state: 'overgrown', key: 'story.place.heron-island.overgrown', text: "Reeds stand thick along the island's west shore.", changedNow: true },
+		{ state: 'overgrown', key: 'story.place.heron-island.overgrown-2', text: "The reed bed still hides the island's west shore." },
+		{ state: 'flooded', key: 'story.place.heron-island.flooded', text: 'High water has cut the east end off the island.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.heron-island.flooded-2', text: 'The island is smaller now. Its east end stands alone in the river.' },
+	],
 };

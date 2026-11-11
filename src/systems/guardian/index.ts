@@ -385,9 +385,24 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		guardian = null;
 	}
 
-	function sealReady(sealId: string): boolean {
+	/**
+	 * How the seal's keeper stands for this heir: this generation's ending with
+	 * it, or `slain` once it is gone for good (the troll), so a slayer who died
+	 * before the seal never leaves it shut for every later heir. A keeper still
+	 * there (the stag or its fawn, a spared or paid troll) needs facing, passing
+	 * or paying again by each heir. Null while it still bars the seal.
+	 */
+	function keeperOutcome(sealId: string): GuardianOutcome | null {
 		const keeper = SEAL_KEEPERS[sealId];
-		return !keeper || resolvedNow(keeper) !== null;
+		if (!keeper) return 'passed';
+		const now = resolvedNow(keeper);
+		if (now) return now;
+		const m = normaliseMemory(ctx.kingdom.get().guardians[keeper]);
+		return formFor(m, keeper) === null ? 'slain' : null;
+	}
+
+	function sealReady(sealId: string): boolean {
+		return keeperOutcome(sealId) !== null;
 	}
 
 	function sealBroken(sealId: string): boolean {
@@ -396,8 +411,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function breakSeal(s: Seal): void {
 		if (sealBroken(s.sealId) || !sealReady(s.sealId)) return;
-		const keeper = SEAL_KEEPERS[s.sealId];
-		const outcome = (keeper && resolvedNow(keeper)) || 'passed';
+		const outcome = keeperOutcome(s.sealId)!;
 		const { heir } = ctx.kingdom.get();
 		ctx.kingdom.update((k) => {
 			k.seals[s.sealId] = { broken: true, generation: generation(), heirName: heir.name, outcome };

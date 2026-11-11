@@ -143,11 +143,21 @@ export interface DeflectLessons {
 	shown: number;
 	/** A bolt has been sent back at least once. */
 	deflected: boolean;
+	/** Generation the hint last showed in: one heir is one run, so a reload mid-run doesn't count it twice. */
+	generation?: number;
 }
 
-/** Whether a perched caster met now should bring up the deflect hint. */
-export function wantsDeflectHint(lessons: DeflectLessons, shownThisRun: boolean): boolean {
-	return !lessons.deflected && !shownThisRun && lessons.shown < DEFLECT_HINT_RUNS;
+/** Whether a perched caster met by the heir of `generation` should bring up the deflect hint. */
+export function wantsDeflectHint(lessons: DeflectLessons, generation: number): boolean {
+	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
+}
+
+/**
+ * Whether a guardian's talk prompt closing means its fight began. `talkOpen` is null when the prompt
+ * is gone (the room is being left). guardian/ also closes it when the heir goes down, which is no fight.
+ */
+export function parleyEnded(wasOpen: boolean, talkOpen: boolean | null, heirUp: boolean): boolean {
+	return wasOpen && talkOpen === false && heirUp;
 }
 
 /** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */

@@ -130,6 +130,22 @@ test.describe('hud M3a', () => {
 		await expect(bar.locator('.hud-guardian-outcome')).toHaveText('Old Tollan spared. The way to the seal is open.');
 	});
 
+	test('a heir who falls while the troll still guards never sees its health bar', async ({ page }) => {
+		await atBridge(page, 'hud-troll-fallen', 0);
+		const bar = page.locator('.hud-guardian');
+		await expect(bar).toHaveAttribute('data-state', 'parley');
+		// Let the talk prompt be seen open, then fall: guardian/ closes the prompt, which is no fight.
+		await page.evaluate(() => window.__game!.step(5));
+		await page.waitForTimeout(200);
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			(g.ctx.bus as unknown as { on(type: string, fn: () => void): void }).on('player:died', () => requestAnimationFrame(() => requestAnimationFrame(() => ((window as unknown as { barAtDeath: string }).barAtDeath = g.hud.guardian.state))));
+			g.do('damagePlayer', 10);
+		});
+		await page.waitForFunction(() => (window as unknown as { barAtDeath?: string }).barAtDeath !== undefined);
+		expect(await page.evaluate(() => (window as unknown as { barAtDeath: string }).barAtDeath)).toBe('parley');
+	});
+
 	test('a short pouch at the toll post says what the heir carries, and a refusal says what was needed', async ({ page }) => {
 		await atBridge(page, 'hud-toll-short', 12);
 		await page.evaluate((p) => {

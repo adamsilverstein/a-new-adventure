@@ -5,7 +5,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
@@ -149,8 +149,8 @@ export function createHudSystem(): GameSystem {
 	let guardianForm = '';
 	/** The guardian on the bar has been open to talk, so its talk closing means the fight began. */
 	let parleyOpen = false;
-	/** The deflect hint has shown this run. */
-	let deflectHinted = false;
+	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
+	let heirDown = false;
 	let shortLeft = 0;
 	/** The note on screen, sentence by sentence, and the sentence each page starts at (`pages[i + 1]` ends page i). */
 	let noteParts: string[] = [];
@@ -471,12 +471,13 @@ export function createHudSystem(): GameSystem {
 		return ctx.entities.interactables.get(`${roomId}:npc:${guardianId}`);
 	}
 
-	/** The troll talks only while it guards, so its talk closing after being open is the fight starting. */
+	/** The troll talks only while it guards, so its talk closing after being open is the fight starting, unless the heir fell or the room is going. */
 	function drawParley(): void {
 		if (guardian.state !== 'parley' || !guardian.guardianId) return;
-		const open = talkSpot(guardian.guardianId, guardianRoom)?.enabled() ?? false;
-		if (open) parleyOpen = true;
-		else if (parleyOpen) guardian.fight();
+		const open = talkSpot(guardian.guardianId, guardianRoom)?.enabled() ?? null;
+		const heirUp = !heirDown && ctx.run.hearts > 0;
+		if (parleyEnded(parleyOpen, open, heirUp)) guardian.fight();
+		else if (open) parleyOpen = true;
 	}
 
 	function itemLabel(itemId: string): string {
@@ -528,7 +529,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				handoff = false;
 				autoContinue = false;
-				deflectHinted = false;
+				heirDown = false;
 				// The first heir of a kingdom learns the controls for whatever is in their hands (#211).
 				if (!controlsTaught && c.kingdom.get().generation === 1) {
 					controlsTaught = true;
@@ -536,6 +537,7 @@ export function createHudSystem(): GameSystem {
 				}
 			});
 			c.bus.on('player:died', () => {
+				heirDown = true;
 				teach.hide();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
@@ -669,8 +671,9 @@ export function createHudSystem(): GameSystem {
 
 			// Deflect is a new verb (#34 F2, F5): say how at the first perched caster, until the family has done it.
 			c.bus.on('enemy:spawned', ({ id, kind, roomId }) => {
-				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), deflectHinted)) return;
-				deflectHinted = true;
+				const { generation } = c.kingdom.get();
+				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
+				lessons().generation = generation;
 				lessons().shown++;
 				c.kingdom.save();
 				showDeflectHint();

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
+import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -146,14 +146,36 @@ describe('promptCost', () => {
 
 describe('wantsDeflectHint', () => {
 	it('hints at the first perched caster of a run', () => {
-		expect(wantsDeflectHint({ shown: 0, deflected: false }, false)).toBe(true);
-		expect(wantsDeflectHint({ shown: 1, deflected: false }, true)).toBe(false);
+		expect(wantsDeflectHint({ shown: 0, deflected: false }, 4)).toBe(true);
+		expect(wantsDeflectHint({ shown: 1, deflected: false, generation: 4 }, 4)).toBe(false);
+	});
+
+	it('hints the next heir again, but not the same heir after a reload', () => {
+		const saved = { shown: 1, deflected: false, generation: 4 };
+		expect(wantsDeflectHint(saved, 4)).toBe(false);
+		expect(wantsDeflectHint(saved, 5)).toBe(true);
 	});
 
 	it('stops once the family has deflected, or after three runs', () => {
-		expect(wantsDeflectHint({ shown: 1, deflected: true }, false)).toBe(false);
-		expect(wantsDeflectHint({ shown: 2, deflected: false }, false)).toBe(true);
-		expect(wantsDeflectHint({ shown: 3, deflected: false }, false)).toBe(false);
+		expect(wantsDeflectHint({ shown: 1, deflected: true, generation: 4 }, 5)).toBe(false);
+		expect(wantsDeflectHint({ shown: 2, deflected: false, generation: 4 }, 5)).toBe(true);
+		expect(wantsDeflectHint({ shown: 3, deflected: false, generation: 4 }, 5)).toBe(false);
+	});
+});
+
+describe('parleyEnded', () => {
+	it('takes the talk prompt closing, once it has been open, as the fight starting', () => {
+		expect(parleyEnded(true, false, true)).toBe(true);
+		expect(parleyEnded(false, false, true)).toBe(false);
+		expect(parleyEnded(true, true, true)).toBe(false);
+	});
+
+	it('is no fight when the prompt closed because the heir went down', () => {
+		expect(parleyEnded(true, false, false)).toBe(false);
+	});
+
+	it('is no fight when the prompt is gone with the room', () => {
+		expect(parleyEnded(true, null, true)).toBe(false);
 	});
 });
 

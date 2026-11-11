@@ -1,108 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import type { PropDef, PropKind, RoomDef } from '../types';
+import type { BlockDef, PropDef, RoomDef, RoomStateDef } from '../types';
 import { RIVER_SETS } from './index';
 import { ROOMS, validateRooms } from '../index';
+import { arrival, BREAKABLE, CHEST_REACH, CHESTS, dashesFrom, grid, LOOT_KINDS, reaches } from './set-b-walk';
 
 /**
- * Walkability checks for river set B, the islands (#268). A coarse grid stands in for the heir,
- * as in the forest set tests: a cell is open if a 0.4 m circle there touches no wall, block or
- * unbroken prop. Each room's intent (what must be dashed, what must be broken) sits on top.
+ * Walkability checks for river set B, the islands: base layouts (#268), then every changed state
+ * (#276). The walk grid (set-b-walk.ts) stands in for the heir; each room's intent (what must be
+ * dashed, what must be broken) sits on top, and each state's own intent in states-b1/b2.test.ts.
  */
-
-const HEIR = 0.4;
-const CELL = 0.1;
-const SOLID = new Set(['wall', 'pillar', 'platform', 'rubble', 'tree']);
-const BREAKABLE = new Set<PropKind>(['pot', 'crate', 'barrel', 'bramble', 'rotten-log', 'cracked-wall']);
-const CHESTS = new Set<PropKind>(['chest', 'hidden-chest']);
-const LOOT_KINDS = new Set<PropKind>(['pot', 'crate', 'barrel', 'bramble', 'chest', 'hidden-chest']);
-/** Footprint half-sizes, unrotated (x, z). */
-const PROP_HALF: Partial<Record<PropKind, [number, number]>> = {
-	pot: [0.3, 0.3],
-	crate: [0.43, 0.43],
-	barrel: [0.36, 0.36],
-	chest: [0.5, 0.35],
-	'hidden-chest': [0.5, 0.35],
-	shrine: [0.6, 0.6],
-	'cracked-wall': [1.5, 0.3],
-};
-/** Close enough to open a chest (interact radius 1.4 m), measured from the chest's centre. */
-const CHEST_REACH = 1.2;
-
-interface Walk {
-	breaking?: boolean;
-	/** Treat gaps as crossable (a dash; widths are capped by validateRooms). */
-	dashing?: boolean;
-}
-
-function grid(room: RoomDef, opts: Walk) {
-	const state = room.states.base;
-	const { width, depth } = room.size;
-	const nx = Math.round(width / CELL);
-	const nz = Math.round(depth / CELL);
-	const toX = (i: number) => -width / 2 + (i + 0.5) * CELL;
-	const toZ = (j: number) => -depth / 2 + (j + 0.5) * CELL;
-	const rects: { x: number; z: number; hw: number; hd: number; pad: number }[] = [];
-	for (const b of state.blocks) {
-		if (SOLID.has(b.kind)) rects.push({ x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2, pad: HEIR });
-		// The heir falls once their centre is 0.3 m into a gap.
-		else if (b.kind === 'gap' && !opts.dashing) rects.push({ x: b.x, z: b.z, hw: b.w / 2, hd: b.d / 2, pad: -0.3 });
-	}
-	for (const p of state.props) {
-		if (opts.breaking && BREAKABLE.has(p.kind)) continue;
-		const half = PROP_HALF[p.kind];
-		if (half) rects.push({ x: p.x, z: p.z, hw: half[0], hd: half[1], pad: HEIR });
-	}
-	const edge = 0.25 + HEIR;
-	const open = (x: number, z: number) =>
-		Math.abs(x) < width / 2 - edge && Math.abs(z) < depth / 2 - edge && !rects.some((r) => Math.abs(x - r.x) < r.hw + r.pad && Math.abs(z - r.z) < r.hd + r.pad);
-	const cells = new Uint8Array(nx * nz);
-	for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) cells[j * nx + i] = open(toX(i), toZ(j)) ? 1 : 0;
-	const index = (x: number, z: number) => {
-		const i = Math.floor((x + width / 2) / CELL);
-		const j = Math.floor((z + depth / 2) / CELL);
-		return i >= 0 && j >= 0 && i < nx && j < nz ? j * nx + i : -1;
-	};
-	const flood = (x: number, z: number): Uint8Array => {
-		const seen = new Uint8Array(nx * nz);
-		const start = index(x, z);
-		if (start < 0 || !cells[start]) return seen;
-		const queue = [start];
-		seen[start] = 1;
-		while (queue.length) {
-			const c = queue.pop()!;
-			const i = c % nx;
-			for (const n of [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx]) {
-				if (n >= 0 && n < cells.length && cells[n] && !seen[n]) {
-					seen[n] = 1;
-					queue.push(n);
-				}
-			}
-		}
-		return seen;
-	};
-	const near = (seen: Uint8Array, x: number, z: number, r: number) => {
-		for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) if (seen[j * nx + i] && Math.hypot(toX(i) - x, toZ(j) - z) <= r) return true;
-		return false;
-	};
-	return { flood, near, isOpen: (x: number, z: number) => cells[index(x, z)] === 1 };
-}
-
-/** Where the heir arrives through a door: 1.5 m inside it (world/geometry's arrivalPoint). */
-function arrival(room: RoomDef, doorId: string): { x: number; z: number } {
-	const door = room.doors.find((d) => d.id === doorId)!;
-	const hw = room.size.width / 2 - 1.5;
-	const hd = room.size.depth / 2 - 1.5;
-	if (door.side === 'north') return { x: door.offset, z: -hd };
-	if (door.side === 'south') return { x: door.offset, z: hd };
-	if (door.side === 'east') return { x: hw, z: door.offset };
-	return { x: -hw, z: door.offset };
-}
-
-function reaches(room: RoomDef, from: string, to: { x: number; z: number }, opts: Walk = {}, reach = 0.3): boolean {
-	const g = grid(room, opts);
-	const at = arrival(room, from);
-	return g.near(g.flood(at.x, at.z), to.x, to.z, reach);
-}
 
 const prop = (room: RoomDef, id: string): PropDef => {
 	const p = room.states.base.props.find((q) => q.id === id);
@@ -135,7 +41,7 @@ describe('river set B, the islands (#268)', () => {
 	});
 
 	it.each(each)('%s: spawn and arrivals stand clear, and every chest and pot is reachable from either door (#215)', (_, room) => {
-		const g = grid(room, {});
+		const g = grid(room);
 		expect(g.isOpen(room.spawn.x, room.spawn.z), 'spawn').toBe(true);
 		for (const door of room.doors) {
 			const at = arrival(room, door.id);
@@ -155,10 +61,9 @@ describe('river set B, the islands (#268)', () => {
 		const caster = spawn(room, 'islet-caster');
 		expect(caster.perch).toBe(true);
 		for (const door of ['west', 'east']) expect(reaches(room, door, caster, { dashing: true }, 0.3)).toBe(true);
-		// From the stone south of the chest's cross channel, the chest is out of reach on foot.
+		// From the stone south of the chest's cross channel, the chest is a dash away.
 		const chest = prop(room, 'stone-chest');
-		const g = grid(room, {});
-		expect(g.near(g.flood(2.25, 0), chest.x, chest.z, CHEST_REACH)).toBe(false);
+		expect(grid(room).dashesTo({ x: 2.25, z: 0 }, chest, CHEST_REACH)).toBe(1);
 	});
 
 	it('heron-island: the shrine is open on the island, reached by a dash from either bank', () => {
@@ -209,6 +114,132 @@ describe('river set B, the islands (#268)', () => {
 				expect(reaches(room, door, chest, { dashing: true }, CHEST_REACH), `${door} -> ${id}`).toBe(false);
 				expect(reaches(room, door, chest, { dashing: true, breaking: true }, CHEST_REACH), `${door} -> ${id} breaking`).toBe(true);
 			}
+		}
+	});
+});
+
+/** Rooms by door steps from the village, so a room's way in is its door nearest home (as prizes.test.ts). */
+function stepsFromVillage(): Record<string, number> {
+	const steps: Record<string, number> = { village: 0 };
+	const queue = ['village'];
+	while (queue.length) {
+		const id = queue.shift()!;
+		for (const door of ROOMS[id]!.doors) {
+			if (steps[door.to] !== undefined) continue;
+			steps[door.to] = steps[id]! + 1;
+			queue.push(door.to);
+		}
+	}
+	return steps;
+}
+
+const coins = (props: PropDef[], kinds: Set<string>) => props.filter((p) => kinds.has(p.kind)).reduce((n, p) => n + (p.loot ?? 0), 0);
+/** Paid every run: breakables come back, chests don't. */
+const perRun = (s: RoomStateDef) => coins(s.props, BREAKABLE);
+const once = (s: RoomStateDef) => perRun(s) + coins(s.props, CHESTS);
+const inside = (p: { x: number; z: number }, b: BlockDef, margin: number) => Math.abs(p.x - b.x) < b.w / 2 + margin && Math.abs(p.z - b.z) < b.d / 2 + margin;
+/** The first block taller than the heir on the straight line from `a` to `b`. */
+function hiddenBy(a: { x: number; z: number }, b: { x: number; z: number }, blocks: BlockDef[]): BlockDef | undefined {
+	const tall = blocks.filter((k) => (k.kind === 'wall' || k.kind === 'pillar' || k.kind === 'tree') && (k.h ?? 3) > 1.2);
+	for (let t = 0; t <= 1; t += 0.02) {
+		const p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+		const hit = tall.find((k) => inside(p, k, 0));
+		if (hit) return hit;
+	}
+	return undefined;
+}
+/** Fewest dashes between every pair of doors and from every door to every chest: what a flood must change. */
+function routes(room: RoomDef, stateId: string): number[] {
+	const state = room.states[stateId]!;
+	const targets = [...room.doors.map((d) => arrival(room, d.id)), ...state.props.filter((p) => CHESTS.has(p.kind) && !p.prize)];
+	return room.doors.flatMap((d) => targets.map((t) => dashesFrom(room, stateId, d.id, t, { breaking: true }, CHEST_REACH)));
+}
+
+describe('river set B changed states (#276)', () => {
+	const steps = stepsFromVillage();
+	const changed = RIVER_SETS.b.flatMap((id) => {
+		const room = ROOMS[id]!;
+		return Object.keys(room.states)
+			.filter((s) => s !== 'base')
+			.map((stateId) => [`${id}/${stateId}`, room, stateId] as const);
+	});
+
+	it('authors at most two states per room on top of base (15-m3-brief, Generational states)', () => {
+		for (const id of RIVER_SETS.b) expect(Object.keys(ROOMS[id]!.states).length, id).toBeLessThanOrEqual(3);
+	});
+
+	it.each(changed)('%s: every open door reaches every other, with dashes no longer than the heir can make', (_, room, stateId) => {
+		const barred = room.states[stateId]!.blockedDoors ?? [];
+		const open = room.doors.filter((d) => !barred.includes(d.id));
+		for (const a of open) {
+			for (const b of open) {
+				if (a !== b) expect(dashesFrom(room, stateId, a.id, arrival(room, b.id), { breaking: true }), `${a.id} -> ${b.id}`).toBeLessThan(Infinity);
+			}
+		}
+	});
+
+	it.each(changed)('%s: gaps stay at 1.5 m, and the spawn and arrivals stand clear', (_, room, stateId) => {
+		const state = room.states[stateId]!;
+		for (const b of state.blocks.filter((x) => x.kind === 'gap' || x.kind === 'plank')) expect(Math.min(b.w, b.d), b.id).toBeLessThanOrEqual(1.5);
+		const g = grid(room, stateId);
+		expect(g.isOpen(room.spawn.x, room.spawn.z), 'spawn').toBe(true);
+		for (const door of room.doors) {
+			const at = arrival(room, door.id);
+			expect(g.isOpen(at.x, at.z), `${door.id} arrival`).toBe(true);
+		}
+	});
+
+	it.each(changed)('%s: every chest, prize and pot is reachable from every door (#215)', (_, room, stateId) => {
+		const state = room.states[stateId]!;
+		for (const door of room.doors.filter((d) => !(state.blockedDoors ?? []).includes(d.id))) {
+			for (const p of state.props.filter((q) => LOOT_KINDS.has(q.kind) && (q.loot ?? 0) > 0)) {
+				expect(dashesFrom(room, stateId, door.id, p, { breaking: true }, CHEST_REACH), `${door.id} -> ${p.id}`).toBeLessThan(Infinity);
+			}
+		}
+	});
+
+	it.each(changed)('%s: keeps the base chests and the shrine, so item finds still land', (_, room, stateId) => {
+		const ids = new Set(room.states[stateId]!.props.map((p) => p.id));
+		for (const p of room.states.base.props.filter((q) => CHESTS.has(q.kind) || q.kind === 'shrine')) expect(ids.has(p.id), p.id).toBe(true);
+	});
+
+	it.each(changed)('%s: has a prize of its own, in view from the way in, and pays more than base (QA H2)', (_, room, stateId) => {
+		const state = room.states[stateId]!;
+		const base = room.states.base;
+		const before = (state.from ?? ['base']).map((f) => room.states[f]!);
+		const prizes = state.props.filter((p) => p.prize);
+		expect(prizes).toHaveLength(1);
+		const p = prizes[0]!;
+		expect(p.kind).toBe('chest');
+		expect(p.id.startsWith('prize-'), p.id).toBe(true);
+		expect(p.loot ?? 0).toBeGreaterThanOrEqual(10);
+		for (const s of [base, ...before]) expect(s.props.map((q) => q.id)).not.toContain(p.id);
+		expect(perRun(state)).toBeGreaterThanOrEqual(perRun(base));
+		expect(once(state)).toBeGreaterThan(once(base));
+		// On open floor, clear of other props.
+		expect(Math.abs(p.x)).toBeLessThan(room.size.width / 2 - 1);
+		expect(Math.abs(p.z)).toBeLessThan(room.size.depth / 2 - 1);
+		for (const b of state.blocks) expect(inside(p, b, 0.8), `on ${b.id ?? b.kind}`).toBe(false);
+		for (const q of state.props.filter((q) => q !== p)) expect(Math.hypot(q.x - p.x, q.z - p.z), `next to ${q.id}`).toBeGreaterThan(1.2);
+		// Within the follow camera's first view from the door nearest home, with nothing tall in the way.
+		const door = [...room.doors].sort((a, b) => (steps[a.to] ?? 99) - (steps[b.to] ?? 99))[0]!;
+		const at = arrival(room, door.id);
+		expect(Math.abs(p.x - at.x)).toBeLessThanOrEqual(9);
+		expect(Math.abs(p.z - at.z)).toBeLessThanOrEqual(7);
+		expect(hiddenBy(at, p, state.blocks)?.id).toBeUndefined();
+	});
+
+	it.each(changed)('%s: a river-turn state floods or silts, and changes the dash routes, not just the look', (_, room, stateId) => {
+		const state = room.states[stateId]!;
+		if (!state.deeds?.includes('flood')) return;
+		expect(state.deeds, 'the river turn alone').toEqual(['flood']);
+		expect(['flooded', 'silted']).toContain(state.tell!.kind);
+		// Silt is what a flood leaves: it follows a flooded state, never base.
+		if (state.tell!.kind === 'silted') for (const f of state.from ?? ['base']) expect(room.states[f]!.tell?.kind, `from ${f}`).toBe('flooded');
+		for (const f of state.from ?? ['base']) {
+			const changedRoutes = routes(room, f).some((n, i) => n !== routes(room, stateId)[i]);
+			const changedGround = grid(room, f, { breaking: true }).regions() !== grid(room, stateId, { breaking: true }).regions();
+			expect(changedRoutes || changedGround, `routes from ${f}`).toBe(true);
 		}
 	});
 });

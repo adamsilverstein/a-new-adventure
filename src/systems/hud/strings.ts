@@ -30,13 +30,28 @@ export function registerHudStrings(): void {
 		'hud.teach.interact': 'Use',
 		'hud.teach.cast': '{spell} found. Press {key} to cast it.',
 		'hud.guardian.spare': 'Walk away to spare',
+		// The troll is spared by leaving the deck, not the room (guardian/, #270).
+		'hud.guardian.spare.troll': 'Step off the bridge to spare',
+		'hud.announce.yielded.troll': '{guardian} sits down. Step off the bridge to spare it, or strike to slay it.',
 		'hud.guardian.slay': 'Strike to slay',
 		'hud.guardian.spared': '{guardian} spared.',
 		'hud.guardian.slain': '{guardian} slain.',
-		// Added after spared or slain while the seal still stands.
+		// Added after spared, slain or paid while the seal in the guardian's area still stands.
 		'hud.guardian.way-open': 'The way to the seal is open.',
 		'hud.guardian.passed': '{guardian} lets you pass',
 		// The troll's toll paid at its post (guardian/, #278).
 		'hud.guardian.paid': '{guardian} takes the toll and steps aside.',
+		// M3a (#286): the toll at the prompt and the pouch, the deflect hint, dash charges, the river's turn.
+		'hud.toll.short': 'You carry {coins}',
+		'hud.toll.needed': '{coins} needed',
+		'hud.announce.toll-short': '{verb}. You carry {coins}.',
+		'hud.announce.spent': 'Paid {coins}. {pouch} coins carried.',
+		'hud.announce.refused': 'Not enough coins. {pouch} of {coins}.',
+		'hud.teach.deflect': 'Swing as a bolt reaches you to send it back.',
+		'hud.announce.deflect': 'Press {key} as a bolt reaches you to send it back.',
+		'hud.announce.deflected': 'Bolt sent back.',
+		'hud.dash.label': '{left} of {max} dashes ready',
+		'hud.turn.flood': 'A flood year',
+		'hud.turn.silt': 'A silt year',
 	});
 }

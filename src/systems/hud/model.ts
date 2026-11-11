@@ -127,3 +127,40 @@ export const CARD_HITCH_SECONDS = 0.1;
 export function cardFrameSeconds(realDt: number, lastFrameSlow: boolean): number {
 	return realDt > CARD_HITCH_SECONDS && !lastFrameSlow ? CARD_HITCH_SECONDS : realDt;
 }
+
+/** The price in a prompt's label ("Pay 30" -> 30), or null when it names none. */
+export function promptCost(label: string): number | null {
+	const digits = /\d+/.exec(label);
+	return digits ? Number(digits[0]) : null;
+}
+
+/** Runs whose first perched caster gets the deflect hint, until the family has sent a bolt back. */
+export const DEFLECT_HINT_RUNS = 3;
+
+/** What the family knows about deflecting, saved in hud/'s kingdom slice. */
+export interface DeflectLessons {
+	/** Runs the hint has been shown in. */
+	shown: number;
+	/** A bolt has been sent back at least once. */
+	deflected: boolean;
+}
+
+/** Whether a perched caster met now should bring up the deflect hint. */
+export function wantsDeflectHint(lessons: DeflectLessons, shownThisRun: boolean): boolean {
+	return !lessons.deflected && !shownThisRun && lessons.shown < DEFLECT_HINT_RUNS;
+}
+
+/** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */
+export function splitSentences(text: string): string[] {
+	return text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? (text ? [text] : []);
+}
+
+/**
+ * How many sentences from `from` make the next page of a long note: as many as `fits` allows,
+ * and always at least one, so a single over-long sentence still shows.
+ */
+export function pageEnd(sentences: readonly string[], from: number, fits: (text: string) => boolean): number {
+	let end = from + 1;
+	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
+	return Math.min(end, sentences.length);
+}

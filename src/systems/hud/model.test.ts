@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -134,5 +134,49 @@ describe('cardFrameSeconds', () => {
 		expect(cardFrameSeconds(0.25, true)).toBe(0.25);
 		// At 4 fps the 3.5 s chronicle card takes about 3.6 s, not the 8.75 s a per-frame clamp gave.
 		expect(cardWall(3.5, () => 0.25)).toBeLessThan(3.5 + 0.25 + 0.1);
+	});
+});
+
+describe('promptCost', () => {
+	it('reads the price out of a prompt', () => {
+		expect(promptCost('Pay 30')).toBe(30);
+		expect(promptCost('Open')).toBeNull();
+	});
+});
+
+describe('wantsDeflectHint', () => {
+	it('hints at the first perched caster of a run', () => {
+		expect(wantsDeflectHint({ shown: 0, deflected: false }, false)).toBe(true);
+		expect(wantsDeflectHint({ shown: 1, deflected: false }, true)).toBe(false);
+	});
+
+	it('stops once the family has deflected, or after three runs', () => {
+		expect(wantsDeflectHint({ shown: 1, deflected: true }, false)).toBe(false);
+		expect(wantsDeflectHint({ shown: 2, deflected: false }, false)).toBe(true);
+		expect(wantsDeflectHint({ shown: 3, deflected: false }, false)).toBe(false);
+	});
+});
+
+describe('note pages', () => {
+	const text = 'I fell in the weir. The river rose. Mind the troll, who is fair! The gauntlets are yours now.';
+
+	it('splits a note into sentences that join back into it', () => {
+		const parts = splitSentences(text);
+		expect(parts).toHaveLength(4);
+		expect(parts.join('')).toBe(text);
+		expect(splitSentences('No full stop')).toEqual(['No full stop']);
+		expect(splitSentences('')).toEqual([]);
+	});
+
+	it('fills a page with as many sentences as fit', () => {
+		const parts = splitSentences(text);
+		const fits = (page: string) => page.length <= 40;
+		expect(pageEnd(parts, 0, fits)).toBe(2);
+		expect(pageEnd(parts, 2, fits)).toBe(3);
+		expect(pageEnd(parts, 3, fits)).toBe(4);
+	});
+
+	it('always takes one sentence, even one that does not fit', () => {
+		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
 	});
 });

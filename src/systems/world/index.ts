@@ -3,6 +3,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
+import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
@@ -44,6 +45,9 @@ export function createWorldSystem(): GameSystem {
 	let fadeEl: HTMLDivElement | null = null;
 	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
 	const devPlanks = new Map<RoomId, BlockDef[]>();
+	/** The lantern moth's glints (`HeirMods.revealRadius`), kept apart from the room build. */
+	const reveal = createReveal();
+	let revealRadius = 0;
 
 	/**
 	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
@@ -81,6 +85,7 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		lastBuildMs = performance.now() - buildStart;
+		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -213,6 +218,8 @@ export function createWorldSystem(): GameSystem {
 				'prompt.waystone': 'Travel',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
+			c.scene.add(reveal.group);
+			c.bus.on('magic:changed', ({ mods }) => (revealRadius = mods.revealRadius));
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
 			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
 			c.bus.on('player:attack', ({ origin, radius }) => {
@@ -266,6 +273,7 @@ export function createWorldSystem(): GameSystem {
 				devPlanks.set(room.id, [...(devPlanks.get(room.id) ?? []).filter((b) => b.id !== id), { id, kind: 'plank', x, z, w, d }]);
 				enterRoom(room.id, null);
 			}) as never);
+			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room
@@ -292,12 +300,14 @@ export function createWorldSystem(): GameSystem {
 			clock += realDt;
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
+			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = Math.max(0, fade - realDt / FADE_SECONDS);
 			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);
 		},
 		dispose() {
 			built?.dispose();
 			built = null;
+			reveal.dispose();
 			fadeEl?.remove();
 		},
 	};

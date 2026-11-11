@@ -52,7 +52,8 @@ const overgrown = deriveState(base, {
 
 /**
  * The river's turn: the water the orchard has stood in since before the family came falls back
- * and leaves silt. One pool is left among the west rows; the sinkhole has filled in.
+ * and leaves silt. One pool is left among the west rows; the sinkhole has filled in. Built from
+ * base on purpose: after `overgrown`, the reeds go with the water.
  */
 const silted = deriveState(base, {
 	label: 'The flood has drained to one pool, and silt filled the sinkhole',

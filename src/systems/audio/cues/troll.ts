@@ -90,12 +90,12 @@ export const TROLL_CUES = {
 		minGap: 0.2,
 		wet: 0.12,
 		play(s, t, pitch, gain) {
-			s.tone(t, 'sine', 95 * pitch, 32, 0.7, 0.75 * gain);
-			s.tone(t, 'sine', 190 * pitch, 70, 0.25, 0.3 * gain);
-			s.noiseBurst(t, 0.12, 2200 * pitch, 600, 0.65 * gain, 1.4, 0.002);
-			s.noiseBurst(t, 0.6, 500, 120, 0.4 * gain, 0.8);
-			s.ticks(t + 0.02, 18, 0.45, 300, 1600, 0.3 * gain);
-			splash(s, t + 0.09, 0.35, 0.35 * gain);
+			s.tone(t, 'sine', 95 * pitch, 32, 0.7, 0.52 * gain);
+			s.tone(t, 'sine', 190 * pitch, 70, 0.25, 0.21 * gain);
+			s.noiseBurst(t, 0.12, 2200 * pitch, 600, 0.45 * gain, 1.4, 0.002);
+			s.noiseBurst(t, 0.6, 500, 120, 0.28 * gain, 0.8);
+			s.ticks(t + 0.02, 18, 0.45, 300, 1600, 0.21 * gain);
+			splash(s, t + 0.09, 0.35, 0.24 * gain);
 		},
 	},
 	/** The lob's tell: a short, effortful grunt and the scrape of a boulder lifted. */
@@ -213,12 +213,12 @@ export const TROLL_CUES = {
 		jitter: 0.05,
 		maxLength: 1.5,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.06, 3200 * pitch, 1500, 1.08 * gain, 2, 0.001);
-			s.tone(t, 'sine', 160 * pitch, 70, 0.2, 0.54 * gain);
-			s.ticks(t + 0.01, 22, 0.35, 1200, 4800, 0.5 * gain);
-			creak(s, t + 0.02, 110 * pitch, 0.25, 0.23 * gain);
-			splash(s, t + 0.4, 0.3, 0.47 * gain);
-			splash(s, t + 0.55, 0.25, 0.34 * gain);
+			s.noiseBurst(t, 0.06, 3200 * pitch, 1500, 0.92 * gain, 2, 0.001);
+			s.tone(t, 'sine', 160 * pitch, 70, 0.2, 0.46 * gain);
+			s.ticks(t + 0.01, 22, 0.35, 1200, 4800, 0.42 * gain);
+			creak(s, t + 0.02, 110 * pitch, 0.25, 0.2 * gain);
+			splash(s, t + 0.4, 0.3, 0.4 * gain);
+			splash(s, t + 0.55, 0.25, 0.29 * gain);
 		},
 	},
 	/**

@@ -5,7 +5,7 @@ import type { MusicState } from './mix';
 import { LOOKAHEAD } from './sequencer';
 
 /** The river bed's level at full, on the effects bus. Under the music, not over it. */
-export const RIVER_LEVEL = 0.5;
+export const RIVER_LEVEL = 0.1;
 /** Its level while the troll fights, so the fight reads over the water. */
 export const RIVER_FIGHT_LEVEL = 0.6;
 /** Bubbles a second, on average. */

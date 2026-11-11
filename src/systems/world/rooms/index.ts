@@ -19,11 +19,11 @@ export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
 export { PRIZES, withPrizes } from './prizes';
 export { FOREST_ROOMS, FOREST_SETS } from './forest';
-export { RIVER_NAMES, RIVER_OPEN, RIVER_ROOMS, RIVER_SETS } from './river';
+export { RIVER_NAMES, RIVER_NOTES, RIVER_OPEN, RIVER_PLACES, RIVER_PRIZES, RIVER_ROOMS, RIVER_SETS } from './river';
 
 /**
  * All rooms, keyed by id: base layouts (one file per room) merged with the
- * per-generation states in variants.ts, then each changed forest state's
+ * per-generation states in variants.ts, then each changed state's
  * detour prize from prizes.ts.
  *
  * Graph: village -> pot-corridor -> dash-gap -> cracked-wall -> back-alley

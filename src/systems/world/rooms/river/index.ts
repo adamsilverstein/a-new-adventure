@@ -15,7 +15,7 @@ import * as steppingStonesFile from './stepping-stones';
 import * as tollHouseFile from './toll-house';
 import * as weirFile from './weir';
 import * as willowGateFile from './willow-gate';
-import type { PlaceLine, RiverRoomContent } from './content';
+import { gatherContent, type PlaceLine } from './content';
 
 /** Each room's module, in map order: its RoomDef and any `content` it exports. */
 const FILES = [
@@ -66,18 +66,16 @@ export const RIVER_ROOMS: RoomDef[] = [
 	riverSealFile.riverSeal,
 ];
 
-const content = (i: number): RiverRoomContent => (FILES[i] as { content?: RiverRoomContent }).content ?? {};
+const CONTENT = gatherContent(FILES.map((module, i) => ({ room: RIVER_ROOMS[i]!, module })));
 
 /** Each river room's detour prizes by state, merged into prizes.ts's table. */
-export const RIVER_PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = Object.fromEntries(
-	RIVER_ROOMS.flatMap((room, i) => (content(i).prizes ? [[room.id, content(i).prizes!]] : [])),
-);
+export const RIVER_PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = CONTENT.prizes;
 
 /** Heir's-note lines for river changes, registered by generation/ with its own. */
-export const RIVER_NOTES: Record<string, string> = Object.assign({}, ...RIVER_ROOMS.map((_, i) => content(i).notes ?? {}));
+export const RIVER_NOTES: Record<string, string> = CONTENT.notes;
 
 /** Place lines for river states, with their room; story/ builds the storylets. */
-export const RIVER_PLACES: (PlaceLine & { room: RoomId })[] = RIVER_ROOMS.flatMap((room, i) => (content(i).places ?? []).map((p) => ({ ...p, room: room.id })));
+export const RIVER_PLACES: (PlaceLine & { room: RoomId })[] = CONTENT.places;
 
 /**
  * Whether breaking the forest seal opens the way to the river. Off in release builds

@@ -159,6 +159,22 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	expect((await music(page)).notes).toBe(before);
 });
 
+test('the guitars render their notes ahead in a worker, so scheduling rarely renders one inline (#262)', async ({ page }) => {
+	test.setTimeout(60_000);
+	await bootGame(page, 'audio-strings', 'renderer=none');
+	await page.keyboard.press('F10');
+	const strings = () => page.evaluate(() => (window.__game as unknown as { audio: { strings: { notes: number; ahead: number; inline: number; worker: boolean } | null } }).audio.strings);
+	await page.waitForFunction(() => ((window.__game as unknown as { audio: { strings: { ahead: number } | null } }).audio.strings?.ahead ?? 0) > 20);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
+	await page.waitForTimeout(3_000);
+	const s = (await strings())!;
+	expect(s.worker).toBe(true);
+	expect(s.ahead).toBeGreaterThan(20);
+	// Only the first notes, scheduled before the worker had answered, may render on the main thread.
+	expect(s.inline).toBeLessThan(8);
+	expect(s.notes).toBeGreaterThan(20);
+});
+
 test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {
 	test.setTimeout(60_000);
 	const warnings: string[] = [];

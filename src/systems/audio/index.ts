@@ -42,6 +42,7 @@ export function createAudioSystem(): GameSystem {
 			// The music starts with the context, on the first key or pointer press. Its code loads
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
+				engine.warmCues();
 				void import('./music').then(({ Music }) => {
 					if (disposed) return;
 					music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
@@ -55,7 +56,10 @@ export function createAudioSystem(): GameSystem {
 				),
 				...listenForCues(c, (cue, o) => engine.play(cue, o)),
 				...glints.offs,
-				bus.on('run:started', () => music?.rekey()),
+				bus.on('run:started', () => {
+					music?.rekey();
+					engine.warmCues();
+				}),
 				bus.on('game:paused', () => {
 					paused = true;
 					music?.setPaused(true);

@@ -65,6 +65,7 @@ export const WORLD_CUES = {
 	'chest-open': {
 		bus: 'sfx',
 		jitter: 0.03,
+		wet: 0.12,
 		maxLength: 1.2,
 		play(s, t, pitch, gain) {
 			const bp = s.ac.createBiquadFilter();
@@ -77,19 +78,21 @@ export const WORLD_CUES = {
 			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.2 * gain));
 		},
 	},
-	/** Banking at the family house: a cascade of coins, then a warm bell chord. */
+	/** Banking at the family house: a cascade of coins, then a warm chord strummed slowly on the guitar. */
 	bank: {
 		bus: 'sfx',
 		jitter: 0,
 		maxLength: 2.4,
 		minGap: 1,
+		strings: true,
+		wet: 0.25,
 		play(s, t, pitch, gain) {
 			for (let i = 0; i < 8; i++) {
 				const p = semis(i) * pitch;
 				s.tone(t + i * 0.055, 'triangle', 1318.5 * p, 1318.5 * p, 0.2, 0.16 * gain);
 				s.tone(t + i * 0.055 + 0.03, 'sine', 1975.5 * p, 1975.5 * p, 0.22, 0.1 * gain);
 			}
-			for (const n of [0, 4, 7, 12]) s.tine(t + 0.5, (C5 / 2) * semis(n) * pitch, 0.13 * gain, 1.8);
+			[-12, -5, 0, 4, 7].forEach((n, i) => s.pluck(t + 0.5 + i * 0.035, 'nylon', (C5 / 2) * semis(n) * pitch, 0.19 * gain, { vel: 0.75, damp: 1.3 - i * 0.03 }));
 		},
 	},
 } satisfies Record<string, CueDef>;

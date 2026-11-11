@@ -187,4 +187,91 @@ describe('HeirMotor mods', () => {
 		expect(feather.distance).toBeGreaterThan(base.distance * 1.3);
 		expect(feather.distance).toBeLessThan(base.distance * 1.5);
 	});
+
+	it('makes the finisher and dash strike heavier per point of smash damage', () => {
+		const strikes = (smashDamage: number) => {
+			const m = new HeirMotor({ ...DEFAULT_TUNING });
+			m.mods = { ...noMods(), smashDamage };
+			const swings = combo(m);
+			run(m, 30);
+			run(m, 1, { dash: true });
+			const [strike] = run(m, 1, { attack: true });
+			return [...swings.map((s) => s!.knockback), strike!.swing!.knockback];
+		};
+		const t = DEFAULT_TUNING;
+		expect(strikes(0)).toEqual([...t.attackKnockback, t.dashStrikeKnockback]);
+		const iron = strikes(2);
+		expect(iron.slice(0, 2)).toEqual(t.attackKnockback.slice(0, 2));
+		expect(iron[2]).toBeCloseTo(t.attackKnockback[2]! * (1 + 2 * t.smashKnockback));
+		expect(iron[3]).toBeCloseTo(t.dashStrikeKnockback * (1 + 2 * t.smashKnockback));
+	});
+});
+
+describe('HeirMotor dash charges', () => {
+	const feather = { ...noMods(), dashCharges: 1 };
+	/** Hold dash every step for `steps` steps; the step indexes where a dash started. */
+	const mash = (m: HeirMotor, steps: number) =>
+		run(m, steps, { dash: true, move: { x: 1, z: 0 } }).flatMap((s, i) => (s.dashStarted ? [i] : []));
+	const dashSteps = Math.ceil(DEFAULT_TUNING.dashTime / DT);
+	const cooldownSteps = Math.ceil(DEFAULT_TUNING.dashCooldown / DT);
+
+	it('waits out the cooldown between dashes with no feather', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		expect(m.dashCharges).toEqual({ left: 1, max: 1 });
+		const starts = mash(m, 40);
+		expect(starts[0]).toBe(0);
+		expect(starts[1]! - starts[0]!).toBeGreaterThanOrEqual(dashSteps + cooldownSteps - 1);
+	});
+
+	it('chains a second dash straight off the first with the feather, then waits', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.mods = feather;
+		expect(m.dashCharges).toEqual({ left: 2, max: 2 });
+		const starts = mash(m, 40);
+		// The second starts the step after the first ends: no gap where the heir isn't dashing.
+		expect(starts[1]! - starts[0]!).toBe(dashSteps);
+		expect(starts[2]! - starts[1]!).toBeGreaterThanOrEqual(dashSteps + cooldownSteps - 1);
+	});
+
+	it('refills both dashes after the recharge, and refills after one dash too', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.mods = feather;
+		run(m, 1, { dash: true });
+		expect(m.dashCharges.left).toBe(1);
+		run(m, dashSteps + cooldownSteps + 1);
+		expect(m.dashCharges.left).toBe(2);
+		expect(mash(m, 2 * dashSteps + 1)).toEqual([0, dashSteps]);
+	});
+
+	it('shortens the recharge with more feathers', () => {
+		const recharge = (dashCharges: number) => {
+			const m = new HeirMotor({ ...DEFAULT_TUNING });
+			m.mods = { ...noMods(), dashCharges };
+			run(m, 1, { dash: true });
+			run(m, dashSteps - 1);
+			return m.dashCooldown;
+		};
+		expect(recharge(1)).toBeCloseTo(DEFAULT_TUNING.dashCooldown);
+		expect(recharge(1.96)).toBeCloseTo(DEFAULT_TUNING.dashCooldown * (1 - 0.2 * 0.96));
+	});
+
+	it('gives the second dash at once when a feather arrives mid-run, and keeps charges through reset', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		run(m, 1, { dash: true });
+		run(m, dashSteps);
+		expect(m.dashCharges).toEqual({ left: 0, max: 1 });
+		m.mods = feather;
+		expect(m.dashCharges).toEqual({ left: 1, max: 2 });
+		m.reset();
+		expect(m.dashCharges).toEqual({ left: 2, max: 2 });
+	});
+
+	it('spends a charge on a dash cut short by a dash strike', () => {
+		const m = new HeirMotor({ ...DEFAULT_TUNING });
+		m.mods = feather;
+		run(m, 1, { dash: true });
+		run(m, 1, { attack: true });
+		expect(m.dashing).toBe(false);
+		expect(m.dashCharges.left).toBe(1);
+	});
 });

@@ -44,10 +44,15 @@ function setup(storage = new MemoryStorage(), kingdomId = 'test') {
 		entities.damageables.add(d);
 		return d;
 	};
+	const foe = (id: string, x: number, z: number, roomId = 'village') => {
+		const d: Damageable = { id, team: 'enemy', kind: 'enemy', subkind: 'rusher', roomId, radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x, y: 0.5, z }) };
+		entities.damageables.add(d);
+		return d;
+	};
 	const shrine = () => bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0, y: 0, z: 0 } });
 	const riverShrine = () => bus.emit('chest:opened', { chestId: 'shrine', kind: 'shrine', roomId: 'heron-island', position: { x: 0, y: 0, z: 0 } });
 	const river = () => debug.snapshot().magic as { riverOffer: string | null; riverShrineTaken: boolean; shrineTaken: boolean };
-	return { bus, kingdom, log, of, start, grant, offer, storage, step, cast, snapshot, pot, shrine, riverShrine, river, entities };
+	return { bus, kingdom, log, of, start, grant, offer, storage, step, cast, snapshot, pot, foe, shrine, riverShrine, river, entities };
 }
 
 describe('magic system', () => {
@@ -349,5 +354,96 @@ describe('magic system', () => {
 		expect(s.of('item:granted')).toEqual([{ itemId: 'ferrymans-coin', source: 'gift', stack: 1 }]);
 		expect(s.kingdom.get().finds.at(-1)).toMatchObject({ itemId: 'ferrymans-coin', roomId: 'ferry-landing', source: 'gift' });
 		expect(s.of('magic:changed').at(-1)!.mods.relicBonus).toBe(1.25);
+	});
+
+	it('skips an Ember bolt on to a second foe with the skipping stone, never back to the first', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.grant('skipping-stone', 'shrine');
+		s.foe('a', 4, 0);
+		s.foe('b', 4, 3);
+		s.cast();
+		s.step(1.5);
+		const attacks = s.of('spell:attack');
+		expect(attacks).toHaveLength(2);
+		expect(new Set(attacks.map((a) => a.id)).size).toBe(1);
+		expect(attacks[0]!.origin.x).toBeLessThan(4);
+		expect(attacks[1]!.origin.z).toBeGreaterThan(2);
+		expect(attacks[1]!.origin.z).toBeLessThan(3);
+		expect(s.snapshot().bolts).toEqual([]);
+	});
+
+	it('spares what a skipping bolt already struck from its second burst', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.grant('skipping-stone', 'shrine');
+		s.foe('a', 4, 0);
+		s.foe('b', 4, 1.2);
+		s.cast();
+		s.step(1.5);
+		const attacks = s.of('spell:attack');
+		expect(attacks).toHaveLength(2);
+		expect(attacks[0]!.spare ?? []).toEqual([]);
+		expect(attacks[1]!.spare).toEqual(['a']);
+		// Both bursts land within a's reach; combat/ resolves a burst against all it overlaps bar its spare list, so a takes one.
+		const reachA = attacks.filter((at) => Math.hypot(at.origin.x - 4, at.origin.z) <= at.radius + 0.45);
+		expect(reachA).toHaveLength(2);
+		expect(reachA.filter((at) => !(at.spare ?? []).includes('a'))).toHaveLength(1);
+	});
+
+	it('spends the bolt on its first burst without the stone, or with no foe in reach to skip to', () => {
+		const plain = setup();
+		plain.start();
+		plain.grant('ember-charm');
+		plain.foe('a', 4, 0);
+		plain.foe('b', 4, 3);
+		plain.cast();
+		plain.step(1.5);
+		expect(plain.of('spell:attack')).toHaveLength(1);
+
+		const alone = setup();
+		alone.start();
+		alone.grant('ember-charm');
+		alone.grant('skipping-stone', 'shrine');
+		alone.foe('a', 4, 0);
+		alone.foe('far', 4, 9);
+		alone.foe('elsewhere', 4, 2, 'chapel');
+		alone.cast();
+		alone.step(1.5);
+		expect(alone.of('spell:attack')).toHaveLength(1);
+	});
+
+	it('asks for a quarter heart once the willow band\'s room is clear, once per visit', () => {
+		const s = setup();
+		s.start();
+		s.grant('willow-band', 'shrine');
+		const a = s.foe('a', 2, 0);
+		const b = s.foe('b', 4, 0);
+		const die = (d: Damageable) => {
+			d.health = 0;
+			s.bus.emit('enemy:died', { id: d.id, kind: 'rusher', roomId: 'village', position: d.position() });
+		};
+		die(a);
+		expect(s.of('heal:request')).toEqual([]);
+		die(b);
+		expect(s.of('heal:request')).toEqual([{ amount: 0.25, sourceId: 'willow-band' }]);
+		die(b);
+		expect(s.of('heal:request')).toHaveLength(1);
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: 'chapel', doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		die(s.foe('c', 1, 0));
+		expect(s.of('heal:request')).toHaveLength(2);
+	});
+
+	it('heals nothing on a clear without the willow band, or for a room the heir has left', () => {
+		const s = setup();
+		s.start();
+		const a = s.foe('a', 2, 0);
+		a.health = 0;
+		s.bus.emit('enemy:died', { id: 'a', kind: 'rusher', roomId: 'village', position: a.position() });
+		s.grant('willow-band', 'shrine');
+		s.bus.emit('enemy:died', { id: 'gone', kind: 'rusher', roomId: 'chapel', position: a.position() });
+		expect(s.of('heal:request')).toEqual([]);
 	});
 });

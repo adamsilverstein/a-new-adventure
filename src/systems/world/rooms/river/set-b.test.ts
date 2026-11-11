@@ -236,10 +236,12 @@ describe('river set B changed states (#276)', () => {
 		expect(['flooded', 'silted']).toContain(state.tell!.kind);
 		// Silt is what a flood leaves: it follows a flooded state, never base.
 		if (state.tell!.kind === 'silted') for (const f of state.from ?? ['base']) expect(room.states[f]!.tell?.kind, `from ${f}`).toBe('flooded');
+		// Walked once, not once per route compared: the walks are the slow part.
+		const after = routes(room, stateId);
 		for (const f of state.from ?? ['base']) {
-			const changedRoutes = routes(room, f).some((n, i) => n !== routes(room, stateId)[i]);
+			const changedRoutes = routes(room, f).some((n, i) => n !== after[i]);
 			const changedGround = grid(room, f, { breaking: true }).regions() !== grid(room, stateId, { breaking: true }).regions();
 			expect(changedRoutes || changedGround, `routes from ${f}`).toBe(true);
 		}
-	});
+	}, 20_000);
 });

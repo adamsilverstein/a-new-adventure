@@ -1,11 +1,13 @@
 /**
  * Render the short A/B listening pack (#262): one village phrase, one forest
  * phrase, a forest fight from first spawn to `room-clear`, and the musical
- * moment cues, each as a WAV. Offline only, in a muted headless browser, so
- * nothing plays aloud. Run it once on the old code with `--prefix before-`
- * and once on the new code with `--prefix after-`.
+ * moment cues, each as a WAV. From #283 also the river: a phrase with its
+ * water bed, the troll's fight on the bridge, and every troll cue. Offline
+ * only, in a muted headless browser, so nothing plays aloud. Run it once on
+ * the old code with `--prefix before-` and once on the new code with
+ * `--prefix after-`.
  *
- *   node src/systems/audio/tools/render-ab.mjs <out-dir> [--prefix after-] [--only 01,03]
+ *   node src/systems/audio/tools/render-ab.mjs <out-dir> [--prefix after-] [--only 05,06]
  *
  * Uses only render.ts (`renderMusic`, `renderMix`), so it runs against older refs too.
  */
@@ -73,12 +75,43 @@ const moments = timeline(1.5, (add) => {
 	add('new-heir', 4, 0);
 });
 
+const R = { ...V, area: 'river' };
+
+/** The troll on the bridge (#283): a slam that breaks a plank, the lob and sweep tells, a missed slam stuck, the yield. */
+const troll = timeline(5, (add) => {
+	add('troll-heave', 1.0, 0.1);
+	add('troll-slam', 0.05, 0.1);
+	add('plank-break', 1.6, 0.3);
+	add('swing', 0.25, 0);
+	add('hit', 1.4, 0.1);
+	add('troll-snort', 0.6, 0.1);
+	add('whoosh', 1.4, -0.3);
+	add('troll-grunt', 2.2, 0.2);
+	add('troll-heave', 1.0, 0);
+	add('troll-stuck', 0.4, 0);
+	add('swing', 0.25, 0);
+	add('hit', 0.4, 0);
+	add('swing', 0.25, 0);
+	add('hit', 1.6, 0);
+	add('troll-sit', 0, 0);
+});
+
+/** Every troll cue on its own, over the river, in the brief's order. */
+const trollCues = timeline(1.5, (add) => {
+	for (const cue of ['troll-heave', 'troll-slam', 'troll-grunt', 'troll-snort', 'troll-stuck', 'troll-sit', 'troll-fall', 'troll-laugh', 'toll-coins', 'plank-break', 'river-seal-crack']) {
+		add(cue, cue === 'troll-sit' || cue === 'troll-fall' ? 3.6 : 2.2, 0);
+	}
+});
+
 /** [file, music state or timeline, cues, seconds]. Music-only phrases have no cues. */
 const PACK = [
 	['01-village-phrase', [[0, V]], [], 36],
 	['02-forest-phrase', [[0, F]], [], 36],
 	['03-forest-fight', [[0, F], [4, { ...F, enemies: 3 }], [fight.clear, F, true]], fight.hits, fight.clear + 9],
 	['04-moments', [[0, { ...V, mourning: true }]], moments, 26],
+	['05-river-phrase', [[0, R]], [], 40],
+	['06-troll-fight', [[0, R], [4, { ...R, guardian: true }], [troll.at(-1).at, R]], troll, troll.at(-1).at + 6],
+	['07-troll-cues', [[0, R]], trollCues, trollCues.at(-1).at + 3],
 ];
 
 await mkdir(outDir, { recursive: true });

@@ -1,4 +1,4 @@
-import { noMods, type HeirMods, type Vec2 } from '@core/types';
+import { dashChargeCount, dashRechargeScale, noMods, type HeirMods, type Vec2 } from '@core/types';
 import type { Tuning } from './tuning';
 
 /** One fixed step of intent, already in world XZ (+z towards the camera). */
@@ -48,7 +48,10 @@ export class HeirMotor {
 	facing: Vec2 = { x: 0, z: 1 };
 	dashLeft = 0;
 	dashDir: Vec2 = { x: 0, z: 1 };
+	/** Recharge left after the last dash ended; at 0 every dash comes back. */
 	dashCooldown = 0;
+	/** Dashes spent since the last recharge. */
+	dashesUsed = 0;
 	/** Attack recovery left; movement is slowed and new swings wait. */
 	recovery = 0;
 	combo = -1;
@@ -69,6 +72,12 @@ export class HeirMotor {
 		return this.dashLeft > 0;
 	}
 
+	/** Dashes ready now and the most there can be (two with the kingfisher feather). */
+	get dashCharges(): { left: number; max: number } {
+		const max = dashChargeCount(this.mods);
+		return { left: Math.max(0, max - this.dashesUsed), max };
+	}
+
 	step(dt: number, input: MotorInput): MotorStep {
 		const t = this.tuning;
 		const out: MotorStep = { delta: { x: 0, z: 0 }, dashStarted: null, dashEnded: false, swing: null };
@@ -79,11 +88,14 @@ export class HeirMotor {
 		this.dashBuffer = input.dash ? t.buffer : Math.max(0, this.dashBuffer - dt);
 		this.attackBuffer = input.attack ? t.buffer : Math.max(0, this.attackBuffer - dt);
 		this.dashCooldown = Math.max(0, this.dashCooldown - dt);
+		if (this.dashCooldown <= 0 && !this.dashing) this.dashesUsed = 0;
 		this.recovery = Math.max(0, this.recovery - dt);
 		this.sinceSwing += dt;
 
-		if (this.dashBuffer > 0 && !this.dashing && this.dashCooldown <= 0) {
+		// A spare charge (the kingfisher feather) skips the cooldown, so two dashes chain with no gap.
+		if (this.dashBuffer > 0 && !this.dashing && this.dashCharges.left > 0) {
 			this.dashBuffer = 0;
+			this.dashesUsed++;
 			// An attack mashed before the dash must not turn the dodge into an instant dash strike.
 			this.attackBuffer = 0;
 			this.recovery = 0;
@@ -116,6 +128,8 @@ export class HeirMotor {
 			if (out.swing.combo !== 0 && out.swing.combo !== 1) {
 				out.swing.radius *= this.mods.smashRadius;
 				out.swing.damage += this.mods.smashDamage;
+				// The bridge iron's heavier knockback rides on smash damage, which has no field of its own.
+				out.swing.knockback *= 1 + t.smashKnockback * this.mods.smashDamage;
 			}
 			this.sinceSwing = 0;
 		}
@@ -160,6 +174,7 @@ export class HeirMotor {
 		this.knockback = { x: 0, z: 0 };
 		this.dashLeft = 0;
 		this.dashCooldown = 0;
+		this.dashesUsed = 0;
 		this.recovery = 0;
 		this.combo = -1;
 		this.sinceSwing = Infinity;
@@ -169,7 +184,7 @@ export class HeirMotor {
 
 	private endDash(out: MotorStep): void {
 		this.dashLeft = 0;
-		this.dashCooldown = this.tuning.dashCooldown;
+		this.dashCooldown = this.tuning.dashCooldown * dashRechargeScale(this.mods);
 		out.dashEnded = true;
 	}
 }

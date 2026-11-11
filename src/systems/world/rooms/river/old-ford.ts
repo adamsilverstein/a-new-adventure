@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 const base: RoomStateDef = {
 	label: 'Old ford',
@@ -38,11 +40,50 @@ const base: RoomStateDef = {
 };
 
 /**
+ * High water, on the river's turn (#277): both channels run wider, still a dash each, and the
+ * sandbar between them shrinks under the shallows. The south door stays shut unless the bridge
+ * has fallen. Something the flood carried down lies on the north bank.
+ */
+const flooded = deriveState(base, {
+	label: 'High water over the ford',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	removeBlocks: ['channel-s', 'channel-n', 'shallows-s', 'shallows-n'],
+	addBlocks: [
+		{ id: 'channel-s', kind: 'gap', x: 0, z: 2.6, w: 26, d: 1.8 },
+		{ id: 'channel-n', kind: 'gap', x: 0, z: -1.6, w: 26, d: 1.8 },
+		{ id: 'flood-s', kind: 'water', x: 0, z: 4.2, w: 26, d: 1.4 },
+		{ id: 'flood-n', kind: 'water', x: 0, z: -3.2, w: 26, d: 1.4 },
+		{ id: 'flood-bar', kind: 'water', x: 2, z: 0.5, w: 22, d: 2.2 },
+		{ id: 'fallen-log-drift', kind: 'rubble', x: 5, z: 5.7, w: 2, d: 0.45, h: 0.35 },
+	],
+});
+
+/**
+ * Low water, the turn after the flood (#277): silt fills the north channel and joins the sandbar
+ * to the far bank, so the ford is one dash, and the south door opens from the toll house
+ * whatever the bridge's state. The falling water left something on the new ground.
+ */
+const silted = deriveState(base, {
+	label: 'Low water, the north channel silted up',
+	tell: { kind: 'silted', label: 'tell.silted' },
+	deeds: ['flood'],
+	from: ['flooded'],
+	removeBlocks: ['channel-n', 'shallows-n'],
+	addBlocks: [
+		{ id: 'reeds-silt-1', kind: 'tree', x: 8, z: -1.6, w: 1.6, d: 0.8, h: 0.9 },
+		{ id: 'reeds-silt-2', kind: 'tree', x: -10, z: -1.4, w: 1.4, d: 0.8, h: 0.9 },
+	],
+	blockedDoors: [],
+});
+
+/**
  * The long way round to the seal, the price of slaying the troll: two deep channels
  * to dash across under a crossfire of perched casters, then the far bank east to
  * river-seal. The south door is shut by high water in base; the fallen bridge
  * opens it (toll-house's `openedBy`). The chest sits on the sandbar, a dash from
- * either bank.
+ * either bank. On the river's turns it floods, then silts to low water, which opens
+ * the south door too.
  */
 export const oldFord: RoomDef = {
 	id: 'old-ford',
@@ -55,5 +96,25 @@ export const oldFord: RoomDef = {
 		{ id: 'south', side: 'south', offset: -8, to: 'toll-house', toDoor: 'ford' },
 		{ id: 'north', side: 'north', offset: 6, to: 'river-seal', toDoor: 'west' },
 	],
-	states: { base },
+	states: { base, flooded, silted },
+};
+
+/** Set C's prizes and lines for the old ford (#277). The flood states' notes have no deed variant: the river's turn is never the heir's deed. */
+export const content: RiverRoomContent = {
+	prizes: {
+		// What the flood carried down, on the north bank.
+		flooded: [prize('flood-wreck', -0.5, -4.8)],
+		// Left on the new ground where the north channel was.
+		silted: [prize('silt-find', 2, -1.5)],
+	},
+	notes: {
+		'note.change.old-ford.flooded': 'The river runs high at the old ford. Wider channels, but still a dash each.',
+		'note.change.old-ford.silted': 'The water fell back at the old ford. One dash crosses it, and the toll house way is open.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.old-ford.flooded', text: 'The river runs high over the old ford. The sandbar is under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.old-ford.flooded-2', text: 'The ford is still deep. Dash each channel at a run.' },
+		{ state: 'silted', key: 'story.place.old-ford.silted', text: 'The water has fallen back from the old ford. Silt fills the north channel.', changedNow: true },
+		{ state: 'silted', key: 'story.place.old-ford.silted-2', text: 'Low water at the old ford. One dash takes you over.' },
+	],
 };

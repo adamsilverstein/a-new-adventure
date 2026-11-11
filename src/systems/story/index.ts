@@ -109,6 +109,19 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		if (tell('bark', { npc: npc.role, npcId: npc.id, here: roomId }, roomId, position)) ctx.kingdom.save();
 	}
 
+	/**
+	 * A talker another system owns (guardian/'s troll, #278) announces itself
+	 * with `npc:talked`; witnesses are answered in `talk()`. Its interactable
+	 * follows the witnesses' id (`<roomId>:npc:<npcId>`) and sits at its head,
+	 * so the line shows just above it. The npc fact is its id.
+	 */
+	function answer(npcId: string, roomId: RoomId): void {
+		if (witnesses.some((w) => w.def.id === npcId)) return;
+		const at = ctx.entities.interactables.get(`${roomId}:npc:${npcId}`)?.position();
+		const position = at ? { x: at.x, y: at.y + 0.5, z: at.z } : null;
+		if (tell('bark', { npc: npcId, npcId, here: roomId }, roomId, position)) ctx.kingdom.save();
+	}
+
 	function clearWitnesses(): void {
 		for (const w of witnesses) {
 			w.unregister();
@@ -153,6 +166,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			});
 
 			c.bus.on('generation:started', ({ generation }) => chronicle(generation));
+			c.bus.on('npc:talked', ({ npcId, roomId }) => answer(npcId, roomId));
 			c.bus.on('room:exited', () => clearWitnesses());
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn }) => {
 				placeWitnesses(roomId, stateId);

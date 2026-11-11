@@ -6,7 +6,7 @@ import type { Mesh } from 'three';
 import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
 import { addsCopy, backfillFinds, chestItem, modsFor, roomGift, shrineOffer, shrinePoolFor, stacksFrom, type ShrinePool } from './rules';
-import { BOLT, canCast, stepBolt, type Bolt } from './spell';
+import { BOLT, canCast, skipBolt, stepBolt, type Bolt, type SkipTarget } from './spell';
 import { BoltView, BurstView } from './views';
 
 const STRINGS: Record<string, string> = {
@@ -95,6 +95,8 @@ export function createMagicSystem(): GameSystem {
 	const bursts: BurstView[] = [];
 	/** Unregisters the current room's shrine interactables. */
 	let shrines: (() => void)[] = [];
+	/** The willow band has paid out for this room visit. */
+	let clearHealed = false;
 
 	const stacks = () => stacksFrom(ctx.kingdom.get().finds);
 	const now = () => ctx.time.elapsed * 1000;
@@ -153,7 +155,7 @@ export function createMagicSystem(): GameSystem {
 		const len = Math.hypot(direction.x, direction.z) || 1;
 		const dir = { x: direction.x / len, y: 0, z: direction.z / len };
 		const id = `${spell.id}#${++casts}`;
-		const bolt: Bolt = { id, spell: { ...spell }, x: origin.x + dir.x * BOLT.muzzle, z: origin.z + dir.z * BOLT.muzzle, dx: dir.x, dz: dir.z, travelled: 0 };
+		const bolt: Bolt = { id, spell: { ...spell }, x: origin.x + dir.x * BOLT.muzzle, z: origin.z + dir.z * BOLT.muzzle, dx: dir.x, dz: dir.z, travelled: 0, skips: spell.bounces ?? 0, struck: [] };
 		const view = new BoltView(BOLT.height);
 		view.place(bolt.x, bolt.z);
 		ctx.scene.add(view.group, ...view.embers);
@@ -181,18 +183,41 @@ export function createMagicSystem(): GameSystem {
 		return hit ? hit.timeOfImpact : null;
 	}
 
-	/** Anything the heir could hit, in this room. */
-	function touches(x: number, z: number, r: number): boolean {
+	/** Anything the heir could hit, in this room, that the bolt hasn't already struck. */
+	function touches(x: number, z: number, r: number, struck: readonly string[] = []): boolean {
 		const room = ctx.entities.currentRoomId;
 		for (const target of ctx.entities.damageables.all()) {
-			if (target.team === 'player' || target.health <= 0 || target.roomId !== room) continue;
+			if (target.team === 'player' || target.health <= 0 || target.roomId !== room || struck.includes(target.id)) continue;
 			const p = target.position();
 			if (Math.hypot(p.x - x, p.z - z) <= r + target.radius) return true;
 		}
 		return false;
 	}
 
-	function burst(bolt: Bolt, x: number, z: number): void {
+	/** Foes in this room a skipping bolt can go on to. */
+	function skipTargets(): SkipTarget[] {
+		const room = ctx.entities.currentRoomId;
+		const out: SkipTarget[] = [];
+		for (const target of ctx.entities.damageables.all()) {
+			if (target.team !== 'enemy' || target.health <= 0 || target.roomId !== room) continue;
+			const p = target.position();
+			out.push({ id: target.id, x: p.x, z: p.z });
+		}
+		return out;
+	}
+
+	/** Note what a burst at x, z caught, so a skip goes on to someone new. */
+	function strike(bolt: Bolt, x: number, z: number): void {
+		const room = ctx.entities.currentRoomId;
+		for (const target of ctx.entities.damageables.all()) {
+			if (target.team === 'player' || target.roomId !== room || bolt.struck.includes(target.id)) continue;
+			const p = target.position();
+			if (Math.hypot(p.x - x, p.z - z) <= bolt.spell.radius + target.radius) bolt.struck.push(target.id);
+		}
+	}
+
+	/** `spare`: what earlier bursts of a skipping bolt struck, so this one doesn't hit them again. */
+	function burst(bolt: Bolt, x: number, z: number, spare: string[] = []): void {
 		const { spell } = bolt;
 		ctx.bus.emit('spell:attack', {
 			id: bolt.id,
@@ -203,10 +228,19 @@ export function createMagicSystem(): GameSystem {
 			damage: spell.damage,
 			knockback: BOLT.knockback,
 			burns: true,
+			...(spare.length > 0 && { spare }),
 		});
 		const view = new BurstView(x, BOLT.height, z, spell.radius);
 		ctx.scene.add(view.mesh);
 		bursts.push(view);
+	}
+
+	/** The willow band: a heart back (in quarters) once a room's last foe is down. Once per visit. */
+	function healOnClear(room: RoomId): void {
+		if (mods.healOnClear <= 0 || clearHealed || room !== ctx.entities.currentRoomId) return;
+		for (const d of ctx.entities.damageables.all()) if (d.team === 'enemy' && d.health > 0 && d.roomId === room) return;
+		clearHealed = true;
+		ctx.bus.emit('heal:request', { amount: mods.healOnClear, sourceId: 'willow-band' });
 	}
 
 	function backfill(): void {
@@ -263,11 +297,13 @@ export function createMagicSystem(): GameSystem {
 			});
 			c.bus.on('room:entered', (e) => {
 				roomId = e.roomId;
+				clearHealed = false;
 				registerShrines(e.roomId, e.stateId);
 				const gift = roomGift(e.roomId, e.stateId, stacks());
 				if (gift) grant(gift, 'gift');
 			});
 			c.bus.on('room:exited', clearBolts);
+			c.bus.on('enemy:died', ({ roomId: room }) => healOnClear(room));
 			c.bus.on('item:granted', ({ itemId, source }) => record(itemId, source));
 			c.bus.on('player:cast', ({ origin, direction }) => cast(origin, direction));
 			c.bus.on('chest:opened', ({ chestId, kind, roomId: room }) => {
@@ -289,16 +325,23 @@ export function createMagicSystem(): GameSystem {
 					riverOffer: slice.river?.offers[generation] ?? null,
 					riverShrineTaken: shrineTaken('river'),
 					cooldownLeftMs: mods.spell && lastCast !== null ? Math.max(0, mods.spell.cooldownMs - (now() - lastCast)) : 0,
-					bolts: [...bolts.values()].map(({ bolt }) => ({ id: bolt.id, x: bolt.x, z: bolt.z, travelled: bolt.travelled })),
+					bolts: [...bolts.values()].map(({ bolt }) => ({ id: bolt.id, x: bolt.x, z: bolt.z, travelled: bolt.travelled, skips: bolt.skips, struck: [...bolt.struck] })),
 				};
 			});
 			c.debug.action('devBramble', ((x: number, z: number) => spawnDevBramble(c, x, z)) as never);
 		},
 		update(dt) {
 			for (const { bolt } of [...bolts.values()]) {
-				const step = stepBolt(bolt, dt, wallAt, touches);
+				const step = stepBolt(bolt, dt, wallAt, (x, z, r) => touches(x, z, r, bolt.struck));
 				if (step.kind === 'flying') continue;
-				if (step.kind === 'burst') burst(bolt, step.x, step.z);
+				if (step.kind === 'burst') {
+					// Struck before the burst lands, so a target it kills still counts as struck.
+					const spare = [...bolt.struck];
+					if (!step.wall) strike(bolt, step.x, step.z);
+					burst(bolt, step.x, step.z, spare);
+					// The skipping stone: a bolt that burst on a target goes on to the next.
+					if (!step.wall && skipBolt(bolt, skipTargets())) continue;
+				}
 				removeBolt(bolt.id);
 			}
 		},

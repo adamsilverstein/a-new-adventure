@@ -1,0 +1,51 @@
+import { describe, expect, it } from 'vitest';
+import { ROOMS } from '../index';
+import { arrival, CHEST_REACH, dashesFrom, grid } from './set-b-walk';
+
+/** What batch B1's states (#276) are for, on top of the checks every set B state gets in set-b.test.ts. */
+
+describe('river states B1: stepping-stones, heron-island, fishers-hut (#276)', () => {
+	const stones = ROOMS['stepping-stones']!;
+	const heron = ROOMS['heron-island']!;
+	const hut = ROOMS['fishers-hut']!;
+
+	it('stepping-stones: three dashes east in base and in the flood, two once it silts', () => {
+		const east = arrival(stones, 'east');
+		expect(dashesFrom(stones, 'base', 'west', east)).toBe(3);
+		expect(dashesFrom(stones, 'flooded', 'west', east)).toBe(3);
+		expect(dashesFrom(stones, 'silted', 'west', east)).toBe(2);
+		// The flood takes the straight way: from the middle of the west stone there is nowhere to land east.
+		expect(grid(stones, 'base').isOpen(-2.25, 0)).toBe(true);
+		expect(grid(stones, 'flooded').isOpen(-2.25, 0)).toBe(false);
+	});
+
+	it('heron-island: the shrine is a dash from either bank in every state', () => {
+		const shrine = heron.states.base.props.find((p) => p.kind === 'shrine')!;
+		for (const stateId of Object.keys(heron.states)) {
+			for (const door of ['west', 'north']) {
+				expect(dashesFrom(heron, stateId, door, shrine, {}, 1.3), `${stateId}: ${door}`).toBeGreaterThan(0);
+				expect(dashesFrom(heron, stateId, door, shrine, {}, 1.3), `${stateId}: ${door}`).toBeLessThan(Infinity);
+			}
+		}
+	});
+
+	it('heron-island/flooded: the heron chest is one dash further off', () => {
+		const chest = heron.states.base.props.find((p) => p.id === 'heron-chest')!;
+		expect(dashesFrom(heron, 'flooded', 'west', chest, {}, CHEST_REACH)).toBe(dashesFrom(heron, 'base', 'west', chest, {}, CHEST_REACH) + 1);
+	});
+
+	it('fishers-hut: the kingfisher chest is a walk in base, a dash in the flood, and the way on goes 1, 2, 1 dashes', () => {
+		const chest = hut.states.base.props.find((p) => p.id === 'kingfisher-chest')!;
+		expect(dashesFrom(hut, 'base', 'south', chest, {}, CHEST_REACH)).toBe(0);
+		expect(dashesFrom(hut, 'flooded', 'south', chest, {}, CHEST_REACH)).toBe(1);
+		const north = arrival(hut, 'north');
+		expect(['base', 'flooded', 'silted'].map((s) => dashesFrom(hut, s, 'south', north))).toEqual([1, 2, 1]);
+	});
+
+	it("fishers-hut: the fisher child's spot (W2-07) stays clear in every state", () => {
+		for (const [stateId, state] of Object.entries(hut.states)) {
+			for (const p of state.props) expect(Math.hypot(p.x + 2.5, p.z - 4.2), `${stateId}: ${p.id}`).toBeGreaterThan(2);
+			expect(grid(hut, stateId).isOpen(-2.5, 4.2), stateId).toBe(true);
+		}
+	});
+});

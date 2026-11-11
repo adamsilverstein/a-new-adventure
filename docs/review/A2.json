@@ -1,0 +1,9 @@
+{
+  "batch": "A2",
+  "rooms": ["ferry-landing", "drowned-orchard", "toll-house"],
+  "base": true,
+  "characters": [],
+  "items": [],
+  "keys": [],
+  "unsure": ["note.change.toll-house.scorched.fought", "story.place.ferry-landing.flooded-2", "story.place.drowned-orchard.overgrown-2"]
+}

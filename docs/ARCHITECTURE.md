@@ -98,6 +98,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |
+| Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset` | core (paused/resumed: settings) |

@@ -58,6 +58,8 @@ const flooded = deriveState(base, {
 	label: 'High water cut the east end off the island',
 	tell: { kind: 'flooded', label: 'tell.flooded' },
 	deeds: ['flood'],
+	// High water drowns the reed bed too.
+	from: ['base', 'overgrown'],
 	// From the north channel to the south wall, running into the north channel; the north shore stops either side of it.
 	removeBlocks: ['shore-n'],
 	addBlocks: [

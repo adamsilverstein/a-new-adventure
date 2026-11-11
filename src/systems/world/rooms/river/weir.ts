@@ -1,3 +1,4 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
 
 /**
@@ -33,6 +34,45 @@ const base: RoomStateDef = {
 	],
 };
 
+/**
+ * High water (the river's turn): the pond overtops the weir and a second spill runs across the
+ * landing, from the tailrace to the islet channel. The landing's north half is its own strip now,
+ * a dash on under the crossfire, and the pond caster is two dashes away instead of one.
+ */
+const flooded = deriveState(base, {
+	label: 'The pond overtopped the weir and cut the landing in two',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	// Runs into the tailrace and the islet channel, so no seam is left.
+	addBlocks: [
+		{ id: 'overspill', kind: 'gap', x: 1, z: 2, w: 10, d: 1.5 },
+		{ id: 'overspill-shallows', kind: 'water', x: 1, z: 3.1, w: 8.5, d: 0.7 },
+	],
+	// Washed over the weir onto the landing's north strip.
+	addProps: [{ id: 'prize-weir-wreck', kind: 'chest', x: 1, z: 0, loot: 12, prize: true }],
+});
+
+/**
+ * Collapsed (died, fought): the weir's west post came down, and its boards washed into the
+ * tailrace and jammed there, a walk over to the west bank where every crossing was a dash. A
+ * cairn stands on the landing. The boards are a plank, so they still break.
+ */
+const collapsed = deriveState(base, {
+	label: 'The weir broke and its boards jammed across the tailrace',
+	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	deeds: ['died', 'fought'],
+	// The tailrace stops either side of the boards: a plank is floor in its own rectangle.
+	removeBlocks: ['tailrace', 'weir-post-w'],
+	addBlocks: [
+		{ id: 'tailrace-n', kind: 'gap', x: -4, z: -2.375, w: 1.5, d: 11.25 },
+		{ id: 'tailrace-s', kind: 'gap', x: -4, z: 6.375, w: 1.5, d: 3.25 },
+		{ id: 'weir-boards', kind: 'plank', x: -4, z: 4, w: 1.5, d: 1.5 },
+		{ id: 'cairn', kind: 'rubble', x: -1.5, z: 1, w: 1, d: 1, h: 0.8 },
+	],
+	// An offering left at the cairn.
+	addProps: [{ id: 'prize-cairn-offering', kind: 'chest', x: -1.5, z: 2.7, loot: 12, prize: true }],
+});
+
 export const weir: RoomDef = {
 	id: 'weir',
 	name: 'room.weir',
@@ -44,5 +84,5 @@ export const weir: RoomDef = {
 		{ id: 'south', side: 'south', offset: 0, to: 'fishers-hut', toDoor: 'north' },
 		{ id: 'west', side: 'west', offset: 0, to: 'otter-holt', toDoor: 'east' },
 	],
-	states: { base },
+	states: { base, flooded, collapsed },
 };

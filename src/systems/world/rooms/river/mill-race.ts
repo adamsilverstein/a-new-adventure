@@ -45,7 +45,7 @@ export const MILL_RACE_WITNESSES: NpcDef[] = [
 
 /**
  * After the heir smashed through, the miller's family set the place right: a second footbridge at
- * the north end of the race, so the yard has two ways in, and new flour crates by the pond.
+ * the north end of the race, so the yard has two ways in, and new flour crates under the north-east willow.
  */
 const cleared = deriveState(base, {
 	label: "The miller's family mended the yard and built a second footbridge",
@@ -58,8 +58,8 @@ const cleared = deriveState(base, {
 		{ id: 'race-n-2', kind: 'gap', x: -3.25, z: 1.375, w: 1.5, d: 2.75 },
 	],
 	addProps: [
-		{ id: 'pond-crate-1', kind: 'crate', x: 4.5, z: -5.5, loot: 3 },
-		{ id: 'pond-crate-2', kind: 'crate', x: 5.4, z: -6.3, loot: 3 },
+		{ id: 'willow-crate-1', kind: 'crate', x: 4.5, z: -5.5, loot: 3 },
+		{ id: 'willow-crate-2', kind: 'crate', x: 5.4, z: -6.3, loot: 3 },
 	],
 });
 

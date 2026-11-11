@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * Two willows arch over the path in from the seal, and the river runs along the north wall.
@@ -33,6 +35,41 @@ const base: RoomStateDef = {
 };
 
 /**
+ * Left alone, the willows seed the lawn: three saplings in the open ground and reeds along the
+ * near bank. The way through is the same, with trees to step round; the ferry stays barred.
+ */
+const overgrown = deriveState(base, {
+	label: 'Willow saplings have grown up over the lawn',
+	tell: { kind: 'overgrown', label: 'tell.overgrown' },
+	deeds: ['visited', 'time'],
+	addBlocks: [
+		{ id: 'willow-sapling-w', kind: 'tree', x: -5.5, z: 1.2, w: 1, d: 1 },
+		{ id: 'willow-sapling-e', kind: 'tree', x: 5.8, z: 1.8, w: 1, d: 1 },
+		{ id: 'willow-sapling-n', kind: 'tree', x: 0.5, z: -1.6, w: 1, d: 1 },
+		// Low enough to see and shoot over, and clear of the walk to the jetty.
+		{ id: 'reeds-w', kind: 'rubble', x: -1.5, z: -3, w: 2.6, d: 0.7, h: 0.5 },
+		{ id: 'reeds-e', kind: 'rubble', x: 8.2, z: -3, w: 2.4, d: 0.7, h: 0.5 },
+	],
+});
+
+/**
+ * The river's turn: high water drowns the near bank to the rocks, and a backwater opens a deep
+ * hole by the east door. The lawn and the jetty stay dry, so every door still walks. Built from
+ * base on purpose: a flood after `overgrown` tears out the young willows and the reeds with them.
+ */
+const flooded = deriveState(base, {
+	label: 'High water over the near bank, and a backwater by the east door',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	from: ['base', 'overgrown'],
+	removeBlocks: ['near-bank', 'bank-rocks'],
+	addBlocks: [
+		{ id: 'high-water', kind: 'water', x: 0, z: -3.5, w: 20, d: 2 },
+		{ id: 'backwater', kind: 'gap', x: 6.5, z: -1.75, w: 5, d: 1.5 },
+	],
+});
+
+/**
  * First sight of the river, through the door beside the forest seal. The south bank goes west, the islands east, and the ferry crosses north once it runs.
  */
 export const willowGate: RoomDef = {
@@ -50,7 +87,24 @@ export const willowGate: RoomDef = {
 		{ id: 'east', side: 'east', offset: 0, to: 'stepping-stones', toDoor: 'west' },
 		{ id: 'ferry', side: 'north', offset: -5, to: 'ferry-landing', toDoor: 'ferry' },
 	],
-	states: {
-		base,
+	states: { base, overgrown, flooded },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// A basket a fisher hid in the new roots.
+		overgrown: [prize('root-basket', -3.2, 2.2)],
+		// Washed up on the lawn when the water rose.
+		flooded: [prize('flood-wreck', 2, 0.8)],
 	},
+	notes: {
+		'note.change.willow-gate.overgrown': 'Willow saplings have grown up over the lawn at the willow gate.',
+		'note.change.willow-gate.flooded': 'The river rose at the willow gate. Mind the deep backwater by the east door.',
+	},
+	places: [
+		{ state: 'overgrown', key: 'story.place.willow-gate.overgrown', text: 'Young willows crowd the lawn now. The river is harder to see.', changedNow: true },
+		{ state: 'overgrown', key: 'story.place.willow-gate.overgrown-2', text: 'Young willows lean over the path. Step round them to reach the river.' },
+		{ state: 'flooded', key: 'story.place.willow-gate.flooded', text: 'The river has come up over the near bank. The rocks are under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.willow-gate.flooded-2', text: 'High water still holds the near bank. Mind the backwater by the east door.' },
+	],
 };

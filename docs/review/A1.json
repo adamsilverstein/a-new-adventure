@@ -1,0 +1,9 @@
+{
+  "batch": "A1",
+  "rooms": ["willow-gate", "reed-shallows", "mill-race"],
+  "base": true,
+  "characters": [],
+  "items": [],
+  "keys": [],
+  "unsure": ["note.change.mill-race.cleared.smashed", "note.change.reed-shallows.flooded", "story.place.willow-gate.overgrown-2"]
+}

@@ -54,6 +54,7 @@ const changed = Object.values(ROOMS)
 describe('detour prizes (QA H2)', () => {
 	it('covers every changed forest and river state', () => {
 		expect(changed.filter((c) => c.room.area === 'forest').length).toBeGreaterThanOrEqual(30);
+		expect(changed.filter((c) => c.room.area === 'river').length).toBeGreaterThanOrEqual(6);
 	});
 
 	for (const { room, stateId, state } of changed) {

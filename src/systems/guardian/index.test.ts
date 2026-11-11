@@ -443,6 +443,12 @@ describe('guardian system, the bridge troll', () => {
 		expect(payloads(s, 'npc:talked')).toEqual([{ npcId: 'troll', roomId: 'test-deck' }]);
 		expect(s.state()?.state).toBe('guard');
 		expect(post(s)!.enabled()).toBe(true);
+		// A retry is a fresh request: loot/ ignores an id it has answered (#279).
+		post(s)!.interact();
+		const ids = payloads(s, 'pouch:spend').map((p) => (p as { requestId: string }).requestId);
+		expect(ids).toHaveLength(2);
+		expect(new Set(ids).size).toBe(2);
+		expect(ids[0]).toMatch(/^toll:test-deck:1:\d+$/);
 	});
 
 	it('one press pays once while loot/ has not answered', () => {

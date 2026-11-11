@@ -317,7 +317,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** Interact at the post: ask loot/ for the coins. Only interact pays (#34 F4); an attack near the post does nothing here. */
 	function payToll(): void {
 		if (!toll || !tollOpen()) return;
-		const requestId = `toll:${toll.guardianId}:${generation()}:${++tollRequests}`;
+		const requestId = `toll:${toll.roomId}:${generation()}:${++tollRequests}`;
 		// Set before the emit: loot/ may answer inside it.
 		toll.pending = requestId;
 		ctx.bus.emit('pouch:spend', { requestId, coins: toll.coins, reason: 'toll' });

@@ -86,7 +86,11 @@ export function createAudioSystem(): GameSystem {
 		},
 		frame() {
 			glints.tick();
-			if (music && engine.state === 'running' && (engine.mixer?.level('music') ?? 0) > 0) music.update();
+			if (music && engine.state === 'running') {
+				// The river's bed is on the effects bus, so it keeps flowing with the music turned off.
+				if ((engine.mixer?.level('music') ?? 0) > 0) music.update();
+				else music.river.update();
+			}
 		},
 		dispose() {
 			disposed = true;

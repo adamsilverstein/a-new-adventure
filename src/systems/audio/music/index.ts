@@ -2,12 +2,14 @@ import type { Mixer } from '../mixer';
 import { C5, semis } from '../cues/notes';
 import { stringBank, type VoiceId } from '../string-bank';
 import { makeNoise, Synth } from '../synth';
+import { RiverBed } from './ambience';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
 import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
+export { riverLevel, RiverBed } from './ambience';
 
 /** Seconds after the context starts before the first downbeat. */
 const LEAD_IN = 0.15;
@@ -73,6 +75,8 @@ export interface MusicOptions {
 export class Music {
 	readonly stems: Record<StemId, GainNode>;
 	readonly seq: Sequencer;
+	/** The river's ambience bed (#283). It follows the music's state but plays on the effects bus. */
+	readonly river: RiverBed;
 	state: MusicState = CALM_VILLAGE;
 	private targets: Record<StemId, number> = layerGains(CALM_VILLAGE);
 	private readonly noise: AudioBuffer;
@@ -123,6 +127,7 @@ export class Music {
 			stems[id] = g;
 		}
 		this.stems = stems;
+		this.river = new RiverBed(ac, mixer, { noise: opts.noise });
 	}
 
 	/**
@@ -168,6 +173,7 @@ export class Music {
 		}
 		this.state = state;
 		this.targets = next;
+		this.river.setState(state, at);
 	}
 
 	/** The accent on the next eighth, then a climb to the first downbeat a bar or more on, where the groove starts. */
@@ -207,6 +213,7 @@ export class Music {
 	/** Schedule the notes due in the next lookahead window. */
 	update(now = this.ac.currentTime): void {
 		const t0 = this.opts.perfNow?.();
+		this.river.update(now);
 		const due = this.seq
 			.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002)
 			.filter((n) => n.stem !== 'combat' || (n.beat >= this.holdUntil && n.beat < this.quietFrom));
@@ -236,6 +243,7 @@ export class Music {
 			loop: Math.floor(beat / LOOP_BEATS),
 			key: this.key ?? this.opts.key?.() ?? 0,
 			paused: this.paused,
+			river: this.river.snapshot(),
 			notes: this.notes,
 			skipped: this.seq.skipped,
 			updateMs: Math.round(this.updateMs * 1000) / 1000,
@@ -243,6 +251,7 @@ export class Music {
 	}
 
 	dispose(): void {
+		this.river.dispose();
 		for (const id of STEMS) this.stems[id].disconnect();
 		this.out.disconnect();
 		this.trim.disconnect();

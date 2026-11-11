@@ -128,9 +128,13 @@ describe('a 20-generation kingdom across two regions', () => {
 	}
 
 	it('the real rooms keep the forest changing, and the river turns only rooms into their flood states', () => {
+		// Once any river room has a flood state, the river's turn must actually fire.
+		const floods = Object.values(ROOMS).some((r) => r.area === 'river' && Object.values(r.states).some((s) => s.deeds?.includes('flood')));
 		for (let seed = 1; seed <= 10; seed++) {
 			const { handoffs } = simulate(ROOMS, seed);
-			for (const c of handoffs.flatMap((h) => h.region?.changes ?? [])) expect(ROOMS[c.roomId]!.states[c.stateId]!.deeds, `${c.roomId}/${c.stateId}`).toContain('flood');
+			const turned = handoffs.flatMap((h) => h.region?.changes ?? []);
+			expect(turned.length > 0, `seed ${seed}: river turns`).toBe(floods);
+			for (const c of turned) expect(ROOMS[c.roomId]!.states[c.stateId]!.deeds, `${c.roomId}/${c.stateId}`).toContain('flood');
 			const forest = handoffs.flatMap((h) => h.changes).filter((c) => ROOMS[c.roomId]!.area === 'forest');
 			expect(forest.length, `seed ${seed}`).toBeGreaterThan(10);
 		}

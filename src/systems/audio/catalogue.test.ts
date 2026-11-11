@@ -67,4 +67,12 @@ describe('cue catalogue', () => {
 			expect(cueDef(cue), `${cue} is in the catalogue`).toBeDefined();
 		}
 	});
+
+	it('has every troll cue the M3 brief lists (#283)', () => {
+		const troll = ['troll-heave', 'troll-slam', 'troll-grunt', 'troll-snort', 'troll-stuck', 'troll-sit', 'troll-fall', 'troll-laugh', 'toll-coins', 'plank-break', 'river-seal-crack'];
+		for (const cue of troll) expect(cueDef(cue), `${cue} is in the catalogue`).toBeDefined();
+		// The ones guardian/ already sends; the laugh and the toll wait on their emitters.
+		const ids = new Set(emittedCues().map((c) => c.cue));
+		for (const cue of ['troll-heave', 'troll-slam', 'troll-grunt', 'troll-snort', 'troll-stuck', 'troll-sit', 'troll-fall', 'plank-break', 'river-seal-crack']) expect(ids.has(cue), `${cue} is emitted`).toBe(true);
+	});
 });

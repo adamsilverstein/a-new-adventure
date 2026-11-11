@@ -566,11 +566,13 @@ describe('guardian system, the bridge troll', () => {
 		expect(cues(s)).toContain('troll-laugh');
 		expect(s.events.at(-1)?.type).toBe('item:granted');
 		expect(s.kingdom.get().guardians.troll?.gifted).toBe(true);
-		// No talking over the shot; after it, talk again.
+		// No talking over the shot. With no camera here to end it, it ends on time.
 		expect(talkTo(s)!.enabled()).toBe(false);
-		s.bus.emit('cinematic:ended', { id: 'troll-gift' });
+		s.step(1);
+		expect(talkTo(s)!.enabled()).toBe(false);
+		s.step(3.5);
 		expect(talkTo(s)!.enabled()).toBe(true);
-		// Never again, not even after a reload.
+				// Never again, not even after a reload.
 		s.step(2);
 		const again = setup(s.storage);
 		expect(again.kingdom.get().guardians.troll).toMatchObject({ gifted: true, lastOutcome: 'passed' });

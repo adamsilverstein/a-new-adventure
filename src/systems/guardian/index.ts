@@ -113,6 +113,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let tollRequests = 0;
 	/** The gift shot is playing: the troll is handing its gift over. */
 	let gifting = false;
+	/** ms into the gift shot, so it ends on time even if no camera answers. */
+	let giftMs = 0;
 	/** Slain guardians still falling over after the fight. */
 	const fallen: GuardianView[] = [];
 	let arena: Arena | null = null;
@@ -355,6 +357,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		memory(g.guardianId).gifted = true;
 		ctx.kingdom.save();
 		gifting = true;
+		giftMs = 0;
 		const at = { x: g.brain.x, y: BODY_Y, z: g.brain.z };
 		ctx.bus.emit('cinematic:request', { id: GIFT_SHOT.id, focus: { x: at.x, y: 1.8, z: at.z }, distance: GIFT_SHOT.distance, pushMs: GIFT_SHOT.pushMs, holdMs: GIFT_SHOT.holdMs, skipAfterMs: GIFT_SHOT.skipAfterMs });
 		ctx.bus.emit('fx:sound', { cue: 'troll-laugh', position: at });
@@ -747,6 +750,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Without camera/ (or if it never ends the shot), the stage still clears on time.
 				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
+			if (gifting && (giftMs += dt * 1000) >= GIFT_SHOT.pushMs * 2 + GIFT_SHOT.holdMs + 500) gifting = false;
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;

@@ -128,8 +128,8 @@ const music = (page: Page) => page.evaluate(() => (window.__game as unknown as {
 test('music follows the game: forest raises exploration, enemies bring the drums within a second, the slider mutes it', async ({ page }) => {
 	test.setTimeout(60_000);
 	await bootGame(page, 'audio-music', 'renderer=none');
-	// The first key press starts the context, and the music with it.
-	await page.keyboard.press('Shift');
+	// The first key press starts the context, and the music with it. F10 does nothing in the game (Shift dashes, and could carry the heir out of forest-edge).
+	await page.keyboard.press('F10');
 	await page.waitForFunction(() => ((window.__game as unknown as { music: MusicSnap }).music.notes ?? 0) > 0);
 	expect((await music(page)).levels.melody).toBeGreaterThan(0.5);
 

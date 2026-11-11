@@ -46,6 +46,20 @@ export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 	}
 }
 
+/** Every guitar note the score plays in `key`, by voice. */
+export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
+	const notes = new Map<VoiceId, Set<number>>();
+	for (const id of STEMS) {
+		for (const n of SCORE[id]) {
+			const voice = noteVoice(id, n);
+			if (!voice) continue;
+			if (!notes.has(voice)) notes.set(voice, new Set());
+			notes.get(voice)!.add(C5 * semis(n.note + key));
+		}
+	}
+	return notes;
+}
+
 /** Where each player stands, left to right, so the band has some width. */
 const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06 };
 
@@ -87,7 +101,6 @@ export class Music {
 	private readonly guitars: GainNode;
 	private readonly fx: AudioNode[] = [];
 	private readonly fxSources: AudioScheduledSourceNode[] = [];
-	private readonly warmed = new Set<number>();
 	private readonly random: () => number;
 	private key: number | null = null;
 	private keyBar = -1;
@@ -133,22 +146,12 @@ export class Music {
 	/**
 	 * Render every guitar note of the score in `key` ahead of time, off the
 	 * main thread where the page can (StringBank.warm), so a note is ready
-	 * when it's scheduled.
+	 * when it's scheduled. Called at each loop's start: the bank skips notes
+	 * it holds or is rendering, and keeps them from being evicted.
 	 */
 	warm(key: number): void {
-		if (this.warmed.has(key)) return;
-		this.warmed.add(key);
 		const bank = stringBank(this.ac);
-		const notes = new Map<VoiceId, Set<number>>();
-		for (const id of STEMS) {
-			for (const n of SCORE[id]) {
-				const voice = noteVoice(id, n);
-				if (!voice) continue;
-				if (!notes.has(voice)) notes.set(voice, new Set());
-				notes.get(voice)!.add(C5 * semis(n.note + key));
-			}
-		}
-		for (const [voice, hzs] of notes) bank.warm(voice, hzs);
+		for (const [voice, hzs] of scoreNotes(key)) bank.warm(voice, hzs);
 	}
 
 	/**

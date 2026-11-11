@@ -36,5 +36,7 @@ export function registerHudStrings(): void {
 		// Added after spared or slain while the seal still stands.
 		'hud.guardian.way-open': 'The way to the seal is open.',
 		'hud.guardian.passed': '{guardian} lets you pass',
+		// The troll's toll paid at its post (guardian/, #278).
+		'hud.guardian.paid': '{guardian} takes the toll and steps aside.',
 	});
 }

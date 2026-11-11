@@ -126,6 +126,17 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		f[`guardian:${id}:slain`] = g.slain;
 		f[`guardian:${id}:disposition`] = g.disposition;
 		if (g.lastOutcome) f[`guardian:${id}:last`] = g.lastOutcome;
+		// M3a (#278): tolls paid, the gift, this generation's ending, and who paid, spared or slew it last.
+		f[`guardian:${id}:paid`] = g.paid ?? 0;
+		f[`guardian:${id}:gifted`] = g.gifted ?? false;
+		const deeds = g.deeds ?? [];
+		const now = deeds.at(-1);
+		if (now && now.generation === generation) f[`guardian:${id}:now`] = now.outcome;
+		const name = camel(id);
+		for (const [outcome, role] of [['paid', 'Payer'], ['spared', 'Sparer'], ['slain', 'Slayer']] as const) {
+			const by = [...deeds].reverse().find((d) => d.outcome === outcome);
+			if (by) f[`${name}${role}`] = by.heirName;
+		}
 		spared += g.spared;
 		slain += g.slain;
 	}
@@ -145,6 +156,9 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 	}
 	return f;
 }
+
+/** A guardian id as a fact name: `old-stag` becomes `oldStag`. */
+const camel = (id: string): string => id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
 /** Past heirs this many or fewer are all named in `heirLine`; past that, the middle ones are counted. */
 export const HEIR_LINE_NAMES = 4;

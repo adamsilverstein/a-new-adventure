@@ -6,10 +6,10 @@ Each guardian is keyed by its spawn id (`old-stag`, `troll`) and takes a form pe
 
 | | |
 |---|---|
-| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`; like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; `block:break` (a plank under the troll's slam); feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
-| Consumes | `room:entered` (spawn the guardian and the seal from room data), `room:exited` (spare, pass), `combat:hit` (its attack landed), `block:broken` (a broken plank is a gap to the troll), `player:died`, `run:started` |
-| Writes | `kingdom.guardians`, `kingdom.seals`, private slice `systems.guardian` (this generation's outcome per guardian), the guardian's damageable, the seal's interactable, scene objects |
-| Reads | `SpawnDef` with `kind: 'guardian'` (and its `arena`), `plank` blocks and the `seal-stone` prop from `world/rooms`, `ctx.entities.player` |
+| Emits | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken`, `guardian:toll`, `npc:talked` (the troll), `pouch:spend` (its toll), `item:granted` (its gift, `source: 'gift'`), `cinematic:request` (the seal, the gift); like enemies/: `enemy:spawned`, `enemy:telegraph`, `enemy:attack`; `block:break` (a plank under the troll's slam); feel: `fx:shake`, `fx:impact`, `fx:rumble`, `fx:sound` |
+| Consumes | `room:entered` (spawn the guardian, the seal and the toll post from room data), `pouch:spent` / `pouch:refused` (its toll request), `cinematic:ended`, `room:exited` (spare, pass), `combat:hit` (its attack landed), `block:broken` (a broken plank is a gap to the troll), `player:died`, `run:started` |
+| Writes | `kingdom.guardians`, `kingdom.seals`, private slice `systems.guardian` (this generation's outcome per guardian), the guardian's damageable, the seal's interactable, the troll's talk (`<roomId>:npc:troll`) and toll post (`<roomId>:toll:<propId>`) interactables, scene objects |
+| Reads | `SpawnDef` with `kind: 'guardian'` (and its `arena`), `plank` blocks and the `seal-stone` and `toll-post` props from `world/rooms`, `ctx.entities.player` |
 
 ## The fight ([`brain.ts`](brain.ts), numbers in [`tuning.ts`](tuning.ts))
 
@@ -36,15 +36,29 @@ Old Tollan (40 hp) keeps the ruined bridge. Its spawn's `arena` is the deck, and
 - **Guard and poise** as the stag (QA H3): outside an opening a hit chips 0.25, and further guarded blows in the next 0.6 s glance off (so mashing can't kneel it before the stuck club matters). Every 14 damage that gets through breaks its poise and staggers it out of a wind-up; it steps back and answers at once, armoured, so it can't be stunlocked. The stuck club never staggers.
 - **Length:** [`fight.test.ts`](fight.test.ts) puts the same plain chase-and-swing heir on a stand-in deck ([`fixtures.ts`](fixtures.ts), until #269 lays out ruined-bridge). One who never dodges kneels it in 25-45 s (about 32, 29 and 28 s with no items, the gauntlets, and blade and gauntlets), sees two or more slams and a stuck club, and keeps at least half their hearts (#132's margin). One who dodges every other attack reaches the yield with a heart left.
 - **Yield** at 20%: it sits down heavily and drops the club (`troll-sit`). **Spare** by stepping off the deck (or leaving the room) while it sits: only a step off counts, so a heir who brought it low from the bank must walk on and off. It gets up and steps aside to the deck's west rail. **Slay** with one deliberate swing after the 0.8 s grace (`troll-fall`). Spells and deflected bolts never slay (`attackerId` must be `'player'`).
-- Memory, talk, the toll and the gift are W2-04 (#278). Today a spared troll is friendly next time, and a slain one never comes back.
+
+### Meeting it (#278)
+
+- **Talk:** interact while it guards or stands aside (prompt reach 7 m from its centre, so the heir talks from the bank without stepping on the deck). guardian/ emits `npc:talked { npcId: 'troll', roomId }` and story/ picks the line from the facts. Never while it fights, sits or falls.
+- **Pay the toll:** the `toll-post` prop beside the deck's south end (world/ draws it, #284) gets a "Pay 30" prompt ([`TOLLS`](tuning.ts)), open while a wary troll still guards, unpaid this generation. Interact sends one `pouch:spend { requestId: 'toll:<roomId>:<generation>:<n>', coins: 30, reason: 'toll' }`; loot/ answers. On `pouch:spent`: `toll-coins`, `guardian:toll`, then `guardian:resolved` `paid`, and the troll steps aside to the west rail for this heir. On `pouch:refused` nothing is recorded and the troll answers (`npc:talked`). **Only interact pays** (#34 F4): an attack near the post never pays or starts talk; striking the troll or stepping on the deck starts the fight and closes the post.
+- **Spare:** stepping off the deck while it sits resolves `spared` at that moment, and it says so at once (#34 F9): `troll-laugh`, `npc:talked`, hud/'s outcome line, and it gets up and steps aside.
+- **The gift:** after a spare and a later heir let past, the next heir who comes within 4.5 m of the friendly troll gets `bridge-iron` once (`item:granted`, `source: 'gift'`): a short push-in (`troll-gift`, so the pins hide), `troll-laugh` and `npc:talked`. `gifted` is saved first, so a reload never gives it twice.
+
+| Last outcome | Next heir meets | Toll |
+|---|---|---|
+| none, or the heir fled or died | a wary troll, guarding | 30 |
+| `paid` | a wary troll (story/ can name who paid: `trollPayer`) | 30 |
+| `spared` | a friendly troll, standing aside | none |
+| `spared`, then a later heir `passed` | the friendly troll, who gives its gift once | none |
+| `slain` | no troll, ever again: no talk, no toll | none |
 
 ## Memory ([`memory.ts`](memory.ts))
 
-`kingdom.guardians[guardianId]` (`GuardianMemory`): `met` (generations), `fought` (generations that landed a hit), `spared`, `slain`, `lastOutcome`, `disposition`.
+`kingdom.guardians[guardianId]` (`GuardianMemory`): `met` (generations), `fought` (generations that landed a hit), `spared`, `slain`, `paid` (tolls), `gifted`, `lastOutcome`, `disposition`, and `deeds` (each generation's ending with its heir's name, oldest first, for lines that name them).
 
 | Last outcome | Next heir meets | Disposition |
 |---|---|---|
-| none | the Old Stag, fighting | `wary` |
+| none, or `paid` | the Old Stag, fighting (the troll: guarding, asking its toll) | `wary` |
 | `spared` or `passed` | the Old Stag, who steps aside and lets them by | `friendly` |
 | `slain` | its fawn, fighting: warier (holds 8 m) and harder (faster tells, two charges in a row) | `hostile` |
 
@@ -55,7 +69,7 @@ Old Tollan (40 hp) keeps the ruined bridge. Its spawn's `arena` is the deck, and
 
 ## The seal
 
-The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain or passed). Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
+The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain, paid or passed), or once the keeper is gone for good (a troll slain by any earlier heir, so a slayer who died before the seal never shuts it for the family; the later heir's seal record says `passed`, since they never met it). A keeper still there (the stag or its fawn, a spared or paid troll) bars the seal until each heir passes, pays, spares or slays it. The stag has no such hole: once slain its fawn keeps the glade and can be resolved. Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
 
 ## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
 
@@ -82,6 +96,6 @@ guardian/ owns the guardian end to end, so combat/ needs no special case:
 
 ## Debug
 
-`__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position; for the troll also `ring`, `boulder`, `slams`, `stuckClubs`, `floor`), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none. `spawnGuardian('troll', 0, 8)` in `?room=ruined-bridge` uses the room's deck, or a 5 by 22 m stand-in while the room is a stub.
+`__game.guardian` (id, form, disposition, state, health, kneelTime, hittable, position; for the troll also `ring`, `boulder`, `slams`, `stuckClubs`, `floor`), `__game.toll` (`coins`, `open`, `pending`, `gifting`), `__game.seal` (`ready`, `broken`). Dev arena: `?room=guardian-glade&debug=1`, then `__game.do('spawnGuardian', id?, x?, z?)` and `__game.do('placeSeal', id?, x?, z?)` put a guardian or a seal in the current room if its data has none. `spawnGuardian('troll', 0, 8)` in `?room=ruined-bridge` uses the room's deck, or a 5 by 22 m stand-in while the room is a stub.
 
-`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-crack`, `seal-break`. The troll: `troll-heave` (slam tell), `troll-grunt` (lob tell), `troll-snort` (sweep tell), `troll-slam`, `troll-stuck`, `troll-sit`, `troll-fall`, `plank-break`. audio/ plays the troll's as the stag's pitched down until #283.
+`fx:sound` cues: `guardian-paw` (charge tell), `guardian-snort` (sweep tell), `guardian-crash`, `guardian-kneel`, `guardian-fall`, `seal-crack`, `seal-break`. The troll: `troll-heave` (slam tell), `troll-grunt` (lob tell), `troll-snort` (sweep tell), `troll-slam`, `troll-stuck`, `troll-sit`, `troll-fall`, `plank-break`, `toll-coins` (toll paid), `troll-laugh` (spared, the gift). audio/ plays the troll's as the stag's pitched down until #283.

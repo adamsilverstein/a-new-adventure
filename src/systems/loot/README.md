@@ -4,8 +4,8 @@ Coins sprayed from breakables, chests and enemies, magnet-pulled into the carrie
 
 | | |
 |---|---|
-| Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered`, `fx:rumble` (on bank) |
-| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` (drops the pouch), `cinematic:started` / `cinematic:ended` (the sack leaves the shot; `kingdom:reset` and `run:started` bring it back), window `pagehide` and `visibilitychange` |
+| Emits | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered`, `pouch:spent` / `pouch:refused` (answers to `pouch:spend`), `fx:rumble` (on bank) |
+| Consumes | `magic:changed` (`mods.magnetRadius` scales the magnet, `mods.relicBonus` multiplies recovered relics), `pouch:spend` (the toll), `breakable:smashed`, `chest:opened` (not `inherited`), `enemy:died`, `player:damaged` (spill), `player:died` (relic), `room:entered` / `room:exited`, `kingdom:reset` (drops the pouch), `cinematic:started` / `cinematic:ended` (the sack leaves the shot; `kingdom:reset` and `run:started` bring it back), window `pagehide` and `visibilitychange` |
 | Writes | `ctx.run.pouch`, `kingdom.bank`, `kingdom.relics`, `kingdom.systems.loot` (and `save()` on bank, relic drop and recovery, and on `pagehide` while carrying), the `<roomId>:bank` interactable, Rapier bodies on `Layer.pickup`, scene objects `loot:coins`, `loot:pouch`, `loot:bank-fx`, `loot:relic:<id>`, overlay `.loot-float` |
 | Reads | `world/rooms` (prop `loot` values, the `bank` prop of the current state, room size), `ctx.entities.player` (feet position, `facing`, `controllable`) |
 
@@ -30,14 +30,21 @@ flowchart LR
 - **Spill.** A non-lethal hit knocks 15% of the pouch (1-12 coins) out as loose coins that wait 1.1 s before the magnet takes them. Set `SPILL.fraction = 0` to turn it off.
 - **Bank.** The `<roomId>:bank` interactable sits on the `bank` prop of the room's current state (the village). Always usable and `labelled`, so hud/ shows "Bank coins" beside the key (#211). Banking moves the whole pouch, saves, plays a coin arc into the bank with a ring and "+N banked"; an empty pouch floats "No coins to bank" instead.
 - **Relics.** On `player:died` the pouch, plus any coins still loose in the room, becomes a relic at the heir's feet (clamped inside the room), saved at once. At most 3 relics; the oldest is lost. A cairn, sack and pulsing light pillar mark it, with "Aldric fell here / N coins" when close. Only a **later generation** recovers it, by walking within 1.3 m: it bursts into coins that go to the **pouch**, so they still have to be carried home.
+- **Relic bonus.** A recovered death relic pays `relic.coins x mods.relicBonus`, to the nearest coin and never less than it held (the ferryman's coin: x1.25 for one, x1.4 for two, by magic/'s 0.6 curve). The extra coins burst out with the rest and go to the pouch. A reload's own pouch (in `systems.loot.left`) pays back as it was, so a reload can't grow coins. `relic:recovered.coins` stays what the fallen heir left, which is what the family tree records; the bonus shows in the relic's `loot:dropped` value and the "+N from Aldric" float.
+- **Spend (the toll).** `pouch:spend { requestId, coins, reason }` gets exactly one answer, emitted before the request's `emit` returns:
+  - `pouch:spent` when `coins` is a whole number of at least 1 and `ctx.run.pouch` covers it. The coins leave the pouch; `pouch` in the answer is what's left.
+  - `pouch:refused` otherwise, with the pouch untouched. **All or nothing:** a short pouch pays nothing, not part. Only the pouch counts; coins still loose on the floor or mid-magnet don't.
+  - A `requestId` already answered this session is ignored (no answer, no charge), so a double press can't pay twice. Use a fresh id to retry after a refusal. `kingdom:reset` forgets the ids.
+  - loot/ doesn't save on a spend, but updates `systems.loot.carried` before answering, so a save in the answer's handler (guardian/ recording `paid`) can't leave the spent coins behind as a reload relic.
+  - No sound or text from loot/: the sack shrinks with the pouch; `toll-coins` and any prompt are the requester's.
 - **Reload (QA P5).** Every step the slice `kingdom.systems.loot.carried` holds the pouch plus loose coins, the room and the heir's feet, so any checkpoint save carries it, and the tab hiding saves it once more. On boot a carried pouch becomes a relic there ("Aldric left this here", a sack and light pillar but no cairn) and is saved at once. It was not a death, so its id goes in `systems.loot.left` and the **same heir** may recover it, as can any later one. Banking, death and `kingdom:reset` clear `carried` first, so a reload never doubles a pouch or carries one into a new kingdom. No `relic:dropped` fires for it: hud/ reads that event as part of the death veil. Smashed pots still come back after a reload; only chests and walls persist (`room.cleared`).
 
 ## Contract notes
 
 - `loot:dropped` is one event per drop at the drop's origin (`sourceId` is the breakable / chest `<roomId>:<propId>`, enemy id, relic id, `pouch` for a spill, or `debug`). `loot:picked` is one per coin, with the coin's position at the moment of pickup and the new pouch total.
-- The pouch also goes **down** without a `loot:*` event on a spill (a `loot:dropped` with `sourceId: 'pouch'` follows) and on death (`relic:dropped`). HUD should read `ctx.run.pouch` rather than sum events.
+- The pouch also goes **down** without a `loot:*` event on a spend (`pouch:spent`), a spill (a `loot:dropped` with `sourceId: 'pouch'` follows) and on death (`relic:dropped`). HUD should read `ctx.run.pouch` rather than sum events.
 - Positions in `kingdom.relics` are room-local feet positions (y = 0).
 
 ## Debug
 
-`__game.loot` (`{ coins, looseValue, relics, left, carried, bankSpot, banking }`), `__game.do('bank')` (banks from anywhere), `__game.do('dropLoot', value, x?, z?)` (sprays at the heir by default), `__game.pouch`, `__game.bank`, `__game.kingdom.relics`.
+`__game.loot` (`{ coins, looseValue, relics, left, carried, bankSpot, banking }`), `__game.do('bank')` (banks from anywhere), `__game.do('spend', coins, reason?)` (returns `'pouch:spent'` or `'pouch:refused'`), `__game.do('dropLoot', value, x?, z?)` (sprays at the heir by default), `__game.pouch`, `__game.bank`, `__game.kingdom.relics`.

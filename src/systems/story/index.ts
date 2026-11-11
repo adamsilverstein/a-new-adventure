@@ -17,9 +17,10 @@ export const CHRONICLE_MS = 4000;
 /**
  * Moments in the troll's fight that get a line (#282), by what announces them:
  * the first hit or wind-up starts the fight, `troll-stuck` is its club stuck in
- * the deck, `guardian:yielded` its yield. Said once a visit each.
+ * the deck, `guardian:yielded` its yield. Said once a visit each. tests/troll-lines.test.ts
+ * checks each cue is in audio/'s catalogue, so a renamed sound fails a test.
  */
-const FIGHT_CUES: Readonly<Record<string, 'fight' | 'stuck'>> = { 'troll-heave': 'fight', 'troll-grunt': 'fight', 'troll-snort': 'fight', 'troll-stuck': 'stuck' };
+export const FIGHT_CUES: Readonly<Record<string, 'fight' | 'stuck'>> = { 'troll-heave': 'fight', 'troll-grunt': 'fight', 'troll-snort': 'fight', 'troll-stuck': 'stuck' };
 /** Where the troll's fight lines show: above its head (guardian/'s talk point is 3 m up). */
 const TROLL_LINE_Y = 3.5;
 

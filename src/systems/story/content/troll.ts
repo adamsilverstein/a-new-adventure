@@ -12,9 +12,12 @@ import { witness } from './witnesses';
  * talk by memory; plain wary or friendly talk; small talk.
  */
 
+/** The toll in coins: guardian/'s `TOLLS.troll`, which story/ may not import. tests/troll-lines.test.ts keeps the two equal. */
+export const TROLL_TOLL = 30;
+
 const wary = { 'guardian:troll:disposition': 'wary', 'guardian:troll:now': { exists: false } } as const;
 const friendly = { 'guardian:troll:disposition': 'friendly', 'guardian:troll:now': { exists: false } } as const;
-const light = { ...wary, pouch: { lt: 30 } } as const;
+const light = { ...wary, pouch: { lt: TROLL_TOLL } } as const;
 
 export const TROLL = witness('troll', [
 	['hello', {}, "Grumble, grumble. Bridges don't mend themselves, you know."],
@@ -37,7 +40,7 @@ export const TROLL = witness('troll', [
 	['stag', { ...wary, 'guardian:old-stag:spared': { gte: 1 } }, "You let the Old Stag go, I hear. Kind. Doesn't get you over my bridge, mind."],
 	['mended', { ...wary, 'room:ruined-bridge': 'mended' }, 'Your coin bought new planks. See? Money well spent.'],
 	['flood', { ...wary, riverTurn: 'flood' }, "River's up and my bridge is groaning. The toll still stands."],
-	['pouch', { ...wary, pouch: { gte: 30 } }, 'That pouch jingles nicely. The post is just there, {heir}.'],
+	['pouch', { ...wary, pouch: { gte: TROLL_TOLL } }, 'That pouch jingles nicely. The post is just there, {heir}.'],
 	['pouch-rich', { ...wary, pouch: { gte: 100 } }, "Look at that pouch. I could retire on it. I won't, mind."],
 
 	// A light pouch, on talk or a toll the heir can't pay: always outranks the talk above.

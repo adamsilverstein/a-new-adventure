@@ -1,4 +1,5 @@
 import { applyLighting } from '@art/lighting';
+import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
@@ -48,6 +49,31 @@ export function createWorldSystem(): GameSystem {
 	/** The lantern moth's glints (`HeirMods.revealRadius`), kept apart from the room build. */
 	const reveal = createReveal();
 	let revealRadius = 0;
+	/** The river kit, loaded after the title card so it stays out of the first load (M3a definition of done). */
+	let river: typeof RiverKit | null = null;
+	let riverLoading: Promise<void> | null = null;
+	/** Counts runs, so a start that waited on the river kit doesn't land in a run that has moved on. */
+	let runs = 0;
+	/** Whether the current room was built with the river kit, for specs. */
+	let builtWithRiverKit = false;
+
+	function loadRiver(): Promise<void> {
+		riverLoading ??= import('@art/kit/river/index').then(
+			(m) => void (river = m),
+			// Offline or a failed chunk: the river rooms build with the forest's kit instead.
+			() => undefined,
+		);
+		return riverLoading;
+	}
+
+	/** Start a run in a room, waiting for the river kit first if it's a river room (a dev or spec start) and the kit is on its way. */
+	function startIn(roomId: RoomId): void {
+		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enterRoom(roomId, null, true);
+		const run = runs;
+		void loadRiver().then(() => {
+			if (run === runs) enterRoom(roomId, null, true);
+		});
+	}
 
 	/**
 	 * `newRun`: the heir starts here rather than walking in, so there is no `fromRoomId`.
@@ -76,6 +102,7 @@ export function createWorldSystem(): GameSystem {
 				markInheritedOpened: () => (inheritedOpenedThisRun = true),
 				attackOrigin: () => attackOrigin,
 				viaDoor,
+				river,
 				inCinematic: () => cinematics.size > 0,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -86,6 +113,7 @@ export function createWorldSystem(): GameSystem {
 		);
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
+		builtWithRiverKit = def.area === 'river' && river !== null;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -255,7 +283,10 @@ export function createWorldSystem(): GameSystem {
 				// A seal broken before the waystones existed (or before the river opened) lights them now.
 				const seal = c.kingdom.get().seals[WAYSTONES['seal-stone']!.sealId];
 				lightWaystones(seal?.generation ?? c.kingdom.get().generation);
-				enterRoom(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);
+				runs++;
+				// The title card is behind us: fetch the river kit now, long before a heir can walk to the river.
+				if (RIVER_OPEN) void loadRiver();
+				startIn(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM);
 			});
 
 			if (typeof document !== 'undefined') {
@@ -265,6 +296,7 @@ export function createWorldSystem(): GameSystem {
 				c.overlay.appendChild(fadeEl);
 			}
 
+			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.
@@ -274,6 +306,7 @@ export function createWorldSystem(): GameSystem {
 				enterRoom(room.id, null);
 			}) as never);
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
+			c.debug.expose('riverKitLoaded', () => river !== null);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room
@@ -287,6 +320,7 @@ export function createWorldSystem(): GameSystem {
 							gaps: built.gaps,
 							falls,
 							buildMs: lastBuildMs,
+							riverKit: builtWithRiverKit,
 						}
 					: null,
 			);

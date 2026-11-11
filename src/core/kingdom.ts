@@ -137,6 +137,8 @@ export interface GuardianMemory {
 	gifted: boolean;
 	lastOutcome: GuardianOutcome | null;
 	disposition: GuardianDisposition;
+	/** Each generation's ending and its heir, oldest first, so lines can name who paid or spared. Absent in older saves. */
+	deeds?: { generation: number; heirName: string; outcome: GuardianOutcome }[];
 }
 
 export interface SealRecord {

@@ -1,7 +1,7 @@
 import type { Relic } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { describe, expect, it } from 'vitest';
-import { addRelic, clampToRoom, inMagnetRange, pullStep, spillAmount, splitValue, sprayVelocity, relicFromCarried, uniqueRelicId } from './rules';
+import { addRelic, canSpend, clampToRoom, inMagnetRange, pullStep, relicFromCarried, relicPayout, spillAmount, splitValue, sprayVelocity, uniqueRelicId } from './rules';
 import { MAGNET, MAX_COINS_PER_DROP } from './tuning';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -106,3 +106,39 @@ describe('relicFromCarried', () => {
 	});
 });
 
+
+describe('canSpend', () => {
+	it('takes a whole number of coins the pouch covers', () => {
+		expect(canSpend(30, 30)).toBe(true);
+		expect(canSpend(31, 30)).toBe(true);
+		expect(canSpend(1, 1)).toBe(true);
+	});
+
+	it('refuses a short pouch rather than taking part of it', () => {
+		expect(canSpend(29, 30)).toBe(false);
+		expect(canSpend(0, 30)).toBe(false);
+	});
+
+	it('refuses an amount that is not a whole number of at least one coin', () => {
+		for (const coins of [0, -5, 2.5, Number.NaN, Number.POSITIVE_INFINITY]) expect(canSpend(100, coins)).toBe(false);
+	});
+});
+
+describe('relicPayout', () => {
+	it('pays the relic as it was with no bonus', () => {
+		expect(relicPayout(23, 1)).toBe(23);
+		expect(relicPayout(0, 1.25)).toBe(0);
+	});
+
+	it('scales by the bonus and rounds to whole coins', () => {
+		expect(relicPayout(40, 1.25)).toBe(50);
+		// To the nearest coin: 8.75 is 9.
+		expect(relicPayout(7, 1.25)).toBe(9);
+		expect(relicPayout(10, 1.4)).toBe(14);
+	});
+
+	it('never pays less than the relic held', () => {
+		expect(relicPayout(10, 0.5)).toBe(10);
+		expect(relicPayout(3, Number.NaN)).toBe(3);
+	});
+});

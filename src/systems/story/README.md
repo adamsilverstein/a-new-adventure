@@ -5,7 +5,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 | | |
 |---|---|
 | Emits | `storylet:fired`, `bark:show`, `npc:talked` |
-| Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset` |
+| Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset`, `npc:talked` (a talker another system owns: the troll) |
 | Writes | slice `systems.story`: `fired` (count and last generation per storylet) and `chronicle` (this generation's line) |
 | Reads | the whole `ctx.kingdom` and `ctx.run` as facts; room names, areas and `RoomStateDef.npcs` from `world/rooms` |
 | Registers | one interactable per witness (`<roomId>:npc:<npcId>`, prompt `prompt.talk`), a static cylinder collider each |
@@ -20,7 +20,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 
 ## How a line fires
 
-1. A trigger asks a channel for a line: `generation:started` asks `chronicle`; `room:entered` asks `place` (adding `here`, `hereState`, `cameFrom`, `hereChangedNow`, `relicHere` and `hereIsLastRoom`); talking to a witness emits `npc:talked` and asks `bark` (adding `npc` (the role), `npcId` and `here`).
+1. A trigger asks a channel for a line: `generation:started` asks `chronicle`; `room:entered` asks `place` (adding `here`, `hereState`, `cameFrom`, `hereChangedNow`, `relicHere` and `hereIsLastRoom`); talking to a witness emits `npc:talked` and asks `bark` (adding `npc` (the role), `npcId` and `here`). An `npc:talked` from another system (guardian/'s troll) asks `bark` the same way, with `npc` set to its id (`troll`).
 2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, still cooling down, or whose line has a placeholder the facts lack (a death with no room has no `{lastPlace}`), so a raw `{name}` never reaches the screen.
 3. Of those whose every condition holds, the one with the **most conditions** wins. Ties are a weighted draw from an rng seeded by the kingdom seed, generation, channel and how many lines have fired, so a reload replays the same pick.
 4. It emits `storylet:fired`, then `bark:show` with the line filled from the facts. `chronicle` lines go out on the `chronicle` channel; `place` and `bark` lines on `bark`.
@@ -34,6 +34,10 @@ A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only so
 Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
 
 The bark's `position` is above the witness's head, its `durationMs` scales with the text (2.5 to 7 s).
+
+## The troll (#278)
+
+guardian/ registers the troll's talk interactable as `<roomId>:npc:troll` at its head and emits `npc:talked { npcId: 'troll' }` when the heir talks to it, pays its toll (`guardian:troll:now` is `paid`), is short for the toll (`pouch` under 30, nothing recorded), spares it on the deck (`now` is `spared`) and when it hands over its gift (`guardian:troll:gifted` turns true; a `once` line fits). story/ answers on `bark` with `npc: 'troll'`, the line shown above it. The troll's lines are #282's batch.
 
 ## Writing a storylet
 
@@ -99,6 +103,8 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
 | `stashesHidden`, `stashesWaiting`, `stashesOpened`, `stashHider`, `stashPlace` | Ancestor chests; waiting means this heir may open one now, and who hid it where |
 | `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory |
+| `guardian:<id>:paid`, `:gifted`, `:now` | Tolls paid, whether its gift was given, and this generation's ending with it (`paid`, `spared`, `slain`, `passed`; absent until it ends) |
+| `trollPayer`, `trollSparer`, `trollSlayer` (and `oldStagSparer`, `oldStagSlayer`) | The latest heir who paid, spared or slew that guardian: `<guardian id in camelCase>Payer`, `Sparer`, `Slayer`. Absent until one has |
 | `seal:<id>`, `sealsBroken` | Seals |
 | `pouch`, `runRooms` | This run |
 

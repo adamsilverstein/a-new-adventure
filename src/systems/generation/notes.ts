@@ -1,7 +1,7 @@
 import { t } from '@core/strings';
 import type { Stash } from '@core/kingdom';
 import type { RoomId } from '@core/types';
-import type { RoomDef } from '../world/rooms';
+import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
 import type { RoomChange } from './rules';
@@ -38,6 +38,7 @@ export const STRINGS: Record<string, string> = {
 	'note.change.market-street.barricaded.smashed': 'I smashed up the market again, so the shopkeeper barricaded the shop. Smash in for the new stock.',
 	...FOREST_A_NOTES,
 	...FOREST_B_NOTES,
+	...RIVER_NOTES,
 };
 
 /** First string key that exists, else the last one. */
@@ -58,10 +59,20 @@ export function changeLine(rooms: Record<RoomId, RoomDef>, change: RoomChange): 
 	return t(firstKnown([`${base}.${change.reason}`, base, 'note.change']), { room: roomName(rooms, change.roomId) });
 }
 
-/** The note the fallen heir leaves in the inherited chest for the next one. */
-export function heirNote(rooms: Record<RoomId, RoomDef>, diedIn: RoomId | null, changes: RoomChange[], stashes: Stash[] = [], generation = 0): string {
+/**
+ * The note the fallen heir leaves in the inherited chest for the next one.
+ * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
+ */
+export function heirNote(
+	rooms: Record<RoomId, RoomDef>,
+	diedIn: RoomId | null,
+	changes: RoomChange[],
+	turn: RoomChange[] = [],
+	stashes: Stash[] = [],
+	generation = 0,
+): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
-	lines.push(...changes.map((c) => changeLine(rooms, c)));
+	lines.push(...[...changes, ...turn].map((c) => changeLine(rooms, c)));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

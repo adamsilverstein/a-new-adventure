@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * Dash gaps over the water, stone to stone.
@@ -32,6 +34,35 @@ const base: RoomStateDef = {
 	spawns: [{ id: 'islet-caster', kind: 'caster', x: -2.25, z: -6.8, perch: true }],
 };
 
+/**
+ * High water (the river's turn): the river runs over the middle of both stones, so the straight
+ * way across is gone. The heir crosses by the stones' north or south ends, four islands where there were two.
+ */
+const flooded = deriveState(base, {
+	label: 'High water runs over the middle of the stones',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	// Bank to bank across both stones, running into all three channels.
+	addBlocks: [{ id: 'high-water', kind: 'gap', x: 0, z: 0, w: 10.5, d: 1.5 }],
+});
+
+/**
+ * Silt, after the flood: the water fell back and left a sandbar between the stones' south ends.
+ * The middle channel stops short of it, so the two stones and the chest islet are one walk, and
+ * the way east is two dashes instead of three.
+ */
+const silted = deriveState(flooded, {
+	label: 'A sandbar joins the stones where the water fell back',
+	tell: { kind: 'silted', label: 'tell.silted' },
+	deeds: ['flood'],
+	from: ['flooded'],
+	removeBlocks: ['high-water', 'channel-mid'],
+	addBlocks: [
+		{ id: 'channel-mid-n', kind: 'gap', x: 0, z: -3.5, w: 1.5, d: 9 },
+		{ id: 'sandbar-pool', kind: 'water', x: 0, z: 2.2, w: 1.5, d: 1.2 },
+	],
+});
+
 export const steppingStones: RoomDef = {
 	id: 'stepping-stones',
 	name: 'room.stepping-stones',
@@ -43,5 +74,24 @@ export const steppingStones: RoomDef = {
 		{ id: 'west', side: 'west', offset: 0, to: 'willow-gate', toDoor: 'east' },
 		{ id: 'east', side: 'east', offset: 0, to: 'heron-island', toDoor: 'west' },
 	],
-	states: { base },
+	states: { base, flooded, silted },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed up on the west stone's south end, a dash from the bank.
+		flooded: [prize('stone-wreck', -2.25, 2.5)],
+		// Left on the new sandbar.
+		silted: [prize('sandbar-cache', 0, 6.6)],
+	},
+	notes: {
+		'note.change.stepping-stones.flooded': 'High water runs over the middle of the stepping stones. Cross at their ends.',
+		'note.change.stepping-stones.silted': 'The river fell back and left a sandbar between the stepping stones. Two dashes now, not three.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.stepping-stones.flooded', text: 'The river runs high over the stepping stones. Their middles are under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.stepping-stones.flooded-2', text: 'High water still runs over the middle of the stones.' },
+		{ state: 'silted', key: 'story.place.stepping-stones.silted', text: 'The water has fallen back. A sandbar joins the stepping stones.', changedNow: true },
+		{ state: 'silted', key: 'story.place.stepping-stones.silted-2', text: 'Sand lies between the stones where the river ran.' },
+	],
 };

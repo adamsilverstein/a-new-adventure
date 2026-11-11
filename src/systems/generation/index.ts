@@ -93,7 +93,7 @@ export function createGenerationSystem(): GameSystem {
 			heirName: heirNameFor(save.seed, generation),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
-			note: { text: heirNote(ROOMS, roomId, changes, save.stashes, save.generation), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, region?.changes, save.stashes, save.generation), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({

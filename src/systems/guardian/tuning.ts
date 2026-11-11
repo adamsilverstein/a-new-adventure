@@ -129,6 +129,30 @@ export const SEAL_KEEPERS: Record<string, string> = {
 	'river-seal': 'troll',
 };
 
+/** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
+export const TOLLS: Record<string, number> = { troll: 30 };
+
+/** The item a guardian gives once, after two generations of friendship (a spare, then a later heir let past). */
+export const GIFTS: Record<string, string> = { troll: 'bridge-iron' };
+
+/**
+ * Talking to the troll and paying its toll. It guards from the deck, so the
+ * heir talks to it from the bank: the talk reach covers the deck's south end.
+ */
+export const TALK = {
+	/** Talk prompt reach from the troll's centre. */
+	radius: 7,
+	/** Its head, where its lines show. */
+	headY: 3,
+	/** Reach of the toll post's "Pay" prompt. */
+	postRadius: 1.8,
+	/** A friendly troll with its gift due hands it over once the heir comes this close. */
+	giftRange: 4.5,
+} as const;
+
+/** The gift: a short push-in on the troll while the item is handed over. Hidden pins, as for every cinematic (#146). */
+export const GIFT_SHOT = { id: 'troll-gift', distance: 7, pushMs: 600, holdMs: 2600, skipAfterMs: 1000 } as const;
+
 /**
  * The bridge troll (Old Tollan, M3a). Seconds, metres, metres per second,
  * hearts. Big and slow: it lumbers along the deck and holds the heir at club

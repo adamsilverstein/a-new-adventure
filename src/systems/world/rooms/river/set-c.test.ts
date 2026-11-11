@@ -5,7 +5,7 @@ import { RIVER_SETS } from './index';
 import { BRIDGE_DECK } from './ruined-bridge';
 
 /**
- * River set C (#269): bridge-foot, ruined-bridge, old-ford and river-seal. A coarse grid
+ * River set C (#269, states #277): bridge-foot, ruined-bridge, old-ford and river-seal. A coarse grid
  * stands in for the heir, as in the forest set tests: a cell is open if a 0.4 m circle
  * there touches no solid block or prop.
  */
@@ -20,6 +20,8 @@ const PROP_HALF: Partial<Record<PropKind, number>> = { pot: 0.3, crate: 0.43, ba
 const CHEST_REACH = 1.2;
 
 interface Walk {
+	/** Room state to walk. Default base. */
+	state?: string;
 	breaking?: boolean;
 	dashing?: boolean;
 	/** Plank ids the troll has broken: gaps now. */
@@ -38,7 +40,7 @@ function arrival(room: RoomDef, doorId: string): { x: number; z: number } {
 
 /** Cells reachable from door `from`, and whether any is within `reach` of a point. */
 function walker(room: RoomDef, from: string, opts: Walk = {}) {
-	const state = room.states.base;
+	const state = room.states[opts.state ?? 'base']!;
 	const { width, depth } = room.size;
 	const nx = Math.round(width / CELL);
 	const nz = Math.round(depth / CELL);
@@ -93,13 +95,35 @@ const reaches = (room: RoomDef, from: string, to: { x: number; z: number }, opts
 describe('river set C', () => {
 	const rooms = RIVER_SETS.c.map((id) => ROOMS[id]!);
 
-	it.each(rooms.map((r) => [r.id, r] as const))('%s: every door reaches every other, and all its loot', (_, room) => {
-		for (const a of room.doors) {
-			for (const b of room.doors) expect(reaches(room, a.id, arrival(room, b.id), { breaking: true, dashing: true }), `${a.id} -> ${b.id}`).toBe(true);
-			for (const p of room.states.base.props.filter((q) => LOOT_KINDS.has(q.kind))) {
-				expect(reaches(room, a.id, p, { breaking: true, dashing: true }, p.kind === 'chest' ? CHEST_REACH : 0.9), `${a.id} -> ${p.id}`).toBe(true);
+	const roomStates = rooms.flatMap((r) => Object.keys(r.states).map((s) => [`${r.id}/${s}`, r, s] as const));
+
+	it('has base and two changed states per room, twelve in all', () => {
+		for (const room of rooms) expect(Object.keys(room.states), room.id).toHaveLength(3);
+		expect(roomStates).toHaveLength(12);
+	});
+
+	it.each(roomStates)('%s: every open door reaches every other, and all its loot', (_, room, state) => {
+		// A door another room's state can open counts as open: the old ford's south door, once the bridge falls.
+		const open = room.doors.filter((d) => !room.states[state]!.blockedDoors?.includes(d.id) || d.openedBy || ROOMS[d.to]!.doors.find((b) => b.id === d.toDoor)?.openedBy);
+		for (const a of open) {
+			for (const b of open) expect(reaches(room, a.id, arrival(room, b.id), { state, breaking: true, dashing: true }), `${a.id} -> ${b.id}`).toBe(true);
+			for (const p of room.states[state]!.props.filter((q) => LOOT_KINDS.has(q.kind))) {
+				expect(reaches(room, a.id, p, { state, breaking: true, dashing: true }, p.kind === 'chest' ? CHEST_REACH : 0.9), `${a.id} -> ${p.id}`).toBe(true);
 			}
 		}
+	});
+
+	it.each(roomStates.filter(([, , s]) => s !== 'base'))('%s: has a tell and a prize chest of its own, open to walk up to', (_, room, state) => {
+		const def = room.states[state]!;
+		expect(def.tell).toBeTruthy();
+		const prizes = def.props.filter((p) => p.prize);
+		expect(prizes).toHaveLength(1);
+		const prize = prizes[0]!;
+		expect(prize.kind).toBe('chest');
+		for (const other of Object.keys(room.states).filter((s) => s !== state)) expect(room.states[other]!.props.map((p) => p.id)).not.toContain(prize.id);
+		// From the way in, without breaking anything (dashing where the state asks for it).
+		const door = room.doors.find((d) => !def.blockedDoors?.includes(d.id))!;
+		expect(reaches(room, door.id, prize, { state, dashing: true }, CHEST_REACH), `${door.id} -> ${prize.id}`).toBe(true);
 	});
 
 	it('bridge-foot: the calm before, with a chest open to walk up to', () => {
@@ -187,6 +211,101 @@ describe('river set C', () => {
 			const [a, b] = casters.map((c) => ({ x: c.x - at.x, z: c.z - at.z }));
 			const cos = (a!.x * b!.x + a!.z * b!.z) / (Math.hypot(a!.x, a!.z) * Math.hypot(b!.x, b!.z));
 			expect(Math.abs(cos)).toBeLessThan(0.1);
+		});
+	});
+
+	describe('the bridge chain (#277)', () => {
+		const bridge = ROOMS['ruined-bridge']!;
+		const foot = ROOMS['bridge-foot']!;
+		const broken = { sealBroken: () => true };
+		const bridgeIn = (state: string) => ({ ...broken, stateOf: (id: string) => (id === 'ruined-bridge' ? state : 'base') });
+
+		it("answers the troll through generation/'s guardian deeds, and nothing else", () => {
+			const chain = (room: RoomDef) => Object.fromEntries(Object.entries(room.states).filter(([id]) => id !== 'base').map(([id, s]) => [id, { deeds: s.deeds, from: s.from ?? ['base'], tell: s.tell!.kind }]));
+			expect(chain(bridge)).toEqual({
+				mended: { deeds: ['spared', 'paid'], from: ['base'], tell: 'mended' },
+				fallen: { deeds: ['slain'], from: ['base', 'mended'], tell: 'collapsed-floor' },
+			});
+			expect(chain(foot)).toEqual({
+				garden: { deeds: ['spared', 'paid'], from: ['base'], tell: 'mended' },
+				cairn: { deeds: ['slain'], from: ['base', 'garden'], tell: 'collapsed-floor' },
+			});
+		});
+
+		it('mended: the deck is whole bank to bank, and the troll and its post stay', () => {
+			const mended = bridge.states.mended!;
+			expect(mended.blocks.some((b) => b.kind === 'gap' || b.kind === 'plank')).toBe(false);
+			expect(reaches(bridge, 'south', arrival(bridge, 'north'), { state: 'mended' })).toBe(true);
+			expect(mended.spawns).toEqual(bridge.states.base.spawns);
+			expect(mended.props.find((p) => p.id === 'toll-post')).toEqual(bridge.states.base.props.find((p) => p.id === 'toll-post'));
+			expect(doorBlocked(ROOMS, 'ruined-bridge', 'mended', 'north', 'base', broken)).toBe(false);
+		});
+
+		it('fallen: no troll, no post, the north door barred from both sides, and the old ford open', () => {
+			const fallen = bridge.states.fallen!;
+			expect(fallen.spawns).toEqual([]);
+			expect(fallen.props.some((p) => p.kind === 'toll-post')).toBe(false);
+			expect(fallen.blockedDoors).toEqual(['north']);
+			expect(doorBlocked(ROOMS, 'ruined-bridge', 'fallen', 'north', 'base', broken)).toBe(true);
+			expect(doorBlocked(ROOMS, 'river-seal', 'base', 'south', 'fallen', bridgeIn('fallen'))).toBe(true);
+			expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'base', bridgeIn('fallen'))).toBe(false);
+			// The span is gone: even dashing, the stub never reaches the north bank.
+			const w = walker(bridge, 'south', { state: 'fallen', dashing: true });
+			expect(w.any((_, z) => z < 2)).toBe(false);
+			expect(w.near(fallen.props.find((p) => p.prize)!, CHEST_REACH)).toBe(true);
+		});
+
+		it('bridge-foot: the garden and the cairn leave the way between the doors open, with no fight', () => {
+			for (const state of ['garden', 'cairn']) {
+				expect(foot.states[state]!.spawns, state).toEqual([]);
+				for (const a of foot.doors) for (const b of foot.doors) expect(reaches(foot, a.id, arrival(foot, b.id), { state }), `${state} ${a.id} -> ${b.id}`).toBe(true);
+			}
+		});
+	});
+
+	describe('old-ford states (#277)', () => {
+		const room = ROOMS['old-ford']!;
+		const broken = { sealBroken: () => true };
+
+		it('flooded: wider channels, still a dash each, and still shut until the bridge falls', () => {
+			const flooded = room.states.flooded!;
+			for (const id of ['channel-s', 'channel-n']) {
+				const now = flooded.blocks.find((b) => b.id === id)!;
+				const before = room.states.base.blocks.find((b) => b.id === id)!;
+				expect(now.d, id).toBeGreaterThan(before.d);
+				expect(now.d, id).toBeLessThanOrEqual(MAX_DASH_GAP);
+			}
+			expect(reaches(room, 'south', arrival(room, 'north'), { state: 'flooded' })).toBe(false);
+			expect(reaches(room, 'south', arrival(room, 'north'), { state: 'flooded', dashing: true })).toBe(true);
+			expect(reaches(room, 'north', arrival(room, 'south'), { state: 'flooded', dashing: true })).toBe(true);
+			expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'flooded', broken)).toBe(true);
+			expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'flooded', { ...broken, stateOf: (id) => (id === 'ruined-bridge' ? 'fallen' : 'base') })).toBe(false);
+		});
+
+		it('silted: low water follows the flood, opens the south door whatever the bridge, and is one dash', () => {
+			expect(room.states.silted!.from).toEqual(['flooded']);
+			expect(room.states.silted!.deeds).toEqual(['flood']);
+			expect(room.states.flooded!.deeds).toEqual(['flood']);
+			expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'silted', broken)).toBe(false);
+			expect(doorBlocked(ROOMS, 'old-ford', 'silted', 'south', 'base', broken)).toBe(false);
+			expect(room.states.silted!.blocks.filter((b) => b.kind === 'gap')).toHaveLength(1);
+			expect(reaches(room, 'south', arrival(room, 'north'), { state: 'silted' })).toBe(false);
+			expect(reaches(room, 'south', arrival(room, 'north'), { state: 'silted', dashing: true })).toBe(true);
+		});
+	});
+
+	describe('river-seal states (#277)', () => {
+		const room = ROOMS['river-seal']!;
+
+		it('the seal stays in reach from both doors in every state; the flood makes the bridge side a dash', () => {
+			for (const state of Object.keys(room.states)) {
+				const seal = room.states[state]!.props.find((p) => p.id === 'river-seal')!;
+				for (const door of room.doors) expect(reaches(room, door.id, seal, { state, dashing: true }, 1.2), `${state} ${door.id}`).toBe(true);
+			}
+			const seal = room.states.flooded!.props.find((p) => p.id === 'river-seal')!;
+			expect(reaches(room, 'south', seal, { state: 'flooded' }, 1.2)).toBe(false);
+			expect(reaches(room, 'west', seal, { state: 'flooded' }, 1.2)).toBe(true);
+			expect(reaches(room, 'west', seal, { state: 'overgrown' }, 1.2)).toBe(true);
 		});
 	});
 

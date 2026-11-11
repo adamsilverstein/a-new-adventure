@@ -77,7 +77,7 @@ export interface GameEvents {
 	'loot:banked': { amount: number; bankTotal: number };
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
-	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused. */
+	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused; a repeat of a requestId that already paid gets no answer. */
 	'pouch:spend': { requestId: string; coins: number; reason: string };
 	'pouch:spent': { requestId: string; coins: number; reason: string; pouch: number };
 	'pouch:refused': { requestId: string; coins: number; reason: string; pouch: number };

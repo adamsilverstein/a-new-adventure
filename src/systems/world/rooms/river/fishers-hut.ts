@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * The fisher child, and the kingfisher feather.
@@ -32,6 +34,41 @@ const base: RoomStateDef = {
 	spawns: [],
 };
 
+/**
+ * High water (the river's turn): the river rose over the footbridge and up the south bank, so the
+ * sandbar and the kingfisher chest take a dash from the hut, and the way on is two dashes.
+ */
+const flooded = deriveState(base, {
+	label: 'The river rose over the footbridge',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	removeBlocks: ['channel-s-w', 'channel-s-e', 'footbridge', 'shallows-s'],
+	addBlocks: [
+		{ id: 'high-channel-s', kind: 'gap', x: 0, z: 1.6, w: 20, d: 1.5 },
+		{ id: 'high-shallows-s', kind: 'water', x: 0, z: 2.65, w: 20, d: 0.7 },
+	],
+});
+
+/**
+ * Silt, after the flood: the water fell back, but the footbridge went with it. Silt narrowed the
+ * south channel and closed the north one's east end, so the way on is one dash and a walk round
+ * by the drying fence.
+ */
+const silted = deriveState(flooded, {
+	label: 'Silt closed the north channel at its east end',
+	tell: { kind: 'silted', label: 'tell.silted' },
+	deeds: ['flood'],
+	from: ['flooded'],
+	removeBlocks: ['high-channel-s', 'high-shallows-s', 'channel-n', 'shallows-n'],
+	addBlocks: [
+		{ id: 'silt-channel-s', kind: 'gap', x: 0, z: 1.25, w: 20, d: 1 },
+		{ id: 'silt-shallows-s', kind: 'water', x: 0, z: 2.1, w: 20, d: 0.7 },
+		{ id: 'channel-n-w', kind: 'gap', x: -2.5, z: -3.5, w: 15, d: 1.5 },
+		{ id: 'shallows-n-w', kind: 'water', x: -2.5, z: -4.6, w: 15, d: 0.7 },
+		{ id: 'silt-ford', kind: 'water', x: 7.5, z: -3.5, w: 5, d: 1.5 },
+	],
+});
+
 export const fishersHut: RoomDef = {
 	id: 'fishers-hut',
 	name: 'room.fishers-hut',
@@ -43,5 +80,24 @@ export const fishersHut: RoomDef = {
 		{ id: 'south', side: 'south', offset: 0, to: 'heron-island', toDoor: 'north' },
 		{ id: 'north', side: 'north', offset: 0, to: 'weir', toDoor: 'south' },
 	],
-	states: { base },
+	states: { base, flooded, silted },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// Washed onto the sandbar where the footbridge came down.
+		flooded: [prize('footbridge-wreck', -2, -0.3)],
+		// Left on the sandbar as the water fell.
+		silted: [prize('silt-cache', -5, -0.4)],
+	},
+	notes: {
+		'note.change.fishers-hut.flooded': "The river rose over the footbridge at the fisher's hut. You will have to dash.",
+		'note.change.fishers-hut.silted': "The flood took the fisher's footbridge, but silt has closed the far channel at its east end.",
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.fishers-hut.flooded', text: "The river has risen over the fisher's footbridge.", changedNow: true },
+		{ state: 'flooded', key: 'story.place.fishers-hut.flooded-2', text: 'Water still runs where the footbridge stood.' },
+		{ state: 'silted', key: 'story.place.fishers-hut.silted', text: 'The water is down, but the footbridge is gone. Silt fills the far channel by the fence.', changedNow: true },
+		{ state: 'silted', key: 'story.place.fishers-hut.silted-2', text: 'Silt has closed the far channel by the drying fence.' },
+	],
 };

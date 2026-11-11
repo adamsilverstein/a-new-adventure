@@ -1,0 +1,17 @@
+{
+	"batch": "troll",
+	"rooms": [],
+	"characters": ["troll"],
+	"items": [],
+	"keys": [],
+	"unsure": [
+		"story.troll.mended",
+		"story.troll.friend-mended",
+		"story.troll.short",
+		"story.troll.put-by",
+		"story.troll.gift",
+		"story.troll.founder",
+		"story.troll.fight-payer",
+		"story.troll.lost"
+	]
+}

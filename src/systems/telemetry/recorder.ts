@@ -32,7 +32,10 @@ const DEFLECT_PREFIX = 'deflect:';
  * move it is. A wind-up cue names the move behind the next hit; `troll-slam` is the
  * club landing and `troll-stuck` a slam that missed.
  */
-const TROLL_WINDUPS: Record<string, TrollMove> = { 'troll-heave': 'slam', 'troll-grunt': 'lob', 'troll-snort': 'sweep' };
+export const TROLL_WINDUPS: Record<string, TrollMove> = { 'troll-heave': 'slam', 'troll-grunt': 'lob', 'troll-snort': 'sweep' };
+/** The club came down, and the club stuck in the deck. */
+export const TROLL_SLAM_CUE = 'troll-slam';
+export const TROLL_STUCK_CUE = 'troll-stuck';
 
 /** A room with this many doors is a fork: leaving it by any door but the one the heir came in by is a route pick (#16). */
 export const FORK_DOORS = 3;
@@ -482,8 +485,8 @@ export class TelemetryRecorder {
 				if (windup) {
 					this.trollMove = windup;
 					if (windup !== 'slam') fight.moves[windup]++;
-				} else if (cue === 'troll-slam') fight.moves.slam++;
-				else if (cue === 'troll-stuck') fight.moves.stuck++;
+				} else if (cue === TROLL_SLAM_CUE) fight.moves.slam++;
+				else if (cue === TROLL_STUCK_CUE) fight.moves.stuck++;
 				else return;
 				this.dirty = true;
 			}),

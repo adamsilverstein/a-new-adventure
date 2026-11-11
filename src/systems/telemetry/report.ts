@@ -146,7 +146,7 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 			waystonesLit: [...new Set([...a.river.waystonesLit, ...b.river.waystonesLit])],
 			waystoneUses: [...a.river.waystoneUses, ...b.river.waystoneUses],
 			deflects: { swatted: a.river.deflects.swatted + b.river.deflects.swatted, returned: a.river.deflects.returned + b.river.deflects.returned, landed: a.river.deflects.landed + b.river.deflects.landed },
-			perchedRooms: new Set([...a.rooms, ...b.rooms].filter((v) => perchedIn(v.roomId, v.stateId)).map((v) => v.roomId)).size,
+			perchedRooms: new Set([...a.rooms, ...b.rooms].filter((v) => perchedCasters(v.roomId, v.stateId) > 0).map((v) => v.roomId)).size,
 			firstPerchedMs: a.river.firstPerchedMs ?? b.river.firstPerchedMs,
 		},
 	};
@@ -155,7 +155,10 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 	return merged;
 }
 
-const perchedIn = (roomId: string, stateId: string): boolean => (ROOMS[roomId]?.states[stateId]?.spawns ?? []).some((spawn) => spawn.kind === 'caster' && spawn.perch);
+/** Perched casters a room's state posts (the river's crossfires). */
+export function perchedCasters(roomId: string, stateId: string): number {
+	return (ROOMS[roomId]?.states[stateId]?.spawns ?? []).filter((spawn) => spawn.kind === 'caster' && spawn.perch).length;
+}
 
 /** The M3a counters (15-m3-brief.md, Telemetry) over every heir in the export. */
 export function riverSummary(sessions: SessionRecord[]): RiverSummary {

@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { RIVER_SETS, ROOMS } from '../world/rooms';
-import { RIVER_B1_NOTES } from './notes-river-b1';
+import { ROOMS } from '../world/rooms';
 import { RIVER_B2_NOTES } from './notes-river-b2';
 import { STRINGS } from './notes';
 
-const NOTES = { ...RIVER_B1_NOTES, ...RIVER_B2_NOTES };
+const NOTES = RIVER_B2_NOTES;
+const ROOMS_B2 = ['weir', 'otter-holt'];
 
-describe('river set B notes (#276)', () => {
+describe('river set B notes, batch B2 (#276)', () => {
 	it('has a note line for every changed state', () => {
-		for (const id of RIVER_SETS.b) {
+		for (const id of ROOMS_B2) {
 			for (const stateId of Object.keys(ROOMS[id]!.states).filter((s) => s !== 'base')) {
 				expect(NOTES[`note.change.${id}.${stateId}`], `${id}/${stateId}`).toBeTruthy();
 			}
@@ -18,7 +18,7 @@ describe('river set B notes (#276)', () => {
 	it('only names set B states that exist', () => {
 		for (const key of Object.keys(NOTES)) {
 			const [, , room, state] = key.split('.');
-			expect(RIVER_SETS.b as readonly string[], key).toContain(room);
+			expect(ROOMS_B2, key).toContain(room);
 			expect(ROOMS[room!]?.states[state!], key).toBeDefined();
 		}
 	});

@@ -1,6 +1,6 @@
 # audio/ - owner #52 (engine), #66 (chime and sound set), #67 (music)
 
-The one AudioContext, the mixer, every sound cue and (from #67) the music. All synthesised with WebAudio in the repo, no downloaded assets.
+The one AudioContext, the mixer, every sound cue and (from #67) the music. All built in code with WebAudio in the repo, no downloaded assets (D47). Since #262 the music and the musical cues are played on modelled guitars (plucked strings, `strings.ts`) in one shared hall.
 
 | | |
 |---|---|
@@ -60,19 +60,21 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break |
 | `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
 | `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |
-| `bank` | sfx | a cascade of coins, then a warm bell chord | audio/, `loot:banked` |
+| `bank` | sfx | a cascade of coins, then a warm chord strummed slowly on the nylon guitar | audio/, `loot:banked` |
 | `heirloom-chime` | sfx | the family motif on a music box, in this generation's key | audio/, see below |
 | `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | guardian/, the light beat of the seal break (1.5 s in) |
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
-| `fallen` | sfx | the heirloom motif slowed, an octave down and in minor, settling on a low minor third; in this generation's key | audio/, `player:died`, 0.35 s after the hurt sting |
-| `new-heir` | sfx | do-mi-sol-do rising, a high shimmer and a warm chord; in the new generation's key | audio/, `generation:started` (the generation card) |
-| `room-clear` | sfx | two soft toms falling away, then sol resolving up to do | audio/, the last `enemy:died` in a room, 0.5 s after the crunch; not in the guardian's room |
-| `heal` | sfx | a warm rising fifth under three climbing tines | audio/, `player:healed` |
+| `fallen` | sfx | the heirloom motif slowed, an octave down and in minor on the nylon guitar, settling on a low minor chord swelling in; in this generation's key | audio/, `player:died`, 0.35 s after the hurt sting |
+| `new-heir` | sfx | do-mi-sol-do picked up the guitar, a twelve-string shimmer and a warm chord swelling under; in the new generation's key | audio/, `generation:started` (the generation card) |
+| `room-clear` | sfx | two soft toms falling away, then sol resolving up to do on the guitar over a low do | audio/, the last `enemy:died` in a room, 0.5 s after the crunch; not in the guardian's room |
+| `heal` | sfx | a rising fifth picked low under three climbing twelve-string notes | audio/, `player:healed` |
 | `coin-glint` | sfx | one faint high glint | audio/, every 2.8 s while dropped coins lie within 7 m of the heir, until the last is picked up, the room is left or the heir falls |
 | `blocked` | sfx | a dull, short wooden knock | emitted by world/ for blocked exits (#209) |
 
 The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.
+
+Every cue rings a little in the shared hall (see Mixer); the musical ones (`wet`: the chime, the seal break, the moments, the bank, the chest) send more, so they sound like the band answering.
 
 Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the chime never do. Each cue has a `maxLength` (tail included), and some a `minGap` that drops repeats: the chime (2.5 s), `bank`, the guardian and the seal.
 
@@ -89,7 +91,8 @@ Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](trigge
 ```
 music -> duck -\
 sfx -----------+-> master -> limiter -> speakers
-ui ------------/
+ui ------------/      ^
+ (each, a little) -> hall
 ```
 
 | Bus | Level | For |
@@ -101,25 +104,28 @@ ui ------------/
 
 The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is equal-power with a +3 dB make-up, so a centred cue is exactly as loud as in M1. #52 proved it by rendering the M1 cues sample-identical through the old and new code; #66 then redesigned them, keeping each moment within about 2 dB of M1 except the dash (+8 dB, M1's was nearly inaudible).
 
+- **Hall (#262):** one convolver over a 3.4 s dark stone hall built in code (`space.ts`: pre-delay, a dozen early reflections, a tail that darkens as it decays). Each bus sends to it after its slider (`HALL_SEND`: music 0.42, sfx 0.08, ui 0.06), so the music and the effects sound like one place, and a cue's `wet` sends more of itself (`mixer.send`). The cue measurements render without it (`hall: false`): a cue's length budget is its own sound.
 - **Voice limit:** 24 cues at once. A 25th cuts the oldest (fast fade), so the newest hit always sounds.
 - **Unlock:** the context is created and resumed on the first key or pointer press (browser autoplay rules). Before that, and without WebAudio, `fx:sound` still counts but plays nothing.
 - **Ducking:** nested cinematics hold the duck until the last one ends.
 
 ## Music
 
-[`music/`](music/) plays a slow lullaby waltz on marimba and mbira (3/4, 84 BPM, a 16-bar loop of about 34 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run.
+[`music/`](music/) plays a slow lullaby waltz on fingerpicked guitars (#262; 3/4, 72 BPM, a 16-bar loop of 40 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run. It plays about half as many notes a second as the marimba waltz before it (about 3 a second in the village, against 5), so each one has room to ring.
 
 Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:
 
 | Stem | Sound |
 |---|---|
-| `pad` | a soft bed under the bar's chord, like a bowed bar: a sine and a quiet octave, slow to bloom |
-| `melody` | the tune on an mbira: tine modes, a thumb click and the buzzers' rattle |
-| `waltz` | marimba oom-pah-pah, the root on the low bars |
-| `explore` | rippling marimba arpeggio in eighths, a high mbira echo every other bar |
-| `combat` | frame drum, tom, shaker eighths and a low marimba bass, in three bar patterns with a fill closing each four-bar phrase (a marimba run at bars 8 and 16) |
+| `pad` | volume swells on a steel string under the bar's chord (root and fifth): the pluck faded in so only the ring is left |
+| `melody` | the tune on a nylon-string guitar, an octave under the chime |
+| `waltz` | the village's fingerpicking: the thumb on the root, a two-note pinch on two, every other bar one more on three |
+| `explore` | a slow twelve-string arpeggio, one note a beat, and a high mbira tine every fourth bar |
+| `combat` | frame drum, tom, shaker on the off-beats and a palm-muted low string, in three bar patterns with a fill closing each four-bar phrase (a marimba run at bars 8 and 16) |
 
-The instruments are modal (D48, #255): each bar or tine is a few sine partials at its own, mostly inharmonic ratios, the higher ones dying faster, plus a short noise strike that a harder touch brightens. Low bars ring longer than high ones. Notes land up to 12 ms late and vary a little in touch, as a player would. Each stem has a fixed place left to right, and the whole mix plays in a small wooden room: a convolver over about 1.3 s of warm, decaying stereo noise generated at start-up (`ROOM_WET`), so nothing is downloaded or pre-rendered.
+The guitars are modelled, not sampled ([`strings.ts`](strings.ts)): Karplus-Strong strings with a fractional-delay tuning allpass; an excitation shaped by the pluck point and softened by the finger (a quieter note is darker); a second polarisation a cent or two off that dies faster; a twelve-string's octave course; open strings that ring in sympathy when their harmonics line up with the note; and the body's air and top-plate resonances. The voices (`NYLON`, `TWELVE`, `SWELL`, `MUTED`) are plain numbers. Each note renders once to a mono buffer at 24 kHz ([`string-bank.ts`](string-bank.ts), about 0.3 MB a note, the 96 most recent kept) and plays as one buffer source through `Synth.pluck`, which adds the velocity's tone, a volume swell or a hand damping the string. The music asks the bank to render a key's 55 notes ahead in a worker ([`strings.worker.ts`](strings.worker.ts), about 0.4 s of worker time) when it reads the key; anything not ready renders on the spot (a few ms a note). The cues played on strings (`strings: true`) are warmed the same way when the context starts and at each new run.
+
+The marimba and mbira are still modal (D48, #255) and now support the guitars: the fight's runs and stabs, and the forest's high answers. The guitars go through a slow chorus and a dotted-eighth echo bouncing left and right (`CHORUS_WET`, `ECHO_WET`), then the whole mix into the shared hall. Notes land up to 12 ms late and vary a little in touch, as a player would. Each stem has a fixed place left to right.
 
 Game state only moves stem gains, so stems never drift: a stem that fades in rejoins on the shared beat, and a stem at zero isn't scheduled at all. [`director.ts`](music/director.ts) reads the state from events, and [`mix.ts`](music/mix.ts) maps it to levels:
 
@@ -135,14 +141,14 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 - Drums come in with a 0.15 s time constant (well inside a second); other stems rise over about 1.5 s and leave over about 2.5 s.
 - A fight starting (#256) comes in on an accent on the next eighth (frame drum and a marimba chord at full strength), then a bar or so of toms and marimba climbing the chord into the next downbeat, where the loop picks up. When the last enemy in a room dies (the director passes `cleared`), the loop stops where it's been scheduled to, a soft tom roll swells over the half second to the `room-clear` cue, and the drums fade from there (`CLEAR_HANDOVER`). Leaving mid-fight just fades them.
 - The music starts with the context on the first key or pointer press. `frame()` schedules 0.3 s ahead; with the music bus at zero nothing is scheduled. If frames stop (a background tab), the clock skips ahead to the next beat instead of playing the backlog.
-- Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the synthesis runs on the audio thread. Offline, 30 s of a forest fight renders in about 2.1 s on an M-series Mac (about 7% of one core), up from 1.4 s before the #255 instruments and room.
+- Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the guitar notes render in a worker and play as buffers on the audio thread. Offline, 36 s of forest music renders in about 1.6 s on an M-series Mac, notes included (2.2 s before #262), and the hall's convolver replaces #255's room.
 
 ## Adding to it (wave 2)
 
-- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key. Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
-- **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
-- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, the chime, and a fight from first spawn to `room-clear` (13). Samples are saved as MP3 when ffmpeg is installed.
+- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `pluck`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key, `wet` to ring further into the hall, and set `strings: true` on any cue that calls `pluck`, so its notes are rendered ahead (a unit test checks the flag). Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
+- **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/index.ts` (`play`, and `STEM_VOICE` for the guitar its notes warm on) or `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
+- **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, the chime, and a fight from first spawn to `room-clear` (13). Samples are saved as MP3 when ffmpeg is installed. `node src/systems/audio/tools/render-ab.mjs <out-dir> --prefix after-` renders the short A/B pack (#262) as WAVs: a village phrase, a forest phrase, a forest fight to `room-clear` and the moment cues; it only uses `render.ts`, so it also renders older refs.
 
 ## Debug
 
-`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked} }`. `__game.music`: `{ state, gains (targets), levels (now), beat, loop, key, notes, skipped, updateMs }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.
+`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked}, strings: {notes, ahead, inline, worker} }` (`strings`: guitar notes held, rendered ahead by the worker, and rendered inline because they weren't ready). `__game.music`: `{ state, gains (targets), levels (now), beat, loop, key, notes, skipped, updateMs }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.

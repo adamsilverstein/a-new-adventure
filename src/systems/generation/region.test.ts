@@ -140,25 +140,27 @@ describe('a 20-generation kingdom across two regions', () => {
 		}
 	});
 
-	it('the bridge answers every troll outcome at the next handoff while a state can', () => {
-		let answered = 0;
-		for (let seed = 1; seed <= 15; seed++) {
-			const { handoffs } = simulate(STAND_INS, seed);
-			let bridge = 'base';
-			for (const { changes, guardian } of handoffs) {
-				const moved = changes.find((c) => c.roomId === 'ruined-bridge');
-				const answers = Object.entries(STAND_INS['ruined-bridge']!.states).some(([, s]) => (s.from ?? ['base']).includes(bridge) && guardian && s.deeds?.includes(guardian));
-				if (answers) {
-					answered++;
-					expect(changes[0]?.roomId === 'ruined-bridge' || changes[1]?.roomId === 'ruined-bridge').toBe(true);
-					expect(moved!.reason).toBe(guardian);
-					expect(changes.find((c) => c.roomId === 'bridge-foot')?.reason).toBe(guardian);
-				} else expect(moved).toBeUndefined();
-				if (moved) bridge = moved.stateId;
+	for (const [name, rooms] of [['stand-ins', STAND_INS], ['the real rooms', ROOMS]] as const) {
+		it(`the bridge answers every troll outcome at the next handoff while a state can (${name})`, () => {
+			let answered = 0;
+			for (let seed = 1; seed <= 15; seed++) {
+				const { handoffs } = simulate(rooms, seed);
+				let bridge = 'base';
+				for (const { changes, guardian } of handoffs) {
+					const moved = changes.find((c) => c.roomId === 'ruined-bridge');
+					const answers = Object.entries(rooms['ruined-bridge']!.states).some(([, s]) => (s.from ?? ['base']).includes(bridge) && guardian && s.deeds?.includes(guardian));
+					if (answers) {
+						answered++;
+						expect(changes[0]?.roomId === 'ruined-bridge' || changes[1]?.roomId === 'ruined-bridge').toBe(true);
+						expect(moved!.reason).toBe(guardian);
+						expect(changes.find((c) => c.roomId === 'bridge-foot')?.reason).toBe(guardian);
+					} else expect(moved).toBeUndefined();
+					if (moved) bridge = moved.stateId;
+				}
 			}
-		}
-		expect(answered).toBeGreaterThan(10);
-	});
+			expect(answered).toBeGreaterThan(10);
+		});
+	}
 
 	it('turns the river every third generation after it is reached, at most five rooms, flood then silt', () => {
 		for (let seed = 1; seed <= 15; seed++) {

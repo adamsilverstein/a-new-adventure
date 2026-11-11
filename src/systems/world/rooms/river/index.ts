@@ -17,23 +17,23 @@ import * as weirFile from './weir';
 import * as willowGateFile from './willow-gate';
 import { gatherContent, type PlaceLine } from './content';
 
-/** Each room's module, in map order: its RoomDef and any `content` it exports. */
-const FILES = [
-	willowGateFile,
-	reedShallowsFile,
-	millRaceFile,
-	ferryLandingFile,
-	drownedOrchardFile,
-	tollHouseFile,
-	steppingStonesFile,
-	heronIslandFile,
-	fishersHutFile,
-	weirFile,
-	otterHoltFile,
-	bridgeFootFile,
-	ruinedBridgeFile,
-	oldFordFile,
-	riverSealFile,
+/** Each room with its module, in map order, so a room's `content` export is read with that room. */
+const FILES: { room: RoomDef; module: object }[] = [
+	{ room: willowGateFile.willowGate, module: willowGateFile },
+	{ room: reedShallowsFile.reedShallows, module: reedShallowsFile },
+	{ room: millRaceFile.millRace, module: millRaceFile },
+	{ room: ferryLandingFile.ferryLanding, module: ferryLandingFile },
+	{ room: drownedOrchardFile.drownedOrchard, module: drownedOrchardFile },
+	{ room: tollHouseFile.tollHouse, module: tollHouseFile },
+	{ room: steppingStonesFile.steppingStones, module: steppingStonesFile },
+	{ room: heronIslandFile.heronIsland, module: heronIslandFile },
+	{ room: fishersHutFile.fishersHut, module: fishersHutFile },
+	{ room: weirFile.weir, module: weirFile },
+	{ room: otterHoltFile.otterHolt, module: otterHoltFile },
+	{ room: bridgeFootFile.bridgeFoot, module: bridgeFootFile },
+	{ room: ruinedBridgeFile.ruinedBridge, module: ruinedBridgeFile },
+	{ room: oldFordFile.oldFord, module: oldFordFile },
+	{ room: riverSealFile.riverSeal, module: riverSealFile },
 ];
 
 /**
@@ -48,25 +48,9 @@ const FILES = [
  * ferry-landing back to willow-gate is barred in base; the old ford from toll-house to
  * river-seal opens when ruined-bridge has fallen, or when old-ford's own low water does.
  */
-export const RIVER_ROOMS: RoomDef[] = [
-	willowGateFile.willowGate,
-	reedShallowsFile.reedShallows,
-	millRaceFile.millRace,
-	ferryLandingFile.ferryLanding,
-	drownedOrchardFile.drownedOrchard,
-	tollHouseFile.tollHouse,
-	steppingStonesFile.steppingStones,
-	heronIslandFile.heronIsland,
-	fishersHutFile.fishersHut,
-	weirFile.weir,
-	otterHoltFile.otterHolt,
-	bridgeFootFile.bridgeFoot,
-	ruinedBridgeFile.ruinedBridge,
-	oldFordFile.oldFord,
-	riverSealFile.riverSeal,
-];
+export const RIVER_ROOMS: RoomDef[] = FILES.map((f) => f.room);
 
-const CONTENT = gatherContent(FILES.map((module, i) => ({ room: RIVER_ROOMS[i]!, module })));
+const CONTENT = gatherContent(FILES);
 
 /** Each river room's detour prizes by state, merged into prizes.ts's table. */
 export const RIVER_PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = CONTENT.prizes;

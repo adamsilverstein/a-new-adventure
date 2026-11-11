@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { boardsAlongZ, bridgeCondition, bridgeLayout, disjoint, millPose, openBanks } from './river';
 import { ROOMS } from './rooms';
@@ -98,5 +99,15 @@ describe('footbridges', () => {
 		const deep = (room: string) => ROOMS[room]!.states.base.blocks.filter((b) => b.kind === 'gap' || b.kind === 'water');
 		expect(boardsAlongZ(block('mill-race', 'race-bridge'), deep('mill-race'))).toBe(true);
 		expect(boardsAlongZ(block('willow-gate', 'jetty'), deep('willow-gate'))).toBe(false);
+	});
+});
+
+describe('loading', () => {
+	it('keeps the river kit out of the first load: world/ only imports it as types or on demand', () => {
+		for (const file of ['build.ts', 'index.ts', 'river.ts']) {
+			const src = readFileSync(new URL(`./${file}`, import.meta.url), 'utf8');
+			for (const line of src.split('\n').filter((l) => /from '@art\/kit\/river/.test(l))) expect(line, file).toMatch(/^import type /);
+		}
+		expect(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')).toContain("import('@art/kit/river/index')");
 	});
 });

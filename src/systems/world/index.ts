@@ -50,6 +50,8 @@ export function createWorldSystem(): GameSystem {
 	let riverLoading: Promise<void> | null = null;
 	/** Counts runs, so a start that waited on the river kit doesn't land in a run that has moved on. */
 	let runs = 0;
+	/** Whether the current room was built with the river kit, for specs. */
+	let builtWithRiverKit = false;
 
 	function loadRiver(): Promise<void> {
 		riverLoading ??= import('@art/kit/river/index').then(
@@ -60,12 +62,12 @@ export function createWorldSystem(): GameSystem {
 		return riverLoading;
 	}
 
-	/** Enter a room, waiting for the river kit first if it's a river room and the kit is on its way. */
-	function enterWhenReady(roomId: RoomId, viaDoor: string | null, newRun = false): Promise<void> | void {
-		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enterRoom(roomId, viaDoor, newRun);
+	/** Start a run in a room, waiting for the river kit first if it's a river room (a dev or spec start) and the kit is on its way. */
+	function startIn(roomId: RoomId): void {
+		if (ROOMS[roomId]?.area !== 'river' || river || !RIVER_OPEN) return enterRoom(roomId, null, true);
 		const run = runs;
-		return loadRiver().then(() => {
-			if (run === runs) enterRoom(roomId, viaDoor, newRun);
+		void loadRiver().then(() => {
+			if (run === runs) enterRoom(roomId, null, true);
 		});
 	}
 
@@ -106,6 +108,7 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		lastBuildMs = performance.now() - buildStart;
+		builtWithRiverKit = def.area === 'river' && river !== null;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -276,7 +279,7 @@ export function createWorldSystem(): GameSystem {
 				runs++;
 				// The title card is behind us: fetch the river kit now, long before a heir can walk to the river.
 				if (RIVER_OPEN) void loadRiver();
-				void enterWhenReady(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM, null, true);
+				startIn(c.options.room && ROOMS[c.options.room] ? c.options.room : START_ROOM);
 			});
 
 			if (typeof document !== 'undefined') {
@@ -286,7 +289,8 @@ export function createWorldSystem(): GameSystem {
 				c.overlay.appendChild(fadeEl);
 			}
 
-			c.debug.action('enterRoom', ((id: string, door?: string) => enterWhenReady(id, door ?? null)) as never);
+			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
+			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.
 			c.debug.action('placePlank', ((id: string, x: number, z: number, w: number, d: number) => {
@@ -294,6 +298,7 @@ export function createWorldSystem(): GameSystem {
 				devPlanks.set(room.id, [...(devPlanks.get(room.id) ?? []).filter((b) => b.id !== id), { id, kind: 'plank', x, z, w, d }]);
 				enterRoom(room.id, null);
 			}) as never);
+			c.debug.expose('riverKitLoaded', () => river !== null);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room
@@ -307,7 +312,7 @@ export function createWorldSystem(): GameSystem {
 							gaps: built.gaps,
 							falls,
 							buildMs: lastBuildMs,
-							riverKit: river !== null,
+							riverKit: builtWithRiverKit,
 						}
 					: null,
 			);

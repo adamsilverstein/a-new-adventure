@@ -164,7 +164,7 @@ export function bridgeLayout(base: RoomStateDef, state: RoomStateDef, stateId: R
 /** The bridge answers the troll (15-m3-brief, the bridge chain): `fallen` once slain, `mended` once spared or paid. */
 export function bridgeCondition(stateId: RoomStateId, state: RoomStateDef): BridgeCondition {
 	if (stateId === 'fallen' || state.deeds?.includes('slain')) return 'fallen';
-	if (state.tell?.kind === 'mended' || state.deeds?.some((d) => d === 'spared' || d === 'paid')) return 'mended';
+	if (stateId === 'mended' || state.tell?.kind === 'mended' || state.deeds?.some((d) => d === 'spared' || d === 'paid')) return 'mended';
 	return 'broken';
 }
 

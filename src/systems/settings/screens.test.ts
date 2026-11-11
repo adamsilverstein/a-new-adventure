@@ -27,6 +27,16 @@ describe('familyTree', () => {
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
 	});
 
+	it('credits the slay to the heir who slew the troll, not to a later heir who broke its seal (#278)', () => {
+		const save = threeGenerations();
+		// Aldric slew the troll and died before the seal; Cael, who never met it, broke the seal (guardian/ records 'passed').
+		save.guardians.troll = { met: [1], fought: 1, spared: 0, slain: 1, paid: 0, gifted: false, lastOutcome: 'slain', disposition: 'hostile' };
+		save.seals['river-seal'] = { broken: true, generation: 3, heirName: 'Cael', outcome: 'passed' };
+		const tree = familyTree(save);
+		expect(tree[0]).toMatchObject({ name: 'Aldric', guardian: 'slain' });
+		expect(tree[2]).toMatchObject({ name: 'Cael', guardian: 'passed', sealBroken: true });
+	});
+
 	it("lists each heir's relics still waiting and the coins a later heir picked up (#212)", () => {
 		const save = threeGenerations();
 		save.relics.push({ id: 'relic-1', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, coins: 2, generation: 1, heirName: 'Aldric' });

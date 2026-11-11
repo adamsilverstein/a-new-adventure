@@ -117,6 +117,22 @@ describe('heirNote', () => {
 		]);
 		expect(text).toBe('I fell in the well yard. The well burst over the place I fell. The yard is under water. The chapel has changed since I passed. The gauntlets are yours now.');
 	});
+
+	it('adds a line for each room the river\'s turn changed, after the heir\'s own', () => {
+		registerStrings({ ...STRINGS, 'room.well-yard': 'Well yard', 'note.change.willow-gate.high': 'The river came over the willow gate.' });
+		const text = heirNote(
+			ROOMS,
+			'well-yard',
+			[{ roomId: 'well-yard', stateId: 'flooded', reason: 'died' }],
+			[
+				{ roomId: 'willow-gate', stateId: 'high', reason: 'flood' },
+				{ roomId: 'reed-shallows', stateId: 'high', reason: 'flood' },
+			],
+		);
+		expect(text).toBe(
+			'I fell in the well yard. The well burst over the place I fell. The yard is under water. The river came over the willow gate. The reed shallows has changed since I passed. The gauntlets are yours now.',
+		);
+	});
 });
 
 /** A forest-like room: base, two states with deeds, the second chained from the first when `chain` is set. */

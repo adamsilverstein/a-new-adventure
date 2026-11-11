@@ -108,3 +108,18 @@ export const noMods = (): HeirMods => ({
 	healOnClear: 0,
 	glow: [],
 });
+
+/** Base dashes before the cooldown (player/'s M2 dash). */
+export const BASE_DASH_CHARGES = 1;
+/** Recharge shortened per copy's worth of `dashCharges` past the first. */
+export const DASH_RECHARGE_PER_EXTRA = 0.2;
+
+/** Dashes before the cooldown: the kingfisher feather adds one, however many copies the family has. */
+export function dashChargeCount(mods: Pick<HeirMods, 'dashCharges'>): number {
+	return BASE_DASH_CHARGES + Math.min(1, Math.floor(mods.dashCharges + 1e-9));
+}
+
+/** Multiplier on the dash recharge: later feathers shorten it, down to 0.7 at the stacking limit. */
+export function dashRechargeScale(mods: Pick<HeirMods, 'dashCharges'>): number {
+	return 1 - DASH_RECHARGE_PER_EXTRA * Math.max(0, mods.dashCharges - 1);
+}

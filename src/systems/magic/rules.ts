@@ -95,20 +95,8 @@ export function stacksFrom(finds: readonly ItemFind[]): Record<string, number> {
 /** Hearts snap down to quarter hearts, so hud/ can draw them exactly; flooring keeps the 2.5x cap. */
 const toQuarterHearts = (hearts: number): number => Math.floor(hearts * 4 + 1e-9) / 4;
 
-/** Base dashes before the cooldown (player/'s M2 dash). */
-export const BASE_DASH_CHARGES = 1;
-/** Recharge shortened per copy's worth of `dashCharges` past the first. */
-export const DASH_RECHARGE_PER_EXTRA = 0.2;
-
-/** Dashes before the cooldown: the kingfisher feather adds one, however many copies the family has. */
-export function dashChargeCount(mods: Pick<HeirMods, 'dashCharges'>): number {
-	return BASE_DASH_CHARGES + Math.min(1, Math.floor(mods.dashCharges + 1e-9));
-}
-
-/** Multiplier on the dash recharge: later feathers shorten it, down to 0.7 at the stacking limit. */
-export function dashRechargeScale(mods: Pick<HeirMods, 'dashCharges'>): number {
-	return 1 - DASH_RECHARGE_PER_EXTRA * Math.max(0, mods.dashCharges - 1);
-}
+// player/ reads the feather's stack too, and can't import magic/, so the one reading lives in core.
+export { BASE_DASH_CHARGES, DASH_RECHARGE_PER_EXTRA, dashChargeCount, dashRechargeScale } from '@core/types';
 
 /** Combined bonuses for the family's stacks. Unknown ids are ignored, so old saves survive a catalogue change. */
 export function modsFor(stacks: Readonly<Record<string, number>>): HeirMods {

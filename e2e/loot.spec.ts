@@ -120,3 +120,15 @@ test('death leaves a relic the next heir recovers and must carry home', async ({
 	expect(after.kingdom.relics).toEqual([]);
 	expect(after.bank).toBe(0);
 });
+
+test('a spend takes coins from the pouch, all or nothing (#279)', async ({ page }) => {
+	await bootGame(page, 'loot-spend', 'renderer=none');
+	await fillPouch(page, 40);
+	expect(await page.evaluate(() => window.__game!.do('spend', 30, 'toll'))).toBe('pouch:spent');
+	expect(await page.evaluate(() => window.__game!.pouch)).toBe(10);
+	// Short: nothing is taken, not even the 10.
+	expect(await page.evaluate(() => window.__game!.do('spend', 30, 'toll'))).toBe('pouch:refused');
+	expect(await page.evaluate(() => window.__game!.pouch)).toBe(10);
+	const events = (await game(page)).events;
+	expect(events.filter((e) => e === 'pouch:spent' || e === 'pouch:refused')).toEqual(['pouch:spent', 'pouch:refused']);
+});

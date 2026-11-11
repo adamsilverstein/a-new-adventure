@@ -18,6 +18,8 @@ interface AttackRequest {
 	radius: number;
 	damage: number;
 	knockback: number;
+	/** Damageable ids this attack leaves alone. */
+	spare?: readonly string[];
 }
 
 /**
@@ -45,7 +47,7 @@ export function createCombatSystem(): GameSystem {
 	function resolve(a: AttackRequest): void {
 		const room = ctx.entities.currentRoomId;
 		for (const target of ctx.entities.damageables.all()) {
-			if (target.health <= 0 || !canHit(a.team, target.team) || (target.kind !== 'player' && target.roomId !== room)) continue;
+			if (target.health <= 0 || !canHit(a.team, target.team) || (target.kind !== 'player' && target.roomId !== room) || a.spare?.includes(target.id)) continue;
 			const p = target.position();
 			if (!overlaps(a.origin, a.radius, p, target.radius)) continue;
 			if (target.kind === 'player' && heirIsInvulnerable(target)) continue;
@@ -130,7 +132,7 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('player:attack', (a) => resolve({ attackerId: 'player', team: 'player', ...a }));
 			c.bus.on('enemy:attack', (a) => resolve({ attackerId: a.id, team: 'enemy', ...a }));
 			// magic/'s bolts burst like a heir swing: enemies and breakables (brambles included), never the heir.
-			c.bus.on('spell:attack', ({ id, origin, direction, radius, damage, knockback }) => resolve({ attackerId: id, team: 'player', origin, direction, radius, damage, knockback }));
+			c.bus.on('spell:attack', ({ id, origin, direction, radius, damage, knockback, spare }) => resolve({ attackerId: id, team: 'player', origin, direction, radius, damage, knockback, spare }));
 			// A bolt the heir deflected (enemies/): team player, credited to `deflect:<projectile id>`, so it never slays a kneeling guardian.
 			c.bus.on('deflect:attack', ({ id, origin, direction, radius, damage, knockback }) => resolve({ attackerId: id, team: 'player', origin, direction, radius, damage, knockback }));
 			c.bus.on('player:dash', ({ direction }) => {
@@ -141,6 +143,7 @@ export function createCombatSystem(): GameSystem {
 			c.bus.on('player:dash-ended', ({ position }) => resolveDashContact(position));
 			// magic/ announces mods before this system's run:started handler, after core resets the run to 3 hearts.
 			c.bus.on('magic:changed', ({ mods }) => applyBonusHearts(mods.maxHearts));
+			c.bus.on('heal:request', ({ amount }) => heal(amount));
 			// Home is the rest between pushes (02-challenge, #213): walking back into the village refills the hearts,
 			// once per trip past the rooms next to it, so stepping out and back mid-fight doesn't (#239).
 			c.bus.on('room:entered', ({ roomId, fromRoomId }) => {

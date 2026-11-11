@@ -30,6 +30,33 @@ for (const roomId of RIVER_SETS.a) {
 	});
 }
 
+// Changed states (#275): each builds clean, with every open exit marked and every barred one barred.
+for (const roomId of RIVER_SETS.a) {
+	for (const stateId of Object.keys(ROOMS[roomId]!.states).filter((s) => s !== 'base')) {
+		test(`${roomId}/${stateId}: builds with every exit marked and its prize glinting`, async ({ page }) => {
+			const errors: string[] = [];
+			page.on('pageerror', (e) => errors.push(e.message));
+			await bootGame(page, `river-a-${roomId}-${stateId}`, `room=${roomId}&renderer=none`);
+			await page.evaluate(
+				([id, state]) => {
+					const g = window.__game as Any;
+					g.do('setSettings', { damageTaken: 0 });
+					Object.assign(g.ctx.kingdom.room(id), { stateId: state, changedInGeneration: 1 });
+					g.do('reloadRoom');
+				},
+				[roomId, stateId],
+			);
+			expect(await page.evaluate(() => window.__game!.roomState)).toBe(stateId);
+			const looks = await doorLooks(page);
+			expect(looks.map((d) => d.id).sort()).toEqual(ROOMS[roomId]!.doors.map((d) => d.id).sort());
+			for (const d of looks) expect({ id: d.id, barred: d.barred, arrows: d.arrows }).toEqual({ id: d.id, barred: d.blocked, arrows: !d.blocked });
+			// The state's prize is built, with its glint.
+			expect(await page.evaluate(() => (window.__game as Any).ctx.scene.getObjectByName('prize-glint') !== undefined)).toBe(true);
+			expect(errors).toEqual([]);
+		});
+	}
+}
+
 test('the barred ferry at willow-gate answers a heir who walks into it', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));

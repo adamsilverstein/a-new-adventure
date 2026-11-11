@@ -1,0 +1,8 @@
+{
+  "batch": "B1",
+  "rooms": ["stepping-stones", "heron-island", "fishers-hut"],
+  "characters": [],
+  "items": [],
+  "keys": [],
+  "unsure": ["note.change.stepping-stones.silted", "note.change.fishers-hut.silted"]
+}

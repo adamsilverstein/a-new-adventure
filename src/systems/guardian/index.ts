@@ -387,10 +387,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	/**
 	 * How the seal's keeper stands for this heir: this generation's ending with
-	 * it, or `slain` once it is gone for good (the troll), so a slayer who died
-	 * before the seal never leaves it shut for every later heir. A keeper still
-	 * there (the stag or its fawn, a spared or paid troll) needs facing, passing
-	 * or paying again by each heir. Null while it still bars the seal.
+	 * it, or `passed` once it is gone for good (the troll), so a slayer who died
+	 * before the seal never leaves it shut for every later heir. Not `slain`: the
+	 * seal record names this heir, who never met it. A keeper still there (the
+	 * stag or its fawn, a spared or paid troll) needs facing, passing or paying
+	 * again by each heir. Null while it still bars the seal.
 	 */
 	function keeperOutcome(sealId: string): GuardianOutcome | null {
 		const keeper = SEAL_KEEPERS[sealId];
@@ -398,7 +399,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const now = resolvedNow(keeper);
 		if (now) return now;
 		const m = normaliseMemory(ctx.kingdom.get().guardians[keeper]);
-		return formFor(m, keeper) === null ? 'slain' : null;
+		return formFor(m, keeper) === null ? 'passed' : null;
 	}
 
 	function sealReady(sealId: string): boolean {

@@ -97,7 +97,7 @@ const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
 
 | Piece | Notes |
 |---|---|
-| `water({ w, d, along?, shallow?, depth?, burnt? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken foam at the banks; `flow` is the current's streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `shallow` shows ford stones; `burnt` floats ash. 2 draw calls |
+| `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken froth at the banks; `flow` is the current's faint streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river; the current then runs between banked ends and never slides out past an open one. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
 | `sandbar` | Silt bar for a `silted` state: sand, driftwood, reeds |
 | `reeds`, `willow`, `willows` | Reed beds with cattails (an `overgrown` channel), a weeping willow, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Stone and boards under thatch, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |

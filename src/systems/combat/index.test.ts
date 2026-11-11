@@ -106,6 +106,15 @@ describe('combat', () => {
 		expect(s.events).toContain('enemy:hit');
 	});
 
+	it('leaves the ids a skipping bolt spares out of its burst', () => {
+		const s = setup();
+		const a = s.enemy('a', 3);
+		const b = s.enemy('b', 3.5);
+		s.bus.emit('spell:attack', { id: 'ember#4', spellId: 'ember', origin: { x: 3.2, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 1, knockback: 6, burns: true, spare: ['a'] });
+		expect(a.health).toBe(a.maxHealth);
+		expect(b.health).toBe(b.maxHealth - 1);
+	});
+
 	it('credits a spell hit to the spell id, never to \'player\' (guardian/ reads player as a deliberate strike)', () => {
 		const s = setup();
 		s.enemy('r:e1', 3, 3);
@@ -249,6 +258,19 @@ describe('combat', () => {
 		s.bus.emit('run:started', { runId: 'r2', generation: 2, heirName: 'Bryn' });
 		expect(s.heir.health).toBe(3);
 		expect(s.ctx.run.hearts).toBe(3);
+	});
+
+	it('answers a heal request (the willow band) up to the max', () => {
+		const s = setup();
+		s.enemyAttack();
+		const healed: number[] = [];
+		s.bus.on('player:healed', ({ amount }) => healed.push(amount));
+		s.bus.emit('heal:request', { amount: 0.25, sourceId: 'willow-band' });
+		expect(s.heir.health).toBe(2.25);
+		s.bus.emit('heal:request', { amount: 5, sourceId: 'willow-band' });
+		expect(s.heir.health).toBe(3);
+		s.bus.emit('heal:request', { amount: 0.25, sourceId: 'willow-band' });
+		expect(healed).toEqual([0.25, 0.75]);
 	});
 
 	it('refills the hearts when the heir walks home from a trip past the rooms next to the village, and only then', () => {

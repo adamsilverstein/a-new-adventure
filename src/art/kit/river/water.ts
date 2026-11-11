@@ -15,6 +15,16 @@ export interface WaterPiece {
 	flow: Group;
 }
 
+/**
+ * One stretch of bank along a side of the water, in metres along that side
+ * from its centre: x for `n` and `s`, z for `e` and `w`.
+ */
+export interface WaterBank {
+	side: 'n' | 's' | 'e' | 'w';
+	from: number;
+	to: number;
+}
+
 export interface WaterOptions {
 	w: number;
 	d: number;
@@ -27,6 +37,12 @@ export interface WaterOptions {
 	depth?: number;
 	/** Ash and charred flecks drifting on it (a scorched bank upstream). */
 	burnt?: boolean;
+	/**
+	 * Where the earth lip, margin and foam go. Default: all four sides. Leave out
+	 * an edge another stretch of water continues past, so joined pieces read as
+	 * one river with no wall between them.
+	 */
+	banks?: readonly WaterBank[];
 }
 
 /**
@@ -36,42 +52,46 @@ export interface WaterOptions {
  * gap over it reads as a drop by value alone (#143). Faces point inward, like
  * `pit`, so nothing shows outside the room. Top of the lip at y = 0.
  */
-export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = false }: WaterOptions): WaterPiece {
+export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = false, banks }: WaterOptions): WaterPiece {
 	const p = new Parts(seed);
 	const level = depth !== undefined ? -depth : shallow ? WATER_LEVEL.shallow : WATER_LEVEL.deep;
 	const lipH = -level + 0.35;
-	const wall = (len: number, at: [number, number, number], ry: number) =>
-		p.add(new PlaneGeometry(len, lipH, Math.max(1, Math.round(len)), 1), { color: 0x1a120c, top: RIVER.mud, at, rot: [0, ry, 0], tint: 0.05 });
-	const my = -lipH / 2;
-	wall(w, [0, my, -d / 2], 0);
-	wall(w, [0, my, d / 2], Math.PI);
-	wall(d, [-w / 2, my, 0], Math.PI / 2);
-	wall(d, [w / 2, my, 0], -Math.PI / 2);
 	const flat = (x: number, z: number, sw: number, sd: number, y: number, color: number, tint = 0.02) =>
 		p.add(new PlaneGeometry(sw, sd).rotateX(-Math.PI / 2), { color, at: [x, level + y, z], tint });
 	flat(0, 0, w, d, 0, shallow ? RIVER.shallow : RIVER.deep, 0.03);
 	// A paler margin where the bed shelves up to the bank.
 	const m = Math.min(0.55, Math.min(w, d) * 0.2);
 	const margin = shallow ? RIVER.ford : RIVER.shallow;
-	flat(0, -d / 2 + m / 2, w, m, 0.004, margin);
-	flat(0, d / 2 - m / 2, w, m, 0.004, margin);
-	flat(-w / 2 + m / 2, 0, m, d - 2 * m, 0.004, margin);
-	flat(w / 2 - m / 2, 0, m, d - 2 * m, 0.004, margin);
-	// Broken foam lines against the banks.
-	const foam = (len: number, horizontal: boolean, fixed: number) => {
-		let t = -len / 2 + 0.1;
-		while (t < len / 2 - 0.3) {
-			const seg = 0.3 + p.rng.next() * 0.7;
-			const end = Math.min(len / 2 - 0.1, t + seg);
-			const c = (t + end) / 2;
-			flat(horizontal ? c : fixed, horizontal ? fixed : c, horizontal ? end - t : 0.07, horizontal ? 0.07 : end - t, 0.008, RIVER.foam);
+	const sides = banks ?? [
+		{ side: 'n', from: -w / 2, to: w / 2 },
+		{ side: 's', from: -w / 2, to: w / 2 },
+		{ side: 'w', from: -d / 2, to: d / 2 },
+		{ side: 'e', from: -d / 2, to: d / 2 },
+	];
+	for (const { side, from, to } of sides) {
+		const len = to - from;
+		if (len <= 0.01) continue;
+		const c = (from + to) / 2;
+		const ns = side === 'n' || side === 's';
+		const sign = side === 'n' || side === 'w' ? -1 : 1;
+		const edge = sign * (ns ? d : w) / 2;
+		// The lip: an inward-facing earth wall from the floor down past the surface.
+		const ry = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[side];
+		p.add(new PlaneGeometry(len, lipH, Math.max(1, Math.round(len)), 1), { color: 0x1a120c, top: RIVER.mud, at: ns ? [c, -lipH / 2, edge] : [edge, -lipH / 2, c], rot: [0, ry, 0], tint: 0.05 });
+		const inset = edge - sign * (m / 2);
+		if (ns) flat(c, inset, len, m, 0.004, margin);
+		else flat(inset, c, m, len, 0.004, margin);
+		// Broken foam along the bank.
+		const at = edge - sign * 0.1;
+		let t = from + 0.1;
+		while (t < to - 0.3) {
+			const end = Math.min(to - 0.1, t + 0.3 + p.rng.next() * 0.7);
+			const mid = (t + end) / 2;
+			if (ns) flat(mid, at, end - t, 0.07, 0.008, RIVER.foam);
+			else flat(at, mid, 0.07, end - t, 0.008, RIVER.foam);
 			t = end + 0.15 + p.rng.next() * 0.5;
 		}
-	};
-	foam(w, true, -d / 2 + 0.1);
-	foam(w, true, d / 2 - 0.1);
-	foam(d, false, -w / 2 + 0.1);
-	foam(d, false, w / 2 - 0.1);
+	}
 	if (shallow) {
 		// Stones breaking the surface: the ford's stepping line and a scatter of cobbles.
 		const n = Math.max(3, Math.round((w * d) / 1.5));

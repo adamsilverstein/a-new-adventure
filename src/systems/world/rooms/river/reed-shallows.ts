@@ -81,9 +81,9 @@ const silted = deriveState(flooded, {
 	addBlocks: [
 		// The south shallows fall back to where they were in base.
 		{ id: 'shallows-s', kind: 'water', x: 0, z: 6.2, w: 18, d: 3.2 },
-		// Driftwood the water left on the new ground, low enough to shoot over.
-		{ id: 'driftwood-w', kind: 'rubble', x: -6, z: -3.2, w: 1.6, d: 0.5, h: 0.4 },
-		{ id: 'driftwood-n', kind: 'rubble', x: 0, z: -7.8, w: 1.2, d: 0.5, h: 0.4 },
+		// Silt bars the water left on the new ground, low enough to shoot over.
+		{ id: 'silt-bar-w', kind: 'rubble', x: -6, z: -3.2, w: 1.6, d: 0.5, h: 0.4 },
+		{ id: 'silt-bar-n', kind: 'rubble', x: 0, z: -7.8, w: 1.2, d: 0.5, h: 0.4 },
 	],
 });
 

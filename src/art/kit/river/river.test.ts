@@ -98,6 +98,17 @@ describe('water', () => {
 		expect(across.flow.position.z).toBeGreaterThan(0);
 		expect(across.flow.position.x).toBe(0);
 	});
+
+	it('draws its lip only along the banks it is given, so joined stretches have no wall between them', () => {
+		const lipAt = (o: Object3D, x: number) => count(o, (vx, vy) => Math.abs(vx - x) < 0.001 && vy < WATER_LEVEL.deep - 0.1);
+		const all = riverKit.water({ w: 4, d: 2, seed: 3 });
+		expect(lipAt(all.group, 2)).toBeGreaterThan(0);
+		expect(lipAt(all.group, -2)).toBeGreaterThan(0);
+		const open = riverKit.water({ w: 4, d: 2, seed: 3, banks: [{ side: 'w', from: -1, to: 1 }] });
+		expect(lipAt(open.group, 2)).toBe(0);
+		expect(lipAt(open.group, -2)).toBeGreaterThan(0);
+		expect(tris(open.group)).toBeLessThan(tris(all.group));
+	});
 });
 
 describe('burnt variants', () => {

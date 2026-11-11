@@ -1,0 +1,122 @@
+[
+	{
+		"room": "willow-gate",
+		"calls": 109,
+		"triangles": 32810,
+		"ms": 2.31,
+		"cutawayMs": 8.506,
+		"gpu": "metal"
+	},
+	{
+		"room": "reed-shallows",
+		"calls": 118,
+		"triangles": 37460,
+		"ms": 2.23,
+		"cutawayMs": 8.71,
+		"gpu": "metal"
+	},
+	{
+		"room": "mill-race",
+		"calls": 84,
+		"triangles": 32777,
+		"ms": 2.04,
+		"cutawayMs": 8.344,
+		"gpu": "metal"
+	},
+	{
+		"room": "ferry-landing",
+		"calls": 103,
+		"triangles": 32344,
+		"ms": 2.11,
+		"cutawayMs": 7.706,
+		"gpu": "metal"
+	},
+	{
+		"room": "drowned-orchard",
+		"calls": 158,
+		"triangles": 40877,
+		"ms": 3,
+		"cutawayMs": 8.61,
+		"gpu": "metal"
+	},
+	{
+		"room": "toll-house",
+		"calls": 99,
+		"triangles": 30696,
+		"ms": 2.1,
+		"cutawayMs": 8.782,
+		"gpu": "metal"
+	},
+	{
+		"room": "stepping-stones",
+		"calls": 95,
+		"triangles": 31540,
+		"ms": 2.19,
+		"cutawayMs": 8.478,
+		"gpu": "metal"
+	},
+	{
+		"room": "heron-island",
+		"calls": 89,
+		"triangles": 32261,
+		"ms": 1.99,
+		"cutawayMs": 8.794,
+		"gpu": "metal"
+	},
+	{
+		"room": "fishers-hut",
+		"calls": 70,
+		"triangles": 30191,
+		"ms": 2.22,
+		"cutawayMs": 9.89,
+		"gpu": "metal"
+	},
+	{
+		"room": "weir",
+		"calls": 87,
+		"triangles": 32267,
+		"ms": 2.12,
+		"cutawayMs": 8.596,
+		"gpu": "metal"
+	},
+	{
+		"room": "otter-holt",
+		"calls": 179,
+		"triangles": 30786,
+		"ms": 2.45,
+		"cutawayMs": 8.93,
+		"gpu": "metal"
+	},
+	{
+		"room": "bridge-foot",
+		"calls": 90,
+		"triangles": 30292,
+		"ms": 2.18,
+		"cutawayMs": 9.084,
+		"gpu": "metal"
+	},
+	{
+		"room": "ruined-bridge",
+		"calls": 108,
+		"triangles": 40960,
+		"ms": 2.15,
+		"cutawayMs": 9.398,
+		"gpu": "metal"
+	},
+	{
+		"room": "old-ford",
+		"calls": 82,
+		"triangles": 36937,
+		"ms": 2.21,
+		"cutawayMs": 9.528,
+		"gpu": "metal"
+	},
+	{
+		"room": "river-seal",
+		"calls": 88,
+		"triangles": 27495,
+		"ms": 1.91,
+		"cutawayMs": 9.066,
+		"gpu": "metal"
+	}
+]

@@ -1,11 +1,12 @@
 import type { GameContext, GameSystem } from '@core/context';
+import type { GameEvents } from '@core/events';
 import type { Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
 import { ROOMS, type PropDef } from '../world/rooms';
 import { CoinField, type SpawnOptions } from './coins';
-import { addRelic, clampToRoom, relicFromCarried, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
+import { addRelic, canSpend, clampToRoom, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
 	BANK_STREAM_MAX,
@@ -57,6 +58,11 @@ export function createLootSystem(): GameSystem {
 	let bankSpot: Vec3 | null = null;
 	let offBank: (() => void) | null = null;
 	let slice: LootSlice;
+	/** `HeirMods.relicBonus` as of the last `magic:changed`. */
+	let relicBonus = 1;
+	/** Every `pouch:spend` requestId answered this session, so a repeat is ignored. */
+	const answered = new Set<string>();
+	let debugSpends = 0;
 	const markers = new Map<string, RelicMarker>();
 	const offs: (() => void)[] = [];
 
@@ -200,8 +206,27 @@ export function createLootSystem(): GameSystem {
 		if (slice.carried) ctx.kingdom.save();
 	}
 
+	/**
+	 * Answer a `pouch:spend` with exactly one of `pouch:spent` or `pouch:refused`, before the emit returns.
+	 * All or nothing, from the pouch only; a requestId already answered is ignored.
+	 */
+	function spend({ requestId, coins, reason }: GameEvents['pouch:spend']): void {
+		if (answered.has(requestId)) return;
+		answered.add(requestId);
+		if (!canSpend(ctx.run.pouch, coins)) {
+			ctx.bus.emit('pouch:refused', { requestId, coins, reason, pouch: ctx.run.pouch });
+			return;
+		}
+		ctx.run.pouch -= coins;
+		// Before the answer, so a save in its handler can't leave the spent coins behind as a relic on reload.
+		trackCarried();
+		ctx.bus.emit('pouch:spent', { requestId, coins, reason, pouch: ctx.run.pouch });
+	}
+
 	function recoverRelic(marker: RelicMarker): void {
 		const { relic } = marker;
+		// The ferryman's coin pays on where an heir fell, not on a reload's own pouch.
+		const coins = slice.left.includes(relic.id) ? relic.coins : relicPayout(relic.coins, relicBonus);
 		slice.left = slice.left.filter((id) => id !== relic.id);
 		ctx.kingdom.update((s) => (s.relics = s.relics.filter((r) => r.id !== relic.id)));
 		ctx.kingdom.save();
@@ -209,8 +234,8 @@ export function createLootSystem(): GameSystem {
 		markers.delete(relic.id);
 		ctx.bus.emit('relic:recovered', { relicId: relic.id, roomId: relic.roomId, coins: relic.coins, fromGeneration: relic.generation });
 		// The pouch bursts open: its coins still have to be carried home.
-		drop(relic.id, relic.coins, { x: relic.position.x, y: 0.8, z: relic.position.z }, { speedScale: 0.8 });
-		floats.show(t('relic.recovered', { coins: relic.coins, heir: relic.heirName }), { x: relic.position.x, y: 2.2, z: relic.position.z }, true);
+		drop(relic.id, coins, { x: relic.position.x, y: 0.8, z: relic.position.z }, { speedScale: 0.8 });
+		floats.show(t('relic.recovered', { coins, heir: relic.heirName }), { x: relic.position.x, y: 2.2, z: relic.position.z }, true);
 	}
 
 	function checkRelics(): void {
@@ -264,8 +289,12 @@ export function createLootSystem(): GameSystem {
 			}
 
 			offs.push(
-				// The lodestone widens the magnet.
-				c.bus.on('magic:changed', ({ mods }) => (coins.magnetScale = mods.magnetRadius)),
+				// The lodestone widens the magnet; the ferryman's coin fattens recovered relics.
+				c.bus.on('magic:changed', ({ mods }) => {
+					coins.magnetScale = mods.magnetRadius;
+					relicBonus = mods.relicBonus;
+				}),
+				c.bus.on('pouch:spend', spend),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
@@ -317,6 +346,9 @@ export function createLootSystem(): GameSystem {
 					// The old heir's pouch must not follow them into the new kingdom as a relic.
 					ctx.run.pouch = 0;
 					slice = c.kingdom.slice<LootSlice>('loot', newSlice);
+					// A new kingdom starts with no items and may reuse request ids.
+					relicBonus = 1;
+					answered.clear();
 				}),
 			);
 
@@ -324,6 +356,14 @@ export function createLootSystem(): GameSystem {
 			c.debug.action('dropLoot', ((value: number, x?: number, z?: number) => {
 				const p = ctx.entities.player?.position;
 				return drop('debug', value, { x: x ?? p?.x ?? 0, y: 0.8, z: z ?? p?.z ?? 0 });
+			}) as never);
+			c.debug.action('spend', ((coins: number, reason = 'debug') => {
+				const requestId = `debug-${++debugSpends}`;
+				let answer: string | null = null;
+				const offs = (['pouch:spent', 'pouch:refused'] as const).map((type) => c.bus.on(type, (e) => void (e.requestId === requestId && (answer = type))));
+				c.bus.emit('pouch:spend', { requestId, coins, reason });
+				for (const off of offs) off();
+				return answer;
 			}) as never);
 			c.debug.expose('loot', () => ({
 				coins: coins.count,

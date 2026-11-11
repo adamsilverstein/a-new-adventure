@@ -4,7 +4,9 @@ import { CUES, type CueDef } from './cues';
 import { AudioEngine } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { HALL_SEND, Mixer } from './mixer';
-import { MAX_NOTES, StringBank, stringBank, STRING_RATE } from './string-bank';
+import { chimeKey } from './cues/chime';
+import { Music, scoreNotes } from './music';
+import { MAX_NOTES, StringBank, stringBank, STRING_RATE, type NoteWorker } from './string-bank';
 import { MUTED, noteDamping, noteSustain, NYLON, renderString, seededFor, sympatheticStrings, TWELVE } from './strings';
 import { makeNoise, Synth } from './synth';
 
@@ -94,7 +96,7 @@ describe('the plucked string (#262)', () => {
 describe('the string bank', () => {
 	it('renders a note once and reuses it', () => {
 		const ac = new FakeAudioContext();
-		const bank = new StringBank(ac.asContext(), false);
+		const bank = new StringBank(ac.asContext(), null);
 		const a = bank.buffer('nylon', 261.63);
 		expect(bank.buffer('nylon', 261.63)).toBe(a);
 		expect(bank.inline).toBe(1);
@@ -103,7 +105,7 @@ describe('the string bank', () => {
 	});
 
 	it('keeps memory bounded by dropping the note played longest ago', () => {
-		const bank = new StringBank(new FakeAudioContext().asContext(), false);
+		const bank = new StringBank(new FakeAudioContext().asContext(), null);
 		const first = bank.buffer('muted', 100);
 		for (let i = 1; i <= MAX_NOTES; i++) bank.buffer('muted', 100 + i);
 		expect(bank.size).toBe(MAX_NOTES);
@@ -111,9 +113,58 @@ describe('the string bank', () => {
 		expect(bank.buffer('muted', 100)).not.toBe(first);
 	});
 
+	/** A worker that answers at once with a tiny note, counting what it's asked for. */
+	function standIn() {
+		const asked: string[] = [];
+		const worker = {
+			onmessage: null,
+			onerror: null,
+			terminate() {},
+			postMessage(msg: { id: number; seed: string }) {
+				asked.push(msg.seed);
+				(worker.onmessage as unknown as (e: { data: unknown }) => void)({ data: { id: msg.id, data: new Float32Array(8) } });
+			},
+		};
+		return { asked, make: () => worker as unknown as NoteWorker };
+	}
+
+	it('keeps every note of the current key through a whole cycle of heirs, and back to the first', () => {
+		const w = standIn();
+		const bank = new StringBank(new FakeAudioContext().asContext(), w.make);
+		const keys = [...Array.from({ length: 13 }, (_, i) => chimeKey(i + 1)), chimeKey(1), chimeKey(2)];
+		for (const key of keys) {
+			const notes = scoreNotes(key);
+			for (const [voice, hzs] of notes) bank.warm(voice, hzs);
+			const missing = [...notes].flatMap(([voice, hzs]) => [...hzs].filter((hz) => !bank.has(voice, hz)));
+			expect(missing, `key ${key}`).toEqual([]);
+		}
+		expect(bank.size).toBeLessThanOrEqual(MAX_NOTES);
+		// Coming back to a key whose notes were evicted renders them again.
+		expect(w.asked.length).toBeGreaterThan(MAX_NOTES);
+	});
+
 	it('is one bank per context', () => {
 		const ac = new FakeAudioContext().asContext();
 		expect(stringBank(ac)).toBe(stringBank(ac));
+	});
+});
+
+describe('warming the music', () => {
+	it('warms each loop\'s key, including one that comes round again', () => {
+		const ac = new FakeAudioContext();
+		const keys = [0, 7, 0];
+		let loop = 0;
+		const music = new Music(ac.asContext(), new Mixer(ac.asContext(), DEFAULT_SETTINGS), { key: () => keys[Math.min(loop, 2)]!, noise: () => 0.5 });
+		const warm = vi.spyOn(stringBank(ac.asContext()), 'warm');
+		const loopSeconds = music.seq.timeOf(48) - music.seq.timeOf(0);
+		for (let t = 0; t < loopSeconds * 2.5; t += 1 / 30) {
+			loop = Math.floor((t + 0.5) / loopSeconds);
+			ac.currentTime = t;
+			music.update(t);
+		}
+		const c0 = [...scoreNotes(0).get('nylon')!][0]!;
+		const warmedC0 = warm.mock.calls.filter(([voice, hzs]) => voice === 'nylon' && [...hzs].includes(c0)).length;
+		expect(warmedC0).toBeGreaterThanOrEqual(2);
 	});
 });
 

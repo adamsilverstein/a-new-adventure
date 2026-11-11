@@ -192,7 +192,14 @@ export class AudioEngine {
 		const notes = new Map<VoiceId, number[]>();
 		const pluck = (_t: number, voice: VoiceId, hz: number) => notes.set(voice, [...(notes.get(voice) ?? []), hz]);
 		const listen = new Proxy({} as Synth, { get: (_, prop) => (prop === 'pluck' ? pluck : () => undefined) });
-		for (const def of Object.values(CUES) as CueDef[]) if (def.strings) def.play(listen, 0, def.keyed ? Math.pow(2, key / 12) : 1, 1);
+		for (const def of Object.values(CUES) as CueDef[]) {
+			if (!def.strings) continue;
+			try {
+				def.play(listen, 0, def.keyed ? Math.pow(2, key / 12) : 1, 1);
+			} catch {
+				// A cue that can't play into the stand-in just isn't warmed; it renders when it plays.
+			}
+		}
 		const bank = stringBank(ac);
 		for (const [voice, hzs] of notes) bank.warm(voice, hzs);
 	}

@@ -29,6 +29,16 @@ const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore'];
 /** The guitar each stem plays, for warming its notes. The fight's bass is the only muted one. */
 const STEM_VOICE: Record<StemId, VoiceId> = { pad: 'swell', melody: 'nylon', waltz: 'nylon', explore: 'twelve', combat: 'muted' };
 
+/** Every guitar note the score plays in `key`, by voice. */
+export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
+	const notes = new Map<VoiceId, Set<number>>();
+	for (const id of STEMS) {
+		const hzs = SCORE[id].filter((n) => !n.drum && !n.inst && (id !== 'combat' || n.note < -24)).map((n) => C5 * semis(n.note + key));
+		notes.set(STEM_VOICE[id], new Set([...(notes.get(STEM_VOICE[id]) ?? []), ...hzs]));
+	}
+	return notes;
+}
+
 /** Where each player stands, left to right, so the band has some width. */
 const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
 
@@ -68,7 +78,6 @@ export class Music {
 	private readonly guitars: GainNode;
 	private readonly fx: AudioNode[] = [];
 	private readonly fxSources: AudioScheduledSourceNode[] = [];
-	private readonly warmed = new Set<number>();
 	private readonly random: () => number;
 	private key: number | null = null;
 	private keyBar = -1;
@@ -113,16 +122,12 @@ export class Music {
 	/**
 	 * Render every guitar note of the score in `key` ahead of time, off the
 	 * main thread where the page can (StringBank.warm), so a note is ready
-	 * when it's scheduled.
+	 * when it's scheduled. Called at each loop's start: the bank skips notes
+	 * it holds or is rendering, and keeps them from being evicted.
 	 */
 	warm(key: number): void {
-		if (this.warmed.has(key)) return;
-		this.warmed.add(key);
 		const bank = stringBank(this.ac);
-		for (const id of STEMS) {
-			const hzs = SCORE[id].filter((n) => !n.drum && !n.inst && (id !== 'combat' || n.note < -24)).map((n) => C5 * semis(n.note + key));
-			bank.warm(STEM_VOICE[id], new Set(hzs));
-		}
+		for (const [voice, hzs] of scoreNotes(key)) bank.warm(voice, hzs);
 	}
 
 	/**

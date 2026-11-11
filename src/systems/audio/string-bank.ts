@@ -20,6 +20,9 @@ export const MAX_NOTES = 96;
 
 const keyOf = (voice: VoiceId, hz: number) => `${voice}:${Math.round(hz * 100)}`;
 
+/** What the bank needs of a worker, so tests can hand it a stand-in. */
+export type NoteWorker = Pick<Worker, 'postMessage' | 'terminate' | 'onmessage' | 'onerror'>;
+
 interface Job {
 	id: number;
 	voice: VoiceId;
@@ -35,7 +38,7 @@ interface Job {
 export class StringBank {
 	private readonly notes = new Map<string, AudioBuffer>();
 	private readonly pending = new Set<string>();
-	private worker: Worker | null = null;
+	private worker: NoteWorker | null = null;
 	private nextId = 0;
 	private readonly jobs = new Map<number, Job>();
 	/** Notes rendered on the main thread because they weren't warm, for the debug hook. */
@@ -43,13 +46,14 @@ export class StringBank {
 	/** Notes the worker rendered ahead. */
 	ahead = 0;
 
+	/** `makeWorker` builds the worker that renders ahead; null renders every note inline. */
 	constructor(
 		private readonly ac: BaseAudioContext,
-		useWorker: boolean,
+		makeWorker: (() => NoteWorker) | null,
 	) {
-		if (useWorker) {
+		if (makeWorker) {
 			try {
-				this.worker = new Worker(new URL('./strings.worker.ts', import.meta.url), { type: 'module' });
+				this.worker = makeWorker();
 				this.worker.onmessage = (e: MessageEvent<{ id: number; data: Float32Array }>) => this.receive(e.data.id, e.data.data);
 				this.worker.onerror = () => this.dropWorker();
 			} catch {
@@ -80,12 +84,22 @@ export class StringBank {
 		return this.store(key, renderString(hz, VOICES[voice], STRING_RATE, 0.8, seededFor(key)));
 	}
 
-	/** Render these notes ahead, off the main thread when there's a worker. Without one it does nothing. */
+	/**
+	 * Render these notes ahead, off the main thread when there's a worker.
+	 * Notes already held count as just used, so the next key's notes evict
+	 * the old key's, not these. Without a worker it does nothing.
+	 */
 	warm(voice: VoiceId, hzs: Iterable<number>): void {
 		if (!this.worker) return;
 		for (const hz of hzs) {
 			const key = keyOf(voice, hz);
-			if (this.notes.has(key) || this.pending.has(key)) continue;
+			const held = this.notes.get(key);
+			if (held) {
+				this.notes.delete(key);
+				this.notes.set(key, held);
+				continue;
+			}
+			if (this.pending.has(key)) continue;
 			this.pending.add(key);
 			const id = this.nextId++;
 			this.jobs.set(id, { id, voice, hz });
@@ -136,7 +150,8 @@ export function stringBank(ac: BaseAudioContext): StringBank {
 	let bank = banks.get(ac);
 	if (!bank) {
 		const live = typeof AudioContext !== 'undefined' && ac instanceof AudioContext && typeof Worker !== 'undefined';
-		banks.set(ac, (bank = new StringBank(ac, live)));
+		const makeWorker = () => new Worker(new URL('./strings.worker.ts', import.meta.url), { type: 'module' });
+		banks.set(ac, (bank = new StringBank(ac, live ? makeWorker : null)));
 	}
 	return bank;
 }

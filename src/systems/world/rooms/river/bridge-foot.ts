@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 const base: RoomStateDef = {
 	label: 'Bridge foot',
@@ -44,7 +45,6 @@ const garden = deriveState(base, {
 	addProps: [
 		{ id: 'garden-pot-1', kind: 'pot', x: 3.8, z: 2.5, loot: 2 },
 		{ id: 'garden-pot-2', kind: 'pot', x: 5, z: 2.5, loot: 2 },
-		{ id: 'prize-harvest-basket', kind: 'chest', x: 0, z: 4.6, loot: 15, prize: true },
 	],
 });
 
@@ -62,10 +62,7 @@ const cairn = deriveState(base, {
 		{ id: 'troll-cairn', kind: 'rubble', x: -3.4, z: -3.4, w: 1.6, d: 1.4, h: 1.3 },
 		{ id: 'fallen-log-club', kind: 'rubble', x: -1.9, z: -3.2, w: 0.4, d: 1.8, h: 0.3 },
 	],
-	addProps: [
-		{ id: 'cairn-pot-1', kind: 'pot', x: -5.4, z: -3, loot: 2 },
-		{ id: 'prize-cairn-offering', kind: 'chest', x: -3.4, z: -1.3, loot: 15, prize: true },
-	],
+	addProps: [{ id: 'cairn-pot-1', kind: 'pot', x: -5.4, z: -3, loot: 2 }],
 });
 
 /**
@@ -86,4 +83,27 @@ export const bridgeFoot: RoomDef = {
 		{ id: 'north', side: 'north', offset: 0, to: 'ruined-bridge', toDoor: 'south' },
 	],
 	states: { base, garden, cairn },
+};
+
+/** Set C's prizes and lines for the troll's garden and cairn (#277). */
+export const content: RiverRoomContent = {
+	prizes: {
+		// A basket of the harvest at the garden gate.
+		garden: [prize('harvest-basket', 0, 4.6)],
+		// An offering in front of the cairn.
+		cairn: [prize('cairn-offering', -3.4, -1.3)],
+	},
+	notes: {
+		'note.change.bridge-foot.garden': 'The troll has planted a garden at the bridge foot.',
+		'note.change.bridge-foot.garden.spared': 'I spared the troll. Now it keeps a garden at the bridge foot.',
+		'note.change.bridge-foot.garden.paid': 'I paid the troll, and it has dug a garden at the bridge foot.',
+		'note.change.bridge-foot.cairn': 'Someone has raised a cairn for the troll at the bridge foot.',
+		'note.change.bridge-foot.cairn.slain': 'I felled the troll. Its club lies by a cairn at the bridge foot now.',
+	},
+	places: [
+		{ state: 'garden', key: 'story.place.bridge-foot.garden', text: 'Rows of greens grow by the fire ring. The troll has dug a garden.', changedNow: true },
+		{ state: 'garden', key: 'story.place.bridge-foot.garden-2', text: "The troll's garden grows by the old camp. The greens stand in neat rows." },
+		{ state: 'cairn', key: 'story.place.bridge-foot.cairn', text: "Stones are piled by the bridge foot, and the troll's club lies beside them.", changedNow: true },
+		{ state: 'cairn', key: 'story.place.bridge-foot.cairn-2', text: "The troll's cairn stands at the bridge foot. Nobody takes the toll now." },
+	],
 };

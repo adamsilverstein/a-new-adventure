@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 const base: RoomStateDef = {
 	label: 'Old ford',
@@ -56,7 +57,6 @@ const flooded = deriveState(base, {
 		{ id: 'flood-bar', kind: 'water', x: 2, z: 0.5, w: 22, d: 2.2 },
 		{ id: 'fallen-log-drift', kind: 'rubble', x: 5, z: 5.7, w: 2, d: 0.45, h: 0.35 },
 	],
-	addProps: [{ id: 'prize-flood-wreck', kind: 'chest', x: -0.5, z: -4.8, loot: 15, prize: true }],
 });
 
 /**
@@ -74,7 +74,6 @@ const silted = deriveState(base, {
 		{ id: 'silt-reeds-1', kind: 'tree', x: 8, z: -1.6, w: 1.6, d: 0.8, h: 0.9 },
 		{ id: 'silt-reeds-2', kind: 'tree', x: -10, z: -1.4, w: 1.4, d: 0.8, h: 0.9 },
 	],
-	addProps: [{ id: 'prize-silt-find', kind: 'chest', x: 2, z: -1.5, loot: 15, prize: true }],
 	blockedDoors: [],
 });
 
@@ -98,4 +97,24 @@ export const oldFord: RoomDef = {
 		{ id: 'north', side: 'north', offset: 6, to: 'river-seal', toDoor: 'west' },
 	],
 	states: { base, flooded, silted },
+};
+
+/** Set C's prizes and lines for the old ford (#277). The flood states' notes have no deed variant: the river's turn is never the heir's deed. */
+export const content: RiverRoomContent = {
+	prizes: {
+		// What the flood carried down, on the north bank.
+		flooded: [prize('flood-wreck', -0.5, -4.8)],
+		// Left on the new ground where the north channel was.
+		silted: [prize('silt-find', 2, -1.5)],
+	},
+	notes: {
+		'note.change.old-ford.flooded': 'The river runs high at the old ford. Wider channels, but still a dash each.',
+		'note.change.old-ford.silted': 'The water fell back at the old ford. One dash crosses it, and the toll house way is open.',
+	},
+	places: [
+		{ state: 'flooded', key: 'story.place.old-ford.flooded', text: 'The river runs high over the old ford. The sandbar is under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.old-ford.flooded-2', text: 'The ford is still deep. Dash each channel at a run.' },
+		{ state: 'silted', key: 'story.place.old-ford.silted', text: 'The water has fallen back from the old ford. Silt fills the north channel.', changedNow: true },
+		{ state: 'silted', key: 'story.place.old-ford.silted-2', text: 'Low water at the old ford. One dash takes you over.' },
+	],
 };

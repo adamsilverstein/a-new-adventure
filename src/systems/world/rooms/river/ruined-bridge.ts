@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /** The deck, bank to bank: the troll's fight floor (its spawn's `arena`). Matches guardian/'s stand-in deck, DEV_DECK. */
 export const BRIDGE_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;
@@ -37,17 +38,12 @@ const base: RoomStateDef = {
 /**
  * The troll mended its bridge for a family that spared it or paid (#277): the gap and the weak
  * planks are whole again. The troll and its post stay, and guardian/ decides how it greets the heir.
- * Its prize is on the deck, so a wary troll's toll stands between a stranger and it.
  */
 const mended = deriveState(base, {
 	label: 'The troll mended its bridge',
 	tell: { kind: 'mended', label: 'tell.mended' },
 	deeds: ['spared', 'paid'],
 	removeBlocks: ['missing-1', 'plank-1', 'plank-2'],
-	addProps: [
-		// The troll's tools and spare coins, left by the new planks: the banks are too narrow for a chest that doesn't block them.
-		{ id: 'prize-mending-box', kind: 'chest', x: -1.4, z: 8, loot: 15, prize: true },
-	],
 });
 
 /**
@@ -78,8 +74,6 @@ const fallen = deriveState(base, {
 	// The north bank is out of reach now, so its pots stand on the stub instead.
 	removeProps: ['toll-post', 'bank-pot-n-1', 'bank-pot-n-2'],
 	addProps: [
-		// What the troll kept under its bridge, washed up on the broken end.
-		{ id: 'prize-troll-hoard', kind: 'chest', x: 1, z: 4.8, loot: 15, prize: true },
 		{ id: 'stub-pot-1', kind: 'pot', x: -1.7, z: 9.4, loot: 2 },
 		{ id: 'stub-pot-2', kind: 'pot', x: -1.6, z: 4, loot: 2 },
 	],
@@ -105,4 +99,28 @@ export const ruinedBridge: RoomDef = {
 		{ id: 'north', side: 'north', offset: 0, to: 'river-seal', toDoor: 'south' },
 	],
 	states: { base, mended, fallen },
+};
+
+/** Set C's prizes and lines for the bridge chain (#277). */
+export const content: RiverRoomContent = {
+	prizes: {
+		// The troll's tools and spare coins by the new planks: the banks are too narrow for a chest that doesn't block them,
+		// so a wary troll's toll stands between a stranger and it.
+		mended: [prize('mending-box', -1.4, 8)],
+		// What the troll kept under its bridge, washed up on the broken end.
+		fallen: [prize('troll-hoard', 1, 4.8)],
+	},
+	notes: {
+		'note.change.ruined-bridge.mended': 'The troll has mended its bridge. Not a plank is missing now.',
+		'note.change.ruined-bridge.mended.spared': 'I spared the troll, and it mended its bridge. Not a plank is missing now.',
+		'note.change.ruined-bridge.mended.paid': "I paid the troll's toll. It has mended the bridge since.",
+		'note.change.ruined-bridge.fallen': 'The bridge span has fallen into the river. Take the old ford.',
+		'note.change.ruined-bridge.fallen.slain': 'I felled the troll, and its bridge fell with it. Take the old ford now.',
+	},
+	places: [
+		{ state: 'mended', key: 'story.place.ruined-bridge.mended', text: 'The bridge is whole again. New planks fill every gap in the deck.', changedNow: true },
+		{ state: 'mended', key: 'story.place.ruined-bridge.mended-2', text: 'The troll keeps its bridge in good repair. Not a plank is loose.' },
+		{ state: 'fallen', key: 'story.place.ruined-bridge.fallen', text: 'The span has fallen into the river. The deck ends in broken timbers.', changedNow: true },
+		{ state: 'fallen', key: 'story.place.ruined-bridge.fallen-2', text: 'The broken bridge stands empty. The river runs where the span was.' },
+	],
 };

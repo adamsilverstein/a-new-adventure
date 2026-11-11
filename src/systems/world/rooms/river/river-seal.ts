@@ -1,5 +1,6 @@
 import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 const base: RoomStateDef = {
 	label: 'River seal',
@@ -46,7 +47,6 @@ const overgrown = deriveState(base, {
 		{ id: 'thicket-e', kind: 'tree', x: 4.4, z: 0.2, w: 1.2, d: 1.2, h: 1.2 },
 		{ id: 'thicket-n', kind: 'tree', x: 5.2, z: -4.2, w: 1.2, d: 1, h: 1.1 },
 	],
-	addProps: [{ id: 'prize-scrub-chest', kind: 'chest', x: -6.4, z: 2.9, loot: 15, prize: true }],
 });
 
 /**
@@ -68,7 +68,6 @@ const flooded = deriveState(base, {
 	addProps: [
 		{ id: 'flood-pot-1', kind: 'pot', x: -5.6, z: 3.1, loot: 2 },
 		{ id: 'flood-pot-2', kind: 'pot', x: 5.4, z: 3.2, loot: 2 },
-		{ id: 'prize-flood-chest', kind: 'chest', x: -4.6, z: 1.6, loot: 15, prize: true },
 	],
 });
 
@@ -89,4 +88,25 @@ export const riverSeal: RoomDef = {
 		{ id: 'west', side: 'west', offset: 0, to: 'old-ford', toDoor: 'north' },
 	],
 	states: { base, overgrown, flooded },
+};
+
+/** Set C's prizes and lines for the river seal (#277). */
+export const content: RiverRoomContent = {
+	prizes: {
+		// In the lee of the west thickets.
+		overgrown: [prize('scrub-chest', -6.4, 2.9)],
+		// Left by the flood on the west side of the aisle.
+		flooded: [prize('flood-chest', -4.6, 1.6)],
+	},
+	notes: {
+		'note.change.river-seal.overgrown': 'Scrub has grown up round the river seal.',
+		'note.change.river-seal.overgrown.visited': 'Nobody tends the river seal. Scrub has grown up round it.',
+		'note.change.river-seal.flooded': 'The river has cut across the landing by the seal. Dash it from the bridge.',
+	},
+	places: [
+		{ state: 'overgrown', key: 'story.place.river-seal.overgrown', text: 'Scrub has grown up round the seal. Thickets crowd the west path.', changedNow: true },
+		{ state: 'overgrown', key: 'story.place.river-seal.overgrown-2', text: 'Willow scrub hides the old stones. The seal stands in its thicket.' },
+		{ state: 'flooded', key: 'story.place.river-seal.flooded', text: 'The river has cut across the landing. The first stones are under water.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.river-seal.flooded-2', text: 'The flood still runs across the landing. Dash it to reach the seal.' },
+	],
 };

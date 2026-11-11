@@ -40,25 +40,35 @@ test('after a death in the well yard, the elder names it', async ({ page }) => {
 	test.slow();
 	await bootGame(page, 'story-elder', 'renderer=none');
 	await dieIn(page, 'well-yard', 'east');
-	await page.evaluate(() => (window.__game as unknown as StoryHook).ctx.entities.player.teleport({ x: 1.3, y: 0, z: -2.2 }));
-	await page.evaluate(() => window.__game!.press('interact'));
-	await page.evaluate(() => window.__game!.step(2));
-	await page.evaluate(() => window.__game!.press('interact', false));
-	await page.waitForFunction(() => window.__game!.events.includes('npc:talked'));
+	await talkAt(page, 1.3, -2.2);
 	const said = (await story(page)).filter((l) => l.speaker === 'Old Maren').at(-1);
 	expect(said?.text).toContain('well yard');
 });
 
-/** Stand beside a witness, press interact once and wait for the line. Counts fired lines, since the event log keeps only the last 200 events. */
+/**
+ * Stand beside a witness and press interact once; the line is said inside the step that reads the press.
+ * Counts fired lines, since the event log keeps only the last 200 events.
+ *
+ * The step after the release matters. Input turns held keys into presses when it polls, at the start of
+ * every step and animation frame, and `press(action, false)` only takes effect at the next poll. Called
+ * twice in a row with no poll in between, the second press found the key still held and was never a press.
+ */
 async function talkAt(page: Page, x: number, z: number): Promise<void> {
 	type Fired = { story: { fired: Record<string, { count: number }> } };
 	const fired = () => page.evaluate(() => Object.values((window.__game as unknown as Fired).story.fired).reduce((n, f) => n + f.count, 0));
 	const before = await fired();
-	await page.evaluate(([px, pz]) => (window.__game as unknown as StoryHook).ctx.entities.player.teleport({ x: px, y: 0, z: pz }), [x, z]);
-	await page.evaluate(() => window.__game!.press('interact'));
-	await page.evaluate(() => window.__game!.step(2));
-	await page.evaluate(() => window.__game!.press('interact', false));
-	await expect.poll(fired).toBeGreaterThan(before);
+	await page.evaluate(
+		([px, pz]) => {
+			const g = window.__game!;
+			(g as unknown as StoryHook).ctx.entities.player.teleport({ x: px, y: 0, z: pz });
+			g.press('interact');
+			g.step(1);
+			g.press('interact', false);
+			g.step(1);
+		},
+		[x, z],
+	);
+	expect(await fired()).toBeGreaterThan(before);
 }
 
 test('the fisher child stands by the hut and talks', async ({ page }) => {

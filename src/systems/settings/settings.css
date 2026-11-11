@@ -396,6 +396,55 @@
 	margin-block: 0.75em;
 }
 
+/* A band behind each region's rows, named in the first column: the village, the forest, the river above it. */
+.map-band {
+	grid-column: 1 / -1;
+	margin: -0.3em;
+	border-radius: 0.4em;
+	border-inline-start: 0.25em solid var(--band-line);
+	background: var(--band-fill);
+}
+
+.map-band-name {
+	grid-column: 1;
+	align-self: center;
+	justify-self: center;
+	padding-inline: 0.2em;
+	font-size: 0.75em;
+	letter-spacing: 0.08em;
+	text-transform: uppercase;
+	white-space: nowrap;
+	color: var(--menu-muted);
+	writing-mode: vertical-rl;
+	rotate: 180deg;
+}
+
+.map-grid [data-area='village'] {
+	--band-fill: #f4efe60d;
+	--band-line: #c9c1b4;
+}
+
+.map-grid [data-area='forest'] {
+	--band-fill: #6fae5a24;
+	--band-line: #8fc77a;
+}
+
+.map-grid [data-area='river'] {
+	--band-fill: #4f9bd933;
+	--band-line: #7fbdf0;
+}
+
+.map-grid [data-area='castle'] {
+	--band-fill: #b9a4d624;
+	--band-line: #cdbbe6;
+}
+
+/* The colour-safe palette keeps off green: the forest goes amber, the river stays blue. The names carry it either way. */
+:root[data-colour-safe='true'] .map-grid [data-area='forest'] {
+	--band-fill: #f0c35a1f;
+	--band-line: #f0c35a;
+}
+
 .ana-menu .map-room {
 	position: relative;
 	display: flex;

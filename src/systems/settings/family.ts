@@ -1,5 +1,13 @@
-import type { GenerationRecord, KingdomSave } from '@core/kingdom';
-import type { ChangeReason, GuardianOutcome, HeirLook, RoomId, RoomStateId } from '@core/types';
+import type { GenerationRecord, KingdomSave, RegionEvent } from '@core/kingdom';
+import type { ChangeReason, GuardianOutcome, HeirLook, RoomArea, RoomId, RoomStateId } from '@core/types';
+import type { RoomDef } from '../world/rooms';
+
+/** One heir's dealings with one guardian. `area` is null when no room holds that guardian. */
+export interface GuardianDeed {
+	guardianId: string;
+	area: RoomArea | null;
+	outcome: GuardianOutcome | 'met';
+}
 
 export interface HeirChange {
 	roomId: RoomId;
@@ -27,10 +35,12 @@ export interface HeirEntry {
 	changes: HeirChange[];
 	/** Magic item ids found during this heir's run. */
 	finds: string[];
-	/** What happened at the forest seal guardian, if they met it. */
-	guardian: GuardianOutcome | 'met' | null;
-	/** This heir broke a seal (the forest seal stone in M2). */
-	sealBroken: boolean;
+	/** What happened at each guardian this heir dealt with, the forest's first. */
+	guardians: GuardianDeed[];
+	/** Seals this heir broke, the forest's first. */
+	seals: { sealId: string; area: RoomArea | null }[];
+	/** The river's turns that followed this heir, met by the next one. */
+	turns: { kind: RegionEvent['kind']; rooms: RoomId[] }[];
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
 }
@@ -40,7 +50,8 @@ export interface HeirEntry {
  * there and falls back to what an M1 save has: rooms remember the generation
  * they changed in, so heir N changed whatever moved in generation N + 1.
  */
-export function familyTree(save: Readonly<KingdomSave>): HeirEntry[] {
+export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>): HeirEntry[] {
+	const places = placesOf(rooms);
 	const byGeneration = new Map<number, GenerationRecord[]>();
 	for (const record of save.history) {
 		const list = byGeneration.get(record.generation) ?? [];
@@ -67,8 +78,13 @@ export function familyTree(save: Readonly<KingdomSave>): HeirEntry[] {
 			recovered: records.flatMap((r) => r.recovered ?? []).map((r) => ({ ...r })),
 			changes: changesBy(save, generation, records),
 			finds: findsBy(save, generation, records),
-			guardian: guardianFor(save, generation),
-			sealBroken: Object.values(save.seals).some((s) => s.broken && s.generation === generation),
+			guardians: guardiansFor(save, generation, places),
+			seals: Object.entries(save.seals)
+				.filter(([, s]) => s.broken && s.generation === generation)
+				.map(([sealId]) => ({ sealId, area: places.seals.get(sealId)?.area ?? null }))
+				.sort((a, b) => places.rank(a.sealId, 'seals') - places.rank(b.sealId, 'seals')),
+			// A turn dated generation N + 1 came at this heir's handoff, like the changes above.
+			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: [...e.rooms] })),
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
 		});
 	}
@@ -88,12 +104,52 @@ function findsBy(save: Readonly<KingdomSave>, generation: number, records: Gener
 	return save.finds.filter((f) => f.generation === generation).map((f) => f.itemId);
 }
 
-function guardianFor(save: Readonly<KingdomSave>, generation: number): HeirEntry['guardian'] {
-	const seal = Object.values(save.seals).find((s) => s.generation === generation && s.outcome);
-	if (seal?.outcome) return seal.outcome;
-	for (const memory of Object.values(save.guardians)) {
-		if (!memory.met.includes(generation)) continue;
-		return memory.met.at(-1) === generation && memory.lastOutcome ? memory.lastOutcome : 'met';
+interface Place {
+	area: RoomArea;
+	/** The room's position in the room list, so the forest sorts before the river. */
+	order: number;
+}
+
+interface Places {
+	guardians: Map<string, Place>;
+	seals: Map<string, Place>;
+	rank(id: string, kind: 'guardians' | 'seals'): number;
+}
+
+/** Where each guardian and seal stands, read from the room data: a `guardian` spawn's id and a `seal-stone` prop's id. */
+function placesOf(rooms: Record<RoomId, RoomDef>): Places {
+	const places: Places = {
+		guardians: new Map(),
+		seals: new Map(),
+		rank: (id, kind) => places[kind].get(id)?.order ?? Number.MAX_SAFE_INTEGER,
+	};
+	Object.values(rooms).forEach((room, order) => {
+		for (const state of Object.values(room.states)) {
+			for (const spawn of state.spawns) if (spawn.kind === 'guardian' && !places.guardians.has(spawn.id)) places.guardians.set(spawn.id, { area: room.area, order });
+			for (const prop of state.props) if (prop.kind === 'seal-stone' && !places.seals.has(prop.id)) places.seals.set(prop.id, { area: room.area, order });
+		}
+	});
+	return places;
+}
+
+/**
+ * What this heir did at each guardian. The guardian's own `deeds` say it when
+ * the save has them. Older saves fall back to the seal the heir broke in the
+ * guardian's region, then to the guardian's last outcome.
+ */
+function guardiansFor(save: Readonly<KingdomSave>, generation: number, places: Places): GuardianDeed[] {
+	const found: GuardianDeed[] = [];
+	for (const [guardianId, memory] of Object.entries(save.guardians)) {
+		const area = places.guardians.get(guardianId)?.area ?? null;
+		const deed = memory.deeds?.filter((d) => d.generation === generation).at(-1);
+		// Without room data for either, any seal is taken as this guardian's, as it was with one region.
+		const seal = Object.entries(save.seals).find(([sealId, s]) => s.generation === generation && s.outcome && (places.seals.get(sealId)?.area ?? null) === area)?.[1];
+		const met = memory.met.includes(generation);
+		// From its first deed on, a meeting with no deed ended with none (the heir fell or left).
+		const recorded = memory.deeds?.[0] !== undefined && generation >= memory.deeds[0].generation;
+		const last = !recorded && memory.met.at(-1) === generation ? memory.lastOutcome : null;
+		const outcome = deed?.outcome ?? seal?.outcome ?? (met ? (last ?? 'met') : null);
+		if (outcome) found.push({ guardianId, area, outcome });
 	}
-	return null;
+	return found.sort((a, b) => places.rank(a.guardianId, 'guardians') - places.rank(b.guardianId, 'guardians'));
 }

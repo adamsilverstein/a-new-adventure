@@ -1,5 +1,5 @@
-import type { KingdomSave } from '@core/kingdom';
-import type { RoomId, RoomStateId } from '@core/types';
+import type { KingdomSave, RegionEvent } from '@core/kingdom';
+import type { RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { DoorTell, RoomDef, WallSide } from '../world/rooms';
 
 export type Cell = { x: number; y: number };
@@ -54,12 +54,15 @@ export function layoutRooms(rooms: Record<RoomId, RoomDef>): Map<RoomId, Cell> {
 
 export interface MapRoom {
 	roomId: RoomId;
+	area: RoomArea;
 	cell: Cell;
 	stateId: RoomStateId;
 	/** Designer label of the current state, for changed rooms. */
 	stateLabel: string | null;
 	tell: DoorTell | null;
 	changedInGeneration: number;
+	/** The river's turn that made this change, when it wasn't an heir's doing. */
+	turn: RegionEvent['kind'] | null;
 	current: boolean;
 	relics: { coins: number; heirName: string }[];
 	/** A crest-locked ancestor chest is still waiting here. */
@@ -78,17 +81,46 @@ export function mapRooms(save: Readonly<KingdomSave>, rooms: Record<RoomId, Room
 		const stateId = record?.stateId ?? 'base';
 		const state = def.states[stateId];
 		const changed = stateId !== 'base' && !!state;
+		const changedIn = record?.changedInGeneration ?? 0;
 		return {
 			roomId,
+			area: def.area,
 			cell: layout.get(roomId) ?? { x: 0, y: 0 },
 			stateId,
 			stateLabel: changed ? state.label : null,
 			tell: changed ? (state.tell ?? null) : null,
-			changedInGeneration: record?.changedInGeneration ?? 0,
+			changedInGeneration: changedIn,
+			turn: (changed && (save.regionEvents ?? []).find((e) => e.generation === changedIn && e.rooms.includes(roomId))?.kind) || null,
 			current: roomId === currentRoom,
 			relics: save.relics.filter((r) => r.roomId === roomId).map((r) => ({ coins: r.coins, heirName: r.heirName })),
 			stash: save.stashes.some((s) => s.roomId === roomId && !s.opened),
 			links: [...new Set(def.doors.filter((d) => known.has(d.to)).map((d) => d.side))],
 		};
 	});
+}
+
+export interface MapBand {
+	area: RoomArea;
+	/** First and last map row holding a known room of this area. */
+	from: number;
+	to: number;
+}
+
+/**
+ * One band of map rows per region with a known room, north first. Regions sit
+ * in rows of their own (the river at y -10 to -14, above the forest); if two
+ * ever share a row there are no bands, since they would overlap.
+ */
+export function mapBands(known: readonly Pick<MapRoom, 'area' | 'cell'>[]): MapBand[] {
+	const bands = new Map<RoomArea, MapBand>();
+	for (const { area, cell } of known) {
+		const band = bands.get(area);
+		if (!band) bands.set(area, { area, from: cell.y, to: cell.y });
+		else {
+			band.from = Math.min(band.from, cell.y);
+			band.to = Math.max(band.to, cell.y);
+		}
+	}
+	const sorted = [...bands.values()].sort((a, b) => a.from - b.from);
+	return sorted.some((band, i) => i > 0 && band.from <= sorted[i - 1]!.to) ? [] : sorted;
 }

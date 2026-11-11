@@ -296,7 +296,7 @@ export function createSettingsSystem(): GameSystem {
 			panels.get(id)!.hidden = !selected;
 		}
 		if (next === 'family') {
-			const heirs = familyTree(ctx.kingdom.get());
+			const heirs = familyTree(ctx.kingdom.get(), ROOMS);
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();

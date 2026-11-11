@@ -4,11 +4,13 @@ import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapC
 
 const room = (roomId: string, x: number, y: number, extra: Partial<MapRoom> = {}): MapRoom => ({
 	roomId,
+	area: 'forest',
 	cell: { x, y },
 	stateId: 'base',
 	stateLabel: null,
 	tell: null,
 	changedInGeneration: 0,
+	turn: null,
 	current: false,
 	relics: [],
 	stash: false,

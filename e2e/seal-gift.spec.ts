@@ -218,7 +218,7 @@ async function record(browser: Browser, baseURL: string, name: string, run: (pag
 	mkdirSync(out, { recursive: true });
 	const cut = ['-y', '-loglevel', 'error', '-ss', from.toFixed(2), '-t', length.toFixed(2), '-i', video];
 	execFileSync('ffmpeg', [...cut, '-an', '-vf', 'fps=30', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${out}/${name}.mp4`]);
-	execFileSync('ffmpeg', [...cut, '-vf', 'fps=12,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=128[p];[b][p]paletteuse=dither=bayer:bayer_scale=4', `${out}/${name}.gif`]);
+	execFileSync('ffmpeg', [...cut, '-vf', 'fps=10,scale=600:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4', `${out}/${name}.gif`]);
 	rmSync(dir, { recursive: true, force: true });
 }
 

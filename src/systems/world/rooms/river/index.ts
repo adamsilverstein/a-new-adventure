@@ -1,19 +1,40 @@
-import type { RoomDef } from '../types';
-import { bridgeFoot } from './bridge-foot';
-import { drownedOrchard } from './drowned-orchard';
-import { ferryLanding } from './ferry-landing';
-import { fishersHut } from './fishers-hut';
-import { heronIsland } from './heron-island';
-import { millRace } from './mill-race';
-import { oldFord } from './old-ford';
-import { otterHolt } from './otter-holt';
-import { reedShallows } from './reed-shallows';
-import { riverSeal } from './river-seal';
-import { ruinedBridge } from './ruined-bridge';
-import { steppingStones } from './stepping-stones';
-import { tollHouse } from './toll-house';
-import { weir } from './weir';
-import { willowGate } from './willow-gate';
+import type { RoomId, RoomStateId } from '@core/types';
+import type { PropDef, RoomDef } from '../types';
+import * as bridgeFootFile from './bridge-foot';
+import * as drownedOrchardFile from './drowned-orchard';
+import * as ferryLandingFile from './ferry-landing';
+import * as fishersHutFile from './fishers-hut';
+import * as heronIslandFile from './heron-island';
+import * as millRaceFile from './mill-race';
+import * as oldFordFile from './old-ford';
+import * as otterHoltFile from './otter-holt';
+import * as reedShallowsFile from './reed-shallows';
+import * as riverSealFile from './river-seal';
+import * as ruinedBridgeFile from './ruined-bridge';
+import * as steppingStonesFile from './stepping-stones';
+import * as tollHouseFile from './toll-house';
+import * as weirFile from './weir';
+import * as willowGateFile from './willow-gate';
+import { gatherContent, type PlaceLine } from './content';
+
+/** Each room's module, in map order: its RoomDef and any `content` it exports. */
+const FILES = [
+	willowGateFile,
+	reedShallowsFile,
+	millRaceFile,
+	ferryLandingFile,
+	drownedOrchardFile,
+	tollHouseFile,
+	steppingStonesFile,
+	heronIslandFile,
+	fishersHutFile,
+	weirFile,
+	otterHoltFile,
+	bridgeFootFile,
+	ruinedBridgeFile,
+	oldFordFile,
+	riverSealFile,
+];
 
 /**
  * The fifteen river rooms (M3a), north of the forest through a door in seal-stone's west wall,
@@ -28,22 +49,33 @@ import { willowGate } from './willow-gate';
  * river-seal opens when ruined-bridge has fallen, or when old-ford's own low water does.
  */
 export const RIVER_ROOMS: RoomDef[] = [
-	willowGate,
-	reedShallows,
-	millRace,
-	ferryLanding,
-	drownedOrchard,
-	tollHouse,
-	steppingStones,
-	heronIsland,
-	fishersHut,
-	weir,
-	otterHolt,
-	bridgeFoot,
-	ruinedBridge,
-	oldFord,
-	riverSeal,
+	willowGateFile.willowGate,
+	reedShallowsFile.reedShallows,
+	millRaceFile.millRace,
+	ferryLandingFile.ferryLanding,
+	drownedOrchardFile.drownedOrchard,
+	tollHouseFile.tollHouse,
+	steppingStonesFile.steppingStones,
+	heronIslandFile.heronIsland,
+	fishersHutFile.fishersHut,
+	weirFile.weir,
+	otterHoltFile.otterHolt,
+	bridgeFootFile.bridgeFoot,
+	ruinedBridgeFile.ruinedBridge,
+	oldFordFile.oldFord,
+	riverSealFile.riverSeal,
 ];
+
+const CONTENT = gatherContent(FILES.map((module, i) => ({ room: RIVER_ROOMS[i]!, module })));
+
+/** Each river room's detour prizes by state, merged into prizes.ts's table. */
+export const RIVER_PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = CONTENT.prizes;
+
+/** Heir's-note lines for river changes, registered by generation/ with its own. */
+export const RIVER_NOTES: Record<string, string> = CONTENT.notes;
+
+/** Place lines for river states, with their room; story/ builds the storylets. */
+export const RIVER_PLACES: (PlaceLine & { room: RoomId })[] = CONTENT.places;
 
 /**
  * Whether breaking the forest seal opens the way to the river. Off in release builds

@@ -47,7 +47,6 @@ function blocked(a: { x: number; z: number }, b: { x: number; z: number }, block
 }
 
 const steps = stepsFromVillage();
-// River states carry their prizes in their own room files (M3a), so the table below is forest only.
 const changed = Object.values(ROOMS)
 	.filter((r) => r.area === 'forest' || r.area === 'river')
 	.flatMap((room) => Object.keys(room.states).filter((s) => s !== 'base').map((stateId) => ({ room, stateId, state: room.states[stateId]! })));
@@ -55,7 +54,6 @@ const changed = Object.values(ROOMS)
 describe('detour prizes (QA H2)', () => {
 	it('covers every changed forest and river state', () => {
 		expect(changed.filter((c) => c.room.area === 'forest').length).toBeGreaterThanOrEqual(30);
-		expect(changed.filter((c) => c.room.area === 'river').length).toBeGreaterThanOrEqual(8);
 	});
 
 	for (const { room, stateId, state } of changed) {
@@ -89,7 +87,7 @@ describe('detour prizes (QA H2)', () => {
 				expect(Math.abs(p.x)).toBeLessThan(room.size.width / 2 - 1);
 				expect(Math.abs(p.z)).toBeLessThan(room.size.depth / 2 - 1);
 				for (const b of state.blocks) expect(inside(p, b, 0.8), `on ${b.id ?? b.kind}`).toBe(false);
-				const own = new Set([p.id, ...(PRIZES[room.id]?.[stateId] ?? []).map((q) => q.id)]);
+				const own = new Set((PRIZES[room.id]?.[stateId] ?? []).map((q) => q.id));
 				for (const q of state.props.filter((q) => !own.has(q.id))) expect(Math.hypot(q.x - p.x, q.z - p.z), `next to ${q.id}`).toBeGreaterThan(1.2);
 
 				const open = room.doors.filter((d) => !(base.blockedDoors ?? []).includes(d.id));

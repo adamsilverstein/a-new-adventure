@@ -175,6 +175,33 @@ test('the guitars render their notes ahead in a worker, so scheduling rarely ren
 	expect(s.notes).toBeGreaterThan(20);
 });
 
+test('the river brings in its own music layer and its water bed, and leaving lets them go (#283)', async ({ page }) => {
+	test.setTimeout(60_000);
+	await bootGame(page, 'audio-river', 'renderer=none');
+	await page.keyboard.press('F10');
+	await page.waitForFunction(() => ((window.__game as unknown as { music: MusicSnap }).music.notes ?? 0) > 0);
+	type RiverSnap = MusicSnap & { river: { level: number; running: boolean; bubbles: number } };
+	const snap = () => page.evaluate(() => (window.__game as unknown as { music: RiverSnap }).music);
+	expect((await snap()).river.running).toBe(false);
+
+	await page.evaluate(() => window.__game!.do('enterRoom', 'bridge-foot'));
+	await page.waitForFunction(() => (window.__game as unknown as { music: RiverSnap }).music.river.bubbles > 3);
+	const atRiver = await snap();
+	expect(atRiver.state.area).toBe('river');
+	expect(atRiver.gains).toMatchObject({ river: 1, explore: 0 });
+	expect(atRiver.river.running).toBe(true);
+	expect(atRiver.river.level).toBeGreaterThan(0);
+
+	// The bed is on the effects bus: the music slider leaves the river running.
+	await page.evaluate(() => window.__game!.do('setSettings', { musicVolume: 0 }));
+	const bubbles = (await snap()).river.bubbles;
+	await page.waitForFunction((n) => (window.__game as unknown as { music: RiverSnap }).music.river.bubbles > n + 2, bubbles);
+
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
+	await page.waitForFunction(() => (window.__game as unknown as { music: RiverSnap }).music.river.level === 0);
+	expect((await snap()).gains.river).toBe(0);
+});
+
 test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {
 	test.setTimeout(60_000);
 	const warnings: string[] = [];

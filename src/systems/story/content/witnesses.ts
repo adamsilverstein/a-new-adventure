@@ -157,7 +157,8 @@ const FERRYMAN = witness('ferryman', [
 	['fell', diedRiver, "{lastHeir} fell in the {lastPlace}. I'll keep a lantern lit on the jetty for you, {heir}."],
 	['fell-here', { ...diedRiver, lastRoom: 'ferry-landing' }, "{lastHeir} fell right here at the {lastPlace}. I've swept the jetty and said a word for them."],
 	['pouch', { ...diedRiver, lastRelicWaiting: true }, "{lastHeir}'s pouch still lies in the {lastPlace}. Go and fetch it. I'll hold the boat."],
-	['flood', { riverTurn: 'flood' }, "The river is up past the jetty posts. Hold on tight, it'll be a lively crossing."],
+	// The river's turn elsewhere: the landing has no flood state while the ferry runs.
+	['flood', { riverTurn: 'flood', riverTurnPlace: { exists: true } }, "Word is the river's over the {riverTurnPlace} now. It'll be a lively crossing."],
 	['silt', { riverTurn: 'silt' }, 'The water has fallen back. I spent all morning poling us off a new sandbar.'],
 	['coin', { 'item:ferrymans-coin': { gte: 1 } }, 'You kept my coin. Good. Fetch what your family left behind, and it pays you more.'],
 	['spared', trollSpared, 'Your family spared the old troll, I hear. It never once spared me a toll.'],
@@ -173,8 +174,9 @@ const MILLER = witness('miller', [
 	['fell', diedRiver, "We heard about {lastHeir}, in the {lastPlace}. I've set a loaf aside for you, {heir}."],
 	['fell-here', { ...diedRiver, lastRoom: 'mill-race' }, '{lastHeir} fell in our {lastPlace}. We stopped the wheel for a whole afternoon.'],
 	['changed', { 'room:mill-race:changed': { exists: true } }, "The race isn't what it was when your family first came by. We'll manage."],
-	['flood', { riverTurn: 'flood' }, "The river is in my flour store again. I'll be baking mud pies for a month."],
-	['silt', { riverTurn: 'silt' }, "The water's gone and left the race full of silt. Tam is digging it out, slowly."],
+	// mill-race never floods or silts: the miller hears about the room that did.
+	['flood', { riverTurn: 'flood', riverTurnPlace: { exists: true } }, "The river's over the {riverTurnPlace}, they say. Tam wants to go and look. He won't."],
+	['silt', { riverTurn: 'silt', riverTurnPlace: { exists: true } }, "The flood left silt over the {riverTurnPlace}. Good soil, that, for anyone who'll dig it."],
 	['ferry', ferryRuns, "Hobb's ferry is running again. He'll take you back to the willow gate."],
 	['fallen', bridgeFallen, 'No bridge now, they say. Folk bound for the ford will want bread for the long way.'],
 ]);
@@ -191,12 +193,14 @@ const FISHER_CHILD = witness('fisher-child', [
 	['hello', {}, 'I caught three fish today! Well, one fish, three times.'],
 	['hello-2', {}, "Shh. I'm watching the water. Fish can hear you think."],
 	['hello-3', {}, "I'm going to be the best fisher on the whole river! I've got a stick already!"],
-	['chest', { 'item:kingfisher-feather': { exists: false } }, "There's a chest out on the sandbar! Cross my footbridge and see what's in it!"],
+	// The footbridge is gone once the room floods (#308).
+	['chest', { 'item:kingfisher-feather': { exists: false }, 'room:fishers-hut': 'base' }, "There's a chest out on the sandbar! Cross my footbridge and see what's in it!"],
 	['feather', { 'item:kingfisher-feather': { gte: 1 } }, "You've got a kingfisher feather! Now you can dash twice, like a real kingfisher!"],
 	['fell', diedRiver, "{lastHeir} fell in the {lastPlace}? I'll catch a fish for them. A big one!"],
 	['fell-here', { ...diedRiver, lastRoom: 'fishers-hut' }, '{lastHeir} fell right here by the {lastPlace}! I put shells round the spot. See?'],
-	['flood', { riverTurn: 'flood' }, 'The river came right up to our door! I can fish from my bed now!'],
-	['silt', { riverTurn: 'silt' }, 'The water went down and left mud everywhere! I found a boot! Only one, though.'],
+	// Her own room's flood and silt (#308's states).
+	['flood', { 'room:fishers-hut': 'flooded' }, "The river's gone right over my footbridge! Now I fish from the doorstep!"],
+	['silt', { 'room:fishers-hut': 'silted' }, 'The water went down, and it took my footbridge with it! I found a boot, though.'],
 	['spared', trollSpared, "Is it true your family spared the troll? I'd have shared my fish with it!"],
 	['fallen', bridgeFallen, 'The big bridge fell in the river! I heard the splash from here! Nearly.'],
 ]);

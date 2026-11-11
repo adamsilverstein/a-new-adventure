@@ -21,7 +21,7 @@ Clean: every line passes the mechanical rules.
 | **unsure** | `story.ferryman.fallen` | The bridge is in the river now. Take the old ford, and mind the casters. | 15 | npc ferryman, room:ruined-bridge fallen |
 |  | `story.ferryman.fell` | {lastHeir} fell in the {lastPlace}. I'll keep a lantern lit on the jetty for you, {heir}. | **16** | npc ferryman, lastCause died, lastArea river |
 |  | `story.ferryman.fell-here` | {lastHeir} fell right here at the {lastPlace}. I've swept the jetty and said a word for them. | **17** | npc ferryman, lastCause died, lastArea river, lastRoom ferry-landing |
-|  | `story.ferryman.flood` | The river is up past the jetty posts. Hold on tight, it'll be a lively crossing. | **16** | npc ferryman, riverTurn flood |
+|  | `story.ferryman.flood` | Word is the river's over the {riverTurnPlace} now. It'll be a lively crossing. | 13 | npc ferryman, riverTurn flood, riverTurnPlace exists true |
 | **read** | `story.ferryman.hello` | Mind the step. The boat is older than I am, and twice as steady. | 14 | npc ferryman |
 | **read** | `story.ferryman.hello-2` | The ferry runs back to the willow gate. It saves your legs, if not your pride. | **16** | npc ferryman |
 | **read** | `story.ferryman.hello-3` | I've poled this river since I was your age. It still surprises me most mornings. | 15 | npc ferryman |
@@ -41,11 +41,11 @@ Clean: every line passes the mechanical rules.
 |  | `story.miller.fell` | We heard about {lastHeir}, in the {lastPlace}. I've set a loaf aside for you, {heir}. | 15 | npc miller, lastCause died, lastArea river |
 |  | `story.miller.fell-here` | {lastHeir} fell in our {lastPlace}. We stopped the wheel for a whole afternoon. | 13 | npc miller, lastCause died, lastArea river, lastRoom mill-race |
 | **unsure** | `story.miller.ferry` | Hobb's ferry is running again. He'll take you back to the willow gate. | 13 | npc miller, room:ferry-landing cleared |
-|  | `story.miller.flood` | The river is in my flour store again. I'll be baking mud pies for a month. | **16** | npc miller, riverTurn flood |
+|  | `story.miller.flood` | The river's over the {riverTurnPlace}, they say. Tam wants to go and look. He won't. | 15 | npc miller, riverTurn flood, riverTurnPlace exists true |
 | **read** | `story.miller.hello` | The wheel turns, the flour flies, and I sneeze. Same as every day. | 13 | npc miller |
 | **read** | `story.miller.hello-2` | Mind the race, love. It runs deeper than it looks, and colder. | 12 | npc miller |
 |  | `story.miller.hello-3` | Tam, stop staring at the hero and fetch the sacks. | 10 | npc miller |
-|  | `story.miller.silt` | The water's gone and left the race full of silt. Tam is digging it out, slowly. | **16** | npc miller, riverTurn silt |
+|  | `story.miller.silt` | The flood left silt over the {riverTurnPlace}. Good soil, that, for anyone who'll dig it. | 15 | npc miller, riverTurn silt, riverTurnPlace exists true |
 
 ### Tam, the miller's boy (`miller-child`)
 
@@ -63,16 +63,16 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 |  | `story.npc.fisher-child` | Minnow | 1 |  |
-| **read** | `story.fisher-child.chest` | There's a chest out on the sandbar! Cross my footbridge and see what's in it! | 15 | npc fisher-child, item:kingfisher-feather exists false |
+| **read** | `story.fisher-child.chest` | There's a chest out on the sandbar! Cross my footbridge and see what's in it! | 15 | npc fisher-child, item:kingfisher-feather exists false, room:fishers-hut base |
 | **unsure** | `story.fisher-child.fallen` | The big bridge fell in the river! I heard the splash from here! Nearly. | 14 | npc fisher-child, room:ruined-bridge fallen |
 | **read** | `story.fisher-child.feather` | You've got a kingfisher feather! Now you can dash twice, like a real kingfisher! | 14 | npc fisher-child, item:kingfisher-feather gte 1 |
 | **read** | `story.fisher-child.fell` | {lastHeir} fell in the {lastPlace}? I'll catch a fish for them. A big one! | 14 | npc fisher-child, lastCause died, lastArea river |
 | **read** | `story.fisher-child.fell-here` | {lastHeir} fell right here by the {lastPlace}! I put shells round the spot. See? | 14 | npc fisher-child, lastCause died, lastArea river, lastRoom fishers-hut |
-|  | `story.fisher-child.flood` | The river came right up to our door! I can fish from my bed now! | 15 | npc fisher-child, riverTurn flood |
+| **unsure** | `story.fisher-child.flood` | The river's gone right over my footbridge! Now I fish from the doorstep! | 13 | npc fisher-child, room:fishers-hut flooded |
 | **read** | `story.fisher-child.hello` | I caught three fish today! Well, one fish, three times. | 10 | npc fisher-child |
 | **read** | `story.fisher-child.hello-2` | Shh. I'm watching the water. Fish can hear you think. | 10 | npc fisher-child |
 | **read** | `story.fisher-child.hello-3` | I'm going to be the best fisher on the whole river! I've got a stick already! | **16** | npc fisher-child |
-|  | `story.fisher-child.silt` | The water went down and left mud everywhere! I found a boot! Only one, though. | 15 | npc fisher-child, riverTurn silt |
+| **unsure** | `story.fisher-child.silt` | The water went down, and it took my footbridge with it! I found a boot, though. | **16** | npc fisher-child, room:fishers-hut silted |
 | **read** | `story.fisher-child.spared` | Is it true your family spared the troll? I'd have shared my fish with it! | 15 | npc fisher-child, guardian:troll:spared gte 1 |
 
 ## Other lines

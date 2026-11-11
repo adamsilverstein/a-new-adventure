@@ -156,7 +156,7 @@ Who: poles the ferry from his landing back to the willow gate, once he is back (
 Who: runs the mill on the race with her boy Tam. Wants: the wheel turning, the race clear and everyone fed. Brisk and floury; calls the heir "love", as Maren calls them "child".
 - "The wheel turns, the flour flies, and I sneeze. Same as every day."
 - "{lastHeir} fell in our {lastPlace}. We stopped the wheel for a whole afternoon."
-- "The river is in my flour store again. I'll be baking mud pies for a month."
+- "The river's over the {riverTurnPlace}, they say. Tam wants to go and look. He won't."
 
 ### Tam, the miller's boy (`miller-child`, M3a)
 Who: Agnes's son, who counts the wheel's turns. Wants: to go past the race, and to see the troll. A quiet child: he wonders aloud but doesn't exclaim, so Pip and Minnow stay the loud ones.

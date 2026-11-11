@@ -1,6 +1,6 @@
 import type { NpcDef, RoomDef, RoomStateDef } from '../types';
 
-/** The fisher child, east of the hut, facing the south door. A state shows only its own `npcs`, so each state lists this again. */
+/** The fisher child, east of the hut, facing the south door. States made with `deriveState` carry her over; a hand-written state lists her again. */
 export const FISHERS_HUT_WITNESSES: NpcDef[] = [{ id: 'fisher-child', role: 'fisher-child', x: -2.5, z: 4.2, facing: 0 }];
 
 /**

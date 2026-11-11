@@ -96,7 +96,8 @@ export interface GameEvents {
 	/** A cast actually fired. hud/ shows the cooldown. */
 	'spell:cast': { spellId: string; origin: Vec3; direction: Vec3; cooldownMs: number };
 	/** A spell projectile touched something. A request: combat/ resolves it like player:attack (team player). */
-	'spell:attack': { id: string; spellId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; burns: boolean };
+	/** `spare`: damageable ids the burst leaves alone (what a skipping bolt already struck). */
+	'spell:attack': { id: string; spellId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; burns: boolean; spare?: string[] };
 
 	// Guardian and seal (owner: guardian/)
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };

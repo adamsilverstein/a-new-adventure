@@ -106,6 +106,15 @@ describe('combat', () => {
 		expect(s.events).toContain('enemy:hit');
 	});
 
+	it('leaves the ids a skipping bolt spares out of its burst', () => {
+		const s = setup();
+		const a = s.enemy('a', 3);
+		const b = s.enemy('b', 3.5);
+		s.bus.emit('spell:attack', { id: 'ember#4', spellId: 'ember', origin: { x: 3.2, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 1, knockback: 6, burns: true, spare: ['a'] });
+		expect(a.health).toBe(a.maxHealth);
+		expect(b.health).toBe(b.maxHealth - 1);
+	});
+
 	it('credits a spell hit to the spell id, never to \'player\' (guardian/ reads player as a deliberate strike)', () => {
 		const s = setup();
 		s.enemy('r:e1', 3, 3);

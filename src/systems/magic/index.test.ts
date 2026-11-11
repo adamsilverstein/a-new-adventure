@@ -374,6 +374,25 @@ describe('magic system', () => {
 		expect(s.snapshot().bolts).toEqual([]);
 	});
 
+	it('spares what a skipping bolt already struck from its second burst', () => {
+		const s = setup();
+		s.start();
+		s.grant('ember-charm');
+		s.grant('skipping-stone', 'shrine');
+		s.foe('a', 4, 0);
+		s.foe('b', 4, 1.2);
+		s.cast();
+		s.step(1.5);
+		const attacks = s.of('spell:attack');
+		expect(attacks).toHaveLength(2);
+		expect(attacks[0]!.spare ?? []).toEqual([]);
+		expect(attacks[1]!.spare).toEqual(['a']);
+		// Both bursts land within a's reach; combat/ resolves a burst against all it overlaps bar its spare list, so a takes one.
+		const reachA = attacks.filter((at) => Math.hypot(at.origin.x - 4, at.origin.z) <= at.radius + 0.45);
+		expect(reachA).toHaveLength(2);
+		expect(reachA.filter((at) => !(at.spare ?? []).includes('a'))).toHaveLength(1);
+	});
+
 	it('spends the bolt on its first burst without the stone, or with no foe in reach to skip to', () => {
 		const plain = setup();
 		plain.start();

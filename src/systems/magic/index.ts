@@ -216,7 +216,8 @@ export function createMagicSystem(): GameSystem {
 		}
 	}
 
-	function burst(bolt: Bolt, x: number, z: number): void {
+	/** `spare`: what earlier bursts of a skipping bolt struck, so this one doesn't hit them again. */
+	function burst(bolt: Bolt, x: number, z: number, spare: string[] = []): void {
 		const { spell } = bolt;
 		ctx.bus.emit('spell:attack', {
 			id: bolt.id,
@@ -227,6 +228,7 @@ export function createMagicSystem(): GameSystem {
 			damage: spell.damage,
 			knockback: BOLT.knockback,
 			burns: true,
+			...(spare.length > 0 && { spare }),
 		});
 		const view = new BurstView(x, BOLT.height, z, spell.radius);
 		ctx.scene.add(view.mesh);
@@ -334,8 +336,9 @@ export function createMagicSystem(): GameSystem {
 				if (step.kind === 'flying') continue;
 				if (step.kind === 'burst') {
 					// Struck before the burst lands, so a target it kills still counts as struck.
+					const spare = [...bolt.struck];
 					if (!step.wall) strike(bolt, step.x, step.z);
-					burst(bolt, step.x, step.z);
+					burst(bolt, step.x, step.z, spare);
 					// The skipping stone: a bolt that burst on a target goes on to the next.
 					if (!step.wall && skipBolt(bolt, skipTargets())) continue;
 				}

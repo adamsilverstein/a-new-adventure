@@ -52,7 +52,7 @@ const overgrown = deriveState(base, {
 /**
  * High water, on the river's turn (#277): the river cuts a channel across the landing, a dash
  * from the bridge door, and drowns the first pair of aisle stones. The pots on the bank moved
- * up out of it, and the flood left something by the east trees.
+ * up out of it, and the flood left something on the west side of the aisle.
  */
 const flooded = deriveState(base, {
 	label: 'The river over the landing',
@@ -68,7 +68,7 @@ const flooded = deriveState(base, {
 	addProps: [
 		{ id: 'flood-pot-1', kind: 'pot', x: -5.6, z: 3.1, loot: 2 },
 		{ id: 'flood-pot-2', kind: 'pot', x: 5.4, z: 3.2, loot: 2 },
-		{ id: 'prize-flood-chest', kind: 'chest', x: 4.2, z: 1.6, loot: 15, prize: true },
+		{ id: 'prize-flood-chest', kind: 'chest', x: -4.6, z: 1.6, loot: 15, prize: true },
 	],
 });
 

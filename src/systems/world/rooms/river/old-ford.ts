@@ -56,7 +56,7 @@ const flooded = deriveState(base, {
 		{ id: 'flood-bar', kind: 'water', x: 2, z: 0.5, w: 22, d: 2.2 },
 		{ id: 'fallen-log-drift', kind: 'rubble', x: 5, z: 5.7, w: 2, d: 0.45, h: 0.35 },
 	],
-	addProps: [{ id: 'prize-flood-wreck', kind: 'chest', x: -1, z: -5.2, loot: 15, prize: true }],
+	addProps: [{ id: 'prize-flood-wreck', kind: 'chest', x: -0.5, z: -4.8, loot: 15, prize: true }],
 });
 
 /**

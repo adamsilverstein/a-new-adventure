@@ -37,6 +37,7 @@ const base: RoomStateDef = {
 /**
  * The troll mended its bridge for a family that spared it or paid (#277): the gap and the weak
  * planks are whole again. The troll and its post stay, and guardian/ decides how it greets the heir.
+ * Its prize is on the deck, so a wary troll's toll stands between a stranger and it.
  */
 const mended = deriveState(base, {
 	label: 'The troll mended its bridge',
@@ -44,8 +45,8 @@ const mended = deriveState(base, {
 	deeds: ['spared', 'paid'],
 	removeBlocks: ['missing-1', 'plank-1', 'plank-2'],
 	addProps: [
-		// The troll's offcuts and coins left on the south bank, beside the deck, off the arena.
-		{ id: 'prize-mending-box', kind: 'chest', x: 1.8, z: 11.9, loot: 15, prize: true },
+		// The troll's tools and spare coins, left by the new planks: the banks are too narrow for a chest that doesn't block them.
+		{ id: 'prize-mending-box', kind: 'chest', x: -1.4, z: 8, loot: 15, prize: true },
 	],
 });
 
@@ -74,10 +75,13 @@ const fallen = deriveState(base, {
 		{ id: 'rail-w-n', kind: 'wall', x: -2.65, z: -9.6, w: 0.3, d: 2.9, h: 1 },
 		{ id: 'rail-e-n', kind: 'wall', x: 2.65, z: -9.6, w: 0.3, d: 2.9, h: 1 },
 	],
-	removeProps: ['toll-post'],
+	// The north bank is out of reach now, so its pots stand on the stub instead.
+	removeProps: ['toll-post', 'bank-pot-n-1', 'bank-pot-n-2'],
 	addProps: [
 		// What the troll kept under its bridge, washed up on the broken end.
 		{ id: 'prize-troll-hoard', kind: 'chest', x: 1, z: 4.8, loot: 15, prize: true },
+		{ id: 'stub-pot-1', kind: 'pot', x: -1.7, z: 9.4, loot: 2 },
+		{ id: 'stub-pot-2', kind: 'pot', x: -1.6, z: 4, loot: 2 },
 	],
 	spawns: [],
 	blockedDoors: ['north'],

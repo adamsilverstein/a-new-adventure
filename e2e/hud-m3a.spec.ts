@@ -35,13 +35,12 @@ const OFF_DECK = { x: 0, y: 0, z: 11.5 };
 
 const MODS = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, glow: [] };
 
-/** The real ruined-bridge with a pouch, the forest seal already broken (how a river heir arrives), and a wary troll on guard. */
+/** The real ruined-bridge with a pouch and a wary troll on guard. */
 async function atBridge(page: Page, kingdom: string, pouch: number, query = 'renderer=none'): Promise<void> {
 	await bootGame(page, kingdom, `room=ruined-bridge&${query}`);
 	await page.evaluate((coins) => {
 		const g = window.__game as Hook;
 		g.ctx.run.pouch = coins;
-		g.ctx.kingdom.update((s) => void (s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Bryn', outcome: 'spared' }));
 	}, pouch);
 	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
 }
@@ -123,7 +122,6 @@ test.describe('hud M3a', () => {
 		await expect(bar.locator('[data-choice="slay"]')).toHaveText('Strike to slay');
 		await expect(page.locator('.hud-live')).toContainText('Old Tollan sits down. Step off the bridge to spare it');
 
-		// The forest seal is long broken; the river's still stands, so the line still says where next.
 		await page.evaluate((p) => {
 			const g = window.__game as Hook;
 			g.ctx.entities.player.teleport(p);
@@ -169,11 +167,24 @@ test.describe('hud M3a', () => {
 		await expect(page.locator('.hud-pouch-short')).toBeHidden();
 	});
 
-	test('once the river seal is broken too, the outcome stands alone', async ({ page }) => {
-		await atBridge(page, 'hud-toll-sealed', 45);
-		await page.evaluate(() => (window.__game as Hook).ctx.kingdom.update((s) => void (s.seals['river-seal'] = { broken: true, generation: 2, heirName: 'Wren', outcome: 'paid' })));
-		await interactAt(page, AT_POST);
-		await expect(page.locator('.hud-guardian-outcome')).toHaveText('Old Tollan takes the toll and steps aside.');
+	test("the where-next line follows the troll's own seal once guardian/ names it (#285)", async ({ page }) => {
+		// A river heir: the forest seal is long broken.
+		const resolve = async (kingdom: string, seal?: { id: string; broken: boolean }) => {
+			await atBridge(page, kingdom, 0);
+			await page.evaluate((seal) => {
+				const g = window.__game as Hook;
+				g.ctx.kingdom.update((s) => void (s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Bryn', outcome: 'spared' }));
+				g.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'spared', generation: g.generation, ...(seal ? { seal } : {}) });
+			}, seal);
+		};
+		const outcome = page.locator('.hud-guardian-outcome');
+		await resolve('hud-seal-stands', { id: 'river-seal', broken: false });
+		await expect(outcome).toHaveText('Old Tollan spared. The way to the seal is open.');
+		await resolve('hud-seal-broken', { id: 'river-seal', broken: true });
+		await expect(outcome).toHaveText('Old Tollan spared.');
+		// Without the field (before #285), the M2 rule: any broken seal drops the line.
+		await resolve('hud-seal-unnamed');
+		await expect(outcome).toHaveText('Old Tollan spared.');
 	});
 
 	test('the first perched caster brings up the deflect hint, ticked off by the first bolt sent back', async ({ page }) => {

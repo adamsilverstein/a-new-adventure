@@ -5,8 +5,8 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
-import { areaSealStands, isPerchedCaster } from './rooms';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
+import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
 import { registerHudStrings } from './strings';
@@ -641,11 +641,13 @@ export function createHudSystem(): GameSystem {
 				guardian.yielded();
 				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }));
 			});
-			c.bus.on('guardian:resolved', ({ guardianId, roomId, outcome }) => {
+			c.bus.on('guardian:resolved', (resolved) => {
+				const { guardianId, outcome } = resolved;
 				if (guardianId !== guardian.guardianId) return;
 				let text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
-				// Where next: the seal this guardian kept, while it still stands. Each area has its own (#286).
-				if (outcome !== 'passed' && areaSealStands(roomId, ctx.kingdom.get().seals)) text += ` ${t('hud.guardian.way-open')}`;
+				// Where next: the seal this guardian keeps, while it stands. guardian/ names it from #285 on; typed loosely until that field is in core.
+				const { seal } = resolved as { seal?: { id: string; broken: boolean } };
+				if (outcome !== 'passed' && sealStands(seal, ctx.kingdom.get().seals)) text += ` ${t('hud.guardian.way-open')}`;
 				guardian.resolved(outcome, text);
 				announce(text);
 			});

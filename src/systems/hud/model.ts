@@ -164,3 +164,11 @@ export function pageEnd(sentences: readonly string[], from: number, fits: (text:
 	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
 	return Math.min(end, sentences.length);
 }
+
+/**
+ * Whether the seal a just-resolved guardian keeps still stands, so the outcome can point on to it.
+ * guardian/ names that seal on `guardian:resolved` (#285); without it, the M2 rule: no seal broken anywhere.
+ */
+export function sealStands(seal: { broken: boolean } | undefined, seals: Record<string, { broken: boolean } | undefined>): boolean {
+	return seal ? !seal.broken : !Object.values(seals).some((s) => s?.broken);
+}

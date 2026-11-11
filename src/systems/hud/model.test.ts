@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, splitSentences, stackLabel, wantsDeflectHint } from './model';
+import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -178,5 +178,19 @@ describe('note pages', () => {
 
 	it('always takes one sentence, even one that does not fit', () => {
 		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
+	});
+});
+
+describe('sealStands', () => {
+	const forestBroken = { 'seal-stone': { broken: true } };
+
+	it("goes by the guardian's own seal when guardian/ names it", () => {
+		expect(sealStands({ broken: false }, forestBroken)).toBe(true);
+		expect(sealStands({ broken: true }, {})).toBe(false);
+	});
+
+	it('falls back to no seal broken anywhere', () => {
+		expect(sealStands(undefined, {})).toBe(true);
+		expect(sealStands(undefined, forestBroken)).toBe(false);
 	});
 });

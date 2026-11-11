@@ -95,9 +95,9 @@ describe('room data', () => {
 		expect(kinds).toEqual(expect.arrayContaining(['house', 'bank', 'inherited-chest']));
 	});
 
-	it('places the four village witnesses for story/', () => {
+	it('places the four village witnesses and the fisher child for story/', () => {
 		const npcs = Object.values(ROOMS).flatMap((r) => (r.states.base.npcs ?? []).map((n) => [n.role, r.id]));
-		expect(Object.fromEntries(npcs)).toEqual({ elder: 'village', child: 'village', widow: 'back-alley', shopkeeper: 'market-street' });
+		expect(Object.fromEntries(npcs)).toEqual({ elder: 'village', child: 'village', widow: 'back-alley', shopkeeper: 'market-street', 'fisher-child': 'fishers-hut' });
 	});
 
 	it('flags NPCs that crowd a door, a prop or a wall', () => {

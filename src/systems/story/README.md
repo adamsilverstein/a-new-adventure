@@ -29,7 +29,9 @@ The chronicle fires at most once per generation. A reload re-shows the same line
 
 ## Witnesses
 
-A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
+A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins.
+
+On the river (M3a, #281) each room file exports its witnesses for the states to list: `FERRY_LANDING_WITNESSES` (the `ferryman`, once the ferry runs), `MILL_RACE_WITNESSES` (the `miller` and `miller-child`) and `FISHERS_HUT_WITNESSES` (the `fisher-child`, in base). A state shows only the witnesses in its own `npcs`, so each fishers-hut state lists `FISHERS_HUT_WITNESSES` again. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
 
 Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
 
@@ -98,8 +100,10 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `lastFound` | The last item the last heir found |
 | `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
 | `stashesHidden`, `stashesWaiting`, `stashesOpened`, `stashHider`, `stashPlace` | Ancestor chests; waiting means this heir may open one now, and who hid it where |
-| `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory |
+| `guardian:<id>:met`, `:spared`, `:slain`, `:paid`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory. The totals count every guardian, so a line about the Old Stag matches `guardian:old-stag:*` |
 | `seal:<id>`, `sealsBroken` | Seals |
+| `lastAreaDeaths` | Family deaths in `lastArea`, so a line can mark the first fall on the river |
+| `riverTurns`, `lastRiverTurn`, `riverTurn`, `riverTurnPlace` | The river's turns (`kingdom.regionEvents`, D37): how many, the last kind, this handoff's kind (absent unless the river turned now), and one room it moved that an heir has seen. generation/ saves the turn before `generation:started`, so the chronicle sees it |
 | `pouch`, `runRooms` | This run |
 
 ## Debug

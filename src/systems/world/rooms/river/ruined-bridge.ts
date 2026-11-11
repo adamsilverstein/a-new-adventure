@@ -111,10 +111,8 @@ export const content: RiverRoomContent = {
 		fallen: [prize('troll-hoard', 1, 4.8)],
 	},
 	notes: {
-		'note.change.ruined-bridge.mended': 'The troll has mended its bridge. Not a plank is missing now.',
 		'note.change.ruined-bridge.mended.spared': 'I spared the troll, and it mended its bridge. Not a plank is missing now.',
 		'note.change.ruined-bridge.mended.paid': "I paid the troll's toll. It has mended the bridge since.",
-		'note.change.ruined-bridge.fallen': 'The bridge span has fallen into the river. Take the old ford.',
 		'note.change.ruined-bridge.fallen.slain': 'I felled the troll, and its bridge fell with it. Take the old ford now.',
 	},
 	places: [

@@ -28,6 +28,17 @@ describe('gatherContent', () => {
 	});
 });
 
+/**
+ * A state every deed of which is a guardian's outcome. generation/ reaches it only through one of
+ * those (its `reservedState`), and that outcome is the change's reason, so a note per deed covers it.
+ * Any other state can come by a deed it doesn't list (the heir's strongest), and needs the base note.
+ */
+const GUARDIAN_DEEDS = ['spared', 'paid', 'slain'];
+const answersOnlyTheGuardian = (room: RoomDef, stateId: string): boolean => {
+	const deeds = room.states[stateId]!.deeds ?? [];
+	return deeds.length > 0 && deeds.every((d) => GUARDIAN_DEEDS.includes(d));
+};
+
 describe('river state lines (#275)', () => {
 	it('keys every prize to a changed state its room has', () => {
 		for (const [room, byState] of Object.entries(RIVER_PRIZES)) {
@@ -62,7 +73,12 @@ describe('river state lines (#275)', () => {
 	it('gives every changed river state a note, a first-sight place line and a later one', () => {
 		for (const { room, stateId } of changed) {
 			const at = `${room.id}/${stateId}`;
-			expect(RIVER_NOTES[`note.change.${room.id}.${stateId}`], at).toBeDefined();
+			const base = `note.change.${room.id}.${stateId}`;
+			if (answersOnlyTheGuardian(room, stateId)) {
+				// One note per outcome, and no base note: it would never show.
+				for (const deed of room.states[stateId]!.deeds!) expect(RIVER_NOTES[`${base}.${deed}`], `${at}: ${deed}`).toBeDefined();
+				expect(RIVER_NOTES[base], base).toBeUndefined();
+			} else expect(RIVER_NOTES[base], at).toBeDefined();
 			const lines = RIVER_PLACES.filter((p) => p.room === room.id && p.state === stateId);
 			expect(lines.filter((p) => p.changedNow).length, at).toBe(1);
 			expect(lines.filter((p) => !p.changedNow).length, at).toBeGreaterThanOrEqual(1);

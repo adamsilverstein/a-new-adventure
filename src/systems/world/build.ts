@@ -718,6 +718,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				return;
 			case 'stash-chest':
 			case 'seal-stone':
+			case 'toll-post':
 				buildMarker(prop);
 				return;
 		}
@@ -999,7 +1000,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	/**
 	 * Markers for set pieces another system brings to life: the crest-locked
-	 * stash chest (generation/) and the forest seal (guardian/). Solid, no interactable.
+	 * stash chest (generation/), the seals and the troll's toll post (guardian/). Solid, no interactable.
 	 */
 	function buildMarker(prop: PropDef): void {
 		const obj = new Group();
@@ -1011,6 +1012,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			// The family crest on the lock plate faces the heir.
 			obj.add(kit.stashChest({ seed: seedOf(prop.id) }));
 			collider(rapier.ColliderDesc.cuboid(0.6, 0.35, 0.4), Layer.static, prop.x, 0.35, prop.z, prop.rotation ?? 0);
+			return;
+		}
+		if (prop.kind === 'toll-post') {
+			// The river kit loads on demand (src/art README); the post appears once it arrives.
+			void import('@art/kit/river/index').then(({ riverKit }) => obj.add(riverKit.tollPost({ seed: seedOf(prop.id) })));
+			collider(rapier.ColliderDesc.cylinder(0.95, 0.2), Layer.static, prop.x, 0.95, prop.z);
 			return;
 		}
 		const seal = kit.sealStone({ seed: seedOf(prop.id) });

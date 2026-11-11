@@ -17,7 +17,7 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 |  | `story.npc.troll` | Old Tollan | 2 |  |
-|  | `story.troll.again` | Back again? Your family keeps coming, and keeps turning round. | 10 | npc troll, guardian:troll:disposition wary, guardian:troll:last exists false, guardian:troll:met gte 2 |
+|  | `story.troll.again` | Back again? Your family keeps coming, and the toll's still not paid. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:last exists false, guardian:troll:met gte 2 |
 | **read** | `story.troll.again-2` | You again. Well, one of you. The toll hasn't changed. | 10 | npc troll, guardian:troll:disposition wary, guardian:troll:last exists false, guardian:troll:met gte 2 |
 |  | `story.troll.boots` | I'm getting to know your family by its boots. Same mud every time. | 13 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met gte 3 |
 | **read** | `story.troll.fell-here` | {lastHeir} fell here on my {lastPlace}. I'm sorry for it. Pay, and let's not do that again. | **17** | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, lastRoom ruined-bridge |

@@ -31,7 +31,7 @@ export const TROLL = witness('troll', [
 	['first-3', { ...wary, 'guardian:troll:met': 1 }, "Another little heir. The toll's at the post. I don't take promises."],
 	['founder', { ...wary, founder: { exists: true } }, 'I remember {founder}. Your whole family has that same stubborn chin.'],
 	// Never resolved, so never `now` either: one condition fewer than `wary`, to stay under a light pouch.
-	['again', { 'guardian:troll:disposition': 'wary', 'guardian:troll:last': { exists: false }, 'guardian:troll:met': { gte: 2 } }, 'Back again? Your family keeps coming, and keeps turning round.'],
+	['again', { 'guardian:troll:disposition': 'wary', 'guardian:troll:last': { exists: false }, 'guardian:troll:met': { gte: 2 } }, "Back again? Your family keeps coming, and the toll's still not paid."],
 	['again-2', { 'guardian:troll:disposition': 'wary', 'guardian:troll:last': { exists: false }, 'guardian:troll:met': { gte: 2 } }, "You again. Well, one of you. The toll hasn't changed."],
 	['fell-here', { ...wary, lastRoom: 'ruined-bridge' }, "{lastHeir} fell here on my {lastPlace}. I'm sorry for it. Pay, and let's not do that again."],
 	['payer', { ...wary, trollPayer: { exists: true } }, "You've {trollPayer}'s chin. They paid. Will you?"],

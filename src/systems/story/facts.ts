@@ -43,6 +43,7 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			f.lastArea = rooms[last.roomId]?.area ?? 'village';
 			f.lastRoomDeaths = (f[`deaths:${last.roomId}`] as number | undefined) ?? 0;
 			f.lastRoomDeathsWord = countWord(f.lastRoomDeaths);
+			f.lastAreaDeaths = deaths.filter((h) => h.roomId && (rooms[h.roomId]?.area ?? 'village') === f.lastArea).length;
 			if (save.relics.some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
 		}
 		const lastFound = last.finds?.[last.finds.length - 1];
@@ -148,6 +149,20 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		if (s.broken) sealsBroken++;
 	}
 	f.sealsBroken = sealsBroken;
+
+	// The river's turns (D37). This handoff's turn is saved before generation:started, so the
+	// chronicle sees it. Like changedPlace, only a room an heir has seen is named.
+	const turns = save.regionEvents.filter((e) => e.area === 'river');
+	f.riverTurns = turns.length;
+	const lastTurn = turns[turns.length - 1];
+	if (lastTurn) {
+		f.lastRiverTurn = lastTurn.kind;
+		if (lastTurn.generation === generation) {
+			f.riverTurn = lastTurn.kind;
+			const seen = [...lastTurn.rooms].sort().find((id) => save.rooms[id]?.visited);
+			if (seen) f.riverTurnPlace = placeName(rooms, seen);
+		}
+	}
 
 	// This run.
 	if (run) {

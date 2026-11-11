@@ -1,4 +1,7 @@
-import type { RoomDef, RoomStateDef } from '../types';
+import type { NpcDef, RoomDef, RoomStateDef } from '../types';
+
+/** The fisher child, east of the hut, facing the south door. A state shows only its own `npcs`, so each state lists this again. */
+export const FISHERS_HUT_WITNESSES: NpcDef[] = [{ id: 'fisher-child', role: 'fisher-child', x: -2.5, z: 4.2, facing: 0 }];
 
 /**
  * The fisher child, and the kingfisher feather.
@@ -30,6 +33,7 @@ const base: RoomStateDef = {
 		{ id: 'sandbar-pot', kind: 'pot', x: 2.5, z: -1.6, loot: 2 },
 	],
 	spawns: [],
+	npcs: FISHERS_HUT_WITNESSES,
 };
 
 export const fishersHut: RoomDef = {

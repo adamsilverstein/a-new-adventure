@@ -25,6 +25,7 @@ describe('buildFacts', () => {
 			// Room names come from world/'s string table, absent in a unit test.
 			lastPlace: 'room.forest-edge',
 			lastArea: 'forest',
+			lastAreaDeaths: 1,
 			lastRoomDeaths: 1,
 			lastRoomDeathsWord: 'One',
 			lastRelicWaiting: true,
@@ -71,6 +72,7 @@ describe('buildFacts', () => {
 			guardiansSlain: 0,
 			'seal:forest-seal': false,
 			sealsBroken: 0,
+			riverTurns: 0,
 			pouch: 7,
 			runRooms: 2,
 		});

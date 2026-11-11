@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { NpcDef, RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * The river runs down the east side, a deep channel with a jetty across it to the ferry door.
@@ -33,10 +35,37 @@ const base: RoomStateDef = {
 };
 
 /**
- * Where the ferryman stands at the jetty foot once he is back and the ferry runs (`cleared`, W2-01).
- * Not in `npcs` yet: the river witnesses (W2-07, #281) add him with his name and lines.
+ * Where the ferryman stands at the jetty foot once he is back and the ferry runs (`cleared`).
+ * Not in `npcs` yet: the river witnesses (W2-07, #281) add him to `cleared` with his name and lines.
  */
 export const FERRY_LANDING_WITNESSES: NpcDef[] = [{ id: 'ferryman', role: 'ferryman', x: 3.5, z: -1.8, facing: -Math.PI / 2 }];
+
+/**
+ * The ferryman is back and the ferry runs: the ferry door opens, which opens willow-gate's side
+ * too, so the south bank loops home. The caster has left his hut. ferrymans-coin keys on this id.
+ */
+const cleared = deriveState(base, {
+	label: 'The ferryman is back and the ferry runs to the willow gate',
+	tell: { kind: 'cleared', label: 'tell.cleared' },
+	deeds: ['smashed', 'visited', 'time'],
+	blockedDoors: [],
+	spawns: base.spawns.filter((s) => s.id !== 'hut-caster'),
+});
+
+/**
+ * The river's turn: high water spreads over the landing up to the path, and a deep cut runs
+ * down from the north door, so the hut side is a dash from it or a walk round. The ferry
+ * stays barred: only the ferryman opens it, and a flood never follows him.
+ */
+const flooded = deriveState(base, {
+	label: 'High water over the landing, and a deep cut by the north door',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	addBlocks: [
+		{ id: 'high-shallows', kind: 'water', x: 2.5, z: 0, w: 3.5, d: 16 },
+		{ id: 'flood-cut', kind: 'gap', x: -1.5, z: -4.5, w: 1.5, d: 7 },
+	],
+});
 
 /**
  * The ferryman's landing. The ferry back to willow-gate runs from generation 2.
@@ -53,7 +82,24 @@ export const ferryLanding: RoomDef = {
 		{ id: 'north', side: 'north', offset: 0, to: 'drowned-orchard', toDoor: 'south' },
 		{ id: 'ferry', side: 'east', offset: 0, to: 'willow-gate', toDoor: 'ferry' },
 	],
-	states: {
-		base,
+	states: { base, cleared, flooded },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// The first fare the ferry took, left at the landing.
+		cleared: [prize('first-fare', 2.5, 2)],
+		// Washed up on the path when the water rose.
+		flooded: [prize('mooring-wreck', -1.5, 3.5)],
 	},
+	notes: {
+		'note.change.ferry-landing.cleared': 'The ferryman is back at the landing. The ferry runs to the willow gate now.',
+		'note.change.ferry-landing.flooded': 'High water at the ferry landing. A deep cut runs down from the north door.',
+	},
+	places: [
+		{ state: 'cleared', key: 'story.place.ferry-landing.cleared', text: 'The ferry runs again. Its door stands open across the jetty.', changedNow: true },
+		{ state: 'cleared', key: 'story.place.ferry-landing.cleared-2', text: 'The ferry crosses to the willow gate and back.' },
+		{ state: 'flooded', key: 'story.place.ferry-landing.flooded', text: 'The river has risen over the landing, right up to the path.', changedNow: true },
+		{ state: 'flooded', key: 'story.place.ferry-landing.flooded-2', text: 'A deep cut runs down beside the north door. Dash it, or go round.' },
+	],
 };

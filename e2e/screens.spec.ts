@@ -130,6 +130,23 @@ test('two regions: the map bands the river above the forest, and the family tree
 	for (const right of names) expect(right).toBeLessThanOrEqual(firstRoom + 1);
 	expect(await page.locator('#panel-map').evaluate((e) => e.scrollWidth <= e.clientWidth + 1)).toBe(true);
 
+	// Scrolled halfway down the forest, its name is still in view (it sticks while its band is).
+	const visibleName = () =>
+		page.evaluate(() => {
+			const panel = document.querySelector('#panel-map')!.getBoundingClientRect();
+			return [...document.querySelectorAll<HTMLElement>('.map-band-name')].filter((e) => {
+				const r = e.getBoundingClientRect();
+				return r.top >= panel.top - 1 && r.bottom <= panel.bottom + 1;
+			}).map((e) => e.dataset.area);
+		});
+	await page.locator('#panel-map').evaluate((e) => {
+		const forest = e.querySelector<HTMLElement>('.map-band-forest')!.getBoundingClientRect();
+		e.scrollTop += forest.top + forest.height / 2 - e.getBoundingClientRect().top;
+	});
+	expect(await visibleName()).toContain('forest');
+	await page.locator('#panel-map').evaluate((e) => (e.scrollTop = 0));
+	expect(await visibleName()).toContain('river');
+
 	// Changes show their tells: the troll's mended bridge, the weir, and the river's own turn.
 	await expect(page.locator('#map-ruined-bridge')).toHaveAttribute('data-tell', 'mended');
 	await expect(page.locator('#map-weir')).toHaveAttribute('data-tell', 'collapsed-floor');

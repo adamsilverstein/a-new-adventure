@@ -407,8 +407,12 @@
 
 .map-band-name {
 	grid-column: 1;
-	align-self: center;
+	/* Sticks to the top of the scrolling panel while its band is in view, so a tall band is never unnamed. `top`, since the name's own block axis is sideways. */
+	position: sticky;
+	top: 0.5em;
+	align-self: start;
 	justify-self: center;
+	margin-block: 0.4em;
 	padding-inline: 0.2em;
 	font-size: 0.75em;
 	letter-spacing: 0.08em;

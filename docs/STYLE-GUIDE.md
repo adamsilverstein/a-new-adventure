@@ -74,7 +74,9 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 | `{lastCoinsLost}` | Coins `{lastHeir}` dropped |
 | `{changedPlace}`, `{changedOthers}` | A changed room an heir has seen, and how many more changed |
 | `{stashHider}`, `{stashPlace}` | Who hid a stash, and where |
-| `{toll}` | The troll's toll in coins (30), from the troll's memory (W2-04 provides it) |
+| `{toll}` | The troll's toll in coins (30) for prompts. Not a story fact yet, so the troll's lines don't name the number |
+| `{trollPayer}`, `{trollSparer}`, `{trollSlayer}` | The latest heir who paid, spared or slew the troll (`{oldStagSparer}` and the rest for the stag), from its memory (#278). Absent until one has |
+| `{moment}` | The moment in a guardian's fight a line answers: `fight`, `stuck` or `yield`. For conditions |
 | `{riverTurnPlace}` | A river room the river's turn moved at this handoff that an heir has seen (absent if none) |
 | `{riverTurn}`, `{lastRiverTurn}`, `{riverTurns}` | This handoff's turn (`flood` or `silt`, absent most generations), the last one, and how many so far. Mostly for conditions |
 | `{lastAreaDeaths}` | How many heirs have fallen in `{lastHeir}`'s area (village, forest or river). Mostly for conditions |
@@ -141,10 +143,10 @@ Who: two cutters at the cleared camp, sharing one name. Wants: a safe path and a
 - "No stag at dusk anymore. Only the fawn, watching us from the ferns."
 
 ### Old Tollan, the bridge troll (`troll`, M3a)
-Who: has kept the bridge for a thousand years and remembers the founder. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel. Short sentences, haggles. Draft lines for calibration; W2-08 writes the set.
-- "{toll} coins to cross, {heir}. The bridge doesn't mend itself."
-- "You've {lastHeir}'s chin. They paid. Will you?" (fires when `{lastHeir}` paid)
-- "Fine. Keep your coins. I'll keep my bridge."
+Who: has kept the bridge for a thousand years and remembers the founder, and every heir who paid, spared it or slew it. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel, never threatens the family. Short sentences; haggles, grumbles, teases. When it's beaten it sits down and lets the heir choose; when it's spared it says so at once, and means it. Its lines follow what guardian/ tells story/: talk, the toll paid or short, the spare, the gift, and three moments in its fight (it starts, its club sticks, it yields).
+- "You've {trollPayer}'s chin. They paid. Will you?" (someone in the family paid before)
+- "You had me, and you walked away. I'll not forget that, {heir}." (on the step off the deck)
+- "Hold on. It's stuck. Don't you dare." (its club stuck in the deck)
 
 ### Hobb the ferryman (`ferryman`, M3a)
 Who: poles the ferry from his landing back to the willow gate, once he is back (ferry-landing `cleared`). Wants: a steady boat, the odd fare and a dry crossing. Slow, dry and practical, like Tobin with wet boots.

@@ -14,6 +14,15 @@ import { pick, placeholders, type Facts, type FactValue, type FiredRecord, type 
 /** How long the chronicle line holds; hud/ may keep it for the whole card. */
 export const CHRONICLE_MS = 4000;
 
+/**
+ * Moments in the troll's fight that get a line (#282), by what announces them:
+ * the first hit or wind-up starts the fight, `troll-stuck` is its club stuck in
+ * the deck, `guardian:yielded` its yield. Said once a visit each.
+ */
+const FIGHT_CUES: Readonly<Record<string, 'fight' | 'stuck'>> = { 'troll-heave': 'fight', 'troll-grunt': 'fight', 'troll-snort': 'fight', 'troll-stuck': 'stuck' };
+/** Where the troll's fight lines show: above its head (guardian/'s talk point is 3 m up). */
+const TROLL_LINE_Y = 3.5;
+
 /** Reading time for a bark: a base plus a little per character, within bounds. */
 export const barkMs = (text: string): number => Math.min(7000, Math.max(2500, 1500 + 60 * text.length));
 
@@ -74,8 +83,14 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		if (shown.length > 20) shown.shift();
 	}
 
-	/** Fire the best storylet on `channel` for the current world plus `extra` facts. The caller saves. */
-	function tell(channel: StoryChannel, extra: Record<string, FactValue> = {}, roomId: RoomId | null = null, position: Vec3 | null = null): Storylet | null {
+	/** Fire the best storylet on `channel` for the current world plus `extra` facts, among those `only` allows. The caller saves. */
+	function tell(
+		channel: StoryChannel,
+		extra: Record<string, FactValue> = {},
+		roomId: RoomId | null = null,
+		position: Vec3 | null = null,
+		only: (s: Storylet) => boolean = () => true,
+	): Storylet | null {
 		const save = ctx.kingdom.get();
 		const f = facts(extra);
 		// Seeded by how many lines have fired, so a reload replays the same draw.
@@ -83,7 +98,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const rng = new Rng(save.seed).fork(`story:${save.generation}:${channel}:${fires}`);
 		// A line whose placeholder has no fact (say, a death with no room) would show a raw `{name}`: skip it.
 		const vars = lineVars(f);
-		const sayable = (x: Storylet) => placeholders(t(x.line)).every((name) => name in vars);
+		const sayable = (x: Storylet) => only(x) && placeholders(t(x.line)).every((name) => name in vars);
 		const s = pick(storylets, channel, f, slice.fired, save.generation, rng, sayable);
 		if (!s) return null;
 		const rec = (slice.fired[s.id] ??= { count: 0, lastGeneration: save.generation });
@@ -120,6 +135,18 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 		const at = ctx.entities.interactables.get(`${roomId}:npc:${npcId}`)?.position();
 		const position = at ? { x: at.x, y: at.y + 0.5, z: at.z } : null;
 		if (tell('bark', { npc: npcId, npcId, here: roomId }, roomId, position)) ctx.kingdom.save();
+	}
+
+	/** Fight moments already said this visit, as `<npcId>:<moment>`. */
+	const said = new Set<string>();
+
+	/** A line for a moment in the troll's fight, from its fight lines only, so it never falls back to small talk mid-fight. */
+	function fightMoment(npcId: string, roomId: RoomId | null, moment: string, at: Vec3): void {
+		const key = `${npcId}:${moment}`;
+		if (!roomId || said.has(key)) return;
+		said.add(key);
+		const position = { x: at.x, y: TROLL_LINE_Y, z: at.z };
+		if (tell('bark', { npc: npcId, npcId, here: roomId, moment }, roomId, position, (s) => s.when.moment !== undefined)) ctx.kingdom.save();
 	}
 
 	function clearWitnesses(): void {
@@ -167,7 +194,20 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 
 			c.bus.on('generation:started', ({ generation }) => chronicle(generation));
 			c.bus.on('npc:talked', ({ npcId, roomId }) => answer(npcId, roomId));
-			c.bus.on('room:exited', () => clearWitnesses());
+			c.bus.on('room:exited', () => {
+				clearWitnesses();
+				said.clear();
+			});
+			c.bus.on('enemy:hit', ({ kind, position }) => {
+				if (kind === 'troll') fightMoment('troll', c.entities.currentRoomId, 'fight', position);
+			});
+			c.bus.on('fx:sound', ({ cue, position }) => {
+				const moment = FIGHT_CUES[cue];
+				if (moment && position) fightMoment('troll', c.entities.currentRoomId, moment, position);
+			});
+			c.bus.on('guardian:yielded', ({ guardianId, roomId, position }) => {
+				if (guardianId === 'troll') fightMoment(guardianId, roomId, 'yield', position);
+			});
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn }) => {
 				placeWitnesses(roomId, stateId);
 				const save = c.kingdom.get();

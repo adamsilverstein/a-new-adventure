@@ -1,9 +1,10 @@
 import type { Mixer } from '../mixer';
 import { C5, semis } from '../cues/notes';
+import { stringBank, type VoiceId } from '../string-bank';
 import { makeNoise, Synth } from '../synth';
-import { bass, bed, drum, marimba, mbira } from './instruments';
+import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, STEMS, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type StemId } from './score';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
@@ -17,8 +18,16 @@ const LEAD_IN = 0.15;
  */
 export const MUSIC_TRIM = 2;
 
-/** How much of the small wooden room the music plays in (#255). */
-export const ROOM_WET = 0.24;
+/** The guitars' chorus and echo levels (#262), on top of the hall every bus shares (mixer.ts). */
+export const CHORUS_WET = 0.3;
+export const ECHO_WET = 0.2;
+const ECHO_FEEDBACK = 0.34;
+
+/** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore'];
+
+/** The guitar each stem plays, for warming its notes. The fight's bass is the only muted one. */
+const STEM_VOICE: Record<StemId, VoiceId> = { pad: 'swell', melody: 'nylon', waltz: 'nylon', explore: 'twelve', combat: 'muted' };
 
 /** Where each player stands, left to right, so the band has some width. */
 const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
@@ -55,7 +64,11 @@ export class Music {
 	/** Every stem goes through this on its way to the music bus, so pausing can pull the whole mix down. */
 	private readonly out: GainNode;
 	private readonly trim: GainNode;
-	private readonly room: AudioNode[] = [];
+	/** The guitars' chorus and echo, in front of `out`. */
+	private readonly guitars: GainNode;
+	private readonly fx: AudioNode[] = [];
+	private readonly fxSources: AudioScheduledSourceNode[] = [];
+	private readonly warmed = new Set<number>();
 	private readonly random: () => number;
 	private key: number | null = null;
 	private keyBar = -1;
@@ -82,17 +95,34 @@ export class Music {
 		this.trim = ac.createGain();
 		this.trim.gain.value = MUSIC_TRIM;
 		this.out.connect(this.trim).connect(mixer.bus('music'));
-		this.buildRoom();
+		this.guitars = ac.createGain();
+		this.guitars.connect(this.out);
+		this.buildGuitarFx();
 		const stems = {} as Record<StemId, GainNode>;
 		for (const id of STEMS) {
 			const g = ac.createGain();
 			g.gain.value = this.targets[id];
 			const pan = ac.createStereoPanner();
 			pan.pan.value = STEM_PAN[id];
-			g.connect(pan).connect(this.out);
+			g.connect(pan).connect(GUITAR_STEMS.includes(id) ? this.guitars : this.out);
 			stems[id] = g;
 		}
 		this.stems = stems;
+	}
+
+	/**
+	 * Render every guitar note of the score in `key` ahead of time, off the
+	 * main thread where the page can (StringBank.warm), so a note is ready
+	 * when it's scheduled.
+	 */
+	warm(key: number): void {
+		if (this.warmed.has(key)) return;
+		this.warmed.add(key);
+		const bank = stringBank(this.ac);
+		for (const id of STEMS) {
+			const hzs = SCORE[id].filter((n) => !n.drum && !n.inst && (id !== 'combat' || n.note < -24)).map((n) => C5 * semis(n.note + key));
+			bank.warm(STEM_VOICE[id], new Set(hzs));
+		}
 	}
 
 	/**
@@ -195,38 +225,68 @@ export class Music {
 		for (const id of STEMS) this.stems[id].disconnect();
 		this.out.disconnect();
 		this.trim.disconnect();
-		for (const n of this.room) n.disconnect();
+		this.guitars.disconnect();
+		for (const n of this.fx) n.disconnect();
+		for (const src of this.fxSources) {
+			try {
+				src.stop();
+			} catch {
+				// Never started (a context that was already closed).
+			}
+		}
 	}
 
 	/**
-	 * A small wooden room over the whole mix, so the bars and tines ring into
-	 * a space instead of straight out of the speakers: a convolver over about
-	 * 1.3 s of warm, decaying stereo noise, generated here, so nothing is downloaded.
+	 * A little chorus and a soft echo on the guitars, the ethereal guitar
+	 * sound: two short delays wobbling slowly, one each side, and a dotted
+	 * eighth echo bouncing left and right, darker each time round.
 	 */
-	private buildRoom(): void {
+	private buildGuitarFx(): void {
 		const ac = this.ac;
-		if (typeof (ac as Partial<BaseAudioContext>).createConvolver !== 'function') return;
-		const rate = ac.sampleRate;
-		const len = Math.floor(rate * 1.3);
-		const ir = ac.createBuffer(2, len, rate);
-		for (let ch = 0; ch < 2; ch++) {
-			const data = ir.getChannelData(ch);
-			let lp = 0;
-			for (let i = 0; i < len; i++) {
-				const time = i / rate;
-				// Darker as it decays, like air and wood soaking up the highs.
-				const k = 0.55 + 0.4 * Math.exp(-time * 6);
-				lp += k * ((this.random() * 2 - 1) - lp);
-				// About -60 dB at 1.2 s, with a short gap before the first reflections.
-				data[i] = time < 0.008 ? 0 : lp * Math.exp(-time * 5.8);
-			}
+		if (typeof (ac as Partial<BaseAudioContext>).createDelay !== 'function') return;
+		const chorus = ac.createGain();
+		chorus.gain.value = CHORUS_WET;
+		chorus.connect(this.out);
+		for (const [base, depth, rate, pan] of [
+			[0.014, 0.0025, 0.23, -0.7],
+			[0.019, 0.003, 0.31, 0.7],
+		] as const) {
+			const d = ac.createDelay(0.05);
+			d.delayTime.value = base;
+			const lfo = ac.createOscillator();
+			lfo.frequency.value = rate;
+			const amount = ac.createGain();
+			amount.gain.value = depth;
+			lfo.connect(amount).connect(d.delayTime);
+			lfo.start(ac.currentTime);
+			const p = ac.createStereoPanner();
+			p.pan.value = pan;
+			this.guitars.connect(d).connect(p).connect(chorus);
+			this.fx.push(d, amount, p);
+			this.fxSources.push(lfo);
 		}
-		const conv = ac.createConvolver();
-		conv.buffer = ir;
-		const wet = ac.createGain();
-		wet.gain.value = ROOM_WET;
-		this.out.connect(conv).connect(wet).connect(this.trim);
-		this.room.push(conv, wet);
+		const echo = ac.createGain();
+		echo.gain.value = ECHO_WET;
+		echo.connect(this.out);
+		const time = this.seq.spb * 0.75;
+		const left = ac.createDelay(2);
+		const right = ac.createDelay(2);
+		left.delayTime.value = time;
+		right.delayTime.value = time;
+		const tone = ac.createBiquadFilter();
+		tone.type = 'lowpass';
+		tone.frequency.value = 2600;
+		const fb = ac.createGain();
+		fb.gain.value = ECHO_FEEDBACK;
+		const panL = ac.createStereoPanner();
+		panL.pan.value = -0.8;
+		const panR = ac.createStereoPanner();
+		panR.pan.value = 0.8;
+		this.guitars.connect(tone).connect(left);
+		left.connect(panL).connect(echo);
+		left.connect(right).connect(panR).connect(echo);
+		right.connect(fb).connect(tone);
+		this.fx.push(chorus, echo, left, right, tone, fb, panL, panR);
 	}
 
 	/** The key for notes in `bar` (bars count from the start, not the loop). Notes arrive in time order. */
@@ -234,6 +294,7 @@ export class Music {
 		if (bar !== this.keyBar) {
 			if (this.key === null || bar % BARS === 0 || this.rekeyPending) {
 				this.key = this.opts.key?.() ?? 0;
+				this.warm(this.key);
 				this.rekeyPending = false;
 			}
 			this.keyBar = bar;
@@ -248,20 +309,24 @@ export class Music {
 		// Players are never perfectly on the grid or even: a few milliseconds late and a little uneven in touch.
 		const t = stem === 'pad' ? time : time + this.random() * 0.012;
 		const vel = Math.min(1, note.vel * (0.9 + this.random() * 0.2));
+		if (note.inst === 'mbira') return mbira(s, t, hz, vel * 0.7, dur, 0.06);
+		if (note.inst === 'marimba') return marimba(s, t, hz, vel, 0.08);
+		// A fingerpicked note rings past its written length, until the hand moves on.
+		const damp = dur + 1;
 		switch (stem) {
 			case 'pad':
-				return bed(s, t, hz, note.vel, dur);
+				return s.pluck(t, 'swell', hz, 0.16 * note.vel, { vel: 0.6, swell: 1.1 });
 			case 'melody':
-				return mbira(s, t, hz, vel, dur, 0.13);
+				return s.pluck(t, 'nylon', hz, 0.13 * (0.5 + 0.5 * vel), { vel, damp });
 			case 'waltz':
-				// The low root on one sits on the bass bars; the chord answers higher up.
-				return marimba(s, t, hz, vel, note.note < -12 ? 0.13 : 0.075);
+				// The thumb's root sits a little under the pinch.
+				return s.pluck(t, 'nylon', hz, (note.note < -12 ? 0.09 : 0.06) * (0.5 + 0.5 * vel), { vel, damp });
 			case 'explore':
-				return note.note >= 12 ? mbira(s, t, hz, vel * 0.7, dur, 0.08) : marimba(s, t, hz, vel, 0.085);
+				return s.pluck(t, 'twelve', hz, 0.13 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'combat':
-				// Low notes are the bass bars; the fills' runs and stabs sit higher on the marimba.
+				// Low notes are the muted bass string; the fills' runs and stabs are on the marimba, in support.
 				if (note.drum) return drum(s, t, note.drum, vel);
-				return note.note < -24 ? bass(s, t, hz, vel) : marimba(s, t, hz, vel, 0.09);
+				return note.note < -24 ? s.pluck(t, 'muted', hz, 0.3 * (0.6 + 0.4 * vel), { vel }) : marimba(s, t, hz, vel, 0.09);
 		}
 	}
 }

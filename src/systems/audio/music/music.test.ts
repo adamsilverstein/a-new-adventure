@@ -2,7 +2,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
-import { CLEAR_HANDOVER, Music, PAUSED_LEVEL, ROOM_WET } from '.';
+import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, PAUSED_LEVEL } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
@@ -196,10 +196,11 @@ describe('instruments (#255)', () => {
 		expect(Math.max(...peak(hard))).toBeLessThan(Math.max(...peak(soft)) * 2);
 	});
 
-	it('plays the music in a room built in code', () => {
+	it('puts a chorus and an echo on the guitars (#262)', () => {
 		const ac = new FakeAudioContext();
 		new Music(ac as unknown as BaseAudioContext, new Mixer(ac as unknown as BaseAudioContext, DEFAULT_SETTINGS), { noise: () => 0.5 });
-		expect(ac.gains.some((g) => g.gain.value === ROOM_WET)).toBe(true);
+		expect(ac.gains.some((g) => g.gain.value === CHORUS_WET)).toBe(true);
+		expect(ac.gains.some((g) => g.gain.value === ECHO_WET)).toBe(true);
 	});
 });
 

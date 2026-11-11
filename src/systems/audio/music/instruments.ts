@@ -2,11 +2,11 @@ import type { Synth } from '../synth';
 import type { NoteEvent } from './score';
 
 /**
- * The storybook band, played on struck wood and metal so it sounds like real
- * instruments rather than synths (D48, #255): a marimba for the waltz, the
- * arpeggio and the bass, an mbira for the tune, a soft bowed bed under them,
- * a frame drum, a tom and a shaker. Each plays one note into a Synth whose
- * `out` is its stem; a small wooden room (music/index.ts) sits over the mix.
+ * The struck instruments that support the guitars (#262): the marimba for
+ * the fight's runs and stabs, the mbira for the forest's high answers, and
+ * a frame drum, a tom and a shaker. The guitars themselves are plucked
+ * strings (strings.ts, `Synth.pluck`). Each plays one note into a Synth
+ * whose `out` is its stem.
  *
  * Bars and tines are modal: a few sine partials at the instrument's own,
  * mostly inharmonic ratios, the higher ones dying faster, plus a short noise
@@ -71,21 +71,6 @@ export function mbira(s: Synth, t: number, hz: number, vel: number, dur: number,
 	s.noiseBurst(t, 0.008, Math.min(6000, hz * 5), Math.min(5000, hz * 4), g * 0.16 * vel, 1.5, 0.001);
 	// The buzzers on the soundboard rattle along with the tine and fade with it.
 	s.swell(t, 'sawtooth', hz, hz, 0.01, decay * 0.5, g * 0.018, [s.lowpass(Math.min(5000, hz * 6), 0.8)]);
-}
-
-/**
- * A soft bed under the bar's chord, like a bowed bar: a sine on the note and
- * a quiet one an octave up, slow to bloom, so the bars ring over something.
- */
-export function bed(s: Synth, t: number, hz: number, vel: number, dur: number): void {
-	const len = dur + 1.2;
-	s.swell(t, 'sine', hz, hz, 0.9, len, 0.075 * vel);
-	s.swell(t, 'sine', hz * 2.003, hz * 2.003, 1.1, len * 0.8, 0.018 * vel);
-}
-
-/** The bass: a low marimba bar, a little rounder. */
-export function bass(s: Synth, t: number, hz: number, vel: number): void {
-	modes(s, t, hz, 0.16 * (0.6 + 0.4 * vel), Math.min(1.2, barDecay(hz)), vel * 0.5, MARIMBA);
 }
 
 /** Frame drum, tom and shaker. Skins have their own inharmonic modes, so they're built like the bars. */

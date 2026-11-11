@@ -43,6 +43,8 @@ async function talkAt(page: Page, x: number, z: number): Promise<string | null> 
 			g.press('interact');
 			g.step(2);
 			g.press('interact', false);
+			// Polls the release, so the next call's press is a press: without it, two talks with no frame between lose the second.
+			g.step(1);
 		},
 		[x, z],
 	);

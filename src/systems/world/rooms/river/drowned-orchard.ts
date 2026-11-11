@@ -63,7 +63,7 @@ const silted = deriveState(base, {
 	removeBlocks: ['flood-w', 'flood-ne', 'sinkhole'],
 	addBlocks: [
 		{ id: 'pool-w', kind: 'water', x: -6.5, z: -2, w: 6, d: 7 },
-		{ id: 'driftwood', kind: 'rubble', x: 4, z: -1, w: 1.6, d: 0.5, h: 0.4 },
+		{ id: 'silt-bar', kind: 'rubble', x: 4, z: -1, w: 1.6, d: 0.5, h: 0.4 },
 	],
 });
 

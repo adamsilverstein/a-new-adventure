@@ -60,8 +60,8 @@ export function createLootSystem(): GameSystem {
 	let slice: LootSlice;
 	/** `HeirMods.relicBonus` as of the last `magic:changed`. */
 	let relicBonus = 1;
-	/** Every `pouch:spend` requestId answered this session, so a repeat is ignored. */
-	const answered = new Set<string>();
+	/** Every `pouch:spend` requestId that paid this session, so a repeat can't pay twice. */
+	const paid = new Set<string>();
 	let debugSpends = 0;
 	const markers = new Map<string, RelicMarker>();
 	const offs: (() => void)[] = [];
@@ -208,15 +208,15 @@ export function createLootSystem(): GameSystem {
 
 	/**
 	 * Answer a `pouch:spend` with exactly one of `pouch:spent` or `pouch:refused`, before the emit returns.
-	 * All or nothing, from the pouch only; a requestId already answered is ignored.
+	 * All or nothing, from the pouch only. A repeat of a requestId that already paid is ignored; a refused one may retry.
 	 */
 	function spend({ requestId, coins, reason }: GameEvents['pouch:spend']): void {
-		if (answered.has(requestId)) return;
-		answered.add(requestId);
+		if (paid.has(requestId)) return;
 		if (!canSpend(ctx.run.pouch, coins)) {
 			ctx.bus.emit('pouch:refused', { requestId, coins, reason, pouch: ctx.run.pouch });
 			return;
 		}
+		paid.add(requestId);
 		ctx.run.pouch -= coins;
 		// Before the answer, so a save in its handler can't leave the spent coins behind as a relic on reload.
 		trackCarried();
@@ -348,7 +348,7 @@ export function createLootSystem(): GameSystem {
 					slice = c.kingdom.slice<LootSlice>('loot', newSlice);
 					// A new kingdom starts with no items and may reuse request ids.
 					relicBonus = 1;
-					answered.clear();
+					paid.clear();
 				}),
 			);
 
@@ -360,9 +360,9 @@ export function createLootSystem(): GameSystem {
 			c.debug.action('spend', ((coins: number, reason = 'debug') => {
 				const requestId = `debug-${++debugSpends}`;
 				let answer: string | null = null;
-				const offs = (['pouch:spent', 'pouch:refused'] as const).map((type) => c.bus.on(type, (e) => void (e.requestId === requestId && (answer = type))));
+				const listeners = (['pouch:spent', 'pouch:refused'] as const).map((type) => c.bus.on(type, (e) => void (e.requestId === requestId && (answer = type))));
 				c.bus.emit('pouch:spend', { requestId, coins, reason });
-				for (const off of offs) off();
+				for (const off of listeners) off();
 				return answer;
 			}) as never);
 			c.debug.expose('loot', () => ({

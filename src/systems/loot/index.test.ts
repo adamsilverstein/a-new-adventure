@@ -383,7 +383,7 @@ describe('loot', () => {
 			expect(of('pouch:spent')).toEqual([]);
 		});
 
-		it('answers each request once: a repeated requestId is ignored, so a double press cannot pay twice', async () => {
+		it('ignores a repeat of a requestId that already paid, so a double press cannot pay twice', async () => {
 			const { bus, ctx, enter, of } = await setup();
 			enter('village');
 			ctx.run.pouch = 70;
@@ -392,18 +392,21 @@ describe('loot', () => {
 			expect(ctx.run.pouch).toBe(40);
 			expect(answers(of).map((a) => a.requestId)).toEqual(['toll-1']);
 
-			// A refusal is an answer too; a retry needs a fresh id.
-			ctx.run.pouch = 10;
-			bus.emit('pouch:spend', { requestId: 'toll-2', coins: 30, reason: 'toll' });
-			ctx.run.pouch = 40;
-			bus.emit('pouch:spend', { requestId: 'toll-2', coins: 30, reason: 'toll' });
-			expect(ctx.run.pouch).toBe(40);
-			bus.emit('pouch:spend', { requestId: 'toll-3', coins: 30, reason: 'toll' });
-			expect(ctx.run.pouch).toBe(10);
-			expect(answers(of).map((a) => `${a.requestId}:${a.answer}`)).toEqual(['toll-1:spent', 'toll-3:spent', 'toll-2:refused']);
 		});
 
-		it('forgets answered ids on a kingdom reset, so a new kingdom may reuse them', async () => {
+		it('answers a retry of a refused requestId, and pays once the pouch covers it', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 20;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(20);
+			ctx.run.pouch = 40;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(10);
+			expect(answers(of).map((a) => `${a.requestId}:${a.answer}`)).toEqual(['toll-1:spent', 'toll-1:refused']);
+		});
+
+		it('forgets paid ids on a kingdom reset, so a new kingdom may reuse them', async () => {
 			const { bus, ctx, kingdom, enter, of } = await setup();
 			enter('village');
 			ctx.run.pouch = 30;

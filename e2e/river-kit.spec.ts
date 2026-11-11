@@ -1,3 +1,4 @@
+import { mkdirSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { RIVER_ROOMS } from '../src/systems/world/rooms/river';
 import { bootGame } from './game';
@@ -70,4 +71,35 @@ test('a slam still breaks a weak plank on the river bridge, and it is a gap afte
 	});
 	expect(after.planks).toEqual(['plank-1']);
 	expect(after.gaps).toBe(2);
+});
+
+/** PR media (#284): `PR_MEDIA=1 npx playwright test river-kit -g media` shoots the bridge mid-deck and fallen. */
+test('media: the bridge up close', async ({ page }) => {
+	test.skip(!process.env.PR_MEDIA, 'PR media only');
+	test.setTimeout(120_000);
+	await page.setViewportSize({ width: 1280, height: 720 });
+	const shoot = async (room: string, at: { x: number; z: number }, file: string, state = 'base') => {
+		await bootGame(page, `river-kit-media-${file}`, `room=${room}`);
+		await page.waitForFunction(() => (window.__game as Any).world?.riverKit === true);
+		await page.evaluate(
+			({ room, at, state }) => {
+				const g = window.__game as Any;
+				g.do('setSettings', { damageTaken: 0 });
+				if (state !== 'base') {
+					Object.assign(g.ctx.kingdom.room(room), { stateId: state, changedInGeneration: 1 });
+					// The bridge fell because the troll was slain: no troll on the deck.
+					if (state === 'fallen') g.ctx.kingdom.update((k: Any) => (k.guardians.troll = { ...k.guardians.troll, slain: 1 }));
+					g.do('reloadRoom');
+				}
+				g.ctx.entities.player.teleport({ x: at.x, y: 0, z: at.z });
+			},
+			{ room, at, state },
+		);
+		await page.waitForTimeout(1500);
+		await page.evaluate(() => ((window.__game as Any).ctx.time.speed = 0));
+		mkdirSync('docs/pr-media/284', { recursive: true });
+		await page.screenshot({ path: `docs/pr-media/284/${file}.png` });
+	};
+	await shoot('ruined-bridge', { x: 1.5, z: -0.5 }, 'bridge-deck');
+	await shoot('ruined-bridge', { x: 0, z: 11.5 }, 'bridge-fallen', 'fallen');
 });

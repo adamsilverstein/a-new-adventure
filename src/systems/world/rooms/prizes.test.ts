@@ -48,12 +48,12 @@ function blocked(a: { x: number; z: number }, b: { x: number; z: number }, block
 
 const steps = stepsFromVillage();
 const changed = Object.values(ROOMS)
-	.filter((r) => r.area === 'forest')
+	.filter((r) => r.area === 'forest' || r.area === 'river')
 	.flatMap((room) => Object.keys(room.states).filter((s) => s !== 'base').map((stateId) => ({ room, stateId, state: room.states[stateId]! })));
 
 describe('detour prizes (QA H2)', () => {
-	it('covers every changed forest state', () => {
-		expect(changed.length).toBeGreaterThanOrEqual(30);
+	it('covers every changed forest and river state', () => {
+		expect(changed.filter((c) => c.room.area === 'forest').length).toBeGreaterThanOrEqual(30);
 	});
 
 	for (const { room, stateId, state } of changed) {

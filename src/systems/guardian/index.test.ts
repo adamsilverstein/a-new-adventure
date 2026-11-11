@@ -642,7 +642,10 @@ describe('guardian system, the bridge troll', () => {
 		const seal = s.entities.interactables.get('seal:river-seal')!;
 		expect(seal.enabled()).toBe(true);
 		seal.interact();
-		expect(payloads(s, 'seal:broken').at(-1)).toMatchObject({ sealId: 'river-seal', generation: 2, outcome: 'slain' });
+		// This heir never met the troll, so the seal doesn't name them its slayer.
+		expect(payloads(s, 'seal:broken').at(-1)).toMatchObject({ sealId: 'river-seal', generation: 2, outcome: 'passed' });
+		expect(s.kingdom.get().seals['river-seal']).toMatchObject({ generation: 2, outcome: 'passed' });
+		expect(s.kingdom.get().guardians.troll).toMatchObject({ slain: 1, met: [1] });
 	});
 
 	it('a troll still at the bridge bars its seal until this heir passes, pays or spares it', () => {

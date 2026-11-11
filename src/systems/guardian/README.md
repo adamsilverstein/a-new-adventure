@@ -69,7 +69,7 @@ Old Tollan (40 hp) keeps the ruined bridge. Its spawn's `arena` is the deck, and
 
 ## The seal
 
-The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain, paid or passed), or once the keeper is gone for good (a troll slain by any earlier heir, so a slayer who died before the seal never shuts it for the family). A keeper still there (the stag or its fawn, a spared or paid troll) bars the seal until each heir passes, pays, spares or slays it. The stag has no such hole: once slain its fawn keeps the glade and can be resolved. Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
+The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled once this generation has resolved the seal's keeper (spared, slain, paid or passed), or once the keeper is gone for good (a troll slain by any earlier heir, so a slayer who died before the seal never shuts it for the family; the later heir's seal record says `passed`, since they never met it). A keeper still there (the stag or its fawn, a spared or paid troll) bars the seal until each heir passes, pays, spares or slays it. The stag has no such hole: once slain its fawn keeps the glade and can be resolved. Breaking it writes `kingdom.seals[sealId] = { broken, generation, heirName, outcome }`, saves, and emits `seal:broken`. world/ builds the stone; guardian/ adds a ring of light that brightens when it is ready.
 
 ## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
 

@@ -61,7 +61,8 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	addBlocks: [
 		{ id: 'high-shallows', kind: 'water', x: 2.5, z: 0, w: 3.5, d: 16 },
-		{ id: 'flood-cut', kind: 'gap', x: -1.5, z: -4.5, w: 1.5, d: 7 },
+		// Its east edge meets the north doorway's west jamb, so the threshold itself is dry.
+		{ id: 'flood-cut', kind: 'gap', x: -1.75, z: -4.5, w: 1.5, d: 7 },
 	],
 });
 

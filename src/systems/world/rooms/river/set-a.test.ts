@@ -373,12 +373,14 @@ describe('river set A states (#275)', () => {
 		expect(room.states.silted.blocks.filter((b) => b.kind === 'water').map((b) => b.id)).toEqual(['pool-w']);
 	});
 
-	it('toll-house: the burned shell walks in from the road, and no state opens the ford', () => {
+	it('toll-house: the burned shell walks in from the road, and no state of its own opens the ford, only the fallen bridge', () => {
 		const room = ROOMS['toll-house']!;
 		const box = room.states.scorched.props.find((p) => p.prize)!;
 		expect(reaches(room, 'west', box, false, CHEST_REACH, 'scorched')).toBe(true);
 		for (const stateId of Object.keys(room.states)) {
 			expect(doorBlocked(ROOMS, 'toll-house', stateId, 'ford', 'base', { sealBroken: () => true }), stateId).toBe(true);
+			const fallen = { sealBroken: () => true, stateOf: (id: string) => (id === 'ruined-bridge' ? 'fallen' : 'base') };
+			expect(doorBlocked(ROOMS, 'toll-house', stateId, 'ford', 'base', fallen), `${stateId}, bridge fallen`).toBe(false);
 			expect(room.states[stateId]!.tell?.kind, stateId).not.toBe('barricaded');
 		}
 	});

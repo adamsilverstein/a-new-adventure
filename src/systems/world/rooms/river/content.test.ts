@@ -1,9 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { RIVER_NOTES, RIVER_PLACES, RIVER_ROOMS, ROOMS } from '..';
+import { RIVER_NOTES, RIVER_PLACES, RIVER_PRIZES, RIVER_ROOMS, ROOMS } from '..';
 import type { RoomDef } from '../types';
 import { gatherContent, prize, type RiverRoomContent } from './content';
 
-const REASONS = ['died', 'fought', 'smashed', 'visited', 'time', 'spared', 'slain', 'paid', 'flood'];
 const changed = RIVER_ROOMS.flatMap((room) => Object.keys(room.states).filter((s) => s !== 'base').map((stateId) => ({ room, stateId })));
 
 describe('gatherContent', () => {
@@ -30,22 +29,33 @@ describe('gatherContent', () => {
 });
 
 describe('river state lines (#275)', () => {
-	it('keys every note to a real room, state and deed', () => {
+	it('keys every prize to a changed state its room has', () => {
+		for (const [room, byState] of Object.entries(RIVER_PRIZES)) {
+			for (const state of Object.keys(byState)) {
+				expect(state, `${room}/${state}`).not.toBe('base');
+				expect(ROOMS[room]?.states[state], `${room}/${state}`).toBeDefined();
+			}
+		}
+	});
+
+	it('keys every note to a changed state its room has, and any deed to one that state lists', () => {
 		for (const key of Object.keys(RIVER_NOTES)) {
-			const [, , room, state, reason, ...rest] = key.split('.');
+			const [, , room, state, deed, ...rest] = key.split('.');
 			expect(key.startsWith('note.change.'), key).toBe(true);
-			expect(ROOMS[room!]?.states[state!], key).toBeDefined();
-			if (reason) expect(REASONS, key).toContain(reason);
+			expect(state, key).not.toBe('base');
+			const def = ROOMS[room!]?.states[state!];
+			expect(def, key).toBeDefined();
+			if (deed) expect(def!.deeds ?? [], key).toContain(deed);
 			expect(rest, key).toEqual([]);
 		}
 	});
 
-	it('keys every place line to its own room and state, once each', () => {
+	it('keys every place line to a state its room has, once each', () => {
 		const keys = RIVER_PLACES.map((p) => p.key);
 		expect(new Set(keys).size).toBe(keys.length);
 		for (const p of RIVER_PLACES) {
 			expect(ROOMS[p.room]!.states[p.state], p.key).toBeDefined();
-			expect(p.key.startsWith(`story.place.${p.room}.${p.state}`), p.key).toBe(true);
+			expect(p.key, p.key).toMatch(new RegExp(`^story\\.place\\.${p.room}\\.${p.state}(-\\d+)?$`));
 		}
 	});
 

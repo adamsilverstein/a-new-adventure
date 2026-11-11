@@ -27,6 +27,19 @@ describe('river states B2: weir and otter-holt (#276)', () => {
 		expect(dashesFrom(weir, 'flooded', 'south', pond, { breaking: true }, 1.5)).toBe(base + 1);
 	});
 
+	it('weir: high water follows the collapse, and the fallen west post stays down', () => {
+		const { flooded, collapsed } = weir.states;
+		expect(flooded!.from).toEqual(['base', 'collapsed']);
+		const ids = (stateId: string) => weir.states[stateId]!.blocks.map((b) => b.id);
+		expect(ids('base')).toContain('weir-post-w');
+		expect(ids('collapsed')).not.toContain('weir-post-w');
+		expect(ids('flooded')).not.toContain('weir-post-w');
+		// Nothing the collapse added outlasts the flood.
+		const added = collapsed!.blocks.filter((b) => !ids('base').includes(b.id)).map((b) => b.id);
+		expect(added).toEqual(expect.arrayContaining(['weir-boards', 'cairn']));
+		for (const id of added) expect(ids('flooded'), id).not.toContain(id);
+	});
+
 	it('weir/collapsed: the jammed boards walk the landing over to the west bank', () => {
 		expect(dashesFrom(weir, 'base', 'south', arrival(weir, 'west'), { breaking: true })).toBe(1);
 		expect(dashesFrom(weir, 'collapsed', 'south', arrival(weir, 'west'), { breaking: true })).toBe(0);

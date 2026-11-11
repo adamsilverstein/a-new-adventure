@@ -1,4 +1,4 @@
-import { BoxGeometry, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, PlaneGeometry, SphereGeometry } from 'three';
+import { BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, PlaneGeometry, SphereGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import { lumpy, Parts } from '../parts';
 import { parts, RIVER, wrap } from './common';
@@ -43,6 +43,8 @@ export interface WaterOptions {
 	 * one river with no wall between them.
 	 */
 	banks?: readonly WaterBank[];
+	/** Stones showing in a ford, as a share of the usual scatter. Default 1. */
+	stones?: number;
 }
 
 /**
@@ -52,16 +54,18 @@ export interface WaterOptions {
  * gap over it reads as a drop by value alone (#143). Faces point inward, like
  * `pit`, so nothing shows outside the room. Top of the lip at y = 0.
  */
-export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = false, banks }: WaterOptions): WaterPiece {
+export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = false, banks, stones = 1 }: WaterOptions): WaterPiece {
 	const p = new Parts(seed);
 	const level = depth !== undefined ? -depth : shallow ? WATER_LEVEL.shallow : WATER_LEVEL.deep;
 	const lipH = -level + 0.35;
+	const surface = shallow ? RIVER.shallow : RIVER.deep;
 	const flat = (x: number, z: number, sw: number, sd: number, y: number, color: number, tint = 0.02) =>
 		p.add(new PlaneGeometry(sw, sd).rotateX(-Math.PI / 2), { color, at: [x, level + y, z], tint });
-	flat(0, 0, w, d, 0, shallow ? RIVER.shallow : RIVER.deep, 0.03);
-	// A paler margin where the bed shelves up to the bank.
+	flat(0, 0, w, d, 0, surface, 0.03);
+	// A paler margin where the bed shelves up to the bank, in two steps so it doesn't read as a kerb.
 	const m = Math.min(0.55, Math.min(w, d) * 0.2);
 	const margin = shallow ? RIVER.ford : RIVER.shallow;
+	const shelf = new Color(margin).lerp(new Color(surface), 0.55).getHex();
 	const sides = banks ?? [
 		{ side: 'n', from: -w / 2, to: w / 2 },
 		{ side: 's', from: -w / 2, to: w / 2 },
@@ -74,27 +78,30 @@ export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = f
 		const c = (from + to) / 2;
 		const ns = side === 'n' || side === 's';
 		const sign = side === 'n' || side === 'w' ? -1 : 1;
-		const edge = sign * (ns ? d : w) / 2;
+		const edge = (sign * (ns ? d : w)) / 2;
 		// The lip: an inward-facing earth wall from the floor down past the surface.
 		const ry = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[side];
 		p.add(new PlaneGeometry(len, lipH, Math.max(1, Math.round(len)), 1), { color: 0x1a120c, top: RIVER.mud, at: ns ? [c, -lipH / 2, edge] : [edge, -lipH / 2, c], rot: [0, ry, 0], tint: 0.05 });
-		const inset = edge - sign * (m / 2);
-		if (ns) flat(c, inset, len, m, 0.004, margin);
-		else flat(inset, c, m, len, 0.004, margin);
-		// Broken foam along the bank.
-		const at = edge - sign * 0.1;
-		let t = from + 0.1;
-		while (t < to - 0.3) {
-			const end = Math.min(to - 0.1, t + 0.3 + p.rng.next() * 0.7);
-			const mid = (t + end) / 2;
-			if (ns) flat(mid, at, end - t, 0.07, 0.008, RIVER.foam);
-			else flat(at, mid, 0.07, end - t, 0.008, RIVER.foam);
-			t = end + 0.15 + p.rng.next() * 0.5;
+		const band = (offset: number, width: number, color: number, y: number) => {
+			const at = edge - sign * (offset + width / 2);
+			if (ns) flat(c, at, len, width, y, color);
+			else flat(at, c, width, len, y, color);
+		};
+		band(0, m * 0.45, margin, 0.004);
+		band(m * 0.45, m * 0.55, shelf, 0.003);
+		// Foam caught against the bank: a broken froth line hugging the edge, never a ruled one.
+		const froth = new Color(RIVER.foam).lerp(new Color(surface), 0.45).getHex();
+		let t = from + 0.05 + p.rng.next() * 0.2;
+		while (t < to - 0.05) {
+			const r = 0.025 + p.rng.next() * 0.04;
+			const at = edge - sign * (0.03 + r + p.rng.next() * p.rng.next() * 0.14);
+			p.add(new CircleGeometry(r, 5).rotateX(-Math.PI / 2), { color: p.rng.next() < 0.4 ? RIVER.foam : froth, at: ns ? [t, level + 0.008, at] : [at, level + 0.008, t], scale: ns ? [2.4, 1, 1] : [1, 1, 2.4], tint: 0.05 });
+			t += 0.1 + p.rng.next() * p.rng.next() * 0.7;
 		}
 	}
 	if (shallow) {
 		// Stones breaking the surface: the ford's stepping line and a scatter of cobbles.
-		const n = Math.max(3, Math.round((w * d) / 1.5));
+		const n = Math.max(stones > 0 ? 2 : 0, Math.round(((w * d) / 1.5) * stones));
 		for (let i = 0; i < n; i++) {
 			const s = 0.12 + p.rng.next() * 0.2;
 			p.add(lumpy(new DodecahedronGeometry(s, 0), 0.25, seed + i), {
@@ -122,20 +129,40 @@ export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = f
 	mesh.userData.noCutaway = true;
 	group.add(mesh);
 
-	// The current: streak lanes across the stream, each repeating every FLOW_PERIOD along it.
-	const alongX = (along ?? (w >= d ? 'x' : 'z')) === 'x';
+	// The current: lanes of faint streaks, each lane's pattern repeating every FLOW_PERIOD along it.
+	const banked = (side: WaterBank['side']) => {
+		const full = side === 'n' || side === 's' ? w : d;
+		return sides.filter((b) => b.side === side).reduce((n, b) => n + (b.to - b.from), 0) >= full - 0.01;
+	};
+	// Run the current between banked ends where the given banks allow, so its streaks never slide out past an open edge.
+	const xClosed = banked('w') && banked('e');
+	const zClosed = banked('n') && banked('s');
+	const alongX = (along ?? (xClosed !== zClosed ? (xClosed ? 'x' : 'z') : w >= d ? 'x' : 'z')) === 'x';
 	const len = alongX ? w : d;
+	const [upOpen, downOpen] = alongX ? [!banked('w'), !banked('e')] : [!banked('n'), !banked('s')];
 	const across = (alongX ? d : w) - 2 * m;
 	const f = new Parts(seed + 1);
-	const lanes = Math.max(1, Math.floor(across / 0.4));
+	const lanes = Math.max(1, Math.floor(across / 0.5));
+	const tone = (k: number) => new Color(surface).lerp(new Color(RIVER.streak), k).getHex();
 	for (let j = 0; j < lanes; j++) {
+		if (lanes > 1 && f.rng.next() < 0.25) continue;
 		const c = -across / 2 + (j + 0.5) * (across / lanes) + (f.rng.next() - 0.5) * 0.15;
 		const offset = f.rng.next() * FLOW_PERIOD;
-		const sl = 0.35 + f.rng.next() * 0.45;
-		// From a period upstream to the downstream edge: streaks past either edge sit under the floor, behind the lip.
-		for (let t = -len / 2 - FLOW_PERIOD + offset; t < len / 2; t += FLOW_PERIOD) {
-			const mid = t + sl / 2;
-			f.add(new BoxGeometry(alongX ? sl : 0.04, 0.004, alongX ? 0.04 : sl), { color: RIVER.streak, at: alongX ? [mid, level + 0.012, c] : [c, level + 0.012, mid], tint: 0.08 });
+		// Two streaks per period, of different lengths and a little apart, so a lane reads as ripples, not road markings.
+		const pattern = [0, 1].map(() => ({ at: f.rng.next() * FLOW_PERIOD * 0.8, sl: 0.2 + f.rng.next() * 0.4, side: (f.rng.next() - 0.5) * 0.18, wide: 0.025 + f.rng.next() * 0.035, color: tone(0.35 + f.rng.next() * 0.3) }));
+		// From a period upstream to the downstream edge: streaks past a banked end sit under the floor, behind the lip.
+		// An open end has no lip to hide them, so they stop short of it.
+		const first = upOpen ? -len / 2 : -len / 2 - FLOW_PERIOD;
+		for (let t = first + offset; t < len / 2; t += FLOW_PERIOD) {
+			for (const s of pattern) {
+				const t0 = t + s.at;
+				if (upOpen && t0 < -len / 2) continue;
+				if (downOpen && t0 + s.sl + FLOW_PERIOD > len / 2) continue;
+				if (t0 > len / 2) continue;
+				const mid = t0 + s.sl / 2;
+				const lat = c + s.side;
+				f.add(new BoxGeometry(alongX ? s.sl : s.wide, 0.004, alongX ? s.wide : s.sl), { color: s.color, at: alongX ? [mid, level + 0.012, lat] : [lat, level + 0.012, mid], tint: 0.04 });
+			}
 		}
 	}
 	const flow = new Group();

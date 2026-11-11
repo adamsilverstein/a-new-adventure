@@ -1,3 +1,4 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
 
 /**
@@ -32,6 +33,46 @@ const base: RoomStateDef = {
 	],
 };
 
+/**
+ * Reeds (visited, time): a reed bed has closed the island's west shore, so the dash on from the
+ * west bank lands only at the south end, and the reeds hide a heron's nest. Short of the south
+ * wall and the north channel, so rushers chasing round it never wedge (Polish #139).
+ */
+const overgrown = deriveState(base, {
+	label: 'Reeds closed the west shore of the island',
+	tell: { kind: 'overgrown', label: 'tell.overgrown' },
+	deeds: ['visited', 'time', 'fought'],
+	removeBlocks: ['shore-w'],
+	addBlocks: [
+		{ id: 'reeds-w', kind: 'tree', x: -3.1, z: 0.4, w: 1.3, d: 7.3, h: 1.2 },
+		{ id: 'shore-w-s', kind: 'water', x: -3.4, z: 6.4, w: 0.7, d: 3.2 },
+	],
+	addProps: [{ id: 'prize-heron-nest', kind: 'chest', x: -1.2, z: -1.6, loot: 12, prize: true }],
+});
+
+/**
+ * High water (the river's turn): a new channel cuts the island's east end off, so the heron rocks
+ * and the chest stand on their own islet, a dash further on. The rushers keep to what is left.
+ */
+const flooded = deriveState(base, {
+	label: 'High water cut the east end off the island',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	// From the north channel to the south wall, running into the north channel; the north shore stops either side of it.
+	removeBlocks: ['shore-n'],
+	addBlocks: [
+		{ id: 'shore-n-w', kind: 'water', x: 1.1, z: -2.9, w: 8.3, d: 0.7 },
+		{ id: 'shore-n-e', kind: 'water', x: 8.375, z: -2.9, w: 3.25, d: 0.7 },
+		{ id: 'flood-channel', kind: 'gap', x: 6, z: 2.375, w: 1.5, d: 11.25 },
+		{ id: 'flood-shore', kind: 'water', x: 4.9, z: 2.6, w: 0.7, d: 10.8 },
+	],
+	addProps: [{ id: 'prize-island-wreck', kind: 'chest', x: -1.6, z: 5.8, loot: 12, prize: true }],
+	spawns: [
+		{ id: 'island-rusher', kind: 'rusher', x: 2.5, z: 4.5 },
+		{ id: 'island-weak', kind: 'weak-rusher', x: 2.5, z: -0.5 },
+	],
+});
+
 export const heronIsland: RoomDef = {
 	id: 'heron-island',
 	name: 'room.heron-island',
@@ -43,5 +84,5 @@ export const heronIsland: RoomDef = {
 		{ id: 'west', side: 'west', offset: 0, to: 'stepping-stones', toDoor: 'east' },
 		{ id: 'north', side: 'north', offset: 0, to: 'fishers-hut', toDoor: 'south' },
 	],
-	states: { base },
+	states: { base, overgrown, flooded },
 };

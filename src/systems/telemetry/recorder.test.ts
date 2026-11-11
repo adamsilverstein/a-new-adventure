@@ -8,7 +8,7 @@ import type { RunRecord } from './schema';
 function setup() {
 	const bus = new EventBus<GameEvents>();
 	let now = 1000;
-	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[] };
+	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[], hearts: 3, savedTurn: null as { kind: string; rooms: string[] } | null };
 	const view: RecorderView = {
 		pouch: () => state.pouch,
 		dashing: () => state.dashing,
@@ -18,6 +18,10 @@ function setup() {
 		changedRooms: () => state.saved,
 		tells: () => state.tells,
 		doorCount: (roomId) => ({ village: 3, 'woodcutter-camp': 4 })[roomId] ?? 2,
+		hearts: () => ({ hearts: state.hearts, max: 3 }),
+		route: (roomId) => (({ 'reed-shallows': 'south-bank', 'mill-race': 'south-bank', 'heron-island': 'islands', 'old-ford': 'ford' }) as const)[roomId] ?? null,
+		perchedCasters: (roomId, stateId) => (roomId === 'reed-shallows' && stateId === 'base' ? 2 : roomId === 'weir' ? 1 : 0),
+		riverTurn: () => state.savedTurn,
 	};
 	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1 });
 	const advance = (ms: number) => {
@@ -335,9 +339,32 @@ describe('TelemetryRecorder', () => {
 		bark('bark');
 		bark('bark');
 		bark('chronicle');
+		bus.emit('player:interact', { position: vec3(), targetId: 'village:npc:smith' });
 		bus.emit('npc:talked', { npcId: 'smith', roomId: 'village' });
 		bus.emit('storylet:fired', { storyletId: 's1', channel: 'bark', roomId: 'village' });
-		expect(run(0).story).toEqual({ barks: { bark: 2, chronicle: 1 }, npcTalks: 1, storylets: 1 });
+		expect(run(0).story).toEqual({ barks: { bark: 2, chronicle: 1 }, npcTalks: 1, talksByNpc: { smith: 1 }, npcReplies: 0, storylets: 1 });
+	});
+
+	it('counts a talk only when the player pressed Talk: the troll answering a toll, a spare or its gift is a reply', () => {
+		const { bus, rec, startRun, run } = setup();
+		startRun(1);
+		const talked = () => bus.emit('npc:talked', { npcId: 'troll', roomId: 'ruined-bridge' });
+		// Pay pressed on the toll post with a short pouch: the troll answers, but nobody asked it.
+		bus.emit('player:interact', { position: vec3(), targetId: 'ruined-bridge:toll-post' });
+		talked();
+		// The spare and the gift come with no press at all.
+		rec.step(vec3());
+		talked();
+		// Its own Talk prompt.
+		bus.emit('player:interact', { position: vec3(), targetId: 'ruined-bridge:npc:troll' });
+		talked();
+		// One press is one talk: a second line in the same step is the troll's own.
+		talked();
+		// A press from an earlier step doesn't carry over.
+		bus.emit('player:interact', { position: vec3(), targetId: 'ruined-bridge:npc:troll' });
+		rec.step(vec3());
+		talked();
+		expect(run(0).story).toMatchObject({ npcTalks: 1, talksByNpc: { troll: 1 }, npcReplies: 4 });
 	});
 
 	it('records guardian attempts, yields, outcomes and the seal', () => {
@@ -350,10 +377,14 @@ describe('TelemetryRecorder', () => {
 		bus.emit('seal:broken', { sealId: 'forest', roomId: 'seal-stone', generation: 1, heirName: 'A', outcome: 'spared' });
 		expect(run(0).guardian).toEqual({
 			attempts: 1,
-			encounters: [{ guardianId: 'old-stag', disposition: 'wary', msIntoRun: 0 }],
+			encounters: [{ guardianId: 'old-stag', roomId: 'guardian-glade', disposition: 'wary', msIntoRun: 0, pouch: 0 }],
 			yielded: 1,
 			outcomes: [{ guardianId: 'old-stag', outcome: 'spared', msIntoRun: 4000 }],
 			sealBroken: true,
+			fights: [],
+			tolls: [],
+			tollsRefused: [],
+			results: {},
 		});
 	});
 
@@ -474,5 +505,240 @@ describe('TelemetryRecorder', () => {
 		expect(run.prizesInChangedRooms).toBe(0);
 		expect(run.rooms[0]!.hitsTaken).toBe(0);
 		expect(run.changedRoomsEntered[0]!.sawTell).toBe(false);
+	});
+
+	describe('M3a: the troll, the toll and the river', () => {
+		const TROLL = 'ruined-bridge:troll';
+		const enter = (bus: EventBus<GameEvents>, roomId: string, stateId = 'base', fromRoomId: string | null = null) => bus.emit('room:entered', { roomId, stateId, fromRoomId, doorId: null, spawn: vec3() });
+		const meet = (bus: EventBus<GameEvents>, disposition: 'wary' | 'friendly' = 'wary') => {
+			enter(bus, 'ruined-bridge');
+			bus.emit('guardian:encountered', { guardianId: 'troll', roomId: 'ruined-bridge', disposition, generation: 1 });
+			bus.emit('enemy:spawned', { id: TROLL, kind: 'troll', roomId: 'ruined-bridge', position: vec3() });
+		};
+		const cue = (bus: EventBus<GameEvents>, name: string) => bus.emit('fx:sound', { cue: name });
+		const hurt = (bus: EventBus<GameEvents>, state: { hearts: number }, amount = 0.5) => {
+			state.hearts -= amount;
+			bus.emit('player:damaged', { amount, hearts: state.hearts, maxHearts: 3, sourceId: TROLL, position: vec3() });
+		};
+		const strike = (bus: EventBus<GameEvents>) => bus.emit('combat:hit', { attackerId: 'player', targetId: TROLL, team: 'enemy', amount: 1, position: vec3() });
+
+		it('times a troll fight to the kneel and counts its moves and the ones that landed', () => {
+			const { bus, state, advance, startRun, run } = setup();
+			startRun(1);
+			state.pouch = 12;
+			advance(5000);
+			meet(bus);
+			// Wind-ups before the fight (none can happen, but a stray cue must not count).
+			cue(bus, 'troll-slam');
+			advance(1000);
+			bus.emit('enemy:telegraph', { id: TROLL, position: vec3(), durationMs: 1000 });
+			cue(bus, 'troll-heave');
+			advance(1000);
+			cue(bus, 'troll-slam');
+			hurt(bus, state);
+			advance(3000);
+			cue(bus, 'troll-heave');
+			cue(bus, 'troll-slam');
+			cue(bus, 'troll-stuck');
+			strike(bus);
+			strike(bus);
+			advance(4000);
+			cue(bus, 'troll-grunt');
+			hurt(bus, state);
+			cue(bus, 'troll-snort');
+			advance(21000);
+			bus.emit('guardian:yielded', { guardianId: 'troll', roomId: 'ruined-bridge', position: vec3() });
+			// Cues after the kneel (its sit, its fall) are not moves.
+			cue(bus, 'troll-slam');
+			strike(bus);
+			bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'slain', generation: 1 });
+
+			expect(run(0).guardian.encounters).toEqual([{ guardianId: 'troll', roomId: 'ruined-bridge', disposition: 'wary', msIntoRun: 5000, pouch: 12 }]);
+			expect(run(0).guardian.fights).toEqual([
+				{
+					guardianId: 'troll',
+					roomId: 'ruined-bridge',
+					startedMs: 6000,
+					kneelMs: 29000,
+					end: 'slain',
+					moves: { slam: 2, stuck: 1, lob: 1, sweep: 1 },
+					landed: { slam: 1, lob: 1, sweep: 0 },
+					hitsTaken: 2,
+					heartsLost: 1,
+					blows: 3,
+					heartsAtKneel: 2,
+					maxHearts: 3,
+				},
+			]);
+			expect(run(0).timeline.map((e) => e.type)).toContain('fight:started');
+		});
+
+		it('starts the fight on the heir\'s first blow too, and never counts a guardian as a skipped fight', () => {
+			const { bus, startRun, run } = setup();
+			startRun(1);
+			meet(bus);
+			strike(bus);
+			bus.emit('room:exited', { roomId: 'ruined-bridge' });
+			expect(run(0).guardian.fights).toMatchObject([{ blows: 1, end: 'fled', kneelMs: null, heartsAtKneel: null }]);
+			expect(run(0).decisions.fightsSkipped).toBe(0);
+		});
+
+		it('gives each heir one troll result: the outcome, else died in its room, else fled', () => {
+			const { bus, startRun, die, run } = setup();
+			// Fought and left: fled. Then came back and died to it.
+			startRun(1);
+			meet(bus);
+			strike(bus);
+			bus.emit('room:exited', { roomId: 'ruined-bridge' });
+			meet(bus);
+			strike(bus);
+			die('ruined-bridge', TROLL);
+			expect(run(0).guardian.fights.map((f) => f.end)).toEqual(['fled', 'died']);
+			expect(run(0).guardian.results).toEqual({ troll: 'died' });
+			expect(run(0).death?.killer).toBe('troll');
+
+			// Looked at it and walked away to die elsewhere: fled, with no fight.
+			startRun(2);
+			meet(bus);
+			bus.emit('room:exited', { roomId: 'ruined-bridge' });
+			enter(bus, 'old-ford');
+			die('old-ford', 'old-ford:r1');
+			expect(run(1).guardian).toMatchObject({ fights: [], results: { troll: 'fled' } });
+
+			// Paid.
+			startRun(3);
+			meet(bus);
+			bus.emit('guardian:toll', { guardianId: 'troll', roomId: 'ruined-bridge', coins: 30, generation: 3 });
+			bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'paid', generation: 3 });
+			die('river-seal');
+			expect(run(2).guardian).toMatchObject({ tolls: [{ guardianId: 'troll', coins: 30 }], results: { troll: 'paid' }, fights: [] });
+		});
+
+		it('keeps a fight spared by walking out of the room as spared, not fled', () => {
+			const { bus, startRun, run } = setup();
+			startRun(1);
+			meet(bus);
+			strike(bus);
+			bus.emit('guardian:yielded', { guardianId: 'troll', roomId: 'ruined-bridge', position: vec3() });
+			bus.emit('room:exited', { roomId: 'ruined-bridge' });
+			bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'spared', generation: 1 });
+			bus.emit('run:ended', { runId: 'x', cause: 'banked', durationMs: 1 });
+			expect(run(0).guardian.fights.map((f) => f.end)).toEqual(['spared']);
+			expect(run(0).guardian.results).toEqual({ troll: 'spared' });
+		});
+
+		it('leaves a fight open and writes no result when the tab closes mid-fight', () => {
+			const { bus, rec, startRun, run } = setup();
+			startRun(1);
+			meet(bus);
+			strike(bus);
+			rec.abandon();
+			expect(run(0).guardian.fights[0]!.end).toBeNull();
+			expect(run(0).guardian.results).toEqual({});
+		});
+
+		it('records a pay press the pouch could not cover, and ignores other refusals', () => {
+			const { bus, advance, startRun, run } = setup();
+			startRun(1);
+			advance(700);
+			bus.emit('pouch:refused', { requestId: 'toll:ruined-bridge:1:1', coins: 30, reason: 'toll', pouch: 12 });
+			bus.emit('pouch:refused', { requestId: 'x', coins: 5, reason: 'shop', pouch: 1 });
+			expect(run(0).guardian.tollsRefused).toEqual([{ coins: 30, pouch: 12, msIntoRun: 700 }]);
+		});
+
+		it('counts deflects tried, sent back and landed', () => {
+			const { bus, startRun, run } = setup();
+			startRun(1);
+			bus.emit('projectile:swatted', { id: 'c#1', position: vec3() });
+			bus.emit('projectile:deflected', { id: 'c#2', position: vec3() });
+			bus.emit('projectile:deflected', { id: 'c#3', position: vec3() });
+			// One returned bolt can report two bodies; it landed once. The heir's own swing is not a deflect.
+			bus.emit('combat:hit', { attackerId: 'deflect:c#2', targetId: 'c', team: 'enemy', amount: 2, position: vec3() });
+			bus.emit('combat:hit', { attackerId: 'deflect:c#2', targetId: 'd', team: 'enemy', amount: 2, position: vec3() });
+			bus.emit('combat:hit', { attackerId: 'player', targetId: 'c', team: 'enemy', amount: 1, position: vec3() });
+			expect(run(0).river.deflects).toEqual({ swatted: 1, returned: 2, landed: 1 });
+		});
+
+		it('records the route, rooms with perched casters, and waystone trips', () => {
+			const { bus, advance, startRun, run } = setup();
+			startRun(1);
+			expect(run(0).river).toEqual({ route: [], turn: null, waystonesLit: [], waystoneUses: [], deflects: { swatted: 0, returned: 0, landed: 0 }, perchedRooms: 0, firstPerchedMs: null });
+			advance(1000);
+			enter(bus, 'willow-gate');
+			enter(bus, 'heron-island');
+			advance(1000);
+			enter(bus, 'weir');
+			enter(bus, 'reed-shallows', 'flooded');
+			enter(bus, 'weir');
+			enter(bus, 'reed-shallows');
+			enter(bus, 'mill-race');
+			enter(bus, 'old-ford');
+			bus.emit('waystone:lit', { waystoneId: 'ws-river', roomId: 'river-seal', generation: 1 });
+			advance(500);
+			bus.emit('waystone:travel', { from: 'ws-river', to: 'ws-village' });
+			expect(run(0).river).toMatchObject({
+				route: ['islands', 'south-bank', 'ford'],
+				perchedRooms: 2,
+				firstPerchedMs: 2000,
+				waystonesLit: ['ws-river'],
+				waystoneUses: [{ from: 'ws-river', to: 'ws-village', msIntoRun: 2500 }],
+			});
+		});
+
+		it('does not give a waystone lit between heirs to the heir who just died', () => {
+			const { bus, startRun, die, run } = setup();
+			startRun(1);
+			die();
+			bus.emit('waystone:lit', { waystoneId: 'ws-river', roomId: 'river-seal', generation: 2 });
+			expect(run(0).river.waystonesLit).toEqual([]);
+		});
+
+		it('gives the river\'s turn to the heir it was announced for, and notes which of its rooms they entered', () => {
+			const { bus, state, startRun, die, run } = setup();
+			startRun(1);
+			die();
+			bus.emit('generation:started', { generation: 2, heirName: 'Heir 2', changedRooms: ['weir', 'chapel'] });
+			bus.emit('region:event', { area: 'river', kind: 'flood', generation: 2, rooms: ['weir', 'mill-race'] });
+			bus.emit('run:started', { runId: 'g2', generation: 2, heirName: 'Heir 2' });
+			enter(bus, 'weir', 'flooded');
+			enter(bus, 'weir', 'flooded');
+			enter(bus, 'chapel', 'burnt');
+			expect(run(0).river.turn).toBeNull();
+			expect(run(1).river.turn).toEqual({ kind: 'flood', rooms: ['weir', 'mill-race'], roomsEntered: ['weir'] });
+			expect(run(1).timeline.map((e) => e.type)).toContain('river:turn');
+			die();
+
+			// A quiet handoff, then a reload mid-generation: the save still says how the river turned.
+			startRun(3);
+			expect(run(2).river.turn).toBeNull();
+			state.savedTurn = { kind: 'silt', rooms: ['old-ford'] };
+			bus.emit('run:started', { runId: 'g3b', generation: 3, heirName: 'Heir 3' });
+			expect(run(3).river.turn).toEqual({ kind: 'silt', rooms: ['old-ford'], roomsEntered: [] });
+		});
+
+		it('counts changed river rooms entered after a tell like any other room', () => {
+			const { bus, rec, state, advance, startRun, run } = setup();
+			startRun(2, ['weir']);
+			enter(bus, 'heron-island');
+			state.tells = [{ roomId: 'weir', via: 'door', x: 0, z: 0 }];
+			rec.step(vec3(1, 0, 1));
+			advance(TELL_LEAD_MS);
+			enter(bus, 'weir', 'flooded', 'heron-island');
+			expect(run(0).changedRoomsEntered).toEqual([{ roomId: 'weir', msIntoRun: TELL_LEAD_MS, sawTell: true }]);
+		});
+	});
+
+	it('fills the M3a fields of a version 2 run', () => {
+		const old = {
+			counts: {},
+			story: { barks: {}, npcTalks: 2, storylets: 1 },
+			guardian: { attempts: 1, encounters: [{ guardianId: 'old-stag', disposition: 'wary', msIntoRun: 5 }], yielded: 0, outcomes: [], sealBroken: false },
+			decisions: {},
+			rooms: [],
+		} as unknown as RunRecord;
+		const r = normalizeRun(old);
+		expect(r.story).toEqual({ barks: {}, npcTalks: 2, talksByNpc: {}, npcReplies: 0, storylets: 1 });
+		expect(r.guardian).toMatchObject({ encounters: [{ guardianId: 'old-stag', roomId: null, pouch: null }], fights: [], tolls: [], tollsRefused: [], results: {} });
+		expect(r.river).toMatchObject({ route: [], turn: null, deflects: { swatted: 0, returned: 0, landed: 0 } });
 	});
 });

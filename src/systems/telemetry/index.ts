@@ -4,7 +4,7 @@ import { registerStrings, t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { copyExport, downloadExport } from './export';
 import { TelemetryRecorder } from './recorder';
-import { buildExport } from './report';
+import { buildExport, riverRoute } from './report';
 import type { SessionRecord, TelemetryExport } from './schema';
 import { clearSessions, loadSessions, saveSessions } from './store';
 import { tellSpots } from './tells';
@@ -124,6 +124,10 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 							.filter(([, r]) => r.changedInGeneration === generation && r.stateId !== 'base')
 							.map(([id]) => id),
 					doorCount: (roomId) => ROOMS[roomId]?.doors.length ?? 0,
+					hearts: () => ({ hearts: c.run.hearts, max: c.run.maxHearts }),
+					route: riverRoute,
+					perchedCasters: (roomId, stateId) => (ROOMS[roomId]?.states[stateId]?.spawns ?? []).filter((spawn) => spawn.kind === 'caster' && spawn.perch).length,
+					riverTurn: (generation) => c.kingdom.get().regionEvents.find((e) => e.area === 'river' && e.generation === generation) ?? null,
 					tells: () => {
 						const def = ROOMS[c.entities.currentRoomId ?? ''];
 						return def ? tellSpots(def, ROOMS, (id) => c.kingdom.get().rooms[id]?.stateId ?? 'base') : [];

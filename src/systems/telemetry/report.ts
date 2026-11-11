@@ -1,5 +1,20 @@
-import { ROOMS } from '../world/rooms';
-import { TELEMETRY_VERSION, type GateSummary, type RunRecord, type SessionRecord, type SessionReport, type TargetCheck, type TelemetryExport } from './schema';
+import { RIVER_SETS, ROOMS } from '../world/rooms';
+import { guardianResults } from './recorder';
+import { TELEMETRY_VERSION, type GateSummary, type GuardianResult, type RiverRoute, type RiverSummary, type RunRecord, type SessionRecord, type SessionReport, type TargetCheck, type TelemetryExport, type TrollMeeting } from './schema';
+
+/** The bridge troll's guardian id (its spawn id in ruined-bridge). */
+export const TROLL_ID = 'troll';
+const FORD_ROOM = 'old-ford';
+
+/** Which way across the river a room is on. willow-gate (the fork) and the rooms past where the banks meet are on none. */
+export function riverRoute(roomId: string): RiverRoute | null {
+	if (roomId === FORD_ROOM) return 'ford';
+	if (roomId !== 'willow-gate' && (RIVER_SETS.a as readonly string[]).includes(roomId)) return 'south-bank';
+	if ((RIVER_SETS.b as readonly string[]).includes(roomId)) return 'islands';
+	return null;
+}
+
+const isRiver = (roomId: string): boolean => ROOMS[roomId]?.area === 'river';
 
 /** Derive the gate signals for one session. */
 export function gateSummary(session: SessionRecord): GateSummary {
@@ -102,7 +117,8 @@ export function heirRuns(sessions: SessionRecord[]): RunRecord[] {
 function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 	const entered = [...a.changedRoomsEntered];
 	for (const e of b.changedRoomsEntered) if (!entered.some((x) => x.roomId === e.roomId)) entered.push(e);
-	return {
+	const turn = b.river.turn ?? a.river.turn;
+	const merged: RunRecord = {
 		...b,
 		activeMs: a.activeMs + b.activeMs,
 		pausedMs: a.pausedMs + b.pausedMs,
@@ -114,14 +130,130 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 		tellsSeen: [...a.tellsSeen, ...b.tellsSeen],
 		prizeChests: [...a.prizeChests, ...b.prizeChests],
 		prizesInChangedRooms: a.prizesInChangedRooms + b.prizesInChangedRooms,
-		guardian: { ...b.guardian, attempts: a.guardian.attempts + b.guardian.attempts, outcomes: [...a.guardian.outcomes, ...b.guardian.outcomes] },
+		counts: { ...b.counts, itemsGranted: [...a.counts.itemsGranted, ...b.counts.itemsGranted] },
+		guardian: {
+			...b.guardian,
+			attempts: a.guardian.attempts + b.guardian.attempts,
+			encounters: [...a.guardian.encounters, ...b.guardian.encounters],
+			outcomes: [...a.guardian.outcomes, ...b.guardian.outcomes],
+			fights: [...a.guardian.fights, ...b.guardian.fights],
+			tolls: [...a.guardian.tolls, ...b.guardian.tolls],
+			tollsRefused: [...a.guardian.tollsRefused, ...b.guardian.tollsRefused],
+		},
+		river: {
+			route: [...new Set([...a.river.route, ...b.river.route])],
+			turn: turn ? { ...turn, roomsEntered: [...new Set([...(a.river.turn?.roomsEntered ?? []), ...(b.river.turn?.roomsEntered ?? [])])] } : null,
+			waystonesLit: [...new Set([...a.river.waystonesLit, ...b.river.waystonesLit])],
+			waystoneUses: [...a.river.waystoneUses, ...b.river.waystoneUses],
+			deflects: { swatted: a.river.deflects.swatted + b.river.deflects.swatted, returned: a.river.deflects.returned + b.river.deflects.returned, landed: a.river.deflects.landed + b.river.deflects.landed },
+			perchedRooms: new Set([...a.rooms, ...b.rooms].filter((v) => perchedIn(v.roomId, v.stateId)).map((v) => v.roomId)).size,
+			firstPerchedMs: a.river.firstPerchedMs ?? b.river.firstPerchedMs,
+		},
+	};
+	// The reload's first half ended with the tab, so it carries no results: read them off the joined record.
+	if (b.endedAt && !b.abandoned) merged.guardian.results = guardianResults(merged);
+	return merged;
+}
+
+const perchedIn = (roomId: string, stateId: string): boolean => (ROOMS[roomId]?.states[stateId]?.spawns ?? []).some((spawn) => spawn.kind === 'caster' && spawn.perch);
+
+/** The M3a counters (15-m3-brief.md, Telemetry) over every heir in the export. */
+export function riverSummary(sessions: SessionRecord[]): RiverSummary {
+	const runs = heirRuns(sessions);
+	const river = runs.filter((r) => r.rooms.some((v) => isRiver(v.roomId)));
+
+	const troll: TrollMeeting[] = [];
+	const trollResults: Partial<Record<GuardianResult, number>> = {};
+	for (const run of runs) {
+		const met = run.guardian.encounters.find((e) => e.guardianId === TROLL_ID);
+		if (!met) continue;
+		const result = run.guardian.results[TROLL_ID] ?? null;
+		if (result) trollResults[result] = (trollResults[result] ?? 0) + 1;
+		troll.push({
+			generation: run.generation,
+			heir: run.heir,
+			disposition: met.disposition,
+			result,
+			pouchAtPost: met.pouch,
+			tollPaid: run.guardian.tolls.filter((t) => t.guardianId === TROLL_ID).reduce((sum, t) => sum + t.coins, 0),
+			fights: run.guardian.fights.filter((f) => f.guardianId === TROLL_ID),
+		});
+	}
+
+	const tolls = runs.flatMap((r) => r.guardian.tolls);
+	const sum = (pick: (r: RunRecord) => number) => runs.reduce((total, r) => total + pick(r), 0);
+	const routes: Record<RiverRoute, number> = { 'south-bank': 0, islands: 0, ford: 0 };
+	for (const run of runs) for (const route of run.river.route) routes[route]++;
+
+	const turned = runs.filter((r) => r.river.turn);
+	const byKind: Record<string, number> = {};
+	for (const run of turned) byKind[run.river.turn!.kind] = (byKind[run.river.turn!.kind] ?? 0) + 1;
+
+	const withChanges = runs.map((r) => ({ offered: r.changedRooms.filter(isRiver), entered: r.changedRoomsEntered.filter((e) => isRiver(e.roomId)) })).filter((r) => r.offered.length > 0);
+	const entered = withChanges.flatMap((r) => r.entered);
+
+	const hitsPerRoom: RiverSummary['hitsPerRoom'] = {};
+	for (const run of runs) {
+		for (const visit of run.rooms) {
+			if (!isRiver(visit.roomId) || visit.durationMs === null) continue;
+			const room = (hitsPerRoom[visit.roomId] ??= { visits: 0, hits: 0, mean: 0, firstVisitHits: null });
+			room.visits++;
+			room.hits += visit.hitsTaken;
+			room.mean = round2(room.hits / room.visits);
+		}
+	}
+	for (const first of firstVisits(sessions, 'river')) if (hitsPerRoom[first.roomId] && hitsPerRoom[first.roomId]!.firstVisitHits === null) hitsPerRoom[first.roomId]!.firstVisitHits = first.hitsTaken;
+
+	return {
+		riverRuns: river.length,
+		troll,
+		trollResults,
+		toll: { paid: tolls.length, coins: tolls.reduce((total, t) => total + t.coins, 0), refused: sum((r) => r.guardian.tollsRefused.length) },
+		deflects: {
+			swatted: sum((r) => r.river.deflects.swatted),
+			returned: sum((r) => r.river.deflects.returned),
+			landed: sum((r) => r.river.deflects.landed),
+			runsWithPerched: runs.filter((r) => r.river.perchedRooms > 0).length,
+			runsThatDeflected: runs.filter((r) => r.river.perchedRooms > 0 && r.river.deflects.returned > 0).length,
+		},
+		routes,
+		turns: { offered: turned.length, seen: turned.filter((r) => r.river.turn!.roomsEntered.length > 0).length, byKind },
+		waystones: { lit: sum((r) => r.river.waystonesLit.length), uses: sum((r) => r.river.waystoneUses.length), runsThatTravelled: runs.filter((r) => r.river.waystoneUses.length > 0).length },
+		itemsByGeneration: runs.filter((r) => r.counts.itemsGranted.length > 0).map((r) => ({ generation: r.generation, heir: r.heir, items: [...r.counts.itemsGranted] })),
+		changedRooms: {
+			runsWithChanges: withChanges.length,
+			runsThatLooked: withChanges.filter((r) => r.entered.length > 0).length,
+			offered: withChanges.reduce((total, r) => total + r.offered.length, 0),
+			entered: entered.length,
+			enteredAfterTell: entered.filter((e) => e.sawTell).length,
+		},
+		hitsPerRoom,
 	};
 }
+
+/** This kingdom's first finished visit to each room of `area`, across every session, oldest first. */
+function firstVisits(sessions: SessionRecord[], area: string): { roomId: string; hitsTaken: number }[] {
+	const seen = new Set<string>();
+	const out: { roomId: string; hitsTaken: number }[] = [];
+	for (const s of sessions) {
+		for (const r of s.runs) {
+			for (const v of r.rooms) {
+				const key = `${s.kingdomId}:${v.roomId}`;
+				if (seen.has(key)) continue;
+				seen.add(key);
+				if (ROOMS[v.roomId]?.area === area && v.durationMs !== null) out.push({ roomId: v.roomId, hitsTaken: v.hitsTaken });
+			}
+		}
+	}
+	return out;
+}
+
+const mean = (values: number[]): number | null => (values.length ? values.reduce((a, b) => a + b, 0) / values.length : null);
 
 const within = (value: number | null, min: number, max: number): boolean | null => (value === null ? null : value >= min && value <= max);
 
 /**
- * The brief's difficulty targets (14-m2-brief.md), checked against every run
+ * The briefs' difficulty targets (14-m2-brief.md, then 15-m3-brief.md), checked against every run
  * in the export, oldest first. One browser is usually one tester; pool several
  * testers' exports to judge the cross-tester targets.
  */
@@ -145,25 +277,14 @@ export function difficultyTargets(sessions: SessionRecord[]): TargetCheck[] {
 	const bankedCoins = runs.reduce((sum, r) => sum + r.loot.banked, 0);
 	const relicRatio = bankedCoins > 0 ? lost / bankedCoins : lost > 0 ? Infinity : null;
 
-	// First visit by this kingdom to each forest room, across every session in the export.
-	const seen = new Set<string>();
-	const firstVisitHits: number[] = [];
-	for (const s of sessions) {
-		for (const r of s.runs) {
-			for (const v of r.rooms) {
-				const key = `${s.kingdomId}:${v.roomId}`;
-				if (seen.has(key)) continue;
-				seen.add(key);
-				if (ROOMS[v.roomId]?.area === 'forest' && v.durationMs !== null) firstVisitHits.push(v.hitsTaken);
-			}
-		}
-	}
-	const hitsMean = firstVisitHits.length ? firstVisitHits.reduce((a, b) => a + b, 0) / firstVisitHits.length : null;
+	const firstVisitHits = firstVisits(sessions, 'forest').map((v) => v.hitsTaken);
+	const hitsMean = mean(firstVisitHits);
 
 	const withChanges = ended.filter((r) => r.changedRooms.length > 0);
 	const looked = withChanges.filter((r) => r.changedRoomsEntered.length > 0).length;
 
-	const outcomes = new Set(runs.flatMap((r) => r.guardian.outcomes.map((o) => o.outcome)));
+	// The forest's guardian only: the troll has its own target below.
+	const outcomes = new Set(runs.flatMap((r) => r.guardian.outcomes.filter((o) => o.guardianId !== TROLL_ID).map((o) => o.outcome)));
 	const bothOutcomes = outcomes.size ? outcomes.has('spared') && outcomes.has('slain') : null;
 
 	return [
@@ -210,9 +331,111 @@ export function difficultyTargets(sessions: SessionRecord[]): TargetCheck[] {
 			met: bothOutcomes,
 			detail: 'pool exports from several testers for this one',
 		},
+		...riverTargets(sessions, runs),
+	];
+}
+
+/** 15-m3-brief.md, Difficulty targets for M3a. Run length is the same 10-15 minutes as M2's, checked above. */
+function riverTargets(sessions: SessionRecord[], runs: RunRecord[]): TargetCheck[] {
+	const ended = runs.filter((r) => r.cause !== null);
+	const inRiver = (r: RunRecord) => r.rooms.some((v) => isRiver(v.roomId));
+	const metTroll = (r: RunRecord) => r.guardian.encounters.some((e) => e.guardianId === TROLL_ID);
+
+	const reached = runs.findIndex(metTroll);
+	const runsBefore = reached < 0 ? null : runs.slice(0, reached).filter(inRiver).length;
+
+	const riverHits = firstVisits(sessions, 'river').map((v) => v.hitsTaken);
+	const riverHitsMean = mean(riverHits);
+
+	// Fights that reached the kneel: one the heir fled or died in has no length to compare.
+	const knelt = runs.flatMap((r) => r.guardian.fights.filter((f) => f.guardianId === TROLL_ID && f.kneelMs !== null));
+	const kneelS = median(knelt.map((f) => f.kneelMs! / 1000));
+	const slams = median(knelt.map((f) => f.moves.slam));
+	const stuck = median(knelt.map((f) => f.moves.stuck));
+	const hearts = median(knelt.map((f) => (f.maxHearts > 0 ? (f.heartsAtKneel ?? 0) / f.maxHearts : 0)));
+
+	const results = runs.map((r) => r.guardian.results[TROLL_ID]).filter((r): r is GuardianResult => r !== undefined);
+	const chosen = (['spared', 'slain', 'paid'] as const).filter((r) => results.includes(r));
+
+	const withPerched = ended.filter((r) => r.river.perchedRooms > 0);
+	const deflected = withPerched.filter((r) => r.river.deflects.returned > 0).length;
+
+	const withChanges = ended.filter((r) => r.changedRooms.some(isRiver));
+	const looked = withChanges.filter((r) => r.changedRoomsEntered.some((e) => isRiver(e.roomId))).length;
+
+	// Each heir who met a troll asking its toll either paid or fought; one who did neither chose nothing yet.
+	const paid = runs.filter((r) => r.guardian.tolls.some((t) => t.guardianId === TROLL_ID)).length;
+	const fought = runs.filter((r) => r.guardian.fights.some((f) => f.guardianId === TROLL_ID) && !r.guardian.tolls.some((t) => t.guardianId === TROLL_ID)).length;
+	const payShare = paid + fought > 0 ? paid / (paid + fought) : null;
+
+	return [
+		{
+			id: 'river-runs-before-troll',
+			measure: 'River runs before the troll is first reached',
+			target: '2-4',
+			value: runsBefore,
+			met: within(runsBefore, 2, 4),
+			detail: reached < 0 ? 'troll not reached' : `reached in run ${reached + 1}`,
+		},
+		{
+			id: 'river-hits-first-visit',
+			measure: 'Hits taken per river room, first visit',
+			target: '0.8-2',
+			value: riverHitsMean === null ? null : round2(riverHitsMean),
+			met: within(riverHitsMean, 0.8, 2),
+			detail: `${riverHits.length} first visits`,
+		},
+		{
+			id: 'troll-fight-length',
+			measure: 'Troll fight, first blow or wind-up to the kneel (s, median)',
+			target: '25-45',
+			value: kneelS === null ? null : round2(kneelS),
+			met: within(kneelS, 25, 45),
+			detail: `${knelt.length} fights that reached the kneel; the brief sets this for a heir who never dodges, at 100% damage`,
+		},
+		{
+			id: 'troll-fight-shape',
+			measure: 'Troll fight before the kneel (medians)',
+			target: '2+ slams, 1+ stuck club, half the hearts left',
+			value: slams === null || stuck === null || hearts === null ? null : `${slams} slams, ${stuck} stuck, ${Math.round(hearts * 100)}% hearts`,
+			met: slams === null || stuck === null || hearts === null ? null : slams >= 2 && stuck >= 1 && hearts >= 0.5,
+			detail: `${knelt.length} fights that reached the kneel`,
+		},
+		{
+			id: 'troll-outcomes',
+			measure: 'Troll outcomes seen',
+			target: 'at least two of spared, slain, paid (across testers)',
+			value: results.length ? [...new Set(results)].sort().join(', ') : null,
+			met: results.length ? chosen.length >= 2 : null,
+			detail: `${results.length} heirs met the troll; pool exports from several testers for this one`,
+		},
+		{
+			id: 'deflects-per-run',
+			measure: 'Runs with a bolt sent back, of runs that met a perched caster',
+			target: 'every such run',
+			value: withPerched.length ? round2(deflected / withPerched.length) : null,
+			met: withPerched.length ? deflected === withPerched.length : null,
+			detail: `${deflected} of ${withPerched.length} ended runs`,
+		},
+		{
+			id: 'river-changed-rooms-entered',
+			measure: 'Next heirs who entered at least one changed river room',
+			target: 'every heir with river changes',
+			value: withChanges.length ? round2(looked / withChanges.length) : null,
+			met: withChanges.length ? looked === withChanges.length : null,
+			detail: `${looked} of ${withChanges.length} ended runs with changed river rooms`,
+		},
+		{
+			id: 'toll-or-fight',
+			measure: 'Heirs who paid the toll, of those who paid or fought',
+			target: '20-80% (neither above 80%)',
+			value: payShare === null ? null : round2(payShare),
+			met: within(payShare, 0.2, 0.8),
+			detail: `${paid} paid, ${fought} fought`,
+		},
 	];
 }
 
 export function buildExport(sessions: SessionRecord[], exportedAt: string): TelemetryExport {
-	return { schema: 'ana-telemetry', version: TELEMETRY_VERSION, exportedAt, sessions: sessions.map(sessionReport), targets: difficultyTargets(sessions) };
+	return { schema: 'ana-telemetry', version: TELEMETRY_VERSION, exportedAt, sessions: sessions.map(sessionReport), river: riverSummary(sessions), targets: difficultyTargets(sessions) };
 }

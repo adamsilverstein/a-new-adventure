@@ -51,6 +51,14 @@ describe('telemetry store', () => {
 		expect(loaded?.runs[0]).toMatchObject({ counts: { smashes: 2, swarmHits: 0 }, magic: { casts: 0 }, story: { npcTalks: 0 }, guardian: { attempts: 0 }, tellsSeen: [] });
 	});
 
+	it('keeps M2 (version 2) sessions, with the M3a fields filled in empty', () => {
+		const storage = new MemoryStorage();
+		const m2Run = { runId: 'r1', counts: {}, rooms: [], changedRoomsEntered: [], story: { barks: {}, npcTalks: 3, storylets: 0 }, guardian: { attempts: 1, encounters: [], yielded: 0, outcomes: [], sealBroken: false } } as unknown as SessionRecord['runs'][number];
+		storage.setItem(TELEMETRY_KEY, JSON.stringify({ version: 2, sessions: [session('m2', [m2Run])] }));
+		const [loaded] = loadSessions(storage);
+		expect(loaded?.runs[0]).toMatchObject({ story: { npcTalks: 3, npcReplies: 0 }, guardian: { attempts: 1, fights: [], results: {} }, river: { route: [], turn: null } });
+	});
+
 	it('survives a storage that throws on write', () => {
 		const storage = new MemoryStorage();
 		storage.setItem = () => {

@@ -117,7 +117,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `magic.spellBursts`, `.spellKills`, `.spellSmashes` | Bolt bursts, and enemies and breakables whose last hit was a spell |
 | `magic.finds[]`, `.findsBySource` | Every item granted: `itemId`, `source` (`inherited-chest`, `chest`, `shrine`, `stash`, `relic`, `gift`), `stack` (copies owned, when the granting system knows it), `roomId`, `msIntoRun`; and a count per source |
 | `story.barks` | `bark:show` by channel (`bark`, `chronicle`): lines the player saw |
-| `story.npcTalks`, `.talksByNpc` | Talks the player started: Talk pressed on an NPC's own prompt, in total and per NPC id |
+| `story.npcTalks`, `.talksByNpc` | Talks the player started: Talk pressed on an NPC's own prompt, in total and per NPC id. The line has to come in the same step as the press; one that came a step later would count as a reply |
 | `story.npcReplies` | Lines an NPC spoke with no Talk press behind them: the troll answering a short pouch at the toll post, a spare, or handing over its gift |
 | `story.storylets` | Storylets fired |
 | `guardian.attempts`, `.encounters[]` | Times the heir met a guardian: `guardianId`, `roomId`, its disposition (`wary`, `hostile`, `friendly`), and `pouch`, the coins carried on arrival (for the troll, the pouch at the toll post) |
@@ -208,7 +208,7 @@ A heir who fights the troll, leaves and comes back to pay has a `fled` fight and
 | `troll-outcomes` | At least two of spared, slain, paid | Troll `results` seen. Pool several testers' exports |
 | `deflects-per-run` | Every run that met a perched caster | Ended runs with `river.perchedRooms` above 0 that sent at least one bolt back |
 | `river-changed-rooms-entered` | Every heir with river changes | Ended runs with changed river rooms that entered at least one |
-| `toll-or-fight` | Neither above 80% | Heirs who paid the toll, of those who paid or fought the troll. A heir who fought and then paid counts as paid |
+| `toll-or-fight` | Neither above 80% | Heirs who paid the toll, of those who paid or fought the troll. Fought means at least one blow landed on it (`fights[].blows` above 0): stepping on to the deck and off again opens a fight but isn't a choice to fight. A heir who fought and then paid counts as paid |
 
 Targets read one record per heir: a reload closes the open run as abandoned and the next page load starts the same heir again, so an abandoned run is joined to the next run of the same kingdom and generation (`heirRuns()`). Bank rate counts runs that banked at least one coin.
 

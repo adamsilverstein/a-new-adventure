@@ -114,6 +114,12 @@ export function heirRuns(sessions: SessionRecord[]): RunRecord[] {
 	return out.map((h) => h.run);
 }
 
+function sumByKey(a: Record<string, number>, b: Record<string, number>): Record<string, number> {
+	const out = { ...a };
+	for (const [key, n] of Object.entries(b)) out[key] = (out[key] ?? 0) + n;
+	return out;
+}
+
 function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 	const entered = [...a.changedRoomsEntered];
 	for (const e of b.changedRoomsEntered) if (!entered.some((x) => x.roomId === e.roomId)) entered.push(e);
@@ -131,6 +137,13 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 		prizeChests: [...a.prizeChests, ...b.prizeChests],
 		prizesInChangedRooms: a.prizesInChangedRooms + b.prizesInChangedRooms,
 		counts: { ...b.counts, itemsGranted: [...a.counts.itemsGranted, ...b.counts.itemsGranted] },
+		story: {
+			barks: sumByKey(a.story.barks, b.story.barks),
+			npcTalks: a.story.npcTalks + b.story.npcTalks,
+			talksByNpc: sumByKey(a.story.talksByNpc, b.story.talksByNpc),
+			npcReplies: a.story.npcReplies + b.story.npcReplies,
+			storylets: a.story.storylets + b.story.storylets,
+		},
 		guardian: {
 			...b.guardian,
 			attempts: a.guardian.attempts + b.guardian.attempts,
@@ -367,8 +380,9 @@ function riverTargets(sessions: SessionRecord[], runs: RunRecord[]): TargetCheck
 	const looked = withChanges.filter((r) => r.changedRoomsEntered.some((e) => isRiver(e.roomId))).length;
 
 	// Each heir who met a troll asking its toll either paid or fought; one who did neither chose nothing yet.
+	// A fight the heir never landed a blow in (a step on to the deck, then off) is not a choice to fight.
 	const paid = runs.filter((r) => r.guardian.tolls.some((t) => t.guardianId === TROLL_ID)).length;
-	const fought = runs.filter((r) => r.guardian.fights.some((f) => f.guardianId === TROLL_ID) && !r.guardian.tolls.some((t) => t.guardianId === TROLL_ID)).length;
+	const fought = runs.filter((r) => r.guardian.fights.some((f) => f.guardianId === TROLL_ID && f.blows > 0) && !r.guardian.tolls.some((t) => t.guardianId === TROLL_ID)).length;
 	const payShare = paid + fought > 0 ? paid / (paid + fought) : null;
 
 	return [

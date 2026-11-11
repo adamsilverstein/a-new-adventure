@@ -297,6 +297,7 @@ describe('the M3a report', () => {
 		/** A fight to the kneel: `slams` clubs, one of them stuck, `hits` of them on the heir. */
 		const fight = (seconds: number, slams: number, hits: number) => {
 			bus.emit('enemy:telegraph', { id: TROLL, position: vec3(), durationMs: 1000 });
+			bus.emit('combat:hit', { attackerId: 'player', targetId: TROLL, team: 'enemy', amount: 1, position: vec3() });
 			for (let i = 0; i < slams; i++) {
 				bus.emit('fx:sound', { cue: 'troll-heave' });
 				bus.emit('fx:sound', { cue: 'troll-slam' });
@@ -437,16 +438,57 @@ describe('the M3a report', () => {
 		expect(fast['toll-or-fight']).toMatchObject({ value: 0, met: false });
 	});
 
+	it('counts a heir as having fought the troll only once a blow landed on it', () => {
+		const sessions = (blows: number) => {
+			const a = play('k');
+			a.start(1);
+			a.meetTroll();
+			// On to the deck: it winds up, and the fight opens.
+			a.bus.emit('enemy:telegraph', { id: TROLL, position: vec3(), durationMs: 1000 });
+			for (let i = 0; i < blows; i++) a.bus.emit('combat:hit', { attackerId: 'player', targetId: TROLL, team: 'enemy', amount: 1, position: vec3() });
+			a.enter('village');
+			a.end(5, 'village');
+			a.rec.touch();
+			const b = play('k2');
+			b.start(1);
+			b.meetTroll();
+			b.bus.emit('guardian:toll', { guardianId: 'troll', roomId: 'ruined-bridge', coins: 30, generation: 1 });
+			b.resolve('paid');
+			b.end(5);
+			b.rec.touch();
+			return [a.rec.session, b.rec.session];
+		};
+		const target = (blows: number) => difficultyTargets(sessions(blows)).find((t) => t.id === 'toll-or-fight')!;
+		// Stepped on and off without a blow: the fight is on record, but only the payer made a choice.
+		expect(riverSummary(sessions(0)).troll[0]!.fights).toMatchObject([{ blows: 0, end: 'fled' }]);
+		expect(target(0)).toMatchObject({ value: 1, met: false, detail: '1 paid, 0 fought' });
+		expect(target(1)).toMatchObject({ value: 0.5, met: true, detail: '1 paid, 1 fought' });
+	});
+
 	it('joins a reloaded heir\'s troll meeting: fled before the reload, paid after it', () => {
 		const a = play('k');
 		a.start(2);
 		a.enter('reed-shallows');
 		a.meetTroll();
 		a.bus.emit('combat:hit', { attackerId: 'player', targetId: TROLL, team: 'enemy', amount: 1, position: vec3() });
+		const talk = (p: ReturnType<typeof play>, npcId: string, asked: boolean) => {
+			if (asked) p.bus.emit('player:interact', { position: vec3(), targetId: `ruined-bridge:npc:${npcId}` });
+			p.bus.emit('npc:talked', { npcId, roomId: 'ruined-bridge' });
+			p.rec.step(vec3());
+		};
+		// Before the reload: two talks and a line the troll spoke unasked.
+		talk(a, 'troll', true);
+		talk(a, 'fisher', true);
+		talk(a, 'troll', false);
+		a.bus.emit('bark:show', { id: 'b', text: 't', speaker: null, position: null, durationMs: 1, channel: 'bark' });
+		a.bus.emit('storylet:fired', { storyletId: 's', channel: 'bark', roomId: null });
 		a.rec.abandon();
 		const b = play('k');
 		b.start(2);
 		b.meetTroll();
+		talk(b, 'troll', true);
+		talk(b, 'troll', false);
+		b.bus.emit('bark:show', { id: 'b', text: 't', speaker: null, position: null, durationMs: 1, channel: 'bark' });
 		b.bus.emit('guardian:toll', { guardianId: 'troll', roomId: 'ruined-bridge', coins: 30, generation: 2 });
 		b.resolve('paid');
 		b.end(5);
@@ -455,6 +497,8 @@ describe('the M3a report', () => {
 		expect(heir!.guardian).toMatchObject({ attempts: 2, results: { troll: 'paid' }, tolls: [{ coins: 30 }] });
 		expect(heir!.guardian.fights).toHaveLength(1);
 		expect(heir!.river).toMatchObject({ route: ['south-bank'], perchedRooms: 1 });
+		// Talks from both sides of the reload.
+		expect(heir!.story).toEqual({ barks: { bark: 2 }, npcTalks: 3, talksByNpc: { troll: 2, fisher: 1 }, npcReplies: 2, storylets: 1 });
 		expect(riverSummary([a.rec.session, b.rec.session]).troll).toHaveLength(1);
 	});
 });

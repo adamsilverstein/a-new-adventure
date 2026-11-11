@@ -71,8 +71,8 @@ const silted = deriveState(base, {
 	from: ['flooded'],
 	removeBlocks: ['channel-n', 'shallows-n'],
 	addBlocks: [
-		{ id: 'silt-reeds-1', kind: 'tree', x: 8, z: -1.6, w: 1.6, d: 0.8, h: 0.9 },
-		{ id: 'silt-reeds-2', kind: 'tree', x: -10, z: -1.4, w: 1.4, d: 0.8, h: 0.9 },
+		{ id: 'reeds-silt-1', kind: 'tree', x: 8, z: -1.6, w: 1.6, d: 0.8, h: 0.9 },
+		{ id: 'reeds-silt-2', kind: 'tree', x: -10, z: -1.4, w: 1.4, d: 0.8, h: 0.9 },
 	],
 	blockedDoors: [],
 });

@@ -1,3 +1,4 @@
+import { deriveState } from '../derive';
 import type { RoomDef, RoomStateDef } from '../types';
 
 /**
@@ -32,6 +33,45 @@ const base: RoomStateDef = {
 	spawns: [],
 };
 
+/**
+ * High water (the river's turn): the river rose over the footbridge and up the south bank, so the
+ * sandbar and the kingfisher chest take a dash from the hut, and the way on is two dashes.
+ */
+const flooded = deriveState(base, {
+	label: 'The river rose over the footbridge',
+	tell: { kind: 'flooded', label: 'tell.flooded' },
+	deeds: ['flood'],
+	removeBlocks: ['channel-s-w', 'channel-s-e', 'footbridge', 'shallows-s'],
+	addBlocks: [
+		{ id: 'high-channel-s', kind: 'gap', x: 0, z: 1.6, w: 20, d: 1.5 },
+		{ id: 'high-shallows-s', kind: 'water', x: 0, z: 2.65, w: 20, d: 0.7 },
+	],
+	// Washed onto the sandbar where the footbridge came down.
+	addProps: [{ id: 'prize-footbridge-wreck', kind: 'chest', x: -2, z: -0.3, loot: 12, prize: true }],
+});
+
+/**
+ * Silt, after the flood: the water fell back, but the footbridge went with it. Silt narrowed the
+ * south channel and closed the north one's east end, so the way on is one dash and a walk round
+ * by the drying fence.
+ */
+const silted = deriveState(flooded, {
+	label: 'Silt closed the north channel at its east end',
+	tell: { kind: 'silted', label: 'tell.silted' },
+	deeds: ['flood'],
+	from: ['flooded'],
+	removeBlocks: ['high-channel-s', 'high-shallows-s', 'channel-n', 'shallows-n'],
+	addBlocks: [
+		{ id: 'silt-channel-s', kind: 'gap', x: 0, z: 1.25, w: 20, d: 1 },
+		{ id: 'silt-shallows-s', kind: 'water', x: 0, z: 2.1, w: 20, d: 0.7 },
+		{ id: 'channel-n-w', kind: 'gap', x: -2.5, z: -3.5, w: 15, d: 1.5 },
+		{ id: 'shallows-n-w', kind: 'water', x: -2.5, z: -4.6, w: 15, d: 0.7 },
+		{ id: 'silt-ford', kind: 'water', x: 7.5, z: -3.5, w: 5, d: 1.5 },
+	],
+	removeProps: ['prize-footbridge-wreck'],
+	addProps: [{ id: 'prize-silt-cache', kind: 'chest', x: -5, z: -0.4, loot: 12, prize: true }],
+});
+
 export const fishersHut: RoomDef = {
 	id: 'fishers-hut',
 	name: 'room.fishers-hut',
@@ -43,5 +83,5 @@ export const fishersHut: RoomDef = {
 		{ id: 'south', side: 'south', offset: 0, to: 'heron-island', toDoor: 'north' },
 		{ id: 'north', side: 'north', offset: 0, to: 'weir', toDoor: 'south' },
 	],
-	states: { base },
+	states: { base, flooded, silted },
 };

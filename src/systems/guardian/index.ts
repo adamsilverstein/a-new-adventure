@@ -354,7 +354,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/**
 	 * Two generations of friendship (#278): the friendly troll hands the heir its
 	 * gift once, when they come near. It turns to them and holds the iron out
-	 * through a push-in (gift.ts), with its laugh and a line.
+	 * through a push-in (gift.ts), with its laugh. Its line comes with the iron.
 	 */
 	function giveGift(g: Guardian, itemId: string, heir: { x: number; z: number }): void {
 		gift = { g, itemId, ms: 0, granted: false };
@@ -367,21 +367,28 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		// Frame the pair: the camera looks between them.
 		ctx.bus.emit('cinematic:request', { id: GIFT_SHOT.id, focus: { x: (b.x + heir.x) / 2, y: 1.5, z: (b.z + heir.z) / 2 }, distance: GIFT_SHOT.distance, pushMs: GIFT_SHOT.pushMs, holdMs: GIFT_SHOT.holdMs, skipAfterMs: GIFT_SHOT.skipAfterMs });
 		ctx.bus.emit('fx:sound', { cue: 'troll-laugh', position: { x: b.x, y: BODY_Y, z: b.z } });
-		talk(g);
 	}
 
-	/** The iron reaches the heir: magic/ records it. `gifted` is saved first, so a reload never gives it twice. */
-	function grantGift(): void {
+	/**
+	 * The iron reaches the heir: magic/ records it. `gifted` is saved first, so a
+	 * reload never gives it twice. With `say` the troll speaks as it lands: story/
+	 * picks the gift's line only once `gifted` is true, so it can't talk sooner.
+	 */
+	function grantGift(say: boolean): void {
 		if (!gift || gift.granted) return;
 		gift.granted = true;
 		memory(gift.g.guardianId).gifted = true;
 		ctx.kingdom.save();
 		ctx.bus.emit('item:granted', { itemId: gift.itemId, source: 'gift' });
+		if (say) talk(gift.g);
 	}
 
-	/** The shot is over: on time, skipped, or cut short. A gift begun is always given. */
-	function endGift(): void {
-		grantGift();
+	/**
+	 * The shot is over: on time, skipped, or cut short. A gift begun is always
+	 * given. `say` is false when the heir has left the room: nobody is there to hear it.
+	 */
+	function endGift(say: boolean): void {
+		grantGift(say);
 		gift = null;
 	}
 
@@ -537,7 +544,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function clear(): void {
 		endShow();
-		endGift();
+		endGift(false);
 		removeToll();
 		removeGuardian();
 		removeSeal();
@@ -688,7 +695,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
 			c.bus.on('cinematic:ended', ({ id }) => {
 				if (id === SEAL_SHOT.id) endShow(true);
-				if (id === GIFT_SHOT.id) endGift();
+				if (id === GIFT_SHOT.id) endGift(true);
 			});
 			c.bus.on('pouch:spent', ({ requestId }) => tollPaid(requestId));
 			c.bus.on('pouch:refused', ({ requestId }) => tollRefused(requestId));
@@ -723,6 +730,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				clear();
 			});
 
+			// A new kingdom mid-gift: the gift belonged to the old one, so it is dropped, never granted into the new.
+			c.bus.on('kingdom:reset', () => (gift = null));
 			c.bus.on('player:died', () => (heirDown = true));
 			c.bus.on('run:started', () => {
 				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
@@ -804,9 +813,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (seal && seal.afterMs !== null) seal.afterMs += dt * 1000;
 			if (gift) {
 				gift.ms += dt * 1000;
-				if (gift.ms >= GIFT_BEATS.land) grantGift();
+				if (gift.ms >= GIFT_BEATS.land) grantGift(true);
 				// Without camera/ (or if it never ends the shot), it still ends on time.
-				if (gift.ms >= GIFT_BEATS.end + 500) endGift();
+				if (gift.ms >= GIFT_BEATS.end + 500) endGift(true);
 			}
 			const g = guardian;
 			if (!g || !arena) return;

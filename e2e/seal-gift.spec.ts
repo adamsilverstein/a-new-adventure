@@ -18,6 +18,7 @@ type Hook = GameHook & {
 	seal: { sealId: string; ready: boolean; broken: boolean; way: { run: number; glow: number } } | null;
 	sealShow: { ms: number } | null;
 	player: { controllable: boolean; cinematic: string | null };
+	story: { shown: { id: string; speaker: string | null; text: string }[] };
 	emit(type: string, payload: unknown): void;
 	ctx: {
 		run: { pouch: number };
@@ -32,6 +33,9 @@ type Hook = GameHook & {
 };
 
 const game = <T>(page: Page, fn: (g: Hook) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+/** What Old Tollan has said so far, oldest first. */
+const said = (page: Page) => page.evaluate(() => (window.__game as Hook).story.shown.filter((l) => l.speaker === 'Old Tollan').map((l) => l.text));
+const GIFT_LINE = "Here. Iron off my bridge. Your family's earned it, twice over.";
 const log = (page: Page, type: string) => page.evaluate((t) => (window.__game as Hook).ctx.bus.log.filter((e) => e.type === t).map((e) => e.payload), type);
 
 /** A third heir on the mended bridge: the troll was spared, a heir was let past, and its gift is due. */
@@ -149,6 +153,33 @@ test('the gift moment: the troll turns to the heir, holds the iron out, and it i
 	expect(errors).toEqual([]);
 });
 
+test('the troll says its gift line as the iron lands, and never again on a plain talk', async ({ page }) => {
+	await giftDue(page, 'seal-gift-line');
+	// The hand is out and nothing has landed: it has not spoken.
+	await game(page, (g) => {
+		const { x, z } = g.guardian!;
+		g.ctx.entities.player.teleport({ x: x + 2.4, y: 0, z: z + 2.4 });
+		g.step(120);
+	});
+	expect(await log(page, 'item:granted')).toEqual([]);
+	expect(await said(page)).toEqual([]);
+	// The landing: the one line of the moment is the gift's.
+	await game(page, (g) => g.step(60));
+	expect(await log(page, 'item:granted')).toHaveLength(1);
+	expect(await said(page)).toEqual([GIFT_LINE]);
+	// After the shot, a plain talk gets something else.
+	await game(page, (g) => {
+		g.step(200);
+		g.press('interact');
+		g.step(2);
+		g.press('interact', false);
+		g.step(2);
+	});
+	const lines = await said(page);
+	expect(lines).toHaveLength(2);
+	expect(lines[1]).not.toBe(GIFT_LINE);
+});
+
 test('a skipped gift is still given', async ({ page }) => {
 	await giftDue(page, 'seal-gift-skip');
 	await game(page, (g) => {
@@ -163,6 +194,7 @@ test('a skipped gift is still given', async ({ page }) => {
 	});
 	expect((await log(page, 'cinematic:ended')).at(-1)).toMatchObject({ id: 'troll-gift' });
 	expect(await log(page, 'item:granted')).toEqual([expect.objectContaining({ itemId: 'bridge-iron', source: 'gift' })]);
+	expect(await said(page)).toEqual([GIFT_LINE]);
 });
 
 test('the river seal breaks with the montage, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {

@@ -53,7 +53,7 @@ xychart-beta
 
 `spell.bounces` floors to whole skips (one to three stones 1, four or more 2) and is set only when a spell is active; with no skipping stone it is absent.
 
-`dashCharges` stacks like any bonus (1, 1.6, 1.96, ...). `dashChargeCount(mods)` turns it into dashes: the base 1 plus one for any feather, never a third. The part past the first copy shortens the recharge: `dashRechargeScale(mods)` is `1 - 0.2 x (dashCharges - 1)`, so 0.88 for two feathers, down to 0.7 at the limit. player/ uses both (#280).
+`dashCharges` stacks like any bonus (1, 1.6, 1.96, ...). `dashChargeCount(mods)` turns it into dashes: the base 1 plus one for any feather, never a third. The part past the first copy shortens the recharge: `dashRechargeScale(mods)` is `1 - 0.2 x (dashCharges - 1)`, so 0.88 for two feathers, down to 0.7 at the limit. Both live in `@core/types` (magic/ re-exports them), since player/ can't import magic/; player/ uses both (#280).
 
 ## Rules
 

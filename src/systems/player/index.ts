@@ -209,6 +209,7 @@ export function createPlayerSystem(): GameSystem {
 				controllable: handle.controllable,
 				cinematic,
 				dashing: handle.dashing,
+				dashCharges: motor.dashCharges,
 				combo: motor.combo,
 				heavy: motor.heavy,
 				recovery: motor.recovery,

@@ -74,8 +74,10 @@ const silted = deriveState(flooded, {
 	tell: { kind: 'silted', label: 'tell.silted' },
 	deeds: ['flood'],
 	from: ['flooded'],
-	removeBlocks: ['drowned-lane-n', 'drowned-lane-s', 'pool-w', 'spit-e'],
+	removeBlocks: ['drowned-lane-n', 'drowned-lane-s', 'pool-w', 'spit-e', 'high-s'],
 	addBlocks: [
+		// The south shallows fall back to where they were in base.
+		{ id: 'shallows-s', kind: 'water', x: 0, z: 6.2, w: 18, d: 3.2 },
 		// Driftwood the water left on the new ground, low enough to shoot over.
 		{ id: 'driftwood-w', kind: 'rubble', x: -6, z: -3.2, w: 1.6, d: 0.5, h: 0.4 },
 		{ id: 'driftwood-n', kind: 'rubble', x: 0, z: -7.8, w: 1.2, d: 0.5, h: 0.4 },

@@ -238,8 +238,8 @@ describe('river set A base layouts (#267)', () => {
 	});
 });
 
-/** Rooms whose states are authored so far (#275): batch A1, then A2. */
-const AUTHORED = ['willow-gate', 'reed-shallows', 'mill-race'];
+/** Every set A room has its states authored (#275). */
+const AUTHORED = RIVER_SETS.a;
 const changed = rooms.flatMap((room) => Object.keys(room.states).filter((s) => s !== 'base').map((stateId) => [`${room.id}/${stateId}`, room, stateId] as const));
 const allStates = rooms.flatMap((room) => Object.keys(room.states).map((stateId) => [`${room.id}/${stateId}`, room, stateId] as const));
 
@@ -297,7 +297,9 @@ describe('river set A states (#275)', () => {
 			const s = room.states[stateId]!;
 			if (!s.deeds!.includes('flood')) continue;
 			expect(s.deeds, `${room.id}/${stateId}`).toEqual(['flood']);
-			if (s.tell!.kind === 'silted') for (const f of s.from!) expect(room.states[f]!.tell?.kind, `${room.id}/${stateId} from ${f}`).toBe('flooded');
+			// drowned-orchard stands in the flood from base on, so it may silt from any earlier state.
+			const wet = (f: string) => room.states[f]!.tell?.kind === 'flooded' || room.id === 'drowned-orchard';
+			if (s.tell!.kind === 'silted') for (const f of s.from!) expect(wet(f), `${room.id}/${stateId} from ${f}`).toBe(true);
 		}
 	});
 
@@ -338,5 +340,31 @@ describe('river set A states (#275)', () => {
 		expect(reaches(oneBridge, 'east', chest, false, CHEST_REACH, 'cleared')).toBe(true);
 		expect(reaches(room, 'east', chest, false, CHEST_REACH, 'collapsed')).toBe(false);
 		expect(reaches(room, 'east', chest, true, CHEST_REACH, 'collapsed')).toBe(true);
+	});
+
+	it('ferry-landing: the ferryman opens the ferry from both sides; high water never does', () => {
+		const broken = { sealBroken: () => true };
+		expect(doorBlocked(ROOMS, 'ferry-landing', 'cleared', 'ferry', 'base', broken)).toBe(false);
+		expect(doorBlocked(ROOMS, 'willow-gate', 'base', 'ferry', 'cleared', broken)).toBe(false);
+		expect(doorBlocked(ROOMS, 'willow-gate', 'flooded', 'ferry', 'cleared', broken)).toBe(false);
+		expect(doorBlocked(ROOMS, 'ferry-landing', 'flooded', 'ferry', 'base', broken)).toBe(true);
+		expect(ROOMS['ferry-landing']!.states.flooded.from ?? ['base']).toEqual(['base']);
+	});
+
+	it('drowned-orchard: silt drains the orchard to one pool and fills the sinkhole', () => {
+		const room = ROOMS['drowned-orchard']!;
+		expect(grid(room, false, 'base').isOpen(5, 3)).toBe(false);
+		expect(grid(room, false, 'silted').isOpen(5, 3)).toBe(true);
+		expect(room.states.silted.blocks.filter((b) => b.kind === 'water').map((b) => b.id)).toEqual(['pool-w']);
+	});
+
+	it('toll-house: the burned shell walks in from the road, and no state opens the ford', () => {
+		const room = ROOMS['toll-house']!;
+		const box = room.states.scorched.props.find((p) => p.prize)!;
+		expect(reaches(room, 'west', box, false, CHEST_REACH, 'scorched')).toBe(true);
+		for (const stateId of Object.keys(room.states)) {
+			expect(doorBlocked(ROOMS, 'toll-house', stateId, 'ford', 'base', { sealBroken: () => true }), stateId).toBe(true);
+			expect(room.states[stateId]!.tell?.kind, stateId).not.toBe('barricaded');
+		}
 	});
 });

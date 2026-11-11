@@ -55,7 +55,8 @@ const garden = deriveState(base, {
  */
 const cairn = deriveState(base, {
 	label: "The troll's cairn",
-	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	// Drawn as a collapse, but no floor fell here: its own caption.
+	tell: { kind: 'collapsed-floor', label: 'tell.cairn' },
 	deeds: ['slain'],
 	from: ['base', 'garden'],
 	addBlocks: [

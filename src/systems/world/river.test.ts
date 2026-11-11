@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { boardsAlongZ, bridgeCondition, bridgeLayout, disjoint, millPose, openBanks } from './river';
+import { boardsAlongZ, bridgeCondition, bridgeLayout, disjoint, millPose, openBanks, riverPieceFor } from './river';
+import { RIVER_ROOMS } from './rooms/river';
 import { ROOMS } from './rooms';
 import { ruinedBridge } from './rooms/river/ruined-bridge';
 import type { RoomStateDef } from './rooms/types';
@@ -140,5 +141,34 @@ describe('loading', () => {
 			for (const line of src.split('\n').filter((l) => /from '@art\/kit\/river/.test(l))) expect(line, file).toMatch(/^import type /);
 		}
 		expect(readFileSync(new URL('./index.ts', import.meta.url), 'utf8')).toContain("import('@art/kit/river/index')");
+	});
+});
+
+describe('river pieces by id', () => {
+	it('names pieces only on the block kinds they are meant for', () => {
+		expect(riverPieceFor(block('willow-gate', 'willow-gate-w'))).toBe('willow');
+		expect(riverPieceFor(block('reed-shallows', 'reeds-sw'))).toBe('reeds');
+		expect(riverPieceFor(block('weir', 'weir-post-w'))).toBe('post');
+		expect(riverPieceFor(block('river-seal', 'stone-w'))).toBe('standing-stone');
+		expect(riverPieceFor(block('bridge-foot', 'fire-ring'))).toBe('campfire');
+		// Water, gaps and planks are drawn as water whatever their id.
+		expect(block('mill-race', 'mill-pond').kind).toBe('water');
+		expect(riverPieceFor(block('mill-race', 'mill-pond'))).toBeNull();
+		expect(riverPieceFor({ kind: 'plank', id: 'race-bridge-n' })).toBeNull();
+		expect(riverPieceFor({ kind: 'water', id: 'reeds-pool' })).toBeNull();
+		expect(riverPieceFor({ kind: 'gap', id: 'willow-channel' })).toBeNull();
+		// A kit word inside another name, or on the wrong kind, is no match.
+		expect(riverPieceFor({ kind: 'wall', id: 'reed-hut' })).toBeNull();
+		expect(riverPieceFor({ kind: 'wall', id: 'stone-wall' })).toBeNull();
+		expect(riverPieceFor({ kind: 'rubble', id: 'stepping-stones' })).toBeNull();
+	});
+
+	it('leaves every river prop to its own kind: a willow chest is a chest, a reed pot a pot', () => {
+		// Props never reach the id rules (build.ts builds them by kind), and none is a block.
+		const props = RIVER_ROOMS.flatMap((r) => Object.values(r.states).flatMap((s) => s.props));
+		expect(props.find((p) => p.id === 'willow-chest')?.kind).toBe('chest');
+		expect(props.find((p) => p.id === 'reed-pot-1')?.kind).toBe('pot');
+		const blockIds = new Set(RIVER_ROOMS.flatMap((r) => Object.values(r.states).flatMap((s) => s.blocks.map((b) => b.id))));
+		for (const p of props) expect(blockIds.has(p.id), p.id).toBe(false);
 	});
 });

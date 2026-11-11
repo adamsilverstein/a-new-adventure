@@ -38,7 +38,14 @@ test('the set pieces: the broken bridge, its weak planks, the toll post and the 
 	expect(bridge.names).toContain('bridge:broken');
 	expect(bridge.names).toContain('toll-post:toll-post');
 	expect(bridge.names).toContain('kit:deck-plank-weak');
+	// Props whose ids start with kit words stay what they are.
+	const gate = (await page.evaluate(built('willow-gate'))) as { names: string[] };
+	expect(gate.names).toContain('chest:willow-chest');
+	const reeds = (await page.evaluate(built('reed-shallows'))) as { names: string[] };
+	expect(reeds.names).toContain('breakable:reed-pot-1');
+	expect(reeds.names).toContain('chest:reed-chest');
 	const mill = (await page.evaluate(built('mill-race'))) as { names: string[] };
+	expect(mill.names).toContain('chest:mill-chest');
 	expect(mill.names).toContain('kit:mill');
 	expect(mill.names).toContain('wheel');
 });

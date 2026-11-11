@@ -43,7 +43,7 @@ import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { waystonesIn, type WaystoneDef } from './waystones';
-import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, without } from './river';
+import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, riverPieceFor, without } from './river';
 
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
@@ -1163,24 +1163,34 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * State teams name new blocks this way to get the piece they want.
 	 */
 	function riverPiece({ riverKit }: typeof RiverKit, block: BlockDef, f: { w: number; d: number; h: number; seed: number; burnt: boolean }): Group | null {
-		const id = block.id ?? '';
-		if (/reed/.test(id)) return riverKit.reeds({ ...f, h: Math.max(1, f.h * 2) });
-		if (/sand|silt/.test(id)) return riverKit.sandbar(f);
-		if (/boat/.test(id)) {
-			const boat = riverKit.boat({ capsized: /capsized|upturned|wreck/.test(id), seed: f.seed });
-			if (f.w > f.d) boat.rotation.y = Math.PI / 2;
-			return boat;
+		switch (riverPieceFor(block)) {
+			case 'reeds':
+				return riverKit.reeds({ ...f, h: Math.max(1, f.h * 2) });
+			case 'sandbar':
+				return riverKit.sandbar(f);
+			case 'boat':
+			case 'capsized-boat': {
+				const boat = riverKit.boat({ capsized: riverPieceFor(block) === 'capsized-boat', seed: f.seed });
+				if (f.w > f.d) boat.rotation.y = Math.PI / 2;
+				return boat;
+			}
+			case 'cairn':
+			case 'troll-cairn':
+				return riverKit.cairn({ troll: riverPieceFor(block) === 'troll-cairn', seed: f.seed });
+			case 'campfire':
+				return kit.campfire(f);
+			case 'log':
+				return kit.log(f);
+			case 'post':
+				return kit.stump({ w: Math.max(0.3, Math.min(f.w, f.d)), h: f.h, seed: f.seed, burnt });
+			case 'standing-stone':
+				return kit.standingStone(f);
+			case 'willow':
+				if (Math.max(f.w, f.d) > 2.6) return riverKit.willows(f);
+				return riverKit.willow({ height: 3.6 + (f.seed % 7) * 0.12, crown: Math.min(1.8, Math.max(1.1, Math.max(f.w, f.d))), seed: f.seed, burnt });
+			default:
+				return null;
 		}
-		if (/cairn/.test(id)) return riverKit.cairn({ troll: /troll/.test(id), seed: f.seed });
-		if (/fire-ring/.test(id)) return kit.campfire(f);
-		if (/fallen-(apple|tree)/.test(id)) return kit.log(f);
-		if (/post/.test(id)) return kit.stump({ w: Math.max(0.3, Math.min(f.w, f.d)), h: f.h, seed: f.seed, burnt });
-		if (block.kind === 'pillar' && /stone/.test(id)) return kit.standingStone(f);
-		if (block.kind === 'tree' && /willow/.test(id)) {
-			if (Math.max(f.w, f.d) > 2.6) return riverKit.willows(f);
-			return riverKit.willow({ height: 3.6 + (f.seed % 7) * 0.12, crown: Math.min(1.8, Math.max(1.1, Math.max(f.w, f.d))), seed: f.seed, burnt });
-		}
-		return null;
 	}
 
 	/** The troll's toll post: guardian/ registers the "Pay" interactable at it (W2-04); this is the post and its collider. */

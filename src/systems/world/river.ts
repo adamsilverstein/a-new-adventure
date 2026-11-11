@@ -227,3 +227,27 @@ export function boardsAlongZ(plank: Rect, water: readonly Rect[]): boolean {
 	const ew = water.some((w) => touches(w, 'ew'));
 	return ns && !ew;
 }
+
+export type RiverPiece = 'reeds' | 'sandbar' | 'boat' | 'capsized-boat' | 'cairn' | 'troll-cairn' | 'campfire' | 'log' | 'post' | 'standing-stone' | 'willow';
+
+/**
+ * Which river kit piece a solid block's id names, or null for the shared kit. Each rule
+ * holds only for the block kinds it's meant for, so an id that happens to start with a
+ * kit word never turns into something else: props (`willow-chest`, `reed-pot-1`) never
+ * come here, and neither do water, gaps or planks (`mill-pond`, `race-bridge-n`).
+ */
+export function riverPieceFor(block: Pick<BlockDef, 'kind' | 'id'>): RiverPiece | null {
+	const id = block.id ?? '';
+	const k = block.kind;
+	const is = (...kinds: BlockDef['kind'][]) => kinds.includes(k);
+	if (is('rubble', 'tree') && /(^|-)reeds?(-|$)/.test(id)) return 'reeds';
+	if (is('rubble', 'platform') && /(^|-)(sand|silt)/.test(id)) return 'sandbar';
+	if (is('rubble', 'platform', 'wall') && /(^|-)boat(-|$)/.test(id)) return /capsized|upturned|wreck/.test(id) ? 'capsized-boat' : 'boat';
+	if (is('rubble', 'pillar') && /(^|-)cairn(-|$)/.test(id)) return /troll/.test(id) ? 'troll-cairn' : 'cairn';
+	if (is('rubble') && /(^|-)fire-ring(-|$)/.test(id)) return 'campfire';
+	if (is('rubble', 'tree') && /(^|-)fallen-(apple|tree)/.test(id)) return 'log';
+	if (is('pillar') && /(^|-)post(-|$)/.test(id)) return 'post';
+	if (is('pillar') && /(^|-)stone(-|$)/.test(id)) return 'standing-stone';
+	if (is('tree') && /(^|-)willow(-|$)/.test(id)) return 'willow';
+	return null;
+}

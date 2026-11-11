@@ -15,6 +15,10 @@ const LOOKS: Record<string, { tunic: number; hat: number; height: number }> = {
 	shopkeeper: { tunic: 0xf2e6d0, hat: 0xb5523b, height: 1.7 },
 	widow: { tunic: 0x3f5f4f, hat: 0x2e2a33, height: 1.65 },
 	woodcutter: { tunic: 0x9c3b2e, hat: 0x5a4632, height: 1.8 },
+	ferryman: { tunic: 0x3d5a73, hat: 0x8a7a55, height: 1.75 },
+	miller: { tunic: 0xe9e2d0, hat: 0xa8896a, height: 1.65 },
+	'miller-child': { tunic: 0xc9b98f, hat: 0x7a8f5a, height: 1.0 },
+	'fisher-child': { tunic: 0x4f8f8a, hat: 0xd9b23a, height: 1.0 },
 };
 
 const SKIN = 0xe8b894;

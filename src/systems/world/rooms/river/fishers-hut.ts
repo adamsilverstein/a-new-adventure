@@ -1,6 +1,9 @@
 import { deriveState } from '../derive';
-import type { RoomDef, RoomStateDef } from '../types';
+import type { NpcDef, RoomDef, RoomStateDef } from '../types';
 import { prize, type RiverRoomContent } from './content';
+
+/** The fisher child, east of the hut, facing the south door. States made with `deriveState` carry her over; a hand-written state lists her again. */
+export const FISHERS_HUT_WITNESSES: NpcDef[] = [{ id: 'fisher-child', role: 'fisher-child', x: -2.5, z: 4.2, facing: 0 }];
 
 /**
  * The fisher child, and the kingfisher feather.
@@ -32,6 +35,7 @@ const base: RoomStateDef = {
 		{ id: 'sandbar-pot', kind: 'pot', x: 2.5, z: -1.6, loot: 2 },
 	],
 	spawns: [],
+	npcs: FISHERS_HUT_WITNESSES,
 };
 
 /**

@@ -68,7 +68,7 @@ const ELDER = witness('elder', [
 	['blade', { 'item:ancestor-blade': { gte: 1 } }, "That blade has come home. I'd know its glow anywhere."],
 	['acorn', { 'item:heartwood-acorn': { gte: 1 } }, 'Heartwood! Plant one by the house someday. Oaks remember too.'],
 	// The river (M3a).
-	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}, far up the river. We rang the bell loud enough to reach.'],
+	['river.fell', diedRiver, '{lastHeir} fell in the {lastPlace}, far up the river. We rang the bell all the same.'],
 	['river.flood', { riverTurn: 'flood', riverTurnPlace: { exists: true } }, 'Word came down from the river. The {riverTurnPlace} is under water now. Keep to high ground.'],
 	['river.flood-unseen', { riverTurn: 'flood', riverTurnPlace: { exists: false } }, 'The river has risen, they say. Keep to high ground past the forest, child.'],
 	['river.spared', trollSpared, 'One of ours spared the old bridge troll. It will remember that longer than I will.'],
@@ -159,11 +159,11 @@ const FERRYMAN = witness('ferryman', [
 	['pouch', { ...diedRiver, lastRelicWaiting: true }, "{lastHeir}'s pouch still lies in the {lastPlace}. Go and fetch it. I'll hold the boat."],
 	['flood', { riverTurn: 'flood' }, "The river is up past the jetty posts. Hold on tight, it'll be a lively crossing."],
 	['silt', { riverTurn: 'silt' }, 'The water has fallen back. I spent all morning poling us off a new sandbar.'],
-	['coin', { 'item:ferrymans-coin': { gte: 1 } }, 'You kept my coin. Good. Bring home what your family left behind, and it will pay you more.'],
+	['coin', { 'item:ferrymans-coin': { gte: 1 } }, 'You kept my coin. Good. Fetch what your family left behind, and it pays you more.'],
 	['spared', trollSpared, 'Your family spared the old troll, I hear. It never once spared me a toll.'],
 	['paid', trollPaid, "Your family paid the troll's toll? I'd have taken you halfway for less."],
 	['mended', bridgeMended, "The troll has mended its bridge, I hear. Fewer fares for me, but I'm glad of it."],
-	['fallen', bridgeFallen, 'The bridge is in the river now. Take the old ford, and watch for casters on the bank.'],
+	['fallen', bridgeFallen, 'The bridge is in the river now. Take the old ford, and mind the casters.'],
 ]);
 
 const MILLER = witness('miller', [
@@ -172,11 +172,11 @@ const MILLER = witness('miller', [
 	['hello-3', {}, 'Tam, stop staring at the hero and fetch the sacks.'],
 	['fell', diedRiver, "We heard about {lastHeir}, in the {lastPlace}. I've set a loaf aside for you, {heir}."],
 	['fell-here', { ...diedRiver, lastRoom: 'mill-race' }, '{lastHeir} fell in our {lastPlace}. We stopped the wheel for a whole afternoon.'],
-	['changed', { 'room:mill-race:changed': { exists: true } }, "The race isn't what it was when your family first came by. We'll manage. We always do."],
+	['changed', { 'room:mill-race:changed': { exists: true } }, "The race isn't what it was when your family first came by. We'll manage."],
 	['flood', { riverTurn: 'flood' }, "The river is in my flour store again. I'll be baking mud pies for a month."],
 	['silt', { riverTurn: 'silt' }, "The water's gone and left the race full of silt. Tam is digging it out, slowly."],
 	['ferry', ferryRuns, "Hobb's ferry is running again. He'll take you back to the willow gate."],
-	['fallen', bridgeFallen, 'No bridge now, they say. Everyone heading for the ford will want bread for the long way round.'],
+	['fallen', bridgeFallen, 'No bridge now, they say. Folk bound for the ford will want bread for the long way.'],
 ]);
 
 const MILLER_CHILD = witness('miller-child', [

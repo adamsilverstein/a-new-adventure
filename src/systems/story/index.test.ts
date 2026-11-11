@@ -186,6 +186,29 @@ describe('village witnesses', () => {
 		expect(bark?.text).toContain('Aldric');
 	});
 
+	it('a witness talking is answered once, not again through npc:talked', () => {
+		const s = setup();
+		enter(s, 'village');
+		talkTo(s, 'child');
+		expect(s.of('bark:show')).toHaveLength(1);
+	});
+
+	it("answers a talker another system owns (the troll, #278) above its interactable, matched on its id", () => {
+		const troll: Storylet = { id: 'troll.wary', channel: 'bark', when: { npc: 'troll', 'guardian:troll:paid': 1 }, line: 'test.troll.wary', speaker: 'test.troll' };
+		registerStrings({ 'test.troll.wary': '{trollPayer} paid. Will you?', 'test.troll': 'Old Tollan' });
+		const storage = new MemoryStorage();
+		const save = new KingdomStore(storage, new EventBus<GameEvents>(), 'test', 11);
+		save.update((k) => {
+			k.generation = 2;
+			k.guardians.troll = { met: [1], fought: 0, spared: 0, slain: 0, paid: 1, gifted: false, lastOutcome: 'paid', disposition: 'wary', deeds: [{ generation: 1, heirName: 'Aldric', outcome: 'paid' }] };
+		});
+		save.save();
+		const s = setup(storage, [troll]);
+		s.entities.interactables.add({ id: 'ruined-bridge:npc:troll', roomId: 'ruined-bridge', position: () => ({ x: 0, y: 3, z: 5 }), radius: 7, prompt: 'prompt.talk', enabled: () => true, interact: () => {} });
+		s.bus.emit('npc:talked', { npcId: 'troll', roomId: 'ruined-bridge' });
+		expect(s.of('bark:show')).toEqual([expect.objectContaining({ id: 'troll.wary', text: 'Aldric paid. Will you?', speaker: 'Old Tollan', position: { x: 0, y: 3.5, z: 5 } })]);
+	});
+
 	it('says a topical line once a generation, then falls back to small talk', () => {
 		const s = setup();
 		enter(s, 'village');

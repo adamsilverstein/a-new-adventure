@@ -52,6 +52,8 @@ export interface GameEvents {
 	 * slays a kneeling guardian only on a hit from `'player'`. `casterId` is the damageable that fired it.
 	 */
 	'deflect:attack': { id: string; casterId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
+	/** A swing reached a caster's bolt too early or off-line: the bolt is gone, not sent back. With projectile:deflected, every deflect tried (telemetry/). */
+	'projectile:swatted': { id: string; position: Vec3 };
 
 	// Breakables, chests, doors (owner: world/; breakable:smashed owner: combat/)
 	'breakable:smashed': { id: string; kind: string; roomId: RoomId; position: Vec3; direction: Vec3 };

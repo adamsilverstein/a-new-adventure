@@ -343,6 +343,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					if (verdict === 'deflect') deflect(p);
 					else if (verdict === 'swat') {
 						removeShot(p.id);
+						c.bus.emit('projectile:swatted', { id: p.id, position: { x: p.x, y: SHOT_Y, z: p.z } });
 						c.bus.emit('fx:impact', { position: { x: p.x, y: SHOT_Y, z: p.z }, strength: 0.4, kind: 'hit' });
 					}
 				}

@@ -446,7 +446,9 @@ export class TelemetryRecorder {
 		return this.dashing || this.view.dashing() || this.activeNow() - this.dashEndedAt <= DASH_GRACE_MS;
 	}
 
-	private killer(sourceId: string): string {
+	/** The kind behind a source id. A payload may come without one (a test emitting by hand): `unknown`. */
+	private killer(sourceId: string | undefined): string {
+		if (!sourceId) return 'unknown';
 		const id = sourceId.split('#')[0] ?? sourceId;
 		return this.enemyKinds.get(id) ?? this.view.enemyKind(id) ?? sourceId;
 	}
@@ -709,7 +711,7 @@ export class TelemetryRecorder {
 			if (kind === 'swarm') run.counts.swarmHits++;
 			const visit = run.rooms[run.rooms.length - 1];
 			if (visit && visit.durationMs === null) visit.hitsTaken++;
-			const fight = this.fightWith(run, sourceId.split('#')[0] ?? sourceId);
+			const fight = sourceId ? this.fightWith(run, sourceId.split('#')[0] ?? sourceId) : null;
 			if (fight) {
 				fight.hitsTaken++;
 				fight.heartsLost += amount;
@@ -825,9 +827,11 @@ export class TelemetryRecorder {
 			run.loot.relicsRecovered.push({ relicId, coins, fromGeneration, roomId });
 		});
 		// Telemetry is listed before loot/, so the pouch is still full here.
-		on('player:died', ({ roomId, position, sourceId }, run) => {
+		on('player:died', (p: Partial<GameEvents['player:died']>, run) => {
 			if (run.death) return;
-			run.death = { roomId, position: { ...position }, msIntoRun: this.msIntoRun(), sourceId, killer: this.killer(sourceId), coinsCarried: this.view.pouch() };
+			// Every field defaulted: a short payload still leaves a whole death record.
+			const roomId = p.roomId ?? run.rooms[run.rooms.length - 1]?.roomId ?? 'unknown';
+			run.death = { roomId, position: { x: 0, y: 0, z: 0, ...p.position }, msIntoRun: this.msIntoRun(), sourceId: p.sourceId ?? 'unknown', killer: this.killer(p.sourceId), coinsCarried: this.view.pouch() };
 			this.lastDeathActive = this.activeNow();
 			run.continued = false;
 			this.closeVisit();

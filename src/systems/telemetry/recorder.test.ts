@@ -72,6 +72,19 @@ describe('TelemetryRecorder', () => {
 		expect(r.endedAt).not.toBeNull();
 	});
 
+	it('records a death and a hit whose payload is short of fields (a test emitting by hand), not throwing', () => {
+		const { bus, startRun, run } = setup();
+		startRun(1);
+		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: 'village', doorId: 'east', spawn: vec3() });
+		type Loose = { emit(type: string, payload: object): void };
+		expect(() => (bus as unknown as Loose).emit('player:damaged', { amount: 1, hearts: 0 })).not.toThrow();
+		expect(() => (bus as unknown as Loose).emit('player:died', {})).not.toThrow();
+		expect(run(0).counts.hitsByKind).toEqual({ unknown: 1 });
+		// The room is the one the heir was last seen in.
+		expect(run(0).death).toMatchObject({ roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, sourceId: 'unknown', killer: 'unknown' });
+		expect(() => bus.emit('run:ended', { runId: 'g1', cause: 'died', durationMs: 1000 })).not.toThrow();
+	});
+
 	it('counts smashes, dash-smashes (with grace after the dash), kills and dashes', () => {
 		const { bus, state, advance, startRun, run } = setup();
 		startRun(1);

@@ -29,7 +29,8 @@ const look = (seed: number, age: 'young' | 'adult' | 'old') => ({ seed, age, par
  * Seed 6, not AI2's 3: since #295 the quiet changes land in rooms the family
  * has entered, so a seen room besides the market street changes at Osric's
  * death. That makes `chronicle.remembers` as specific as `chronicle.elders`,
- * and the seeded draw between them picks elders on seed 6 (remembers on 3).
+ * and the seeded draw between them picks elders on seed 6 (remembers on 3),
+ * before and after remembers dropped to half weight (#323).
  */
 function ai2Kingdom(kingdomId: string): KingdomSave {
 	return {

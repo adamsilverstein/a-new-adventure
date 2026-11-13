@@ -314,6 +314,18 @@ other sessions running):
 - `npm test`: 2,009 tests in 114 files. All pass with a long timeout (`--testTimeout=120000`) except one walk-grid test with its own 20 s limit (`forest/set-b.test.ts`), which passes when the machine is quieter. At the default 5 s, the walk-grid tests (`river/set-b`, `river/states-b2`, `enemies/obstacles`, `tests/lint`) time out under this load; #332 raises the river ones.
 - `npm run e2e -- --workers=4`: 273 passed, 43 skipped, none failed, in one run of all 56 specs. The skipped ones are the opt-in media and measurement specs (`PR_MEDIA`, `CAPTURE`, `LATENCY`, `RIVER_HITS`, `PERF`). An earlier run in three parts had eight timeouts in `aim.spec` and `art.spec` while the load average was above 40; both specs passed when run again.
 
+### Load-sensitive tests
+
+These fail only on their time limits when the machine is busy, and pass when
+rerun alone or with two workers. Rerun one alone before chasing it.
+
+| Where | Tests | Seen at |
+|---|---|---|
+| Unit, 5 s default | The walk-grid tests: `world/rooms/river/set-b.test.ts`, `river/states-b2.test.ts`, `enemies/obstacles.test.ts` ("reaches every heir it could walk to"), `tests/lint.test.ts` ("lets a system import src/art") | Load average 18 to 24 |
+| Unit, its own 20 s | `world/rooms/forest/set-b.test.ts` "links every door in every state" | Load average 18 to 24 |
+| e2e, 60 s | `aim.spec` (all three) and `art.spec` (the first five), the first tests to boot a renderer in a run | Load average above 40, this branch |
+| e2e, 60 s | `forest-b.spec:66`, `forest.spec:33`, `loot.spec:93`, `magic.spec:29` and `:56`, `setpiece.spec:106` and `:117` | Load average about 37, the lead's run on `main` 0cc6913 (262 passed, 25 skipped, 7 failed; all seven pass alone) |
+
 ## Open items for Adam
 
 Decisions:

@@ -105,7 +105,8 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
-	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number };
+	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */
+	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number; seal?: { id: string; broken: boolean } };
 	'seal:broken': { sealId: string; roomId: RoomId; generation: number; heirName: string; outcome: GuardianOutcome };
 	/** The heir paid a guardian's toll (the troll's 30 coins). guardian:resolved follows with outcome `paid`. */
 	'guardian:toll': { guardianId: string; roomId: RoomId; coins: number; generation: number };

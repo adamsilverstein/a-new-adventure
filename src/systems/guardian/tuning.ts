@@ -129,6 +129,16 @@ export const SEAL_KEEPERS: Record<string, string> = {
 	'river-seal': 'troll',
 };
 
+/**
+ * After a seal breaks (#215): the caption that says where to go next and, for a
+ * seal with a way on beyond it, the block in its room the light runs to (the
+ * river seal's castle portcullis).
+ */
+export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
+	'seal-stone': { caption: 'seal.after' },
+	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
+};
+
 /** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
 export const TOLLS: Record<string, number> = { troll: 30 };
 
@@ -150,8 +160,11 @@ export const TALK = {
 	giftRange: 4.5,
 } as const;
 
-/** The gift: a short push-in on the troll while the item is handed over. Hidden pins, as for every cinematic (#146). */
-export const GIFT_SHOT = { id: 'troll-gift', distance: 7, pushMs: 600, holdMs: 2600, skipAfterMs: 1000 } as const;
+/**
+ * The gift: a push-in that frames the troll and the heir while the item is handed over (beats in gift.ts).
+ * Hidden pins, as for every cinematic (#146).
+ */
+export const GIFT_SHOT = { id: 'troll-gift', distance: 10, pushMs: 600, holdMs: 3400, skipAfterMs: 1200 } as const;
 
 /**
  * The bridge troll (Old Tollan, M3a). Seconds, metres, metres per second,

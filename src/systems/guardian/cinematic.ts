@@ -40,6 +40,36 @@ export function beatAt(ms: number): Beat {
 	return 'push';
 }
 
+/**
+ * The way on after the break (#215): light runs from the seal to the gate
+ * beyond it, and stays lit while the caption after the show is up.
+ */
+export const WAY = {
+	/** The light sets off just after the burst. */
+	startMs: 1800,
+	runMs: 1200,
+	/** How long the caption after the show stays up; the gate stays lit with it. */
+	afterMs: 7000,
+	fadeMs: 1200,
+} as const;
+
+const unit = (v: number) => Math.min(1, Math.max(0, v));
+
+/**
+ * How far the light has run towards the gate and how bright it is, both 0..1.
+ * `showMs` while the cinematic plays, `afterMs` once it has ended or been
+ * skipped: a skip still lights the whole way, so the heir is never left
+ * without a next step.
+ */
+export function wayAt(showMs: number | null, afterMs: number | null): { run: number; glow: number } {
+	if (showMs !== null) {
+		const run = unit((showMs - WAY.startMs) / WAY.runMs);
+		return { run, glow: run > 0 ? 1 : 0 };
+	}
+	if (afterMs !== null) return { run: 1, glow: unit(1 - (afterMs - WAY.afterMs) / WAY.fadeMs) };
+	return { run: 0, glow: 0 };
+}
+
 /** One room in the montage: where it started and where the family left it. */
 export interface MontageRoom {
 	roomId: RoomId;

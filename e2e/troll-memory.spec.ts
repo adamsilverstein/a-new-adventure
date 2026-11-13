@@ -153,7 +153,8 @@ test('after a spare and a heir let past, the next heir gets the bridge iron once
 		const g = window.__game as Hook;
 		const { x, z } = g.guardian!;
 		g.ctx.entities.player.teleport({ x: x + 2, y: 0, z: z + 2 });
-		g.step(2);
+		// The iron is theirs when it lands, 2.5 s into the hand-over (#285; seal-gift.spec.ts covers the moment).
+		g.step(170);
 	});
 	const grants = () => page.evaluate(() => (window.__game as Hook).ctx.bus.log.filter((e) => e.type === 'item:granted').map((e) => e.payload));
 	expect(await grants()).toEqual([expect.objectContaining({ itemId: 'bridge-iron', source: 'gift' })]);

@@ -28,6 +28,6 @@ test('the first load leaves the river kit, the troll body, the set-piece look an
 	for (const lazy of ['river', 'troll-kit-body', 'look', 'music']) {
 		expect(names, `${lazy} is in the first load`).not.toContain(lazy);
 		// It is still there to be fetched later.
-		expect(dynamic, `${lazy} chunk`).toMatch(new RegExp(`${lazy}-[\\w-]{8}\\.js`));
+		expect(new RegExp(`${lazy}-[\\w-]{8}\\.js`).test(dynamic), `no ${lazy} chunk is named in the first-load code`).toBe(true);
 	}
 });

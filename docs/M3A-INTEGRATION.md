@@ -56,6 +56,7 @@ Not in `main`, and not in this build:
 | `e2e/river-bot.ts`, `e2e/river-hits.spec.ts` (opt-in, `RIVER_HITS=1`) and `docs/pr-media/289/river-hits/` | Hits per river room, Assist off and on (#34 F3) | b169a55 |
 | three.js as one chunk (`vite.config.ts`) | The lazy river kit and troll body made the bundler split three.js into two or three preloaded pieces | 2cb4026 |
 | `e2e/first-load.spec.ts` | Fails if the river kit, the troll's kit body, the set-piece look or the music land in the first load | 2cb4026 |
+| `scripts/release-river-check.mjs` | Plays the release build to the river; see below | this push |
 | `e2e/perf.spec.ts` (opt-in, `PERF=1`) and `docs/pr-media/289/frame-times.json` | Frame times in the busiest river rooms and the troll fight | 2cb4026 |
 
 Nothing else gates on a dev or test build: the only other uses of the build
@@ -64,9 +65,10 @@ flags are the URL test flags and one audio debug action.
 ## The release build
 
 The Playwright build has always had the river open, so the smoke test alone
-doesn't show that the build itch gets has it too. One scripted pass through
-`npm run build` served by `vite preview` (headless, muted, on the GPU), with
-the test flags in the URL on purpose:
+doesn't show that the build itch gets has it too.
+`npm run build && node scripts/release-river-check.mjs` plays `dist/` served by
+`vite preview` (headless, muted, on the GPU), with the test flags in the URL
+on purpose, and exits 1 if any step fails:
 
 - It ignored the flags: the run started in the village with the title card, not in the room the URL asked for.
 - The river door in seal-stone was sealed; with the stag spared and the forest seal broken it unsealed, and both waystones lit.
@@ -88,6 +90,13 @@ hand, no renderer):
 | Slays | Generation 1 brings it low and strikes again. Generation 2 goes to the bridge, then the toll house, the old ford and the seal | The ford door is shut while the bridge stands; `ruined-bridge` is `fallen` in generation 2, with no troll and its north door shut; the ford door is open and walks through to old-ford and on to river-seal; the seal breaks for a heir who never met the troll, recorded as `passed` |
 
 No page errors in any of the three.
+
+**What the smoke tests jump.** They check that the systems agree with each
+other, not that a heir can walk the whole way. Three things are shortcuts:
+
+- **Travel between rooms** is `enterRoom`, except where a door is the point: seal-stone to willow-gate, the bridge's north door, the toll house's ford door and the old ford's north door are walked through. Nothing walks the river from willow-gate to the bridge; the per-room specs (`river-a`, `river-b`, `river-c`) and the hits measurement below cover the rooms themselves.
+- **The deflected bolt** comes from a perched caster placed with `spawnPerched` after `clearEnemies`, as in `deflect.spec.ts`, not from reed-shallows' own casters.
+- **The stag and the troll are brought low with emitted 100-damage blows** in their openings while the heir is held in place and healed, as the guardian specs do. The fights themselves are covered by `troll.spec.ts`, `guardian.spec.ts` and the sims in `guardian/fight.test.ts`. The spare (a step off the deck), the slaying swing's rule, the toll (a real interact, paid by loot/) and both seals (a real interact at the real stone) are not shortcuts.
 
 ## Seam bugs
 
@@ -303,6 +312,7 @@ gauntlets, and with the blade and gauntlets. They pass.
 | 60 fps on the M1 test machine in the busiest river room and during the troll fight | **Unmeasured on the M1.** 60 fps on an M5, headless on the GPU, in both |
 | Input latency re-measured on a quiet machine | **Unmeasured on a quiet machine.** 7 to 11 ms medians on a loaded M5 |
 | Every content batch reviewed, with its minutes in the director log | **Not met.** [director-log.md](director-log.md) has no rows; the seven sheets in [docs/review](review/README.md) (A1, A2, B1, B2, C, troll, witnesses) have empty Minutes lines |
+| The river items reviewed (part of "every content batch") | **Not met.** The river items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) have no review sheet in `docs/review`, so there is nothing yet for Adam to put minutes on |
 | Telemetry exports the M3a counters | **Met** ([#327](https://github.com/adamsilverstein/a-new-adventure/pull/327)); the hits measurement above reads them from the live export |
 
 ## Full suites

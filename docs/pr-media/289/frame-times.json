@@ -1,0 +1,46 @@
+{
+	"drowned-orchard": {
+		"fps": 60,
+		"medianMs": 16.7,
+		"p95Ms": 16.7,
+		"maxMs": 16.8,
+		"over20Ms": 0,
+		"frames": 480,
+		"calls": 160,
+		"triangles": 41037,
+		"gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+	},
+	"reed-shallows": {
+		"fps": 60,
+		"medianMs": 16.7,
+		"p95Ms": 16.7,
+		"maxMs": 16.8,
+		"over20Ms": 0,
+		"frames": 480,
+		"calls": 136,
+		"triangles": 39026,
+		"gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+	},
+	"old-ford": {
+		"fps": 59.1,
+		"medianMs": 16.7,
+		"p95Ms": 16.7,
+		"maxMs": 133.3,
+		"over20Ms": 1,
+		"frames": 473,
+		"calls": 98,
+		"triangles": 38637,
+		"gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+	},
+	"troll-fight": {
+		"fps": 59.8,
+		"medianMs": 16.7,
+		"p95Ms": 16.8,
+		"maxMs": 66.7,
+		"over20Ms": 1,
+		"frames": 897,
+		"calls": 70,
+		"triangles": 45617,
+		"gpu": "ANGLE (Apple, ANGLE Metal Renderer: Apple M5, Unspecified Version)"
+	}
+}

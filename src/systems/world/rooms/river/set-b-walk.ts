@@ -39,6 +39,13 @@ const DIRS = [
 	[-Math.SQRT1_2, -Math.SQRT1_2],
 ] as const;
 
+/** Each direction's dash as cell offsets (di, dj pairs) from the cell the heir stands in, a sample every 0.1 m. */
+const DASH_STEPS = DIRS.map(([dx, dz]) => {
+	const steps: number[] = [];
+	for (let s = CELL; s <= DASH; s += CELL) steps.push(Math.floor(0.5 + (dx * s) / CELL), Math.floor(0.5 + (dz * s) / CELL));
+	return steps;
+});
+
 export interface Walk {
 	/** Breakables are gone. */
 	breaking?: boolean;
@@ -54,7 +61,19 @@ const enum Cell {
 	Hole = 2,
 }
 
-export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = {}) {
+type Grid = ReturnType<typeof build>;
+
+/** Built grids by state object, on foot and breaking: room data is constant, and a state is walked many times. */
+const grids = new WeakMap<object, [Grid?, Grid?]>();
+
+export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = {}): Grid {
+	const state = room.states[stateId]!;
+	let built = grids.get(state);
+	if (!built) grids.set(state, (built = []));
+	return (built[opts.breaking ? 1 : 0] ??= build(room, stateId, opts));
+}
+
+function build(room: RoomDef, stateId: RoomStateId, opts: Walk) {
 	const state = room.states[stateId]!;
 	const { width, depth } = room.size;
 	const nx = Math.round(width / CELL);
@@ -88,20 +107,26 @@ export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = 
 		const j = Math.floor((z + depth / 2) / CELL);
 		return i >= 0 && j >= 0 && i < nx && j < nz ? j * nx + i : -1;
 	};
-	const walkNeighbours = (c: number): number[] => {
+	/** The open cells beside `c`, pushed onto `out`. */
+	const walkNeighbours = (c: number, out: number[]): void => {
 		const i = c % nx;
-		return [i > 0 ? c - 1 : -1, i < nx - 1 ? c + 1 : -1, c - nx, c + nx].filter((n) => n >= 0 && n < cells.length && cells[n] === Cell.Open);
+		if (i > 0 && cells[c - 1] === Cell.Open) out.push(c - 1);
+		if (i < nx - 1 && cells[c + 1] === Cell.Open) out.push(c + 1);
+		if (c >= nx && cells[c - nx] === Cell.Open) out.push(c - nx);
+		if (c + nx < cells.length && cells[c + nx] === Cell.Open) out.push(c + nx);
 	};
-	/** Open cells one dash from `c`: the first open cell past a run of holes, within reach. */
-	const dashLandings = (c: number): number[] => {
-		const out: number[] = [];
-		const x0 = toX(c % nx);
-		const z0 = toZ(Math.floor(c / nx));
-		for (const [dx, dz] of DIRS) {
+	/** Open cells one dash from `c`, pushed onto `out`: the first open cell past a run of holes, within reach. */
+	const dashLandings = (c: number, out: number[]): void => {
+		const i = c % nx;
+		const j = (c - i) / nx;
+		for (const steps of DASH_STEPS) {
 			let crossed = false;
-			for (let s = CELL; s <= DASH; s += CELL) {
-				const n = index(x0 + dx * s, z0 + dz * s);
-				if (n < 0 || cells[n] === Cell.Blocked) break;
+			for (let k = 0; k < steps.length; k += 2) {
+				const ii = i + steps[k]!;
+				const jj = j + steps[k + 1]!;
+				if (ii < 0 || jj < 0 || ii >= nx || jj >= nz) break;
+				const n = jj * nx + ii;
+				if (cells[n] === Cell.Blocked) break;
 				if (cells[n] === Cell.Hole) crossed = true;
 				else if (crossed) {
 					out.push(n);
@@ -109,21 +134,37 @@ export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = 
 				}
 			}
 		}
-		return out;
 	};
+	// A dash only lands somewhere new after crossing a hole, so only floor within a dash of one need try.
+	const nearHole = new Uint8Array(nx * nz);
+	const span = Math.ceil(DASH / CELL) + 1;
+	for (let c = 0; c < cells.length; c++) {
+		if (cells[c] !== Cell.Hole) continue;
+		const i = c % nx;
+		const j = (c - i) / nx;
+		for (let jj = Math.max(0, j - span); jj <= Math.min(nz - 1, j + span); jj++) nearHole.fill(1, jj * nx + Math.max(0, i - span), jj * nx + Math.min(nx - 1, i + span) + 1);
+	}
+	const costs = new Map<number, Uint8Array>();
 	/** Fewest dashes from (x, z) to every cell (255: out of reach). Walking is free. */
 	const dashes = (x: number, z: number): Uint8Array => {
-		const cost = new Uint8Array(nx * nz).fill(255);
 		const start = index(x, z);
+		const known = costs.get(start);
+		if (known) return known;
+		const cost = new Uint8Array(nx * nz).fill(255);
+		costs.set(start, cost);
 		if (start < 0 || cells[start] !== Cell.Open) return cost;
 		cost[start] = 0;
 		let layer = [start];
+		const beside: number[] = [];
+		const landings: number[] = [];
 		for (let n = 0; layer.length && n < 20; n++) {
 			// Everything this many dashes away on foot, then where one more dash lands from there.
 			const reached = [...layer];
 			const stack = [...layer];
 			while (stack.length) {
-				for (const m of walkNeighbours(stack.pop()!)) {
+				beside.length = 0;
+				walkNeighbours(stack.pop()!, beside);
+				for (const m of beside) {
 					if (cost[m]! > n) {
 						cost[m] = n;
 						stack.push(m);
@@ -133,7 +174,10 @@ export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = 
 			}
 			const next: number[] = [];
 			for (const c of reached) {
-				for (const m of dashLandings(c)) {
+				if (!nearHole[c]) continue;
+				landings.length = 0;
+				dashLandings(c, landings);
+				for (const m of landings) {
 					if (cost[m]! > n + 1) {
 						cost[m] = n + 1;
 						next.push(m);
@@ -148,8 +192,11 @@ export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = 
 	const dashesTo = (from: Point, to: Point, r = 0.3): number => {
 		const cost = dashes(from.x, from.z);
 		let best = Infinity;
-		for (let j = 0; j < nz; j++) {
-			for (let i = 0; i < nx; i++) {
+		// Only the cells in the box around `to` can be within `r` of it.
+		const lo = (v: number, size: number) => Math.max(0, Math.floor((v - r + size / 2) / CELL) - 1);
+		const hi = (v: number, size: number, n: number) => Math.min(n - 1, Math.floor((v + r + size / 2) / CELL) + 1);
+		for (let j = lo(to.z, depth); j <= hi(to.z, depth, nz); j++) {
+			for (let i = lo(to.x, width); i <= hi(to.x, width, nx); i++) {
 				const c = cost[j * nx + i]!;
 				if (c < best && Math.hypot(toX(i) - to.x, toZ(j) - to.z) <= r) best = c;
 			}
@@ -164,9 +211,12 @@ export function grid(room: RoomDef, stateId: RoomStateId = 'base', opts: Walk = 
 			if (cells[c] !== Cell.Open || seen[c]) continue;
 			count++;
 			const stack = [c];
+			const beside: number[] = [];
 			seen[c] = 1;
 			while (stack.length) {
-				for (const n of walkNeighbours(stack.pop()!)) {
+				beside.length = 0;
+				walkNeighbours(stack.pop()!, beside);
+				for (const n of beside) {
 					if (seen[n]) continue;
 					seen[n] = 1;
 					stack.push(n);

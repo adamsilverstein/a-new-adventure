@@ -240,6 +240,7 @@ export function createWorldSystem(): GameSystem {
 				'tell.mended': 'Mended',
 				'tell.silted': 'Silted up',
 				'tell.fallen-tree': 'A tree came down',
+				'tell.cairn': 'A cairn was raised',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { NpcDef, PropDef, PropKind, RoomDef } from '../types';
+import type { PropDef, PropKind, RoomDef } from '../types';
 import { doorBlocked, ROOMS, RIVER_SETS, validateRooms } from '..';
 import { FERRY_LANDING_WITNESSES } from './ferry-landing';
 import { MILL_RACE_WITNESSES } from './mill-race';
@@ -226,15 +226,15 @@ describe('river set A base layouts (#267)', () => {
 		expect(doorBlocked(ROOMS, 'toll-house', 'base', 'ford', 'base')).toBe(true);
 	});
 
-	it('stands the witnesses clear of doors, props and blocks, ready for W2-07', () => {
-		const withNpcs = (id: string, npcs: NpcDef[]): RoomDef => {
-			const room = ROOMS[id]!;
-			return { ...room, states: { base: { ...room.states.base, npcs } } };
-		};
-		const rooms = { ...ROOMS, 'mill-race': withNpcs('mill-race', MILL_RACE_WITNESSES), 'ferry-landing': withNpcs('ferry-landing', FERRY_LANDING_WITNESSES) };
-		expect(validateRooms(rooms).filter((p) => p.includes('npc'))).toEqual([]);
-		expect(MILL_RACE_WITNESSES.map((n) => n.role)).toContain('miller');
+	it('stands the witnesses in the cleared states only, clear of doors, props and blocks', () => {
+		const npcs = (id: string, stateId: string) => ROOMS[id]!.states[stateId]!.npcs ?? [];
+		expect(npcs('mill-race', 'cleared')).toEqual(MILL_RACE_WITNESSES);
+		expect(MILL_RACE_WITNESSES.map((n) => n.role)).toEqual(['miller', 'miller-child']);
+		expect(npcs('ferry-landing', 'cleared')).toEqual(FERRY_LANDING_WITNESSES);
 		expect(FERRY_LANDING_WITNESSES.map((n) => n.role)).toEqual(['ferryman']);
+		// Nobody is home until the family mends the yard or the ferryman comes back, or once the bank or the river takes the place.
+		for (const [id, stateId] of [['mill-race', 'base'], ['mill-race', 'collapsed'], ['ferry-landing', 'base'], ['ferry-landing', 'flooded']] as const) expect(npcs(id, stateId), `${id}/${stateId}`).toEqual([]);
+		expect(validateRooms(ROOMS).filter((p) => p.includes('npc'))).toEqual([]);
 	});
 });
 
@@ -373,12 +373,14 @@ describe('river set A states (#275)', () => {
 		expect(room.states.silted.blocks.filter((b) => b.kind === 'water').map((b) => b.id)).toEqual(['pool-w']);
 	});
 
-	it('toll-house: the burned shell walks in from the road, and no state opens the ford', () => {
+	it('toll-house: the burned shell walks in from the road, and no state of its own opens the ford, only the fallen bridge', () => {
 		const room = ROOMS['toll-house']!;
 		const box = room.states.scorched.props.find((p) => p.prize)!;
 		expect(reaches(room, 'west', box, false, CHEST_REACH, 'scorched')).toBe(true);
 		for (const stateId of Object.keys(room.states)) {
 			expect(doorBlocked(ROOMS, 'toll-house', stateId, 'ford', 'base', { sealBroken: () => true }), stateId).toBe(true);
+			const fallen = { sealBroken: () => true, stateOf: (id: string) => (id === 'ruined-bridge' ? 'fallen' : 'base') };
+			expect(doorBlocked(ROOMS, 'toll-house', stateId, 'ford', 'base', fallen), `${stateId}, bridge fallen`).toBe(false);
 			expect(room.states[stateId]!.tell?.kind, stateId).not.toBe('barricaded');
 		}
 	});

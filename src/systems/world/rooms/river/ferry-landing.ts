@@ -34,10 +34,7 @@ const base: RoomStateDef = {
 	blockedDoors: ['ferry'],
 };
 
-/**
- * Where the ferryman stands at the jetty foot once he is back and the ferry runs (`cleared`).
- * Not in `npcs` yet: the river witnesses (W2-07, #281) add him to `cleared` with his name and lines.
- */
+/** Where the ferryman stands at the jetty foot once he is back and the ferry runs (`cleared`). story/ gives him his name and lines (#281). */
 export const FERRY_LANDING_WITNESSES: NpcDef[] = [{ id: 'ferryman', role: 'ferryman', x: 3.5, z: -1.8, facing: -Math.PI / 2 }];
 
 /**
@@ -48,6 +45,7 @@ const cleared = deriveState(base, {
 	label: 'The ferryman is back and the ferry runs to the willow gate',
 	tell: { kind: 'cleared', label: 'tell.cleared' },
 	deeds: ['smashed', 'visited', 'time'],
+	npcs: FERRY_LANDING_WITNESSES,
 	blockedDoors: [],
 	spawns: base.spawns.filter((s) => s.id !== 'hut-caster'),
 });
@@ -63,7 +61,8 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	addBlocks: [
 		{ id: 'high-shallows', kind: 'water', x: 2.5, z: 0, w: 3.5, d: 16 },
-		{ id: 'flood-cut', kind: 'gap', x: -1.5, z: -4.5, w: 1.5, d: 7 },
+		// Its east edge meets the north doorway's west jamb, so the threshold itself is dry.
+		{ id: 'flood-cut', kind: 'gap', x: -1.75, z: -4.5, w: 1.5, d: 7 },
 	],
 });
 

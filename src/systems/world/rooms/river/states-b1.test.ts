@@ -29,6 +29,12 @@ describe('river states B1: stepping-stones, heron-island, fishers-hut (#276)', (
 		}
 	});
 
+	it('heron-island: high water follows the reeds, and drowns the reed bed', () => {
+		expect(heron.states.flooded!.from).toEqual(['base', 'overgrown']);
+		expect(heron.states.overgrown!.blocks.map((b) => b.id)).toContain('reeds-w');
+		expect(heron.states.flooded!.blocks.map((b) => b.id)).not.toContain('reeds-w');
+	});
+
 	it('heron-island/flooded: the heron chest is one dash further off', () => {
 		const chest = heron.states.base.props.find((p) => p.id === 'heron-chest')!;
 		expect(dashesFrom(heron, 'flooded', 'west', chest, {}, CHEST_REACH)).toBe(dashesFrom(heron, 'base', 'west', chest, {}, CHEST_REACH) + 1);

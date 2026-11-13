@@ -46,6 +46,8 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	// High water takes the jammed boards and the cairn with it.
 	from: ['base', 'collapsed'],
+	// And the west post, which may already be down: the state can't tell which it followed, so it never stands in the flood.
+	removeBlocks: ['weir-post-w'],
 	// Runs into the tailrace and the islet channel, so no seam is left.
 	addBlocks: [
 		{ id: 'overspill', kind: 'gap', x: 1, z: 2, w: 10, d: 1.5 },

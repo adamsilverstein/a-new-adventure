@@ -34,10 +34,7 @@ const base: RoomStateDef = {
 	],
 };
 
-/**
- * Where the miller's family stand in the yard. Not in `npcs` yet: the river witnesses (W2-07, #281)
- * add them with their names and lines, to `cleared`, once the family has mended the yard.
- */
+/** Where the miller's family stand in the yard, once they have mended it (`cleared`). story/ gives them names and lines (#281). */
 export const MILL_RACE_WITNESSES: NpcDef[] = [
 	{ id: 'miller', role: 'miller', x: -6, z: 1.5, facing: Math.PI / 2 },
 	{ id: 'miller-child', role: 'miller-child', x: -7, z: 4.5, facing: Math.PI / 2 },
@@ -51,6 +48,7 @@ const cleared = deriveState(base, {
 	label: "The miller's family mended the yard and built a second footbridge",
 	tell: { kind: 'cleared', label: 'tell.cleared' },
 	deeds: ['smashed', 'time'],
+	npcs: MILL_RACE_WITNESSES,
 	removeBlocks: ['race-n'],
 	addBlocks: [
 		{ id: 'race-n-1', kind: 'gap', x: -3.25, z: -2.35, w: 1.5, d: 1.7 },

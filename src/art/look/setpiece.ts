@@ -6,11 +6,14 @@ import { buildPortrait, type PortraitStage } from './portrait';
 /**
  * The card veil clears over the painted portrait and darkens only under the
  * text at the bottom. Scoped to `data-setpiece='card'` on <html>, which core
- * sets only while the painted card is on screen.
+ * sets only while the painted card is on screen. The chronicle line fills the
+ * 9vh between the name and its own 4vh off the bottom; a taller line (200%
+ * text) pushes the name up instead of climbing over it.
  */
 const CARD_CSS = `
 	[data-setpiece='card'] .hud-veil[data-mode='card'] { background: linear-gradient(to bottom, transparent 50%, #0b0a0dd9 80%); align-content: end; padding-block-end: 13vh; }
 	[data-setpiece='card'] .hud-chronicle { inset-block-end: 4vh; }
+	[data-setpiece='card'] .hud-veil[data-mode='card'] .hud-chronicle:not([hidden]) { position: static; display: grid; align-content: end; min-block-size: 9vh; margin-block-end: -9vh; }
 	[data-setpiece='card'] .hud-card-heir, [data-setpiece='card'] .hud-card-gen { text-shadow: 2px 2px 0 #110d11; }
 `;
 

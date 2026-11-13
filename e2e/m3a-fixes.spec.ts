@@ -3,7 +3,7 @@ import { twoRegions } from '../src/systems/settings/fixtures';
 import type { GameHook } from './game';
 
 /**
- * The 200% text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.
+ * The large-text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.
  * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots them into docs/pr-media/289/; `before` (run on the
  * code as it was) only shoots, since the checks are what the fix made true.
  */
@@ -14,6 +14,8 @@ const shot = async (page: Page, name: string) => {
 	if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/289/${name}-${process.env.PR_MEDIA}.png` });
 };
 const BEFORE = process.env.PR_MEDIA === 'before';
+/** The menu is DOM only, so its tests run without WebGL unless they are shooting (as in screens.spec.ts). */
+const RENDERER = process.env.PR_MEDIA ? '' : '&renderer=none';
 const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 test.beforeEach(async ({ page }) => {
@@ -71,19 +73,24 @@ test('on the painted card the chronicle line sits under the heir name at 100% an
 });
 
 for (const tab of ['settings', 'family', 'map'] as const) {
-	test(`the ${tab} tab keeps a usable panel at 200% text on 720p`, async ({ page }) => {
+	test(`the ${tab} tab keeps a usable panel at every text size on 720p, the hints moving into it from 150%`, async ({ page }) => {
 		const save = twoRegions(`m3a-fixes-${tab}`);
 		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [save.kingdomId, JSON.stringify(save)]);
-		await page.goto(`/?seed=1&skipIntro=1&kingdom=${save.kingdomId}`);
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=${save.kingdomId}${RENDERER}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		const panel = page.locator(`#panel-${tab}`);
 		const hints = page.locator('.ana-foot-hints');
-		for (const textScale of [1, 2]) {
+		// 720p is 36 em tall at 125% and 30 em at 150%: either side of the 32 em switch.
+		for (const textScale of [1, 1.25, 1.5, 2]) {
+			const compact = textScale >= 1.5;
+			const shooting = textScale === 1 || textScale === 2;
 			await scale(page, textScale);
 			await page.evaluate((id) => window.__game!.do('openMenu', id), tab);
 			await expect(panel).toBeVisible();
-			await page.waitForTimeout(300);
-			await shot(page, `${tab}-${textScale * 100}`);
+			if (shooting && process.env.PR_MEDIA) {
+				await page.waitForTimeout(300);
+				await shot(page, `${tab}-${textScale * 100}`);
+			}
 			if (BEFORE) {
 				await page.evaluate(() => window.__game!.do('closeMenu'));
 				await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
@@ -92,11 +99,13 @@ for (const tab of ['settings', 'family', 'map'] as const) {
 			const [p, m] = [await box(panel), await box(page.locator('.ana-menu'))];
 			expect(m.y, `menu top at ${textScale}`).toBeGreaterThanOrEqual(0);
 			expect(m.y + m.height, `menu bottom at ${textScale}`).toBeLessThanOrEqual(720);
-			// Over half the screen for the tab itself, not a slit between the header and the footer.
-			expect(p.height, `panel height at ${textScale}`).toBeGreaterThanOrEqual(380);
-			// The controls and menu keys are in the footer at 100%, and scroll with the panel at 200%.
-			expect(await hints.evaluate((e) => e.parentElement!.className)).toBe(textScale === 1 ? 'ana-menu-foot' : 'ana-menu-body');
-			if (textScale === 2) expect(await hints.evaluate((e) => e.parentElement!.id)).toBe(`panel-${tab}`);
+			// About half the screen for the tab itself, not a slit between the header and the footer. 125% is the
+			// tightest size that keeps the footer whole (355 px).
+			expect(p.height, `panel height at ${textScale}`).toBeGreaterThanOrEqual(textScale === 1.25 ? 340 : 380);
+			// The controls and menu keys are in the footer up to 125%, and scroll with the panel from 150%.
+			expect(await hints.evaluate((e) => e.parentElement!.className), `hints at ${textScale}`).toBe(compact ? 'ana-menu-body' : 'ana-menu-foot');
+			if (compact) expect(await hints.evaluate((e) => e.parentElement!.id)).toBe(`panel-${tab}`);
+			expect(await page.locator('.ana-menu').evaluate((e) => e.hasAttribute('data-compact'))).toBe(compact);
 			for (const id of ['#pause-controls', '#pause-nav']) {
 				const r = await page.locator(id).evaluate((e) => {
 					e.scrollIntoView({ block: 'end' });

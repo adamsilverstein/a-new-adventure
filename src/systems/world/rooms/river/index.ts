@@ -62,13 +62,11 @@ export const RIVER_NOTES: Record<string, string> = CONTENT.notes;
 export const RIVER_PLACES: (PlaceLine & { room: RoomId })[] = CONTENT.places;
 
 /**
- * Whether breaking the forest seal opens the way to the river. Off in release builds
- * until M3a integration (#289) turns it on, so players on itch don't walk into rooms
- * that are still stubs; on in dev and Playwright builds, where the river is built.
+ * Whether breaking the forest seal opens the way to the river. On in every build since
+ * M3a integration (#289). Typed `boolean` so it stays a switch: `false` shuts the river
+ * door, the waystones and deflect again, as M2 shipped.
  */
-// Read here rather than from core/options: Playwright specs import the room data in Node, where `import.meta.env` is absent.
-const env = (import.meta as { env?: { DEV?: boolean; VITE_E2E?: string } }).env;
-export const RIVER_OPEN: boolean = Boolean(env?.DEV || env?.VITE_E2E === '1');
+export const RIVER_OPEN: boolean = true;
 
 /** Rooms per team (15-m3-brief.md, The river). */
 export const RIVER_SETS = {

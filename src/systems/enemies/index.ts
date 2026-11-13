@@ -50,7 +50,7 @@ interface SwarmGroup {
  * for a projectile touching the heir; combat/ decides whether they land.
  */
 export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSystem {
-	/** Deflect ships with the river (#289): release builds swat every bolt, as in M2. */
+	/** Deflect ships with the river (#289): with it shut every bolt is swatted, as in M2. */
 	const canDeflect = opts.deflect ?? RIVER_OPEN;
 	let ctx: GameContext;
 	let rng: Rng;

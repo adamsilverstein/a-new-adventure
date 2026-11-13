@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -134,5 +134,85 @@ describe('cardFrameSeconds', () => {
 		expect(cardFrameSeconds(0.25, true)).toBe(0.25);
 		// At 4 fps the 3.5 s chronicle card takes about 3.6 s, not the 8.75 s a per-frame clamp gave.
 		expect(cardWall(3.5, () => 0.25)).toBeLessThan(3.5 + 0.25 + 0.1);
+	});
+});
+
+describe('promptCost', () => {
+	it('reads the price out of a prompt', () => {
+		expect(promptCost('Pay 30')).toBe(30);
+		expect(promptCost('Open')).toBeNull();
+	});
+});
+
+describe('wantsDeflectHint', () => {
+	it('hints at the first perched caster of a run', () => {
+		expect(wantsDeflectHint({ shown: 0, deflected: false }, 4)).toBe(true);
+		expect(wantsDeflectHint({ shown: 1, deflected: false, generation: 4 }, 4)).toBe(false);
+	});
+
+	it('hints the next heir again, but not the same heir after a reload', () => {
+		const saved = { shown: 1, deflected: false, generation: 4 };
+		expect(wantsDeflectHint(saved, 4)).toBe(false);
+		expect(wantsDeflectHint(saved, 5)).toBe(true);
+	});
+
+	it('stops once the family has deflected, or after three runs', () => {
+		expect(wantsDeflectHint({ shown: 1, deflected: true, generation: 4 }, 5)).toBe(false);
+		expect(wantsDeflectHint({ shown: 2, deflected: false, generation: 4 }, 5)).toBe(true);
+		expect(wantsDeflectHint({ shown: 3, deflected: false, generation: 4 }, 5)).toBe(false);
+	});
+});
+
+describe('parleyEnded', () => {
+	it('takes the talk prompt closing, once it has been open, as the fight starting', () => {
+		expect(parleyEnded(true, false, true)).toBe(true);
+		expect(parleyEnded(false, false, true)).toBe(false);
+		expect(parleyEnded(true, true, true)).toBe(false);
+	});
+
+	it('is no fight when the prompt closed because the heir went down', () => {
+		expect(parleyEnded(true, false, false)).toBe(false);
+	});
+
+	it('is no fight when the prompt is gone with the room', () => {
+		expect(parleyEnded(true, null, true)).toBe(false);
+	});
+});
+
+describe('note pages', () => {
+	const text = 'I fell in the weir. The river rose. Mind the troll, who is fair! The gauntlets are yours now.';
+
+	it('splits a note into sentences that join back into it', () => {
+		const parts = splitSentences(text);
+		expect(parts).toHaveLength(4);
+		expect(parts.join('')).toBe(text);
+		expect(splitSentences('No full stop')).toEqual(['No full stop']);
+		expect(splitSentences('')).toEqual([]);
+	});
+
+	it('fills a page with as many sentences as fit', () => {
+		const parts = splitSentences(text);
+		const fits = (page: string) => page.length <= 40;
+		expect(pageEnd(parts, 0, fits)).toBe(2);
+		expect(pageEnd(parts, 2, fits)).toBe(3);
+		expect(pageEnd(parts, 3, fits)).toBe(4);
+	});
+
+	it('always takes one sentence, even one that does not fit', () => {
+		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
+	});
+});
+
+describe('sealStands', () => {
+	const forestBroken = { 'seal-stone': { broken: true } };
+
+	it("goes by the guardian's own seal when guardian/ names it", () => {
+		expect(sealStands({ broken: false }, forestBroken)).toBe(true);
+		expect(sealStands({ broken: true }, {})).toBe(false);
+	});
+
+	it('falls back to no seal broken anywhere', () => {
+		expect(sealStands(undefined, {})).toBe(true);
+		expect(sealStands(undefined, forestBroken)).toBe(false);
 	});
 });

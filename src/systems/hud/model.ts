@@ -127,3 +127,58 @@ export const CARD_HITCH_SECONDS = 0.1;
 export function cardFrameSeconds(realDt: number, lastFrameSlow: boolean): number {
 	return realDt > CARD_HITCH_SECONDS && !lastFrameSlow ? CARD_HITCH_SECONDS : realDt;
 }
+
+/** The price in a prompt's label ("Pay 30" -> 30), or null when it names none. */
+export function promptCost(label: string): number | null {
+	const digits = /\d+/.exec(label);
+	return digits ? Number(digits[0]) : null;
+}
+
+/** Runs whose first perched caster gets the deflect hint, until the family has sent a bolt back. */
+export const DEFLECT_HINT_RUNS = 3;
+
+/** What the family knows about deflecting, saved in hud/'s kingdom slice. */
+export interface DeflectLessons {
+	/** Runs the hint has been shown in. */
+	shown: number;
+	/** A bolt has been sent back at least once. */
+	deflected: boolean;
+	/** Generation the hint last showed in: one heir is one run, so a reload mid-run doesn't count it twice. */
+	generation?: number;
+}
+
+/** Whether a perched caster met by the heir of `generation` should bring up the deflect hint. */
+export function wantsDeflectHint(lessons: DeflectLessons, generation: number): boolean {
+	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
+}
+
+/**
+ * Whether a guardian's talk prompt closing means its fight began. `talkOpen` is null when the prompt
+ * is gone (the room is being left). guardian/ also closes it when the heir goes down, which is no fight.
+ */
+export function parleyEnded(wasOpen: boolean, talkOpen: boolean | null, heirUp: boolean): boolean {
+	return wasOpen && talkOpen === false && heirUp;
+}
+
+/** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */
+export function splitSentences(text: string): string[] {
+	return text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? (text ? [text] : []);
+}
+
+/**
+ * How many sentences from `from` make the next page of a long note: as many as `fits` allows,
+ * and always at least one, so a single over-long sentence still shows.
+ */
+export function pageEnd(sentences: readonly string[], from: number, fits: (text: string) => boolean): number {
+	let end = from + 1;
+	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
+	return Math.min(end, sentences.length);
+}
+
+/**
+ * Whether the seal a just-resolved guardian keeps still stands, so the outcome can point on to it.
+ * guardian/ names that seal on `guardian:resolved` (#285); without it, the M2 rule: no seal broken anywhere.
+ */
+export function sealStands(seal: { broken: boolean } | undefined, seals: Record<string, { broken: boolean } | undefined>): boolean {
+	return seal ? !seal.broken : !Object.values(seals).some((s) => s?.broken);
+}

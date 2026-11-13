@@ -556,6 +556,24 @@
 	text-align: center;
 }
 
+/* The footer's hints. In the footer they lay out as its own items; on a short screen they end the open panel. */
+.ana-foot-hints {
+	display: contents;
+}
+
+.ana-menu-body > .ana-foot-hints {
+	display: grid;
+	gap: 0.5em;
+	margin-block-start: 1em;
+	padding-block-start: 0.75em;
+	border-block-start: 0.1em solid var(--menu-line);
+}
+
+/* Only the status line is left in the footer then. */
+.ana-menu[data-compact] .ana-menu-foot {
+	padding-block: 0.25em;
+}
+
 /* Footer controls (#211): the inputs for the device in use, key caps then the action. */
 .ana-foot-controls {
 	display: flex;

@@ -1,8 +1,9 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
+import { twoRegions } from '../src/systems/settings/fixtures';
 import type { GameHook } from './game';
 
 /**
- * The 200% text fixes from M3a integration (#289): the painted generation card.
+ * The 200% text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.
  * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots them into docs/pr-media/289/; `before` (run on the
  * code as it was) only shoots, since the checks are what the fix made true.
  */
@@ -13,9 +14,10 @@ const shot = async (page: Page, name: string) => {
 	if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/289/${name}-${process.env.PR_MEDIA}.png` });
 };
 const BEFORE = process.env.PR_MEDIA === 'before';
+const box = async (locator: Locator) => (await locator.boundingBox())!;
 
 test.beforeEach(async ({ page }) => {
-	// Software GL on a shared machine: the card takes a while to come up.
+	// Software GL on a shared machine: the menu and the card take a while to come up.
 	test.slow();
 	await page.setViewportSize({ width: 1280, height: 720 });
 });
@@ -67,3 +69,47 @@ test('on the painted card the chronicle line sits under the heir name at 100% an
 	}
 	await scale(page, 1);
 });
+
+for (const tab of ['settings', 'family', 'map'] as const) {
+	test(`the ${tab} tab keeps a usable panel at 200% text on 720p`, async ({ page }) => {
+		const save = twoRegions(`m3a-fixes-${tab}`);
+		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [save.kingdomId, JSON.stringify(save)]);
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=${save.kingdomId}`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		const panel = page.locator(`#panel-${tab}`);
+		const hints = page.locator('.ana-foot-hints');
+		for (const textScale of [1, 2]) {
+			await scale(page, textScale);
+			await page.evaluate((id) => window.__game!.do('openMenu', id), tab);
+			await expect(panel).toBeVisible();
+			await page.waitForTimeout(300);
+			await shot(page, `${tab}-${textScale * 100}`);
+			if (BEFORE) {
+				await page.evaluate(() => window.__game!.do('closeMenu'));
+				await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
+				continue;
+			}
+			const [p, m] = [await box(panel), await box(page.locator('.ana-menu'))];
+			expect(m.y, `menu top at ${textScale}`).toBeGreaterThanOrEqual(0);
+			expect(m.y + m.height, `menu bottom at ${textScale}`).toBeLessThanOrEqual(720);
+			// Over half the screen for the tab itself, not a slit between the header and the footer.
+			expect(p.height, `panel height at ${textScale}`).toBeGreaterThanOrEqual(380);
+			// The controls and menu keys are in the footer at 100%, and scroll with the panel at 200%.
+			expect(await hints.evaluate((e) => e.parentElement!.className)).toBe(textScale === 1 ? 'ana-menu-foot' : 'ana-menu-body');
+			if (textScale === 2) expect(await hints.evaluate((e) => e.parentElement!.id)).toBe(`panel-${tab}`);
+			for (const id of ['#pause-controls', '#pause-nav']) {
+				const r = await page.locator(id).evaluate((e) => {
+					e.scrollIntoView({ block: 'end' });
+					const { top, bottom, height } = e.getBoundingClientRect();
+					return { top, bottom, height };
+				});
+				expect(r.height, id).toBeGreaterThan(0);
+				expect(r.top, id).toBeGreaterThanOrEqual(0);
+				expect(r.bottom, id).toBeLessThanOrEqual(720);
+			}
+			if (textScale === 2) await shot(page, `${tab}-200-end`);
+			await page.evaluate(() => window.__game!.do('closeMenu'));
+			await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
+		}
+	});
+}

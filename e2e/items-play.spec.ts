@@ -148,6 +148,52 @@ test('the willow band gives back a quarter heart once the room\'s foes are all d
 	expect(result.requests).toEqual([{ amount: 0.25, sourceId: 'willow-band' }]);
 });
 
+for (const path of ['spare', 'slay'] as const) {
+	test(`the willow band heals at the Old Stag's yield, once, when the heir goes on to ${path} it (#322)`, async ({ page }) => {
+		await bootGame(page, `items-yield-${path}`, 'room=guardian-glade&renderer=none');
+		await grant(page, 'willow-band');
+		type YieldHook = ItemsHook & { guardian: { state: string; hittable: boolean; x: number; z: number } | null };
+		const requests = () => game(page, (g) => g.ctx.bus.log.filter((e) => e.type === 'heal:request').map((e) => e.payload));
+		const strike = (damage: number) =>
+			page.evaluate((amount) => {
+				const g = window.__game as YieldHook;
+				const { x, z } = g.guardian!;
+				g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: amount, knockback: 6 });
+			}, damage);
+		await page.evaluate(() => {
+			const g = window.__game as YieldHook;
+			if (g.currentRoom !== 'guardian-glade') g.do('enterRoom', 'guardian-glade');
+			g.do('spawnGuardian', 'old-stag', 0, 0);
+		});
+		// Its guard turns blows outside an opening, so wait for one (as guardian.spec does).
+		for (let i = 0; i < 1200; i++) {
+			const state = await page.evaluate(() => (window.__game as YieldHook).guardian?.state);
+			if (state === 'kneel') break;
+			if (state === 'recover' || state === 'dazed') await strike(100);
+			else
+				await page.evaluate(() => {
+					const g = window.__game as YieldHook;
+					g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
+					g.do('healPlayer', 3);
+					g.step(1);
+				});
+		}
+		expect(await page.evaluate(() => (window.__game as YieldHook).guardian?.state)).toBe('kneel');
+		const band = { amount: 0.25, sourceId: 'willow-band' };
+		expect(await requests()).toEqual([band]);
+
+		if (path === 'spare') {
+			await page.evaluate(() => window.__game!.do('enterRoom', 'stag-approach'));
+			expect(await game(page, (g) => g.events.includes('guardian:resolved'))).toBe(true);
+		} else {
+			await page.waitForFunction(() => (window.__game as unknown as { guardian: { hittable: boolean } | null }).guardian?.hittable === true);
+			await strike(1);
+			expect(await page.evaluate(() => (window.__game as YieldHook).guardian?.state)).toBe('fallen');
+		}
+		expect(await requests()).toEqual([band]);
+	});
+}
+
 /** PR media: `PR_MEDIA=1 npx playwright test items-play -g media` shoots the lantern moth's glint for #280. */
 test('media: the lantern moth glint through the holt wall', async ({ page }) => {
 	test.skip(!process.env.PR_MEDIA, 'PR media only');

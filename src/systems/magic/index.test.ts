@@ -436,6 +436,82 @@ describe('magic system', () => {
 		expect(s.of('heal:request')).toHaveLength(2);
 	});
 
+	// guardian/ takes its body off the damageables at the kneel and puts it back, alive, after the grace.
+	const guardianFight = (guardianId: string, roomId: string, kind: string) => {
+		const s = setup();
+		s.entities.currentRoomId = roomId;
+		s.start();
+		s.grant('willow-band', 'shrine');
+		const at = { x: 0, y: 1, z: 0 };
+		s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: at });
+		const body: Damageable = { id: `${roomId}:${guardianId}`, team: 'enemy', kind: 'enemy', subkind: kind, roomId, radius: 1, maxHealth: 20, health: 20, position: () => at };
+		let off = s.entities.damageables.add(body);
+		const kneel = () => {
+			body.health = 1;
+			off();
+			s.bus.emit('guardian:yielded', { guardianId, roomId, position: at });
+			off = s.entities.damageables.add(body);
+		};
+		const slay = () => {
+			body.health = 0;
+			off();
+			s.bus.emit('guardian:resolved', { guardianId, roomId, outcome: 'slain', generation: 1 });
+		};
+		const spare = () => {
+			s.bus.emit('room:exited', { roomId });
+			s.bus.emit('guardian:resolved', { guardianId, roomId, outcome: 'spared', generation: 1 });
+		};
+		const die = (d: Damageable) => {
+			d.health = 0;
+			s.bus.emit('enemy:died', { id: d.id, kind: 'rusher', roomId, position: d.position() });
+		};
+		return { ...s, kneel, slay, spare, die };
+	};
+	const BAND = { amount: 0.25, sourceId: 'willow-band' };
+
+	it.each([
+		['troll', 'ruined-bridge', 'troll'],
+		['old-stag', 'guardian-glade', 'stag'],
+	])('heals at the %s\'s yield, the same whether the heir then spares or slays it', (guardianId, roomId, kind) => {
+		const spared = guardianFight(guardianId, roomId, kind);
+		expect(spared.of('heal:request')).toEqual([]);
+		spared.kneel();
+		expect(spared.of('heal:request')).toEqual([BAND]);
+		spared.spare();
+		expect(spared.of('heal:request')).toEqual([BAND]);
+
+		const slain = guardianFight(guardianId, roomId, kind);
+		slain.kneel();
+		expect(slain.of('heal:request')).toEqual([BAND]);
+		slain.slay();
+		// Whichever way guardian/ reports the kill, the visit has paid.
+		slain.bus.emit('enemy:died', { id: `${roomId}:${guardianId}`, kind, roomId, position: { x: 0, y: 1, z: 0 } });
+		expect(slain.of('heal:request')).toEqual([BAND]);
+	});
+
+	it('waits for the last other foe when a guardian yields with one still up', () => {
+		const s = guardianFight('troll', 'ruined-bridge', 'troll');
+		const other = s.foe('other', 3, 0, 'ruined-bridge');
+		s.kneel();
+		expect(s.of('heal:request')).toEqual([]);
+		// The kneeling troll is alive, but beaten: it doesn't hold the heal back.
+		s.die(other);
+		expect(s.of('heal:request')).toEqual([BAND]);
+	});
+
+	it('counts a guardian as a foe again on the next visit, and heals nothing at a yield without the band', () => {
+		const s = guardianFight('troll', 'ruined-bridge', 'troll');
+		s.kneel();
+		s.bus.emit('room:entered', { roomId: 'ruined-bridge', stateId: 'base', fromRoomId: 'bridge-foot', doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		s.die(s.foe('late', 2, 0, 'ruined-bridge'));
+		expect(s.of('heal:request')).toEqual([BAND]);
+
+		const bare = setup();
+		bare.start();
+		bare.bus.emit('guardian:yielded', { guardianId: 'troll', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
+		expect(bare.of('heal:request')).toEqual([]);
+	});
+
 	it('heals nothing on a clear without the willow band, or for a room the heir has left', () => {
 		const s = setup();
 		s.start();

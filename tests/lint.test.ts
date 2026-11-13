@@ -1,13 +1,17 @@
 import { ESLint } from 'eslint';
 import { describe, expect, it } from 'vitest';
 
+/** One linter for the file: loading the config is the slow part. */
+const eslint = new ESLint();
+
 /** Lints a snippet as if it lived at `filePath`, with the repo's eslint.config.js. */
 async function ruleIds(code: string, filePath: string): Promise<string[]> {
-	const [result] = await new ESLint().lintText(code, { filePath });
+	const [result] = await eslint.lintText(code, { filePath });
 	return result!.messages.map((m) => m.ruleId ?? m.message);
 }
 
-describe('import boundaries', () => {
+// ESLint's start-up is under a second alone, but has run past vitest's 5 s on a loaded machine.
+describe('import boundaries', { timeout: 20_000 }, () => {
 	it('lets a system import src/art', async () => {
 		expect(await ruleIds("export { buildHeir } from '@art/heir';\n", 'src/systems/player/look.ts')).toEqual([]);
 		expect(await ruleIds("export { buildHeir } from '../../art/heir';\n", 'src/systems/player/look.ts')).toEqual([]);

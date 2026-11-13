@@ -57,6 +57,8 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	await game(page, (g) => {
 		const emit = g.ctx.bus.emit.bind(g.ctx.bus);
 		emit('bark:show', { id: 'b1', text: 'Mind the pots.', speaker: 'smith', position: null, durationMs: 2000, channel: 'bark' });
+		// A talk the player started: Talk pressed on the smith's own prompt.
+		emit('player:interact', { position: { x: 0, y: 0, z: 0 }, targetId: 'pot-corridor:npc:smith' });
 		emit('npc:talked', { npcId: 'smith', roomId: 'pot-corridor' });
 		emit('storylet:fired', { storyletId: 'first-pot', channel: 'bark', roomId: 'pot-corridor' });
 		emit('enemy:spawned', { id: 'pot-corridor:swarm-1', kind: 'swarm', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 } });
@@ -92,7 +94,7 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	await steps(page, 2);
 
 	const data = await game(page, (g) => g.telemetry);
-	expect(data.version).toBe(2);
+	expect(data.version).toBe(3);
 	const [g1, g2, g3] = data.sessions.at(-1)!.runs;
 	expect(g1).toMatchObject({
 		generation: 1,
@@ -116,5 +118,5 @@ test('a scripted three-generation run exports every M2 field', async ({ page }) 
 	const gate = data.sessions.at(-1)!.gate;
 	expect(gate).toMatchObject({ wentToLook: true, runsThatLooked: 1, changedRoomsEnteredAfterTell: 1, prizesOpenedInChangedRooms: 1, runsThatOpenedAPrize: 1, foundPrize: true });
 	expect(gate.runsWithChanges).toBeGreaterThanOrEqual(1);
-	expect(data.targets.map((t) => t.id)).toEqual(['run-length', 'first-run-length', 'deaths-before-guardian', 'bank-rate', 'relic-to-bank', 'forest-hits-first-visit', 'changed-rooms-entered', 'guardian-outcomes']);
+	expect(data.targets.map((t) => t.id).slice(0, 8)).toEqual(['run-length', 'first-run-length', 'deaths-before-guardian', 'bank-rate', 'relic-to-bank', 'forest-hits-first-visit', 'changed-rooms-entered', 'guardian-outcomes']);
 });

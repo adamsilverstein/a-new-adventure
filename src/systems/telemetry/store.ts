@@ -12,8 +12,8 @@ interface Stored {
 	sessions: SessionRecord[];
 }
 
-/** Version 1 (M1) runs lack the M2 fields; they load with those fields empty. */
-const READABLE_VERSIONS: readonly number[] = [1, TELEMETRY_VERSION];
+/** Version 1 (M1) runs lack the M2 fields and version 2 (M2) the M3a ones; they load with those fields empty. */
+const READABLE_VERSIONS: readonly number[] = [1, 2, TELEMETRY_VERSION];
 
 /** Past sessions in this browser, oldest first. Unreadable or unknown-version data is dropped. */
 export function loadSessions(storage: KeyValueStorage): SessionRecord[] {

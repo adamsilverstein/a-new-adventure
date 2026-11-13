@@ -1,7 +1,7 @@
 import type { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import type { Vec3 } from '@core/types';
-import type { Counts, Decisions, GuardianRecord, LootRecord, MagicRecord, RunRecord, SessionRecord, StoryRecord, TimelineEntry } from './schema';
+import type { Counts, Decisions, GuardianFight, GuardianRecord, GuardianResult, LootRecord, MagicRecord, RiverRecord, RiverRoute, RunRecord, SessionRecord, StoryRecord, TimelineEntry, TrollMove } from './schema';
 
 /** A smash this soon after a dash ends still counts as a dash-smash (dash strikes end the dash). */
 export const DASH_GRACE_MS = 250;
@@ -21,6 +21,21 @@ export const TELL_LOOK_M = 6;
  * away from the doors, so they count at once.
  */
 export const TELL_LEAD_MS = 1500;
+
+/** pouch:spend's `reason` for a guardian's toll (guardian/). */
+const TOLL_REASON = 'toll';
+/** combat/ resolves a returned bolt with this attacker id prefix (see `deflect:attack`). */
+const DEFLECT_PREFIX = 'deflect:';
+
+/**
+ * guardian/'s sound cues for the troll's moves: the only place the bus says which
+ * move it is. A wind-up cue names the move behind the next hit; `troll-slam` is the
+ * club landing and `troll-stuck` a slam that missed.
+ */
+export const TROLL_WINDUPS: Record<string, TrollMove> = { 'troll-heave': 'slam', 'troll-grunt': 'lob', 'troll-snort': 'sweep' };
+/** The club came down, and the club stuck in the deck. */
+export const TROLL_SLAM_CUE = 'troll-slam';
+export const TROLL_STUCK_CUE = 'troll-stuck';
 
 /** A room with this many doors is a fork: leaving it by any door but the one the heir came in by is a route pick (#16). */
 export const FORK_DOORS = 3;
@@ -50,6 +65,14 @@ export interface RecorderView {
 	tells(): TellSpot[];
 	/** How many doors a room has. */
 	doorCount(roomId: string): number;
+	/** The heir's hearts now. */
+	hearts(): { hearts: number; max: number };
+	/** Which way across the river a room is on, if any. */
+	route(roomId: string): RiverRoute | null;
+	/** Perched casters a room's state posts. */
+	perchedCasters(roomId: string, stateId: string): number;
+	/** The river's turn at `generation`'s handoff, from the save: the fallback when a reload skipped region:event. */
+	riverTurn(generation: number): { kind: string; rooms: string[] } | null;
 }
 
 export interface Clock {
@@ -92,6 +115,9 @@ const TIMELINE: { [K in keyof GameEvents]?: (p: GameEvents[K]) => { roomId?: str
 	'seal:broken': (p) => ({ roomId: p.roomId, detail: p.outcome }),
 	'stash:opened': (p) => ({ roomId: p.roomId, detail: p.itemId }),
 	'npc:talked': (p) => ({ roomId: p.roomId, detail: p.npcId }),
+	'guardian:toll': (p) => ({ roomId: p.roomId, detail: p.coins }),
+	'waystone:travel': (p) => ({ detail: `${p.from}>${p.to}` }),
+	'projectile:deflected': () => ({}),
 	'storylet:fired': (p) => ({ roomId: p.roomId ?? undefined, detail: p.storyletId }),
 };
 
@@ -123,16 +149,35 @@ function emptyMagic(): MagicRecord {
 }
 
 function emptyStory(): StoryRecord {
-	return { barks: {}, npcTalks: 0, storylets: 0 };
+	return { barks: {}, npcTalks: 0, talksByNpc: {}, npcReplies: 0, storylets: 0 };
 }
 
 function emptyGuardian(): GuardianRecord {
-	return { attempts: 0, encounters: [], yielded: 0, outcomes: [], sealBroken: false };
+	return { attempts: 0, encounters: [], yielded: 0, outcomes: [], sealBroken: false, fights: [], tolls: [], tollsRefused: [], results: {} };
+}
+
+export function emptyRiver(): RiverRecord {
+	return { route: [], turn: null, waystonesLit: [], waystoneUses: [], deflects: { swatted: 0, returned: 0, landed: 0 }, perchedRooms: 0, firstPerchedMs: null };
+}
+
+function findLast<T>(list: readonly T[], match: (item: T) => boolean): T | undefined {
+	for (let i = list.length - 1; i >= 0; i--) if (match(list[i]!)) return list[i];
+	return undefined;
+}
+
+/** How each guardian this heir met ended: guardian/'s outcome, else `died` in its room, else `fled`. */
+export function guardianResults(run: RunRecord): Record<string, GuardianResult> {
+	const results: Record<string, GuardianResult> = {};
+	for (const met of run.guardian.encounters) {
+		const outcome = findLast(run.guardian.outcomes, (o) => o.guardianId === met.guardianId)?.outcome as GuardianResult | undefined;
+		results[met.guardianId] = outcome ?? (run.death && met.roomId !== null && run.death.roomId === met.roomId ? 'died' : 'fled');
+	}
+	return results;
 }
 
 /**
- * Fill M2 fields missing from a run recorded by an older build (telemetry v1),
- * so reports read every run the same way.
+ * Fill M2 and M3a fields missing from a run recorded by an older build
+ * (telemetry v1 or v2), so reports read every run the same way.
  */
 export function normalizeRun(run: RunRecord): RunRecord {
 	const r = run as Partial<RunRecord> & RunRecord;
@@ -140,8 +185,10 @@ export function normalizeRun(run: RunRecord): RunRecord {
 	r.magic ??= emptyMagic();
 	r.prizeChests ??= [];
 	r.prizesInChangedRooms ??= 0;
-	r.story ??= emptyStory();
-	r.guardian ??= emptyGuardian();
+	r.story = { ...emptyStory(), ...r.story };
+	r.guardian = { ...emptyGuardian(), ...r.guardian };
+	r.guardian.encounters = r.guardian.encounters.map((e) => ({ ...e, roomId: e.roomId ?? null, pouch: e.pouch ?? null }));
+	r.river = { ...emptyRiver(), ...r.river };
 	r.decisions = { ...emptyDecisions(), ...r.decisions };
 	r.tellsSeen = (r.tellsSeen ?? []).map((t) => ({ ...t, via: t.via ?? 'door' }));
 	r.changedRoomsEntered = (r.changedRoomsEntered ?? []).map((e) => ({ ...e, sawTell: e.sawTell ?? false }));
@@ -207,8 +254,20 @@ export class TelemetryRecorder {
 	private swarmAlive = new Map<string, Set<string>>();
 	/** Enemies alive in the current room (swarms by group), from enemy:spawned since room:entered. */
 	private roomAlive = new Set<string>();
-	/** Guardian body ids (`roomId:guardianId`): guardian/ spawns them as enemies, but spare-or-slay is its own choice. */
-	private guardianIds = new Set<string>();
+	/** Guardians by body id (`roomId:guardianId`): guardian/ spawns them as enemies, but spare-or-slay is its own choice. */
+	private guardianIds = new Map<string, { guardianId: string; roomId: string }>();
+	/** The fight going on now, if any. */
+	private fight: GuardianFight | null = null;
+	/** The troll's latest wind-up: the move behind its next hit. */
+	private trollMove: TrollMove | null = null;
+	/** What the heir pressed interact on this step: an `npc:talked` for that prompt is a talk they started. */
+	private talkTarget: string | null = null;
+	/** The river's turn announced for the heir about to start. */
+	private pendingTurn: { kind: string; rooms: string[] } | null = null;
+	/** Returned bolts already counted as landed (one burst can report several hits). */
+	private deflectHits = new Set<string>();
+	/** Rooms with a perched caster this heir has already entered. */
+	private perchedSeen = new Set<string>();
 	/** The room the heir came into the current room from: leaving back there isn't a route pick. */
 	private cameFrom: string | null = null;
 	/** The heir just left a fork room by a fresh door; the next room:entered says where to. */
@@ -252,6 +311,7 @@ export class TelemetryRecorder {
 
 	/** Called every fixed step with the heir's feet position (null when there is no heir). */
 	step(position: Vec3 | null): void {
+		this.talkTarget = null;
 		const run = this.run;
 		if (!run || run.endedAt) return;
 		if (position) {
@@ -301,6 +361,8 @@ export class TelemetryRecorder {
 		run.endedAt = this.clock.iso();
 		run.loot.carriedAtEnd = run.death ? run.death.coinsCarried : this.view.pouch();
 		this.closeVisit();
+		// The tab closed mid-fight: nobody fled, so the fight stays open and the run gets no results.
+		this.fight = null;
 		this.dirty = true;
 	}
 
@@ -343,6 +405,43 @@ export class TelemetryRecorder {
 		if (visit && visit.durationMs === null) visit.durationMs = this.msIntoRun() - visit.enteredMs;
 	}
 
+	/** The open fight with this guardian body, started now if there is none. Null once the guardian is resolved. */
+	private fightWith(run: RunRecord, bodyId: string): GuardianFight | null {
+		const g = this.guardianIds.get(bodyId);
+		if (!g || run.endedAt) return null;
+		if (this.fight?.guardianId === g.guardianId) return this.fight;
+		if (run.guardian.outcomes.some((o) => o.guardianId === g.guardianId)) return null;
+		this.endFight('fled');
+		const fight: GuardianFight = {
+			guardianId: g.guardianId,
+			roomId: g.roomId,
+			startedMs: this.msIntoRun(),
+			kneelMs: null,
+			end: null,
+			moves: { slam: 0, stuck: 0, lob: 0, sweep: 0 },
+			landed: { slam: 0, lob: 0, sweep: 0 },
+			hitsTaken: 0,
+			heartsLost: 0,
+			blows: 0,
+			heartsAtKneel: null,
+			maxHearts: this.view.hearts().max,
+		};
+		run.guardian.fights.push(fight);
+		this.fight = fight;
+		this.trollMove = null;
+		this.log('fight:started', { roomId: g.roomId, detail: g.guardianId });
+		this.dirty = true;
+		return fight;
+	}
+
+	private endFight(end: GuardianResult): void {
+		if (!this.fight) return;
+		this.fight.end = end;
+		this.fight = null;
+		this.trollMove = null;
+		this.dirty = true;
+	}
+
 	private inDash(): boolean {
 		return this.dashing || this.view.dashing() || this.activeNow() - this.dashEndedAt <= DASH_GRACE_MS;
 	}
@@ -367,8 +466,29 @@ export class TelemetryRecorder {
 		this.offs.push(
 			bus.on('generation:started', ({ changedRooms }) => {
 				this.pendingChanged = [...changedRooms];
+				this.pendingTurn = null;
 				this.cardShownActive = this.activeNow();
 				this.pendingIntro = null;
+			}),
+			// After generation:started and before the heir's run:started, so it waits for that run.
+			bus.on('region:event', ({ area, kind, rooms }) => {
+				if (area === 'river') this.pendingTurn = { kind, rooms: [...rooms] };
+			}),
+			bus.on('enemy:telegraph', ({ id }) => {
+				if (this.run) this.fightWith(this.run, id);
+			}),
+			// Not through `on`: most cues are nothing to telemetry, and each would mark the record dirty.
+			bus.on('fx:sound', ({ cue }) => {
+				const fight = this.fight;
+				if (!fight || fight.kneelMs !== null) return;
+				const windup = TROLL_WINDUPS[cue];
+				if (windup) {
+					this.trollMove = windup;
+					if (windup !== 'slam') fight.moves[windup]++;
+				} else if (cue === TROLL_SLAM_CUE) fight.moves.slam++;
+				else if (cue === TROLL_STUCK_CUE) fight.moves.stuck++;
+				else return;
+				this.dirty = true;
 			}),
 			bus.on('intro:finished', ({ generation }) => {
 				if (this.cardShownActive === null) return;
@@ -398,6 +518,13 @@ export class TelemetryRecorder {
 				this.roomAlive.clear();
 				this.cameFrom = null;
 				this.leftFork = null;
+				this.fight = null;
+				this.trollMove = null;
+				this.talkTarget = null;
+				this.deflectHits.clear();
+				this.perchedSeen.clear();
+				const turn = this.pendingTurn ?? this.view.riverTurn(generation);
+				this.pendingTurn = null;
 				// A reload mid-generation skips generation:started; the save still says what changed.
 				const changedRooms = this.pendingChanged.length ? this.pendingChanged : this.view.changedRooms(generation);
 				const run: RunRecord = {
@@ -430,6 +557,7 @@ export class TelemetryRecorder {
 					magic: emptyMagic(),
 					story: emptyStory(),
 					guardian: emptyGuardian(),
+					river: { ...emptyRiver(), turn: turn ? { kind: turn.kind, rooms: [...turn.rooms], roomsEntered: [] } : null },
 					decisions: emptyDecisions(),
 					distanceM: 0,
 					timeline: [],
@@ -440,6 +568,7 @@ export class TelemetryRecorder {
 				this.session.runs.push(run);
 				this.run = run;
 				this.log('run:started', { detail: generation });
+				if (turn) this.log('river:turn', { detail: turn.kind });
 				this.dirty = true;
 			}),
 			bus.on('run:continue', () => {
@@ -490,9 +619,20 @@ export class TelemetryRecorder {
 				const sawTell = run.tellsSeen.some((t) => t.roomId === roomId && (t.via === 'board' || enteredMs - t.msIntoRun >= TELL_LEAD_MS));
 				run.changedRoomsEntered.push({ roomId, msIntoRun: enteredMs, sawTell });
 			}
+			const river = run.river;
+			const route = this.view.route(roomId);
+			if (route && !river.route.includes(route)) river.route.push(route);
+			if (river.turn?.rooms.includes(roomId) && !river.turn.roomsEntered.includes(roomId)) river.turn.roomsEntered.push(roomId);
+			if (!this.perchedSeen.has(roomId) && this.view.perchedCasters(roomId, stateId) > 0) {
+				this.perchedSeen.add(roomId);
+				river.perchedRooms++;
+				river.firstPerchedMs ??= enteredMs;
+			}
 		});
 		on('room:exited', ({ roomId }, run) => {
 			if (run.endedAt || run.death) return;
+			// Left with the guardian still up. Leaving a kneeling one spares it: guardian:resolved then says so.
+			this.endFight('fled');
 			if (this.view.pouch() > 0 && this.view.bankHere()) run.decisions.pushedOn++;
 			if (this.roomAlive.size > 0) {
 				run.decisions.fightsSkipped++;
@@ -516,7 +656,8 @@ export class TelemetryRecorder {
 			run.counts.attacks++;
 			this.markInput();
 		});
-		on('player:interact', (_p, run) => {
+		on('player:interact', ({ targetId }, run) => {
+			this.talkTarget = targetId;
 			run.counts.interacts++;
 			this.markInput();
 		});
@@ -568,6 +709,12 @@ export class TelemetryRecorder {
 			if (kind === 'swarm') run.counts.swarmHits++;
 			const visit = run.rooms[run.rooms.length - 1];
 			if (visit && visit.durationMs === null) visit.hitsTaken++;
+			const fight = this.fightWith(run, sourceId.split('#')[0] ?? sourceId);
+			if (fight) {
+				fight.hitsTaken++;
+				fight.heartsLost += amount;
+				if (this.trollMove) fight.landed[this.trollMove]++;
+			}
 		});
 		on('item:granted', ({ itemId, source, stack }, run) => {
 			run.counts.itemsGranted.push(itemId);
@@ -588,28 +735,71 @@ export class TelemetryRecorder {
 			this.spellIds.add(id);
 			if (this.spellIds.size > 50) this.spellIds.delete(this.spellIds.values().next().value!);
 		});
-		on('combat:hit', ({ attackerId, targetId }) => {
+		on('combat:hit', ({ attackerId, targetId, team }, run) => {
 			this.lastHitBySpell.set(targetId, this.spellIds.has(attackerId));
+			const fight = this.fightWith(run, targetId);
+			if (fight) fight.blows++;
+			if (team === 'enemy' && attackerId.startsWith(DEFLECT_PREFIX) && !this.deflectHits.has(attackerId)) {
+				this.deflectHits.add(attackerId);
+				run.river.deflects.landed++;
+				this.log('deflect:landed', { detail: this.killer(targetId) });
+			}
+		});
+		on('projectile:deflected', (_p, run) => {
+			run.river.deflects.returned++;
+		});
+		on('projectile:swatted', (_p, run) => {
+			run.river.deflects.swatted++;
+		});
+		on('waystone:lit', ({ waystoneId }, run) => {
+			// world/ may light stones between heirs; those belong to nobody's run.
+			if (run.endedAt) return;
+			if (!run.river.waystonesLit.includes(waystoneId)) run.river.waystonesLit.push(waystoneId);
+			this.log('waystone:lit', { detail: waystoneId });
+		});
+		on('waystone:travel', ({ from, to }, run) => {
+			run.river.waystoneUses.push({ from, to, msIntoRun: this.msIntoRun() });
 		});
 		on('bark:show', ({ channel }, run) => {
 			bump(run.story.barks, channel);
 		});
-		on('npc:talked', (_p, run) => {
-			run.story.npcTalks++;
+		on('npc:talked', ({ npcId, roomId }, run) => {
+			// story/ and guardian/ both name an NPC's Talk prompt `<roomId>:npc:<npcId>`. The troll also speaks unasked.
+			if (this.talkTarget === `${roomId}:npc:${npcId}`) {
+				this.talkTarget = null;
+				run.story.npcTalks++;
+				bump(run.story.talksByNpc, npcId);
+			} else run.story.npcReplies++;
 		});
 		on('storylet:fired', (_p, run) => {
 			run.story.storylets++;
 		});
 		on('guardian:encountered', ({ guardianId, roomId, disposition }, run) => {
-			this.guardianIds.add(`${roomId}:${guardianId}`);
+			this.guardianIds.set(`${roomId}:${guardianId}`, { guardianId, roomId });
 			run.guardian.attempts++;
-			run.guardian.encounters.push({ guardianId, disposition, msIntoRun: this.msIntoRun() });
+			run.guardian.encounters.push({ guardianId, roomId, disposition, msIntoRun: this.msIntoRun(), pouch: this.view.pouch() });
 		});
-		on('guardian:yielded', (_p, run) => {
+		on('guardian:yielded', ({ guardianId }, run) => {
 			run.guardian.yielded++;
+			const fight = this.fight;
+			if (!fight || fight.guardianId !== guardianId || fight.kneelMs !== null) return;
+			fight.kneelMs = this.msIntoRun() - fight.startedMs;
+			fight.heartsAtKneel = this.view.hearts().hearts;
 		});
 		on('guardian:resolved', ({ guardianId, outcome }, run) => {
 			run.guardian.outcomes.push({ guardianId, outcome, msIntoRun: this.msIntoRun() });
+			if (this.fight?.guardianId === guardianId) return this.endFight(outcome);
+			// Spared by walking out of the room: room:exited closed the fight as fled a moment ago.
+			const last = findLast(run.guardian.fights, (f) => f.guardianId === guardianId);
+			if (last && last.end === 'fled' && last.kneelMs !== null && outcome === 'spared') last.end = outcome;
+		});
+		on('guardian:toll', ({ guardianId, coins }, run) => {
+			run.guardian.tolls.push({ guardianId, coins, msIntoRun: this.msIntoRun() });
+		});
+		on('pouch:refused', ({ coins, reason, pouch }, run) => {
+			if (reason !== TOLL_REASON) return;
+			run.guardian.tollsRefused.push({ coins, pouch, msIntoRun: this.msIntoRun() });
+			this.log('toll:refused', { detail: pouch });
 		});
 		on('seal:broken', (_p, run) => {
 			run.guardian.sealBroken = true;
@@ -641,6 +831,7 @@ export class TelemetryRecorder {
 			this.lastDeathActive = this.activeNow();
 			run.continued = false;
 			this.closeVisit();
+			this.endFight('died');
 		});
 		on('run:ended', ({ cause, durationMs }, run) => {
 			if (run.endedAt) return;
@@ -650,6 +841,8 @@ export class TelemetryRecorder {
 			run.endedAt = this.clock.iso();
 			run.loot.carriedAtEnd = run.death ? run.death.coinsCarried : this.view.pouch();
 			this.closeVisit();
+			this.endFight('fled');
+			run.guardian.results = guardianResults(run);
 		});
 	}
 }

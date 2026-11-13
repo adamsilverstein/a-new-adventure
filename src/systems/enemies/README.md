@@ -4,7 +4,7 @@ Three enemy types, melee rusher, ranged caster and the swarm (#57), plus the onb
 
 | | |
 |---|---|
-| Emits | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile`, `projectile:deflected` (a timed swing sent a bolt back), `deflect:attack` (a returned bolt touched an enemy-team body; combat/ resolves it), `fx:impact` (a swing swats or deflects a projectile), `fx:sound` (`swarm-buzz` with each swarm tell; `strength` is the share of a full swarm still alive) |
+| Emits | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile`, `projectile:deflected` (a timed swing sent a bolt back), `deflect:attack` (a returned bolt touched an enemy-team body; combat/ resolves it), `projectile:swatted` (a swing reached a bolt too early or off-line; telemetry/ counts it as a deflect tried), `fx:impact` (a swing swats or deflects a projectile), `fx:sound` (`swarm-buzz` with each swarm tell; `strength` is the share of a full swarm still alive) |
 | Consumes | `room:entered` (spawn from `ROOMS[roomId].states[stateId].spawns`; `fromRoomId` sets the home-exit calm), `room:exited` (despawn), `player:attack` (swats or deflects projectiles), `magic:changed` (`mods.deflectWindowMs`), `combat:hit` (a projectile that landed is spent) |
 | Writes | enemy damageables (`kind: 'enemy'`, `team: 'enemy'`, `subkind: 'rusher' \| 'caster' \| 'weak-rusher' \| 'swarm'`, id `roomId:spawnId`, or `roomId:spawnId.index` per swarm critter), scene objects |
 | Reads | `ctx.entities.player`, `world/rooms` data (room size and blocks as obstacles, `area` for region tuning, `SpawnDef.perch`) |

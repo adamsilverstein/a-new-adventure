@@ -56,7 +56,7 @@ Not in `main`, and not in this build:
 | `e2e/river-bot.ts`, `e2e/river-hits.spec.ts` (opt-in, `RIVER_HITS=1`) and `docs/pr-media/289/river-hits/` | Hits per river room, Assist off and on (#34 F3) | b169a55 |
 | three.js as one chunk (`vite.config.ts`) | The lazy river kit and troll body made the bundler split three.js into two or three preloaded pieces | 2cb4026 |
 | `e2e/first-load.spec.ts` | Fails if the river kit, the troll's kit body, the set-piece look or the music land in the first load | 2cb4026 |
-| `scripts/release-river-check.mjs` | Plays the release build to the river; see below | this push |
+| `scripts/release-river-check.mjs` | Plays the release build to the river; see below | aaa21cf |
 | `e2e/perf.spec.ts` (opt-in, `PERF=1`) and `docs/pr-media/289/frame-times.json` | Frame times in the busiest river rooms and the troll fight | 2cb4026 |
 
 Nothing else gates on a dev or test build: the only other uses of the build

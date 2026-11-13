@@ -1,16 +1,16 @@
 import { newKingdom } from '@core/kingdom';
 import { describe, expect, it } from 'vitest';
-import { ROOMS, type RoomDef } from '../world/rooms';
+import { RIVER_NAMES, ROOMS, type RoomDef } from '../world/rooms';
 import { registerStrings } from '@core/strings';
 import { familyTree } from './family';
-import { coinLines } from './screens';
+import { GUARDIAN_LINES, coinLines, describeRoom, guardianLine, sealLine, turnLine } from './screens';
 import { registerSettingsStrings } from './strings';
-import { threeGenerations } from './fixtures';
-import { layoutRooms, mapRooms } from './mapgrid';
+import { threeGenerations, twoRegions } from './fixtures';
+import { layoutRooms, mapBands, mapRooms } from './mapgrid';
 
 describe('familyTree', () => {
 	it('lists three heirs, oldest first, with how each fell and what they changed and found', () => {
-		const tree = familyTree(threeGenerations());
+		const tree = familyTree(threeGenerations(), ROOMS);
 		expect(tree.map((h) => [h.generation, h.name, h.fate, h.roomId])).toEqual([
 			[1, 'Aldric', 'died', 'pot-corridor'],
 			[2, 'Bren', 'died', 'well-yard'],
@@ -20,9 +20,9 @@ describe('familyTree', () => {
 			['pot-corridor', 'collapsed', 'died'],
 			['market-street', 'opened-wall', 'smashed'],
 		]);
-		expect(tree[0]).toMatchObject({ finds: ['founders-gauntlets'], stashed: 'ancestor-blade', guardian: null, coinsBanked: 40 });
-		expect(tree[1]).toMatchObject({ finds: ['ember-charm'], guardian: 'spared', sealBroken: true, coinsLost: 18 });
-		expect(tree.map((h) => h.sealBroken)).toEqual([false, true, false]);
+		expect(tree[0]).toMatchObject({ finds: ['founders-gauntlets'], stashed: 'ancestor-blade', guardians: [], coinsBanked: 40 });
+		expect(tree[1]).toMatchObject({ finds: ['ember-charm'], guardians: [{ guardianId: 'old-stag', area: 'forest', outcome: 'spared' }], seals: [{ sealId: 'seal-stone', area: 'forest' }], coinsLost: 18 });
+		expect(tree.map((h) => h.seals.length)).toEqual([0, 1, 0]);
 		expect(tree[1].look).toMatchObject({ seed: 202, age: 'old' });
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
 	});
@@ -32,29 +32,29 @@ describe('familyTree', () => {
 		// Aldric slew the troll and died before the seal; Cael, who never met it, broke the seal (guardian/ records 'passed').
 		save.guardians.troll = { met: [1], fought: 1, spared: 0, slain: 1, paid: 0, gifted: false, lastOutcome: 'slain', disposition: 'hostile' };
 		save.seals['river-seal'] = { broken: true, generation: 3, heirName: 'Cael', outcome: 'passed' };
-		const tree = familyTree(save);
-		expect(tree[0]).toMatchObject({ name: 'Aldric', guardian: 'slain' });
-		expect(tree[2]).toMatchObject({ name: 'Cael', guardian: 'passed', sealBroken: true });
+		const tree = familyTree(save, ROOMS);
+		expect(tree[0]).toMatchObject({ name: 'Aldric', guardians: [{ guardianId: 'troll', area: 'river', outcome: 'slain' }] });
+		expect(tree[2]).toMatchObject({ name: 'Cael', guardians: [{ guardianId: 'troll', outcome: 'passed' }], seals: [{ sealId: 'river-seal', area: 'river' }] });
 	});
 
 	it("lists each heir's relics still waiting and the coins a later heir picked up (#212)", () => {
 		const save = threeGenerations();
 		save.relics.push({ id: 'relic-1', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 }, coins: 2, generation: 1, heirName: 'Aldric' });
 		// Aldric's record says nothing was lost (loose coins at death in an older save), but the relic is there.
-		let tree = familyTree(save);
+		let tree = familyTree(save, ROOMS);
 		expect(tree[0]).toMatchObject({ waiting: [{ roomId: 'pot-corridor', coins: 2 }], recovered: [] });
 		expect(tree[1]).toMatchObject({ waiting: [{ roomId: 'well-yard', coins: 18 }], recovered: [] });
 		// Cael picks up Bren's pouch.
 		save.relics = save.relics.filter((r) => r.id !== 'relic-2');
 		save.history[1]!.recovered = [{ coins: 18, by: 'Cael' }];
-		tree = familyTree(save);
+		tree = familyTree(save, ROOMS);
 		expect(tree[1]).toMatchObject({ waiting: [], recovered: [{ coins: 18, by: 'Cael' }] });
 	});
 
 	it('says how many coins were dropped even when some were picked up, so a relic lost to the cap still counts (#235)', () => {
 		registerSettingsStrings();
 		registerStrings({ 'room.well-yard': 'Well yard' });
-		const heir = { ...familyTree(threeGenerations())[1]!, coinsBanked: 0, coinsLost: 30, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [{ coins: 12, by: 'Cael' }] };
+		const heir = { ...familyTree(threeGenerations(), ROOMS)[1]!, coinsBanked: 0, coinsLost: 30, waiting: [{ roomId: 'well-yard', coins: 10 }], recovered: [{ coins: 12, by: 'Cael' }] };
 		expect(coinLines(heir, ROOMS)).toEqual(['30 coins dropped where they fell', '10 coins still lie in the well yard', '12 coins picked up by Cael']);
 		expect(coinLines({ ...heir, coinsLost: 0, waiting: [], recovered: [] }, ROOMS)).toEqual([]);
 		// All of them still in one place: one line says both.
@@ -65,7 +65,7 @@ describe('familyTree', () => {
 		const save = threeGenerations();
 		save.history = save.history.map(({ look: _l, changes: _c, finds: _f, ...rest }) => rest);
 		save.heir = { name: 'Cael', generation: 3 };
-		const tree = familyTree(save);
+		const tree = familyTree(save, ROOMS);
 		// Rooms remember the generation they changed in: heir N changed what moved in N + 1.
 		expect(tree[0].changes.map((c) => [c.roomId, c.to])).toEqual([
 			['pot-corridor', 'collapsed'],
@@ -78,9 +78,9 @@ describe('familyTree', () => {
 
 	it('has just the first heir in a new kingdom, and no living heir between a death and the handoff', () => {
 		const save = newKingdom('k', 1);
-		expect(familyTree(save).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'living']]);
+		expect(familyTree(save, ROOMS).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'living']]);
 		save.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'village', coinsBanked: 0, coinsLost: 3 });
-		expect(familyTree(save).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'died']]);
+		expect(familyTree(save, ROOMS).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'died']]);
 	});
 });
 
@@ -136,5 +136,122 @@ describe('mapRooms', () => {
 		const map = mapRooms(newKingdom('k', 1), ROOMS, 'village');
 		expect(map.map((r) => r.roomId)).toEqual(['village']);
 		expect(map[0].links).toEqual([]);
+	});
+});
+
+describe('two regions (#287)', () => {
+	registerSettingsStrings();
+	registerStrings(RIVER_NAMES);
+
+	it('records each heir at each guardian: the stag from its M2 memory, the troll from its deeds', () => {
+		const tree = familyTree(twoRegions(), ROOMS);
+		expect(tree.map((h) => h.guardians.map((g) => `${g.guardianId}:${g.outcome}`))).toEqual([[], ['old-stag:spared'], ['troll:paid'], ['troll:passed'], []]);
+		expect(tree.map((h) => h.seals.map((s) => s.area))).toEqual([[], ['forest'], [], ['river'], []]);
+	});
+
+	it('lists both guardians, the forest first, for an heir who dealt with both', () => {
+		const save = twoRegions();
+		// Cael met the troll, paid, and fell there; Della met both and fell before either was settled.
+		save.guardians['old-stag']!.met.push(3, 4);
+		save.guardians['old-stag']!.deeds = [{ generation: 3, heirName: 'Cael', outcome: 'passed' }];
+		save.guardians.troll!.deeds!.pop();
+		delete save.seals['river-seal'];
+		save.guardians = { troll: save.guardians.troll!, 'old-stag': save.guardians['old-stag']! };
+		const tree = familyTree(save, ROOMS);
+		expect(tree[2]!.guardians).toEqual([
+			{ guardianId: 'old-stag', area: 'forest', outcome: 'passed' },
+			{ guardianId: 'troll', area: 'river', outcome: 'paid' },
+		]);
+		// No deed for Della at either, so she only faced them: the last outcome is someone else's.
+		expect(tree[3]!.guardians).toEqual([
+			{ guardianId: 'old-stag', area: 'forest', outcome: 'met' },
+			{ guardianId: 'troll', area: 'river', outcome: 'met' },
+		]);
+		// Bren's spare predates the stag's deeds, so it still comes from the seal and the M2 memory.
+		expect(tree[1]!.guardians).toEqual([{ guardianId: 'old-stag', area: 'forest', outcome: 'spared' }]);
+	});
+
+	it('has a line for every guardian outcome, and names the guardian by its region', () => {
+		for (const outcome of Object.keys(GUARDIAN_LINES) as (keyof typeof GUARDIAN_LINES)[]) {
+			for (const area of ['forest', 'river', 'castle', null] as const) {
+				const line = guardianLine({ area, outcome });
+				expect(line, `${outcome} ${area}`).not.toMatch(/family\.|\{/);
+			}
+		}
+		expect(guardianLine({ area: 'river', outcome: 'paid' })).toBe("Paid the bridge troll's toll");
+		expect(guardianLine({ area: 'river', outcome: 'spared' })).toBe('Spared the bridge troll');
+		expect(guardianLine({ area: 'forest', outcome: 'passed' })).toBe('Passed the forest guardian');
+		expect(guardianLine({ area: 'castle', outcome: 'slain' })).toBe('Slew the guardian');
+		expect([sealLine({ area: 'forest' }), sealLine({ area: 'river' }), sealLine({ area: null })]).toEqual(['Broke the forest seal', 'Broke the river seal', 'Broke a seal']);
+	});
+
+	it("puts the river's turn on the card of the heir it followed", () => {
+		const save = twoRegions();
+		const tree = familyTree(save, ROOMS);
+		expect(tree.map((h) => h.turns.length)).toEqual([0, 0, 0, 1, 0]);
+		expect(turnLine(tree[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
+		expect(turnLine({ kind: 'silt', rooms: ['old-ford'] }, ROOMS)).toBe('After they fell, the river sank and left silt in the old ford');
+		// Unvisited rooms are never named (the map hides them too); with none visited the line names no room.
+		save.rooms['old-ford']!.visited = false;
+		save.regionEvents[0]!.rooms.push('heron-island');
+		expect(turnLine(familyTree(save, ROOMS)[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows and the toll house');
+		for (const id of save.regionEvents[0]!.rooms) if (save.rooms[id]) save.rooms[id]!.visited = false;
+		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([{ kind: 'flood', rooms: [] }]);
+		expect(turnLine({ kind: 'flood', rooms: [] }, ROOMS)).toBe('After they fell, the river rose');
+		expect(turnLine({ kind: 'silt', rooms: [] }, ROOMS)).toBe('After they fell, the river sank and left silt behind');
+		// An M2 save has no region events at all.
+		delete (save as Partial<typeof save>).regionEvents;
+		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([]);
+	});
+
+	it('gives every river room its own map cell in the river band, north of the forest', () => {
+		const layout = layoutRooms(ROOMS);
+		const river = Object.values(ROOMS).filter((r) => r.area === 'river');
+		expect(river).toHaveLength(15);
+		for (const room of river) {
+			expect(room.map, room.id).toBeDefined();
+			expect(layout.get(room.id)).toEqual(room.map);
+			expect(room.map!.y).toBeGreaterThanOrEqual(-14);
+			expect(room.map!.y).toBeLessThanOrEqual(-10);
+		}
+	});
+
+	it('bands the whole map by region without overlap, the river on top', () => {
+		const layout = layoutRooms(ROOMS);
+		const all = Object.values(ROOMS).map((r) => ({ area: r.area, cell: layout.get(r.id)! }));
+		expect(mapBands(all)).toEqual([
+			{ area: 'river', from: -14, to: -10 },
+			{ area: 'forest', from: -9, to: -1 },
+			{ area: 'village', from: 0, to: 3 },
+		]);
+		expect(mapBands([{ area: 'forest', cell: { x: 0, y: -1 } }])).toEqual([{ area: 'forest', from: -1, to: -1 }]);
+		// Two regions sharing a row would overlap, so no bands at all.
+		expect(mapBands([{ area: 'forest', cell: { x: 0, y: 0 } }, { area: 'village', cell: { x: 1, y: 0 } }])).toEqual([]);
+	});
+
+	it("shows every changed river state with its tell, and says which changes were the river's turn", () => {
+		const save = twoRegions();
+		const map = mapRooms(save, ROOMS, 'willow-gate');
+		expect(map.filter((r) => r.area === 'river')).toHaveLength(12);
+		expect(map.find((r) => r.roomId === 'toll-house')).toMatchObject({ area: 'river', tell: { kind: 'flooded' }, turn: 'flood', changedInGeneration: 5 });
+		expect(map.find((r) => r.roomId === 'ruined-bridge')).toMatchObject({ tell: { kind: 'mended' }, turn: null });
+		// Changed in the turn's generation, but by time, not by the river.
+		expect(map.find((r) => r.roomId === 'river-seal')).toMatchObject({ tell: { kind: 'overgrown' }, turn: null });
+		expect(describeRoom(map.find((r) => r.roomId === 'toll-house')!, ROOMS)).toBe('Toll house, the river. The river rose in generation 5: The ford has spilled over the road, with a deep cut by the east door.');
+		expect(describeRoom(map.find((r) => r.roomId === 'ruined-bridge')!, ROOMS)).toBe('Ruined bridge, the river. Changed in generation 4: The troll mended its bridge.');
+		expect(describeRoom(map.find((r) => r.roomId === 'willow-gate')!, ROOMS)).toContain('You are here.');
+	});
+
+	it('gives every changed river state a tell the map can draw', () => {
+		for (const room of Object.values(ROOMS).filter((r) => r.area === 'river')) {
+			for (const stateId of Object.keys(room.states)) {
+				if (stateId === 'base') continue;
+				const save = twoRegions();
+				save.rooms[room.id] = { stateId, changedInGeneration: 5, visited: true, cleared: [], scuffs: [] };
+				const cell = mapRooms(save, ROOMS, null).find((r) => r.roomId === room.id)!;
+				expect(cell.tell?.kind, `${room.id}.${stateId}`).toBeTruthy();
+				expect(cell.stateLabel, `${room.id}.${stateId}`).toBeTruthy();
+			}
+		}
 	});
 });

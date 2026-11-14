@@ -235,7 +235,16 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		if (room.current) cell.setAttribute('aria-current', 'location');
 		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
-		cell.addEventListener('focus', () => (detail.textContent = text));
+		cell.addEventListener('focus', () => {
+			detail.textContent = text;
+			// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
+			const panel = detail.parentElement;
+			if (!panel) return;
+			cell.scrollIntoView({ block: 'nearest' });
+			const ring = 0.4 * parseFloat(getComputedStyle(cell).fontSize);
+			const under = cell.getBoundingClientRect().bottom + ring - detail.getBoundingClientRect().top;
+			if (under > 0) panel.scrollTop += under;
+		});
 		grid.append(cell);
 	}
 	const here = known.find((r) => r.current);

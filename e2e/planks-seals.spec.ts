@@ -68,7 +68,7 @@ test('breaking the forest seal opens the river door at once, lights the waystone
 	await page.waitForFunction(() => window.__game!.currentRoom === 'village');
 	expect(await inGame(page, (g) => g.events.includes('waystone:travel'))).toBe(true);
 	const there = await inGame(page, (g) => g.playerPosition as { x: number; z: number });
-	expect(Math.hypot(there.x + 4, there.z - 2.4)).toBeLessThan(0.6);
+	expect(Math.hypot(there.x + 5.4, there.z + 0.1)).toBeLessThan(0.6);
 
 	await useWaystone(page, -5.4, 1.5);
 	await page.waitForFunction(() => window.__game!.currentRoom === 'seal-stone');

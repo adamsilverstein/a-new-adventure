@@ -51,6 +51,15 @@ test.describe('a barred door says why (#336)', () => {
 	test("the seal room's south door, once the bridge has fallen", async ({ page }) => {
 		await bootGame(page, 'qa-door-bridge', `room=river-seal${RENDERER}`);
 		const got = await tryDoor(page, 'river-seal', 'south', { 'ruined-bridge': 'fallen' });
+		// The tell on that door names the bridge too, not a floor giving way.
+		const captions = await page.evaluate(() => {
+			const g = window.__game as Any;
+			const captions: string[] = [];
+			g.ctx.scene.traverse((o: Any) => o.userData.caption && captions.push(o.userData.caption));
+			return captions;
+		});
+		expect(captions).toContain('The bridge fell');
+		expect(captions).not.toContain('The floor gave way');
 		await shootDoor(page, 'door-bridge-fallen');
 		expect(got).toEqual({ room: 'river-seal', lines: ['Barred shut. The bridge has fallen into the river.'] });
 	});

@@ -80,7 +80,9 @@ describe("the troll's lines", () => {
 
 	it('speaks in its fight only from its fight lines', () => {
 		const save = kingdom({ met: [3] });
-		expect(says(save, 0, { moment: 'fight' })).toEqual(['fight-first']);
+		// "You swing at me?" only answers a swing (#334); a step on to the deck gets a line that fits one.
+		expect(says(save, 0, { moment: 'fight', fightBy: 'swing' })).toEqual(['fight-first']);
+		expect(says(save, 0, { moment: 'fight', fightBy: 'step' })).toEqual(['fight', 'fight-2', 'fight-3']);
 		expect(says(kingdom({ met: [2, 3] }), 0, { moment: 'fight' })).toEqual(['fight', 'fight-2', 'fight-3']);
 		expect(says(save, 0, { moment: 'stuck' })).toEqual(['stuck', 'stuck-2', 'stuck-3']);
 		expect(says(save, 0, { moment: 'yield' })).toEqual(['yield', 'yield-2', 'yield-3']);

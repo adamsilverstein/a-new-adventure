@@ -142,12 +142,12 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	const said = new Set<string>();
 
 	/** A line for a moment in the troll's fight, from its fight lines only, so it never falls back to small talk mid-fight. */
-	function fightMoment(npcId: string, roomId: RoomId | null, moment: string, at: Vec3): void {
+	function fightMoment(npcId: string, roomId: RoomId | null, moment: string, at: Vec3, fightBy?: 'swing' | 'step'): void {
 		const key = `${npcId}:${moment}`;
 		if (!roomId || said.has(key)) return;
 		said.add(key);
 		const position = { x: at.x, y: TROLL_LINE_Y, z: at.z };
-		if (tell('bark', { npc: npcId, npcId, here: roomId, moment }, roomId, position, (s) => s.when.moment !== undefined)) ctx.kingdom.save();
+		if (tell('bark', { npc: npcId, npcId, here: roomId, moment, ...(fightBy ? { fightBy } : {}) }, roomId, position, (s) => s.when.moment !== undefined)) ctx.kingdom.save();
 	}
 
 	function clearWitnesses(): void {
@@ -200,11 +200,12 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				said.clear();
 			});
 			c.bus.on('enemy:hit', ({ kind, position }) => {
-				if (kind === 'troll') fightMoment('troll', c.entities.currentRoomId, 'fight', position);
+				// A hit before any wind-up: the heir swung first. A wind-up first means they only stepped on (#334).
+				if (kind === 'troll') fightMoment('troll', c.entities.currentRoomId, 'fight', position, 'swing');
 			});
 			c.bus.on('fx:sound', ({ cue, position }) => {
 				const moment = FIGHT_CUES[cue];
-				if (moment && position) fightMoment('troll', c.entities.currentRoomId, moment, position);
+				if (moment && position) fightMoment('troll', c.entities.currentRoomId, moment, position, moment === 'fight' ? 'step' : undefined);
 			});
 			c.bus.on('guardian:yielded', ({ guardianId, roomId, position }) => {
 				if (guardianId === 'troll') fightMoment(guardianId, roomId, 'yield', position);

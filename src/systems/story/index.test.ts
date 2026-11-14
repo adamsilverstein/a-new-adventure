@@ -255,6 +255,23 @@ describe('village witnesses', () => {
 			expect(ids(s)).toEqual(['troll.fight']);
 		});
 
+		it('tells a fight the heir started with a swing from one they started with a step (#334)', () => {
+			const by: Storylet[] = [
+				{ id: 'troll.swing', channel: 'bark', when: { npc: 'troll', moment: 'fight', fightBy: 'swing' }, line: 'test.troll.fight', speaker: 'test.troll' },
+				{ id: 'troll.step', channel: 'bark', when: { npc: 'troll', moment: 'fight', fightBy: 'step' }, line: 'test.troll.fight', speaker: 'test.troll' },
+			];
+			const swung = setup(new MemoryStorage(), by);
+			swung.entities.currentRoomId = 'ruined-bridge';
+			swung.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 39, position: at, direction: { x: 0, y: 0, z: 1 } });
+			swung.bus.emit('fx:sound', { cue: 'troll-heave', position: at });
+			expect(ids(swung)).toEqual(['troll.swing']);
+			const stepped = setup(new MemoryStorage(), by);
+			stepped.entities.currentRoomId = 'ruined-bridge';
+			stepped.bus.emit('fx:sound', { cue: 'troll-heave', position: at });
+			stepped.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 39, position: at, direction: { x: 0, y: 0, z: 1 } });
+			expect(ids(stepped)).toEqual(['troll.step']);
+		});
+
 		it('says the moments again on a later visit, and ignores other enemies', () => {
 			const s = setup(new MemoryStorage(), lines.map((l) => ({ ...l, cooldown: 0 })));
 			s.entities.currentRoomId = 'ruined-bridge';

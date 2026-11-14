@@ -7,7 +7,9 @@ type Hook = GameHook & {
 	guardian: { state: string; disposition: string; held: boolean; x: number; z: number; floor: { x: number; z: number; w: number; d: number } } | null;
 	toll: { open: boolean } | null;
 	hud: { interact: string | null };
-	ctx: { run: { pouch: number }; entities: { player: { teleport(p: object): void } }; bus: { log: { type: string; payload: Record<string, unknown> }[] } };
+	story: { shown: { speaker: string | null; text: string }[] };
+	emit(type: string, payload: unknown): void;
+	ctx: { time: { elapsed: number }; run: { pouch: number }; entities: { player: { teleport(p: object): void } }; bus: { log: { type: string; payload: Record<string, unknown> }[] } };
 };
 
 const game = (page: Page) =>
@@ -113,6 +115,88 @@ test('after letting go, a step onto the deck on purpose starts the fight', async
 	expect(s.at.z).toBeLessThan(s.guardian!.floor.z + s.guardian!.floor.d / 2);
 	expect(s.guardian?.state).not.toBe('guard');
 	expect(s.toll?.open).toBe(false);
+});
+
+/** What Old Tollan has said, oldest first. */
+const said = (page: Page) => page.evaluate(() => (window.__game as Hook).story.shown.filter((l) => l.speaker === 'Old Tollan').map((l) => l.text));
+const SWING_LINE = 'First visit, and you swing at me? Charming.';
+
+test('a key let go on the step the room changes leaves the heir off the deck, with the troll on guard', async ({ page }) => {
+	await bootGame(page, 'bridge-arrival-release', 'room=bridge-foot&renderer=none');
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.move(0, -1);
+		for (let i = 0; i < 600 && g.currentRoom !== 'ruined-bridge'; i++) g.step(1);
+		g.move(0, 0);
+		// QA saw the fight started 1.8 s after a release at the door (#334): give it three.
+		g.step(180);
+	});
+	const s = await game(page);
+	expect(s.room).toBe('ruined-bridge');
+	expect(s.at.z).toBeGreaterThan(s.guardian!.floor.z + s.guardian!.floor.d / 2);
+	expect(s.guardian).toMatchObject({ state: 'guard', held: false });
+	expect(s.toll?.open).toBe(true);
+});
+
+test('a key let go just before the door, so only the run carries the heir through, starts nothing either', async ({ page }) => {
+	await bootGame(page, 'bridge-arrival-coast', 'room=bridge-foot&renderer=none');
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -5 });
+		g.move(0, -1);
+		// The door takes the heir about a metre from the wall: let go a step short of it and coast.
+		for (let i = 0; i < 120 && g.currentRoom !== 'ruined-bridge'; i++) {
+			g.step(1);
+			if (g.currentRoom === 'bridge-foot' && g.playerPosition!.z < -6.85) g.move(0, 0);
+		}
+		g.step(180);
+	});
+	const s = await game(page);
+	expect(s.room).toBe('ruined-bridge');
+	expect(s.at.z).toBeGreaterThan(s.guardian!.floor.z + s.guardian!.floor.d / 2);
+	expect(s.guardian?.state).toBe('guard');
+});
+
+test('with a real key, let go as soon as the room changes, the troll is still on guard well after', async ({ page }) => {
+	await bootGame(page, 'bridge-arrival-real-key', 'room=bridge-foot&renderer=none');
+	await page.evaluate(() => (window.__game as Hook).ctx.entities.player.teleport({ x: 0, y: 0, z: -5 }));
+	await page.keyboard.down('KeyW');
+	await page.waitForFunction(() => window.__game!.currentRoom === 'ruined-bridge');
+	await page.keyboard.up('KeyW');
+	// Game time, so a starved page can't cut the wait short.
+	const from = await page.evaluate(() => (window.__game as Hook).ctx.time.elapsed);
+	await page.waitForFunction((t) => (window.__game as Hook).ctx.time.elapsed - t > 2.5, from);
+	const s = await game(page);
+	expect(s.at.z).toBeGreaterThan(s.guardian!.floor.z + s.guardian!.floor.d / 2);
+	expect(s.guardian?.state).toBe('guard');
+	expect(s.toll?.open).toBe(true);
+});
+
+test('on a first visit, stepping on to the deck is not answered with "you swing at me?"; a swing is', async ({ page }) => {
+	await carriedIn(page, 'bridge-arrival-line-step', 30);
+	await walk(page, 0, 0, 30);
+	await walk(page, 0, -1, 20);
+	// Its first wind-up starts the fight for story/: wait for the line, healed so the heir outlasts it.
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		for (let i = 0; i < 600 && !g.story.shown.some((l) => l.speaker === 'Old Tollan'); i++) {
+			g.do('healPlayer', 3);
+			g.step(1);
+		}
+	});
+	const stepped = await said(page);
+	expect(stepped).toHaveLength(1);
+	expect(stepped[0]).not.toBe(SWING_LINE);
+
+	await carriedIn(page, 'bridge-arrival-line-swing', 30);
+	await walk(page, 0, 0, 30);
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const { x, z } = g.guardian!;
+		g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1.5 }, direction: { x: 0, y: 0, z: -1 }, radius: 1.2, damage: 1, knockback: 6 });
+		g.step(2);
+	});
+	expect(await said(page)).toEqual([SWING_LINE]);
 });
 
 test('a heir who walks in with no key held can step straight on', async ({ page }) => {

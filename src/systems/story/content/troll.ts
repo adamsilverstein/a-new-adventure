@@ -84,7 +84,8 @@ export const TROLL = witness('troll', [
 	['fight', { moment: 'fight' }, 'Right. You asked for this.'],
 	['fight-2', { moment: 'fight' }, "Oi. That's my bridge you're stamping on."],
 	['fight-3', { moment: 'fight' }, 'No toll, then? Have it your way.'],
-	['fight-first', { moment: 'fight', 'guardian:troll:met': 1 }, 'First visit, and you swing at me? Charming.'],
+	// Only when the heir struck first; a first-visit step on to the deck draws from the three above.
+	['fight-first', { moment: 'fight', 'guardian:troll:met': 1, fightBy: 'swing' }, 'First visit, and you swing at me? Charming.'],
 	['fight-payer', { moment: 'fight', trollPayer: { exists: true } }, '{trollPayer} paid, you know. Just saying.'],
 	['stuck', { moment: 'stuck' }, "Hold on. It's stuck. Don't you dare."],
 	['stuck-2', { moment: 'stuck' }, 'Every time. This deck is older than it looks.'],

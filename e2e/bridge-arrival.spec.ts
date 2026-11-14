@@ -131,3 +131,21 @@ test('a heir who walks in with no key held can step straight on', async ({ page 
 	expect(s.room).toBe('ruined-bridge');
 	expect(s.guardian).toMatchObject({ state: 'guard', held: false });
 });
+
+/** PR screenshots, only when asked: `PR_MEDIA=1 npx playwright test e2e/bridge-arrival.spec -g media`. `MEDIA_TAG=before` names a set shot on main. */
+test('media: a real W held through the north door, and a second after', async ({ page }) => {
+	test.skip(!process.env.PR_MEDIA, 'PR media only');
+	test.setTimeout(180_000);
+	const tag = process.env.MEDIA_TAG ?? 'after';
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await bootGame(page, `bridge-arrival-media-${tag}`, 'room=bridge-foot');
+	await page.evaluate(() => (window.__game as Hook).ctx.entities.player.teleport({ x: 0, y: 0, z: -5 }));
+	await page.keyboard.down('KeyW');
+	await page.waitForFunction(() => window.__game!.currentRoom === 'ruined-bridge');
+	await page.waitForTimeout(1800);
+	await page.screenshot({ path: `docs/pr-media/334/${tag}-bridge-arrival-key-held.png` });
+	await page.keyboard.up('KeyW');
+	await page.waitForTimeout(600);
+	const s = await game(page);
+	console.log(`${tag}: z ${s.at.z.toFixed(2)}, troll ${s.guardian?.state}, toll open ${s.toll?.open}`);
+});

@@ -1248,7 +1248,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				id: `${roomId}:waystone:${stone.id}`,
 				roomId,
 				radius: 1.7,
-				prompt: 'prompt.waystone',
+				prompt: `prompt.waystone.${stone.to}`,
+				// Shown, not only read out: nothing else says where a stone leads (#334).
+				labelled: true,
 				position: () => at,
 				enabled: () => isLit() && lit(stone.to),
 				interact: () => env.onWaystone?.(stone),

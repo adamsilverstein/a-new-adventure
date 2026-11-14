@@ -135,9 +135,18 @@ export const SEAL_KEEPERS: Record<string, string> = {
  * river seal's castle portcullis).
  */
 export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
-	'seal-stone': { caption: 'seal.after' },
+	'seal-stone': { caption: 'seal.after.forest' },
 	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
 };
+
+/**
+ * The caption key for a seal just broken. The forest seal's names the river door and the
+ * waystone (#334), so it waits for the river: while that is shut it is the plain one.
+ */
+export function sealCaption(sealId: string, riverOpen: boolean): string {
+	const next = SEAL_NEXT[sealId]?.caption ?? 'seal.after';
+	return next === 'seal.after.forest' && !riverOpen ? 'seal.after' : next;
+}
 
 /** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
 export const TOLLS: Record<string, number> = { troll: 30 };

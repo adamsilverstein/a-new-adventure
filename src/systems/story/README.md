@@ -110,6 +110,7 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `guardian:<id>:paid`, `:gifted`, `:now` | Tolls paid, whether its gift was given, and this generation's ending with it (`paid`, `spared`, `slain`, `passed`; absent until it ends) |
 | `trollPayer`, `trollSparer`, `trollSlayer` (and `oldStagSparer`, `oldStagSlayer`) | The latest heir who paid, spared or slew that guardian: `<guardian id in camelCase>Payer`, `Sparer`, `Slayer`. Absent until one has |
 | `seal:<id>`, `sealsBroken` | Seals |
+| `waystone:<id>` | A lit waystone (true; absent while dark). `place.waystone` points at the village one once (#334) |
 | `lastAreaDeaths` | Family deaths in `lastArea`, so a line can mark the first fall on the river |
 | `riverTurns`, `lastRiverTurn`, `riverTurn`, `riverTurnPlace` | The river's turns (`kingdom.regionEvents`, D37): how many, the last kind, this handoff's kind (absent unless the river turned now), and one room it moved that an heir has seen. generation/ saves the turn before `generation:started`, so the chronicle sees it |
 | `pouch`, `runRooms` | This run |

@@ -6,7 +6,7 @@ import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
-import { ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
 import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
 import {
 	befriendFighter,
@@ -24,7 +24,7 @@ import {
 	type FighterAction,
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
-import { DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, TALK, TOLLS } from './tuning';
+import { DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { GIFT_BEATS, giftAt } from './gift';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
@@ -510,7 +510,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (caption) caption.hidden = true;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
-		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(SEAL_NEXT[seal?.sealId ?? '']?.caption ?? 'seal.after'), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(sealCaption(seal?.sealId ?? '', RIVER_OPEN)), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
@@ -724,6 +724,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.troll': 'Old Tollan',
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
+				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
 				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.',
 			});
 			if (typeof document !== 'undefined') {

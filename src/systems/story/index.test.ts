@@ -110,6 +110,21 @@ describe('story system', () => {
 		expect(reloaded.kingdom.slice<StorySlice>('story', () => ({ fired: {}, chronicle: null })).fired.hello).toEqual({ count: 1, lastGeneration: 1 });
 	});
 
+	it('points at the lit waystone once, on the doorstep, and not before it is lit (#334)', () => {
+		const s = setup(fixtureStorage());
+		const enter = () => {
+			s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('storylet:fired').map((e) => e.storyletId);
+		};
+		// A broken seal alone says nothing: the stones stay dark while the river is shut.
+		s.kingdom.update((k) => void (k.seals['seal-stone'] = { broken: true, generation: 2, heirName: 'Brenna', outcome: 'spared' }));
+		expect(enter()).not.toContain('place.waystone');
+		s.kingdom.update((k) => void (k.waystones['village-square'] = { lit: true, generation: 2 }));
+		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
+		expect(s.of('bark:show').at(-1)).toMatchObject({ text: 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.', speaker: null });
+		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
+	});
+
 	it('picks the same tied line for the same kingdom', () => {
 		const text = () => {
 			const s = setup(fixtureStorage());

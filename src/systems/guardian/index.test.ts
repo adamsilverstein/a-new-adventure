@@ -12,7 +12,7 @@ import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
-import { DECK_BAR, FORMS, KNEEL_GRACE, TOLLS, TROLL } from './tuning';
+import { DECK_BAR, FORMS, KNEEL_GRACE, sealCaption, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
 const glade: RoomDef = {
@@ -262,7 +262,7 @@ describe('guardian system', () => {
 		expect(afterSeal()).toHaveLength(0);
 		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
 		expect(afterSeal()).toHaveLength(1);
-		expect(afterSeal()[0]!.payload).toMatchObject({ text: 'The seal is broken. Go home and tell the family.', speaker: null, position: null, channel: 'bark' });
+		expect(afterSeal()[0]!.payload).toMatchObject({ text: 'The seal is broken. The west door stands open to the river. The lit waystone leads home.', speaker: null, position: null, channel: 'bark' });
 
 		// A walk out of the room mid-show clears the stage without the caption.
 		const t = setup();
@@ -282,6 +282,15 @@ describe('guardian system', () => {
 		s.entities.interactables.get('seal:seal-stone')!.interact();
 		s.step(10);
 		expect(showOf(s)).toBeNull();
+	});
+});
+
+describe('the caption after a seal breaks', () => {
+	it('names the river door and the waystone for the forest seal, once the river is open', () => {
+		expect(sealCaption('seal-stone', true)).toBe('seal.after.forest');
+		expect(sealCaption('seal-stone', false)).toBe('seal.after');
+		expect(sealCaption('river-seal', false)).toBe('seal.after.river');
+		expect(sealCaption('other', true)).toBe('seal.after');
 	});
 });
 

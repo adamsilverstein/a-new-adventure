@@ -12,7 +12,7 @@ import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
-import { FORMS, KNEEL_GRACE, TOLLS, TROLL } from './tuning';
+import { DECK_BAR, FORMS, KNEEL_GRACE, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
 const glade: RoomDef = {
@@ -54,15 +54,31 @@ function setup(storage = new MemoryStorage()) {
 	const position = new Vector3(0, 0, 11);
 	entities.player = { position, facing: new Vector3(0, 0, -1), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1) } as unknown as GameContext;
+	/** The held move, as core's Input reports it. */
+	const move = { x: 0, y: 0 };
+	/** Stand-in physics: counts the walls guardian/ has up. */
+	const bars = new Set<object>();
+	const desc = { setTranslation: () => desc, setCollisionGroups: () => desc };
+	const physics = {
+		rapier: { ColliderDesc: { cuboid: () => desc } },
+		world: {
+			createCollider: () => {
+				const c = {};
+				bars.add(c);
+				return c;
+			},
+			removeCollider: (c: object) => bars.delete(c),
+		},
+	};
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
-	const enter = (roomId: string) => {
+	const enter = (roomId: string, spawn = { x: 0, y: 0, z: 0 }) => {
 		if (current) bus.emit('room:exited', { roomId: current });
 		current = roomId;
 		entities.currentRoomId = roomId;
-		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn });
 	};
 	const step = (seconds: number) => {
 		for (let i = 0; i < Math.round(seconds * 60); i++) system.update!(1 / 60);
@@ -81,7 +97,7 @@ function setup(storage = new MemoryStorage()) {
 	const names = () => events.map((e) => e.type);
 	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string } | null);
 	const debugSnapshot = () => ctx.debug.snapshot();
-	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
+	return { move, bars, bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
 }
 
 /** Beat it down to its kneel. */
@@ -291,6 +307,7 @@ describe('guardian system, the bridge troll', () => {
 		}
 		expect(s.state()?.state).toBe('kneel');
 	};
+	const toll = (s: ReturnType<typeof setup>) => (s.debugSnapshot().toll as { open: boolean } | null)?.open;
 	const enterDeck = (s: ReturnType<typeof setup>) => {
 		offDeck(s);
 		s.enter('test-deck');
@@ -307,6 +324,75 @@ describe('guardian system, the bridge troll', () => {
 		onDeck(s);
 		s.step(TROLL.intro + 0.1);
 		expect(s.state()?.state).not.toBe('guard');
+	});
+
+	describe('a heir carried in by a held move (#334)', () => {
+		const bank = { x: 0, y: 0, z: deck.z + deck.d / 2 + 0.5 };
+		const carriedIn = () => {
+			const s = setup();
+			offDeck(s);
+			s.move.y = -1;
+			s.enter('test-deck', bank);
+			return s;
+		};
+
+		it('bars the deck, and the step the door carried starts nothing', () => {
+			const s = carriedIn();
+			expect(s.bars.size).toBe(4);
+			// Even on the deck, should the walls fail: the heir never chose this step.
+			onDeck(s, 10);
+			s.step(TROLL.intro + 1);
+			expect(s.state()?.state).toBe('guard');
+			expect(toll(s)).toBe(true);
+		});
+
+		it('lifts the bar once the move is let go, and a step on purpose starts the fight', () => {
+			const s = carriedIn();
+			s.step(0.2);
+			s.move.y = 0;
+			// The bars outlast the heir's run, which carries on a moment after the key is up.
+			s.step(DECK_BAR.linger - 0.05);
+			expect(s.bars.size).toBe(4);
+			s.step(0.1);
+			expect(s.bars.size).toBe(0);
+			expect(s.state()?.state).toBe('guard');
+			s.move.y = -1;
+			onDeck(s, 10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
+
+		it('lifts the bar when the heir turns back, and keeps it for a sidestep', () => {
+			const s = carriedIn();
+			s.move.x = 1;
+			s.step(1 / 60);
+			expect(s.bars.size).toBe(4);
+			s.move.x = 0;
+			s.move.y = 1;
+			s.step(DECK_BAR.linger + 0.05);
+			expect(s.bars.size).toBe(0);
+		});
+
+		it('a swing still starts the fight, and lifts the bar', () => {
+			const s = carriedIn();
+			strike(s, 1);
+			s.step(1 / 60);
+			expect(s.state()?.state).not.toBe('guard');
+			expect(s.bars.size).toBe(0);
+		});
+
+		it('leaves no bar behind on the way out, and sets none for a heir who walked in with no move held', () => {
+			const s = carriedIn();
+			s.enter('glade');
+			expect(s.bars.size).toBe(0);
+			s.move.y = 0;
+			offDeck(s);
+			s.enter('test-deck', bank);
+			expect(s.bars.size).toBe(0);
+			onDeck(s, 10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
 	});
 
 	it('sends its cues through fx:sound with the brief\'s ids', () => {

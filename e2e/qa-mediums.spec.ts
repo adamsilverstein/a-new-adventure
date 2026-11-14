@@ -40,16 +40,25 @@ async function tryDoor(page: Page, roomId: string, doorId: string, states: Recor
 	);
 }
 
+/** PR media: the door's line while it is still up. */
+async function shootDoor(page: Page, name: string): Promise<void> {
+	if (!process.env.PR_MEDIA) return;
+	await expect(page.locator('.hud-bark').first()).toBeVisible();
+	await page.screenshot({ path: `docs/pr-media/336/${name}-${process.env.PR_MEDIA}.png` });
+}
+
 test.describe('a barred door says why (#336)', () => {
 	test("the seal room's south door, once the bridge has fallen", async ({ page }) => {
-		await bootGame(page, 'qa-door-bridge', 'room=river-seal&renderer=none');
+		await bootGame(page, 'qa-door-bridge', `room=river-seal${RENDERER}`);
 		const got = await tryDoor(page, 'river-seal', 'south', { 'ruined-bridge': 'fallen' });
+		await shootDoor(page, 'door-bridge-fallen');
 		expect(got).toEqual({ room: 'river-seal', lines: ['Barred shut. The bridge has fallen into the river.'] });
 	});
 
 	test("the toll house's ford door, while the ford is too deep", async ({ page }) => {
-		await bootGame(page, 'qa-door-ford', 'room=toll-house&renderer=none');
+		await bootGame(page, 'qa-door-ford', `room=toll-house${RENDERER}`);
 		const got = await tryDoor(page, 'toll-house', 'ford');
+		await shootDoor(page, 'door-ford-deep');
 		expect(got).toEqual({ room: 'toll-house', lines: ['Barred shut. The ford runs too deep to cross.'] });
 	});
 

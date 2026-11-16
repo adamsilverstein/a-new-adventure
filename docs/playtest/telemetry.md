@@ -214,7 +214,7 @@ Targets read one record per heir: a reload closes the open run as abandoned and 
 
 One browser is usually one tester, so the per-tester targets read straight from one file. For the cross-tester ones (guardian outcomes, and medians across people), pool the `runs` from every tester's file and run `difficultyTargets()` (`src/systems/telemetry/report.ts`) over them.
 
-**Note (QA P10):** with the damage-taken assist at 0%, the heir takes no hits at all: no `player:damaged`, so `hitsTaken`, `hitsByKind`, both hits-per-room targets and a troll fight's `landed` and `heartsLost` read 0. Check `settings` in the recording before reading a 0 as "too easy".
+**Note (QA P10):** with the damage-taken assist at 0%, the heir takes no hits at all: no `player:damaged`, so `hitsTaken`, `hitsByKind`, both hits-per-room targets and a troll fight's `landed` and `heartsLost` read 0. The export has no settings field, so note the assist levels on the observation sheet (or check them in the recording) before reading a 0 as "too easy".
 
 ## Tuning difficulty
 

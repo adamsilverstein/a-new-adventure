@@ -279,6 +279,15 @@ Forest, the same heirs, for comparison
 "Stuck" is a visit where the script stopped making progress, all in the two
 swarm rooms; those visits are left out of that cell's mean.
 
+**Measured with the home-exit calm on.** The script entered every room
+straight from the village, so every room got the calm from #213 (enemies wait
+3 s unless the heir comes within 4 m). It now walks in from the room behind
+its entry door. Re-measured that way, the new heir with Assist off takes 0.48
+hits a room in the river and 0.57 in the forest, within the plus or minus a
+hit per cell noted below, so the reading here holds
+([#341](https://github.com/adamsilverstein/a-new-adventure/issues/341), data
+in `docs/pr-media/341/`).
+
 **How to read it.**
 
 - **Against the target, the river reads low.** A new heir takes 0.50 hits a room with Assist off (0.64 over the eleven rooms that have enemies), under the 0.8 to 2 target; a steady one takes almost none. Six rooms sit inside or near the target for the new heir: reed-shallows, ferry-landing, drowned-orchard, otter-holt, old-ford and, with Assist on, weir.

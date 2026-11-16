@@ -11,13 +11,13 @@ flowchart LR
     F{Forest seal<br/>broken?} -- no --> FO[Forest leg<br/>20-40 min, a day before]
     F -- yes --> P
     FO --> P[Prep, 5 min<br/>version, reload, export, clear]
-    P --> H1[Heir 1<br/>to the troll if you get there]
+    P --> H1[Heir 1, play 30-45 min in all<br/>to the troll if you get there]
     H1 --> H2[Heir 2<br/>the troll, or its memory]
     H2 --> H3[Heir 3 if time<br/>the memory, or a bonus]
     H3 --> X[Export and score<br/>10 min]
 ```
 
-The three heirs share 30 minutes of play; stop at 30 wherever you are.
+The heirs share 30 to 45 minutes of play; stop after the memory heir if you've seen it, and at 45 wherever you are.
 
 ## 1. Prep (5 min)
 
@@ -35,7 +35,7 @@ The three heirs share 30 minutes of play; stop at 30 wherever you are.
 
 **If the forest seal isn't broken yet,** play the forest first, a day before: the stag, then the seal at seal-stone. It's also your baseline for "at least as fun as the forest". If time is short, `__game.do('enterRoom', 'guardian-glade')` in the game frame's console skips the walk to the stag. You're through when the seal's caption says "The west door stands open to the river", and the village stone's prompt reads "Travel to the seal" ([#337](https://github.com/adamsilverstein/a-new-adventure/pull/337)).
 
-## 2. The 30 minutes of play, by heir
+## 2. The 30 to 45 minutes of play, by heir
 
 Play as a player would: no console from here on. **A run ends only when the heir falls.** Once a heir has dealt with the troll and seen the far bank, don't explore: go and pick a fight, so the next heir comes while there's time.
 

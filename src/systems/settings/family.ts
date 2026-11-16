@@ -109,7 +109,7 @@ function changesBy(save: Readonly<KingdomSave>, generation: number, records: Gen
 function findsBy(save: Readonly<KingdomSave>, generation: number, records: GenerationRecord[]): HeirFind[] {
 	const known = save.finds.filter((f) => f.generation === generation);
 	if (!records.some((r) => r.finds)) return known.map(({ itemId, source, roomId }) => ({ itemId, source, roomId }));
-	// History lists ids only: how each was got comes from that generation's `kingdom.finds`, matched in order.
+	// Only fixtures write `GenerationRecord.finds` (ids only): how each was got comes from that generation's `kingdom.finds`, matched in order.
 	const left = [...known];
 	return records
 		.flatMap((r) => r.finds ?? [])

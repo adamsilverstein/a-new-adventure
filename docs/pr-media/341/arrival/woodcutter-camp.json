@@ -134,9 +134,9 @@
 			"state": "base",
 			"door": "north-west",
 			"seed": 3,
-			"firstTellAt": 2.28,
+			"firstTellAt": 2.25,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.97
+			"firstHitAt": 2.93
 		},
 		{
 			"state": "scorched",

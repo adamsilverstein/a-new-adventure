@@ -70,25 +70,25 @@
 			"state": "cleared",
 			"door": "south",
 			"seed": 2,
-			"firstTellAt": 2.03,
+			"firstTellAt": 2,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.72
+			"firstHitAt": 2.68
 		},
 		{
 			"state": "cleared",
 			"door": "north",
 			"seed": 2,
-			"firstTellAt": 1.95,
+			"firstTellAt": 1.93,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.63
+			"firstHitAt": 2.62
 		},
 		{
 			"state": "overgrown",
 			"door": "south",
 			"seed": 2,
-			"firstTellAt": 2.05,
+			"firstTellAt": 2,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.73
+			"firstHitAt": 2.68
 		},
 		{
 			"state": "overgrown",
@@ -126,17 +126,17 @@
 			"state": "cleared",
 			"door": "north",
 			"seed": 3,
-			"firstTellAt": 1.95,
+			"firstTellAt": 1.93,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.63
+			"firstHitAt": 2.62
 		},
 		{
 			"state": "overgrown",
 			"door": "south",
 			"seed": 3,
-			"firstTellAt": 2.05,
+			"firstTellAt": 2,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.73
+			"firstHitAt": 2.68
 		},
 		{
 			"state": "overgrown",

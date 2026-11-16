@@ -48,7 +48,7 @@
 			"seed": 1,
 			"firstTellAt": null,
 			"firstTellKind": null,
-			"firstHitAt": 5.63
+			"firstHitAt": 5.62
 		},
 		{
 			"state": "overgrown",
@@ -102,9 +102,9 @@
 			"state": "scorched",
 			"door": "south-east",
 			"seed": 2,
-			"firstTellAt": 2.33,
+			"firstTellAt": 2.3,
 			"firstTellKind": "rusher",
-			"firstHitAt": 3.02
+			"firstHitAt": 2.98
 		},
 		{
 			"state": "scorched",
@@ -120,7 +120,7 @@
 			"seed": 2,
 			"firstTellAt": null,
 			"firstTellKind": null,
-			"firstHitAt": 5.68
+			"firstHitAt": 5.62
 		},
 		{
 			"state": "overgrown",
@@ -168,23 +168,23 @@
 			"seed": 3,
 			"firstTellAt": null,
 			"firstTellKind": null,
-			"firstHitAt": 5.63
+			"firstHitAt": 5.62
 		},
 		{
 			"state": "scorched",
 			"door": "south-east",
 			"seed": 3,
-			"firstTellAt": 2.32,
+			"firstTellAt": 2.3,
 			"firstTellKind": "rusher",
-			"firstHitAt": 3
+			"firstHitAt": 2.98
 		},
 		{
 			"state": "scorched",
 			"door": "south-west",
 			"seed": 3,
-			"firstTellAt": 2.12,
+			"firstTellAt": 2.1,
 			"firstTellKind": "rusher",
-			"firstHitAt": 2.8
+			"firstHitAt": 2.78
 		},
 		{
 			"state": "scorched",
@@ -192,15 +192,15 @@
 			"seed": 3,
 			"firstTellAt": null,
 			"firstTellKind": null,
-			"firstHitAt": 5.63
+			"firstHitAt": 5.62
 		},
 		{
 			"state": "overgrown",
 			"door": "south-east",
 			"seed": 3,
-			"firstTellAt": 2.35,
+			"firstTellAt": 2.3,
 			"firstTellKind": "rusher",
-			"firstHitAt": 3.03
+			"firstHitAt": 2.98
 		},
 		{
 			"state": "overgrown",

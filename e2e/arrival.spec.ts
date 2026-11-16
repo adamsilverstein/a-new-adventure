@@ -49,6 +49,8 @@ for (const leg of [...legs('river'), ...legs('forest')]) {
 							g.ctx.kingdom.room(roomId).stateId = stateId;
 							// From the room behind the door, as a heir walking in, so the village's home-exit calm applies only where it should.
 							g.do('enterRoom', from);
+							// The last visit's first hit left hit-stop pending; frozen steps would count as time here.
+							while (g.ctx.time.inHitStop) g.step(1);
 							let steps = 0;
 							const out = { firstTellAt: null as number | null, firstTellKind: null as string | null, firstHitAt: null as number | null };
 							const offs = [
@@ -56,7 +58,7 @@ for (const leg of [...legs('river'), ...legs('forest')]) {
 									const at = g.playerPosition as { x: number; z: number };
 									if (out.firstTellAt !== null || Math.hypot(p.position.x - at.x, p.position.z - at.z) > reach) return;
 									out.firstTellAt = Math.round(steps * dt * 100) / 100;
-									out.firstTellKind = (g.enemies as { id: string; kind: string }[]).find((e) => e.id === p.id)?.kind ?? 'swarm';
+									out.firstTellKind = (g.enemies as { id: string; kind: string }[]).find((e) => e.id === p.id)?.kind ?? ((g.swarms as { id: string }[]).some((s) => p.id.startsWith(`${s.id}.`) || p.id === s.id) ? 'swarm' : 'unknown');
 								}),
 								g.ctx.bus.on('player:damaged', () => (out.firstHitAt ??= Math.round(steps * dt * 100) / 100)),
 							];

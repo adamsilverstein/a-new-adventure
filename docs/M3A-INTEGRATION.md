@@ -283,8 +283,11 @@ swarm rooms; those visits are left out of that cell's mean.
 straight from the village, so every room got the calm from #213 (enemies wait
 3 s unless the heir comes within 4 m). It now walks in from the room behind
 its entry door. Re-measured that way, the new heir with Assist off takes 0.48
-hits a room in the river and 0.57 in the forest, within the plus or minus a
-hit per cell noted below, so the reading here holds
+hits a room in the river (3 stuck drowned-orchard visits left out) and 0.57 in
+the forest, where deaths go from 16 to 11 of 112; the steady heir takes 0.05
+and 0.15. Entering by another room also changes what each seed plays out, so
+these differences are mostly noise, within the plus or minus a hit per cell
+noted below, not the size of the calm. The reading here holds
 ([#341](https://github.com/adamsilverstein/a-new-adventure/issues/341), data
 in `docs/pr-media/341/`).
 

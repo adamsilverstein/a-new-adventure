@@ -56,9 +56,18 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `guardian-crash` | sfx | a heavy wooden crash and splinters | guardian/, a charge ending against a tree or the edge |
 | `guardian-kneel` | sfx | a soft fall to its knees, a long breath, two low tines falling a minor third | guardian/, the yield (spare or slay opens) |
 | `guardian-fall` | sfx | a heavy body falling, a sinking groan, one dark tine | guardian/, the killing blow |
-| `troll-heave`, `troll-slam`, `troll-grunt`, `troll-snort`, `troll-stuck`, `troll-sit`, `troll-fall`, `plank-break` | sfx | placeholders: the stag's cues pitched down, until the river sound pass (#283) | guardian/, the troll's slam, lob and sweep tells, slam, stuck club, sit and fall; a plank its slam breaks |
-| `toll-coins`, `troll-laugh` | sfx | placeholders: the bank's coins and the stag's call, pitched down, until #283 | guardian/, the toll paid at the troll's post; the troll laughing as it is spared and as it gives its gift |
-| `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break |
+| `troll-heave` | sfx | the slam's 1 s tell: the club heaved up, its haft creaking, over a long straining growl rising (#283) | guardian/, slam telegraph |
+| `troll-slam` | sfx | a deep boom of club on deck, the planks cracking, a rattle, and the river slapping up under the bridge | guardian/, the slam landing |
+| `troll-grunt` | sfx | the lob's tell: a short effortful grunt and the scrape of a boulder lifted | guardian/, lob telegraph |
+| `troll-snort` | sfx | the sweep's tell: a wet, fluttering snort and a short growl | guardian/, sweep telegraph |
+| `troll-stuck` | sfx | the club stuck in the deck: the haft groaning as it's wrenched at, splinters, an annoyed grunt | guardian/, a missed slam |
+| `troll-sit` | sfx | the deck taking its weight, a long grumbling breath out, and two low guitar notes falling a minor third | guardian/, the yield (spare or slay opens) |
+| `troll-fall` | sfx | a sinking groan, a crash on the deck, water thrown up from the river, one dark low guitar note | guardian/, the killing blow |
+| `troll-laugh` | sfx | a slow, low laugh: four "hoh"s, each a little lower | guardian/, the troll laughing as it is spared and as it gives its gift |
+| `toll-coins` | sfx | coins counted out into a big palm, the pouch closing, a satisfied hum | guardian/, the toll paid at the troll's post |
+| `plank-break` | sfx | a sharp crack, splinters, and the pieces dropping into the river | guardian/, a weak plank the slam breaks |
+| `river-seal-crack` | sfx | the seal's stone splitting with the river rushing into the gap and bubbling up, under the rising shimmer | guardian/, the crack beat of the river seal's break |
+| `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break (the river seal plays `river-seal-crack`) |
 | `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
 | `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |
 | `bank` | sfx | a cascade of coins, then a warm chord strummed slowly on the nylon guitar | audio/, `loot:banked` |
@@ -122,6 +131,7 @@ Five stems run on one `Sequencer` clock, each with its own gain, and the mix goe
 | `melody` | the tune on a nylon-string guitar, an octave under the chime |
 | `waltz` | the village's fingerpicking: the thumb on the root, a two-note pinch on two, every other bar one more on three |
 | `explore` | a slow twelve-string arpeggio, one note a beat, and a high mbira tine every fourth bar |
+| `river` | the river's figure (#283): the thumb low on the root, then a ripple falling down the chord on the twelve-string, like water over stones |
 | `combat` | frame drum, tom, shaker on the off-beats and a palm-muted low string, in three bar patterns with a fill closing each four-bar phrase (a marimba run at bars 8 and 16) |
 
 The guitars are modelled, not sampled ([`strings.ts`](strings.ts)): Karplus-Strong strings with a fractional-delay tuning allpass; an excitation shaped by the pluck point and softened by the finger (a quieter note is darker); a second polarisation a cent or two off that dies faster; a twelve-string's octave course; open strings that ring in sympathy when their harmonics line up with the note; and the body's air and top-plate resonances. The voices (`NYLON`, `TWELVE`, `SWELL`, `MUTED`) are plain numbers. Each note renders once to a mono buffer at 24 kHz ([`string-bank.ts`](string-bank.ts), about 0.3 MB a note, the 96 most recent kept) and plays as one buffer source through `Synth.pluck`, which adds the velocity's tone, a volume swell or a hand damping the string. The music asks the bank to render a key's 55 notes ahead in a worker ([`strings.worker.ts`](strings.worker.ts), about 0.4 s of worker time) when it reads the key; anything not ready renders on the spot (a few ms a note). The cues played on strings (`strings: true`) are warmed the same way when the context starts and at each new run.
@@ -130,18 +140,20 @@ The marimba and mbira are still modal (D48, #255) and now support the guitars: t
 
 Game state only moves stem gains, so stems never drift: a stem that fades in rejoins on the shared beat, and a stem at zero isn't scheduled at all. [`director.ts`](music/director.ts) reads the state from events, and [`mix.ts`](music/mix.ts) maps it to levels:
 
-| State | pad | melody | waltz | explore | combat |
-|---|---|---|---|---|---|
-| village (and castle) | 0.8 | 1 | 0.9 | 0 | 0 |
-| forest | 0.8 | 0.35 | 0 | 1 | 0 |
-| enemies alive | 0.8 | x0.6 | 0.5 (village) | as area | 1 |
-| guardian fight | 1 | 0 | 0 | 0.6 | 1 |
-| fallen, until the next run | 0.6 | 0 | 0 | 0 | 0 |
+| State | pad | melody | waltz | explore | river | combat |
+|---|---|---|---|---|---|---|
+| village (and castle) | 0.8 | 1 | 0.9 | 0 | 0 | 0 |
+| forest | 0.8 | 0.35 | 0 | 1 | 0 | 0 |
+| river | 0.8 | 0.25 | 0 | 0 | 1 | 0 |
+| enemies alive | 0.8 | x0.6 | 0.5 (village) | as area | as area | 1 |
+| guardian fight | 1 | 0 | 0 | 0.6 (not the river) | 0.6 (the river) | 1 |
+| fallen, until the next run | 0.6 | 0 | 0 | 0 | 0 | 0 |
 
 - Area comes from `room:entered` (`RoomDef.area`); enemies from `enemy:spawned` / `enemy:died`, cleared on `room:exited`; the guardian fight from `guardian:encountered` (not when friendly) until `guardian:yielded` or `guardian:resolved`; mourning from `player:died` until `run:started`. Cinematics duck the whole music bus (see Mixer).
 - Drums come in with a 0.15 s time constant (well inside a second); other stems rise over about 1.5 s and leave over about 2.5 s.
 - A fight starting (#256) comes in on an accent on the next eighth (frame drum and a marimba chord at full strength), then a bar or so of toms and marimba climbing the chord into the next downbeat, where the loop picks up. When the last enemy in a room dies (the director passes `cleared`), the loop stops where it's been scheduled to, a soft tom roll swells over the half second to the `room-clear` cue, and the drums fade from there (`CLEAR_HANDOVER`). Leaving mid-fight just fades them.
 - The music starts with the context on the first key or pointer press. `frame()` schedules 0.3 s ahead; with the music bus at zero nothing is scheduled. If frames stop (a background tab), the clock skips ahead to the next beat instead of playing the backlog.
+- **The river's bed (#283):** in the river's rooms a bed of moving water plays under the music ([`ambience.ts`](music/ambience.ts)): a low rush of looped noise whose colour drifts over about ten seconds, a brighter babble wandering in pitch and swelling, and bubbles (a sine rising as it dies, [`water.ts`](water.ts)) popping either side, about four a second in clumps. It's on the effects bus, not the music's, so the music slider leaves the river running; it drops to 0.6 under a fight, goes with mourning, and stops its sources four seconds after the heir leaves. The music owns it (`Music.river`) so it follows the same state.
 - Cost: scheduling takes about 0.05 ms of main-thread time per frame (`__game.music.updateMs`); the guitar notes render in a worker and play as buffers on the audio thread. Offline, 36 s of forest music renders in about 1.6 s on an M-series Mac, notes included (2.2 s before #262), and the hall's convolver replaces #255's room.
 
 ## Adding to it (wave 2)
@@ -152,4 +164,4 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 ## Debug
 
-`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked}, strings: {notes, ahead, inline, worker} }` (`strings`: guitar notes held, rendered ahead by the worker, and rendered inline because they weren't ready). `__game.music`: `{ state, gains (targets), levels (now), beat, loop, key, notes, skipped, updateMs }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.
+`__game.audio`: `{ state, counts: {crunch, ...}, sounded, voices, maxVoices, stolen, unknown: [], buses: {master, music, sfx, ui, ducked}, strings: {notes, ahead, inline, worker} }` (`strings`: guitar notes held, rendered ahead by the worker, and rendered inline because they weren't ready). `__game.music`: `{ state, gains (targets), levels (now), beat, loop, key, notes, skipped, updateMs, river: {level, running, bubbles} }`. `counts` rises per request; `sounded` only when the cue reached the speakers. `__game.do('playCue', id)` plays a cue; `__game.do('measureCues')` (dev and Playwright builds) renders every cue offline and returns its peak and length.

@@ -17,21 +17,24 @@ export const CALM_VILLAGE: MusicState = { area: 'village', enemies: 0, guardian:
 /**
  * Stem levels for a state. The village carries the tune; the forest trades
  * the waltz for the rippling arpeggio and keeps the tune as a faint memory;
- * enemies bring in the drums and pull the tune back; the guardian fight is
- * drums and arpeggio over a full pad; after a death only the pad remains.
+ * the river trades the arpeggio for its own falling ripple (#283), with the
+ * tune fainter still; enemies bring in the drums and pull the tune back; a
+ * guardian fight is drums and the area's figure over a full pad; after a
+ * death only the pad remains.
  */
 export function layerGains(s: MusicState): Record<StemId, number> {
-	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, combat: 0 };
-	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: 0.6, combat: 1 };
+	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0 };
+	const river = s.area === 'river';
+	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: river ? 0 : 0.6, river: river ? 0.6 : 0, combat: 1 };
 	// The castle has no theme of its own yet (M3), so it plays the village waltz.
-	// The river has no layer of its own until #283 (W2-09), so it plays the forest's.
-	const forest = s.area === 'forest' || s.area === 'river';
+	const wild = s.area === 'forest' || river;
 	const fight = s.enemies > 0;
 	return {
 		pad: 0.8,
-		melody: (forest ? 0.35 : 1) * (fight ? 0.6 : 1),
-		waltz: forest ? 0 : fight ? 0.5 : 0.9,
-		explore: forest ? 1 : 0,
+		melody: (river ? 0.25 : wild ? 0.35 : 1) * (fight ? 0.6 : 1),
+		waltz: wild ? 0 : fight ? 0.5 : 0.9,
+		explore: s.area === 'forest' ? 1 : 0,
+		river: river ? 1 : 0,
 		combat: fight ? 1 : 0,
 	};
 }

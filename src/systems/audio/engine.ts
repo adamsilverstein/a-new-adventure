@@ -181,7 +181,8 @@ export class AudioEngine {
 	/**
 	 * Render ahead the guitar notes of the cues played on strings, in the
 	 * current key, so a room clear or a new heir never waits on one. Each
-	 * cue is played once into a stand-in that only notes its plucks.
+	 * cue is played once into a stand-in that only notes its plucks and
+	 * swallows everything else.
 	 */
 	warmCues(): void {
 		const ac = this.ac;
@@ -191,7 +192,7 @@ export class AudioEngine {
 		this.warmedKey = key;
 		const notes = new Map<VoiceId, number[]>();
 		const pluck = (_t: number, voice: VoiceId, hz: number) => notes.set(voice, [...(notes.get(voice) ?? []), hz]);
-		const listen = new Proxy({} as Synth, { get: (_, prop) => (prop === 'pluck' ? pluck : () => undefined) });
+		const listen = new Proxy({} as Synth, { get: (_, prop) => (prop === 'pluck' ? pluck : prop === 'random' ? () => 0.5 : nothing) });
 		for (const def of Object.values(CUES) as CueDef[]) {
 			if (!def.strings) continue;
 			try {
@@ -249,6 +250,17 @@ export class AudioEngine {
 		return this.ac;
 	}
 }
+
+/**
+ * Swallows anything a cue does besides plucking while its notes are being
+ * listed: every property and call gives itself back, and it reads as 0 in
+ * arithmetic, so cues that build raw nodes (`s.ac.createBiquadFilter()...`) run through.
+ */
+const nothing: unknown = new Proxy(function () {}, {
+	get: (_, prop) => (prop === Symbol.toPrimitive ? () => 0 : nothing),
+	set: () => true,
+	apply: () => nothing,
+});
 
 function audioContextCtor(): typeof AudioContext | null {
 	const g = globalThis as { AudioContext?: typeof AudioContext; webkitAudioContext?: typeof AudioContext };

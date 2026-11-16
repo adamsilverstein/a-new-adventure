@@ -2,12 +2,14 @@ import type { Mixer } from '../mixer';
 import { C5, semis } from '../cues/notes';
 import { stringBank, type VoiceId } from '../string-bank';
 import { makeNoise, Synth } from '../synth';
+import { RiverBed } from './ambience';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
+export { riverLevel, RiverBed } from './ambience';
 
 /** Seconds after the context starts before the first downbeat. */
 const LEAD_IN = 0.15;
@@ -24,23 +26,42 @@ export const ECHO_WET = 0.2;
 const ECHO_FEEDBACK = 0.34;
 
 /** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
-const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore'];
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river'];
 
-/** The guitar each stem plays, for warming its notes. The fight's bass is the only muted one. */
-const STEM_VOICE: Record<StemId, VoiceId> = { pad: 'swell', melody: 'nylon', waltz: 'nylon', explore: 'twelve', combat: 'muted' };
+/** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass is the only muted string. */
+export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
+	if (note.drum || note.inst) return null;
+	switch (stem) {
+		case 'pad':
+			return 'swell';
+		case 'melody':
+		case 'waltz':
+			return 'nylon';
+		case 'explore':
+			return 'twelve';
+		case 'river':
+			return note.note <= -12 ? 'nylon' : 'twelve';
+		case 'combat':
+			return note.note < -24 ? 'muted' : null;
+	}
+}
 
 /** Every guitar note the score plays in `key`, by voice. */
 export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
 	const notes = new Map<VoiceId, Set<number>>();
 	for (const id of STEMS) {
-		const hzs = SCORE[id].filter((n) => !n.drum && !n.inst && (id !== 'combat' || n.note < -24)).map((n) => C5 * semis(n.note + key));
-		notes.set(STEM_VOICE[id], new Set([...(notes.get(STEM_VOICE[id]) ?? []), ...hzs]));
+		for (const n of SCORE[id]) {
+			const voice = noteVoice(id, n);
+			if (!voice) continue;
+			if (!notes.has(voice)) notes.set(voice, new Set());
+			notes.get(voice)!.add(C5 * semis(n.note + key));
+		}
 	}
 	return notes;
 }
 
 /** Where each player stands, left to right, so the band has some width. */
-const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, combat: 0.06 };
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06 };
 
 /** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
 export const CLEAR_HANDOVER = 0.5;
@@ -68,6 +89,8 @@ export interface MusicOptions {
 export class Music {
 	readonly stems: Record<StemId, GainNode>;
 	readonly seq: Sequencer;
+	/** The river's ambience bed (#283). It follows the music's state but plays on the effects bus. */
+	readonly river: RiverBed;
 	state: MusicState = CALM_VILLAGE;
 	private targets: Record<StemId, number> = layerGains(CALM_VILLAGE);
 	private readonly noise: AudioBuffer;
@@ -117,6 +140,7 @@ export class Music {
 			stems[id] = g;
 		}
 		this.stems = stems;
+		this.river = new RiverBed(ac, mixer, { noise: opts.noise });
 	}
 
 	/**
@@ -152,6 +176,7 @@ export class Music {
 		}
 		this.state = state;
 		this.targets = next;
+		this.river.setState(state, at);
 	}
 
 	/** The accent on the next eighth, then a climb to the first downbeat a bar or more on, where the groove starts. */
@@ -191,6 +216,7 @@ export class Music {
 	/** Schedule the notes due in the next lookahead window. */
 	update(now = this.ac.currentTime): void {
 		const t0 = this.opts.perfNow?.();
+		this.river.update(now);
 		const due = this.seq
 			.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002)
 			.filter((n) => n.stem !== 'combat' || (n.beat >= this.holdUntil && n.beat < this.quietFrom));
@@ -220,6 +246,7 @@ export class Music {
 			loop: Math.floor(beat / LOOP_BEATS),
 			key: this.key ?? this.opts.key?.() ?? 0,
 			paused: this.paused,
+			river: this.river.snapshot(),
 			notes: this.notes,
 			skipped: this.seq.skipped,
 			updateMs: Math.round(this.updateMs * 1000) / 1000,
@@ -227,6 +254,7 @@ export class Music {
 	}
 
 	dispose(): void {
+		this.river.dispose();
 		for (const id of STEMS) this.stems[id].disconnect();
 		this.out.disconnect();
 		this.trim.disconnect();
@@ -328,6 +356,8 @@ export class Music {
 				return s.pluck(t, 'nylon', hz, (note.note < -12 ? 0.09 : 0.06) * (0.5 + 0.5 * vel), { vel, damp });
 			case 'explore':
 				return s.pluck(t, 'twelve', hz, 0.13 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
+			case 'river':
+				return s.pluck(t, noteVoice(stem, note)!, hz, (note.note <= -12 ? 0.1 : 0.12) * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'combat':
 				// Low notes are the muted bass string; the fills' runs and stabs are on the marimba, in support.
 				if (note.drum) return drum(s, t, note.drum, vel);

@@ -19,10 +19,12 @@ type Any = any;
 async function tryDoor(page: Page, roomId: string, doorId: string, states: Record<string, string> = {}): Promise<{ room: string; lines: string[] }> {
 	const room = ROOMS[roomId]!;
 	const door = room.doors.find((d) => d.id === doorId)!;
-	const north = door.side === 'north';
-	const at = { x: door.offset, y: 0, z: (north ? -1 : 1) * (room.size.depth / 2 - 1.3) };
+	const sign = door.side === 'north' || door.side === 'west' ? -1 : 1;
+	const across = door.side === 'east' || door.side === 'west';
+	const at = across ? { x: sign * (room.size.width / 2 - 1.3), y: 0, z: door.offset } : { x: door.offset, y: 0, z: sign * (room.size.depth / 2 - 1.3) };
+	const step = across ? ([sign, 0] as const) : ([0, sign] as const);
 	return page.evaluate(
-		({ states, at, north }) => {
+		({ states, at, step }) => {
 			const g = window.__game as Any;
 			g.do('setSettings', { damageTaken: 0 });
 			for (const [id, stateId] of Object.entries(states)) Object.assign(g.ctx.kingdom.room(id), { stateId, changedInGeneration: 1 });
@@ -31,12 +33,12 @@ async function tryDoor(page: Page, roomId: string, doorId: string, states: Recor
 			const lines: string[] = [];
 			g.ctx.bus.on('bark:show', ({ id, text }: Any) => id === 'door-blocked' && lines.push(text));
 			g.ctx.entities.player.teleport(at);
-			g.move(0, north ? -1 : 1);
+			g.move(step[0], step[1]);
 			g.step(90);
 			g.move(0, 0);
 			return { room: g.currentRoom as string, lines };
 		},
-		{ states, at, north },
+		{ states, at, step },
 	);
 }
 
@@ -88,6 +90,18 @@ test.describe('a barred door says why (#336)', () => {
 		});
 		expect(got).toEqual(['Barred shut. Something on the other side has to change first.']);
 	});
+
+	// From the room whose own change opens the door, "the other side" points the wrong way (#338 review).
+	for (const [roomId, doorId] of [
+		['ferry-landing', 'ferry'],
+		['woodcutter-camp', 'shortcut'],
+	] as const) {
+		test(`the ${doorId} door from ${roomId} points at this side`, async ({ page }) => {
+			await bootGame(page, `qa-door-${roomId}`, `room=${roomId}${RENDERER}`);
+			const got = await tryDoor(page, roomId, doorId);
+			expect(got).toEqual({ room: roomId, lines: ['Barred shut. Something on this side has to change first.'] });
+		});
+	}
 });
 
 /** Where the selected room and its description are, against the visible part of the Map panel. */
@@ -99,9 +113,11 @@ const mapView = (page: Page) =>
 			const { top, bottom } = e.getBoundingClientRect();
 			return { top, bottom };
 		};
-		// The visible panel: its box, cut to the screen.
-		const view = { top: Math.max(0, rect(panel).top), bottom: Math.min(innerHeight, rect(panel).bottom) };
-		return { id: room.id, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
+		// The visible panel: its box inside the border, cut to the screen.
+		const view = { top: Math.max(0, rect(panel).top + panel.clientTop), bottom: Math.min(innerHeight, rect(panel).bottom) };
+		// The focus ring: a 0.2em outline 0.2em out (settings.css).
+		const ring = 0.4 * parseFloat(getComputedStyle(room).fontSize);
+		return { id: room.id, ring, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
 	});
 
 /** The description is the selected room's, wholly inside the visible panel, and the room is in view above it. */
@@ -109,8 +125,8 @@ function expectDescribed(at: Awaited<ReturnType<typeof mapView>>, note: string):
 	expect(at.text, note).toBe(at.label);
 	expect(at.detail.top, `${note}: line top`).toBeGreaterThanOrEqual(at.view.top - 1);
 	expect(at.detail.bottom, `${note}: line bottom`).toBeLessThanOrEqual(at.view.bottom + 1);
-	expect(at.room.top, `${note}: room top`).toBeGreaterThanOrEqual(at.view.top - 1);
-	expect(at.room.bottom, `${note}: room clear of the line`).toBeLessThanOrEqual(at.detail.top + 1);
+	expect(at.room.top - at.ring, `${note}: room and its focus ring below the panel top`).toBeGreaterThanOrEqual(at.view.top - 1);
+	expect(at.room.bottom + at.ring, `${note}: room and its focus ring clear of the line`).toBeLessThanOrEqual(at.detail.top + 1);
 }
 
 async function bootMap(page: Page, kingdom: string): Promise<void> {

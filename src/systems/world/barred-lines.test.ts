@@ -23,9 +23,13 @@ describe('barredLine: why a barred door is shut', () => {
 
 	it('keeps the general line where something behind the door does have to change', () => {
 		expect(line('willow-gate', 'ferry')).toBe('door.barred');
-		expect(line('ferry-landing', 'ferry')).toBe('door.barred');
 		expect(line('forest-edge', 'shortcut')).toBe('door.barred');
-		expect(line('woodcutter-camp', 'shortcut')).toBe('door.barred');
+	});
+
+	it("points at the heir's own room where only it opens the door (#338 review)", () => {
+		// The ferryman comes back to the landing, and the woodcutters clear their own camp.
+		for (const stateId of ['base', 'flooded']) expect(line('ferry-landing', 'ferry', { 'ferry-landing': stateId }), stateId).toBe('door.barred.here');
+		expect(line('woodcutter-camp', 'shortcut')).toBe('door.barred.here');
 	});
 
 	it('names only doors a state can bar', () => {

@@ -1,50 +1,55 @@
 # The M3a check
 
-One session of about 45 minutes in the river, then a call: **go** to the castle (M3b), **fix** one thing and re-check, or **cut** the castle and go to the sealed chamber (M3c). Issue [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291); the rule is the brief's [M3a check](../../planning/game-design/15-m3-brief.md#m3a-check-the-gate).
+One session of 45 minutes in all (5 prep, 30 play, 10 export and score), then a call: **go** to the castle (M3b), **fix** one thing and re-check, or **cut** the castle and go to the sealed chamber (M3c). Recording the call is about 10 more minutes, any time after. Issue [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291); the rule is the brief's [M3a check](../../planning/game-design/15-m3-brief.md#m3a-check-the-gate).
 
 The question ([brief](../../planning/game-design/15-m3-brief.md#the-question)): **does the hook hold up in a second region, where a family's choices have bigger and longer consequences?**
 
-Before you play, clear what you want from [m3a-open-items.md](m3a-open-items.md). Only two of them change the session itself: whether the audio PRs are in, and whether [#338](https://github.com/adamsilverstein/a-new-adventure/pull/338) is.
+Before you play, clear what you want from [m3a-open-items.md](m3a-open-items.md). The ones that change the session itself: the audio PRs, the QA fix PRs (#338, #344), and the forest seal.
 
 ```mermaid
 flowchart LR
-    P[Prep, 5 min<br/>build version, telemetry baseline] --> F{Forest seal<br/>broken in this kingdom?}
-    F -- no --> FO[Forest leg<br/>20-40 min, any day before]
-    F -- yes --> R1
-    FO --> R1[River heir 1<br/>~15 min]
-    R1 --> R2[River heir 2<br/>~15 min, the troll]
-    R2 --> R3[River heir 3<br/>~15 min, the memory]
-    R3 --> X[Export, score, record<br/>~20 min]
+    F{Forest seal<br/>broken?} -- no --> FO[Forest leg<br/>20-40 min, a day before]
+    F -- yes --> P
+    FO --> P[Prep, 5 min<br/>version, reload, export, clear]
+    P --> H1[Heir 1<br/>to the troll if you get there]
+    H1 --> H2[Heir 2<br/>the troll, or its memory]
+    H2 --> H3[Heir 3 if time<br/>the memory, or a bonus]
+    H3 --> X[Export and score<br/>10 min]
 ```
+
+The three heirs share 30 minutes of play; stop at 30 wherever you are.
 
 ## 1. Prep (5 min)
 
 - **Where:** the current itch build, the page linked in [ITCH-PAGE.md](../ITCH-PAGE.md). Play it there, not locally: nothing has played the published page yet.
-- **Which build:** the version on itch is the short commit SHA (`--userversion` in [deploy.yml](../../.github/workflows/deploy.yml)). Read it on the itch dashboard (Edit game, Uploads, the `html5` upload) or with `butler status adamsilverstein/a-new-adventure:html5`. Check it against `gh run list --workflow deploy.yml --branch main --limit 1` (the last deploy, which should be `success`) and `git log -1 --format=%h origin/main`. Write it on the sheet.
-- **Same browser as your earlier itch play**, so your kingdom carries over. The pause menu's Kingdom tab shows the generation and heir.
-- **Telemetry baseline.** The export holds the last 30 sessions in this browser and the targets pool every run in it. So: Pause, Playtest, Export telemetry (or F8) to keep the old data, then clear it from the console with `__game.do('clearTelemetry')`. That clears telemetry only, not the kingdom. Not in a private window: closing it loses both.
-- **Settings:** Assist at its defaults (game speed 100%, damage taken 100%), sound on. The export doesn't record settings, and hits per room mean nothing with damage changed ([telemetry.md](telemetry.md#difficulty-targets), QA P10).
+- **Which build:** the version on itch is the short commit SHA (`--userversion` in [deploy.yml](../../.github/workflows/deploy.yml)). Read it on the itch dashboard (Edit game, Uploads, the `html5` upload) or with `butler status adamsilverstein/a-new-adventure:html5`. Check it against `gh run list --workflow deploy.yml --branch main --limit 1` (the last deploy, which should be `success`) and, after a `git fetch`, `git log -1 --format=%h origin/main`. Every merge to `main` redeploys, so write the version on the sheet.
+- **Same browser as your earlier itch play**, so your kingdom carries over: Pause, the Settings tab, the Kingdom section shows the generation and heir. Not a private window: closing it loses the kingdom and the telemetry.
+- **The console on itch.** The game runs in a cross-origin frame, so `__game` is undefined until you switch the devtools console's context dropdown from `top` to the game's frame (the one whose page is the game's `index.html`, not itch.io).
+- **Telemetry baseline, in this order.** The export holds the last 30 sessions in this browser and the targets pool every run in it, so forest runs must not be in it.
+  1. Reload the page (this closes any forest session into storage).
+  2. Export it to keep it: Pause, Settings tab, Playtest section, Export telemetry. On a Mac, F8 is the media key, so use the menu or fn+F8.
+  3. In the console (game frame), `__game.do('clearTelemetry')`. It clears stored sessions only, not the kingdom.
+  4. Don't reload again before you play: the session that's open now is the check's. (Clearing and then reloading would write the old open session back.)
+- **Settings:** Assist at its defaults (game speed 100%, damage taken 100%), sound on. The export has no settings field, and hits per room mean nothing with damage changed ([telemetry.md](telemetry.md#difficulty-targets)).
 - **Sheet:** copy [observation-sheet.md](observation-sheet.md) to `sessions/M3A-D.md`. Skip section C; use the river table in [section 4](#4-the-river-rows-for-the-sheet) instead. Start a timer: director minutes count (D38).
 
-**If the forest seal isn't broken yet,** play the forest first, any day before: the stag, then the seal at seal-stone. It's also your baseline for "at least as fun as the forest". If time is short, `__game.do('enterRoom', 'guardian-glade')` in the console skips the walk to the stag (that run's numbers are then not real). You know you're through when the next run opens with "The waystone by the doorstep is lit." ([#337](https://github.com/adamsilverstein/a-new-adventure/pull/337)).
+**If the forest seal isn't broken yet,** play the forest first, a day before: the stag, then the seal at seal-stone. It's also your baseline for "at least as fun as the forest". If time is short, `__game.do('enterRoom', 'guardian-glade')` in the game frame's console skips the walk to the stag. You're through when the seal's caption says "The west door stands open to the river", and the village stone's prompt reads "Travel to the seal" ([#337](https://github.com/adamsilverstein/a-new-adventure/pull/337)).
 
-## 2. The 45 minutes, by heir
+## 2. The 30 minutes of play, by heir
 
-Play as a player would: no console from here on. A run ends only when the heir falls, so a heir who gets through the seal has to fall somewhere to hand on.
+Play as a player would: no console from here on. **A run ends only when the heir falls.** Once a heir has dealt with the troll and seen the far bank, don't explore: go and pick a fight, so the next heir comes while there's time.
 
-| Heir | Minutes | Aim | Watch for |
-|---|---|---|---|
-| River 1 | 0-15 | Waystone to seal-stone, the west door to willow-gate, pick a bank. Meet a perched caster (the deflect hint shows) | Q3: the first river room against the forest. Which way you go at willow-gate and why. Does the deflect feel like a new verb or a chore? |
-| River 2 | 15-30 | Read the card and the note. Go to a changed river room if one calls you. Reach the troll | Q2: did a door tell pull you, or were you just passing? Q1: arrive at the deck: did you stop, talk, weigh the 30 coins against the fight? Pay, fight, spare, slay, or walk away |
-| River 3 | 30-45 | Meet what heir 2 left behind | Q1: the troll's memory (names who paid, friendly after a spare, or a cairn, a fallen bridge and the ford after a slay). Did it change how you came at the bridge? Q2: the bridge room itself changed for your deed |
+| Heir | Aim | Watch for |
+|---|---|---|
+| Heir 1 | Waystone to seal-stone, the west door to willow-gate, pick a bank. Meet a perched caster (the deflect hint shows). Integration's script took almost no hits on the way, so expect to reach the troll | Q3: the first river room against the forest; which way you go at willow-gate and why; does the deflect feel like a new verb or a chore? Q1 at the deck: did you stop, talk, weigh the 30 coins against the fight? Pay, fight, spare, slay or walk away |
+| Heir 2 | If heir 1 met the troll, this is the memory heir: go back to the bridge. If not, read the card and the note, follow a changed river room if one calls you, and reach the troll | Q1: the troll's memory (names who paid, friendly after a spare, or a cairn, a fallen bridge and the ford after a slay). Did it change how you came at the bridge? Q2: did a door tell pull you, or were you just passing? |
+| Heir 3, if time | The memory heir if heir 2 met the troll first; otherwise a bonus run on the other bank | Q2 and Q3 again: does the second bank feel like more game? |
 
-**If heir 2 never reaches the troll,** heir 3 meets it for the first time and the remembered consequence is the river rooms heir 2 changed; play a fourth heir if you have the time. **A fourth river heir** also sees the river's own turn: the flood fires three generations after the family first entered the river (`RIVER_TURN_EVERY` in `generation/region.ts`), so three heirs never see it.
+**The river's own turn** (the flood) comes to the third heir after the first one to set foot in a river room (`riverReachedIn` in `generation/index.ts`, `RIVER_TURN_EVERY` in `generation/region.ts`). If your seal-breaker stepped through the west door, that's heir 3 here; if not, heir 4, after the check.
 
-Stop at 45 minutes; finish the room you're in.
+## 3. Export and read it off (10 min, with scoring)
 
-## 3. Read it off (10 min)
-
-Export (F8, or Pause, Playtest, Export telemetry) and save it as `sessions/M3A-D-telemetry.json`. Field meanings are in [telemetry.md](telemetry.md#the-river-m3a); the ones the check uses:
+Export (Pause, Settings tab, Playtest, Export telemetry; fn+F8 on a Mac). If no file arrives from itch's frame, use Copy telemetry and paste it into a file. Then save it as `sessions/M3A-D-telemetry.json`. Field meanings are in [telemetry.md](telemetry.md#the-river-m3a); the ones the check uses:
 
 | Measure | Target ([brief](../../planning/game-design/15-m3-brief.md#difficulty-targets-for-m3a)) | Where in the export | Feel it as |
 |---|---|---|---|
@@ -52,8 +57,9 @@ Export (F8, or Pause, Playtest, Export telemetry) and save it as `sessions/M3A-D
 | River runs before the troll | 2-4 | `targets[]` `river-runs-before-troll` | Was the troll earned? |
 | Hits per river room, first visit | 0.8-2 (forest 0.5-1.5) | `river.hitsPerRoom`, `targets[]` `river-hits-first-visit` | Harder than the forest? The script read it gentler (0.5); yours settles it |
 | Troll fight | Kneels in 25-45 s, 2+ slams, 1+ stuck club, half the hearts left | `river.troll[].fights[]`: `kneelMs`, `moves`, `heartsAtKneel`; `targets[]` `troll-fight-length`, `troll-fight-shape` | Long enough to read the slam, short enough not to grind? |
-| Troll outcome | At least two of spare, slay, pay across players | `river.trollResults`, `river.troll[].result`, `river.toll` | |
-| Stop and think at the troll | No number in the brief | Per run, seconds from the troll's `guardian.encounters[].msIntoRun` (set as the heir enters its room) to the first `guardian.tolls[].msIntoRun` or `guardian.fights[].startedMs`; talks in `story.talksByNpc.troll` | Did you pause on purpose? |
+| Troll outcome | At least two of spare, slay, pay across players | `river.trollResults`, `river.troll[].result`, `targets[]` `troll-outcomes` | |
+| Toll or fight | Some pay, some fight: neither above 80% | `river.toll`, `targets[]` `toll-or-fight` (needs several players) | |
+| Stop and think at the troll | No number in the brief | In `sessions[].runs[]`, seconds from the troll's `guardian.encounters[].msIntoRun` (filter on `guardianId: 'troll'`; the stag is in there too) (set as the heir enters its room) to the first `guardian.tolls[].msIntoRun` or `guardian.fights[].startedMs`; talks in `story.talksByNpc.troll` | Did you pause on purpose? |
 | Deflects | At least one per run after a perched caster | `river.deflects`, `targets[]` `deflects-per-run` | |
 | Changed river rooms entered | Every heir with river changes enters one | `river.changedRooms`, `targets[]` `river-changed-rooms-entered` | |
 
@@ -80,7 +86,7 @@ The brief's criteria. Mark each.
 |---|---|---|---|
 | 1 | The river is at least as fun as the forest | Your read, row "River vs forest" | |
 | 2 | The troll choice made you (or the stranger) stop and think | Your read, backed by the stop-and-think seconds | |
-| 3 | At least two troll outcomes across sessions and the bot runs | Your outcome plus the stranger's; the smoke test and QA already played paid, spared and slain, but scripted to | |
+| 3 | At least two troll outcomes across sessions and the bot runs | Met by the brief's words: the smoke test plays paid, spared and slain. Scripted to, so note your own outcome too | yes |
 | 4 | At least one changed river room entered per heir | `targets[]` `river-changed-rooms-entered` | |
 | 5 | No Blocks from QA | [M3A-QA.md](../M3A-QA.md): 0 Blocks; both Highs fixed in #337 | yes |
 | 6 | M3a director time at or under about 20 h | [director-log.md](../director-log.md) total plus this session plus your estimate of direction, PRs, merges and listening | |

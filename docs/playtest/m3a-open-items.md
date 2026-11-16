@@ -2,12 +2,15 @@
 
 Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The check page is [m3a-check.md](m3a-check.md).
 
-**Before the session (they change what you play), about 30 min:**
+**Before the session (they change what you play), about 45 min:**
 
 | Item | Why it's yours | Time |
 |---|---|---|
 | Listen to the guitar music, [#306](https://github.com/adamsilverstein/a-new-adventure/pull/306), and the river sound, [#312](https://github.com/adamsilverstein/a-new-adventure/pull/312). The packs are in `~/Downloads/a-new-adventure/audio-262/` and `audio-283/`; play each `after-` file first | Both wait on your ear. #312 is stacked on #306's branch (`audio-guitar`), so retarget #312 to `main` before #306 merges with its branch deleted. **Without them the check sounds like this:** today's marimba and mbira music, not the guitars, the river plays the forest's music layer (`audio/music/mix.ts`) and has no water ambience, and the troll uses the stag's cues pitched down (`audio/cues/troll.ts`). Judge the river's feel with that in mind, or merge first | ~20 min |
-| Merge or hold [#338](https://github.com/adamsilverstein/a-new-adventure/pull/338) (QA Mediums: the map's description in view, two barred-door lines) | Under review now. Merged, the map can show you what changed in the river; held, write that on the sheet | ~5 min, after its review |
+| Merge or hold [#338](https://github.com/adamsilverstein/a-new-adventure/pull/338) (QA Mediums: the map's description in view, two barred-door lines) | Reviewer-cleared, waiting on your merge. Merged, the map can show you what changed in the river; held, write that on the sheet | ~5 min |
+| The QA Lows: [#339](https://github.com/adamsilverstein/a-new-adventure/issues/339) (bubble, coins label and minimap covering things), [#340](https://github.com/adamsilverstein/a-new-adventure/issues/340) with [#344](https://github.com/adamsilverstein/a-new-adventure/pull/344) (text: a repeated troll line, "in the" for every room, item sources, a spared troll in the note) | Merge before the check or play without them and say so on the sheet. None changes the numbers the check reads | ~5 min per PR once reviewed |
+| [#341](https://github.com/adamsilverstein/a-new-adventure/issues/341), rushers on the heir about 1.5 s after the door, with [#345](https://github.com/adamsilverstein/a-new-adventure/pull/345) | #345 only measures it (tooling and data, no game code), and leaves open whether the game wants a "read the room" moment at the door. That is a call for the check: it moves exactly the hits per room the check reads, so feel for it in your first river rooms | ~5 min, at the check |
+| **Every merge to `main` redeploys itch.** Merge what you want in before the session, then note the version (check page, section 1); don't merge during it | | |
 | Is your itch kingdom past the forest seal? | If not, play the forest leg first (the check page says how) | 2 min to check, 20-40 min if not |
 
 **Decide at or around the check, about 30 min:**
@@ -32,6 +35,6 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | [C](../review/C.md) | bridge-foot, ruined-bridge, old-ford, river-seal | ~2 h |
 | [troll](../review/troll.md) | Old Tollan's lines | ~30 min |
 | [witnesses](../review/witnesses.md) | River witnesses, village river lines, chronicle | ~30 min |
-| River items | **No sheet exists** for the seven items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)); a teammate makes it with `npm run review-sheet` first ([review/README.md](../review/README.md)) | ~20 min once it exists |
+| River items | The sheet for the seven items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) is in progress; see the [board](https://github.com/users/adamsilverstein/projects/6) | ~20 min once it lands |
 
 **Needs your machine, not urgent for the check, about 15 min:** 60 fps in drowned-orchard and the troll fight, and input latency, on the M1 test machine and a quiet machine: `PERF=1 npx playwright test e2e/perf.spec --workers=1` and `npm run latency` ([M3A-INTEGRATION.md, Performance](../M3A-INTEGRATION.md#performance)).

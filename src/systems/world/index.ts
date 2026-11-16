@@ -9,6 +9,7 @@ import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoor
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
+import { barredLine } from './barred-lines';
 import { RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -159,7 +160,7 @@ export function createWorldSystem(): GameSystem {
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : 'door.barred'), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -241,7 +242,10 @@ export function createWorldSystem(): GameSystem {
 				'tell.silted': 'Silted up',
 				'tell.fallen-tree': 'A tree came down',
 				'tell.cairn': 'A cairn was raised',
+				'tell.fallen-bridge': 'The bridge fell',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
+				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
+				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
 				// Each stone's prompt names where it goes (#334), keyed by the stone it travels to.

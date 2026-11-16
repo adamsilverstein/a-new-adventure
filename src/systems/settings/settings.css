@@ -550,9 +550,20 @@
 	inset-inline-start: -0.65em;
 }
 
+/*
+ * The selected room's description. Pinned to the foot of the scrolling panel while the map runs on
+ * below it, so a room picked by key or pad is always described in view (#336).
+ */
 .map-detail {
+	position: sticky;
+	/* Out over the panel's own padding (1em below, 1.25em each side), so no map shows round it. */
+	inset-block-end: -1em;
+	z-index: 1;
 	min-block-size: 2.6em;
-	margin: 0;
+	margin: 0 -1.25em;
+	padding: 0.4em 1.25em;
+	border-block-start: 0.1em solid var(--menu-line);
+	background: var(--menu-bg);
 	text-align: center;
 }
 

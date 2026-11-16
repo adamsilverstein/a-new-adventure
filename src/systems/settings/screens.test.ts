@@ -1,11 +1,12 @@
+import { readFileSync } from 'node:fs';
 import { newKingdom } from '@core/kingdom';
 import { describe, expect, it } from 'vitest';
 import { RIVER_NAMES, ROOMS, type RoomDef } from '../world/rooms';
 import { registerStrings } from '@core/strings';
 import { familyTree } from './family';
-import { GUARDIAN_LINES, coinLines, describeRoom, guardianLine, sealLine, turnLine } from './screens';
+import { GUARDIAN_LINES, TREE_LINES, coinLines, describeRoom, findLine, guardianLine, sealLine, turnLine } from './screens';
 import { registerSettingsStrings } from './strings';
-import { threeGenerations, twoRegions } from './fixtures';
+import { riverFinds, threeGenerations, twoRegions } from './fixtures';
 import { layoutRooms, mapBands, mapRooms } from './mapgrid';
 
 describe('familyTree', () => {
@@ -253,5 +254,68 @@ describe('two regions (#287)', () => {
 				expect(cell.stateLabel, `${room.id}.${stateId}`).toBeTruthy();
 			}
 		}
+	});
+});
+
+/** magic/'s item strings, read from its source: settings/ can't import magic/, and a new `.tree` line lands there. */
+const ITEM_STRINGS = Object.fromEntries(
+	[...readFileSync(new URL('../magic/index.ts', import.meta.url), 'utf8').matchAll(/'(item\.[\w-]+(?:\.tree)?)':\s*'((?:[^'\\]|\\.)*)'/g)].map(([, key, text]) => [key, text.replace(/\\'/g, "'")]),
+);
+const TREE_TEXT = Object.fromEntries(Object.entries(ITEM_STRINGS).flatMap(([key, text]) => (key.endsWith('.tree') ? [[key.slice(5, -5), text]] : [])));
+
+describe('family-tree lines for items (#351)', () => {
+	registerSettingsStrings();
+	registerStrings(ITEM_STRINGS);
+	const OTHER_WAYS = ['inherited-chest', 'chest', 'shrine', 'stash', 'relic', 'gift', null] as const;
+
+	it('knows how every item with a .tree line is got, so no line is written and never shown', () => {
+		expect(Object.keys(TREE_TEXT).length).toBeGreaterThanOrEqual(7);
+		expect(Object.keys(TREE_LINES).sort()).toEqual(Object.keys(TREE_TEXT).sort());
+	});
+
+	it('only names ways the room data can give: the chest is in its room, the shrine is on the river', () => {
+		for (const [itemId, when] of Object.entries(TREE_LINES)) {
+			if (!when.roomId) continue;
+			const room = ROOMS[when.roomId];
+			expect(room, itemId).toBeDefined();
+			const props = Object.values(room!.states).flatMap((state) => state.props);
+			if (when.source === 'chest') expect(props.some((p) => p.kind === 'chest' || p.kind === 'hidden-chest'), itemId).toBe(true);
+			if (when.source === 'shrine') expect([room!.area, props.some((p) => p.kind === 'shrine')], itemId).toEqual(['river', true]);
+		}
+	});
+
+	it("shows an item's own line for the way it says, and \"Found the {item}\" for any other way", () => {
+		for (const [itemId, when] of Object.entries(TREE_LINES)) {
+			const found = `Found the ${ITEM_STRINGS[`item.${itemId}`]!.toLowerCase()}`;
+			expect(findLine({ itemId, source: when.source, roomId: when.roomId ?? 'ruined-bridge' })).toBe(TREE_TEXT[itemId]);
+			for (const source of OTHER_WAYS) if (source !== when.source) expect(findLine({ itemId, source, roomId: when.roomId ?? null }), `${itemId} from ${source}`).toBe(found);
+			// The same way in another room: a line that names its room is false there.
+			if (when.roomId) expect(findLine({ itemId, source: when.source, roomId: 'village' })).toBe(found);
+		}
+	});
+
+	it('keeps "Found the {item}" for the M2 items, which have no tree line', () => {
+		registerStrings({ 'item.ember-charm': 'Ember charm', 'item.founders-gauntlets': "Founder's gauntlets" });
+		expect(findLine({ itemId: 'ember-charm', source: 'chest', roomId: 'ember-hollow' })).toBe('Found the ember charm');
+		expect(findLine({ itemId: 'founders-gauntlets', source: 'inherited-chest', roomId: 'village' })).toBe("Found the founder's gauntlets");
+	});
+
+	it('reads how each heir got each item from the save, history listing ids or not', () => {
+		const lines = (save = riverFinds()) => familyTree(save, ROOMS).map((h) => h.finds.map(findLine));
+		const expected = [
+			["Found the founder's gauntlets"],
+			['Found the ember charm'],
+			['Was given a reed whistle on Heron island.'],
+			["Found a kingfisher feather in the fisher's hut.", 'Found a lantern moth in the otter holt.', 'Was given a skipping stone on Heron island.'],
+			["Was given the ferryman's coin once the ferry ran again.", 'Was given the bridge iron by the troll.', 'Was given a willow band on Heron island.', 'Found the lantern moth'],
+		];
+		expect(lines()).toEqual(expected);
+		const save = riverFinds();
+		save.history = save.history.map(({ finds: _f, ...rest }) => rest);
+		expect(lines(save)).toEqual(expected);
+		// A history entry with no matching find in kingdom.finds can't say how: the generic line.
+		const lost = riverFinds();
+		lost.finds = lost.finds.filter((f) => f.itemId !== 'kingfisher-feather');
+		expect(lines(lost)[3]![0]).toBe('Found the kingfisher feather');
 	});
 });

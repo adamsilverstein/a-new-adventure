@@ -163,3 +163,29 @@ export function twoRegions(kingdomId = 'river-fixture'): KingdomSave {
 	);
 	return save;
 }
+
+/**
+ * twoRegions with the river items in hand, each got the way its family-tree
+ * line says: Della took the feather and the moth from their chests and the
+ * skipping stone from the Heron island shrine; Edmund was given the ferryman's
+ * coin and the troll's bridge iron, and took the willow band from the shrine.
+ * Edmund's second lantern moth came out of a stash, not the otter holt's chest
+ * the moth's line names, so that one reads "Found the lantern moth".
+ */
+export function riverFinds(kingdomId = 'river-finds'): KingdomSave {
+	const save = twoRegions(kingdomId);
+	const find = (itemId: string, generation: number, heirName: string, roomId: string, source: KingdomSave['finds'][number]['source']) => {
+		if (!save.items.includes(itemId)) save.items.push(itemId);
+		save.finds.push({ itemId, generation, heirName, roomId, source });
+	};
+	Object.assign(save.rooms, { 'fishers-hut': room(), 'heron-island': room() });
+	find('kingfisher-feather', 4, 'Della', 'fishers-hut', 'chest');
+	find('lantern-moth', 4, 'Della', 'otter-holt', 'chest');
+	find('skipping-stone', 4, 'Della', 'heron-island', 'shrine');
+	save.history[3]!.finds = ['kingfisher-feather', 'lantern-moth', 'skipping-stone'];
+	find('ferrymans-coin', 5, 'Edmund', 'ferry-landing', 'gift');
+	find('bridge-iron', 5, 'Edmund', 'ruined-bridge', 'gift');
+	find('willow-band', 5, 'Edmund', 'heron-island', 'shrine');
+	find('lantern-moth', 5, 'Edmund', 'old-shrine', 'stash');
+	return save;
+}

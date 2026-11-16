@@ -53,7 +53,8 @@ const mended = deriveState(base, {
  */
 const fallen = deriveState(base, {
 	label: 'The span fell into the river',
-	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	// Keeps the collapsed-floor look on the doors into it; only the caption names the bridge.
+	tell: { kind: 'collapsed-floor', label: 'tell.fallen-bridge' },
 	deeds: ['slain'],
 	from: ['base', 'mended'],
 	removeBlocks: ['rail-w', 'rail-e', 'missing-1', 'plank-1', 'plank-2'],

@@ -35,6 +35,10 @@ export default defineConfig({
 	build: {
 		target: 'es2022',
 		chunkSizeWarningLimit: 8192,
+		// three.js as one chunk beside the entry. Left to itself, a lazy chunk that shares part of
+		// three with the entry (the river kit, the troll's kit body) splits it into two or three
+		// preloaded pieces, each gzipped apart (#289).
+		rolldownOptions: { output: { codeSplitting: { groups: [{ name: 'three', test: /node_modules[\\/]three[\\/]/ }] } } },
 	},
 	server: { port: 5173 },
 	preview: { port: 4173, strictPort: true },

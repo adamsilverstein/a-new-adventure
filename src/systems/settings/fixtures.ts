@@ -84,3 +84,108 @@ export function threeGenerations(kingdomId = 'family-fixture'): KingdomSave {
 		],
 	};
 }
+
+/**
+ * The same kingdom two generations on, across two regions: Cael paid the
+ * troll's toll and fell at the weir, Della passed the troll, broke the river
+ * seal and fell at the old ford, then the river rose over four rooms. Edmund
+ * is on their run. The stag keeps its M2 memory (no `deeds`); the troll has them.
+ */
+export function twoRegions(kingdomId = 'river-fixture'): KingdomSave {
+	const save = threeGenerations(kingdomId);
+	save.generation = 5;
+	save.heir = { name: 'Edmund', generation: 5, look: look(505, 'adult') };
+	Object.assign(save.rooms, {
+		'woodcutter-camp': room(),
+		'thorn-maze': room(),
+		'stag-approach': room(),
+		'guardian-glade': room(),
+		'seal-stone': room(),
+		'willow-gate': room('flooded', 5),
+		'reed-shallows': room('flooded', 5),
+		'mill-race': room(),
+		'ferry-landing': room(),
+		'toll-house': room('flooded', 5),
+		'bridge-foot': room('garden', 4),
+		'stepping-stones': room(),
+		weir: room('collapsed', 4),
+		'otter-holt': room(),
+		'ruined-bridge': room('mended', 4),
+		'old-ford': room('flooded', 5),
+		'river-seal': room('overgrown', 5),
+	});
+	save.relics.push({ id: 'relic-3', roomId: 'weir', position: { x: 0, y: 0, z: 1 }, coins: 12, generation: 3, heirName: 'Cael' });
+	save.items.push('reed-whistle');
+	save.finds.push({ itemId: 'reed-whistle', generation: 3, heirName: 'Cael', roomId: 'heron-island', source: 'shrine' });
+	save.seals['river-seal'] = { broken: true, generation: 4, heirName: 'Della', outcome: 'passed' };
+	save.guardians.troll = {
+		met: [3, 4],
+		fought: 0,
+		spared: 0,
+		slain: 0,
+		paid: 1,
+		gifted: false,
+		lastOutcome: 'passed',
+		disposition: 'friendly',
+		deeds: [
+			{ generation: 3, heirName: 'Cael', outcome: 'paid' },
+			{ generation: 4, heirName: 'Della', outcome: 'passed' },
+		],
+	};
+	save.regionEvents = [{ area: 'river', kind: 'flood', generation: 5, rooms: ['willow-gate', 'reed-shallows', 'toll-house', 'old-ford'] }];
+	save.history.push(
+		{
+			generation: 3,
+			heirName: 'Cael',
+			cause: 'died',
+			roomId: 'weir',
+			coinsBanked: 30,
+			coinsLost: 12,
+			look: look(303, 'young'),
+			changes: [
+				{ roomId: 'ruined-bridge', from: 'base', to: 'mended', reason: 'paid' },
+				{ roomId: 'bridge-foot', from: 'base', to: 'garden', reason: 'paid' },
+				{ roomId: 'weir', from: 'base', to: 'collapsed', reason: 'died' },
+			],
+			finds: ['reed-whistle'],
+		},
+		{
+			generation: 4,
+			heirName: 'Della',
+			cause: 'died',
+			roomId: 'old-ford',
+			coinsBanked: 22,
+			coinsLost: 0,
+			look: look(404, 'old'),
+			changes: [{ roomId: 'river-seal', from: 'base', to: 'overgrown', reason: 'time' }],
+			finds: [],
+		},
+	);
+	return save;
+}
+
+/**
+ * twoRegions with the river items in hand, each got the way its family-tree
+ * line says: Della took the feather and the moth from their chests and the
+ * skipping stone from the Heron island shrine; Edmund was given the ferryman's
+ * coin and the troll's bridge iron, and took the willow band from the shrine.
+ * Edmund's second lantern moth came out of a stash, not the otter holt's chest
+ * the moth's line names, so that one reads "Found the lantern moth".
+ */
+export function riverFinds(kingdomId = 'river-finds'): KingdomSave {
+	const save = twoRegions(kingdomId);
+	const find = (itemId: string, generation: number, heirName: string, roomId: string, source: KingdomSave['finds'][number]['source']) => {
+		if (!save.items.includes(itemId)) save.items.push(itemId);
+		save.finds.push({ itemId, generation, heirName, roomId, source });
+	};
+	Object.assign(save.rooms, { 'fishers-hut': room(), 'heron-island': room() });
+	find('kingfisher-feather', 4, 'Della', 'fishers-hut', 'chest');
+	find('lantern-moth', 4, 'Della', 'otter-holt', 'chest');
+	find('skipping-stone', 4, 'Della', 'heron-island', 'shrine');
+	save.history[3]!.finds = ['kingfisher-feather', 'lantern-moth', 'skipping-stone'];
+	find('ferrymans-coin', 5, 'Edmund', 'ferry-landing', 'gift');
+	find('bridge-iron', 5, 'Edmund', 'ruined-bridge', 'gift');
+	find('willow-band', 5, 'Edmund', 'heron-island', 'shrine');
+	find('lantern-moth', 5, 'Edmund', 'old-shrine', 'stash');
+	return save;
+}

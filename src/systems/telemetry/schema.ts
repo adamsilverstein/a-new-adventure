@@ -4,7 +4,7 @@ import type { RoomId, RoomStateId, Vec3 } from '@core/types';
  * The exported JSON. Field-by-field reference and how to read it for the M1
  * gate: docs/playtest/telemetry.md. Bump TELEMETRY_VERSION on breaking changes.
  */
-export const TELEMETRY_VERSION = 2;
+export const TELEMETRY_VERSION = 3;
 
 export interface TelemetryExport {
 	schema: 'ana-telemetry';
@@ -12,13 +12,35 @@ export interface TelemetryExport {
 	exportedAt: string;
 	/** Oldest first. The last one is the live session. */
 	sessions: SessionReport[];
-	/** The brief's difficulty targets, checked against every run in this export. */
+	/** The M3a counters (15-m3-brief.md, Telemetry), summed over every heir in this export. */
+	river: RiverSummary;
+	/** The briefs' difficulty targets, checked against every run in this export. */
 	targets: TargetCheck[];
 }
 
-/** One difficulty target from 14-m2-brief.md. `met` is null when the export has no data for it yet. */
+export type TargetId =
+	// 14-m2-brief.md
+	| 'run-length'
+	| 'first-run-length'
+	| 'deaths-before-guardian'
+	| 'bank-rate'
+	| 'relic-to-bank'
+	| 'forest-hits-first-visit'
+	| 'changed-rooms-entered'
+	| 'guardian-outcomes'
+	// 15-m3-brief.md
+	| 'river-runs-before-troll'
+	| 'river-hits-first-visit'
+	| 'troll-fight-length'
+	| 'troll-fight-shape'
+	| 'troll-outcomes'
+	| 'deflects-per-run'
+	| 'river-changed-rooms-entered'
+	| 'toll-or-fight';
+
+/** One difficulty target from 14-m2-brief.md or 15-m3-brief.md. `met` is null when the export has no data for it yet. */
 export interface TargetCheck {
-	id: 'run-length' | 'first-run-length' | 'deaths-before-guardian' | 'bank-rate' | 'relic-to-bank' | 'forest-hits-first-visit' | 'changed-rooms-entered' | 'guardian-outcomes';
+	id: TargetId;
 	measure: string;
 	target: string;
 	value: number | string | null;
@@ -143,6 +165,7 @@ export interface RunRecord {
 	magic: MagicRecord;
 	story: StoryRecord;
 	guardian: GuardianRecord;
+	river: RiverRecord;
 	decisions: Decisions;
 	/** Metres walked or dashed (teleports excluded). */
 	distanceM: number;
@@ -234,17 +257,122 @@ export interface MagicRecord {
 export interface StoryRecord {
 	/** `bark:show` by channel (`bark`, `chronicle`). */
 	barks: Record<string, number>;
+	/** Talks the player started: interact on an NPC's own Talk prompt. Before version 3 this also counted `npcReplies`. */
 	npcTalks: number;
+	/** Of those, per NPC id. */
+	talksByNpc: Record<string, number>;
+	/** Lines an NPC spoke unasked (`npc:talked` with no Talk press behind it): the troll answering a short pouch, a spare or its gift. */
+	npcReplies: number;
 	storylets: number;
 }
+
+/**
+ * How one heir's meeting with a guardian ended: guardian/'s outcome, or for a meeting it never
+ * resolved, `died` (the heir fell in its room) or `fled` (they left it standing, fought or not).
+ */
+export type GuardianResult = 'spared' | 'slain' | 'paid' | 'passed' | 'fled' | 'died';
 
 export interface GuardianRecord {
 	/** Times the heir met a guardian (`guardian:encountered`). */
 	attempts: number;
-	encounters: { guardianId: string; disposition: string; msIntoRun: number }[];
+	/** `pouch`: coins carried on arrival, for the troll's toll (null before version 3). */
+	encounters: { guardianId: string; roomId: RoomId | null; disposition: string; msIntoRun: number; pouch: number | null }[];
 	yielded: number;
 	outcomes: { guardianId: string; outcome: string; msIntoRun: number }[];
 	sealBroken: boolean;
+	/** Every fight, in order: from the guardian's first wind-up or the heir's first blow. */
+	fights: GuardianFight[];
+	/** Tolls paid (`guardian:toll`). */
+	tolls: { guardianId: string; coins: number; msIntoRun: number }[];
+	/** Pay presses the pouch couldn't cover (`pouch:refused`, reason `toll`). */
+	tollsRefused: { coins: number; pouch: number; msIntoRun: number }[];
+	/** One result per guardian met, written when the run ends (not for a run the tab closed on). */
+	results: Record<string, GuardianResult>;
+}
+
+/** The troll's moves, read from guardian/'s sound cues. */
+export type TrollMove = 'slam' | 'lob' | 'sweep';
+
+export interface GuardianFight {
+	guardianId: string;
+	roomId: RoomId | null;
+	startedMs: number;
+	/** Fight start to the kneel (`guardian:yielded`). Null: it never knelt. */
+	kneelMs: number | null;
+	/** How the fight closed. Null while it is still open. */
+	end: GuardianResult | null;
+	/** Troll only. Wind-ups that came down: `slam` counts clubs that hit the deck, `stuck` the ones that missed and stuck there. */
+	moves: { slam: number; stuck: number; lob: number; sweep: number };
+	/** Troll only. Hits on the heir by the move behind them (a slam's shockwave counts as the slam). */
+	landed: Record<TrollMove, number>;
+	/** Hits and hearts the guardian took off the heir, and blows the heir landed on it. */
+	hitsTaken: number;
+	heartsLost: number;
+	blows: number;
+	/** The heir's hearts at the kneel, with their maximum. Null: it never knelt. */
+	heartsAtKneel: number | null;
+	maxHearts: number;
+}
+
+export type RiverRoute = 'south-bank' | 'islands' | 'ford';
+
+/** M3a counters for one run. All empty for a run that never left the forest. */
+export interface RiverRecord {
+	/** Routes in the order the heir first set foot on them: a south-bank room, an island room, the old ford. */
+	route: RiverRoute[];
+	/** The river's turn at this heir's handoff (`region:event`), and which of its rooms they entered. Null: the river didn't turn. */
+	turn: { kind: string; rooms: RoomId[]; roomsEntered: RoomId[] } | null;
+	/** Waystones lit this run, and every trip between two. */
+	waystonesLit: string[];
+	waystoneUses: { from: string; to: string; msIntoRun: number }[];
+	deflects: Deflects;
+	/** Rooms entered whose state posts a perched caster, each counted once, and when the first was. */
+	perchedRooms: number;
+	firstPerchedMs: number | null;
+}
+
+export interface Deflects {
+	/** Swings that reached a bolt too early or off-line: the bolt was only swatted. */
+	swatted: number;
+	/** Bolts sent back (`projectile:deflected`). Attempts are `swatted + returned`. */
+	returned: number;
+	/** Returned bolts that hit an enemy. */
+	landed: number;
+}
+
+/** The M3a counters across every heir in an export (a reload's halves joined). */
+export interface RiverSummary {
+	/** Heirs who entered at least one river room. */
+	riverRuns: number;
+	/** One row per heir who met the troll, oldest first. */
+	troll: TrollMeeting[];
+	/** How many heirs ended each way. */
+	trollResults: Partial<Record<GuardianResult, number>>;
+	toll: { paid: number; coins: number; refused: number };
+	deflects: Deflects & { runsWithPerched: number; runsThatDeflected: number };
+	/** Heirs who set foot on each route. */
+	routes: Record<RiverRoute, number>;
+	/** The river's turns: handoffs it turned at, how many of those heirs entered a room it touched, and turns by kind. */
+	turns: { offered: number; seen: number; byKind: Record<string, number> };
+	waystones: { lit: number; uses: number; runsThatTravelled: number };
+	/** Items granted per heir, oldest first (heirs who found none are left out). */
+	itemsByGeneration: { generation: number; heir: string; items: string[] }[];
+	/** The half-B counters (see GateSummary) for river rooms only. */
+	changedRooms: { runsWithChanges: number; runsThatLooked: number; offered: number; entered: number; enteredAfterTell: number };
+	/** Hits taken per river room: every visit, and this kingdom's first visit alone. */
+	hitsPerRoom: Record<RoomId, { visits: number; hits: number; mean: number; firstVisitHits: number | null }>;
+}
+
+export interface TrollMeeting {
+	generation: number;
+	heir: string;
+	disposition: string;
+	/** Null: the run is still open, or the tab closed on it. */
+	result: GuardianResult | null;
+	pouchAtPost: number | null;
+	tollPaid: number;
+	/** This heir's troll fights. */
+	fights: GuardianFight[];
 }
 
 export interface RoomVisit {

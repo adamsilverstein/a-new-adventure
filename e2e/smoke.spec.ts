@@ -1,4 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
+import { ROOMS } from '../src/systems/world/rooms';
+import { WAYSTONES } from '../src/systems/world/waystones';
 import { bootGame } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
@@ -438,5 +440,272 @@ test('M2 slice: a second kingdom slays the guardian, and its fawn guards the gla
 	await handOver(page, 2);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { form: string } | null }).guardian?.form === 'fawn');
+	expect(errors).toEqual([]);
+});
+
+/**
+ * The M3a definition of done (planning/game-design/15-m3-brief.md): the river behind the forest
+ * seal, through the real rooms, doors and props. One kingdom breaks the forest seal, takes the
+ * waystone, deflects a bolt, pays the troll and breaks the river seal. A second spares the troll:
+ * the bridge mends and the gift arrives two generations later. A third slays it: the bridge
+ * falls, the old ford opens, and the river seal breaks from there.
+ */
+
+/** Press and release an action, stepping past the release so the next poll sees it (#331). */
+const press = (page: Page, action: string) =>
+	page.evaluate((a) => {
+		const g = window.__game!;
+		g.press(a);
+		g.step(2);
+		g.press(a, false);
+		g.step(2);
+	}, action);
+
+/** Walk out of the current room through one of its doors, from just inside it, as a player does. */
+async function walkThrough(page: Page, doorId: string): Promise<void> {
+	const from = (await page.evaluate(() => window.__game!.currentRoom))!;
+	const room = ROOMS[from]!;
+	const door = room.doors.find((d) => d.id === doorId)!;
+	const hw = room.size.width / 2;
+	const hd = room.size.depth / 2;
+	const out = { north: [0, -1], south: [0, 1], east: [1, 0], west: [-1, 0] }[door.side] as [number, number];
+	const at = out[0] ? { x: out[0] * (hw - 1.5), z: door.offset } : { x: door.offset, z: out[1] * (hd - 1.5) };
+	await page.evaluate(
+		([at, out, from]) => {
+			// eslint-disable-next-line @typescript-eslint/no-explicit-any
+			const g = window.__game as any;
+			g.do('clearEnemies');
+			g.ctx.entities.player.teleport({ x: at.x, y: 0, z: at.z });
+			g.step(2);
+			g.move(out[0], out[1]);
+			for (let i = 0; i < 180 && g.currentRoom === from; i++) g.step(1);
+			g.move(0, 0);
+			g.step(1);
+		},
+		[at, out, from] as const,
+	);
+	expect(await page.evaluate(() => window.__game!.currentRoom), `through ${from}'s ${doorId} door`).toBe(door.to);
+}
+
+/** Step the game by hand until the running cinematic ends. */
+const sitThrough = (page: Page) =>
+	inGame(page, (g) => {
+		for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+		return g.cinematic as string | null;
+	});
+
+/** Onto the troll's bridge from bridge-foot, the troll guarding its deck. */
+async function meetTroll(page: Page): Promise<void> {
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'guard');
+}
+
+/**
+ * Bring the troll to sit through combat/: crowd it so its slams miss, and land one big
+ * blow whenever its club is stuck or it recovers from a throw (as troll-memory.spec.ts).
+ */
+async function bringTrollLow(page: Page): Promise<void> {
+	await inGame(page, (g) => {
+		for (let i = 0; i < 4000 && g.guardian?.state !== 'kneel'; i++) {
+			const { x, z, state } = g.guardian;
+			if (state === 'stuck' || state === 'lob-recover') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1.5 }, direction: { x: 0, y: 0, z: -1 }, radius: 1.2, damage: 100, knockback: 6 });
+			else {
+				g.ctx.entities.player.teleport({ x, y: 0, z: z + 2.4 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
+		}
+	});
+	expect(await inGame(page, (g) => g.guardian?.state)).toBe('kneel');
+}
+
+/** Stand before the seal in the current room and break it. */
+async function breakSeal(page: Page, sealId: string): Promise<{ outcome: string }> {
+	await inGame(page, (g) => {
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.6 });
+		g.step(2);
+	});
+	expect(await inGame(page, (g) => g.seal)).toMatchObject({ sealId, ready: true, broken: false });
+	await press(page, 'interact');
+	const broken = await inGame(page, (g) => g.ctx.bus.log.filter((e: { type: string }) => e.type === 'seal:broken').at(-1)?.payload);
+	expect(broken).toMatchObject({ sealId });
+	expect(await sitThrough(page)).toBeFalsy();
+	return broken;
+}
+
+const trollMemory = (page: Page) => inGame(page, (g) => g.kingdom.guardians.troll as Record<string, unknown>);
+/** Items the troll has handed over (the chest's grants are not its gift). */
+const gifts = (page: Page) =>
+	inGame(page, (g) =>
+		g.ctx.bus.log.filter((e: { type: string; payload: { source: string } }) => e.type === 'item:granted' && e.payload.source === 'gift').map((e: { payload: { itemId: string } }) => e.payload.itemId),
+	);
+const roomRecord = (page: Page, id: string) => page.evaluate((id) => (window.__game as unknown as { kingdom: { rooms: Record<string, { stateId: string }> } }).kingdom.rooms[id], id);
+
+test('M3a river: the forest seal, the waystone, a deflected bolt, the toll paid and the river seal', async ({ page }) => {
+	test.setTimeout(240_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'm3a-pay', 'renderer=none');
+
+	// The river door is shut behind its seal, and the village waystone stands dark.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'seal-stone', 'south'));
+	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'river'))).toMatchObject({ sealed: true, blocked: true });
+	expect(await inGame(page, (g) => g.kingdom.waystones)).toEqual({});
+
+	// The Old Stag yields; walking on to the seal spares it, and the seal breaks.
+	await bringStagLow(page);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'seal-stone', 'south'));
+	expect(await breakSeal(page, 'seal-stone')).toMatchObject({ outcome: 'spared' });
+	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'river'))).toMatchObject({ sealed: false, blocked: false });
+	expect(await inGame(page, (g) => g.kingdom.waystones)).toEqual({ 'village-square': { lit: true, generation: 1 }, 'seal-stone': { lit: true, generation: 1 } });
+
+	// The waystone home, and back to the seal.
+	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -4.6, y: 0, z: 4.4 }));
+	await press(page, 'interact');
+	await page.waitForFunction(() => window.__game!.currentRoom === 'village');
+	// Read from WAYSTONES so the walk follows the village stone if it moves again (#334 moved it).
+	const home = WAYSTONES['village-square'];
+	await teleport(page, home.x, home.z + 1.2);
+	await press(page, 'interact');
+	await page.waitForFunction(() => window.__game!.currentRoom === 'seal-stone');
+	expect(await inGame(page, (g) => g.events.filter((e: string) => e === 'waystone:travel').length)).toBe(2);
+
+	// Through the unsealed door to the river, on foot.
+	await walkThrough(page, 'river');
+	// The river kit came in after the run started, well before the heir got here.
+	expect(await inGame(page, (g) => g.riverKitLoaded)).toBe(true);
+
+	// A perched caster's bolt, swung at in time, goes back and staggers it.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+	const deflect = await inGame(page, (g) => {
+		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: -3, y: 0, z: 0 });
+		const casterId = g.do('spawnPerched', 4, 0);
+		for (let i = 0; i < 600; i++) {
+			const heir = g.playerPosition;
+			const bolt = g.projectiles.find((p: { deflected: boolean }) => !p.deflected);
+			if (bolt && Math.hypot(bolt.x - heir.x, bolt.z - heir.z) < 1.4) break;
+			g.ctx.entities.player.facing.set(1, 0, 0);
+			g.step(1);
+		}
+		g.press('attack', true);
+		g.step(1);
+		g.press('attack', false);
+		for (let i = 0; i < 120 && !g.events.includes('deflect:attack'); i++) g.step(1);
+		g.step(2);
+		return { events: g.events as string[], caster: g.enemies.find((e: { id: string }) => e.id === casterId), hearts: g.hearts.hearts };
+	});
+	expect(deflect.events).toEqual(expect.arrayContaining(['projectile:deflected', 'deflect:attack']));
+	expect(deflect.caster).toMatchObject({ perch: true, health: 1 });
+	expect(deflect.hearts).toBe(3);
+
+	// Coins for the toll, picked up off the ground; loot/ answers the troll's request.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'bridge-foot'));
+	await page.evaluate(() => window.__game!.do('dropLoot', 45));
+	await page.waitForFunction(() => window.__game!.pouch === 45);
+	await meetTroll(page);
+	await inGame(page, (g) => {
+		g.ctx.entities.player.teleport({ x: -3, y: 0, z: 12.6 });
+		g.step(2);
+	});
+	await press(page, 'interact');
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } }).guardian.state === 'friendly');
+	expect(await page.evaluate(() => window.__game!.pouch)).toBe(15);
+	expect(await trollMemory(page)).toMatchObject({ paid: 1, lastOutcome: 'paid' });
+
+	// Over the deck it stepped aside from, and the river seal breaks for the heir who paid.
+	await walkThrough(page, 'north');
+	expect(await breakSeal(page, 'river-seal')).toMatchObject({ outcome: 'paid' });
+	expect(await inGame(page, (g) => g.kingdom.seals['river-seal'])).toMatchObject({ broken: true, generation: 1 });
+	await expect(page.locator('.hud-captions')).toContainText('The castle gate stands ahead, still shut.');
+	expect(errors).toEqual([]);
+});
+
+test('M3a river: a second kingdom spares the troll, the bridge mends, and its gift comes two generations later', async ({ page }) => {
+	test.setTimeout(240_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'm3a-spare', 'renderer=none');
+
+	// Generation 1 brings it low and steps off the deck.
+	await meetTroll(page);
+	await bringTrollLow(page);
+	await inGame(page, (g) => {
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: 11.5 });
+		g.step(1);
+	});
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } }).guardian.state === 'friendly');
+	expect(await trollMemory(page)).toMatchObject({ spared: 1, slain: 0, lastOutcome: 'spared', gifted: false });
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	await handOver(page, 2);
+
+	// Generation 2: the troll has mended its bridge, the note says why, and it lets the heir past.
+	expect(await roomRecord(page, 'ruined-bridge')).toMatchObject({ stateId: 'mended', changedInGeneration: 2 });
+	await openInheritedChest(page);
+	await expect(visibleNotes(page)).toContainText('I spared the troll, and it mended its bridge.');
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
+	expect(await page.evaluate(() => window.__game!.roomState)).toBe('mended');
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'friendly');
+	expect(await inGame(page, (g) => ({ gaps: g.world.gaps.length, planks: g.world.planks.length }))).toEqual({ gaps: 0, planks: 0 });
+	await walkThrough(page, 'north');
+	expect(await trollMemory(page)).toMatchObject({ lastOutcome: 'passed', gifted: false });
+	expect(await gifts(page)).toEqual([]);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	await handOver(page, 3);
+
+	// Generation 3: walking up to it, the heir is handed the bridge iron, once.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'friendly');
+	await inGame(page, (g) => {
+		const { x, z } = g.guardian;
+		g.ctx.entities.player.teleport({ x: x + 2.4, y: 0, z: z + 2.4 });
+		g.step(2);
+	});
+	expect(await sitThrough(page)).toBeFalsy();
+	expect(await gifts(page)).toEqual(['bridge-iron']);
+	expect(await inGame(page, (g) => g.magic.items)).toContain('bridge-iron');
+	expect(await trollMemory(page)).toMatchObject({ gifted: true });
+	expect(errors).toEqual([]);
+});
+
+test('M3a river: a third kingdom slays the troll, the bridge falls, and the old ford leads to the river seal', async ({ page }) => {
+	test.setTimeout(240_000);
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'm3a-slay', 'renderer=none');
+
+	// The ford is shut by high water while the bridge stands.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'toll-house'));
+	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'ford'))).toMatchObject({ blocked: true });
+
+	// Generation 1 brings the troll low and strikes once more.
+	await meetTroll(page);
+	await bringTrollLow(page);
+	await page.waitForFunction(() => (window.__game as unknown as { guardian: { hittable: boolean } }).guardian.hittable === true);
+	await inGame(page, (g) => {
+		const { x, z } = g.guardian;
+		g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1.5 }, direction: { x: 0, y: 0, z: -1 }, radius: 1.2, damage: 1, knockback: 6 });
+	});
+	expect(await trollMemory(page)).toMatchObject({ slain: 1, lastOutcome: 'slain' });
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	await handOver(page, 2);
+
+	// Generation 2: the span is in the river, the troll is gone, and the way north is shut.
+	expect(await roomRecord(page, 'ruined-bridge')).toMatchObject({ stateId: 'fallen', changedInGeneration: 2 });
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
+	expect(await page.evaluate(() => window.__game!.roomState)).toBe('fallen');
+	expect(await inGame(page, (g) => g.guardian)).toBeNull();
+	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'north'))).toMatchObject({ blocked: true });
+
+	// The old ford is open from the toll house, and leads round to the seal.
+	await page.evaluate(() => window.__game!.do('enterRoom', 'toll-house'));
+	expect(await inGame(page, (g) => g.world.doors.find((d: { id: string }) => d.id === 'ford'))).toMatchObject({ blocked: false });
+	await walkThrough(page, 'ford');
+	await walkThrough(page, 'north');
+	expect(await page.evaluate(() => window.__game!.currentRoom)).toBe('river-seal');
+
+	// Nobody keeps the seal now: it breaks for a heir who never met the troll.
+	expect(await breakSeal(page, 'river-seal')).toMatchObject({ outcome: 'passed' });
+	expect(await inGame(page, (g) => g.kingdom.seals['river-seal'])).toMatchObject({ broken: true, generation: 2 });
 	expect(errors).toEqual([]);
 });

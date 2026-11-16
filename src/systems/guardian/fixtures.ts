@@ -21,7 +21,8 @@ export const testDeck: RoomDef = {
 				{ id: 'plank-1', kind: 'plank', x: 0, z: 1, w: 5, d: 1.2 },
 				{ id: 'plank-2', kind: 'plank', x: 1.25, z: -3, w: 2.5, d: 1.2 },
 			],
-			props: [],
+			// Beside the deck's south end, on the bank, as in ruined-bridge.
+			props: [{ id: 'toll-post', kind: 'toll-post', x: -3.6, z: 11.9 }],
 			spawns: [{ id: 'troll', kind: 'guardian', x: 0, z: 8, arena: { ...DEV_DECK } }],
 		},
 	},

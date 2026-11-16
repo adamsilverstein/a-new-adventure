@@ -85,7 +85,7 @@ describe('river stubs (M3a contracts, #264)', () => {
 
 	it('checks an openedBy state once the opener has states', () => {
 		const bridge = ROOMS['ruined-bridge']!;
-		const mended: RoomDef = { ...bridge, states: { ...bridge.states, mended: { ...bridge.states.base, label: 'Mended', tell: { kind: 'mended', label: 'tell.mended' } } } };
+		const mended: RoomDef = { ...bridge, states: { base: bridge.states.base, mended: { ...bridge.states.base, label: 'Mended', tell: { kind: 'mended', label: 'tell.mended' } } } };
 		expect(validateRooms({ ...ROOMS, 'ruined-bridge': mended })).toContain('toll-house.ford: opened by unknown state ruined-bridge/fallen');
 	});
 

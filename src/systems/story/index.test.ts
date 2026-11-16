@@ -110,6 +110,21 @@ describe('story system', () => {
 		expect(reloaded.kingdom.slice<StorySlice>('story', () => ({ fired: {}, chronicle: null })).fired.hello).toEqual({ count: 1, lastGeneration: 1 });
 	});
 
+	it('points at the lit waystone once, on the doorstep, and not before it is lit (#334)', () => {
+		const s = setup(fixtureStorage());
+		const enter = () => {
+			s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('storylet:fired').map((e) => e.storyletId);
+		};
+		// A broken seal alone says nothing: the stones stay dark while the river is shut.
+		s.kingdom.update((k) => void (k.seals['seal-stone'] = { broken: true, generation: 2, heirName: 'Brenna', outcome: 'spared' }));
+		expect(enter()).not.toContain('place.waystone');
+		s.kingdom.update((k) => void (k.waystones['village-square'] = { lit: true, generation: 2 }));
+		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
+		expect(s.of('bark:show').at(-1)).toMatchObject({ text: 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.', speaker: null });
+		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
+	});
+
 	it('picks the same tied line for the same kingdom', () => {
 		const text = () => {
 			const s = setup(fixtureStorage());
@@ -184,6 +199,88 @@ describe('village witnesses', () => {
 		const bark = s.of('bark:show').find((b) => b.speaker === 'Old Maren');
 		expect(bark?.text).toContain('well yard');
 		expect(bark?.text).toContain('Aldric');
+	});
+
+	it('a witness talking is answered once, not again through npc:talked', () => {
+		const s = setup();
+		enter(s, 'village');
+		talkTo(s, 'child');
+		expect(s.of('bark:show')).toHaveLength(1);
+	});
+
+	it("answers a talker another system owns (the troll, #278) above its interactable, matched on its id", () => {
+		const troll: Storylet = { id: 'troll.wary', channel: 'bark', when: { npc: 'troll', 'guardian:troll:paid': 1 }, line: 'test.troll.wary', speaker: 'test.troll' };
+		registerStrings({ 'test.troll.wary': '{trollPayer} paid. Will you?', 'test.troll': 'Old Tollan' });
+		const storage = new MemoryStorage();
+		const save = new KingdomStore(storage, new EventBus<GameEvents>(), 'test', 11);
+		save.update((k) => {
+			k.generation = 2;
+			k.guardians.troll = { met: [1], fought: 0, spared: 0, slain: 0, paid: 1, gifted: false, lastOutcome: 'paid', disposition: 'wary', deeds: [{ generation: 1, heirName: 'Aldric', outcome: 'paid' }] };
+		});
+		save.save();
+		const s = setup(storage, [troll]);
+		s.entities.interactables.add({ id: 'ruined-bridge:npc:troll', roomId: 'ruined-bridge', position: () => ({ x: 0, y: 3, z: 5 }), radius: 7, prompt: 'prompt.talk', enabled: () => true, interact: () => {} });
+		s.bus.emit('npc:talked', { npcId: 'troll', roomId: 'ruined-bridge' });
+		expect(s.of('bark:show')).toEqual([expect.objectContaining({ id: 'troll.wary', text: 'Aldric paid. Will you?', speaker: 'Old Tollan', position: { x: 0, y: 3.5, z: 5 } })]);
+	});
+
+	describe("the troll's fight (#282)", () => {
+		const lines: Storylet[] = [
+			{ id: 'troll.hello', channel: 'bark', when: { npc: 'troll' }, line: 'test.troll.hello', speaker: 'test.troll' },
+			{ id: 'troll.fight', channel: 'bark', when: { npc: 'troll', moment: 'fight' }, line: 'test.troll.fight', speaker: 'test.troll' },
+			{ id: 'troll.stuck', channel: 'bark', when: { npc: 'troll', moment: 'stuck' }, line: 'test.troll.stuck', speaker: 'test.troll' },
+			{ id: 'troll.yield', channel: 'bark', when: { npc: 'troll', moment: 'yield' }, line: 'test.troll.yield', speaker: 'test.troll' },
+		];
+		registerStrings({ 'test.troll.hello': 'Hello.', 'test.troll.fight': 'Right.', 'test.troll.stuck': 'Stuck.', 'test.troll.yield': 'Enough.', 'test.troll': 'Old Tollan' });
+		const at = { x: 1, y: 1, z: 4 };
+		const ids = (s: ReturnType<typeof setup>) => s.of('bark:show').map((b) => b.id);
+
+		it('says a line as the fight starts, when its club sticks and when it yields, once a visit each', () => {
+			const s = setup(new MemoryStorage(), lines);
+			s.entities.currentRoomId = 'ruined-bridge';
+			s.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 39, position: at, direction: { x: 0, y: 0, z: 1 } });
+			s.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 38, position: at, direction: { x: 0, y: 0, z: 1 } });
+			s.bus.emit('fx:sound', { cue: 'troll-stuck', position: at });
+			s.bus.emit('fx:sound', { cue: 'troll-stuck', position: at });
+			s.bus.emit('guardian:yielded', { guardianId: 'troll', roomId: 'ruined-bridge', position: at });
+			expect(ids(s)).toEqual(['troll.fight', 'troll.stuck', 'troll.yield']);
+			expect(s.of('bark:show')[0]).toMatchObject({ speaker: 'Old Tollan', position: { x: 1, y: 3.5, z: 4 } });
+		});
+
+		it('starts the fight on its first wind-up too, and says nothing when no moment line is left', () => {
+			const s = setup(new MemoryStorage(), lines.filter((l) => l.id !== 'troll.stuck'));
+			s.entities.currentRoomId = 'ruined-bridge';
+			s.bus.emit('fx:sound', { cue: 'troll-heave', position: at });
+			s.bus.emit('fx:sound', { cue: 'troll-stuck', position: at });
+			expect(ids(s)).toEqual(['troll.fight']);
+		});
+
+		it('tells a fight the heir started with a swing from one they started with a step (#334)', () => {
+			const by: Storylet[] = [
+				{ id: 'troll.swing', channel: 'bark', when: { npc: 'troll', moment: 'fight', fightBy: 'swing' }, line: 'test.troll.fight', speaker: 'test.troll' },
+				{ id: 'troll.step', channel: 'bark', when: { npc: 'troll', moment: 'fight', fightBy: 'step' }, line: 'test.troll.fight', speaker: 'test.troll' },
+			];
+			const swung = setup(new MemoryStorage(), by);
+			swung.entities.currentRoomId = 'ruined-bridge';
+			swung.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 39, position: at, direction: { x: 0, y: 0, z: 1 } });
+			swung.bus.emit('fx:sound', { cue: 'troll-heave', position: at });
+			expect(ids(swung)).toEqual(['troll.swing']);
+			const stepped = setup(new MemoryStorage(), by);
+			stepped.entities.currentRoomId = 'ruined-bridge';
+			stepped.bus.emit('fx:sound', { cue: 'troll-heave', position: at });
+			stepped.bus.emit('enemy:hit', { id: 'ruined-bridge:troll', kind: 'troll', amount: 1, remaining: 39, position: at, direction: { x: 0, y: 0, z: 1 } });
+			expect(ids(stepped)).toEqual(['troll.step']);
+		});
+
+		it('says the moments again on a later visit, and ignores other enemies', () => {
+			const s = setup(new MemoryStorage(), lines.map((l) => ({ ...l, cooldown: 0 })));
+			s.entities.currentRoomId = 'ruined-bridge';
+			s.bus.emit('enemy:hit', { id: 'reed-shallows:caster', kind: 'caster', amount: 1, remaining: 1, position: at, direction: { x: 0, y: 0, z: 1 } });
+			s.bus.emit('fx:sound', { cue: 'troll-grunt', position: at });
+			s.bus.emit('room:exited', { roomId: 'ruined-bridge' });
+			s.bus.emit('fx:sound', { cue: 'troll-grunt', position: at });
+			expect(ids(s)).toEqual(['troll.fight', 'troll.fight']);
+		});
 	});
 
 	it('says a topical line once a generation, then falls back to small talk', () => {

@@ -12,6 +12,8 @@ export interface PlayerHandle {
 	dashing: boolean;
 	/** Movement and attacks are ignored while false (dead, in a cutscene, in the intro). */
 	controllable: boolean;
+	/** Dashes ready now and the most the heir can hold, for hud/. Absent on a handle that doesn't track them. */
+	dashCharges?: { left: number; max: number };
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */

@@ -1,0 +1,222 @@
+{
+	"room": "thorn-maze",
+	"area": "forest",
+	"visits": [
+		{
+			"state": "base",
+			"door": "south-east",
+			"seed": 1,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "base",
+			"door": "south-west",
+			"seed": 1,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "scorched",
+			"door": "south-east",
+			"seed": 1,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "scorched",
+			"door": "south-west",
+			"seed": 1,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "overgrown",
+			"door": "south-east",
+			"seed": 1,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "overgrown",
+			"door": "south-west",
+			"seed": 1,
+			"firstTellAt": 5.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "base",
+			"door": "south-east",
+			"seed": 2,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "base",
+			"door": "south-west",
+			"seed": 2,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "scorched",
+			"door": "south-east",
+			"seed": 2,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "scorched",
+			"door": "south-west",
+			"seed": 2,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "overgrown",
+			"door": "south-east",
+			"seed": 2,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "overgrown",
+			"door": "south-west",
+			"seed": 2,
+			"firstTellAt": 5.52,
+			"firstTellKind": "rusher",
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "base",
+			"door": "south-east",
+			"seed": 3,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "base",
+			"door": "south-west",
+			"seed": 3,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "scorched",
+			"door": "south-east",
+			"seed": 3,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "scorched",
+			"door": "south-west",
+			"seed": 3,
+			"firstTellAt": 2.1,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.78
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		},
+		{
+			"state": "overgrown",
+			"door": "south-east",
+			"seed": 3,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "overgrown",
+			"door": "south-west",
+			"seed": 3,
+			"firstTellAt": 5.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 5.62
+		}
+	]
+}

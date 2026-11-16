@@ -37,6 +37,8 @@ export const DEFAULT_TUNING = {
 	dashStrikeDamage: 2,
 	dashStrikeKnockback: 12,
 	dashStrikeRecovery: 0.22,
+	/** Finisher and dash-strike knockback grows by this share per point of `HeirMods.smashDamage`. */
+	smashKnockback: 0.15,
 
 	/** Knockback velocity decay rate. */
 	knockbackDecay: 10,

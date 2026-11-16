@@ -85,7 +85,7 @@ describe('deflect (W1-07)', () => {
 		expect(s.heir.health).toBe(3);
 	});
 
-	it('with the river shut (release builds before #289) a timely swing only swats', () => {
+	it('with the river shut (as M2 shipped) a timely swing only swats', () => {
 		const s = setup('reed-shallows', false);
 		s.game.do('spawnPerched', 7, 0);
 		waitForBolt(s, 1.4);

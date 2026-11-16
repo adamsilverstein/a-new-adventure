@@ -1,9 +1,27 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationRecord } from '@core/kingdom';
-import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, beatAt, flickerState, montageRooms } from './cinematic';
+import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, WAY, beatAt, flickerState, montageRooms, wayAt } from './cinematic';
 
 const record = (generation: number, heirName: string, changes: GenerationRecord['changes']): GenerationRecord =>
 	({ generation, heirName, cause: 'died', roomId: 'forest-edge', coinsBanked: 0, coinsLost: 0, changes }) as GenerationRecord;
+
+describe('the way on after the break (#215)', () => {
+	it('sets off after the burst and reaches the gate before the dioramas fade', () => {
+		expect(WAY.startMs).toBeGreaterThan(BEATS.light);
+		expect(WAY.startMs + WAY.runMs).toBeLessThan(BEATS.fade);
+		expect(wayAt(BEATS.light, null)).toEqual({ run: 0, glow: 0 });
+		expect(wayAt(WAY.startMs + WAY.runMs / 2, null)).toEqual({ run: 0.5, glow: 1 });
+		expect(wayAt(BEATS.fade, null)).toEqual({ run: 1, glow: 1 });
+	});
+
+	it('stays lit while the caption is up, then fades; a skip lights it all at once', () => {
+		expect(wayAt(null, 0)).toEqual({ run: 1, glow: 1 });
+		expect(wayAt(null, WAY.afterMs)).toEqual({ run: 1, glow: 1 });
+		expect(wayAt(null, WAY.afterMs + WAY.fadeMs / 2).glow).toBeCloseTo(0.5);
+		expect(wayAt(null, WAY.afterMs + WAY.fadeMs)).toEqual({ run: 1, glow: 0 });
+		expect(wayAt(null, null)).toEqual({ run: 0, glow: 0 });
+	});
+});
 
 describe('seal-break cinematic', () => {
 	it('fits under 10 s, and the break lands before it can be skipped', () => {

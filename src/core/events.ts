@@ -31,6 +31,8 @@ export interface GameEvents {
 	'player:interact': { position: Vec3; targetId: string | null };
 	'player:damaged': { amount: number; hearts: number; maxHearts: number; sourceId: string; position: Vec3 };
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
+	/** A request any system may make: combat/ heals the heir by `amount` hearts, up to their max, and sends player:healed if that changed anything. */
+	'heal:request': { amount: number; sourceId: string };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };
 	/** Cast pressed while the heir has a spell. A request: magic/ decides whether it fires (cooldown). */
 	'player:cast': { spellId: string; origin: Vec3; direction: Vec3 };
@@ -50,6 +52,8 @@ export interface GameEvents {
 	 * slays a kneeling guardian only on a hit from `'player'`. `casterId` is the damageable that fired it.
 	 */
 	'deflect:attack': { id: string; casterId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
+	/** A swing reached a caster's bolt too early or off-line: the bolt is gone, not sent back. With projectile:deflected, every deflect tried (telemetry/). */
+	'projectile:swatted': { id: string; position: Vec3 };
 
 	// Breakables, chests, doors (owner: world/; breakable:smashed owner: combat/)
 	'breakable:smashed': { id: string; kind: string; roomId: RoomId; position: Vec3; direction: Vec3 };
@@ -75,7 +79,7 @@ export interface GameEvents {
 	'loot:banked': { amount: number; bankTotal: number };
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
-	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused. */
+	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused; a repeat of a requestId that already paid gets no answer. */
 	'pouch:spend': { requestId: string; coins: number; reason: string };
 	'pouch:spent': { requestId: string; coins: number; reason: string; pouch: number };
 	'pouch:refused': { requestId: string; coins: number; reason: string; pouch: number };
@@ -94,13 +98,15 @@ export interface GameEvents {
 	/** A cast actually fired. hud/ shows the cooldown. */
 	'spell:cast': { spellId: string; origin: Vec3; direction: Vec3; cooldownMs: number };
 	/** A spell projectile touched something. A request: combat/ resolves it like player:attack (team player). */
-	'spell:attack': { id: string; spellId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; burns: boolean };
+	/** `spare`: damageable ids the burst leaves alone (what a skipping bolt already struck). */
+	'spell:attack': { id: string; spellId: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; burns: boolean; spare?: string[] };
 
 	// Guardian and seal (owner: guardian/)
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
-	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number };
+	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */
+	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number; seal?: { id: string; broken: boolean } };
 	'seal:broken': { sealId: string; roomId: RoomId; generation: number; heirName: string; outcome: GuardianOutcome };
 	/** The heir paid a guardian's toll (the troll's 30 coins). guardian:resolved follows with outcome `paid`. */
 	'guardian:toll': { guardianId: string; roomId: RoomId; coins: number; generation: number };

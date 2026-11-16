@@ -1,13 +1,16 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
+import { keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
+import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
+import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
-import { registerHudStrings } from './strings';
+import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
 /** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
@@ -15,6 +18,11 @@ const CARD_SECONDS = 2;
 /** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
 const NOTE_SECONDS = 7;
+/** Shortest stay for one page of a note that runs to several. */
+const NOTE_PAGE_SECONDS = 4;
+const NOTE_SECONDS_PER_WORD = 0.35;
+/** Tallest the note may stand, as a share of the screen. A longer one (a five-room flood at 200% text) turns its pages (#286). */
+const NOTE_MAX_SHARE = 0.5;
 const ITEM_SECONDS = 5;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
@@ -31,11 +39,19 @@ const PROMPT_HEIGHT = 1.4;
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
 const GUARDIAN_YIELD_SHARE = 0.2;
+/** Seconds the pouch says what a refused payment needed. */
+const SHORT_SECONDS = 3;
 
 const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
 const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
 const HOUSE_PATH = 'M3 11 12 3l9 8v10h-6v-6H9v6H3z';
 const CROWN_PATH = 'M3 18 2 7l5.5 4L12 4l4.5 7L22 7l-1 11z';
+/** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
+const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
+const TURN_ICONS: Record<string, string> = {
+	flood: `<path d="M2 7${WAVE}M2 13${WAVE}M2 19${WAVE}"/>`,
+	silt: `<path d="M2 8${WAVE}"/><path d="M2 14h20M5 18h14M9 22h6" stroke-dasharray="3 2"/>`,
+};
 
 const svg = (path: string, className: string) =>
 	`<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
@@ -62,19 +78,21 @@ export function createHudSystem(): GameSystem {
 				<div class="hud-pouch" role="img" data-tier="0">${svg(BAG_PATH, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
 				<div class="hud-bank" role="img">${svg(HOUSE_PATH, 'hud-house')}<span class="hud-bank-count">0</span></div>
 			</div>
+			<p class="hud-pouch-short" hidden></p>
 		</div>
 		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
 			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
-			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
+			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption><span class="hud-note-page" hidden></span><span class="hud-note-author"></span></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
 			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
+			<p class="hud-turn" hidden><svg class="hud-turn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg><span class="hud-turn-label"></span></p>
 			<p class="hud-chronicle" hidden></p>
 			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
 		</div>
-		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span></div>
+		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span><span class="hud-interact-cost" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></span></div>
 		<p class="hud-live" aria-live="polite" aria-atomic="true"></p>`;
 	const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
 	const heartsEl = $('.hud-hearts');
@@ -91,6 +109,7 @@ export function createHudSystem(): GameSystem {
 	const noteEl = $('.hud-note');
 	const noteText = $('.hud-note-text');
 	const noteAuthor = $('.hud-note-author');
+	const notePage = $('.hud-note-page');
 	const veil = $('.hud-veil');
 	const death = $('.hud-death');
 	const deathName = $('.hud-death-name');
@@ -103,7 +122,13 @@ export function createHudSystem(): GameSystem {
 	const interactEl = $('.hud-interact');
 	const interactKey = $('.hud-interact-key');
 	const interactVerb = $('.hud-interact-verb');
+	const interactCost = $('.hud-interact-cost');
 	const chronicleEl = $('.hud-chronicle');
+	const pouchShort = $('.hud-pouch-short');
+	const turnEl = $('.hud-turn');
+	const turnIcon = $<SVGElement>('.hud-turn-icon');
+	const turnLabel = $('.hud-turn-label');
+	const dash = new DashPips();
 	const projected = new Vector3();
 	const barks = new BarkLayer();
 	const spell = new SpellSlot();
@@ -121,6 +146,17 @@ export function createHudSystem(): GameSystem {
 	let stacks: Record<string, number> = {};
 	/** Room of the guardian on the bar. */
 	let guardianRoom = '';
+	/** Form (`old-stag`, `fawn`, `troll`) of the guardian on the bar, read once: its damageable is absent mid-kneel. */
+	let guardianForm = '';
+	/** The guardian on the bar has been open to talk, so its talk closing means the fight began. */
+	let parleyOpen = false;
+	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
+	let heirDown = false;
+	let shortLeft = 0;
+	/** The note on screen, sentence by sentence, and the sentence each page starts at (`pages[i + 1]` ends page i). */
+	let noteParts: string[] = [];
+	let notePages: number[] = [];
+	let notePageNow = 0;
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -155,6 +191,8 @@ export function createHudSystem(): GameSystem {
 	let handoff = false;
 	/** id|device|glyph of the prompt bubble last drawn, so text and announcements change only when it does. */
 	let lastInteract = '';
+	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
+	let promptSize: { width: number; height: number } | null = null;
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -225,9 +263,39 @@ export function createHudSystem(): GameSystem {
 		genBox.setAttribute('aria-label', t('hud.generation.label', { generation: k.generation, heir: k.heir.name }));
 	}
 
+	/** Lay the note out from sentence `from`: pages as tall as the screen allows, measured at the current text size. */
+	function layNote(from: number): void {
+		const budget = ctx.overlay.getBoundingClientRect().height * NOTE_MAX_SHARE;
+		const fits = (page: string) => {
+			noteText.textContent = page;
+			return noteEl.offsetHeight <= budget;
+		};
+		notePages = notePages.slice(0, notePageNow);
+		for (let at = from; at < noteParts.length; at = pageEnd(noteParts, at, fits)) notePages.push(at);
+		showNotePage(notePageNow);
+	}
+
+	function showNotePage(page: number): void {
+		notePageNow = page;
+		const text = noteParts.slice(notePages[page], notePages[page + 1]).join('').trim();
+		noteText.textContent = text;
+		notePage.hidden = notePages.length < 2;
+		notePage.textContent = `${page + 1} / ${notePages.length}`;
+		noteLeft = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
+	}
+
 	function showChronicle(text: string | null): void {
 		chronicleEl.textContent = text ?? '';
 		chronicleEl.hidden = !text;
+	}
+
+	/** The river's turn (D37) as a mark on the card. The chronicle carries the sentence; this is only the sign. */
+	function showTurn(kind: string | null): void {
+		turnEl.hidden = !kind;
+		if (!kind) return;
+		turnEl.dataset.kind = kind;
+		turnIcon.innerHTML = TURN_ICONS[kind] ?? '';
+		turnLabel.textContent = t(`hud.turn.${kind}`);
 	}
 
 	function showCard(generation: number, heir: string): void {
@@ -254,6 +322,7 @@ export function createHudSystem(): GameSystem {
 		else {
 			veil.hidden = true;
 			showChronicle(null);
+			showTurn(null);
 		}
 	}
 
@@ -279,6 +348,7 @@ export function createHudSystem(): GameSystem {
 		continueBtn.hidden = true;
 		veil.hidden = true;
 		showChronicle(null);
+		showTurn(null);
 	}
 
 	function padConfirmHeld(): boolean {
@@ -310,25 +380,58 @@ export function createHudSystem(): GameSystem {
 		const bindings = ctx.settings.get().bindings;
 		const device = ctx.input.device;
 		const glyph = device === 'gamepad' ? bindingGlyph(bindings.gamepad.interact[0] ?? 3) : keyboardGlyph(bindings.keyboard.interact);
-		const key = `${target.id}|${device}|${glyph}`;
+		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
+		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
+		const short = cost !== null && ctx.run.pouch < cost;
+		const key = `${target.id}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			lastInteract = key;
+			promptSize = null;
 			interactKey.textContent = glyph;
 			interactKey.dataset.device = device;
 			interactVerb.textContent = t(target.prompt);
 			interactEl.dataset.labelled = String(!!target.labelled);
+			interactEl.dataset.short = String(short);
+			interactCost.hidden = !short;
+			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			interactEl.hidden = false;
-			announce(t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() }));
+			const say = t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() });
+			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say);
 		}
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
 		projected.y += PROMPT_HEIGHT;
 		projected.project(ctx.camera);
 		const rect = ctx.overlay.getBoundingClientRect();
-		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
+		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
+		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
+		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		interactEl.style.translate = `${at.x}px ${at.y}px`;
+	}
+
+	/**
+	 * What a bubble beside its speaker keeps under (#339): the HUD's top corners
+	 * (hearts and pouch, generation and heir) and any overlay box another system
+	 * marks `data-keep-clear="true"` (settings/'s minimap while it shows), in the
+	 * overlay's px.
+	 */
+	function cornerBoxes(rect: DOMRect): { left: number; top: number; right: number; bottom: number }[] {
+		return [...ctx.overlay.querySelectorAll<HTMLElement>('.hud-tl, .hud-tr, [data-keep-clear="true"]')]
+			.map((e) => e.getBoundingClientRect())
+			.filter((r) => r.width > 0 && r.height > 0)
+			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));
 	}
 
 	const device = (): TeachDevice => ctx.input.device;
+
+	/** The deflect hint, with the Attack key caps for the active device. */
+	function showDeflectHint(): void {
+		const keys = teachKeys(ctx.settings.get().bindings, device()).attack;
+		teach.showDeflect(keys, device(), t('hud.teach.deflect'));
+		announce(t('hud.announce.deflect', { key: keys[0] ?? '' }));
+	}
+
+	const lessons = (): DeflectLessons => ctx.kingdom.slice<{ deflect: DeflectLessons }>('hud', () => ({ deflect: { shown: 0, deflected: false } })).deflect;
 
 	/** The Cast binding for the active device. */
 	function castGlyph(): string {
@@ -368,12 +471,33 @@ export function createHudSystem(): GameSystem {
 		return guardianId ? (ctx.entities.damageables.get(`${roomId}:${guardianId}`) ?? null) : null;
 	}
 
-	/** Named by form (the damageable's subkind: old stag or fawn), with guardian/'s strings. */
+	/** A string that may have its own wording per guardian form (`<key>.troll`), else the plain one. */
+	function byForm(key: string, form: string, params?: Record<string, string | number>): string {
+		const own = `${key}.${form}`;
+		const text = t(own, params);
+		return text === own ? t(key, params) : text;
+	}
+
+	/** Named by form (the damageable's subkind: old stag, fawn or troll), with guardian/'s strings. */
 	function guardianName(guardianId: string, roomId: string): string {
-		const form = guardianBody(guardianId, roomId)?.subkind ?? guardianId;
+		const form = guardianBody(guardianId, roomId)?.subkind ?? (guardianId === guardian.guardianId && guardianForm ? guardianForm : guardianId);
 		const key = `guardian.${form}`;
 		const name = t(key);
 		return name === key ? prettifyId(form) : name;
+	}
+
+	/** guardian/'s talk prompt for a guardian that can be spoken to (the troll, `<roomId>:npc:<guardianId>`). */
+	function talkSpot(guardianId: string, roomId: string) {
+		return ctx.entities.interactables.get(`${roomId}:npc:${guardianId}`);
+	}
+
+	/** The troll talks only while it guards, so its talk closing after being open is the fight starting, unless the heir fell or the room is going. */
+	function drawParley(): void {
+		if (guardian.state !== 'parley' || !guardian.guardianId) return;
+		const open = talkSpot(guardian.guardianId, guardianRoom)?.enabled() ?? null;
+		const heirUp = !heirDown && ctx.run.hearts > 0;
+		if (parleyEnded(parleyOpen, open, heirUp)) guardian.fight();
+		else if (open) parleyOpen = true;
 	}
 
 	function itemLabel(itemId: string): string {
@@ -387,17 +511,20 @@ export function createHudSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerHudStrings();
-			guardian = new GuardianBar({ spare: t('hud.guardian.spare'), slay: t('hud.guardian.slay') }, GUARDIAN_YIELD_SHARE);
+			guardian = new GuardianBar(t('hud.guardian.slay'), GUARDIAN_YIELD_SHARE);
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
 			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
 			root.querySelector('.hud-toasts')!.prepend(barks.captions);
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			root.querySelector('.hud-toasts')!.append(teach.root);
+			root.querySelector('.hud-tl')!.append(dash.root);
 			root.append(spell.root, guardian.root);
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
-				noteLeft = itemLeft = 0;
+				noteLeft = itemLeft = shortLeft = 0;
+				pouchShort.hidden = true;
+				showTurn(null);
 				barks.clear();
 				guardian.hide();
 				spell.reset();
@@ -422,6 +549,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				handoff = false;
 				autoContinue = false;
+				heirDown = false;
 				// The first heir of a kingdom learns the controls for whatever is in their hands (#211).
 				if (!controlsTaught && c.kingdom.get().generation === 1) {
 					controlsTaught = true;
@@ -429,6 +557,7 @@ export function createHudSystem(): GameSystem {
 				}
 			});
 			c.bus.on('player:died', () => {
+				heirDown = true;
 				teach.hide();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
@@ -455,13 +584,14 @@ export function createHudSystem(): GameSystem {
 				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
 			});
 			c.bus.on('note:shown', ({ text, author }) => {
-				noteText.textContent = text;
 				noteAuthor.textContent = t('hud.note.author', { author });
 				noteEl.hidden = false;
-				noteLeft = Math.max(NOTE_SECONDS, text.split(/\s+/).length * 0.35);
+				noteParts = splitSentences(text);
+				notePageNow = 0;
+				layNote(0);
 				announce(t('hud.announce.note', { author, text }));
 			});
-			c.bus.on('item:granted', ({ itemId, stack }) => {
+			c.bus.on('item:granted', ({ itemId, source, stack }) => {
 				// magic/ has already sent the new spell, so the slot knows it. Teach Cast the first time there is one.
 				const spellId = spell.root.dataset.spell;
 				if (!castTaught && spell.state !== 'none' && spellId) {
@@ -479,7 +609,7 @@ export function createHudSystem(): GameSystem {
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
-				announce(t('hud.announce.item', { item: itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name }));
+				announce(itemAnnouncement(source, itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name));
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
@@ -516,21 +646,74 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
 				if (disposition === 'friendly') return;
 				guardianRoom = roomId;
-				guardian.encounter(guardianId, guardianName(guardianId, roomId));
+				guardianForm = guardianBody(guardianId, roomId)?.subkind ?? guardianId;
+				parleyOpen = false;
+				// A guardian that talks first (the troll at its toll) shows only its name until the fight starts.
+				const parley = !!talkSpot(guardianId, roomId);
+				guardian.encounter(guardianId, guardianName(guardianId, roomId), { form: guardianForm, spare: byForm('hud.guardian.spare', guardianForm), parley });
 			});
+			// A blow or a wind-up is a fight, whatever the talk prompt says.
+			const fightOn = ({ id }: { id: string }) => {
+				if (guardian.guardianId && id === `${guardianRoom}:${guardian.guardianId}`) guardian.fight();
+			};
+			c.bus.on('enemy:hit', fightOn);
+			c.bus.on('enemy:telegraph', fightOn);
 			c.bus.on('guardian:yielded', ({ guardianId }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
-				announce(t('hud.announce.yielded', { guardian: guardianName(guardianId, guardianRoom) }));
+				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }));
 			});
-			c.bus.on('guardian:resolved', ({ guardianId, outcome }) => {
+			c.bus.on('guardian:resolved', (resolved) => {
+				const { guardianId, outcome } = resolved;
 				if (guardianId !== guardian.guardianId) return;
 				let text = t(`hud.guardian.${outcome}`, { guardian: guardianName(guardianId, guardianRoom) });
-				// Once an earlier heir broke the seal there is no way to open: the M2 forest has the one seal.
-				const sealStands = !Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
-				if (outcome !== 'passed' && sealStands) text += ` ${t('hud.guardian.way-open')}`;
+				// Where next: the seal this guardian keeps, while it stands. guardian/ names it from #285 on; typed loosely until that field is in core.
+				const { seal } = resolved as { seal?: { id: string; broken: boolean } };
+				if (outcome !== 'passed' && sealStands(seal, ctx.kingdom.get().seals)) text += ` ${t('hud.guardian.way-open')}`;
 				guardian.resolved(outcome, text);
 				announce(text);
+			});
+
+			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
+			c.bus.on('pouch:spent', ({ coins, pouch }) => {
+				shortLeft = 0;
+				pouchShort.hidden = true;
+				bump(pouchEl, 'hud-spend');
+				announce(t('hud.announce.spent', { coins, pouch }));
+			});
+			c.bus.on('pouch:refused', ({ coins, pouch }) => {
+				pouchShort.textContent = t('hud.toll.needed', { coins });
+				pouchShort.hidden = false;
+				shortLeft = SHORT_SECONDS;
+				if (c.settings.get().screenShake > 0) bump(pouchEl, 'hud-shake');
+				announce(t('hud.announce.refused', { coins, pouch }));
+			});
+
+			// Deflect is a new verb (#34 F2, F5): say how at the first perched caster, until the family has done it.
+			c.bus.on('enemy:spawned', ({ id, kind, roomId }) => {
+				const { generation } = c.kingdom.get();
+				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
+				lessons().generation = generation;
+				lessons().shown++;
+				c.kingdom.save();
+				showDeflectHint();
+			});
+			c.bus.on('projectile:deflected', () => {
+				const known = lessons();
+				if (known.deflected) return;
+				known.deflected = true;
+				c.kingdom.save();
+				if (teach.mode !== 'deflect') return;
+				teach.deflected();
+				announce(t('hud.announce.deflected'));
+			});
+
+			// The river's turn: generation/ sends it just after generation:started, while the card is up.
+			c.bus.on('region:event', ({ area, kind }) => {
+				if (area !== 'river' || veil.hidden || (cardTime < 0 && veil.dataset.mode !== 'prompt')) return;
+				showTurn(kind);
+				// As long as a card with a chronicle line, so the mark can be taken in.
+				cardSeconds = Math.max(cardSeconds, CHRONICLE_CARD_SECONDS);
 			});
 
 			continueBtn.style.pointerEvents = 'auto';
@@ -542,7 +725,11 @@ export function createHudSystem(): GameSystem {
 			continueBtn.addEventListener('keydown', noSpace);
 			continueBtn.addEventListener('keyup', noSpace);
 			c.bus.on('settings:changed', ({ changed }) => {
-				if (changed.includes('textScale')) barks.remeasure();
+				if (!changed.includes('textScale')) return;
+				barks.remeasure();
+				promptSize = null;
+				// Next frame, once the new size has reached the overlay: the page in view is laid out again from its first sentence.
+				if (!noteEl.hidden) requestAnimationFrame(() => !noteEl.hidden && layNote(notePages[notePageNow] ?? 0));
 			});
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
@@ -555,14 +742,18 @@ export function createHudSystem(): GameSystem {
 				prompt,
 				interact: interactEl.hidden ? null : `${interactKey.textContent} ${interactVerb.textContent}`,
 				death: !death.hidden,
-				note: noteEl.hidden ? null : noteText.textContent,
+				note: noteEl.hidden ? null : noteParts.join(''),
+				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent },
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
 				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
 				spell: { state: spell.state, left: spell.left },
 				teach: { mode: teach.mode, text: teach.text, tried: teach.tried },
-				guardian: { state: guardian.state, share: guardian.share },
+				guardian: { state: guardian.state, share: guardian.share, form: guardianForm },
+				dash: { left: dash.left, max: dash.max },
+				turn: turnEl.hidden ? null : turnEl.dataset.kind,
+				pouchShort: pouchShort.hidden ? null : pouchShort.textContent,
 			}));
 		},
 		frame(_alpha, realDt) {
@@ -573,6 +764,8 @@ export function createHudSystem(): GameSystem {
 			drawInteract();
 			drawSpellKey();
 			drawTeach(realDt);
+			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
+			drawParley();
 			const rect = ctx.overlay.getBoundingClientRect();
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
 			// Buttons only: holding a direction must not stop an Interact press from skipping the card.
@@ -600,10 +793,14 @@ export function createHudSystem(): GameSystem {
 				cardTime += cardFrameSeconds(realDt, wasSlow);
 				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
 			}
-			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) noteEl.hidden = true;
+			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) {
+				if (notePageNow + 1 < notePages.length) showNotePage(notePageNow + 1);
+				else noteEl.hidden = true;
+			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
+			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden);
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

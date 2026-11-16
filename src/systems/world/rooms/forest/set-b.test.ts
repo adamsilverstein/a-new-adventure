@@ -47,13 +47,20 @@ function route(room: RoomDef, from: Point, to: Point, dash: boolean, state: Room
 		Math.abs(p.z) < room.size.depth / 2 - HEIR_RADIUS &&
 		!blocks.some((b) => solid(b) && rectDistance(b, p) < HEIR_RADIUS) &&
 		!props.some((q) => Math.hypot(q.x - p.x, q.z - p.z) < HEIR_RADIUS + 0.45);
+	// Each cell is asked about many times over (every dash looks along a row of them), so its answer is kept.
+	// 0: not asked yet, 1: floor, 2: blocked, 3: gap.
+	const kinds = new Uint8Array(nx * nz);
+	const kind = (i: number, j: number): number => {
+		if (i < 0 || j < 0 || i >= nx || j >= nz) return free(centre(i, j)) ? (inGap(centre(i, j)) ? 3 : 1) : 2;
+		return (kinds[i * nz + j] ||= free(centre(i, j)) ? (inGap(centre(i, j)) ? 3 : 1) : 2);
+	};
 	const cell = (p: Point) => [Math.floor((p.x + room.size.width / 2) / CELL), Math.floor((p.z + room.size.depth / 2) / CELL)] as const;
 	const [si, sj] = cell(from);
 	const [ti, tj] = cell(to);
 	const dist = new Map<number, number>([[si * nz + sj, 0]]);
 	const queue: [number, number][] = [[si, sj]];
-	while (queue.length) {
-		const [i, j] = queue.shift()!;
+	for (let head = 0; head < queue.length; head++) {
+		const [i, j] = queue[head]!;
 		const here = dist.get(i * nz + j)!;
 		if (i === ti && j === tj) return here;
 		for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) {
@@ -62,16 +69,15 @@ function route(room: RoomDef, from: Point, to: Point, dash: boolean, state: Room
 				// Over a gap in one straight line, landing on floor within a safe dash.
 				let overGap = false;
 				for (let k = 2; k * CELL <= SAFE_DASH; k++) {
-					const mid = centre(i + di * (k - 1), j + dj * (k - 1));
-					if (!free(mid)) break;
-					overGap ||= inGap(mid);
+					const mid = kind(i + di * (k - 1), j + dj * (k - 1));
+					if (mid === 2) break;
+					overGap ||= mid === 3;
 					if (overGap) next.push([i + di * k, j + dj * k]);
 				}
 			}
 			for (const [a, b] of next) {
 				if (a < 0 || b < 0 || a >= nx || b >= nz || dist.has(a * nz + b)) continue;
-				const p = centre(a, b);
-				if (!free(p) || inGap(p)) continue;
+				if (kind(a, b) !== 1) continue;
 				dist.set(a * nz + b, here + 1);
 				queue.push([a, b]);
 			}
@@ -193,8 +199,7 @@ describe('forest set B base layouts', () => {
 				expect(route(r, arrival(r, first!.id), arrival(r, door.id), true, st, true), `${id}/${sid}: ${first!.id} to ${door.id}`).not.toBeNull();
 			}
 		}
-		// A grid route per door in every state: about 4 s alone, past vitest's 5 s default in a full parallel run.
-	}, 20_000);
+	});
 
 	it('keeps the set pieces in every state: stash chest, guardian spawn and its clear floor, seal stone', () => {
 		const chest = room('old-shrine').states.base.props.find((p) => p.id === 'stash-chest');

@@ -65,7 +65,7 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 |---|---|
 | `{heir}` | The current heir's name |
 | `{lastHeir}` | The heir before, who fell or came home |
-| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard") |
+| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard"). Write "in the {lastPlace}" (or any place token, `{room}` too): t() makes it ("In the" at the start of a line too) "at the weir" or "on the ruined bridge" from `world/rooms/prepositions.ts` (#340) |
 | `{founder}` | The first heir's name |
 | `{heirLine}` | Every past heir in order, "Aldric, then Jory, then Osric"; the middle is counted past five |
 | `{elderHeir}` | The earliest past heir |
@@ -74,7 +74,13 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 | `{lastCoinsLost}` | Coins `{lastHeir}` dropped |
 | `{changedPlace}`, `{changedOthers}` | A changed room an heir has seen, and how many more changed |
 | `{stashHider}`, `{stashPlace}` | Who hid a stash, and where |
-| `{toll}` | The troll's toll in coins (30), from the troll's memory (W2-04 provides it) |
+| `{toll}` | The troll's toll in coins (30) for prompts. Not a story fact yet, so the troll's lines don't name the number |
+| `{trollPayer}`, `{trollSparer}`, `{trollSlayer}` | The latest heir who paid, spared or slew the troll (`{oldStagSparer}` and the rest for the stag), from its memory (#278). Absent until one has |
+| `{moment}` | The moment in a guardian's fight a line answers: `fight`, `stuck` or `yield`. For conditions |
+| `{fightBy}` | How the heir started a guardian's fight, with `moment: fight`: `swing` (they struck first) or `step` (they walked on to its floor). For conditions |
+| `{riverTurnPlace}` | A river room the river's turn moved at this handoff that an heir has seen (absent if none) |
+| `{riverTurn}`, `{lastRiverTurn}`, `{riverTurns}` | This handoff's turn (`flood` or `silt`, absent most generations), the last one, and how many so far. Mostly for conditions |
+| `{lastAreaDeaths}` | How many heirs have fallen in `{lastHeir}`'s area (village, forest or river). Mostly for conditions |
 | `{room}`, `{item}`, `{coins}` | Inside notes, hud and family-tab strings, filled by their own system |
 
 A PR that adds a fact for lines (the troll's payer, the river's turn) adds its token to this table and to `STORY_TOKENS` in the same PR.
@@ -85,7 +91,7 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
 - No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
-- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes, `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>` for a guardian deed that changed no room), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
 ## Items
 
@@ -138,13 +144,34 @@ Who: two cutters at the cleared camp, sharing one name. Wants: a safe path and a
 - "No stag at dusk anymore. Only the fawn, watching us from the ferns."
 
 ### Old Tollan, the bridge troll (`troll`, M3a)
-Who: has kept the bridge for a thousand years and remembers the founder. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel. Short sentences, haggles. Draft lines for calibration; W2-08 writes the set.
-- "{toll} coins to cross, {heir}. The bridge doesn't mend itself."
-- "You've {lastHeir}'s chin. They paid. Will you?" (fires when `{lastHeir}` paid)
-- "Fine. Keep your coins. I'll keep my bridge."
+Who: has kept the bridge for a thousand years and remembers the founder, and every heir who paid, spared it or slew it. Wants: its toll, its bridge whole, and company it won't admit to. Gruff, fair and funny; never cruel, never threatens the family. Short sentences; haggles, grumbles, teases. When it's beaten it sits down and lets the heir choose; when it's spared it says so at once, and means it. Its lines follow what guardian/ tells story/: talk, the toll paid or short, the spare, the gift, and three moments in its fight (it starts, its club sticks, it yields).
+- "You've {trollPayer}'s chin. They paid. Will you?" (someone in the family paid before)
+- "You had me, and you walked away. I'll not forget that, {heir}." (on the step off the deck)
+- "Hold on. It's stuck. Don't you dare." (its club stuck in the deck)
 
-### River witnesses (M3a, cards written by W2-07)
-The ferryman (ferry-landing), the miller's family (mill-race) and the fisher child (`fisher-child`, in the Fisher's hut) get cards in W2-07's PR, in this shape. The fisher child may exclaim; the others follow Maren and Tobin.
+### Hobb the ferryman (`ferryman`, M3a)
+Who: poles the ferry from his landing back to the willow gate, once he is back (ferry-landing `cleared`). Wants: a steady boat, the odd fare and a dry crossing. Slow, dry and practical, like Tobin with wet boots.
+- "Mind the step. The boat is older than I am, and twice as steady."
+- "{lastHeir}'s pouch still lies in the {lastPlace}. Go and fetch it. I'll hold the boat."
+- "Your family spared the old troll, I hear. It never once spared me a toll."
+
+### Agnes the miller (`miller`, M3a)
+Who: runs the mill on the race with her boy Tam. Wants: the wheel turning, the race clear and everyone fed. Brisk and floury; calls the heir "love", as Maren calls them "child".
+- "The wheel turns, the flour flies, and I sneeze. Same as every day."
+- "{lastHeir} fell in our {lastPlace}. We stopped the wheel for a whole afternoon."
+- "The river's over the {riverTurnPlace}, they say. Tam wants to go and look. He won't."
+
+### Tam, the miller's boy (`miller-child`, M3a)
+Who: Agnes's son, who counts the wheel's turns. Wants: to go past the race, and to see the troll. A quiet child: he wonders aloud but doesn't exclaim, so Pip and Minnow stay the loud ones.
+- "Mum says I can't go past the race. I've been past it twice."
+- "I waved to {lastHeir} from the wheel. Mum says they fell in the {lastPlace}. I'll wave to you too."
+- "Is the troll really a thousand years old? Is it older than the mill?"
+
+### Minnow (`fisher-child`, M3a)
+Who: the child at the Fisher's hut, beside the footbridge to the sandbar. Wants: the biggest fish on the river, and to see what the family finds. The river's Pip: may exclaim, counts things, exaggerates and then owns up.
+- "I caught three fish today! Well, one fish, three times."
+- "There's a chest out on the sandbar! Cross my footbridge and see what's in it!"
+- "{lastHeir} fell in the {lastPlace}? I'll catch a fish for them. A big one!"
 
 ## Batches and the review sheet
 

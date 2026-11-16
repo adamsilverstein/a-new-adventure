@@ -11,7 +11,9 @@ import { MemoryStorage } from '@core/storage';
 import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
-import { FORMS, KNEEL_GRACE, TROLL } from './tuning';
+import { GIFT_BEATS } from './gift';
+import { DECK_BAR, FORMS, KNEEL_GRACE, sealCaption, TOLLS, TROLL } from './tuning';
+import { t } from '@core/strings';
 
 const glade: RoomDef = {
 	id: 'glade',
@@ -35,7 +37,14 @@ const sealRoom: RoomDef = {
 	states: { base: { label: 'Seal', blocks: [], props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] } },
 };
 const village: RoomDef = { ...sealRoom, id: 'village', states: { base: { label: 'Village', blocks: [], props: [], spawns: [] } } };
-const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck };
+const riverSeal: RoomDef = {
+	...sealRoom,
+	id: 'river-seal',
+	states: {
+		base: { label: 'River seal', blocks: [{ id: 'portcullis', kind: 'wall', x: 0, z: -7.55, w: 3.6, d: 0.4, h: 3.2 }], props: [{ id: 'river-seal', kind: 'seal-stone', x: 0, z: -2 }], spawns: [] },
+	},
+};
+const ROOMS = { glade, seal: sealRoom, village, 'test-deck': testDeck, 'river-seal': riverSeal };
 
 function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
@@ -45,15 +54,31 @@ function setup(storage = new MemoryStorage()) {
 	const position = new Vector3(0, 0, 11);
 	entities.player = { position, facing: new Vector3(0, 0, -1), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1) } as unknown as GameContext;
+	/** The held move, as core's Input reports it. */
+	const move = { x: 0, y: 0 };
+	/** Stand-in physics: counts the walls guardian/ has up. */
+	const bars = new Set<object>();
+	const desc = { setTranslation: () => desc, setCollisionGroups: () => desc };
+	const physics = {
+		rapier: { ColliderDesc: { cuboid: () => desc } },
+		world: {
+			createCollider: () => {
+				const c = {};
+				bars.add(c);
+				return c;
+			},
+			removeCollider: (c: object) => bars.delete(c),
+		},
+	};
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
-	const enter = (roomId: string) => {
+	const enter = (roomId: string, spawn = { x: 0, y: 0, z: 0 }) => {
 		if (current) bus.emit('room:exited', { roomId: current });
 		current = roomId;
 		entities.currentRoomId = roomId;
-		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn });
 	};
 	const step = (seconds: number) => {
 		for (let i = 0; i < Math.round(seconds * 60); i++) system.update!(1 / 60);
@@ -72,7 +97,7 @@ function setup(storage = new MemoryStorage()) {
 	const names = () => events.map((e) => e.type);
 	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string } | null);
 	const debugSnapshot = () => ctx.debug.snapshot();
-	return { bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot };
+	return { move, bars, bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
 }
 
 /** Beat it down to its kneel. */
@@ -154,6 +179,26 @@ describe('guardian system', () => {
 		expect(s.stag()?.subkind).toBe('fawn');
 	});
 
+	it('a slain stag never locks the forest seal: its fawn keeps the glade and can be resolved', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.step(KNEEL_GRACE + 0.05);
+		s.hit(1);
+		s.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'glade', sourceId: 'debug' });
+		s.nextGeneration();
+		s.bus.emit('run:started', { generation: 2, heirName: 'Brenna' } as never);
+		s.enter('seal');
+		const seal = s.entities.interactables.get('seal:seal-stone')!;
+		// The fawn still stands between the heir and the seal.
+		expect(seal.enabled()).toBe(false);
+		s.enter('glade');
+		expect(s.state()?.form).toBe('fawn');
+		bringLow(s);
+		s.enter('seal');
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
+	});
+
 	it('dying beside a kneeling guardian does not spare it', () => {
 		const s = setup();
 		s.enter('glade');
@@ -217,7 +262,7 @@ describe('guardian system', () => {
 		expect(afterSeal()).toHaveLength(0);
 		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
 		expect(afterSeal()).toHaveLength(1);
-		expect(afterSeal()[0]!.payload).toMatchObject({ text: 'The seal is broken. Go home and tell the family.', speaker: null, position: null, channel: 'bark' });
+		expect(afterSeal()[0]!.payload).toMatchObject({ text: 'The seal is broken. The west door stands open to the river. The lit waystone leads home.', speaker: null, position: null, channel: 'bark' });
 
 		// A walk out of the room mid-show clears the stage without the caption.
 		const t = setup();
@@ -237,6 +282,15 @@ describe('guardian system', () => {
 		s.entities.interactables.get('seal:seal-stone')!.interact();
 		s.step(10);
 		expect(showOf(s)).toBeNull();
+	});
+});
+
+describe('the caption after a seal breaks', () => {
+	it('names the river door and the waystone for the forest seal, once the river is open', () => {
+		expect(sealCaption('seal-stone', true)).toBe('seal.after.forest');
+		expect(sealCaption('seal-stone', false)).toBe('seal.after');
+		expect(sealCaption('river-seal', false)).toBe('seal.after.river');
+		expect(sealCaption('other', true)).toBe('seal.after');
 	});
 });
 
@@ -262,6 +316,7 @@ describe('guardian system, the bridge troll', () => {
 		}
 		expect(s.state()?.state).toBe('kneel');
 	};
+	const toll = (s: ReturnType<typeof setup>) => (s.debugSnapshot().toll as { open: boolean } | null)?.open;
 	const enterDeck = (s: ReturnType<typeof setup>) => {
 		offDeck(s);
 		s.enter('test-deck');
@@ -278,6 +333,75 @@ describe('guardian system, the bridge troll', () => {
 		onDeck(s);
 		s.step(TROLL.intro + 0.1);
 		expect(s.state()?.state).not.toBe('guard');
+	});
+
+	describe('a heir carried in by a held move (#334)', () => {
+		const bank = { x: 0, y: 0, z: deck.z + deck.d / 2 + 0.5 };
+		const carriedIn = () => {
+			const s = setup();
+			offDeck(s);
+			s.move.y = -1;
+			s.enter('test-deck', bank);
+			return s;
+		};
+
+		it('bars the deck, and the step the door carried starts nothing', () => {
+			const s = carriedIn();
+			expect(s.bars.size).toBe(4);
+			// Even on the deck, should the walls fail: the heir never chose this step.
+			onDeck(s, 10);
+			s.step(TROLL.intro + 1);
+			expect(s.state()?.state).toBe('guard');
+			expect(toll(s)).toBe(true);
+		});
+
+		it('lifts the bar once the move is let go, and a step on purpose starts the fight', () => {
+			const s = carriedIn();
+			s.step(0.2);
+			s.move.y = 0;
+			// The bars outlast the heir's run, which carries on a moment after the key is up.
+			s.step(DECK_BAR.linger - 0.05);
+			expect(s.bars.size).toBe(4);
+			s.step(0.1);
+			expect(s.bars.size).toBe(0);
+			expect(s.state()?.state).toBe('guard');
+			s.move.y = -1;
+			onDeck(s, 10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
+
+		it('lifts the bar when the heir turns back, and keeps it for a sidestep', () => {
+			const s = carriedIn();
+			s.move.x = 1;
+			s.step(1 / 60);
+			expect(s.bars.size).toBe(4);
+			s.move.x = 0;
+			s.move.y = 1;
+			s.step(DECK_BAR.linger + 0.05);
+			expect(s.bars.size).toBe(0);
+		});
+
+		it('a swing still starts the fight, and lifts the bar', () => {
+			const s = carriedIn();
+			strike(s, 1);
+			s.step(1 / 60);
+			expect(s.state()?.state).not.toBe('guard');
+			expect(s.bars.size).toBe(0);
+		});
+
+		it('leaves no bar behind on the way out, and sets none for a heir who walked in with no move held', () => {
+			const s = carriedIn();
+			s.enter('glade');
+			expect(s.bars.size).toBe(0);
+			s.move.y = 0;
+			offDeck(s);
+			s.enter('test-deck', bank);
+			expect(s.bars.size).toBe(0);
+			onDeck(s, 10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
 	});
 
 	it('sends its cues through fx:sound with the brief\'s ids', () => {
@@ -390,11 +514,445 @@ describe('guardian system, the bridge troll', () => {
 		expect(t.names()).not.toContain('guardian:resolved');
 	});
 
+	const post = (s: ReturnType<typeof setup>) => s.entities.interactables.get('test-deck:toll:toll-post');
+	const talkTo = (s: ReturnType<typeof setup>) => s.entities.interactables.get('test-deck:npc:troll');
+	const payloads = (s: ReturnType<typeof setup>, type: string) => s.events.filter((e) => e.type === type).map((e) => e.payload);
+	/** loot/'s side of pouch:spend (#279): spend from a pouch of `coins`, or refuse a short one. */
+	const pouchOf = (s: ReturnType<typeof setup>, coins: number) =>
+		s.bus.on('pouch:spend', (p) => {
+			if (p.coins <= coins) s.bus.emit('pouch:spent', { ...p, pouch: (coins -= p.coins) });
+			else s.bus.emit('pouch:refused', { ...p, pouch: coins });
+		});
+
+	it('the post pays the toll on interact, through pouch:spend, and the troll steps aside', () => {
+		const s = setup();
+		pouchOf(s, 45);
+		enterDeck(s);
+		expect(post(s)).toMatchObject({ prompt: 'prompt.pay-toll', labelled: true });
+		expect(t(post(s)!.prompt)).toBe(`Pay ${TOLLS.troll}`);
+		expect(post(s)!.enabled()).toBe(true);
+		post(s)!.interact();
+		expect(payloads(s, 'pouch:spend')).toEqual([expect.objectContaining({ coins: 30, reason: 'toll' })]);
+		expect(payloads(s, 'guardian:toll')).toEqual([{ guardianId: 'troll', roomId: 'test-deck', coins: 30, generation: 1 }]);
+		expect(payloads(s, 'guardian:resolved')).toEqual([{ guardianId: 'troll', roomId: 'test-deck', outcome: 'paid', generation: 1, seal: { id: 'river-seal', broken: false } }]);
+		// guardian:toll comes first, then the outcome.
+		expect(s.names().indexOf('guardian:toll')).toBeLessThan(s.names().indexOf('guardian:resolved'));
+		const heirName = s.kingdom.get().heir.name;
+		expect(s.kingdom.get().guardians.troll).toMatchObject({ paid: 1, lastOutcome: 'paid', disposition: 'wary', deeds: [{ generation: 1, heirName, outcome: 'paid' }] });
+		expect(cues(s)).toContain('toll-coins');
+		expect(payloads(s, 'npc:talked')).toEqual([{ npcId: 'troll', roomId: 'test-deck' }]);
+		// It steps aside, can't be fought, and the deck no longer starts a fight. The post is done for this heir.
+		expect(s.state()?.state).toBe('friendly');
+		expect(troll(s)).toBeUndefined();
+		onDeck(s);
+		s.step(3);
+		expect(s.state()?.state).toBe('friendly');
+		expect(post(s)!.enabled()).toBe(false);
+		// The seal it keeps is ready, and breaking it carries the toll.
+		s.enter('river-seal');
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		expect(payloads(s, 'seal:broken')[0]).toMatchObject({ sealId: 'river-seal', outcome: 'paid' });
+	});
+
+	it('a short pouch is refused: nothing is recorded, the troll answers, and the post stays open', () => {
+		const s = setup();
+		pouchOf(s, 12);
+		enterDeck(s);
+		post(s)!.interact();
+		expect(payloads(s, 'pouch:refused')).toHaveLength(1);
+		expect(s.names()).not.toContain('guardian:toll');
+		expect(s.names()).not.toContain('guardian:resolved');
+		expect(payloads(s, 'npc:talked')).toEqual([{ npcId: 'troll', roomId: 'test-deck' }]);
+		expect(s.state()?.state).toBe('guard');
+		expect(post(s)!.enabled()).toBe(true);
+		// A retry is a fresh request: loot/ ignores an id it has answered (#279).
+		post(s)!.interact();
+		const ids = payloads(s, 'pouch:spend').map((p) => (p as { requestId: string }).requestId);
+		expect(ids).toHaveLength(2);
+		expect(new Set(ids).size).toBe(2);
+		expect(ids[0]).toMatch(/^toll:test-deck:1:\d+$/);
+	});
+
+	it('one press pays once while loot/ has not answered', () => {
+		const s = setup();
+		enterDeck(s);
+		post(s)!.interact();
+		post(s)!.interact();
+		expect(post(s)!.enabled()).toBe(false);
+		expect(payloads(s, 'pouch:spend')).toHaveLength(1);
+		// A stray answer to some other request changes nothing.
+		s.bus.emit('pouch:spent', { requestId: 'shop:1', coins: 30, reason: 'shop', pouch: 0 });
+		expect(s.names()).not.toContain('guardian:resolved');
+	});
+
+	it('a fight closes the post; striking it or stepping on never pays', () => {
+		const s = setup();
+		pouchOf(s, 99);
+		enterDeck(s);
+		strike(s, 1);
+		s.step(0.1);
+		expect(s.state()?.state).not.toBe('guard');
+		expect(post(s)!.enabled()).toBe(false);
+		expect(talkTo(s)!.enabled()).toBe(false);
+		expect(s.names()).not.toContain('pouch:spend');
+		expect(s.names()).not.toContain('npc:talked');
+	});
+
+	it('talks through npc:talked while it guards or stands aside, at its head, never mid-fight', () => {
+		const s = setup();
+		enterDeck(s);
+		const t = talkTo(s)!;
+		expect(t).toMatchObject({ prompt: 'prompt.talk', radius: 7 });
+		expect(t.position()).toMatchObject({ x: 0, y: 3, z: 8 });
+		// From the bank south of the deck, where talking can't start the fight.
+		expect(Math.hypot(0 - t.position().x, deck.z + deck.d / 2 + 1 - t.position().z)).toBeLessThanOrEqual(t.radius);
+		expect(t.enabled()).toBe(true);
+		t.interact();
+		expect(payloads(s, 'npc:talked')).toEqual([{ npcId: 'troll', roomId: 'test-deck' }]);
+		onDeck(s);
+		s.step(TROLL.intro + 0.1);
+		expect(t.enabled()).toBe(false);
+		bringTrollLow(s);
+		expect(t.enabled()).toBe(false);
+	});
+
+	it('sparing confirms at once: a laugh and a line at the step off, with the outcome', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.step(0.2);
+		const before = s.events.length;
+		offDeck(s);
+		s.step(1 / 60);
+		const now = s.events.slice(before).map((e) => e.type);
+		expect(now).toEqual(expect.arrayContaining(['guardian:resolved', 'npc:talked']));
+		expect(s.events.slice(before).some((e) => e.type === 'fx:sound' && (e.payload as { cue: string }).cue === 'troll-laugh')).toBe(true);
+		expect(talkTo(s)!.enabled()).toBe(true);
+		expect(s.kingdom.get().guardians.troll?.deeds).toEqual([{ generation: 1, heirName: s.kingdom.get().heir.name, outcome: 'spared' }]);
+	});
+
+	it('remembers: after a toll the next heir is asked again; after a spare it lets them pass free', () => {
+		const s = setup();
+		pouchOf(s, 99);
+		enterDeck(s);
+		post(s)!.interact();
+		s.nextGeneration();
+		s.enter('village');
+		enterDeck(s);
+		expect(s.state()).toMatchObject({ state: 'guard', disposition: 'wary' });
+		expect(post(s)!.enabled()).toBe(true);
+
+		const t = setup();
+		enterDeck(t);
+		onDeck(t);
+		bringTrollLow(t);
+		offDeck(t);
+		t.step(0.1);
+		t.nextGeneration();
+		t.enter('village');
+		enterDeck(t);
+		expect(t.state()).toMatchObject({ state: 'friendly', disposition: 'friendly' });
+		expect(post(t)!.enabled()).toBe(false);
+		expect(talkTo(t)!.enabled()).toBe(true);
+		expect(troll(t)).toBeUndefined();
+	});
+
+	it('gives its gift once, to the heir after one it let past, two generations after the spare', () => {
+		const s = setup();
+		const gifts = () => payloads(s, 'item:granted');
+		// Generation 1 spares it.
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		// Generation 2 walks past it to the seal, and comes back: no gift for the heir who passed.
+		s.nextGeneration();
+		s.enter('village');
+		enterDeck(s);
+		onDeck(s, 6);
+		s.step(1);
+		expect(gifts()).toEqual([]);
+		s.enter('river-seal');
+		expect(s.kingdom.get().guardians.troll?.lastOutcome).toBe('passed');
+		enterDeck(s);
+		onDeck(s, 6);
+		s.step(1);
+		expect(gifts()).toEqual([]);
+		// Generation 3: nothing until the heir comes near, then the gift, a push-in, a laugh and a line.
+		s.nextGeneration();
+		s.enter('village');
+		enterDeck(s);
+		s.entities.player!.position.set(5, 0, 12.5);
+		s.step(1);
+		expect(gifts()).toEqual([]);
+		onDeck(s, 6);
+		s.step(1 / 60);
+		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift', focus: { z: 7 } });
+		expect(cues(s)).toContain('troll-laugh');
+		// It turns to the heir and holds the iron out; nothing is theirs until it lands, and it says nothing yet.
+		const talksBefore = payloads(s, 'npc:talked').length;
+		expect(s.state()).toMatchObject({ x: expect.any(Number), state: 'friendly' });
+		expect(gifts()).toEqual([]);
+		expect(s.kingdom.get().guardians.troll?.gifted).toBe(false);
+		s.step(GIFT_BEATS.land / 1000 - 0.1);
+		expect(gifts()).toEqual([]);
+		expect(payloads(s, 'npc:talked')).toHaveLength(talksBefore);
+		// It speaks as the iron lands, after `gifted` is saved: story/ picks the gift's line from that fact.
+		let giftedAtTalk: boolean | undefined;
+		s.bus.on('npc:talked', () => void (giftedAtTalk = s.kingdom.get().guardians.troll?.gifted));
+		s.step(0.15);
+		expect(gifts()).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		expect(s.kingdom.get().guardians.troll?.gifted).toBe(true);
+		expect(payloads(s, 'npc:talked')).toHaveLength(talksBefore + 1);
+		expect(giftedAtTalk).toBe(true);
+		expect(s.names().lastIndexOf('item:granted')).toBeLessThan(s.names().lastIndexOf('npc:talked'));
+		// No talking over the shot. With no camera here to end it, it ends on time.
+		expect(talkTo(s)!.enabled()).toBe(false);
+		s.step(1);
+		expect(talkTo(s)!.enabled()).toBe(false);
+		s.step(2);
+		expect(talkTo(s)!.enabled()).toBe(true);
+		// Never again, not even after a reload.
+		s.step(2);
+		const again = setup(s.storage);
+		expect(again.kingdom.get().guardians.troll).toMatchObject({ gifted: true, lastOutcome: 'passed' });
+		again.nextGeneration();
+		again.enter('test-deck');
+		again.entities.player!.position.set(0, 0, 6);
+		again.step(2);
+		expect(again.events.some((e) => e.type === 'item:granted')).toBe(false);
+		expect(gifts()).toHaveLength(1);
+	});
+
+	/** A kingdom two generations into the troll's friendship, its gift due, with the heir on the bank. */
+	const giftDue = () => {
+		const s = setup();
+		s.kingdom.update((k) => {
+			k.generation = 3;
+			k.guardians.troll = { met: [1, 2], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'passed', disposition: 'friendly', deeds: [] };
+		});
+		enterDeck(s);
+		return s;
+	};
+
+	it('a skipped gift is still given, once', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(1.3);
+		expect(payloads(s, 'item:granted')).toEqual([]);
+		expect(payloads(s, 'npc:talked')).toEqual([]);
+		s.bus.emit('cinematic:ended', { id: 'troll-gift' });
+		expect(payloads(s, 'item:granted')).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		// The skip still gets its line, once.
+		expect(payloads(s, 'npc:talked')).toHaveLength(1);
+		expect(talkTo(s)!.enabled()).toBe(true);
+		s.step(5);
+		expect(payloads(s, 'item:granted')).toHaveLength(1);
+		expect(payloads(s, 'npc:talked')).toHaveLength(1);
+	});
+
+	it('a reload before the iron lands replays the moment and gives it once', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(1);
+		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift' });
+		// The tab closes here: nothing was granted or saved as given.
+		const again = setup(s.storage);
+		expect(again.kingdom.get().guardians.troll?.gifted).toBe(false);
+		again.entities.player!.position.set(0, 0, deck.z + deck.d / 2 + 1);
+		again.enter('test-deck');
+		again.entities.player!.position.set(0, 0, 6);
+		again.step(4);
+		expect(payloads(again, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift' });
+		expect(payloads(again, 'item:granted')).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		again.step(5);
+		expect(payloads(again, 'item:granted')).toHaveLength(1);
+	});
+
+	it('a kingdom reset mid-gift drops it: nothing is granted into the new kingdom', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(1);
+		s.kingdom.reset();
+		// The new kingdom's first room.
+		s.enter('village');
+		s.step(5);
+		expect(payloads(s, 'item:granted')).toEqual([]);
+		expect(s.kingdom.get().guardians.troll?.gifted ?? false).toBe(false);
+		expect(setup(s.storage).kingdom.get().guardians.troll?.gifted ?? false).toBe(false);
+	});
+
+	it('a gift cut short by leaving the room is still given, and saved', () => {
+		const s = giftDue();
+		onDeck(s, 6);
+		s.step(0.5);
+		s.enter('village');
+		// Granted, with no line: nobody is on the bridge to hear it.
+		expect(payloads(s, 'npc:talked')).toEqual([]);
+		expect(payloads(s, 'item:granted')).toEqual([{ itemId: 'bridge-iron', source: 'gift' }]);
+		expect(setup(s.storage).kingdom.get().guardians.troll?.gifted).toBe(true);
+	});
+
+	it('the troll stands still and faces the heir while it hands the gift over', () => {
+		const s = giftDue();
+		// Come at it from the north-east while it is still walking to the rail.
+		s.entities.player!.position.set(1.5, 0, 5);
+		const at = () => s.state() as unknown as { x: number; z: number };
+		s.step(1 / 60);
+		expect(payloads(s, 'cinematic:request').at(-1)).toMatchObject({ id: 'troll-gift' });
+		const { x, z } = at();
+		s.step(2);
+		expect(at()).toMatchObject({ x, z });
+	});
+
+	it('slain: no troll, no talk and no toll at its post', () => {
+		const s = setup();
+		pouchOf(s, 99);
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.step(KNEEL_GRACE + 0.05);
+		strike(s, 1);
+		expect(post(s)!.enabled()).toBe(false);
+		s.nextGeneration();
+		s.enter('village');
+		enterDeck(s);
+		expect(post(s)).toBeUndefined();
+		expect(talkTo(s)).toBeUndefined();
+	});
+
+	it('a slain troll leaves its seal ready for every later heir, even if its slayer died first', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		s.step(KNEEL_GRACE + 0.05);
+		strike(s, 1);
+		// The slayer dies before reaching the seal.
+		s.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'test-deck', sourceId: 'debug' });
+		s.nextGeneration();
+		s.bus.emit('run:started', { generation: 2, heirName: 'Brenna' } as never);
+		s.enter('village');
+		s.enter('river-seal');
+		const seal = s.entities.interactables.get('seal:river-seal')!;
+		expect(seal.enabled()).toBe(true);
+		seal.interact();
+		// This heir never met the troll, so the seal doesn't name them its slayer.
+		expect(payloads(s, 'seal:broken').at(-1)).toMatchObject({ sealId: 'river-seal', generation: 2, outcome: 'passed' });
+		expect(s.kingdom.get().seals['river-seal']).toMatchObject({ generation: 2, outcome: 'passed' });
+		expect(s.kingdom.get().guardians.troll).toMatchObject({ slain: 1, met: [1] });
+	});
+
+	it('a troll still at the bridge bars its seal until this heir passes, pays or spares it', () => {
+		const s = setup();
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		// The next heir reaches the seal without crossing the bridge: not ready.
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(false);
+		// Walking past the friendly troll to the seal resolves it as passed.
+		enterDeck(s);
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(true);
+	});
+
 	it('the stag and the troll keep separate memories', () => {
 		const s = setup();
 		s.enter('glade');
 		enterDeck(s);
 		expect(Object.keys(s.kingdom.get().guardians).sort()).toEqual(['old-stag', 'troll']);
 		expect(s.kingdom.get().guardians.troll?.met).toEqual([1]);
+	});
+
+	it('says which seal a resolved guardian keeps, and whether it still stands (hud/ reads it)', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ guardianId: 'old-stag', seal: { id: 'seal-stone', broken: false } });
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		// The forest seal is broken; the troll's own seal still stands, so the way to it is news.
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		expect(payloads(s, 'guardian:resolved').at(-1)).toMatchObject({ guardianId: 'troll', outcome: 'spared', seal: { id: 'river-seal', broken: false } });
+		// A later heir, once the river seal is broken too.
+		s.enter('river-seal');
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('glade');
+		s.enter('seal');
+		expect(payloads(s, 'guardian:resolved').at(-1)).toMatchObject({ guardianId: 'old-stag', outcome: 'passed', seal: { id: 'seal-stone', broken: true } });
+	});
+
+	it('after the river seal, the caption points at the castle gate and light runs to the portcullis (#215)', () => {
+		const s = setup();
+		const sealOf = () => s.debugSnapshot().seal as { way: { run: number; glow: number } };
+		const afterSeal = () => payloads(s, 'bark:show').filter((p) => (p as { id: string }).id === 'seal-after');
+		const gateBars = () => {
+			const bars: unknown[] = [];
+			s.scene.traverse((o) => void (o.name === 'guardian:seal-way:bar' && bars.push(o)));
+			return bars;
+		};
+		pouchOf(s, 45);
+		enterDeck(s);
+		post(s)!.interact();
+		s.enter('river-seal');
+		expect(sealOf().way).toEqual({ run: 0, glow: 0 });
+		expect(gateBars().length).toBeGreaterThan(3);
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.step(1.5);
+		expect(sealOf().way.run).toBe(0);
+		// The light sets off after the burst and reaches the gate during the montage.
+		s.step(1);
+		expect(sealOf().way.run).toBeGreaterThan(0);
+		expect(sealOf().way.run).toBeLessThan(1);
+		s.step(1);
+		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
+		// The shot ends (or is skipped): the caption names the gate, and the gate stays lit while it is up.
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect(afterSeal()).toHaveLength(1);
+		expect(afterSeal()[0]).toMatchObject({ text: 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.', durationMs: 7000 });
+		s.step(6.9);
+		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
+		s.step(1.5);
+		expect(sealOf().way.glow).toBe(0);
+		// A later visit: the seal is spent and nothing points anywhere.
+		s.enter('village');
+		s.enter('river-seal');
+		s.step(1);
+		expect(sealOf().way).toEqual({ run: 0, glow: 0 });
+	});
+
+	it('a skipped river seal still lights the whole way to the gate', () => {
+		const s = setup();
+		pouchOf(s, 45);
+		enterDeck(s);
+		post(s)!.interact();
+		s.enter('river-seal');
+		s.entities.interactables.get('seal:river-seal')!.interact();
+		s.step(2);
+		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
+		expect((s.debugSnapshot().seal as { way: unknown }).way).toEqual({ run: 1, glow: 1 });
+	});
+
+	it('the forest seal has no gate beyond it: no light runs anywhere', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		let bars = 0;
+		s.scene.traverse((o) => void (o.name === 'guardian:seal-way:bar' && bars++));
+		expect(bars).toBe(0);
 	});
 });

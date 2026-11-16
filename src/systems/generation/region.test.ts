@@ -51,7 +51,8 @@ describe('chooseRiverTurn', () => {
 		const t = turn({}, [], 3, river.slice(0, 10))!;
 		for (const id of t.event.rooms) expect(river.slice(0, 10)).not.toContain(id);
 		expect(turn({}, [], 3, river)).toBeNull();
-		expect(chooseRiverTurn({ rooms: ROOMS, records: {}, generation: 7, previous: [], exclude: [], rng: new Rng(1) })).toBeNull();
+		const baseOnly = Object.fromEntries(Object.entries(ROOMS).map(([id, r]) => [id, r.area === 'river' ? { ...r, states: { base: r.states.base } } : r]));
+		expect(chooseRiverTurn({ rooms: baseOnly, records: {}, generation: 7, previous: [], exclude: [], rng: new Rng(1) })).toBeNull();
 	});
 });
 
@@ -126,34 +127,40 @@ describe('a 20-generation kingdom across two regions', () => {
 		});
 	}
 
-	it('the real rooms keep the forest changing and fire no river turn until the river has flood states', () => {
+	it('the real rooms keep the forest changing, and the river turns only rooms into their flood states', () => {
+		// Once any river room has a flood state, the river's turn must actually fire.
+		const floods = Object.values(ROOMS).some((r) => r.area === 'river' && Object.values(r.states).some((s) => s.deeds?.includes('flood')));
 		for (let seed = 1; seed <= 10; seed++) {
 			const { handoffs } = simulate(ROOMS, seed);
-			expect(handoffs.every((h) => h.region === null)).toBe(true);
+			const turned = handoffs.flatMap((h) => h.region?.changes ?? []);
+			expect(turned.length > 0, `seed ${seed}: river turns`).toBe(floods);
+			for (const c of turned) expect(ROOMS[c.roomId]!.states[c.stateId]!.deeds, `${c.roomId}/${c.stateId}`).toContain('flood');
 			const forest = handoffs.flatMap((h) => h.changes).filter((c) => ROOMS[c.roomId]!.area === 'forest');
 			expect(forest.length, `seed ${seed}`).toBeGreaterThan(10);
 		}
 	});
 
-	it('the bridge answers every troll outcome at the next handoff while a state can', () => {
-		let answered = 0;
-		for (let seed = 1; seed <= 15; seed++) {
-			const { handoffs } = simulate(STAND_INS, seed);
-			let bridge = 'base';
-			for (const { changes, guardian } of handoffs) {
-				const moved = changes.find((c) => c.roomId === 'ruined-bridge');
-				const answers = Object.entries(STAND_INS['ruined-bridge']!.states).some(([, s]) => (s.from ?? ['base']).includes(bridge) && guardian && s.deeds?.includes(guardian));
-				if (answers) {
-					answered++;
-					expect(changes[0]?.roomId === 'ruined-bridge' || changes[1]?.roomId === 'ruined-bridge').toBe(true);
-					expect(moved!.reason).toBe(guardian);
-					expect(changes.find((c) => c.roomId === 'bridge-foot')?.reason).toBe(guardian);
-				} else expect(moved).toBeUndefined();
-				if (moved) bridge = moved.stateId;
+	for (const [name, rooms] of [['stand-ins', STAND_INS], ['the real rooms', ROOMS]] as const) {
+		it(`the bridge answers every troll outcome at the next handoff while a state can (${name})`, () => {
+			let answered = 0;
+			for (let seed = 1; seed <= 15; seed++) {
+				const { handoffs } = simulate(rooms, seed);
+				let bridge = 'base';
+				for (const { changes, guardian } of handoffs) {
+					const moved = changes.find((c) => c.roomId === 'ruined-bridge');
+					const answers = Object.entries(rooms['ruined-bridge']!.states).some(([, s]) => (s.from ?? ['base']).includes(bridge) && guardian && s.deeds?.includes(guardian));
+					if (answers) {
+						answered++;
+						expect(changes[0]?.roomId === 'ruined-bridge' || changes[1]?.roomId === 'ruined-bridge').toBe(true);
+						expect(moved!.reason).toBe(guardian);
+						expect(changes.find((c) => c.roomId === 'bridge-foot')?.reason).toBe(guardian);
+					} else expect(moved).toBeUndefined();
+					if (moved) bridge = moved.stateId;
+				}
 			}
-		}
-		expect(answered).toBeGreaterThan(10);
-	});
+			expect(answered).toBeGreaterThan(10);
+		});
+	}
 
 	it('turns the river every third generation after it is reached, at most five rooms, flood then silt', () => {
 		for (let seed = 1; seed <= 15; seed++) {

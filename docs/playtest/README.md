@@ -30,6 +30,8 @@ What's new for M2:
 | [gate-scoring.md](gate-scoring.md) | Turn three sheets into go / pivot / stop, plus the "also measure" items |
 | [recording-the-gate.md](recording-the-gate.md) | Record the outcome as a decision in `interview.db` and update the working plan |
 | [telemetry.md](telemetry.md) | What the game logs and how a player exports it (owned by [#9](https://github.com/adamsilverstein/a-new-adventure/issues/9)) |
+| [m3a-check.md](m3a-check.md) | The M3a check ([#291](https://github.com/adamsilverstein/a-new-adventure/issues/291)): Adam's 45 minute river session, scoring and the result block |
+| [m3a-open-items.md](m3a-open-items.md) | What only Adam can close before or at the M3a check, with times |
 | `sessions/` | Created during the test: `D.md` (designer run), `S1.md`-`S3.md`, their `-telemetry.json` exports, and `gate.md` |
 
 ## The flow

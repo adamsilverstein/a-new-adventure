@@ -4,11 +4,11 @@ Item catalogue, stacking with diminishing returns, `HeirMods`, the ember chest a
 
 | | |
 |---|---|
-| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst), `item:granted` with `source: 'chest'` (`CHEST_ITEMS`), `'shrine'` or `'gift'` (`ROOM_GIFTS`), with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
-| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` and `hidden` for `CHEST_ITEMS`, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `kingdom:reset` |
+| Emits | `magic:changed` (on `run:started` and after every `item:granted`), `spell:cast` (a cast fired), `spell:attack` (a bolt burst; a skipping bolt sends one per burst, same `id`), `heal:request` (`sourceId: 'willow-band'`, a cleared room or a guardian's yield), `item:granted` with `source: 'chest'` (`CHEST_ITEMS`), `'shrine'` or `'gift'` (`ROOM_GIFTS`), with `stack`; `chest:opened` with `kind: 'shrine'` (world/ owns the other kinds; it only builds the shrine's plinth, so magic/ owns its interaction) |
+| Consumes | `run:started`, `item:granted`, `player:cast`, `chest:opened` (`normal` and `hidden` for `CHEST_ITEMS`, `shrine`), `room:entered`, `room:exited` (drops bolts in flight), `enemy:died` and `guardian:yielded` (the willow band's clear check), `kingdom:reset` |
 | Writes | `ctx.entities.interactables` (shrine props), `kingdom.items`, `kingdom.finds`, slice `systems.magic` (`offers`: the forest shrine's item per generation; `taken`: generations that took it; `river`: the same for the river shrine) |
-| Reads | `world/rooms` (shrine props), `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact), static colliders (bolt walls) |
-| Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, riverOffer, riverShrineTaken, cooldownLeftMs, bolts }`; `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
+| Reads | `world/rooms` (shrine props), `kingdom.seed`, `.generation`, `.heir`, `.history`, `ctx.entities.damageables` (bolt contact, skip targets, whether a room is clear), static colliders (bolt walls) |
+| Debug | `__game.magic`: `{ items, stacks, mods, offer, shrineTaken, riverOffer, riverShrineTaken, cooldownLeftMs, bolts }` (each bolt with `skips` left and the ids it has `struck`); `__game.do('devBramble', x, z)` drops a test bramble in the current room until world/ builds forest brambles (#53) |
 
 ## Items
 
@@ -25,7 +25,7 @@ Pure rules and the catalogue live in `rules.ts`. Ids are data, not types, so a r
 | `kingfisher-feather` | fishers-hut `kingfisher-chest` (once per family) | `dashCharges` +1: a second dash before the cooldown | always 2 dashes; recharge x0.7 (see below) |
 | `skipping-stone` | River shrine | `spell.bounces` 1: the bolt skips on to a second target | 2 skips from four copies; nothing without a spell |
 | `reed-whistle` | River shrine | `deflectWindowMs` +60 (180 to 240 ms) | +150 ms |
-| `willow-band` | River shrine | `healOnClear` a quarter heart when a room's enemies are all down | half a heart (quarter hearts) |
+| `willow-band` | River shrine | `healOnClear` a quarter heart when a room's enemies are all down or yielded | half a heart (quarter hearts) |
 | `ferrymans-coin` | The ferryman's gift: magic/ grants it (`source: 'gift'`) the first time an heir enters ferry-landing in `cleared` (`roomGift`) | `relicBonus` x1.25 on recovered relic coins | x1.625 |
 | `lantern-moth` | otter-holt `moth-chest`, a hidden chest (once per family) | `revealRadius` 6 m: hidden chests and prizes glint through walls | 15 m |
 | `bridge-iron` | The troll's gift (guardian/, `source: 'gift'`) | `smashDamage` +1 (heavier knockback is player/'s, keyed off smash damage, #280) | +2.5 |
@@ -53,7 +53,7 @@ xychart-beta
 
 `spell.bounces` floors to whole skips (one to three stones 1, four or more 2) and is set only when a spell is active; with no skipping stone it is absent.
 
-`dashCharges` stacks like any bonus (1, 1.6, 1.96, ...). `dashChargeCount(mods)` turns it into dashes: the base 1 plus one for any feather, never a third. The part past the first copy shortens the recharge: `dashRechargeScale(mods)` is `1 - 0.2 x (dashCharges - 1)`, so 0.88 for two feathers, down to 0.7 at the limit. player/ uses both (#280).
+`dashCharges` stacks like any bonus (1, 1.6, 1.96, ...). `dashChargeCount(mods)` turns it into dashes: the base 1 plus one for any feather, never a third. The part past the first copy shortens the recharge: `dashRechargeScale(mods)` is `1 - 0.2 x (dashCharges - 1)`, so 0.88 for two feathers, down to 0.7 at the limit. Both live in `@core/types` (magic/ re-exports them), since player/ can't import magic/; player/ uses both (#280).
 
 ## Rules
 
@@ -67,8 +67,19 @@ xychart-beta
 
 - **Cast** (Q, V, middle click, LB): player/ emits `player:cast` when `mods.spell` is set. magic/ fires only if the cooldown (1.2 s) has passed, emits `spell:cast` (hud/ draws the cooldown), and launches a bolt 0.5 m in front of the heir.
 - **The bolt** (`spell.ts`, pure): 14 m/s at chest height for up to 9 m. It stops at the first static collider (a Rapier ray, so it flies over gaps and stops at walls), bursts on the first damageable that isn't the heir's, and fizzles at range. A burst emits `spell:attack` (radius and damage from `mods.spell`, `burns: true`); combat/ resolves it like a swing, so pots and brambles break and enemies take damage. The bolt and burst are unlit additive meshes with no point light: an always-present light costs every lit fragment on software GL (a suspect in CI's slow hud budget runs), and adding one per cast would recompile shaders. juice/'s impact flash lights the burst.
+- **Skips** (the skipping stone, `spell.bounces`): a bolt that bursts on anything it can hit (a foe, a pot, a bramble), not on a wall, goes on to the nearest live foe within 6 m (`BOLT.skipRange`) that none of its bursts has caught, with a fresh 9 m range (`skipBolt`). Each burst is its own `spell:attack` under the bolt's id, so combat/ credits both to the bolt and guardian/ still never takes one for the heir's own strike. A later burst carries the ids the earlier ones caught as `spare`, and combat/ leaves those alone, so a foe standing next to the second target takes one burst, not two.
 - **Burns persist** with no new save field: juice/ leaves a scorch scuff at every burning burst, and generation/ counts `spell:attack` in a room as `fought` (#63).
 - **Where it comes from**: the `ember-chest` in ember-hollow grants `ember-charm` while the family has none (`chestItem`); later copies come from the shrine. The shrine: magic/ registers an interactable (prompt `prompt.shrine`, "Receive") on every `shrine` prop in the room it enters, disabled once this generation has taken it. Using it emits `chest:opened` with `kind: 'shrine'`, and magic/ grants this generation's offer once per generation, with `stack` set to the copies the family will own.
+
+## Heal on clear (the willow band)
+
+When an `enemy:died` leaves no live enemy-team damageable in the heir's room, magic/ sends `heal:request` for `mods.healOnClear` hearts; combat/ heals up to the max and sends `player:healed`. Once per room visit.
+
+A guardian's fight is won when it kneels, so `guardian:yielded` runs the same check and the band heals then, before the spare-or-slay choice (#322). Sparing and slaying are worth the same quarter heart, for the troll and the Old Stag alike:
+
+- The kneeling guardian stays alive, but from its yield it no longer counts as a foe for the rest of the visit (its damageable is `<roomId>:<guardianId>`).
+- Slaying it afterwards doesn't heal again: the visit has already paid.
+- If another enemy is still up at the yield, the heal waits for that enemy's `enemy:died`.
 
 ## Notes
 

@@ -1,8 +1,8 @@
 import { t } from '@core/strings';
-import type { HeirLook, RoomId } from '@core/types';
+import type { HeirLook, ItemSource, RoomId } from '@core/types';
 import type { DoorTell, RoomDef } from '../world/rooms';
-import type { HeirEntry } from './family';
-import type { MapRoom } from './mapgrid';
+import type { GuardianDeed, HeirEntry, HeirFind } from './family';
+import { mapBands, type MapRoom } from './mapgrid';
 
 const SVG = 'http://www.w3.org/2000/svg';
 
@@ -123,6 +123,63 @@ export function coinLines(heir: HeirEntry, rooms: Record<RoomId, RoomDef>): stri
 	return lines;
 }
 
+/** One line per guardian outcome. A `Record`, so a new `GuardianOutcome` fails the build until it has a line. */
+export const GUARDIAN_LINES: Record<GuardianDeed['outcome'], string> = {
+	met: 'family.guardian.met',
+	spared: 'family.guardian.spared',
+	slain: 'family.guardian.slain',
+	passed: 'family.guardian.passed',
+	paid: 'family.guardian.paid',
+};
+
+/** A string keyed by region, or the plain key's text for a region without one. */
+function byArea(key: string, area: string | null): string {
+	const text = area ? t(`${key}.${area}`) : key;
+	return text === key || text === `${key}.${area}` ? t(key) : text;
+}
+
+/** "Paid the bridge troll's toll": the guardian is named by its region. */
+export const guardianLine = (deed: Pick<GuardianDeed, 'area' | 'outcome'>) => t(GUARDIAN_LINES[deed.outcome], { guardian: byArea('family.guardian.name', deed.area) });
+
+export const sealLine = (seal: { area: string | null }) => byArea('family.seal', seal.area);
+
+const LIST = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
+
+/** "After they fell, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
+export function turnLine(turn: HeirEntry['turns'][number], rooms: Record<RoomId, RoomDef>): string {
+	if (!turn.rooms.length) return t(`family.turn.${turn.kind}.unseen`);
+	const names = turn.rooms.map((id) => t('family.turn.room', { room: inSentence(roomName(rooms, id)) }));
+	return t(`family.turn.${turn.kind}`, { rooms: LIST.format(names) });
+}
+
+/**
+ * How each item with its own family-tree line (`item.<id>.tree`, magic/'s) has to be got for that
+ * line to be true: the source, and the room when the line names a place. Any other find of the item,
+ * and every item not here, reads "Found the {item}". Add an entry with each new `.tree` line.
+ */
+export const TREE_LINES: Readonly<Record<string, { source: ItemSource; roomId?: RoomId }>> = {
+	'kingfisher-feather': { source: 'chest', roomId: 'fishers-hut' },
+	'skipping-stone': { source: 'shrine', roomId: 'heron-island' },
+	'reed-whistle': { source: 'shrine', roomId: 'heron-island' },
+	'willow-band': { source: 'shrine', roomId: 'heron-island' },
+	'ferrymans-coin': { source: 'gift', roomId: 'ferry-landing' },
+	'lantern-moth': { source: 'chest', roomId: 'otter-holt' },
+	// Only the troll gives it, and the line names no room.
+	'bridge-iron': { source: 'gift' },
+};
+
+/**
+ * A find's line on the Family tab: the item's own tree line when it holds for this find, else "Found the {item}".
+ * The text lint wants a tree line to end with a full stop; the card's other lines have none, so it is trimmed here.
+ */
+export function findLine(find: HeirFind): string {
+	const when = TREE_LINES[find.itemId];
+	const key = `item.${find.itemId}.tree`;
+	const line = t(key);
+	if (when && line !== key && find.source === when.source && (!when.roomId || find.roomId === when.roomId)) return line.replace(/\.$/, '');
+	return t('family.found', { item: inSentence(itemName(find.itemId)) });
+}
+
 /** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
 export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
 	list.replaceChildren();
@@ -131,10 +188,11 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
 		for (const text of coinLines(heir, rooms)) fact('family-coins', text);
 		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
-		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
+		for (const find of heir.finds) fact('family-find', findLine(find));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
-		if (heir.guardian) fact('family-guardian', t(`family.guardian.${heir.guardian}`));
-		if (heir.sealBroken) fact('family-seal', t('family.seal'));
+		for (const deed of heir.guardians) fact('family-guardian', guardianLine(deed));
+		for (const seal of heir.seals) fact('family-seal', sealLine(seal));
+		for (const turn of heir.turns) fact('family-turn', turnLine(turn, rooms), tellIcon(turn.kind === 'flood' ? 'flooded' : 'silted'));
 		if (!facts.childElementCount) fact('family-none', t('family.none'));
 		const name = el('h3', { className: 'family-name' }, heir.name);
 		const card = el(
@@ -151,8 +209,8 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 
 /** Screen-reader and detail-line text for one map room. */
 export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>): string {
-	const parts = [roomName(rooms, room.roomId)];
-	parts.push(room.stateLabel ? t('map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged'));
+	const parts = [t('map.room', { room: roomName(rooms, room.roomId), area: t(`map.area.${room.area}`) })];
+	parts.push(room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged'));
 	for (const relic of room.relics) parts.push(t('map.relic', { heir: relic.heirName, coins: relic.coins }));
 	if (room.stash) parts.push(t('map.stash'));
 	if (room.current) parts.push(t('map.here'));
@@ -170,8 +228,19 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	// Rows and columns with no known room shrink to a gap: distance still reads, without a wall of empty space.
 	const track = (from: number, to: number, used: Set<number>, size: string) =>
 		Array.from({ length: to - from + 1 }, (_, i) => (used.has(from + i) ? size : 'var(--map-empty)')).join(' ');
-	grid.style.gridTemplateColumns = track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)');
+	// The first column is room for the region names; each region's rows sit on a band (the forest, the river above it).
+	grid.style.gridTemplateColumns = `var(--map-band-name) ${track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)')}`;
 	grid.style.gridTemplateRows = track(minY, maxY, new Set(known.map((r) => r.cell.y)), 'var(--map-row)');
+	for (const band of mapBands(known)) {
+		// The name is the band's child, so it sticks only as far as its own band runs.
+		const name = el('span', { className: 'map-band-name' }, t(`map.area.${band.area}`).replace(/^./, (c) => c.toUpperCase()));
+		const strip = el('div', { className: `map-band map-band-${band.area}` }, name);
+		strip.style.gridRow = `${band.from - minY + 1} / ${band.to - minY + 2}`;
+		strip.dataset.area = name.dataset.area = band.area;
+		// Each room's label names its region, so the bands are for the eye only.
+		strip.setAttribute('aria-hidden', 'true');
+		grid.append(strip);
+	}
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
@@ -185,15 +254,25 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			el('span', { className: 'map-name' }, roomName(rooms, room.roomId)),
 			marks,
 		);
-		cell.style.gridColumn = String(room.cell.x - minX + 1);
+		cell.style.gridColumn = String(room.cell.x - minX + 2);
 		cell.style.gridRow = String(room.cell.y - minY + 1);
 		// Map cells, for direction moves (the grid tracks are not to scale once empty rows shrink).
 		cell.dataset.x = String(room.cell.x);
 		cell.dataset.y = String(room.cell.y);
 		cell.setAttribute('aria-label', text);
 		if (room.current) cell.setAttribute('aria-current', 'location');
+		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
-		cell.addEventListener('focus', () => (detail.textContent = text));
+		cell.addEventListener('focus', () => {
+			detail.textContent = text;
+			// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
+			const panel = detail.parentElement;
+			if (!panel) return;
+			cell.scrollIntoView({ block: 'nearest' });
+			const ring = 0.4 * parseFloat(getComputedStyle(cell).fontSize);
+			const under = cell.getBoundingClientRect().bottom + ring - detail.getBoundingClientRect().top;
+			if (under > 0) panel.scrollTop += under;
+		});
 		grid.append(cell);
 	}
 	const here = known.find((r) => r.current);

@@ -75,6 +75,9 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
+| `screen.ts` | `keepOnScreen`: slides a world-anchored label's anchor so the whole label stays inside the overlay (#339). hud/ (bubbles, interact prompt) and loot/ (float text) use it |
+
+`t()` also turns "in the {place}" (or "our", "my", and a leading "In") into the room's own preposition, "at the weir" or "on the ruined bridge", from the table world/ registers with `registerPrepositions()` (`world/rooms/prepositions.ts`, #340). This bends rule 3: it changes every string, not one line, and puts English grammar in the string table. It was kept for M3a because one swap fixed some fifty lines and covers new ones; an explicit place token (`{lastPlaceIn}`) is the localisable way if that matters later.
 
 ## Event catalogue
 
@@ -98,6 +101,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |
+| Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset` | core (paused/resumed: settings) |

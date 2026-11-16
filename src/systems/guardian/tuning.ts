@@ -130,6 +130,52 @@ export const SEAL_KEEPERS: Record<string, string> = {
 };
 
 /**
+ * After a seal breaks (#215): the caption that says where to go next and, for a
+ * seal with a way on beyond it, the block in its room the light runs to (the
+ * river seal's castle portcullis).
+ */
+export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
+	'seal-stone': { caption: 'seal.after.forest' },
+	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
+};
+
+/**
+ * The caption key for a seal just broken. The forest seal's names the river door and the
+ * waystone (#334), so it waits for the river: while that is shut it is the plain one.
+ */
+export function sealCaption(sealId: string, riverOpen: boolean): string {
+	const next = SEAL_NEXT[sealId]?.caption ?? 'seal.after';
+	return next === 'seal.after.forest' && !riverOpen ? 'seal.after' : next;
+}
+
+/** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
+export const TOLLS: Record<string, number> = { troll: 30 };
+
+/** The item a guardian gives once, after two generations of friendship (a spare, then a later heir let past). */
+export const GIFTS: Record<string, string> = { troll: 'bridge-iron' };
+
+/**
+ * Talking to the troll and paying its toll. It guards from the deck, so the
+ * heir talks to it from the bank: the talk reach covers the deck's south end.
+ */
+export const TALK = {
+	/** Talk prompt reach from the troll's centre. */
+	radius: 7,
+	/** Its head, where its lines show. */
+	headY: 3,
+	/** Reach of the toll post's "Pay" prompt. */
+	postRadius: 1.8,
+	/** A friendly troll with its gift due hands it over once the heir comes this close. */
+	giftRange: 4.5,
+} as const;
+
+/**
+ * The gift: a push-in that frames the troll and the heir while the item is handed over (beats in gift.ts).
+ * Hidden pins, as for every cinematic (#146).
+ */
+export const GIFT_SHOT = { id: 'troll-gift', distance: 10, pushMs: 600, holdMs: 3400, skipAfterMs: 1200 } as const;
+
+/**
  * The bridge troll (Old Tollan, M3a). Seconds, metres, metres per second,
  * hearts. Big and slow: it lumbers along the deck and holds the heir at club
  * length. Crowding it draws the sweep; standing off draws the slam (which
@@ -224,6 +270,13 @@ export const TROLL: TrollTuning = {
 	retreat: { time: 0.6, speed: 4 },
 	knockScale: 0.08,
 };
+
+/**
+ * The walls that bar the deck to a heir carried in by a held move (#334): `inset` inside
+ * each edge, so the heir's centre stops short of the deck. They stand for `linger` seconds
+ * after the move is let go, while the heir's run dies away. Metres.
+ */
+export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25 } as const;
 
 /** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
 export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

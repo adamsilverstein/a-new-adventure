@@ -77,7 +77,7 @@ Rules in `region.ts`. The flood clock is `riverReachedIn` in the slice: the gene
 
 - **Kind:** `flood` unless the last river turn was a flood, then `silt`. If no room can take that kind, the other; if none can, there is no turn.
 - **Rooms:** up to five river rooms not already among this handoff's 2-3 changes, picked by `Rng(seed).fork('region:<n>')`, each moved to a successor listing `flood`. A successor whose tell is `silted` is a silt state (it follows a flooded one); any other `flood` state is a flood.
-- Decided at the death with the heir and saved in `pending`, so a reload never rerolls it. At the handoff it is pushed to `kingdom.regionEvents`, and `region:event { area, kind, generation, rooms }` fires once after `generation:started`, before the `room:changed` lines (the turn's own changes come last, `reason: 'flood'`). `changedRooms` includes them. They are not in the heir's `history[].changes` or note: they aren't the heir's deeds.
+- Decided at the death with the heir and saved in `pending`, so a reload never rerolls it. At the handoff it is pushed to `kingdom.regionEvents`, and `region:event { area, kind, generation, rooms }` fires once after `generation:started`, before the `room:changed` lines (the turn's own changes come last, `reason: 'flood'`). `changedRooms` includes them. They are not in the heir's `history[].changes`, since they aren't the heir's deeds, but the note gets a line for each room the turn changed (`note.change.<room>.<state>`), after the heir's own changes, so the next heir learns what the river did (#310).
 
 **For hud/ (W3-02) and the family tree (W3-03).** The card's river line reads `region:event`, or after a reload `kingdom.regionEvents.find((e) => e.generation === generation)`. Each entry has the kind and the rooms. story/ (W2-07) announces it with one chronicle line and one village bark on the same event.
 
@@ -95,7 +95,7 @@ With 15 forest rooms at two states each, the kingdom keeps changing well past th
 
 - **Each heir's look** (#59): `heir.look = lookFor(seed, generation, ageFor(generation))` from `src/art`, written at the handoff, so it is saved before the next heir is drawn and never rerolls. Ages run young, adult, old down the line, then round again (`ageFor` in `rules.ts`). `game:ready` backfills a missing look (M1 saves, fresh kingdoms). The fallen heir's look is copied into their `history` record for the family tree.
 - Always holds the family heirloom, `founders-gauntlets`. Opening it (once per generation) emits `item:granted { itemId, source: 'inherited-chest' }`; magic/ records it in `kingdom.items` and `.finds` (#56). Found magic stays with the family (D11): `kingdom.items` persists across generations, so later heirs keep it even if they skip the chest.
-- Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
+- Generation 1 finds the founder's note. Later heirs find a note from the one who fell: where they died and one line per changed room, the river's turn included, e.g. *"I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The gauntlets are yours now."*
 - hud/ (#43) renders `note:shown` as its parchment card and `item:granted` as a toast; generation/ registers the item name as `item.founders-gauntlets`.
 
 ## The grandfather's chest (#70)
@@ -132,7 +132,7 @@ sequenceDiagram
 
 ## Adding a variant
 
-Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."*
+Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."* River states don't edit `notes.ts`: their notes sit in the room file's `content.notes` (see world/'s README, River room content) and arrive here as `RIVER_NOTES`. A guardian deed that changes no room (sparing a troll whose bridge is already mended) gets `note.deed.<room>.<deed>` instead, when that key exists (#340).
 
 ## Debug
 

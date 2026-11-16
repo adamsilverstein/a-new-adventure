@@ -23,6 +23,7 @@ One sheet per content batch (D34): what Adam reads to pass or return it against 
    | `characters` | Every `story.<role>.*` line and the speaker's name |
    | `items` | `item.<id>`, `item.<id>.desc` and `item.<id>.tree` |
    | `keys` | Any other key, or a prefix ending in `.` |
+   | `screen` | Screen templates that show the batch's text, such as the Family tab's `family.found` ("Found the {item}"). Listed under "Screen text"; the guide has no rules for their prefix, so the lint skips the key-kind check for them |
    | `unsure` | Keys the author isn't sure of. Adam reads all of them |
 
 2. Run `npm run review-sheet -- docs/review/<batch>.json --shots`. It screenshots each room-state from the real game (headless, sound off) into `docs/review/<batch>/`, writes `docs/review/<batch>.md`, and exits 1 if any line fails the lint or a key is missing. Fix those before asking for review. Without `--shots` it rebuilds the sheet and keeps the screenshots it has.

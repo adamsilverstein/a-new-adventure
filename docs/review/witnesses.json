@@ -1,0 +1,33 @@
+{
+	"batch": "witnesses",
+	"rooms": [],
+	"characters": ["ferryman", "miller", "miller-child", "fisher-child"],
+	"items": [],
+	"keys": [
+		"story.elder.river.",
+		"story.child.river.",
+		"story.shopkeeper.river.",
+		"story.widow.river.",
+		"story.woodcutter.river.",
+		"story.chronicle.river."
+	],
+	"unsure": [
+		"story.ferryman.mended",
+		"story.ferryman.fallen",
+		"story.ferryman.paid",
+		"story.miller.ferry",
+		"story.miller.fallen",
+		"story.fisher-child.fallen",
+		"story.elder.river.fallen",
+		"story.shopkeeper.river.paid",
+		"story.woodcutter.river.mended",
+		"story.chronicle.river.mended-spared",
+		"story.chronicle.river.mended-paid",
+		"story.chronicle.river.fallen",
+		"story.chronicle.river.ford",
+		"story.miller.changed",
+		"story.chronicle.river.seal",
+		"story.fisher-child.flood",
+		"story.fisher-child.silt"
+	]
+}

@@ -25,12 +25,18 @@ const look = (seed: number, age: 'young' | 'adult' | 'old') => ({ seed, age, par
  * Osric picked up Aldric's coins; Jory's still lie there, though his record
  * (from loose coins at death) says none were lost. Aldric's death also
  * scorched the bramble path, where no heir has been.
+ *
+ * Seed 6, not AI2's 3: since #295 the quiet changes land in rooms the family
+ * has entered, so a seen room besides the market street changes at Osric's
+ * death. That makes `chronicle.remembers` as specific as `chronicle.elders`,
+ * and the seeded draw between them picks elders on seed 6 (remembers on 3),
+ * before and after remembers dropped to half weight (#323).
  */
 function ai2Kingdom(kingdomId: string): KingdomSave {
 	return {
 		version: 1,
 		kingdomId,
-		seed: 3,
+		seed: 6,
 		generation: 3,
 		heir: { name: 'Osric', generation: 3, look: look(303, 'old') },
 		bank: 6,
@@ -94,9 +100,10 @@ test('the gen 4 card names the whole line, and the Family tab tracks every heirâ
 	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 8000 });
 	await capture(page, `${MEDIA}/after-1-card.png`);
 	const text = (await card.textContent()) ?? '';
-	expect(text).toContain('First Aldric, then Jory, then Osric, who fell in the market street.');
-	// The bramble path is off the map: never named.
-	expect(text).not.toMatch(/bramble path|one other place/i);
+	expect(text).toContain('First Aldric, then Jory, then Osric, who fell on the market street.');
+	// The bramble path is off the map: never named. Since #295 the other changed room is
+	// one an heir has seen, so the card may count it ("and one other place").
+	expect(text).not.toMatch(/bramble path/i);
 
 	await page.getByRole('button', { name: /^Continue as / }).click();
 	await page.waitForFunction(() => window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'));

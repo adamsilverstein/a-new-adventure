@@ -9,6 +9,26 @@ export const MINIMAP_REACH = { x: 2, y: 3 };
  * column and the spell glyph at the bottom. Shares of the overlay's size.
  */
 export const MINIMAP_MAX_SHARE = { width: 0.3, height: 0.45 };
+/**
+ * Most of the screen the rooms themselves may cover (#339). The band above
+ * keeps the minimap off the toasts and the spell glyph; this keeps it a
+ * glance in the corner once the river is known too, so it never covers a
+ * room's own tells. Past it the rooms shrink, then show fewer rows.
+ */
+export const MINIMAP_ROOMS_SHARE = { width: 0.14, height: 0.19 };
+
+/**
+ * The px the rooms may fill on an overlay of `screen` size with font size
+ * `em`: the band (#245), less the box's 4em offset and padding, and never
+ * more than MINIMAP_ROOMS_SHARE.
+ */
+export function minimapRoom(screen: { width: number; height: number }, em: number): { width: number; height: number } {
+	return {
+		width: Math.min(screen.width * MINIMAP_MAX_SHARE.width - em, screen.width * MINIMAP_ROOMS_SHARE.width),
+		height: Math.min(screen.height * MINIMAP_MAX_SHARE.height - 5 * em, screen.height * MINIMAP_ROOMS_SHARE.height),
+	};
+}
+
 /** Smallest scale before the minimap shows fewer rows instead of shrinking further. */
 export const MINIMAP_MIN_SCALE = 0.5;
 /**
@@ -214,5 +234,7 @@ export class Minimap {
 
 	private sync(): void {
 		this.root.dataset.visible = String(this.visible);
+		// hud/'s speech bubbles keep under it while it shows (#339).
+		this.root.dataset.keepClear = String(this.visible);
 	}
 }

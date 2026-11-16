@@ -25,12 +25,15 @@ export const TEACH_SECONDS = 20;
 export const TEACH_DONE_SECONDS = 1.5;
 /** Real seconds the Cast line stays up. */
 export const CAST_SECONDS = 6;
+/** Real seconds the deflect line stays up: long enough for a perched caster's first bolt or two to arrive. */
+export const DEFLECT_SECONDS = 12;
 
 /**
  * First-run controls (#211): a small panel above the toasts listing move,
  * attack, dash and interact for the device in use. Each line ticks off once
  * it is tried, and the panel goes when all four are done or after
- * TEACH_SECONDS. The same panel later carries the one-line Cast hint.
+ * TEACH_SECONDS. The same panel later carries the one-line Cast hint and the
+ * deflect hint at the first perched caster (#286).
  */
 export class TeachPanel {
 	readonly root = document.createElement('div');
@@ -38,7 +41,7 @@ export class TeachPanel {
 	private readonly castRow = document.createElement('p');
 	private done = new Set<TeachStep>();
 	private left = 0;
-	mode: 'none' | 'controls' | 'cast' = 'none';
+	mode: 'none' | 'controls' | 'cast' | 'deflect' = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
 		this.root.className = 'hud-teach';
@@ -103,8 +106,39 @@ export class TeachPanel {
 		this.mode = 'cast';
 		this.left = CAST_SECONDS;
 		this.root.dataset.mode = 'cast';
+		delete this.castRow.dataset.done;
 		this.castRow.textContent = text;
 		this.root.hidden = false;
+	}
+
+	/** One line on sending a bolt back, behind the Attack key caps. Replaces whatever is up. */
+	showDeflect(keys: string[], device: TeachDevice, text: string): void {
+		this.mode = 'deflect';
+		this.left = DEFLECT_SECONDS;
+		this.root.dataset.mode = 'deflect';
+		this.root.dataset.device = device;
+		delete this.castRow.dataset.done;
+		const caps = document.createElement('span');
+		caps.className = 'hud-teach-keys';
+		caps.append(
+			...keys.map((k) => {
+				const cap = document.createElement('kbd');
+				cap.textContent = k;
+				return cap;
+			}),
+		);
+		const label = document.createElement('span');
+		label.className = 'hud-teach-label';
+		label.textContent = text;
+		this.castRow.replaceChildren(caps, label);
+		this.root.hidden = false;
+	}
+
+	/** The heir sent a bolt back: tick the deflect line off and let it go. */
+	deflected(): void {
+		if (this.mode !== 'deflect' || this.castRow.dataset.done) return;
+		this.castRow.dataset.done = 'true';
+		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}
 
 	hide(): void {
@@ -128,6 +162,7 @@ export class TeachPanel {
 	get text(): string | null {
 		if (this.root.hidden) return null;
 		if (this.mode === 'cast') return this.castRow.textContent;
+		if (this.mode === 'deflect') return `${[...this.castRow.querySelectorAll('kbd')].map((k) => k.textContent).join(' ')} ${this.castRow.querySelector('.hud-teach-label')!.textContent}`;
 		return [...this.rows.values()]
 			.map((r) => `${[...r.querySelectorAll('kbd')].map((k) => k.textContent).join(' ')} ${r.querySelector('.hud-teach-label')!.textContent}`)
 			.join(', ');

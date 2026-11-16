@@ -129,3 +129,13 @@ export function clampToRoom(p: Vec3, size: { width: number; depth: number }, mar
 	const hz = Math.max(0, size.depth / 2 - margin);
 	return { x: Math.min(hx, Math.max(-hx, p.x)), y: 0, z: Math.min(hz, Math.max(-hz, p.z)) };
 }
+
+/** Whether `pouch` covers a spend of `coins`: a whole number of at least one coin, all or nothing. */
+export function canSpend(pouch: number, coins: number): boolean {
+	return Number.isInteger(coins) && coins >= 1 && coins <= pouch;
+}
+
+/** Coins a recovered relic pays with `bonus` (`HeirMods.relicBonus`), to the nearest coin and never fewer than it held. */
+export function relicPayout(coins: number, bonus: number): number {
+	return Number.isFinite(bonus) ? Math.max(coins, Math.round(coins * bonus)) : coins;
+}

@@ -25,6 +25,7 @@ describe('buildFacts', () => {
 			// Room names come from world/'s string table, absent in a unit test.
 			lastPlace: 'room.forest-edge',
 			lastArea: 'forest',
+			lastAreaDeaths: 1,
 			lastRoomDeaths: 1,
 			lastRoomDeathsWord: 'One',
 			lastRelicWaiting: true,
@@ -65,13 +66,43 @@ describe('buildFacts', () => {
 			'guardian:old-stag:slain': 0,
 			'guardian:old-stag:disposition': 'friendly',
 			'guardian:old-stag:last': 'spared',
+			'guardian:old-stag:paid': 0,
+			'guardian:old-stag:gifted': false,
 			guardiansSpared: 1,
 			guardiansSlain: 0,
 			'seal:forest-seal': false,
 			sealsBroken: 0,
+			riverTurns: 0,
 			pouch: 7,
 			runRooms: 2,
 		});
+	});
+
+	it("names who paid, spared or slew a guardian last, and this generation's ending (#278)", () => {
+		const save = threeGenerations();
+		save.guardians.troll = {
+			met: [1, 2, 3],
+			fought: 1,
+			spared: 1,
+			slain: 0,
+			paid: 1,
+			gifted: true,
+			lastOutcome: 'passed',
+			disposition: 'friendly',
+			deeds: [
+				{ generation: 1, heirName: 'Aldric', outcome: 'paid' },
+				{ generation: 2, heirName: 'Brenna', outcome: 'spared' },
+				{ generation: 3, heirName: 'Cedric', outcome: 'passed' },
+			],
+		};
+		const f = buildFacts(save, ROOMS);
+		expect(f).toMatchObject({ 'guardian:troll:paid': 1, 'guardian:troll:gifted': true, 'guardian:troll:now': 'passed', trollPayer: 'Aldric', trollSparer: 'Brenna' });
+		expect(f).not.toHaveProperty('trollSlayer');
+		expect(lineVars(f)).toMatchObject({ trollPayer: 'Aldric', trollSparer: 'Brenna' });
+		// A guardian id with a dash: `old-stag` names `oldStagSparer`. An earlier generation's ending is not `now`.
+		save.guardians['old-stag']!.deeds = [{ generation: 2, heirName: 'Brenna', outcome: 'spared' }];
+		expect(buildFacts(save, ROOMS)).toMatchObject({ oldStagSparer: 'Brenna' });
+		expect(buildFacts(save, ROOMS)).not.toHaveProperty('guardian:old-stag:now');
 	});
 
 	it('names a changed room other than where the last heir fell, and counts the rest', () => {

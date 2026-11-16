@@ -116,6 +116,102 @@ export function bubblePlacement(ndc: { x: number; y: number; z: number }, width:
 	};
 }
 
+/** How far a bubble above its speaker may come down from its anchor, as a share of the way to the feet: the anchor sits a little over the head. */
+export const BUBBLE_HEAD_ROOM = 0.2;
+/** Narrowest a bubble beside its speaker gets, in em; with less room it stays above. */
+export const BUBBLE_SIDE_MIN_EM = 8;
+
+/** Where a world bubble sits against its speaker (#339): above, or beside when above would cover them. */
+export type BubbleSide = { side: 'above' } | { side: 'left' | 'right'; x: number; width: number };
+
+/** A box on screen, in px. */
+export interface ScreenRect {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+/**
+ * A bubble beside its speaker on `side`, narrowed to the room there: `x` is
+ * its near edge and `width` its widest, border included. Null when the room
+ * is under BUBBLE_SIDE_MIN_EM. Half the speaker's width on screen comes from
+ * their height (head to feet): wide enough for the troll and its club, never
+ * under an em.
+ */
+export function bubbleBeside(
+	side: 'left' | 'right',
+	head: { x: number; y: number },
+	feet: { x: number; y: number },
+	bubbleWidth: number,
+	gap: number,
+	screenWidth: number,
+	margin: number,
+	em: number,
+): { side: 'left' | 'right'; x: number; width: number } | null {
+	const half = Math.max(em, Math.max(0, feet.y - head.y) * 0.65);
+	const x = side === 'right' ? head.x + half + gap : head.x - half - gap;
+	const room = side === 'right' ? screenWidth - margin - x : x - margin;
+	return room < BUBBLE_SIDE_MIN_EM * em ? null : { side, x, width: Math.min(room, bubbleWidth) };
+}
+
+/**
+ * Which side of its speaker a world bubble goes (#339). Above while, held
+ * below `top`, its foot still clears the speaker's head. Otherwise (a tall
+ * bubble at a big text size, a speaker near the top of the screen) it goes
+ * beside them (bubbleBeside): the right, unless it can't take the bubble
+ * whole and the left has more room, since the top left holds the hearts and
+ * the pouch. `head` is the bubble's anchor and `feet` the ground under it,
+ * both in px; `bubble` is its size above, `gap` the space to its anchor
+ * above in px, and `besideGap` the space to the speaker beside.
+ *
+ * `was` is the side it had last frame. A bubble keeps its side while that
+ * still has room, and only goes back above with an em to spare, so a panning
+ * camera doesn't flip or rewrap it from frame to frame.
+ */
+export function bubbleSide(
+	head: { x: number; y: number },
+	feet: { x: number; y: number },
+	bubble: { width: number; height: number },
+	gap: number,
+	besideGap: number,
+	screen: { width: number; height: number },
+	top: number,
+	margin: number,
+	em: number,
+	was: BubbleSide['side'] = 'above',
+): BubbleSide {
+	const body = Math.max(0, feet.y - head.y);
+	const foot = Math.max(head.y, top + bubble.height + gap) - gap;
+	if (foot <= head.y + BUBBLE_HEAD_ROOM * body - (was === 'above' ? 0 : em)) return { side: 'above' };
+	const beside = (side: 'left' | 'right') => bubbleBeside(side, head, feet, bubble.width, besideGap, screen.width, margin, em);
+	if (was !== 'above') {
+		const kept = beside(was);
+		if (kept) return kept;
+	}
+	const right = beside('right');
+	const left = beside('left');
+	const onRight = !!right && (right.width >= bubble.width || right.width + em >= (left?.width ?? 0));
+	return (onRight ? right : (left ?? right)) ?? { side: 'above' };
+}
+
+/**
+ * The topmost a bubble spanning `left` to `right` may sit: under `top` and
+ * under every rect in `clear` it would cross (#339): the heir's name and an
+ * always-on minimap on the right, the hearts and the pouch on the left,
+ * with `gap` px under each.
+ */
+export function clearBelow(left: number, right: number, clear: ScreenRect[], top: number, gap = 0): number {
+	return clear.reduce((low, r) => (r.left < right && left < r.right ? Math.max(low, r.bottom + gap) : low), top);
+}
+
+/** The middle of a bubble beside its speaker: level with their middle, but whole between `top` and the screen's foot. */
+export function bubbleSideY(head: number, feet: number, height: number, top: number, screenHeight: number, margin: number): number {
+	const low = top + height / 2;
+	const high = screenHeight - margin - height / 2;
+	return high < low ? low : Math.min(high, Math.max(low, (head + feet) / 2));
+}
+
 /** Longest lone frame the card counts, so a hitch on boot or death can't eat the card unseen. */
 export const CARD_HITCH_SECONDS = 0.1;
 
@@ -126,4 +222,59 @@ export const CARD_HITCH_SECONDS = 0.1;
  */
 export function cardFrameSeconds(realDt: number, lastFrameSlow: boolean): number {
 	return realDt > CARD_HITCH_SECONDS && !lastFrameSlow ? CARD_HITCH_SECONDS : realDt;
+}
+
+/** The price in a prompt's label ("Pay 30" -> 30), or null when it names none. */
+export function promptCost(label: string): number | null {
+	const digits = /\d+/.exec(label);
+	return digits ? Number(digits[0]) : null;
+}
+
+/** Runs whose first perched caster gets the deflect hint, until the family has sent a bolt back. */
+export const DEFLECT_HINT_RUNS = 3;
+
+/** What the family knows about deflecting, saved in hud/'s kingdom slice. */
+export interface DeflectLessons {
+	/** Runs the hint has been shown in. */
+	shown: number;
+	/** A bolt has been sent back at least once. */
+	deflected: boolean;
+	/** Generation the hint last showed in: one heir is one run, so a reload mid-run doesn't count it twice. */
+	generation?: number;
+}
+
+/** Whether a perched caster met by the heir of `generation` should bring up the deflect hint. */
+export function wantsDeflectHint(lessons: DeflectLessons, generation: number): boolean {
+	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
+}
+
+/**
+ * Whether a guardian's talk prompt closing means its fight began. `talkOpen` is null when the prompt
+ * is gone (the room is being left). guardian/ also closes it when the heir goes down, which is no fight.
+ */
+export function parleyEnded(wasOpen: boolean, talkOpen: boolean | null, heirUp: boolean): boolean {
+	return wasOpen && talkOpen === false && heirUp;
+}
+
+/** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */
+export function splitSentences(text: string): string[] {
+	return text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? (text ? [text] : []);
+}
+
+/**
+ * How many sentences from `from` make the next page of a long note: as many as `fits` allows,
+ * and always at least one, so a single over-long sentence still shows.
+ */
+export function pageEnd(sentences: readonly string[], from: number, fits: (text: string) => boolean): number {
+	let end = from + 1;
+	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
+	return Math.min(end, sentences.length);
+}
+
+/**
+ * Whether the seal a just-resolved guardian keeps still stands, so the outcome can point on to it.
+ * guardian/ names that seal on `guardian:resolved` (#285); without it, the M2 rule: no seal broken anywhere.
+ */
+export function sealStands(seal: { broken: boolean } | undefined, seals: Record<string, { broken: boolean } | undefined>): boolean {
+	return seal ? !seal.broken : !Object.values(seals).some((s) => s?.broken);
 }

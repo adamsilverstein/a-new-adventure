@@ -145,7 +145,7 @@ test('breaking the seal writes kingdom.seals and survives a reload', async ({ pa
 		g.do('placeSeal', 'seal-stone', 0, -2);
 		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.6 });
 	});
-	expect((await hook(page)).seal).toEqual({ sealId: 'seal-stone', ready: true, broken: false });
+	expect((await hook(page)).seal).toEqual({ sealId: 'seal-stone', ready: true, broken: false, way: { run: 0, glow: 0 } });
 	await page.keyboard.press('KeyE');
 	await page.waitForFunction(() => (window.__game as GuardianHook).events.includes('seal:broken'));
 	const seal = (await hook(page)).kingdom.seals['seal-stone'];
@@ -188,7 +188,7 @@ test('the seal-break cinematic plays through and hands control back', async ({ p
 	expect(await controllable(page)).toBe(true);
 	expect(await page.evaluate(() => (window.__game as unknown as { sealShow: unknown }).sealShow)).toBeNull();
 	// The beat after it: a caption with the next step (#215).
-	await expect(page.locator('.hud-captions')).toContainText('Go home and tell the family.');
+	await expect(page.locator('.hud-captions')).toContainText('The lit waystone leads home.');
 });
 
 test('the seal-break cinematic can be skipped after 2 s, not before', async ({ page }) => {

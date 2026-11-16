@@ -43,6 +43,7 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			f.lastArea = rooms[last.roomId]?.area ?? 'village';
 			f.lastRoomDeaths = (f[`deaths:${last.roomId}`] as number | undefined) ?? 0;
 			f.lastRoomDeathsWord = countWord(f.lastRoomDeaths);
+			f.lastAreaDeaths = deaths.filter((h) => h.roomId && (rooms[h.roomId]?.area ?? 'village') === f.lastArea).length;
 			if (save.relics.some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
 		}
 		const lastFound = last.finds?.[last.finds.length - 1];
@@ -126,6 +127,17 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		f[`guardian:${id}:slain`] = g.slain;
 		f[`guardian:${id}:disposition`] = g.disposition;
 		if (g.lastOutcome) f[`guardian:${id}:last`] = g.lastOutcome;
+		// M3a (#278): tolls paid, the gift, this generation's ending, and who paid, spared or slew it last.
+		f[`guardian:${id}:paid`] = g.paid ?? 0;
+		f[`guardian:${id}:gifted`] = g.gifted ?? false;
+		const deeds = g.deeds ?? [];
+		const now = deeds.at(-1);
+		if (now && now.generation === generation) f[`guardian:${id}:now`] = now.outcome;
+		const name = camel(id);
+		for (const [outcome, role] of [['paid', 'Payer'], ['spared', 'Sparer'], ['slain', 'Slayer']] as const) {
+			const by = [...deeds].reverse().find((d) => d.outcome === outcome);
+			if (by) f[`${name}${role}`] = by.heirName;
+		}
 		spared += g.spared;
 		slain += g.slain;
 	}
@@ -137,6 +149,22 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		if (s.broken) sealsBroken++;
 	}
 	f.sealsBroken = sealsBroken;
+	// Lit waystones (D35): world/ lights a pair when its seal breaks, or at the next run start for an older save.
+	for (const [id, w] of Object.entries(save.waystones)) if (w.lit) f[`waystone:${id}`] = true;
+
+	// The river's turns (D37). This handoff's turn is saved before generation:started, so the
+	// chronicle sees it. Like changedPlace, only a room an heir has seen is named.
+	const turns = save.regionEvents.filter((e) => e.area === 'river');
+	f.riverTurns = turns.length;
+	const lastTurn = turns[turns.length - 1];
+	if (lastTurn) {
+		f.lastRiverTurn = lastTurn.kind;
+		if (lastTurn.generation === generation) {
+			f.riverTurn = lastTurn.kind;
+			const seen = [...lastTurn.rooms].sort().find((id) => save.rooms[id]?.visited);
+			if (seen) f.riverTurnPlace = placeName(rooms, seen);
+		}
+	}
 
 	// This run.
 	if (run) {
@@ -145,6 +173,9 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 	}
 	return f;
 }
+
+/** A guardian id as a fact name: `old-stag` becomes `oldStag`. */
+const camel = (id: string): string => id.replace(/-(\w)/g, (_, c: string) => c.toUpperCase());
 
 /** Past heirs this many or fewer are all named in `heirLine`; past that, the middle ones are counted. */
 export const HEIR_LINE_NAMES = 4;

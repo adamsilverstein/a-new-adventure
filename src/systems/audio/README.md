@@ -63,8 +63,8 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `troll-stuck` | sfx | the club stuck in the deck: the haft groaning as it's wrenched at, splinters, an annoyed grunt | guardian/, a missed slam |
 | `troll-sit` | sfx | the deck taking its weight, a long grumbling breath out, and two low guitar notes falling a minor third | guardian/, the yield (spare or slay opens) |
 | `troll-fall` | sfx | a sinking groan, a crash on the deck, water thrown up from the river, one dark low guitar note | guardian/, the killing blow |
-| `troll-laugh` | sfx | a slow, low laugh: four "hoh"s, each a little lower | free for the toll post (W2-04) and the troll's lines |
-| `toll-coins` | sfx | coins counted out into a big palm, the pouch closing, a satisfied hum | free for `guardian:toll` (the toll post, W2-04) |
+| `troll-laugh` | sfx | a slow, low laugh: four "hoh"s, each a little lower | guardian/, the troll laughing as it is spared and as it gives its gift |
+| `toll-coins` | sfx | coins counted out into a big palm, the pouch closing, a satisfied hum | guardian/, the toll paid at the troll's post |
 | `plank-break` | sfx | a sharp crack, splinters, and the pieces dropping into the river | guardian/, a weak plank the slam breaks |
 | `river-seal-crack` | sfx | the seal's stone splitting with the river rushing into the gap and bubbling up, under the rising shimmer | guardian/, the crack beat of the river seal's break |
 | `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break (the river seal plays `river-seal-crack`) |

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { Rng } from '@core/rng';
 import { ROOMS } from '../../world/rooms';
 import { buildFacts } from '../facts';
 import { threeGenerations } from '../fixtures/three-generations';
-import { placeholders, validateStorylets } from '../storylets';
+import { pick, placeholders, validateStorylets } from '../storylets';
 import { STORYLETS, STORY_STRINGS } from '.';
 import { EXCLAIM_GRANDFATHERED, STORY_TOKENS, kindOf, lintLines, multiHeirPlaceOk, wordCount } from './lint';
 import { WITNESS_NAMES } from './witnesses';
@@ -18,7 +19,7 @@ describe('story content', () => {
 	it('knows every fact the snapshot builds as a token', () => {
 		for (const fact of Object.keys(buildFacts(threeGenerations(), ROOMS)).filter((f) => /^\w+$/.test(f))) expect(STORY_TOKENS, fact).toContain(fact);
 	});
-	const perId = /^(room|visited|deaths|relic|item|guardian|seal):[\w-]+(:\w+)?$/;
+	const perId = /^(room|visited|deaths|relic|item|guardian|seal|waystone):[\w-]+(:\w+)?$/;
 
 	it('only uses placeholders the facts provide', () => {
 		for (const s of STORYLETS) for (const name of placeholders(STORY_STRINGS[s.line] ?? '')) expect(known, `${s.id} uses {${name}}`).toContain(name);
@@ -46,6 +47,21 @@ describe('story content', () => {
 		for (const s of STORYLETS.filter((x) => x.channel === 'chronicle' && x.when.lastCause === 'died' && !x.when.lastPlace)) {
 			expect(STORY_STRINGS[s.line], s.id).toContain('{lastPlace}');
 		}
+	});
+
+	it('draws the family line about twice as often as "the kingdom remembers" from generation 3 on (#323)', () => {
+		// A death in a seen room with another seen room changed: the usual handoff since #295.
+		const facts = { lastCause: 'died', lastPlace: 'market street', changedElsewhere: true, generation: 4 };
+		const drawn: Record<string, number> = {};
+		// The rng index.ts forks for a generation's card.
+		for (let seed = 1; seed <= 3000; seed++) {
+			const id = pick(STORYLETS, 'chronicle', facts, {}, 4, new Rng(seed).fork('story:4:chronicle:0'))!.id;
+			drawn[id] = (drawn[id] ?? 0) + 1;
+		}
+		expect(Object.keys(drawn).sort()).toEqual(['chronicle.elders', 'chronicle.remembers']);
+		const ratio = drawn['chronicle.elders']! / drawn['chronicle.remembers']!;
+		expect(ratio).toBeGreaterThan(1.7);
+		expect(ratio).toBeLessThan(2.3);
 	});
 
 	it('follows the style guide (docs/STYLE-GUIDE.md)', () => {

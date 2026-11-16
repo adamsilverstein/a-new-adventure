@@ -117,6 +117,60 @@ describe('heirNote', () => {
 		]);
 		expect(text).toBe('I fell in the well yard. The well burst over the place I fell. The yard is under water. The chapel has changed since I passed. The gauntlets are yours now.');
 	});
+
+	it.each([
+		['slain', 'fallen', 'cairn', /felled the troll/g],
+		['spared', 'mended', 'garden', /spared the troll/g],
+		['paid', 'mended', 'garden', /paid the troll/g],
+	] as const)('names a %s troll once, though the bridge and its foot both change (#340)', (reason, bridge, foot, deed) => {
+		registerStrings(STRINGS);
+		const text = heirNote(GAME_ROOMS, null, [
+			{ roomId: 'ruined-bridge', stateId: bridge, reason },
+			{ roomId: 'bridge-foot', stateId: foot, reason },
+		]);
+		expect(text.match(deed)).toHaveLength(1);
+		expect(text).toContain('at the bridge foot');
+	});
+
+	it('tells the troll\'s deed before the bridge foot, even when the heir fell at the foot (#340)', () => {
+		registerStrings(STRINGS);
+		// The room the heir fell in ranks first in changes; the note still leads with the troll.
+		const text = heirNote(GAME_ROOMS, 'bridge-foot', [
+			{ roomId: 'bridge-foot', stateId: 'cairn', reason: 'slain' },
+			{ roomId: 'ruined-bridge', stateId: 'fallen', reason: 'slain' },
+		]);
+		expect(text.indexOf('I felled the troll')).toBeGreaterThan(-1);
+		expect(text.indexOf('I felled the troll')).toBeLessThan(text.indexOf("The troll's club"));
+	});
+
+	it('tells a troll deed that changed no room: sparing after a paid, mended bridge (#340)', () => {
+		registerStrings(STRINGS);
+		const spared = { ...emptyDeeds(), guardian: 'spared' as const };
+		const deeds = { 'ruined-bridge': spared, 'bridge-foot': spared };
+		const text = heirNote(GAME_ROOMS, null, [{ roomId: 'chapel', stateId: 'scorched', reason: 'time' }], [], [], 3, deeds);
+		expect(text).toContain('I fought the troll and spared it. Its bridge is still mended.');
+		expect(text.match(/spared/g)).toHaveLength(1);
+		// When the bridge did change, its own line tells the deed, so no second line.
+		const mended = heirNote(GAME_ROOMS, null, [{ roomId: 'ruined-bridge', stateId: 'mended', reason: 'spared' }], [], [], 1, deeds);
+		expect(mended.match(/spared/g)).toHaveLength(1);
+		expect(mended).not.toContain('still mended');
+	});
+
+	it('adds a line for each room the river\'s turn changed, after the heir\'s own', () => {
+		registerStrings({ ...STRINGS, 'room.well-yard': 'Well yard', 'note.change.willow-gate.high': 'The river came over the willow gate.' });
+		const text = heirNote(
+			ROOMS,
+			'well-yard',
+			[{ roomId: 'well-yard', stateId: 'flooded', reason: 'died' }],
+			[
+				{ roomId: 'willow-gate', stateId: 'high', reason: 'flood' },
+				{ roomId: 'reed-shallows', stateId: 'high', reason: 'flood' },
+			],
+		);
+		expect(text).toBe(
+			'I fell in the well yard. The well burst over the place I fell. The yard is under water. The river came over the willow gate. The reed shallows has changed since I passed. The gauntlets are yours now.',
+		);
+	});
 });
 
 /** A forest-like room: base, two states with deeds, the second chained from the first when `chain` is set. */

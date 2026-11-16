@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pouchState, prettifyId, stackLabel } from './model';
+import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -103,6 +103,76 @@ describe('M2 HUD maths', () => {
 	});
 });
 
+describe('bubbleSide', () => {
+	const screen = { width: 1280, height: 720 };
+	// Old Tollan at the toll post (#339): anchor and feet in px, the guardian bar's foot at 65.
+	const head = { x: 640, y: 112 };
+	const feet = { x: 640, y: 245 };
+
+	it('stays above when, held under the top HUD, it still clears the head', () => {
+		expect(bubbleSide(head, feet, { width: 316, height: 73 }, 11, 11, screen, 33, 24, 16)).toEqual({ side: 'above' });
+	});
+
+	it('goes beside the speaker when held under the top HUD it would cover them, narrowed to fit', () => {
+		// 200% text: a 633 by 148 bubble pushed down to 65 would reach 213, over the troll.
+		const spot = bubbleSide(head, feet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32);
+		expect(spot.side).toBe('right');
+		if (spot.side === 'above') return;
+		expect(spot.x).toBeGreaterThan(head.x);
+		expect(spot.x + spot.width).toBeLessThanOrEqual(screen.width - 24);
+	});
+
+	it('takes the left only when it has more room and the right cannot take the bubble whole', () => {
+		const near = bubbleSide({ x: 1000, y: 112 }, { x: 1000, y: 245 }, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32);
+		expect(near.side).toBe('left');
+		if (near.side === 'above') return;
+		expect(near.x).toBeLessThan(1000);
+		expect(near.x - near.width).toBeGreaterThanOrEqual(24);
+		// A small bubble that fits on the right stays there, though the left has more room.
+		expect(bubbleSide({ x: 850, y: 112 }, { x: 850, y: 245 }, { width: 200, height: 148 }, 22, 22, screen, 65, 24, 32).side).toBe('right');
+	});
+
+	it('stays above when neither side has room for a readable bubble', () => {
+		expect(bubbleSide({ x: 200, y: 112 }, { x: 200, y: 245 }, { width: 633, height: 148 }, 22, 22, { width: 400, height: 720 }, 65, 24, 32)).toEqual({ side: 'above' });
+	});
+
+	it('keeps the side it had while that side has room, so a panning camera does not flip it', () => {
+		// With the troll a little right of centre the left has more room, but a bubble already on the right stays there.
+		const off = { x: 700, y: 112 };
+		const offFeet = { x: 700, y: 245 };
+		expect(bubbleSide(off, offFeet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32).side).toBe('left');
+		expect(bubbleSide(off, offFeet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32, 'right').side).toBe('right');
+		// It goes back above only with an em to spare: here the foot clears the head by less than that.
+		const bubble = { width: 316, height: 73 };
+		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16).side).toBe('above');
+		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16, 'right').side).toBe('right');
+	});
+
+	it('narrows a bubble beside its speaker to the room there, or gives up under the floor', () => {
+		// Half the troll's width is 0.65 of its 133 px height: its near edge at 640 + 86.45 + 22.
+		const spot = bubbleBeside('right', head, feet, 633, 22, 1280, 24, 32)!;
+		expect(spot.x).toBeCloseTo(748.45);
+		expect(spot.width).toBeCloseTo(1280 - 24 - 748.45);
+		expect(bubbleBeside('right', head, feet, 300, 22, 1280, 24, 32)!.width).toBe(300);
+		expect(bubbleBeside('right', { x: 1100, y: 112 }, { x: 1100, y: 245 }, 633, 22, 1280, 24, 32)).toBeNull();
+	});
+
+	it('keeps a bubble beside its speaker under the top corners it would cross', () => {
+		const name = { left: 1180, top: 69, right: 1256, bottom: 103 };
+		const hearts = { left: 24, top: 24, right: 230, bottom: 210 };
+		expect(clearBelow(700, 1256, [name, hearts], 65)).toBe(103);
+		expect(clearBelow(700, 1256, [name, hearts], 65, 10)).toBe(113);
+		expect(clearBelow(300, 600, [name, hearts], 65)).toBe(65);
+		expect(clearBelow(24, 500, [name, hearts], 65)).toBe(210);
+	});
+
+	it('centres a bubble beside its speaker, whole between the top HUD and the foot of the screen', () => {
+		expect(bubbleSideY(112, 245, 100, 65, 720, 24)).toBeCloseTo(178.5);
+		expect(bubbleSideY(40, 100, 190, 65, 720, 24)).toBe(65 + 95);
+		expect(bubbleSideY(650, 700, 100, 65, 720, 24)).toBe(720 - 24 - 50);
+	});
+});
+
 describe('cardFrameSeconds', () => {
 	/** Seconds of real time until a card of `seconds` finishes, at the given frame times. */
 	const cardWall = (seconds: number, frames: (i: number) => number) => {
@@ -134,5 +204,85 @@ describe('cardFrameSeconds', () => {
 		expect(cardFrameSeconds(0.25, true)).toBe(0.25);
 		// At 4 fps the 3.5 s chronicle card takes about 3.6 s, not the 8.75 s a per-frame clamp gave.
 		expect(cardWall(3.5, () => 0.25)).toBeLessThan(3.5 + 0.25 + 0.1);
+	});
+});
+
+describe('promptCost', () => {
+	it('reads the price out of a prompt', () => {
+		expect(promptCost('Pay 30')).toBe(30);
+		expect(promptCost('Open')).toBeNull();
+	});
+});
+
+describe('wantsDeflectHint', () => {
+	it('hints at the first perched caster of a run', () => {
+		expect(wantsDeflectHint({ shown: 0, deflected: false }, 4)).toBe(true);
+		expect(wantsDeflectHint({ shown: 1, deflected: false, generation: 4 }, 4)).toBe(false);
+	});
+
+	it('hints the next heir again, but not the same heir after a reload', () => {
+		const saved = { shown: 1, deflected: false, generation: 4 };
+		expect(wantsDeflectHint(saved, 4)).toBe(false);
+		expect(wantsDeflectHint(saved, 5)).toBe(true);
+	});
+
+	it('stops once the family has deflected, or after three runs', () => {
+		expect(wantsDeflectHint({ shown: 1, deflected: true, generation: 4 }, 5)).toBe(false);
+		expect(wantsDeflectHint({ shown: 2, deflected: false, generation: 4 }, 5)).toBe(true);
+		expect(wantsDeflectHint({ shown: 3, deflected: false, generation: 4 }, 5)).toBe(false);
+	});
+});
+
+describe('parleyEnded', () => {
+	it('takes the talk prompt closing, once it has been open, as the fight starting', () => {
+		expect(parleyEnded(true, false, true)).toBe(true);
+		expect(parleyEnded(false, false, true)).toBe(false);
+		expect(parleyEnded(true, true, true)).toBe(false);
+	});
+
+	it('is no fight when the prompt closed because the heir went down', () => {
+		expect(parleyEnded(true, false, false)).toBe(false);
+	});
+
+	it('is no fight when the prompt is gone with the room', () => {
+		expect(parleyEnded(true, null, true)).toBe(false);
+	});
+});
+
+describe('note pages', () => {
+	const text = 'I fell in the weir. The river rose. Mind the troll, who is fair! The gauntlets are yours now.';
+
+	it('splits a note into sentences that join back into it', () => {
+		const parts = splitSentences(text);
+		expect(parts).toHaveLength(4);
+		expect(parts.join('')).toBe(text);
+		expect(splitSentences('No full stop')).toEqual(['No full stop']);
+		expect(splitSentences('')).toEqual([]);
+	});
+
+	it('fills a page with as many sentences as fit', () => {
+		const parts = splitSentences(text);
+		const fits = (page: string) => page.length <= 40;
+		expect(pageEnd(parts, 0, fits)).toBe(2);
+		expect(pageEnd(parts, 2, fits)).toBe(3);
+		expect(pageEnd(parts, 3, fits)).toBe(4);
+	});
+
+	it('always takes one sentence, even one that does not fit', () => {
+		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
+	});
+});
+
+describe('sealStands', () => {
+	const forestBroken = { 'seal-stone': { broken: true } };
+
+	it("goes by the guardian's own seal when guardian/ names it", () => {
+		expect(sealStands({ broken: false }, forestBroken)).toBe(true);
+		expect(sealStands({ broken: true }, {})).toBe(false);
+	});
+
+	it('falls back to no seal broken anywhere', () => {
+		expect(sealStands(undefined, {})).toBe(true);
+		expect(sealStands(undefined, forestBroken)).toBe(false);
 	});
 });

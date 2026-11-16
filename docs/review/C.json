@@ -1,0 +1,18 @@
+{
+	"batch": "C",
+	"rooms": [
+		"bridge-foot",
+		"ruined-bridge",
+		"old-ford",
+		"river-seal"
+	],
+	"base": true,
+	"characters": [],
+	"items": [],
+	"keys": [],
+	"unsure": [
+		"note.change.ruined-bridge.mended.paid",
+		"note.change.old-ford.silted",
+		"story.place.bridge-foot.garden-2"
+	]
+}

@@ -1,4 +1,6 @@
+import { deriveState } from '../derive';
 import type { NpcDef, RoomDef, RoomStateDef } from '../types';
+import { prize, type RiverRoomContent } from './content';
 
 /**
  * The mill stands in the north-west corner, its wheel turned by a race that runs south to the
@@ -32,14 +34,48 @@ const base: RoomStateDef = {
 	],
 };
 
-/**
- * Where the miller's family stand in the yard. Not in `npcs` yet: the river witnesses (W2-07, #281)
- * add them with their names and lines, and W2-01 picks the states they stand in.
- */
+/** Where the miller's family stand in the yard, once they have mended it (`cleared`). story/ gives them names and lines (#281). */
 export const MILL_RACE_WITNESSES: NpcDef[] = [
 	{ id: 'miller', role: 'miller', x: -6, z: 1.5, facing: Math.PI / 2 },
 	{ id: 'miller-child', role: 'miller-child', x: -7, z: 4.5, facing: Math.PI / 2 },
 ];
+
+/**
+ * After the heir smashed through, the miller's family set the place right: a second footbridge at
+ * the north end of the race, so the yard has two ways in, and new flour crates under the north-east willow.
+ */
+const cleared = deriveState(base, {
+	label: "The miller's family mended the yard and built a second footbridge",
+	tell: { kind: 'cleared', label: 'tell.cleared' },
+	deeds: ['smashed', 'time'],
+	npcs: MILL_RACE_WITNESSES,
+	removeBlocks: ['race-n'],
+	addBlocks: [
+		{ id: 'race-n-1', kind: 'gap', x: -3.25, z: -2.35, w: 1.5, d: 1.7 },
+		{ id: 'race-bridge-n', kind: 'plank', x: -3.25, z: -0.75, w: 1.5, d: 1.5 },
+		{ id: 'race-n-2', kind: 'gap', x: -3.25, z: 1.375, w: 1.5, d: 2.75 },
+	],
+	addProps: [
+		{ id: 'crate-willow-1', kind: 'crate', x: 4.5, z: -5.5, loot: 3 },
+		{ id: 'crate-willow-2', kind: 'crate', x: 5.4, z: -6.3, loot: 3 },
+	],
+});
+
+/**
+ * The race undercut its bank and the footbridge went with it, so the yard is a dash across now. A
+ * cairn stands on the east bank where the bridge was.
+ */
+const collapsed = deriveState(base, {
+	label: 'The race bank gave way and took the footbridge',
+	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	deeds: ['died', 'fought'],
+	from: ['base', 'cleared'],
+	removeBlocks: ['race-n', 'race-bridge', 'race-s'],
+	addBlocks: [
+		{ id: 'race', kind: 'gap', x: -3.25, z: 2.4, w: 1.5, d: 11.2 },
+		{ id: 'cairn', kind: 'rubble', x: -1.6, z: 3.5, w: 0.8, d: 0.8, h: 0.7 },
+	],
+});
 
 /**
  * The mill and the miller's family.
@@ -55,7 +91,26 @@ export const millRace: RoomDef = {
 		{ id: 'east', side: 'east', offset: 0, to: 'reed-shallows', toDoor: 'west' },
 		{ id: 'north', side: 'north', offset: 0, to: 'ferry-landing', toDoor: 'south' },
 	],
-	states: {
-		base,
+	states: { base, cleared, collapsed },
+};
+
+export const content: RiverRoomContent = {
+	prizes: {
+		// The miller's thanks, left by the new footbridge.
+		cleared: [prize('millers-thanks', -0.4, -2.2)],
+		// Spilled from the yard when the bank fell.
+		collapsed: [prize('bank-spill', 0.5, 5.2)],
 	},
+	notes: {
+		'note.change.mill-race.cleared': "The miller's family mended the mill yard and built a second footbridge.",
+		'note.change.mill-race.cleared.smashed': "I smashed up the mill yard. The miller's family mended it, and built a second bridge.",
+		'note.change.mill-race.collapsed': 'The bank of the mill race fell in, and the footbridge with it. Dash across.',
+		'note.change.mill-race.collapsed.died': 'The mill race bank gave way where I fell. There is a cairn by it now.',
+	},
+	places: [
+		{ state: 'cleared', key: 'story.place.mill-race.cleared', text: 'Fresh planks cross the race. Someone has swept the mill yard.', changedNow: true },
+		{ state: 'cleared', key: 'story.place.mill-race.cleared-2', text: "The mill wheel turns, and the miller's yard is tidy." },
+		{ state: 'collapsed', key: 'story.place.mill-race.collapsed', text: 'The footbridge is gone, carried off when the race bank fell in.', changedNow: true },
+		{ state: 'collapsed', key: 'story.place.mill-race.collapsed-2', text: 'A cairn stands by the race, where the footbridge used to be.' },
+	],
 };

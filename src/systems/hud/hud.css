@@ -333,8 +333,20 @@
 }
 
 .hud-note figcaption {
+	display: flex;
+	justify-content: space-between;
+	gap: 1em;
 	margin-block-start: 0.4em;
-	text-align: end;
+}
+
+.hud-note-author {
+	margin-inline-start: auto;
+}
+
+/* A long note turns its pages (#286): which one this is. */
+.hud-note-page {
+	font-size: 0.85em;
+	opacity: 0.75;
 }
 
 .hud-veil {
@@ -596,6 +608,35 @@
 	translate: -50% 0;
 }
 
+/*
+ * Beside the speaker (#339), when above would cover them: anchored at the tail, which points
+ * sideways at them. The extra class beats the lift rule above.
+ */
+.hud-barks .hud-bark[data-anchor='world'][data-side='right'] {
+	transform: translate(0, -50%);
+}
+
+.hud-barks .hud-bark[data-anchor='world'][data-side='left'] {
+	transform: translate(-100%, -50%);
+}
+
+.hud-bark[data-anchor='world'][data-side='right']::after,
+.hud-bark[data-anchor='world'][data-side='left']::after {
+	inset-block-start: 50%;
+	border-block-start-color: transparent;
+	translate: 0 -50%;
+}
+
+.hud-bark[data-anchor='world'][data-side='right']::after {
+	inset-inline: auto 100%;
+	border-inline-end-color: #2b2219;
+}
+
+.hud-bark[data-anchor='world'][data-side='left']::after {
+	inset-inline-start: 100%;
+	border-inline-start-color: #2b2219;
+}
+
 .hud-captions {
 	display: grid;
 	justify-items: center;
@@ -739,7 +780,8 @@
 	justify-items: center;
 	gap: 0.3em;
 	margin-inline: auto;
-	inline-size: min(26em, 60%);
+	/* Clear of the hearts and coins on one side and the generation on the other, at any text size. */
+	inline-size: min(26em, 100% - 18em);
 	text-align: center;
 }
 
@@ -855,4 +897,145 @@
 	text-align: center;
 	text-wrap: balance;
 	animation: hud-rise 0.4s ease-out;
+}
+
+/* M3a (#286). A guardian that talks first (the troll at its toll): its name only, no bar, until the fight starts. */
+.hud-guardian[data-state='parley'] .hud-guardian-bar {
+	display: none;
+}
+
+.hud-guardian-kneel {
+	display: contents;
+}
+
+/* Dash charges: a wing per dash under the coins. Ready is solid, spent is a dashed outline. */
+.hud-dash {
+	display: flex;
+	justify-self: start;
+	gap: 0.25em;
+}
+
+.hud-dash-pip {
+	inline-size: 1.5em;
+	block-size: 1.5em;
+	stroke: currentColor;
+	stroke-width: 1.6;
+	stroke-linejoin: round;
+	filter: drop-shadow(0 0.06em 0.08em #000);
+	transition: scale 0.15s ease-out;
+}
+
+.hud-dash-pip[data-ready='false'] {
+	fill: none;
+	stroke-dasharray: 2.5 2;
+	scale: 0.8;
+	opacity: 0.7;
+}
+
+.hud-dash.hud-gain .hud-dash-pip {
+	animation: hud-pop 0.3s ease-out;
+}
+
+/* The toll: coins leaving the pouch pop its count; a refusal shakes it and says what was needed. */
+.hud-pouch.hud-spend .hud-pouch-count {
+	animation: hud-pop 0.3s ease-out;
+}
+
+.hud-pouch.hud-shake {
+	animation: hud-shake 0.3s linear;
+}
+
+.hud-pouch-short {
+	justify-self: start;
+	margin: -0.4em 0 0;
+	padding: 0 0.4em;
+	border: 0.12em dashed var(--hud-fg);
+	border-radius: 0.3em;
+	background: var(--hud-panel);
+	font-weight: 700;
+	white-space: nowrap;
+	animation: hud-rise 0.25s ease-out;
+}
+
+/* A toll the pouch can't cover: a dashed frame and what the heir carries, on a second row. */
+.hud-interact[data-short='true'] {
+	flex-wrap: wrap;
+	justify-content: center;
+	border: 0.12em dashed var(--hud-fg);
+}
+
+.hud-interact-cost {
+	display: flex;
+	flex-basis: 100%;
+	align-items: center;
+	justify-content: center;
+	gap: 0.3em;
+	font-size: 0.85em;
+	font-weight: 400;
+}
+
+.hud-interact-cost .hud-bag {
+	inline-size: 1.1em;
+	block-size: 1.1em;
+	scale: 1;
+}
+
+/* The deflect hint: the Attack key caps and one line, struck through once a bolt goes back. */
+.hud-teach[data-mode='deflect'] ul {
+	display: none;
+}
+
+.hud-teach[data-mode='deflect'] .hud-teach-cast {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: center;
+	gap: 0.3em 0.6em;
+	text-align: center;
+	transition: opacity 0.3s;
+}
+
+.hud-teach-cast[data-done='true'] {
+	opacity: 0.45;
+}
+
+.hud-teach-cast[data-done='true'] .hud-teach-label {
+	text-decoration: line-through;
+}
+
+/* The river's turn on the generation card: a mark above the heir, not a sentence. The chronicle tells it. */
+.hud-turn {
+	position: absolute;
+	inset-block-start: 14%;
+	inset-inline: 0;
+	display: grid;
+	justify-items: center;
+	gap: 0.3em;
+	margin: 0;
+	animation: hud-rise 0.6s ease-out;
+}
+
+.hud-turn-icon {
+	inline-size: 2.6em;
+	block-size: 2.6em;
+	padding: 0.4em;
+	border: 0.12em solid var(--hud-fg);
+	border-radius: 50%;
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 1.8;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+/* Silt is the river gone back: a dashed ring, so the two turns differ by shape as well as by icon. */
+.hud-turn[data-kind='silt'] .hud-turn-icon {
+	border-style: dashed;
+}
+
+.hud-turn-label {
+	font-size: 0.95em;
+	letter-spacing: 0.25em;
+	text-transform: uppercase;
+	opacity: 0.85;
 }

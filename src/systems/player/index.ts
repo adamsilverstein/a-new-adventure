@@ -52,6 +52,9 @@ export function createPlayerSystem(): GameSystem {
 		velocity: new Vector3(),
 		dashing: false,
 		controllable: false,
+		get dashCharges() {
+			return motor.dashCharges;
+		},
 		teleport(to: Vec3) {
 			root.position.set(to.x, 0, to.z);
 			prev.copy(root.position);
@@ -209,6 +212,7 @@ export function createPlayerSystem(): GameSystem {
 				controllable: handle.controllable,
 				cinematic,
 				dashing: handle.dashing,
+				dashCharges: motor.dashCharges,
 				combo: motor.combo,
 				heavy: motor.heavy,
 				recovery: motor.recovery,

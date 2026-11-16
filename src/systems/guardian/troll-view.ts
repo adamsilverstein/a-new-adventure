@@ -1,33 +1,35 @@
-import {
-	BackSide,
-	BoxGeometry,
-	CapsuleGeometry,
-	CircleGeometry,
-	ConeGeometry,
-	CylinderGeometry,
-	DodecahedronGeometry,
-	DoubleSide,
-	Group,
-	Mesh,
-	MeshBasicMaterial,
-	MeshStandardMaterial,
-	RingGeometry,
-	type BufferGeometry,
-	type Material,
-	type Object3D,
-} from 'three';
+import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, TorusGeometry, BoxGeometry, Vector3, type Object3D } from 'three';
 import type { GuardianView } from './views';
 import type { TrollBrain, TrollState } from './troll';
+import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
+
+/** The gift as the view shows it this frame (see gift.ts `giftAt`), and where the heir stands. */
+export interface TrollOffer {
+	/** 0..1: the hand held out. */
+	reach: number;
+	/** 0..1 through the pass from its hand to the heir, or null while it still holds it. */
+	pass: number | null;
+	/** The iron is in sight: held, or on its way over. */
+	shown: boolean;
+	/** The heir's hands, in world space. */
+	to: { x: number; y: number; z: number };
+}
+
+export interface TrollView extends GuardianView {
+	/** Set (or clear) the gift it is handing over; read by the next `animate`. */
+	offer(offer: TrollOffer | null): void;
+	/** Whether the river kit's troll is on show, or the stand-in. */
+	kitBody(): boolean;
+}
 
 /**
- * Placeholder troll, built from primitives until the river kit's troll (#266)
- * lands. Same readability rules as the stag: a cool outline while it fights,
- * a red pulse before every attack, and every tell is also a pose (club raised
- * for a slam, a stone held up for a lob, the arm wound back for a sweep). A
- * slam or a lob also shows where it lands: a dark shadow ring on the deck and
- * a red ring closing on it. Sitting drops the club and the outline.
+ * Old Tollan on screen: the river kit's troll (#266) with the readability
+ * rules every guardian keeps. A cool outline while it fights, a red pulse
+ * before every attack, and every tell is also a pose (club raised for a slam,
+ * a stone held up for a lob, the arm wound back for a sweep). A slam or a lob
+ * also shows where it lands: a dark shadow ring on the deck and a red ring
+ * closing on it. Sitting drops the club and the outline.
  */
-const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
@@ -37,111 +39,67 @@ const discGeometry = new CircleGeometry(1, 32);
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
 
-export function createTrollView(brain: TrollBrain): GuardianView {
+const smooth = (t: number) => t * t * (3 - 2 * t);
+
+/** The bridge iron (the troll's gift): a forged tie bar with a ring at its end, in a warm glow so it reads from the game camera. */
+function createIron(): { group: Group; dispose(): void } {
+	const group = new Group();
+	group.name = 'guardian:troll:gift';
+	const iron = new MeshStandardMaterial({ color: 0x565c66, roughness: 0.45, metalness: 0.7, emissive: 0xffc860, emissiveIntensity: 0.35, flatShading: true });
+	const glow = new MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.22, depthWrite: false });
+	const bar = new BoxGeometry(0.6, 0.09, 0.09);
+	const eye = new TorusGeometry(0.12, 0.04, 5, 10);
+	const halo = new SphereGeometry(0.36, 12, 8);
+	const shaft = new Mesh(bar, iron);
+	const ring = new Mesh(eye, iron);
+	ring.position.x = 0.4;
+	const head = new Mesh(bar, iron);
+	head.scale.set(0.2, 1, 2.6);
+	head.position.x = -0.3;
+	group.add(shaft, ring, head, new Mesh(halo, glow));
+	group.visible = false;
+	return {
+		group,
+		dispose() {
+			iron.dispose();
+			glow.dispose();
+			bar.dispose();
+			eye.dispose();
+			halo.dispose();
+		},
+	};
+}
+
+export function createTrollView(brain: TrollBrain): TrollView {
 	const group = new Group();
 	group.name = 'guardian:troll';
-	const geometries: BufferGeometry[] = [];
-	const materials: Material[] = [];
-	const outlines: Object3D[] = [];
-	const track = <T extends BufferGeometry>(g: T): T => (geometries.push(g), g);
-	const mat = <T extends Material>(m: T): T => (materials.push(m), m);
 
-	const hide = mat(new MeshStandardMaterial({ color: 0x6f7a52, roughness: 0.9, flatShading: true }));
-	const belly = mat(new MeshStandardMaterial({ color: 0x8e9468, roughness: 0.9, flatShading: true }));
-	const cloth = mat(new MeshStandardMaterial({ color: 0x5a4330, roughness: 0.95, flatShading: true }));
-	const wood = mat(new MeshStandardMaterial({ color: 0x6b4a2a, roughness: 0.85, flatShading: true }));
-	const bone = mat(new MeshStandardMaterial({ color: 0xe8dcc0, roughness: 0.6, flatShading: true }));
-	const stone = mat(new MeshStandardMaterial({ color: 0x8a8378, roughness: 0.95, flatShading: true }));
-
-	function part(geometry: BufferGeometry, material: MeshStandardMaterial, parent: Object3D, outline = true): Mesh {
-		const m = new Mesh(geometry, material);
-		m.castShadow = true;
-		parent.add(m);
-		if (outline) {
-			const o = new Mesh(geometry, OUTLINE);
-			o.scale.setScalar(1.08);
-			m.add(o);
-			outlines.push(o);
-		}
-		return m;
-	}
-
+	// Tipped over and sunk as one when it is slain, whichever body it wears.
 	const pose = new Group();
 	group.add(pose);
-
-	// Short thick legs; hips at 1 m.
-	const hips = new Group();
-	hips.position.y = 1;
-	pose.add(hips);
-	const legGeometry = track(new CylinderGeometry(0.28, 0.24, 1, 7));
-	const footGeometry = track(new BoxGeometry(0.45, 0.2, 0.6));
-	const legs: Group[] = [];
-	for (const side of [1, -1]) {
-		const hip = new Group();
-		hip.position.set(0.42 * side, 0, 0);
-		part(legGeometry, hide, hip).position.y = -0.5;
-		part(footGeometry, hide, hip, false).position.set(0, -0.95, 0.1);
-		hips.add(hip);
-		legs.push(hip);
+	let body: TrollBody & { kitBody: boolean } = createTrollBody();
+	pose.add(body.root);
+	let flying: Object3D = body.boulder();
+	flying.visible = false;
+	group.add(flying);
+	let disposed = false;
+	let fallen = -1;
+	// The kit's chunk arrived after this troll was built: change into it, unless it is already falling.
+	if (!body.kitBody) {
+		void loadTrollKit().then(() => {
+			if (disposed || fallen >= 0) return;
+			const next = createTrollBody();
+			if (!next.kitBody) return void next.dispose();
+			flying.removeFromParent();
+			body.root.removeFromParent();
+			body.dispose();
+			body = next;
+			pose.add(body.root);
+			flying = body.boulder();
+			flying.visible = false;
+			group.add(flying);
+		});
 	}
-	part(track(new BoxGeometry(1.2, 0.45, 0.8)), cloth, hips, false).position.y = 0.05;
-
-	// A hunched torso leaning forward, with the head low between the shoulders.
-	const torso = new Group();
-	torso.position.y = 0.15;
-	hips.add(torso);
-	const chest = part(track(new CapsuleGeometry(0.75, 0.7, 4, 10)), hide, torso);
-	chest.position.set(0, 0.95, 0.05);
-	chest.scale.set(1.15, 1, 0.9);
-	part(track(new CapsuleGeometry(0.55, 0.4, 4, 8)), belly, torso, false).position.set(0, 0.7, 0.32);
-
-	const head = new Group();
-	head.position.set(0, 1.85, 0.45);
-	torso.add(head);
-	part(track(new BoxGeometry(0.62, 0.55, 0.6)), hide, head);
-	const nose = part(track(new ConeGeometry(0.13, 0.4, 5)), belly, head, false);
-	nose.position.set(0, -0.02, 0.38);
-	nose.rotation.x = Math.PI / 2;
-	const tuskGeometry = track(new ConeGeometry(0.06, 0.26, 5));
-	for (const side of [1, -1]) {
-		const tusk = part(tuskGeometry, bone, head, false);
-		tusk.position.set(0.18 * side, -0.22, 0.3);
-		tusk.rotation.set(-0.3, 0, 0.25 * side);
-		const ear = part(track(new ConeGeometry(0.1, 0.35, 4)), hide, head, false);
-		ear.position.set(0.36 * side, 0.12, -0.05);
-		ear.rotation.z = -1.2 * side;
-	}
-
-	// Long arms from shoulder pivots. The right holds the club, the left lifts the stone.
-	const armGeometry = track(new CylinderGeometry(0.22, 0.18, 1.3, 7));
-	const handGeometry = track(new DodecahedronGeometry(0.24));
-	function arm(side: 1 | -1): Group {
-		const shoulder = new Group();
-		shoulder.position.set(0.95 * side, 1.4, 0.05);
-		torso.add(shoulder);
-		part(armGeometry, hide, shoulder).position.y = -0.65;
-		part(handGeometry, hide, shoulder, false).position.y = -1.35;
-		return shoulder;
-	}
-	const right = arm(-1);
-	const left = arm(1);
-
-	const club = new Group();
-	club.position.set(0, -1.35, 0);
-	right.add(club);
-	const shaft = part(track(new CylinderGeometry(0.12, 0.3, 3, 7)), wood, club);
-	shaft.rotation.x = Math.PI / 2;
-	shaft.position.z = 1.4;
-	for (let i = 0; i < 4; i++) {
-		const knot = part(track(new ConeGeometry(0.07, 0.18, 4)), bone, club, false);
-		const a = (i / 4) * Math.PI * 2;
-		knot.position.set(Math.cos(a) * 0.28, Math.sin(a) * 0.28, 2.6);
-		knot.rotation.set(Math.sin(a) * 1.2, 0, -Math.cos(a) * 1.2);
-	}
-
-	const heldStone = part(track(new DodecahedronGeometry(0.42)), stone, left);
-	heldStone.position.y = -1.6;
-	heldStone.visible = false;
 
 	const shadow = new Mesh(discGeometry, SHADOW);
 	shadow.rotation.x = -Math.PI / 2;
@@ -175,21 +133,13 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 	targetRing.position.y = 0.035;
 	target.add(targetRing);
 
-	const flying = new Mesh(heldStone.geometry, stone);
-	flying.castShadow = true;
-	flying.visible = false;
-	group.add(flying);
+	const iron = createIron();
+	group.add(iron.group);
+	let offer: TrollOffer | null = null;
+	const at = new Vector3();
 
 	let clock = 0;
 	let flashLeft = 0;
-	let fallen = -1;
-	let armR = 0;
-	let armRy = 0;
-	let armL = 0;
-	let lean = 0;
-	let sit = 0;
-
-	const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
 	/** A deck point in this group's frame, which follows the troll's position and facing. */
 	function local(wx: number, wz: number): { x: number; z: number } {
@@ -203,89 +153,29 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 
 	return {
 		group,
-		animate(realDt, anyState, tell) {
+		offer(o) {
+			offer = o;
+		},
+		kitBody: () => body.kitBody,
+		animate(realDt, anyState, tell, speed) {
 			const state = anyState as TrollState;
 			clock += realDt;
 			if (flashLeft > 0) flashLeft -= realDt;
 
-			// Pose targets: right arm pitch (club), its swing, left arm pitch (stone), body lean, sitting.
-			let tR = 0.2;
-			let tRy = 0;
-			let tL = 0.1;
-			let tLean = 0.15;
-			let tSit = 0;
-			if (state === 'slam-tell') {
-				tR = -2.9;
-				tLean = -0.2;
-			} else if (state === 'slam' || state === 'recover') {
-				tR = 1.05;
-				tLean = 0.55;
-			} else if (state === 'stuck') {
-				// Tugging at the club wedged in the boards.
-				tR = 1.05 + Math.sin(clock * 9) * 0.06;
-				tLean = 0.6 + Math.sin(clock * 9) * 0.06;
-			} else if (state === 'lob-tell') {
-				tL = -2.8;
-				tLean = -0.15;
-			} else if (state === 'lob-recover') {
-				tL = 1.1;
-				tLean = 0.35;
-			} else if (state === 'sweep-tell') {
-				tR = 1.4;
-				tRy = 1.3;
-			} else if (state === 'sweep') {
-				tR = 1.4;
-				tRy = -1.4;
-			} else if (state === 'stagger') {
-				tLean = -0.35;
-			} else if (state === 'kneel' || state === 'fallen') {
-				tSit = 1;
-				tR = 0.6;
-				tLean = 0.1;
-			} else if (state === 'friendly') {
-				// Club over the shoulder.
-				tR = -2.2;
-				tLean = 0.05;
-			}
-			const fast = state === 'slam' || state === 'sweep' ? 30 : 9;
-			armR = ease(armR, tR, fast, realDt);
-			armRy = ease(armRy, tRy, fast, realDt);
-			armL = ease(armL, tL, 9, realDt);
-			lean = ease(lean, tLean, 8, realDt);
-			sit = ease(sit, tSit, 4, realDt);
-
-			right.rotation.set(-armR, armRy, 0);
-			left.rotation.set(-armL, 0, 0);
-			torso.rotation.x = lean;
-			hips.position.y = 1 - sit * 0.75;
-			heldStone.visible = state === 'lob-tell';
-			// Sitting: the club lies on the deck beside it.
-			club.visible = state !== 'kneel' && state !== 'fallen';
-
-			const stride = state === 'stalk' || state === 'retreat' || state === 'friendly' ? 0.35 : 0;
-			legs.forEach((hip, i) => {
-				const a = Math.sin(clock * 5 + (i ? Math.PI : 0)) * stride;
-				hip.rotation.x = a * (1 - sit) - sit * 1.4;
-			});
+			body.pose({ realDt, clock, state, tell, speed, reach: offer?.reach ?? 0 });
 
 			ring.visible = tell !== null;
 			if (tell !== null) ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
-			if (flashLeft > 0) {
-				hide.emissive.setHex(FLASH_WHITE);
-				hide.emissiveIntensity = 1;
-			} else if (tell !== null) {
-				hide.emissive.setHex(TELL_RED);
-				hide.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
-			} else {
-				hide.emissive.setHex(0x000000);
-			}
+			if (flashLeft > 0) body.tint(FLASH_WHITE, 1);
+			else if (tell !== null) body.tint(TELL_RED, 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18)));
+			else body.tint(0, 0);
 
 			// The landing ring: through a slam or lob wind-up, and under a boulder in the air.
 			const ringRadius = state === 'lob-tell' || brain.boulder ? brain.tuning.lob.hitRadius : brain.tuning.slam.hitRadius;
-			const at = brain.boulder ?? (state === 'slam-tell' || state === 'lob-tell' ? { x: brain.ringX, z: brain.ringZ } : null);
-			target.visible = at !== null;
-			if (at) {
-				const p = local(at.x, at.z);
+			const lands = brain.boulder ?? (state === 'slam-tell' || state === 'lob-tell' ? { x: brain.ringX, z: brain.ringZ } : null);
+			target.visible = lands !== null;
+			if (lands) {
+				const p = local(lands.x, lands.z);
 				target.position.set(p.x, 0, p.z);
 				targetShadow.scale.setScalar(ringRadius);
 				const closing = brain.boulder ? 1 - brain.boulder.t / brain.boulder.flight : (tell ?? 0);
@@ -300,15 +190,30 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 				flying.rotation.set(k * 6, k * 4, 0);
 			}
 
-			const showOutline = state !== 'kneel' && state !== 'friendly' && state !== 'fallen';
-			for (const o of outlines) o.visible = showOutline;
+			body.outline(state !== 'kneel' && state !== 'friendly' && state !== 'fallen');
 			mercy.visible = state === 'kneel';
 			if (mercy.visible) mercy.scale.setScalar(2.4 + Math.sin(clock * 2) * 0.12);
+
+			// The gift: in its open hand, then across to the heir in a low arc.
+			iron.group.visible = !!offer?.shown;
+			if (offer?.shown) {
+				group.updateWorldMatrix(true, true);
+				body.hand(at);
+				at.y += 0.18;
+				let size = 1.3;
+				if (offer.pass !== null) {
+					const k = smooth(offer.pass);
+					at.set(at.x + (offer.to.x - at.x) * k, at.y + (offer.to.y - at.y) * k + Math.sin(k * Math.PI) * 0.7, at.z + (offer.to.z - at.z) * k);
+					size = 1.3 - 0.6 * k;
+				}
+				iron.group.position.copy(group.worldToLocal(at));
+				iron.group.rotation.set(0, clock * 2.2, 0.35);
+				iron.group.scale.setScalar(size);
+			}
 
 			if (state === 'fallen') {
 				if (fallen < 0) fallen = 0;
 				fallen += realDt;
-				pose.rotation.x = -Math.min(1, fallen / 0.8) * (Math.PI / 2) * 0.9;
 				pose.position.y = Math.max(0, fallen - 2.5) * -0.4;
 				shadow.visible = fallen < 2.5;
 			}
@@ -320,8 +225,9 @@ export function createTrollView(brain: TrollBrain): GuardianView {
 			return fallen > 4.5;
 		},
 		dispose() {
-			for (const m of materials) m.dispose();
-			for (const g of geometries) g.dispose();
+			disposed = true;
+			body.dispose();
+			iron.dispose();
 		},
 	};
 }

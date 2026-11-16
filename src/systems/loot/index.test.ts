@@ -327,4 +327,212 @@ describe('loot', () => {
 			expect(second.kingdom.get().relics).toEqual([]);
 		});
 	});
+
+	describe('pouch:spend (the toll)', () => {
+		const answers = (of: Awaited<ReturnType<typeof setup>>['of']) => [
+			...of('pouch:spent').map((p) => ({ answer: 'spent', ...p })),
+			...of('pouch:refused').map((p) => ({ answer: 'refused', ...p })),
+		];
+
+		it('takes the coins and answers pouch:spent at once, before the emit returns', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 45;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(15);
+			expect(answers(of)).toEqual([{ answer: 'spent', requestId: 'toll-1', coins: 30, reason: 'toll', pouch: 15 }]);
+		});
+
+		it('spends the whole pouch when it is exactly enough', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 30;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(0);
+			expect(of('pouch:spent')).toEqual([{ requestId: 'toll-1', coins: 30, reason: 'toll', pouch: 0 }]);
+		});
+
+		it('refuses a short pouch and takes nothing, not even part of it', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 29;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(29);
+			expect(answers(of)).toEqual([{ answer: 'refused', requestId: 'toll-1', coins: 30, reason: 'toll', pouch: 29 }]);
+		});
+
+		it('counts only the pouch, not coins still loose on the floor', async () => {
+			const { bus, ctx, position, enter, of, act, state } = await setup();
+			enter('village');
+			position.set(-30, 0, 0);
+			ctx.run.pouch = 25;
+			act('dropLoot', 10, 0, 0);
+			expect(state().looseValue).toBe(10);
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(of('pouch:refused')).toEqual([{ requestId: 'toll-1', coins: 30, reason: 'toll', pouch: 25 }]);
+			expect(state().looseValue).toBe(10);
+		});
+
+		it('refuses an amount that is not a whole number of coins', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 50;
+			for (const [i, coins] of [0, -3, 2.5].entries()) bus.emit('pouch:spend', { requestId: `bad-${i}`, coins, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(50);
+			expect(of('pouch:refused').map((p) => p.requestId)).toEqual(['bad-0', 'bad-1', 'bad-2']);
+			expect(of('pouch:spent')).toEqual([]);
+		});
+
+		it('ignores a repeat of a requestId that already paid, so a double press cannot pay twice', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 70;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(40);
+			expect(answers(of).map((a) => a.requestId)).toEqual(['toll-1']);
+
+		});
+
+		it('answers a retry of a refused requestId, and pays once the pouch covers it', async () => {
+			const { bus, ctx, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 20;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(20);
+			ctx.run.pouch = 40;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(ctx.run.pouch).toBe(10);
+			expect(answers(of).map((a) => `${a.requestId}:${a.answer}`)).toEqual(['toll-1:spent', 'toll-1:refused']);
+		});
+
+		it('forgets paid ids on a kingdom reset, so a new kingdom may reuse them', async () => {
+			const { bus, ctx, kingdom, enter, of } = await setup();
+			enter('village');
+			ctx.run.pouch = 30;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			kingdom.reset();
+			enter('village');
+			ctx.run.pouch = 30;
+			bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			expect(of('pouch:spent')).toHaveLength(2);
+		});
+
+		it('updates the carried pouch before answering, so a save on pouch:spent cannot hand the toll back on reload', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.position.set(3, 0, -1);
+			first.ctx.run.pouch = 45;
+			first.step(1);
+			// As guardian/ might: record the payment and save, in the answer's handler.
+			first.bus.on('pouch:spent', () => first.kingdom.save());
+			first.bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics.map((r) => r.coins)).toEqual([15]);
+		});
+
+		it('leaves nothing to carry after spending the whole pouch', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.ctx.run.pouch = 30;
+			first.step(1);
+			first.bus.on('pouch:spent', () => first.kingdom.save());
+			first.bus.emit('pouch:spend', { requestId: 'toll-1', coins: 30, reason: 'toll' });
+			const second = await setup(first.storage);
+			expect(second.kingdom.get().relics).toEqual([]);
+		});
+
+		it('has a debug action that returns the answer', async () => {
+			const { ctx, enter, act } = await setup();
+			enter('village');
+			ctx.run.pouch = 12;
+			expect(act('spend', 30)).toBe('pouch:refused');
+			expect(act('spend', 10, 'test')).toBe('pouch:spent');
+			expect(ctx.run.pouch).toBe(2);
+		});
+	});
+
+	describe('relicBonus', () => {
+		/** magic/'s mods for `copies` ferryman's coins: +0.25 for the first, each copy after worth 0.6 of the one before. */
+		const ferrymans = (copies: number) => {
+			const stacks: Record<string, number> = copies > 0 ? { 'ferrymans-coin': copies } : {};
+			return { items: Object.keys(stacks), stacks, mods: { ...noMods(), relicBonus: 1 + (0.25 * (1 - 0.6 ** copies)) / (1 - 0.6) } };
+		};
+
+		/** A 40-coin death relic in pot-corridor, then the next heir walking onto it with `copies` ferryman's coins. */
+		async function recover(copies: number) {
+			const s = await setup();
+			s.enter('pot-corridor');
+			s.position.set(2, 0, 1);
+			s.ctx.run.pouch = 40;
+			s.bus.emit('player:died', { position: { x: 2, y: 0.85, z: 1 }, roomId: 'pot-corridor', sourceId: 'e' });
+			s.kingdom.update((k) => (k.generation = 2));
+			s.bus.emit('room:exited', { roomId: 'pot-corridor' });
+			s.bus.emit('magic:changed', ferrymans(copies));
+			s.position.set(-3, 0, 0);
+			s.enter('pot-corridor');
+			s.position.set(2, 0, 1);
+			s.step(2);
+			s.step(150);
+			return s;
+		}
+
+		it('pays a recovered relic as it was with no ferryman\'s coin', async () => {
+			const { ctx, of } = await recover(0);
+			expect(ctx.run.pouch).toBe(40);
+			expect(of('loot:dropped').at(-1)).toMatchObject({ sourceId: 'relic-1', value: 40 });
+		});
+
+		it('pays 25% more with one ferryman\'s coin, and still has to be carried home', async () => {
+			const { ctx, kingdom, of } = await recover(1);
+			expect(ctx.run.pouch).toBe(50);
+			expect(kingdom.get().bank).toBe(0);
+			expect(of('loot:dropped').at(-1)).toMatchObject({ sourceId: 'relic-1', value: 50 });
+			// The event and the family tree record what the fallen heir left, not the bonus.
+			expect(of('relic:recovered')).toEqual([{ relicId: 'relic-1', roomId: 'pot-corridor', coins: 40, fromGeneration: 1 }]);
+		});
+
+		it('stacks by the 0.6 curve: a second coin adds 15%, not 25%', async () => {
+			expect(ferrymans(2).mods.relicBonus).toBeCloseTo(1.4);
+			const { ctx } = await recover(2);
+			expect(ctx.run.pouch).toBe(56);
+		});
+
+		it('pays a reload\'s own pouch back as it was: the bonus is for where an heir fell', async () => {
+			const first = await setup();
+			first.enter('pot-corridor');
+			first.position.set(3, 0, -1);
+			first.ctx.run.pouch = 36;
+			first.step(1);
+			first.kingdom.save();
+
+			const second = await setup(first.storage);
+			second.bus.emit('magic:changed', ferrymans(1));
+			second.position.set(-4, 0, 0);
+			second.enter('pot-corridor');
+			second.position.set(3, 0, -1);
+			second.step(2);
+			second.step(150);
+			expect(second.ctx.run.pouch).toBe(36);
+		});
+
+		it('drops back to no bonus on a kingdom reset', async () => {
+			const s = await setup();
+			s.bus.emit('magic:changed', ferrymans(1));
+			s.kingdom.reset();
+			s.enter('pot-corridor');
+			s.position.set(2, 0, 1);
+			s.ctx.run.pouch = 40;
+			s.bus.emit('player:died', { position: { x: 2, y: 0.85, z: 1 }, roomId: 'pot-corridor', sourceId: 'e' });
+			s.kingdom.update((k) => (k.generation = 2));
+			s.bus.emit('room:exited', { roomId: 'pot-corridor' });
+			s.position.set(-3, 0, 0);
+			s.enter('pot-corridor');
+			s.position.set(2, 0, 1);
+			s.step(2);
+			s.step(150);
+			expect(s.ctx.run.pouch).toBe(40);
+		});
+	});
 });

@@ -1,7 +1,10 @@
+import { RIVER_PLACES } from '../../world/rooms';
 import type { Storylet } from '../storylets';
 
 /** Ambient lines on entering a room. No speaker: hud/ shows them as the narrator. */
 export const PLACES: Storylet[] = [
+	// Says the river is open (#334), once: three conditions, so it outranks the doorstep's other lines.
+	{ id: 'place.waystone', channel: 'place', when: { here: 'village', 'seal:seal-stone': true, 'waystone:village-square': true }, line: 'story.place.waystone', once: true },
 	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
 	// Three ways to say it, drawn by seed, so each heir's death spot doesn't read the same (#212).
 	{ id: 'place.fell-here', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here', cooldown: 1 },
@@ -15,9 +18,14 @@ export const PLACES: Storylet[] = [
 	{ id: 'place.gate', channel: 'place', when: { here: 'back-alley' }, line: 'story.place.gate', once: true },
 	{ id: 'place.chapel', channel: 'place', when: { here: 'chapel', generation: { gte: 2 } }, line: 'story.place.chapel', once: true },
 	{ id: 'place.forest', channel: 'place', when: { here: 'forest-edge' }, line: 'story.place.forest', once: true },
+	// River states' lines live in the room files (world/rooms/river); the first-sight one outranks the later one.
+	...RIVER_PLACES.map(
+		(p): Storylet => ({ id: p.key.replace(/^story\./, ''), channel: 'place', when: { here: p.room, hereState: p.state, ...(p.changedNow ? { hereChangedNow: true } : {}) }, line: p.key, once: true }),
+	),
 ];
 
 export const PLACE_STRINGS: Record<string, string> = {
+	'story.place.waystone': 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.',
 	'story.place.home': 'Someone has left flowers on the doorstep for {lastHeir}.',
 	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
 	'story.place.fell-here-2': 'The ground still remembers {lastHeir}. Step softly here.',
@@ -30,4 +38,5 @@ export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.gate': 'North stands the forest gate. The trees beyond are older than the kingdom.',
 	'story.place.chapel': "Someone has carved the family's names beside the chapel door.",
 	'story.place.forest': 'The branches close overhead. Somewhere ahead, the seal is waiting.',
+	...Object.fromEntries(RIVER_PLACES.map((p) => [p.key, p.text])),
 };

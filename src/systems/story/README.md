@@ -5,7 +5,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 | | |
 |---|---|
 | Emits | `storylet:fired`, `bark:show`, `npc:talked` |
-| Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset` |
+| Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset`, `npc:talked` (a talker another system owns: the troll) |
 | Writes | slice `systems.story`: `fired` (count and last generation per storylet) and `chronicle` (this generation's line) |
 | Reads | the whole `ctx.kingdom` and `ctx.run` as facts; room names, areas and `RoomStateDef.npcs` from `world/rooms` |
 | Registers | one interactable per witness (`<roomId>:npc:<npcId>`, prompt `prompt.talk`), a static cylinder collider each |
@@ -20,7 +20,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 
 ## How a line fires
 
-1. A trigger asks a channel for a line: `generation:started` asks `chronicle`; `room:entered` asks `place` (adding `here`, `hereState`, `cameFrom`, `hereChangedNow`, `relicHere` and `hereIsLastRoom`); talking to a witness emits `npc:talked` and asks `bark` (adding `npc` (the role), `npcId` and `here`).
+1. A trigger asks a channel for a line: `generation:started` asks `chronicle`; `room:entered` asks `place` (adding `here`, `hereState`, `cameFrom`, `hereChangedNow`, `relicHere` and `hereIsLastRoom`); talking to a witness emits `npc:talked` and asks `bark` (adding `npc` (the role), `npcId` and `here`). An `npc:talked` from another system (guardian/'s troll) asks `bark` the same way, with `npc` set to its id (`troll`).
 2. story/ builds the facts and drops storylets that are on another channel, `once` and already fired, still cooling down, or whose line has a placeholder the facts lack (a death with no room has no `{lastPlace}`), so a raw `{name}` never reaches the screen.
 3. Of those whose every condition holds, the one with the **most conditions** wins. Ties are a weighted draw from an rng seeded by the kingdom seed, generation, channel and how many lines have fired, so a reload replays the same pick.
 4. It emits `storylet:fired`, then `bark:show` with the line filled from the facts. `chronicle` lines go out on the `chronicle` channel; `place` and `bark` lines on `bark`.
@@ -29,11 +29,19 @@ The chronicle fires at most once per generation. A reload re-shows the same line
 
 ## Witnesses
 
-A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
+A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins.
+
+On the river (M3a, #281) each room file exports its witnesses for the states to list: `FERRY_LANDING_WITNESSES` (the `ferryman`, once the ferry runs), `MILL_RACE_WITNESSES` (the `miller` and `miller-child`) and `FISHERS_HUT_WITNESSES` (the `fisher-child`, in base). A state shows only the witnesses in its own `npcs`; `deriveState` copies them from the state it derives from, so only a hand-written state needs to list them again. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
 
 Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
 
 The bark's `position` is above the witness's head, its `durationMs` scales with the text (2.5 to 7 s).
+
+## The troll (#278)
+
+guardian/ registers the troll's talk interactable as `<roomId>:npc:troll` at its head and emits `npc:talked { npcId: 'troll' }` when the heir talks to it, pays its toll (`guardian:troll:now` is `paid`), is short for the toll (`pouch` under 30, nothing recorded), spares it on the deck (`now` is `spared`) and when it hands over its gift (`guardian:troll:gifted` turns true; a `once` line fits). story/ answers on `bark` with `npc: 'troll'`, the line shown above it. The troll's lines are in [`troll.ts`](content/troll.ts) (#282).
+
+Its fight has three more moments with a line, which story/ asks for itself, adding `moment`: `fight` on its first hit (`enemy:hit` of kind `troll`) or first wind-up (`fx:sound` `troll-heave`, `troll-grunt`, `troll-snort`), `stuck` on `troll-stuck`, and `yield` on `guardian:yielded`. The `fight` moment also carries `fightBy`: `swing` when the hit came first, `step` when the wind-up did, so "you swing at me?" answers only a swing (#334). Each is said once a visit, above the troll, and only from lines that match on `moment`, so a spent moment never falls back to small talk mid-fight.
 
 ## Writing a storylet
 
@@ -45,7 +53,7 @@ Add it to a file in `content/` and its text to that file's strings. `npm test` c
 | `channel` | `chronicle` (generation card), `place` (entering a room), `bark` (a speaker) |
 | `when` | Fact name to condition. A bare value means equal; or `{ eq, ne, gt, gte, lt, lte, in, exists }`, all of which must hold. Each key adds one to salience |
 | `line` | String key. `{name}` placeholders are filled from text and number facts with plain names |
-| `weight` | Relative chance among equally specific matches (default 1) |
+| `weight` | Relative chance among equally specific matches (default 1). `chronicle.remembers` carries 0.5, so the family line (`chronicle.elders`) is drawn about twice as often against it (#323) |
 | `once` | Fire at most once per kingdom |
 | `cooldown` | Generations before it may fire again (default 0) |
 | `speaker` | String key for who says it; absent for the narrator |
@@ -64,11 +72,11 @@ Salience 1: it fires after any death unless something more specific matches.
 ### Example 2: a more specific sibling with a cooldown
 
 ```ts
-{ id: 'chronicle.mercy', channel: 'chronicle', when: { lastCause: 'died', guardiansSpared: { gte: 1 }, sealsBroken: 0 }, line: 'story.chronicle.mercy', cooldown: 2 },
+{ id: 'chronicle.mercy', channel: 'chronicle', when: { lastCause: 'died', 'guardian:old-stag:spared': { gte: 1 }, sealsBroken: 0 }, line: 'story.chronicle.mercy', cooldown: 2 },
 // 'story.chronicle.mercy': '{lastHeir} fell in the {lastPlace}. Deep in the forest, the Old Stag remembers a mercy.'
 ```
 
-Salience 3 beats the general line once an heir has spared the guardian, then rests for two generations so the card doesn't repeat it.
+Salience 3 beats the general line once an heir has spared the Old Stag, then rests for two generations so the card doesn't repeat it.
 
 ### Example 3: a once-only place line
 
@@ -98,8 +106,13 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `lastFound` | The last item the last heir found |
 | `items`, `finds`, `item:<id>` | Distinct items, every find, copies owned per item |
 | `stashesHidden`, `stashesWaiting`, `stashesOpened`, `stashHider`, `stashPlace` | Ancestor chests; waiting means this heir may open one now, and who hid it where |
-| `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory |
+| `guardian:<id>:met`, `:spared`, `:slain`, `:disposition`, `:last`; `guardiansSpared`, `guardiansSlain` | Guardian memory. The totals count every guardian, so a line about the Old Stag matches `guardian:old-stag:*` |
+| `guardian:<id>:paid`, `:gifted`, `:now` | Tolls paid, whether its gift was given, and this generation's ending with it (`paid`, `spared`, `slain`, `passed`; absent until it ends) |
+| `trollPayer`, `trollSparer`, `trollSlayer` (and `oldStagSparer`, `oldStagSlayer`) | The latest heir who paid, spared or slew that guardian: `<guardian id in camelCase>Payer`, `Sparer`, `Slayer`. Absent until one has |
 | `seal:<id>`, `sealsBroken` | Seals |
+| `waystone:<id>` | A lit waystone (true; absent while dark). `place.waystone` points at the village one once (#334) |
+| `lastAreaDeaths` | Family deaths in `lastArea`, so a line can mark the first fall on the river |
+| `riverTurns`, `lastRiverTurn`, `riverTurn`, `riverTurnPlace` | The river's turns (`kingdom.regionEvents`, D37): how many, the last kind, this handoff's kind (absent unless the river turned now), and one room it moved that an heir has seen. generation/ saves the turn before `generation:started`, so the chronicle sees it |
 | `pouch`, `runRooms` | This run |
 
 ## Debug

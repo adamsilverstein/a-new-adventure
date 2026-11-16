@@ -193,7 +193,8 @@ describe('enemies path round blocks with no open end (#154)', () => {
 			}
 		}
 		expect(stalls).toEqual([]);
-	});
+		// Real chases in every room state: under a second alone, but past vitest's 5 s on a loaded machine.
+	}, 20_000);
 });
 
 /** Cell centres a body of radius `r` fits at, labelled by which connected part of the room they're in. */

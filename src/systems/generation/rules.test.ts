@@ -132,6 +132,17 @@ describe('heirNote', () => {
 		expect(text).toContain('at the bridge foot');
 	});
 
+	it('tells the troll\'s deed before the bridge foot, even when the heir fell at the foot (#340)', () => {
+		registerStrings(STRINGS);
+		// The room the heir fell in ranks first in changes; the note still leads with the troll.
+		const text = heirNote(GAME_ROOMS, 'bridge-foot', [
+			{ roomId: 'bridge-foot', stateId: 'cairn', reason: 'slain' },
+			{ roomId: 'ruined-bridge', stateId: 'fallen', reason: 'slain' },
+		]);
+		expect(text.indexOf('I felled the troll')).toBeGreaterThan(-1);
+		expect(text.indexOf('I felled the troll')).toBeLessThan(text.indexOf("The troll's club"));
+	});
+
 	it('tells a troll deed that changed no room: sparing after a paid, mended bridge (#340)', () => {
 		registerStrings(STRINGS);
 		const spared = { ...emptyDeeds(), guardian: 'spared' as const };

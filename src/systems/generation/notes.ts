@@ -4,6 +4,7 @@ import type { RoomId } from '@core/types';
 import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
+import type { ChangeReason } from '@core/types';
 import type { RoomChange, RoomDeeds } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
@@ -40,6 +41,9 @@ export const STRINGS: Record<string, string> = {
 	...FOREST_B_NOTES,
 	...RIVER_NOTES,
 };
+
+/** Guardian outcomes that change rooms. */
+const deedReasons: readonly ChangeReason[] = ['spared', 'slain', 'paid'];
 
 /** First string key that exists, else the last one. */
 function firstKnown(keys: string[]): string {
@@ -79,7 +83,10 @@ export function heirNote(
 		const key = `note.deed.${roomId}.${d.guardian}`;
 		if (d.guardian && !changes.some((c) => c.roomId === roomId) && t(key) !== key) lines.push(t(key));
 	}
-	lines.push(...[...changes, ...turn].map((c) => changeLine(rooms, c)));
+	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
+	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
+	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
+	lines.push(...[...ordered, ...turn].map((c) => changeLine(rooms, c)));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

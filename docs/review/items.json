@@ -1,0 +1,39 @@
+{
+	"batch": "items",
+	"rooms": [],
+	"characters": [],
+	"items": [
+		"kingfisher-feather",
+		"skipping-stone",
+		"reed-whistle",
+		"willow-band",
+		"ferrymans-coin",
+		"lantern-moth",
+		"bridge-iron"
+	],
+	"keys": [
+		"story.child.river.feather",
+		"story.fisher-child.chest",
+		"story.fisher-child.feather",
+		"story.shopkeeper.river.coin",
+		"story.ferryman.coin",
+		"story.widow.river.moth",
+		"story.troll.gift",
+		"story.troll.iron",
+		"story.troll.passed-iron"
+	],
+	"screen": ["family.found", "family.stashed"],
+	"unsure": [
+		"item.kingfisher-feather.tree",
+		"item.skipping-stone.desc",
+		"item.skipping-stone.tree",
+		"item.reed-whistle.desc",
+		"item.reed-whistle.tree",
+		"item.willow-band.tree",
+		"item.ferrymans-coin.desc",
+		"item.lantern-moth.desc",
+		"item.lantern-moth.tree",
+		"family.found",
+		"family.stashed"
+	]
+}

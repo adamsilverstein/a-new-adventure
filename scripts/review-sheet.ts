@@ -35,6 +35,8 @@ export interface Manifest {
 	items?: string[];
 	/** Other string keys or key prefixes (ending in `.`) the batch adds, e.g. `story.chronicle.river`. */
 	keys?: string[];
+	/** Screen templates that show the batch's text, e.g. `family.found`. The guide has no rules for their prefix, so the key-kind check skips them; the rest of the lint still runs. */
+	screen?: string[];
 	/** Keys the author is unsure of. Adam reads all of them. */
 	unsure?: string[];
 }
@@ -195,11 +197,13 @@ export function collect(m: Manifest, strings: Readonly<Record<string, string>>, 
 
 	const other = (m.keys ?? []).flatMap((k) => (k.endsWith('.') ? byPrefix(k) : [k]));
 	if (other.length) sections.push({ heading: 'Other lines', items: [{ title: 'Other lines', facts: [], lines: use(other) }] });
+	const screen = new Set(m.screen ?? []);
+	if (screen.size) sections.push({ heading: 'Screen text', items: [{ title: 'Screen text', facts: [], lines: use([...screen]) }] });
 
 	const onSheet = new Set(lineKeys);
 	for (const k of m.unsure ?? []) if (!onSheet.has(k)) missing.push(`${k} (marked unsure, not on the sheet)`);
 	for (const k of unparsed) if (prefixes.some((p) => k === p || k.startsWith(p.endsWith('.') ? p : `${p}.`))) extra.push({ key: k, rule: 'unparsed', message: 'the script can\'t read this line: keep it on one line, in plain quotes, with no trailing comment' });
-	for (const k of onSheet) if (kindOf(k) === 'other') extra.push({ key: k, rule: 'kind', message: 'no style rules for this key prefix; see the guide\'s key names' });
+	for (const k of onSheet) if (kindOf(k) === 'other' && !screen.has(k)) extra.push({ key: k, rule: 'kind', message: 'no style rules for this key prefix; see the guide\'s key names' });
 	const fires: Record<string, string> = {};
 	for (const s of storylets) if (onSheet.has(s.line)) fires[s.line] = fires[s.line] ? `${fires[s.line]}; ${firesOn(s)}` : firesOn(s);
 	const sampled = sample(lineKeys, seedOf(m.batch));
@@ -228,7 +232,7 @@ export function render(m: Manifest, strings: Readonly<Record<string, string>>, d
 	for (const { heading, items } of data.sections) {
 		out.push('', `## ${heading}`);
 		for (const s of items) {
-			if (heading !== 'Other lines') out.push('', `### ${s.title}`);
+			if (s.title !== heading) out.push('', `### ${s.title}`);
 			if (s.shot) out.push('', hasShot(s.shot) ? `![${s.title}](${s.shot})` : `_No screenshot yet: run with \`--shots\`._`);
 			if (s.facts.length) out.push('', ...s.facts.map((f) => `- ${f}`));
 			out.push('', '| Read | Key | Line | Words | Fires on |', '|---|---|---|---|---|');

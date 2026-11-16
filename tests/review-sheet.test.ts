@@ -53,6 +53,18 @@ describe('review sheet', () => {
 		expect(data.missing).toEqual(['item.lodestone.tree', 'story.widow.nope (marked unsure, not on the sheet)']);
 	});
 
+	it('lists screen templates in their own section, without the key-kind check', () => {
+		const m: Manifest = { batch: 'x', items: ['bridge-iron'], screen: ['family.found'] };
+		const data = collect(m, strings);
+		const sheet = render(m, strings, data);
+		expect(sheet).toContain('## Screen text');
+		expect(sheet).not.toContain('### Screen text');
+		expect(sheet).toMatch(/`family\.found` \| Found the \{item\} \|/);
+		expect(data.problems).toEqual([]);
+		// Listed under keys instead, the same template is still flagged.
+		expect(collect({ batch: 'x', keys: ['family.found'] }, strings).problems.map((p) => `${p.key} ${p.rule}`)).toEqual(['family.found kind']);
+	});
+
 	it('reports what a sheet would otherwise drop', () => {
 		const data = collect({ batch: 'x', rooms: ['forest-edge'], characters: ['nobody'], keys: ['hud.death.relic'] }, strings, { unparsed: ['note.change.forest-edge.overgrown.died', 'note.change.weir.flooded'] });
 		expect(data.missing).toContain('story.nobody.*');

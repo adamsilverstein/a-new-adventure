@@ -1,7 +1,8 @@
 import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '@core/types';
-import { bubblePlacement } from './model';
+import { keepOnScreen } from '@core/screen';
+import { bubblePlacement, bubbleSide, bubbleSideY } from './model';
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
@@ -17,8 +18,10 @@ interface Bubble {
 	position: Vec3 | null;
 	speaker: string | null;
 	left: number;
-	/** Bubble height and font size in px, measured once (and again after a text-scale change). */
-	size: { height: number; em: number } | null;
+	/** Bubble size and font size in px at its full width, measured once (and again after a text-scale change). */
+	size: { width: number; height: number; em: number } | null;
+	/** Its size narrowed to sit beside the speaker, measured again when the width it gets moves by more than a few px. */
+	beside: { width: number; height: number } | null;
 }
 
 /**
@@ -63,13 +66,15 @@ export class BarkLayer {
 		line.textContent = text;
 		el.append(line);
 		(position ? this.root : this.captions).append(el);
-		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null });
+		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null, beside: null });
 	}
 
 	/**
-	 * Count down on real time and keep world bubbles over their speaker.
+	 * Count down on real time and keep world bubbles by their speaker.
 	 * `top` is the pixel line bubbles stay below, clear of the top HUD. `lift`
 	 * raises them over the interact key cap, which sits on the same speaker.
+	 * A bubble goes above its speaker, or beside them when held below `top`
+	 * it would cover them (#339), and always whole on screen.
 	 */
 	update(realDt: number, camera: Camera, width: number, height: number, top: number, lift: boolean): void {
 		this.root.dataset.lift = String(lift);
@@ -85,16 +90,37 @@ export class BarkLayer {
 			this.projected.set(b.position.x, b.position.y, b.position.z).project(camera);
 			const at = bubblePlacement(this.projected, width, height, EDGE);
 			b.el.hidden = !at.visible;
-			// The bubble hangs above its anchor, so push the anchor down until the whole bubble clears `top`.
-			b.size ??= { height: b.el.offsetHeight, em: parseFloat(getComputedStyle(b.el).fontSize) || 16 };
-			const tail = b.size.height + (lift ? LIFTED_GAP : GAP) * b.size.em;
-			b.el.style.translate = `${at.x}px ${Math.max(at.y, top + tail)}px`;
+			b.size ??= this.measure(b);
+			const screen = { width, height };
+			const gap = (lift ? LIFTED_GAP : GAP) * b.size.em;
+			this.projected.set(b.position.x, 0, b.position.z).project(camera);
+			const feet = bubblePlacement(this.projected, width, height, EDGE);
+			// The key cap sits over the speaker's head, so only a bubble above lifts over it.
+			const spot = bubbleSide(at, feet, b.size, gap, GAP * b.size.em, screen, top, EDGE, b.size.em);
+			b.el.dataset.side = spot.side;
+			if (spot.side === 'above') {
+				b.el.style.maxInlineSize = b.el.style.boxSizing = '';
+				b.beside = null;
+				// It hangs above its anchor, so push the anchor down until the whole bubble clears `top`, and in from the sides.
+				const x = keepOnScreen({ x: at.x, y: 0 }, b.size, screen, EDGE).x;
+				b.el.style.translate = `${x}px ${Math.max(at.y, top + b.size.height + gap)}px`;
+				continue;
+			}
+			if (!b.beside || Math.abs(b.beside.width - spot.width) > 8) {
+				b.el.style.boxSizing = 'border-box';
+				b.el.style.maxInlineSize = `${spot.width}px`;
+				b.beside = { width: spot.width, height: b.el.offsetHeight };
+			}
+			b.el.style.translate = `${spot.x}px ${bubbleSideY(at.y, feet.y, b.beside.height, top, height, EDGE)}px`;
 		}
 	}
 
 	/** Text scale changed: measure bubbles again on the next update. */
 	remeasure(): void {
-		for (const b of this.bubbles) b.size = null;
+		for (const b of this.bubbles) {
+			b.size = null;
+			b.beside = null;
+		}
 	}
 
 	clear(): void {
@@ -104,6 +130,15 @@ export class BarkLayer {
 	/** Lines on screen, oldest first, for tests. */
 	lines(): string[] {
 		return this.bubbles.map((b) => (b.speaker ? `${b.speaker}: ` : '') + (b.el.querySelector('.hud-bark-text')?.textContent ?? ''));
+	}
+
+	/** The bubble's size at its full width. */
+	private measure(b: Bubble): { width: number; height: number; em: number } {
+		const { maxInlineSize, boxSizing } = b.el.style;
+		b.el.style.maxInlineSize = b.el.style.boxSizing = '';
+		const size = { width: b.el.offsetWidth, height: b.el.offsetHeight, em: parseFloat(getComputedStyle(b.el).fontSize) || 16 };
+		Object.assign(b.el.style, { maxInlineSize, boxSizing });
+		return size;
 	}
 
 	private drop(i: number): void {

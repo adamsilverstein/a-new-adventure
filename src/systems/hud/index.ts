@@ -1,6 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
+import { keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
@@ -399,7 +400,9 @@ export function createHudSystem(): GameSystem {
 		projected.y += PROMPT_HEIGHT;
 		projected.project(ctx.camera);
 		const rect = ctx.overlay.getBoundingClientRect();
-		interactEl.style.translate = `${((projected.x + 1) / 2) * rect.width}px ${((1 - projected.y) / 2) * rect.height}px`;
+		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
+		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, { width: interactEl.offsetWidth, height: interactEl.offsetHeight }, rect, 8, { x: 0.5, y: 1 });
+		interactEl.style.translate = `${at.x}px ${at.y}px`;
 	}
 
 	const device = (): TeachDevice => ctx.input.device;

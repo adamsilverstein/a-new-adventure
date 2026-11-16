@@ -116,6 +116,56 @@ export function bubblePlacement(ndc: { x: number; y: number; z: number }, width:
 	};
 }
 
+/** How far a bubble above its speaker may come down from its anchor, as a share of the way to the feet: the anchor sits a little over the head. */
+export const BUBBLE_HEAD_ROOM = 0.2;
+/** Narrowest a bubble beside its speaker gets, in em; with less room it stays above. */
+export const BUBBLE_SIDE_MIN_EM = 8;
+
+/** Where a world bubble sits against its speaker (#339): above, or beside when above would cover them. */
+export type BubbleSide = { side: 'above' } | { side: 'left' | 'right'; x: number; width: number };
+
+/**
+ * Which side of its speaker a world bubble goes (#339). Above while, held
+ * below `top`, its foot still clears the speaker's head. Otherwise (a tall
+ * bubble at a big text size, a speaker near the top of the screen) it goes
+ * beside them, narrowed to fit: `x` is its near edge and `width` its
+ * widest, border included. `head` is the bubble's anchor and `feet` the
+ * ground under it, both in px; `bubble` is its size above, `gap` the space
+ * to its anchor above in px, and `besideGap` the space to the speaker beside.
+ */
+export function bubbleSide(
+	head: { x: number; y: number },
+	feet: { x: number; y: number },
+	bubble: { width: number; height: number },
+	gap: number,
+	besideGap: number,
+	screen: { width: number; height: number },
+	top: number,
+	margin: number,
+	em: number,
+): BubbleSide {
+	const body = Math.max(0, feet.y - head.y);
+	const foot = Math.max(head.y, top + bubble.height + gap) - gap;
+	if (foot <= head.y + BUBBLE_HEAD_ROOM * body) return { side: 'above' };
+	// Half the speaker's width on screen, from their height: wide enough for the troll and its club, never under an em.
+	const half = Math.max(em, body * 0.65);
+	const right = screen.width - margin - (head.x + half + besideGap);
+	const left = head.x - half - besideGap - margin;
+	// The right, unless it can't take the bubble whole and the left has more room: the top left holds the hearts and the pouch.
+	const onRight = right >= bubble.width || right + em >= left;
+	const room = onRight ? right : left;
+	if (room < BUBBLE_SIDE_MIN_EM * em) return { side: 'above' };
+	const width = Math.min(room, bubble.width);
+	return onRight ? { side: 'right', x: head.x + half + besideGap, width } : { side: 'left', x: head.x - half - besideGap, width };
+}
+
+/** The middle of a bubble beside its speaker: level with their middle, but whole between `top` and the screen's foot. */
+export function bubbleSideY(head: number, feet: number, height: number, top: number, screenHeight: number, margin: number): number {
+	const low = top + height / 2;
+	const high = screenHeight - margin - height / 2;
+	return high < low ? low : Math.min(high, Math.max(low, (head + feet) / 2));
+}
+
 /** Longest lone frame the card counts, so a hitch on boot or death can't eat the card unseen. */
 export const CARD_HITCH_SECONDS = 0.1;
 

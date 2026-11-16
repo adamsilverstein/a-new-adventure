@@ -191,6 +191,8 @@ export function createHudSystem(): GameSystem {
 	let handoff = false;
 	/** id|device|glyph of the prompt bubble last drawn, so text and announcements change only when it does. */
 	let lastInteract = '';
+	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
+	let promptSize: { width: number; height: number } | null = null;
 
 	function announce(text: string): void {
 		// Clear first so repeating the same sentence is still read.
@@ -384,6 +386,7 @@ export function createHudSystem(): GameSystem {
 		const key = `${target.id}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			lastInteract = key;
+			promptSize = null;
 			interactKey.textContent = glyph;
 			interactKey.dataset.device = device;
 			interactVerb.textContent = t(target.prompt);
@@ -401,8 +404,22 @@ export function createHudSystem(): GameSystem {
 		projected.project(ctx.camera);
 		const rect = ctx.overlay.getBoundingClientRect();
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
-		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, { width: interactEl.offsetWidth, height: interactEl.offsetHeight }, rect, 8, { x: 0.5, y: 1 });
+		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
+		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
 		interactEl.style.translate = `${at.x}px ${at.y}px`;
+	}
+
+	/**
+	 * What a bubble beside its speaker keeps under (#339): the HUD's top corners
+	 * (hearts and pouch, generation and heir) and any overlay box another system
+	 * marks `data-keep-clear="true"` (settings/'s minimap while it shows), in the
+	 * overlay's px.
+	 */
+	function cornerBoxes(rect: DOMRect): { left: number; top: number; right: number; bottom: number }[] {
+		return [...ctx.overlay.querySelectorAll<HTMLElement>('.hud-tl, .hud-tr, [data-keep-clear="true"]')]
+			.map((e) => e.getBoundingClientRect())
+			.filter((r) => r.width > 0 && r.height > 0)
+			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));
 	}
 
 	const device = (): TeachDevice => ctx.input.device;
@@ -710,6 +727,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('settings:changed', ({ changed }) => {
 				if (!changed.includes('textScale')) return;
 				barks.remeasure();
+				promptSize = null;
 				// Next frame, once the new size has reached the overlay: the page in view is laid out again from its first sentence.
 				if (!noteEl.hidden) requestAnimationFrame(() => !noteEl.hidden && layNote(notePages[notePageNow] ?? 0));
 			});
@@ -782,7 +800,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden);
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

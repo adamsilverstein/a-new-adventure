@@ -2,7 +2,7 @@ import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '@core/types';
 import { keepOnScreen } from '@core/screen';
-import { bubblePlacement, bubbleSide, bubbleSideY } from './model';
+import { bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, clearBelow, type BubbleSide, type ScreenRect } from './model';
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
@@ -74,10 +74,13 @@ export class BarkLayer {
 	 * `top` is the pixel line bubbles stay below, clear of the top HUD. `lift`
 	 * raises them over the interact key cap, which sits on the same speaker.
 	 * A bubble goes above its speaker, or beside them when held below `top`
-	 * it would cover them (#339), and always whole on screen.
+	 * it would cover them (#339), and always whole on screen. Beside, it also
+	 * stays under the boxes `clear` gives (the HUD's top corners, an
+	 * always-on minimap), read only when a bubble is beside its speaker.
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, lift: boolean): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, lift: boolean, clear: () => ScreenRect[] = () => []): void {
 		this.root.dataset.lift = String(lift);
+		let corners: ScreenRect[] | null = null;
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
 			b.left -= realDt;
@@ -92,27 +95,56 @@ export class BarkLayer {
 			b.el.hidden = !at.visible;
 			b.size ??= this.measure(b);
 			const screen = { width, height };
-			const gap = (lift ? LIFTED_GAP : GAP) * b.size.em;
+			const { em } = b.size;
+			const gap = (lift ? LIFTED_GAP : GAP) * em;
 			this.projected.set(b.position.x, 0, b.position.z).project(camera);
 			const feet = bubblePlacement(this.projected, width, height, EDGE);
 			// The key cap sits over the speaker's head, so only a bubble above lifts over it.
-			const spot = bubbleSide(at, feet, b.size, gap, GAP * b.size.em, screen, top, EDGE, b.size.em);
-			b.el.dataset.side = spot.side;
-			if (spot.side === 'above') {
-				b.el.style.maxInlineSize = b.el.style.boxSizing = '';
-				b.beside = null;
-				// It hangs above its anchor, so push the anchor down until the whole bubble clears `top`, and in from the sides.
-				const x = keepOnScreen({ x: at.x, y: 0 }, b.size, screen, EDGE).x;
-				b.el.style.translate = `${x}px ${Math.max(at.y, top + b.size.height + gap)}px`;
+			const was = (b.el.dataset.side ?? 'above') as BubbleSide['side'];
+			const spot = bubbleSide(at, feet, b.size, gap, GAP * em, screen, top, EDGE, em, was);
+			if (spot.side !== 'above') {
+				corners ??= clear();
+				// Under the corners on its side; if it can't fit whole there, the other side, then as low as it goes.
+				const other = bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em);
+				const y = this.besideY(b, spot, at, feet, corners, top, height, false) ?? (other && this.besideY(b, other, at, feet, corners, top, height, false)) ?? this.besideY(b, spot, at, feet, corners, top, height, true)!;
+				const placed = b.el.dataset.side!;
+				b.el.style.translate = `${placed === spot.side ? spot.x : other!.x}px ${y}px`;
 				continue;
 			}
-			if (!b.beside || Math.abs(b.beside.width - spot.width) > 8) {
-				b.el.style.boxSizing = 'border-box';
-				b.el.style.maxInlineSize = `${spot.width}px`;
-				b.beside = { width: spot.width, height: b.el.offsetHeight };
-			}
-			b.el.style.translate = `${spot.x}px ${bubbleSideY(at.y, feet.y, b.beside.height, top, height, EDGE)}px`;
+			b.el.dataset.side = 'above';
+			b.el.style.maxInlineSize = b.el.style.boxSizing = '';
+			b.beside = null;
+			// It hangs above its anchor, so push the anchor down until the whole bubble clears `top`, and in from the sides.
+			const x = keepOnScreen({ x: at.x, y: 0 }, b.size, screen, EDGE).x;
+			b.el.style.translate = `${x}px ${Math.max(at.y, top + b.size.height + gap)}px`;
 		}
+	}
+
+	/**
+	 * Narrow `b` to sit beside its speaker at `spot` and give the y of its
+	 * middle, under every corner box it would cross. Null when it can't fit
+	 * whole there, unless `force`.
+	 */
+	private besideY(
+		b: Bubble,
+		spot: Exclude<BubbleSide, { side: 'above' }>,
+		head: { y: number },
+		feet: { y: number },
+		corners: ScreenRect[],
+		top: number,
+		height: number,
+		force: boolean,
+	): number | null {
+		if (!b.beside || b.el.dataset.side !== spot.side || Math.abs(b.beside.width - spot.width) > 8) {
+			b.el.style.boxSizing = 'border-box';
+			b.el.style.maxInlineSize = `${spot.width}px`;
+			b.beside = { width: spot.width, height: b.el.offsetHeight };
+		}
+		b.el.dataset.side = spot.side;
+		const [left, right] = spot.side === 'right' ? [spot.x, spot.x + spot.width] : [spot.x - spot.width, spot.x];
+		const low = clearBelow(left, right, corners, top, 0.3 * (b.size?.em ?? 16));
+		if (!force && low + b.beside.height > height - EDGE) return null;
+		return bubbleSideY(head.y, feet.y, b.beside.height, low, height, EDGE);
 	}
 
 	/** Text scale changed: measure bubbles again on the next update. */

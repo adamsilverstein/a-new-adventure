@@ -234,5 +234,7 @@ export class Minimap {
 
 	private sync(): void {
 		this.root.dataset.visible = String(this.visible);
+		// hud/'s speech bubbles keep under it while it shows (#339).
+		this.root.dataset.keepClear = String(this.visible);
 	}
 }

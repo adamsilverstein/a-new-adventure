@@ -1,7 +1,7 @@
 import { applyLighting } from '@art/lighting';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
-import { registerStrings, t } from '@core/strings';
+import { registerPrepositions, registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
@@ -9,7 +9,7 @@ import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoor
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
-import { RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
+import { NAME_PREPOSITIONS, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
@@ -248,6 +248,8 @@ export function createWorldSystem(): GameSystem {
 				'prompt.waystone.seal-stone': 'Travel to the seal',
 				'prompt.waystone.village-square': 'Travel to the village',
 			});
+			// "Fell at the bridge foot", not "in the" (#340).
+			registerPrepositions(NAME_PREPOSITIONS);
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
 			c.bus.on('magic:changed', ({ mods }) => (revealRadius = mods.revealRadius));

@@ -18,6 +18,7 @@ export type * from './types';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
 export { PRIZES, withPrizes } from './prizes';
+export { NAME_PREPOSITIONS, ROOM_PREPOSITIONS } from './prepositions';
 export { FOREST_ROOMS, FOREST_SETS } from './forest';
 export { RIVER_NAMES, RIVER_NOTES, RIVER_OPEN, RIVER_PLACES, RIVER_PRIZES, RIVER_ROOMS, RIVER_SETS } from './river';
 

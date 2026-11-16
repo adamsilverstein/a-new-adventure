@@ -1,0 +1,647 @@
+{
+	"room": "drowned-orchard",
+	"entry": "south",
+	"exit": "east",
+	"trials": [
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 1,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 22.2,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 2,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.3,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 3,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 25.1,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 4,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 22.3,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 5,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.7,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 6,
+			"hits": 1,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 20.7,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 7,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 24.1,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "new",
+			"seed": 8,
+			"hits": 2,
+			"heartsLost": 0.5,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 22.3,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 1,
+			"hits": 1,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 12.9,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 2,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.9,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 3,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 14.9,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 4,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.4,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 5,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.9,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 6,
+			"hits": 1,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.7,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 7,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.2,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-off",
+			"heir": "steady",
+			"seed": 8,
+			"hits": 1,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 12.9,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 1,
+			"hits": 2,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.1,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 2,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": false,
+			"stuck": true,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 18,
+			"at": {
+				"x": -9.6,
+				"z": 6.8
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 3,
+			"hits": 2,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 19.7,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 4,
+			"hits": 2,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.3,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 5,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.1,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 6,
+			"hits": 2,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.8,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 7,
+			"hits": 2,
+			"heartsLost": 0.25,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 21.6,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 2
+		},
+		{
+			"mode": "assist-on",
+			"heir": "new",
+			"seed": 8,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": false,
+			"stuck": true,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 18,
+			"at": {
+				"x": -9.5,
+				"z": 6.2
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 1,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.8,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 2,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 3,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 14.6,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 4,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.7,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 5,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.2,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 6,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 12.8,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 7,
+			"hits": 0,
+			"heartsLost": 0,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 13.2,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 0
+		},
+		{
+			"mode": "assist-on",
+			"heir": "steady",
+			"seed": 8,
+			"hits": 1,
+			"heartsLost": 0.125,
+			"died": false,
+			"exited": true,
+			"stuck": false,
+			"falls": 0,
+			"kills": 7,
+			"boltsFaced": 0,
+			"deflected": 0,
+			"seconds": 12.4,
+			"at": {
+				"x": -8.4,
+				"z": 0
+			},
+			"telemetryHits": 1
+		}
+	]
+}

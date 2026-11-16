@@ -5,7 +5,7 @@ import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
 import { layoutRooms, mapRooms } from './mapgrid';
-import { Minimap, MINIMAP_MAX_SHARE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh } from './minimap';
+import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
@@ -424,7 +424,7 @@ export function createSettingsSystem(): GameSystem {
 		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
 		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms. A south edge
 		// arrow hangs 0.45em below it, inside the 5% between the band and the screen's middle.
-		const room = { width: box.width * MINIMAP_MAX_SHARE.width - em, height: box.height * MINIMAP_MAX_SHARE.height - 5 * em };
+		const room = minimapRoom(box, em);
 		// Largest reach first; at each, the full stretch toward fresh rooms, then the nearer side, then none
 		// (#251). The first that fits at its floor wins.
 		let wider = 1;

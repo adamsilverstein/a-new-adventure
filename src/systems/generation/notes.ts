@@ -4,7 +4,7 @@ import type { RoomId } from '@core/types';
 import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
-import type { RoomChange } from './rules';
+import type { RoomChange, RoomDeeds } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
 export const HEIRLOOM = 'founders-gauntlets';
@@ -62,6 +62,7 @@ export function changeLine(rooms: Record<RoomId, RoomDef>, change: RoomChange): 
 /**
  * The note the fallen heir leaves in the inherited chest for the next one.
  * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
+ * `deeds` lets a guardian deed that changed no room still be told (`note.deed.<room>.<deed>`).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -70,8 +71,14 @@ export function heirNote(
 	turn: RoomChange[] = [],
 	stashes: Stash[] = [],
 	generation = 0,
+	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
 ): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
+	// Sparing a troll whose bridge was already mended changes nothing, but the heir still did it (#340).
+	for (const [roomId, d] of Object.entries(deeds)) {
+		const key = `note.deed.${roomId}.${d.guardian}`;
+		if (d.guardian && !changes.some((c) => c.roomId === roomId) && t(key) !== key) lines.push(t(key));
+	}
 	lines.push(...[...changes, ...turn].map((c) => changeLine(rooms, c)));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {

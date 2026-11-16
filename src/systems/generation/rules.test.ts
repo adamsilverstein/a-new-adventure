@@ -132,6 +132,19 @@ describe('heirNote', () => {
 		expect(text).toContain('at the bridge foot');
 	});
 
+	it('tells a troll deed that changed no room: sparing after a paid, mended bridge (#340)', () => {
+		registerStrings(STRINGS);
+		const spared = { ...emptyDeeds(), guardian: 'spared' as const };
+		const deeds = { 'ruined-bridge': spared, 'bridge-foot': spared };
+		const text = heirNote(GAME_ROOMS, null, [{ roomId: 'chapel', stateId: 'scorched', reason: 'time' }], [], [], 3, deeds);
+		expect(text).toContain('I fought the troll and spared it. Its bridge is still mended.');
+		expect(text.match(/spared/g)).toHaveLength(1);
+		// When the bridge did change, its own line tells the deed, so no second line.
+		const mended = heirNote(GAME_ROOMS, null, [{ roomId: 'ruined-bridge', stateId: 'mended', reason: 'spared' }], [], [], 1, deeds);
+		expect(mended.match(/spared/g)).toHaveLength(1);
+		expect(mended).not.toContain('still mended');
+	});
+
 	it('adds a line for each room the river\'s turn changed, after the heir\'s own', () => {
 		registerStrings({ ...STRINGS, 'room.well-yard': 'Well yard', 'note.change.willow-gate.high': 'The river came over the willow gate.' });
 		const text = heirNote(

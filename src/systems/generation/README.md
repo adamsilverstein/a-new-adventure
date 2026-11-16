@@ -132,7 +132,7 @@ sequenceDiagram
 
 ## Adding a variant
 
-Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."* River states don't edit `notes.ts`: their notes sit in the room file's `content.notes` (see world/'s README, River room content) and arrive here as `RIVER_NOTES`.
+Author it in `world/rooms/variants.ts` or the room's file (see world/'s README). Give it `deeds` (which `ChangeReason`s favour it) and, to follow another state, `from`. Then add note lines in `notes.ts`: `note.change.<room>.<state>` and optionally `.died` / `.smashed` / `.fought` versions. Without them the note falls back to *"The {room} has changed since I passed."* River states don't edit `notes.ts`: their notes sit in the room file's `content.notes` (see world/'s README, River room content) and arrive here as `RIVER_NOTES`. A guardian deed that changes no room (sparing a troll whose bridge is already mended) gets `note.deed.<room>.<deed>` instead, when that key exists (#340).
 
 ## Debug
 

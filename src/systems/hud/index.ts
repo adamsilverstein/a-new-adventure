@@ -9,7 +9,7 @@ import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heart
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
-import { registerHudStrings } from './strings';
+import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
 /** Generation card length. With generation/'s 2 s death delay the handoff stays well under 10 s. */
@@ -571,7 +571,7 @@ export function createHudSystem(): GameSystem {
 				layNote(0);
 				announce(t('hud.announce.note', { author, text }));
 			});
-			c.bus.on('item:granted', ({ itemId, stack }) => {
+			c.bus.on('item:granted', ({ itemId, source, stack }) => {
 				// magic/ has already sent the new spell, so the slot knows it. Teach Cast the first time there is one.
 				const spellId = spell.root.dataset.spell;
 				if (!castTaught && spell.state !== 'none' && spellId) {
@@ -589,7 +589,7 @@ export function createHudSystem(): GameSystem {
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
-				announce(t('hud.announce.item', { item: itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name }));
+				announce(itemAnnouncement(source, itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name));
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.

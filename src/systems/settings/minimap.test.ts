@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { MapRoom } from './mapgrid';
-import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapFloor, minimapScale, missedFresh } from './minimap';
+import { MINIMAP_MIN_SCALE, MINIMAP_NEIGHBOUR_MIN_SCALE, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, missedFresh } from './minimap';
 
 const room = (roomId: string, x: number, y: number, extra: Partial<MapRoom> = {}): MapRoom => ({
 	roomId,
@@ -123,5 +123,22 @@ describe('fitting the minimap (#245)', () => {
 		// The nearer side wins when they differ.
 		const closerSouth = rooms.map((r) => (r.roomId === 'market-street' ? { ...r, stateLabel: null } : r.roomId === 'bramble-path' ? { ...r, ...fresh } : r));
 		expect(minimapCells(closerSouth, 2, 0, 'near').map((c) => c.roomId)).toEqual(['woodcutter-camp', 'bramble-path', 'forest-edge']);
+	});
+});
+
+describe('minimapRoom', () => {
+	it('caps the rooms at a corner of a big screen once the river is known (#339)', () => {
+		// 1280x720 at 100%: the band alone allowed 368 by 244 px, about 210 by 190 at generation 4.
+		const r = minimapRoom({ width: 1280, height: 720 }, 16);
+		expect(r.width).toBeCloseTo(1280 * 0.14);
+		expect(r.height).toBeCloseTo(720 * 0.19);
+		// A 5 by 7 room grid (12.2 by 12.75 em) fits by shrinking, well above its floor.
+		expect(minimapScale({ width: 195, height: 204 }, r)).toMatchObject({ fits: true });
+	});
+
+	it('keeps the band where it is the tighter limit: a short screen with big text (#245)', () => {
+		const r = minimapRoom({ width: 640, height: 360 }, 24);
+		expect(r.height).toBeCloseTo(360 * 0.45 - 5 * 24);
+		expect(r.width).toBeCloseTo(640 * 0.14);
 	});
 });

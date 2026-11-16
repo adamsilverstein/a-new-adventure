@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubblePlacement, CARD_HITCH_SECONDS, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
+import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -100,6 +100,76 @@ describe('M2 HUD maths', () => {
 		expect(bubblePlacement({ x: 0, y: 0, z: 0.5 }, 800, 600, 20)).toEqual({ x: 400, y: 300, visible: true });
 		expect(bubblePlacement({ x: 2, y: 2, z: 0.5 }, 800, 600, 20)).toEqual({ x: 780, y: 40, visible: true });
 		expect(bubblePlacement({ x: 0, y: 0, z: 1.5 }, 800, 600, 20).visible).toBe(false);
+	});
+});
+
+describe('bubbleSide', () => {
+	const screen = { width: 1280, height: 720 };
+	// Old Tollan at the toll post (#339): anchor and feet in px, the guardian bar's foot at 65.
+	const head = { x: 640, y: 112 };
+	const feet = { x: 640, y: 245 };
+
+	it('stays above when, held under the top HUD, it still clears the head', () => {
+		expect(bubbleSide(head, feet, { width: 316, height: 73 }, 11, 11, screen, 33, 24, 16)).toEqual({ side: 'above' });
+	});
+
+	it('goes beside the speaker when held under the top HUD it would cover them, narrowed to fit', () => {
+		// 200% text: a 633 by 148 bubble pushed down to 65 would reach 213, over the troll.
+		const spot = bubbleSide(head, feet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32);
+		expect(spot.side).toBe('right');
+		if (spot.side === 'above') return;
+		expect(spot.x).toBeGreaterThan(head.x);
+		expect(spot.x + spot.width).toBeLessThanOrEqual(screen.width - 24);
+	});
+
+	it('takes the left only when it has more room and the right cannot take the bubble whole', () => {
+		const near = bubbleSide({ x: 1000, y: 112 }, { x: 1000, y: 245 }, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32);
+		expect(near.side).toBe('left');
+		if (near.side === 'above') return;
+		expect(near.x).toBeLessThan(1000);
+		expect(near.x - near.width).toBeGreaterThanOrEqual(24);
+		// A small bubble that fits on the right stays there, though the left has more room.
+		expect(bubbleSide({ x: 850, y: 112 }, { x: 850, y: 245 }, { width: 200, height: 148 }, 22, 22, screen, 65, 24, 32).side).toBe('right');
+	});
+
+	it('stays above when neither side has room for a readable bubble', () => {
+		expect(bubbleSide({ x: 200, y: 112 }, { x: 200, y: 245 }, { width: 633, height: 148 }, 22, 22, { width: 400, height: 720 }, 65, 24, 32)).toEqual({ side: 'above' });
+	});
+
+	it('keeps the side it had while that side has room, so a panning camera does not flip it', () => {
+		// With the troll a little right of centre the left has more room, but a bubble already on the right stays there.
+		const off = { x: 700, y: 112 };
+		const offFeet = { x: 700, y: 245 };
+		expect(bubbleSide(off, offFeet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32).side).toBe('left');
+		expect(bubbleSide(off, offFeet, { width: 633, height: 148 }, 22, 22, screen, 65, 24, 32, 'right').side).toBe('right');
+		// It goes back above only with an em to spare: here the foot clears the head by less than that.
+		const bubble = { width: 316, height: 73 };
+		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16).side).toBe('above');
+		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16, 'right').side).toBe('right');
+	});
+
+	it('narrows a bubble beside its speaker to the room there, or gives up under the floor', () => {
+		// Half the troll's width is 0.65 of its 133 px height: its near edge at 640 + 86.45 + 22.
+		const spot = bubbleBeside('right', head, feet, 633, 22, 1280, 24, 32)!;
+		expect(spot.x).toBeCloseTo(748.45);
+		expect(spot.width).toBeCloseTo(1280 - 24 - 748.45);
+		expect(bubbleBeside('right', head, feet, 300, 22, 1280, 24, 32)!.width).toBe(300);
+		expect(bubbleBeside('right', { x: 1100, y: 112 }, { x: 1100, y: 245 }, 633, 22, 1280, 24, 32)).toBeNull();
+	});
+
+	it('keeps a bubble beside its speaker under the top corners it would cross', () => {
+		const name = { left: 1180, top: 69, right: 1256, bottom: 103 };
+		const hearts = { left: 24, top: 24, right: 230, bottom: 210 };
+		expect(clearBelow(700, 1256, [name, hearts], 65)).toBe(103);
+		expect(clearBelow(700, 1256, [name, hearts], 65, 10)).toBe(113);
+		expect(clearBelow(300, 600, [name, hearts], 65)).toBe(65);
+		expect(clearBelow(24, 500, [name, hearts], 65)).toBe(210);
+	});
+
+	it('centres a bubble beside its speaker, whole between the top HUD and the foot of the screen', () => {
+		expect(bubbleSideY(112, 245, 100, 65, 720, 24)).toBeCloseTo(178.5);
+		expect(bubbleSideY(40, 100, 190, 65, 720, 24)).toBe(65 + 95);
+		expect(bubbleSideY(650, 700, 100, 65, 720, 24)).toBe(720 - 24 - 50);
 	});
 });
 

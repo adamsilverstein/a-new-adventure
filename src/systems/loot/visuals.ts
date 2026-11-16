@@ -1,5 +1,6 @@
 import type { PlayerHandle } from '@core/entities';
 import type { Relic } from '@core/kingdom';
+import { keepOnScreen, type Size } from '@core/screen';
 import { t } from '@core/strings';
 import type { Vec3 } from '@core/types';
 import {
@@ -282,7 +283,8 @@ export class BankFx {
 /** "+12" style captions that rise and fade over a world point, in the DOM overlay. */
 export class FloatText {
 	private readonly root: HTMLElement | null;
-	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number }[] = [];
+	/** `size` is measured on the first frame it is laid out, so a label near a wall can be kept on screen (#339). */
+	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number; size: Size | null }[] = [];
 	private readonly v = new Vector3();
 
 	constructor(overlay: HTMLElement | undefined) {
@@ -311,17 +313,21 @@ export class FloatText {
 			whiteSpace: 'nowrap',
 		});
 		this.root.appendChild(el);
-		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds });
+		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null });
 	}
 
 	frame(realDt: number, camera: Camera): void {
-		if (!this.root) return;
+		if (!this.root || !this.items.length) return;
+		const screen = { width: this.root.clientWidth, height: this.root.clientHeight };
 		for (let i = this.items.length - 1; i >= 0; i--) {
 			const item = this.items[i];
 			item.t += realDt / item.seconds;
 			this.v.copy(item.at).setY(item.at.y + item.t * 1.2).project(camera);
-			item.el.style.left = `${(this.v.x * 0.5 + 0.5) * 100}%`;
-			item.el.style.top = `${(-this.v.y * 0.5 + 0.5) * 100}%`;
+			item.size ??= { width: item.el.offsetWidth, height: item.el.offsetHeight };
+			// Centred on its point, but never past the screen's edge: a hit by a wall still reads in full.
+			const at = keepOnScreen({ x: (this.v.x * 0.5 + 0.5) * screen.width, y: (-this.v.y * 0.5 + 0.5) * screen.height }, item.size, screen);
+			item.el.style.left = `${at.x}px`;
+			item.el.style.top = `${at.y}px`;
 			item.el.style.opacity = String(Math.max(0, 1 - item.t * item.t));
 			if (item.t >= 1) {
 				item.el.remove();

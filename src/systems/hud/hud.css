@@ -608,6 +608,35 @@
 	translate: -50% 0;
 }
 
+/*
+ * Beside the speaker (#339), when above would cover them: anchored at the tail, which points
+ * sideways at them. The extra class beats the lift rule above.
+ */
+.hud-barks .hud-bark[data-anchor='world'][data-side='right'] {
+	transform: translate(0, -50%);
+}
+
+.hud-barks .hud-bark[data-anchor='world'][data-side='left'] {
+	transform: translate(-100%, -50%);
+}
+
+.hud-bark[data-anchor='world'][data-side='right']::after,
+.hud-bark[data-anchor='world'][data-side='left']::after {
+	inset-block-start: 50%;
+	border-block-start-color: transparent;
+	translate: 0 -50%;
+}
+
+.hud-bark[data-anchor='world'][data-side='right']::after {
+	inset-inline: auto 100%;
+	border-inline-end-color: #2b2219;
+}
+
+.hud-bark[data-anchor='world'][data-side='left']::after {
+	inset-inline-start: 100%;
+	border-inline-start-color: #2b2219;
+}
+
 .hud-captions {
 	display: grid;
 	justify-items: center;

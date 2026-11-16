@@ -16,7 +16,8 @@ bridge iron two generations later; one slays it, finds the bridge fallen and
 reaches the seal by the old ford. No behaviour-level seam bug turned up in
 that walk.
 
-Not met: the first load is 1.56 MB against the 1.50 MB target, and no content
+Not met: the first load is 1.57 MB against the 1.50 MB target (accepted for
+M3a, see below), and no content
 batch has its review minutes in the director log yet. Unmeasured here: 60 fps
 and input latency on the M1 test machine. Details below.
 
@@ -116,11 +117,17 @@ before anything runs, plus Rapier's wasm.
 | `main` after #299 (177ba20) | 345.6 KB | 1,187.6 KB | 1.53 MB |
 | `main` after #317, the river kit in rooms (16ec180) | 359.0 KB | 1,187.6 KB | 1.55 MB |
 | `main`, waves 1 to 3 (0cc6913), before | 375.8 KB | 1,187.6 KB | 1,563.4 KB |
-| This branch, after | 374.0 KB | 1,187.6 KB | **1,561.6 KB (1.56 MB)** |
+| This branch, after | 374.0 KB | 1,187.6 KB | 1,561.6 KB (1.56 MB) |
+| `main` with the QA fixes, check kit, items sheet and audio merged (e319205) | 381.3 KB | 1,187.6 KB | **1,568.9 KB (1.57 MB)** |
 
-**The 1.50 MB target is not met.** The first load is 62 KB over, and it was
+**The 1.50 MB target is not met.** The first load is 69 KB over, and it was
 already 20 KB over before the river started (the set pieces, map and QA fixes
-between M2 and M3a).
+between M2 and M3a). At e319205 the entry chunk is 227.47 KB (7.3 KB more than
+this branch's 220.20 KB, from the ten PRs merged on 2026-11-16); `three` is
+unchanged at 153.81 KB.
+
+**Accepted for M3a.** Adam accepted the first-load overage for M3a on
+2026-11-16. The 1.50 MB target stays, and the size is revisited at M3b.
 
 What changed here: with two lazy chunks sharing parts of three.js with the
 entry, the bundler was preloading three pieces (`three.core` 68.96 KB, `parts`
@@ -145,16 +152,17 @@ audio/ 8, loot/ 7, the forest room data 7.
 What already loads after the title card, once a run starts, and so stays out of
 the first load (`e2e/first-load.spec.ts` now checks this on every run):
 
-| Chunk | gzip |
-|---|---|
-| River kit (`river`) | 9.34 KB |
-| Set-piece look (`look`) | 4.75 KB |
-| Music (`music`) | 3.62 KB |
-| The troll's kit body (`troll-kit-body`) | 1.21 KB |
+| Chunk | gzip | At e319205 |
+|---|---|---|
+| River kit (`river`) | 9.34 KB | 9.35 KB |
+| Set-piece look (`look`) | 4.75 KB | 4.82 KB |
+| Music (`music`) | 3.62 KB | 4.96 KB |
+| The troll's kit body (`troll-kit-body`) | 1.21 KB | 1.21 KB |
 
 So the second half of the line, "the river kit and river music load after the
-title card", is met for the kit. The river music is in #312, not in this build;
-it joins the `music` chunk, which is already lazy.
+title card", is met for the kit. The river music came in with #312 and, as
+planned, sits in the `music` chunk, which is lazy: at e319205 it is 4.96 KB
+and outside the first load.
 
 Getting to 1.50 MB means moving about a third of the game's own code behind
 the title card. Nothing on that list is a one-line change: the pause menu with
@@ -319,8 +327,8 @@ gauntlets, and with the blade and gauntlets. They pass.
 |---|---|
 | Playable from the itch.io link: village, 15 forest rooms, 15 river rooms, two seals, the troll in all four memories | **Met once this merges.** The release build opens the river from this branch on; the push to `main` deploys it |
 | Playwright smoke test: forest seal, waystone, a deflected bolt, pay in one kingdom, spare in a second (the bridge mends, the gift two generations later), slay in a third (the bridge falls, the ford opens), the river seal | **Met.** `e2e/smoke.spec.ts`, three "M3a river" tests |
-| First load no bigger than M2's 1.50 MB gzip | **Not met.** 1.56 MB (1,561.6 KB), 62 KB over |
-| The river kit and river music load after the title card | **Met for the kit** (and the troll's body and the set-piece look), checked by `e2e/first-load.spec.ts`. The river music is not in this build (#312) |
+| First load no bigger than M2's 1.50 MB gzip | **Not met, accepted for M3a** (Adam, 2026-11-16; revisit at M3b). 1.57 MB (1,568.9 KB at e319205), 69 KB over |
+| The river kit and river music load after the title card | **Met** for the kit (and the troll's body and the set-piece look), checked by `e2e/first-load.spec.ts`, and at e319205 for the river music too, which #312 put in the lazy `music` chunk |
 | 60 fps on the M1 test machine in the busiest river room and during the troll fight | **Unmeasured on the M1.** 60 fps on an M5, headless on the GPU, in both |
 | Input latency re-measured on a quiet machine | **Unmeasured on a quiet machine.** 7 to 11 ms medians on a loaded M5 |
 | Every content batch reviewed, with its minutes in the director log | **Not met.** [director-log.md](director-log.md) has no rows; the seven sheets in [docs/review](review/README.md) (A1, A2, B1, B2, C, troll, witnesses) have empty Minutes lines |

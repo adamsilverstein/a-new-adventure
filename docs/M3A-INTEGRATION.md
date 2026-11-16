@@ -43,10 +43,10 @@ the changes in the next section.
 | 3 | [#326](https://github.com/adamsilverstein/a-new-adventure/pull/326), [#327](https://github.com/adamsilverstein/a-new-adventure/pull/327), [#328](https://github.com/adamsilverstein/a-new-adventure/pull/328), [#329](https://github.com/adamsilverstein/a-new-adventure/pull/329) | Map and family tree for two regions; telemetry v3; the M3a HUD; the river seal, the gift moment and the troll's kit body |
 | 3 | [#324](https://github.com/adamsilverstein/a-new-adventure/pull/324), [#325](https://github.com/adamsilverstein/a-new-adventure/pull/325), [#330](https://github.com/adamsilverstein/a-new-adventure/pull/330), [#314](https://github.com/adamsilverstein/a-new-adventure/pull/314), [#331](https://github.com/adamsilverstein/a-new-adventure/pull/331) | Willow band heals at a yield; generation card weights; wave 2 follow-ups; two e2e fixes |
 
-Not in `main`, and not in this build:
+Not in this build (all three have since merged to `main`):
 
-- **River sound** ([#306](https://github.com/adamsilverstein/a-new-adventure/pull/306), [#312](https://github.com/adamsilverstein/a-new-adventure/pull/312)): the guitar music, the river ambience and music layer, and the troll's own cues. Not in this build; both merged to `main` on 2026-11-16 (e319205) without a prior listen, so the M3a check (#291) is Adam's first listen.
-- **Integration fixes** ([#332](https://github.com/adamsilverstein/a-new-adventure/pull/332)): the river grid test timeouts, the set-piece card and the Map and Family panel at 200% text, the telemetry `player:died` payload, the bridge-foot cairn caption. A separate PR, so each can be reviewed on its own.
+- **River sound** ([#306](https://github.com/adamsilverstein/a-new-adventure/pull/306), [#312](https://github.com/adamsilverstein/a-new-adventure/pull/312)): the guitar music, the river ambience and music layer, and the troll's own cues. Both merged to `main` on 2026-11-16 (#306 at ad858ec, #312 at e319205) without a prior listen, so the M3a check (#291) is Adam's first listen.
+- **Integration fixes** ([#332](https://github.com/adamsilverstein/a-new-adventure/pull/332)): the river grid test timeouts, the set-piece card and the Map and Family panel at 200% text, the telemetry `player:died` payload, the bridge-foot cairn caption. A separate PR, so each could be reviewed on its own; merged to `main` on 2026-11-16 (f260f8a), just before this branch.
 
 ## Changes made on this branch
 
@@ -124,7 +124,9 @@ before anything runs, plus Rapier's wasm.
 **The 1.50 MB target is not met.** The first load is 69 KB over, and it was
 already 20 KB over before the river started (the set pieces, map and QA fixes
 between M2 and M3a). At e319205 the entry chunk is 227.47 KB (7.3 KB more than
-this branch's 220.20 KB, from the ten PRs merged on 2026-11-16), and 227.58 KB
+this branch's 220.20 KB, from the eight PRs that changed `src/` between this
+branch and e319205, all merged on 2026-11-16: #332, #337, #338, #344, #350,
+#352, #306 and #312), and 227.58 KB
 at cfe3809 after #355; `three` is unchanged at 153.81 KB.
 
 **Accepted for M3a.** Adam accepted the first-load overage for M3a on

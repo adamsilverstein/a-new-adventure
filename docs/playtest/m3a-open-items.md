@@ -24,7 +24,7 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | Your estimate of M3a direction time outside reviews (PRs, merges, listening, this check) | Needed for criterion 6, director time at or under about 20 h | ~10 min |
 | Wording and design calls carried over from the wave reviews ("bridge troll" or "Old Tollan" in the family tree, the castle-gate caption, and so on). None blocks the check | [M3A-INTEGRATION.md, Open items](../M3A-INTEGRATION.md#open-items-for-adam) | ~15 min, optional |
 
-**Content reviews (D38), about 9 h:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times are the brief's.
+**Content reviews (D38), about 9 h:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times for the room, troll and witness sheets are the brief's; the items and system times are the lead's estimates.
 
 | Sheet | Contents | Time |
 |---|---|---|

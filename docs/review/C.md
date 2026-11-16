@@ -33,8 +33,8 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 |  | `tell.mended` | Mended | 1 |  |
-|  | `note.change.bridge-foot.garden.paid` | I paid the troll, and it has dug a garden at the bridge foot. | 14 |  |
-|  | `note.change.bridge-foot.garden.spared` | I spared the troll. Now it keeps a garden at the bridge foot. | 13 |  |
+|  | `note.change.bridge-foot.garden.paid` | The troll has planted a garden at the bridge foot. | 10 |  |
+|  | `note.change.bridge-foot.garden.spared` | The troll keeps a garden at the bridge foot now. | 10 |  |
 |  | `story.place.bridge-foot.garden` | Rows of greens grow by the fire ring. The troll has dug a garden. | 14 | here bridge-foot, hereState garden, hereChangedNow true |
 | **read** **unsure** | `story.place.bridge-foot.garden-2` | The troll's garden grows by the old camp. The greens stand in neat rows. | 14 | here bridge-foot, hereState garden |
 
@@ -49,7 +49,7 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 |  | `tell.cairn` | A cairn was raised | 4 |  |
-|  | `note.change.bridge-foot.cairn.slain` | I felled the troll. Its club lies by a cairn at the bridge foot now. | 15 |  |
+|  | `note.change.bridge-foot.cairn.slain` | The troll's club lies by a cairn at the bridge foot now. | 12 |  |
 | **read** | `story.place.bridge-foot.cairn` | Stones are piled by the bridge foot, and the troll's club lies beside them. | 14 | here bridge-foot, hereState cairn, hereChangedNow true |
 |  | `story.place.bridge-foot.cairn-2` | The troll's cairn stands at the bridge foot. Nobody takes the toll now. | 13 | here bridge-foot, hereState cairn |
 
@@ -95,7 +95,7 @@ Clean: every line passes the mechanical rules.
 
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
-|  | `tell.collapsed-floor` | The floor gave way | 4 |  |
+|  | `tell.fallen-bridge` | The bridge fell | 3 |  |
 | **read** | `note.change.ruined-bridge.fallen.slain` | I felled the troll, and its bridge fell with it. Take the old ford now. | 15 |  |
 |  | `story.chronicle.river.fallen` | {lastHeir} fell in the {lastPlace}. The troll is gone, and its bridge has fallen into the river. | 17 | lastCause died, lastPlace exists true, room:ruined-bridge fallen, guardian:troll:slain gte 1 |
 | **read** | `story.chronicle.river.ford` | {lastHeir} fell in the {lastPlace}. With the bridge gone, {heir} must take the old ford. | 15 | lastCause died, lastPlace exists true, room:ruined-bridge fallen |

@@ -1,0 +1,174 @@
+{
+	"room": "woodcutter-camp",
+	"area": "forest",
+	"visits": [
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "base",
+			"door": "north-east",
+			"seed": 1,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "north-west",
+			"seed": 1,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "scorched",
+			"door": "shortcut",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north-east",
+			"seed": 1,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "north-west",
+			"seed": 1,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "base",
+			"door": "north-east",
+			"seed": 2,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "north-west",
+			"seed": 2,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "scorched",
+			"door": "shortcut",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north-east",
+			"seed": 2,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "north-west",
+			"seed": 2,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "base",
+			"door": "north-east",
+			"seed": 3,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "north-west",
+			"seed": 3,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 2.53,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.22
+		},
+		{
+			"state": "scorched",
+			"door": "shortcut",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north-east",
+			"seed": 3,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "scorched",
+			"door": "north-west",
+			"seed": 3,
+			"firstTellAt": 2.25,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		}
+	]
+}

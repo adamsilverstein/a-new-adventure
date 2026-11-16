@@ -14,6 +14,8 @@ import { arrival, flowField, HEIRS, legs, outward, playRoom, type BotArgs, type 
 test.skip(!process.env.RIVER_HITS, 'Set RIVER_HITS=1 to measure hits per river room');
 
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
+/** Where the per-room files go; set it to measure a change without overwriting the integration numbers. */
+const OUT = process.env.RIVER_HITS_OUT ?? 'docs/pr-media/289/river-hits';
 /** Assist as the pause menu offers it: game speed and damage taken. */
 const MODES = [
 	{ id: 'assist-off', gameSpeed: 1, damageTaken: 1 },
@@ -42,20 +44,20 @@ for (const leg of [...legs('river'), ...(process.env.RIVER_HITS === 'forest' ? l
 				for (const seed of SEEDS) {
 					await page.goto(`/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=river-hits-${leg.room}-${mode.id}-${heir.id}-${seed}`);
 					await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
-					const args: BotArgs = { room: leg.room, entry: leg.entry, field, stops, out: leg.exit ? outward(room, leg.exit) : null, seed, gameSpeed: mode.gameSpeed, damageTaken: mode.damageTaken, heir };
+					const args: BotArgs = { room: leg.room, entry: leg.entry, from: room.doors.find((d) => d.id === leg.entry)!.to, field, stops, out: leg.exit ? outward(room, leg.exit) : null, seed, gameSpeed: mode.gameSpeed, damageTaken: mode.damageTaken, heir };
 					trials.push({ mode: mode.id, heir: heir.id, seed, ...(await page.evaluate(playRoom, args)) });
 				}
 			}
 		}
-		mkdirSync('docs/pr-media/289/river-hits', { recursive: true });
-		writeFileSync(`docs/pr-media/289/river-hits/${leg.room}.json`, `${JSON.stringify({ room: leg.room, entry: leg.entry, exit: leg.exit, trials }, null, '\t')}\n`);
+		mkdirSync(OUT, { recursive: true });
+		writeFileSync(`${OUT}/${leg.room}.json`, `${JSON.stringify({ room: leg.room, entry: leg.entry, exit: leg.exit, trials }, null, '\t')}\n`);
 
 		for (const mode of MODES) {
 			for (const heir of HEIRS) {
 				const set = trials.filter((t) => t.mode === mode.id && t.heir === heir.id);
 				const mean = (pick: (t: BotResult) => number) => (set.reduce((sum, t) => sum + pick(t), 0) / set.length).toFixed(2);
 				console.log(
-					`${leg.room} ${mode.id} ${heir.id}: hits ${mean((t) => t.hits)}, hearts ${mean((t) => t.heartsLost)}, died ${set.filter((t) => t.died).length}/${set.length}, stuck ${set.filter((t) => t.stuck).length}, falls ${mean((t) => t.falls)}, ${mean((t) => t.seconds)} s`,
+					`${leg.room} ${mode.id} ${heir.id}: hits ${mean((t) => t.hits)}, hearts ${mean((t) => t.heartsLost)}, died ${set.filter((t) => t.died).length}/${set.length}, stuck ${set.filter((t) => t.stuck).length}, falls ${mean((t) => t.falls)}, ${mean((t) => t.seconds)} s, first hit in 3 s ${set.filter((t) => t.firstHitAt !== null && t.firstHitAt <= 3).length}/${set.length}`,
 				);
 			}
 		}

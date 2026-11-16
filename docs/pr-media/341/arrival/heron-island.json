@@ -1,0 +1,150 @@
+{
+	"room": "heron-island",
+	"area": "river",
+	"visits": [
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		}
+	]
+}

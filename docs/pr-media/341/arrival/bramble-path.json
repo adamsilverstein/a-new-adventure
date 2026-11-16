@@ -1,0 +1,150 @@
+{
+	"room": "bramble-path",
+	"area": "forest",
+	"visits": [
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "scorched",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "scorched",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "scorched",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		},
+		{
+			"state": "overgrown",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 1.93,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.62
+		}
+	]
+}

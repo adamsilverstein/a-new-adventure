@@ -45,7 +45,7 @@ the changes in the next section.
 
 Not in `main`, and not in this build:
 
-- **River sound** ([#306](https://github.com/adamsilverstein/a-new-adventure/pull/306), [#312](https://github.com/adamsilverstein/a-new-adventure/pull/312)): the guitar music, the river ambience and music layer, and the troll's own cues. Held until Adam has listened. Until then the river has no ambience or music layer of its own, and the troll plays the stag's cues pitched down.
+- **River sound** ([#306](https://github.com/adamsilverstein/a-new-adventure/pull/306), [#312](https://github.com/adamsilverstein/a-new-adventure/pull/312)): the guitar music, the river ambience and music layer, and the troll's own cues. Not in this build; both merged to `main` on 2026-11-16 (e319205) without a prior listen, so the M3a check (#291) is Adam's first listen.
 - **Integration fixes** ([#332](https://github.com/adamsilverstein/a-new-adventure/pull/332)): the river grid test timeouts, the set-piece card and the Map and Family panel at 200% text, the telemetry `player:died` payload, the bridge-foot cairn caption. A separate PR, so each can be reviewed on its own.
 
 ## Changes made on this branch
@@ -361,9 +361,9 @@ rerun alone or with two workers. Rerun one alone before chasing it.
 
 Decisions:
 
-- **The first-load budget.** 1.56 MB against 1.50 MB. Either accept about 1.57 MB for M3a and set that as the line, or file a task to load the pause menu, telemetry and the river data after the title card (about a third of the game's own code has to move to get back under).
+- **The first-load budget.** Decided 2026-11-16: Adam accepted the overage for M3a (1.57 MB against 1.50 MB). The 1.50 MB target stays and is revisited at M3b.
 - **River difficulty.** The script reads the river as gentler than the forest. Wait for the playtest's telemetry, or add pressure now to the rusher-only rooms and weir?
-- **Sound.** #306 and #312 wait for a listen. Until they merge the river has no music layer of its own and the troll borrows the stag's cues.
+- **Sound.** #306 and #312 merged on 2026-11-16 without a prior listen: the river has its own ambience and music layer, and the troll its own cues. The M3a check (#291) is Adam's first listen.
 - **`RIVER_OPEN`.** Left as a one-line switch in case the live build needs the river shut. It can go once M3a has been out a while.
 
 Needs Adam's hands:

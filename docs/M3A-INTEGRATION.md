@@ -118,13 +118,14 @@ before anything runs, plus Rapier's wasm.
 | `main` after #317, the river kit in rooms (16ec180) | 359.0 KB | 1,187.6 KB | 1.55 MB |
 | `main`, waves 1 to 3 (0cc6913), before | 375.8 KB | 1,187.6 KB | 1,563.4 KB |
 | This branch, after | 374.0 KB | 1,187.6 KB | 1,561.6 KB (1.56 MB) |
-| `main` with the QA fixes, check kit, items sheet and audio merged (e319205) | 381.3 KB | 1,187.6 KB | **1,568.9 KB (1.57 MB)** |
+| `main` with the QA fixes, check kit, items sheet and audio merged (e319205) | 381.3 KB | 1,187.6 KB | 1,568.9 KB (1.57 MB) |
+| `main` after #355 (cfe3809) | 381.4 KB | 1,187.6 KB | **1,569.0 KB (1.57 MB)** |
 
 **The 1.50 MB target is not met.** The first load is 69 KB over, and it was
 already 20 KB over before the river started (the set pieces, map and QA fixes
 between M2 and M3a). At e319205 the entry chunk is 227.47 KB (7.3 KB more than
-this branch's 220.20 KB, from the ten PRs merged on 2026-11-16); `three` is
-unchanged at 153.81 KB.
+this branch's 220.20 KB, from the ten PRs merged on 2026-11-16), and 227.58 KB
+at cfe3809 after #355; `three` is unchanged at 153.81 KB.
 
 **Accepted for M3a.** Adam accepted the first-load overage for M3a on
 2026-11-16. The 1.50 MB target stays, and the size is revisited at M3b.
@@ -327,7 +328,7 @@ gauntlets, and with the blade and gauntlets. They pass.
 |---|---|
 | Playable from the itch.io link: village, 15 forest rooms, 15 river rooms, two seals, the troll in all four memories | **Met once this merges.** The release build opens the river from this branch on; the push to `main` deploys it |
 | Playwright smoke test: forest seal, waystone, a deflected bolt, pay in one kingdom, spare in a second (the bridge mends, the gift two generations later), slay in a third (the bridge falls, the ford opens), the river seal | **Met.** `e2e/smoke.spec.ts`, three "M3a river" tests |
-| First load no bigger than M2's 1.50 MB gzip | **Not met, accepted for M3a** (Adam, 2026-11-16; revisit at M3b). 1.57 MB (1,568.9 KB at e319205), 69 KB over |
+| First load no bigger than M2's 1.50 MB gzip | **Not met, accepted for M3a** (Adam, 2026-11-16; revisit at M3b). 1.57 MB (1,569.0 KB at cfe3809), 69 KB over |
 | The river kit and river music load after the title card | **Met** for the kit (and the troll's body and the set-piece look), checked by `e2e/first-load.spec.ts`, and at e319205 for the river music too, which #312 put in the lazy `music` chunk |
 | 60 fps on the M1 test machine in the busiest river room and during the troll fight | **Unmeasured on the M1.** 60 fps on an M5, headless on the GPU, in both |
 | Input latency re-measured on a quiet machine | **Unmeasured on a quiet machine.** 7 to 11 ms medians on a loaded M5 |

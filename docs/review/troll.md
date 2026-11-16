@@ -24,7 +24,7 @@ Clean: every line passes the mechanical rules.
 |  | `story.troll.fight` | Right. You asked for this. | 5 | npc troll, moment fight |
 |  | `story.troll.fight-2` | Oi. That's my bridge you're stamping on. | 7 | npc troll, moment fight |
 |  | `story.troll.fight-3` | No toll, then? Have it your way. | 7 | npc troll, moment fight |
-| **read** | `story.troll.fight-first` | First visit, and you swing at me? Charming. | 8 | npc troll, moment fight, guardian:troll:met 1 |
+| **read** | `story.troll.fight-first` | First visit, and you swing at me? Charming. | 8 | npc troll, moment fight, guardian:troll:met 1, fightBy swing |
 | **unsure** | `story.troll.fight-payer` | {trollPayer} paid, you know. Just saying. | 6 | npc troll, moment fight, trollPayer exists true |
 |  | `story.troll.first` | Halt. Nobody crosses my bridge for free. The post is just there. | 12 | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |
 |  | `story.troll.first-2` | A thousand years I've kept this bridge. Pay at the post, and it's yours to cross. | **16** | npc troll, guardian:troll:disposition wary, guardian:troll:now exists false, guardian:troll:met 1 |

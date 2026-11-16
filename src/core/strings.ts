@@ -35,9 +35,12 @@ export function prepositionFor(place: string): string {
  * "fell at the bridge foot" and "fell in the well yard" alike.
  */
 export function t(key: string, vars: Record<string, string | number> = {}): string {
-	const template = (table.get(key) ?? key).replace(/\bin (the|our|my) \{(\w+)\}/g, (whole, det: string, name: string) => {
+	const template = (table.get(key) ?? key).replace(/\b([Ii])n (the|our|my) \{(\w+)\}/g, (whole, i: string, det: string, name: string) => {
 		const value = vars[name];
-		return typeof value === 'string' ? `${prepositionFor(value)} ${det} {${name}}` : whole;
+		if (typeof value !== 'string') return whole;
+		const prep = prepositionFor(value);
+		// Keep a capital at the start of a line: "At the weir, ..."
+		return `${i === 'I' ? prep.charAt(0).toUpperCase() + prep.slice(1) : prep} ${det} {${name}}`;
 	});
 	return template.replace(/\{(\w+)\}/g, (_, name: string) => String(vars[name] ?? `{${name}}`));
 }

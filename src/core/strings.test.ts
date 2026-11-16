@@ -9,6 +9,7 @@ describe('t', () => {
 		'test.fell': '{heir} fell in the {place}.',
 		'test.ours': 'They fell in our {place}.',
 		'test.by': 'They fell right here by the {place}.',
+		'test.start': 'In the {place}, the water runs loud.',
 	});
 	registerPrepositions({ 'test.room.weir': 'at', 'test.room.ruined-bridge': 'on' });
 
@@ -20,6 +21,8 @@ describe('t', () => {
 		expect(t('test.fell', { heir: 'Hild', place: 'weir' })).toBe('Hild fell at the weir.');
 		expect(t('test.fell', { heir: 'Hild', place: 'Ruined bridge' })).toBe('Hild fell on the Ruined bridge.');
 		expect(t('test.ours', { place: 'weir' })).toBe('They fell at our weir.');
+		expect(t('test.start', { place: 'weir' })).toBe('At the weir, the water runs loud.');
+		expect(t('test.start', { place: 'well yard' })).toBe('In the well yard, the water runs loud.');
 	});
 
 	it('leaves other prepositions and unknown places alone', () => {

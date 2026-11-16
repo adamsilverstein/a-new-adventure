@@ -17,6 +17,8 @@ import './settings.css';
 
 /** Seconds before an unanswered remap capture gives up. */
 const CAPTURE_TIMEOUT = 6;
+/** A screen under this many em tall (720p from 150% text) counts as short: see fitFooter. */
+const COMPACT_BELOW_EM = 32;
 
 type SliderKey = 'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume';
 
@@ -94,6 +96,9 @@ export function createSettingsSystem(): GameSystem {
 	/** Footer controls and menu keys, drawn for the last device used (#211). */
 	let footControls: HTMLElement;
 	let footNav: HTMLElement;
+	/** Both of those: in the footer, or at the end of the open tab's panel on a short screen. */
+	let footHints: HTMLElement;
+	let footer: HTMLElement;
 	let footDevice: Device = 'keyboard';
 	let shakeRow: HTMLElement;
 	let reset: KingdomReset;
@@ -165,6 +170,8 @@ export function createSettingsSystem(): GameSystem {
 
 		footControls = el('p', { className: 'ana-hint ana-foot-controls', id: 'pause-controls' });
 		footNav = el('p', { className: 'ana-hint', id: 'pause-nav' });
+		footHints = el('div', { className: 'ana-foot-hints' }, footControls, footNav);
+		footer = el('footer', { className: 'ana-menu-foot' }, status, footHints);
 
 		const tablist = el('div', { className: 'ana-tabs' });
 		tablist.setAttribute('role', 'tablist');
@@ -232,8 +239,19 @@ export function createSettingsSystem(): GameSystem {
 			settingsPanel,
 			familyPanel,
 			mapPanel,
-			el('footer', { className: 'ana-menu-foot' }, status, footControls, footNav),
+			footer,
 		);
+	}
+
+	/**
+	 * On a short screen (200% text at 720p) the header and footer left the panel a slit, so the
+	 * footer's hints scroll with the panel there. The status line stays put: it is a live region.
+	 */
+	function fitFooter(): void {
+		const compact = window.innerHeight < COMPACT_BELOW_EM * 16 * ctx.settings.get().textScale;
+		const home = compact ? panels.get(tab)! : footer;
+		if (footHints.parentElement !== home) home.append(footHints);
+		dialog.toggleAttribute('data-compact', compact);
 	}
 
 	/**
@@ -301,6 +319,7 @@ export function createSettingsSystem(): GameSystem {
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();
 		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
+		fitFooter();
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
 		if (prev === next) return;
@@ -665,7 +684,10 @@ export function createSettingsSystem(): GameSystem {
 				minimap.flash();
 			});
 			// Refit when the room for it changes: window size and text size (#245).
-			const refit = () => drawMinimap(c.entities.currentRoomId);
+			const refit = () => {
+				drawMinimap(c.entities.currentRoomId);
+				fitFooter();
+			};
 			window.addEventListener('resize', refit);
 			cleanups.push(() => window.removeEventListener('resize', refit));
 			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
@@ -740,7 +762,7 @@ export function createSettingsSystem(): GameSystem {
 				if (paused) c.time.speed = 0;
 				if (paused) sync();
 				minimap.setAlways(c.settings.get().minimap);
-				if (changed.includes('textScale')) drawMinimap(c.entities.currentRoomId);
+				if (changed.includes('textScale')) refit();
 			});
 
 			c.debug.action('setSettings', ((patch: Parameters<typeof c.settings.set>[0]) => c.settings.set(patch)) as never);

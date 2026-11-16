@@ -2,6 +2,18 @@
 
 One sheet per content batch (D34): what Adam reads to pass or return it against the [style guide](../STYLE-GUIDE.md).
 
+## The sheets
+
+| Sheet | Contents |
+|---|---|
+| [A1](A1.md), [A2](A2.md), [B1](B1.md), [B2](B2.md), [C](C.md) | The river rooms, three or four to a sheet |
+| [troll](troll.md) | Old Tollan's lines |
+| [witnesses](witnesses.md) | River witnesses, village river lines, chronicle |
+| [items](items.md) | The seven river items |
+| [system](system.md) | Barred and sealed door lines, and the screen reader's line for each kind of item pickup |
+
+Times for each are in [m3a-open-items.md](../playtest/m3a-open-items.md).
+
 ## Making a sheet
 
 1. Write the batch's manifest, `docs/review/<batch>.json`:
@@ -23,7 +35,8 @@ One sheet per content batch (D34): what Adam reads to pass or return it against 
    | `characters` | Every `story.<role>.*` line and the speaker's name |
    | `items` | `item.<id>`, `item.<id>.desc` and `item.<id>.tree` |
    | `keys` | Any other key, or a prefix ending in `.` |
-   | `screen` | Screen templates that show the batch's text, such as the Family tab's `family.found` ("Found the {item}"). Listed under "Screen text"; the guide has no rules for their prefix, so the lint skips the key-kind check for them |
+   | `screen` | Screen text the guide has no key rules for: templates such as the Family tab's `family.found` ("Found the {item}"), door lines (`door.*`) and HUD announcements (`hud.announce.*`). Listed under "Screen text"; the lint skips the key-kind check for them |
+   | `context` | Where and when the player sees a line no storylet fires, by key: `{ "door.barred.ford": "The door between old-ford and toll-house, while the ford is flooded" }`. Shown in the "Fires on" column |
    | `unsure` | Keys the author isn't sure of. Adam reads all of them |
 
 2. Run `npm run review-sheet -- docs/review/<batch>.json --shots`. It screenshots each room-state from the real game (headless, sound off) into `docs/review/<batch>/`, writes `docs/review/<batch>.md`, and exits 1 if any line fails the lint or a key is missing. Fix those before asking for review. Without `--shots` it rebuilds the sheet and keeps the screenshots it has.

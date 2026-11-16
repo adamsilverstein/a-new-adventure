@@ -20,11 +20,11 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | The first-load budget: 1.56 MB against M2's 1.50 MB. Accept about 1.57 MB as the new line, or file a task to load the pause menu, telemetry and river data after the title card | [M3A-INTEGRATION.md, Bundle size](../M3A-INTEGRATION.md#bundle-size) | ~5 min |
 | River difficulty: the script read the river gentler than the forest (0.50 hits a room against 0.8-2). Your session's `river.hitsPerRoom` answers whether to add pressure to the rusher-only rooms and weir | [M3A-INTEGRATION.md, Hits per river room](../M3A-INTEGRATION.md#hits-per-river-room-34-f3) | 0, read off the check |
 | A stranger for the check (D39). #34 ran as an AI proxy, so no human stranger can return; a new one is the [#216](https://github.com/adamsilverstein/a-new-adventure/issues/216) kind. Skip, or recruit one and budget 90 min | [m3a-check.md, Short variant](m3a-check.md#short-variant-with-a-stranger) | 0 to skip |
-| Sample the new lines from QA fixes: four in [#337](https://github.com/adamsilverstein/a-new-adventure/pull/337) (merged; waystone prompts, the forest seal caption, the doorstep line) and two in #338 (the barred doors) | The "Lines to sample" table in each PR | ~5 min |
+| Sample the new lines from QA fixes: four in [#337](https://github.com/adamsilverstein/a-new-adventure/pull/337) (merged; waystone prompts, the forest seal caption, the doorstep line). The two barred-door lines from [#338](https://github.com/adamsilverstein/a-new-adventure/pull/338) are on the [system sheet](../review/system.md) below | The "Lines to sample" table in #337 | ~5 min |
 | Your estimate of M3a direction time outside reviews (PRs, merges, listening, this check) | Needed for criterion 6, director time at or under about 20 h | ~10 min |
 | Wording and design calls carried over from the wave reviews ("bridge troll" or "Old Tollan" in the family tree, the castle-gate caption, and so on). None blocks the check | [M3A-INTEGRATION.md, Open items](../M3A-INTEGRATION.md#open-items-for-adam) | ~15 min, optional |
 
-**Content reviews (D38), about 8.5 h plus the items:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times are the brief's.
+**Content reviews (D38), about 9 h:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times are the brief's.
 
 | Sheet | Contents | Time |
 |---|---|---|
@@ -35,6 +35,7 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | [C](../review/C.md) | bridge-foot, ruined-bridge, old-ford, river-seal | ~2 h |
 | [troll](../review/troll.md) | Old Tollan's lines | ~30 min |
 | [witnesses](../review/witnesses.md) | River witnesses, village river lines, chronicle | ~30 min |
-| River items | The sheet for the seven items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) is in progress; see the [board](https://github.com/users/adamsilverstein/projects/6) | ~20 min once it lands |
+| [items](../review/items.md) | The seven river items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) and the lines that name them | ~20 min |
+| [system](../review/system.md) | The barred and sealed door lines and the screen reader's item-pickup lines (11 lines, 4 sampled) | ~10 min |
 
 **Needs your machine, not urgent for the check, about 15 min:** 60 fps in drowned-orchard and the troll fight, and input latency, on the M1 test machine and a quiet machine: `PERF=1 npx playwright test e2e/perf.spec --workers=1` and `npm run latency` ([M3A-INTEGRATION.md, Performance](../M3A-INTEGRATION.md#performance)).

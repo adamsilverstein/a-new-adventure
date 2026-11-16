@@ -77,6 +77,9 @@ export class FakeAudioContext {
 	createBiquadFilter() {
 		return Object.assign(new FakeNode('filter'), { type: 'lowpass', Q: new FakeParam(1), frequency: new FakeParam(350) });
 	}
+	createDelay() {
+		return Object.assign(new FakeNode('delay'), { delayTime: new FakeParam(0) });
+	}
 	createConvolver() {
 		return Object.assign(new FakeNode('convolver'), { buffer: null as unknown });
 	}
@@ -90,9 +93,9 @@ export class FakeAudioContext {
 		this.sources.push(s);
 		return s;
 	}
-	createBuffer(_channels: number, length: number) {
-		const data = new Float32Array(length);
-		return { getChannelData: () => data };
+	createBuffer(channels: number, length: number, sampleRate = this.sampleRate) {
+		const data = Array.from({ length: channels }, () => new Float32Array(length));
+		return { length, sampleRate, numberOfChannels: channels, duration: length / sampleRate, getChannelData: (c: number) => data[c]! };
 	}
 	resume() {
 		this.state = 'running';

@@ -38,6 +38,8 @@ export const CHIME_CUES = {
 		maxLength: 3.6,
 		minGap: 2.5,
 		keyed: true,
+		// It rings out in the same hall as the music (#262).
+		wet: 0.3,
 		play(s, t, pitch, gain) {
 			const hz = (n: number) => C5 * semis(n) * pitch;
 			for (const { at, note } of CHIME_MOTIF) s.tine(t + at, hz(note), 0.2 * gain, at < 0.9 ? 1.4 : 2.4);
@@ -60,6 +62,7 @@ export const CHIME_CUES = {
 		maxLength: 3.6,
 		minGap: 3,
 		keyed: true,
+		wet: 0.3,
 		play(s, t, pitch, gain) {
 			const hz = (n: number) => C5 * semis(n) * pitch;
 			s.noiseBurst(t, 0.8, 900, 100, 0.5 * gain, 0.8);

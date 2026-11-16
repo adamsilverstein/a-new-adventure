@@ -128,8 +128,8 @@ const music = (page: Page) => page.evaluate(() => (window.__game as unknown as {
 test('music follows the game: forest raises exploration, enemies bring the drums within a second, the slider mutes it', async ({ page }) => {
 	test.setTimeout(60_000);
 	await bootGame(page, 'audio-music', 'renderer=none');
-	// The first key press starts the context, and the music with it.
-	await page.keyboard.press('Shift');
+	// The first key press starts the context, and the music with it. F10 does nothing in the game (Shift dashes, and could carry the heir out of forest-edge).
+	await page.keyboard.press('F10');
 	await page.waitForFunction(() => ((window.__game as unknown as { music: MusicSnap }).music.notes ?? 0) > 0);
 	expect((await music(page)).levels.melody).toBeGreaterThan(0.5);
 
@@ -157,6 +157,22 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	const before = (await music(page)).notes;
 	await page.waitForTimeout(800);
 	expect((await music(page)).notes).toBe(before);
+});
+
+test('the guitars render their notes ahead in a worker, so scheduling rarely renders one inline (#262)', async ({ page }) => {
+	test.setTimeout(60_000);
+	await bootGame(page, 'audio-strings', 'renderer=none');
+	await page.keyboard.press('F10');
+	const strings = () => page.evaluate(() => (window.__game as unknown as { audio: { strings: { notes: number; ahead: number; inline: number; worker: boolean } | null } }).audio.strings);
+	await page.waitForFunction(() => ((window.__game as unknown as { audio: { strings: { ahead: number } | null } }).audio.strings?.ahead ?? 0) > 20);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
+	await page.waitForTimeout(3_000);
+	const s = (await strings())!;
+	expect(s.worker).toBe(true);
+	expect(s.ahead).toBeGreaterThan(20);
+	// Only the first notes, scheduled before the worker had answered, may render on the main thread.
+	expect(s.inline).toBeLessThan(8);
+	expect(s.notes).toBeGreaterThan(20);
 });
 
 test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {

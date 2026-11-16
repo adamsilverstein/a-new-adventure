@@ -1,3 +1,5 @@
+import { stringBank, type VoiceId } from './string-bank';
+
 /**
  * Building blocks for synthesised cues. One Synth is one voice; everything it
  * starts goes to `out`, and `end` tracks when the last of it stops, so the
@@ -66,6 +68,39 @@ export class Synth {
 		this.tone(t, 'sine', hz * 2.756, hz * 2.756, decay * 0.25, gain * 0.22);
 		this.tone(t, 'sine', hz * 5.404, hz * 5.404, decay * 0.08, gain * 0.1);
 		this.noiseBurst(t, 0.012, Math.min(9000, hz * 6), Math.min(9000, hz * 6), gain * 0.12, 2);
+	}
+
+	/**
+	 * A plucked guitar note (#262), from the context's string bank. A softer
+	 * `vel` sounds darker as well as quieter. `swell` fades it in over that
+	 * many seconds (a volume-pedal swell, so the pluck is hidden); `damp`
+	 * stops the string with the hand after that many seconds.
+	 */
+	pluck(t: number, voice: VoiceId, hz: number, gain: number, o: { vel?: number; swell?: number; damp?: number } = {}): void {
+		const ac = this.ac;
+		const vel = o.vel ?? 1;
+		const buf = stringBank(ac).buffer(voice, hz);
+		const src = ac.createBufferSource();
+		src.buffer = buf;
+		// A couple of cents either way: no two plucks are quite the same.
+		src.playbackRate.value = 1 + (this.random() - 0.5) * 0.002;
+		const tone = ac.createBiquadFilter();
+		tone.type = 'lowpass';
+		tone.frequency.value = Math.min(11000, hz * (3 + 13 * vel * vel));
+		tone.Q.value = 0.5;
+		const g = ac.createGain();
+		const level = Math.max(0.0002, gain);
+		if (o.swell) {
+			g.gain.setValueAtTime(0.0001, t);
+			g.gain.exponentialRampToValueAtTime(level, t + o.swell);
+		} else g.gain.value = level;
+		let stop = t + buf.duration;
+		if (o.damp !== undefined && o.damp < buf.duration) {
+			g.gain.setTargetAtTime(0, t + o.damp, 0.07);
+			stop = Math.min(stop, t + o.damp + 0.5);
+		}
+		src.connect(tone).connect(g).connect(this.out);
+		this.schedule(src, t, stop);
 	}
 
 	/** A gain whose level wobbles at `rate` Hz by `depth` (0-1), for `swell`'s chain: wing beats, a bellow's throb. */

@@ -1,6 +1,7 @@
 import type { Settings } from '@core/settings';
-import { cueDef, Ladder } from './cues';
+import { cueDef, CUES, Ladder, type CueDef } from './cues';
 import { busLevels, Mixer } from './mixer';
+import { stringBank, type VoiceId } from './string-bank';
 import { makeNoise, Synth } from './synth';
 import { VoicePool } from './voices';
 
@@ -28,6 +29,8 @@ export interface EngineOptions {
 	/** Pitch jitter source in [0, 1). */
 	random?: () => number;
 	warn?: (message: string) => void;
+	/** Build the mixer's hall. Off for the cue measurements. */
+	hall?: boolean;
 }
 
 export interface PlayOptions {
@@ -61,6 +64,7 @@ export class AudioEngine {
 	private noise: AudioBuffer | null = null;
 	private volumes: Volumes;
 	private ducked = false;
+	private warmedKey: number | null = null;
 	private readonly target: EventTarget | null;
 	private readonly unlock = () => {
 		const ac = this.context();
@@ -151,6 +155,12 @@ export class AudioEngine {
 		const panner = ac.createStereoPanner();
 		panner.pan.value = Math.max(-1, Math.min(1, o.pan ?? 0));
 		voiceGain.connect(panner).connect(mix.bus(def.bus));
+		const send = def.wet ? mix.send(def.bus) : null;
+		if (send) {
+			const wet = ac.createGain();
+			wet.gain.value = def.wet!;
+			panner.connect(wet).connect(send);
+		}
 		const synth = new Synth(ac, this.noise, voiceGain, this.opts.noise);
 		def.play(synth, t, pitch, o.gain ?? 1);
 		this.sounded++;
@@ -168,6 +178,32 @@ export class AudioEngine {
 		);
 	}
 
+	/**
+	 * Render ahead the guitar notes of the cues played on strings, in the
+	 * current key, so a room clear or a new heir never waits on one. Each
+	 * cue is played once into a stand-in that only notes its plucks.
+	 */
+	warmCues(): void {
+		const ac = this.ac;
+		if (!ac) return;
+		const key = this.opts.key?.() ?? 0;
+		if (key === this.warmedKey) return;
+		this.warmedKey = key;
+		const notes = new Map<VoiceId, number[]>();
+		const pluck = (_t: number, voice: VoiceId, hz: number) => notes.set(voice, [...(notes.get(voice) ?? []), hz]);
+		const listen = new Proxy({} as Synth, { get: (_, prop) => (prop === 'pluck' ? pluck : () => undefined) });
+		for (const def of Object.values(CUES) as CueDef[]) {
+			if (!def.strings) continue;
+			try {
+				def.play(listen, 0, def.keyed ? Math.pow(2, key / 12) : 1, 1);
+			} catch {
+				// A cue that can't play into the stand-in just isn't warmed; it renders when it plays.
+			}
+		}
+		const bank = stringBank(ac);
+		for (const [voice, hzs] of notes) bank.warm(voice, hzs);
+	}
+
 	snapshot() {
 		this.voices.prune(this.ac?.currentTime ?? 0);
 		return {
@@ -179,6 +215,8 @@ export class AudioEngine {
 			stolen: this.voices.stolen,
 			unknown: [...this.unknown],
 			buses: this.mix?.snapshot() ?? { ...busLevels(this.volumes), ducked: this.ducked },
+			/** The guitars' rendered notes (#262): how many the worker made ahead and how many had to render inline. */
+			strings: this.ac ? stringBank(this.ac).snapshot() : null,
 		};
 	}
 
@@ -186,6 +224,7 @@ export class AudioEngine {
 		this.target?.removeEventListener('pointerdown', this.unlock);
 		this.target?.removeEventListener('keydown', this.unlock);
 		this.voices.clear();
+		if (this.ac) stringBank(this.ac).dispose();
 		if (this.ac && !this.opts.offline && 'close' in this.ac) void (this.ac as AudioContext).close();
 		this.ac = null;
 		this.mix = null;
@@ -203,7 +242,7 @@ export class AudioEngine {
 			this.ac = null;
 		}
 		if (!this.ac) return null;
-		this.mix = new Mixer(this.ac, this.volumes);
+		this.mix = new Mixer(this.ac, this.volumes, { hall: this.opts.hall });
 		this.mix.duck(this.ducked);
 		this.noise = makeNoise(this.ac, this.opts.noise);
 		for (const fn of this.ready.splice(0)) fn(this.ac, this.mix);

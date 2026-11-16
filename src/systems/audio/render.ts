@@ -36,11 +36,11 @@ export async function renderHits(hits: Hit[], seconds: number, player: Player = 
 }
 
 /** Plays hits through a fresh AudioEngine, centred pitch, at the default settings unless `volumes` says otherwise. */
-export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0): Player {
+export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0, hall = true): Player {
 	let engine: AudioEngine | null = null;
 	let clock = 0;
 	return (ac, hit) => {
-		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key, noise: seeded(7) });
+		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key, noise: seeded(7), hall });
 		clock = hit.at;
 		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
 	};
@@ -138,7 +138,8 @@ export async function measureCues(): Promise<CueMeasure[]> {
 	const loudest = { ...DEFAULT_SETTINGS, volume: 1, musicVolume: 1, sfxVolume: 1 };
 	const out: CueMeasure[] = [];
 	for (const [cue, def] of Object.entries(CUES) as [string, CueDef][]) {
-		const buf = await renderHits([{ cue, at: 0, gain: 1.2 }], def.maxLength + 1, enginePlayer(loudest));
+		// Dry: the length budget is the cue's own sound, not the hall's echo of it.
+		const buf = await renderHits([{ cue, at: 0, gain: 1.2 }], def.maxLength + 1, enginePlayer(loudest, 0, false));
 		let peak = 0;
 		let last = 0;
 		for (let c = 0; c < buf.numberOfChannels; c++) {

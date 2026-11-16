@@ -2,10 +2,12 @@
  * The village theme as note data. One 16-bar loop in 3/4, a slow lullaby
  * waltz, written in C and transposed to the generation's key at play time
  * (the same key as the heirloom chime, so the chime sits inside the music).
- * Notes are semitones from C5.
+ * Notes are semitones from C5. Since #262 it's fingerpicked on guitars, with
+ * fewer and slower notes than the marimba waltz before it, so it has room
+ * to ring.
  */
 
-export const BPM = 84;
+export const BPM = 72;
 export const BEATS_PER_BAR = 3;
 export const BARS = 16;
 export const LOOP_BEATS = BARS * BEATS_PER_BAR;
@@ -22,6 +24,8 @@ export interface NoteEvent {
 	vel: number;
 	/** Percussion voice, for the combat stem. */
 	drum?: 'kick' | 'tom' | 'shaker';
+	/** A struck instrument supporting the guitars, instead of the stem's own. */
+	inst?: 'mbira' | 'marimba';
 	/** Only on alternate loops (0 = even, 1 = odd), so the tune breathes. */
 	loops?: 0 | 1;
 }
@@ -61,41 +65,64 @@ const TUNE: [number, number, number, number][] = [
 
 const at = (bar: number, beat: number) => (bar - 1) * BEATS_PER_BAR + beat;
 
-/** Music box tune. On odd loops the first half rests, so over 15 minutes it isn't always singing. */
+/**
+ * The tune on a nylon-string guitar, an octave under the chime where a
+ * guitar sings. On odd loops the first half rests, so over 15 minutes it
+ * isn't always singing.
+ */
 const melody: NoteEvent[] = TUNE.map(([bar, beat, note, dur]) => ({
 	beat: at(bar, beat),
-	note,
+	note: note - 12,
 	dur,
 	vel: beat === 0 ? 1 : 0.8,
 	...(bar <= 8 ? { loops: 0 as const } : {}),
 }));
 
-/** Soft pad: the chord held for the bar. */
-const pad: NoteEvent[] = CHORDS.flatMap((chord, i) => chord.map((note) => ({ beat: at(i + 1, 0), note, dur: BEATS_PER_BAR, vel: 0.8 })));
-
-/** Plucked oom-pah-pah: the root low on one, the upper chord on two and three. */
-const waltz: NoteEvent[] = CHORDS.flatMap((chord, i) => [
-	{ beat: at(i + 1, 0), note: chord[0]! - 12, dur: 1, vel: 1 },
-	{ beat: at(i + 1, 1), note: chord[1]!, dur: 0.6, vel: 0.55 },
-	{ beat: at(i + 1, 1), note: chord[2]!, dur: 0.6, vel: 0.5 },
-	{ beat: at(i + 1, 2), note: chord[1]!, dur: 0.6, vel: 0.5 },
-	{ beat: at(i + 1, 2), note: chord[2]!, dur: 0.6, vel: 0.45 },
+/**
+ * A bed of guitar swells under the bar's chord: the root and the fifth above,
+ * faded in with the volume so the pluck is hidden and only the ring is left.
+ */
+const pad: NoteEvent[] = CHORDS.flatMap((chord, i) => [
+	{ beat: at(i + 1, 0), note: chord[0]!, dur: BEATS_PER_BAR, vel: 0.8 },
+	{ beat: at(i + 1, 0), note: chord[2]! + 12, dur: BEATS_PER_BAR, vel: 0.6 },
 ]);
 
 /**
- * Forest exploration: a rippling pluck arpeggio in eighths, up and back down
- * the chord, with a high tine echo every other bar.
+ * The village's fingerpicking: the thumb on the root, a two-note pinch on
+ * two, and every other bar one more note on three. Three or four notes a
+ * bar, where the marimba played five.
+ */
+const waltz: NoteEvent[] = CHORDS.flatMap((chord, i) => [
+	{ beat: at(i + 1, 0), note: chord[0]! - 12, dur: 3, vel: 0.9 },
+	{ beat: at(i + 1, 1), note: chord[1]! - 12, dur: 2, vel: 0.5 },
+	{ beat: at(i + 1, 1), note: chord[2]! - 12, dur: 2, vel: 0.45 },
+	...(i % 2 === 1 ? [{ beat: at(i + 1, 2), note: chord[1]!, dur: 1, vel: 0.4 }] : []),
+]);
+
+/**
+ * Forest exploration: a slow arpeggio on a twelve-string, one note a beat,
+ * left to ring into the delay; every other bar leans on the off-beat. A
+ * high mbira tine answers every fourth bar.
  */
 const explore: NoteEvent[] = CHORDS.flatMap((chord, i) => {
-	const shape = [chord[0]!, chord[1]!, chord[2]!, chord[0]! + 12, chord[2]!, chord[1]!];
-	const notes: NoteEvent[] = shape.map((note, k) => ({ beat: at(i + 1, k / 2), note, dur: 0.5, vel: k === 0 ? 0.9 : 0.6 }));
-	if (i % 2 === 1) notes.push({ beat: at(i + 1, 1.5), note: chord[1]! + 24, dur: 1.5, vel: 0.5 });
+	const notes: NoteEvent[] =
+		i % 2 === 0
+			? [
+					{ beat: at(i + 1, 0), note: chord[0]! - 12, dur: 3, vel: 0.8 },
+					{ beat: at(i + 1, 1), note: chord[2]!, dur: 2, vel: 0.55 },
+					{ beat: at(i + 1, 2), note: chord[1]! + 12, dur: 1, vel: 0.5 },
+				]
+			: [
+					{ beat: at(i + 1, 0), note: chord[0]!, dur: 1.5, vel: 0.7 },
+					{ beat: at(i + 1, 1.5), note: chord[2]! + 12, dur: 1.5, vel: 0.5 },
+				];
+	if (i % 4 === 3) notes.push({ beat: at(i + 1, 1), note: chord[1]! + 24, dur: 2, vel: 0.5, inst: 'mbira' });
 	return notes;
 });
 
-/** Shaker eighths, leaning on the off-beats. */
+/** Shaker on the off-beats only: the even eighths made the fight sound machine-made. */
 const shaker = (bar: number, vel = 1): NoteEvent[] =>
-	[0, 0.5, 1, 1.5, 2, 2.5].map((b) => ({ beat: at(bar, b), note: 0, dur: 0.25, vel: (b % 1 === 0 ? 0.5 : 0.8) * vel, drum: 'shaker' as const }));
+	[0.5, 1.5, 2.5].map((b) => ({ beat: at(bar, b), note: 0, dur: 0.25, vel: 0.75 * vel, drum: 'shaker' as const }));
 const hit = (bar: number, b: number, kind: 'kick' | 'tom', vel: number): NoteEvent => ({ beat: at(bar, b), note: 0, dur: 0.5, vel, drum: kind });
 /** Bass bars on each beat. Notes this low play on the bass; higher ones on the marimba (index.ts). */
 const pulse = (bar: number, root: number): NoteEvent[] => [0, 1, 2].map((b) => ({ beat: at(bar, b), note: root - 24, dur: 0.8, vel: b === 0 ? 1 : 0.7 }));

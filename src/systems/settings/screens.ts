@@ -1,7 +1,7 @@
 import { t } from '@core/strings';
-import type { HeirLook, RoomId } from '@core/types';
+import type { HeirLook, ItemSource, RoomId } from '@core/types';
 import type { DoorTell, RoomDef } from '../world/rooms';
-import type { GuardianDeed, HeirEntry } from './family';
+import type { GuardianDeed, HeirEntry, HeirFind } from './family';
 import { mapBands, type MapRoom } from './mapgrid';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -152,6 +152,34 @@ export function turnLine(turn: HeirEntry['turns'][number], rooms: Record<RoomId,
 	return t(`family.turn.${turn.kind}`, { rooms: LIST.format(names) });
 }
 
+/**
+ * How each item with its own family-tree line (`item.<id>.tree`, magic/'s) has to be got for that
+ * line to be true: the source, and the room when the line names a place. Any other find of the item,
+ * and every item not here, reads "Found the {item}". Add an entry with each new `.tree` line.
+ */
+export const TREE_LINES: Readonly<Record<string, { source: ItemSource; roomId?: RoomId }>> = {
+	'kingfisher-feather': { source: 'chest', roomId: 'fishers-hut' },
+	'skipping-stone': { source: 'shrine', roomId: 'heron-island' },
+	'reed-whistle': { source: 'shrine', roomId: 'heron-island' },
+	'willow-band': { source: 'shrine', roomId: 'heron-island' },
+	'ferrymans-coin': { source: 'gift', roomId: 'ferry-landing' },
+	'lantern-moth': { source: 'chest', roomId: 'otter-holt' },
+	// Only the troll gives it, and the line names no room.
+	'bridge-iron': { source: 'gift' },
+};
+
+/**
+ * A find's line on the Family tab: the item's own tree line when it holds for this find, else "Found the {item}".
+ * The text lint wants a tree line to end with a full stop; the card's other lines have none, so it is trimmed here.
+ */
+export function findLine(find: HeirFind): string {
+	const when = TREE_LINES[find.itemId];
+	const key = `item.${find.itemId}.tree`;
+	const line = t(key);
+	if (when && line !== key && find.source === when.source && (!when.roomId || find.roomId === when.roomId)) return line.replace(/\.$/, '');
+	return t('family.found', { item: inSentence(itemName(find.itemId)) });
+}
+
 /** The Family tab: one card per heir, oldest first, each focusable so a pad can scroll the list. */
 export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Record<RoomId, RoomDef>): void {
 	list.replaceChildren();
@@ -160,7 +188,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		const fact = (cls: string, text: string, icon?: SVGSVGElement) => facts.append(el('li', { className: cls }, ...(icon ? [icon] : []), text));
 		for (const text of coinLines(heir, rooms)) fact('family-coins', text);
 		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
-		for (const id of heir.finds) fact('family-find', t('family.found', { item: inSentence(itemName(id)) }));
+		for (const find of heir.finds) fact('family-find', findLine(find));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
 		for (const deed of heir.guardians) fact('family-guardian', guardianLine(deed));
 		for (const seal of heir.seals) fact('family-seal', sealLine(seal));

@@ -1,5 +1,5 @@
 import type { GenerationRecord, KingdomSave, RegionEvent } from '@core/kingdom';
-import type { ChangeReason, GuardianOutcome, HeirLook, RoomArea, RoomId, RoomStateId } from '@core/types';
+import type { ChangeReason, GuardianOutcome, HeirLook, ItemSource, RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
 
 /** One heir's dealings with one guardian. `area` is null when no room holds that guardian. */
@@ -14,6 +14,13 @@ export interface HeirChange {
 	from: RoomStateId;
 	to: RoomStateId;
 	reason: ChangeReason | null;
+}
+
+/** One magic item an heir got: how, and in which room. `source` is null when the save doesn't say. */
+export interface HeirFind {
+	itemId: string;
+	source: ItemSource | null;
+	roomId: RoomId | null;
 }
 
 /** One heir on the family tree, oldest first. */
@@ -33,8 +40,8 @@ export interface HeirEntry {
 	recovered: { coins: number; by: string }[];
 	/** Rooms that changed because of this heir, seen by the next one. */
 	changes: HeirChange[];
-	/** Magic item ids found during this heir's run. */
-	finds: string[];
+	/** Magic items found during this heir's run, in order. */
+	finds: HeirFind[];
 	/** What happened at each guardian this heir dealt with, the forest's first. */
 	guardians: GuardianDeed[];
 	/** Seals this heir broke, the forest's first. */
@@ -99,9 +106,18 @@ function changesBy(save: Readonly<KingdomSave>, generation: number, records: Gen
 		.map(([roomId, room]) => ({ roomId, from: 'base', to: room.stateId, reason: null }));
 }
 
-function findsBy(save: Readonly<KingdomSave>, generation: number, records: GenerationRecord[]): string[] {
-	if (records.some((r) => r.finds)) return records.flatMap((r) => r.finds ?? []);
-	return save.finds.filter((f) => f.generation === generation).map((f) => f.itemId);
+function findsBy(save: Readonly<KingdomSave>, generation: number, records: GenerationRecord[]): HeirFind[] {
+	const known = save.finds.filter((f) => f.generation === generation);
+	if (!records.some((r) => r.finds)) return known.map(({ itemId, source, roomId }) => ({ itemId, source, roomId }));
+	// Only fixtures write `GenerationRecord.finds` (ids only): how each was got comes from that generation's `kingdom.finds`, matched in order.
+	const left = [...known];
+	return records
+		.flatMap((r) => r.finds ?? [])
+		.map((itemId) => {
+			const i = left.findIndex((f) => f.itemId === itemId);
+			const find = i >= 0 ? left.splice(i, 1)[0] : undefined;
+			return { itemId, source: find?.source ?? null, roomId: find?.roomId ?? null };
+		});
 }
 
 interface Place {

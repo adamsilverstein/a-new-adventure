@@ -76,6 +76,8 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
 
+`t()` also turns "in the {place}" (or "our", "my", and a leading "In") into the room's own preposition, "at the weir" or "on the ruined bridge", from the table world/ registers with `registerPrepositions()` (`world/rooms/prepositions.ts`, #340). This bends rule 3: it changes every string, not one line, and puts English grammar in the string table. It was kept for M3a because one swap fixed some fifty lines and covers new ones; an explicit place token (`{lastPlaceIn}`) is the localisable way if that matters later.
+
 ## Event catalogue
 
 Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Owner = the system that emits it.

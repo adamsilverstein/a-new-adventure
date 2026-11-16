@@ -4,15 +4,15 @@ import { ROOMS } from '../src/systems/world/rooms';
 import { legs, REACH } from './river-bot';
 
 /**
- * How soon a room's enemies are on a heir who walks in and stands to look (#L8): for every river and
+ * How soon a room's enemies are on a heir who walks in and stands to look (#341): for every river and
  * forest room, every state with enemies on the ground, and every door open in that state, the game
  * seconds from walking in to the first wind-up within REACH of the heir and to the first hit. A
  * measurement, not a check: `ARRIVAL=1 npx playwright test e2e/arrival.spec --workers=4` writes
- * one file per room to `ARRIVAL_OUT` (default ~/Downloads/a-new-adventure/arrival).
+ * one file per room to `ARRIVAL_OUT` (default docs/pr-media/341/arrival).
  */
 test.skip(!process.env.ARRIVAL, 'Set ARRIVAL=1 to measure enemy pressure on arrival');
 
-const OUT = process.env.ARRIVAL_OUT ?? `${process.env.HOME}/Downloads/a-new-adventure/arrival`;
+const OUT = process.env.ARRIVAL_OUT ?? 'docs/pr-media/341/arrival';
 const SEEDS = [1, 2, 3];
 /** Game seconds the heir stands still after walking in. */
 const WATCH = 6;

@@ -1,0 +1,150 @@
+{
+	"room": "reed-shallows",
+	"area": "river",
+	"visits": [
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 2.45,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.13
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "flooded",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "silted",
+			"door": "east",
+			"seed": 1,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "silted",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 2.45,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.13
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "flooded",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "silted",
+			"door": "east",
+			"seed": 2,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "silted",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "base",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 2.45,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.13
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "flooded",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "flooded",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		},
+		{
+			"state": "silted",
+			"door": "east",
+			"seed": 3,
+			"firstTellAt": 2.3,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.98
+		},
+		{
+			"state": "silted",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": 3.02
+		}
+	]
+}

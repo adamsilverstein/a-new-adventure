@@ -1,0 +1,150 @@
+{
+	"room": "ember-hollow",
+	"area": "forest",
+	"visits": [
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "cleared",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "collapsed",
+			"door": "west",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "collapsed",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.08,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.77
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "cleared",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "collapsed",
+			"door": "west",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "collapsed",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.08,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.77
+		},
+		{
+			"state": "base",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "cleared",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.07,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.75
+		},
+		{
+			"state": "collapsed",
+			"door": "west",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "collapsed",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.08,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.77
+		}
+	]
+}

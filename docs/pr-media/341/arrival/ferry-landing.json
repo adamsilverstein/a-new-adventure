@@ -1,0 +1,174 @@
+{
+	"room": "ferry-landing",
+	"area": "river",
+	"visits": [
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "cleared",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.27
+		},
+		{
+			"state": "cleared",
+			"door": "ferry",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.83,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "cleared",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.27
+		},
+		{
+			"state": "cleared",
+			"door": "ferry",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.83,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		},
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "cleared",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "cleared",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.58,
+			"firstTellKind": "rusher",
+			"firstHitAt": 3.27
+		},
+		{
+			"state": "cleared",
+			"door": "ferry",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "flooded",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": 1.82,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.5
+		},
+		{
+			"state": "flooded",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.83,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.93
+		}
+	]
+}

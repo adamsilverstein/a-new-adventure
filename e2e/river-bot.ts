@@ -328,7 +328,7 @@ export interface BotResult {
 	at: { x: number; z: number };
 	/** telemetry/'s own count for the visit (`rooms[].hitsTaken`, which `river.hitsPerRoom` sums), null if it has none. */
 	telemetryHits: number | null;
-	/** Game seconds from walking in to the first enemy wind-up within `REACH` of the heir, null if none (#L8). */
+	/** Game seconds from walking in to the first enemy wind-up within `REACH` of the heir, null if none (#341). */
 	firstTellAt: number | null;
 	/** Game seconds from walking in to the first hit taken, null if none. */
 	firstHitAt: number | null;

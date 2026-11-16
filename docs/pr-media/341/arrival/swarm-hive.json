@@ -1,0 +1,150 @@
+{
+	"room": "swarm-hive",
+	"area": "forest",
+	"visits": [
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		},
+		{
+			"state": "scorched",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 2.2,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "overgrown",
+			"door": "south",
+			"seed": 1,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 1,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		},
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		},
+		{
+			"state": "scorched",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 2.2,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "overgrown",
+			"door": "south",
+			"seed": 2,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 2,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		},
+		{
+			"state": "base",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "base",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		},
+		{
+			"state": "scorched",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "scorched",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 2.2,
+			"firstTellKind": "rusher",
+			"firstHitAt": 2.88
+		},
+		{
+			"state": "overgrown",
+			"door": "south",
+			"seed": 3,
+			"firstTellAt": null,
+			"firstTellKind": null,
+			"firstHitAt": null
+		},
+		{
+			"state": "overgrown",
+			"door": "north",
+			"seed": 3,
+			"firstTellAt": 1.6,
+			"firstTellKind": "swarm",
+			"firstHitAt": 2.4
+		}
+	]
+}

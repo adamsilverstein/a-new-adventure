@@ -56,6 +56,8 @@ describe('river state lines (#275)', () => {
 				const [, , room, deed, ...rest] = key.split('.');
 				expect(ROOMS[room!], key).toBeDefined();
 				expect(['spared', 'slain', 'paid'], key).toContain(deed);
+				// And the room answers that deed in one of its states, so a typo'd room can't slip in.
+				expect(Object.values(ROOMS[room!]!.states).some((st) => st.deeds?.includes(deed as never)), key).toBe(true);
 				expect(rest, key).toEqual([]);
 				continue;
 			}

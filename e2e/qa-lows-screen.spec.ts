@@ -77,40 +77,75 @@ const corners = (min: Vec, max: Vec): Vec[] => [min.x, max.x].flatMap((x) => [mi
 const shot = (page: Page, view: { width: number }, name: string) =>
 	process.env.PR_MEDIA && view.width === 1280 ? page.screenshot({ path: `docs/pr-media/339/${name}-${process.env.PR_MEDIA}.png` }) : Promise.resolve();
 
+/** The first screenshot of a WebGL page can take seconds, long enough for a bubble to end: take a throwaway one first. */
+const warmShots = (page: Page) => (process.env.PR_MEDIA ? page.screenshot().then(() => undefined) : Promise.resolve());
+
+/** The on-screen boxes of the HUD's top corners and the minimap, by name. */
+const hudBoxes = (page: Page) =>
+	page.evaluate(() => {
+		const box = (sel: string) => {
+			const el = document.querySelector<HTMLElement>(sel);
+			if (!el || el.dataset.visible === 'false') return null;
+			const r = el.getBoundingClientRect();
+			return r.width > 0 ? { left: r.left, top: r.top, right: r.right, bottom: r.bottom } : null;
+		};
+		return { 'heir name': box('.hud-heir'), generation: box('.hud-gen'), hearts: box('.hud-hearts'), pouch: box('.hud-coins'), minimap: box('#minimap') };
+	});
+
 for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
-		test(`L3: Old Tollan's bubble at the toll post doesn't cover him, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
-			await page.setViewportSize(view);
-			await bootGame(page, `qa-l3-${view.width}-${textScale}`, 'room=ruined-bridge');
-			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
-			await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
-			// A short pouch at the post: the troll answers it, the line the QA saw over him.
-			await page.evaluate(() => {
-				const g = window.__game as Hook;
-				g.ctx.run.pouch = 12;
-				g.ctx.bus.on('pouch:spend', (p) => queueMicrotask(() => g.emit('pouch:refused', { ...p, pouch: g.ctx.run.pouch })));
-				g.ctx.entities.player.teleport({ x: -3, y: 0, z: 12.6 });
-				g.step(2);
-				g.press('interact');
-				g.step(2);
-				g.press('interact', false);
-				g.step(2);
+		for (const minimap of [false, true]) {
+			const withMap = minimap ? ', with the minimap always on' : '';
+			test(`L3: Old Tollan's bubble at the toll post covers neither him nor the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
+				await page.setViewportSize(view);
+				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge');
+				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
+				if (minimap) {
+					// The whole river known, so the always-on map is as big as it gets in the corner.
+					await page.evaluate((known) => {
+						const g = window.__game as Hook;
+						g.ctx.kingdom.update((s) => {
+							for (const id of known) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+						});
+						g.do('enterRoom', 'ruined-bridge');
+					}, KNOWN);
+					await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
+				}
+				await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
+				await warmShots(page);
+				// A short pouch at the post: the troll answers it, the line the QA saw over him.
+				await page.evaluate(() => {
+					const g = window.__game as Hook;
+					g.ctx.run.pouch = 12;
+					g.ctx.bus.on('pouch:spend', (p) => queueMicrotask(() => g.emit('pouch:refused', { ...p, pouch: g.ctx.run.pouch })));
+					g.ctx.entities.player.teleport({ x: -3, y: 0, z: 12.6 });
+					g.step(2);
+					g.press('interact');
+					g.step(2);
+					g.press('interact', false);
+					g.step(2);
+				});
+				const bubble = page.locator('.hud-bark[data-anchor="world"]');
+				await expect(bubble).toContainText('Come back heavier');
+				// Past its rise-in animation.
+				await page.waitForTimeout(600);
+				await shot(page, view, `l3-toll-post-${textScale * 100}${minimap ? '-minimap' : ''}`);
+				const troll = await objectScreenBox(page, ['guardian:troll:kit', 'guardian:troll:stand-in']);
+				const rect = rectOf((await bubble.boundingBox())!);
+				expect(overlaps(rect, troll), `bubble ${JSON.stringify(rect)} over the troll ${JSON.stringify(troll)}`).toBe(false);
+				expect(onScreen(rect, view), `bubble ${JSON.stringify(rect)}`).toBe(true);
+				for (const [name, box] of Object.entries(await hudBoxes(page))) {
+					if (box) expect(overlaps(rect, box), `bubble ${JSON.stringify(rect)} over the ${name} ${JSON.stringify(box)}`).toBe(false);
+				}
+				if (minimap) expect((await hudBoxes(page)).minimap, 'the minimap is up').not.toBeNull();
 			});
-			const bubble = page.locator('.hud-bark[data-anchor="world"]');
-			await expect(bubble).toContainText('Come back heavier');
-			// Past its rise-in animation.
-			await page.waitForTimeout(600);
-			const troll = await objectScreenBox(page, ['guardian:troll:kit', 'guardian:troll:stand-in']);
-			const rect = rectOf((await bubble.boundingBox())!);
-			await shot(page, view, `l3-toll-post-${textScale * 100}`);
-			expect(overlaps(rect, troll), `bubble ${JSON.stringify(rect)} over the troll ${JSON.stringify(troll)}`).toBe(false);
-			expect(onScreen(rect, view), `bubble ${JSON.stringify(rect)}`).toBe(true);
-		});
+		}
 
 		test(`L4: "Dropped coins" stays on screen by the weir's east wall, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
 			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir');
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
+			await warmShots(page);
 			// On the islet by the east wall, hit with coins in the pouch.
 			await page.evaluate(() => {
 				const g = window.__game as Hook;

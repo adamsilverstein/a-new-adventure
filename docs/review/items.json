@@ -22,6 +22,7 @@
 		"story.troll.iron",
 		"story.troll.passed-iron"
 	],
+	"screen": ["family.found", "family.stashed"],
 	"unsure": [
 		"item.kingfisher-feather.tree",
 		"item.skipping-stone.desc",
@@ -31,6 +32,8 @@
 		"item.willow-band.tree",
 		"item.ferrymans-coin.desc",
 		"item.lantern-moth.desc",
-		"item.lantern-moth.tree"
+		"item.lantern-moth.tree",
+		"family.found",
+		"family.stashed"
 	]
 }

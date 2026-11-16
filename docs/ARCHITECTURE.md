@@ -75,6 +75,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
+| `screen.ts` | `keepOnScreen`: slides a world-anchored label's anchor so the whole label stays inside the overlay (#339). hud/ (bubbles, interact prompt) and loot/ (float text) use it |
 
 ## Event catalogue
 

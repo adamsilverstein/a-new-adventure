@@ -317,7 +317,7 @@ export class FloatText {
 	}
 
 	frame(realDt: number, camera: Camera): void {
-		if (!this.root) return;
+		if (!this.root || !this.items.length) return;
 		const screen = { width: this.root.clientWidth, height: this.root.clientHeight };
 		for (let i = this.items.length - 1; i >= 0; i--) {
 			const item = this.items[i];

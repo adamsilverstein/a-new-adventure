@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { KingdomSave } from '../src/core/kingdom';
-import { threeGenerations, twoRegions } from '../src/systems/settings/fixtures';
+import { riverFinds, threeGenerations, twoRegions } from '../src/systems/settings/fixtures';
 import { bootGame, type GameHook } from './game';
 
 /** #72: Family and Map tabs in the pause menu. */
@@ -215,6 +215,51 @@ test('two regions: the map bands the river above the forest, and the family tree
 		await heirs.nth(3).scrollIntoViewIfNeeded();
 		await heirs.nth(2).evaluate((e) => e.scrollIntoView({ block: 'start' }));
 		await shoot(page, 'family-two-regions');
+	}
+	expect(errors).toEqual([]);
+});
+
+/** #351's shots: `PR_MEDIA=1 MEDIA_NAME=after npx playwright test screens -g "tree lines"`. */
+const shoot351 = (page: Page, name: string) => (process.env.PR_MEDIA ? page.screenshot({ path: `docs/pr-media/351/${process.env.MEDIA_NAME ?? 'after'}-${name}.png` }).then(() => undefined) : Promise.resolve());
+
+test("the river items' tree lines: each find says how it was got, and a stash find stays generic (#351)", async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootFixture(page, 'screens-tree-lines', riverFinds('screens-tree-lines'));
+	await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+	const heirs = page.locator('.family-heir');
+	await expect(heirs).toHaveCount(5);
+	if (process.env.PR_MEDIA) {
+		await page.waitForFunction(() => ((window.__game as unknown as { familyPortraits: { painted: number } }).familyPortraits?.painted ?? 0) >= 5);
+		for (const scale of [1, 2]) {
+			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), scale);
+			await heirs.nth(3).evaluate((e) => e.scrollIntoView({ block: 'start' }));
+			await shoot351(page, `family-${scale * 100}`);
+		}
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	}
+	const finds = (n: number) => heirs.nth(n).locator('.family-find');
+	await expect(finds(0)).toHaveText(["Found the founder's gauntlets"]);
+	await expect(finds(2)).toHaveText(['Was given a reed whistle on Heron island.']);
+	await expect(finds(3)).toHaveText(["Found a kingfisher feather in the fisher's hut.", 'Found a lantern moth in the otter holt.', 'Was given a skipping stone on Heron island.']);
+	await expect(finds(4)).toHaveText(["Was given the ferryman's coin once the ferry ran again.", 'Was given the bridge iron by the troll.', 'Was given a willow band on Heron island.', 'Found the lantern moth']);
+	// The stash line is untouched.
+	await expect(heirs.nth(0).locator('.family-stash')).toHaveText('Hid the ancestor\'s blade for a grandchild');
+	// A screen reader reads the card by its name and each line as written: no raw keys.
+	await expect(heirs.nth(4)).toHaveAttribute('aria-labelledby', 'family-5-name');
+	expect(await page.locator('#panel-family').evaluate((e) => e.textContent)).not.toMatch(/item\.|family\./);
+	// At 200% text every find line wraps inside its card: nothing cut off or scrolled sideways.
+	for (const scale of [2, 1]) {
+		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), scale);
+		const clipped = await page.locator('.family-find').evaluateAll((lines) =>
+			lines.filter((li) => {
+				const card = li.closest('.family-text')!.getBoundingClientRect();
+				const box = li.getBoundingClientRect();
+				return li.scrollWidth > li.clientWidth + 1 || box.right > card.right + 1;
+			}).map((li) => li.textContent),
+		);
+		expect(clipped, `text ${scale}`).toEqual([]);
+		expect(await page.locator('#panel-family').evaluate((e) => e.scrollWidth <= e.clientWidth + 1), `text ${scale}`).toBe(true);
 	}
 	expect(errors).toEqual([]);
 });

@@ -296,6 +296,11 @@ export const HEIRS: Heir[] = [
 export interface BotArgs {
 	room: string;
 	entry: string;
+	/**
+	 * The room on the far side of `entry`, entered first so the visit has the `fromRoomId` a real one
+	 * has. Entering straight from the village would give every room the home-exit calm (#213).
+	 */
+	from: string;
 	field: Field;
 	/** Pots, crates and barrels to smash on the way, each with the field that leads to it. */
 	stops: { id: string; x: number; z: number; field: Field }[];
@@ -323,7 +328,14 @@ export interface BotResult {
 	at: { x: number; z: number };
 	/** telemetry/'s own count for the visit (`rooms[].hitsTaken`, which `river.hitsPerRoom` sums), null if it has none. */
 	telemetryHits: number | null;
+	/** Game seconds from walking in to the first enemy wind-up within `REACH` of the heir, null if none (#L8). */
+	firstTellAt: number | null;
+	/** Game seconds from walking in to the first hit taken, null if none. */
+	firstHitAt: number | null;
 }
+
+/** A wind-up this close to the heir is one they have to answer (a rusher's lunge range plus its hit circle, rounded). */
+export const REACH = 3;
 
 /**
  * Play one room, in the page. Self-contained: Playwright sends its source to the browser.
@@ -384,19 +396,28 @@ export function playRoom(a: BotArgs): BotResult {
 		return true;
 	};
 
-	const out: BotResult = { hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null };
+	const out: BotResult = { hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
+	// Steps taken so far, for the first tell and hit; set before the listeners can fire.
+	let steps = 0;
 	g.do('setSettings', { gameSpeed: a.gameSpeed, damageTaken: a.damageTaken });
 	g.ctx.time.speed = 0;
 	const bus = g.ctx.bus;
 	const offs = [
 		bus.on('player:damaged', (p: { amount: number }) => {
+			out.firstHitAt ??= Math.round(steps * dt * 100) / 100;
 			out.hits++;
 			out.heartsLost += p.amount;
 		}),
 		bus.on('player:died', () => (out.died = true)),
 		bus.on('projectile:deflected', () => out.deflected++),
 		bus.on('enemy:died', () => out.kills++),
+		bus.on('enemy:telegraph', (p: { position: { x: number; z: number } }) => {
+			const at = g.playerPosition as { x: number; z: number };
+			// Playwright sends only playRoom's source, so the module's REACH is spelled out here.
+			if (out.firstTellAt === null && Math.hypot(p.position.x - at.x, p.position.z - at.z) <= 3) out.firstTellAt = Math.round(steps * dt * 100) / 100;
+		}),
 	];
+	g.do('enterRoom', a.from);
 	g.do('enterRoom', a.room, a.entry);
 	const fallsBefore: number = g.world.falls;
 
@@ -409,7 +430,6 @@ export function playRoom(a: BotArgs): BotResult {
 	let idleUntil = toSteps(between(h.look));
 	let hitsSeen = 0;
 	const limit = Math.round(120 / dt);
-	let steps = 0;
 	let engagedAt: number | null = null;
 	let nextSwing = 0;
 	let attackDown = false;

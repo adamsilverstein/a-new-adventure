@@ -1,6 +1,6 @@
 # The M3a check
 
-One session of 45 minutes in all (5 prep, 30 play, 10 export and score), then a call: **go** to the castle (M3b), **fix** one thing and re-check, or **cut** the castle and go to the sealed chamber (M3c). Recording the call is about 10 more minutes, any time after. Issue [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291); the rule is the brief's [M3a check](../../planning/game-design/15-m3-brief.md#m3a-check-the-gate).
+One session of about 60 minutes in all (5 prep, 30 to 45 play, 10 export and score), then a call: **go** to the castle (M3b), **fix** one thing and re-check, or **cut** the castle and go to the sealed chamber (M3c). Recording the call is about 10 more minutes, any time after. Issue [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291); the rule is the brief's [M3a check](../../planning/game-design/15-m3-brief.md#m3a-check-the-gate).
 
 The question ([brief](../../planning/game-design/15-m3-brief.md#the-question)): **does the hook hold up in a second region, where a family's choices have bigger and longer consequences?**
 

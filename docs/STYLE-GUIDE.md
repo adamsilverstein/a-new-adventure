@@ -77,6 +77,7 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 | `{toll}` | The troll's toll in coins (30) for prompts. Not a story fact yet, so the troll's lines don't name the number |
 | `{trollPayer}`, `{trollSparer}`, `{trollSlayer}` | The latest heir who paid, spared or slew the troll (`{oldStagSparer}` and the rest for the stag), from its memory (#278). Absent until one has |
 | `{moment}` | The moment in a guardian's fight a line answers: `fight`, `stuck` or `yield`. For conditions |
+| `{fightBy}` | How the heir started a guardian's fight, with `moment: fight`: `swing` (they struck first) or `step` (they walked on to its floor). For conditions |
 | `{riverTurnPlace}` | A river room the river's turn moved at this handoff that an heir has seen (absent if none) |
 | `{riverTurn}`, `{lastRiverTurn}`, `{riverTurns}` | This handoff's turn (`flood` or `silt`, absent most generations), the last one, and how many so far. Mostly for conditions |
 | `{lastAreaDeaths}` | How many heirs have fallen in `{lastHeir}`'s area (village, forest or river). Mostly for conditions |

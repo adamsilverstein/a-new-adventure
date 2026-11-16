@@ -19,7 +19,7 @@ describe('story content', () => {
 	it('knows every fact the snapshot builds as a token', () => {
 		for (const fact of Object.keys(buildFacts(threeGenerations(), ROOMS)).filter((f) => /^\w+$/.test(f))) expect(STORY_TOKENS, fact).toContain(fact);
 	});
-	const perId = /^(room|visited|deaths|relic|item|guardian|seal):[\w-]+(:\w+)?$/;
+	const perId = /^(room|visited|deaths|relic|item|guardian|seal|waystone):[\w-]+(:\w+)?$/;
 
 	it('only uses placeholders the facts provide', () => {
 		for (const s of STORYLETS) for (const name of placeholders(STORY_STRINGS[s.line] ?? '')) expect(known, `${s.id} uses {${name}}`).toContain(name);

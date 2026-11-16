@@ -244,7 +244,9 @@ export function createWorldSystem(): GameSystem {
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
-				'prompt.waystone': 'Travel',
+				// Each stone's prompt names where it goes (#334), keyed by the stone it travels to.
+				'prompt.waystone.seal-stone': 'Travel to the seal',
+				'prompt.waystone.village-square': 'Travel to the village',
 			});
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);

@@ -188,7 +188,7 @@ test('the seal-break cinematic plays through and hands control back', async ({ p
 	expect(await controllable(page)).toBe(true);
 	expect(await page.evaluate(() => (window.__game as unknown as { sealShow: unknown }).sealShow)).toBeNull();
 	// The beat after it: a caption with the next step (#215).
-	await expect(page.locator('.hud-captions')).toContainText('Go home and tell the family.');
+	await expect(page.locator('.hud-captions')).toContainText('The lit waystone leads home.');
 });
 
 test('the seal-break cinematic can be skipped after 2 s, not before', async ({ page }) => {

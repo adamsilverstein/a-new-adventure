@@ -41,7 +41,7 @@ The bark's `position` is above the witness's head, its `durationMs` scales with 
 
 guardian/ registers the troll's talk interactable as `<roomId>:npc:troll` at its head and emits `npc:talked { npcId: 'troll' }` when the heir talks to it, pays its toll (`guardian:troll:now` is `paid`), is short for the toll (`pouch` under 30, nothing recorded), spares it on the deck (`now` is `spared`) and when it hands over its gift (`guardian:troll:gifted` turns true; a `once` line fits). story/ answers on `bark` with `npc: 'troll'`, the line shown above it. The troll's lines are in [`troll.ts`](content/troll.ts) (#282).
 
-Its fight has three more moments with a line, which story/ asks for itself, adding `moment`: `fight` on its first hit (`enemy:hit` of kind `troll`) or first wind-up (`fx:sound` `troll-heave`, `troll-grunt`, `troll-snort`), `stuck` on `troll-stuck`, and `yield` on `guardian:yielded`. Each is said once a visit, above the troll, and only from lines that match on `moment`, so a spent moment never falls back to small talk mid-fight.
+Its fight has three more moments with a line, which story/ asks for itself, adding `moment`: `fight` on its first hit (`enemy:hit` of kind `troll`) or first wind-up (`fx:sound` `troll-heave`, `troll-grunt`, `troll-snort`), `stuck` on `troll-stuck`, and `yield` on `guardian:yielded`. The `fight` moment also carries `fightBy`: `swing` when the hit came first, `step` when the wind-up did, so "you swing at me?" answers only a swing (#334). Each is said once a visit, above the troll, and only from lines that match on `moment`, so a spent moment never falls back to small talk mid-fight.
 
 ## Writing a storylet
 
@@ -110,6 +110,7 @@ Built fresh for every trigger by `buildFacts()`. Absent facts are left out, so `
 | `guardian:<id>:paid`, `:gifted`, `:now` | Tolls paid, whether its gift was given, and this generation's ending with it (`paid`, `spared`, `slain`, `passed`; absent until it ends) |
 | `trollPayer`, `trollSparer`, `trollSlayer` (and `oldStagSparer`, `oldStagSlayer`) | The latest heir who paid, spared or slew that guardian: `<guardian id in camelCase>Payer`, `Sparer`, `Slayer`. Absent until one has |
 | `seal:<id>`, `sealsBroken` | Seals |
+| `waystone:<id>` | A lit waystone (true; absent while dark). `place.waystone` points at the village one once (#334) |
 | `lastAreaDeaths` | Family deaths in `lastArea`, so a line can mark the first fall on the river |
 | `riverTurns`, `lastRiverTurn`, `riverTurn`, `riverTurnPlace` | The river's turns (`kingdom.regionEvents`, D37): how many, the last kind, this handoff's kind (absent unless the river turned now), and one room it moved that an heir has seen. generation/ saves the turn before `generation:started`, so the chronicle sees it |
 | `pouch`, `runRooms` | This run |

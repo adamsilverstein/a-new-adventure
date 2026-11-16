@@ -1,10 +1,12 @@
+import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
+import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
-import { ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
 import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
 import {
 	befriendFighter,
@@ -22,7 +24,7 @@ import {
 	type FighterAction,
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
-import { DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, TALK, TOLLS } from './tuning';
+import { DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { GIFT_BEATS, giftAt } from './gift';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
@@ -89,6 +91,18 @@ interface Toll {
 	unregister: () => void;
 }
 
+/**
+ * The heir came in with a move held and the troll on guard (#334): its deck is
+ * barred until they let go or turn, so the door never starts the fight for them.
+ */
+interface Hold {
+	/** The move held on arrival. */
+	move: { x: number; y: number };
+	bars: RAPIER.Collider[];
+	/** Seconds left once the move is let go, or null while it is held: the heir's run dies away against the bars first. */
+	ends: number | null;
+}
+
 /** Where the gift lands: about the heir's hands. */
 const GIFT_HANDS_Y = 1;
 /** breakMs for a seal broken in an earlier visit: past every beat. */
@@ -123,6 +137,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
+	let hold: Hold | null = null;
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
@@ -495,7 +510,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (caption) caption.hidden = true;
 		if (!played) return;
 		if (seal) seal.afterMs = 0;
-		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(SEAL_NEXT[seal?.sealId ?? '']?.caption ?? 'seal.after'), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'seal-after', text: t(sealCaption(seal?.sealId ?? '', RIVER_OPEN)), speaker: null, position: null, durationMs: WAY.afterMs, channel: 'bark' });
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
@@ -542,7 +557,46 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		seal = null;
 	}
 
+	/**
+	 * Bar the deck to a heir who arrived off it with a move held, while the troll guards.
+	 * Thin walls just inside each edge, solid to the heir only, until `watchHold` lifts them.
+	 */
+	function holdAtDeck(g: Guardian, at: { x: number; z: number }): void {
+		if (!g.floor || g.brain.state !== 'guard' || inRect(g.floor, at.x, at.z)) return;
+		const move = ctx.input?.move();
+		if (!move || (move.x === 0 && move.y === 0)) return;
+		hold = { move: { ...move }, bars: [], ends: null };
+		if (!ctx.physics) return;
+		const { rapier, world } = ctx.physics;
+		const { x, z, w, d } = g.floor;
+		const { inset, thickness: t, height: h } = DECK_BAR;
+		const bar = (cx: number, cz: number, bw: number, bd: number): void => {
+			const desc = rapier.ColliderDesc.cuboid(bw / 2, h / 2, bd / 2).setTranslation(cx, h / 2, cz).setCollisionGroups(groups(Layer.static, Layer.player));
+			hold!.bars.push(world.createCollider(desc));
+		};
+		bar(x, z + d / 2 - inset, w, t);
+		bar(x, z - d / 2 + inset, w, t);
+		bar(x + w / 2 - inset, z, t, d);
+		bar(x - w / 2 + inset, z, t, d);
+	}
+
+	function releaseHold(): void {
+		if (!hold) return;
+		for (const c of hold.bars) ctx.physics.world.removeCollider(c, false);
+		hold = null;
+	}
+
+	/** The hold ends a moment after the arrival move is let go or turned, or at once if the troll stops guarding (struck, paid). */
+	function watchHold(dt: number): void {
+		if (!hold) return;
+		const move = ctx.input.move();
+		if (hold.ends === null && move.x * hold.move.x + move.y * hold.move.y <= 0) hold.ends = DECK_BAR.linger;
+		else if (hold.ends !== null) hold.ends -= dt;
+		if (guardian?.brain.state !== 'guard' || (hold.ends !== null && hold.ends <= 0)) releaseHold();
+	}
+
 	function clear(): void {
+		releaseHold();
 		endShow();
 		endGift(false);
 		removeToll();
@@ -558,14 +612,15 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	/**
-	 * The troll's deck: stepping onto it starts the fight, and stepping off it
+	 * The troll's deck: stepping onto it starts the fight (unless `hold` bars it), and stepping off it
 	 * while the troll sits spares it (dying there does not). Only a step off
 	 * counts, so a heir who brought it low from the bank must walk on and off.
 	 */
 	function watchFloor(g: Guardian, heir: { x: number; z: number } | null): void {
 		if (!g.floor || !heir) return;
 		const on = inRect(g.floor, heir.x, heir.z);
-		if (on && g.brain.state === 'guard') provokeFighter(g.brain);
+		// A held heir can't reach the deck; should one get there anyway, the door's step still doesn't count.
+		if (on && g.brain.state === 'guard' && !hold) provokeFighter(g.brain);
 		if (!on && g.heirOnFloor && g.brain.state === 'kneel' && !heirDown) spareInPlace(g);
 		g.heirOnFloor = on;
 	}
@@ -669,6 +724,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.troll': 'Old Tollan',
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
+				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
 				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.',
 			});
 			if (typeof document !== 'undefined') {
@@ -700,7 +756,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			c.bus.on('pouch:spent', ({ requestId }) => tollPaid(requestId));
 			c.bus.on('pouch:refused', ({ requestId }) => tollRefused(requestId));
 
-			c.bus.on('room:entered', ({ roomId, stateId }) => {
+			c.bus.on('room:entered', ({ roomId, stateId, spawn }) => {
 				clear();
 				const room = rooms[roomId];
 				const state = room?.states[stateId] ?? room?.states.base;
@@ -709,6 +765,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				for (const s of state?.spawns ?? []) {
 					if (s.kind === 'guardian' && !guardian) guardian = spawnGuardian(roomId, s);
 				}
+				if (guardian) holdAtDeck(guardian, spawn);
 				for (const p of state?.props ?? []) {
 					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, state?.blocks ?? []));
 					// The post belongs to the guardian here, if it charges one; no guardian (slain), no toll.
@@ -768,7 +825,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					x: g.brain.x,
 					z: g.brain.z,
 					...(isTroll(g.brain)
-						? { kitBody: (g.view as TrollView).kitBody(), ring: { x: g.brain.ringX, z: g.brain.ringZ }, boulder: g.brain.boulder ? { x: g.brain.boulder.x, z: g.brain.boulder.z } : null, slams: g.brain.slams, stuckClubs: g.brain.stuckClubs, floor: g.floor }
+						? { held: hold !== null, kitBody: (g.view as TrollView).kitBody(), ring: { x: g.brain.ringX, z: g.brain.ringZ }, boulder: g.brain.boulder ? { x: g.brain.boulder.x, z: g.brain.boulder.z } : null, slams: g.brain.slams, stuckClubs: g.brain.stuckClubs, floor: g.floor }
 						: {}),
 				};
 			});
@@ -817,6 +874,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Without camera/ (or if it never ends the shot), it still ends on time.
 				if (gift.ms >= GIFT_BEATS.end + 500) endGift(true);
 			}
+			watchHold(dt);
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;

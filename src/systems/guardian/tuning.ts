@@ -135,9 +135,18 @@ export const SEAL_KEEPERS: Record<string, string> = {
  * river seal's castle portcullis).
  */
 export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
-	'seal-stone': { caption: 'seal.after' },
+	'seal-stone': { caption: 'seal.after.forest' },
 	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
 };
+
+/**
+ * The caption key for a seal just broken. The forest seal's names the river door and the
+ * waystone (#334), so it waits for the river: while that is shut it is the plain one.
+ */
+export function sealCaption(sealId: string, riverOpen: boolean): string {
+	const next = SEAL_NEXT[sealId]?.caption ?? 'seal.after';
+	return next === 'seal.after.forest' && !riverOpen ? 'seal.after' : next;
+}
 
 /** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
 export const TOLLS: Record<string, number> = { troll: 30 };
@@ -261,6 +270,13 @@ export const TROLL: TrollTuning = {
 	retreat: { time: 0.6, speed: 4 },
 	knockScale: 0.08,
 };
+
+/**
+ * The walls that bar the deck to a heir carried in by a held move (#334): `inset` inside
+ * each edge, so the heir's centre stops short of the deck. They stand for `linger` seconds
+ * after the move is let go, while the heir's run dies away. Metres.
+ */
+export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25 } as const;
 
 /** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
 export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

@@ -115,6 +115,9 @@ export const content: RiverRoomContent = {
 		'note.change.ruined-bridge.mended.spared': 'I spared the troll, and it mended its bridge. Not a plank is missing now.',
 		'note.change.ruined-bridge.mended.paid': "I paid the troll's toll. It has mended the bridge since.",
 		'note.change.ruined-bridge.fallen.slain': 'I felled the troll, and its bridge fell with it. Take the old ford now.',
+		// A deed on a bridge that was mended already changes no room; generation/ adds these instead (#340).
+		'note.deed.ruined-bridge.spared': 'I fought the troll and spared it. Its bridge is still mended.',
+		'note.deed.ruined-bridge.paid': "I paid the troll's toll, and crossed its mended bridge.",
 	},
 	places: [
 		{ state: 'mended', key: 'story.place.ruined-bridge.mended', text: 'The bridge is whole again. New planks fill every gap in the deck.', changedNow: true },

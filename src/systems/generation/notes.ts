@@ -4,7 +4,8 @@ import type { RoomId } from '@core/types';
 import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
 import { FOREST_B_NOTES } from './notes-forest-b';
-import type { RoomChange } from './rules';
+import type { ChangeReason } from '@core/types';
+import type { RoomChange, RoomDeeds } from './rules';
 
 /** The family heirloom in the inherited chest. player/ makes the heir's smash heavier while it is granted. */
 export const HEIRLOOM = 'founders-gauntlets';
@@ -41,6 +42,9 @@ export const STRINGS: Record<string, string> = {
 	...RIVER_NOTES,
 };
 
+/** Guardian outcomes that change rooms. */
+const deedReasons: readonly ChangeReason[] = ['spared', 'slain', 'paid'];
+
 /** First string key that exists, else the last one. */
 function firstKnown(keys: string[]): string {
 	return keys.find((k) => t(k) !== k) ?? keys[keys.length - 1]!;
@@ -62,6 +66,7 @@ export function changeLine(rooms: Record<RoomId, RoomDef>, change: RoomChange): 
 /**
  * The note the fallen heir leaves in the inherited chest for the next one.
  * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
+ * `deeds` lets a guardian deed that changed no room still be told (`note.deed.<room>.<deed>`).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -70,9 +75,18 @@ export function heirNote(
 	turn: RoomChange[] = [],
 	stashes: Stash[] = [],
 	generation = 0,
+	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
 ): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
-	lines.push(...[...changes, ...turn].map((c) => changeLine(rooms, c)));
+	// Sparing a troll whose bridge was already mended changes nothing, but the heir still did it (#340).
+	for (const [roomId, d] of Object.entries(deeds)) {
+		const key = `note.deed.${roomId}.${d.guardian}`;
+		if (d.guardian && !changes.some((c) => c.roomId === roomId) && t(key) !== key) lines.push(t(key));
+	}
+	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
+	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
+	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
+	lines.push(...[...ordered, ...turn].map((c) => changeLine(rooms, c)));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

@@ -65,7 +65,7 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 |---|---|
 | `{heir}` | The current heir's name |
 | `{lastHeir}` | The heir before, who fell or came home |
-| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard") |
+| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard"). Write "in the {lastPlace}" (or any place token, `{room}` too): t() makes it ("In the" at the start of a line too) "at the weir" or "on the ruined bridge" from `world/rooms/prepositions.ts` (#340) |
 | `{founder}` | The first heir's name |
 | `{heirLine}` | Every past heir in order, "Aldric, then Jory, then Osric"; the middle is counted past five |
 | `{elderHeir}` | The earliest past heir |
@@ -91,7 +91,7 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
 - No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
-- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes, `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>` for a guardian deed that changed no room), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
 ## Items
 

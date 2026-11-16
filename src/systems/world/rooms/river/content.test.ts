@@ -51,6 +51,16 @@ describe('river state lines (#275)', () => {
 
 	it('keys every note to a changed state its room has, and any deed to one that state lists', () => {
 		for (const key of Object.keys(RIVER_NOTES)) {
+			// A guardian deed that changed no room (#340): its room and one of the guardian deeds.
+			if (key.startsWith('note.deed.')) {
+				const [, , room, deed, ...rest] = key.split('.');
+				expect(ROOMS[room!], key).toBeDefined();
+				expect(['spared', 'slain', 'paid'], key).toContain(deed);
+				// And the room answers that deed in one of its states, so a typo'd room can't slip in.
+				expect(Object.values(ROOMS[room!]!.states).some((st) => st.deeds?.includes(deed as never)), key).toBe(true);
+				expect(rest, key).toEqual([]);
+				continue;
+			}
 			const [, , room, state, deed, ...rest] = key.split('.');
 			expect(key.startsWith('note.change.'), key).toBe(true);
 			expect(state, key).not.toBe('base');

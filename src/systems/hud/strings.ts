@@ -1,4 +1,5 @@
-import { registerStrings } from '@core/strings';
+import { registerStrings, t } from '@core/strings';
+import type { ItemSource } from '@core/types';
 
 export function registerHudStrings(): void {
 	registerStrings({
@@ -18,7 +19,13 @@ export function registerHudStrings(): void {
 		'hud.announce.damaged': 'Hit. {hearts} of {max} hearts.',
 		'hud.announce.healed': 'Healed. {hearts} of {max} hearts.',
 		'hud.announce.banked': 'Banked {amount}. {total} in the bank.',
-		'hud.announce.item': 'Inherited: {item}',
+		// Says where the item came from (#340); a source without its own line falls back to 'Found'.
+		'hud.announce.item': 'Found: {item}',
+		'hud.announce.item.inherited-chest': 'Inherited: {item}',
+		'hud.announce.item.stash': 'Inherited: {item}',
+		'hud.announce.item.shrine': 'From the shrine: {item}',
+		'hud.announce.item.gift': 'A gift: {item}',
+		'hud.announce.item.relic': 'Recovered: {item}',
 		'hud.announce.note': 'A note from {author}: {text}',
 		'hud.announce.bark': '{speaker}: {text}',
 		'hud.announce.yielded': '{guardian} kneels. Walk away to spare it, or strike to slay it.',
@@ -54,4 +61,10 @@ export function registerHudStrings(): void {
 		'hud.turn.flood': 'A flood year',
 		'hud.turn.silt': 'A silt year',
 	});
+}
+
+/** The screen-reader line for a new item, saying where it came from. */
+export function itemAnnouncement(source: ItemSource, item: string): string {
+	const key = `hud.announce.item.${source}`;
+	return t(t(key) === key ? 'hud.announce.item' : key, { item });
 }

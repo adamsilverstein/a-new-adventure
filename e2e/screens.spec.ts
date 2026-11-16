@@ -240,9 +240,9 @@ test("the river items' tree lines: each find says how it was got, and a stash fi
 	}
 	const finds = (n: number) => heirs.nth(n).locator('.family-find');
 	await expect(finds(0)).toHaveText(["Found the founder's gauntlets"]);
-	await expect(finds(2)).toHaveText(['Was given a reed whistle on Heron island.']);
-	await expect(finds(3)).toHaveText(["Found a kingfisher feather in the fisher's hut.", 'Found a lantern moth in the otter holt.', 'Was given a skipping stone on Heron island.']);
-	await expect(finds(4)).toHaveText(["Was given the ferryman's coin once the ferry ran again.", 'Was given the bridge iron by the troll.', 'Was given a willow band on Heron island.', 'Found the lantern moth']);
+	await expect(finds(2)).toHaveText(['Was given a reed whistle on Heron island']);
+	await expect(finds(3)).toHaveText(["Found a kingfisher feather in the fisher's hut", 'Found a lantern moth in the otter holt', 'Was given a skipping stone on Heron island']);
+	await expect(finds(4)).toHaveText(["Was given the ferryman's coin once the ferry ran again", 'Was given the bridge iron by the troll', 'Was given a willow band on Heron island', 'Found the lantern moth']);
 	// The stash line is untouched.
 	await expect(heirs.nth(0).locator('.family-stash')).toHaveText('Hid the ancestor\'s blade for a grandchild');
 	// A screen reader reads the card by its name and each line as written: no raw keys.

@@ -262,6 +262,8 @@ const ITEM_STRINGS = Object.fromEntries(
 	[...readFileSync(new URL('../magic/index.ts', import.meta.url), 'utf8').matchAll(/'(item\.[\w-]+(?:\.tree)?)':\s*'((?:[^'\\]|\\.)*)'/g)].map(([, key, text]) => [key, text.replace(/\\'/g, "'")]),
 );
 const TREE_TEXT = Object.fromEntries(Object.entries(ITEM_STRINGS).flatMap(([key, text]) => (key.endsWith('.tree') ? [[key.slice(5, -5), text]] : [])));
+/** A tree line as the card shows it: no closing full stop, like the card's other lines. */
+const shown = (text: string) => text.replace(/\.$/, '');
 
 describe('family-tree lines for items (#351)', () => {
 	registerSettingsStrings();
@@ -287,11 +289,22 @@ describe('family-tree lines for items (#351)', () => {
 	it("shows an item's own line for the way it says, and \"Found the {item}\" for any other way", () => {
 		for (const [itemId, when] of Object.entries(TREE_LINES)) {
 			const found = `Found the ${ITEM_STRINGS[`item.${itemId}`]!.toLowerCase()}`;
-			expect(findLine({ itemId, source: when.source, roomId: when.roomId ?? 'ruined-bridge' })).toBe(TREE_TEXT[itemId]);
+			expect(findLine({ itemId, source: when.source, roomId: when.roomId ?? 'ruined-bridge' })).toBe(shown(TREE_TEXT[itemId]!));
 			for (const source of OTHER_WAYS) if (source !== when.source) expect(findLine({ itemId, source, roomId: when.roomId ?? null }), `${itemId} from ${source}`).toBe(found);
 			// The same way in another room: a line that names its room is false there.
 			if (when.roomId) expect(findLine({ itemId, source: when.source, roomId: 'village' })).toBe(found);
 		}
+	});
+
+	it('drops one closing full stop, so a tree line matches the lines around it, and keeps any other ending', () => {
+		const find = { itemId: 'bridge-iron', source: 'gift', roomId: 'ruined-bridge' } as const;
+		expect(TREE_TEXT['bridge-iron']).toMatch(/\.$/);
+		expect(findLine(find)).toBe('Was given the bridge iron by the troll');
+		registerStrings({ 'item.bridge-iron.tree': 'Was given the bridge iron by the troll...' });
+		expect(findLine(find)).toBe('Was given the bridge iron by the troll..');
+		registerStrings({ 'item.bridge-iron.tree': 'Was given the bridge iron by the troll?' });
+		expect(findLine(find)).toBe('Was given the bridge iron by the troll?');
+		registerStrings({ 'item.bridge-iron.tree': TREE_TEXT['bridge-iron']! });
 	});
 
 	it('keeps "Found the {item}" for the M2 items, which have no tree line', () => {
@@ -305,9 +318,9 @@ describe('family-tree lines for items (#351)', () => {
 		const expected = [
 			["Found the founder's gauntlets"],
 			['Found the ember charm'],
-			['Was given a reed whistle on Heron island.'],
-			["Found a kingfisher feather in the fisher's hut.", 'Found a lantern moth in the otter holt.', 'Was given a skipping stone on Heron island.'],
-			["Was given the ferryman's coin once the ferry ran again.", 'Was given the bridge iron by the troll.', 'Was given a willow band on Heron island.', 'Found the lantern moth'],
+			['Was given a reed whistle on Heron island'],
+			["Found a kingfisher feather in the fisher's hut", 'Found a lantern moth in the otter holt', 'Was given a skipping stone on Heron island'],
+			["Was given the ferryman's coin once the ferry ran again", 'Was given the bridge iron by the troll', 'Was given a willow band on Heron island', 'Found the lantern moth'],
 		];
 		expect(lines()).toEqual(expected);
 		const save = riverFinds();

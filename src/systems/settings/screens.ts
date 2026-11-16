@@ -168,12 +168,15 @@ export const TREE_LINES: Readonly<Record<string, { source: ItemSource; roomId?: 
 	'bridge-iron': { source: 'gift' },
 };
 
-/** A find's line on the Family tab: the item's own tree line when it holds for this find, else "Found the {item}". */
+/**
+ * A find's line on the Family tab: the item's own tree line when it holds for this find, else "Found the {item}".
+ * The text lint wants a tree line to end with a full stop; the card's other lines have none, so it is trimmed here.
+ */
 export function findLine(find: HeirFind): string {
 	const when = TREE_LINES[find.itemId];
 	const key = `item.${find.itemId}.tree`;
 	const line = t(key);
-	if (when && line !== key && find.source === when.source && (!when.roomId || find.roomId === when.roomId)) return line;
+	if (when && line !== key && find.source === when.source && (!when.roomId || find.roomId === when.roomId)) return line.replace(/\.$/, '');
 	return t('family.found', { item: inSentence(itemName(find.itemId)) });
 }
 

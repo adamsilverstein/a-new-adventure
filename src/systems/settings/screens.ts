@@ -270,8 +270,12 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			if (!panel) return;
 			cell.scrollIntoView({ block: 'nearest' });
 			const ring = 0.4 * parseFloat(getComputedStyle(cell).fontSize);
-			const under = cell.getBoundingClientRect().bottom + ring - detail.getBoundingClientRect().top;
+			const box = cell.getBoundingClientRect();
+			const under = box.bottom + ring - detail.getBoundingClientRect().top;
+			// `nearest` parks a room flush with the panel's top edge, which would clip its ring there.
+			const over = panel.getBoundingClientRect().top + panel.clientTop - (box.top - ring);
 			if (under > 0) panel.scrollTop += under;
+			else if (over > 0) panel.scrollTop -= over;
 		});
 		grid.append(cell);
 	}

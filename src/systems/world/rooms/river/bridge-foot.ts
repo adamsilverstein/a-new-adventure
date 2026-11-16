@@ -95,9 +95,9 @@ export const content: RiverRoomContent = {
 		cairn: [prize('cairn-offering', -3.4, -1.3)],
 	},
 	notes: {
-		'note.change.bridge-foot.garden.spared': 'I spared the troll. Now it keeps a garden at the bridge foot.',
-		'note.change.bridge-foot.garden.paid': 'I paid the troll, and it has dug a garden at the bridge foot.',
-		'note.change.bridge-foot.cairn.slain': 'I felled the troll. Its club lies by a cairn at the bridge foot now.',
+		'note.change.bridge-foot.garden.spared': 'The troll keeps a garden at the bridge foot now.',
+		'note.change.bridge-foot.garden.paid': 'The troll has planted a garden at the bridge foot.',
+		'note.change.bridge-foot.cairn.slain': "The troll's club lies by a cairn at the bridge foot now.",
 	},
 	places: [
 		{ state: 'garden', key: 'story.place.bridge-foot.garden', text: 'Rows of greens grow by the fire ring. The troll has dug a garden.', changedNow: true },

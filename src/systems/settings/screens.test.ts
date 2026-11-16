@@ -20,8 +20,8 @@ describe('familyTree', () => {
 			['pot-corridor', 'collapsed', 'died'],
 			['market-street', 'opened-wall', 'smashed'],
 		]);
-		expect(tree[0]).toMatchObject({ finds: ['founders-gauntlets'], stashed: 'ancestor-blade', guardians: [], coinsBanked: 40 });
-		expect(tree[1]).toMatchObject({ finds: ['ember-charm'], guardians: [{ guardianId: 'old-stag', area: 'forest', outcome: 'spared' }], seals: [{ sealId: 'seal-stone', area: 'forest' }], coinsLost: 18 });
+		expect(tree[0]).toMatchObject({ finds: [{ itemId: 'founders-gauntlets', source: 'inherited-chest', roomId: 'village' }], stashed: 'ancestor-blade', guardians: [], coinsBanked: 40 });
+		expect(tree[1]).toMatchObject({ finds: [{ itemId: 'ember-charm', source: 'chest', roomId: 'ember-hollow' }], guardians: [{ guardianId: 'old-stag', area: 'forest', outcome: 'spared' }], seals: [{ sealId: 'seal-stone', area: 'forest' }], coinsLost: 18 });
 		expect(tree.map((h) => h.seals.length)).toEqual([0, 1, 0]);
 		expect(tree[1].look).toMatchObject({ seed: 202, age: 'old' });
 		expect(tree[2]).toMatchObject({ changes: [], finds: [], look: { seed: 303 } });
@@ -72,7 +72,7 @@ describe('familyTree', () => {
 			['market-street', 'opened-wall'],
 		]);
 		expect(tree[1].changes.map((c) => c.roomId)).toEqual(['well-yard']);
-		expect(tree[1].finds).toEqual(['ember-charm']);
+		expect(tree[1].finds).toEqual([{ itemId: 'ember-charm', source: 'chest', roomId: 'ember-hollow' }]);
 		expect(tree.every((h) => h.look === null)).toBe(true);
 	});
 

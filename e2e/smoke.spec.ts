@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
+import { WAYSTONES } from '../src/systems/world/waystones';
 import { bootGame } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
@@ -562,7 +563,9 @@ test('M3a river: the forest seal, the waystone, a deflected bolt, the toll paid 
 	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -4.6, y: 0, z: 4.4 }));
 	await press(page, 'interact');
 	await page.waitForFunction(() => window.__game!.currentRoom === 'village');
-	await inGame(page, (g) => g.ctx.entities.player.teleport({ x: -4, y: 0, z: 5.2 }));
+	// Read from WAYSTONES so the walk follows the village stone if it moves again (#334 moved it).
+	const home = WAYSTONES['village-square'];
+	await teleport(page, home.x, home.z + 1.2);
 	await press(page, 'interact');
 	await page.waitForFunction(() => window.__game!.currentRoom === 'seal-stone');
 	expect(await inGame(page, (g) => g.events.filter((e: string) => e === 'waystone:travel').length)).toBe(2);

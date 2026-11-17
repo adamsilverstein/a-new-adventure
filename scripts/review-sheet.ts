@@ -6,7 +6,8 @@
  * The manifest names the batch's room-states, characters and items, plus the
  * line keys the author marked unsure. The sheet lists, per room-state, its
  * screenshot, tell, prize and lines; per character, their lines; per item, its
- * name, find line and family-tree line. A third of the lines, picked by a seed
+ * name, find line and family-tree line; per line, where the player sees it,
+ * from the storylet that fires it or the manifest's `context`. A third of the lines, picked by a seed
  * from the batch name, are marked for Adam to read. Every line on the sheet is
  * linted, and the script exits 1 if any line fails. `--shots` captures the
  * screenshots first, from the real game. Run through scripts/run.mjs, which
@@ -37,6 +38,8 @@ export interface Manifest {
 	keys?: string[];
 	/** Screen templates that show the batch's text, e.g. `family.found`. The guide has no rules for their prefix, so the key-kind check skips them; the rest of the lint still runs. */
 	screen?: string[];
+	/** Where and when the player sees a line no storylet fires (a door line, a HUD announcement), by key. Shown in the sheet's "Fires on" column. */
+	context?: Record<string, string>;
 	/** Keys the author is unsure of. Adam reads all of them. */
 	unsure?: string[];
 }
@@ -202,10 +205,12 @@ export function collect(m: Manifest, strings: Readonly<Record<string, string>>, 
 
 	const onSheet = new Set(lineKeys);
 	for (const k of m.unsure ?? []) if (!onSheet.has(k)) missing.push(`${k} (marked unsure, not on the sheet)`);
+	for (const k of Object.keys(m.context ?? {})) if (!onSheet.has(k)) missing.push(`${k} (has context, not on the sheet)`);
 	for (const k of unparsed) if (prefixes.some((p) => k === p || k.startsWith(p.endsWith('.') ? p : `${p}.`))) extra.push({ key: k, rule: 'unparsed', message: 'the script can\'t read this line: keep it on one line, in plain quotes, with no trailing comment' });
 	for (const k of onSheet) if (kindOf(k) === 'other' && !screen.has(k)) extra.push({ key: k, rule: 'kind', message: 'no style rules for this key prefix; see the guide\'s key names' });
 	const fires: Record<string, string> = {};
 	for (const s of storylets) if (onSheet.has(s.line)) fires[s.line] = fires[s.line] ? `${fires[s.line]}; ${firesOn(s)}` : firesOn(s);
+	for (const [k, where] of Object.entries(m.context ?? {})) if (onSheet.has(k)) fires[k] = fires[k] ? `${fires[k]}; ${where}` : where;
 	const sampled = sample(lineKeys, seedOf(m.batch));
 	const sheetStrings = Object.fromEntries([...onSheet].map((k) => [k, strings[k]!]));
 	return { sections, sampled, missing, fires, problems: [...lintLines(sheetStrings), ...extra], lineCount: onSheet.size };

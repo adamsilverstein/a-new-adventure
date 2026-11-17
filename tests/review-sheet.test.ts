@@ -65,6 +65,17 @@ describe('review sheet', () => {
 		expect(collect({ batch: 'x', keys: ['family.found'] }, strings).problems.map((p) => `${p.key} ${p.rule}`)).toEqual(['family.found kind']);
 	});
 
+	it('shows a line\'s context in the Fires on column, and reports context for a line not on the sheet', () => {
+		const m: Manifest = { batch: 'x', screen: ['door.barred.ford'], context: { 'door.barred.ford': 'old-ford south door, in base or flooded', 'door.sealed': 'nowhere' } };
+		const data = collect(m, strings);
+		const sheet = render(m, strings, data);
+		expect(sheet).toMatch(/`door\.barred\.ford` \| Barred shut\. The ford runs too deep to cross\. \| \d+ \| old-ford south door, in base or flooded \|/);
+		expect(data.missing).toEqual(['door.sealed (has context, not on the sheet)']);
+		// A storylet's own "Fires on" text comes first.
+		const both = collect({ batch: 'x', keys: ['story.child.flood'], context: { 'story.child.flood': 'by the well' } }, strings);
+		expect(both.fires['story.child.flood']).toBe('npc child, room:well-yard flooded; by the well');
+	});
+
 	it('reports what a sheet would otherwise drop', () => {
 		const data = collect({ batch: 'x', rooms: ['forest-edge'], characters: ['nobody'], keys: ['hud.death.relic'] }, strings, { unparsed: ['note.change.forest-edge.overgrown.died', 'note.change.weir.flooded'] });
 		expect(data.missing).toContain('story.nobody.*');

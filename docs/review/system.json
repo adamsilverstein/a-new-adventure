@@ -1,0 +1,38 @@
+{
+	"batch": "system",
+	"rooms": [],
+	"characters": [],
+	"items": [],
+	"keys": [],
+	"screen": [
+		"door.barred.bridge",
+		"door.barred.ford",
+		"door.barred.here",
+		"door.barred",
+		"door.sealed",
+		"hud.announce.item",
+		"hud.announce.item.inherited-chest",
+		"hud.announce.item.stash",
+		"hud.announce.item.shrine",
+		"hud.announce.item.gift",
+		"hud.announce.item.relic"
+	],
+	"context": {
+		"door.barred.bridge": "Over the door for 2 s when the heir bumps, swings at or presses E on it. The door between ruined-bridge (north) and river-seal (south), from either side, once ruined-bridge is fallen",
+		"door.barred.ford": "Over the door, as above. The door between old-ford (south) and toll-house (ford), from either side, while old-ford is base or flooded and ruined-bridge has not fallen; old-ford silted or ruined-bridge fallen opens it",
+		"door.barred.here": "Over the door, as above. From ferry-landing, its ferry door to willow-gate, until ferry-landing is cleared. Also in the forest: from woodcutter-camp, its shortcut to forest-edge, until the camp is cleared",
+		"door.barred": "Over the door, as above. From the far side of the same two doors: willow-gate's ferry door until ferry-landing is cleared, and forest-edge's shortcut until woodcutter-camp is cleared. Any other barred door would say it too",
+		"door.sealed": "Over the door, as above. The door between willow-gate (south) and seal-stone (river), from either side, until the forest seal breaks",
+		"hud.announce.item": "Screen reader only (sighted players see the item name and find line). A chest item: kingfisher-feather in fishers-hut, lantern-moth in otter-holt, ember-charm in ember-hollow. {item} is the name, then the find line",
+		"hud.announce.item.inherited-chest": "Screen reader only. Opening the inherited chest in the village at the start of a run: the family heirloom",
+		"hud.announce.item.stash": "Screen reader only. Opening the chest an earlier heir hid: the ancestor blade",
+		"hud.announce.item.shrine": "Screen reader only. Taking an item at a shrine: heron-island on the river (its own skipping-stone, reed-whistle and willow-band first, then the forest pool) or mushroom-ring in the forest (the forest pool)",
+		"hud.announce.item.gift": "Screen reader only. A gift: ferrymans-coin the first time an heir enters ferry-landing once it is cleared, and bridge-iron from the friendly troll",
+		"hud.announce.item.relic": "Screen reader only. Nothing grants an item from a relic today, so no player hears this yet"
+	},
+	"unsure": [
+		"door.barred.here",
+		"hud.announce.item.stash",
+		"hud.announce.item.relic"
+	]
+}

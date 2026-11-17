@@ -3,8 +3,12 @@
 	"rooms": [],
 	"characters": [],
 	"items": [],
-	"keys": ["note.turn."],
+	"keys": ["note.turn.", "note.deed.guardian-glade."],
 	"context": {
+		"note.deed.guardian-glade.spared": "In the inherited note, right after where the heir fell, when that heir brought the Old Stag low and walked away. Shown whether or not the glade changed",
+		"note.deed.guardian-glade.slain": "In the inherited note, as the spared line, when that heir slew the Old Stag. The fawn keeps the glade from the next generation",
+		"note.deed.guardian-glade.spared.fawn": "In the inherited note, when the stag was slain by an earlier heir and this heir spared its fawn",
+		"note.deed.guardian-glade.slain.fawn": "In the inherited note, when the stag was slain by an earlier heir and this heir slew its fawn too",
 		"note.turn.flood.unseen": "In the inherited note, after the fallen heir's own changes, when the river's turn flooded one to five rooms and the family has seen none of them",
 		"note.turn.silt.unseen": "In the inherited note, after the fallen heir's own changes, when the river's turn silted one to five rooms and the family has seen none of them",
 		"note.turn.flood.two": "In the inherited note, after the fallen heir's own changes, when the river's turn flooded two rooms. {room} is one the family has seen, if the turn moved one",
@@ -12,5 +16,5 @@
 		"note.turn.silt.two": "In the inherited note, after the fallen heir's own changes, when the river's turn silted two rooms",
 		"note.turn.silt.more": "In the inherited note, after the fallen heir's own changes, when the river's turn silted three to five rooms. {others} is a number from 2 to 4"
 	},
-	"unsure": ["note.turn.flood.more", "note.turn.flood.unseen"]
+	"unsure": ["note.turn.flood.more", "note.turn.flood.unseen", "note.deed.guardian-glade.slain", "note.deed.guardian-glade.slain.fawn"]
 }

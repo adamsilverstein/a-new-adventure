@@ -98,11 +98,36 @@ export function turnLines(rooms: Record<RoomId, RoomDef>, turn: ToldTurn): strin
 	return [t(`note.turn.${kind}.${others === 1 ? 'two' : 'more'}`, { room: roomName(rooms, first.roomId), others })];
 }
 
+/** The form that keeps a guardian's room once the guardian has been slain. The troll leaves none. */
+export const GUARDIAN_HEIRS: Readonly<Record<string, string>> = { 'old-stag': 'fawn' };
+
+/**
+ * Which later form the heir met, by the room it keeps: the fawn, if the stag had
+ * been slain before this heir's own deed. `guardians` is the kingdom's memory,
+ * which already counts that deed.
+ */
+export function guardianForms(
+	rooms: Record<RoomId, RoomDef>,
+	deeds: Readonly<Record<RoomId, RoomDeeds | undefined>>,
+	guardians: Readonly<Record<string, { slain: number } | undefined>>,
+): Record<RoomId, string> {
+	const forms: Record<RoomId, string> = {};
+	for (const [roomId, d] of Object.entries(deeds)) {
+		const keeper = rooms[roomId]?.states.base?.spawns.find((sp) => sp.kind === 'guardian');
+		const form = keeper && GUARDIAN_HEIRS[keeper.id];
+		if (!d?.guardian || !form) continue;
+		const before = (guardians[keeper.id]?.slain ?? 0) - (d.guardian === 'slain' ? 1 : 0);
+		if (before > 0) forms[roomId] = form;
+	}
+	return forms;
+}
+
 /**
  * The note the fallen heir leaves in the inherited chest for the next one.
  * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
  * A bare list of changes names its first room; `tellTurn` says whether the family has seen it.
- * `deeds` lets a guardian deed that changed no room still be told (`note.deed.<room>.<deed>`).
+ * `deeds` lets a guardian deed its room's change doesn't tell still be told (`note.deed.<room>.<deed>`),
+ * and `forms` says which guardian it was when not the first (`note.deed.<room>.<deed>.<form>`).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -112,12 +137,17 @@ export function heirNote(
 	stashes: Stash[] = [],
 	generation = 0,
 	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
+	forms: Readonly<Record<RoomId, string>> = {},
 ): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
-	// Sparing a troll whose bridge was already mended changes nothing, but the heir still did it (#340).
+	// A deed the room's own change doesn't tell still gets its line: sparing a troll whose bridge was
+	// already mended (#340), or the Old Stag, whose glade has no state for it (#360).
 	for (const [roomId, d] of Object.entries(deeds)) {
-		const key = `note.deed.${roomId}.${d.guardian}`;
-		if (d.guardian && !changes.some((c) => c.roomId === roomId) && t(key) !== key) lines.push(t(key));
+		if (!d.guardian) continue;
+		const told = changes.some((c) => c.roomId === roomId && rooms[roomId]?.states[c.stateId]?.deeds?.includes(d.guardian!));
+		const base = `note.deed.${roomId}.${d.guardian}`;
+		const key = firstKnown([`${base}.${forms[roomId]}`, base]);
+		if (!told && t(key) !== key) lines.push(t(key));
 	}
 	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
 	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);

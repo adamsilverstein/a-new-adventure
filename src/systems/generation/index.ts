@@ -4,7 +4,7 @@ import { registerStrings, t } from '@core/strings';
 import type { RegionEvent } from '@core/kingdom';
 import type { RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
-import { HEIRLOOM, STRINGS, heirNote, tellTurn } from './notes';
+import { HEIRLOOM, STRINGS, guardianForms, heirNote, tellTurn } from './notes';
 import { planHandoff } from './region';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
@@ -94,7 +94,7 @@ export function createGenerationSystem(): GameSystem {
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
 			// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds, guardianForms(ROOMS, deeds, save.guardians)), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({

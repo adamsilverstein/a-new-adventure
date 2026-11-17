@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { twoRegions } from '../src/systems/settings/fixtures';
 import { bootGame } from './game';
 
 type SetPiece = { mode: 'card' | 'chest' | null; loaded: boolean; painted: boolean };
@@ -57,11 +58,24 @@ test.describe('family tree portraits', () => {
 	}
 	const twoHeirs = (page: Page, query = '') => heirs(page, 2, query);
 
+	/** Portraits waiting once the first has painted: the fixture's five heirs, less one. */
+	const QUEUED = 4;
+	/**
+	 * A five-heir family from a save, as a returning player has it. Playing the generations instead cost about
+	 * 3 s each under software GL, which with the frames after it ran these tests into the 60 s budget on CI (#378).
+	 */
+	async function fiveHeirs(page: Page, kingdom: string): Promise<void> {
+		await page.addInitScript(([k, save]) => localStorage.setItem(`ana:kingdom:${k}`, save!), [kingdom, JSON.stringify(twoRegions(kingdom))]);
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	}
+
 	test('are painted when the tab opens, and cached for the next time', async ({ page }) => {
 		await twoHeirs(page);
 		expect(await stats(page)).toEqual({ painted: 0, cached: 0 });
 		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
-		await expect.poll(() => painted(page)).toBe(2);
+		// The painter's chunk loads and its shaders compile first, which software GL on a slow runner drags out (#378).
+		await expect.poll(() => painted(page), { timeout: 30_000 }).toBe(2);
 		expect(await stats(page)).toEqual({ painted: 2, cached: 2 });
 		const label = await page.evaluate(() => document.querySelector('.family-portrait-painted')!.getAttribute('aria-label'));
 		expect(label).toMatch(/^Portrait of /);
@@ -104,22 +118,22 @@ test.describe('family tree portraits', () => {
 		);
 
 	test('stop painting when the menu closes, so none paint during play', async ({ page }) => {
-		await heirs(page, 8);
+		await fiveHeirs(page, 'setpiece-family-close');
 		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
 		const atClose = await atFirstPaint(page, 'close');
 		expect(atClose).toBe(1);
 		await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
-		// Thirty frames of play: the queue would paint one portrait a frame if it were still running.
-		await frames(page, 30);
+		// Frames of play, twice what the queue needs: it would paint one portrait a frame if it were still running.
+		await frames(page, QUEUED * 2);
 		expect((await stats(page)).painted).toBe(1);
 	});
 
 	test('stop painting when the menu switches to another tab', async ({ page }) => {
-		await heirs(page, 8);
+		await fiveHeirs(page, 'setpiece-family-tab');
 		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
 		expect(await atFirstPaint(page, 'map')).toBe(1);
 		expect(await page.evaluate(() => (window.__game as unknown as { menuTab: string }).menuTab)).toBe('map');
-		await frames(page, 30);
+		await frames(page, QUEUED * 2);
 		expect((await stats(page)).painted).toBe(1);
 	});
 

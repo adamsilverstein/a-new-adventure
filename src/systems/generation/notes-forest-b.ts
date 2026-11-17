@@ -1,6 +1,7 @@
 /**
  * Heir's-note lines for forest set B's changed states (world/rooms/forest, #62), in the
- * fallen heir's voice. Keys follow `note.change.<room>.<state>[.<reason>]`.
+ * fallen heir's voice. Keys follow `note.change.<room>.<state>[.<reason>]`, and
+ * `note.deed.<room>.<deed>[.<form>]` for the glade's guardian, whose deed changes no room (#360).
  */
 export const FOREST_B_NOTES: Record<string, string> = {
 	'note.change.hunter-blind.scorched': 'Fire took the hunters\' blind. No more arrows from the hides, but there\'s nowhere to hide either.',
@@ -23,6 +24,10 @@ export const FOREST_B_NOTES: Record<string, string> = {
 	'note.change.guardian-glade.scorched': 'Fire burned the west side of the glade. The old stag\'s ring is broken.',
 	'note.change.guardian-glade.scorched.fought': 'Our fight in the glade set the west trees burning.',
 	'note.change.guardian-glade.overgrown': 'Thickets have closed the glade into a ring. Only the two paths lead out.',
+	'note.deed.guardian-glade.spared': 'I fought the Old Stag in its glade and spared it.',
+	'note.deed.guardian-glade.slain': 'I felled the Old Stag in its glade. Its fawn will keep it now.',
+	'note.deed.guardian-glade.spared.fawn': 'I fought the fawn in the glade and spared it.',
+	'note.deed.guardian-glade.slain.fawn': 'I felled the fawn in the glade.',
 	'note.change.seal-stone.overgrown': 'The seal is grown over with brambles.',
 	'note.change.seal-stone.cleared': 'We cleared the way to the seal.',
 	'note.change.seal-stone.cleared.smashed': 'I cut the brambles back from the seal and laid more stones to it.',

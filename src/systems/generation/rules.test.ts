@@ -4,7 +4,7 @@ import { registerPrepositions, registerStrings } from '@core/strings';
 import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome } from '@core/types';
 import { NAME_PREPOSITIONS, RIVER_NAMES, ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
-import { STRINGS, heirNote, seenFirst } from './notes';
+import { STRINGS, guardianForms, heirNote, seenFirst } from './notes';
 import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, GUARDIAN_ROOMS, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, guardianDeed, heirNameFor, reasonFor, reservedState, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
@@ -154,6 +154,42 @@ describe('heirNote', () => {
 		const mended = heirNote(GAME_ROOMS, null, [{ roomId: 'ruined-bridge', stateId: 'mended', reason: 'spared' }], [], [], 1, deeds);
 		expect(mended.match(/spared/g)).toHaveLength(1);
 		expect(mended).not.toContain('still mended');
+	});
+
+	describe('the Old Stag\'s deed, which changes no room of its own (#360)', () => {
+		const glade = (guardian: 'spared' | 'slain') => ({ 'guardian-glade': { ...emptyDeeds(), guardian } });
+
+		it.each([
+			['spared', 'I fought the Old Stag in its glade and spared it.'],
+			['slain', 'I felled the Old Stag in its glade. Its fawn will keep it now.'],
+		] as const)('tells a %s stag when the glade did not change', (deed, line) => {
+			registerStrings(STRINGS);
+			expect(heirNote(GAME_ROOMS, null, [], [], [], 2, glade(deed))).toBe(`${line} The gauntlets are yours now.`);
+		});
+
+		it('tells the sparing first when the fight scorched the glade, since that change is not the deed\'s own', () => {
+			registerStrings(STRINGS);
+			const text = heirNote(GAME_ROOMS, null, [{ roomId: 'guardian-glade', stateId: 'scorched', reason: 'spared' }], [], [], 2, glade('spared'));
+			expect(text).toBe("I fought the Old Stag in its glade and spared it. Fire burned the west side of the glade. The old stag's ring is broken. The gauntlets are yours now.");
+		});
+
+		it.each([
+			['spared', 'I fought the fawn in the glade and spared it.'],
+			['slain', 'I felled the fawn in the glade.'],
+		] as const)('names the fawn when a %s guardian was the fawn', (deed, line) => {
+			registerStrings(STRINGS);
+			expect(heirNote(GAME_ROOMS, null, [], [], [], 4, glade(deed), { 'guardian-glade': 'fawn' })).toBe(`${line} The gauntlets are yours now.`);
+		});
+
+		it('knows the fawn by the stag having been slain before this heir\'s own deed', () => {
+			const memory = (slain: number) => ({ 'old-stag': { slain } });
+			expect(guardianForms(GAME_ROOMS, glade('spared'), memory(0))).toEqual({});
+			expect(guardianForms(GAME_ROOMS, glade('slain'), memory(1))).toEqual({});
+			expect(guardianForms(GAME_ROOMS, glade('spared'), memory(1))).toEqual({ 'guardian-glade': 'fawn' });
+			expect(guardianForms(GAME_ROOMS, glade('slain'), memory(2))).toEqual({ 'guardian-glade': 'fawn' });
+			// The troll leaves no heir of its own.
+			expect(guardianForms(GAME_ROOMS, { 'ruined-bridge': { ...emptyDeeds(), guardian: 'slain' } }, { troll: { slain: 1 } })).toEqual({});
+		});
 	});
 
 	it('tells a one-room turn of the river with that room\'s own line, after the heir\'s own', () => {

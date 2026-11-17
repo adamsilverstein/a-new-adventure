@@ -319,6 +319,36 @@ test.describe('hud M3a', () => {
 		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${state.notePage!.pages}`, { timeout: 30_000 });
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
+
+	// CI's fallback serif breaks the note's pages differently, and a full page stood over the coins while the controls panel was under it.
+	// A shorter window does the same with any font: a page is only as tall as the room it has (#376).
+	test('at 200% text in a shorter window the note keeps under the top corner, with the controls panel below it', async ({ page }) => {
+		await page.setViewportSize({ width: 1280, height: 660 });
+		await bootGame(page, 'hud-m3a-200-short');
+		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
+		await page.evaluate(
+			({ mods, text }) => {
+				const g = window.__game as Hook;
+				g.do('setSettings', { textScale: 2 });
+				g.emit('magic:changed', { items: ['kingfisher-feather'], stacks: { 'kingfisher-feather': 1 }, mods: { ...mods, dashCharges: 1 } });
+				g.emit('note:shown', { text, author: 'Bryn' });
+			},
+			{ mods: MODS, text: FLOOD_NOTE },
+		);
+		await expect(page.locator('.hud-teach')).toBeVisible();
+		const state = await hud(page);
+		expect(state.note).toBe(FLOOD_NOTE);
+		expect(FLOOD_NOTE.startsWith(state.notePage!.text)).toBe(true);
+		const note = (await page.locator('.hud-note').boundingBox())!;
+		if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/376/note-200-short-${process.env.PR_MEDIA}.png` });
+		expect(note.y, 'note top').toBeGreaterThanOrEqual(0);
+		for (const sel of ['.hud-hearts', '.hud-coins', '.hud-dash']) {
+			const box = (await page.locator(sel).boundingBox())!;
+			const overlap = note.x < box.x + box.width && box.x < note.x + note.width && note.y < box.y + box.height && box.y < note.y + note.height;
+			expect(overlap, `note over ${sel}`).toBe(false);
+		}
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	});
 });
 
 /** PR media: `PR_MEDIA=1 npx playwright test hud-m3a -g media` shoots the M3a HUD for #286, at 100% and 200% text. */

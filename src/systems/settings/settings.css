@@ -393,7 +393,8 @@
 
 	display: grid;
 	gap: 0.6em;
-	justify-content: center;
+	/* `safe`: a map wider than the panel starts at its left edge, where the panel can scroll to all of it. */
+	justify-content: safe center;
 	margin-block: 0.75em;
 }
 
@@ -558,6 +559,8 @@
 	position: sticky;
 	/* Out over the panel's own padding (1em below, 1.25em each side), so no map shows round it. */
 	inset-block-end: -1em;
+	/* And to its left edge, when a wide map scrolls sideways. */
+	inset-inline-start: -1.25em;
 	z-index: 1;
 	min-block-size: 2.6em;
 	margin: 0 -1.25em;
@@ -565,6 +568,32 @@
 	border-block-start: 0.1em solid var(--menu-line);
 	background: var(--menu-bg);
 	text-align: center;
+}
+
+/*
+ * On a short screen (960x540 at 200% text) the panel is about 6.5 em tall, less than one full room,
+ * its focus ring and the line. So the rooms lie flat, tell beside name, and the line keeps to two
+ * lines; the room's label still carries the whole text (#364).
+ */
+.ana-menu[data-compact] .map-grid {
+	--map-row: 2.6em;
+}
+
+.ana-menu[data-compact] .map-room {
+	flex-direction: row;
+	gap: 0.3em;
+}
+
+.ana-menu[data-compact] .map-detail {
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	min-block-size: 0;
+	padding-block: 0.2em 0;
+	/* Not padding: a clamped line would show through it. */
+	border-block-end: 0.2em solid transparent;
 }
 
 /* The footer's hints. In the footer they lay out as its own items; on a short screen they end the open panel. */

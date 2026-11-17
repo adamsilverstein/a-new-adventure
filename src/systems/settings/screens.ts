@@ -276,6 +276,12 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const over = panel.getBoundingClientRect().top + panel.clientTop - (box.top - ring);
 			if (under > 0) panel.scrollTop += under;
 			else if (over > 0) panel.scrollTop -= over;
+			// And sideways, where a map wider than the panel scrolls (#364).
+			const left = panel.getBoundingClientRect().left + panel.clientLeft;
+			const before = left - (box.left - ring);
+			const after = box.right + ring - (left + panel.clientWidth);
+			if (before > 0) panel.scrollLeft -= before;
+			else if (after > 0) panel.scrollLeft += after;
 		});
 		grid.append(cell);
 	}

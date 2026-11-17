@@ -171,6 +171,79 @@ for (const view of VIEWS) {
 const KNOWN = ['back-alley', 'bramble-path', 'cellar', 'chapel', 'cracked-wall', 'dash-gap', 'ember-hollow', 'fallen-oak', 'forest-edge', 'guardian-glade', 'hunter-blind', 'market-street', 'mossy-bridge', 'mushroom-ring', 'old-shrine', 'pot-corridor', 'seal-stone', 'stag-approach', 'sunken-path', 'swarm-hive', 'thorn-maze', 'village', 'well-yard', 'woodcutter-camp', 'willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'toll-house', 'bridge-foot', 'stepping-stones', 'weir', 'otter-holt', 'ruined-bridge', 'old-ford', 'river-seal', 'heron-island'];
 const FLOODED = ['willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'heron-island', 'weir'];
 
+/** PR media for #356: `PR_MEDIA=after npx playwright test qa-lows-screen -g L8` (or `before`, on main) shoots Pip at 960x540 and 200% text. */
+const shot356 = (page: Page, view: { width: number }, textScale: number, minimap: boolean, name: string) =>
+	process.env.PR_MEDIA && view.width === 960 && textScale === 2 && !minimap ? page.screenshot({ path: `docs/pr-media/356/${name}-${process.env.PR_MEDIA}.png` }) : Promise.resolve();
+
+// #356: a bubble above its speaker kept under the guardian bar only, so in the village it sat over the top corners.
+for (const view of VIEWS) {
+	for (const textScale of [1, 2]) {
+		for (const minimap of [false, true]) {
+			const withMap = minimap ? ', with the minimap always on' : '';
+			test(`L8: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
+				await page.setViewportSize(view);
+				// The HUD is laid out the same with nothing drawn under it, and a frame costs far less.
+				await bootGame(page, `qa-l8-${view.width}-${textScale}-${minimap}`, process.env.PR_MEDIA ? '' : 'renderer=none');
+				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
+				if (minimap) {
+					await page.evaluate((known) => {
+						const g = window.__game as Hook;
+						g.ctx.kingdom.update((s) => {
+							for (const id of known) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+						});
+						g.do('enterRoom', 'village');
+					}, KNOWN);
+					await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
+				}
+				await warmShots(page);
+				const witnesses = await page.evaluate(() => (window.__game as unknown as { story: { witnesses: { role: string; x: number; z: number }[] } }).story.witnesses);
+				for (const [role, speaker] of [
+					['child', 'Pip'],
+					['elder', 'Old Maren'],
+				] as const) {
+					const npc = witnesses.find((w) => w.role === role)!;
+					// From each side: the camera follows the heir, so where they stand moves the speaker on screen.
+					for (const [dx, dz, side] of [
+						[0, 1.1, 'south'],
+						[0, -1.1, 'north'],
+						[1.1, 0, 'east'],
+						[-1.1, 0, 'west'],
+					] as const) {
+						await page.evaluate(
+							([x, z]) => {
+								const g = window.__game as Hook;
+								g.ctx.entities.player.teleport({ x, y: 0, z });
+								// Long enough for the camera to settle on the heir.
+								g.step(60);
+								g.press('interact');
+								g.step(2);
+								g.press('interact', false);
+								g.step(2);
+							},
+							[npc.x + dx, npc.z + dz],
+						);
+						// Read once it is past its rise-in animation, in one go, so a slow machine can't lose it in between.
+						const handle = await page.waitForFunction((who) => {
+							const el = [...document.querySelectorAll<HTMLElement>('.hud-bark[data-anchor="world"]')].find((e) => e.textContent?.includes(who));
+							if (!el || el.hidden || el.getAnimations().length) return null;
+							const r = el.getBoundingClientRect();
+							return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+						}, speaker);
+						const rect = (await handle.jsonValue()) as Box;
+						if (role === 'child' && side === 'south') await shot356(page, view, textScale, minimap, 'pip-960-200');
+						const where = `${speaker}'s bubble, heir to the ${side}, ${JSON.stringify(rect)}`;
+						expect(onScreen(rect, view), where).toBe(true);
+						for (const [name, box] of Object.entries(await hudBoxes(page))) {
+							if (box) expect.soft(overlaps(rect, box), `${where} over the ${name} ${JSON.stringify(box)}`).toBe(false);
+						}
+					}
+				}
+				if (minimap) expect((await hudBoxes(page)).minimap, 'the minimap is up').not.toBeNull();
+			});
+		}
+	}
+}
+
 for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		test(`L5: by generation 4 the minimap stays a corner glance, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {

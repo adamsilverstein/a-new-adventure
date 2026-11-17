@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@core/rng';
-import { registerStrings } from '@core/strings';
+import { registerPrepositions, registerStrings } from '@core/strings';
 import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome } from '@core/types';
-import { ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
-import { STRINGS, heirNote } from './notes';
+import { NAME_PREPOSITIONS, RIVER_NAMES, ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
+import { STRINGS, heirNote, tellTurn } from './notes';
 import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, GUARDIAN_ROOMS, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, guardianDeed, heirNameFor, reasonFor, reservedState, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
@@ -156,20 +156,82 @@ describe('heirNote', () => {
 		expect(mended).not.toContain('still mended');
 	});
 
-	it('adds a line for each room the river\'s turn changed, after the heir\'s own', () => {
+	it('tells a one-room turn of the river with that room\'s own line, after the heir\'s own', () => {
 		registerStrings({ ...STRINGS, 'room.well-yard': 'Well yard', 'note.change.willow-gate.high': 'The river came over the willow gate.' });
+		const text = heirNote(ROOMS, 'well-yard', [{ roomId: 'well-yard', stateId: 'flooded', reason: 'died' }], [{ roomId: 'willow-gate', stateId: 'high', reason: 'flood' }]);
+		expect(text).toBe('I fell in the well yard. The well burst over the place I fell. The yard is under water. The river came over the willow gate. The gauntlets are yours now.');
+	});
+
+	/** Sentences in a note: every line ends each sentence with a full stop or a question mark (lint). */
+	const sentences = (text: string): number => text.match(/[.?](?= |$)/g)!.length;
+	/** The river's names and their prepositions, as world/ registers them. */
+	const registerRiver = (): void => {
+		registerStrings({ ...STRINGS, ...RIVER_NAMES });
+		registerPrepositions(NAME_PREPOSITIONS);
+	};
+	const flood = (roomId: string) => ({ roomId, stateId: 'flooded', reason: 'flood' as const });
+	const FLOOD_TURN = ['willow-gate', 'reed-shallows', 'ferry-landing', 'stepping-stones', 'weir'].map(flood);
+
+	it('tells a five-room flood in one sentence, after a troll deed told whole (#359)', () => {
+		registerRiver();
 		const text = heirNote(
-			ROOMS,
-			'well-yard',
-			[{ roomId: 'well-yard', stateId: 'flooded', reason: 'died' }],
+			GAME_ROOMS,
+			'toll-house',
 			[
-				{ roomId: 'willow-gate', stateId: 'high', reason: 'flood' },
-				{ roomId: 'reed-shallows', stateId: 'high', reason: 'flood' },
+				{ roomId: 'ruined-bridge', stateId: 'mended', reason: 'spared' },
+				{ roomId: 'bridge-foot', stateId: 'garden', reason: 'spared' },
+				{ roomId: 'well-yard', stateId: 'flooded', reason: 'time' },
 			],
+			FLOOD_TURN,
 		);
 		expect(text).toBe(
-			'I fell in the well yard. The well burst over the place I fell. The yard is under water. The river came over the willow gate. The reed shallows has changed since I passed. The gauntlets are yours now.',
+			'I fell at the toll house. I spared the troll, and it mended its bridge. Not a plank is missing now. The troll keeps a garden at the bridge foot now. The well has flooded the yard. '
+			+ 'The river has flooded at the willow gate and 4 other places. The gauntlets are yours now.',
 		);
+		// Seven for this deed set, not a cap: the heir's own lines set the length, and the river adds one (the test below).
+		expect(sentences(text)).toBe(7);
+	});
+
+	it.each([
+		[2, 'The river has flooded at the willow gate and one other place.'],
+		[3, 'The river has flooded at the willow gate and 2 other places.'],
+	])('counts the rest of a %i-room flood', (n, line) => {
+		registerRiver();
+		expect(heirNote(GAME_ROOMS, null, [], FLOOD_TURN.slice(0, n))).toBe(`${line} The gauntlets are yours now.`);
+	});
+
+	it('tells a silt turn as silt, by the rooms\' silted tells', () => {
+		registerRiver();
+		const silt = ['reed-shallows', 'stepping-stones', 'old-ford'].map((roomId) => ({ roomId, stateId: 'silted', reason: 'flood' as const }));
+		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river has fallen back in the reed shallows and 2 other places. The gauntlets are yours now.');
+		expect(heirNote(GAME_ROOMS, null, [], silt.slice(1))).toBe('The river has fallen back on the stepping stones and one other place. The gauntlets are yours now.');
+	});
+
+	it('names a room the family has seen, when the turn moved one', () => {
+		registerRiver();
+		const told = tellTurn(FLOOD_TURN, { 'stepping-stones': record('base'), weir: { ...record('base'), visited: false } });
+		expect(told.named).toBe(true);
+		expect(told.changes.map((c) => c.roomId)).toEqual(['stepping-stones', 'willow-gate', 'reed-shallows', 'ferry-landing', 'weir']);
+		expect(heirNote(GAME_ROOMS, null, [], told)).toBe('The river has flooded on the stepping stones and 4 other places. The gauntlets are yours now.');
+	});
+
+	it('names no room when the family has seen none the turn moved, however many it moved (#212)', () => {
+		registerRiver();
+		const unseen = { 'mill-race': record('base'), weir: { ...record('base'), visited: false } };
+		for (const n of [1, 2, 5]) {
+			const told = tellTurn(FLOOD_TURN.slice(0, n), unseen);
+			expect(told.named).toBe(false);
+			expect(heirNote(GAME_ROOMS, null, [], told)).toBe('The river has flooded somewhere the family has not been yet. The gauntlets are yours now.');
+		}
+		const silt = tellTurn([{ roomId: 'old-ford', stateId: 'silted', reason: 'flood' }, { roomId: 'reed-shallows', stateId: 'silted', reason: 'flood' }], unseen);
+		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river has fallen back somewhere the family has not been yet. The gauntlets are yours now.');
+	});
+
+	it('keeps a flood year\'s note to the heir\'s own lines plus one for the river, whatever the turn\'s size', () => {
+		registerRiver();
+		const own = [{ roomId: 'ruined-bridge', stateId: 'fallen', reason: 'slain' as const }, { roomId: 'bridge-foot', stateId: 'cairn', reason: 'slain' as const }];
+		const quiet = sentences(heirNote(GAME_ROOMS, 'weir', own));
+		for (let n = 2; n <= FLOOD_TURN.length; n++) expect(sentences(heirNote(GAME_ROOMS, 'weir', own, FLOOD_TURN.slice(0, n)))).toBe(quiet + 1);
 	});
 });
 

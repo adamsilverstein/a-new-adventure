@@ -24,7 +24,7 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | Your estimate of M3a direction time outside reviews (PRs, merges, listening, this check) | Needed for criterion 6, director time at or under about 20 h | ~10 min |
 | Wording and design calls carried over from the wave reviews ("bridge troll" or "Old Tollan" in the family tree, the castle-gate caption, and so on). None blocks the check | [M3A-INTEGRATION.md, Open items](../M3A-INTEGRATION.md#open-items-for-adam) | ~15 min, optional |
 
-**Content reviews (D38), about 9 h:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times for the room, troll and witness sheets are the brief's; the items and system times are the lead's estimates.
+**Content reviews (D38), about 9 h:** none has its Minutes line filled in, and [director-log.md](../director-log.md) has no rows. They don't block playing, but criterion 6 and the definition of done ("every content batch reviewed, with its minutes in the director log") can't be read until they're done or estimated. Times for the room, troll and witness sheets are the brief's; the items, system and notes times are estimates, not the brief's.
 
 | Sheet | Contents | Time |
 |---|---|---|
@@ -37,5 +37,6 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | [witnesses](../review/witnesses.md) | River witnesses, village river lines, chronicle | ~30 min |
 | [items](../review/items.md) | The seven river items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) and the lines that name them | ~20 min |
 | [system](../review/system.md) | The barred and sealed door lines and the screen reader's item-pickup lines (11 lines, 4 sampled) | ~10 min |
+| [notes](../review/notes.md) | The inherited note's lines for a river's turn ([#368](https://github.com/adamsilverstein/a-new-adventure/pull/368); 6 lines, 2 sampled, 2 marked unsure) | ~5 min |
 
 **Needs your machine, not urgent for the check, about 15 min:** 60 fps in drowned-orchard and the troll fight, and input latency, on the M1 test machine and a quiet machine: `PERF=1 npx playwright test e2e/perf.spec --workers=1` and `npm run latency` ([M3A-INTEGRATION.md, Performance](../M3A-INTEGRATION.md#performance)).

@@ -39,7 +39,7 @@ Warm, bright, a little bittersweet (04, D29): Wind Waker with Hades' family warm
 | Bark: a witness line (`story.<role>.*`) | 25 | 15 | Fits a bubble at 200% text. At most 110 characters before tokens are filled (**lint**) |
 | Place line (`story.place.*`) | 25 | 12 | Narrator, present tense, what the heir sees |
 | Chronicle (`story.chronicle.*`) | 25 | 15 | One per generation card, 110 characters |
-| Inherited note (`note.change.*`) | 25 | 12 | One change per line, first person past heir, at most 140 characters. Shipped notes use one to three short sentences |
+| Inherited note (`note.change.*`) | 25 | 12 | One change per line, first person past heir, at most 140 characters. Shipped notes use one to three short sentences. The river's turn takes one sentence however many rooms it moved, so a flood year's note reads as a letter, not a list (#359) |
 | Item name (`item.<id>`) | 3 | 2 | |
 | Item find line (`item.<id>.desc`) | 12 | 8 | |
 | Item family-tree line (`item.<id>.tree`) | 15 | 8 | |
@@ -59,7 +59,7 @@ Every line names a real fact (an heir, a place, a deed, an item, a count) or is 
 
 ## Tokens
 
-Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and the ones triggers add, listed in `STORY_TOKENS` in `lint.ts`. Notes and item lines use only `{room}` and `{name}`; tells and names use none; prompts use `{coins}` and `{toll}`. Any other token fails the lint. The common ones:
+Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and the ones triggers add, listed in `STORY_TOKENS` in `lint.ts`. Notes and item lines use only `{room}` and `{name}` (and `{others}`, a count, in a note's river's turn line); tells and names use none; prompts use `{coins}` and `{toll}`. Any other token fails the lint. The common ones:
 
 | Token | Fills with |
 |---|---|
@@ -91,7 +91,7 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
 - No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
-- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>` for a guardian deed that changed no room), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>` for a guardian deed that changed no room, `note.turn.<flood|silt>.<two|more|unseen>` for a river's turn that moved more than one room, or only rooms the family hasn't seen), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
 ## Items
 

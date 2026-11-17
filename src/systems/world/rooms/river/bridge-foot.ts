@@ -34,7 +34,8 @@ const base: RoomStateDef = {
  */
 const garden = deriveState(base, {
 	label: "The troll's garden",
-	tell: { kind: 'mended', label: 'tell.mended' },
+	// Drawn as mended, but nothing was mended here: its own caption.
+	tell: { kind: 'mended', label: 'tell.garden' },
 	deeds: ['spared', 'paid'],
 	addBlocks: [
 		{ id: 'garden-row-1', kind: 'tree', x: 4.2, z: 3.7, w: 3.2, d: 0.6, h: 0.5 },

@@ -169,6 +169,7 @@ test('two regions: the map bands the river above the forest, and the family tree
 
 	// Changes show their tells: the troll's mended bridge, the weir, and the river's own turn.
 	await expect(page.locator('#map-ruined-bridge')).toHaveAttribute('data-tell', 'mended');
+	await expect(page.locator('#map-bridge-foot')).toHaveAttribute('data-tell', 'mended');
 	await expect(page.locator('#map-weir')).toHaveAttribute('data-tell', 'collapsed-floor');
 	await expect(page.locator('#map-weir')).toHaveAttribute('aria-label', /Cael's lost pouch, 12 coins/);
 	await expect(page.locator('#map-toll-house')).toHaveAttribute('data-tell', 'flooded');
@@ -202,6 +203,9 @@ test('two regions: the map bands the river above the forest, and the family tree
 	await expect(heirs.nth(1)).toContainText('Broke the forest seal');
 	await expect(heirs.nth(2)).toContainText("Paid the bridge troll's toll");
 	await expect(heirs.nth(2)).toContainText('Changed the ruined bridge: mended');
+	// The garden keeps the mended look on the map but has its own caption: nothing at the bridge foot was mended (#358).
+	await expect(heirs.nth(2)).toContainText('Changed the bridge foot: a garden was planted');
+	await expect(heirs.nth(2)).not.toContainText('bridge foot: mended');
 	await expect(heirs.nth(2)).not.toContainText('seal');
 	await expect(heirs.nth(3)).toContainText('Passed the bridge troll');
 	await expect(heirs.nth(3)).toContainText('Broke the river seal');
@@ -215,6 +219,8 @@ test('two regions: the map bands the river above the forest, and the family tree
 		await heirs.nth(3).scrollIntoViewIfNeeded();
 		await heirs.nth(2).evaluate((e) => e.scrollIntoView({ block: 'start' }));
 		await shoot(page, 'family-two-regions');
+		// #358's shot: `PR_MEDIA=1 MEDIA_NAME=after npx playwright test screens -g "two regions"`.
+		await heirs.nth(2).screenshot({ path: `docs/pr-media/358/${process.env.MEDIA_NAME ?? 'after'}-family-bridge-foot.png` });
 	}
 	expect(errors).toEqual([]);
 });

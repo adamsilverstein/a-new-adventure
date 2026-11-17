@@ -11,6 +11,8 @@ const EDGE = 24;
 /** Space between a bubble and its anchor, in em, matching hud.css; more when the key cap is there too. */
 const GAP = 0.7;
 const LIFTED_GAP = 2.6;
+/** Space a bubble keeps under a HUD box it would cross, in em. */
+const CLEAR_GAP = 0.3;
 
 interface Bubble {
 	el: HTMLElement;
@@ -73,10 +75,10 @@ export class BarkLayer {
 	 * Count down on real time and keep world bubbles by their speaker.
 	 * `top` is the pixel line bubbles stay below, clear of the top HUD. `lift`
 	 * raises them over the interact key cap, which sits on the same speaker.
-	 * A bubble goes above its speaker, or beside them when held below `top`
-	 * it would cover them (#339), and always whole on screen. Beside, it also
-	 * stays under the boxes `clear` gives (the HUD's top corners, an
-	 * always-on minimap), read only when a bubble is beside its speaker.
+	 * A bubble stays under `top` and under the boxes `clear` gives (the HUD's
+	 * top corners, the minimap while it shows), read only while a speaker has
+	 * a bubble. It goes above its speaker, or beside them when held that low
+	 * it would cover them (#339, #356), and always whole on screen.
 	 */
 	update(realDt: number, camera: Camera, width: number, height: number, top: number, lift: boolean, clear: () => ScreenRect[] = () => []): void {
 		this.root.dataset.lift = String(lift);
@@ -101,9 +103,12 @@ export class BarkLayer {
 			const feet = bubblePlacement(this.projected, width, height, EDGE);
 			// The key cap sits over the speaker's head, so only a bubble above lifts over it.
 			const was = (b.el.dataset.side ?? 'above') as BubbleSide['side'];
-			const spot = bubbleSide(at, feet, b.size, gap, GAP * em, screen, top, EDGE, em, was);
+			corners ??= clear();
+			// Above, it is centred on its speaker and slid in from the sides; `under` is how high that span may go.
+			const x = keepOnScreen({ x: at.x, y: 0 }, b.size, screen, EDGE).x;
+			const under = clearBelow(x - b.size.width / 2, x + b.size.width / 2, corners, top, CLEAR_GAP * em);
+			const spot = bubbleSide(at, feet, b.size, gap, GAP * em, screen, under, EDGE, em, was);
 			if (spot.side !== 'above') {
-				corners ??= clear();
 				// Under the corners on its side; if it can't fit whole there, the other side, then as low as it goes.
 				const other = bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em);
 				const y = this.besideY(b, spot, at, feet, corners, top, height, false) ?? (other && this.besideY(b, other, at, feet, corners, top, height, false)) ?? this.besideY(b, spot, at, feet, corners, top, height, true)!;
@@ -114,9 +119,8 @@ export class BarkLayer {
 			b.el.dataset.side = 'above';
 			b.el.style.maxInlineSize = b.el.style.boxSizing = '';
 			b.beside = null;
-			// It hangs above its anchor, so push the anchor down until the whole bubble clears `top`, and in from the sides.
-			const x = keepOnScreen({ x: at.x, y: 0 }, b.size, screen, EDGE).x;
-			b.el.style.translate = `${x}px ${Math.max(at.y, top + b.size.height + gap)}px`;
+			// It hangs above its anchor, so push the anchor down until the whole bubble clears `under`.
+			b.el.style.translate = `${x}px ${Math.max(at.y, under + b.size.height + gap)}px`;
 		}
 	}
 
@@ -142,7 +146,7 @@ export class BarkLayer {
 		}
 		b.el.dataset.side = spot.side;
 		const [left, right] = spot.side === 'right' ? [spot.x, spot.x + spot.width] : [spot.x - spot.width, spot.x];
-		const low = clearBelow(left, right, corners, top, 0.3 * (b.size?.em ?? 16));
+		const low = clearBelow(left, right, corners, top, CLEAR_GAP * (b.size?.em ?? 16));
 		if (!force && low + b.beside.height > height - EDGE) return null;
 		return bubbleSideY(head.y, feet.y, b.beside.height, low, height, EDGE);
 	}

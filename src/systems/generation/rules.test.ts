@@ -161,7 +161,7 @@ describe('heirNote', () => {
 
 		it.each([
 			['spared', 'I fought the Old Stag in its glade and spared it.'],
-			['slain', 'I felled the Old Stag in its glade. Its fawn will keep it now.'],
+			['slain', 'I felled the Old Stag in its glade. Its fawn keeps the glade now.'],
 		] as const)('tells a %s stag when the glade did not change', (deed, line) => {
 			registerStrings(STRINGS);
 			expect(heirNote(GAME_ROOMS, null, [], [], [], 2, glade(deed))).toBe(`${line} The gauntlets are yours now.`);
@@ -176,7 +176,7 @@ describe('heirNote', () => {
 
 		it.each([
 			['spared', 'I fought the fawn in the glade and spared it.'],
-			['slain', 'I felled the fawn in the glade.'],
+			['slain', 'I felled the fawn in the glade. Another keeps the glade now.'],
 		] as const)('names the fawn when a %s guardian was the fawn', (deed, line) => {
 			registerStrings(STRINGS);
 			expect(heirNote(GAME_ROOMS, null, [], [], [], 4, glade(deed), { 'guardian-glade': 'fawn' })).toBe(`${line} The gauntlets are yours now.`);

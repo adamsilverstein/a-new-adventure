@@ -20,8 +20,8 @@ Clean: every line passes the mechanical rules.
 |  | `note.turn.silt.more` | The river has fallen back in the {room} and {others} other places. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted three to five rooms. {others} is a number from 2 to 4 |
 |  | `note.turn.silt.two` | The river has fallen back in the {room} and one other place. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted two rooms |
 |  | `note.turn.silt.unseen` | The river has fallen back somewhere the family has not been yet. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted one to five rooms and the family has seen none of them |
-| **unsure** | `note.deed.guardian-glade.slain` | I felled the Old Stag in its glade. Its fawn will keep it now. | 14 | In the inherited note, as the spared line, when that heir slew the Old Stag. The fawn keeps the glade from the next generation |
-| **unsure** | `note.deed.guardian-glade.slain.fawn` | I felled the fawn in the glade. | 7 | In the inherited note, when the stag was slain by an earlier heir and this heir slew its fawn too |
+| **unsure** | `note.deed.guardian-glade.slain` | I felled the Old Stag in its glade. Its fawn keeps the glade now. | 14 | In the inherited note, as the spared line, when that heir slew the Old Stag. The fawn keeps the glade from the next generation |
+| **unsure** | `note.deed.guardian-glade.slain.fawn` | I felled the fawn in the glade. Another keeps the glade now. | 12 | In the inherited note, when the stag was slain by an earlier heir and this heir slew its fawn too |
 | **read** | `note.deed.guardian-glade.spared` | I fought the Old Stag in its glade and spared it. | 11 | In the inherited note, right after where the heir fell, when that heir brought the Old Stag low and walked away. Shown whether or not the glade changed |
 | **read** | `note.deed.guardian-glade.spared.fawn` | I fought the fawn in the glade and spared it. | 10 | In the inherited note, when the stag was slain by an earlier heir and this heir spared its fawn |
 

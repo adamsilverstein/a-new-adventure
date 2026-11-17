@@ -117,12 +117,15 @@ const mapView = (page: Page) =>
 		const view = { top: Math.max(0, rect(panel).top + panel.clientTop), bottom: Math.min(innerHeight, rect(panel).bottom), left: rect(panel).left + panel.clientLeft, right: rect(panel).left + panel.clientLeft + panel.clientWidth };
 		// The focus ring: a 0.2em outline 0.2em out (settings.css).
 		const ring = 0.4 * parseFloat(getComputedStyle(room).fontSize);
-		return { id: room.id, ring, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
+		return { id: room.id, compact: !!room.closest('[data-compact]'), ring, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
 	});
 
 /** The description is the selected room's, wholly inside the visible panel, and the room is in view above it. */
 function expectDescribed(at: Awaited<ReturnType<typeof mapView>>, note: string): void {
-	expect(at.text, note).toBe(at.label);
+	// The same sentences as the room's label. The short layout leads with the pouches and chest, the label never does.
+	const sentences = (text: string | null) => (text ?? '').split(/(?<=\.) /).sort();
+	expect(sentences(at.text), note).toEqual(sentences(at.label));
+	if (!at.compact) expect(at.text, note).toBe(at.label);
 	expect(at.detail.top, `${note}: line top`).toBeGreaterThanOrEqual(at.view.top - 1);
 	expect(at.detail.bottom, `${note}: line bottom`).toBeLessThanOrEqual(at.view.bottom + 1);
 	expect(at.room.top - at.ring, `${note}: room and its focus ring below the panel top`).toBeGreaterThanOrEqual(at.view.top - 1);
@@ -189,38 +192,75 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		});
 	}
 
-	// The tightest screen (#364): no room is too far out, too long-named or too long-described to fit.
-	test('every known room in turn, at 200% text on 960x540', async ({ page }) => {
-		await bootMap(page, 'qa-map-every', { width: 960, height: 540 });
-		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
-		await expect(page.locator('#map-village')).toBeFocused();
-		const ids = await page.locator('.map-room').evaluateAll((rooms) => rooms.map((r) => r.id));
-		expect(ids.length).toBeGreaterThan(20);
-		for (const id of ids) {
-			await page.locator(`#${id}`).focus();
-			expectDescribed(await mapView(page), id);
-			const fit = await page.locator(`#${id}`).evaluate((room) => {
-				const box = room.getBoundingClientRect();
-				const name = room.querySelector('.map-name')!.getBoundingClientRect();
-				const line = document.querySelector<HTMLElement>('#map-detail')!;
-				const style = getComputedStyle(line);
-				// The line's text box, in lines of its own font (`normal` line height: measured from a one-line probe).
-				const probe = line.cloneNode() as HTMLElement;
-				probe.textContent = 'x';
-				probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:max-content';
-				line.after(probe);
-				const one = probe.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-				probe.remove();
-				return {
-					nameInside: name.top >= box.top && name.bottom <= box.bottom && name.left >= box.left && name.right <= box.right,
-					lines: (line.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / one,
-				};
-			});
-			expect(fit.nameInside, `${id}: the name is inside its room`).toBe(true);
-			expect(fit.lines, `${id}: the line keeps to two lines`).toBeLessThanOrEqual(2.05);
-		}
-	});
+	// The short layout (#364): no room is too far out, too long-named or too long-described to fit, and what the
+	// two-line cap cuts is never a coin count.
+	for (const view of [{ width: 960, height: 540 }, { width: 1280, height: 720 }]) {
+		test(`every known room in turn, at 200% text on ${view.width}x${view.height}`, async ({ page }) => {
+			await bootMap(page, `qa-map-every-${view.height}`, view);
+			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+			await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+			await expect(page.locator('#map-village')).toBeFocused();
+			const ids = await page.locator('.map-room').evaluateAll((rooms) => rooms.map((r) => r.id));
+			expect(ids.length).toBeGreaterThan(20);
+			const cutWithCoins: string[] = [];
+			let marked = 0;
+			for (const id of ids) {
+				await page.locator(`#${id}`).focus();
+				expectDescribed(await mapView(page), id);
+				const fit = await page.locator(`#${id}`).evaluate((room) => {
+					const box = room.getBoundingClientRect();
+					const name = room.querySelector('.map-name')!;
+					const nameBox = name.getBoundingClientRect();
+					const line = document.querySelector<HTMLElement>('#map-detail')!;
+					const style = getComputedStyle(line);
+					// The line's text box, in lines of its own font (`normal` line height: measured from a one-line probe).
+					const probe = line.cloneNode() as HTMLElement;
+					probe.textContent = 'x';
+					probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:max-content';
+					line.after(probe);
+					const one = probe.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+					probe.remove();
+					const range = document.createRange();
+					// The name's own text, line by line: the marks may sit in the room's corner, not on a letter.
+					range.selectNodeContents(name);
+					const letters = [...range.getClientRects()];
+					const marks = [...room.querySelectorAll('.map-mark')].map((m) => m.getBoundingClientRect());
+					const onName = marks.some((m) => letters.some((l) => m.left < l.right && m.right > l.left && m.top < l.bottom && m.bottom > l.top));
+					// Each coin count in the line, where it is drawn: wholly inside the line's box, and not the place the ellipsis took.
+					const text = line.firstChild as Text;
+					const inner = { top: line.getBoundingClientRect().top, bottom: line.getBoundingClientRect().top + line.clientTop + line.clientHeight };
+					const coins = [...line.textContent!.matchAll(/\d+ coins/g)].map((found) => {
+						range.setStart(text, found.index);
+						range.setEnd(text, found.index + found[0].length);
+						const rects = [...range.getClientRects()];
+						return rects.length > 0 && rects.every((r) => r.height > 0 && r.top >= inner.top - 1 && r.bottom <= inner.bottom + 1);
+					});
+					return {
+						nameInside: nameBox.top >= box.top && nameBox.bottom <= box.bottom && nameBox.left >= box.left && nameBox.right <= box.right,
+						lines: (line.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / one,
+						marks: marks.length,
+						onName,
+						coins,
+						cut: line.scrollHeight > line.clientHeight + 1,
+						shown: line.textContent!,
+						label: room.getAttribute('aria-label')!,
+					};
+				});
+				if (process.env.PR_MEDIA && (id === 'map-weir' || id === 'map-well-yard')) await page.screenshot({ path: `docs/pr-media/364/${id}-${view.width}x${view.height}-200-${process.env.PR_MEDIA}.png` });
+				expect(fit.nameInside, `${id}: the name is inside its room`).toBe(true);
+				expect(fit.lines, `${id}: the line keeps to two lines`).toBeLessThanOrEqual(2.05);
+				expect(fit.onName, `${id}: no mark sits on the name's letters`).toBe(false);
+				expect(fit.coins, `${id}: every coin count is shown in full`).toEqual(fit.coins.map(() => true));
+				// The label keeps the reading order: how the room changed, then what is in it.
+				if (fit.coins.length) expect(fit.label, id).toMatch(/(Changed|rose|sank) in generation \d+: .*\d+ coins/);
+				if (fit.coins.length && fit.cut) cutWithCoins.push(`${id}: ${fit.shown}`);
+				marked += fit.marks ? 1 : 0;
+			}
+			expect(marked, 'rooms with a pouch or chest mark').toBeGreaterThanOrEqual(2);
+			// On the smallest screen the fixture has a pouch in a room whose line is cut: the count comes before the cut.
+			if (view.height === 540) expect(cutWithCoins.join('\n')).toMatch(/^map-weir: Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /m);
+		});
+	}
 
 	for (const view of [{ width: 1280, height: 720 }, { width: 960, height: 540 }]) {
 		test(`by gamepad: the d-pad walks up to the river and the line follows, at 200% text${view.height === 720 ? '' : ` on ${view.width}x${view.height}`}`, async ({ page }) => {

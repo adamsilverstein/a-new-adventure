@@ -207,14 +207,17 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 	}
 }
 
-/** Screen-reader and detail-line text for one map room. */
-export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>): string {
-	const parts = [t('map.room', { room: roomName(rooms, room.roomId), area: t(`map.area.${room.area}`) })];
-	parts.push(room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged'));
-	for (const relic of room.relics) parts.push(t('map.relic', { heir: relic.heirName, coins: relic.coins }));
-	if (room.stash) parts.push(t('map.stash'));
-	if (room.current) parts.push(t('map.here'));
-	return parts.join('. ') + '.';
+/**
+ * Screen-reader and detail-line text for one map room. `notesFirst` puts what is in the room ahead of
+ * how it changed: the short screen's line is cut at two lines, and that must never cut a coin count (#364).
+ */
+export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, notesFirst = false): string {
+	const name = t('map.room', { room: roomName(rooms, room.roomId), area: t(`map.area.${room.area}`) });
+	const change = room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged');
+	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
+	if (room.stash) notes.push(t('map.stash'));
+	if (room.current) notes.push(t('map.here'));
+	return (notesFirst ? [name, ...notes, change] : [name, change, ...notes]).join('. ') + '.';
 }
 
 /** The Map tab: known rooms on a grid, each a button that shows its details below. */
@@ -241,11 +244,14 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		strip.setAttribute('aria-hidden', 'true');
 		grid.append(strip);
 	}
+	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
+	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
 		if (room.relics.length) marks.append(relicIcon());
 		if (room.stash) marks.append(stashIcon());
+		const marked = marks.childElementCount;
 		const cell = el(
 			'button',
 			{ type: 'button', className: 'map-room', id: `map-${room.roomId}` },
@@ -263,8 +269,9 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		if (room.current) cell.setAttribute('aria-current', 'location');
 		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
+		if (marked) cell.dataset.marks = String(marked);
 		cell.addEventListener('focus', () => {
-			detail.textContent = text;
+			detail.textContent = line(room);
 			// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
 			const panel = detail.parentElement;
 			if (!panel) return;
@@ -286,5 +293,5 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		grid.append(cell);
 	}
 	const here = known.find((r) => r.current);
-	detail.textContent = here ? describeRoom(here, rooms) : '';
+	detail.textContent = here ? line(here) : '';
 }

@@ -584,6 +584,15 @@
 	gap: 0.3em;
 }
 
+/* The marks are pinned to the row the name now sits on: keep the name out from under them. */
+.ana-menu[data-compact] .map-room[data-marks] {
+	padding-inline-end: 1.5em;
+}
+
+.ana-menu[data-compact] .map-room[data-marks='2'] {
+	padding-inline-end: 2.7em;
+}
+
 .ana-menu[data-compact] .map-detail {
 	display: -webkit-box;
 	-webkit-box-orient: vertical;

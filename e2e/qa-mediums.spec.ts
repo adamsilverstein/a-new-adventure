@@ -5,7 +5,7 @@ import { bootGame } from './game';
 
 /**
  * The two Medium findings from M3a QA (#336): the map's description line, and what a barred door says.
- * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots the map into docs/pr-media/336/; `before` (run on the
+ * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots the doors into docs/pr-media/336/ and the map into docs/pr-media/364/; `before` (run on the
  * code as it was) only shoots, since the checks are what the fix made true.
  */
 const BEFORE = process.env.PR_MEDIA === 'before';
@@ -110,27 +110,35 @@ const mapView = (page: Page) =>
 		const panel = document.querySelector<HTMLElement>('#panel-map')!;
 		const room = document.activeElement as HTMLElement;
 		const rect = (e: Element) => {
-			const { top, bottom } = e.getBoundingClientRect();
-			return { top, bottom };
+			const { top, bottom, left, right } = e.getBoundingClientRect();
+			return { top, bottom, left, right };
 		};
 		// The visible panel: its box inside the border, cut to the screen.
-		const view = { top: Math.max(0, rect(panel).top + panel.clientTop), bottom: Math.min(innerHeight, rect(panel).bottom) };
+		const view = { top: Math.max(0, rect(panel).top + panel.clientTop), bottom: Math.min(innerHeight, rect(panel).bottom), left: rect(panel).left + panel.clientLeft, right: rect(panel).left + panel.clientLeft + panel.clientWidth };
 		// The focus ring: a 0.2em outline 0.2em out (settings.css).
 		const ring = 0.4 * parseFloat(getComputedStyle(room).fontSize);
-		return { id: room.id, ring, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
+		return { id: room.id, compact: !!room.closest('[data-compact]'), ring, area: room.dataset.area ?? null, label: room.getAttribute('aria-label'), text: document.querySelector('#map-detail')!.textContent, view, room: rect(room), detail: rect(document.querySelector('#map-detail')!) };
 	});
 
 /** The description is the selected room's, wholly inside the visible panel, and the room is in view above it. */
 function expectDescribed(at: Awaited<ReturnType<typeof mapView>>, note: string): void {
-	expect(at.text, note).toBe(at.label);
+	// The same sentences as the room's label. The short layout leads with the pouches and chest, the label never does.
+	const sentences = (text: string | null) => (text ?? '').split(/(?<=\.) /).sort();
+	expect(sentences(at.text), note).toEqual(sentences(at.label));
+	if (!at.compact) expect(at.text, note).toBe(at.label);
 	expect(at.detail.top, `${note}: line top`).toBeGreaterThanOrEqual(at.view.top - 1);
 	expect(at.detail.bottom, `${note}: line bottom`).toBeLessThanOrEqual(at.view.bottom + 1);
 	expect(at.room.top - at.ring, `${note}: room and its focus ring below the panel top`).toBeGreaterThanOrEqual(at.view.top - 1);
 	expect(at.room.bottom + at.ring, `${note}: room and its focus ring clear of the line`).toBeLessThanOrEqual(at.detail.top + 1);
+	// Sideways too: a map wider than the panel scrolls, and the line stays put across it (#364).
+	expect(at.room.left - at.ring, `${note}: room and its focus ring inside the panel's left`).toBeGreaterThanOrEqual(at.view.left - 1);
+	expect(at.room.right + at.ring, `${note}: room and its focus ring inside the panel's right`).toBeLessThanOrEqual(at.view.right + 1);
+	expect(Math.abs(at.detail.left - at.view.left), `${note}: line starts at the panel's left`).toBeLessThanOrEqual(1);
+	expect(Math.abs(at.detail.right - at.view.right), `${note}: line ends at the panel's right`).toBeLessThanOrEqual(1);
 }
 
-async function bootMap(page: Page, kingdom: string): Promise<void> {
-	await page.setViewportSize({ width: 1280, height: 720 });
+async function bootMap(page: Page, kingdom: string, view = { width: 1280, height: 720 }): Promise<void> {
+	await page.setViewportSize(view);
 	const save = twoRegions(kingdom);
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
 	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER}`);
@@ -141,14 +149,23 @@ async function bootMap(page: Page, kingdom: string): Promise<void> {
 test.describe("the map keeps the selected room's description in view (#336)", () => {
 	test.beforeEach(() => test.slow());
 
-	for (const textScale of [1, 2]) {
-		test(`by arrow key, up through the forest to a changed river room, at ${textScale * 100}% text`, async ({ page }) => {
-			await bootMap(page, `qa-map-keys-${textScale * 100}`);
+	// 960x540 at 200% is the tightest: one room, its ring and the line have about 13 em of panel between them (#364).
+	const VIEWS = [
+		{ width: 1280, height: 720, textScale: 1 },
+		{ width: 1280, height: 720, textScale: 2 },
+		{ width: 960, height: 540, textScale: 1 },
+		{ width: 960, height: 540, textScale: 2 },
+		{ width: 1920, height: 1080, textScale: 2 },
+	];
+	for (const { width, height, textScale } of VIEWS) {
+		const size = height === 720 ? '' : ` on ${width}x${height}`;
+		test(`by arrow key, up through the forest to a changed river room, at ${textScale * 100}% text${size}`, async ({ page }) => {
+			await bootMap(page, `qa-map-keys-${height}-${textScale * 100}`, { width, height });
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 			await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 			await expect(page.locator('#map-village')).toBeFocused();
-			// 200% on 720p is the short layout, where the footer's hints end the panel.
-			expect(await page.locator('.ana-menu').evaluate((e) => e.hasAttribute('data-compact'))).toBe(textScale === 2);
+			// Under 32 em tall (200% on 720p, say) is the short layout, where the footer's hints end the panel.
+			expect(await page.locator('.ana-menu').evaluate((e) => e.hasAttribute('data-compact'))).toBe(height < 32 * 16 * textScale);
 			if (!BEFORE) expectDescribed(await mapView(page), 'village');
 			const seen = new Set<string>();
 			let at = await mapView(page);
@@ -166,7 +183,7 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 			expect(seen.has('forest')).toBe(true);
 			expect(at.area).toBe('river');
 			expect(at.label).toMatch(/, the river\. Changed in generation \d/);
-			if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/336/map-river-${textScale * 100}-${process.env.PR_MEDIA}.png` });
+			if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/364/map-river-${width}x${height}-${textScale * 100}-${process.env.PR_MEDIA}.png` });
 			if (BEFORE) return;
 			expectDescribed(at, 'the changed river room');
 			// And back down: the line follows.
@@ -175,38 +192,110 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		});
 	}
 
-	test('by gamepad: the d-pad walks up to the river and the line follows, at 200% text', async ({ page }) => {
-		await page.addInitScript(() => {
-			const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
-			(window as unknown as { __pad: typeof pad }).__pad = pad;
-			Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
-		});
-		await bootMap(page, 'qa-map-pad');
-		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
-		// Two frames down and two up, so the game's and the menu's polls both see the press (as in screens.spec.ts).
-		const tap = async (button: number) => {
-			for (const pressed of [true, false]) {
-				await page.evaluate(
-					([b, p]) =>
-						new Promise((done) => {
-							(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number]!.pressed = p as boolean;
-							requestAnimationFrame(() => requestAnimationFrame(done));
-						}),
-					[button, pressed],
-				);
+	// The short layout (#364): no room is too far out, too long-named or too long-described to fit, and what the
+	// two-line cap cuts is never a coin count.
+	for (const view of [{ width: 960, height: 540 }, { width: 1280, height: 720 }]) {
+		test(`every known room in turn, at 200% text on ${view.width}x${view.height}`, async ({ page }) => {
+			await bootMap(page, `qa-map-every-${view.height}`, view);
+			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+			await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+			await expect(page.locator('#map-village')).toBeFocused();
+			const ids = await page.locator('.map-room').evaluateAll((rooms) => rooms.map((r) => r.id));
+			expect(ids.length).toBeGreaterThan(20);
+			const cutWithCoins: string[] = [];
+			let marked = 0;
+			for (const id of ids) {
+				await page.locator(`#${id}`).focus();
+				expectDescribed(await mapView(page), id);
+				const fit = await page.locator(`#${id}`).evaluate((room) => {
+					const box = room.getBoundingClientRect();
+					const name = room.querySelector('.map-name')!;
+					const nameBox = name.getBoundingClientRect();
+					const line = document.querySelector<HTMLElement>('#map-detail')!;
+					const style = getComputedStyle(line);
+					// The line's text box, in lines of its own font (`normal` line height: measured from a one-line probe).
+					const probe = line.cloneNode() as HTMLElement;
+					probe.textContent = 'x';
+					probe.style.cssText = 'position:absolute;visibility:hidden;inline-size:max-content';
+					line.after(probe);
+					const one = probe.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
+					probe.remove();
+					const range = document.createRange();
+					// The name's own text, line by line: the marks may sit in the room's corner, not on a letter.
+					range.selectNodeContents(name);
+					const letters = [...range.getClientRects()];
+					const marks = [...room.querySelectorAll('.map-mark')].map((m) => m.getBoundingClientRect());
+					const onName = marks.some((m) => letters.some((l) => m.left < l.right && m.right > l.left && m.top < l.bottom && m.bottom > l.top));
+					// Each coin count in the line, where it is drawn: wholly inside the line's box, and not the place the ellipsis took.
+					const text = line.firstChild as Text;
+					const inner = { top: line.getBoundingClientRect().top, bottom: line.getBoundingClientRect().top + line.clientTop + line.clientHeight };
+					const coins = [...line.textContent!.matchAll(/\d+ coins/g)].map((found) => {
+						range.setStart(text, found.index);
+						range.setEnd(text, found.index + found[0].length);
+						const rects = [...range.getClientRects()];
+						return rects.length > 0 && rects.every((r) => r.height > 0 && r.top >= inner.top - 1 && r.bottom <= inner.bottom + 1);
+					});
+					return {
+						nameInside: nameBox.top >= box.top && nameBox.bottom <= box.bottom && nameBox.left >= box.left && nameBox.right <= box.right,
+						lines: (line.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / one,
+						marks: marks.length,
+						onName,
+						coins,
+						cut: line.scrollHeight > line.clientHeight + 1,
+						shown: line.textContent!,
+						label: room.getAttribute('aria-label')!,
+					};
+				});
+				if (process.env.PR_MEDIA && (id === 'map-weir' || id === 'map-well-yard')) await page.screenshot({ path: `docs/pr-media/364/${id}-${view.width}x${view.height}-200-${process.env.PR_MEDIA}.png` });
+				expect(fit.nameInside, `${id}: the name is inside its room`).toBe(true);
+				expect(fit.lines, `${id}: the line keeps to two lines`).toBeLessThanOrEqual(2.05);
+				expect(fit.onName, `${id}: no mark sits on the name's letters`).toBe(false);
+				expect(fit.coins, `${id}: every coin count is shown in full`).toEqual(fit.coins.map(() => true));
+				// The label keeps the reading order: how the room changed, then what is in it.
+				if (fit.coins.length) expect(fit.label, id).toMatch(/(Changed|rose|sank) in generation \d+: .*\d+ coins/);
+				if (fit.coins.length && fit.cut) cutWithCoins.push(`${id}: ${fit.shown}`);
+				marked += fit.marks ? 1 : 0;
 			}
-		};
-		await tap(8);
-		await expect(page.locator('#map-village')).toBeFocused();
-		let at = await mapView(page);
-		for (let presses = 0; presses < 20 && at.area !== 'river'; presses++) {
-			await tap(12);
-			const next = await mapView(page);
-			if (next.id === at.id) await tap(presses % 2 ? 14 : 15);
-			at = await mapView(page);
-			if (!BEFORE) expectDescribed(at, at.id);
-		}
-		expect(at.area).toBe('river');
-		if (!BEFORE) expectDescribed(at, 'a river room');
-	});
+			expect(marked, 'rooms with a pouch or chest mark').toBeGreaterThanOrEqual(2);
+			// On the smallest screen the fixture has a pouch in a room whose line is cut: the count comes before the cut.
+			if (view.height === 540) expect(cutWithCoins.join('\n')).toMatch(/^map-weir: Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /m);
+		});
+	}
+
+	for (const view of [{ width: 1280, height: 720 }, { width: 960, height: 540 }]) {
+		test(`by gamepad: the d-pad walks up to the river and the line follows, at 200% text${view.height === 720 ? '' : ` on ${view.width}x${view.height}`}`, async ({ page }) => {
+			await page.addInitScript(() => {
+				const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+				(window as unknown as { __pad: typeof pad }).__pad = pad;
+				Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+			});
+			await bootMap(page, `qa-map-pad-${view.height}`, view);
+			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+			// Two frames down and two up, so the game's and the menu's polls both see the press (as in screens.spec.ts).
+			const tap = async (button: number) => {
+				for (const pressed of [true, false]) {
+					await page.evaluate(
+						([b, p]) =>
+							new Promise((done) => {
+								(window as unknown as { __pad: { buttons: { pressed: boolean }[] } }).__pad.buttons[b as number]!.pressed = p as boolean;
+								requestAnimationFrame(() => requestAnimationFrame(done));
+							}),
+						[button, pressed],
+					);
+				}
+			};
+			await tap(8);
+			await expect(page.locator('#map-village')).toBeFocused();
+			let at = await mapView(page);
+			for (let presses = 0; presses < 20 && at.area !== 'river'; presses++) {
+				await tap(12);
+				const next = await mapView(page);
+				if (next.id === at.id) await tap(presses % 2 ? 14 : 15);
+				at = await mapView(page);
+				if (!BEFORE) expectDescribed(at, at.id);
+			}
+			expect(at.area).toBe('river');
+			if (!BEFORE) expectDescribed(at, 'a river room');
+		});
+	}
 });

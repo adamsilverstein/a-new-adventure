@@ -240,8 +240,8 @@ describe('heirNote', () => {
 	it('tells a silt turn as silt, by the rooms\' silted tells', () => {
 		registerRiver();
 		const silt = ['reed-shallows', 'stepping-stones', 'old-ford'].map((roomId) => ({ roomId, stateId: 'silted', reason: 'flood' as const }));
-		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river fell back and left silt in the reed shallows and 2 other places. The gauntlets are yours now.');
-		expect(heirNote(GAME_ROOMS, null, [], silt.slice(1))).toBe('The river fell back and left silt on the stepping stones and one other place. The gauntlets are yours now.');
+		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river has fallen back in the reed shallows and 2 other places. The gauntlets are yours now.');
+		expect(heirNote(GAME_ROOMS, null, [], silt.slice(1))).toBe('The river has fallen back on the stepping stones and one other place. The gauntlets are yours now.');
 	});
 
 	it('names a room the family has seen, when the turn moved one', () => {
@@ -261,7 +261,7 @@ describe('heirNote', () => {
 			expect(heirNote(GAME_ROOMS, null, [], told)).toBe('The river has flooded somewhere the family has not been yet. The gauntlets are yours now.');
 		}
 		const silt = tellTurn([{ roomId: 'old-ford', stateId: 'silted', reason: 'flood' }, { roomId: 'reed-shallows', stateId: 'silted', reason: 'flood' }], unseen);
-		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river fell back and left silt somewhere the family has not been yet. The gauntlets are yours now.');
+		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river has fallen back somewhere the family has not been yet. The gauntlets are yours now.');
 	});
 
 	it('keeps a flood year\'s note to the heir\'s own lines plus one for the river, whatever the turn\'s size', () => {

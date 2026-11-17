@@ -105,6 +105,8 @@ export const STORY_TOKENS: ReadonlySet<string> = new Set([
 
 const NO_TOKENS: ReadonlySet<string> = new Set();
 const ROOM_TOKENS: ReadonlySet<string> = new Set(['room', 'name']);
+/** `{others}` counts the rooms a river's turn moved beyond the one a note names (#359). */
+const NOTE_TOKENS: ReadonlySet<string> = new Set([...ROOM_TOKENS, 'others']);
 
 /** The tokens a line of this kind may use; `undefined` for kinds the lint doesn't check. */
 export function tokensFor(kind: LineKind): ReadonlySet<string> | undefined {
@@ -114,6 +116,7 @@ export function tokensFor(kind: LineKind): ReadonlySet<string> | undefined {
 		case 'place':
 			return STORY_TOKENS;
 		case 'note':
+			return NOTE_TOKENS;
 		case 'item-name':
 		case 'item-find':
 		case 'item-tree':

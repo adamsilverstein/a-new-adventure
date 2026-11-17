@@ -169,8 +169,9 @@ describe('heirNote', () => {
 
 		it('tells the sparing first when the fight scorched the glade, since that change is not the deed\'s own', () => {
 			registerStrings(STRINGS);
-			const text = heirNote(GAME_ROOMS, null, [{ roomId: 'guardian-glade', stateId: 'scorched', reason: 'spared' }], [], [], 2, glade('spared'));
-			expect(text).toBe("I fought the Old Stag in its glade and spared it. Fire burned the west side of the glade. The old stag's ring is broken. The gauntlets are yours now.");
+			// chooseChanges drops a guardian deed no state answers, so a fight in the glade gives `fought`, never `spared`.
+			const text = heirNote(GAME_ROOMS, null, [{ roomId: 'guardian-glade', stateId: 'scorched', reason: 'fought' }], [], [], 2, glade('spared'));
+			expect(text).toBe('I fought the Old Stag in its glade and spared it. Our fight in the glade set the west trees burning. The gauntlets are yours now.');
 		});
 
 		it.each([

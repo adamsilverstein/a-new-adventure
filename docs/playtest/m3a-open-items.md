@@ -37,6 +37,6 @@ Checked against `main` at 980771e on 2026-11-15. Only Adam can close these. The 
 | [witnesses](../review/witnesses.md) | River witnesses, village river lines, chronicle | ~30 min |
 | [items](../review/items.md) | The seven river items ([#294](https://github.com/adamsilverstein/a-new-adventure/pull/294), [#320](https://github.com/adamsilverstein/a-new-adventure/pull/320)) and the lines that name them | ~20 min |
 | [system](../review/system.md) | The barred and sealed door lines and the screen reader's item-pickup lines (11 lines, 4 sampled) | ~10 min |
-| [notes](../review/notes.md) | The inherited note's lines for a river's turn ([#368](https://github.com/adamsilverstein/a-new-adventure/pull/368); 6 lines, 2 sampled, 2 marked unsure) | ~5 min |
+| [notes](../review/notes.md) | The inherited note's lines for a river's turn ([#368](https://github.com/adamsilverstein/a-new-adventure/pull/368)) and for the Old Stag's and the fawn's deeds ([#370](https://github.com/adamsilverstein/a-new-adventure/pull/370)): 10 lines, 4 sampled, 4 marked unsure | ~10 min |
 
 **Needs your machine, not urgent for the check, about 15 min:** 60 fps in drowned-orchard and the troll fight, and input latency, on the M1 test machine and a quiet machine: `PERF=1 npx playwright test e2e/perf.spec --workers=1` and `npm run latency` ([M3A-INTEGRATION.md, Performance](../M3A-INTEGRATION.md#performance)).

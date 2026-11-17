@@ -82,6 +82,11 @@ describe('style guide lint', () => {
 		);
 	});
 
+	it('allows {others} in a note only on the river\'s turn line, which is the one that fills it (#359)', () => {
+		expect(rules({ 'note.turn.flood.more': 'The river has flooded in the {room} and {others} other places.' })).toEqual([]);
+		expect(lintLines({ 'note.change.weir.flooded': 'The weir and {others} other places are under water.' }).map((p) => p.message)).toEqual(['{others} is not a token a note may use']);
+	});
+
 	it('counts a token as one word', () => {
 		expect(wordCount('{lastHeir} fell in the {lastPlace}.')).toBe(5);
 		expect(wordCount('Ten - and more.')).toBe(3);

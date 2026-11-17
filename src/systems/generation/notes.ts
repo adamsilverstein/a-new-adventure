@@ -19,8 +19,10 @@ export const STRINGS: Record<string, string> = {
 	'note.change': 'The {room} has changed since I passed.',
 	'note.turn.flood.two': 'The river has flooded in the {room} and one other place.',
 	'note.turn.flood.more': 'The river has flooded in the {room} and {others} other places.',
+	'note.turn.flood.unseen': 'The river has flooded somewhere the family has not been yet.',
 	'note.turn.silt.two': 'The river fell back and left silt in the {room} and one other place.',
 	'note.turn.silt.more': 'The river fell back and left silt in the {room} and {others} other places.',
+	'note.turn.silt.unseen': 'The river fell back and left silt somewhere the family has not been yet.',
 	'note.stash.hidden': 'I left the family blade in a chest in the {room}. Its crest opens for your child, not for you.',
 	'note.stash.ready': '{name} left the family blade in the {room}. The crest should open for you now.',
 	'note.change.pot-corridor.collapsed': 'The pot corridor floor has caved in. Dash across.',
@@ -67,36 +69,46 @@ export function changeLine(rooms: Record<RoomId, RoomDef>, change: RoomChange): 
 	return t(firstKnown([`${base}.${change.reason}`, base, 'note.change']), { room: roomName(rooms, change.roomId) });
 }
 
+/** The river's turn as the note tells it: the rooms it moved, and whether the first is one the family has seen. */
+export interface ToldTurn {
+	changes: RoomChange[];
+	named: boolean;
+}
+
+/** `turn` with the rooms the family has visited first, otherwise in order; named only if there is one (#212). */
+export function tellTurn(turn: readonly RoomChange[], records: Readonly<Record<RoomId, RoomRecord | undefined>>): ToldTurn {
+	const seen = (c: RoomChange): number => (records[c.roomId]?.visited ? 0 : 1);
+	const changes = [...turn].sort((a, b) => seen(a) - seen(b));
+	return { changes, named: changes.length > 0 && seen(changes[0]!) === 0 };
+}
+
 /**
  * The river's turn in the note. One room gets its own line; more are told in one
  * sentence that names the first and counts the rest, so a flood year's note stays
- * a letter (#359). The map and the door tells show each room.
+ * a letter (#359). The map and the door tells show each room. A turn that moved
+ * only rooms the family hasn't seen names none (#212).
  */
-export function turnLines(rooms: Record<RoomId, RoomDef>, turn: RoomChange[]): string[] {
-	const first = turn[0];
+export function turnLines(rooms: Record<RoomId, RoomDef>, turn: ToldTurn): string[] {
+	const first = turn.changes[0];
 	if (!first) return [];
-	if (turn.length === 1) return [changeLine(rooms, first)];
 	const kind = rooms[first.roomId]?.states[first.stateId]?.tell?.kind === 'silted' ? 'silt' : 'flood';
-	const others = turn.length - 1;
+	if (!turn.named) return [t(`note.turn.${kind}.unseen`)];
+	if (turn.changes.length === 1) return [changeLine(rooms, first)];
+	const others = turn.changes.length - 1;
 	return [t(`note.turn.${kind}.${others === 1 ? 'two' : 'more'}`, { room: roomName(rooms, first.roomId), others })];
-}
-
-/** `turn` with the rooms the family has visited first, otherwise in order. */
-export function seenFirst<T extends RoomChange>(turn: readonly T[], records: Readonly<Record<RoomId, RoomRecord | undefined>>): T[] {
-	const seen = (c: T): number => (records[c.roomId]?.visited ? 0 : 1);
-	return [...turn].sort((a, b) => seen(a) - seen(b));
 }
 
 /**
  * The note the fallen heir leaves in the inherited chest for the next one.
  * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
+ * A bare list of changes names its first room; `tellTurn` says whether the family has seen it.
  * `deeds` lets a guardian deed that changed no room still be told (`note.deed.<room>.<deed>`).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
 	diedIn: RoomId | null,
 	changes: RoomChange[],
-	turn: RoomChange[] = [],
+	turn: RoomChange[] | ToldTurn = [],
 	stashes: Stash[] = [],
 	generation = 0,
 	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
@@ -110,7 +122,7 @@ export function heirNote(
 	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
 	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
 	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
-	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...turnLines(rooms, turn));
+	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

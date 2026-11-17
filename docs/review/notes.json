@@ -5,10 +5,12 @@
 	"items": [],
 	"keys": ["note.turn."],
 	"context": {
+		"note.turn.flood.unseen": "In the inherited note, after the fallen heir's own changes, when the river's turn flooded one to five rooms and the family has seen none of them",
+		"note.turn.silt.unseen": "In the inherited note, after the fallen heir's own changes, when the river's turn silted one to five rooms and the family has seen none of them",
 		"note.turn.flood.two": "In the inherited note, after the fallen heir's own changes, when the river's turn flooded two rooms. {room} is one the family has seen, if the turn moved one",
 		"note.turn.flood.more": "In the inherited note, after the fallen heir's own changes, when the river's turn flooded three to five rooms. {room} as in the two-room line; {others} is a number from 2 to 4",
 		"note.turn.silt.two": "In the inherited note, after the fallen heir's own changes, when the river's turn silted two rooms",
 		"note.turn.silt.more": "In the inherited note, after the fallen heir's own changes, when the river's turn silted three to five rooms. {others} is a number from 2 to 4"
 	},
-	"unsure": ["note.turn.flood.more"]
+	"unsure": ["note.turn.flood.more", "note.turn.flood.unseen"]
 }

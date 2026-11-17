@@ -105,18 +105,18 @@ export const STORY_TOKENS: ReadonlySet<string> = new Set([
 
 const NO_TOKENS: ReadonlySet<string> = new Set();
 const ROOM_TOKENS: ReadonlySet<string> = new Set(['room', 'name']);
-/** `{others}` counts the rooms a river's turn moved beyond the one a note names (#359). */
-const NOTE_TOKENS: ReadonlySet<string> = new Set([...ROOM_TOKENS, 'others']);
+/** `{others}` counts the rooms a river's turn moved beyond the one its line names (#359). Only heirNote's turn line fills it. */
+const TURN_TOKENS: ReadonlySet<string> = new Set([...ROOM_TOKENS, 'others']);
 
-/** The tokens a line of this kind may use; `undefined` for kinds the lint doesn't check. */
-export function tokensFor(kind: LineKind): ReadonlySet<string> | undefined {
+/** The tokens a line of this kind (and, for a note, this key) may use; `undefined` for kinds the lint doesn't check. */
+export function tokensFor(kind: LineKind, key = ''): ReadonlySet<string> | undefined {
 	switch (kind) {
 		case 'bark':
 		case 'chronicle':
 		case 'place':
 			return STORY_TOKENS;
 		case 'note':
-			return NOTE_TOKENS;
+			return key.startsWith('note.turn.') ? TURN_TOKENS : ROOM_TOKENS;
 		case 'item-name':
 		case 'item-find':
 		case 'item-tree':
@@ -185,7 +185,7 @@ export function lintLines(strings: Readonly<Record<string, string>>, tokens?: Re
 		if (SENTENCES.has(kind) && !/[.?!]["']?$/.test(text)) add(key, 'punctuation', 'end a sentence with a full stop or question mark');
 		const stray = text.replace(/\{\w+\}/g, '');
 		if (/[{}]/.test(stray)) add(key, 'token', 'a brace that isn\'t a {token}');
-		const allowed = tokens ?? tokensFor(kind);
+		const allowed = tokens ?? tokensFor(kind, key);
 		for (const m of text.matchAll(/\{(\w+)\}/g)) {
 			const name = m[1]!;
 			if (!/^[a-z][A-Za-z]*$/.test(name)) add(key, 'token', `{${name}} is not a camelCase token`);

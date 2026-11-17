@@ -9,7 +9,7 @@ import { MemoryStorage } from '@core/storage';
 import type * as Rooms from '../world/rooms';
 import { ROOMS } from '../world/rooms';
 import { HANDOFF_DELAY_S, createGenerationSystem } from '.';
-import { seenFirst, turnLines } from './notes';
+import { tellTurn, turnLines } from './notes';
 import type { RoomChange } from './rules';
 
 // The river's states land in wave 2; until then generation/ runs against stand-ins.
@@ -126,7 +126,7 @@ describe('the river\'s turn in play', () => {
 		const turn = pending.region.changes;
 		expect(turn.length).toBeGreaterThan(0);
 		// One line for the whole turn (#359).
-		expect(pending.note.text).toContain(turnLines(ROOMS, seenFirst(turn, s.kingdom.get().rooms))[0]);
+		expect(pending.note.text).toContain(turnLines(ROOMS, tellTurn(turn, s.kingdom.get().rooms))[0]);
 		const own = s.kingdom.get().history.at(-1)!.changes!;
 		expect(own.some((c) => c.reason === 'flood' || turn.some((t) => t.roomId === c.roomId))).toBe(false);
 		s.step(HANDOFF_DELAY_S + 0.1);

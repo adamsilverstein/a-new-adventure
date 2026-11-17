@@ -4,7 +4,7 @@ import { registerPrepositions, registerStrings } from '@core/strings';
 import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome } from '@core/types';
 import { NAME_PREPOSITIONS, RIVER_NAMES, ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
-import { STRINGS, guardianForms, heirNote, seenFirst } from './notes';
+import { STRINGS, guardianForms, heirNote, tellTurn } from './notes';
 import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, GUARDIAN_ROOMS, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, guardianDeed, heirNameFor, reasonFor, reservedState, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
@@ -224,7 +224,8 @@ describe('heirNote', () => {
 			'I fell at the toll house. I spared the troll, and it mended its bridge. Not a plank is missing now. The troll keeps a garden at the bridge foot now. The well has flooded the yard. '
 			+ 'The river has flooded at the willow gate and 4 other places. The gauntlets are yours now.',
 		);
-		expect(sentences(text)).toBeLessThanOrEqual(8);
+		// Seven for this deed set, not a cap: the heir's own lines set the length, and the river adds one (the test below).
+		expect(sentences(text)).toBe(7);
 	});
 
 	it.each([
@@ -244,9 +245,22 @@ describe('heirNote', () => {
 
 	it('names a room the family has seen, when the turn moved one', () => {
 		registerRiver();
-		const told = seenFirst(FLOOD_TURN, { 'stepping-stones': record('base'), weir: { ...record('base'), visited: false } });
-		expect(told.map((c) => c.roomId)).toEqual(['stepping-stones', 'willow-gate', 'reed-shallows', 'ferry-landing', 'weir']);
+		const told = tellTurn(FLOOD_TURN, { 'stepping-stones': record('base'), weir: { ...record('base'), visited: false } });
+		expect(told.named).toBe(true);
+		expect(told.changes.map((c) => c.roomId)).toEqual(['stepping-stones', 'willow-gate', 'reed-shallows', 'ferry-landing', 'weir']);
 		expect(heirNote(GAME_ROOMS, null, [], told)).toBe('The river has flooded on the stepping stones and 4 other places. The gauntlets are yours now.');
+	});
+
+	it('names no room when the family has seen none the turn moved, however many it moved (#212)', () => {
+		registerRiver();
+		const unseen = { 'mill-race': record('base'), weir: { ...record('base'), visited: false } };
+		for (const n of [1, 2, 5]) {
+			const told = tellTurn(FLOOD_TURN.slice(0, n), unseen);
+			expect(told.named).toBe(false);
+			expect(heirNote(GAME_ROOMS, null, [], told)).toBe('The river has flooded somewhere the family has not been yet. The gauntlets are yours now.');
+		}
+		const silt = tellTurn([{ roomId: 'old-ford', stateId: 'silted', reason: 'flood' }, { roomId: 'reed-shallows', stateId: 'silted', reason: 'flood' }], unseen);
+		expect(heirNote(GAME_ROOMS, null, [], silt)).toBe('The river fell back and left silt somewhere the family has not been yet. The gauntlets are yours now.');
 	});
 
 	it('keeps a flood year\'s note to the heir\'s own lines plus one for the river, whatever the turn\'s size', () => {

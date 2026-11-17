@@ -17,9 +17,9 @@ Clean: every line passes the mechanical rules.
 | **unsure** | `note.turn.flood.more` | The river has flooded in the {room} and {others} other places. | 11 | In the inherited note, after the fallen heir's own changes, when the river's turn flooded three to five rooms. {room} as in the two-room line; {others} is a number from 2 to 4 |
 | **read** | `note.turn.flood.two` | The river has flooded in the {room} and one other place. | 11 | In the inherited note, after the fallen heir's own changes, when the river's turn flooded two rooms. {room} is one the family has seen, if the turn moved one |
 | **unsure** | `note.turn.flood.unseen` | The river has flooded somewhere the family has not been yet. | 11 | In the inherited note, after the fallen heir's own changes, when the river's turn flooded one to five rooms and the family has seen none of them |
-|  | `note.turn.silt.more` | The river fell back and left silt in the {room} and {others} other places. | 14 | In the inherited note, after the fallen heir's own changes, when the river's turn silted three to five rooms. {others} is a number from 2 to 4 |
-| **read** | `note.turn.silt.two` | The river fell back and left silt in the {room} and one other place. | 14 | In the inherited note, after the fallen heir's own changes, when the river's turn silted two rooms |
-|  | `note.turn.silt.unseen` | The river fell back and left silt somewhere the family has not been yet. | 14 | In the inherited note, after the fallen heir's own changes, when the river's turn silted one to five rooms and the family has seen none of them |
+|  | `note.turn.silt.more` | The river has fallen back in the {room} and {others} other places. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted three to five rooms. {others} is a number from 2 to 4 |
+| **read** | `note.turn.silt.two` | The river has fallen back in the {room} and one other place. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted two rooms |
+|  | `note.turn.silt.unseen` | The river has fallen back somewhere the family has not been yet. | 12 | In the inherited note, after the fallen heir's own changes, when the river's turn silted one to five rooms and the family has seen none of them |
 
 ## Minutes
 

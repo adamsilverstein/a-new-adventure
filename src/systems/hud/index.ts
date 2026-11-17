@@ -6,7 +6,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons } from './model';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
@@ -263,12 +263,32 @@ export function createHudSystem(): GameSystem {
 		genBox.setAttribute('aria-label', t('hud.generation.label', { generation: k.generation, heir: k.heir.name }));
 	}
 
-	/** Lay the note out from sentence `from`: pages as tall as the screen allows, measured at the current text size. */
+	/** Where the note is laid out in the overlay's px, whatever its rise animation is doing. */
+	function noteBox(): ScreenRect {
+		let left = 0;
+		let top = 0;
+		for (let e: HTMLElement | null = noteEl; e && e !== ctx.overlay; e = e.offsetParent as HTMLElement | null) {
+			left += e.offsetLeft;
+			top += e.offsetTop;
+		}
+		return { left, top, right: left + noteEl.offsetWidth, bottom: top + noteEl.offsetHeight };
+	}
+
+	/**
+	 * Lay the note out from sentence `from`, measured at the current text size. A page is as tall as
+	 * the screen allows and no taller than the room it has: the toast column grows upward, so with the
+	 * controls panel under it a tall page would climb over the hearts and coins (#376).
+	 */
 	function layNote(from: number): void {
-		const budget = ctx.overlay.getBoundingClientRect().height * NOTE_MAX_SHARE;
+		const rect = ctx.overlay.getBoundingClientRect();
+		const budget = rect.height * NOTE_MAX_SHARE;
+		// The pieces of the top left one by one: the dash wings are narrower than the hearts, and the note may stand beside them.
+		const corners = cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
 		const fits = (page: string) => {
 			noteText.textContent = page;
-			return noteEl.offsetHeight <= budget;
+			if (noteEl.offsetHeight > budget) return false;
+			const box = noteBox();
+			return box.top >= clearBelow(box.left, box.right, corners, 0);
 		};
 		notePages = notePages.slice(0, notePageNow);
 		for (let at = from; at < noteParts.length; at = pageEnd(noteParts, at, fits)) notePages.push(at);
@@ -415,8 +435,8 @@ export function createHudSystem(): GameSystem {
 	 * marks `data-keep-clear="true"` (settings/'s minimap while it shows), in the
 	 * overlay's px.
 	 */
-	function cornerBoxes(rect: DOMRect): { left: number; top: number; right: number; bottom: number }[] {
-		return [...ctx.overlay.querySelectorAll<HTMLElement>('.hud-tl, .hud-tr, [data-keep-clear="true"]')]
+	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]'): ScreenRect[] {
+		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
 			.map((e) => e.getBoundingClientRect())
 			.filter((r) => r.width > 0 && r.height > 0)
 			.map((r) => ({ left: r.left - rect.left, top: r.top - rect.top, right: r.right - rect.left, bottom: r.bottom - rect.top }));

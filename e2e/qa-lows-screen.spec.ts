@@ -171,7 +171,7 @@ for (const view of VIEWS) {
 const KNOWN = ['back-alley', 'bramble-path', 'cellar', 'chapel', 'cracked-wall', 'dash-gap', 'ember-hollow', 'fallen-oak', 'forest-edge', 'guardian-glade', 'hunter-blind', 'market-street', 'mossy-bridge', 'mushroom-ring', 'old-shrine', 'pot-corridor', 'seal-stone', 'stag-approach', 'sunken-path', 'swarm-hive', 'thorn-maze', 'village', 'well-yard', 'woodcutter-camp', 'willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'toll-house', 'bridge-foot', 'stepping-stones', 'weir', 'otter-holt', 'ruined-bridge', 'old-ford', 'river-seal', 'heron-island'];
 const FLOODED = ['willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'heron-island', 'weir'];
 
-/** PR media for #356: `PR_MEDIA=after npx playwright test qa-lows-screen -g L8` (or `before`, on main) shoots Pip at 960x540 and 200% text. */
+/** PR media for #356: `PR_MEDIA=after npx playwright test qa-lows-screen -g "#356"` (or `before`, on main) shoots Pip at 960x540 and 200% text. */
 const shot356 = (page: Page, view: { width: number }, textScale: number, minimap: boolean, name: string) =>
 	process.env.PR_MEDIA && view.width === 960 && textScale === 2 && !minimap ? page.screenshot({ path: `docs/pr-media/356/${name}-${process.env.PR_MEDIA}.png` }) : Promise.resolve();
 
@@ -180,7 +180,7 @@ for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		for (const minimap of [false, true]) {
 			const withMap = minimap ? ', with the minimap always on' : '';
-			test(`L8: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
+			test(`#356: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
 				// The HUD is laid out the same with nothing drawn under it, and a frame costs far less.
 				await bootGame(page, `qa-l8-${view.width}-${textScale}-${minimap}`, process.env.PR_MEDIA ? '' : 'renderer=none');
@@ -213,7 +213,7 @@ for (const view of VIEWS) {
 							([x, z]) => {
 								const g = window.__game as Hook;
 								g.ctx.entities.player.teleport({ x, y: 0, z });
-								// Long enough for the camera to settle on the heir.
+								// The camera is most of the way to the heir by now, and still easing.
 								g.step(60);
 								g.press('interact');
 								g.step(2);
@@ -241,6 +241,79 @@ for (const view of VIEWS) {
 				if (minimap) expect((await hudBoxes(page)).minimap, 'the minimap is up').not.toBeNull();
 			});
 		}
+	}
+}
+
+/** PR media for #374: `PR_MEDIA=after npx playwright test qa-lows-screen -g "#374"` (or `before`, on main) shoots the bubbles the issue names. */
+const SHOTS_374 = ['960-2-Pip-south', '960-2-Pip-north', '960-2-Old Maren-east', '1024-2-Pip-east', '960-1.75-Pip-east'];
+
+// #374: beside its speaker a bubble sat over the first-run controls panel, which nothing kept it off.
+for (const [view, textScale, roomy] of [
+	[{ width: 960, height: 540 }, 1.75, true],
+	[{ width: 1280, height: 720 }, 2, true],
+	// With the corners above and the panel below there is not always room for a bubble between them here.
+	[{ width: 1024, height: 576 }, 2, false],
+	[{ width: 960, height: 540 }, 2, false],
+] as const) {
+	for (const [role, speaker] of [
+		['child', 'Pip'],
+		['elder', 'Old Maren'],
+	] as const) {
+		test(`#374: ${speaker}'s bubble keeps ${roomy ? 'off' : 'as far off as it can'} the first-run controls panel, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
+			await page.setViewportSize(view);
+			for (const [dx, dz, side] of [
+				[0, 1.1, 'south'],
+				[0, -1.1, 'north'],
+				[1.1, 0, 'east'],
+				[-1.1, 0, 'west'],
+			] as const) {
+				const media = !!process.env.PR_MEDIA && SHOTS_374.includes(`${view.width}-${textScale}-${speaker}-${side}`);
+				// A fresh kingdom each time: the panel is only up for the first 20 s of a first run.
+				await bootGame(page, `qa-374-${view.width}-${textScale}-${role}-${side}`, media ? '' : 'renderer=none');
+				await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
+				// The minimap shows for 2 s on the way in and has its own tests above; here the panel is the only thing in the way.
+				await page.waitForFunction(() => document.querySelector<HTMLElement>('#minimap')?.dataset.visible !== 'true');
+				const npc = (await page.evaluate(() => (window.__game as unknown as { story: { witnesses: { role: string; x: number; z: number }[] } }).story.witnesses)).find((w) => w.role === role)!;
+				await page.evaluate(
+					([x, z]) => {
+						const g = window.__game as Hook;
+						g.ctx.entities.player.teleport({ x, y: 0, z });
+						// Until the camera has settled on the heir.
+						g.step(200);
+						g.press('interact');
+						g.step(2);
+						g.press('interact', false);
+						g.step(2);
+					},
+					[npc.x + dx, npc.z + dz],
+				);
+				const handle = await page.waitForFunction((who) => {
+					const el = [...document.querySelectorAll<HTMLElement>('.hud-bark[data-anchor="world"]')].find((e) => e.textContent?.includes(who));
+					if (!el || el.hidden || el.getAnimations().length) return null;
+					const box = (e: Element) => {
+						const r = e.getBoundingClientRect();
+						return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+					};
+					const panel = document.querySelector<HTMLElement>('#hud-teach')!;
+					return { bubble: box(el), panel: panel.hidden ? null : box(panel), corners: [...document.querySelectorAll('.hud-tl, .hud-tr')].map(box), em: parseFloat(getComputedStyle(el).fontSize) };
+				}, speaker);
+				const { bubble, panel, corners, em } = (await handle.jsonValue()) as { bubble: Box; panel: Box | null; corners: Box[]; em: number };
+				if (media) await page.screenshot({ path: `docs/pr-media/374/${role === 'child' ? 'pip' : 'maren'}-${side}-${view.width}-${textScale * 100}-${process.env.PR_MEDIA}.png` });
+				const where = `${speaker}'s bubble, heir to the ${side}, ${JSON.stringify(bubble)}`;
+				expect(panel, 'the controls panel is up').not.toBeNull();
+				expect(onScreen(bubble, view), where).toBe(true);
+				for (const [name, box] of Object.entries(await hudBoxes(page))) {
+					if (box) expect.soft(overlaps(bubble, box), `${where} over the ${name} ${JSON.stringify(box)}`).toBe(false);
+				}
+				if (roomy) {
+					expect.soft(overlaps(bubble, panel!), `${where} over the controls panel ${JSON.stringify(panel)}`).toBe(false);
+				} else if (overlaps(bubble, panel!)) {
+					// No room to miss the panel: the bubble is then as high as the top corners over it let it go.
+					const highest = Math.max(0, ...corners.filter((c) => c.left < bubble.right && bubble.left < c.right).map((c) => c.bottom)) + 0.3 * em;
+					expect.soft(bubble.top, `${where} could sit higher over the controls panel ${JSON.stringify(panel)}`).toBeLessThanOrEqual(highest + 1);
+				}
+			}
+		});
 	}
 }
 

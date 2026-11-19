@@ -78,6 +78,23 @@ describe('guardian deeds in play', () => {
 		expect(s.kingdom.get().history[1]!.changes!.map((c) => c.roomId)).not.toContain('seal-stone');
 	});
 
+	it('still mends the bridge and tells the sparing when the page reloads before the heir falls (#373)', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.enter('ruined-bridge');
+		first.bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'spared', generation: 1 });
+
+		// The reload: a new session on the same storage, with nothing saved since the deed.
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		s.die('willow-gate');
+		expect(s.kingdom.get().history[0]!.changes!.slice(0, 2).map((c) => [c.roomId, c.to, c.reason]).sort()).toEqual([
+			['bridge-foot', 'garden', 'spared'],
+			['ruined-bridge', 'mended', 'spared'],
+		]);
+		expect(s.kingdom.get().inheritedChest.note!.text).toContain('I spared the troll, and it mended its bridge.');
+	});
+
 	it('records nothing when a friendly troll lets the heir pass', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });

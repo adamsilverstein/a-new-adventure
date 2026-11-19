@@ -93,6 +93,15 @@ test('after the first death on the river, the card and the elder say where', asy
 	expect(maren).toContain('elder.river.fell');
 });
 
+test('a death on Heron island is told without "the", as the island names itself (#380)', async ({ page }) => {
+	test.slow();
+	await bootGame(page, 'story-island', 'renderer=none');
+	await dieIn(page, 'heron-island', 'west');
+	const chronicle = (await story(page)).filter((l) => l.channel === 'chronicle').at(-1);
+	expect(chronicle?.text).toContain('on Heron island');
+	expect(chronicle?.text.toLowerCase()).not.toContain('the heron island');
+});
+
 /** PR media: `PR_MEDIA=1 npx playwright test story -g media` writes the river witness shots for #281. */
 test('media: the fisher child and the village after a river death', async ({ page }) => {
 	test.skip(!process.env.PR_MEDIA, 'PR media only');

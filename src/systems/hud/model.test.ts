@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
+import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -167,9 +167,21 @@ describe('bubbleSide', () => {
 	});
 
 	it('centres a bubble beside its speaker, whole between the top HUD and the foot of the screen', () => {
-		expect(bubbleSideY(112, 245, 100, 65, 720, 24)).toBeCloseTo(178.5);
-		expect(bubbleSideY(40, 100, 190, 65, 720, 24)).toBe(65 + 95);
-		expect(bubbleSideY(650, 700, 100, 65, 720, 24)).toBe(720 - 24 - 50);
+		expect(bubbleSideY(112, 245, 100, 65, 696)).toBeCloseTo(178.5);
+		expect(bubbleSideY(40, 100, 190, 65, 696)).toBe(65 + 95);
+		expect(bubbleSideY(650, 700, 100, 65, 696)).toBe(720 - 24 - 50);
+	});
+
+	it('keeps a bubble above the controls panel when it would cross it (#374)', () => {
+		const panel = { left: 176, top: 272, right: 784, bottom: 476 };
+		expect(clearAbove(517, 936, [panel], 516)).toBe(272);
+		expect(clearAbove(517, 936, [panel], 516, 10)).toBe(262);
+		expect(clearAbove(800, 936, [panel], 516, 10)).toBe(516);
+		expect(clearAbove(517, 936, [], 516)).toBe(516);
+		// With room over the panel the bubble rides up from its speaker's middle to stay whole above it.
+		expect(bubbleSideY(250, 330, 140, 113, 262)).toBe(262 - 70);
+		// With none, its top stays as high as it may go.
+		expect(bubbleSideY(250, 330, 190, 113, 262)).toBe(113 + 95);
 	});
 });
 

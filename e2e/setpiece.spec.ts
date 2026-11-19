@@ -45,6 +45,8 @@ test.describe('family tree portraits', () => {
 	type Stats = { painted: number; cached: number };
 	const stats = (page: Page) => page.evaluate(() => (window.__game as unknown as { familyPortraits: Stats }).familyPortraits);
 	const painted = (page: Page) => page.evaluate(() => document.querySelectorAll('.family-portrait-painted').length);
+	/** Placeholders not yet swapped for a painted portrait. */
+	const waiting = (page: Page) => page.evaluate(() => document.querySelectorAll('svg.family-portrait').length);
 
 	async function heirs(page: Page, count: number, query = ''): Promise<void> {
 		await bootGame(page, `setpiece-family-${count}-${query || 'webgl'}`, query);
@@ -90,12 +92,17 @@ test.describe('family tree portraits', () => {
 		expect(await stats(page)).toEqual({ painted: 2, cached: 2 });
 	});
 
-	/** In the page, the moment the first portrait paints: run `action` ('close' or 'map') and return the count. */
+	/**
+	 * In the page, open the Family tab and, the moment the first portrait paints, run `action` ('close' or 'map');
+	 * returns the count then. Opening and watching share one call: as two, a runner that stalled between them let
+	 * the queue paint on before the watch began, and the count came back as 2 or more (#387).
+	 */
 	const atFirstPaint = (page: Page, action: 'close' | 'map') =>
 		page.evaluate(
 			(act) =>
 				new Promise<number>((done) => {
-					const g = window.__game as unknown as { familyPortraits: Stats; do(a: string): void };
+					const g = window.__game as unknown as { familyPortraits: Stats; do(a: string, tab?: string): void };
+					g.do('openMenu', 'family');
 					const poll = () => {
 						if (g.familyPortraits.painted < 1) return void requestAnimationFrame(poll);
 						if (act === 'close') g.do('closeMenu');
@@ -119,22 +126,21 @@ test.describe('family tree portraits', () => {
 
 	test('stop painting when the menu closes, so none paint during play', async ({ page }) => {
 		await fiveHeirs(page, 'setpiece-family-close');
-		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
-		const atClose = await atFirstPaint(page, 'close');
-		expect(atClose).toBe(1);
+		expect(await atFirstPaint(page, 'close')).toBe(1);
 		await page.waitForFunction(() => !(window.__game as unknown as { paused: boolean }).paused);
 		// Frames of play, twice what the queue needs: it would paint one portrait a frame if it were still running.
 		await frames(page, QUEUED * 2);
 		expect((await stats(page)).painted).toBe(1);
+		expect(await waiting(page)).toBe(QUEUED);
 	});
 
 	test('stop painting when the menu switches to another tab', async ({ page }) => {
 		await fiveHeirs(page, 'setpiece-family-tab');
-		await page.evaluate(() => window.__game!.do('openMenu', 'family'));
 		expect(await atFirstPaint(page, 'map')).toBe(1);
 		expect(await page.evaluate(() => (window.__game as unknown as { menuTab: string }).menuTab)).toBe('map');
 		await frames(page, QUEUED * 2);
 		expect((await stats(page)).painted).toBe(1);
+		expect(await waiting(page)).toBe(QUEUED);
 	});
 
 	test('keep the placeholders without a renderer', async ({ page }) => {

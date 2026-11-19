@@ -47,6 +47,8 @@ export class TeachPanel {
 		this.root.className = 'hud-teach';
 		this.root.id = 'hud-teach';
 		this.root.hidden = true;
+		// Speech bubbles keep above it while it shows (#374).
+		this.root.dataset.keepClear = 'above';
 		const list = document.createElement('ul');
 		for (const step of TEACH_STEPS) {
 			const row = document.createElement('li');

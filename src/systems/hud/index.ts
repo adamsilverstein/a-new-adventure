@@ -430,10 +430,12 @@ export function createHudSystem(): GameSystem {
 	}
 
 	/**
-	 * What a bubble beside its speaker keeps under (#339): the HUD's top corners
-	 * (hearts and pouch, generation and heir) and any overlay box another system
-	 * marks `data-keep-clear="true"` (settings/'s minimap while it shows), in the
-	 * overlay's px.
+	 * What a speech bubble (above or beside its speaker, #339, #356) and a
+	 * page of the note (#376) keep under: the HUD's top corners (hearts and
+	 * pouch, generation and heir) and any overlay box another system marks
+	 * `data-keep-clear="true"` (settings/'s minimap while it shows), in the
+	 * overlay's px. A bubble also keeps above the boxes marked
+	 * `data-keep-clear="above"` (the first-run controls panel, #374).
 	 */
 	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]'): ScreenRect[] {
 		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
@@ -820,7 +822,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => cornerBoxes(rect));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => ({ under: cornerBoxes(rect), over: cornerBoxes(rect, '[data-keep-clear="above"]') }));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

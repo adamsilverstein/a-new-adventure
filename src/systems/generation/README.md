@@ -6,7 +6,7 @@ Run lifecycle and the heir handoff: starts runs, ends them on death, advances th
 |---|---|
 | Emits | `generation:started`, `region:event` (the river's turn, right after `generation:started`), `room:changed` (one per change, after those), `run:started`, `run:ended`, `item:granted`, `note:shown`, and for the stash: `cinematic:request`, `chest:opened` (`kind: 'stash'`), `stash:opened`, `bark:show` |
 | Consumes | `game:ready` (first run), `run:continue` (start the next heir's run), `player:died` (decide the next heir), `chest:opened` with `kind: 'inherited'`, `room:entered` / `room:exited` (stash chests), and deeds: `breakable:smashed`, `wall:broken`, `enemy:died`, `spell:attack`, `room:entered`, `guardian:resolved`, `loot:banked`, `kingdom:reset` |
-| Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, `.regionEvents`, slice `systems.generation` (with the flood clock, `riverReachedIn`) |
+| Writes | `kingdom.generation`, `.heir` (with `.look`), `.history` (with each heir's `look` and `changes`), `.inheritedChest`, `kingdom.room(id).stateId` / `.changedInGeneration`, `.regionEvents`, slice `systems.generation` (with the flood clock, `riverReachedIn`, and the living heir's `deeds`), and `save()` after a guardian deed and on `pagehide` / `visibilitychange` while deeds are unsaved |
 | Reads | `world/rooms` (`ROOMS`, `changeableRooms()`), `ctx.run.pouch` and `.roomsVisited` at death |
 
 ## Lifecycle
@@ -32,6 +32,8 @@ sequenceDiagram
 The death record's `coinsLost` is first the pouch, then the relic's coins when loot/ emits `relic:dropped` on the same event (loose coins at death go in the relic too). `relic:recovered` adds `{ coins, by }` to the fallen heir's record's `recovered` and saves, for the Family tab (#212).
 
 `run:ended` fires at the handoff, with the run's length measured at death; if a reload lands mid-handoff, `game:ready` emits it before applying the pending heir. A broken cracked wall counts as one smash (`wall:broken`), not two. After a death the next run does not start on its own: hud/ shows "Continue as <heir>" and emits `run:continue { generation }`, and only then does generation/ emit `run:started`. That press is the prototype's "started run 2" signal (telemetry records death-to-continue time). A `run:continue` for any other generation, or a second one, is ignored. The first run at `game:ready`, including after a reload, starts without a prompt. The next heir is decided at death and saved, so a reload during the handoff lands on the same heir and changes (no rerolls); `game:ready` applies a pending handoff first.
+
+**Deeds survive a reload (#373).** What the living heir did in each room is kept in the slice's `deeds`, not in memory, so a reload mid-run still scores, changes and tells it. A guardian deed is saved at once (guardian/ saves before it emits `guardian:resolved`). Smashes, fights, Ember hits and visits don't save on their own: they go out with the next save from any system, and generation/ saves on the way out of the page if any are unsaved. The deeds are emptied at the handoff and again at `run:continue`, so the next heir starts with none. Not kept: which swarm groups were already counted (the room respawns on a reload, and fighting it again is a second fight), and the run's banked total and start time.
 
 ## Which rooms change
 
@@ -136,4 +138,4 @@ Author it in `world/rooms/variants.ts` or the room's file (see world/'s README).
 
 ## Debug
 
-`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (this run, per room), `__game.history`, `__game.changeableRooms`, `__game.regionEvents`, `__game.riverReachedIn` (the flood clock). Stashes are in `__game.kingdom.stashes`.
+`__game.do('nextGeneration')` (die where you stand and hand over now), `__game.do('continueRun')` (press continue), `__game.awaitingContinue` (generation waiting on continue, or null), `__game.generationChanges` (changes per generation), `__game.pendingHeir`, `__game.deeds` (the living heir's, per room, from the save), `__game.history`, `__game.changeableRooms`, `__game.regionEvents`, `__game.riverReachedIn` (the flood clock). Stashes are in `__game.kingdom.stashes`.

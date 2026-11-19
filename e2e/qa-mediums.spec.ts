@@ -1,11 +1,11 @@
 import { expect, test, type Page } from '@playwright/test';
-import { twoRegions } from '../src/systems/settings/fixtures';
+import { twoMarks, twoRegions } from '../src/systems/settings/fixtures';
 import { ROOMS } from '../src/systems/world/rooms';
 import { bootGame } from './game';
 
 /**
  * The two Medium findings from M3a QA (#336): the map's description line, and what a barred door says.
- * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots the doors into docs/pr-media/336/ and the map into docs/pr-media/364/; `before` (run on the
+ * `PR_MEDIA=before` or `PR_MEDIA=after` also shoots the doors into docs/pr-media/336/ and the map into docs/pr-media/364/ and docs/pr-media/375/; `before` (run on the
  * code as it was) only shoots, since the checks are what the fix made true.
  */
 const BEFORE = process.env.PR_MEDIA === 'before';
@@ -137,9 +137,9 @@ function expectDescribed(at: Awaited<ReturnType<typeof mapView>>, note: string):
 	expect(Math.abs(at.detail.right - at.view.right), `${note}: line ends at the panel's right`).toBeLessThanOrEqual(1);
 }
 
-async function bootMap(page: Page, kingdom: string, view = { width: 1280, height: 720 }): Promise<void> {
+async function bootMap(page: Page, kingdom: string, view = { width: 1280, height: 720 }, fixture = twoRegions): Promise<void> {
 	await page.setViewportSize(view);
-	const save = twoRegions(kingdom);
+	const save = fixture(kingdom);
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
 	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
@@ -193,10 +193,11 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 	}
 
 	// The short layout (#364): no room is too far out, too long-named or too long-described to fit, and what the
-	// two-line cap cuts is never a coin count.
-	for (const view of [{ width: 960, height: 540 }, { width: 1280, height: 720 }]) {
-		test(`every known room in turn, at 200% text on ${view.width}x${view.height}`, async ({ page }) => {
-			await bootMap(page, `qa-map-every-${view.height}`, view);
+	// two-line cap cuts is never a coin count. Again with a pouch and a chest together in four rooms (#375).
+	const EVERY = [{ width: 960, height: 540 }, { width: 1280, height: 720 }].flatMap((view) => [false, true].map((both) => ({ view, both })));
+	for (const { view, both } of EVERY) {
+		test(`every known room in turn, at 200% text on ${view.width}x${view.height}${both ? ', with two marks in four rooms' : ''}`, async ({ page }) => {
+			await bootMap(page, `qa-map-every-${view.height}${both ? '-both' : ''}`, view, both ? twoMarks : twoRegions);
 			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
 			await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 			await expect(page.locator('#map-village')).toBeFocused();
@@ -204,6 +205,7 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 			expect(ids.length).toBeGreaterThan(20);
 			const cutWithCoins: string[] = [];
 			let marked = 0;
+			let twice = 0;
 			for (const id of ids) {
 				await page.locator(`#${id}`).focus();
 				expectDescribed(await mapView(page), id);
@@ -226,6 +228,10 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 					const letters = [...range.getClientRects()];
 					const marks = [...room.querySelectorAll('.map-mark')].map((m) => m.getBoundingClientRect());
 					const onName = marks.some((m) => letters.some((l) => m.left < l.right && m.right > l.left && m.top < l.bottom && m.bottom > l.top));
+					// In em of the room's own text: how far the marks stand from the letters beside them, and how wide the tell is drawn.
+					const em = parseFloat(getComputedStyle(room).fontSize);
+					const beside = marks.flatMap((m) => letters.filter((l) => m.top < l.bottom && m.bottom > l.top).map((l) => (m.left - l.right) / em));
+					const tell = room.querySelector('.map-icon');
 					// Each coin count in the line, where it is drawn: wholly inside the line's box, and not the place the ellipsis took.
 					const text = line.firstChild as Text;
 					const inner = { top: line.getBoundingClientRect().top, bottom: line.getBoundingClientRect().top + line.clientTop + line.clientHeight };
@@ -240,27 +246,90 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 						lines: (line.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom)) / one,
 						marks: marks.length,
 						onName,
+						clear: beside.length ? Math.min(...beside) : null,
+						tell: tell ? tell.getBoundingClientRect().width / em : null,
 						coins,
 						cut: line.scrollHeight > line.clientHeight + 1,
 						shown: line.textContent!,
 						label: room.getAttribute('aria-label')!,
 					};
 				});
-				if (process.env.PR_MEDIA && (id === 'map-weir' || id === 'map-well-yard')) await page.screenshot({ path: `docs/pr-media/364/${id}-${view.width}x${view.height}-200-${process.env.PR_MEDIA}.png` });
+				if (process.env.PR_MEDIA && both && (id === 'map-woodcutter-camp' || id === 'map-reed-shallows')) await page.screenshot({ path: `docs/pr-media/375/${id}-${view.width}x${view.height}-200-${process.env.PR_MEDIA}.png` });
+				if (BEFORE) continue;
+				if (process.env.PR_MEDIA && !both && (id === 'map-weir' || id === 'map-well-yard')) await page.screenshot({ path: `docs/pr-media/364/${id}-${view.width}x${view.height}-200-${process.env.PR_MEDIA}.png` });
 				expect(fit.nameInside, `${id}: the name is inside its room`).toBe(true);
 				expect(fit.lines, `${id}: the line keeps to two lines`).toBeLessThanOrEqual(2.05);
 				expect(fit.onName, `${id}: no mark sits on the name's letters`).toBe(false);
 				expect(fit.coins, `${id}: every coin count is shown in full`).toEqual(fit.coins.map(() => true));
 				// The label keeps the reading order: how the room changed, then what is in it.
-				if (fit.coins.length) expect(fit.label, id).toMatch(/(Changed|rose|sank) in generation \d+: .*\d+ coins/);
+				if (fit.coins.length && !fit.label.includes('As it always was')) expect(fit.label, id).toMatch(/(Changed|rose|sank) in generation \d+: .*\d+ coins/);
 				if (fit.coins.length && fit.cut) cutWithCoins.push(`${id}: ${fit.shown}`);
 				marked += fit.marks ? 1 : 0;
+				if (fit.marks < 2) continue;
+				twice++;
+				// A pouch and a chest take no more of the room than one mark does: the tell is drawn at a size that
+				// reads (1.4em when nothing squeezes it) and the name stands off both marks (#375).
+				if (fit.tell !== null) expect(fit.tell, `${id}: the tell keeps a readable size`).toBeGreaterThanOrEqual(0.9);
+				if (fit.clear !== null) expect(fit.clear, `${id}: the name stands clear of both marks`).toBeGreaterThanOrEqual(0.2);
 			}
+			if (BEFORE) return;
+			expect(twice, 'rooms with both a pouch and a chest').toBe(both ? 4 : 0);
 			expect(marked, 'rooms with a pouch or chest mark').toBeGreaterThanOrEqual(2);
 			// On the smallest screen the fixture has a pouch in a room whose line is cut: the count comes before the cut.
 			if (view.height === 540) expect(cutWithCoins.join('\n')).toMatch(/^map-weir: Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /m);
 		});
 	}
+
+	// The line's order belongs to the layout: when the window shrinks under a room already selected, the line
+	// is written again pouch first, and back again when the window grows (#375).
+	test('a pouch room stays selected while the window shrinks to 960x540, at 200% text', async ({ page }) => {
+		await bootMap(page, 'qa-map-shrink', { width: 1920, height: 1080 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		await page.locator('#map-weir').focus();
+		const line = page.locator('#map-detail');
+		const tall = "Weir, the river. Changed in generation 4: The weir broke and its boards jammed across the tailrace. Cael's lost pouch, 12 coins.";
+		await expect(line).toHaveText(tall);
+		await page.setViewportSize({ width: 960, height: 540 });
+		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
+		await expect(page.locator('#map-weir')).toBeFocused();
+		if (process.env.PR_MEDIA) await page.screenshot({ path: `docs/pr-media/375/map-weir-shrunk-960x540-200-${process.env.PR_MEDIA}.png` });
+		if (BEFORE) return;
+		await expect(line).toHaveText(/^Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /);
+		// The count is drawn inside the line's two lines, not under the cut.
+		const shown = await line.evaluate((el) => {
+			const range = document.createRange();
+			const text = el.firstChild as Text;
+			const at = el.textContent!.indexOf('12 coins');
+			range.setStart(text, at);
+			range.setEnd(text, at + '12 coins'.length);
+			const box = el.getBoundingClientRect();
+			return [...range.getClientRects()].every((r) => r.height > 0 && r.top >= box.top - 1 && r.bottom <= box.top + el.clientTop + el.clientHeight + 1);
+		});
+		expect(shown, 'the coin count is shown in full').toBe(true);
+		// And the room is still in view over the line, though the panel is now a third of the height.
+		expectDescribed(await mapView(page), 'the weir, after the window shrank');
+		await page.setViewportSize({ width: 1920, height: 1080 });
+		await expect(line).toHaveText(tall);
+	});
+
+	// A returning player has 200% text saved, so nothing has set the short layout when the page loads.
+	test('the first line after a tab switch leads with the pouch, with 200% text saved before the page loads', async ({ page }) => {
+		await bootMap(page, 'qa-map-first', { width: 960, height: 540 }, (kingdom) => {
+			const save = twoRegions(kingdom);
+			save.relics.push({ id: 'relic-village', roomId: 'village', position: { x: 3, y: 0, z: 3 }, coins: 9, generation: 4, heirName: 'Della' });
+			return save;
+		});
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.reload();
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		await page.waitForFunction(() => (window.__game as Any).ctx.entities.player.controllable);
+		await page.evaluate(() => window.__game!.do('openMenu'));
+		// By the tab row, so focus stays on the tab and no room's focus writes the line.
+		await page.locator('#tab-map').click();
+		await expect(page.locator('#tab-map')).toBeFocused();
+		await expect(page.locator('#map-detail')).toHaveText(/^Village square, the village\. Della's lost pouch, 9 coins\. /);
+	});
 
 	for (const view of [{ width: 1280, height: 720 }, { width: 960, height: 540 }]) {
 		test(`by gamepad: the d-pad walks up to the river and the line follows, at 200% text${view.height === 720 ? '' : ` on ${view.width}x${view.height}`}`, async ({ page }) => {

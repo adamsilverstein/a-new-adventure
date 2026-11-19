@@ -96,8 +96,8 @@ export const content: RiverRoomContent = {
 		flooded: [prize('island-wreck', -1.6, 5.8)],
 	},
 	notes: {
-		'note.change.heron-island.overgrown': 'Reeds have closed the west shore of heron island. Dash over at the south end.',
-		'note.change.heron-island.flooded': 'High water cut the east end off heron island. The chest there is a dash further.',
+		'note.change.heron-island.overgrown': 'Reeds have closed the west shore of Heron island. Dash over at the south end.',
+		'note.change.heron-island.flooded': 'High water cut the east end off Heron island. The chest there is a dash further.',
 	},
 	places: [
 		{ state: 'overgrown', key: 'story.place.heron-island.overgrown', text: "Reeds stand thick along the island's west shore.", changedNow: true },

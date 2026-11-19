@@ -220,10 +220,14 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	return (notesFirst ? [name, ...notes, change] : [name, change, ...notes]).join('. ') + '.';
 }
 
-/** The Map tab: known rooms on a grid, each a button that shows its details below. */
-export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): void {
+/**
+ * The Map tab: known rooms on a grid, each a button that shows its details below. Returns a call that
+ * writes the shown room's line again and brings that room back into view, for when the layout turns
+ * short or tall under it (#375).
+ */
+export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): () => void {
 	grid.replaceChildren();
-	if (!known.length) return;
+	if (!known.length) return () => {};
 	const minX = Math.min(...known.map((r) => r.cell.x));
 	const minY = Math.min(...known.map((r) => r.cell.y));
 	const maxX = Math.max(...known.map((r) => r.cell.x));
@@ -246,6 +250,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	}
 	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
 	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
+	let shown: { room: MapRoom; reveal: () => void } | undefined;
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
@@ -270,9 +275,8 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
 		if (marked) cell.dataset.marks = String(marked);
-		cell.addEventListener('focus', () => {
-			detail.textContent = line(room);
-			// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
+		// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
+		const reveal = () => {
 			const panel = detail.parentElement;
 			if (!panel) return;
 			cell.scrollIntoView({ block: 'nearest' });
@@ -289,9 +293,23 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const after = box.right + ring - (left + panel.clientWidth);
 			if (before > 0) panel.scrollLeft -= before;
 			else if (after > 0) panel.scrollLeft += after;
+		};
+		cell.addEventListener('focus', () => {
+			shown = { room, reveal };
+			detail.textContent = line(room);
+			reveal();
 		});
 		grid.append(cell);
 	}
 	const here = known.find((r) => r.current);
-	detail.textContent = here ? line(here) : '';
+	shown = here && { room: here, reveal: () => {} };
+	const write = () => {
+		const text = shown ? line(shown.room) : '';
+		// Only when it differs: the line is read out, and the same words set again would be read again.
+		if (detail.textContent !== text) detail.textContent = text;
+		// The panel and the line have new sizes too, so the selected room may have gone under one of them.
+		shown?.reveal();
+	};
+	write();
+	return write;
 }

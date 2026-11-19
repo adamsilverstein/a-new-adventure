@@ -67,6 +67,8 @@ export function createSettingsSystem(): GameSystem {
 	let pauseWasHeld = false;
 	let mapWasHeld = false;
 	let tab: Tab = 'settings';
+	/** Writes the Map tab's line again for the layout it is in; set each time the map is drawn. */
+	let relineMap: () => void = () => {};
 	const minimap = new Minimap();
 	const layout = layoutRooms(ROOMS);
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
@@ -252,6 +254,8 @@ export function createSettingsSystem(): GameSystem {
 		const home = compact ? panels.get(tab)! : footer;
 		if (footHints.parentElement !== home) home.append(footHints);
 		dialog.toggleAttribute('data-compact', compact);
+		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
+		relineMap();
 	}
 
 	/**
@@ -318,7 +322,7 @@ export function createSettingsSystem(): GameSystem {
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();
-		if (next === 'map') renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
+		if (next === 'map') relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
 		fitFooter();
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();

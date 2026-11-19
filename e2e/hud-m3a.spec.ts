@@ -372,8 +372,11 @@ test.describe('hud M3a', () => {
 			const overlap = note.x < box.x + box.width && box.x < note.x + note.width && note.y < box.y + box.height && box.y < note.y + note.height;
 			expect(overlap, `note over ${sel}`).toBe(false);
 		}
-		// Each page waits to be read, then the next comes.
-		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${state.notePage!.pages}`, { timeout: 30_000 });
+		// Each page waits to be read, then the next comes. With the controls panel out of its way (#379) page 1 holds
+		// more words, each worth 0.35 s of reading, and software GL runs the clock slow: the wait follows the page.
+		const reading = state.notePage!.text.split(/\s+/).length * 350;
+		test.setTimeout(60_000 + reading);
+		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${state.notePage!.pages}`, { timeout: 20_000 + reading });
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 

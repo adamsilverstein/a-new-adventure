@@ -276,8 +276,9 @@ export function createHudSystem(): GameSystem {
 
 	/**
 	 * Lay the note out from sentence `from`, measured at the current text size. A page is as tall as
-	 * the screen allows and no taller than the room it has: the toast column grows upward, so with the
-	 * controls panel under it a tall page would climb over the hearts and coins (#376).
+	 * the screen allows and no taller than the room it has: the toast column grows upward, so a tall
+	 * page would climb over the hearts and coins (#376). Nothing stands under the note: the controls
+	 * panel waits until it has gone (#379).
 	 */
 	function layNote(from: number): void {
 		const rect = ctx.overlay.getBoundingClientRect();
@@ -467,6 +468,7 @@ export function createHudSystem(): GameSystem {
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
+		teach.held = !noteEl.hidden;
 		if (teach.mode === 'none' || paused) return;
 		const { input } = ctx;
 		if (teach.mode === 'controls') {
@@ -606,6 +608,8 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('note:shown', ({ text, author }) => {
 				noteAuthor.textContent = t('hud.note.author', { author });
 				noteEl.hidden = false;
+				// Before the pages are measured: the panel gives the note its room (#379).
+				teach.held = true;
 				noteParts = splitSentences(text);
 				notePageNow = 0;
 				layNote(0);
@@ -769,7 +773,7 @@ export function createHudSystem(): GameSystem {
 				barks: barks.lines(),
 				chronicle: chronicleEl.hidden ? null : chronicleEl.textContent,
 				spell: { state: spell.state, left: spell.left },
-				teach: { mode: teach.mode, text: teach.text, tried: teach.tried },
+				teach: { mode: teach.mode, text: teach.text, tried: teach.tried, held: teach.held, left: teach.secondsLeft },
 				guardian: { state: guardian.state, share: guardian.share, form: guardianForm },
 				dash: { left: dash.left, max: dash.max },
 				turn: turnEl.hidden ? null : turnEl.dataset.kind,

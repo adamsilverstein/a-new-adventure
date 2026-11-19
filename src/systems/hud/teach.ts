@@ -41,6 +41,7 @@ export class TeachPanel {
 	private readonly castRow = document.createElement('p');
 	private done = new Set<TeachStep>();
 	private left = 0;
+	private yielding = false;
 	mode: 'none' | 'controls' | 'cast' | 'deflect' = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
@@ -72,7 +73,7 @@ export class TeachPanel {
 		this.root.dataset.mode = 'controls';
 		for (const row of this.rows.values()) delete row.dataset.done;
 		this.setKeys(keys, device);
-		this.root.hidden = false;
+		this.root.hidden = this.yielding;
 	}
 
 	/** Redraw the key caps, e.g. after the player picks up a gamepad. */
@@ -93,9 +94,24 @@ export class TeachPanel {
 		}
 	}
 
-	/** Tick a step off. Once all four are done the panel lingers briefly, then goes. */
+	/**
+	 * Step aside for the heir's note, which shares the column and is read once (#379). The panel under
+	 * a note pushes it up over the hearts and coins. Whatever is up, or shown meanwhile, waits out of
+	 * sight with its time untouched and comes back when the note has gone.
+	 */
+	set held(on: boolean) {
+		if (this.yielding === on) return;
+		this.yielding = on;
+		this.root.hidden = on || this.mode === 'none';
+	}
+
+	get held(): boolean {
+		return this.yielding;
+	}
+
+	/** Tick a step off. Once all four are done the panel lingers briefly, then goes. Nothing is ticked out of sight. */
 	mark(step: TeachStep): void {
-		if (this.mode !== 'controls' || this.done.has(step)) return;
+		if (this.yielding || this.mode !== 'controls' || this.done.has(step)) return;
 		this.done.add(step);
 		this.rows.get(step)!.dataset.done = 'true';
 		if (this.done.size === TEACH_STEPS.length) this.left = Math.min(this.left, TEACH_DONE_SECONDS);
@@ -108,7 +124,7 @@ export class TeachPanel {
 		this.root.dataset.mode = 'cast';
 		delete this.castRow.dataset.done;
 		this.castRow.textContent = text;
-		this.root.hidden = false;
+		this.root.hidden = this.yielding;
 	}
 
 	/** One line on sending a bolt back, behind the Attack key caps. Replaces whatever is up. */
@@ -131,7 +147,7 @@ export class TeachPanel {
 		label.className = 'hud-teach-label';
 		label.textContent = text;
 		this.castRow.replaceChildren(caps, label);
-		this.root.hidden = false;
+		this.root.hidden = this.yielding;
 	}
 
 	/** The heir sent a bolt back: tick the deflect line off and let it go. */
@@ -147,11 +163,16 @@ export class TeachPanel {
 		this.root.hidden = true;
 	}
 
-	/** Count down in real seconds while play runs. */
+	/** Count down in real seconds while play runs and the panel can be seen. */
 	update(realDt: number): void {
-		if (this.mode === 'none') return;
+		if (this.mode === 'none' || this.yielding) return;
 		this.left -= realDt;
 		if (this.left <= 0) this.hide();
+	}
+
+	/** Real seconds the panel has left, for tests. */
+	get secondsLeft(): number {
+		return this.left;
 	}
 
 	/** Steps ticked off, for tests. */

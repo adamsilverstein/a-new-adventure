@@ -32,6 +32,11 @@ interface GenerationSlice {
 	pendingGrants?: string[];
 	/** The flood clock: the generation whose heir first entered the river, or null/absent. */
 	riverReachedIn?: number | null;
+	/**
+	 * What the living heir has done in each room, kept here so a reload mid-run
+	 * doesn't forget it (#373). Emptied at the handoff. Absent in older saves.
+	 */
+	deeds?: Record<RoomId, RoomDeeds>;
 }
 
 /**
@@ -44,7 +49,9 @@ export function createGenerationSystem(): GameSystem {
 	let slice: GenerationSlice;
 	let runSeq = 0;
 	let runStartS = 0;
-	let deeds: Record<RoomId, RoomDeeds> = {};
+	/** Deeds done since the last save, so leaving the page saves them. */
+	let unsaved = false;
+	const offs: (() => void)[] = [];
 	/** Swarm spawn groups already counted as a fight this run. */
 	const swarmsFought = new Set<string>();
 	let banked = 0;
@@ -54,7 +61,12 @@ export function createGenerationSystem(): GameSystem {
 	let saveNextStep = false;
 	let stashes: ReturnType<typeof createStashes>;
 
-	const deedsIn = (roomId: RoomId): RoomDeeds => (deeds[roomId] ??= emptyDeeds());
+	const deeds = (): Record<RoomId, RoomDeeds> => (slice.deeds ??= {});
+	/** The room's deeds, to add to. */
+	const deedsIn = (roomId: RoomId): RoomDeeds => {
+		unsaved = true;
+		return (deeds()[roomId] ??= emptyDeeds());
+	};
 
 	function changedThisGeneration(): RoomId[] {
 		const { rooms, generation } = ctx.kingdom.get();
@@ -65,7 +77,6 @@ export function createGenerationSystem(): GameSystem {
 
 	function startRun(): void {
 		const save = ctx.kingdom.get();
-		deeds = {};
 		swarmsFought.clear();
 		banked = 0;
 		runStartS = ctx.time.elapsed;
@@ -81,7 +92,7 @@ export function createGenerationSystem(): GameSystem {
 		const { changes, region } = planHandoff({
 			rooms: ROOMS,
 			records: save.rooms,
-			deeds,
+			deeds: deeds(),
 			seed: save.seed,
 			generation,
 			regionEvents: save.regionEvents,
@@ -94,7 +105,7 @@ export function createGenerationSystem(): GameSystem {
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
 			// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds, guardianForms(ROOMS, deeds, save.guardians)), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians)), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({
@@ -134,6 +145,8 @@ export function createGenerationSystem(): GameSystem {
 		});
 		slice.changes[next.generation] = made;
 		slice.pending = null;
+		// The fallen heir's deeds are spent; the next heir starts with none.
+		slice.deeds = {};
 		ctx.kingdom.save();
 		return { changes: made, region: next.region?.event ?? null };
 	}
@@ -162,6 +175,8 @@ export function createGenerationSystem(): GameSystem {
 	function continueRun(generation: number): void {
 		if (awaitingContinue === null || generation !== awaitingContinue) return;
 		awaitingContinue = null;
+		// Nothing between the handoff and the player's choice is the new heir's doing.
+		slice.deeds = {};
 		startRun();
 	}
 
@@ -185,6 +200,22 @@ export function createGenerationSystem(): GameSystem {
 			registerStrings({ ...STRINGS, ...STASH_STRINGS });
 			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
+			// A deed saved before a field was added still reads whole.
+			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
+			c.bus.on('kingdom:saved', () => void (unsaved = false));
+			// Smashing and fighting don't save on their own, and a reload should keep them: save on the way out, as loot/ does.
+			const onHide = () => {
+				if (unsaved) c.kingdom.save();
+			};
+			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
+			if (typeof window !== 'undefined') {
+				window.addEventListener('pagehide', onHide);
+				document.addEventListener('visibilitychange', onVisibility);
+				offs.push(
+					() => window.removeEventListener('pagehide', onHide),
+					() => document.removeEventListener('visibilitychange', onVisibility),
+				);
+			}
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
@@ -240,6 +271,8 @@ export function createGenerationSystem(): GameSystem {
 				const deed = guardianDeed(outcome);
 				if (!deed) return;
 				for (const id of [roomId, ...(GUARDIAN_ROOMS[guardianId] ?? [])]) deedsIn(id).guardian = deed;
+				// guardian/ saved before it sent this, so save again: a reload right after must not lose the deed.
+				c.kingdom.save();
 			});
 			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
 			c.bus.on('player:died', ({ roomId }) => {
@@ -275,7 +308,7 @@ export function createGenerationSystem(): GameSystem {
 			}) as never);
 			c.debug.expose('generationChanges', () => slice.changes);
 			c.debug.expose('pendingHeir', () => slice.pending);
-			c.debug.expose('deeds', () => deeds);
+			c.debug.expose('deeds', () => deeds());
 			c.debug.expose('history', () => c.kingdom.get().history);
 			c.debug.expose('regionEvents', () => c.kingdom.get().regionEvents);
 			c.debug.expose('riverReachedIn', () => slice.riverReachedIn ?? null);
@@ -291,6 +324,9 @@ export function createGenerationSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			stashes.frame(realDt);
+		},
+		dispose() {
+			for (const off of offs) off();
 		},
 	};
 }

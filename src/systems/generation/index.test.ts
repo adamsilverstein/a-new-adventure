@@ -248,3 +248,81 @@ describe('generation lifecycle', () => {
 		expect(second.types().indexOf('room:changed')).toBeGreaterThan(second.types().indexOf('generation:started'));
 	});
 });
+
+describe('deeds across a reload (#373)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+	const smash = (s: ReturnType<typeof setup>, n: number) => {
+		for (let i = 0; i < n; i++) s.bus.emit('breakable:smashed', { id: `pot-corridor:pot-${i}`, kind: 'pot', roomId: 'pot-corridor', position: at, direction: at });
+	};
+	const saved = (s: ReturnType<typeof setup>) => JSON.parse(s.storage.getItem('ana:kingdom:test')!).systems.generation.deeds as Record<string, RoomDeeds | undefined>;
+
+	it('keeps what the heir did before the reload, and adds to it after', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		smash(first, 2);
+		first.bus.emit('enemy:died', { id: 'pot-corridor:r1', kind: 'rusher', roomId: 'pot-corridor', position: at });
+		first.kingdom.save();
+
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.deeds()['pot-corridor']).toMatchObject({ smashed: 2, fought: 1 });
+		smash(s, 1);
+		expect(s.deeds()['pot-corridor']).toMatchObject({ smashed: 3, fought: 1 });
+		s.bus.emit('player:died', died('village'));
+		expect(s.kingdom.get().history[0]!.changes!.map((c) => c.roomId)).toContain('pot-corridor');
+	});
+
+	it('saves a guardian deed at once, since guardian/ saves before it tells of the outcome', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 1 });
+		expect(saved(s)['guardian-glade']).toMatchObject({ guardian: 'spared' });
+	});
+
+	it('starts the next heir with no deeds, on a continue or on a reload at either side of the handoff', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		smash(first, 2);
+		first.bus.emit('player:died', died('village'));
+		first.step(DT);
+		// Reload between death and handoff: the pending heir is applied, and the fallen heir's deeds go with them.
+		const mid = setup(first.storage);
+		mid.bus.emit('game:ready', { seed: 5 });
+		expect(mid.kingdom.get().generation).toBe(2);
+		expect(mid.deeds()['pot-corridor']).toBeUndefined();
+
+		first.step(HANDOFF_DELAY_S + 0.1);
+		expect(saved(first)['pot-corridor']).toBeUndefined();
+		first.bus.emit('run:continue', { generation: 2 });
+		expect(first.deeds()).toEqual({});
+	});
+
+	it('reads a save from before deeds were kept, and one whose deeds lack a newer field', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		const raw = JSON.parse(first.storage.getItem('ana:kingdom:test') ?? JSON.stringify(first.kingdom.toJSON()));
+		delete raw.systems.generation.deeds;
+		const old = new MemoryStorage();
+		old.setItem('ana:kingdom:test', JSON.stringify(raw));
+		const s = setup(old);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.deeds()).toEqual({});
+		smash(s, 1);
+		expect(s.deeds()['pot-corridor']).toMatchObject({ smashed: 1 });
+
+		raw.systems.generation.deeds = { 'pot-corridor': { smashed: 2 } };
+		const partial = new MemoryStorage();
+		partial.setItem('ana:kingdom:test', JSON.stringify(raw));
+		const p = setup(partial);
+		p.bus.emit('game:ready', { seed: 5 });
+		expect(p.deeds()['pot-corridor']).toEqual({ died: false, smashed: 2, brambles: 0, fought: 0, burned: 0, visited: false, guardian: null });
+	});
+
+	it('empties the deeds with a new kingdom', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		smash(s, 2);
+		s.kingdom.reset();
+		expect(s.deeds()).toEqual({});
+	});
+});

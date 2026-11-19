@@ -175,6 +175,39 @@ test('after a spare and a heir let past, the next heir gets the bridge iron once
 });
 
 /** PR media: `PR_MEDIA=1 npx playwright test troll-memory -g media` shoots the toll, the spare and the gift. */
+// #373: the run's deeds were held in memory only, so a reload before the heir fell lost the toll from the note and the bridge.
+test('a toll paid before a reload still mends the bridge and is told in the next heir\'s note', async ({ page }) => {
+	type Deeds = Record<string, { smashed: number; guardian: string | null } | undefined>;
+	const deeds = () => page.evaluate(() => (window.__game as unknown as { deeds: Deeds }).deeds);
+	// The whole pouch goes on the toll, so loot/ has nothing to save on the way out.
+	await atBridge(page, 'troll-reload', 30);
+	await page.evaluate((p) => (window.__game as Hook).ctx.entities.player.teleport(p), AT_POST);
+	await press(page, 'interact');
+	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'friendly');
+	// A smash saves nothing by itself: leaving the page has to. A wall drops no coin, so loot/ doesn't save here either.
+	await page.evaluate(() => (window.__game as Hook).emit('wall:broken', { id: 'wall', roomId: 'ruined-bridge', position: { x: 0, y: 0, z: 0 } }));
+	expect((await deeds())['ruined-bridge']).toMatchObject({ smashed: 1, guardian: 'paid' });
+
+	// The reload: back in through the save, since ?fresh would wipe it.
+	await page.goto('/?seed=1&skipIntro=1&kingdom=troll-reload&renderer=none');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
+	const kept = await deeds();
+	expect(kept['ruined-bridge']).toMatchObject({ smashed: 1, guardian: 'paid' });
+	expect(kept['bridge-foot']).toMatchObject({ guardian: 'paid' });
+
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => window.__game?.generation === 2, undefined, { timeout: 10_000 });
+	const after = await page.evaluate(() => {
+		const { rooms, inheritedChest } = (window.__game as unknown as { kingdom: { rooms: Record<string, { stateId: string }>; inheritedChest: { note: { text: string } } } }).kingdom;
+		return { bridge: rooms['ruined-bridge']?.stateId, foot: rooms['bridge-foot']?.stateId, note: inheritedChest.note.text };
+	});
+	expect(after).toMatchObject({ bridge: 'mended', foot: 'garden' });
+	expect(after.note).toContain("I paid the troll's toll. It has mended the bridge since.");
+	// The next heir starts with none of it.
+	expect((await deeds())['ruined-bridge']?.guardian ?? null).toBeNull();
+});
+
 test('media: the toll post, paying, the spare and the gift', async ({ page }) => {
 	test.skip(!process.env.PR_MEDIA, 'PR media only');
 	test.setTimeout(120_000);

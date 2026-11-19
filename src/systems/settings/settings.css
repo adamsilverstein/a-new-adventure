@@ -586,11 +586,22 @@
 
 /* The marks are pinned to the row the name now sits on: keep the name out from under them. */
 .ana-menu[data-compact] .map-room[data-marks] {
-	padding-inline-end: 1.5em;
+	padding-inline: 0.2em 1.3em;
 }
 
-.ana-menu[data-compact] .map-room[data-marks='2'] {
-	padding-inline-end: 2.7em;
+/* A little smaller and tighter to the corner there, which is the width a long name needs on wider fonts (#375). */
+.ana-menu[data-compact] .map-marks {
+	inset-inline-end: 0.15em;
+}
+
+.ana-menu[data-compact] .map-mark {
+	inline-size: 1em;
+	block-size: 1em;
+}
+
+/* A pouch and a chest stand one over the other, so the tell and the name keep the room one mark leaves them (#375). */
+.ana-menu[data-compact] .map-room[data-marks='2'] .map-marks {
+	flex-direction: column;
 }
 
 .ana-menu[data-compact] .map-detail {

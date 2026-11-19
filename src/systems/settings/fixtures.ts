@@ -189,3 +189,17 @@ export function riverFinds(kingdomId = 'river-finds'): KingdomSave {
 	find('lantern-moth', 5, 'Edmund', 'old-shrine', 'stash');
 	return save;
 }
+
+/**
+ * twoRegions with a lost pouch and an unopened chest together in four rooms,
+ * so each carries both map marks: one with no tell, two with a tell, and the
+ * longest name on the map (#375).
+ */
+export function twoMarks(kingdomId = 'two-marks'): KingdomSave {
+	const save = twoRegions(kingdomId);
+	for (const [i, roomId] of ['market-street', 'woodcutter-camp', 'reed-shallows', 'toll-house'].entries()) {
+		save.relics.push({ id: `relic-mark-${i}`, roomId, position: { x: 0, y: 0, z: 0 }, coins: 5 + i, generation: 4, heirName: 'Della' });
+		save.stashes.push({ ...save.stashes[0]!, id: `stash-mark-${i}`, roomId });
+	}
+	return save;
+}

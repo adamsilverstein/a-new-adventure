@@ -171,7 +171,7 @@ for (const view of VIEWS) {
 const KNOWN = ['back-alley', 'bramble-path', 'cellar', 'chapel', 'cracked-wall', 'dash-gap', 'ember-hollow', 'fallen-oak', 'forest-edge', 'guardian-glade', 'hunter-blind', 'market-street', 'mossy-bridge', 'mushroom-ring', 'old-shrine', 'pot-corridor', 'seal-stone', 'stag-approach', 'sunken-path', 'swarm-hive', 'thorn-maze', 'village', 'well-yard', 'woodcutter-camp', 'willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'toll-house', 'bridge-foot', 'stepping-stones', 'weir', 'otter-holt', 'ruined-bridge', 'old-ford', 'river-seal', 'heron-island'];
 const FLOODED = ['willow-gate', 'reed-shallows', 'mill-race', 'ferry-landing', 'heron-island', 'weir'];
 
-/** PR media for #356: `PR_MEDIA=after npx playwright test qa-lows-screen -g L8` (or `before`, on main) shoots Pip at 960x540 and 200% text. */
+/** PR media for #356: `PR_MEDIA=after npx playwright test qa-lows-screen -g "#356"` (or `before`, on main) shoots Pip at 960x540 and 200% text. */
 const shot356 = (page: Page, view: { width: number }, textScale: number, minimap: boolean, name: string) =>
 	process.env.PR_MEDIA && view.width === 960 && textScale === 2 && !minimap ? page.screenshot({ path: `docs/pr-media/356/${name}-${process.env.PR_MEDIA}.png` }) : Promise.resolve();
 
@@ -180,7 +180,7 @@ for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		for (const minimap of [false, true]) {
 			const withMap = minimap ? ', with the minimap always on' : '';
-			test(`L8: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
+			test(`#356: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
 				// The HUD is laid out the same with nothing drawn under it, and a frame costs far less.
 				await bootGame(page, `qa-l8-${view.width}-${textScale}-${minimap}`, process.env.PR_MEDIA ? '' : 'renderer=none');
@@ -213,7 +213,7 @@ for (const view of VIEWS) {
 							([x, z]) => {
 								const g = window.__game as Hook;
 								g.ctx.entities.player.teleport({ x, y: 0, z });
-								// Long enough for the camera to settle on the heir.
+								// The camera is most of the way to the heir by now, and still easing.
 								g.step(60);
 								g.press('interact');
 								g.step(2);

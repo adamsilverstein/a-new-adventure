@@ -589,8 +589,9 @@
 	padding-inline-end: 1.5em;
 }
 
-.ana-menu[data-compact] .map-room[data-marks='2'] {
-	padding-inline-end: 2.7em;
+/* A pouch and a chest stand one over the other, so the tell and the name keep the room one mark leaves them (#375). */
+.ana-menu[data-compact] .map-room[data-marks='2'] .map-marks {
+	flex-direction: column;
 }
 
 .ana-menu[data-compact] .map-detail {

@@ -435,8 +435,7 @@ export function createHudSystem(): GameSystem {
 	 * page of the note (#376) keep under: the HUD's top corners (hearts and
 	 * pouch, generation and heir) and any overlay box another system marks
 	 * `data-keep-clear="true"` (settings/'s minimap while it shows), in the
-	 * overlay's px. A bubble also keeps above the boxes marked
-	 * `data-keep-clear="above"` (the first-run controls panel, #374).
+	 * overlay's px.
 	 */
 	function cornerBoxes(rect: DOMRect, boxes = '.hud-tl, .hud-tr, [data-keep-clear="true"]'): ScreenRect[] {
 		return [...ctx.overlay.querySelectorAll<HTMLElement>(boxes)]
@@ -470,7 +469,8 @@ export function createHudSystem(): GameSystem {
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
-		teach.held = !noteEl.hidden;
+		// The note and a speaker's bubble are each read once; the panel waits for both (#379, #395).
+		teach.held = !noteEl.hidden || barks.speaking;
 		if (teach.mode === 'none' || paused) return;
 		const { input } = ctx;
 		if (teach.mode === 'controls') {
@@ -826,7 +826,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => ({ under: cornerBoxes(rect), over: cornerBoxes(rect, '[data-keep-clear="above"]') }));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

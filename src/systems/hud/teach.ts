@@ -48,8 +48,6 @@ export class TeachPanel {
 		this.root.className = 'hud-teach';
 		this.root.id = 'hud-teach';
 		this.root.hidden = true;
-		// Speech bubbles keep above it while it shows (#374).
-		this.root.dataset.keepClear = 'above';
 		const list = document.createElement('ul');
 		for (const step of TEACH_STEPS) {
 			const row = document.createElement('li');
@@ -97,9 +95,10 @@ export class TeachPanel {
 	}
 
 	/**
-	 * Step aside for the heir's note, which shares the column and is read once (#379). The panel under
-	 * a note pushes it up over the hearts and coins. Whatever is up, or shown meanwhile, waits out of
-	 * sight with its time untouched and comes back when the note has gone.
+	 * Step aside for the heir's note, which shares the column and is read once (#379), and for a
+	 * speaker's bubble, which has nowhere else to go on a small screen (#395). The panel under a note
+	 * pushes it up over the hearts and coins. Whatever is up, or shown meanwhile, waits out of sight
+	 * with its time untouched and comes back when the note or the bubble has gone.
 	 */
 	set held(on: boolean) {
 		if (this.yielding === on) return;

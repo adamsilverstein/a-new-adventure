@@ -467,18 +467,25 @@ export function createHudSystem(): GameSystem {
 		spell.setKey(castGlyph(), device());
 	}
 
+	/** The panel was held on the last frame drawn. */
+	let teachHolding = false;
+
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
 		// The note and a speaker's bubble are each read once; the panel waits for both (#379, #395).
-		teach.held = !noteEl.hidden || barks.speaking;
+		const hold = !noteEl.hidden || barks.speaking;
+		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
+		const starting = hold && !teachHolding;
+		teachHolding = hold;
+		teach.held = hold;
 		if (teach.mode === 'none' || paused) return;
 		const { input } = ctx;
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 			if (ctx.entities.player?.controllable) {
 				const m = input.move();
-				if (m.x !== 0 || m.y !== 0) teach.mark('move');
-				for (const step of ['attack', 'dash', 'interact'] as const) if (input.held(step)) teach.mark(step);
+				if (m.x !== 0 || m.y !== 0) teach.mark('move', starting);
+				for (const step of ['attack', 'dash', 'interact'] as const) if (input.held(step)) teach.mark(step, starting);
 			}
 		}
 		if (veil.hidden) teach.update(realDt);

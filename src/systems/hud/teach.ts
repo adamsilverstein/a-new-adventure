@@ -110,9 +110,12 @@ export class TeachPanel {
 		return this.yielding;
 	}
 
-	/** Tick a step off. Once all four are done the panel lingers briefly, then goes. Nothing is ticked out of sight. */
-	mark(step: TeachStep): void {
-		if (this.yielding || this.mode !== 'controls' || this.done.has(step)) return;
+	/**
+	 * Tick a step off. Once all four are done the panel lingers briefly, then goes. Nothing is ticked out of sight,
+	 * but for `starting`: what the heir was doing as the panel stepped aside, such as the Use that got someone talking (#395).
+	 */
+	mark(step: TeachStep, starting = false): void {
+		if ((this.yielding && !starting) || this.mode !== 'controls' || this.done.has(step)) return;
 		this.done.add(step);
 		this.rows.get(step)!.dataset.done = 'true';
 		if (this.done.size === TEACH_STEPS.length) this.left = Math.min(this.left, TEACH_DONE_SECONDS);

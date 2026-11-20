@@ -222,8 +222,8 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 
 /**
  * The Map tab: known rooms on a grid, each a button that shows its details below. Returns a call that
- * writes the shown room's line again and brings that room back into view, for when the layout turns
- * short or tall under it (#375).
+ * writes the shown room's line again and, if that room has focus, brings it back into view, for when
+ * the layout turns short or tall under it (#375).
  */
 export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): () => void {
 	grid.replaceChildren();
@@ -295,7 +295,8 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			else if (after > 0) panel.scrollLeft += after;
 		};
 		cell.addEventListener('focus', () => {
-			shown = { room, reveal };
+			// On a later reline only while the room still has focus: a map scrolled away by wheel stays where it was put.
+			shown = { room, reveal: () => document.activeElement === cell && reveal() };
 			detail.textContent = line(room);
 			reveal();
 		});
@@ -307,7 +308,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		const text = shown ? line(shown.room) : '';
 		// Only when it differs: the line is read out, and the same words set again would be read again.
 		if (detail.textContent !== text) detail.textContent = text;
-		// The panel and the line have new sizes too, so the selected room may have gone under one of them.
+		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
 		shown?.reveal();
 	};
 	write();

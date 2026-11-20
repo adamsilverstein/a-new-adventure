@@ -315,6 +315,48 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		await expect(line).toHaveText(tall);
 	});
 
+	// A resize brings a room back into view only while that room has focus (#389): the wheel may have taken the
+	// map somewhere else since, and a few pixels of window must not take it back.
+	const frames = (page: Page) => page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	const scrolled = (page: Page) => page.locator('#panel-map').evaluate((panel) => ({ top: panel.scrollTop, left: panel.scrollLeft }));
+	test('a map scrolled away by wheel, with no room in focus, stays put when the window resizes', async ({ page }) => {
+		await bootMap(page, 'qa-map-wheel', { width: 960, height: 540 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		await expect(page.locator('#map-village')).toBeFocused();
+		const at = await scrolled(page);
+		expect(at.top, 'the village is down the map').toBeGreaterThan(50);
+		// Focus leaves the room, as it does on a click beside the map, and the wheel goes to the top.
+		await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+		await page.locator('#panel-map').hover();
+		await page.mouse.wheel(0, -2000);
+		await expect.poll(() => scrolled(page)).toEqual({ top: 0, left: at.left });
+		await page.setViewportSize({ width: 970, height: 540 });
+		await frames(page);
+		expect(await scrolled(page), 'the map stays where the wheel left it').toEqual({ top: 0, left: at.left });
+		// Across the turn to the tall layout and back as well.
+		await page.setViewportSize({ width: 1920, height: 1080 });
+		await expect(page.locator('.ana-menu')).not.toHaveAttribute('data-compact', '');
+		await page.setViewportSize({ width: 960, height: 540 });
+		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
+		await frames(page);
+		expect((await scrolled(page)).top, 'and after the layout turned twice').toBe(0);
+	});
+
+	test('a room in focus comes back into view when the window resizes, though the wheel took the map away', async ({ page }) => {
+		await bootMap(page, 'qa-map-wheel-focus', { width: 960, height: 540 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		await expect(page.locator('#map-village')).toBeFocused();
+		await page.locator('#panel-map').hover();
+		await page.mouse.wheel(0, -2000);
+		await expect.poll(async () => (await scrolled(page)).top).toBe(0);
+		await page.setViewportSize({ width: 970, height: 540 });
+		await expect.poll(async () => (await scrolled(page)).top).toBeGreaterThan(50);
+		await expect(page.locator('#map-village')).toBeFocused();
+		expectDescribed(await mapView(page), 'the village, after the window resized');
+	});
+
 	// A returning player has 200% text saved, so nothing has set the short layout when the page loads.
 	test('the first line after a tab switch leads with the pouch, with 200% text saved before the page loads', async ({ page }) => {
 		await bootMap(page, 'qa-map-first', { width: 960, height: 540 }, (kingdom) => {

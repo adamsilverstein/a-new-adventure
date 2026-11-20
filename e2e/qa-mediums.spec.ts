@@ -269,7 +269,8 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 				twice++;
 				// A pouch and a chest take no more of the room than one mark does: the tell is drawn at a size that
 				// reads (1.4em when nothing squeezes it) and the name stands off both marks (#375). The limits leave room
-				// for CI's wider Linux fonts, which draw Reed shallows' tell at 0.86em and leave Woodcutter camp 0.18em.
+				// for the wider Linux fonts (DejaVu Sans), which draw Reed shallows' tell at 0.91em and leave Woodcutter
+				// camp 0.18em clear at 960x540.
 				if (fit.tell !== null) expect(fit.tell, `${id}: the tell keeps a readable size`).toBeGreaterThanOrEqual(0.8);
 				if (fit.clear !== null) expect(fit.clear, `${id}: the name stands clear of both marks`).toBeGreaterThanOrEqual(0.1);
 			}

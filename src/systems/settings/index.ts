@@ -257,6 +257,21 @@ export function createSettingsSystem(): GameSystem {
 		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
 		// Not while the map is out of sight: showing it draws it fresh.
 		if (tab === 'map' && dialog.open) relineMap();
+		reserveHints();
+	}
+
+	/** Holds the hints at the taller device's height, so a press that swaps them moves nothing under the pointer (#404). */
+	function reserveHints(): void {
+		if (!dialog.open) return;
+		const shown = footDevice;
+		footHints.style.minBlockSize = '';
+		let tallest = 0;
+		// The device in use goes last, so its hints are left showing.
+		for (const device of [shown === 'keyboard' ? 'gamepad' : 'keyboard', shown] as const) {
+			renderFooter(device);
+			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
+		}
+		footHints.style.minBlockSize = `${tallest}px`;
 	}
 
 	/**
@@ -413,6 +428,8 @@ export function createSettingsSystem(): GameSystem {
 		syncKingdom();
 		renderControls();
 		renderFooter(footDevice);
+		// New bindings can change either device's lines.
+		reserveHints();
 	}
 
 	/**

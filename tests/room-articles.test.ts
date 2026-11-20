@@ -6,7 +6,7 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, NO_ARTICLE_ROOMS, RIVER_NAMES, ROOM_PREPOSITIONS, ROOMS } from '../src/systems/world/rooms';
 
 /** Tokens a line fills with a room's name. */
-const PLACE_TOKENS = ['room', 'place', 'lastPlace', 'elderPlace', 'changedPlace', 'riverTurnPlace'];
+const PLACE_TOKENS = ['room', 'place', 'lastPlace', 'elderPlace', 'changedPlace', 'riverTurnPlace', 'stashPlace'];
 const PLACE = new RegExp(`\\{(${PLACE_TOKENS.join('|')})\\}`);
 
 /** A room's name as the game shows it: the river's own, and the room id for the rest, whose names world/ holds. */

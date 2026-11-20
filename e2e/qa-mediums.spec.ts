@@ -343,18 +343,81 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		expect((await scrolled(page)).top, 'and after the layout turned twice').toBe(0);
 	});
 
-	test('a room in focus comes back into view when the window resizes, though the wheel took the map away', async ({ page }) => {
-		await bootMap(page, 'qa-map-wheel-focus', { width: 960, height: 540 });
+	// The wheel does not move focus: the room the map opened on, or the last one clicked, is still the focused
+	// element when it has been scrolled out of view. Its place is the player's to keep.
+	const PATHS = [
+		{
+			name: 'opened by the map key',
+			open: async (page: Page) => {
+				// Focus the game itself: its canvas when it draws, the page body without a renderer (as in screens.spec.ts).
+				await page.evaluate(() => {
+					const canvas = document.querySelector('canvas');
+					if (canvas) canvas.focus();
+					else (document.activeElement as HTMLElement | null)?.blur();
+				});
+				await page.keyboard.press('Tab');
+				return 'map-village';
+			},
+		},
+		{
+			name: 'opened by the tab row, then a room clicked',
+			open: async (page: Page) => {
+				await page.evaluate(() => window.__game!.do('openMenu'));
+				await page.locator('#tab-map').click();
+				await page.locator('#map-village').scrollIntoViewIfNeeded();
+				await page.locator('#map-village').click();
+				return 'map-village';
+			},
+		},
+	];
+	for (const path of PATHS) {
+		test(`${path.name}: a focused room scrolled out of view by wheel stays out when the window resizes`, async ({ page }) => {
+			await bootMap(page, `qa-map-wheel-${PATHS.indexOf(path)}`, { width: 960, height: 540 });
+			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+			const id = await path.open(page);
+			await expect(page.locator(`#${id}`)).toBeFocused();
+			await expect(page.locator('#map-detail')).toHaveText(/^Village square/);
+			await page.locator('#panel-map').hover();
+			await page.mouse.wheel(0, -4000);
+			await expect.poll(async () => (await scrolled(page)).top).toBe(0);
+			await frames(page);
+			const at = await scrolled(page);
+			const below = async () => (await mapView(page)).room.top - (await mapView(page)).detail.top;
+			expect(await below(), 'the room is under the line, out of view').toBeGreaterThan(0);
+			await page.setViewportSize({ width: 970, height: 540 });
+			await frames(page);
+			expect(await scrolled(page), 'the map stays where the wheel left it').toEqual(at);
+			await page.setViewportSize({ width: 1920, height: 1080 });
+			await expect(page.locator('.ana-menu')).not.toHaveAttribute('data-compact', '');
+			await page.setViewportSize({ width: 960, height: 540 });
+			await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
+			await frames(page);
+			expect((await scrolled(page)).top, 'and after the layout turned twice').toBe(0);
+			await expect(page.locator(`#${id}`)).toBeFocused();
+			// The next key press brings the selection back, as any move does.
+			await page.keyboard.press('ArrowUp');
+			expectDescribed(await mapView(page), 'the next room by key');
+		});
+	}
+
+	test('a room in focus and still in view after a little wheel stays in view when the window resizes', async ({ page }) => {
+		await bootMap(page, 'qa-map-wheel-focus', { width: 1280, height: 720 });
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
 		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 		await expect(page.locator('#map-village')).toBeFocused();
+		const before = await scrolled(page);
 		await page.locator('#panel-map').hover();
-		await page.mouse.wheel(0, -2000);
-		await expect.poll(async () => (await scrolled(page)).top).toBe(0);
-		await page.setViewportSize({ width: 970, height: 540 });
-		await expect.poll(async () => (await scrolled(page)).top).toBeGreaterThan(50);
+		// Under one room's height: the village moves down the panel and part of it still shows over the line.
+		await page.mouse.wheel(0, -40);
+		await expect.poll(async () => (await scrolled(page)).top).toBe(before.top - 40);
+		await frames(page);
+		const moved = await mapView(page);
+		expect(moved.room.top, 'part of the room still shows').toBeLessThan(moved.detail.top);
+		await page.setViewportSize({ width: 960, height: 540 });
+		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
+		await frames(page);
 		await expect(page.locator('#map-village')).toBeFocused();
-		expectDescribed(await mapView(page), 'the village, after the window resized');
+		expectDescribed(await mapView(page), 'the village, after the window shrank');
 	});
 
 	// The line is drawn fresh each time the map is shown, so nothing writes it while another tab is up (#389).

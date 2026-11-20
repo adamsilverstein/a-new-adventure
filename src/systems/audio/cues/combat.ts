@@ -13,7 +13,7 @@ export const COMBAT_CUES = {
 		},
 		variants: [
 			// The flat of the blade: lower and fuller.
-			(s, t, pitch, gain) => s.noiseBurst(t, 0.16, 520 * pitch, 2000 * pitch, 0.9 * gain, 1.8, 0.045),
+			(s, t, pitch, gain) => s.noiseBurst(t, 0.16, 520 * pitch, 2000 * pitch, 1.05 * gain, 1.8, 0.045),
 			// A quick thin cut, with the flick of the tip after it.
 			(s, t, pitch, gain) => {
 				s.noiseBurst(t, 0.12, 1000 * pitch, 4000 * pitch, 1.4 * gain, 2.6, 0.028);

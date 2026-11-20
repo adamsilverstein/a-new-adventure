@@ -38,8 +38,8 @@ export const UI_CUES = {
 		wet: 0.2,
 		play(s, t, pitch, gain) {
 			const hz = (n: number) => (C5 / 2) * semis(n) * pitch;
-			s.pluck(t, 'nylon', hz(-12), 0.12 * gain, { vel: 0.7, damp: 0.55 });
-			s.pluck(t + 0.05, 'nylon', hz(-5), 0.1 * gain, { vel: 0.65, damp: 0.5 });
+			s.pluck(t, 'nylon', hz(-12), 0.15 * gain, { vel: 0.7, damp: 0.55 });
+			s.pluck(t + 0.05, 'nylon', hz(-5), 0.125 * gain, { vel: 0.65, damp: 0.5 });
 		},
 	},
 	/** Moving between options: one soft tick of a tine. */

@@ -4,7 +4,7 @@ import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
-import { KingdomStore } from '@core/kingdom';
+import { KINGDOM_SAVE_VERSION, KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { lookFor } from '@art/index';
 import { changeableRooms } from '../world/rooms';
@@ -380,5 +380,130 @@ describe('a new kingdom, then a reload (#391)', () => {
 			expect(savedKingdom(s).systems.generation.deeds ?? {}).toEqual({});
 			vi.unstubAllGlobals();
 		}
+	});
+});
+
+describe('the run across a reload (#392)', () => {
+	const bank = (s: ReturnType<typeof setup>, amount: number) => s.bus.emit('loot:banked', { amount, bankTotal: amount });
+	const lastRun = (s: ReturnType<typeof setup>) => ({ banked: s.kingdom.get().history.at(-1)!.coinsBanked, ms: s.of('run:ended').at(-1)!.durationMs });
+	const fall = (s: ReturnType<typeof setup>) => {
+		s.bus.emit('player:died', died());
+		s.step(HANDOFF_DELAY_S + 0.1);
+	};
+
+	it('counts the coins banked and the time played before the reload', () => {
+		const leave = page();
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(10);
+		bank(first, 5);
+		first.step(2);
+		// loot/ saves before it tells of the bank, so only leaving the page saves the count.
+		leave();
+
+		// A new session's clock starts at zero, and may tick before the game is ready.
+		const s = setup(first.storage);
+		s.step(1);
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(5);
+		bank(s, 3);
+		fall(s);
+		expect(lastRun(s).banked).toBe(8);
+		expect(lastRun(s).ms).toBeGreaterThan(16_900);
+		expect(lastRun(s).ms).toBeLessThan(17_200);
+	});
+
+	it('saves the time played on the way out even when nothing else is unsaved', () => {
+		const leave = page();
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(4);
+		leave();
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		fall(s);
+		expect(lastRun(s).ms).toBeGreaterThan(3_900);
+		expect(lastRun(s).ms).toBeLessThan(4_200);
+	});
+
+	it('starts the next heir from nothing, on a continue or on a reload at the Continue card', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(10);
+		bank(first, 5);
+		fall(first);
+		// Nothing banked or played behind the card is the next heir's.
+		bank(first, 9);
+		first.step(6);
+		first.kingdom.save();
+
+		const reloaded = setup(first.storage);
+		reloaded.bus.emit('game:ready', { seed: 5 });
+		reloaded.step(1);
+		bank(reloaded, 2);
+		fall(reloaded);
+		expect(reloaded.kingdom.get().history.map((r) => r.coinsBanked)).toEqual([5, 2]);
+		expect(lastRun(reloaded).ms).toBeGreaterThan(900);
+		expect(lastRun(reloaded).ms).toBeLessThan(1_200);
+
+		first.bus.emit('run:continue', { generation: 2 });
+		first.step(1);
+		bank(first, 2);
+		fall(first);
+		expect(first.kingdom.get().history.map((r) => r.coinsBanked)).toEqual([5, 2]);
+		expect(lastRun(first).ms).toBeGreaterThan(900);
+		expect(lastRun(first).ms).toBeLessThan(1_200);
+	});
+
+	it('stops the clock at the death, so a reload mid-handoff reports the same length', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(3);
+		first.bus.emit('player:died', died());
+		first.step(1);
+		first.kingdom.save();
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.of('run:ended')[0]!.durationMs).toBeGreaterThan(2_900);
+		expect(s.of('run:ended')[0]!.durationMs).toBeLessThan(3_200);
+		// The pending heir's run starts from nothing.
+		s.step(1);
+		fall(s);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
+	});
+
+	it('reads a save from before the run was kept, at the same save version', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		bank(first, 4);
+		first.step(3);
+		first.kingdom.save();
+		const raw = JSON.parse(first.storage.getItem('ana:kingdom:test')!);
+		expect(raw.systems.generation.run).toMatchObject({ banked: 4 });
+		expect(raw.version).toBe(KINGDOM_SAVE_VERSION);
+		expect(KINGDOM_SAVE_VERSION).toBe(1);
+		delete raw.systems.generation.run;
+		const old = new MemoryStorage();
+		old.setItem('ana:kingdom:test', JSON.stringify(raw));
+		const s = setup(old);
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(1);
+		bank(s, 3);
+		fall(s);
+		expect(lastRun(s).banked).toBe(3);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
+	});
+
+	it('starts a new kingdom from nothing', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(8);
+		bank(s, 6);
+		s.kingdom.reset();
+		s.step(1);
+		bank(s, 1);
+		fall(s);
+		expect(lastRun(s).banked).toBe(1);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
 	});
 });

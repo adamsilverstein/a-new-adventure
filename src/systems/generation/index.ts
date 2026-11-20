@@ -37,6 +37,18 @@ interface GenerationSlice {
 	 * doesn't forget it (#373). Emptied at the handoff. Absent in older saves.
 	 */
 	deeds?: Record<RoomId, RoomDeeds>;
+	/**
+	 * The living heir's run so far, kept here so a reload mid-run doesn't start
+	 * the count again (#392). Emptied at the handoff. Absent in older saves.
+	 */
+	run?: RunSoFar;
+}
+
+interface RunSoFar {
+	/** Coins this heir has banked. */
+	banked: number;
+	/** Seconds of game time played. The game clock starts at zero on every load, so the start time itself can't be kept. */
+	playedS: number;
 }
 
 /**
@@ -48,13 +60,15 @@ export function createGenerationSystem(): GameSystem {
 	let ctx: GameContext;
 	let slice: GenerationSlice;
 	let runSeq = 0;
+	/** When the run started on this session's clock: earlier than the load, by the time played before it. */
 	let runStartS = 0;
-	/** Deeds done since the last save, so leaving the page saves them. */
+	/** A run has started this session. Before that the saved run is not this clock's to overwrite. */
+	let started = false;
+	/** Deeds or banked coins since the last save, so leaving the page saves them. */
 	let unsaved = false;
 	const offs: (() => void)[] = [];
 	/** Swarm spawn groups already counted as a fight this run. */
 	const swarmsFought = new Set<string>();
-	let banked = 0;
 	let handoffAt: number | null = null;
 	/** Generation waiting on the player's "Continue as <heir>" (`run:continue`), or null. */
 	let awaitingContinue: number | null = null;
@@ -67,6 +81,9 @@ export function createGenerationSystem(): GameSystem {
 		unsaved = true;
 		return (deeds()[roomId] ??= emptyDeeds());
 	};
+	const runSoFar = (): RunSoFar => (slice.run ??= { banked: 0, playedS: 0 });
+	/** An heir is out in the kingdom: not fallen, and not waiting behind the Continue card. */
+	const running = (): boolean => started && handoffAt === null && awaitingContinue === null;
 	/** Between the handoff and the player's Continue nothing counts: the fallen heir is told and the next has not set out (#390). */
 	const behindCard = (): boolean => awaitingContinue !== null;
 
@@ -80,8 +97,9 @@ export function createGenerationSystem(): GameSystem {
 	function startRun(): void {
 		const save = ctx.kingdom.get();
 		swarmsFought.clear();
-		banked = 0;
-		runStartS = ctx.time.elapsed;
+		// A new heir's run is empty; after a reload it picks up where the save left it.
+		runStartS = ctx.time.elapsed - runSoFar().playedS;
+		started = true;
 		ctx.bus.emit('run:started', { runId: `g${save.generation}-r${++runSeq}`, generation: save.generation, heirName: save.heir.name });
 	}
 
@@ -115,7 +133,7 @@ export function createGenerationSystem(): GameSystem {
 				heirName: s.heir.name,
 				cause: 'died',
 				roomId,
-				coinsBanked: banked,
+				coinsBanked: runSoFar().banked,
 				coinsLost: ctx.run.pouch,
 				// What this heir's deeds changed for the next one, for the family tree.
 				look: s.heir.look,
@@ -147,8 +165,9 @@ export function createGenerationSystem(): GameSystem {
 		});
 		slice.changes[next.generation] = made;
 		slice.pending = null;
-		// The fallen heir's deeds are spent; the next heir starts with none.
+		// The fallen heir's deeds and run are spent; the next heir starts with none.
 		slice.deeds = {};
+		delete slice.run;
 		ctx.kingdom.save();
 		return { changes: made, region: next.region?.event ?? null };
 	}
@@ -179,6 +198,7 @@ export function createGenerationSystem(): GameSystem {
 		awaitingContinue = null;
 		// Nothing between the handoff and the player's choice is the new heir's doing.
 		slice.deeds = {};
+		delete slice.run;
 		startRun();
 	}
 
@@ -206,8 +226,9 @@ export function createGenerationSystem(): GameSystem {
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
 			c.bus.on('kingdom:saved', () => void (unsaved = false));
 			// Smashing and fighting don't save on their own, and a reload should keep them: save on the way out, as loot/ does.
+			// The time played is only ever saved along with something else, so a run under way saves it here too (#392).
 			const onHide = () => {
-				if (unsaved) c.kingdom.save();
+				if (unsaved || running()) c.kingdom.save();
 			};
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
 			if (typeof window !== 'undefined') {
@@ -222,6 +243,8 @@ export function createGenerationSystem(): GameSystem {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
 				awaitingContinue = null;
+				swarmsFought.clear();
+				runStartS = c.time.elapsed;
 				// The player asked for this kingdom, so it is saved on the way out and a reload keeps it, seed and all (#391).
 				unsaved = true;
 				stashes.leave();
@@ -281,7 +304,12 @@ export function createGenerationSystem(): GameSystem {
 				// guardian/ saved before it sent this, so save again: a reload right after must not lose the deed.
 				c.kingdom.save();
 			});
-			c.bus.on('loot:banked', ({ amount }) => void (banked += amount));
+			c.bus.on('loot:banked', ({ amount }) => {
+				if (behindCard()) return;
+				runSoFar().banked += amount;
+				// loot/ saved the bank before it sent this, so the count goes out with the next save.
+				unsaved = true;
+			});
 			c.bus.on('player:died', ({ roomId }) => {
 				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
 			});
@@ -316,6 +344,7 @@ export function createGenerationSystem(): GameSystem {
 			c.debug.expose('generationChanges', () => slice.changes);
 			c.debug.expose('pendingHeir', () => slice.pending);
 			c.debug.expose('deeds', () => deeds());
+			c.debug.expose('runSoFar', () => runSoFar());
 			c.debug.expose('history', () => c.kingdom.get().history);
 			c.debug.expose('regionEvents', () => c.kingdom.get().regionEvents);
 			c.debug.expose('riverReachedIn', () => slice.riverReachedIn ?? null);
@@ -326,6 +355,7 @@ export function createGenerationSystem(): GameSystem {
 				saveNextStep = false;
 				ctx.kingdom.save();
 			}
+			if (running()) runSoFar().playedS = ctx.time.elapsed - runStartS;
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
 			stashes.update(handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
 		},

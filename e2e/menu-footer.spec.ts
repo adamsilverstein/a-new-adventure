@@ -104,3 +104,54 @@ test('the footer is as tall for the pad as for the keyboard, and only the hints 
 	await expect(page.locator('#settings-menu')).toContainText('Left stick');
 	await expect(page.locator('#settings-menu')).not.toContainText('Arrow keys move and switch tabs');
 });
+
+// The short layout: the hints end the panel, so a panel scrolled to its end shows them.
+test('measuring the hints leaves a panel scrolled to its end where it was, at 960x540 and 200% text', async ({ page }) => {
+	await page.setViewportSize({ width: 960, height: 540 });
+	await addPad(page);
+	await bootGame(page, 'menu-footer-scrolled', RENDERER);
+	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+	await tap(page, 9);
+	await expect(page.locator('#settings-menu')).toHaveAttribute('data-compact', '');
+	const panel = page.locator('#panel-settings');
+	const end = await panel.evaluate((el) => (el.scrollTop = el.scrollHeight - el.clientHeight));
+	expect(end).toBeGreaterThan(100);
+	const top = () => panel.evaluate((el) => el.scrollTop);
+	expect(await top()).toBe(end);
+
+	// A settings change and a resize each measure again.
+	await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 0.5 }));
+	expect(await top(), 'after a settings change').toBe(end);
+	await page.setViewportSize({ width: 961, height: 540 });
+	await page.waitForFunction(() => innerWidth === 961);
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect(await top(), 'after a resize').toBe(end);
+});
+
+test('a rebind that makes the keyboard hints taller is measured at once, so the next key press moves nothing', async ({ page }) => {
+	await addPad(page);
+	await bootGame(page, 'menu-footer-rebind', RENDERER);
+	type Bindings = { keyboard: { attack: string[] } };
+	// Without a click on attack the keyboard's hints lose their aim line.
+	const withClick = await page.evaluate(() => {
+		const bindings = structuredClone(window.__game!.settings.bindings) as Bindings;
+		const all = structuredClone(bindings);
+		bindings.keyboard.attack = bindings.keyboard.attack.filter((code) => code !== 'Mouse0');
+		window.__game!.do('setSettings', { bindings });
+		return all;
+	});
+	expect(withClick.keyboard.attack).toContain('Mouse0');
+	await tap(page, 9);
+	await expect(page.locator('#pause-controls')).toHaveAttribute('data-device', 'gamepad');
+	const height = () => page.locator('.ana-menu-foot').evaluate((el) => el.getBoundingClientRect().height);
+	const short = await height();
+
+	// The click comes back while the menu is open and the pad's hints are showing.
+	await page.evaluate((bindings) => window.__game!.do('setSettings', { bindings }), withClick);
+	const tall = await height();
+	expect(tall, 'the footer makes room for the aim line').toBeGreaterThan(short);
+	await page.keyboard.press('ArrowDown');
+	await expect(page.locator('#pause-controls')).toHaveAttribute('data-device', 'keyboard');
+	await expect(page.locator('#pause-controls')).toContainText('cursor');
+	expect(await height()).toBe(tall);
+});

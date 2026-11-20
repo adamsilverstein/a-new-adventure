@@ -265,6 +265,9 @@ export function createSettingsSystem(): GameSystem {
 	function reserveHints(): void {
 		if (!dialog.open) return;
 		const shown = footDevice;
+		// On a short screen the hints end the panel, which is shorter mid-measure: keep its scroll from being clamped.
+		const panel = panels.get(tab)!;
+		const { scrollTop, scrollLeft } = panel;
 		footHints.style.minBlockSize = '';
 		let tallest = 0;
 		// The device in use goes last, so its hints are left showing.
@@ -273,6 +276,8 @@ export function createSettingsSystem(): GameSystem {
 			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
 		}
 		footHints.style.minBlockSize = `${tallest}px`;
+		panel.scrollTop = scrollTop;
+		panel.scrollLeft = scrollLeft;
 	}
 
 	/**

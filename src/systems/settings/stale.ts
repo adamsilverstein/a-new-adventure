@@ -23,7 +23,7 @@ export class StaleNotice {
 		const body = Object.assign(document.createElement('p'), { id: 'stale-body', textContent: t('settings.stale.body') });
 		Object.assign(this.button, { id: 'stale-load', type: 'button', className: 'ana-primary', textContent: t('settings.stale.load') });
 		this.root.id = 'stale-notice';
-		this.root.className = 'ana-menu ana-notice';
+		this.root.className = 'ana-notice';
 		this.root.setAttribute('role', 'alertdialog');
 		this.root.setAttribute('aria-labelledby', title.id);
 		this.root.setAttribute('aria-describedby', body.id);

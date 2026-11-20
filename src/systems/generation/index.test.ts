@@ -326,3 +326,30 @@ describe('deeds across a reload (#373)', () => {
 		expect(s.deeds()).toEqual({});
 	});
 });
+
+describe('behind the Continue card (#390)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+
+	it('records no deed between the handoff and the continue, so a reload there starts the heir with none', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.bus.emit('player:died', died('pot-corridor'));
+		first.step(HANDOFF_DELAY_S + 0.1);
+		expect(first.kingdom.get().generation).toBe(2);
+		// The fallen heir's room is still live behind the card.
+		first.bus.emit('enemy:died', { id: 'pot-corridor:r1', kind: 'rusher', roomId: 'pot-corridor', position: at });
+		first.bus.emit('enemy:died', { id: 'pot-corridor:s1.0', kind: 'swarm', roomId: 'pot-corridor', position: at });
+		first.bus.emit('breakable:smashed', { id: 'pot-corridor:pot-1', kind: 'pot', roomId: 'pot-corridor', position: at, direction: at });
+		first.bus.emit('breakable:smashed', { id: 'pot-corridor:bramble-1', kind: 'bramble', roomId: 'pot-corridor', position: at, direction: at });
+		first.bus.emit('wall:broken', { id: 'pot-corridor:wall', roomId: 'pot-corridor', position: at });
+		first.bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: null, doorId: null, spawn: at });
+		first.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 2 });
+		expect(first.deeds()).toEqual({});
+		first.kingdom.save();
+
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.kingdom.get().generation).toBe(2);
+		expect(s.deeds()).toEqual({});
+	});
+});

@@ -35,6 +35,8 @@ The death record's `coinsLost` is first the pouch, then the relic's coins when l
 
 **Deeds survive a reload (#373).** What the living heir did in each room is kept in the slice's `deeds`, not in memory, so a reload mid-run still scores, changes and tells it. A guardian deed is saved at once (guardian/ saves before it emits `guardian:resolved`). Smashes, fights, Ember hits and visits don't save on their own: they go out with the next save from any system, and generation/ saves on the way out of the page if any are unsaved. The deeds are emptied at the handoff and again at `run:continue`, so the next heir starts with none. Not kept: which swarm groups were already counted (the room respawns on a reload, and fighting it again is a second fight), and the run's banked total and start time.
 
+**Nothing counts behind the Continue card (#390).** From the handoff until `run:continue`, no deed is recorded. The fallen heir's story is already told and the next heir has not set out, so a reload while the card is up starts that heir with nothing.
+
 ## Which rooms change
 
 Rules live in `rules.ts` (pure, unit-tested). For the next generation:

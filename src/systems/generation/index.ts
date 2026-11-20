@@ -67,6 +67,8 @@ export function createGenerationSystem(): GameSystem {
 		unsaved = true;
 		return (deeds()[roomId] ??= emptyDeeds());
 	};
+	/** Between the handoff and the player's Continue nothing counts: the fallen heir is told and the next has not set out (#390). */
+	const behindCard = (): boolean => awaitingContinue !== null;
 
 	function changedThisGeneration(): RoomId[] {
 		const { rooms, generation } = ctx.kingdom.get();
@@ -244,12 +246,14 @@ export function createGenerationSystem(): GameSystem {
 
 			// A cracked wall also reports wall:broken; count it once. Brambles weigh less (see BRAMBLES_PER_SMASH).
 			c.bus.on('breakable:smashed', ({ roomId, kind }) => {
+				if (behindCard()) return;
 				if (kind === 'bramble') deedsIn(roomId).brambles++;
 				else if (kind !== 'cracked-wall') deedsIn(roomId).smashed++;
 			});
-			c.bus.on('wall:broken', ({ roomId }) => void deedsIn(roomId).smashed++);
+			c.bus.on('wall:broken', ({ roomId }) => void (behindCard() || deedsIn(roomId).smashed++));
 			// A swarm is one fight, not one per critter: its ids are `<room>:<spawn>.<n>`.
 			c.bus.on('enemy:died', ({ id, kind, roomId }) => {
+				if (behindCard()) return;
 				if (kind === 'swarm') {
 					const group = id.replace(/\.\d+$/, '');
 					if (swarmsFought.has(group)) return;
@@ -260,16 +264,17 @@ export function createGenerationSystem(): GameSystem {
 			// Ember hits scorch the room they land in; heavy use reads as a fight there.
 			c.bus.on('spell:attack', () => {
 				const roomId = c.entities.currentRoomId;
-				if (roomId) deedsIn(roomId).burned++;
+				if (roomId && !behindCard()) deedsIn(roomId).burned++;
 			});
 			c.bus.on('room:entered', ({ roomId }) => {
+				if (behindCard()) return;
 				deedsIn(roomId).visited = true;
 				if (ROOMS[roomId]?.area === 'river' && slice.riverReachedIn == null) slice.riverReachedIn = c.kingdom.get().generation;
 			});
 			// A guardian's outcome is a deed in its room and the rooms that answer it (GUARDIAN_ROOMS).
 			c.bus.on('guardian:resolved', ({ guardianId, roomId, outcome }) => {
 				const deed = guardianDeed(outcome);
-				if (!deed) return;
+				if (!deed || behindCard()) return;
 				for (const id of [roomId, ...(GUARDIAN_ROOMS[guardianId] ?? [])]) deedsIn(id).guardian = deed;
 				// guardian/ saved before it sent this, so save again: a reload right after must not lose the deed.
 				c.kingdom.save();

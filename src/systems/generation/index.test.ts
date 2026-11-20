@@ -499,6 +499,40 @@ describe('the run across a reload (#392)', () => {
 		expect(savedKingdom(a)).toMatchObject({ generation: 2, bank: 12 });
 	});
 
+	it('reads an odd run in a hand-edited save as far as it makes sense, and never throws', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.kingdom.save();
+		const raw = JSON.parse(first.storage.getItem('ana:kingdom:test')!);
+		const cases: [unknown, { banked: number; playedS: number }][] = [
+			[{ banked: -2, playedS: -99 }, { banked: 0, playedS: 0 }],
+			[{ banked: '53', playedS: '12' }, { banked: 0, playedS: 0 }],
+			[{ banked: null, playedS: null }, { banked: 0, playedS: 0 }],
+			[{ banked: 7, playedS: 'soon' }, { banked: 7, playedS: 0 }],
+			[{ banked: 1e999, playedS: 30 }, { banked: 0, playedS: 30 }],
+			[{}, { banked: 0, playedS: 0 }],
+			[[], { banked: 0, playedS: 0 }],
+			[null, { banked: 0, playedS: 0 }],
+			['abc', { banked: 0, playedS: 0 }],
+			[7, { banked: 0, playedS: 0 }],
+			[{ banked: 4, playedS: 30 }, { banked: 4, playedS: 30 }],
+		];
+		for (const [run, kept] of cases) {
+			raw.systems.generation.run = run;
+			const odd = new MemoryStorage();
+			// JSON has no NaN or Infinity: 1e999 is written as null, as a hand edit to `1e999` reads as Infinity.
+			odd.setItem('ana:kingdom:test', JSON.stringify(raw).replace('"banked":null,"playedS":30', '"banked":1e999,"playedS":30'));
+			const s = setup(odd);
+			s.bus.emit('game:ready', { seed: 5 });
+			s.step(1);
+			bank(s, 3);
+			fall(s);
+			expect(lastRun(s).banked, JSON.stringify(run)).toBe(kept.banked + 3);
+			expect(lastRun(s).ms, JSON.stringify(run)).toBeGreaterThan(kept.playedS * 1000 + 900);
+			expect(lastRun(s).ms, JSON.stringify(run)).toBeLessThan(kept.playedS * 1000 + 1_200);
+		}
+	});
+
 	it('reads a save from before the run was kept, at the same save version', () => {
 		const first = setup();
 		first.bus.emit('game:ready', { seed: 5 });

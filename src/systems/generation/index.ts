@@ -51,6 +51,13 @@ interface RunSoFar {
 	playedS: number;
 }
 
+/** A saved run as far as it makes sense: a hand-edited save can hold anything, and a bad count is a run just begun. */
+function readRun(raw: unknown): RunSoFar {
+	const { banked, playedS } = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
+	return { banked: count(banked), playedS: count(playedS) };
+}
+
 /**
  * generation/ (#7): run lifecycle and the heir handoff. Records what each heir
  * did per room, and on death decides the next heir, the rooms that remember
@@ -224,6 +231,7 @@ export function createGenerationSystem(): GameSystem {
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			// A deed saved before a field was added still reads whole.
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
+			if (slice.run !== undefined) slice.run = readRun(slice.run);
 			c.bus.on('kingdom:saved', () => void (unsaved = false));
 			// Smashing and fighting don't save on their own, and a reload should keep them: save on the way out, as loot/ does.
 			// Only what this tab did since its last save. A tab left hidden doesn't step, so closing it

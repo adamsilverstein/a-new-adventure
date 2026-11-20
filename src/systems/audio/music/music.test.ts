@@ -2,36 +2,36 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
-import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, PAUSED_LEVEL } from '.';
+import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, noteVoice, PAUSED_LEVEL } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
-import { MusicDirector } from './director';
-import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
-import type { STEMS } from './score';
-import { LOOP_BEATS, SCORE, secondsPerBeat } from './score';
+import { MusicDirector, ROOM_HOPS } from './director';
+import { CALM_VILLAGE, depthLevel, isWounded, layerGains, type MusicState } from './mix';
+import { BEATS_PER_BAR, LOOP_BEATS, SCORE, SECTION_BARS, secondsPerBeat } from './score';
+import type { NoteEvent, StemId } from './score';
 import { LOOKAHEAD, notesBetween, Sequencer, type ScheduledNote } from './sequencer';
 
 const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 
 describe('layer gains', () => {
 	it('gives each game state its own mix', () => {
-		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0 });
+		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0, harmony: 0, descant: 0, wounded: 0 });
 		expect(layerGains(forest)).toMatchObject({ explore: 1, waltz: 0, combat: 0 });
 		expect(layerGains(forest).melody).toBeLessThan(0.5);
 		const fight = layerGains({ ...forest, enemies: 3 });
 		expect(fight.combat).toBe(1);
 		expect(fight.melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...CALM_VILLAGE, enemies: 1 })).toMatchObject({ combat: 1, waltz: 0.5 });
-		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1 });
+		expect(layerGains({ ...forest, guardian: true })).toMatchObject({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1 });
 		// The river (#283): its own falling ripple in place of the forest's arpeggio, and in place of it in the troll's fight.
 		const river: MusicState = { ...CALM_VILLAGE, area: 'river' };
 		expect(layerGains(river)).toMatchObject({ river: 1, explore: 0, waltz: 0, combat: 0 });
 		expect(layerGains(river).melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...river, guardian: true })).toMatchObject({ river: 0.6, explore: 0, combat: 1 });
 		expect(layerGains(forest).river).toBe(0);
-		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0 });
+		expect(layerGains({ ...forest, enemies: 2, mourning: true, depth: 2, wounded: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, harmony: 0, descant: 0, wounded: 0 });
 	});
 });
 
@@ -77,9 +77,13 @@ describe('sequencer', () => {
 	});
 
 	it('plays alternate-loop notes only on their loop', () => {
-		const first = notesBetween(SCORE.melody, 0, LOOP_BEATS).length;
-		const second = notesBetween(SCORE.melody, LOOP_BEATS, 2 * LOOP_BEATS).length;
-		expect(first).toBeGreaterThan(second);
+		const stem: NoteEvent[] = [
+			{ beat: 0, note: 0, dur: 1, vel: 1 },
+			{ beat: 1, note: 2, dur: 1, vel: 1, loops: 0 },
+			{ beat: 2, note: 4, dur: 1, vel: 1, loops: 1 },
+		];
+		expect(notesBetween(stem, 0, LOOP_BEATS).map((n) => n.note.note)).toEqual([0, 2]);
+		expect(notesBetween(stem, LOOP_BEATS, 2 * LOOP_BEATS).map((n) => n.note.note)).toEqual([0, 4]);
 		expect(notesBetween(SCORE.pad, LOOP_BEATS - 0.5, LOOP_BEATS + 0.5).every((n) => n.loop === 1)).toBe(true);
 	});
 });
@@ -89,7 +93,7 @@ describe('music', () => {
 		const fake = new FakeAudioContext();
 		let key = 7;
 		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { key: () => key });
-		const target = (id: (typeof STEMS)[number]) => (music.stems[id].gain as unknown as { target: number }).target;
+		const target = (id: StemId) => (music.stems[id].gain as unknown as { target: number }).target;
 		expect(target('melody')).toBe(1);
 		music.setState({ ...forest, enemies: 2 });
 		expect(target('combat')).toBe(1);
@@ -221,8 +225,11 @@ describe('the fight layer (#256)', () => {
 	};
 
 	it('varies bar to bar, with a fill closing every four-bar phrase', () => {
-		const bars = combatBars();
-		expect(bars).toHaveLength(16);
+		const all = combatBars();
+		expect(all).toHaveLength(48);
+		// The drums are the same sixteen bars under each section of the form.
+		const bars = all.slice(0, SECTION_BARS);
+		expect(all.slice(32)).toEqual(bars);
 		expect(new Set(bars).size).toBeGreaterThanOrEqual(5);
 		const fills = [3, 7, 11, 15];
 		for (const i of fills) {
@@ -322,5 +329,209 @@ describe('the fight layer (#256)', () => {
 		spawn('d');
 		die('d');
 		expect(clears).toEqual([false, false]);
+	});
+});
+
+describe('depth (#257)', () => {
+	it('counts doors from the village to every room', () => {
+		expect(ROOM_HOPS.village).toBe(0);
+		expect(ROOM_HOPS['market-street']).toBe(1);
+		expect(ROOM_HOPS['forest-edge']).toBe(3);
+		expect(ROOM_HOPS['guardian-glade']).toBe(10);
+		expect(ROOM_HOPS['willow-gate']).toBeGreaterThan(ROOM_HOPS['guardian-glade']!);
+	});
+
+	it('maps doors from the village and the generation to a level, the same every time', () => {
+		expect([0, 3, 4, 7, 8, 17].map((hops) => depthLevel(hops, 1))).toEqual([0, 0, 1, 1, 2, 2]);
+		// From the fourth heir on, everything is one level deeper.
+		expect([0, 3, 4, 8].map((hops) => depthLevel(hops, 3))).toEqual([0, 0, 1, 2]);
+		expect([0, 3, 4, 8].map((hops) => depthLevel(hops, 4))).toEqual([1, 1, 2, 2]);
+		expect(depthLevel(17, 40)).toBe(2);
+	});
+
+	it('brings in the second guitar, then the high twelve-string', () => {
+		const at = (depth: 0 | 1 | 2, more: Partial<MusicState> = {}) => layerGains({ ...forest, depth, ...more });
+		expect(at(0)).toMatchObject({ harmony: 0, descant: 0 });
+		expect(at(1).harmony).toBeGreaterThan(0);
+		expect(at(1).descant).toBe(0);
+		expect(at(2).harmony).toBe(at(1).harmony);
+		expect(at(2).descant).toBeGreaterThan(0);
+		// Depth adds; it takes nothing away.
+		for (const id of ['pad', 'melody', 'waltz', 'explore', 'river', 'combat'] as const) expect(at(2)[id]).toBe(at(0)[id]);
+		expect(at(2, { enemies: 2 }).harmony).toBeLessThan(at(2).harmony);
+		expect(at(2, { guardian: true })).toMatchObject({ harmony: 0, descant: 0 });
+	});
+
+	it('plays the second guitar on the nylon and the high line on the twelve-string', () => {
+		expect(new Set(SCORE.harmony.map((n) => noteVoice('harmony', n)))).toEqual(new Set(['nylon']));
+		expect(new Set(SCORE.descant.map((n) => noteVoice('descant', n)))).toEqual(new Set(['twelve']));
+		const tuneTop = Math.max(...SCORE.melody.map((n) => n.note));
+		expect(Math.min(...SCORE.descant.map((n) => n.note))).toBeGreaterThanOrEqual(tuneTop);
+	});
+
+	it('follows the room and the generation in the director', () => {
+		const bus = new EventBus<GameEvents>();
+		const d = new MusicDirector(bus, () => {});
+		const at = { x: 0, y: 0, z: 0 };
+		const enter = (roomId: string) => bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: at });
+		enter('village');
+		expect(d.state.depth).toBe(0);
+		enter('forest-edge');
+		expect(d.state.depth).toBe(0);
+		enter('bramble-path');
+		expect(d.state.depth).toBe(1);
+		enter('guardian-glade');
+		expect(d.state.depth).toBe(2);
+		bus.emit('run:started', { runId: 'r', generation: 4, heirName: 'D' });
+		enter('village');
+		expect(d.state.depth).toBe(1);
+		enter('bramble-path');
+		expect(d.state.depth).toBe(2);
+		enter('not-a-room');
+		expect(d.state.depth).toBe(1);
+	});
+});
+
+describe('low health (#257)', () => {
+	it('counts the last heart as wounded, but not a fallen heir', () => {
+		expect(isWounded(3, 3)).toBe(false);
+		expect(isWounded(1.25, 3)).toBe(false);
+		expect(isWounded(1, 3)).toBe(true);
+		expect(isWounded(0.25, 3.5)).toBe(true);
+		expect(isWounded(0, 3)).toBe(false);
+	});
+
+	it('pulls the tune back and brings in the heartbeat', () => {
+		const calm = layerGains(CALM_VILLAGE);
+		const hurt = layerGains({ ...CALM_VILLAGE, wounded: true });
+		expect(hurt.wounded).toBe(1);
+		expect(hurt.melody).toBeLessThan(calm.melody * 0.6);
+		expect(hurt.waltz).toBeLessThan(calm.waltz);
+		expect(hurt.pad).toBe(calm.pad);
+		expect(layerGains({ ...forest, depth: 2, wounded: true })).toMatchObject({ harmony: 0, descant: 0, explore: 1 });
+		expect(layerGains({ ...forest, enemies: 2, wounded: true })).toMatchObject({ combat: 1, wounded: 1 });
+		expect(layerGains({ ...forest, guardian: true, wounded: true }).wounded).toBeGreaterThan(0);
+	});
+
+	it('goes in on a hit to the last heart and out on a heal, a death or a new run', () => {
+		const bus = new EventBus<GameEvents>();
+		const seen: boolean[] = [];
+		const d = new MusicDirector(bus, (s) => seen.push(s.wounded));
+		const at = { x: 0, y: 0, z: 0 };
+		const hit = (hearts: number) => bus.emit('player:damaged', { amount: 1, hearts, maxHearts: 3, sourceId: 'x', position: at });
+		hit(2);
+		expect(d.state.wounded).toBe(false);
+		hit(1);
+		expect(d.state.wounded).toBe(true);
+		bus.emit('player:healed', { amount: 1, hearts: 2, maxHearts: 3 });
+		expect(d.state.wounded).toBe(false);
+		hit(1);
+		hit(0);
+		bus.emit('player:died', { position: at, roomId: 'village', sourceId: 'x' });
+		expect(d.state).toMatchObject({ wounded: false, mourning: true });
+		bus.emit('run:started', { runId: 'r', generation: 2, heirName: 'B' });
+		hit(1);
+		bus.emit('run:started', { runId: 'r2', generation: 3, heirName: 'C' });
+		expect(d.state).toMatchObject({ wounded: false, mourning: false });
+		expect(seen).toEqual([true, false, true, false, false, false, true, false]);
+	});
+
+	function setup() {
+		const fake = new FakeAudioContext();
+		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5 });
+		const played: ScheduledNote[] = [];
+		const play = (music as unknown as { play: (n: ScheduledNote) => void }).play.bind(music);
+		(music as unknown as { play: (n: ScheduledNote) => void }).play = (n) => {
+			played.push(n);
+			play(n);
+		};
+		const run = (until: number) => {
+			for (let t = fake.currentTime; t <= until; t += 1 / 60) {
+				fake.currentTime = t;
+				music.update(t);
+			}
+		};
+		return { fake, music, run, played };
+	}
+
+	it('starts the heartbeat on the next bar line of the shared clock and stops it when the heir is healed', () => {
+		const t = setup();
+		t.run(6);
+		expect(t.played.some((n) => n.stem === 'wounded')).toBe(false);
+		const hurt = t.fake.currentTime;
+		t.music.setState({ ...CALM_VILLAGE, wounded: true }, hurt);
+		t.run(hurt + 12);
+		const beats = t.played.filter((n) => n.stem === 'wounded');
+		expect(beats.length).toBeGreaterThanOrEqual(8);
+		// Nothing from before the change, and the first stroke within a bar of it, on a bar line.
+		expect(beats[0]!.time).toBeGreaterThanOrEqual(hurt);
+		expect(beats[0]!.time - hurt).toBeLessThanOrEqual(BEATS_PER_BAR * secondsPerBeat() + LOOKAHEAD);
+		const strokes = beats.filter((n) => noteVoice('wounded', n.note) === 'muted');
+		expect(strokes[0]!.beat % BEATS_PER_BAR).toBe(0);
+		for (const n of strokes) expect([0, 0.5]).toContain(n.beat % BEATS_PER_BAR);
+		for (const n of beats) expect(n.time).toBeCloseTo(t.music.seq.timeOf(n.beat), 9);
+		const healed = t.fake.currentTime;
+		t.music.setState(CALM_VILLAGE, healed);
+		t.run(healed + 10);
+		expect(t.played.filter((n) => n.stem === 'wounded' && n.time > healed + LOOKAHEAD)).toHaveLength(0);
+		const target = (id: StemId) => (t.music.stems[id].gain as unknown as { target: number }).target;
+		expect(target('wounded')).toBe(0);
+		expect(target('melody')).toBe(1);
+	});
+});
+
+describe('the whole loop (#257)', () => {
+	const run = (seconds: number) => {
+		const fake = new FakeAudioContext();
+		let seed = 1;
+		const noise = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise });
+		music.setState({ ...CALM_VILLAGE, area: 'forest', depth: 2, enemies: 2, wounded: true }, 0);
+		const played: ScheduledNote[] = [];
+		const play = (music as unknown as { play: (n: ScheduledNote) => void }).play.bind(music);
+		(music as unknown as { play: (n: ScheduledNote) => void }).play = (n) => {
+			played.push(n);
+			play(n);
+		};
+		for (let t = 0; t <= seconds; t += 1 / 60) {
+			fake.currentTime = t;
+			music.update(t);
+		}
+		return { fake, music, played };
+	};
+	const loop = LOOP_BEATS * secondsPerBeat();
+
+	it('schedules the same notes every time it is run', () => {
+		const key = (n: ScheduledNote) => `${n.stem}:${n.beat}:${n.note.note}:${n.time}`;
+		expect(run(50).played.map(key)).toEqual(run(50).played.map(key));
+	});
+
+	it('plays the second pass exactly one loop after the first, and stops every voice it starts', () => {
+		const t = run(loop + 30);
+		const first = t.played.filter((n) => n.beat < 24 && !n.note.drum && n.beat >= 6);
+		const again = t.played.filter((n) => n.beat >= LOOP_BEATS + 6 && n.beat < LOOP_BEATS + 24 && !n.note.drum);
+		expect(again.map((n) => [n.stem, n.note.note, n.time - loop])).toEqual(first.map((n) => [n.stem, n.note.note, expect.closeTo(n.time, 9)]));
+		// No voice is left running: each has a stop, and none outlives its note by more than a string rings.
+		const sources = t.fake.sources.filter((s) => s.started !== null && s.started > 1);
+		expect(sources.length).toBeGreaterThan(500);
+		for (const s of sources) {
+			expect(s.stopped).not.toBeNull();
+			expect(s.stopped! - s.started!).toBeLessThan(9);
+		}
+		// Across the repeat, no more voices are sounding than across the section changes inside the loop.
+		const sounding = (at: number) => sources.filter((s) => s.started! < at && s.stopped! > at).length;
+		const section = SECTION_BARS * BEATS_PER_BAR * secondsPerBeat();
+		expect(sounding(t.music.seq.timeOf(LOOP_BEATS))).toBeLessThanOrEqual(Math.max(sounding(t.music.seq.timeOf(0) + section), sounding(t.music.seq.timeOf(0) + 2 * section)) + 2);
+	});
+
+	it('reads the key at each section, not once every two minutes', () => {
+		const fake = new FakeAudioContext();
+		let reads = 0;
+		const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { key: () => (reads++, 0) });
+		for (let t = 0; t <= 45; t += 1 / 60) {
+			fake.currentTime = t;
+			music.update(t);
+		}
+		expect(reads).toBe(2);
 	});
 });

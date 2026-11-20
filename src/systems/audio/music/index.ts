@@ -5,10 +5,10 @@ import { makeNoise, Synth } from '../synth';
 import { RiverBed } from './ambience';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, SECTION_BARS, sectionAt, STEMS, type NoteEvent, type StemId } from './score';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 
-export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
+export { CALM_VILLAGE, depthLevel, layerGains, type MusicState } from './mix';
 export { riverLevel, RiverBed } from './ambience';
 
 /** Seconds after the context starts before the first downbeat. */
@@ -25,10 +25,10 @@ export const CHORUS_WET = 0.3;
 export const ECHO_WET = 0.2;
 const ECHO_FEEDBACK = 0.34;
 
-/** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
-const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river'];
+/** Stems played on the guitars, which go through the chorus and echo. The drums and the heartbeat stay dry. */
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'harmony', 'descant'];
 
-/** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass is the only muted string. */
+/** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass and the heartbeat are the muted string. */
 export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 	if (note.drum || note.inst) return null;
 	switch (stem) {
@@ -36,13 +36,17 @@ export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 			return 'swell';
 		case 'melody':
 		case 'waltz':
+		case 'harmony':
 			return 'nylon';
 		case 'explore':
+		case 'descant':
 			return 'twelve';
 		case 'river':
 			return note.note <= -12 ? 'nylon' : 'twelve';
 		case 'combat':
 			return note.note < -24 ? 'muted' : null;
+		case 'wounded':
+			return note.note < -24 ? 'muted' : 'twelve';
 	}
 }
 
@@ -61,7 +65,7 @@ export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
 }
 
 /** Where each player stands, left to right, so the band has some width. */
-const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06 };
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06, harmony: -0.3, descant: 0.32, wounded: 0 };
 
 /** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
 export const CLEAR_HANDOVER = 0.5;
@@ -72,7 +76,7 @@ const fighting = (s: MusicState) => !s.mourning && (s.enemies > 0 || s.guardian)
 export const PAUSED_LEVEL = 0.3;
 
 export interface MusicOptions {
-	/** Semitones from C for the current generation's key (the chime's key). Read at each loop's start, and at the next bar after `rekey()`. */
+	/** Semitones from C for the current generation's key (the chime's key). Read at each section's start, and at the next bar after `rekey()`. */
 	key?: () => number;
 	/** Noise and scatter source in [0, 1). Defaults to Math.random; offline renders seed it. */
 	noise?: () => number;
@@ -81,7 +85,7 @@ export interface MusicOptions {
 }
 
 /**
- * The music: one Sequencer clock driving five stems, each with its own gain
+ * The music: one Sequencer clock driving the stems, each with its own gain
  * under the music bus. Game state only moves those gains (`setState`), so the
  * stems never drift: they read the same clock and a stem that fades back in
  * rejoins on the beat. Call `update()` every frame to schedule ahead.
@@ -146,7 +150,7 @@ export class Music {
 	/**
 	 * Render every guitar note of the score in `key` ahead of time, off the
 	 * main thread where the page can (StringBank.warm), so a note is ready
-	 * when it's scheduled. Called at each loop's start: the bank skips notes
+	 * when it's scheduled. Called at each section's start: the bank skips notes
 	 * it holds or is rendering, and keeps them from being evicted.
 	 */
 	warm(key: number): void {
@@ -244,6 +248,7 @@ export class Music {
 			levels: Object.fromEntries(STEMS.map((id) => [id, Math.round(this.stems[id].gain.value * 1000) / 1000])),
 			beat: Math.floor(beat),
 			loop: Math.floor(beat / LOOP_BEATS),
+			section: sectionAt(Math.floor(beat / BEATS_PER_BAR)),
 			key: this.key ?? this.opts.key?.() ?? 0,
 			paused: this.paused,
 			river: this.river.snapshot(),
@@ -325,7 +330,7 @@ export class Music {
 	/** The key for notes in `bar` (bars count from the start, not the loop). Notes arrive in time order. */
 	private keyAt(bar: number): number {
 		if (bar !== this.keyBar) {
-			if (this.key === null || bar % BARS === 0 || this.rekeyPending) {
+			if (this.key === null || bar % SECTION_BARS === 0 || this.rekeyPending) {
 				this.key = this.opts.key?.() ?? 0;
 				this.warm(this.key);
 				this.rekeyPending = false;
@@ -358,6 +363,15 @@ export class Music {
 				return s.pluck(t, 'twelve', hz, 0.13 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'river':
 				return s.pluck(t, noteVoice(stem, note)!, hz, (note.note <= -12 ? 0.1 : 0.12) * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
+			case 'harmony':
+				// The second guitar sits under the first.
+				return s.pluck(t, 'nylon', hz, 0.09 * (0.5 + 0.5 * vel), { vel, damp });
+			case 'descant':
+				return s.pluck(t, 'twelve', hz, 0.1 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
+			case 'wounded':
+				// The heartbeat on the muted low string, and the high note left to ring over it.
+				if (note.note < -24) return s.pluck(t, 'muted', hz, 0.26 * (0.6 + 0.4 * vel), { vel });
+				return s.pluck(t, 'twelve', hz, 0.1 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'combat':
 				// Low notes are the muted bass string; the fills' runs and stabs are on the marimba, in support.
 				if (note.drum) return drum(s, t, note.drum, vel);

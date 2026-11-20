@@ -17,6 +17,7 @@ type Hook = GameHook & {
 	awaitingContinue: number | null;
 	kingdom: { generation: number; bank: number; relics: Relic[]; history: unknown[]; heir: { name: string } };
 	loot: { relics: string[]; left: string[]; carried: { position: { x: number } } | null };
+	story: { shown: { channel: string; text: string }[] };
 	ctx: { entities: { player: { teleport(p: object): void; controllable: boolean } } };
 };
 
@@ -191,11 +192,19 @@ test('a reload mid-run leaves the pouch as a relic the same heir recovers', asyn
 
 	await page.reload();
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	// #417's shot: `CAPTURE=1 MEDIA_417=after npx playwright test e2e/kingdom.spec.ts -g "reload mid-run"`.
+	if (process.env.MEDIA_417) {
+		await page.locator('.hud-bark-text', { hasText: /just where you left it|left by a fallen heir/ }).waitFor();
+		await page.screenshot({ path: `docs/pr-media/417/${process.env.MEDIA_417}-reload-pouch.png` });
+	}
 	const after = await hook(page);
 	expect(after).toMatchObject({ generation: before.generation, heir: before.heir, pouch: 0 });
 	const relic = after.kingdom.relics.find((r) => after.loot.left.includes(r.id))!;
 	expect(relic).toMatchObject({ roomId: before.room, coins: 36, generation: before.generation, heirName: before.heir });
 	await page.waitForFunction((id) => (window.__game as unknown as Hook).loot.relics.includes(id), relic.id);
+	// The heir is back in the room with their own pouch. Nobody has fallen, so the line doesn't say one did (#417).
+	const lines = await page.evaluate(() => (window.__game as unknown as Hook).story.shown.filter((s) => s.channel === 'place').map((s) => s.text));
+	expect(lines).toEqual(['Your pouch waits here, just where you left it.']);
 
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
 	await page.evaluate(([x, z]) => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: x + 2.5, y: 0, z }), [relic.position.x, relic.position.z]);

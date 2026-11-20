@@ -125,6 +125,24 @@ describe('story system', () => {
 		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
 	});
 
+	it("says a living heir's own pouch is theirs, and keeps the fallen heir's line for a pouch one left (#417)", () => {
+		const enter = (s: ReturnType<typeof setup>, roomId: string) => {
+			s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('bark:show').at(-1)?.text;
+		};
+		// Generation 1 after a reload: loot/ set the pouch down where the heir stood. Nobody has fallen.
+		const own = setup();
+		own.kingdom.update((k) => void k.relics.push({ id: 'relic-1-left', roomId: 'village', position: { x: 2, y: 0, z: 0 }, coins: 36, generation: 1, heirName: 'Aldric' }));
+		expect(enter(own, 'village')).toBe('Your pouch waits here, just where you left it.');
+		expect(own.of('storylet:fired').map((e) => e.storyletId)).toEqual(['place.pouch-here']);
+
+		// Generation 3, and Brenna's pouch from generation 2. Moved to a room with no line about her fall, which would outrank this one.
+		const fallen = setup(fixtureStorage());
+		fallen.kingdom.update((k) => void (k.relics[0]!.roomId = 'well-yard'));
+		expect(enter(fallen, 'well-yard')).toBe("Something of the family's glints here, left by a fallen heir.");
+		expect(fallen.of('storylet:fired').map((e) => e.storyletId)).not.toContain('place.pouch-here');
+	});
+
 	it('picks the same tied line for the same kingdom', () => {
 		const text = () => {
 			const s = setup(fixtureStorage());

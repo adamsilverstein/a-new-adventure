@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAudioSystem } from '.';
 import { CUES, Ladder } from './cues';
 import { CHIME_CYCLE, chimeKey } from './cues/chime';
-import { AudioEngine, MAX_VOICES } from './engine';
+import { AudioEngine, HIDE_FADE, MAX_VOICES } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
@@ -24,6 +24,32 @@ function engine(fake = new FakeAudioContext(), warn = vi.fn()) {
 	const e = new AudioEngine(defaults, { target: null, create: () => fake.asContext(), random: () => 0.5, warn });
 	return { e, fake, warn };
 }
+
+/** An engine on a context still waiting for its gesture, with a page that can hide and show. */
+function locked() {
+	const target = new EventTarget();
+	const fake = new FakeAudioContext();
+	fake.state = 'suspended';
+	let hidden = false;
+	const e = new AudioEngine(defaults, { target, create: () => fake.asContext(), random: () => 0.5, hidden: () => hidden });
+	const page = {
+		hide() {
+			hidden = true;
+			target.dispatchEvent(new Event('visibilitychange'));
+		},
+		show() {
+			hidden = false;
+			target.dispatchEvent(new Event('visibilitychange'));
+		},
+	};
+	return { e, fake, target, page };
+}
+
+/** Let a resolved `resume()` or `suspend()` run its follow-up. */
+const settle = async () => {
+	await Promise.resolve();
+	await Promise.resolve();
+};
 
 describe('mixer', () => {
 	it('keeps M1 effects loudness at the default settings', () => {
@@ -130,15 +156,150 @@ describe('audio engine', () => {
 		expect(e.snapshot()).toMatchObject({ counts: { crunch: 1 }, sounded: 0 });
 	});
 
-	it('unlocks on the first key or pointer press', () => {
-		const target = new EventTarget();
-		const fake = new FakeAudioContext();
-		fake.state = 'suspended';
-		const e = new AudioEngine(defaults, { target, create: () => fake.asContext() });
-		target.dispatchEvent(new Event('keydown'));
+	it.each(['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'])('unlocks on %s', async (type) => {
+		const { e, fake, target } = locked();
+		target.dispatchEvent(new Event(type));
 		expect(fake.state).toBe('running');
+		await settle();
+		e.play('crunch');
+		expect(e.sounded).toBe(1);
 		e.dispose();
 		expect(fake.state).toBe('closed');
+	});
+
+	it('keeps trying on each gesture until the context runs, then stops listening', async () => {
+		const { fake, target } = locked();
+		// A finger going down: the browser does not count it, so the resume stays pending.
+		fake.allowResume = false;
+		target.dispatchEvent(new Event('pointerdown'));
+		await settle();
+		expect(fake.state).toBe('suspended');
+		expect(fake.resumes).toBe(1);
+		// Lifting it does count.
+		fake.allowResume = true;
+		target.dispatchEvent(new Event('pointerup'));
+		await settle();
+		expect(fake.state).toBe('running');
+		expect(fake.resumes).toBe(2);
+		for (const type of ['touchend', 'click', 'keydown', 'pointerdown']) target.dispatchEvent(new Event(type));
+		await settle();
+		expect(fake.resumes).toBe(2);
+	});
+
+	it('listens again if the browser stops the context while the page is showing', async () => {
+		const { fake, target } = locked();
+		target.dispatchEvent(new Event('keydown'));
+		await settle();
+		// iOS does this for a phone call ("interrupted").
+		fake.setState('suspended');
+		target.dispatchEvent(new Event('click'));
+		await settle();
+		expect(fake.state).toBe('running');
+		expect(fake.resumes).toBe(2);
+	});
+
+	describe('when the page hides', () => {
+		const master = (e: AudioEngine) => (e.mixer!.master as unknown as { gain: { target: number } }).gain.target;
+
+		it('fades out, suspends the context, and brings both back when the page shows', async () => {
+			vi.useFakeTimers();
+			try {
+				const { e, fake, target, page } = locked();
+				target.dispatchEvent(new Event('keydown'));
+				await settle();
+				expect(master(e)).toBe(defaults.volume);
+
+				page.hide();
+				// The fade comes first, so the suspend cuts silence, not a waveform.
+				expect(master(e)).toBe(0);
+				expect(fake.state).toBe('running');
+				vi.advanceTimersByTime(HIDE_FADE * 1000);
+				expect(fake.state).toBe('suspended');
+				expect(fake.suspends).toBe(1);
+				// A slider moved while hidden must not open the fade early.
+				e.setVolumes({ ...defaults, volume: 0.5 });
+				expect(master(e)).toBe(0);
+
+				page.show();
+				expect(fake.state).toBe('running');
+				await settle();
+				expect(master(e)).toBe(0.5);
+				e.play('crunch');
+				expect(e.sounded).toBe(1);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('showing again before the fade ends never suspends', async () => {
+			vi.useFakeTimers();
+			try {
+				const { e, fake, target, page } = locked();
+				target.dispatchEvent(new Event('keydown'));
+				await settle();
+				page.hide();
+				page.show();
+				vi.advanceTimersByTime(1000);
+				await settle();
+				expect(fake.suspends).toBe(0);
+				expect(fake.state).toBe('running');
+				expect(master(e)).toBe(defaults.volume);
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('does not resume a context that was never unlocked', async () => {
+			vi.useFakeTimers();
+			try {
+				const { e, fake, page } = locked();
+				// A cue before any gesture makes the context, still suspended.
+				e.play('crunch');
+				page.hide();
+				vi.advanceTimersByTime(1000);
+				page.show();
+				await settle();
+				expect(fake.suspends).toBe(0);
+				expect(fake.resumes).toBe(0);
+				expect(fake.state).toBe('suspended');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('a gesture is asked for again if the browser will not resume by itself', async () => {
+			vi.useFakeTimers();
+			try {
+				const { fake, target, page } = locked();
+				target.dispatchEvent(new Event('keydown'));
+				await settle();
+				page.hide();
+				vi.advanceTimersByTime(1000);
+				fake.allowResume = false;
+				page.show();
+				await settle();
+				expect(fake.state).toBe('suspended');
+				fake.allowResume = true;
+				target.dispatchEvent(new Event('touchend'));
+				await settle();
+				expect(fake.state).toBe('running');
+			} finally {
+				vi.useRealTimers();
+			}
+		});
+
+		it('stops listening on dispose', async () => {
+			const { e, fake, target, page } = locked();
+			e.play('crunch');
+			e.dispose();
+			const before = fake.resumes;
+			target.dispatchEvent(new Event('keydown'));
+			page.hide();
+			page.show();
+			await settle();
+			expect(fake.resumes).toBe(before);
+			expect(fake.suspends).toBe(0);
+		});
 	});
 
 	it('hands music the context and mixer once they exist', () => {

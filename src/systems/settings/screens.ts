@@ -222,8 +222,8 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 
 /**
  * The Map tab: known rooms on a grid, each a button that shows its details below. Returns a call that
- * writes the shown room's line again and brings that room back into view, for when the layout turns
- * short or tall under it (#375).
+ * writes the shown room's line again and, if that room has focus and was in view, keeps it in view, for
+ * when the layout turns short or tall under it (#375).
  */
 export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): () => void {
 	grid.replaceChildren();
@@ -250,7 +250,12 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	}
 	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
 	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
-	let shown: { room: MapRoom; reveal: () => void } | undefined;
+	let shown: { room: MapRoom; visible: () => boolean; reveal: () => void } | undefined;
+	/** The shown room was in view after the last scroll. A resize is too late to ask: the layout has moved by then. */
+	let inView = false;
+	const scroller = detail.parentElement;
+	// A property, not a listener: each drawing of the map replaces the last one's.
+	if (scroller) scroller.onscroll = () => (inView = !!shown?.visible());
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
@@ -294,20 +299,38 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			if (before > 0) panel.scrollLeft -= before;
 			else if (after > 0) panel.scrollLeft += after;
 		};
+		// Some of the room shows between the panel's top and the line.
+		const visible = () => {
+			const panel = detail.parentElement;
+			if (!panel) return false;
+			const box = cell.getBoundingClientRect();
+			const view = panel.getBoundingClientRect();
+			const left = view.left + panel.clientLeft;
+			return box.bottom > view.top + panel.clientTop && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
+		};
 		cell.addEventListener('focus', () => {
-			shown = { room, reveal };
+			// On a later reline only while the room still has focus and was not scrolled out of view: a map taken
+			// somewhere else by wheel stays where it was put (#389).
+			shown = {
+				room,
+				visible,
+				reveal: () => {
+					if (document.activeElement === cell && inView) reveal();
+				},
+			};
 			detail.textContent = line(room);
 			reveal();
+			inView = true;
 		});
 		grid.append(cell);
 	}
 	const here = known.find((r) => r.current);
-	shown = here && { room: here, reveal: () => {} };
+	shown = here && { room: here, visible: () => false, reveal: () => {} };
 	const write = () => {
 		const text = shown ? line(shown.room) : '';
 		// Only when it differs: the line is read out, and the same words set again would be read again.
 		if (detail.textContent !== text) detail.textContent = text;
-		// The panel and the line have new sizes too, so the selected room may have gone under one of them.
+		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
 		shown?.reveal();
 	};
 	write();

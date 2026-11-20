@@ -255,7 +255,8 @@ export function createSettingsSystem(): GameSystem {
 		if (footHints.parentElement !== home) home.append(footHints);
 		dialog.toggleAttribute('data-compact', compact);
 		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
-		relineMap();
+		// Not while the map is out of sight: showing it draws it fresh.
+		if (tab === 'map' && dialog.open) relineMap();
 	}
 
 	/**

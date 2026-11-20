@@ -364,15 +364,21 @@ test('#395: with a note and a bubble up together, the controls panel is back onl
 	await page.keyboard.down('KeyE');
 	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(1);
 	await page.keyboard.up('KeyE');
-	// A long note, so it outlasts the bubble.
-	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: Array(30).fill('Mind the troll.').join(' '), author: 'Bryn' }));
-	await expect(page.locator('#hud-note')).toBeVisible();
-	const { left } = await teachState(page);
-	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 20_000 });
-	await expect(page.locator('#hud-note'), 'the note outlasts the bubble').toBeVisible();
+	// Before the note: only the bubble holds the panel here.
 	await expect(page.locator('#hud-teach')).toBeHidden();
-	expect(await teachState(page)).toMatchObject({ held: true, left });
-	await expect(page.locator('#hud-note')).toBeHidden({ timeout: 40_000 });
+	const { left } = await teachState(page);
+	// 30 words read for 10.5 s, and a bubble is up for 7 s at most, so the note outlasts it.
+	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: Array(10).fill('Mind the troll.').join(' '), author: 'Bryn' }));
+	await expect(page.locator('#hud-note')).toBeVisible();
+	// Read on the frame the bubble goes, so a slow machine can't let the note go too in between.
+	const handle = await page.waitForFunction(() => {
+		if (document.querySelector('.hud-bark[data-anchor="world"]')) return null;
+		const hidden = (id: string) => document.querySelector<HTMLElement>(id)!.hidden;
+		return { note: !hidden('#hud-note'), panel: !hidden('#hud-teach'), teach: (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach };
+	});
+	const after = (await handle.jsonValue()) as { note: boolean; panel: boolean; teach: TeachState };
+	expect(after, 'the note outlasts the bubble and still holds the panel').toMatchObject({ note: true, panel: false, teach: { held: true, left } });
+	await expect(page.locator('#hud-note')).toBeHidden({ timeout: 20_000 });
 	await expect(page.locator('#hud-teach')).toBeVisible();
 	expect(await teachState(page)).toMatchObject({ mode: 'controls', held: false });
 });

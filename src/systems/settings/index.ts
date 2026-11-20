@@ -254,10 +254,11 @@ export function createSettingsSystem(): GameSystem {
 		const home = compact ? panels.get(tab)! : footer;
 		if (footHints.parentElement !== home) home.append(footHints);
 		dialog.toggleAttribute('data-compact', compact);
+		// Before the map's line: the hints' height sets the panel's, and the map places its room in the panel it finds.
+		reserveHints();
 		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
 		// Not while the map is out of sight: showing it draws it fresh.
 		if (tab === 'map' && dialog.open) relineMap();
-		reserveHints();
 	}
 
 	/** Holds the hints at the taller device's height, so a press that swaps them moves nothing under the pointer (#404). */

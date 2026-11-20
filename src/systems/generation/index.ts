@@ -222,6 +222,8 @@ export function createGenerationSystem(): GameSystem {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
 				awaitingContinue = null;
+				// The player asked for this kingdom, so it is saved on the way out and a reload keeps it, seed and all (#391).
+				unsaved = true;
 				stashes.leave();
 			});
 			c.bus.on('room:entered', ({ roomId, stateId }) => stashes.enter(roomId, stateId));

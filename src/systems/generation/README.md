@@ -37,6 +37,8 @@ The death record's `coinsLost` is first the pouch, then the relic's coins when l
 
 **Nothing counts behind the Continue card (#390).** From the handoff until `run:continue`, no deed is recorded. The fallen heir's story is already told and the next heir has not set out, so a reload while the card is up starts that heir with nothing.
 
+**A new kingdom is saved on the way out (#391).** `kingdom.reset()` wipes the stored save and leaves the fresh kingdom in memory. generation/ marks it unsaved, so the reload that follows a New kingdom writes it: generation 1, the new seed, no deeds. The player asked for that kingdom, so they get the same one back after the reload.
+
 ## Which rooms change
 
 Rules live in `rules.ts` (pure, unit-tested). For the next generation:

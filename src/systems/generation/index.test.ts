@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
@@ -39,6 +39,16 @@ function setup(storage = new MemoryStorage()) {
 }
 
 const died = (roomId = 'village') => ({ position: { x: 0, y: 0.85, z: 0 }, roomId, sourceId: 'rusher-1' });
+
+/** A page to leave: call before `setup()`, and the returned function fires `pagehide`. */
+function page(): () => void {
+	const window = new EventTarget();
+	vi.stubGlobal('window', window);
+	vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+	return () => void window.dispatchEvent(new Event('pagehide'));
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('generation lifecycle', () => {
 	it('starts generation 1 on game:ready with the founder in the chest', () => {
@@ -351,5 +361,24 @@ describe('behind the Continue card (#390)', () => {
 		s.bus.emit('game:ready', { seed: 5 });
 		expect(s.kingdom.get().generation).toBe(2);
 		expect(s.deeds()).toEqual({});
+	});
+});
+
+describe('a new kingdom, then a reload (#391)', () => {
+	const savedKingdom = (s: ReturnType<typeof setup>) => JSON.parse(s.storage.getItem('ana:kingdom:test') ?? 'null');
+
+	it('saves the fresh kingdom on the way out, seed and all, whether or not a deed was unsaved', () => {
+		for (const smashFirst of [true, false]) {
+			const leave = page();
+			const s = setup();
+			s.bus.emit('game:ready', { seed: 5 });
+			if (smashFirst) s.bus.emit('wall:broken', { id: 'wall', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 } });
+			s.kingdom.reset(777);
+			expect(savedKingdom(s)).toBeNull();
+			leave();
+			expect(savedKingdom(s)).toMatchObject({ seed: 777, generation: 1, history: [] });
+			expect(savedKingdom(s).systems.generation.deeds ?? {}).toEqual({});
+			vi.unstubAllGlobals();
+		}
 	});
 });

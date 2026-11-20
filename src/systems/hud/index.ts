@@ -296,6 +296,21 @@ export function createHudSystem(): GameSystem {
 		showNotePage(notePageNow);
 	}
 
+	let relayDue = false;
+
+	/**
+	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
+	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 */
+	function relayNote(): void {
+		if (noteEl.hidden || relayDue) return;
+		relayDue = true;
+		requestAnimationFrame(() => {
+			relayDue = false;
+			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+		});
+	}
+
 	function showNotePage(page: number): void {
 		notePageNow = page;
 		const text = noteParts.slice(notePages[page], notePages[page + 1]).join('').trim();
@@ -781,9 +796,10 @@ export function createHudSystem(): GameSystem {
 				if (!changed.includes('textScale')) return;
 				barks.remeasure();
 				promptSize = null;
-				// Next frame, once the new size has reached the overlay: the page in view is laid out again from its first sentence.
-				if (!noteEl.hidden) requestAnimationFrame(() => !noteEl.hidden && layNote(notePages[notePageNow] ?? 0));
+				relayNote();
 			});
+			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
+			window.addEventListener('resize', relayNote);
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -857,6 +873,7 @@ export function createHudSystem(): GameSystem {
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
+			window.removeEventListener('resize', relayNote);
 			root.remove();
 		},
 	};

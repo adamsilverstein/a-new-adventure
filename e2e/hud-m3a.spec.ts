@@ -108,6 +108,20 @@ const FOUNDER_NOTE = 'These gauntlets sealed the treasure. Smash whatever stands
 const lessons = (page: Page) =>
 	page.evaluate(() => ({ ...(window.__game as Hook).ctx.kingdom.slice<{ deflect: { shown: number; deflected: boolean; generation?: number } }>('hud', () => ({ deflect: { shown: 0, deflected: false } })).deflect }));
 
+/** The note's box now, and which top corner pieces it stands over. */
+const noteStands = (page: Page) =>
+	page.evaluate(() => {
+		const note = document.querySelector<HTMLElement>('.hud-note')!;
+		// Where it is laid out, not where its rise has it.
+		for (const a of note.getAnimations()) a.finish();
+		const n = note.getBoundingClientRect();
+		const over = ['.hud-hearts', '.hud-coins', '.hud-dash', '.hud-tr'].filter((sel) => {
+			const b = document.querySelector(sel)!.getBoundingClientRect();
+			return b.width > 0 && n.left < b.right && b.left < n.right && n.top < b.bottom && b.top < n.bottom;
+		});
+		return { top: n.top, bottom: n.bottom, over };
+	});
+
 const showNote = (page: Page, text: string) => page.evaluate((t) => (window.__game as Hook).emit('note:shown', { text: t, author: 'Bryn' }), text);
 
 /** Try all four first-run controls, so the panel ticks them off and goes. */
@@ -497,6 +511,63 @@ test.describe('hud M3a', () => {
 			await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 		});
 	}
+
+	// #394: only a text-size change laid the note out again, so a window made smaller left the page it had over the hearts, coins and generation.
+	test('at 200% text a note up while the window shrinks to 960x540 is laid out again, clear of the top corners', async ({ page }) => {
+		// PR media: `PR_MEDIA=after npx playwright test hud-m3a -g shrinks` (or `before`, on main) shoots the note after the resize.
+		const media = process.env.PR_MEDIA;
+		await page.setViewportSize({ width: 1280, height: 720 });
+		await bootGame(page, 'hud-m3a-shrink', media ? '' : 'renderer=none');
+		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await showNote(page, FLOOD_NOTE);
+		const wide = (await hud(page)).notePage!;
+		expect(wide.page).toBe(1);
+		expect((await noteStands(page)).over).toEqual([]);
+
+		await page.setViewportSize({ width: 960, height: 540 });
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		if (media) {
+			await page.locator('.hud-note').evaluate((e) => e.getAnimations().forEach((a) => a.finish()));
+			await page.screenshot({ path: `docs/pr-media/394/note-shrunk-960-200-${media}.png` });
+		}
+		const stands = await noteStands(page);
+		expect(stands.over, `the note, at ${Math.round(stands.top)} to ${Math.round(stands.bottom)}, stands over`).toEqual([]);
+		expect(stands.top).toBeGreaterThanOrEqual(0);
+		expect(stands.bottom).toBeLessThanOrEqual(540);
+		// Still the first page, from the same first sentence, with more pages to turn now that each holds less.
+		const small = (await hud(page)).notePage!;
+		expect(small.page).toBe(1);
+		expect(small.pages).toBeGreaterThan(wide.pages);
+		expect(wide.text.startsWith(small.text)).toBe(true);
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	});
+
+	test('at 200% text a note on its second page when the window grows is laid out again from that page, none skipped', async ({ page }) => {
+		await page.setViewportSize({ width: 960, height: 540 });
+		await bootGame(page, 'hud-m3a-grow', 'renderer=none');
+		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await showNote(page, FLOOD_NOTE);
+		const first = (await hud(page)).notePage!;
+		const reading = first.text.split(/\s+/).length * 350;
+		test.setTimeout(60_000 + reading);
+		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${first.pages}`, { timeout: 20_000 + reading });
+		const second = (await hud(page)).notePage!;
+
+		await page.setViewportSize({ width: 1280, height: 720 });
+		// The page in view holds more now, so there are fewer to turn.
+		await expect.poll(async () => (await hud(page)).notePage!.pages).toBeLessThan(first.pages);
+		const grown = (await hud(page)).notePage!;
+		expect(grown.page).toBe(2);
+		expect(grown.text.startsWith(second.text)).toBe(true);
+		expect(FLOOD_NOTE.startsWith(`${first.text} ${grown.text}`)).toBe(true);
+		const stands = await noteStands(page);
+		expect(stands.over, `the note, at ${Math.round(stands.top)} to ${Math.round(stands.bottom)}, stands over`).toEqual([]);
+		expect(stands.top).toBeGreaterThanOrEqual(0);
+		expect(stands.bottom).toBeLessThanOrEqual(720);
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
+	});
 
 	test('a hint that arrives under a note already up waits, and does not move the note', async ({ page }) => {
 		await bootGame(page, 'hud-m3a-late', 'renderer=none');

@@ -11,20 +11,27 @@ export interface Axis {
 /**
  * Action-based input. Systems ask "is dash pressed?", never "is Space down?".
  *
- * Edges are latched between fixed steps: a tap shorter than one step still
- * reports `pressed` on the next step. Call `endStep()` after each fixed step.
+ * Presses are counted from the key and mouse events between polls and handed
+ * out one per fixed step: a tap shorter than a frame still reports `pressed`,
+ * and two taps inside one frame report it on two steps running. Call
+ * `nextStep()` after each fixed step.
+ *
+ * Gamepad buttons have no events and are read once per poll, so a button tap
+ * shorter than a frame is missed and two taps inside one frame read as one hold.
  */
 export class Input {
+	/** Codes down as of the last poll. */
 	private down = new Set<string>();
-	/** Codes pressed since the last poll, so a press and release inside one frame still counts. */
-	private tapped = new Set<string>();
-	private pressedLatch = new Set<Action>();
-	/** Actions whose latched press came from a mouse button. */
-	private mouseLatch = new Set<Action>();
+	/** Key and mouse button changes since the last poll, oldest first. */
+	private changes: { code: string; isDown: boolean }[] = [];
+	/** Presses not yet consumed by a step, oldest first; true when the press came from a mouse button. */
+	private presses = new Map<Action, boolean[]>();
 	private releasedLatch = new Set<Action>();
 	private injected = new Set<Action>();
 	private injectedMove: Axis | null = null;
 	private prevPadButtons: boolean[] = [];
+	/** Actions held by a gamepad button or an injected press at the last poll. */
+	private prevPolled = new Set<Action>();
 	private prevHeld = new Set<Action>();
 	private stick: Axis = { x: 0, y: 0 };
 	private detach: (() => void) | null = null;
@@ -51,11 +58,7 @@ export class Input {
 			if (e.code === 'Tab' && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
 			if (e.repeat) return;
 			this.setDevice('keyboard');
-			if (isDown) {
-				this.down.add(e.code);
-				this.tapped.add(e.code);
-			}
-			else this.down.delete(e.code);
+			this.changes.push({ code: e.code, isDown });
 		};
 		const kd = (e: KeyboardEvent) => key(e, true);
 		const ku = (e: KeyboardEvent) => key(e, false);
@@ -63,17 +66,23 @@ export class Input {
 			// A bound middle click (cast) must not start the browser's autoscroll.
 			if (e.button === 1 && this.boundKey('Mouse1')) e.preventDefault();
 			this.setDevice('keyboard');
-			this.down.add(`Mouse${e.button}`);
-			this.tapped.add(`Mouse${e.button}`);
+			this.changes.push({ code: `Mouse${e.button}`, isDown: true });
 		};
-		const mu = (e: MouseEvent) => this.down.delete(`Mouse${e.button}`);
+		const mu = (e: MouseEvent) => this.changes.push({ code: `Mouse${e.button}`, isDown: false });
 		const mm = (e: MouseEvent) => {
 			const el = canvas ?? document.body;
 			const r = el.getBoundingClientRect();
 			this.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
 			this.pointer.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
 		};
-		const blur = () => this.down.clear();
+		const blur = () => {
+			const held = new Set(this.down);
+			for (const { code, isDown } of this.changes) {
+				if (isDown) held.add(code);
+				else held.delete(code);
+			}
+			for (const code of held) this.changes.push({ code, isDown: false });
+		};
 		target.addEventListener('keydown', kd);
 		target.addEventListener('keyup', ku);
 		(canvas ?? target).addEventListener('mousedown', md as EventListener);
@@ -94,7 +103,7 @@ export class Input {
 		this.detach?.();
 	}
 
-	/** Poll gamepads and latch edges. Called by core once per animation frame. */
+	/** Polls gamepads and counts the presses since the last poll. Called by core once per animation frame. */
 	poll(): void {
 		const pad = this.firstPad();
 		const padButtons = pad ? pad.buttons.map((b) => b.pressed) : [];
@@ -111,30 +120,62 @@ export class Input {
 		this.prevPadButtons = padButtons;
 
 		for (const action of ACTIONS) {
-			const held = this.isHeldRaw(action, padButtons);
-			const was = this.prevHeld.has(action);
-			if (held && !was) {
-				this.pressedLatch.add(action);
-				if (this.isHeldByMouse(action)) this.mouseLatch.add(action);
+			const codes = this.bindings.keyboard[action];
+			const keys = new Set(codes.filter((code) => this.down.has(code)));
+			const polledBefore = this.prevPolled.has(action);
+			let on = polledBefore || keys.size > 0;
+			let pressed = false;
+			const press = (byMouse: boolean) => {
+				pressed = true;
+				const queue = this.presses.get(action);
+				if (queue) queue.push(byMouse);
+				else this.presses.set(action, [byMouse]);
+			};
+			for (const { code, isDown } of this.changes) {
+				if (!codes.includes(code)) continue;
+				if (isDown) keys.add(code);
+				else keys.delete(code);
+				const next = polledBefore || keys.size > 0;
+				if (next && !on) press(code.startsWith('Mouse'));
+				on = next;
 			}
-			if (!held && was) this.releasedLatch.add(action);
+			const polled = this.injected.has(action) || this.bindings.gamepad[action].some((i) => padButtons[i]);
+			if (polled) this.prevPolled.add(action);
+			else this.prevPolled.delete(action);
+			const end = polled || keys.size > 0;
+			if (end && !on) press(false);
+
+			// A tap that ended before this poll still reads as held until the next one.
+			const held = end || pressed;
+			if (!held && this.prevHeld.has(action)) this.releasedLatch.add(action);
 			if (held) this.prevHeld.add(action);
 			else this.prevHeld.delete(action);
 		}
-		this.tapped.clear();
+		for (const { code, isDown } of this.changes) {
+			if (isDown) this.down.add(code);
+			else this.down.delete(code);
+		}
+		this.changes.length = 0;
 	}
 
-	/** Clear latched edges once a fixed step has consumed them; with `actions`, only theirs. */
+	/** Consumes one press per action and the released edges, once a fixed step has read them. */
+	nextStep(): void {
+		for (const [action, queue] of this.presses) {
+			queue.shift();
+			if (queue.length === 0) this.presses.delete(action);
+		}
+		this.releasedLatch.clear();
+	}
+
+	/** Drops every waiting press and released edge, e.g. a menu's presses before play resumes; with `actions`, only theirs. */
 	endStep(actions?: readonly Action[]): void {
 		if (!actions) {
-			this.pressedLatch.clear();
-			this.mouseLatch.clear();
+			this.presses.clear();
 			this.releasedLatch.clear();
 			return;
 		}
 		for (const action of actions) {
-			this.pressedLatch.delete(action);
-			this.mouseLatch.delete(action);
+			this.presses.delete(action);
 			this.releasedLatch.delete(action);
 		}
 	}
@@ -144,12 +185,12 @@ export class Input {
 	}
 
 	pressed(action: Action): boolean {
-		return this.pressedLatch.has(action);
+		return this.presses.has(action);
 	}
 
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */
 	pressedByMouse(action: Action): boolean {
-		return this.mouseLatch.has(action);
+		return this.presses.get(action)?.[0] === true;
 	}
 
 	released(action: Action): boolean {
@@ -178,16 +219,6 @@ export class Input {
 	/** Test hook: force the movement axis; pass null to release. */
 	injectMove(axis: Axis | null): void {
 		this.injectedMove = axis;
-	}
-
-	private isHeldRaw(action: Action, padButtons: boolean[]): boolean {
-		if (this.injected.has(action)) return true;
-		if (this.bindings.keyboard[action].some((code) => this.down.has(code) || this.tapped.has(code))) return true;
-		return this.bindings.gamepad[action].some((i) => padButtons[i]);
-	}
-
-	private isHeldByMouse(action: Action): boolean {
-		return this.bindings.keyboard[action].some((code) => code.startsWith('Mouse') && (this.down.has(code) || this.tapped.has(code)));
 	}
 
 	private firstPad(): Gamepad | null {

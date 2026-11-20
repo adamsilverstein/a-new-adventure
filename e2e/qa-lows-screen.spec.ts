@@ -183,7 +183,7 @@ for (const view of VIEWS) {
 			test(`#356: Pip's and Old Maren's bubbles in the village stay off the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
 				// The HUD is laid out the same with nothing drawn under it, and a frame costs far less.
-				await bootGame(page, `qa-l8-${view.width}-${textScale}-${minimap}`, process.env.PR_MEDIA ? '' : 'renderer=none');
+				await bootGame(page, `qa-356-${view.width}-${textScale}-${minimap}`, process.env.PR_MEDIA ? '' : 'renderer=none');
 				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
 				if (minimap) {
 					await page.evaluate((known) => {

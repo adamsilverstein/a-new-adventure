@@ -5,9 +5,9 @@ The one AudioContext, the mixer, every sound cue and (from #67) the music. All b
 | | |
 |---|---|
 | Emits | none |
-| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
+| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), `player:died` and `run:started` (footsteps stop and start), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
 | Writes | nothing persisted; slice `systems.audio` if music position ever needs saving |
-| Reads | `ctx.settings` volumes, `ctx.entities.player.position` (pan), `ctx.time.elapsed` (coin ladder, minGap), `ctx.kingdom.get().generation` (the chime's key) |
+| Reads | `ctx.settings` volumes, `ctx.entities.player.position` (pan) and `.velocity`, `.dashing`, `.controllable` (footsteps), world/'s `ROOMS` (the area, for the music and the ground underfoot), `ctx.time.elapsed` (coin ladder, minGap), `ctx.kingdom.get().generation` (the chime's key) |
 
 ## Playing a sound
 
@@ -26,7 +26,7 @@ juice/ maps its feel recipes to cues (`recipes.ts`), so most gameplay sounds nee
 
 ## Cue catalogue
 
-Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian`, `world`, `chime`, `moments`, `ui`). Add new cues there and list them here. [`catalogue.test.ts`](catalogue.test.ts) fails if any system emits a cue id the catalogue lacks. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
+Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian`, `world`, `chime`, `moments`, `steps`, `ui`). Add new cues there and list them here. [`catalogue.test.ts`](catalogue.test.ts) fails if any system emits a cue id the catalogue lacks. Hear them all in `docs/pr-media/66/catalogue.mp3` (start times in `catalogue.txt`).
 
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
@@ -83,6 +83,10 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `heal` | sfx | a rising fifth picked low under three climbing twelve-string notes | audio/, `player:healed` |
 | `coin-glint` | sfx | one faint high glint | audio/, every 2.8 s while dropped coins lie within 7 m of the heir, until the last is picked up, the room is left or the heir falls |
 | `blocked` | sfx | a dull, short wooden knock | emitted by world/ for blocked exits (#209) |
+| `step-earth` | sfx | a boot on packed earth: a dull thump and a short scuff; left and right takes; low priority | audio/, the heir running in the village |
+| `step-leaf` | sfx | the forest floor: a muffled thud under a rustle of dry leaves; left and right takes; low priority | audio/, the heir running in the forest |
+| `step-gravel` | sfx | shingle on the river's bank: small stones shifting underfoot; left and right takes; low priority | audio/, the heir running by the river |
+| `step-stone` | sfx | flagstones: a dry, short tap of a boot heel; left and right takes; low priority | audio/, the heir running in the castle (no rooms there yet) |
 
 The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudible under the smash. Keep it there when balancing music against effects.
 
@@ -94,9 +98,19 @@ Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the c
 
 Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tine with inharmonic overtones and a pluck), landing on a soft low fifth and a breath of pad. About 3 s. Generation 1 plays it in C; each heir is a fifth from their parent (C, G, D, A, E, B, F#...), folded to within a fifth of C so it stays in the music box's range, and generation 13 is back in C (`chimeKey` in `cues/chime.ts`). It plays when something an ancestor left is found or recognised: the inherited chest and the stash chest (after the lid's creak), `stash:opened`, `relic:recovered` and `note:shown`. A chest that also shows a note chimes once. Hear generations 1-4 in `docs/pr-media/66/heirloom-chime.mp3`.
 
+### Footsteps
+
+One step per 1.7 m run (`STEP_LENGTH`, the heir's walk cycle), so about four a second at full speed, the first half a stride after setting off. They stop at once when the heir stands still or moves slower than 2 m/s (a shove), dashes, is out of the player's hands (`controllable` false: the card, a cutscene) or has fallen, and hold their place while the game is paused. The ground is the room's area, since rooms carry no finer surface data: earth in the village, leaves in the forest, shingle by the river, stone in the castle. A plank bridge or a shallow ford sounds like the rest of its room.
+
+They are the catalogue's only low-priority cues (`priority: 'low'`), so they sit under everything else:
+
+- The trigger asks for them at 0.15 strength (`STEP_GAIN`), which puts a step about 20 dB under a `hit` and 10 dB under a `swing`.
+- While any other cue is sounding they play at half that again.
+- With all 24 voices in use a step is dropped, not played, and a sounding step is the first voice cut to make room for another cue.
+
 ### Cues audio/ plays itself
 
-Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `run:continue`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
+Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `run:continue`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Footsteps come from the heir's own movement, read every frame. Don't also emit `fx:sound` for these, or they play twice.
 
 ## Mixer
 
@@ -117,7 +131,7 @@ ui ------------/      ^
 The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is equal-power with a +3 dB make-up, so a centred cue is exactly as loud as in M1. #52 proved it by rendering the M1 cues sample-identical through the old and new code; #66 then redesigned them, keeping each moment within about 2 dB of M1 except the dash (+8 dB, M1's was nearly inaudible).
 
 - **Hall (#262):** one convolver over a 3.4 s dark stone hall built in code (`space.ts`: pre-delay, a dozen early reflections, a tail that darkens as it decays). Each bus sends to it after its slider (`HALL_SEND`: music 0.42, sfx 0.08, ui 0.06), so the music and the effects sound like one place, and a cue's `wet` sends more of itself (`mixer.send`). The cue measurements render without it (`hall: false`): a cue's length budget is its own sound.
-- **Voice limit:** 24 cues at once. A 25th cuts the oldest (fast fade), so the newest hit always sounds.
+- **Voice limit:** 24 cues at once. A 25th cuts the oldest (fast fade), so the newest hit always sounds. Low-priority cues (footsteps) are cut first and never cut another voice.
 - **Unlock:** the context is created and resumed on the first key or pointer press (browser autoplay rules). Before that, and without WebAudio, `fx:sound` still counts but plays nothing.
 - **Ducking:** nested cinematics hold the duck until the last one ends.
 
@@ -160,7 +174,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 ## Adding to it (wave 2)
 
-- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `pluck`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key, `variants` for other takes of a sound that repeats a lot, `wet` to ring further into the hall, and set `strings: true` on any cue that calls `pluck`, so its notes are rendered ahead (a unit test checks the flag). Add a row to the table above. The e2e check renders every cue, and every take of it, at full volume and fails if one clips or outruns its `maxLength`.
+- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `pluck`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key, `variants` for other takes of a sound that repeats a lot, `priority: 'low'` for a sound that must sit under all the others, `wet` to ring further into the hall, and set `strings: true` on any cue that calls `pluck`, so its notes are rendered ahead (a unit test checks the flag). Add a row to the table above. The e2e check renders every cue, and every take of it, at full volume and fails if one clips or outruns its `maxLength`.
 - **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/index.ts` (`play`, and `STEM_VOICE` for the guitar its notes warm on) or `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
 - **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, the chime, and a fight from first spawn to `room-clear` (13). Samples are saved as MP3 when ffmpeg is installed. `node src/systems/audio/tools/render-ab.mjs <out-dir> --prefix after-` renders the short A/B pack (#262) as WAVs: a village phrase, a forest phrase, a forest fight to `room-clear` and the moment cues; it only uses `render.ts`, so it also renders older refs.
 

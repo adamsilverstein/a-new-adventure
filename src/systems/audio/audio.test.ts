@@ -9,13 +9,13 @@ import { DEFAULT_SETTINGS, SettingsStore } from '@core/settings';
 import { MemoryStorage } from '@core/storage';
 import { describe, expect, it, vi } from 'vitest';
 import { createAudioSystem } from '.';
-import { CUES, cueTakes, Ladder, nextTake } from './cues';
+import { cueDef, CUES, cueTakes, Ladder, nextTake } from './cues';
 import { CHIME_CYCLE, chimeKey } from './cues/chime';
 import { AudioEngine, MAX_VOICES } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
-import { GLINT_EVERY, GLINT_RANGE } from './triggers';
+import { GLINT_EVERY, GLINT_RANGE, STEP_GAIN, STEP_LENGTH, STEP_MIN_SPEED } from './triggers';
 import { VoicePool } from './voices';
 
 const defaults = { volume: DEFAULT_SETTINGS.volume, musicVolume: DEFAULT_SETTINGS.musicVolume, sfxVolume: DEFAULT_SETTINGS.sfxVolume };
@@ -101,7 +101,9 @@ describe('audio engine', () => {
 
 	it('plays every catalogue cue onto its bus', () => {
 		const { e, fake } = engine();
-		for (const id of Object.keys(CUES)) e.play(id);
+		// Low-priority cues first: once the pool is full they are dropped, not played.
+		const low = (id: string) => (cueDef(id)?.priority === 'low' ? 0 : 1);
+		for (const id of Object.keys(CUES).sort((a, b) => low(a) - low(b))) e.play(id);
 		expect(e.sounded).toBe(Object.keys(CUES).length);
 		expect(fake.sources.length).toBeGreaterThan(Object.keys(CUES).length);
 		expect(fake.sources.every((s) => s.started !== null && s.stopped !== null)).toBe(true);
@@ -158,6 +160,57 @@ describe('audio engine', () => {
 		e.setVolumes({ volume: 1, musicVolume: 1, sfxVolume: 0 });
 		e.play('crunch');
 		expect(e.snapshot()).toMatchObject({ counts: { crunch: 1 }, sounded: 0 });
+	});
+});
+
+describe('low-priority cues (footsteps)', () => {
+	const STEPS = ['step-earth', 'step-leaf', 'step-gravel', 'step-stone'] as const;
+
+	it('marks every footstep low priority, with a left and a right take', () => {
+		for (const id of STEPS) {
+			expect(CUES[id].priority, id).toBe('low');
+			expect(cueTakes(CUES[id]), id).toHaveLength(2);
+		}
+		const others = Object.entries(CUES).filter(([id]) => !id.startsWith('step-'));
+		expect(others.every(([, def]) => !('priority' in def))).toBe(true);
+	});
+
+	it('never cuts another voice: a step is dropped when the pool is full', () => {
+		const { e } = engine();
+		for (let i = 0; i < MAX_VOICES; i++) e.play('boom');
+		const before = e.sounded;
+		e.play('step-earth');
+		expect(e.sounded).toBe(before);
+		expect(e.snapshot()).toMatchObject({ voices: MAX_VOICES, stolen: 0 });
+		expect(e.voices.cues()).not.toContain('step-earth');
+	});
+
+	it('is the first voice cut when another cue needs the room', () => {
+		const { e } = engine();
+		e.play('boom');
+		e.play('step-earth');
+		for (let i = 0; i < MAX_VOICES - 2; i++) e.play('boom');
+		e.play('hit');
+		expect(e.voices.cues().filter((c) => c === 'boom')).toHaveLength(MAX_VOICES - 1);
+		expect(e.voices.cues()).not.toContain('step-earth');
+		expect(e.voices.cues().at(-1)).toBe('hit');
+	});
+
+	it('plays at half strength while any other cue is sounding, and at full again once it has ended', () => {
+		const { e, fake } = engine();
+		const step = vi.spyOn(CUES['step-earth'], 'play');
+		const gain = () => step.mock.calls.at(-1)![3];
+		e.play('step-earth', { take: 0 });
+		expect(gain()).toBe(1);
+		e.play('hit');
+		e.play('step-earth', { take: 0 });
+		expect(gain()).toBe(0.5);
+		// Another step sounding doesn't count.
+		fake.currentTime = 1;
+		e.play('step-earth', { take: 0 });
+		e.play('step-earth', { take: 0 });
+		expect(gain()).toBe(1);
+		step.mockRestore();
 	});
 });
 
@@ -375,7 +428,7 @@ describe('audio system', () => {
 
 	it('glints coins left on the ground near the heir, every few seconds, until they are picked up', () => {
 		const t = setup();
-		t.ctx.entities.player = { position: { x: 0, y: 0, z: 0 } } as never;
+		t.ctx.entities.player = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 0, y: 0, z: 0 } } as never;
 		const glints = () => t.state().counts['coin-glint'] ?? 0;
 		const wait = (s: number) => {
 			t.ctx.time.elapsed += s;
@@ -403,7 +456,7 @@ describe('audio system', () => {
 	it('stops glinting when the heir falls and the loose coins go into the relic', () => {
 		const t = setup();
 		const at = { x: 0, y: 0, z: 0 };
-		t.ctx.entities.player = { position: at } as never;
+		t.ctx.entities.player = { position: at, velocity: at } as never;
 		t.bus.emit('loot:dropped', { dropId: 'd1', position: { x: 1, y: 0, z: 0 }, value: 3, sourceId: 'player' });
 		t.bus.emit('player:died', { position: at, roomId: 'village', sourceId: 'r1' });
 		t.bus.emit('relic:dropped', { relicId: 'relic-1', roomId: 'village', position: at, coins: 3 });
@@ -413,6 +466,115 @@ describe('audio system', () => {
 		}
 		expect(t.state().counts['coin-glint'] ?? 0).toBe(0);
 		t.audio.dispose!();
+	});
+
+	describe('footsteps', () => {
+		function walking() {
+			const t = setup();
+			const heir = { position: { x: 0, y: 0, z: 0 }, velocity: { x: 7, y: 0, z: 0 }, dashing: false, controllable: true };
+			t.ctx.entities.player = heir as never;
+			const steps = (cue = 'step-earth') => t.state().counts[cue] ?? 0;
+			/** Run the game on for `s` seconds at 60 frames a second. */
+			const wait = (s: number) => {
+				for (let i = 0; i < Math.round(s * 60); i++) {
+					t.ctx.time.elapsed += 1 / 60;
+					t.audio.frame!(0, 1 / 60);
+				}
+			};
+			return { ...t, heir, steps, wait };
+		}
+
+		it('steps once per stride while the heir runs, the first half a stride in', () => {
+			const t = walking();
+			t.wait((STEP_LENGTH * 0.4) / 7);
+			expect(t.steps()).toBe(0);
+			t.wait((STEP_LENGTH * 0.2) / 7);
+			expect(t.steps()).toBe(1);
+			t.wait((STEP_LENGTH * 3) / 7);
+			expect(t.steps()).toBe(4);
+			t.audio.dispose!();
+		});
+
+		it('stops when the heir stops, dashes, loses control or barely drifts', () => {
+			const t = walking();
+			t.wait(1);
+			const ran = t.steps();
+			expect(ran).toBeGreaterThanOrEqual(4);
+			t.heir.velocity.x = 0;
+			t.wait(1);
+			expect(t.steps(), 'stopped').toBe(ran);
+			t.heir.velocity.x = 21;
+			t.heir.dashing = true;
+			t.wait(0.5);
+			expect(t.steps(), 'dashing').toBe(ran);
+			t.heir.dashing = false;
+			t.heir.velocity.x = 7;
+			t.heir.controllable = false;
+			t.wait(1);
+			expect(t.steps(), 'in a cutscene').toBe(ran);
+			t.heir.controllable = true;
+			t.heir.velocity.x = STEP_MIN_SPEED * 0.9;
+			t.wait(2);
+			expect(t.steps(), 'a knock or a drift').toBe(ran);
+			t.heir.velocity.x = 7;
+			t.wait(1);
+			expect(t.steps(), 'running again').toBeGreaterThan(ran);
+			t.audio.dispose!();
+		});
+
+		it('stops when the heir falls, until the next run starts', () => {
+			const t = walking();
+			t.wait(1);
+			const ran = t.steps();
+			t.bus.emit('player:died', { position: t.heir.position, roomId: 'village', sourceId: 'r1' });
+			t.wait(2);
+			expect(t.steps()).toBe(ran);
+			t.bus.emit('run:started', { runId: 'r2', generation: 2, heirName: 'Jory' });
+			t.wait(1);
+			expect(t.steps()).toBeGreaterThan(ran);
+			t.audio.dispose!();
+		});
+
+		it('holds its place through a pause, and does not burst after a long frame', () => {
+			const t = walking();
+			t.wait(1);
+			const ran = t.steps();
+			for (let i = 0; i < 120; i++) t.audio.frame!(0, 1 / 60);
+			expect(t.steps(), 'game time stood still').toBe(ran);
+			t.ctx.time.elapsed += 30;
+			t.audio.frame!(0, 30);
+			expect(t.steps()).toBeLessThanOrEqual(ran + 1);
+			t.audio.dispose!();
+		});
+
+		it('follows the ground: earth in the village, leaves in the forest, shingle by the river', () => {
+			const t = walking();
+			const enter = (roomId: string) => t.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			t.wait(0.5);
+			expect(t.steps('step-earth')).toBeGreaterThan(0);
+			enter('forest-edge');
+			t.wait(0.5);
+			expect(t.steps('step-leaf')).toBeGreaterThan(0);
+			enter('old-ford');
+			t.wait(0.5);
+			expect(t.steps('step-gravel')).toBeGreaterThan(0);
+			const earth = t.steps('step-earth');
+			enter('village');
+			t.wait(0.5);
+			expect(t.steps('step-earth')).toBeGreaterThan(earth);
+			expect(t.state().unknown).toEqual([]);
+			t.audio.dispose!();
+		});
+
+		it('asks for them quietly, and centred on the heir', () => {
+			const t = walking();
+			const play = vi.spyOn(AudioEngine.prototype, 'play');
+			t.wait(0.5);
+			expect(play).toHaveBeenCalledWith('step-earth', { gain: STEP_GAIN });
+			expect(STEP_GAIN).toBeLessThan(1);
+			play.mockRestore();
+			t.audio.dispose!();
+		});
 	});
 
 	it('follows settings and ducks music under nested cinematics', () => {

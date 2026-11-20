@@ -1,5 +1,6 @@
 import type { GameContext } from '@core/context';
-import type { ItemSource, Vec3 } from '@core/types';
+import type { ItemSource, RoomArea, Vec3 } from '@core/types';
+import { ROOMS } from '../world/rooms';
 import type { PlayOptions } from './engine';
 import { panFor } from './spatial';
 
@@ -21,6 +22,15 @@ const HEIRLOOM_SOURCES: ReadonlySet<ItemSource> = new Set(['inherited-chest', 's
 /** Dropped coins glint about this often (seconds) while one is within range (metres) of the heir. */
 export const GLINT_EVERY = 2.8;
 export const GLINT_RANGE = 7;
+
+/** Metres between footfalls: half of the heir's walk cycle (player/visual.ts). */
+export const STEP_LENGTH = 1.7;
+/** Slower than this (metres a second) is a shove or a drift, not a run. */
+export const STEP_MIN_SPEED = 2;
+/** Footsteps play far under the cue as designed, which has to pass the catalogue's loudness floor. */
+export const STEP_GAIN = 0.15;
+/** The ground of each area. Rooms carry no finer surface data. */
+const SURFACES: Record<RoomArea, string> = { village: 'step-earth', forest: 'step-leaf', river: 'step-gravel', castle: 'step-stone' };
 
 /** Which tell each enemy kind winds up with. Swarms send their own `swarm-buzz` per group. */
 const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell' };
@@ -141,5 +151,51 @@ export class CoinGlints {
 		if (!nearest) return;
 		this.last = now;
 		this.play('coin-glint', { pan: panFor(nearest, heir) });
+	}
+}
+
+/**
+ * The heir's footsteps: one per stride while they run, on the ground of the
+ * room's area. None while the heir stands, dashes, is out of the player's
+ * hands or has fallen. Call `tick()` every frame.
+ */
+export class Footsteps {
+	private surface = SURFACES.village;
+	/** Metres run since the last footfall. A run starts mid-stride, so its first step comes soon. */
+	private run = STEP_LENGTH / 2;
+	private last: number;
+	private fallen = false;
+	readonly offs: (() => void)[];
+
+	constructor(
+		private readonly c: GameContext,
+		private readonly play: (cue: string, o?: PlayOptions) => void,
+	) {
+		const { bus } = c;
+		this.last = c.time.elapsed;
+		this.offs = [
+			bus.on('room:entered', ({ roomId }) => (this.surface = SURFACES[ROOMS[roomId]?.area ?? 'village'])),
+			bus.on('player:died', () => (this.fallen = true)),
+			bus.on('run:started', () => (this.fallen = false)),
+		];
+	}
+
+	tick(): void {
+		const now = this.c.time.elapsed;
+		// A long frame (a background tab) counts as one short one, so steps never play in a burst.
+		const dt = Math.min(0.1, now - this.last);
+		this.last = now;
+		// Game time stands still under the pause menu and in hit-stop.
+		if (dt <= 0) return;
+		const heir = this.c.entities.player;
+		const speed = heir ? Math.hypot(heir.velocity.x, heir.velocity.z) : 0;
+		if (!heir || this.fallen || heir.dashing || !heir.controllable || speed < STEP_MIN_SPEED) {
+			this.run = STEP_LENGTH / 2;
+			return;
+		}
+		this.run += speed * dt;
+		if (this.run < STEP_LENGTH) return;
+		this.run %= STEP_LENGTH;
+		this.play(this.surface, { gain: STEP_GAIN });
 	}
 }

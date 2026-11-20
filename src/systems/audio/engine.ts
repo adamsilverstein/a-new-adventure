@@ -8,6 +8,9 @@ import { VoicePool } from './voices';
 /** Cues sounding at once before the oldest is cut. M1 play rarely passes eight. */
 export const MAX_VOICES = 24;
 
+/** How loud a low-priority cue plays while any other cue sounds. */
+const UNDER = 0.5;
+
 /** Pan is equal-power, which puts a centred mono voice at -3 dB per side. This puts it back at M1's level. */
 const PAN_MAKEUP = Math.SQRT2;
 
@@ -158,6 +161,9 @@ export class AudioEngine {
 		if (!ac || !mix || !this.noise) return;
 		if (!this.opts.offline && ac.state !== 'running') return;
 		if (mix.level(def.bus) <= 0) return;
+		const low = def.priority === 'low';
+		if (low && this.voices.full(ac.currentTime)) return;
+		const gain = (o.gain ?? 1) * (low && this.voices.busy(ac.currentTime) ? UNDER : 1);
 
 		const t = ac.currentTime + (o.delay ?? 0);
 		const voiceGain = ac.createGain();
@@ -172,12 +178,13 @@ export class AudioEngine {
 			panner.connect(wet).connect(send);
 		}
 		const synth = new Synth(ac, this.noise, voiceGain, this.opts.noise);
-		takes[take]!(synth, t, pitch, o.gain ?? 1);
+		takes[take]!(synth, t, pitch, gain);
 		this.sounded++;
 		this.voices.add(
 			{
 				cue: id,
 				end: synth.end,
+				low,
 				stop: () => {
 					const now = ac.currentTime;
 					voiceGain.gain.setTargetAtTime(0, now, 0.005);

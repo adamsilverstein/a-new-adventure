@@ -5,7 +5,7 @@ import { AudioEngine } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { panFor } from './spatial';
-import { CoinGlints, listenForCues } from './triggers';
+import { CoinGlints, Footsteps, listenForCues } from './triggers';
 
 /** Loudest an `fx:sound` strength may push a cue, so a big fx:impact stays inside the limiter. */
 const MAX_STRENGTH = 1.2;
@@ -19,6 +19,7 @@ export function createAudioSystem(): GameSystem {
 	let engine: AudioEngine;
 	let director: MusicDirector;
 	let glints: CoinGlints;
+	let steps: Footsteps;
 	let music: Music | null = null;
 	let paused = false;
 	let disposed = false;
@@ -39,6 +40,7 @@ export function createAudioSystem(): GameSystem {
 			const key = () => chimeKey(c.kingdom.get().generation);
 			director = new MusicDirector(bus, (s, cleared) => music?.setState(s, undefined, cleared));
 			glints = new CoinGlints(c, (cue, o) => engine.play(cue, o));
+			steps = new Footsteps(c, (cue, o) => engine.play(cue, o));
 			// The music starts with the context, on the first key or pointer press. Its code loads
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
@@ -56,6 +58,7 @@ export function createAudioSystem(): GameSystem {
 				),
 				...listenForCues(c, (cue, o) => engine.play(cue, o)),
 				...glints.offs,
+				...steps.offs,
 				bus.on('run:started', () => {
 					music?.rekey();
 					engine.warmCues();
@@ -86,6 +89,7 @@ export function createAudioSystem(): GameSystem {
 		},
 		frame() {
 			glints.tick();
+			steps.tick();
 			if (music && engine.state === 'running') {
 				// The river's bed is on the effects bus, so it keeps flowing with the music turned off.
 				if ((engine.mixer?.level('music') ?? 0) > 0) music.update();

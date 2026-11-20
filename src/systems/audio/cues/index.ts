@@ -5,6 +5,7 @@ import { COMBAT_CUES } from './combat';
 import { GUARDIAN_CUES } from './guardian';
 import { IMPACT_CUES } from './impacts';
 import { MOMENT_CUES } from './moments';
+import { STEP_CUES } from './steps';
 import { TROLL_CUES } from './troll';
 import { UI_CUES } from './ui';
 import { WORLD_CUES } from './world';
@@ -22,6 +23,12 @@ export interface CueDef {
 	wet?: number;
 	/** Played on the guitars (`Synth.pluck`), so the engine renders its notes ahead for each new key. */
 	strings?: boolean;
+	/**
+	 * `low` sits under every other sound (footsteps): it never cuts another
+	 * voice, is the first cut when the pool is full, and plays quieter while
+	 * any other cue sounds.
+	 */
+	priority?: 'low';
 	/** Transposed to the current generation's key (the heirloom chime). */
 	keyed?: boolean;
 	/**
@@ -50,6 +57,7 @@ export const CUES = {
 	...WORLD_CUES,
 	...CHIME_CUES,
 	...MOMENT_CUES,
+	...STEP_CUES,
 	...UI_CUES,
 } satisfies Record<string, CueDef>;
 

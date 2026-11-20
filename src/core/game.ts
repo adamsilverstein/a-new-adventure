@@ -4,7 +4,7 @@ import { Debug } from './debug';
 import { Entities, newRunState } from './entities';
 import type { GameEvents } from './events';
 import { Input } from './input/input';
-import { KingdomStore } from './kingdom';
+import { KingdomStore, reloadWhenStale } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
@@ -37,6 +37,7 @@ export async function createGame(
 	const kingdom = new KingdomStore(storage, bus, options.kingdom, options.seed);
 	// Belt and braces: parseOptions already drops fresh outside dev and e2e builds.
 	if (options.fresh && TEST_FLAGS_ENABLED) kingdom.reset(options.seed);
+	const stopStaleWatch = reloadWhenStale(kingdom, window, document, () => location.reload());
 
 	const input = new Input(settings.get().bindings, bus);
 	const render = createRenderSetup(container, options.renderer === 'webgl');
@@ -124,6 +125,7 @@ export async function createGame(
 		systems,
 		dispose() {
 			loop.stop();
+			stopStaleWatch();
 			setPieces?.dispose();
 			for (const system of [...systems].reverse()) system.dispose?.();
 			input.dispose();
@@ -151,6 +153,7 @@ function installCoreDebug(ctx: GameContext, loop: FixedLoop): void {
 	debug.expose('bank', () => ctx.kingdom.get().bank);
 	debug.expose('settings', () => ctx.settings.get());
 	debug.expose('kingdom', () => ctx.kingdom.toJSON());
+	debug.expose('staleSave', () => ctx.kingdom.isStale());
 	debug.expose('run', () => ({ ...ctx.run }));
 	debug.expose('events', () => ctx.bus.log.map((e) => e.type));
 	debug.expose('renderer', () => (ctx.renderer ? 'webgl' : 'none'));

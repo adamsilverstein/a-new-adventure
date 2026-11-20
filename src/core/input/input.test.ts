@@ -169,18 +169,59 @@ describe('Input', () => {
 		const mouse = (type: string) => target.dispatchEvent(Object.assign(new Event(type), { button: 0 }));
 		mouse('mousedown');
 		mouse('mouseup');
-		key(target, 'keydown', 'KeyJ');
-		key(target, 'keyup', 'KeyJ');
 		mouse('mousedown');
+		mouse('mouseup');
+		input.poll();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(false);
+		// A click then a key: the second press is the key's.
+		mouse('mousedown');
+		mouse('mouseup');
+		key(target, 'keydown', 'KeyJ');
 		input.poll();
 		expect(input.pressedByMouse('attack')).toBe(true);
 		input.nextStep();
 		expect(input.pressed('attack')).toBe(true);
 		expect(input.pressedByMouse('attack')).toBe(false);
 		input.nextStep();
-		expect(input.pressedByMouse('attack')).toBe(true);
-		input.nextStep();
 		expect(input.pressed('attack')).toBe(false);
+	});
+
+	it('keeps at most two presses waiting, so taps made while no step runs never come out as a burst', () => {
+		const { target, input } = setup();
+		// Hit-stop, or the closing key still held after a menu: polls go on and no step takes a press.
+		for (let i = 0; i < 4; i++) {
+			key(target, 'keydown', 'KeyE');
+			key(target, 'keyup', 'KeyE');
+			input.poll();
+		}
+		// One long frame.
+		for (let i = 0; i < 4; i++) {
+			key(target, 'keydown', 'Space');
+			key(target, 'keyup', 'Space');
+		}
+		input.poll();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(true);
+		input.nextStep();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(true);
+		input.nextStep();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(false);
+	});
+
+	it('still reads a tap past the cap as held for its poll', () => {
+		const { target, input } = setup();
+		for (let i = 0; i < 3; i++) {
+			key(target, 'keydown', 'KeyE');
+			key(target, 'keyup', 'KeyE');
+			input.poll();
+			expect(input.held('interact')).toBe(true);
+		}
+		input.poll();
+		expect(input.held('interact')).toBe(false);
+		expect(input.released('interact')).toBe(true);
 	});
 
 	it('drops every waiting press on endStep, so a menu\'s presses never reach the game', () => {

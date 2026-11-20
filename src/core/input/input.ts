@@ -13,8 +13,8 @@ export interface Axis {
  *
  * Presses are counted from the key and mouse events between polls and handed
  * out one per fixed step: a tap shorter than a frame still reports `pressed`,
- * and two taps inside one frame report it on two steps running. Call
- * `nextStep()` after each fixed step.
+ * and two taps inside one frame report it on two steps running. At most two
+ * presses wait per action. Call `nextStep()` after each fixed step.
  *
  * Gamepad buttons have no events and are read once per poll, so a button tap
  * shorter than a frame is missed and two taps inside one frame read as one hold.
@@ -128,8 +128,8 @@ export class Input {
 			const press = (byMouse: boolean) => {
 				pressed = true;
 				const queue = this.presses.get(action);
-				if (queue) queue.push(byMouse);
-				else this.presses.set(action, [byMouse]);
+				if (!queue) this.presses.set(action, [byMouse]);
+				else if (queue.length < MAX_WAITING_PRESSES) queue.push(byMouse);
 			};
 			for (const { code, isDown } of this.changes) {
 				if (!codes.includes(code)) continue;
@@ -143,6 +143,7 @@ export class Input {
 			if (polled) this.prevPolled.add(action);
 			else this.prevPolled.delete(action);
 			const end = polled || keys.size > 0;
+			// A key tapped and a pad button newly down in one frame are two presses.
 			if (end && !on) press(false);
 
 			// A tap that ended before this poll still reads as held until the next one.
@@ -248,6 +249,12 @@ export class Input {
 		});
 	}
 }
+
+/**
+ * Presses that can wait per action. Two keeps a double tap; more would play out as a burst,
+ * one step apart, after a hit-stop or a long frame.
+ */
+const MAX_WAITING_PRESSES = 2;
 
 /** True when focus is on the page itself or the canvas, not in a menu. */
 function inGame(canvas: HTMLElement | undefined): boolean {

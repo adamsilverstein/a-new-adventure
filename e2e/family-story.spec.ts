@@ -100,7 +100,7 @@ test('the gen 4 card names the whole line, and the Family tab tracks every heirâ
 	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 8000 });
 	await capture(page, `${MEDIA}/after-1-card.png`);
 	const text = (await card.textContent()) ?? '';
-	expect(text).toContain('First Aldric, then Jory, then Osric, who fell on the market street.');
+	expect(text).toContain('First Aldric, then Jory, then Osric, who fell on Market street.');
 	// The bramble path is off the map: never named. Since #295 the other changed room is
 	// one an heir has seen, so the card may count it ("and one other place").
 	expect(text).not.toMatch(/bramble path/i);

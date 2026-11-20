@@ -31,7 +31,7 @@ export const STRINGS: Record<string, string> = {
 	'note.change.well-yard.flooded': 'The well has flooded the yard.',
 	'note.change.well-yard.flooded.died': 'The well burst over the place I fell. The yard is under water.',
 	'note.change.well-yard.flooded.smashed': 'I cracked the stones around the well, and now the yard floods.',
-	'note.change.market-street.opened-wall': 'The shop front on market street fell in. Look behind it.',
+	'note.change.market-street.opened-wall': 'The shop front on Market street fell in. Look behind it.',
 	'note.change.market-street.opened-wall.died': 'The shop front fell in where I fell. Look behind it.',
 	'note.change.market-street.opened-wall.smashed': 'I smashed up the market and the shop front fell in. Look behind it.',
 	'note.change.pot-corridor.bridged': 'The village has filled in the corridor collapse and stacked new pots across it.',

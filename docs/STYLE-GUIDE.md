@@ -65,7 +65,7 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 |---|---|
 | `{heir}` | The current heir's name |
 | `{lastHeir}` | The heir before, who fell or came home |
-| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard"). Write "in the {lastPlace}" (or any place token, `{room}` too): t() makes it ("In the" at the start of a line too) "at the weir" or "on the ruined bridge" from `world/rooms/prepositions.ts` (#340). A room listed in `NO_ARTICLE_ROOMS` there loses "the" and takes its capital: "on Heron island" (#380). Write "the {lastPlace}" all the same |
+| `{lastPlace}` | Where `{lastHeir}` fell, lower case ("well yard"). Write "in the {lastPlace}" (or any place token, `{room}` too): t() makes it ("In the" at the start of a line too) "at the weir" or "on the ruined bridge" from `world/rooms/prepositions.ts` (#340). A room listed in `NO_ARTICLE_ROOMS` there loses "the" and takes its capital: "on Heron island", "on Market street" (#380). Write the name the same way in a line that spells it out. Write "the {lastPlace}" all the same |
 | `{founder}` | The first heir's name |
 | `{heirLine}` | Every past heir in order, "Aldric, then Jory, then Osric"; the middle is counted past five |
 | `{elderHeir}` | The earliest past heir |

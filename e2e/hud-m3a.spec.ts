@@ -21,7 +21,10 @@ type Hook = GameHook & {
 		run: { pouch: number };
 		entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } };
 		bus: { log: { type: string; payload: Record<string, unknown> }[]; on(type: string, fn: (p: Record<string, unknown>) => void): () => void };
-		kingdom: { update(fn: (s: { generation: number; seals: Record<string, unknown> }) => void): void };
+		kingdom: {
+			update(fn: (s: { generation: number; seals: Record<string, unknown> }) => void): void;
+			slice<T>(id: string, init: () => T): T;
+		};
 	};
 };
 
@@ -100,6 +103,10 @@ const FLOOD_NOTE =
 
 /** The founder's note, as the first heir's chest gives it. */
 const FOUNDER_NOTE = 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.';
+
+/** What the family knows about deflecting, from hud/'s saved slice. */
+const lessons = (page: Page) =>
+	page.evaluate(() => ({ ...(window.__game as Hook).ctx.kingdom.slice<{ deflect: { shown: number; deflected: boolean; generation?: number } }>('hud', () => ({ deflect: { shown: 0, deflected: false } })).deflect }));
 
 const showNote = (page: Page, text: string) => page.evaluate((t) => (window.__game as Hook).emit('note:shown', { text: t, author: 'Bryn' }), text);
 
@@ -291,6 +298,76 @@ test.describe('hud M3a', () => {
 		expect((await hud(page)).teach.mode).toBe('none');
 		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
 		await expect.poll(async () => (await hud(page)).teach.mode).toBe('deflect');
+	});
+
+	// #393: the showing was counted at the caster's spawn, so a hint held under a note could be spent without being seen.
+	test('a deflect hint that arrives under a note is counted when it is first seen, not at the spawn', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-unseen', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+		await showNote(page, 'Mind the troll.');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		expect((await lessons(page)).shown).toBe(0);
+		// The note is read (seven seconds), the hint comes up, and that is the showing.
+		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
+		await expect(page.locator('#hud-teach')).toBeVisible();
+		await expect.poll(async () => (await lessons(page)).shown).toBe(1);
+	});
+
+	test('a heir who falls before the deflect hint is seen has not spent one of its showings', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-fallen', 'renderer=none');
+		// Long enough at 100% text to outlast the heir.
+		await showNote(page, FLOOD_NOTE);
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+		await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('generation:started'));
+		expect(await lessons(page)).toEqual({ shown: 0, deflected: false });
+		// The next heir sees it, and that is the first of the three.
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect(page.locator('#hud-teach')).toBeVisible();
+		await expect.poll(async () => await lessons(page)).toEqual({ shown: 1, deflected: false, generation: 2 });
+	});
+
+	// #393: a bolt sent back behind the note ticked the hidden line, which then came back crossed out for 1.5 s.
+	test('a bolt sent back while the deflect hint waits under a note drops the hint, not struck through later', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-hidden', 'renderer=none');
+		await showNote(page, FLOOD_NOTE);
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		expect(await deflectOne(page)).toBe(true);
+		expect((await hud(page)).teach.mode).toBe('none');
+		// The family knows all the same, and never spent a showing on it.
+		expect(await lessons(page)).toEqual({ shown: 0, deflected: true });
+		// A short note in the long one's place: nothing comes back when it has gone.
+		await showNote(page, 'Mind the troll.');
+		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		await expect(page.locator('#hud-teach')).toBeHidden();
+		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
+	});
+
+	// The same while a speaker's bubble has the panel out of sight (#395).
+	test("a bolt sent back while the deflect hint waits for a speaker's bubble drops the hint too", async ({ page }) => {
+		await bootGame(page, 'hud-deflect-bubble', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect(page.locator('#hud-teach')).toBeVisible();
+		await expect.poll(async () => (await lessons(page)).shown).toBe(1);
+		// Someone speaks where the heir will stand to meet the bolt, once the camera has settled there.
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.do('clearEnemies');
+			g.ctx.entities.player.teleport({ x: -3, y: 0, z: 0 });
+			g.step(200);
+			g.emit('bark:show', { text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { x: -3, y: 1.5, z: 0 }, durationMs: 6000, channel: 'bark' });
+		});
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		expect(await deflectOne(page)).toBe(true);
+		expect((await hud(page)).teach.mode).toBe('none');
+		await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 12_000 });
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		await expect(page.locator('#hud-teach')).toBeHidden();
+		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
 	});
 
 	test('dash charges show as wings once the family has the kingfisher feather', async ({ page }) => {

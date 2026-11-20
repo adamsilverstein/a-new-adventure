@@ -509,7 +509,7 @@ describe('the run across a reload (#392)', () => {
 			[{ banked: '53', playedS: '12' }, { banked: 0, playedS: 0 }],
 			[{ banked: null, playedS: null }, { banked: 0, playedS: 0 }],
 			[{ banked: 7, playedS: 'soon' }, { banked: 7, playedS: 0 }],
-			[{ banked: 1e999, playedS: 30 }, { banked: 0, playedS: 30 }],
+			[{ banked: Infinity, playedS: 30 }, { banked: 0, playedS: 30 }],
 			[{}, { banked: 0, playedS: 0 }],
 			[[], { banked: 0, playedS: 0 }],
 			[null, { banked: 0, playedS: 0 }],

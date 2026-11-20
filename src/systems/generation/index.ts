@@ -64,7 +64,7 @@ export function createGenerationSystem(): GameSystem {
 	let runStartS = 0;
 	/** A run has started this session. Before that the saved run is not this clock's to overwrite. */
 	let started = false;
-	/** Deeds or banked coins since the last save, so leaving the page saves them. */
+	/** Deeds, banked coins or time played since the last save, so leaving the page saves them. */
 	let unsaved = false;
 	const offs: (() => void)[] = [];
 	/** Swarm spawn groups already counted as a fight this run. */
@@ -226,9 +226,10 @@ export function createGenerationSystem(): GameSystem {
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
 			c.bus.on('kingdom:saved', () => void (unsaved = false));
 			// Smashing and fighting don't save on their own, and a reload should keep them: save on the way out, as loot/ does.
-			// The time played is only ever saved along with something else, so a run under way saves it here too (#392).
+			// Only what this tab did since its last save. A tab left hidden doesn't step, so closing it
+			// writes nothing over a newer save from another tab (#403).
 			const onHide = () => {
-				if (unsaved || running()) c.kingdom.save();
+				if (unsaved) c.kingdom.save();
 			};
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
 			if (typeof window !== 'undefined') {
@@ -355,7 +356,11 @@ export function createGenerationSystem(): GameSystem {
 				saveNextStep = false;
 				ctx.kingdom.save();
 			}
-			if (running()) runSoFar().playedS = ctx.time.elapsed - runStartS;
+			if (running()) {
+				runSoFar().playedS = ctx.time.elapsed - runStartS;
+				// The time played saves nothing by itself: it goes out with the next save, or on the way out of the page (#392).
+				unsaved = true;
+			}
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
 			stashes.update(handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
 		},

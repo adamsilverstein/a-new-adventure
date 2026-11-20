@@ -472,6 +472,33 @@ describe('the run across a reload (#392)', () => {
 		expect(lastRun(s).ms).toBeLessThan(1_200);
 	});
 
+	it('a tab left untouched writes nothing over a newer save when it closes (#403)', () => {
+		const savedKingdom = (s: ReturnType<typeof setup>) => JSON.parse(s.storage.getItem('ana:kingdom:test')!) as { generation: number; bank: number };
+		// Tab A plays a little, then is left behind: switching away hides it, and that saves.
+		const leaveA = page();
+		const a = setup();
+		a.bus.emit('game:ready', { seed: 5 });
+		a.step(2);
+		leaveA();
+		expect(savedKingdom(a)).toMatchObject({ generation: 1, bank: 0 });
+
+		// Tab B opens the same kingdom, banks and hands over to the next heir.
+		const leaveB = page();
+		const b = setup(a.storage);
+		b.bus.emit('game:ready', { seed: 5 });
+		b.step(1);
+		b.kingdom.update((k) => void (k.bank += 12));
+		b.kingdom.save();
+		bank(b, 12);
+		fall(b);
+		leaveB();
+		expect(savedKingdom(b)).toMatchObject({ generation: 2, bank: 12 });
+
+		// A hidden tab doesn't step, so closing A has nothing of its own to save.
+		leaveA();
+		expect(savedKingdom(a)).toMatchObject({ generation: 2, bank: 12 });
+	});
+
 	it('reads a save from before the run was kept, at the same save version', () => {
 		const first = setup();
 		first.bus.emit('game:ready', { seed: 5 });

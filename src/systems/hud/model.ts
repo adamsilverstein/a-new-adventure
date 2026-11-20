@@ -205,15 +205,6 @@ export function clearBelow(left: number, right: number, clear: ScreenRect[], top
 	return clear.reduce((low, r) => (r.left < right && left < r.right ? Math.max(low, r.bottom + gap) : low), top);
 }
 
-/**
- * The lowest the foot of a bubble spanning `left` to `right` may come: `foot`,
- * or `gap` px over the top of any rect in `floor` it would cross (#374): the
- * first-run controls panel, which stands at the bottom of the screen.
- */
-export function clearAbove(left: number, right: number, floor: ScreenRect[], foot: number, gap = 0): number {
-	return floor.reduce((high, r) => (r.left < right && left < r.right ? Math.min(high, r.top - gap) : high), foot);
-}
-
 /** The middle of a bubble beside its speaker: level with their middle, but whole between `top` and `foot`. With no room for that, its top stays at `top`. */
 export function bubbleSideY(head: number, feet: number, height: number, top: number, foot: number): number {
 	const low = top + height / 2;

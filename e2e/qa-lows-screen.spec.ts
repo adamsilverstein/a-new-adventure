@@ -244,35 +244,37 @@ for (const view of VIEWS) {
 	}
 }
 
-/** PR media for #374: `PR_MEDIA=after npx playwright test qa-lows-screen -g "#374"` (or `before`, on main) shoots the bubbles the issue names. */
-const SHOTS_374 = ['960-2-Pip-south', '960-2-Pip-north', '960-2-Old Maren-east', '1024-2-Pip-east', '960-1.75-Pip-east'];
+/** PR media for #395: `PR_MEDIA=after npx playwright test qa-lows-screen -g "#395"` shoots the bubble the issue names. */
+const SHOT_395 = '960-Old Maren-east';
 
-// #374: beside its speaker a bubble sat over the first-run controls panel, which nothing kept it off.
-for (const [view, textScale, roomy] of [
-	[{ width: 960, height: 540 }, 1.75, true],
-	[{ width: 1280, height: 720 }, 2, true],
-	// With the corners above and the panel below there is not always room for a bubble between them here.
-	[{ width: 1024, height: 576 }, 2, false],
-	[{ width: 960, height: 540 }, 2, false],
+// #374, #395: beside its speaker a bubble sat over the first-run controls panel, and at 960x540 with 200% text nowhere by the speaker was clear of it.
+// The panel is what gives way: it waits out of sight while someone speaks, as it does for the heir's note (#379).
+for (const [view, textScale] of [
+	[{ width: 960, height: 540 }, 2],
+	[{ width: 960, height: 540 }, 1.75],
+	[{ width: 1024, height: 576 }, 2],
+	[{ width: 1280, height: 720 }, 2],
 ] as const) {
 	for (const [role, speaker] of [
 		['child', 'Pip'],
 		['elder', 'Old Maren'],
 	] as const) {
-		test(`#374: ${speaker}'s bubble keeps ${roomy ? 'off' : 'as far off as it can'} the first-run controls panel, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
+		test(`#395: the first-run controls panel waits while ${speaker} speaks, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
+			const teach = () => teachState(page);
 			for (const [dx, dz, side] of [
 				[0, 1.1, 'south'],
 				[0, -1.1, 'north'],
 				[1.1, 0, 'east'],
 				[-1.1, 0, 'west'],
 			] as const) {
-				const media = !!process.env.PR_MEDIA && SHOTS_374.includes(`${view.width}-${textScale}-${speaker}-${side}`);
+				const media = !!process.env.PR_MEDIA && textScale === 2 && SHOT_395 === `${view.width}-${speaker}-${side}`;
 				// A fresh kingdom each time: the panel is only up for the first 20 s of a first run.
-				await bootGame(page, `qa-374-${view.width}-${textScale}-${role}-${side}`, media ? '' : 'renderer=none');
+				await bootGame(page, `qa-395-${view.width}-${textScale}-${role}-${side}`, media ? '' : 'renderer=none');
 				await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
-				// The minimap shows for 2 s on the way in and has its own tests above; here the panel is the only thing in the way.
+				// The minimap shows for 2 s on the way in and has its own tests above.
 				await page.waitForFunction(() => document.querySelector<HTMLElement>('#minimap')?.dataset.visible !== 'true');
+				await expect(page.locator('#hud-teach'), 'the controls panel is up before anyone speaks').toBeVisible();
 				const npc = (await page.evaluate(() => (window.__game as unknown as { story: { witnesses: { role: string; x: number; z: number }[] } }).story.witnesses)).find((w) => w.role === role)!;
 				await page.evaluate(
 					([x, z]) => {
@@ -290,32 +292,90 @@ for (const [view, textScale, roomy] of [
 				const handle = await page.waitForFunction((who) => {
 					const el = [...document.querySelectorAll<HTMLElement>('.hud-bark[data-anchor="world"]')].find((e) => e.textContent?.includes(who));
 					if (!el || el.hidden || el.getAnimations().length) return null;
-					const box = (e: Element) => {
-						const r = e.getBoundingClientRect();
-						return { left: r.left, top: r.top, right: r.right, bottom: r.bottom };
-					};
-					const panel = document.querySelector<HTMLElement>('#hud-teach')!;
-					return { bubble: box(el), panel: panel.hidden ? null : box(panel), corners: [...document.querySelectorAll('.hud-tl, .hud-tr')].map(box), em: parseFloat(getComputedStyle(el).fontSize) };
+					const r = el.getBoundingClientRect();
+					return { bubble: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }, panelHidden: document.querySelector<HTMLElement>('#hud-teach')!.hidden };
 				}, speaker);
-				const { bubble, panel, corners, em } = (await handle.jsonValue()) as { bubble: Box; panel: Box | null; corners: Box[]; em: number };
-				if (media) await page.screenshot({ path: `docs/pr-media/374/${role === 'child' ? 'pip' : 'maren'}-${side}-${view.width}-${textScale * 100}-${process.env.PR_MEDIA}.png` });
+				const { bubble, panelHidden } = (await handle.jsonValue()) as { bubble: Box; panelHidden: boolean };
+				if (media) await page.screenshot({ path: `docs/pr-media/395/maren-${side}-${view.width}-200-${process.env.PR_MEDIA}.png` });
 				const where = `${speaker}'s bubble, heir to the ${side}, ${JSON.stringify(bubble)}`;
-				expect(panel, 'the controls panel is up').not.toBeNull();
+				expect(panelHidden, `the controls panel is out of the way of ${where}`).toBe(true);
 				expect(onScreen(bubble, view), where).toBe(true);
 				for (const [name, box] of Object.entries(await hudBoxes(page))) {
 					if (box) expect.soft(overlaps(bubble, box), `${where} over the ${name} ${JSON.stringify(box)}`).toBe(false);
 				}
-				if (roomy) {
-					expect.soft(overlaps(bubble, panel!), `${where} over the controls panel ${JSON.stringify(panel)}`).toBe(false);
-				} else if (overlaps(bubble, panel!)) {
-					// No room to miss the panel: the bubble is then as high as the top corners over it let it go.
-					const highest = Math.max(0, ...corners.filter((c) => c.left < bubble.right && bubble.left < c.right).map((c) => c.bottom)) + 0.3 * em;
-					expect.soft(bubble.top, `${where} could sit higher over the controls panel ${JSON.stringify(panel)}`).toBeLessThanOrEqual(highest + 1);
-				}
+				// It waits with its time untouched and nothing ticked, and comes back when the bubble has gone. Once a size is enough for that.
+				if (side !== 'south') continue;
+				const held = await teach();
+				expect(held).toMatchObject({ mode: 'controls', held: true });
+				await page.evaluate(() => (window.__game as Hook).move(1, 0));
+				await page.waitForTimeout(400);
+				expect(await teach(), 'no time spent and no step ticked out of sight').toMatchObject({ left: held.left, tried: held.tried });
+				await page.evaluate(() => (window.__game as Hook).move(0, 0));
+				await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 20_000 });
+				await expect(page.locator('#hud-teach'), 'the panel is back once the bubble has gone').toBeVisible();
+				const back = await teach();
+				expect(back).toMatchObject({ mode: 'controls', held: false });
+				expect(back.left).toBeGreaterThan(held.left - 5);
 			}
 		});
 	}
 }
+
+type TeachState = { mode: string; held: boolean; left: number; tried: string[] };
+const teachState = (page: Page) => page.evaluate(() => (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach);
+
+/** Stand the heir just south of Pip, camera settled, with the first-run panel up. */
+async function standByPip(page: Page, kingdom: string): Promise<void> {
+	await bootGame(page, kingdom, 'renderer=none');
+	await page.waitForFunction(() => document.querySelector<HTMLElement>('#minimap')?.dataset.visible !== 'true');
+	await expect(page.locator('#hud-teach')).toBeVisible();
+	const npc = (await page.evaluate(() => (window.__game as unknown as { story: { witnesses: { role: string; x: number; z: number }[] } }).story.witnesses)).find((w) => w.role === 'child')!;
+	await page.evaluate(
+		([x, z]) => {
+			const g = window.__game as Hook;
+			g.ctx.entities.player.teleport({ x, y: 0, z });
+			g.step(200);
+		},
+		[npc.x, npc.z + 1.1],
+	);
+}
+
+test('#395: the Use press that gets Pip talking is still ticked off, and shows struck through when the panel is back', async ({ page }) => {
+	await standByPip(page, 'qa-395-use');
+	expect((await teachState(page)).tried).toEqual([]);
+	// A real key, as a player presses it: the bubble is up on the very frame the panel reads the press.
+	await page.keyboard.down('KeyE');
+	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(1);
+	await page.keyboard.up('KeyE');
+	await expect(page.locator('#hud-teach')).toBeHidden();
+	expect(await teachState(page)).toMatchObject({ mode: 'controls', held: true, tried: ['interact'] });
+	// Out of sight, nothing more is ticked.
+	await page.keyboard.down('KeyJ');
+	await page.waitForTimeout(300);
+	await page.keyboard.up('KeyJ');
+	expect((await teachState(page)).tried).toEqual(['interact']);
+	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 20_000 });
+	await expect(page.locator('#hud-teach')).toBeVisible();
+	await expect(page.locator('#hud-teach [data-step="interact"]')).toHaveAttribute('data-done', 'true');
+});
+
+test('#395: with a note and a bubble up together, the controls panel is back only when both have gone', async ({ page }) => {
+	await standByPip(page, 'qa-395-both');
+	await page.keyboard.down('KeyE');
+	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(1);
+	await page.keyboard.up('KeyE');
+	// A long note, so it outlasts the bubble.
+	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: Array(30).fill('Mind the troll.').join(' '), author: 'Bryn' }));
+	await expect(page.locator('#hud-note')).toBeVisible();
+	const { left } = await teachState(page);
+	await expect(page.locator('.hud-bark[data-anchor="world"]')).toHaveCount(0, { timeout: 20_000 });
+	await expect(page.locator('#hud-note'), 'the note outlasts the bubble').toBeVisible();
+	await expect(page.locator('#hud-teach')).toBeHidden();
+	expect(await teachState(page)).toMatchObject({ held: true, left });
+	await expect(page.locator('#hud-note')).toBeHidden({ timeout: 40_000 });
+	await expect(page.locator('#hud-teach')).toBeVisible();
+	expect(await teachState(page)).toMatchObject({ mode: 'controls', held: false });
+});
 
 for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {

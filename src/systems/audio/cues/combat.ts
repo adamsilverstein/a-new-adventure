@@ -11,6 +11,15 @@ export const COMBAT_CUES = {
 		play(s, t, pitch, gain) {
 			s.noiseBurst(t, 0.14, 800 * pitch, 3200 * pitch, 0.85 * gain, 2.2, 0.035);
 		},
+		variants: [
+			// The flat of the blade: lower and fuller.
+			(s, t, pitch, gain) => s.noiseBurst(t, 0.16, 520 * pitch, 2000 * pitch, 0.9 * gain, 1.8, 0.045),
+			// A quick thin cut, with the flick of the tip after it.
+			(s, t, pitch, gain) => {
+				s.noiseBurst(t, 0.12, 1000 * pitch, 4000 * pitch, 1.4 * gain, 2.6, 0.028);
+				s.noiseBurst(t + 0.05, 0.07, 2600 * pitch, 1500 * pitch, 0.3 * gain, 1.5, 0.02);
+			},
+		],
 	},
 	/** The sword landing on an enemy: a punchy knock with a bright edge. */
 	hit: {
@@ -22,6 +31,21 @@ export const COMBAT_CUES = {
 			s.noiseBurst(t, 0.06, 2400 * pitch, 900, 0.4 * gain, 2);
 			s.tone(t, 'square', 1200 * pitch, 900 * pitch, 0.03, 0.08 * gain);
 		},
+		variants: [
+			// A heavier blow on the body: lower and duller.
+			(s, t, pitch, gain) => {
+				s.tone(t, 'sine', 170 * pitch, 58, 0.12, 0.72 * gain);
+				s.noiseBurst(t, 0.07, 1800 * pitch, 700, 0.42 * gain, 1.6);
+				s.tone(t, 'triangle', 950 * pitch, 700 * pitch, 0.03, 0.1 * gain);
+			},
+			// A glancing crack: tighter and brighter, with a small second knock.
+			(s, t, pitch, gain) => {
+				s.tone(t, 'sine', 235 * pitch, 80, 0.085, 0.74 * gain);
+				s.noiseBurst(t, 0.05, 3000 * pitch, 1200, 0.5 * gain, 2.4);
+				s.tone(t, 'square', 1450 * pitch, 1050 * pitch, 0.025, 0.07 * gain);
+				s.noiseBurst(t + 0.022, 0.03, 2200 * pitch, 1400, 0.16 * gain, 3);
+			},
+		],
 	},
 	/** The dash: an airy swoosh with a little weight under it. */
 	whoosh: {

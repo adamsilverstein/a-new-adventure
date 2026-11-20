@@ -9,7 +9,7 @@ import { DEFAULT_SETTINGS, SettingsStore } from '@core/settings';
 import { MemoryStorage } from '@core/storage';
 import { describe, expect, it, vi } from 'vitest';
 import { createAudioSystem } from '.';
-import { CUES, Ladder } from './cues';
+import { CUES, cueTakes, Ladder, nextTake } from './cues';
 import { CHIME_CYCLE, chimeKey } from './cues/chime';
 import { AudioEngine, MAX_VOICES } from './engine';
 import { FakeAudioContext } from './fake-context';
@@ -207,6 +207,56 @@ describe('jingle ladder', () => {
 		let p = 1;
 		for (let i = 0; i < 30; i++) p = l.next(def, i * 0.1);
 		expect(p).toBeCloseTo(2);
+	});
+});
+
+describe('round-robin takes', () => {
+	const VARIED = ['swing', 'hit', 'crunch'] as const;
+
+	it('picks any take but the last one', () => {
+		expect(nextTake(1, 0, 0.9)).toBe(0);
+		expect(nextTake(3, undefined, 0.9)).toBe(0);
+		for (const last of [0, 1, 2]) {
+			const picked = new Set([0, 0.25, 0.49, 0.5, 0.75, 0.999].map((r) => nextTake(3, last, r)));
+			expect(picked.has(last)).toBe(false);
+			expect(picked.size).toBe(2);
+		}
+	});
+
+	it('never plays the same take of swing, hit or crunch twice in a row, and uses them all', () => {
+		const rng = new Rng(258);
+		const e = new AudioEngine(defaults, { target: null, create: () => new FakeAudioContext().asContext(), random: () => rng.next() });
+		for (const id of VARIED) {
+			const count = cueTakes(CUES[id]).length;
+			expect(count, `${id} has three takes`).toBe(3);
+			const seen: number[] = [];
+			for (let i = 0; i < 300; i++) {
+				e.play(id);
+				seen.push(e.lastTake.get(id)!);
+			}
+			expect(seen.some((take, i) => i > 0 && take === seen[i - 1]), `${id} repeated a take`).toBe(false);
+			expect(new Set(seen).size).toBe(count);
+		}
+	});
+
+	it('makes each take a different sound', () => {
+		for (const id of VARIED) {
+			const sounds = cueTakes(CUES[id]).map((_, take) => {
+				const { e, fake } = engine();
+				e.play(id, { take });
+				expect(e.lastTake.get(id)).toBe(take);
+				return JSON.stringify(fake.sources.map((s) => [s.type, s.frequency.value, s.started, s.stopped]));
+			});
+			expect(new Set(sounds).size, id).toBe(sounds.length);
+		}
+	});
+
+	it('leaves a cue with one take alone', () => {
+		const random = vi.fn(() => 0.5);
+		const e = new AudioEngine(defaults, { target: null, create: () => new FakeAudioContext().asContext(), random });
+		e.play('thud');
+		expect(random).toHaveBeenCalledOnce();
+		expect(e.lastTake.has('thud')).toBe(false);
 	});
 });
 

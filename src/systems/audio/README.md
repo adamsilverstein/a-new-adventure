@@ -35,15 +35,15 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `smash-stone` | sfx | low crack and gravel | juice/, stone props that are not walls |
 | `smash-bramble` | sfx | crackle of dry snaps and a leafy swish | juice/, brambles |
 | `smash-log` | sfx | soft dull give and a crumble | juice/, rotten logs |
-| `crunch` | sfx | crunch with a falling puff | juice/, enemy death |
+| `crunch` | sfx | crunch with a falling puff; three takes (as written, softer and lower, dry with splinters) | juice/, enemy death |
 | `boom` | sfx | long low rubble and raining gravel | juice/, walls |
 | `thud` | sfx | short knock | juice/, a chipped wall, a landing |
-| `hit` | sfx | punchy knock with a bright edge | juice/, enemy hit |
+| `hit` | sfx | punchy knock with a bright edge; three takes (as written, a heavier duller blow, a glancing crack) | juice/, enemy hit |
 | `whoosh` | sfx | airy swoosh | juice/, dash |
 | `hurt` | sfx | falling sting with a sour second | juice/, heir damaged or dies |
 | `jingle` | sfx | two pings a fifth apart; climbs a semitone per pickup within 0.6 s, up to an octave | juice/, coin picked |
 | `sparkle` | sfx | three high glints | juice/, coins dropped |
-| `swing` | sfx | short swell of cut air | audio/, `player:attack` |
+| `swing` | sfx | short swell of cut air; three takes (as written, lower and fuller, a quick thin cut) | audio/, `player:attack` |
 | `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher |
 | `caster-tell` | sfx | two beating sines rising | audio/, `enemy:telegraph` from a caster |
 | `caster-shot` | sfx | quick falling zap | audio/, `enemy:projectile` |
@@ -88,7 +88,7 @@ The dash `whoosh` sits about 8 dB above M1's on purpose: M1's was nearly inaudib
 
 Every cue rings a little in the shared hall (see Mixer); the musical ones (`wet`: the chime, the seal break, the moments, the bank, the chest) send more, so they sound like the band answering.
 
-Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the chime never do. Each cue has a `maxLength` (tail included), and some a `minGap` that drops repeats: the chime (2.5 s), `bank`, the guardian and the seal.
+Juice cues and `swing` vary pitch a little each play (`jitter`); tines and the chime never do. The three heard hundreds of times a run (`swing`, `hit`, `crunch`) also have three takes each (`variants`, #258): the engine plays a different take from the last one every time, on top of the jitter. Each cue has a `maxLength` (tail included), and some a `minGap` that drops repeats: the chime (2.5 s), `bank`, the guardian and the seal.
 
 ### The heirloom chime
 
@@ -160,7 +160,7 @@ Game state only moves stem gains, so stems never drift: a stem that fades in rej
 
 ## Adding to it (wave 2)
 
-- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `pluck`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key, `wet` to ring further into the hall, and set `strings: true` on any cue that calls `pluck`, so its notes are rendered ahead (a unit test checks the flag). Add a row to the table above. The e2e check renders every cue at full volume and fails if one clips or outruns its `maxLength`.
+- **New cue:** add a `CueDef` to the right file in `cues/` with its bus, jitter, `maxLength` and a `play(synth, t, pitch, gain)` built from the `Synth` helpers (`tone`, `swell`, `noiseBurst`, `ticks`, `tine`, `pluck`, `tremolo`, `lowpass`), or from raw nodes on `synth.ac` connected to `synth.out` with sources handed to `synth.schedule`. Use `ladder` for rising runs, `minGap` for moments that can fire twice, `keyed` to follow the generation's key, `variants` for other takes of a sound that repeats a lot, `wet` to ring further into the hall, and set `strings: true` on any cue that calls `pluck`, so its notes are rendered ahead (a unit test checks the flag). Add a row to the table above. The e2e check renders every cue, and every take of it, at full volume and fails if one clips or outruns its `maxLength`.
 - **More music:** new stems go in `score.ts` (`STEMS`, `SCORE`), their voice in `music/index.ts` (`play`, and `STEM_VOICE` for the guitar its notes warm on) or `music/instruments.ts`, their levels in `mix.ts`. A new area or state goes in `MusicState` and `director.ts`.
 - **Hearing it:** `__game.do('playCue', 'crunch')` in the console plays any cue after one key press. `node src/systems/audio/tools/render-wav.mjs <out-dir> [--before <ref>]` renders the M1 moments, the whole catalogue and the chime in four keys (with `--before`, also the moments through an older ref's juice sounds); `--music` renders a short music tour. `node src/systems/audio/tools/render-pack.mjs <out-dir> [--only 01,08] [--prefix after-]` renders the listening pack (#219): every music state, a run tour, cues over the music through the real mixer, the catalogue with each cue's peak, the chime, and a fight from first spawn to `room-clear` (13). Samples are saved as MP3 when ffmpeg is installed. `node src/systems/audio/tools/render-ab.mjs <out-dir> --prefix after-` renders the short A/B pack (#262) as WAVs: a village phrase, a forest phrase, a forest fight to `room-clear` and the moment cues; it only uses `render.ts`, so it also renders older refs.
 

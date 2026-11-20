@@ -31,6 +31,11 @@ export interface CueDef {
 	ladder?: { window: number; steps: number; jitter: number };
 	/** Schedule the sound at context time `t`. `pitch` multiplies frequencies, `gain` scales loudness. */
 	play(s: Synth, t: number, pitch: number, gain: number): void;
+	/**
+	 * Other takes of the same sound, for cues heard hundreds of times a run.
+	 * The engine rotates through `play` and these, never one twice in a row.
+	 */
+	variants?: readonly CueDef['play'][];
 }
 
 /**
@@ -52,6 +57,20 @@ export type CueId = keyof typeof CUES;
 
 export function cueDef(id: string): CueDef | undefined {
 	return Object.hasOwn(CUES, id) ? (CUES as Record<string, CueDef>)[id] : undefined;
+}
+
+/** Every take of a cue: `play`, then its `variants`. */
+export function cueTakes(def: CueDef): readonly CueDef['play'][] {
+	return def.variants ? [def.play, ...def.variants] : [def.play];
+}
+
+/**
+ * The take to play next out of `count`: the first to start with, then any
+ * but `last`, chosen evenly by `random` in [0, 1).
+ */
+export function nextTake(count: number, last: number | undefined, random: number): number {
+	if (count < 2 || last === undefined) return 0;
+	return (last + 1 + Math.min(count - 2, Math.floor(random * (count - 1)))) % count;
 }
 
 /**

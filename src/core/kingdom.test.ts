@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { EventBus } from './bus';
 import type { GameEvents } from './events';
-import { KingdomStore, reloadWhenStale } from './kingdom';
+import { KingdomStore, watchForNewerSave } from './kingdom';
 import { MemoryStorage } from './storage';
 
 describe('KingdomStore', () => {
@@ -123,8 +123,10 @@ describe('two tabs on one kingdom', () => {
 		const a = new KingdomStore(storage, busA, 'k', 7);
 		const b = new KingdomStore(storage, new EventBus(), 'k', 7);
 		const savedByA: unknown[] = [];
+		const staleInA: unknown[] = [];
 		busA.on('kingdom:saved', (p) => savedByA.push(p));
-		return { storage, a, b, savedByA };
+		busA.on('kingdom:stale', (p) => staleInA.push(p));
+		return { storage, a, b, savedByA, staleInA };
 	}
 
 	/** Tab B banks 12 and hands over to generation 2. */
@@ -241,75 +243,154 @@ describe('two tabs on one kingdom', () => {
 		b.save();
 		expect(stored(storage)).toMatchObject({ bank: 1, generation: 1, seed: 555 });
 	});
+	it('says once that it is stale, at the first refused save', () => {
+		const { a, b, staleInA } = twoTabs();
+		a.save();
+		expect(staleInA).toEqual([]);
+		advance(b);
+		expect(staleInA).toEqual([]);
+		a.save();
+		a.save();
+		expect(a.checkStale()).toBe(true);
+		expect(staleInA).toEqual([{ kingdomId: 'k' }]);
+	});
+
+	it('writes nothing when storage already holds this very save, so opening a tab leaves the others alone', () => {
+		const { storage, a, b, savedByA, staleInA } = twoTabs();
+		const before = storage.getItem(KEY);
+		// A boot saves the kingdom it has just loaded.
+		b.save();
+		b.save();
+		expect(storage.getItem(KEY)).toBe(before);
+		expect(a.isStale()).toBe(false);
+		a.save();
+		// Systems still hear that the kingdom is safe in storage.
+		expect(savedByA).toHaveLength(1);
+		a.update((s) => (s.bank = 2));
+		a.save();
+		expect(stored(storage)).toMatchObject({ bank: 2, rev: 2 });
+		expect(staleInA).toEqual([]);
+		expect(b.isStale()).toBe(true);
+	});
+
+	it('counts a stamped save it could not load as no save, and writes over it', () => {
+		for (const broken of [{ guardians: null }, { guardians: { troll: null } }]) {
+			const storage = new MemoryStorage();
+			storage.setItem(KEY, JSON.stringify({ version: 1, kingdomId: 'k', seed: 3, generation: 4, bank: 9, rev: 5, ...broken }));
+			const bus = new EventBus<GameEvents>();
+			const stale: unknown[] = [];
+			bus.on('kingdom:stale', (p) => stale.push(p));
+			const store = new KingdomStore(storage, bus, 'k', 3);
+			expect(store.get().generation).toBe(1);
+			expect(store.isStale()).toBe(false);
+			store.update((s) => (s.bank = 6));
+			store.save();
+			expect(stored(storage)).toMatchObject({ generation: 1, bank: 6 });
+			expect(stale).toEqual([]);
+		}
+	});
+
+	it('stamps a new kingdom past every stored save, however far the other tab has got', () => {
+		const { storage, a, b } = twoTabs();
+		for (const bank of [1, 2, 3, 4]) {
+			b.update((s) => (s.bank = bank));
+			b.save();
+		}
+		expect(stored(storage).rev).toBe(5);
+		a.reset(555);
+		expect(stored(storage)).toMatchObject({ seed: 555, rev: 6 });
+		b.update((s) => (s.bank = 50));
+		b.save();
+		expect(stored(storage)).toMatchObject({ bank: 0, seed: 555, rev: 6 });
+	});
+
+	it('keeps its stamp when a write fails, so a save stored meanwhile still counts as newer', () => {
+		const { storage, a, b } = twoTabs();
+		const setItem = storage.setItem.bind(storage);
+		storage.setItem = () => {
+			throw new Error('QuotaExceededError');
+		};
+		a.update((s) => (s.bank = 3));
+		a.save();
+		storage.setItem = setItem;
+		advance(b);
+		expect(a.isStale()).toBe(true);
+		a.save();
+		expect(stored(storage)).toMatchObject({ bank: 12, generation: 2, rev: 2 });
+	});
+
+	it('says it is stale again after a reset, if another tab then saves past it', () => {
+		const { a, b, staleInA } = twoTabs();
+		advance(b);
+		a.save();
+		a.reset(555);
+		b.reset(666);
+		a.save();
+		expect(staleInA).toHaveLength(2);
+	});
 });
 
-describe('reloadWhenStale', () => {
-	function tab(visibilityState: 'visible' | 'hidden') {
+describe('watchForNewerSave', () => {
+	function tab() {
 		const storage = new MemoryStorage();
 		new KingdomStore(storage, new EventBus(), 'k', 7).save();
-		const kingdom = new KingdomStore(storage, new EventBus(), 'k', 7);
+		const bus = new EventBus<GameEvents>();
+		const kingdom = new KingdomStore(storage, bus, 'k', 7);
 		const other = new KingdomStore(storage, new EventBus(), 'k', 7);
 		const win = new EventTarget();
-		const doc = Object.assign(new EventTarget(), { visibilityState });
-		let reloads = 0;
-		const stop = reloadWhenStale(kingdom, win, doc, () => reloads++);
-		const show = () => {
-			doc.visibilityState = 'visible';
-			doc.dispatchEvent(new Event('visibilitychange'));
-		};
-		/** The other tab stores a newer save, and this one hears of it as a browser tab would. */
+		const stale: unknown[] = [];
+		bus.on('kingdom:stale', (p) => stale.push(p));
+		const stop = watchForNewerSave(kingdom, win);
 		const otherSaves = () => {
 			other.update((s) => (s.bank += 1));
 			other.save();
-			win.dispatchEvent(Object.assign(new Event('storage'), { key: 'ana:kingdom:k' }));
 		};
-		return { kingdom, win, doc, show, otherSaves, stop, reloads: () => reloads };
+		const storageEvent = (key: string | null) => win.dispatchEvent(Object.assign(new Event('storage'), { key }));
+		return { win, stale, stop, otherSaves, storageEvent };
 	}
 
-	it('leaves a tab alone while its save is the newest', () => {
-		const t = tab('hidden');
-		t.show();
+	it('says nothing while this tab holds the newest save', () => {
+		const t = tab();
+		t.storageEvent('ana:kingdom:k');
 		t.win.dispatchEvent(new Event('pageshow'));
-		t.win.dispatchEvent(Object.assign(new Event('storage'), { key: 'ana:kingdom:k' }));
-		expect(t.reloads()).toBe(0);
+		expect(t.stale).toEqual([]);
 	});
 
-	it('waits while the old tab is hidden, and reloads once when it comes back to the front', () => {
-		const t = tab('hidden');
+	it('tells the tab as soon as another one stores a newer save, and only once', () => {
+		const t = tab();
 		t.otherSaves();
-		expect(t.reloads()).toBe(0);
-		t.show();
-		expect(t.reloads()).toBe(1);
-		t.show();
+		t.storageEvent('ana:kingdom:k');
+		expect(t.stale).toEqual([{ kingdomId: 'k' }]);
+		t.otherSaves();
+		t.storageEvent('ana:kingdom:k');
 		t.win.dispatchEvent(new Event('pageshow'));
-		expect(t.reloads()).toBe(1);
+		expect(t.stale).toHaveLength(1);
 	});
 
-	it('reloads a tab in view as soon as another one saves', () => {
-		const t = tab('visible');
+	it('only looks when its own kingdom is written', () => {
+		const t = tab();
 		t.otherSaves();
-		expect(t.reloads()).toBe(1);
+		t.storageEvent('ana:settings');
+		t.storageEvent('ana:kingdom:other');
+		t.storageEvent(null);
+		expect(t.stale).toEqual([]);
+		t.storageEvent('ana:kingdom:k');
+		expect(t.stale).toHaveLength(1);
 	});
 
-	it('reloads a page brought back from the back-forward cache, which heard no storage event', () => {
-		const storage = new MemoryStorage();
-		const kingdom = new KingdomStore(storage, new EventBus(), 'k', 7);
-		const win = new EventTarget();
-		let reloads = 0;
-		reloadWhenStale(kingdom, win, Object.assign(new EventTarget(), { visibilityState: 'visible' as const }), () => reloads++);
-		new KingdomStore(storage, new EventBus(), 'k', 7).save();
-		expect(reloads).toBe(0);
-		win.dispatchEvent(new Event('pageshow'));
-		expect(reloads).toBe(1);
+	it('checks a page brought back from the back-forward cache, which heard no storage event', () => {
+		const t = tab();
+		t.otherSaves();
+		t.win.dispatchEvent(new Event('pageshow'));
+		expect(t.stale).toHaveLength(1);
 	});
 
-	it('ignores another key, and stops listening when told', () => {
-		const t = tab('visible');
-		t.win.dispatchEvent(Object.assign(new Event('storage'), { key: 'ana:settings' }));
-		expect(t.reloads()).toBe(0);
+	it('stops listening when told', () => {
+		const t = tab();
 		t.stop();
 		t.otherSaves();
-		t.show();
-		expect(t.reloads()).toBe(0);
+		t.storageEvent('ana:kingdom:k');
+		t.win.dispatchEvent(new Event('pageshow'));
+		expect(t.stale).toEqual([]);
 	});
 });

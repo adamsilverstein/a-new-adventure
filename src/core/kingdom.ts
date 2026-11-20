@@ -189,8 +189,8 @@ function withGuardianDefaults(memory: GuardianMemory): GuardianMemory {
 
 export class KingdomStore {
 	private data: KingdomSave;
-	/** The skipped-save warning has been logged: an old tab may try on every hide. */
-	private warned = false;
+	/** `kingdom:stale` has gone out. */
+	private staleSent = false;
 
 	constructor(
 		private readonly storage: KeyValueStorage,
@@ -198,7 +198,7 @@ export class KingdomStore {
 		readonly kingdomId: string,
 		seed: number,
 	) {
-		this.data = this.load() ?? newKingdom(kingdomId, seed);
+		this.data = this.read(this.raw()) ?? newKingdom(kingdomId, seed);
 	}
 
 	/** Read-only view. Mutate through `update()` so saves stay consistent. */
@@ -227,29 +227,42 @@ export class KingdomStore {
 		return this.data.systems[systemId] as T;
 	}
 
-	/** Persists the whole save. Does nothing once another tab has stored a newer one (`isStale()`). */
+	/**
+	 * Persists the whole save. Writes nothing once another tab has stored a newer one (see `checkStale()`),
+	 * or when storage already holds exactly this save.
+	 */
 	save(): void {
-		if (this.isStale()) {
-			if (!this.warned) console.warn('Kingdom save skipped: another tab has stored a newer one');
-			this.warned = true;
-			return;
-		}
-		if (!this.write(revOf(this.data) + 1)) return;
+		const raw = this.raw();
+		if (this.checkStale(raw)) return;
+		const rev = revOf(this.data);
+		// A boot saves a kingdom it has not changed: writing it would make every other tab on it stale.
+		const unchanged = raw !== null && raw === JSON.stringify({ ...this.data, rev });
+		if (!unchanged && !this.write(rev + 1)) return;
 		this.bus.emit('kingdom:saved', { kingdomId: this.kingdomId, generation: this.data.generation });
 	}
 
 	/** True once storage holds a newer save than this tab loaded or last wrote. Only `reset()` clears it. */
 	isStale(): boolean {
-		return this.storedRev() > revOf(this.data);
+		return revOf(this.read(this.raw())) > revOf(this.data);
+	}
+
+	/** `isStale()`, sending `kingdom:stale` the first time it is true. */
+	checkStale(raw = this.raw()): boolean {
+		if (revOf(this.read(raw)) <= revOf(this.data)) return false;
+		if (!this.staleSent) {
+			this.staleSent = true;
+			this.bus.emit('kingdom:stale', { kingdomId: this.kingdomId });
+		}
+		return true;
 	}
 
 	/** Wipe this kingdom and start again at generation 1. Stored at once as the newest save, even from a stale tab. */
 	reset(seed = this.data.seed): void {
-		const rev = Math.max(this.storedRev(), revOf(this.data)) + 1;
+		const rev = Math.max(revOf(this.read(this.raw())), revOf(this.data)) + 1;
 		this.data = newKingdom(this.kingdomId, seed);
 		// If the write fails, the old save must not be what the next load finds.
 		if (!this.write(rev)) this.storage.removeItem(keyFor(this.kingdomId));
-		this.warned = false;
+		this.staleSent = false;
 		this.bus.emit('kingdom:reset', { kingdomId: this.kingdomId });
 	}
 
@@ -270,30 +283,21 @@ export class KingdomStore {
 		return true;
 	}
 
-	/** The stored save as it is, or null if there is none this build can load. */
-	private read(): KingdomSave | null {
+	private raw(): string | null {
 		try {
-			const raw = this.storage.getItem(keyFor(this.kingdomId));
-			if (!raw) return null;
-			const parsed = JSON.parse(raw) as KingdomSave;
-			// Prototype policy: an incompatible save starts a fresh kingdom rather than migrating.
-			if (!parsed || parsed.version !== KINGDOM_SAVE_VERSION) return null;
-			return parsed;
+			return this.storage.getItem(keyFor(this.kingdomId));
 		} catch {
 			return null;
 		}
 	}
 
-	/** 0 for no save, one this build can't load (it may be written over), or one from before the stamp. */
-	private storedRev(): number {
-		return revOf(this.read());
-	}
-
-	private load(): KingdomSave | null {
-		const parsed = this.read();
-		if (!parsed) return null;
+	/** The save in `raw` with an older save's missing fields filled, or null if this build can't load it. */
+	private read(raw: string | null): KingdomSave | null {
+		if (!raw) return null;
 		try {
-			// Fill fields an older v1 save may lack.
+			const parsed = JSON.parse(raw) as KingdomSave;
+			// Prototype policy: an incompatible save starts a fresh kingdom rather than migrating.
+			if (!parsed || parsed.version !== KINGDOM_SAVE_VERSION) return null;
 			const save = { ...newKingdom(this.kingdomId, parsed.seed ?? 0), ...parsed };
 			save.guardians = Object.fromEntries(Object.entries(save.guardians).map(([id, m]) => [id, withGuardianDefaults(m)]));
 			return save;
@@ -304,32 +308,18 @@ export class KingdomStore {
 }
 
 /**
- * Reloads a stale tab into the newer save: at once if it is in view, otherwise when it comes back
- * to the front. Returns a function that stops listening.
+ * Checks for a newer save when another tab writes this kingdom, and when the page comes back from
+ * the back-forward cache, which hears no storage events. Returns a function that stops listening.
  */
-export function reloadWhenStale(
-	kingdom: Pick<KingdomStore, 'isStale' | 'kingdomId'>,
-	win: Pick<Window, 'addEventListener' | 'removeEventListener'>,
-	doc: Pick<Document, 'addEventListener' | 'removeEventListener' | 'visibilityState'>,
-	reload: () => void,
-): () => void {
-	let reloading = false;
-	const check = () => {
-		if (reloading || doc.visibilityState !== 'visible' || !kingdom.isStale()) return;
-		reloading = true;
-		reload();
-	};
+export function watchForNewerSave(kingdom: Pick<KingdomStore, 'checkStale' | 'kingdomId'>, win: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
 	const onStorage = (e: Event) => {
-		// A null key is a whole-storage clear, which leaves nothing newer to load.
-		if ((e as StorageEvent).key === keyFor(kingdom.kingdomId)) check();
+		if ((e as StorageEvent).key === keyFor(kingdom.kingdomId)) kingdom.checkStale();
 	};
+	const onShow = () => void kingdom.checkStale();
 	win.addEventListener('storage', onStorage);
-	// A page restored from the back-forward cache missed the storage events.
-	win.addEventListener('pageshow', check);
-	doc.addEventListener('visibilitychange', check);
+	win.addEventListener('pageshow', onShow);
 	return () => {
 		win.removeEventListener('storage', onStorage);
-		win.removeEventListener('pageshow', check);
-		doc.removeEventListener('visibilitychange', check);
+		win.removeEventListener('pageshow', onShow);
 	};
 }

@@ -4,7 +4,7 @@ import { Debug } from './debug';
 import { Entities, newRunState } from './entities';
 import type { GameEvents } from './events';
 import { Input } from './input/input';
-import { KingdomStore, reloadWhenStale } from './kingdom';
+import { KingdomStore, watchForNewerSave } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
@@ -37,7 +37,6 @@ export async function createGame(
 	const kingdom = new KingdomStore(storage, bus, options.kingdom, options.seed);
 	// Belt and braces: parseOptions already drops fresh outside dev and e2e builds.
 	if (options.fresh && TEST_FLAGS_ENABLED) kingdom.reset(options.seed);
-	const stopStaleWatch = reloadWhenStale(kingdom, window, document, () => location.reload());
 
 	const input = new Input(settings.get().bindings, bus);
 	const render = createRenderSetup(container, options.renderer === 'webgl');
@@ -79,6 +78,9 @@ export async function createGame(
 	applySettings();
 
 	for (const system of systems) await system.init(ctx);
+	// After init, so the system that shows the notice is listening. The check covers a save stored during boot.
+	const stopStaleWatch = watchForNewerSave(kingdom, window);
+	kingdom.checkStale();
 	const setPieces = createSetPieces(ctx);
 
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of

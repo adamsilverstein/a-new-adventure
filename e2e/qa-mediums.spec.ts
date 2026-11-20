@@ -438,7 +438,11 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		await frames(page);
 		expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(0);
 		// Shown again, it is written for the layout it is now in.
+		// Read before any room takes focus, which would write the line by itself. The heir's room has no pouch,
+		// so its short line ends on how the room changed.
 		await page.locator('#tab-map').click();
+		await expect(page.locator('#tab-map')).toBeFocused();
+		await expect(page.locator('#map-detail')).toHaveText('Village square, the village. You are here. As it always was.');
 		await page.locator('#map-weir').focus();
 		await expect(page.locator('#map-detail')).toHaveText(/^Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /);
 	});

@@ -357,6 +357,29 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		expectDescribed(await mapView(page), 'the village, after the window resized');
 	});
 
+	// The line is drawn fresh each time the map is shown, so nothing writes it while another tab is up (#389).
+	test('the hidden map line is not written again when the window resizes on another tab', async ({ page }) => {
+		await bootMap(page, 'qa-map-hidden', { width: 1920, height: 1080 });
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		// A pouch room: its line reads in another order on the short layout.
+		await page.locator('#map-weir').focus();
+		await page.locator('#tab-settings').click();
+		await expect(page.locator('#panel-map')).toBeHidden();
+		await page.locator('#map-detail').evaluate((line) => {
+			(window as unknown as { __writes: number }).__writes = 0;
+			new MutationObserver((changes) => ((window as unknown as { __writes: number }).__writes += changes.length)).observe(line, { childList: true, characterData: true, subtree: true });
+		});
+		await page.setViewportSize({ width: 960, height: 540 });
+		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
+		await frames(page);
+		expect(await page.evaluate(() => (window as unknown as { __writes: number }).__writes)).toBe(0);
+		// Shown again, it is written for the layout it is now in.
+		await page.locator('#tab-map').click();
+		await page.locator('#map-weir').focus();
+		await expect(page.locator('#map-detail')).toHaveText(/^Weir, the river\. Cael's lost pouch, 12 coins\. Changed in generation 4: /);
+	});
+
 	// A returning player has 200% text saved, so nothing has set the short layout when the page loads.
 	test('the first line after a tab switch leads with the pouch, with 200% text saved before the page loads', async ({ page }) => {
 		await bootMap(page, 'qa-map-first', { width: 960, height: 540 }, (kingdom) => {

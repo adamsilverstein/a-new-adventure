@@ -12,6 +12,7 @@ import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
 import { renderFamily, renderMap } from './screens';
+import { StaleNotice } from './stale';
 import { registerSettingsStrings } from './strings';
 import './settings.css';
 
@@ -104,6 +105,8 @@ export function createSettingsSystem(): GameSystem {
 	let footDevice: Device = 'keyboard';
 	let shakeRow: HTMLElement;
 	let reset: KingdomReset;
+	/** Up once another tab has saved this kingdom past this one (#406). Nothing resumes after that. */
+	let stale: StaleNotice;
 	let kingdomSummary: HTMLElement;
 	let kingdomAsk: HTMLElement;
 	let kingdomConfirm: HTMLElement;
@@ -680,8 +683,9 @@ export function createSettingsSystem(): GameSystem {
 			portraits = createFamilyPortraits(c.renderer, () => dialog.open && tab === 'family');
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
+			stale = new StaleNotice(() => location.reload());
 			build();
-			c.overlay.append(minimap.root, dialog);
+			c.overlay.append(minimap.root, dialog, stale.root);
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.
 			c.bus.on('room:entered', ({ roomId }) => {
@@ -706,6 +710,17 @@ export function createSettingsSystem(): GameSystem {
 				fresh: [...minimap.root.querySelectorAll<HTMLElement>('[data-fresh]')].map((e) => e.dataset.room),
 				edges: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-edge:not([hidden])')].map((e) => (e.classList.contains('minimap-edge-north') ? 'north' : 'south')),
 			}));
+			c.bus.on('kingdom:stale', () => {
+				// The menu steps aside, and the game stays paused behind the notice: nothing more can be saved here.
+				close();
+				if (!paused) {
+					paused = true;
+					c.time.speed = 0;
+					minimap.block('paused', true);
+					c.bus.emit('game:paused', {});
+				}
+				stale.show();
+			});
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {
 				const target = e.target as HTMLElement;
@@ -726,6 +741,11 @@ export function createSettingsSystem(): GameSystem {
 					e.preventDefault();
 					e.stopImmediatePropagation();
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);
+					return;
+				}
+				if (stale.shown) {
+					// Keys are for the notice's button, not the heir. The button still gets its Enter or Space.
+					e.stopImmediatePropagation();
 					return;
 				}
 				if (paused && !resuming && arrowKey(e)) return;
@@ -779,6 +799,7 @@ export function createSettingsSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			minimap.update(realDt);
+			if (stale.shown) return stale.pollPad(firstPad()?.buttons[0]?.pressed ?? false);
 			const held = ctx.input.held('pause');
 			const rising = held && !pauseWasHeld;
 			pauseWasHeld = held;
@@ -830,6 +851,7 @@ export function createSettingsSystem(): GameSystem {
 			for (const fn of cleanups) fn();
 			portraits.dispose();
 			dialog.remove();
+			stale.root.remove();
 			minimap.root.remove();
 		},
 	};

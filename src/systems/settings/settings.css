@@ -265,6 +265,22 @@
 	font-weight: 700;
 }
 
+/* The newer-save notice (#406): a title, a line and one button. */
+.ana-menu.ana-notice {
+	inline-size: min(26em, calc(100vw - 2em));
+	padding: 1.25em;
+	overflow-y: auto;
+}
+
+.ana-notice[open] {
+	align-items: flex-start;
+	gap: 0.75em;
+}
+
+.ana-notice p {
+	margin: 0;
+}
+
 /* A dashed border, not just colour, so it reads in the colour-safe palette too. */
 .ana-menu .ana-danger {
 	border: 0.15em dashed var(--menu-danger);

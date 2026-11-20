@@ -53,10 +53,10 @@ export const NAME_PREPOSITIONS: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * Rooms named without "the", as their own lines already do ("Heron island is half its size").
+ * Rooms named without "the": an island or a street goes by its name ("Heron island is half its size").
  * t() drops the article wherever a line writes "the {room}" (#380).
  */
-export const NO_ARTICLE_ROOMS: readonly RoomId[] = ['heron-island'];
+export const NO_ARTICLE_ROOMS: readonly RoomId[] = ['heron-island', 'market-street'];
 
 /** Their name keys, as registerNoArticle() takes them. */
 export const NO_ARTICLE_NAMES: readonly string[] = NO_ARTICLE_ROOMS.map((id) => `room.${id}`);

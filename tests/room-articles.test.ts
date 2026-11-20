@@ -34,7 +34,7 @@ describe('rooms that take no article (#380)', () => {
 
 	it('lists only real rooms', () => {
 		for (const id of NO_ARTICLE_ROOMS) expect(ROOMS[id], id).toBeDefined();
-		expect(NO_ARTICLE_ROOMS).toContain('heron-island');
+		expect([...NO_ARTICLE_ROOMS].sort()).toEqual(['heron-island', 'market-street']);
 	});
 
 	it('names a no-article room by its name alone in every line, and leaves every other room as written', () => {
@@ -76,5 +76,16 @@ describe('rooms that take no article (#380)', () => {
 		expect(t('family.change', { room: island, state: 'flooded' })).toBe('Changed Heron island: flooded');
 		expect(t('story.chronicle.fell-alt', { lastPlace: island, lastHeir: 'Jory', heir: 'Wren' })).toBe('Heron island was as far as Jory got. Wren will go further.');
 		for (const key of ['note.change.heron-island.overgrown', 'note.change.heron-island.flooded']) expect(t(key), key).toContain('Heron island');
+	});
+
+	it('names the street the same way, with its own "on"', () => {
+		const street = 'market street';
+		expect(t('note.died', { room: street })).toBe('I fell on Market street.');
+		expect(t('note.change', { room: street })).toBe('Market street has changed since I passed.');
+		expect(t('family.fate.died', { room: street })).toBe('Fell on Market street');
+		expect(t('family.change', { room: street, state: 'barricaded' })).toBe('Changed Market street: barricaded');
+		expect(t('story.chronicle.fell-alt', { lastPlace: street, lastHeir: 'Jory', heir: 'Wren' })).toBe('Market street was as far as Jory got. Wren will go further.');
+		expect(t('story.elder.stash', { stashPlace: street, stashHider: 'Jory' })).toBe('Jory hid something on Market street, just for you. I promised to tell you.');
+		expect(t('note.change.market-street.opened-wall')).toContain('on Market street');
 	});
 });

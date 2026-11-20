@@ -75,4 +75,12 @@ describe('cue catalogue', () => {
 		const ids = new Set(emittedCues().map((c) => c.cue));
 		for (const cue of ['troll-heave', 'troll-slam', 'troll-grunt', 'troll-snort', 'troll-stuck', 'troll-sit', 'troll-fall', 'plank-break', 'river-seal-crack']) expect(ids.has(cue), `${cue} is emitted`).toBe(true);
 	});
+
+	it('has the last missing cues (#258), each with an emitter', () => {
+		const ids = new Set(emittedCues().map((c) => c.cue));
+		for (const cue of ['item-found']) {
+			expect(cueDef(cue), `${cue} is in the catalogue`).toBeDefined();
+			expect(ids.has(cue), `${cue} is emitted`).toBe(true);
+		}
+	});
 });

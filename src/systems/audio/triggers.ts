@@ -1,5 +1,5 @@
 import type { GameContext } from '@core/context';
-import type { Vec3 } from '@core/types';
+import type { ItemSource, Vec3 } from '@core/types';
 import type { PlayOptions } from './engine';
 import { panFor } from './spatial';
 
@@ -13,6 +13,11 @@ const CLEAR_AFTER_CRUNCH = 0.5;
 /** The card's phrase lands just after the card starts to show. */
 const NEW_HEIR_DELAY = 0.2;
 
+/** The found item's phrase waits for the lid and its sparkle. */
+const ITEM_AFTER_LID = 0.6;
+/** Finds an ancestor left, which the heirloom chime already marks. */
+const HEIRLOOM_SOURCES: ReadonlySet<ItemSource> = new Set(['inherited-chest', 'stash', 'relic']);
+
 /** Dropped coins glint about this often (seconds) while one is within range (metres) of the heir. */
 export const GLINT_EVERY = 2.8;
 export const GLINT_RANGE = 7;
@@ -22,7 +27,7 @@ const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-t
 
 /**
  * Moments audio/ hears for itself, for sounds that are not a juice/ feel
- * recipe: the sword, tells, doors, chests, the bank, the heirloom chime,
+ * recipe: the sword, tells, doors, chests, found items, the bank, the heirloom chime,
  * Ember, the guardian, menus and the run's story beats (#219). Emitters never send `fx:sound` for these, or
  * they would play twice. Returns the unsubscribers.
  */
@@ -66,6 +71,10 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 		bus.on('relic:recovered', () => chime()),
 		bus.on('note:shown', () => chime()),
 		bus.on('loot:banked', () => play('bank')),
+		// A chest and a shrine open with a lid; the troll's gift has none.
+		bus.on('item:granted', ({ source }) => {
+			if (!HEIRLOOM_SOURCES.has(source)) play('item-found', { delay: source === 'gift' ? 0 : ITEM_AFTER_LID });
+		}),
 
 		// guardian/ sends its own fight and seal cues (kneel, fall, seal-crack, seal-break) on their beats.
 		bus.on('guardian:encountered', () => {

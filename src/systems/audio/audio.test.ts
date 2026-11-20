@@ -280,6 +280,27 @@ describe('audio system', () => {
 		t.audio.dispose!();
 	});
 
+	it('marks a found item with its own tine, and leaves an ancestor\'s to the heirloom chime', () => {
+		const t = setup();
+		const found = () => t.state().counts['item-found'] ?? 0;
+		for (const [itemId, source] of [
+			['ember', 'chest'],
+			['lodestone', 'shrine'],
+			['bridge-iron', 'gift'],
+		] as const) {
+			t.ctx.time.elapsed += 5;
+			t.bus.emit('item:granted', { itemId, source });
+		}
+		expect(found()).toBe(3);
+		for (const source of ['inherited-chest', 'stash', 'relic'] as const) {
+			t.ctx.time.elapsed += 5;
+			t.bus.emit('item:granted', { itemId: 'founders-gauntlets', source });
+		}
+		expect(found(), 'the chime is the family\'s own item sound').toBe(3);
+		expect(t.state().unknown).toEqual([]);
+		t.audio.dispose!();
+	});
+
 	it('leaves the guardian\'s fight to its own ending cues, and forgets a room\'s enemies on exit', () => {
 		const t = setup();
 		const at = { x: 0, y: 0, z: 0 };

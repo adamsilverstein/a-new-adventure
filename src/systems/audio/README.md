@@ -70,6 +70,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break (the river seal plays `river-seal-crack`) |
 | `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
 | `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |
+| `item-found` | sfx | do, sol and re rolled up the guitar in stacked fifths, one music-box tine landing on top; in this generation's key | audio/, `item:granted` from a chest or shrine (0.6 s after the lid) or a gift; an ancestor's item has the chime instead |
 | `bank` | sfx | a cascade of coins, then a warm chord strummed slowly on the nylon guitar | audio/, `loot:banked` |
 | `heirloom-chime` | sfx | the family motif on a music box, in this generation's key | audio/, see below |
 | `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | guardian/, the light beat of the seal break (1.5 s in) |
@@ -94,7 +95,7 @@ Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tin
 
 ### Cues audio/ plays itself
 
-Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
+Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
 
 ## Mixer
 

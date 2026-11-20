@@ -76,6 +76,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `seal-break` | sfx | rubble, then the chime's tines rising two octaves over a swelling chord, in this generation's key | guardian/, the light beat of the seal break (1.5 s in) |
 | `ui-open` / `ui-close` | ui | two tines rising / falling a fifth | audio/, `game:paused` and `screen:opened` / `game:resumed` and `screen:closed` |
 | `ui-move` | ui | one soft tine | free for settings/ and hud/ (`fx:sound` without a position) |
+| `continue` | ui | a low do picked on the nylon guitar with sol pinched above it, damped short; in the new heir's key | audio/, `run:continue` (Continue pressed on the veil after a fall) |
 | `fallen` | sfx | the heirloom motif slowed, an octave down and in minor on the nylon guitar, settling on a low minor chord swelling in; in this generation's key | audio/, `player:died`, 0.35 s after the hurt sting |
 | `new-heir` | sfx | do-mi-sol-do picked up the guitar, a twelve-string shimmer and a warm chord swelling under; in the new generation's key | audio/, `generation:started` (the generation card) |
 | `room-clear` | sfx | two soft toms falling away, then sol resolving up to do on the guitar over a low do | audio/, the last `enemy:died` in a room, 0.5 s after the crunch; not in the guardian's room |
@@ -95,7 +96,7 @@ Sol, mi, la, sol, then up to the high do, on a synthesised music box (a sine tin
 
 ### Cues audio/ plays itself
 
-Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
+Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `run:continue`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Don't also emit `fx:sound` for these, or they play twice.
 
 ## Mixer
 

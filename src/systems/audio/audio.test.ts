@@ -301,6 +301,14 @@ describe('audio system', () => {
 		t.audio.dispose!();
 	});
 
+	it('answers Continue after a fall with its own sound, on the ui bus', () => {
+		const t = setup();
+		t.bus.emit('run:continue', { generation: 2 });
+		expect(t.state().counts).toEqual({ continue: 1 });
+		expect(CUES.continue.bus).toBe('ui');
+		t.audio.dispose!();
+	});
+
 	it('leaves the guardian\'s fight to its own ending cues, and forgets a room\'s enemies on exit', () => {
 		const t = setup();
 		const at = { x: 0, y: 0, z: 0 };

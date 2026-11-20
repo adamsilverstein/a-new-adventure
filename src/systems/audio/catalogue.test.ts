@@ -78,7 +78,7 @@ describe('cue catalogue', () => {
 
 	it('has the last missing cues (#258), each with an emitter', () => {
 		const ids = new Set(emittedCues().map((c) => c.cue));
-		for (const cue of ['item-found']) {
+		for (const cue of ['item-found', 'continue']) {
 			expect(cueDef(cue), `${cue} is in the catalogue`).toBeDefined();
 			expect(ids.has(cue), `${cue} is emitted`).toBe(true);
 		}

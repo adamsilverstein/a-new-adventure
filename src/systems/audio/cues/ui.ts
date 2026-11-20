@@ -23,6 +23,25 @@ export const UI_CUES = {
 			s.tine(t + 0.06, C5 * pitch, 0.12 * gain, 0.7);
 		},
 	},
+	/**
+	 * Continue pressed after a fall: do picked low on the nylon guitar with
+	 * sol pinched above it, damped short. In the new heir's key, so it
+	 * answers the card's rising phrase.
+	 */
+	continue: {
+		bus: 'ui',
+		jitter: 0,
+		maxLength: 1.4,
+		minGap: 0.5,
+		keyed: true,
+		strings: true,
+		wet: 0.2,
+		play(s, t, pitch, gain) {
+			const hz = (n: number) => (C5 / 2) * semis(n) * pitch;
+			s.pluck(t, 'nylon', hz(-12), 0.12 * gain, { vel: 0.7, damp: 0.55 });
+			s.pluck(t + 0.05, 'nylon', hz(-5), 0.1 * gain, { vel: 0.65, damp: 0.5 });
+		},
+	},
 	/** Moving between options: one soft tick of a tine. */
 	'ui-move': {
 		bus: 'ui',

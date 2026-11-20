@@ -28,7 +28,7 @@ const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-t
 /**
  * Moments audio/ hears for itself, for sounds that are not a juice/ feel
  * recipe: the sword, tells, doors, chests, found items, the bank, the heirloom chime,
- * Ember, the guardian, menus and the run's story beats (#219). Emitters never send `fx:sound` for these, or
+ * Ember, the guardian, menus, Continue and the run's story beats (#219). Emitters never send `fx:sound` for these, or
  * they would play twice. Returns the unsubscribers.
  */
 export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOptions) => void): (() => void)[] {
@@ -85,6 +85,8 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 		bus.on('player:healed', () => play('heal')),
 		bus.on('player:died', () => play('fallen', { delay: FALLEN_AFTER_HURT })),
 		bus.on('generation:started', () => play('new-heir', { delay: NEW_HEIR_DELAY })),
+
+		bus.on('run:continue', () => play('continue')),
 
 		bus.on('game:paused', () => play('ui-open')),
 		bus.on('game:resumed', () => play('ui-close')),

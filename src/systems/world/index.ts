@@ -244,6 +244,7 @@ export function createWorldSystem(): GameSystem {
 				'tell.cairn': 'A cairn was raised',
 				'tell.garden': 'A garden was planted',
 				'tell.fallen-bridge': 'The bridge fell',
+				'tell.weir-boards': 'The boards came down',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
 				'door.barred.here': 'Barred shut. Something on this side has to change first.',
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',

@@ -87,6 +87,32 @@ test("the door to the troll's cairn says a cairn was raised, not that a floor ga
 	expect([...new Set(await captions(page))]).toEqual(['A cairn was raised']);
 });
 
+/** #417's shot: `MEDIA_417=after npx playwright test e2e/river-followups.spec.ts -g "weir"`. */
+test("the weir's broken boards are named on its door and in the Family tab, not a floor that gave way (#417)", async ({ page }) => {
+	// The shot draws the scene, which is slow on software GL.
+	if (process.env.MEDIA_417) test.setTimeout(180_000);
+	await bootGame(page, 'river-followups-weir', `room=otter-holt${process.env.MEDIA_417 ? '' : '&renderer=none'}`);
+	await setState(page, 'weir', 'collapsed');
+	await page.evaluate(() => (window.__game as Any).do('reloadRoom'));
+	expect([...new Set(await captions(page))]).toEqual(['The boards came down']);
+
+	// The Family tab reads the same caption for what an heir changed.
+	await page.evaluate(() => {
+		const g = window.__game as Any;
+		g.ctx.kingdom.update((k: Any) => {
+			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'weir', coinsBanked: 0, coinsLost: 0, changes: [{ roomId: 'weir', from: 'base', to: 'collapsed', reason: 'died' }] });
+			k.generation = 2;
+			k.heir = { ...k.heir, name: 'Brenna', generation: 2 };
+		});
+	});
+	await page.keyboard.press('KeyM');
+	await page.locator('#tab-family').click();
+	const card = page.locator('.family-heir').first();
+	await expect(card).toContainText('Changed the weir: the boards came down');
+	await expect(card).not.toContainText('floor gave way');
+	if (process.env.MEDIA_417) await card.screenshot({ path: `docs/pr-media/417/${process.env.MEDIA_417}-family-weir.png` });
+});
+
 /** PR media: `PR_MEDIA=1 npx playwright test river-followups -g media` shoots the witnesses and the cairn caption. */
 test('media: the witnesses at home and the cairn caption', async ({ page }) => {
 	test.skip(!process.env.PR_MEDIA, 'PR media only');

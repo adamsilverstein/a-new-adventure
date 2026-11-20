@@ -114,6 +114,16 @@ describe('the troll bridge', () => {
 	});
 });
 
+describe('door captions', () => {
+	it("gives the weir's broken boards their own caption: no floor gave way, the boards are a walk over (#417)", () => {
+		const { collapsed } = ROOMS.weir!.states;
+		// The boards the caption names: a plank over the tailrace where every crossing was a dash.
+		expect(collapsed!.blocks.find((b) => b.id === 'weir-boards')).toMatchObject({ kind: 'plank' });
+		// Still drawn as a collapse at the door; only the words are the weir's own.
+		expect(collapsed!.tell).toEqual({ kind: 'collapsed-floor', label: 'tell.weir-boards' });
+	});
+});
+
 describe('the mill', () => {
 	it('turns to put its wheel on the mill-race wheel block', () => {
 		const mill = block('mill-race', 'mill');

@@ -133,14 +133,14 @@ const perBar = (build: (chord: Chord, bar: number, i: number, section: SectionId
 
 /**
  * The tune on a nylon-string guitar, an octave under the chime where a
- * guitar sings.
+ * guitar sings. Each bar's first note is played a little harder.
  */
 const melody: NoteEvent[] = SECTIONS.flatMap((id, s) =>
-	TUNES[id].map(([bar, beat, note, dur]) => ({
+	TUNES[id].map(([bar, beat, note, dur], k, tune) => ({
 		beat: at(s * SECTION_BARS + bar, beat),
 		note: note - 12,
 		dur,
-		vel: beat === 0 ? 1 : 0.8,
+		vel: tune[k - 1]?.[0] === bar ? 0.8 : 1,
 	})),
 );
 
@@ -290,13 +290,14 @@ const descant: NoteEvent[] = perBar((chord, n, i) =>
 const PEDAL = 7;
 
 /**
- * Low health (#257): a heartbeat on the muted low string, two strokes at
- * the top of each bar, and every other bar a high sol on the twelve-string
- * that hangs over the changing chords without resolving.
+ * Low health (#257): a heartbeat on a muted low string, two strokes at the
+ * top of each bar an octave over the fight's bass, and every other bar a
+ * high sol on the twelve-string that hangs over the changing chords
+ * without resolving.
  */
 const wounded: NoteEvent[] = perBar((chord, n, i) => [
-	{ beat: at(n, 0), note: chord[0]! - 24, dur: 0.5, vel: 0.9 },
-	{ beat: at(n, 0.5), note: chord[0]! - 24, dur: 0.5, vel: 0.6 },
+	{ beat: at(n, 0), note: chord[0]! - 12, dur: 0.5, vel: 0.9 },
+	{ beat: at(n, 0.5), note: chord[0]! - 12, dur: 0.5, vel: 0.6 },
 	...(i % 2 === 0 ? [{ beat: at(n, 1.5), note: PEDAL, dur: 3, vel: 0.45 }] : []),
 ]);
 

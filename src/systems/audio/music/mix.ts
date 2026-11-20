@@ -35,7 +35,7 @@ export function depthLevel(hops: number, generation: number): 0 | 1 | 2 {
 }
 
 /** On the last heart (or less of one), and still standing. */
-export const isWounded = (hearts: number, _maxHearts: number): boolean => hearts > 0 && hearts <= 1;
+export const isWounded = (hearts: number): boolean => hearts > 0 && hearts <= 1;
 
 /**
  * Stem levels for a state. The village carries the tune; the forest trades
@@ -66,7 +66,8 @@ export function layerGains(s: MusicState): Record<StemId, number> {
 		combat: fight ? 1 : 0,
 		harmony: s.depth >= 1 && !hurt ? (fight ? 0.5 : 0.8) : 0,
 		descant: s.depth >= 2 && !hurt ? (fight ? 0.4 : 0.7) : 0,
-		wounded: hurt ? 1 : 0,
+		// Under the drums it shares the downbeat with the frame drum and the bass, so it gives a little.
+		wounded: hurt ? (fight ? 0.7 : 1) : 0,
 	};
 }
 

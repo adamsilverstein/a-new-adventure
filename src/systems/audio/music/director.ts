@@ -63,8 +63,8 @@ export class MusicDirector {
 			}),
 			bus.on('guardian:yielded', () => this.set({ guardian: false })),
 			bus.on('guardian:resolved', () => this.set({ guardian: false })),
-			bus.on('player:damaged', ({ hearts, maxHearts }) => this.set({ wounded: isWounded(hearts, maxHearts) })),
-			bus.on('player:healed', ({ hearts, maxHearts }) => this.set({ wounded: isWounded(hearts, maxHearts) })),
+			bus.on('player:damaged', ({ hearts }) => this.set({ wounded: isWounded(hearts) })),
+			bus.on('player:healed', ({ hearts }) => this.set({ wounded: isWounded(hearts) })),
 			bus.on('player:died', () => this.set({ mourning: true, wounded: false })),
 			bus.on('run:started', ({ generation }) => {
 				this.generation = generation;

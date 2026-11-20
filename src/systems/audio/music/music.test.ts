@@ -394,11 +394,11 @@ describe('depth (#257)', () => {
 
 describe('low health (#257)', () => {
 	it('counts the last heart as wounded, but not a fallen heir', () => {
-		expect(isWounded(3, 3)).toBe(false);
-		expect(isWounded(1.25, 3)).toBe(false);
-		expect(isWounded(1, 3)).toBe(true);
-		expect(isWounded(0.25, 3.5)).toBe(true);
-		expect(isWounded(0, 3)).toBe(false);
+		expect(isWounded(3)).toBe(false);
+		expect(isWounded(1.25)).toBe(false);
+		expect(isWounded(1)).toBe(true);
+		expect(isWounded(0.25)).toBe(true);
+		expect(isWounded(0)).toBe(false);
 	});
 
 	it('pulls the tune back and brings in the heartbeat', () => {
@@ -409,7 +409,7 @@ describe('low health (#257)', () => {
 		expect(hurt.waltz).toBeLessThan(calm.waltz);
 		expect(hurt.pad).toBe(calm.pad);
 		expect(layerGains({ ...forest, depth: 2, wounded: true })).toMatchObject({ harmony: 0, descant: 0, explore: 1 });
-		expect(layerGains({ ...forest, enemies: 2, wounded: true })).toMatchObject({ combat: 1, wounded: 1 });
+		expect(layerGains({ ...forest, enemies: 2, wounded: true })).toMatchObject({ combat: 1, wounded: 0.7 });
 		expect(layerGains({ ...forest, guardian: true, wounded: true }).wounded).toBeGreaterThan(0);
 	});
 

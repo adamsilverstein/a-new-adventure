@@ -46,7 +46,7 @@ export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 		case 'combat':
 			return note.note < -24 ? 'muted' : null;
 		case 'wounded':
-			return note.note < -24 ? 'muted' : 'twelve';
+			return note.note < 0 ? 'muted' : 'twelve';
 	}
 }
 
@@ -369,8 +369,8 @@ export class Music {
 			case 'descant':
 				return s.pluck(t, 'twelve', hz, 0.1 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'wounded':
-				// The heartbeat on the muted low string, and the high note left to ring over it.
-				if (note.note < -24) return s.pluck(t, 'muted', hz, 0.26 * (0.6 + 0.4 * vel), { vel });
+				// The heartbeat on a muted low string, and the high note left to ring over it.
+				if (note.note < 0) return s.pluck(t, 'muted', hz, 0.3 * (0.6 + 0.4 * vel), { vel });
 				return s.pluck(t, 'twelve', hz, 0.1 * (0.5 + 0.5 * vel), { vel, damp: dur + 2 });
 			case 'combat':
 				// Low notes are the muted bass string; the fills' runs and stabs are on the marimba, in support.

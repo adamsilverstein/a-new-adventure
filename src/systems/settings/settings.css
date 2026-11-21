@@ -616,9 +616,15 @@
 	border-block-end: 0.2em solid transparent;
 }
 
-/* The footer's hints. In the footer they lay out as its own items; on a short screen they end the open panel. */
+/* The footer's hints: a row of the footer, or the end of the open panel on a short screen. Spare height (reserveHints) sits below the lines. */
 .ana-foot-hints {
-	display: contents;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	align-content: start;
+	gap: 1em;
+	flex-basis: 100%;
+	box-sizing: border-box;
 }
 
 .ana-menu-body > .ana-foot-hints {

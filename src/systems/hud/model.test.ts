@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint } from './model';
+import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -146,6 +146,42 @@ describe('bubbleSide', () => {
 		const bubble = { width: 316, height: 73 };
 		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16).side).toBe('above');
 		expect(bubbleSide(head, feet, bubble, 11, 11, screen, 57, 24, 16, 'right').side).toBe('right');
+	});
+
+	it('lifts a bubble over the key cap by the cap\'s own box', () => {
+		// The troll aside, seen from mid-deck: his cap sits 40 px over where the bubble would rest.
+		const cap = { left: 523, top: 162, right: 566, bottom: 198 };
+		expect(bubbleOverCap(218, 392, 708, 73, cap, 0, 11, 16)).toEqual({ gap: 218 - 162 + 11, floor: 162 - 1.6 });
+		// No cap, a cap to one side, or one well under its tail: the usual gap.
+		expect(bubbleOverCap(218, 392, 708, 73, null, 0, 11, 16)).toEqual({ gap: 11 });
+		expect(bubbleOverCap(218, 392, 708, 73, { ...cap, left: 720, right: 763 }, 0, 11, 16)).toEqual({ gap: 11 });
+		expect(bubbleOverCap(218, 392, 708, 73, { ...cap, top: 230, bottom: 266 }, 0, 11, 16)).toEqual({ gap: 11 });
+	});
+
+	it('sends a bubble beside its speaker when the top HUD holds it down onto the key cap', () => {
+		// The cap is pinned at the top of the screen: nothing fits over it.
+		const cap = { left: 537, top: 8, right: 581, bottom: 44 };
+		const bubble = { width: 316, height: 73 };
+		const over = bubbleOverCap(48, 405, 721, 73, cap, 0, 11, 16);
+		expect(over.floor).toBeCloseTo(6.4);
+		expect(bubbleSide({ x: 563, y: 48 }, { x: 563, y: 245 }, bubble, over.gap, 11, screen, 0, 24, 16, 'above', over.floor).side).toBe('right');
+		// Held with its foot at 73: above while that clears the cap, and one beside comes back only with half an em to spare.
+		expect(bubbleSide(head, feet, bubble, 61, 11, screen, 0, 24, 16, 'above', 75).side).toBe('above');
+		expect(bubbleSide(head, feet, bubble, 61, 11, screen, 0, 24, 16, 'above', 70).side).toBe('right');
+		expect(bubbleSide(head, feet, bubble, 61, 11, screen, 0, 24, 16, 'right', 82).side).toBe('above');
+		expect(bubbleSide(head, feet, bubble, 61, 11, screen, 0, 24, 16, 'right', 75).side).toBe('right');
+	});
+
+	it('moves a bubble beside its speaker off the key cap, to the nearer side with room', () => {
+		const cap = { left: 600, top: 235, right: 690, bottom: 310 };
+		// Clear of the cap: where it was.
+		expect(bubbleSideClearOfCap(266, 700, 900, 190, cap, 171, 696, 5)).toEqual({ y: 266, off: 0 });
+		// Across it, with room under the cap but not over it.
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 696, 5)).toEqual({ y: 315 + 95, off: 0 });
+		// Room over it too, and nearer: over.
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 20, 696, 5)).toEqual({ y: 230 - 95, off: 0 });
+		// Room neither way: under the cap, and `off` says how much runs past the foot.
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 400, 5)).toEqual({ y: 315 + 95, off: 105 });
 	});
 
 	it('narrows a bubble beside its speaker to the room there, or gives up under the floor', () => {

@@ -58,6 +58,8 @@ export class BarkLayer {
 		const el = document.createElement('div');
 		el.className = 'hud-bark';
 		el.dataset.anchor = position ? 'world' : 'caption';
+		// Out of sight until update() has put it by its speaker: until then it sits in the overlay's top left corner.
+		if (position) el.style.visibility = 'hidden';
 		if (speaker) {
 			const who = document.createElement('span');
 			who.className = 'hud-bark-speaker';
@@ -124,6 +126,7 @@ export class BarkLayer {
 			b.el.style.setProperty('--gap', `${gap}px`);
 			// It hangs above its anchor, so push the anchor down until the whole bubble clears `under`.
 			b.el.style.translate = `${x}px ${Math.max(at.y, under + b.size.height + gap)}px`;
+			b.el.style.visibility = '';
 		}
 	}
 
@@ -153,6 +156,7 @@ export class BarkLayer {
 		b.el.style.boxSizing = 'border-box';
 		b.el.style.maxInlineSize = `${at.width}px`;
 		b.el.style.translate = `${at.spot.x}px ${at.y}px`;
+		b.el.style.visibility = '';
 	}
 
 	/** Text scale changed: measure bubbles again on the next update. */

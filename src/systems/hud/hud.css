@@ -595,6 +595,15 @@
 	inset-block-start: 0;
 	inset-inline-start: 0;
 	transform: translate(-50%, calc(-100% - var(--gap, 0.7em)));
+	animation-name: hud-bark-rise;
+}
+
+/* hud-rise for a bubble placed with `translate`: animating that would fly it in from the top left corner. */
+@keyframes hud-bark-rise {
+	from {
+		opacity: 0;
+		inset-block-start: 1em;
+	}
 }
 
 .hud-bark[data-anchor='world']::after {

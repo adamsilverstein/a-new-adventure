@@ -62,7 +62,8 @@ const flooded = deriveState(base, {
  */
 const collapsed = deriveState(base, {
 	label: 'The weir broke and its boards jammed across the tailrace',
-	tell: { kind: 'collapsed-floor', label: 'tell.collapsed-floor' },
+	// Drawn as a collapse, but no floor gave way: the boards make a walk over. Its own caption (#417).
+	tell: { kind: 'collapsed-floor', label: 'tell.weir-boards' },
 	deeds: ['died', 'fought'],
 	// The tailrace stops either side of the boards: a plank is floor in its own rectangle.
 	removeBlocks: ['tailrace', 'weir-post-w'],

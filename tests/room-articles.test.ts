@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { registerNoArticle, registerPrepositions, registerStrings, stringTable, t } from '@core/strings';
 import { STRINGS as NOTE_STRINGS } from '../src/systems/generation/notes';
 import { registerSettingsStrings } from '../src/systems/settings/strings';
@@ -9,8 +10,13 @@ import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, NO_ARTICLE_ROOMS, RIVER_NAMES, ROO
 const PLACE_TOKENS = ['room', 'place', 'lastPlace', 'elderPlace', 'changedPlace', 'riverTurnPlace', 'stashPlace'];
 const PLACE = new RegExp(`\\{(${PLACE_TOKENS.join('|')})\\}`);
 
-/** A room's name as the game shows it: the river's own, and the room id for the rest, whose names world/ holds. */
-const nameOf = (id: string): string => RIVER_NAMES[`room.${id}`] ?? id.charAt(0).toUpperCase() + id.slice(1).replace(/-/g, ' ');
+/** world/'s room names, read from its source: it registers them in init(), which needs a running game. */
+const WORLD_NAMES: Record<string, string> = Object.fromEntries(
+	[...readFileSync(new URL('../src/systems/world/index.ts', import.meta.url), 'utf8').matchAll(/'(room\.[\w-]+)':\s*(['"])(.*?)\2,/g)].map(([, key, , name]) => [key, name]),
+);
+
+/** A room's name as the game shows it. */
+const nameOf = (id: string): string => RIVER_NAMES[`room.${id}`] ?? WORLD_NAMES[`room.${id}`] ?? '';
 /** As notes, the Family tab and story/ fill it: lower case at the start, to sit mid-sentence. */
 const midSentence = (name: string): string => name.charAt(0).toLowerCase() + name.slice(1);
 
@@ -30,6 +36,12 @@ describe('rooms that take no article (#380)', () => {
 		for (const key of ['note.died', 'note.turn.flood.two', 'note.change', 'family.fate.died', 'family.turn.room', 'family.change', 'story.chronicle.fell-alt', 'story.chronicle.changed.one']) expect(keys).toContain(key);
 		expect(keys.some((k) => k.startsWith('story.') && !k.startsWith('story.chronicle.'))).toBe(true);
 		expect(lines.length).toBeGreaterThan(60);
+	});
+
+	it('has every room\'s name as the game shows it', () => {
+		for (const room of Object.values(ROOMS)) expect(nameOf(room.id), room.id).not.toBe('');
+		expect(nameOf('dash-gap')).toBe('Broken lane');
+		expect(nameOf('hunter-blind')).toBe("Hunter's blind");
 	});
 
 	it('lists only real rooms', () => {

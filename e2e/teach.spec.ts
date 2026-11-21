@@ -10,6 +10,7 @@ type TeachHook = {
 		run: { pouch: number };
 		bus: { emit(type: string, payload: unknown): void };
 		entities: { player: { teleport(p: object): void } };
+		input: { held(action: string): boolean };
 	};
 };
 const game = <T>(page: Page, fn: (g: TeachHook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
@@ -82,6 +83,8 @@ test.describe('teaching the controls', () => {
 		await expect.poll(floats).toEqual(['No coins to bank']);
 		expect(await game(page, (g) => g.bus.log.some((e) => e.type === 'loot:banked'))).toBe(false);
 		await game(page, (g) => (g.ctx.run.pouch = 6));
+		// Input reads keys once a frame: a second tap before the frame that sees the first one let go is the same hold, not a press.
+		await page.waitForFunction(() => !(window.__game as unknown as TeachHook).ctx.input.held('interact'));
 		await page.keyboard.press('KeyE');
 		await expect.poll(floats).toEqual(['No coins to bank', '+6 banked']);
 	});

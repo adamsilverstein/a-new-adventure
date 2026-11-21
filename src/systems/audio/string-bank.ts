@@ -108,7 +108,7 @@ export class StringBank {
 	}
 
 	snapshot() {
-		return { notes: this.notes.size, ahead: this.ahead, inline: this.inline, worker: this.worker !== null };
+		return { notes: this.notes.size, ahead: this.ahead, inline: this.inline, pending: this.pending.size, worker: this.worker !== null };
 	}
 
 	dispose(): void {

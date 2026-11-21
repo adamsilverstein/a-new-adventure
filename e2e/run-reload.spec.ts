@@ -45,12 +45,12 @@ test('an heir who banks, reloads and falls is credited with all they banked and 
 	expect(fallen.ms).toBeGreaterThanOrEqual(10_000);
 });
 
-// #391: New kingdom wipes the stored save; the reload after it writes the fresh kingdom, so its seed sticks.
+// #391: New kingdom writes the fresh kingdom over the stored save at once (#406), so its seed sticks through a reload.
 test('a new kingdom comes back the same after a reload, seed and all', async ({ page }) => {
 	await bootGame(page, 'reset-reload', RENDERER);
 	await page.waitForFunction(() => (window.__game as Hook).ctx.entities.player.controllable);
 	await game(page, (g) => g.ctx.kingdom.reset(777));
-	expect(await page.evaluate(() => localStorage.getItem('ana:kingdom:reset-reload'))).toBeNull();
+	expect(JSON.parse((await page.evaluate(() => localStorage.getItem('ana:kingdom:reset-reload'))) ?? 'null')).toMatchObject({ seed: 777, generation: 1 });
 
 	await reload(page, 'reset-reload');
 	expect(await game(page, (g) => ({ seed: g.kingdom.seed, generation: g.kingdom.generation, history: g.kingdom.history.length }))).toEqual({ seed: 777, generation: 1, history: 0 });

@@ -89,7 +89,7 @@ export async function createGame(
 			for (const system of systems) system.update?.(dt);
 			physics.world.timestep = dt;
 			physics.world.step();
-			input.endStep();
+			input.nextStep();
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);

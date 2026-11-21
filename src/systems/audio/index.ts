@@ -39,7 +39,7 @@ export function createAudioSystem(): GameSystem {
 			const key = () => chimeKey(c.kingdom.get().generation);
 			director = new MusicDirector(bus, (s, cleared) => music?.setState(s, undefined, cleared));
 			glints = new CoinGlints(c, (cue, o) => engine.play(cue, o));
-			// The music starts with the context, on the first key or pointer press. Its code loads
+			// The music starts with the context, on the first gesture. Its code loads
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
 				engine.warmCues();

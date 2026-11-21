@@ -384,7 +384,10 @@ test('leaving Settings with the New kingdom question open cancels it, so B on an
 		}
 	};
 	await tap(9);
-	await page.locator('#kingdom-new').click();
+	// With the pad's A, not a mouse click: a mouse press swaps the footer to the keyboard's controls, which stand taller
+	// in some fonts and slide over a button at the panel's foot before the click lands.
+	await page.locator('#kingdom-new').focus();
+	await tap(0);
 	await expect(page.locator('#kingdom-confirm')).toBeVisible();
 	await tap(5);
 	expect(await menuTab(page)).toBe('family');

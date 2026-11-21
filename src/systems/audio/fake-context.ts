@@ -60,6 +60,11 @@ export class FakeAudioContext {
 	currentTime = 0;
 	sampleRate = 8000;
 	state: AudioContextState = 'running';
+	/** False stands in for a browser still waiting on a user activation: `resume` stays pending. */
+	allowResume = true;
+	resumes = 0;
+	suspends = 0;
+	private readonly stateListeners = new Set<() => void>();
 	readonly destination = new FakeNode('destination');
 	readonly sources: FakeSource[] = [];
 	readonly gains: (FakeNode & { gain: FakeParam })[] = [];
@@ -98,12 +103,31 @@ export class FakeAudioContext {
 		return { length, sampleRate, numberOfChannels: channels, duration: length / sampleRate, getChannelData: (c: number) => data[c]! };
 	}
 	resume() {
-		this.state = 'running';
+		this.resumes++;
+		if (!this.allowResume) return new Promise<void>(() => {});
+		this.setState('running');
+		return Promise.resolve();
+	}
+	suspend() {
+		this.suspends++;
+		this.setState('suspended');
 		return Promise.resolve();
 	}
 	close() {
-		this.state = 'closed';
+		this.setState('closed');
 		return Promise.resolve();
+	}
+	addEventListener(_type: 'statechange', fn: () => void) {
+		this.stateListeners.add(fn);
+	}
+	removeEventListener(_type: 'statechange', fn: () => void) {
+		this.stateListeners.delete(fn);
+	}
+	/** Change state as the browser would, telling `statechange` listeners. */
+	setState(state: AudioContextState) {
+		if (state === this.state) return;
+		this.state = state;
+		for (const fn of [...this.stateListeners]) fn();
 	}
 	/** Typed as the real thing for code under test. */
 	asContext(): BaseAudioContext {

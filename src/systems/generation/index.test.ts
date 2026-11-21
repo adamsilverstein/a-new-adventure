@@ -374,7 +374,7 @@ describe('a new kingdom, then a reload (#391)', () => {
 			s.bus.emit('game:ready', { seed: 5 });
 			if (smashFirst) s.bus.emit('wall:broken', { id: 'wall', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 } });
 			s.kingdom.reset(777);
-			expect(savedKingdom(s)).toBeNull();
+			expect(savedKingdom(s)).toMatchObject({ seed: 777, generation: 1 });
 			leave();
 			expect(savedKingdom(s)).toMatchObject({ seed: 777, generation: 1, history: [] });
 			expect(savedKingdom(s).systems.generation.deeds ?? {}).toEqual({});

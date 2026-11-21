@@ -1,5 +1,6 @@
-/* Pause and accessibility menu. Sized in em so --text-scale (on #overlay) scales it. */
-.ana-menu {
+/* Pause and accessibility menu, and the newer-save notice. Sized in em so --text-scale (on #overlay) scales them. */
+.ana-menu,
+.ana-notice {
 	--menu-bg: #221f29;
 	--menu-fg: #f4efe6;
 	--menu-muted: #c9c1b4;
@@ -20,7 +21,8 @@
 	box-shadow: 0 1em 3em #000a;
 }
 
-.ana-menu[open] {
+.ana-menu[open],
+.ana-notice[open] {
 	display: flex;
 	flex-direction: column;
 }
@@ -33,7 +35,8 @@
 	overscroll-behavior: contain;
 }
 
-.ana-menu::backdrop {
+.ana-menu::backdrop,
+.ana-notice::backdrop {
 	background: #0b0a0dcc;
 	overflow: hidden;
 	overscroll-behavior: contain;
@@ -57,7 +60,8 @@
 	border-block-start: 0.1em solid var(--menu-line);
 }
 
-.ana-menu h2 {
+.ana-menu h2,
+.ana-notice h2 {
 	margin: 0;
 	font-size: 1.5em;
 }
@@ -126,7 +130,8 @@
 	accent-color: var(--menu-accent);
 }
 
-.ana-menu button {
+.ana-menu button,
+.ana-notice button {
 	min-block-size: 2.25em;
 	padding: 0.3em 0.9em;
 	border: 0.1em solid var(--menu-line);
@@ -137,11 +142,13 @@
 	cursor: pointer;
 }
 
-.ana-menu button:hover {
+.ana-menu button:hover,
+.ana-notice button:hover {
 	border-color: var(--menu-muted);
 }
 
-.ana-menu .ana-primary {
+.ana-menu .ana-primary,
+.ana-notice .ana-primary {
 	background: var(--menu-accent);
 	border-color: var(--menu-accent);
 	color: #1d1b22;
@@ -150,7 +157,9 @@
 
 /* Focus is a thick outline with an offset: shape, not hue, so it reads in any palette. */
 .ana-menu :focus-visible,
-.ana-menu[data-input='pad'] :focus {
+.ana-menu[data-input='pad'] :focus,
+.ana-notice :focus-visible,
+.ana-notice[data-input='pad'] :focus {
 	outline: 0.2em solid var(--menu-focus);
 	outline-offset: 0.2em;
 	box-shadow: 0 0 0 0.4em #000;
@@ -263,6 +272,22 @@
 .ana-warning {
 	margin: 0;
 	font-weight: 700;
+}
+
+/* The newer-save notice (#406): a title, a line and one button. Not an .ana-menu, so selecting the menu finds one element. */
+.ana-notice {
+	inline-size: min(26em, calc(100vw - 2em));
+	padding: 1.25em;
+	overflow-y: auto;
+}
+
+.ana-notice[open] {
+	align-items: flex-start;
+	gap: 0.75em;
+}
+
+.ana-notice p {
+	margin: 0;
 }
 
 /* A dashed border, not just colour, so it reads in the colour-safe palette too. */

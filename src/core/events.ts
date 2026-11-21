@@ -146,6 +146,8 @@ export interface GameEvents {
 	'game:resumed': Record<string, never>;
 	'kingdom:saved': { kingdomId: string; generation: number };
 	'kingdom:reset': { kingdomId: string };
+	/** Another tab has stored a newer save of this kingdom, so this tab's saves are refused from here on. Once per page, or once more after a reset. settings/ shows the notice. */
+	'kingdom:stale': { kingdomId: string };
 
 	// Telemetry (owner: telemetry/; settings/ emits export requests from the pause menu)
 	'telemetry:export': { format: 'download' | 'clipboard' };

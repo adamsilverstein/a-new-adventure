@@ -40,6 +40,8 @@ export interface KingdomSave {
 	regionEvents: RegionEvent[];
 	/** Namespaced per-system data, so systems can persist without editing this schema. Use `slice()`. */
 	systems: Record<string, unknown>;
+	/** Write count, so a tab can tell another one stored a newer save. Written by core. Absent in older saves: 0. */
+	rev?: number;
 }
 
 /** One of the river's turns (D37): a flood, or the silt it leaves when it falls back. */
@@ -174,6 +176,12 @@ export function newKingdom(kingdomId: string, seed: number): KingdomSave {
 	};
 }
 
+/** A save's write count, 0 when it has none or it is not a count (a hand-edited save). */
+function revOf(save: KingdomSave | null): number {
+	const rev: unknown = save?.rev;
+	return typeof rev === 'number' && Number.isInteger(rev) && rev > 0 ? rev : 0;
+}
+
 /** A guardian's memory with the M3a fields an M2 save lacks. */
 function withGuardianDefaults(memory: GuardianMemory): GuardianMemory {
 	return { ...memory, paid: memory.paid ?? 0, gifted: memory.gifted ?? false };
@@ -181,6 +189,8 @@ function withGuardianDefaults(memory: GuardianMemory): GuardianMemory {
 
 export class KingdomStore {
 	private data: KingdomSave;
+	/** `kingdom:stale` has gone out. */
+	private staleSent = false;
 
 	constructor(
 		private readonly storage: KeyValueStorage,
@@ -188,7 +198,7 @@ export class KingdomStore {
 		readonly kingdomId: string,
 		seed: number,
 	) {
-		this.data = this.load() ?? newKingdom(kingdomId, seed);
+		this.data = this.read(this.raw()) ?? newKingdom(kingdomId, seed);
 	}
 
 	/** Read-only view. Mutate through `update()` so saves stay consistent. */
@@ -217,21 +227,42 @@ export class KingdomStore {
 		return this.data.systems[systemId] as T;
 	}
 
+	/**
+	 * Persists the whole save. Writes nothing once another tab has stored a newer one (see `checkStale()`),
+	 * or when storage already holds exactly this save.
+	 */
 	save(): void {
-		try {
-			this.storage.setItem(keyFor(this.kingdomId), JSON.stringify(this.data));
-		} catch (err) {
-			// Quota exceeded or storage blocked: keep playing on in-memory state.
-			console.warn('Kingdom save failed', err);
-			return;
-		}
+		const raw = this.raw();
+		if (this.checkStale(raw)) return;
+		const rev = revOf(this.data);
+		// A boot saves a kingdom it has not changed: writing it would make every other tab on it stale.
+		const unchanged = raw !== null && raw === JSON.stringify({ ...this.data, rev });
+		if (!unchanged && !this.write(rev + 1)) return;
 		this.bus.emit('kingdom:saved', { kingdomId: this.kingdomId, generation: this.data.generation });
 	}
 
-	/** Wipe this kingdom and start again at generation 1. */
+	/** True once storage holds a newer save than this tab loaded or last wrote. Only `reset()` clears it. */
+	isStale(): boolean {
+		return revOf(this.read(this.raw())) > revOf(this.data);
+	}
+
+	/** `isStale()`, sending `kingdom:stale` the first time it is true. */
+	checkStale(raw = this.raw()): boolean {
+		if (revOf(this.read(raw)) <= revOf(this.data)) return false;
+		if (!this.staleSent) {
+			this.staleSent = true;
+			this.bus.emit('kingdom:stale', { kingdomId: this.kingdomId });
+		}
+		return true;
+	}
+
+	/** Wipe this kingdom and start again at generation 1. Stored at once as the newest save, even from a stale tab. */
 	reset(seed = this.data.seed): void {
-		this.storage.removeItem(keyFor(this.kingdomId));
+		const rev = Math.max(revOf(this.read(this.raw())), revOf(this.data)) + 1;
 		this.data = newKingdom(this.kingdomId, seed);
+		// If the write fails, the old save must not be what the next load finds.
+		if (!this.write(rev)) this.storage.removeItem(keyFor(this.kingdomId));
+		this.staleSent = false;
 		this.bus.emit('kingdom:reset', { kingdomId: this.kingdomId });
 	}
 
@@ -239,14 +270,34 @@ export class KingdomStore {
 		return structuredClone(this.data);
 	}
 
-	private load(): KingdomSave | null {
+	/** False if storage refused the write. The stamp only moves on when the write lands. */
+	private write(rev: number): boolean {
 		try {
-			const raw = this.storage.getItem(keyFor(this.kingdomId));
-			if (!raw) return null;
+			this.storage.setItem(keyFor(this.kingdomId), JSON.stringify({ ...this.data, rev }));
+		} catch (err) {
+			// Quota exceeded or storage blocked: keep playing on in-memory state.
+			console.warn('Kingdom save failed', err);
+			return false;
+		}
+		this.data.rev = rev;
+		return true;
+	}
+
+	private raw(): string | null {
+		try {
+			return this.storage.getItem(keyFor(this.kingdomId));
+		} catch {
+			return null;
+		}
+	}
+
+	/** The save in `raw` with an older save's missing fields filled, or null if this build can't load it. */
+	private read(raw: string | null): KingdomSave | null {
+		if (!raw) return null;
+		try {
 			const parsed = JSON.parse(raw) as KingdomSave;
 			// Prototype policy: an incompatible save starts a fresh kingdom rather than migrating.
 			if (!parsed || parsed.version !== KINGDOM_SAVE_VERSION) return null;
-			// Fill fields an older v1 save may lack.
 			const save = { ...newKingdom(this.kingdomId, parsed.seed ?? 0), ...parsed };
 			save.guardians = Object.fromEntries(Object.entries(save.guardians).map(([id, m]) => [id, withGuardianDefaults(m)]));
 			return save;
@@ -254,4 +305,21 @@ export class KingdomStore {
 			return null;
 		}
 	}
+}
+
+/**
+ * Checks for a newer save when another tab writes this kingdom, and when the page comes back from
+ * the back-forward cache, which hears no storage events. Returns a function that stops listening.
+ */
+export function watchForNewerSave(kingdom: Pick<KingdomStore, 'checkStale' | 'kingdomId'>, win: Pick<Window, 'addEventListener' | 'removeEventListener'>): () => void {
+	const onStorage = (e: Event) => {
+		if ((e as StorageEvent).key === keyFor(kingdom.kingdomId)) kingdom.checkStale();
+	};
+	const onShow = () => void kingdom.checkStale();
+	win.addEventListener('storage', onStorage);
+	win.addEventListener('pageshow', onShow);
+	return () => {
+		win.removeEventListener('storage', onStorage);
+		win.removeEventListener('pageshow', onShow);
+	};
 }

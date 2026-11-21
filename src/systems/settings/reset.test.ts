@@ -77,7 +77,8 @@ describe('KingdomReset', () => {
 		flow.request();
 		tick(RESET_ARM_MS);
 		expect(flow.confirm()).toBe(true);
-		expect(storage.getItem(KEY)).toBeNull();
+		// The new kingdom is stored at once, so an old tab can't write the erased one back (#406).
+		expect(JSON.parse(storage.getItem(KEY)!)).toMatchObject({ generation: 1, bank: 0, relics: [], history: [], seed: 777 });
 		expect(resets).toEqual([{ kingdomId: 'm1' }]);
 		expect(kingdom.get()).toMatchObject({ generation: 1, bank: 0, relics: [], items: [], history: [], rooms: {}, seed: 777 });
 		expect(restarts()).toBe(1);

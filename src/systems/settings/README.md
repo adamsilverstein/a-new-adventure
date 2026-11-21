@@ -5,7 +5,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 | | |
 |---|---|
 | Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
-| Consumes | `settings:changed`, `room:entered`, `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap) |
+| Consumes | `settings:changed`, `room:entered`, `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap), `kingdom:stale` (the newer-save notice) |
 | Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
 | Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map) |
 
@@ -38,6 +38,10 @@ Export telemetry and Copy telemetry emit `telemetry:export` with `format: 'downl
 ## New kingdom
 
 The last section, in every build (#18). It shows the generation, heir and bank, and a New kingdom button. Pressing it swaps the button for a warning with Keep this kingdom (where New kingdom was, and focused) and Erase and start over. Erase ignores presses for 0.5 s after the question appears, so a double click, double Enter or double A can't reach it. Keep, B and closing the menu all cancel. Erase calls `kingdom.reset()` with a new seed and reloads the page, which boots a fresh generation 1; settings are a separate key and stay. The flow is [`reset.ts`](reset.ts), DOM-free and unit-tested. No browser `confirm()`.
+
+## Newer-save notice
+
+When core sends `kingdom:stale` (another tab has saved this kingdom past this one, #406), [`stale.ts`](stale.ts) shows a second modal dialog, `#stale-notice`: "This kingdom is open in another tab", one line of why, and Load the newer save, which reloads the page. The pause menu closes first if it was open, and the game pauses as it does for the menu (`game:paused`, time scale 0) and never resumes, since nothing done in this tab can be saved any more. There is no other way out: Esc doesn't close it, and keys stop at the notice so they reach neither the heir nor the menu. Enter or Space, a click, or A on a pad presses the button. It ignores presses for 0.5 s after it appears, and an A already held then must be let go first, so a press meant for the game can't reload the page. It is an `alertdialog` named by its title and described by its line, with focus on the button, and is sized in em like the menu, so it follows the text size.
 
 ## Family and Map tabs
 

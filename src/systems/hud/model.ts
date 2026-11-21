@@ -168,6 +168,10 @@ export function bubbleBeside(
  * `was` is the side it had last frame. A bubble keeps its side while that
  * still has room, and only goes back above with an em to spare, so a panning
  * camera doesn't flip or rewrap it from frame to frame.
+ *
+ * `floor` is the lowest its foot may sit while the interact key cap stands
+ * over the speaker (bubbleOverCap): then it is above only while it clears
+ * the cap, and comes back with half an em to spare.
  */
 export function bubbleSide(
 	head: { x: number; y: number },
@@ -180,10 +184,12 @@ export function bubbleSide(
 	margin: number,
 	em: number,
 	was: BubbleSide['side'] = 'above',
+	floor?: number,
 ): BubbleSide {
 	const body = Math.max(0, feet.y - head.y);
 	const foot = Math.max(head.y, top + bubble.height + gap) - gap;
-	if (foot <= head.y + BUBBLE_HEAD_ROOM * body - (was === 'above' ? 0 : em)) return { side: 'above' };
+	const spare = was === 'above' ? 0 : em;
+	if (floor === undefined ? foot <= head.y + BUBBLE_HEAD_ROOM * body - spare : foot <= floor - spare / 2) return { side: 'above' };
 	const beside = (side: 'left' | 'right') => bubbleBeside(side, head, feet, bubble.width, besideGap, screen.width, margin, em);
 	if (was !== 'above') {
 		const kept = beside(was);
@@ -203,6 +209,50 @@ export function bubbleSide(
  */
 export function clearBelow(left: number, right: number, clear: ScreenRect[], top: number, gap = 0): number {
 	return clear.reduce((low, r) => (r.left < right && left < r.right ? Math.max(low, r.bottom + gap) : low), top);
+}
+
+/** Whether two boxes share any ground. */
+export function crosses(a: ScreenRect, b: ScreenRect): boolean {
+	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+}
+
+/**
+ * How a bubble above its speaker gets over the interact key cap. The cap
+ * hangs over whatever the heir can use, which is often the speaker, at a
+ * height of its own (the troll's is a metre over his line), so the bubble
+ * goes by the cap's box and not by a set lift. `anchorY` is the bubble's
+ * anchor, `left` to `right` its span, `under` the topmost it may sit and
+ * `rest` its usual space to the anchor, all in px.
+ *
+ * With no cap where the bubble would sit, `gap` is `rest`. Otherwise `gap`
+ * lifts its foot to `rest` above the cap, and `floor` is the lowest that
+ * foot may come (bubbleSide): held lower than that by the top HUD, it goes
+ * beside its speaker instead.
+ */
+export function bubbleOverCap(anchorY: number, left: number, right: number, height: number, cap: ScreenRect | null, under: number, rest: number, em: number): { gap: number; floor?: number } {
+	const foot = Math.max(anchorY - rest, under + height);
+	// The tail hangs under the foot, inside `rest`.
+	if (!cap || !crosses(cap, { left, right, top: foot - height, bottom: foot + rest })) return { gap: rest };
+	return { gap: Math.max(rest, anchorY - cap.top + rest), floor: cap.top - 0.1 * em };
+}
+
+/**
+ * The middle of a bubble beside its speaker, moved off the interact key cap
+ * when it would cover it: under the cap or over it, whichever is nearer and
+ * has the height, between `top` and `foot`. `y` is where it would sit
+ * (bubbleSideY) and `left` to `right` its span. `off` is how many px that
+ * leaves past `foot`: with no room either way it goes under the cap.
+ */
+export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number } {
+	const off = (low: number) => Math.max(0, low + height - foot);
+	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top) };
+	const below = Math.max(top, cap.bottom + gap);
+	const above = Math.min(foot, cap.top - gap);
+	const spots = [
+		...(foot - below >= height ? [Math.max(y, below + height / 2)] : []),
+		...(above - top >= height ? [Math.min(y, above - height / 2)] : []),
+	].sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
+	return spots.length ? { y: spots[0]!, off: 0 } : { y: below + height / 2, off: off(below) };
 }
 
 /** The middle of a bubble beside its speaker: level with their middle, but whole between `top` and `foot`. With no room for that, its top stays at `top`. */

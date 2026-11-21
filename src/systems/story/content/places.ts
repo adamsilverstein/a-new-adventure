@@ -12,6 +12,8 @@ export const PLACES: Storylet[] = [
 	{ id: 'place.fell-here-3', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here-3', cooldown: 1 },
 	{ id: 'place.fell-here-again', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died', lastRoomDeaths: { gte: 2 } }, line: 'story.place.fell-here-again', cooldown: 1 },
 	{ id: 'place.relic-here', channel: 'place', when: { relicHere: true }, line: 'story.place.relic-here', cooldown: 1 },
+	// The living heir's own pouch, set down by a reload: nobody has fallen (#417).
+	{ id: 'place.pouch-here', channel: 'place', when: { pouchHere: true }, line: 'story.place.pouch-here', cooldown: 1 },
 	{ id: 'place.flooded', channel: 'place', when: { here: 'well-yard', hereState: 'flooded' }, line: 'story.place.flooded', once: true },
 	{ id: 'place.collapsed', channel: 'place', when: { here: 'pot-corridor', hereState: 'collapsed' }, line: 'story.place.collapsed', once: true },
 	{ id: 'place.opened-wall', channel: 'place', when: { here: 'market-street', hereState: 'opened-wall' }, line: 'story.place.opened-wall', once: true },
@@ -32,6 +34,7 @@ export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.fell-here-3': '{lastHeir} made a last stand here. The air is very still.',
 	'story.place.fell-here-again': '{lastRoomDeathsWord} of the family have fallen here now, {lastHeir} the latest.',
 	'story.place.relic-here': "Something of the family's glints here, left by a fallen heir.",
+	'story.place.pouch-here': 'Your pouch waits here, just where you left it.',
 	'story.place.flooded': "Water laps over the well's lip. The yard has become a pond.",
 	'story.place.collapsed': 'The floor has given way. Old pots lie in pieces far below.',
 	'story.place.opened-wall': 'The shop front has fallen in. Something waits in the back room.',

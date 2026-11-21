@@ -217,7 +217,10 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				const extra: Record<string, FactValue> = { here: roomId, hereState: stateId };
 				if (fromRoomId) extra.cameFrom = fromRoomId;
 				if (rec && rec.stateId !== 'base' && rec.changedInGeneration === save.generation) extra.hereChangedNow = true;
-				if (save.relics.some((r) => r.roomId === roomId)) extra.relicHere = true;
+				// A pouch from this generation is the living heir's own, set down by a reload: nobody fell (#417).
+				const pouches = save.relics.filter((r) => r.roomId === roomId);
+				if (pouches.some((r) => r.generation < save.generation)) extra.relicHere = true;
+				else if (pouches.length > 0) extra.pouchHere = true;
 				if (save.history.at(-1)?.roomId === roomId) extra.hereIsLastRoom = true;
 				// world/ saves right after room:entered, which keeps what fired here.
 				tell('place', extra, roomId, spawn);

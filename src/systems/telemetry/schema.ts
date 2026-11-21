@@ -126,7 +126,7 @@ export interface RunRecord {
 	/** Active ms from run:started to run:ended (or the last activity). */
 	activeMs: number;
 	pausedMs: number;
-	/** Simulation ms reported by generation/ on run:ended (scaled by game speed). */
+	/** Simulation ms reported by generation/ on run:ended (scaled by game speed). The heir's whole run, so it includes time before a reload. */
 	gameMs: number | null;
 	/** `quit` with `abandoned` when the tab closed mid-run. */
 	cause: 'died' | 'banked' | 'quit' | null;

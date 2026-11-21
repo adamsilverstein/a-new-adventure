@@ -35,6 +35,8 @@ const PAD_CONFIRM_BUTTON = 0;
 const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
+/** Pixels the prompt keeps under the guardian's name and bar. */
+const PROMPT_CLEAR = 4;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
@@ -427,7 +429,9 @@ export function createHudSystem(): GameSystem {
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		interactEl.style.translate = `${at.x}px ${at.y}px`;
+		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
+		const under = guardian.root.hidden ? 0 : clearBelow(at.x - promptSize.width / 2, at.x + promptSize.width / 2, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR);
+		interactEl.style.translate = `${at.x}px ${Math.max(at.y, under + promptSize.height)}px`;
 	}
 
 	/**

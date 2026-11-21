@@ -296,6 +296,21 @@ export function createHudSystem(): GameSystem {
 		showNotePage(notePageNow);
 	}
 
+	let relayDue = false;
+
+	/**
+	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
+	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 */
+	function relayNote(): void {
+		if (noteEl.hidden || relayDue) return;
+		relayDue = true;
+		requestAnimationFrame(() => {
+			relayDue = false;
+			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+		});
+	}
+
 	function showNotePage(page: number): void {
 		notePageNow = page;
 		const text = noteParts.slice(notePages[page], notePages[page + 1]).join('').trim();
@@ -469,16 +484,32 @@ export function createHudSystem(): GameSystem {
 
 	/** The panel was held on the last frame drawn. */
 	let teachHolding = false;
+	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
+	let deflectUnseen = false;
+
+	/** The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). */
+	function holdTeach(): boolean {
+		const hold = !noteEl.hidden || barks.speaking;
+		teach.held = hold;
+		return hold;
+	}
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
-		// The note and a speaker's bubble are each read once; the panel waits for both (#379, #395).
-		const hold = !noteEl.hidden || barks.speaking;
+		const hold = holdTeach();
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
 		teachHolding = hold;
-		teach.held = hold;
+		if (teach.mode !== 'deflect') deflectUnseen = false;
 		if (teach.mode === 'none' || paused) return;
+		if (deflectUnseen && !hold) {
+			// On screen for the first time: this is the showing, not the caster's spawn.
+			deflectUnseen = false;
+			const known = lessons();
+			known.generation = ctx.kingdom.get().generation;
+			known.shown++;
+			ctx.kingdom.save();
+		}
 		const { input } = ctx;
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
@@ -726,9 +757,10 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('enemy:spawned', ({ id, kind, roomId }) => {
 				const { generation } = c.kingdom.get();
 				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
-				lessons().generation = generation;
-				lessons().shown++;
-				c.kingdom.save();
+				// Already up and waiting behind a note or a bubble: one hint, however many casters.
+				if (deflectUnseen && teach.mode === 'deflect') return;
+				// The showing is counted once the hint is on screen (drawTeach), so one held out of sight isn't spent unseen (#393).
+				deflectUnseen = true;
 				showDeflectHint();
 			});
 			c.bus.on('projectile:deflected', () => {
@@ -737,7 +769,10 @@ export function createHudSystem(): GameSystem {
 				known.deflected = true;
 				c.kingdom.save();
 				if (teach.mode !== 'deflect') return;
+				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+				holdTeach();
 				teach.deflected();
+				// Read out either way: the hint was, when the caster came.
 				announce(t('hud.announce.deflected'));
 			});
 
@@ -761,9 +796,10 @@ export function createHudSystem(): GameSystem {
 				if (!changed.includes('textScale')) return;
 				barks.remeasure();
 				promptSize = null;
-				// Next frame, once the new size has reached the overlay: the page in view is laid out again from its first sentence.
-				if (!noteEl.hidden) requestAnimationFrame(() => !noteEl.hidden && layNote(notePages[notePageNow] ?? 0));
+				relayNote();
 			});
+			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
+			window.addEventListener('resize', relayNote);
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -837,6 +873,7 @@ export function createHudSystem(): GameSystem {
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
+			window.removeEventListener('resize', relayNote);
 			root.remove();
 		},
 	};

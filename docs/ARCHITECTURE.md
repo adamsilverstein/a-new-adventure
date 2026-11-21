@@ -70,7 +70,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
 | `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`). Each write counts up `rev`; `save()` does nothing in a tab once storage holds a newer `rev` than its own, and sends `kingdom:stale` (see Two tabs below) |
 | `entities.ts` | `PlayerHandle`, `Damageable`, `Interactable` registries, `RunState` |
-| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Taps are latched per fixed step |
+| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Presses are counted from key and mouse events and handed out one per fixed step, so two taps inside one frame are two presses (at most two wait per action); gamepad buttons are polled once per frame |
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |

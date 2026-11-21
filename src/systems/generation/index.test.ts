@@ -1,10 +1,10 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
-import { KingdomStore } from '@core/kingdom';
+import { KINGDOM_SAVE_VERSION, KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { lookFor } from '@art/index';
 import { changeableRooms } from '../world/rooms';
@@ -39,6 +39,16 @@ function setup(storage = new MemoryStorage()) {
 }
 
 const died = (roomId = 'village') => ({ position: { x: 0, y: 0.85, z: 0 }, roomId, sourceId: 'rusher-1' });
+
+/** A page to leave: call before `setup()`, and the returned function fires `pagehide`. */
+function page(): () => void {
+	const window = new EventTarget();
+	vi.stubGlobal('window', window);
+	vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }));
+	return () => void window.dispatchEvent(new Event('pagehide'));
+}
+
+afterEach(() => vi.unstubAllGlobals());
 
 describe('generation lifecycle', () => {
 	it('starts generation 1 on game:ready with the founder in the chest', () => {
@@ -324,5 +334,237 @@ describe('deeds across a reload (#373)', () => {
 		smash(s, 2);
 		s.kingdom.reset();
 		expect(s.deeds()).toEqual({});
+	});
+});
+
+describe('behind the Continue card (#390)', () => {
+	const at = { x: 0, y: 0, z: 0 };
+
+	it('records no deed between the handoff and the continue, so a reload there starts the heir with none', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.bus.emit('player:died', died('pot-corridor'));
+		first.step(HANDOFF_DELAY_S + 0.1);
+		expect(first.kingdom.get().generation).toBe(2);
+		// The fallen heir's room is still live behind the card.
+		first.bus.emit('enemy:died', { id: 'pot-corridor:r1', kind: 'rusher', roomId: 'pot-corridor', position: at });
+		first.bus.emit('enemy:died', { id: 'pot-corridor:s1.0', kind: 'swarm', roomId: 'pot-corridor', position: at });
+		first.bus.emit('breakable:smashed', { id: 'pot-corridor:pot-1', kind: 'pot', roomId: 'pot-corridor', position: at, direction: at });
+		first.bus.emit('breakable:smashed', { id: 'pot-corridor:bramble-1', kind: 'bramble', roomId: 'pot-corridor', position: at, direction: at });
+		first.bus.emit('wall:broken', { id: 'pot-corridor:wall', roomId: 'pot-corridor', position: at });
+		first.bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'base', fromRoomId: null, doorId: null, spawn: at });
+		first.bus.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 2 });
+		expect(first.deeds()).toEqual({});
+		first.kingdom.save();
+
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.kingdom.get().generation).toBe(2);
+		expect(s.deeds()).toEqual({});
+	});
+});
+
+describe('a new kingdom, then a reload (#391)', () => {
+	const savedKingdom = (s: ReturnType<typeof setup>) => JSON.parse(s.storage.getItem('ana:kingdom:test') ?? 'null');
+
+	it('saves the fresh kingdom on the way out, seed and all, whether or not a deed was unsaved', () => {
+		for (const smashFirst of [true, false]) {
+			const leave = page();
+			const s = setup();
+			s.bus.emit('game:ready', { seed: 5 });
+			if (smashFirst) s.bus.emit('wall:broken', { id: 'wall', roomId: 'pot-corridor', position: { x: 0, y: 0, z: 0 } });
+			s.kingdom.reset(777);
+			expect(savedKingdom(s)).toBeNull();
+			leave();
+			expect(savedKingdom(s)).toMatchObject({ seed: 777, generation: 1, history: [] });
+			expect(savedKingdom(s).systems.generation.deeds ?? {}).toEqual({});
+			vi.unstubAllGlobals();
+		}
+	});
+});
+
+describe('the run across a reload (#392)', () => {
+	const bank = (s: ReturnType<typeof setup>, amount: number) => s.bus.emit('loot:banked', { amount, bankTotal: amount });
+	const lastRun = (s: ReturnType<typeof setup>) => ({ banked: s.kingdom.get().history.at(-1)!.coinsBanked, ms: s.of('run:ended').at(-1)!.durationMs });
+	const fall = (s: ReturnType<typeof setup>) => {
+		s.bus.emit('player:died', died());
+		s.step(HANDOFF_DELAY_S + 0.1);
+	};
+
+	it('counts the coins banked and the time played before the reload', () => {
+		const leave = page();
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(10);
+		bank(first, 5);
+		first.step(2);
+		// loot/ saves before it tells of the bank, so only leaving the page saves the count.
+		leave();
+
+		// A new session's clock starts at zero, and may tick before the game is ready.
+		const s = setup(first.storage);
+		s.step(1);
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(5);
+		bank(s, 3);
+		fall(s);
+		expect(lastRun(s).banked).toBe(8);
+		expect(lastRun(s).ms).toBeGreaterThan(16_900);
+		expect(lastRun(s).ms).toBeLessThan(17_200);
+	});
+
+	it('saves the time played on the way out even when nothing else is unsaved', () => {
+		const leave = page();
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(4);
+		leave();
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		fall(s);
+		expect(lastRun(s).ms).toBeGreaterThan(3_900);
+		expect(lastRun(s).ms).toBeLessThan(4_200);
+	});
+
+	it('starts the next heir from nothing, on a continue or on a reload at the Continue card', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(10);
+		bank(first, 5);
+		fall(first);
+		// Nothing banked or played behind the card is the next heir's.
+		bank(first, 9);
+		first.step(6);
+		first.kingdom.save();
+
+		const reloaded = setup(first.storage);
+		reloaded.bus.emit('game:ready', { seed: 5 });
+		reloaded.step(1);
+		bank(reloaded, 2);
+		fall(reloaded);
+		expect(reloaded.kingdom.get().history.map((r) => r.coinsBanked)).toEqual([5, 2]);
+		expect(lastRun(reloaded).ms).toBeGreaterThan(900);
+		expect(lastRun(reloaded).ms).toBeLessThan(1_200);
+
+		first.bus.emit('run:continue', { generation: 2 });
+		first.step(1);
+		bank(first, 2);
+		fall(first);
+		expect(first.kingdom.get().history.map((r) => r.coinsBanked)).toEqual([5, 2]);
+		expect(lastRun(first).ms).toBeGreaterThan(900);
+		expect(lastRun(first).ms).toBeLessThan(1_200);
+	});
+
+	it('stops the clock at the death, so a reload mid-handoff reports the same length', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.step(3);
+		first.bus.emit('player:died', died());
+		first.step(1);
+		first.kingdom.save();
+		const s = setup(first.storage);
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.of('run:ended')[0]!.durationMs).toBeGreaterThan(2_900);
+		expect(s.of('run:ended')[0]!.durationMs).toBeLessThan(3_200);
+		// The pending heir's run starts from nothing.
+		s.step(1);
+		fall(s);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
+	});
+
+	it('a tab left untouched writes nothing over a newer save when it closes (#403)', () => {
+		const savedKingdom = (s: ReturnType<typeof setup>) => JSON.parse(s.storage.getItem('ana:kingdom:test')!) as { generation: number; bank: number };
+		// Tab A plays a little, then is left behind: switching away hides it, and that saves.
+		const leaveA = page();
+		const a = setup();
+		a.bus.emit('game:ready', { seed: 5 });
+		a.step(2);
+		leaveA();
+		expect(savedKingdom(a)).toMatchObject({ generation: 1, bank: 0 });
+
+		// Tab B opens the same kingdom, banks and hands over to the next heir.
+		const leaveB = page();
+		const b = setup(a.storage);
+		b.bus.emit('game:ready', { seed: 5 });
+		b.step(1);
+		b.kingdom.update((k) => void (k.bank += 12));
+		b.kingdom.save();
+		bank(b, 12);
+		fall(b);
+		leaveB();
+		expect(savedKingdom(b)).toMatchObject({ generation: 2, bank: 12 });
+
+		// A hidden tab doesn't step, so closing A has nothing of its own to save.
+		leaveA();
+		expect(savedKingdom(a)).toMatchObject({ generation: 2, bank: 12 });
+	});
+
+	it('reads an odd run in a hand-edited save as far as it makes sense, and never throws', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		first.kingdom.save();
+		const raw = JSON.parse(first.storage.getItem('ana:kingdom:test')!);
+		const cases: [unknown, { banked: number; playedS: number }][] = [
+			[{ banked: -2, playedS: -99 }, { banked: 0, playedS: 0 }],
+			[{ banked: '53', playedS: '12' }, { banked: 0, playedS: 0 }],
+			[{ banked: null, playedS: null }, { banked: 0, playedS: 0 }],
+			[{ banked: 7, playedS: 'soon' }, { banked: 7, playedS: 0 }],
+			[{ banked: Infinity, playedS: 30 }, { banked: 0, playedS: 30 }],
+			[{}, { banked: 0, playedS: 0 }],
+			[[], { banked: 0, playedS: 0 }],
+			[null, { banked: 0, playedS: 0 }],
+			['abc', { banked: 0, playedS: 0 }],
+			[7, { banked: 0, playedS: 0 }],
+			[{ banked: 4, playedS: 30 }, { banked: 4, playedS: 30 }],
+		];
+		for (const [run, kept] of cases) {
+			raw.systems.generation.run = run;
+			const odd = new MemoryStorage();
+			// JSON has no NaN or Infinity: 1e999 is written as null, as a hand edit to `1e999` reads as Infinity.
+			odd.setItem('ana:kingdom:test', JSON.stringify(raw).replace('"banked":null,"playedS":30', '"banked":1e999,"playedS":30'));
+			const s = setup(odd);
+			s.bus.emit('game:ready', { seed: 5 });
+			s.step(1);
+			bank(s, 3);
+			fall(s);
+			expect(lastRun(s).banked, JSON.stringify(run)).toBe(kept.banked + 3);
+			expect(lastRun(s).ms, JSON.stringify(run)).toBeGreaterThan(kept.playedS * 1000 + 900);
+			expect(lastRun(s).ms, JSON.stringify(run)).toBeLessThan(kept.playedS * 1000 + 1_200);
+		}
+	});
+
+	it('reads a save from before the run was kept, at the same save version', () => {
+		const first = setup();
+		first.bus.emit('game:ready', { seed: 5 });
+		bank(first, 4);
+		first.step(3);
+		first.kingdom.save();
+		const raw = JSON.parse(first.storage.getItem('ana:kingdom:test')!);
+		expect(raw.systems.generation.run).toMatchObject({ banked: 4 });
+		expect(raw.version).toBe(KINGDOM_SAVE_VERSION);
+		expect(KINGDOM_SAVE_VERSION).toBe(1);
+		delete raw.systems.generation.run;
+		const old = new MemoryStorage();
+		old.setItem('ana:kingdom:test', JSON.stringify(raw));
+		const s = setup(old);
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(1);
+		bank(s, 3);
+		fall(s);
+		expect(lastRun(s).banked).toBe(3);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
+	});
+
+	it('starts a new kingdom from nothing', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.step(8);
+		bank(s, 6);
+		s.kingdom.reset();
+		s.step(1);
+		bank(s, 1);
+		fall(s);
+		expect(lastRun(s).banked).toBe(1);
+		expect(lastRun(s).ms).toBeLessThan(1_200);
 	});
 });

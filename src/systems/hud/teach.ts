@@ -154,9 +154,13 @@ export class TeachPanel {
 		this.root.hidden = this.yielding;
 	}
 
-	/** The heir sent a bolt back: tick the deflect line off and let it go. */
+	/**
+	 * The heir sent a bolt back: tick the deflect line off and let it go. Out of sight it is dropped instead,
+	 * so it doesn't come back already struck through (#393).
+	 */
 	deflected(): void {
 		if (this.mode !== 'deflect' || this.castRow.dataset.done) return;
+		if (this.yielding) return this.hide();
 		this.castRow.dataset.done = 'true';
 		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}

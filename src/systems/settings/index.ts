@@ -257,9 +257,30 @@ export function createSettingsSystem(): GameSystem {
 		const home = compact ? panels.get(tab)! : footer;
 		if (footHints.parentElement !== home) home.append(footHints);
 		dialog.toggleAttribute('data-compact', compact);
+		// Before the map's line: the hints' height sets the panel's, and the map places its room in the panel it finds.
+		reserveHints();
 		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
 		// Not while the map is out of sight: showing it draws it fresh.
 		if (tab === 'map' && dialog.open) relineMap();
+	}
+
+	/** Holds the hints at the taller device's height, so a press that swaps them moves nothing under the pointer (#404). */
+	function reserveHints(): void {
+		if (!dialog.open) return;
+		const shown = footDevice;
+		// On a short screen the hints end the panel, which is shorter mid-measure: keep its scroll from being clamped.
+		const panel = panels.get(tab)!;
+		const { scrollTop, scrollLeft } = panel;
+		footHints.style.minBlockSize = '';
+		let tallest = 0;
+		// The device in use goes last, so its hints are left showing.
+		for (const device of [shown === 'keyboard' ? 'gamepad' : 'keyboard', shown] as const) {
+			renderFooter(device);
+			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
+		}
+		footHints.style.minBlockSize = `${tallest}px`;
+		panel.scrollTop = scrollTop;
+		panel.scrollLeft = scrollLeft;
 	}
 
 	/**
@@ -416,6 +437,8 @@ export function createSettingsSystem(): GameSystem {
 		syncKingdom();
 		renderControls();
 		renderFooter(footDevice);
+		// New bindings can change either device's lines.
+		reserveHints();
 	}
 
 	/**

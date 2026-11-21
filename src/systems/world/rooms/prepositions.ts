@@ -53,7 +53,7 @@ export const NAME_PREPOSITIONS: Record<string, string> = Object.fromEntries(
 );
 
 /**
- * Rooms named without "the": an island or a street goes by its name ("Heron island is half its size").
+ * Rooms named without "the": an island or a street goes by its name, as in magic/'s item lines ("Was given a skipping stone on Heron island.").
  * t() drops the article wherever a line writes "the {room}" (#380).
  */
 export const NO_ARTICLE_ROOMS: readonly RoomId[] = ['heron-island', 'market-street'];

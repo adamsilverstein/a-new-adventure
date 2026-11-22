@@ -68,9 +68,9 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `context.ts` | `GameSystem` (`id`, `init(ctx)`, `update?(dt)`, `frame?(alpha, realDt)`, `dispose?()`) and `GameContext` |
 | `loop.ts` | Fixed 60 Hz loop. Time scale = `settings.gameSpeed`; `ctx.time.hitStop(frames)` freezes simulation while `frame()` keeps running |
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
-| `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`) |
+| `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`). Each write counts up `rev`; `save()` does nothing in a tab once storage holds a newer `rev` than its own, and sends `kingdom:stale` (see Two tabs below) |
 | `entities.ts` | `PlayerHandle`, `Damageable`, `Interactable` registries, `RunState` |
-| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Taps are latched per fixed step |
+| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Presses are counted from key and mouse events and handed out one per fixed step, so two taps inside one frame are two presses (at most two wait per action); gamepad buttons are polled once per frame |
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
@@ -104,7 +104,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
-| Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset` | core (paused/resumed: settings) |
+| Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale` | core (paused/resumed: settings) |
 
 Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
 
@@ -134,6 +134,8 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
 ```
 
 Shared value types for these live in `@core/types`: `ChangeReason`, `HeirLook`, `HeirAge`, `ItemSource`, `GuardianDisposition`, `GuardianOutcome`, `HeirMods` (with `noMods()` for a family with no items). Private state (storylets fired, shrine offers, music position) goes in `ctx.kingdom.slice()`, not here. The version stays 1: an M1 save loads and gains the new fields empty.
+
+**Two tabs on one kingdom (#406).** Every tab holds the whole save and writes all of it, so an old tab must not write. `KingdomStore` stamps each write with `rev`, one more than the last. Before a write it reads the stored `rev`: if that is past the tab's own, another tab has saved since, and `save()` returns without writing or sending `kingdom:saved`. Systems need do nothing; their hide saves are covered. The tab is stale from then on and can't catch up. Core sends `kingdom:stale` once, at the first refused save or as soon as the other tab's write is heard (the window's `storage` event, and `pageshow` for a page back from the back-forward cache). settings/ answers it with a notice over the paused game whose one button reloads into the newer save; core never reloads by itself. So of two tabs, the one that saved last plays and the other waits behind the notice. A `save()` of exactly what storage holds writes nothing, so a tab that only opens a kingdom (a boot saves it twice unchanged) leaves the other tabs alone until something in it changes. `reset()` (New kingdom, `?fresh=1`) is the one write an old tab may make: it stores the new kingdom at once with a `rev` past every save so far, which makes every other tab the old one. A save without `rev` reads as 0, and so does a stored save this build can't load.
 
 Per-run, unsaved state is `ctx.run`: `runId`, `pouch`, `hearts`, `maxHearts`, `roomsVisited`, `runsThisSession`. Core resets it in place on `run:started`.
 
@@ -167,7 +169,7 @@ Parallel worktrees: locally the preview port is derived from the worktree path (
 
 URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`. **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 
-`window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `run`, `events` (recent event names), `telemetry`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
+`window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
 
 Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
 

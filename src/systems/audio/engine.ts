@@ -1,6 +1,6 @@
 import type { Settings } from '@core/settings';
 import { cueDef, CUES, cueTakes, Ladder, nextTake, type CueDef } from './cues';
-import { busLevels, Mixer } from './mixer';
+import { busLevels, HUSH_OUT, Mixer } from './mixer';
 import { stringBank, type VoiceId } from './string-bank';
 import { makeNoise, Synth } from './synth';
 import { VoicePool } from './voices';
@@ -14,11 +14,22 @@ const UNDER = 0.5;
 /** Pan is equal-power, which puts a centred mono voice at -3 dB per side. This puts it back at M1's level. */
 const PAN_MAKEUP = Math.SQRT2;
 
+/**
+ * Events that may start the sound. From touch, a finger going down is not a
+ * user activation and lifting it is, so the releases are listed too (#413).
+ */
+const UNLOCK_EVENTS = ['pointerdown', 'pointerup', 'touchend', 'click', 'keydown'] as const;
+
+/** Seconds from the page hiding to the context suspending: the mixer's fade-out, run to silence. */
+export const HIDE_FADE = HUSH_OUT * 5;
+
 type Volumes = Pick<Settings, 'volume' | 'musicVolume' | 'sfxVolume'>;
 
 export interface EngineOptions {
-	/** Where to listen for the unlocking gesture. Null in tests and offline renders. */
+	/** Where to listen for the unlocking gesture and `visibilitychange`. Null in tests and offline renders. */
 	target?: EventTarget | null;
+	/** Whether the page is hidden. Defaults to the document's visibility. */
+	hidden?: () => boolean;
 	/** Builds the context. Defaults to the browser's AudioContext; an OfflineAudioContext renders to a buffer. */
 	create?: () => BaseAudioContext | null;
 	/** True when `create` makes an OfflineAudioContext, which plays without a gesture. */
@@ -73,9 +84,34 @@ export class AudioEngine {
 	private ducked = false;
 	private warmedKey: number | null = null;
 	private readonly target: EventTarget | null;
+	/** Where `visibilitychange` fires: the target's document, when it is a window. */
+	private readonly page: EventTarget | null;
+	private armed = false;
+	/** The context has run, so a page shown again may resume it without waiting for a gesture. */
+	private unlocked = false;
+	/** Suspended for a hidden page (or fading towards it) by us, not stopped by the browser. */
+	private asleep = false;
+	private sleepTimer: ReturnType<typeof setTimeout> | null = null;
+
+	/** One gesture's try at starting the context. Stays armed until the context reports `running`. */
 	private readonly unlock = () => {
 		const ac = this.context();
-		if (ac && 'resume' in ac && ac.state === 'suspended') void (ac as AudioContext).resume();
+		if (!ac || !('resume' in ac)) return;
+		if (ac.state === 'running') this.settle();
+		else void (ac as AudioContext).resume().then(this.onState, () => {});
+	};
+
+	private readonly onState = () => {
+		const ac = this.ac;
+		if (!ac || ac.state === 'closed') return;
+		if (ac.state === 'running') this.settle();
+		// Stopped by the browser (iOS "interrupted"): the next gesture starts it again.
+		else if (!this.asleep) this.arm();
+	};
+
+	private readonly onVisibility = () => {
+		if (this.isHidden()) this.sleep();
+		else this.wake();
 	};
 
 	constructor(
@@ -84,8 +120,9 @@ export class AudioEngine {
 	) {
 		this.volumes = { volume: volumes.volume, musicVolume: volumes.musicVolume, sfxVolume: volumes.sfxVolume };
 		this.target = opts.target === undefined ? (typeof window === 'undefined' ? null : window) : opts.target;
-		this.target?.addEventListener('pointerdown', this.unlock);
-		this.target?.addEventListener('keydown', this.unlock);
+		this.page = (this.target as Partial<Window> | null)?.document ?? this.target;
+		this.arm();
+		this.page?.addEventListener('visibilitychange', this.onVisibility);
 	}
 
 	get state(): AudioContextState | 'unavailable' {
@@ -241,13 +278,73 @@ export class AudioEngine {
 	}
 
 	dispose(): void {
-		this.target?.removeEventListener('pointerdown', this.unlock);
-		this.target?.removeEventListener('keydown', this.unlock);
+		this.disarm();
+		this.page?.removeEventListener('visibilitychange', this.onVisibility);
+		if (this.sleepTimer !== null) clearTimeout(this.sleepTimer);
+		this.sleepTimer = null;
+		this.ac?.removeEventListener?.('statechange', this.onState);
 		this.voices.clear();
 		if (this.ac) stringBank(this.ac).dispose();
 		if (this.ac && !this.opts.offline && 'close' in this.ac) void (this.ac as AudioContext).close();
 		this.ac = null;
 		this.mix = null;
+	}
+
+	private arm(): void {
+		if (this.armed) return;
+		this.armed = true;
+		for (const type of UNLOCK_EVENTS) this.target?.addEventListener(type, this.unlock);
+	}
+
+	private disarm(): void {
+		if (!this.armed) return;
+		this.armed = false;
+		for (const type of UNLOCK_EVENTS) this.target?.removeEventListener(type, this.unlock);
+	}
+
+	/** The context is running: stop listening for gestures and let the mix through. */
+	private settle(): void {
+		this.unlocked = true;
+		this.disarm();
+		if (this.isHidden()) this.sleep();
+		else this.mix?.hush(false);
+	}
+
+	private isHidden(): boolean {
+		if (this.opts.hidden) return this.opts.hidden();
+		return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+	}
+
+	/**
+	 * The page hid: fade out, then suspend. The context clock stops with it,
+	 * so the music and every sounding cue pick up where they were.
+	 */
+	private sleep(): void {
+		const ac = this.ac;
+		if (!ac || this.opts.offline || this.asleep || ac.state !== 'running' || !('suspend' in ac)) return;
+		this.asleep = true;
+		this.mix?.hush(true);
+		this.sleepTimer = setTimeout(() => {
+			this.sleepTimer = null;
+			if (this.ac === ac && this.asleep) void (ac as AudioContext).suspend().catch(() => {});
+		}, HIDE_FADE * 1000);
+	}
+
+	/** The page is showing again: resume what `sleep` or the browser stopped, if a gesture ever started it. */
+	private wake(): void {
+		const ac = this.ac;
+		if (this.sleepTimer !== null) clearTimeout(this.sleepTimer);
+		this.sleepTimer = null;
+		const due = this.asleep || this.unlocked;
+		this.asleep = false;
+		if (!ac || !due || !('resume' in ac)) return;
+		if (ac.state === 'running') {
+			this.settle();
+			return;
+		}
+		// Some browsers want a fresh gesture after an interruption.
+		this.arm();
+		void (ac as AudioContext).resume().then(this.onState, () => {});
 	}
 
 	private context(): BaseAudioContext | null {
@@ -262,6 +359,7 @@ export class AudioEngine {
 			this.ac = null;
 		}
 		if (!this.ac) return null;
+		if (!this.opts.offline) this.ac.addEventListener?.('statechange', this.onState);
 		this.mix = new Mixer(this.ac, this.volumes, { hall: this.opts.hall });
 		this.mix.duck(this.ducked);
 		this.noise = makeNoise(this.ac, this.opts.noise);

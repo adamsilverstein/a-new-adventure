@@ -586,16 +586,24 @@
 	opacity: 0;
 }
 
-/* Over the speaker: anchored at the bubble's tail, which points down at them. */
+/*
+ * Over the speaker: anchored at the bubble's tail, which points down at them. barks.ts places it with
+ * `translate` and sets --gap, wider when it has the interact key cap to get over.
+ */
 .hud-bark[data-anchor='world'] {
 	position: absolute;
 	inset-block-start: 0;
 	inset-inline-start: 0;
-	transform: translate(-50%, calc(-100% - 0.7em));
+	transform: translate(-50%, calc(-100% - var(--gap, 0.7em)));
+	animation-name: hud-bark-rise;
 }
 
-.hud-barks[data-lift='true'] .hud-bark[data-anchor='world'] {
-	transform: translate(-50%, calc(-100% - 2.6em));
+/* hud-rise for a bubble placed with `translate`: animating that would fly it in from the top left corner. */
+@keyframes hud-bark-rise {
+	from {
+		opacity: 0;
+		inset-block-start: 1em;
+	}
 }
 
 .hud-bark[data-anchor='world']::after {
@@ -610,7 +618,7 @@
 
 /*
  * Beside the speaker (#339), when above would cover them: anchored at the tail, which points
- * sideways at them. The extra class beats the lift rule above.
+ * sideways at them.
  */
 .hud-barks .hud-bark[data-anchor='world'][data-side='right'] {
 	transform: translate(0, -50%);

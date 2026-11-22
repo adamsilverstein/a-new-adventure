@@ -159,20 +159,25 @@ test('music follows the game: forest raises exploration, enemies bring the drums
 	expect((await music(page)).notes).toBe(before);
 });
 
-test('the guitars render their notes ahead in a worker, so scheduling rarely renders one inline (#262)', async ({ page }) => {
+test('the guitars render their notes ahead in a worker, so a note is ready when it is scheduled (#262)', async ({ page }) => {
 	test.setTimeout(60_000);
 	await bootGame(page, 'audio-strings', 'renderer=none');
 	await page.keyboard.press('F10');
-	const strings = () => page.evaluate(() => (window.__game as unknown as { audio: { strings: { notes: number; ahead: number; inline: number; worker: boolean } | null } }).audio.strings);
-	await page.waitForFunction(() => ((window.__game as unknown as { audio: { strings: { ahead: number } | null } }).audio.strings?.ahead ?? 0) > 20);
+	type Strings = { notes: number; ahead: number; inline: number; pending: number; worker: boolean };
+	type StringsHook = { audio: { strings: Strings | null }; music: MusicSnap };
+	const snap = () => page.evaluate(() => ({ ...(window.__game as unknown as StringsHook).audio.strings!, played: (window.__game as unknown as StringsHook).music.notes }));
+	// The notes scheduled before the worker has answered render on the main thread. How many is down to the machine, so count from here.
+	await page.waitForFunction(() => {
+		const s = (window.__game as unknown as StringsHook).audio.strings;
+		return !!s && s.ahead > 20 && s.pending === 0;
+	});
+	const warm = await snap();
+	expect(warm.worker).toBe(true);
+	expect(warm.notes).toBeGreaterThan(20);
+	// The forest brings in the rest of the guitars.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
-	await page.waitForTimeout(3_000);
-	const s = (await strings())!;
-	expect(s.worker).toBe(true);
-	expect(s.ahead).toBeGreaterThan(20);
-	// Only the first notes, scheduled before the worker had answered, may render on the main thread.
-	expect(s.inline).toBeLessThan(8);
-	expect(s.notes).toBeGreaterThan(20);
+	await page.waitForFunction((n) => (window.__game as unknown as StringsHook).music.notes >= n + 20, warm.played);
+	expect(await snap()).toMatchObject({ worker: true, pending: 0, inline: warm.inline });
 });
 
 test('the river brings in its own music layer and its water bed, and leaving lets them go (#283)', async ({ page }) => {

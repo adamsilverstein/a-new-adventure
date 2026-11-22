@@ -17,6 +17,10 @@ export const DUCK_LEVEL = 0.35;
 const DUCK_IN = 0.08;
 const DUCK_OUT = 0.25;
 
+/** Time constants of the fade around a suspended context (a hidden page), short but long enough not to click. */
+export const HUSH_OUT = 0.008;
+const HUSH_IN = 0.03;
+
 /**
  * How much of each bus goes to the shared hall (#262), so the music and the
  * effects sound like one place. The music sits deep in it; effects only a
@@ -67,6 +71,7 @@ export class Mixer {
 	private readonly hall: AudioNode | null;
 	private levels: BusLevels;
 	private ducked = false;
+	private hushed = false;
 
 	constructor(
 		private readonly ac: BaseAudioContext,
@@ -139,7 +144,7 @@ export class Mixer {
 	apply(settings: Pick<Settings, 'volume' | 'musicVolume' | 'sfxVolume'>): void {
 		this.levels = busLevels(settings);
 		const t = this.ac.currentTime;
-		this.master.gain.setTargetAtTime(this.levels.master, t, 0.02);
+		this.master.gain.setTargetAtTime(this.hushed ? 0 : this.levels.master, t, 0.02);
 		for (const id of ['music', 'sfx', 'ui'] as const) {
 			this.buses[id].gain.setTargetAtTime(this.levels[id], t, 0.02);
 			this.sends[id]?.gain.setTargetAtTime(this.levels[id], t, 0.02);
@@ -151,6 +156,15 @@ export class Mixer {
 		if (on === this.ducked) return;
 		this.ducked = on;
 		this.duckGain.gain.setTargetAtTime(on ? DUCK_LEVEL : 1, this.ac.currentTime, on ? DUCK_IN : DUCK_OUT);
+	}
+
+	/**
+	 * Fade everything to silence, or back to the master level. Bus levels
+	 * and `level()` don't change, so nothing else needs to know.
+	 */
+	hush(on: boolean): void {
+		this.hushed = on;
+		this.master.gain.setTargetAtTime(on ? 0 : this.levels.master, this.ac.currentTime, on ? HUSH_OUT : HUSH_IN);
 	}
 
 	get isDucked(): boolean {

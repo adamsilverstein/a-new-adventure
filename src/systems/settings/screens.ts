@@ -251,11 +251,21 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
 	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
 	let shown: { room: MapRoom; visible: () => boolean; reveal: () => void } | undefined;
-	/** The shown room was in view after the last scroll. A resize is too late to ask: the layout has moved by then. */
+	/** The shown room was in view after the player's last scroll. A resize is too late to ask: the layout has moved by then. */
 	let inView = false;
 	const scroller = detail.parentElement;
+	/** Where the map or a new layout last left the panel. A scroll event that finds it there is not the player's. */
+	let settled = { top: -1, left: -1 };
+	const settle = () => {
+		if (scroller) settled = { top: scroller.scrollTop, left: scroller.scrollLeft };
+	};
 	// A property, not a listener: each drawing of the map replaces the last one's.
-	if (scroller) scroller.onscroll = () => (inView = !!shown?.visible());
+	if (scroller)
+		scroller.onscroll = () => {
+			if (scroller.scrollTop === settled.top && scroller.scrollLeft === settled.left) return;
+			settle();
+			inView = !!shown?.visible();
+		};
 	for (const room of known) {
 		const text = describeRoom(room, rooms);
 		const marks = el('span', { className: 'map-marks' });
@@ -321,6 +331,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			detail.textContent = line(room);
 			reveal();
 			inView = true;
+			settle();
 		});
 		grid.append(cell);
 	}
@@ -332,6 +343,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		if (detail.textContent !== text) detail.textContent = text;
 		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
 		shown?.reveal();
+		settle();
 	};
 	write();
 	return write;

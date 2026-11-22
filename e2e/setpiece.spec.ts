@@ -12,8 +12,12 @@ test('the generation card is painted, and play is not', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await page.goto('/?seed=1&fresh=1&kingdom=setpiece-card');
-	await page.waitForFunction(() => (window.__game as unknown as { setPiece?: SetPiece } | undefined)?.setPiece?.painted === true);
-	expect(await setPiece(page)).toEqual({ mode: 'card', loaded: true, painted: true });
+	// Read on the frame it is first painted: a stall before a second call could outlast the card.
+	const painted = await page.waitForFunction(() => {
+		const piece = (window.__game as unknown as { setPiece?: SetPiece } | undefined)?.setPiece;
+		return piece?.painted ? { ...piece } : null;
+	});
+	expect(await painted.jsonValue()).toEqual({ mode: 'card', loaded: true, painted: true });
 	await expect.poll(() => marker(page)).toBe('card');
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 	await expect.poll(() => setPiece(page)).toEqual({ mode: null, loaded: true, painted: false });

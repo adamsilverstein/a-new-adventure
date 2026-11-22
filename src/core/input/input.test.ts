@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../bus';
 import { DEFAULT_BINDINGS } from './bindings';
 import { Input } from './input';
@@ -93,6 +93,192 @@ describe('Input', () => {
 		key(target, 'keyup', 'KeyJ');
 		input.poll();
 		expect(input.pressed('attack')).toBe(true);
+	});
+
+	it('counts a second tap made before the next poll as a second press', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyE');
+		input.poll();
+		expect(input.pressed('interact')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('interact')).toBe(false);
+		// Released and pressed again inside one frame: the held state never reads false.
+		key(target, 'keyup', 'KeyE');
+		key(target, 'keydown', 'KeyE');
+		input.poll();
+		expect(input.held('interact')).toBe(true);
+		expect(input.released('interact')).toBe(false);
+		expect(input.pressed('interact')).toBe(true);
+	});
+
+	it('hands two taps inside one frame to two steps, one press each', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyJ');
+		key(target, 'keyup', 'KeyJ');
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(false);
+		expect(input.held('attack')).toBe(true);
+	});
+
+	it('sees a press that follows a tap shorter than a frame', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'Space');
+		key(target, 'keyup', 'Space');
+		input.poll();
+		input.nextStep();
+		// The tap still reads as held for this one poll, so the next down must not be taken for the same hold.
+		expect(input.held('dash')).toBe(true);
+		key(target, 'keydown', 'Space');
+		input.poll();
+		expect(input.pressed('dash')).toBe(true);
+		expect(input.released('dash')).toBe(false);
+	});
+
+	it('reads a tap inside one frame as held for that poll and released on the next, as before', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyJ');
+		key(target, 'keyup', 'KeyJ');
+		input.poll();
+		expect(input.held('attack')).toBe(true);
+		expect(input.released('attack')).toBe(false);
+		input.nextStep();
+		input.poll();
+		expect(input.held('attack')).toBe(false);
+		expect(input.released('attack')).toBe(true);
+		expect(input.pressed('attack')).toBe(false);
+	});
+
+	it('gives one press while a second key of the same action goes down and up', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyJ');
+		key(target, 'keydown', 'KeyZ');
+		key(target, 'keyup', 'KeyZ');
+		key(target, 'keydown', 'KeyZ');
+		input.poll();
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(false);
+	});
+
+	it('counts two clicks inside one frame and keeps each press\'s source', () => {
+		const { target, input } = setup();
+		const mouse = (type: string) => target.dispatchEvent(Object.assign(new Event(type), { button: 0 }));
+		mouse('mousedown');
+		mouse('mouseup');
+		mouse('mousedown');
+		mouse('mouseup');
+		input.poll();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(false);
+		// A click then a key: the second press is the key's.
+		mouse('mousedown');
+		mouse('mouseup');
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		expect(input.pressedByMouse('attack')).toBe(true);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(true);
+		expect(input.pressedByMouse('attack')).toBe(false);
+		input.nextStep();
+		expect(input.pressed('attack')).toBe(false);
+	});
+
+	it('keeps at most two presses waiting, so taps made while no step runs never come out as a burst', () => {
+		const { target, input } = setup();
+		// Hit-stop, or the closing key still held after a menu: polls go on and no step takes a press.
+		for (let i = 0; i < 4; i++) {
+			key(target, 'keydown', 'KeyE');
+			key(target, 'keyup', 'KeyE');
+			input.poll();
+		}
+		// One long frame.
+		for (let i = 0; i < 4; i++) {
+			key(target, 'keydown', 'Space');
+			key(target, 'keyup', 'Space');
+		}
+		input.poll();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(true);
+		input.nextStep();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(true);
+		input.nextStep();
+		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(false);
+	});
+
+	it('still reads a tap past the cap as held for its poll', () => {
+		const { target, input } = setup();
+		for (let i = 0; i < 3; i++) {
+			key(target, 'keydown', 'KeyE');
+			key(target, 'keyup', 'KeyE');
+			input.poll();
+			expect(input.held('interact')).toBe(true);
+		}
+		input.poll();
+		expect(input.held('interact')).toBe(false);
+		expect(input.released('interact')).toBe(true);
+	});
+
+	it('drops every waiting press on endStep, so a menu\'s presses never reach the game', () => {
+		const { target, input } = setup();
+		for (let i = 0; i < 3; i++) {
+			key(target, 'keydown', 'Enter');
+			key(target, 'keyup', 'Enter');
+		}
+		key(target, 'keydown', 'Space');
+		key(target, 'keyup', 'Space');
+		key(target, 'keydown', 'Space');
+		input.poll();
+		input.endStep(['interact']);
+		expect(input.pressed('interact')).toBe(false);
+		expect(input.pressed('dash')).toBe(true);
+		input.endStep();
+		expect(input.pressed('dash')).toBe(false);
+	});
+
+	it('releases held keys when the window loses focus', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		input.nextStep();
+		target.dispatchEvent(new Event('blur'));
+		input.poll();
+		expect(input.held('attack')).toBe(false);
+		expect(input.released('attack')).toBe(true);
+		key(target, 'keydown', 'KeyJ');
+		input.poll();
+		expect(input.pressed('attack')).toBe(true);
+	});
+
+	it('reads a gamepad button once per poll: a release and press between two polls is one hold', () => {
+		const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+		const pad = { connected: true, axes: [0, 0], buttons };
+		vi.stubGlobal('navigator', { getGamepads: () => [pad] });
+		try {
+			const { input } = setup();
+			buttons[2]!.pressed = true;
+			input.poll();
+			expect(input.pressed('attack')).toBe(true);
+			input.nextStep();
+			// Up and down again with no poll between: the Gamepad API has no button events to count.
+			buttons[2]!.pressed = false;
+			buttons[2]!.pressed = true;
+			input.poll();
+			expect(input.pressed('attack')).toBe(false);
+			expect(input.held('attack')).toBe(true);
+			buttons[2]!.pressed = false;
+			input.poll();
+			buttons[2]!.pressed = true;
+			input.poll();
+			expect(input.pressed('attack')).toBe(true);
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 
 	it('builds a normalised move axis and honours rebinding', () => {

@@ -4,7 +4,7 @@ import { Debug } from './debug';
 import { Entities, newRunState } from './entities';
 import type { GameEvents } from './events';
 import { Input } from './input/input';
-import { KingdomStore } from './kingdom';
+import { KingdomStore, watchForNewerSave } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
@@ -78,6 +78,9 @@ export async function createGame(
 	applySettings();
 
 	for (const system of systems) await system.init(ctx);
+	// After init, so the system that shows the notice is listening. The check covers a save stored during boot.
+	const stopStaleWatch = watchForNewerSave(kingdom, window);
+	kingdom.checkStale();
 	const setPieces = createSetPieces(ctx);
 
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
@@ -89,7 +92,7 @@ export async function createGame(
 			for (const system of systems) system.update?.(dt);
 			physics.world.timestep = dt;
 			physics.world.step();
-			input.endStep();
+			input.nextStep();
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
@@ -124,6 +127,7 @@ export async function createGame(
 		systems,
 		dispose() {
 			loop.stop();
+			stopStaleWatch();
 			setPieces?.dispose();
 			for (const system of [...systems].reverse()) system.dispose?.();
 			input.dispose();
@@ -151,6 +155,7 @@ function installCoreDebug(ctx: GameContext, loop: FixedLoop): void {
 	debug.expose('bank', () => ctx.kingdom.get().bank);
 	debug.expose('settings', () => ctx.settings.get());
 	debug.expose('kingdom', () => ctx.kingdom.toJSON());
+	debug.expose('staleSave', () => ctx.kingdom.isStale());
 	debug.expose('run', () => ({ ...ctx.run }));
 	debug.expose('events', () => ctx.bus.log.map((e) => e.type));
 	debug.expose('renderer', () => (ctx.renderer ? 'webgl' : 'none'));

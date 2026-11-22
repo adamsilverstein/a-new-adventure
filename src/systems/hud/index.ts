@@ -35,6 +35,8 @@ const PAD_CONFIRM_BUTTON = 0;
 const PAD_CONFIRM_LOCK_SECONDS = 0.3;
 /** Metres above an interactable's position where its prompt bubble sits. */
 const PROMPT_HEIGHT = 1.4;
+/** Pixels the prompt keeps under the guardian's name and bar. */
+const PROMPT_CLEAR = 4;
 /** Card length when it carries a chronicle line, so the line can be read before it goes. */
 const CHRONICLE_CARD_SECONDS = 3.5;
 /** Guardian health share where it yields (guardian/ #65); the bar marks it with a notch. */
@@ -296,6 +298,21 @@ export function createHudSystem(): GameSystem {
 		showNotePage(notePageNow);
 	}
 
+	let relayDue = false;
+
+	/**
+	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
+	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 */
+	function relayNote(): void {
+		if (noteEl.hidden || relayDue) return;
+		relayDue = true;
+		requestAnimationFrame(() => {
+			relayDue = false;
+			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+		});
+	}
+
 	function showNotePage(page: number): void {
 		notePageNow = page;
 		const text = noteParts.slice(notePages[page], notePages[page + 1]).join('').trim();
@@ -427,7 +444,9 @@ export function createHudSystem(): GameSystem {
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		interactEl.style.translate = `${at.x}px ${at.y}px`;
+		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
+		const under = guardian.root.hidden ? 0 : clearBelow(at.x - promptSize.width / 2, at.x + promptSize.width / 2, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR);
+		interactEl.style.translate = `${at.x}px ${Math.max(at.y, under + promptSize.height)}px`;
 	}
 
 	/**
@@ -469,16 +488,32 @@ export function createHudSystem(): GameSystem {
 
 	/** The panel was held on the last frame drawn. */
 	let teachHolding = false;
+	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
+	let deflectUnseen = false;
+
+	/** The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). */
+	function holdTeach(): boolean {
+		const hold = !noteEl.hidden || barks.speaking;
+		teach.held = hold;
+		return hold;
+	}
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
-		// The note and a speaker's bubble are each read once; the panel waits for both (#379, #395).
-		const hold = !noteEl.hidden || barks.speaking;
+		const hold = holdTeach();
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
 		teachHolding = hold;
-		teach.held = hold;
+		if (teach.mode !== 'deflect') deflectUnseen = false;
 		if (teach.mode === 'none' || paused) return;
+		if (deflectUnseen && !hold) {
+			// On screen for the first time: this is the showing, not the caster's spawn.
+			deflectUnseen = false;
+			const known = lessons();
+			known.generation = ctx.kingdom.get().generation;
+			known.shown++;
+			ctx.kingdom.save();
+		}
 		const { input } = ctx;
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
@@ -726,9 +761,10 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('enemy:spawned', ({ id, kind, roomId }) => {
 				const { generation } = c.kingdom.get();
 				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
-				lessons().generation = generation;
-				lessons().shown++;
-				c.kingdom.save();
+				// Already up and waiting behind a note or a bubble: one hint, however many casters.
+				if (deflectUnseen && teach.mode === 'deflect') return;
+				// The showing is counted once the hint is on screen (drawTeach), so one held out of sight isn't spent unseen (#393).
+				deflectUnseen = true;
 				showDeflectHint();
 			});
 			c.bus.on('projectile:deflected', () => {
@@ -737,7 +773,10 @@ export function createHudSystem(): GameSystem {
 				known.deflected = true;
 				c.kingdom.save();
 				if (teach.mode !== 'deflect') return;
+				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+				holdTeach();
 				teach.deflected();
+				// Read out either way: the hint was, when the caster came.
 				announce(t('hud.announce.deflected'));
 			});
 
@@ -761,9 +800,10 @@ export function createHudSystem(): GameSystem {
 				if (!changed.includes('textScale')) return;
 				barks.remeasure();
 				promptSize = null;
-				// Next frame, once the new size has reached the overlay: the page in view is laid out again from its first sentence.
-				if (!noteEl.hidden) requestAnimationFrame(() => !noteEl.hidden && layNote(notePages[notePageNow] ?? 0));
+				relayNote();
 			});
+			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
+			window.addEventListener('resize', relayNote);
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -833,10 +873,11 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, !interactEl.hidden, () => cornerBoxes(rect));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
+			window.removeEventListener('resize', relayNote);
 			root.remove();
 		},
 	};

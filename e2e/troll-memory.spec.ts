@@ -174,7 +174,6 @@ test('after a spare and a heir let past, the next heir gets the bridge iron once
 	expect(await grants()).toHaveLength(1);
 });
 
-/** PR media: `PR_MEDIA=1 npx playwright test troll-memory -g media` shoots the toll, the spare and the gift. */
 // #373: the run's deeds were held in memory only, so a reload before the heir fell lost the toll from the note and the bridge.
 test('a toll paid before a reload still mends the bridge and is told in the next heir\'s note', async ({ page }) => {
 	type Deeds = Record<string, { smashed: number; guardian: string | null } | undefined>;
@@ -208,6 +207,7 @@ test('a toll paid before a reload still mends the bridge and is told in the next
 	expect((await deeds())['ruined-bridge']?.guardian ?? null).toBeNull();
 });
 
+/** PR media: `PR_MEDIA=1 npx playwright test troll-memory -g media` shoots the toll, the spare and the gift. */
 test('media: the toll post, paying, the spare and the gift', async ({ page }) => {
 	test.skip(!process.env.PR_MEDIA, 'PR media only');
 	test.setTimeout(120_000);

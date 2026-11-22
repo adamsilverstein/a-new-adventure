@@ -12,6 +12,7 @@ import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
 import { renderFamily, renderMap } from './screens';
+import { StaleNotice } from './stale';
 import { registerSettingsStrings } from './strings';
 import './settings.css';
 
@@ -104,6 +105,8 @@ export function createSettingsSystem(): GameSystem {
 	let footDevice: Device = 'keyboard';
 	let shakeRow: HTMLElement;
 	let reset: KingdomReset;
+	/** Up once another tab has saved this kingdom past this one (#406). Nothing resumes after that. */
+	let stale: StaleNotice;
 	let kingdomSummary: HTMLElement;
 	let kingdomAsk: HTMLElement;
 	let kingdomConfirm: HTMLElement;
@@ -254,9 +257,30 @@ export function createSettingsSystem(): GameSystem {
 		const home = compact ? panels.get(tab)! : footer;
 		if (footHints.parentElement !== home) home.append(footHints);
 		dialog.toggleAttribute('data-compact', compact);
+		// Before the map's line: the hints' height sets the panel's, and the map places its room in the panel it finds.
+		reserveHints();
 		// The map's line leads with the pouches and chest on a short screen only: write it for the layout it is now in (#375).
 		// Not while the map is out of sight: showing it draws it fresh.
 		if (tab === 'map' && dialog.open) relineMap();
+	}
+
+	/** Holds the hints at the taller device's height, so a press that swaps them moves nothing under the pointer (#404). */
+	function reserveHints(): void {
+		if (!dialog.open) return;
+		const shown = footDevice;
+		// On a short screen the hints end the panel, which is shorter mid-measure: keep its scroll from being clamped.
+		const panel = panels.get(tab)!;
+		const { scrollTop, scrollLeft } = panel;
+		footHints.style.minBlockSize = '';
+		let tallest = 0;
+		// The device in use goes last, so its hints are left showing.
+		for (const device of [shown === 'keyboard' ? 'gamepad' : 'keyboard', shown] as const) {
+			renderFooter(device);
+			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
+		}
+		footHints.style.minBlockSize = `${tallest}px`;
+		panel.scrollTop = scrollTop;
+		panel.scrollLeft = scrollLeft;
 	}
 
 	/**
@@ -413,6 +437,8 @@ export function createSettingsSystem(): GameSystem {
 		syncKingdom();
 		renderControls();
 		renderFooter(footDevice);
+		// New bindings can change either device's lines.
+		reserveHints();
 	}
 
 	/**
@@ -680,8 +706,9 @@ export function createSettingsSystem(): GameSystem {
 			portraits = createFamilyPortraits(c.renderer, () => dialog.open && tab === 'family');
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
+			stale = new StaleNotice(() => location.reload());
 			build();
-			c.overlay.append(minimap.root, dialog);
+			c.overlay.append(minimap.root, dialog, stale.root);
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.
 			c.bus.on('room:entered', ({ roomId }) => {
@@ -706,6 +733,17 @@ export function createSettingsSystem(): GameSystem {
 				fresh: [...minimap.root.querySelectorAll<HTMLElement>('[data-fresh]')].map((e) => e.dataset.room),
 				edges: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-edge:not([hidden])')].map((e) => (e.classList.contains('minimap-edge-north') ? 'north' : 'south')),
 			}));
+			c.bus.on('kingdom:stale', () => {
+				// The menu steps aside, and the game stays paused behind the notice: nothing more can be saved here.
+				close();
+				if (!paused) {
+					paused = true;
+					c.time.speed = 0;
+					minimap.block('paused', true);
+					c.bus.emit('game:paused', {});
+				}
+				stale.show();
+			});
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {
 				const target = e.target as HTMLElement;
@@ -726,6 +764,11 @@ export function createSettingsSystem(): GameSystem {
 					e.preventDefault();
 					e.stopImmediatePropagation();
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);
+					return;
+				}
+				if (stale.shown) {
+					// Keys are for the notice's button, not the heir. The button still gets its Enter or Space.
+					e.stopImmediatePropagation();
 					return;
 				}
 				if (paused && !resuming && arrowKey(e)) return;
@@ -779,6 +822,7 @@ export function createSettingsSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			minimap.update(realDt);
+			if (stale.shown) return stale.pollPad(firstPad()?.buttons[0]?.pressed ?? false);
 			const held = ctx.input.held('pause');
 			const rising = held && !pauseWasHeld;
 			pauseWasHeld = held;
@@ -830,6 +874,7 @@ export function createSettingsSystem(): GameSystem {
 			for (const fn of cleanups) fn();
 			portraits.dispose();
 			dialog.remove();
+			stale.root.remove();
 			minimap.root.remove();
 		},
 	};

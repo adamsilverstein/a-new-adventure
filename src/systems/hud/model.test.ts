@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap } from './model';
+import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -325,5 +325,22 @@ describe('sealStands', () => {
 	it('falls back to no seal broken anywhere', () => {
 		expect(sealStands(undefined, {})).toBe(true);
 		expect(sealStands(undefined, forestBroken)).toBe(false);
+	});
+});
+
+describe('teachesCast (#417)', () => {
+	it('teaches Cast when a find brings the first spell', () => {
+		for (const source of ['chest', 'shrine', 'gift'] as const) expect(teachesCast(source, null, 'ember')).toBe(true);
+	});
+
+	it('stays quiet for a spell that came down the family', () => {
+		// The heir starts the run with the family's Ember, and the inherited chest only hands over the gauntlets.
+		expect(teachesCast('inherited-chest', 'ember', 'ember')).toBe(false);
+		for (const source of ['inherited-chest', 'stash', 'relic'] as const) expect(teachesCast(source, null, 'ember')).toBe(false);
+	});
+
+	it('stays quiet for a find that brings no spell', () => {
+		expect(teachesCast('chest', 'ember', 'ember')).toBe(false);
+		expect(teachesCast('chest', null, null)).toBe(false);
 	});
 });

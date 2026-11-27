@@ -48,6 +48,29 @@ test.describe('teaching the controls', () => {
 		await expect(page.locator('#hud-teach')).toContainText('Press Q to cast it');
 	});
 
+	test('an heir who inherited the spell is not told they found it (#417)', async ({ page }) => {
+		await bootGame(page, 'teach-inherited', 'renderer=none');
+		await game(page, (g) => g.ctx.bus.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+		await expect.poll(() => teach(page)).toMatchObject({ mode: 'cast' });
+		await page.evaluate(() => window.__game!.do('nextGeneration'));
+		await page.waitForFunction(() => window.__game!.generation === 2);
+		// A fresh page load: the Cast line has not shown on this one.
+		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=teach-inherited');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && window.__game.generation === 2);
+		await page.waitForFunction(() => window.__game!.events.includes('run:started'));
+		await expect(page.locator('.hud-spell')).toHaveAttribute('data-spell', 'ember');
+		// The inherited chest, then a chest with no spell in it: neither is Ember being found.
+		const grants = [
+			{ itemId: 'founders-gauntlets', source: 'inherited-chest', name: "Founder's gauntlets" },
+			{ itemId: 'iron-ring', source: 'chest', name: 'Iron ring' },
+		];
+		for (const { itemId, source, name } of grants) {
+			await page.evaluate((grant) => (window.__game as unknown as TeachHook).ctx.bus.emit('item:granted', grant), { itemId, source });
+			await expect(page.locator('.hud-item')).toContainText(name);
+			expect((await teach(page)).mode).toBe('none');
+		}
+	});
+
 	test('the pause footer shows keyboard controls to a keyboard player, and arrows switch tabs', async ({ page }) => {
 		await bootGame(page, 'teach-pause', 'renderer=none');
 		await page.keyboard.press('Escape');

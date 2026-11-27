@@ -6,7 +6,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { TeachPanel, teachKeys, type TeachDevice } from './teach';
@@ -146,6 +146,9 @@ export function createHudSystem(): GameSystem {
 	let castAnswered = false;
 	/** Copies owned per item, from the latest magic:changed. magic/ sends it before hud/ hears the item:granted. */
 	let stacks: Record<string, number> = {};
+	/** The spell in the slot, and the one before the latest magic:changed: what a grant found and what it added to. */
+	let spellNow: string | null = null;
+	let spellBefore: string | null = null;
 	/** Room of the guardian on the bar. */
 	let guardianRoom = '';
 	/** Form (`old-stag`, `fawn`, `troll`) of the guardian on the bar, read once: its damageable is absent mid-kneel. */
@@ -660,11 +663,10 @@ export function createHudSystem(): GameSystem {
 				announce(t('hud.announce.note', { author, text }));
 			});
 			c.bus.on('item:granted', ({ itemId, source, stack }) => {
-				// magic/ has already sent the new spell, so the slot knows it. Teach Cast the first time there is one.
-				const spellId = spell.root.dataset.spell;
-				if (!castTaught && spell.state !== 'none' && spellId) {
+				// magic/ has already sent the new spell. Teach Cast when this find is what brought it (#417).
+				if (!castTaught && spellNow && teachesCast(source, spellBefore, spellNow)) {
 					castTaught = true;
-					teach.showCast(t('hud.teach.cast', { spell: spellLabel(spellId), key: castGlyph() }));
+					teach.showCast(t('hud.teach.cast', { spell: spellLabel(spellNow), key: castGlyph() }));
 				}
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
@@ -697,6 +699,8 @@ export function createHudSystem(): GameSystem {
 			// The spell glyph and its cooldown.
 			c.bus.on('magic:changed', ({ mods, stacks: owned }) => {
 				stacks = owned;
+				spellBefore = spellNow;
+				spellNow = mods.spell?.id ?? null;
 				spell.setSpell(mods.spell?.id ?? null, mods.spell ? t('hud.spell.ready', { spell: spellLabel(mods.spell.id) }) : '');
 			});
 			c.bus.on('spell:cast', ({ spellId, cooldownMs }) => {

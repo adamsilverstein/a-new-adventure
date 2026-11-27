@@ -1,5 +1,7 @@
 /** Pure HUD maths, kept out of the DOM code so it can be unit-tested. */
 
+import type { ItemSource } from '../../core/types';
+
 /**
  * Fill (0-1) for each heart container. Hearts can be fractional (the
  * damage-taken assist scales hits), so round to quarters rather than wholes.
@@ -296,6 +298,17 @@ export interface DeflectLessons {
 /** Whether a perched caster met by the heir of `generation` should bring up the deflect hint. */
 export function wantsDeflectHint(lessons: DeflectLessons, generation: number): boolean {
 	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
+}
+
+/** Finds an ancestor left: handed down, not found. */
+const HANDED_DOWN: ReadonlySet<ItemSource> = new Set(['inherited-chest', 'stash', 'relic']);
+
+/**
+ * Whether a grant should bring up the Cast line: a find that gave the heir a spell they had none of.
+ * `before` and `now` are the spell in the slot either side of the grant (#417).
+ */
+export function teachesCast(source: ItemSource, before: string | null, now: string | null): boolean {
+	return now !== null && before === null && !HANDED_DOWN.has(source);
 }
 
 /**

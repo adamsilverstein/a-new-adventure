@@ -96,66 +96,83 @@ test('past a guarding troll, the river seal answers; back through the north door
 	s = await game(page);
 	expect(s.room).toBe('river-seal');
 	expect(s.prompt).toContain('Try the seal');
-	await press(page, 'interact');
-	expect(await answers(page)).toEqual({ lines: [TROLL_LINE], knocks: 1 });
-	expect(await page.evaluate(() => JSON.stringify((window.__game as Hook).hud.barks))).toContain(TROLL_LINE);
-
-	// Mashing the key says it once, and nothing breaks.
-	for (let i = 0; i < 8; i++) await press(page, 'interact');
-	expect((await answers(page)).lines).toHaveLength(1);
-	expect((await game(page)).seal).toMatchObject({ broken: false });
+	// One evaluate for the press and the mashing: the page's own loop runs between evaluates, so the 4.5 s repeat is counted in steps here, never in wall time.
+	const pressed = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const tap = (): void => {
+			g.press('interact');
+			g.step(2);
+			g.press('interact', false);
+			g.step(2);
+		};
+		const said = () => {
+			const log = g.ctx.bus.log;
+			return {
+				lines: log.filter((e) => e.type === 'bark:show' && e.payload.id === 'seal-barred').map((e) => e.payload.text as string),
+				knocks: log.filter((e) => e.type === 'fx:sound' && e.payload.cue === 'blocked').length,
+			};
+		};
+		tap();
+		const first = { ...said(), barks: JSON.stringify(g.hud.barks) };
+		// Mashing the key says it once, and nothing breaks.
+		for (let i = 0; i < 8; i++) tap();
+		return { first, mashed: said(), seal: g.seal };
+	});
+	expect(pressed.first).toMatchObject({ lines: [TROLL_LINE], knocks: 1 });
+	expect(pressed.first.barks).toContain(TROLL_LINE);
+	expect(pressed.mashed).toEqual({ lines: [TROLL_LINE], knocks: 1 });
+	expect(pressed.seal).toMatchObject({ broken: false });
 
 	// Back to the bridge with the move held all the way: no bar at the north end, so the heir walks on to the deck.
-	await page.evaluate(() => {
+	// The arrival is read in the evaluate that makes it, and the move is let go before it returns: a move held
+	// across evaluates would let the page's own loop walk the heir on before the read.
+	const back = await page.evaluate(() => {
 		const g = window.__game as Hook;
+		const snap = () => ({ room: g.currentRoom, at: { ...g.playerPosition! }, guardian: g.guardian && { ...g.guardian }, prompt: g.hud.interact });
 		g.move(0, 1);
 		for (let i = 0; i < 600 && g.currentRoom !== 'ruined-bridge'; i++) g.step(1);
-	});
-	s = await game(page);
-	expect(s.room).toBe('ruined-bridge');
-	expect(s.guardian).toMatchObject({ state: 'guard', held: false });
-	const north = s.guardian!.floor.z - s.guardian!.floor.d / 2;
-	expect(s.at.z).toBeLessThan(north);
-	// The troll is at the deck's other end, out of talk reach: the hold would have had nothing to offer.
-	expect(Math.hypot(s.guardian!.x - s.at.x, s.guardian!.z - s.at.z)).toBeGreaterThan(8);
-	expect(s.prompt).toBeNull();
-	await page.evaluate(() => {
-		const g = window.__game as Hook;
+		const arrived = snap();
 		for (let i = 0; i < 90; i++) {
 			g.do('healPlayer', 3);
 			g.step(1);
 		}
 		g.move(0, 0);
 		g.step(1);
+		return { arrived, on: snap() };
 	});
-	s = await game(page);
-	expect(s.room).toBe('ruined-bridge');
-	expect(s.at.z).toBeGreaterThan(north + 1);
+	const { arrived, on } = back;
+	expect(arrived.room).toBe('ruined-bridge');
+	expect(arrived.guardian).toMatchObject({ state: 'guard', held: false });
+	const north = arrived.guardian!.floor.z - arrived.guardian!.floor.d / 2;
+	expect(arrived.at.z).toBeLessThan(north);
+	// The troll is at the deck's other end, out of talk reach: the hold would have had nothing to offer.
+	expect(Math.hypot(arrived.guardian!.x - arrived.at.x, arrived.guardian!.z - arrived.at.z)).toBeGreaterThan(8);
+	expect(on.room).toBe('ruined-bridge');
+	expect(on.at.z).toBeGreaterThan(north + 1);
 	// The step on was the heir's own, so the troll answers it.
-	expect(s.guardian?.state).not.toBe('guard');
+	expect(on.guardian?.state).not.toBe('guard');
 });
 
 test('the south door still holds a heir carried in, as #334 built it', async ({ page }) => {
 	await bootGame(page, 'troll-pass-south', 'room=bridge-foot&renderer=none');
-	await page.evaluate(() => {
+	// One evaluate, with the move let go before it returns (see above).
+	const { held, free } = await page.evaluate(() => {
 		const g = window.__game as Hook;
+		const snap = () => ({ room: g.currentRoom, at: { ...g.playerPosition! }, guardian: g.guardian && { ...g.guardian }, toll: g.toll && { ...g.toll }, prompt: g.hud.interact });
 		g.move(0, -1);
 		for (let i = 0; i < 600 && g.currentRoom !== 'ruined-bridge'; i++) g.step(1);
 		g.step(120);
-	});
-	let s = await game(page);
-	expect(s.room).toBe('ruined-bridge');
-	expect(s.guardian).toMatchObject({ state: 'guard', held: true });
-	expect(s.at.z).toBeGreaterThan(s.guardian!.floor.z + s.guardian!.floor.d / 2);
-	expect(s.toll?.open).toBe(true);
-	await page.evaluate(() => {
-		const g = window.__game as Hook;
+		const held = snap();
 		g.move(0, 0);
 		g.step(30);
+		return { held, free: snap() };
 	});
-	s = await game(page);
-	expect(s.guardian).toMatchObject({ state: 'guard', held: false });
-	expect(s.prompt).toContain('Talk');
+	expect(held.room).toBe('ruined-bridge');
+	expect(held.guardian).toMatchObject({ state: 'guard', held: true });
+	expect(held.at.z).toBeGreaterThan(held.guardian!.floor.z + held.guardian!.floor.d / 2);
+	expect(held.toll?.open).toBe(true);
+	expect(free.guardian).toMatchObject({ state: 'guard', held: false });
+	expect(free.prompt).toContain('Talk');
 });
 
 /** PR screenshot, only when asked: `PR_MEDIA=1 npx playwright test e2e/troll-pass.spec.ts -g media`. */

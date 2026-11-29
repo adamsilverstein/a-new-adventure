@@ -171,9 +171,9 @@ for (const { width, height, text } of [
 			page.evaluate(() => {
 				const rect = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().toJSON() as DOMRect;
 				const panel = document.querySelector<HTMLElement>('#panel-map')!;
-				// The words are what shows: with their bar when it is pinned in the panel, alone over the footer on the short screen.
+				// The line that shows: pinned in the panel, or its copy over the footer on the short screen.
 				const pinned = getComputedStyle(document.querySelector('#map-goal')!).position === 'sticky';
-				return { line: rect(pinned ? '#map-goal' : '#map-goal .map-goal-pin'), dialog: rect('#settings-menu, dialog.ana-menu'), panel: rect('#panel-map'), room: document.activeElement!.getBoundingClientRect().toJSON() as DOMRect, scrolls: panel.scrollHeight > panel.clientHeight, focus: document.activeElement!.id };
+				return { line: rect(pinned ? '#map-goal' : '.map-goal-foot'), dialog: rect('#settings-menu, dialog.ana-menu'), panel: rect('#panel-map'), room: document.activeElement!.getBoundingClientRect().toJSON() as DOMRect, scrolls: panel.scrollHeight > panel.clientHeight, focus: document.activeElement!.id };
 			});
 		const check = async () => {
 			const v = await view();

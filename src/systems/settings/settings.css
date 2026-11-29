@@ -581,8 +581,17 @@
  * seal's room or in place of the ring on the way towards it. Shapes, so neither reads by colour alone.
  */
 .map-goal,
+.map-goal-foot,
 .map-grid {
 	--map-goal: #8fe3ff;
+}
+
+.map-goal,
+.map-goal-foot {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	background: var(--menu-bg);
 }
 
 .map-goal {
@@ -597,38 +606,31 @@
 	margin: -0.5em -1.25em 0.4em;
 	padding: 0.4em 1.25em;
 	border-block-end: 0.1em solid var(--menu-line);
-	background: var(--menu-bg);
-	/* Never the browser's scroll anchor: pinned, it is always the first thing in view, and a resize would then hold it still and let the map slip (#396). */
-	overflow-anchor: none;
-}
-
-.map-goal-pin {
-	display: flex;
-	align-items: center;
-	gap: 0.4em;
 }
 
 /*
- * The short screen's panel is barely one room tall (#364), with no row to spare. There the words
- * leave the panel and lie over the footer, which holds only the status line then, and that is only
- * written on the Settings tab. (Nothing between them and the dialog is positioned, so they don't
- * scroll with the panel.) Their box stays behind, empty and as tall, so the panel's content is laid
- * out the same on both screens and a resize between them moves nothing (#396). One line; each
- * room's own line and the labels carry the rest.
+ * The short screen's panel is barely one room tall (#364), with no row to spare. There a copy of
+ * the line lies over the footer, which holds only the status line then, and that is only written
+ * on the Settings tab. The line in the panel stays where it is, unseen and unpinned: taking it out
+ * of the panel's flow there stopped the browser holding the map still through a resize (#396).
+ * One line; each room's own line and the labels carry the rest.
  */
 .ana-menu[data-compact] .map-goal {
 	position: static;
-	min-block-size: 1lh;
-	border-color: transparent;
-	background: none;
+	visibility: hidden;
 }
 
-.ana-menu[data-compact] .map-goal-pin {
+.map-goal-foot {
+	display: none;
+}
+
+.ana-menu[data-compact] .map-goal-foot:not([hidden]) {
 	position: absolute;
 	inset-block-end: 0.1em;
 	inset-inline: 0.2em;
+	display: flex;
+	margin: 0;
 	padding: 0.15em 1.05em;
-	background: var(--menu-bg);
 }
 
 .ana-menu[data-compact] .map-goal-text {

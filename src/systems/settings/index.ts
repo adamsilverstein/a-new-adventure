@@ -80,6 +80,7 @@ export function createSettingsSystem(): GameSystem {
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
 	let mapGoal: HTMLElement;
+	let mapGoalFoot: HTMLElement;
 	let resumeButton: HTMLButtonElement;
 	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
 	let lastFocus: { el: Element; id: string } | null = null;
@@ -202,6 +203,9 @@ export function createSettingsSystem(): GameSystem {
 		mapDetail.setAttribute('aria-live', 'polite');
 		// Pinned to the panel's top (its foot on a short screen), so it stays in view however far the map runs (#437).
 		mapGoal = el('p', { className: 'map-goal', id: 'map-goal' });
+		// The short screen shows this copy over the footer instead (see settings.css). The first one is the one read out.
+		mapGoalFoot = el('p', { className: 'map-goal-foot', hidden: true });
+		mapGoalFoot.setAttribute('aria-hidden', 'true');
 		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 		mapGrid.addEventListener('keydown', (e) => {
 			const dir = ARROWS[e.key];
@@ -251,6 +255,7 @@ export function createSettingsSystem(): GameSystem {
 			familyPanel,
 			mapPanel,
 			footer,
+			mapGoalFoot,
 		);
 	}
 
@@ -353,10 +358,11 @@ export function createSettingsSystem(): GameSystem {
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();
+		mapGoalFoot.hidden = next !== 'map';
 		if (next === 'map') {
 			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
 			// The star stands beside the line only while one is on the map.
-			mapGoal.replaceChildren(el('span', { className: 'map-goal-pin' }, ...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS))));
+			for (const line of [mapGoal, mapGoalFoot]) line.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
 			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
 		}

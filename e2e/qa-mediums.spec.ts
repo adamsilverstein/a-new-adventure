@@ -364,7 +364,9 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 			open: async (page: Page) => {
 				await page.evaluate(() => window.__game!.do('openMenu'));
 				await page.locator('#tab-map').click();
-				await page.locator('#map-village').scrollIntoViewIfNeeded();
+				// To the panel's top, not its middle: centred, the room's own middle can land within a pixel of the pinned line's edge,
+				// and Playwright then scrolls it sideways to find a point it can click (#437).
+				await page.locator('#map-village').evaluate((room) => room.scrollIntoView({ block: 'start' }));
 				await page.locator('#map-village').click();
 				return 'map-village';
 			},

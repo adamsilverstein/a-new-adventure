@@ -13,6 +13,7 @@ import { createPlayerSystem } from './player';
 import { createSettingsSystem } from './settings';
 import { createStorySystem } from './story';
 import { createTelemetrySystem } from './telemetry';
+import { createTouchSystem } from './touch';
 import { createWorldSystem } from './world';
 
 /**
@@ -29,6 +30,9 @@ import { createWorldSystem } from './world';
  * emits in its `run:started` handler reaches combat before combat refills
  * hearts. guardian sits with the enemies, story after loot (it reacts to
  * outcomes), audio after juice (juice turns feel into `fx:sound`).
+ *
+ * touch (#424) sits just before hud: it must hear `generation:started` before
+ * hud answers it with `intro:finished`, and its controls go under the HUD.
  */
 export function createSystems(): GameSystem[] {
 	return [
@@ -46,6 +50,7 @@ export function createSystems(): GameSystem[] {
 		createJuiceSystem(),
 		createAudioSystem(),
 		createCameraSystem(),
+		createTouchSystem(),
 		createHudSystem(),
 	];
 }

@@ -31,7 +31,8 @@ export class TurnCard {
 		// Esc closes a modal dialog by default.
 		this.root.addEventListener('cancel', (e) => e.preventDefault());
 		this.root.addEventListener('close', () => {
-			if (this.up) this.root.showModal();
+			// Not on a dialog `raise` has already opened again: older engines throw.
+			if (this.up && !this.root.open) this.root.showModal();
 		});
 	}
 
@@ -42,7 +43,7 @@ export class TurnCard {
 	show(): void {
 		if (this.up) return;
 		this.up = true;
-		this.root.showModal();
+		if (!this.root.open) this.root.showModal();
 	}
 
 	/** Closing gives focus back to what had it: the menu's or the notice's button, when one is under the card. */

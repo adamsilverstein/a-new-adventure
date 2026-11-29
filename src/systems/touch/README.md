@@ -1,12 +1,12 @@
-# touch/ - #424
+# touch/ - #424, #425
 
-The on-screen controls for a phone or tablet in landscape: a stick that floats under the left thumb, and Attack, Dash, Cast and Use under the right. Everything goes in through `ctx.input.touch` (#423), so player/ and combat/ read it as they read a gamepad: aim follows the stick, or the facing when the stick is still. Pure maths in [`model.ts`](model.ts), strings in [`strings.ts`](strings.ts).
+The on-screen controls for a phone or tablet in landscape: a stick that floats under the left thumb, Attack, Dash, Cast and Use under the right, and Pause and Map on the left edge (#425). A tap on the field passes a card or skips a cinematic. Everything goes in through `ctx.input.touch` (#423), so player/ and combat/ read it as they read a gamepad: aim follows the stick, or the facing when the stick is still. Pure maths in [`model.ts`](model.ts), strings in [`strings.ts`](strings.ts).
 
 | | |
 |---|---|
 | Emits | nothing |
 | Consumes | `input:device`, `game:paused`, `game:resumed`, `generation:started`, `intro:finished`, `run:continue`, `cinematic:started`, `cinematic:ended`, `kingdom:reset`, `magic:changed`, `spell:cast` |
-| Writes | its own child of `ctx.overlay` (`#touch-controls`), `ctx.input.touch` (`move`, `press`, `release`, `tap`) |
+| Writes | its own child of `ctx.overlay` (`#touch-controls`), `ctx.input.touch` (`move`, `press`, `release`, `tap`; `tap` for `pause`, `map` and the field tap's `interact`) |
 | Reads | `ctx.options.skipIntro`, `ctx.input.device`, `ctx.entities.player` (`controllable`, `position`), `ctx.entities.interactables`, `ctx.time.elapsed` (the cooldown) |
 
 ## When they show
@@ -57,13 +57,37 @@ flowchart LR
 - Cast shows its cooldown as hud/'s spell glyph does: the ring refills over `cooldownMs` of game time and the glyph is smaller and dimmer while it runs (`data-state="cooling"`, `aria-disabled`). A new generation starts it ready. While the button is up, a rule in [`touch.css`](touch.css) hides hud/'s `.hud-spell`, which has the same corner.
 - A hidden button leaves its place empty. Use coming and going does not move the others.
 
+## Pause and Map (#425)
+
+| Button | Action | What settings/ does with it |
+|---|---|---|
+| Pause (two bars) | `pause` | Opens the menu on Settings with Resume focused, as Esc does |
+| Map (a folded map) | `map` | Opens the menu on Map, on the heir's room, as M does |
+
+- They show and hide with the rest: only on touch, only in play. So they are gone while the menu, a card or a cinematic is up, and behind the death veil and the Continue prompt.
+- Each sends `touch.tap(action)` on its `click`, when the finger has lifted. Nothing is held, so there is nothing to release. Acting on the press would open the menu under a finger still on the glass, and that finger's lift would be a click on whatever the menu put there.
+- A click needs no pointer, so a screen reader's activation works. A right or middle button makes no click.
+- A finger on one starts no stick: the stick ignores anything in the overlay that takes a finger.
+- They are on the left edge, 8em down: under the hearts, the coins and the line hud/ shows below them when the pouch is short of a toll. The top band has no room: the guardian's bar fills the middle, and the generation and the minimap the right. `clamp(44px, 12vmin, 56px)` square.
+- Closing the menu is settings/'s: Resume acts on the tap's click, no game button is held by it, and play resumes with the finger already up. The tap reaches nothing in play.
+
+## A tap to pass a card or skip a cinematic (#425)
+
+While a card or a cinematic has the screen and the menu is not over it (`tapPasses`), a finger that lands on the field and lifts again sends `touch.tap('interact')`. That is the press hud/ and camera/ already wait for, so their rules hold with no change there:
+
+- hud/ passes the generation card on an Interact press, but not in the card's first 0.5 s.
+- camera/ skips a cinematic on it once the request's `skipAfterMs` has passed, and never one without that field.
+- A finger already down when the card came up (a thumb still on the field from the fight, #207) never landed on the card, so its lift sends nothing (`FieldTaps`). A cancelled touch sends nothing either.
+- Not behind the Continue prompt: its button is a real one and takes the tap itself.
+- The controls are hidden through all of this, and the press is Interact, so the tap is never a swing or a dash. Under a kingdom's first card the heir is already live, and the press is an Interact press there too, as E is.
+
 ## Layout
 
 Bottom right: Attack in the corner (1.35 of a button), Dash beside it (1.1), Cast above Attack and Use on the diagonal. A button is `clamp(44px, 15vmin, 76px)`: 56 px at 667x375, 76 px on a tablet. Sizes come from the screen, not the text scale: the buttons carry no words, and a thumb is no bigger at 200% text.
 
 The stick is left of the middle and the buttons right of it at every landscape size tested (667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
 
-Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); the pause and map buttons (#425); touch hints in place of key caps (#426); portrait (#428).
+Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); touch hints in place of key caps (#426); portrait (#428).
 
 ## Accessibility
 
@@ -71,4 +95,4 @@ Not handled here: safe areas and the toast column, whose first-run panel can run
 - `prefers-reduced-motion` drops the transitions.
 - The stick is `aria-hidden`: it has nothing a screen reader can work.
 
-Debug: `__game.touch` (`shown`, `stick: { down, base, axis }`, `held`, `use`, `cast: { shown, left }`).
+Debug: `__game.touch` (`shown`, `stick: { down, base, axis }`, `held`, `menu` (the Pause and Map buttons showing), `use`, `cast: { shown, left }`).

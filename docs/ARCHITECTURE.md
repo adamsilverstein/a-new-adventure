@@ -53,6 +53,7 @@ The mobile plan (#367) adds:
 | Issue | Folder(s) | What |
 |---|---|---|
 | [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
+| [#425](https://github.com/adamsilverstein/a-new-adventure/issues/425) | `src/systems/touch/` | The Pause and Map buttons, and a tap on the field to pass a card or skip a cinematic |
 
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
@@ -98,7 +99,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 - Presses take the key path, so they have a key's edges: a tap shorter than a frame reports `pressed`, and two taps inside one frame are two presses.
 - `input.device` and `input:device` are `keyboard`, `gamepad` or `touch`. The first touch makes it `touch`; a key, mouse or pad press takes it back.
 - A control calls `touch` from its own pointer events. `Input` listens only to know when the last finger lifts, and then (or when the window loses focus) releases everything touch holds, so a control hidden or removed under a finger can't stick.
-- Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`. A touch on the canvas is cancelled outright.
+- Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`. A touch on the canvas is cancelled outright. A system with a mouse listener of its own asks `input.fromTouch(event)` (settings/'s rebinding, #425).
 - `index.html` sets `touch-action: none` on the whole page: no pinch or double-tap zoom anywhere, menus included (text scale is the way to bigger text). A scroll area still pans. `user-select: none` covers everything in `#game` and `#overlay` but text fields.
 
 `t()` also turns "in the {place}" (or "our", "my", and a leading "In") into the room's own preposition, "at the weir" or "on the ruined bridge", from the table world/ registers with `registerPrepositions()` (`world/rooms/prepositions.ts`, #340). This bends rule 3: it changes every string, not one line, and puts English grammar in the string table. It was kept for M3a because one swap fixed some fifty lines and covers new ones; an explicit place token (`{lastPlaceIn}`) is the localisable way if that matters later. The same pass drops "the" before a place that takes no article and gives its name as registered, "on Heron island" or "on Market street", from `NO_ARTICLE_ROOMS` via `registerNoArticle()` (#380).

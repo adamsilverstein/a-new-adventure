@@ -49,6 +49,7 @@ Per device, each action lists its inputs as buttons (activate one to remove it) 
 - An input belongs to one action. Binding one that another action uses moves it, unless it is that action's only input, which is refused with a message.
 - An action's last input cannot be removed.
 - Esc cancels a capture, as does 6 s with no input.
+- A tap is not a mouse button: the mousedown a browser makes of a touch is passed over (`ctx.input.fromTouch`), so it can't bind left click and take it from Attack (#425).
 
 ## Playtest
 

@@ -5,9 +5,9 @@ The on-screen controls for a phone or tablet in landscape: a stick that floats u
 | | |
 |---|---|
 | Emits | nothing |
-| Consumes | `input:device`, `game:paused`, `game:resumed`, `generation:started`, `intro:finished`, `cinematic:started`, `cinematic:ended`, `kingdom:reset`, `magic:changed`, `spell:cast` |
+| Consumes | `input:device`, `game:paused`, `game:resumed`, `generation:started`, `intro:finished`, `run:continue`, `cinematic:started`, `cinematic:ended`, `kingdom:reset`, `magic:changed`, `spell:cast` |
 | Writes | its own child of `ctx.overlay` (`#touch-controls`), `ctx.input.touch` (`move`, `press`, `release`, `tap`) |
-| Reads | `ctx.input.device`, `ctx.entities.player` (`controllable`, `position`), `ctx.entities.interactables`, `ctx.time.elapsed` (the cooldown) |
+| Reads | `ctx.options.skipIntro`, `ctx.input.device`, `ctx.entities.player` (`controllable`, `position`), `ctx.entities.interactables`, `ctx.time.elapsed` (the cooldown) |
 
 ## When they show
 
@@ -15,13 +15,13 @@ Only while `ctx.input.device` is `touch` and the heir is in play. So they are hi
 
 - on keyboard, mouse and gamepad, where nothing else changes either
 - while the pause menu or the newer-save notice is up (`game:paused`)
-- while a generation card is up (`generation:started` to `intro:finished`)
+- while a generation card is up (`generation:started` to `intro:finished`; never with `?skipIntro=1`, which has no card)
 - behind the death veil and the Continue prompt (the heir is not `controllable`)
 - while a cinematic plays
 
-The root stays mounted and is hidden with the `hidden` attribute. When the controls go, or any key, click or pad press takes the device, the stick and every held button are let go, so nothing a thumb held stays held behind a menu.
+The root stays mounted and is hidden with the `hidden` attribute. When the controls go, or any key, click or pad press takes the device, the stick and every held button are let go, so nothing a thumb held stays held behind a menu. The same happens when the window loses focus or the page hides: core releases everything touch holds then, and the controls have to forget their fingers with it.
 
-This system sits just before hud/ in `src/systems/index.ts`. hud/ answers `generation:started` with `intro:finished` (at once with `?skipIntro=1`), so the start has to be heard first. It also puts the controls under the HUD in the overlay: a speech bubble or a prompt is drawn over a button, never under it, and since the HUD takes no pointer events the button still gets the thumb.
+This system sits just before hud/ in `src/systems/index.ts` for draw order only. It puts the controls under the HUD in the overlay: a speech bubble or a prompt is drawn over a button, never under it, and since the HUD takes no pointer events the button still gets the thumb. No event depends on the position: the card is known from `ctx.options.skipIntro`, as core's `setpiece.ts` knows it, not from hearing `generation:started` before hud/ answers it.
 
 ## The stick
 
@@ -51,7 +51,7 @@ flowchart LR
 | Cast (the spell's glyph) | `cast` | once `magic:changed` carries a spell |
 
 - Each is a `<button>` with a glyph and no words, named for screen readers through `t()`: Attack, Dash, Use, Cast.
-- A press is `touch.press(action, pointerId)` on `pointerdown`, and a release on that pointer's `pointerup`, `pointercancel` or `lostpointercapture`, whichever comes first (`Holds` releases a finger once). Each button does this itself, since a mouse or pen has no last-finger release in core. The pointer is captured, so a thumb or a mouse that slides off still lets go.
+- A press is `touch.press(action, pointerId)` on `pointerdown` (a mouse's left button only), and a release on that pointer's `pointerup`, `pointercancel` or `lostpointercapture`, whichever comes first (`Holds` releases a finger once). Each button does this itself, since a mouse or pen has no last-finger release in core. The pointer is captured, so a thumb or a mouse that slides off still lets go.
 - A click with no pointer event just before it (a screen reader's activation) is `touch.tap(action)`.
 - Two fingers on one button hold it until both lift. Stick and buttons do not share fingers, so walking while swinging and Dash then Attack work with two or three fingers down.
 - Cast shows its cooldown as hud/'s spell glyph does: the ring refills over `cooldownMs` of game time and the glyph is smaller and dimmer while it runs (`data-state="cooling"`, `aria-disabled`). A new generation starts it ready. While the button is up, a rule in [`touch.css`](touch.css) hides hud/'s `.hud-spell`, which has the same corner.

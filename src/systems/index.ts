@@ -31,8 +31,8 @@ import { createWorldSystem } from './world';
  * hearts. guardian sits with the enemies, story after loot (it reacts to
  * outcomes), audio after juice (juice turns feel into `fx:sound`).
  *
- * touch (#424) sits just before hud: it must hear `generation:started` before
- * hud answers it with `intro:finished`, and its controls go under the HUD.
+ * touch (#424) sits just before hud for draw order only: its controls go
+ * under the HUD in the overlay. No event depends on where it is.
  */
 export function createSystems(): GameSystem[] {
 	return [

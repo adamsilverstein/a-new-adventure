@@ -106,6 +106,8 @@ export function createTouchSystem(): GameSystem {
 		button.innerHTML = `${action === 'cast' ? RING : ''}<svg class="touch-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${GLYPHS[action]}</svg>`;
 		let lastPointerAt = -Infinity;
 		button.addEventListener('pointerdown', (e) => {
+			// A right or middle click is not a press.
+			if (e.pointerType === 'mouse' && e.button !== 0) return;
 			lastPointerAt = e.timeStamp;
 			// No focus ring and no text selection from a mouse press.
 			e.preventDefault();
@@ -183,7 +185,17 @@ export function createTouchSystem(): GameSystem {
 			window.addEventListener('pointermove', moved, seen);
 			window.addEventListener('pointerup', lifted, seen);
 			window.addEventListener('pointercancel', lifted, seen);
+			// Core lets go of every hold and the stick when the window loses focus; a hidden page may never send the
+			// finger's pointerup. Let go here too, or a button stays drawn as held and its stale pointer id swallows
+			// the next press from that id (a mouse is always id 1).
+			const hidden = () => {
+				if (document.visibilityState === 'hidden') letGo();
+			};
+			window.addEventListener('blur', letGo);
+			document.addEventListener('visibilitychange', hidden);
 			detach = () => {
+				window.removeEventListener('blur', letGo);
+				document.removeEventListener('visibilitychange', hidden);
 				window.removeEventListener('pointerdown', landed, seen);
 				window.removeEventListener('pointermove', moved, seen);
 				window.removeEventListener('pointerup', lifted, seen);
@@ -196,12 +208,15 @@ export function createTouchSystem(): GameSystem {
 			});
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
-			// hud/ answers generation:started with the card and ends it with intro:finished. This system sits before hud/, so it hears the start first.
+			// hud/ shows the card on generation:started and ends it with intro:finished. With ?skipIntro=1 there is no card,
+			// and hud/ sends intro:finished from inside its own handler, so it is not waited for: whichever of the two
+			// systems hears the start first, the answer is the same (as in core's setpiece.ts).
 			c.bus.on('generation:started', () => {
-				card = true;
+				card = !c.options.skipIntro;
 				castEndsAt = 0;
 			});
 			c.bus.on('intro:finished', () => (card = false));
+			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('cinematic:started', () => (cinematic = true));
 			c.bus.on('cinematic:ended', () => (cinematic = false));
 			c.bus.on('kingdom:reset', () => (cinematic = false));

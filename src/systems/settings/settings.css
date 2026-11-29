@@ -594,28 +594,39 @@
 	inset-block-start: -0.5em;
 	inset-inline-start: -1.25em;
 	z-index: 2;
-	display: flex;
-	align-items: center;
-	gap: 0.4em;
 	margin: -0.5em -1.25em 0.4em;
 	padding: 0.4em 1.25em;
 	border-block-end: 0.1em solid var(--menu-line);
 	background: var(--menu-bg);
 }
 
+.map-goal-pin {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+}
+
 /*
- * The short screen's panel is barely one room tall (#364), with no row to spare. There the line
- * leaves the panel and lies over the footer, which holds only the status line then, and that is
- * only written on the Settings tab. (The panel is not positioned, so the line doesn't scroll with it.)
- * One line; each room's own line and the labels carry the rest.
+ * The short screen's panel is barely one room tall (#364), with no row to spare. There the words
+ * leave the panel and lie over the footer, which holds only the status line then, and that is only
+ * written on the Settings tab. (Nothing between them and the dialog is positioned, so they don't
+ * scroll with the panel.) Their box stays behind, empty and as tall, so the panel's content is laid
+ * out the same on both screens and a resize between them moves nothing (#396). One line; each
+ * room's own line and the labels carry the rest.
  */
 .ana-menu[data-compact] .map-goal {
+	position: static;
+	min-block-size: 1lh;
+	border-color: transparent;
+	background: none;
+}
+
+.ana-menu[data-compact] .map-goal-pin {
 	position: absolute;
-	inset-block: auto 0.1em;
+	inset-block-end: 0.1em;
 	inset-inline: 0.2em;
-	margin: 0;
-	padding-block: 0.15em;
-	border: 0;
+	padding: 0.15em 1.05em;
+	background: var(--menu-bg);
 }
 
 .ana-menu[data-compact] .map-goal-text {

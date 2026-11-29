@@ -356,7 +356,7 @@ export function createSettingsSystem(): GameSystem {
 		if (next === 'map') {
 			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
 			// The star stands beside the line only while one is on the map.
-			mapGoal.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
+			mapGoal.replaceChildren(el('span', { className: 'map-goal-pin' }, ...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS))));
 			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
 		}

@@ -512,6 +512,19 @@ export function createSettingsSystem(): GameSystem {
 		}
 	}
 
+	/**
+	 * Lays the menu out for `device` (#427): on touch every target is thumb-sized (settings.css) and the key and
+	 * pad binding rows are away. The footer swaps as a press lands; this waits for the press to end (see init).
+	 */
+	function layoutFor(device: InputDevice): void {
+		if (dialog.dataset.device === device) return;
+		dialog.dataset.device = device;
+		controls.hidden = device === 'touch';
+		// The button that was listening has gone with its row.
+		if (device === 'touch') endCapture(null);
+		if (dialog.open) fitFooter();
+	}
+
 	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help, and a thumb reads neither. */
 	function renderFooter(device: InputDevice): void {
 		footDevice = device;
@@ -580,6 +593,7 @@ export function createSettingsSystem(): GameSystem {
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
 		footDevice = ctx.input.device;
+		layoutFor(footDevice);
 		sync();
 		announce('');
 		tab = 'settings';
@@ -810,9 +824,12 @@ export function createSettingsSystem(): GameSystem {
 				// A finger gets the on-screen controls; a key, a mouse or a pen the keyboard's (#426).
 				const device = e instanceof PointerEvent && e.pointerType === 'touch' ? 'touch' : 'keyboard';
 				if (footDevice !== device) renderFooter(device);
+				if (e instanceof KeyboardEvent) layoutFor(device);
 			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
+			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
+			dialog.addEventListener('click', () => layoutFor(footDevice));
 			c.bus.on('magic:changed', ({ mods }) => (spellId = mods.spell?.id ?? null));
 
 			const onKey = (e: KeyboardEvent) => {
@@ -923,6 +940,7 @@ export function createSettingsSystem(): GameSystem {
 				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
 				dialog.dataset.input = 'pad';
 				if (footDevice !== 'gamepad') renderFooter('gamepad');
+				layoutFor('gamepad');
 				padCommand(cmd);
 			}
 		},

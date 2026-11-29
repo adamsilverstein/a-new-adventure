@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { Action } from '@core/input/bindings';
 import { t } from '@core/strings';
-import { clickWithoutPointer, controlsShown, cooldownLeft, Holds, inPlay, inReach, inStickZone, Stick, stickRadius, type PlayState } from './model';
+import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, Stick, stickRadius, tapPasses, type PlayState } from './model';
 import { registerTouchStrings } from './strings';
 import './touch.css';
 
@@ -67,6 +67,7 @@ export function createTouchSystem(): GameSystem {
 	root.append(stickEl, menuEl, buttonsEl);
 
 	const stick = new Stick();
+	const taps = new FieldTaps();
 	let holds: Holds;
 	const buttons = {} as Record<ButtonAction, HTMLButtonElement>;
 
@@ -194,10 +195,13 @@ export function createTouchSystem(): GameSystem {
 
 			// The stick has no element to land on: it starts wherever a finger meets the field in the left half.
 			const landed = (e: PointerEvent) => {
-				if (e.pointerType !== 'touch' || !inPlay(state()) || !inStickZone(e.clientX, window.innerWidth)) return;
+				if (e.pointerType !== 'touch') return;
 				// Not through something in the overlay that takes the finger itself (a button, the minimap).
 				const on = e.target;
 				if (on instanceof Element && on !== c.overlay && c.overlay.contains(on)) return;
+				// Behind a card or a cinematic there is no stick: the finger may be a tap to pass it.
+				if (tapPasses(state())) return taps.land(e.pointerId);
+				if (!inPlay(state()) || !inStickZone(e.clientX, window.innerWidth)) return;
 				if (!stick.begin(e.pointerId, { x: e.clientX, y: e.clientY }, stickRadius(window.innerWidth, window.innerHeight))) return;
 				drawStick();
 			};
@@ -208,6 +212,10 @@ export function createTouchSystem(): GameSystem {
 				drawStick();
 			};
 			const lifted = (e: PointerEvent) => {
+				// A tap that began and ended on the card or cinematic is an Interact press: hud/ passes the card on it
+				// under its own rule (not in the first 0.5 s), and camera/ skips a cinematic once its skipAfterMs has passed.
+				if (e.type === 'pointercancel') taps.forget(e.pointerId);
+				else if (taps.lift(e.pointerId) && tapPasses(state())) c.input.touch.tap('interact');
 				if (!stick.end(e.pointerId)) return;
 				c.input.touch.move(0, 0);
 				drawStick();
@@ -220,13 +228,17 @@ export function createTouchSystem(): GameSystem {
 			// Core lets go of every hold and the stick when the window loses focus; a hidden page may never send the
 			// finger's pointerup. Let go here too, or a button stays drawn as held and its stale pointer id swallows
 			// the next press from that id (a mouse is always id 1).
-			const hidden = () => {
-				if (document.visibilityState === 'hidden') letGo();
+			const lost = () => {
+				taps.forget();
+				letGo();
 			};
-			window.addEventListener('blur', letGo);
+			const hidden = () => {
+				if (document.visibilityState === 'hidden') lost();
+			};
+			window.addEventListener('blur', lost);
 			document.addEventListener('visibilitychange', hidden);
 			detach = () => {
-				window.removeEventListener('blur', letGo);
+				window.removeEventListener('blur', lost);
 				document.removeEventListener('visibilitychange', hidden);
 				window.removeEventListener('pointerdown', landed, seen);
 				window.removeEventListener('pointermove', moved, seen);
@@ -273,6 +285,7 @@ export function createTouchSystem(): GameSystem {
 		frame() {
 			const now = state();
 			if (!inPlay(now)) letGo();
+			if (!tapPasses(now)) taps.forget();
 			const show = controlsShown(ctx.input.device, now);
 			if (show !== shown) {
 				shown = show;

@@ -152,6 +152,34 @@ export function controlsShown(device: InputDevice, state: PlayState): boolean {
 	return device === 'touch' && inPlay(state);
 }
 
+/** A card or a cinematic has the screen, with no menu over it: a tap on the field is the Interact press that passes it. */
+export function tapPasses({ paused, card, cinematic }: PlayState): boolean {
+	return !paused && (card || cinematic);
+}
+
+/**
+ * Fingers that landed on the field while a card or a cinematic had the screen. Only such a finger's
+ * lift is a tap: a thumb already down when the card came up (#207) lifts without passing it.
+ */
+export class FieldTaps {
+	private readonly down = new Set<number>();
+
+	land(id: number): void {
+		this.down.add(id);
+	}
+
+	/** The finger lifted. True when it landed here, so this was a whole tap. */
+	lift(id: number): boolean {
+		return this.down.delete(id);
+	}
+
+	/** Forgets one finger (its touch was cancelled), or with no `id` all of them: the card or cinematic is over. */
+	forget(id?: number): void {
+		if (id === undefined) this.down.clear();
+		else this.down.delete(id);
+	}
+}
+
 /** A click that no pointer made (a screen reader's, or Enter on a focused button) comes this long after the last pointer event, or with none before it. */
 const POINTER_CLICK_MS = 1000;
 

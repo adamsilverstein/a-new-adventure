@@ -598,6 +598,8 @@
 	padding: 0.4em 1.25em;
 	border-block-end: 0.1em solid var(--menu-line);
 	background: var(--menu-bg);
+	/* Never the browser's scroll anchor: pinned, it is always the first thing in view, and a resize would then hold it still and let the map slip (#396). */
+	overflow-anchor: none;
 }
 
 .map-goal-pin {

@@ -4,6 +4,10 @@ import { bootGame } from './game';
 /**
  * #424: the on-screen stick and buttons. Fingers are raw touch events (`Input.dispatchTouchEvent`), so the
  * path under test is the one a thumb takes: the browser's pointer events, the control, `ctx.input.touch`, the heir.
+ *
+ * These tests read input, events and DOM boxes, not pixels, so they boot with `renderer=none`: CI draws with
+ * software GL on one worker, and a frame at tablet size took long enough there to run a five second wait out.
+ * The two tests under "on the canvas" keep the renderer, for what only a canvas changes.
  */
 
 /** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=1 npx playwright test e2e/touch-controls.spec.ts`. */
@@ -23,11 +27,12 @@ type Hook = {
 	touch: { shown: boolean; stick: { down: boolean; base: Point; axis: Point }; held: string[]; use: boolean; cast: { shown: boolean; left: number } };
 	hud: { card: boolean; prompt: string };
 	player: { controllable: boolean; cinematic: string | null };
+	camera: { focus: { x: number; y: number; z: number } };
 	projectiles: { id: string; x: number; z: number; deflected: boolean }[];
 	ctx: {
 		time: { speed: number };
 		input: { device: string; held(action: string): boolean; move(): Point; touch: { move(x: number, y: number): void } };
-		camera: { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] } };
+		camera: { projectionMatrix: { elements: number[] }; matrixWorldInverse: { elements: number[] }; updateMatrixWorld(): void };
 		entities: {
 			player: { controllable: boolean; teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } | null;
 			interactables: { all(): Spot[] };
@@ -123,8 +128,9 @@ async function centreOf(page: Page, action: string): Promise<Point> {
 	return { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 }
 
-async function boot(page: Page, kingdom: string, query = ''): Promise<void> {
-	await bootGame(page, kingdom, query);
+/** Boots into play. No renderer unless the test is about the canvas. */
+async function boot(page: Page, kingdom: string, canvas = false): Promise<void> {
+	await bootGame(page, kingdom, canvas ? '' : 'renderer=none');
 	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
 }
 
@@ -214,7 +220,7 @@ test.describe('who sees the controls', () => {
 
 	test('they are hidden behind the heir card and the Continue prompt, and back in play', async ({ page }) => {
 		// No skipIntro: the first card plays.
-		await page.goto('/?seed=1&fresh=1&kingdom=touch-ctl-card');
+		await page.goto('/?seed=1&fresh=1&kingdom=touch-ctl-card&renderer=none');
 		await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 		// Touch becomes the device under the card, and two frames are drawn with it up.
 		const underCard = await page.evaluate(async () => {
@@ -276,14 +282,24 @@ test.describe('who sees the controls', () => {
 		await boot(page, 'touch-ctl-cinematic');
 		const fingers = await Fingers.on(page);
 		await firstTouch(page, fingers);
-		// Long enough to still be playing when the thumb lands, however busy the machine.
-		await game(page, (g) => g.emit('cinematic:request', { id: 'touch-test', focus: { ...g.playerPosition! }, distance: 8, pushMs: 150, holdMs: 6000 }));
-		await expect.poll(() => game(page, (g) => g.player.cinematic)).toBe('touch-test');
+		// A cinematic is timed in the game's steps: with those stopped it plays for as long as the test wants.
+		await hold(page);
+		const playing = await game(page, (g) => {
+			g.emit('cinematic:request', { id: 'touch-test', focus: { ...g.playerPosition! }, distance: 8, pushMs: 150, holdMs: 1500 });
+			g.step(5);
+			return g.player.cinematic;
+		});
+		expect(playing).toBe('touch-test');
 		await expect(controls(page)).toBeHidden();
 		await fingers.down(1, { x: 150, y: 250 });
 		expect(await game(page, (g) => ({ playing: g.player.cinematic, stick: g.touch.stick.down, shown: g.touch.shown }))).toEqual({ playing: 'touch-test', stick: false, shown: false });
 		await fingers.up(1);
-		await expect.poll(() => game(page, (g) => g.player.cinematic), { timeout: 30_000 }).toBeNull();
+		expect(
+			await game(page, (g) => {
+				for (let i = 0; i < 600 && g.player.cinematic; i++) g.step(1);
+				return g.player.cinematic;
+			}),
+		).toBeNull();
 		await expect(controls(page)).toBeVisible();
 	});
 });
@@ -463,7 +479,7 @@ test.describe('the buttons', () => {
 	});
 
 	test('a swing by the Attack button sends a bolt back', async ({ page }) => {
-		await boot(page, 'touch-ctl-deflect', 'renderer=none');
+		await boot(page, 'touch-ctl-deflect');
 		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
 		const fingers = await Fingers.on(page);
 		await firstTouch(page, fingers);
@@ -566,28 +582,88 @@ test.describe('the buttons', () => {
 		await expect(page.locator('.hud-spell')).toBeVisible();
 	});
 
-	test('a mouse on a button holds it and lets go on its own pointerup', async ({ page }) => {
-		// With a canvas: a mouse press on a button never reaches the field, so touch stays the device.
-		await boot(page, 'touch-ctl-mouse');
+	test('a lost window or a hidden page lets go of everything, and the same pointer can press again', async ({ page }) => {
+		await boot(page, 'touch-ctl-blur');
+		await hold(page);
 		const fingers = await Fingers.on(page);
 		await firstTouch(page, fingers);
 		await place(page, VOID);
-		const attack = await centreOf(page, 'attack');
-		await page.mouse.move(attack.x, attack.y);
-		await page.mouse.down();
-		const down = await game(page, (g) => {
-			g.step(2);
-			return { held: g.touch.held, attack: g.ctx.input.held('attack'), device: g.ctx.input.device, swings: g.bus.log.filter((e) => e.type === 'player:attack').length };
+		// Pointer events on the button itself, so the same pointer id can come back, as a mouse's always does.
+		const run = (how: 'blur' | 'hidden') =>
+			page.evaluate((how) => {
+				const g = (window as unknown as { __game: Hook }).__game;
+				const attack = document.querySelector('#touch-controls [data-action="attack"]') as HTMLElement;
+				const finger = (type: string) => attack.dispatchEvent(new PointerEvent(type, { pointerId: 41, pointerType: 'touch', isPrimary: true, bubbles: true, cancelable: true }));
+				const read = () => ({ held: g.touch.held, drawn: attack.dataset.held, attack: g.ctx.input.held('attack'), stick: g.touch.stick.down });
+				g.bus.log.length = 0;
+				finger('pointerdown');
+				g.step(30);
+				const down = read();
+				if (how === 'blur') window.dispatchEvent(new Event('blur'));
+				else {
+					Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+					document.dispatchEvent(new Event('visibilitychange'));
+					delete (document as unknown as Record<string, unknown>).visibilityState;
+				}
+				// Before any frame: this is the control's own answer, not the frame noticing a pause menu.
+				const atOnce = { held: g.touch.held, drawn: attack.dataset.held };
+				g.step(2);
+				const gone = read();
+				// No pointerup ever came for that finger. The same id lands again.
+				finger('pointerdown');
+				g.step(2);
+				const again = read();
+				finger('pointerup');
+				g.step(30);
+				return { down, atOnce, gone, again, after: read(), swings: g.bus.log.filter((e) => e.type === 'player:attack').length };
+			}, how);
+		const lifted = { held: [], drawn: 'false', attack: false, stick: false };
+		const pressed = { held: ['attack'], drawn: 'true', attack: true, stick: false };
+		for (const how of ['blur', 'hidden'] as const) {
+			const out = await run(how);
+			expect(out.down, how).toEqual(pressed);
+			expect(out.atOnce, how).toEqual({ held: [], drawn: 'false' });
+			expect(out.gone, how).toEqual(lifted);
+			// A page that hides also opens the pause menu (#422), so only the blur can be followed by a press.
+			if (how === 'blur') {
+				expect(out.again, 'the second press from the same pointer is taken').toEqual(pressed);
+				expect(out.swings).toBe(2);
+				expect(out.after).toEqual(lifted);
+			}
+		}
+
+		// The stick is let go too, with its thumb still on the glass. First close the menu the hidden page opened.
+		await page.evaluate(() => window.__game!.do('closeMenu'));
+		await expect(controls(page)).toBeVisible();
+		await fingers.down(1, { x: 150, y: 250 });
+		await fingers.move(1, { x: 230, y: 250 });
+		expect(await game(page, (g) => ({ stick: g.touch.stick.down, x: g.ctx.input.move().x }))).toEqual({ stick: true, x: 1 });
+		await page.evaluate(() => window.dispatchEvent(new Event('blur')));
+		expect(await game(page, (g) => ({ stick: g.touch.stick.down, move: g.ctx.input.move() }))).toEqual({ stick: false, move: { x: 0, y: 0 } });
+		await expect(stickKnob(page)).toBeHidden();
+		await fingers.up(1);
+	});
+
+	test('a right or middle mouse button on a control is not a press', async ({ page }) => {
+		await boot(page, 'touch-ctl-buttons');
+		await hold(page);
+		const fingers = await Fingers.on(page);
+		await firstTouch(page, fingers);
+		await place(page, VOID);
+		const out = await game(page, (g) => {
+			const attack = document.querySelector('#touch-controls [data-action="attack"]') as HTMLElement;
+			const mouse = (type: string, button: number) => attack.dispatchEvent(new PointerEvent(type, { pointerId: 1, pointerType: 'mouse', button, isPrimary: true, bubbles: true, cancelable: true }));
+			const held: string[][] = [];
+			for (const button of [2, 1, 0]) {
+				mouse('pointerdown', button);
+				g.step(2);
+				held.push(g.touch.held);
+				mouse('pointerup', button);
+				g.step(20);
+			}
+			return { held, swings: g.bus.log.filter((e) => e.type === 'player:attack').length };
 		});
-		expect(down).toEqual({ held: ['attack'], attack: true, device: 'touch', swings: 1 });
-		// Dragged off the button and let go over the field: the button still hears it.
-		await page.mouse.move(attack.x - 300, attack.y - 150);
-		await page.mouse.up();
-		const up = await game(page, (g) => {
-			g.step(2);
-			return { held: g.touch.held, attack: g.ctx.input.held('attack') };
-		});
-		expect(up).toEqual({ held: [], attack: false });
+		expect(out).toEqual({ held: [[], [], ['attack']], swings: 1 });
 	});
 
 	test('each button is wordless, named for screen readers, and answers a click with no pointer under it', async ({ page }) => {
@@ -625,6 +701,58 @@ test.describe('the buttons', () => {
 	});
 });
 
+// The only tests that draw. Kept small: a frame costs by the pixel under software GL.
+test.describe('on the canvas', () => {
+	test.use({ viewport: SMALL_PHONE });
+
+	test('the stick starts under a thumb on the canvas, where core cancels the touch', async ({ page }) => {
+		await boot(page, 'touch-ctl-canvas', true);
+		await hold(page);
+		await place(page, VOID);
+		const fingers = await Fingers.on(page);
+		const landed = { x: 120, y: 240 };
+		expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.tagName, [landed.x, landed.y])).toBe('CANVAS');
+		await fingers.down(1, landed);
+		await fingers.move(1, { x: 220, y: 240 }, 3);
+		const out = await game(page, (g) => {
+			const from = g.playerPosition!.x;
+			g.step(30);
+			return { device: g.ctx.input.device, base: g.touch.stick.base, move: g.ctx.input.move(), walked: g.playerPosition!.x - from };
+		});
+		expect(out.device).toBe('touch');
+		expect(out.base).toEqual(landed);
+		expect(out.move).toEqual({ x: 1, y: 0 });
+		expect(out.walked).toBeGreaterThan(1);
+		await fingers.up(1);
+		expect(await game(page, (g) => g.touch.stick.down)).toBe(false);
+	});
+
+	test('a mouse on a button holds it and lets go on its own pointerup', async ({ page }) => {
+		// Core hears mouse presses on the canvas only, so one on a button never reaches the field and touch stays the
+		// device. With no canvas it would hear this one on the window and take the device.
+		await boot(page, 'touch-ctl-mouse', true);
+		const fingers = await Fingers.on(page);
+		await firstTouch(page, fingers);
+		await place(page, VOID);
+		const attack = await centreOf(page, 'attack');
+		await page.mouse.move(attack.x, attack.y);
+		await page.mouse.down();
+		const down = await game(page, (g) => {
+			g.step(2);
+			return { held: g.touch.held, attack: g.ctx.input.held('attack'), device: g.ctx.input.device, swings: g.bus.log.filter((e) => e.type === 'player:attack').length };
+		});
+		expect(down).toEqual({ held: ['attack'], attack: true, device: 'touch', swings: 1 });
+		// Dragged off the button and let go over the field: the button still hears it.
+		await page.mouse.move(attack.x - 300, attack.y - 150);
+		await page.mouse.up();
+		const up = await game(page, (g) => {
+			g.step(2);
+			return { held: g.touch.held, attack: g.ctx.input.held('attack') };
+		});
+		expect(up).toEqual({ held: [], attack: false });
+	});
+});
+
 test.describe('where they sit', () => {
 	type Box = { name: string; left: number; top: number; right: number; bottom: number };
 
@@ -647,6 +775,7 @@ test.describe('where they sit', () => {
 			// The villager on screen, feet to head: the world point through the camera's matrices.
 			const npc = g.ctx.entities.interactables.all().find((i) => i.id.includes(':npc:') && i.roomId === g.currentRoom && i.enabled())!;
 			const p = npc.position();
+			g.ctx.camera.updateMatrixWorld();
 			const apply = (m: number[], v: number[]) => [0, 1, 2, 3].map((row) => m[row]! * v[0]! + m[row + 4]! * v[1]! + m[row + 8]! * v[2]! + m[row + 12]! * v[3]!);
 			const project = (y: number): Point => {
 				const clip = apply(g.ctx.camera.projectionMatrix.elements, apply(g.ctx.camera.matrixWorldInverse.elements, [p.x, y, p.z, 1]));
@@ -669,17 +798,33 @@ test.describe('where they sit', () => {
 			await expect(button(page, 'interact')).toBeVisible();
 			await expect(button(page, 'cast')).toBeVisible();
 			await expect(page.locator('#hud-interact')).toBeVisible();
-			// The camera has caught up with the heir once two readings of the villager's place on screen agree.
+			// The camera has caught up with the heir once its focus has stopped moving. Nothing draws here, so nothing
+			// refreshes the camera's matrices: do that by hand, then give hud/ two frames to hang its prompt by them.
 			await expect
-				.poll(async () => {
-					const a = (await layout(page)).speaker[0]!;
-					await page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-					const b = (await layout(page)).speaker[0]!;
-					return Math.hypot(a.x - b.x, a.y - b.y);
-				})
-				.toBeLessThan(0.5);
+				.poll(() =>
+					page.evaluate(async () => {
+						const g = (window as unknown as { __game: Hook }).__game;
+						const a = { ...g.camera.focus };
+						await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+						const b = g.camera.focus;
+						return Math.hypot(a.x - b.x, a.z - b.z);
+					}),
+				)
+				.toBeLessThan(0.001);
+			await page.evaluate(async () => {
+				(window as unknown as { __game: Hook }).__game.ctx.camera.updateMatrixWorld();
+				await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			});
 
 			const { buttons, keepOff, speaker } = await layout(page);
+			// The prompt hangs over the villager's head: the boxes below are where a player would see them.
+			const prompt = keepOff.find((b) => b.name === 'interact prompt')!;
+			const head = speaker.at(-1)!;
+			expect(Math.abs((prompt.left + prompt.right) / 2 - head.x), 'the prompt is over the speaker').toBeLessThan(30);
+			expect(head.x, 'the speaker is on screen').toBeGreaterThan(0);
+			expect(head.x).toBeLessThan(view.width);
+			expect(head.y).toBeGreaterThan(0);
+			expect(head.y).toBeLessThan(view.height);
 			expect(buttons.map((b) => b.name).sort()).toEqual(['attack', 'cast', 'dash', 'interact']);
 			expect(keepOff.map((b) => b.name)).toEqual(['hearts', 'pouch and bank', 'generation', 'minimap', 'interact prompt']);
 			for (const b of buttons) {
@@ -708,7 +853,7 @@ test.describe('PR media', () => {
 	] as const) {
 		test(`screenshots at ${name}`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await boot(page, `touch-ctl-media-${view.width}`);
+			await boot(page, `touch-ctl-media-${view.width}`, true);
 			const fingers = await Fingers.on(page);
 			await firstTouch(page, fingers);
 			await page.waitForTimeout(600);

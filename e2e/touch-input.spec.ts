@@ -176,12 +176,32 @@ test('a control removed under a finger does not leave its hold or the stick behi
 });
 
 test.describe('browser gestures', () => {
-	/** A real touch gesture through the browser's own gesture handling, which is what honours `touch-action`. */
-	async function gesture(page: Page, method: string, params: Record<string, unknown>): Promise<void> {
+	type Point = { x: number; y: number };
+	/**
+	 * Fingers on the glass, as raw touch events: the browser makes the pan, pinch or long press of them itself,
+	 * which is where `touch-action` is asked. Each finger goes from `from` to `to`, then all lift after `holdMs`.
+	 * Not `Input.synthesizeScrollGesture` and its kin: on Linux those put a finger down and lift it with no
+	 * move between, so nothing they are asked to do can happen there, allowed or not.
+	 */
+	async function fingers(page: Page, paths: { from: Point; to: Point }[], holdMs = 0): Promise<void> {
 		const cdp = await page.context().newCDPSession(page);
-		await cdp.send(method as 'Input.synthesizePinchGesture', { gestureSourceType: 'touch', ...params } as never);
+		const at = (t: number) => paths.map(({ from, to }, id) => ({ id, x: from.x + (to.x - from.x) * t, y: from.y + (to.y - from.y) * t }));
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: at(0) });
+		const moves = paths.some(({ from, to }) => from.x !== to.x || from.y !== to.y) ? 12 : 0;
+		for (let i = 1; i <= moves; i++) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: at(i / moves) });
+		if (holdMs) await page.waitForTimeout(holdMs);
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 		await cdp.detach();
+		// Whatever the gesture did has reached the page two frames on.
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 	}
+	const drag = (page: Page, from: Point, dy: number) => fingers(page, [{ from, to: { x: from.x, y: from.y + dy } }]);
+	/** Two fingers: one stays on `c`, the other starts 30 px to its left and spreads to 300 px. */
+	const pinch = (page: Page, c: Point) =>
+		fingers(page, [
+			{ from: c, to: c },
+			{ from: { x: c.x - 30, y: c.y }, to: { x: c.x - 300, y: c.y } },
+		]);
 	const pageView = (page: Page) =>
 		page.evaluate(() => ({
 			scale: window.visualViewport!.scale,
@@ -195,18 +215,20 @@ test.describe('browser gestures', () => {
 	test('a pinch, a double tap, a drag and a long press on the play field do nothing', async ({ page }) => {
 		await boot(page, 'touch-gestures');
 		const at = await fieldCentre(page);
-		await gesture(page, 'Input.synthesizePinchGesture', { x: at.x, y: at.y, scaleFactor: 2 });
-		expect(await pageView(page)).toEqual(still);
-		await gesture(page, 'Input.synthesizeTapGesture', { x: at.x, y: at.y, tapCount: 2 });
-		expect(await pageView(page)).toEqual(still);
-		await gesture(page, 'Input.synthesizeScrollGesture', { x: at.x, y: at.y, yDistance: -150 });
-		expect(await pageView(page)).toEqual(still);
-		// A long press on the HUD's text, where a selection or a callout would start.
 		const hud = (await page.locator('.hud-tr').boundingBox())!;
+		const onHud = { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2 };
+		await pinch(page, at);
+		expect(await pageView(page)).toEqual(still);
+		await fingers(page, [{ from: at, to: at }]);
+		await fingers(page, [{ from: at, to: at }]);
+		expect(await pageView(page)).toEqual(still);
+		await drag(page, at, -150);
+		expect(await pageView(page)).toEqual(still);
+		// A long press over the HUD's text, where a selection or a callout would start.
 		let menus = 0;
 		await page.exposeFunction('sawContextMenu', () => menus++);
 		await page.evaluate(() => window.addEventListener('contextmenu', () => (window as unknown as { sawContextMenu(): void }).sawContextMenu()));
-		await gesture(page, 'Input.synthesizeTapGesture', { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2, duration: 1200 });
+		await fingers(page, [{ from: onHud, to: onHud }], 1200);
 		expect(await pageView(page)).toEqual(still);
 		expect(await swings(page)).toBe(0);
 		const styles = await page.evaluate(() => {
@@ -215,6 +237,24 @@ test.describe('browser gestures', () => {
 		});
 		expect(styles).toEqual({ game: 'none', overlay: 'none', select: 'none' });
 		expect(menus, 'no context menu from the long press').toBe(0);
+	});
+
+	// On the canvas a touch is cancelled outright. Off it (here there is none) only the CSS stands in the way.
+	test('with only touch-action in the way a pinch does not zoom, on the field or the menu, and does once it is taken away', async ({ page }) => {
+		await boot(page, 'touch-pinch-css', 'renderer=none');
+		const at = await fieldCentre(page);
+		await pinch(page, at);
+		await drag(page, at, -150);
+		expect(await pageView(page)).toEqual(still);
+		await page.evaluate(() => window.__game!.do('openMenu', 'settings'));
+		const title = (await page.locator('#settings-title').boundingBox())!;
+		const onMenu = { x: at.x, y: title.y + title.height / 2 };
+		await pinch(page, onMenu);
+		expect(await pageView(page)).toEqual(still);
+		// The same pinch zooms without the rule: the fingers above were real ones.
+		await page.addStyleTag({ content: 'html, body, #game, #overlay { touch-action: auto !important; }' });
+		await pinch(page, onMenu);
+		await expect.poll(async () => (await pageView(page)).scale).toBeGreaterThan(1);
 	});
 
 	test('the Map tab still scrolls under a finger', async ({ page }) => {
@@ -228,12 +268,22 @@ test.describe('browser gestures', () => {
 		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 		await expect(page.locator('#map-village')).toBeFocused();
 		const panel = page.locator('#panel-map');
-		const before = await panel.evaluate((el) => el.scrollTop);
-		expect(before, 'the map opens scrolled down to the village').toBeGreaterThan(100);
+		const scrollTop = () => panel.evaluate((el) => el.scrollTop);
+		const before = await scrollTop();
+		expect(before, 'the map opens scrolled down to the village').toBeGreaterThan(200);
 		const box = (await panel.boundingBox())!;
+		const centre = { x: box.x + box.width / 2, y: box.y + box.height / 2 };
 		// The finger moves down, so the content follows it and the panel scrolls up.
-		await gesture(page, 'Input.synthesizeScrollGesture', { x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: 100 });
-		await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeLessThan(before - 50);
+		await drag(page, centre, 100);
+		await expect.poll(scrollTop).toBeLessThan(before - 50);
 		expect((await pageView(page)).scale).toBe(1);
+
+		// And the drag is the browser's pan, not something that scrolls whatever the CSS says: forbid it on the panel and it stops.
+		await page.addStyleTag({ content: '#panel-map { touch-action: none !important; }' });
+		// Any fling from the first drag has run out once two readings a frame apart agree.
+		await expect.poll(async () => (await scrollTop()) - (await page.evaluate(() => new Promise((done) => requestAnimationFrame(done))).then(scrollTop))).toBe(0);
+		const settled = await scrollTop();
+		await drag(page, centre, 100);
+		expect(await scrollTop()).toBe(settled);
 	});
 });

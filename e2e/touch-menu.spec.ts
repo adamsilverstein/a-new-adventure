@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { addFinePointer, bootGame } from './game';
 
 /**
  * #425: the pause and map buttons, and a tap to pass a card or skip a cinematic. Fingers are raw touch events
@@ -25,7 +25,7 @@ type Hook = {
 	touch: { shown: boolean; menu: string[]; stick: { down: boolean }; held: string[] };
 	hud: { card: boolean; cardsShown: number; prompt: string };
 	player: { cinematic: string | null };
-	ctx: { time: { speed: number; elapsed: number }; input: { device: string }; entities: { player: { controllable: boolean } | null } };
+	ctx: { time: { speed: number; elapsed: number }; input: { device: string; touch: { tap(action: string): void } }; entities: { player: { controllable: boolean } | null } };
 };
 const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 
@@ -131,7 +131,10 @@ const cardSeconds = (page: Page) =>
 
 test.describe('the pause and map buttons', () => {
 	test('Pause opens the menu on Settings with Resume focused, taps switch tab and resume, and Map opens it on Map', async ({ page }) => {
+		// A laptop with a touch screen boots as keyboard; a phone would boot with touch as the device (#426).
+		await addFinePointer(page);
 		await boot(page, 'touch-menu-open');
+		expect(await game(page, (g) => g.ctx.input.device)).toBe('keyboard');
 		// Nothing for a keyboard player.
 		await expect(menuButton(page, 'pause')).toBeHidden();
 		await expect(menuButton(page, 'map')).toBeHidden();
@@ -243,6 +246,10 @@ test.describe('where they sit', () => {
 
 	test('each is a thumb wide and clear of the hearts, the coins, the generation, the minimap and the action buttons', async ({ page }) => {
 		await boot(page, 'touch-menu-layout');
+		// A phone has no fine pointer, so it boots as touch: both are there before any finger comes down.
+		expect(await game(page, (g) => ({ device: g.ctx.input.device, menu: g.touch.menu }))).toEqual({ device: 'touch', menu: ['pause', 'map'] });
+		await expect(menuButton(page, 'pause')).toBeVisible();
+		await expect(menuButton(page, 'map')).toBeVisible();
 		const fingers = await Fingers.on(page);
 		await firstTouch(page, fingers);
 		// The minimap kept up, a spell for the Cast button, and the line under the coins a refused toll shows.
@@ -330,20 +337,23 @@ test.describe('a tap on a card or a cinematic', () => {
 
 		// A finger already on the field when the heir falls stays down through the veil and lifts on the next card.
 		await fingers.down(2, { x: PHONE.width * 0.6, y: PHONE.height * 0.3 });
-		await page.evaluate(() => {
-			const hook = window.__game as unknown as Hook & { liftAt?: number };
-			window.addEventListener('pointerup', () => (hook.liftAt = hook.ctx.time.elapsed), { capture: true, once: true });
-		});
 		await fallToCard(page);
-		await page.waitForTimeout(650);
-		await fingers.up(2);
-		await expect(page.locator('#hud-continue')).toBeVisible({ timeout: 30_000 });
-		const liftedAfter = await page.evaluate(() => {
-			const hook = window.__game as unknown as { liftAt: number; cardAt: { shown: number } };
-			return hook.liftAt - hook.cardAt.shown;
+		// Counted in the page, at the lift itself: was the card up, and did the lift send a tap? No clock is read,
+		// so this holds for a lift anywhere in the card. touch/'s own listener runs before this one.
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as Hook & { lift?: { card: boolean; taps: string[] } };
+			const taps: string[] = [];
+			const touch = hook.ctx.input.touch;
+			const real = touch.tap.bind(touch);
+			touch.tap = (action) => {
+				taps.push(action);
+				real(action);
+			};
+			window.addEventListener('pointerup', () => (hook.lift = { card: hook.hud.card, taps: [...taps] }), { capture: true, once: true });
 		});
-		// The lift says something only if it came in the card's skippable time (0.5 s to its 2 s end); a starved machine may miss that.
-		if (liftedAfter > 0.55 && liftedAfter < 1.8) expect(await cardSeconds(page), 'the card ran its length').toBeGreaterThanOrEqual(1.9);
+		await fingers.up(2);
+		expect(await page.evaluate(() => (window.__game as unknown as { lift: { card: boolean; taps: string[] } }).lift)).toEqual({ card: true, taps: [] });
+		await expect(page.locator('#hud-continue')).toBeVisible({ timeout: 30_000 });
 		expect(await game(page, (g) => g.hud.prompt)).toBe('shown');
 		// A tap on the field does not confirm the prompt: that is the button's.
 		await fingers.tap(1, field);

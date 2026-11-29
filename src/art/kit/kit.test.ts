@@ -114,7 +114,8 @@ describe('kit', () => {
 		const frame = positions(kit.door({ w }).frame)[0]!;
 		const xs = frame.filter((_, i) => i % 3 === 0 && frame[i + 1]! > 0.5).map(Math.abs);
 		expect(Math.min(...xs)).toBeCloseTo(w / 2 - DOOR_POST_INSET, 5);
-		// A pit's east wall is the only thing in its plane, and that plane is inside the hole's edge.
+		expect(DOOR_POST_INSET).toBeGreaterThanOrEqual(0.02);
+		// A pit's east and west walls each lie in one plane, inside the hole's edge.
 		const pit = positions(kit.pit({ w: 3, d: 2 }))[0]!;
 		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
 		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);

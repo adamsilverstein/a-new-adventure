@@ -38,10 +38,14 @@ test('every village door frame stands proud of both faces of its wall', async ({
 					const wy = m[1]! * p[i]! + m[5]! * p[i + 1]! + m[9]! * p[i + 2]! + m[13]!;
 					const wz = m[2]! * p[i]! + m[6]! * p[i + 1]! + m[10]! * p[i + 2]! + m[14]! - d[14]!;
 					const z = wx * az[0]! + wz * az[1]!;
-					near = Math.max(near, z);
-					far = Math.min(far, z);
+					const x = Math.abs(wx * ax[0]! + wz * ax[1]!);
+					// The posts' bases. Their stone feet and the lintel are wider and deeper, and stood out from the wall before the fix.
+					if (wy < 0.01 && x > 0.95 && x < 1.31) {
+						near = Math.max(near, z);
+						far = Math.min(far, z);
+					}
 					// The posts' tops: above their stone feet, and nearer the opening than the lintel's ends.
-					if (wy > 0.5) inner = Math.min(inner, Math.abs(wx * ax[0]! + wz * ax[1]!));
+					if (wy > 0.5) inner = Math.min(inner, x);
 				}
 			});
 			out.push({ door: door.name, near, far, inner });
@@ -51,6 +55,7 @@ test('every village door frame stands proud of both faces of its wall', async ({
 	expect(frames.length).toBeGreaterThan(1);
 	for (const f of frames) {
 		// The wall runs from 0 (its room face) to -0.5 (WALL_THICKNESS); the opening is 2 m wide.
+		// Measured on the posts, the piece that sat flush with the room face.
 		expect(f.near, `${f.door} room face`).toBeGreaterThan(0.02);
 		expect(f.far, `${f.door} outer face`).toBeLessThan(-0.52);
 		expect(f.inner, `${f.door} post`).toBeLessThan(1 - 0.02);

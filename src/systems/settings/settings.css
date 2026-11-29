@@ -869,6 +869,21 @@
 	border-block-end-width: 0.08em;
 }
 
+/* On-screen controls (#426): a round cap with the button's own glyph, no taller than a key cap. */
+.ana-foot-controls[data-device='touch'] kbd {
+	display: inline-grid;
+	place-items: center;
+	padding: 0.18em;
+	border-radius: 50%;
+	border-block-end-width: 0.08em;
+}
+
+.ana-foot-glyph {
+	inline-size: 1em;
+	block-size: 1em;
+	fill: currentColor;
+}
+
 .ana-foot-aim {
 	flex-basis: 100%;
 }

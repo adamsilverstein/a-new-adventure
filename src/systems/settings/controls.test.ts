@@ -25,4 +25,26 @@ describe('controlLines', () => {
 		bindings.keyboard.dash = ['KeyF'];
 		expect(controlLines(bindings, 'keyboard').find((l) => l.action === 'dash')!.keys).toEqual(['F']);
 	});
+
+	it('lists the on-screen controls for a touch player, with no key, pad button, Map or Pause (#426)', () => {
+		const lines = controlLines(DEFAULT_BINDINGS, 'touch');
+		expect(lines.map((l) => l.action)).toEqual(['move', 'attack', 'dash', 'interact']);
+		expect(lines.map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact']);
+		expect(lines.flatMap((l) => l.keys)).toEqual([]);
+	});
+
+	it('lists Cast on touch only while its button is on screen: with a spell in hand', () => {
+		expect(controlLines(DEFAULT_BINDINGS, 'touch', true).map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact', 'cast']);
+		// The keyboard and the pad list Cast either way, and no on-screen control.
+		for (const device of ['keyboard', 'gamepad'] as const) {
+			expect(controlLines(DEFAULT_BINDINGS, device, true)).toEqual(controlLines(DEFAULT_BINDINGS, device));
+			expect(controlLines(DEFAULT_BINDINGS, device).some((l) => l.control)).toBe(false);
+		}
+	});
+
+	it('does not follow a remap on touch, which has no bindings', () => {
+		const bindings = structuredClone(DEFAULT_BINDINGS);
+		bindings.keyboard.dash = ['KeyF'];
+		expect(controlLines(bindings, 'touch')).toEqual(controlLines(DEFAULT_BINDINGS, 'touch'));
+	});
 });

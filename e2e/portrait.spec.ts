@@ -329,6 +329,63 @@ test.describe('with something else holding the game', () => {
 		await expect(page.locator('#menu-resume')).toBeFocused();
 		expect(await game(page, (g) => g.paused)).toBe(true);
 		expect(await stepsOver(page, 20)).toBe(0);
+		// One pause all the way through: the card's became the menu's, with no resume between them.
+		expect(await count(page, 'game:paused')).toBe(1);
+		expect(await count(page, 'game:resumed')).toBe(0);
+		await page.locator('#menu-resume').tap();
+		await expect.poll(() => game(page, (g) => g.paused)).toBe(false);
+		expect(await count(page, 'game:resumed')).toBe(1);
+	});
+
+	test('turned in the same task as the menu closing: the late close event starts no resume for the next menu', async ({ page }) => {
+		await boot(page, 'portrait-closing');
+		await game(page, (g) => g.do('openMenu'));
+		await expect(menu(page)).toBeVisible();
+		// The dialog's close event comes a task after close(): the turn lands in between. The query is forced, since a real resize is a task of its own.
+		await page.evaluate(() => {
+			const real = window.matchMedia.bind(window);
+			const w = window as unknown as { __upright: boolean };
+			w.__upright = true;
+			window.matchMedia = (query: string) => (query === '(orientation: portrait)' ? ({ matches: w.__upright, media: query } as MediaQueryList) : real(query));
+			window.__game!.do('closeMenu');
+			window.dispatchEvent(new Event('resize'));
+		});
+		await stepsOver(page, 3);
+		await expect(card(page)).toBeVisible();
+		expect(await game(page, (g) => ({ paused: g.paused, card: g.turnCard }))).toEqual({ paused: true, card: { shown: true, holds: true } });
+
+		await page.evaluate(() => {
+			(window as unknown as { __upright: boolean }).__upright = false;
+			window.dispatchEvent(new Event('resize'));
+		});
+		await expect(card(page)).toBeHidden();
+		await expect.poll(() => game(page, (g) => g.paused)).toBe(false);
+
+		// The next menu holds the game for as long as it is open.
+		await game(page, (g) => g.do('openMenu'));
+		await expect(menu(page)).toBeVisible();
+		expect(await stepsOver(page, 20)).toBe(0);
+		expect(await game(page, (g) => ({ paused: g.paused, speed: g.ctx.time.speed }))).toEqual({ paused: true, speed: 0 });
+	});
+
+	test('turned while the menu waits for a key to bind: the wait ends, and a key under the card binds nothing', async ({ page }) => {
+		await boot(page, 'portrait-capture');
+		await game(page, (g) => g.do('openMenu'));
+		await page.locator('#bind-keyboard-attack-add').click();
+		const bound = () => page.evaluate(() => (window.__game!.settings as { bindings: { keyboard: { attack: string[] } } }).bindings.keyboard.attack);
+		const before = await bound();
+
+		await turn(page, PHONE_UPRIGHT);
+		await expect(card(page)).toBeVisible();
+		await page.keyboard.press('KeyK');
+		await page.mouse.click(100, 100, { button: 'middle' });
+		await stepsOver(page, 2);
+		await turn(page, PHONE);
+		await expect(menu(page)).toBeVisible();
+		expect(await bound()).toEqual(before);
+		// Nothing is still waiting: the next key binds nothing either.
+		await page.keyboard.press('KeyK');
+		expect(await bound()).toEqual(before);
 	});
 
 	test('the newer-save notice comes up behind the card, and is what turning back shows', async ({ page }) => {
@@ -337,6 +394,11 @@ test.describe('with something else holding the game', () => {
 		await game(page, (g) => g.emit('kingdom:stale', { kingdomId: 'portrait-stale' }));
 		await expect(notice(page)).toBeVisible();
 		expect(await onTop(page)).toBe('turn-card');
+		// A on a pad is the notice's button, and it loads the newer save: not from under the card, however long after.
+		await page.evaluate(() => void ((window as unknown as { __kept: boolean }).__kept = true));
+		await page.waitForTimeout(600);
+		await padPress(page, 0);
+		expect(await page.evaluate(() => (window as unknown as { __kept?: boolean }).__kept)).toBe(true);
 
 		await turn(page, PHONE);
 		await expect(card(page)).toBeHidden();

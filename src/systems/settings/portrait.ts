@@ -24,7 +24,8 @@ export interface LevelState {
 
 /**
  * What turning back does: `resume` play where it was; `menu` when the page hid meanwhile, so the player
- * still comes back to the pause menu; `none` when a menu or the notice holds the game under the card.
+ * still comes back to the pause menu, which takes the card's pause over; `none` when a menu or the notice
+ * holds the game under the card.
  */
 export function onLevel({ holds, stale, hid }: LevelState): 'resume' | 'menu' | 'none' {
 	if (!holds || stale) return 'none';

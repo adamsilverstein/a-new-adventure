@@ -14,6 +14,7 @@ const CAPTURE = process.env.CAPTURE;
 const RENDERER = CAPTURE ? '' : '&renderer=none';
 
 type Hook = { do(action: string, ...args: unknown[]): unknown; settings: Record<string, number>; ctx: { input: { device: string }; entities: { player: { controllable: boolean } | null } } };
+type Pad = { connected: boolean; index: number; id: string; mapping: string; axes: number[]; buttons: { pressed: boolean; touched: boolean; value: number }[]; timestamp: number };
 type Point = { x: number; y: number };
 type Size = { name: string; width: number; height: number };
 const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
@@ -33,9 +34,28 @@ const openMenu = async (page: Page, tab?: string) => {
 	await expect(menu(page)).toBeVisible();
 };
 
-/** A gamepad on the desk of whoever runs this is read by headless Chromium (#448). */
+/** A gamepad on the desk of whoever runs this is read by headless Chromium (#448). The list starts empty; a test may add a pad. */
 async function stubPads(page: Page): Promise<void> {
-	await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }));
+	await page.addInitScript(() => {
+		const pads: unknown[] = [];
+		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
+		(window as unknown as { __pads: unknown[] }).__pads = pads;
+	});
+}
+
+/** One press and release of pad button `index`, each seen by a poll. */
+async function padTap(page: Page, index: number): Promise<void> {
+	for (const pressed of [true, false]) {
+		await page.evaluate(
+			([i, on]) => {
+				const pads = (window as unknown as { __pads: Pad[] }).__pads;
+				pads[0] ??= { connected: true, index: 0, id: 'test pad', mapping: 'standard', axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })), timestamp: 0 };
+				pads[0].buttons[i as number] = { pressed: on as boolean, touched: on as boolean, value: on ? 1 : 0 };
+			},
+			[index, pressed] as const,
+		);
+		await frames(page);
+	}
 }
 
 /** A five-generation kingdom: a full family tree, and a map across the village, the forest and the river. */
@@ -107,6 +127,8 @@ async function sideways(page: Page): Promise<Record<string, number>> {
 
 /** PR shots, only when asked: they land in tracked docs/pr-media. */
 const shoot = (page: Page, name: string) => (CAPTURE ? page.screenshot({ path: `${MEDIA}/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
+/** The menu alone, with no frame of the game behind it, to compare two builds byte for byte: `COMPARE=dir` says where. */
+const shootMenu = (page: Page, name: string) => (process.env.COMPARE ? menu(page).screenshot({ path: `${process.env.COMPARE}/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
 
 test.beforeEach(async ({ page }) => {
 	// Boots the game; slow on a busy machine.
@@ -251,6 +273,17 @@ test.describe('with a mouse and keys at 1280x720', () => {
 		await expect(menu(page)).not.toHaveAttribute('data-device', 'touch');
 		expect(await one('#map-village')).toMatchObject({ height: 67.2 });
 		expect(await one('#tab-map')).toMatchObject({ height: 36 });
+
+		// And so does a pad: d-pad down, then LB twice, back to Settings.
+		await padTap(page, 13);
+		await expect(menu(page)).toHaveAttribute('data-device', 'gamepad');
+		expect(await one('#map-village')).toMatchObject({ height: 67.2 });
+		await padTap(page, 4);
+		await padTap(page, 4);
+		await expect(page.locator('#bind-gamepad-attack-add')).toBeVisible();
+		expect(await one('#menu-resume')).toMatchObject({ height: 36 });
+		expect(await one('#setting-gameSpeed')).toMatchObject({ height: 33.3 });
+		expect(await one('#setting-colourSafe')).toMatchObject({ width: 18.7, height: 18.7 });
 	});
 });
 
@@ -284,6 +317,8 @@ test.describe('on a laptop with a touch screen', () => {
 /** PR media. Skipped unless CAPTURE names the build (`before` or `after`). */
 test.describe('shots', () => {
 	test.skip(!CAPTURE, 'only for PR media');
+	// With the renderer on, in software GL.
+	test.beforeEach(() => test.setTimeout(600_000));
 
 	test.describe('phone', () => {
 		test.use({ hasTouch: true, viewport: SE });
@@ -315,15 +350,21 @@ test.describe('shots', () => {
 
 		test('each tab at 1280x720 with a mouse and keys', async ({ page }) => {
 			await boot(page, 'tap-targets-shots-desktop');
-			// The same frame behind the menu in both builds.
-			await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 0.25 }));
 			await openMenu(page);
 			for (const tab of TABS) {
 				await page.locator(`#tab-${tab}`).click();
 				await expect(page.locator(`#panel-${tab}`)).toBeVisible();
-				await frames(page);
+				// The Family tab paints its portraits one a frame.
+				await page.waitForTimeout(1000);
 				await shoot(page, `desktop-${tab}`);
+				await shootMenu(page, `desktop-${tab}`);
 			}
+			// The pad's layout: d-pad down, then LB twice, back to Settings.
+			await padTap(page, 13);
+			await padTap(page, 4);
+			await padTap(page, 4);
+			await expect(page.locator('#panel-settings')).toBeVisible();
+			await shootMenu(page, 'desktop-gamepad');
 		});
 	});
 });

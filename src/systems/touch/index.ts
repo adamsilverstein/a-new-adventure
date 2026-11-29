@@ -6,6 +6,8 @@ import { registerTouchStrings } from './strings';
 import './touch.css';
 
 type ButtonAction = Extract<Action, 'attack' | 'dash' | 'cast' | 'interact'>;
+/** The two that open the menu (#425). Nothing is held: each is one press, sent when the tap ends. */
+type MenuAction = Extract<Action, 'pause' | 'map'>;
 
 /** A glyph per button, drawn in a 24 px box. The first-run hints (#426) should show these same shapes. */
 const GLYPHS: Record<ButtonAction, string> = {
@@ -26,6 +28,14 @@ const SPELLS: Record<string, string> = {
 const SPARK = 'M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z';
 /** The cooldown ring: its length is normalised with pathLength=1, so the dash offset is the share still to run. */
 const RING = '<svg class="touch-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="touch-ring-track" cx="20" cy="20" r="18" pathLength="1"/><circle class="touch-ring-arc" cx="20" cy="20" r="18" pathLength="1"/></svg>';
+
+const MENU_GLYPHS: Record<MenuAction, string> = {
+	// Two bars.
+	pause: '<path d="M6.5 4.5h3.6v15H6.5zM13.9 4.5h3.6v15h-3.6z"/>',
+	// A folded map.
+	map: '<path d="M9 3.6L3 5.8v14.6l6-2.2 6 2.2 6-2.2V3.6l-6 2.2zm.9 2.1l4.2 1.5v10.9l-4.2-1.5z"/>',
+};
+const MENU: readonly MenuAction[] = ['pause', 'map'];
 
 /** Laid out from the bottom right corner in this order, so a screen reader meets them as the first-run panel lists them. */
 const BUTTONS: readonly ButtonAction[] = ['attack', 'dash', 'interact', 'cast'];
@@ -52,7 +62,9 @@ export function createTouchSystem(): GameSystem {
 	const knobEl = stickEl.firstElementChild as HTMLElement;
 	const buttonsEl = document.createElement('div');
 	buttonsEl.className = 'touch-buttons';
-	root.append(stickEl, buttonsEl);
+	const menuEl = document.createElement('div');
+	menuEl.className = 'touch-menu';
+	root.append(stickEl, menuEl, buttonsEl);
 
 	const stick = new Stick();
 	let holds: Holds;
@@ -94,6 +106,25 @@ export function createTouchSystem(): GameSystem {
 		}
 		holds.drop();
 		drawHeld();
+	}
+
+	/**
+	 * Pause or Map. It acts on the click, when the finger has lifted, so the menu never opens under a finger
+	 * still on the glass: that finger's lift would be a click on whatever the menu put there.
+	 */
+	function makeMenuButton(action: MenuAction): HTMLButtonElement {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'touch-menu-button';
+		button.dataset.action = action;
+		button.setAttribute('aria-label', t(`touch.${action}`));
+		button.innerHTML = `<svg class="touch-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${MENU_GLYPHS[action]}</svg>`;
+		// No focus from a press: the menu would hand focus back here on closing, and Enter would open it again.
+		button.addEventListener('pointerdown', (e) => e.preventDefault());
+		// settings/ reads the press as it reads Esc or M: the menu opens on Settings, or on Map.
+		button.addEventListener('click', () => ctx.input.touch.tap(action));
+		button.addEventListener('contextmenu', (e) => e.preventDefault());
+		return button;
 	}
 
 	function makeButton(action: ButtonAction): HTMLButtonElement {
@@ -158,6 +189,7 @@ export function createTouchSystem(): GameSystem {
 			for (const action of BUTTONS) buttonsEl.append((buttons[action] = makeButton(action)));
 			buttons.cast.hidden = true;
 			buttons.interact.hidden = true;
+			for (const action of MENU) menuEl.append(makeMenuButton(action));
 			c.overlay.append(root);
 
 			// The stick has no element to land on: it starts wherever a finger meets the field in the left half.
@@ -233,6 +265,7 @@ export function createTouchSystem(): GameSystem {
 				shown,
 				stick: { down: stick.id !== null, base: { ...stick.base }, axis: { ...stick.axis } },
 				held: BUTTONS.filter((action) => holds.held(action)),
+				menu: shown ? [...MENU] : [],
 				use: shown && !buttons.interact.hidden,
 				cast: { shown: shown && !buttons.cast.hidden, left: castLeft },
 			}));

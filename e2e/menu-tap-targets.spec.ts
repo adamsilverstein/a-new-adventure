@@ -13,7 +13,7 @@ const MEDIA = 'docs/pr-media/427';
 const CAPTURE = process.env.CAPTURE;
 const RENDERER = CAPTURE ? '' : '&renderer=none';
 
-type Hook = { do(action: string, ...args: unknown[]): unknown; settings: Record<string, number>; ctx: { input: { device: string }; entities: { player: { controllable: boolean } | null } } };
+type Hook = { do(action: string, ...args: unknown[]): unknown; settings: Record<string, number>; ctx: { bus: { on(type: string, fn: () => void): void }; input: { device: string }; entities: { player: { controllable: boolean } | null } } };
 type Pad = { connected: boolean; index: number; id: string; mapping: string; axes: number[]; buttons: { pressed: boolean; touched: boolean; value: number }[]; timestamp: number };
 type Point = { x: number; y: number };
 type Size = { name: string; width: number; height: number };
@@ -79,17 +79,31 @@ async function tap(page: Page, cdp: CDPSession, at: Point): Promise<void> {
 	await frames(page);
 }
 
-/** A finger down at `from`, dragged to `to` and lifted. */
-async function drag(page: Page, cdp: CDPSession, from: Point, to: Point, steps = 8): Promise<void> {
+/** A finger down at the first point, dragged through the rest in turn and lifted. */
+async function drag(page: Page, cdp: CDPSession, from: Point, ...path: Point[]): Promise<void> {
+	const steps = 8;
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, ...from }] });
-	for (let i = 1; i <= steps; i++) {
-		const at = { x: from.x + ((to.x - from.x) * i) / steps, y: from.y + ((to.y - from.y) * i) / steps };
-		await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, ...at }] });
-		await frames(page);
+	let last = from;
+	for (const to of path) {
+		for (let i = 1; i <= steps; i++) {
+			const at = { x: last.x + ((to.x - last.x) * i) / steps, y: last.y + ((to.y - last.y) * i) / steps };
+			await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, ...at }] });
+			await frames(page);
+		}
+		last = to;
 	}
 	await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
 	await frames(page);
 }
+
+/** Counts every settings change from here on: a save, and a new volume for audio/. */
+const countChanges = (page: Page) =>
+	game(page, (g) => {
+		const w = window as unknown as { __changes: number };
+		w.__changes = 0;
+		g.ctx.bus.on('settings:changed', () => w.__changes++);
+	});
+const changes = (page: Page) => page.evaluate(() => (window as unknown as { __changes: number }).__changes);
 
 /** The size of everything on screen that matches `selector` in the menu, named for the failure message. */
 const sizes = (page: Page, selector: string): Promise<Size[]> =>
@@ -232,6 +246,58 @@ test.describe('on a phone in landscape, 667x375', () => {
 		await tap(page, cdp, { x: now.x + now.width * 0.9, y: thumb.y });
 		await expect.poll(() => game(page, (g) => g.settings.musicVolume)).toBeGreaterThan(0.8);
 	});
+
+	// A browser's scroll slop is wider than any slide threshold of ours: the scroll can start after the slider has moved.
+	for (const [name, path] of [
+		['wobbles sideways first', [{ x: 10, y: 0 }, { x: 10, y: -90 }]],
+		['runs at 45 degrees', [{ x: 80, y: -80 }]],
+	] as const) {
+		test(`a scroll from a slider that ${name} leaves it as it was, and saves nothing`, async ({ page }) => {
+			await boot(page, `tap-targets-scroll-${path.length}`);
+			await openMenu(page);
+			const panel = page.locator('#panel-settings');
+			const slider = page.locator('#setting-musicVolume');
+			await slider.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+			const before = { scroll: await panel.evaluate((el) => el.scrollTop), value: await slider.inputValue(), text: await page.locator('#setting-musicVolume-value').textContent() };
+			await countChanges(page);
+			const cdp = await page.context().newCDPSession(page);
+			const box = (await slider.boundingBox())!;
+			const from = { x: box.x + box.width * 0.2, y: box.y + box.height / 2 };
+			await drag(page, cdp, from, ...path.map((p) => ({ x: from.x + p.x, y: from.y + p.y })));
+			await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(before.scroll + 40);
+			expect(await slider.inputValue(), 'the slider under the finger').toBe(before.value);
+			expect(await page.locator('#setting-musicVolume-value').textContent()).toBe(before.text);
+			expect(await game(page, (g) => g.settings.musicVolume)).toBe(Number(before.value));
+			expect(await changes(page), 'nothing saved or sounded on the way').toBe(0);
+		});
+	}
+
+	test('after a key, with the keyboard\'s layout up, a finger\'s scroll from a slider still leaves it alone, and a slide sets it', async ({ page }) => {
+		await boot(page, 'tap-targets-scroll-keys');
+		await openMenu(page);
+		await page.keyboard.press('ArrowDown');
+		await expect(menu(page)).toHaveAttribute('data-device', 'keyboard');
+		const panel = page.locator('#panel-settings');
+		const slider = page.locator('#setting-musicVolume');
+		await slider.evaluate((el) => el.scrollIntoView({ block: 'end' }));
+		const before = { scroll: await panel.evaluate((el) => el.scrollTop), value: await slider.inputValue() };
+		await countChanges(page);
+		const cdp = await page.context().newCDPSession(page);
+		const box = (await slider.boundingBox())!;
+		const from = { x: box.x + box.width * 0.2, y: box.y + box.height / 2 };
+		await drag(page, cdp, from, { x: from.x + 4, y: from.y - 90 });
+		await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeGreaterThan(before.scroll + 40);
+		expect(await slider.inputValue(), 'the slider under the finger').toBe(before.value);
+		expect(await game(page, (g) => g.settings.musicVolume)).toBe(Number(before.value));
+		expect(await changes(page)).toBe(0);
+		// The scroll was no tap: the layout is still the keyboard's.
+		await expect(menu(page)).toHaveAttribute('data-device', 'keyboard');
+
+		const now = (await slider.boundingBox())!;
+		const thumb = { x: now.x + now.width * Number(before.value), y: now.y + now.height / 2 };
+		await drag(page, cdp, thumb, { x: now.x + now.width * 0.25, y: thumb.y + 3 });
+		await expect.poll(() => game(page, (g) => g.settings.musicVolume)).toBeLessThan(Number(before.value) - 0.2);
+	});
 });
 
 for (const viewport of [SE, PHONE, TABLET]) {
@@ -271,13 +337,15 @@ test.describe('with a mouse and keys at 1280x720', () => {
 		// A click keeps it so.
 		await page.locator('#tab-map').click();
 		await expect(menu(page)).not.toHaveAttribute('data-device', 'touch');
-		expect(await one('#map-village')).toMatchObject({ height: 67.2 });
+		// 4.2 em of row. To the pixel, not the tenth: a font that wraps a name differently is not this test's business.
+		const room = (await one('#map-village')).height;
+		expect(room).toBeCloseTo(67.2, 0);
 		expect(await one('#tab-map')).toMatchObject({ height: 36 });
 
 		// And so does a pad: d-pad down, then LB twice, back to Settings.
 		await padTap(page, 13);
 		await expect(menu(page)).toHaveAttribute('data-device', 'gamepad');
-		expect(await one('#map-village')).toMatchObject({ height: 67.2 });
+		expect((await one('#map-village')).height).toBe(room);
 		await padTap(page, 4);
 		await padTap(page, 4);
 		await expect(page.locator('#bind-gamepad-attack-add')).toBeVisible();
@@ -311,6 +379,37 @@ test.describe('on a laptop with a touch screen', () => {
 		await page.locator('#tab-settings').click();
 		await expect(page.locator('#bind-keyboard-attack-add')).toBeVisible();
 		expect((await sizes(page, '#menu-resume'))[0].height).toBe(36);
+	});
+
+	test('a finger can still rebind: a tap in the binding rows leaves them up, and the next tap elsewhere takes them away', async ({ page }) => {
+		await addFinePointer(page);
+		await boot(page, 'tap-targets-rebind');
+		await openMenu(page);
+		const add = page.locator('#bind-keyboard-dash-add');
+		const dash = () => game(page, (g) => (g.settings as unknown as { bindings: { keyboard: { dash: string[] } } }).bindings.keyboard.dash);
+		const cdp = await page.context().newCDPSession(page);
+		await add.scrollIntoViewIfNeeded();
+		await tap(page, cdp, await centre(page, '#bind-keyboard-dash-add'));
+		await expect(add).toHaveClass(/ana-capturing/);
+		await expect(menu(page)).toHaveAttribute('data-device', 'keyboard');
+		await page.keyboard.press('KeyK');
+		await expect.poll(dash).toContain('KeyK');
+		await expect(page.locator('#settings-status')).toHaveText(/Dash/);
+
+		// A tap on a chip takes that input away, and the rows are still there after it.
+		await tap(page, cdp, await centre(page, '#bind-keyboard-dash-KeyK'));
+		await expect.poll(dash).not.toContain('KeyK');
+		await expect(add).toBeVisible();
+
+		// Keys work the menu from a row the next tap hides: focus moves to the tab, not out of the dialog.
+		await add.focus();
+		await tap(page, cdp, await centre(page, '#settings-title'));
+		await expect(menu(page)).toHaveAttribute('data-device', 'touch');
+		await expect(add).toBeHidden();
+		await expect(page.locator('#tab-settings')).toBeFocused();
+		await page.keyboard.press('ArrowRight');
+		await expect(page.locator('#panel-family')).toBeVisible();
+		await expect(menu(page)).toHaveAttribute('data-device', 'keyboard');
 	});
 });
 

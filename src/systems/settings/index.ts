@@ -4,6 +4,7 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
 import { familyTree } from './family';
+import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
@@ -603,6 +604,14 @@ export function createSettingsSystem(): GameSystem {
 		}
 	}
 
+	/** The page hid (#422): pause as a pause press would, so the player comes back to the menu, not a live fight. */
+	function pauseHidden(): void {
+		const action = onHide({ paused, resuming, stale: stale.shown });
+		// Closed but not yet resumed: end that resume first. No step runs before the menu is back.
+		if (action === 'reopen') finishResume();
+		if (action !== 'none') open();
+	}
+
 	function focusables(): HTMLElement[] {
 		// The tab row is left and right (and LB and RB), so up and down never land on it.
 		return [...dialog.querySelectorAll<HTMLElement>('button, input, [tabindex="0"]')].filter(
@@ -744,6 +753,7 @@ export function createSettingsSystem(): GameSystem {
 				}
 				stale.show();
 			});
+			cleanups.push(watchHidden(document, pauseHidden));
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {
 				const target = e.target as HTMLElement;

@@ -830,6 +830,8 @@ export function createSettingsSystem(): GameSystem {
 			};
 			const onMouse = (e: MouseEvent) => {
 				if (capture?.device !== 'keyboard') return;
+				// The mouse event a browser makes of a tap is no mouse button: it would bind Mouse0, and take it from Attack (#425).
+				if (ctx.input.fromTouch(e)) return;
 				e.preventDefault();
 				e.stopImmediatePropagation();
 				endCapture(`Mouse${e.button}`);

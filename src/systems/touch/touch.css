@@ -1,0 +1,189 @@
+/*
+ * On-screen controls (#424). Sized from the screen, not the text: a thumb is the same size at
+ * 200% text, and the buttons carry no words. A held button reads by fill and size, a cooling
+ * spell by its ring and a smaller glyph, never by hue alone.
+ */
+.ana-touch {
+	/* A button's width: 56 px at 667x375, never under the 44 px a thumb needs. */
+	--touch-b: clamp(44px, 15vmin, 76px);
+	--touch-fg: #f4efe6;
+	--touch-panel: #15131a;
+	--touch-gold: #f0c35a;
+
+	position: absolute;
+	inset: 0;
+	/* The HUD and the field take no finger; each button opts in below. */
+	pointer-events: none;
+	color: var(--touch-fg);
+}
+
+:root[data-colour-safe='true'] .ana-touch {
+	--touch-gold: #ffd166;
+}
+
+.ana-touch[hidden],
+.ana-touch [hidden] {
+	display: none;
+}
+
+/*
+ * Bottom right, under the right thumb. Attack is the largest and in the corner, Dash beside it,
+ * Cast above it, and Use on the diagonal. Hidden buttons leave their places empty, so none moves
+ * under a thumb.
+ */
+.touch-buttons {
+	position: absolute;
+	right: calc(var(--touch-b) * 0.3);
+	bottom: calc(var(--touch-b) * 0.3);
+	display: grid;
+	grid-template-areas:
+		'interact cast'
+		'dash attack';
+	grid-template-columns: calc(var(--touch-b) * 1.1) calc(var(--touch-b) * 1.35);
+	grid-template-rows: var(--touch-b) calc(var(--touch-b) * 1.35);
+	gap: calc(var(--touch-b) * 0.2);
+	place-items: center;
+}
+
+.touch-button {
+	--size: 1;
+	--left: 0;
+
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: calc(var(--touch-b) * var(--size));
+	block-size: calc(var(--touch-b) * var(--size));
+	margin: 0;
+	padding: 0;
+	border: 2px solid color-mix(in srgb, var(--touch-fg) 75%, transparent);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--touch-panel) 60%, transparent);
+	color: inherit;
+	font: inherit;
+	/* The one part of the HUD a finger lands on. No pan or zoom may start here: it would cancel the hold. */
+	pointer-events: auto;
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	transition: scale 0.08s ease-out;
+}
+
+.touch-button > * {
+	grid-area: 1 / 1;
+}
+
+.touch-button[data-action='attack'] {
+	--size: 1.35;
+
+	grid-area: attack;
+}
+
+.touch-button[data-action='dash'] {
+	--size: 1.1;
+
+	grid-area: dash;
+}
+
+.touch-button[data-action='cast'] {
+	grid-area: cast;
+	border-color: transparent;
+}
+
+.touch-button[data-action='interact'] {
+	grid-area: interact;
+}
+
+/* Held: filled in and a little smaller. */
+.touch-button[data-held='true'] {
+	scale: 0.9;
+	border-color: var(--touch-fg);
+	background: var(--touch-fg);
+	color: var(--touch-panel);
+}
+
+.touch-button[data-action='cast'][data-held='true'] {
+	border-color: transparent;
+}
+
+.touch-glyph {
+	inline-size: 52%;
+	block-size: 52%;
+	fill: currentColor;
+	transition: scale 0.15s;
+}
+
+.touch-line {
+	fill: none;
+	stroke: currentColor;
+	stroke-width: 2.4;
+	stroke-linecap: round;
+}
+
+/* The cooldown, as on hud/'s spell glyph: a full ring when ready, growing back from empty after a cast. */
+.touch-ring {
+	inline-size: 100%;
+	block-size: 100%;
+	rotate: -90deg;
+}
+
+.touch-ring circle {
+	fill: none;
+	stroke-width: 3;
+}
+
+.touch-ring-track {
+	stroke: color-mix(in srgb, var(--touch-fg) 30%, transparent);
+}
+
+.touch-ring-arc {
+	stroke: var(--touch-gold);
+	stroke-dasharray: 1;
+	stroke-dashoffset: var(--left);
+}
+
+.touch-button[data-state='cooling'] .touch-glyph {
+	scale: 0.7;
+	opacity: 0.4;
+}
+
+/* The stick: a ring where the thumb landed and a knob under the thumb. Placed by its middle. */
+.touch-stick {
+	--touch-r: 48px;
+
+	position: absolute;
+	left: 0;
+	top: 0;
+	inline-size: 0;
+	block-size: 0;
+}
+
+.touch-stick::before {
+	content: '';
+	position: absolute;
+	inset: calc(var(--touch-r) * -1);
+	border: 2px solid color-mix(in srgb, var(--touch-fg) 55%, transparent);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--touch-panel) 35%, transparent);
+}
+
+.touch-stick-knob {
+	position: absolute;
+	inset: calc(var(--touch-r) * -0.45);
+	border: 2px solid var(--touch-panel);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--touch-fg) 80%, transparent);
+}
+
+/* The Cast button carries the spell's glyph and cooldown while it is up, in the corner hud/'s glyph has. */
+#overlay:has(.ana-touch:not([hidden]) .touch-button[data-action='cast']:not([hidden])) .hud-spell {
+	display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.touch-button,
+	.touch-glyph {
+		transition: none;
+	}
+}

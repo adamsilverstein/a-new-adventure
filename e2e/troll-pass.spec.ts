@@ -5,7 +5,7 @@ import { bootGame, type GameHook } from './game';
 
 type Hook = GameHook & {
 	guardian: { state: string; held: boolean; x: number; z: number; floor: { x: number; z: number; w: number; d: number } } | null;
-	seal: { ready: boolean; broken: boolean; barred: boolean } | null;
+	seal: { ready: boolean; broken: boolean } | null;
 	toll: { open: boolean } | null;
 	hud: { interact: string | null; barks: unknown };
 	ctx: { run: { pouch: number }; entities: { player: { teleport(p: object): void } }; bus: { log: { type: string; payload: Record<string, unknown> }[] } };
@@ -89,7 +89,7 @@ test('past a guarding troll, the river seal answers; back through the north door
 	await runPast(page, 'troll-pass');
 	let s = await game(page);
 	expect(s.room).toBe('river-seal');
-	expect(s.seal).toMatchObject({ ready: false, broken: false, barred: true });
+	expect(s.seal).toMatchObject({ ready: false, broken: false });
 
 	// At the stone: a prompt, and on the press a line that says who keeps it and what to do.
 	await walkTo(page, 0, -0.4);

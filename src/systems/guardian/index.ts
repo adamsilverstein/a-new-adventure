@@ -869,7 +869,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				};
 			});
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
-			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), barred: !sealBroken(seal.sealId) && !sealReady(seal.sealId), way: sealWay(seal) } : null));
+			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {

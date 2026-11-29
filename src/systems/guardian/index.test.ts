@@ -319,7 +319,7 @@ describe('a seal its keeper still bars (#436)', () => {
 		const stone = barred(s, 'river-seal');
 		expect(stone.enabled()).toBe(true);
 		expect(t(stone.prompt)).toBe('Try the seal');
-		expect((s.debugSnapshot().seal as { barred: boolean }).barred).toBe(true);
+		expect(s.debugSnapshot().seal).toMatchObject({ ready: false, broken: false });
 		stone.interact();
 		expect(lines(s)).toEqual([{ id: 'seal-barred', text: t('seal.barred.troll'), speaker: null, position: { x: 0, y: 2.4, z: -2 }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' }]);
 		expect(t('seal.barred.troll')).toContain('troll');

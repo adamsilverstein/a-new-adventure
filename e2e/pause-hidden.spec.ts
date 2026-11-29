@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 /** #422: hiding the page pauses the game, and the player comes back to the pause menu. */
 
@@ -57,7 +57,7 @@ async function pressResume(page: Page): Promise<void> {
 
 /** Boot with the generation card and the Continue prompt, which `skipIntro` leaves out, then fall and wait for the next heir's card. */
 async function fallToCard(page: Page, kingdom: string): Promise<void> {
-	await page.goto(`/?seed=1&fresh=1&kingdom=${kingdom}&renderer=none`);
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}&renderer=none`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('run:started'));
 	await page.waitForFunction(() => !(window.__game as unknown as Hook).hud.card);
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));

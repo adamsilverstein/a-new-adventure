@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 type Logged = { type: string; payload: Record<string, unknown> };
 type EmberHook = GameHook & {
@@ -130,7 +130,7 @@ test('an Ember burn leaves a scorch the next heir still finds', async ({ page })
 	await page.evaluate(() => window.__game!.do('nextGeneration'));
 	await page.evaluate(() => window.__game!.do('continueRun'));
 	await page.waitForFunction(() => window.__game!.generation === 2);
-	await page.goto('/?seed=1&skipIntro=1&kingdom=ember-scorch');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=ember-scorch');
 	await page.waitForFunction(() => window.__game?.ready === true);
 	expect(await scorches()).toBe(before);
 });

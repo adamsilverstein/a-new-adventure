@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 interface LootState {
 	coins: number;
@@ -85,7 +85,7 @@ test('banking at the family house keeps the coins across a reload', async ({ pag
 	await page.waitForFunction(() => window.__game?.bank === 12 && window.__game.pouch === 0);
 	expect((await game(page)).events).toContain('loot:banked');
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=loot-bank');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=loot-bank');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	expect(await page.evaluate(() => window.__game!.bank)).toBe(12);
 });

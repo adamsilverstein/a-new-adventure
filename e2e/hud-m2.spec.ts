@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type HudState = {
 	barks: string[];
@@ -145,7 +145,7 @@ test.describe('hud M2', () => {
 	});
 
 	test('the chronicle line shows on the card and stays under the Continue prompt', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-chronicle&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-chronicle&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 		await page.evaluate(() => window.__game!.do('damagePlayer', 10));

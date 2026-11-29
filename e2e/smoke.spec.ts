@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
 import { WAYSTONES } from '../src/systems/world/waystones';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
 	const errors: string[] = [];
@@ -142,7 +142,7 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
-	await page.goto('/?seed=1&fresh=1&kingdom=m1-loop');
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m1-loop');
 	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the
 	// card at 0.1 s, so a heavily loaded machine (2-3 fps in software) can still stretch it past this.
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
@@ -270,7 +270,7 @@ test('M1 persistence: the changed kingdom and family items survive a reload', as
 	await continueAsNextHeir(page);
 	const before = await inGame(page, (g) => ({ rooms: g.kingdom.rooms, items: g.kingdom.items, heir: g.heir }));
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=m1-reload&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=m1-reload&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await inGame(page, (g) => ({ rooms: g.kingdom.rooms, items: g.kingdom.items, heir: g.heir, heavy: g.player.heavy }));
 	expect(after.heir).toBe(before.heir);

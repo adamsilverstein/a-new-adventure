@@ -1,3 +1,4 @@
+import type { InputDevice } from '@core/input/input';
 import type { Vec2 } from '@core/types';
 import { Plane, Raycaster, Vector2, Vector3, type Camera } from 'three';
 
@@ -42,8 +43,8 @@ export class MouseAim {
 		this.last.y = pointer.y;
 	}
 
-	/** True when this step's attack or cast should aim at the pointer. */
-	active(now: number, device: 'keyboard' | 'gamepad', clicked: boolean): boolean {
+	/** True when this step's attack or cast should aim at the pointer. Never on a gamepad or touch: those aim along the stick or the facing. */
+	active(now: number, device: InputDevice, clicked: boolean): boolean {
 		if (device !== 'keyboard') return false;
 		return clicked || now - this.movedAt <= MOUSE_AIM_SECONDS;
 	}

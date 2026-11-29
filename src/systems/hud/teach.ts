@@ -1,7 +1,9 @@
 import type { Bindings } from '@core/input/bindings';
+import type { InputDevice } from '@core/input/input';
 import { bindingGlyph, keyboardGlyph } from './model';
 
-export type TeachDevice = 'keyboard' | 'gamepad';
+/** `touch` shows the keyboard's caps until it has hints of its own (#426). */
+export type TeachDevice = InputDevice;
 export type TeachStep = 'move' | 'attack' | 'dash' | 'interact';
 
 export const TEACH_STEPS: readonly TeachStep[] = ['move', 'attack', 'dash', 'interact'];

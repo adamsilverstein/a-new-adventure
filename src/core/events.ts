@@ -1,4 +1,5 @@
 import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, HeirMods, ItemSource, RoomArea, RoomId, RoomStateId, Team, Vec3 } from './types';
+import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /**
@@ -138,7 +139,7 @@ export interface GameEvents {
 
 	// Settings and input (owner: core settings store / core input)
 	'settings:changed': { settings: Settings; changed: (keyof Settings)[] };
-	'input:device': { device: 'keyboard' | 'gamepad' };
+	'input:device': { device: InputDevice };
 
 	// Game shell (owner: core)
 	'game:ready': { seed: number };

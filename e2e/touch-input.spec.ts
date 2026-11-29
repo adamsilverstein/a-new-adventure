@@ -1,0 +1,210 @@
+import { expect, test, type Page } from '@playwright/test';
+import { twoRegions } from '../src/systems/settings/fixtures';
+import { bootGame } from './game';
+
+/** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
+
+type Touch = {
+	move(x: number, y: number): void;
+	press(action: string, id?: number): void;
+	release(action: string, id?: number): void;
+	tap(action: string): void;
+	releaseAll(): void;
+};
+type Hook = {
+	step(n: number): void;
+	menuTab: string | null;
+	playerPosition: { x: number; y: number; z: number } | null;
+	bus: { log: { type: string; payload: Record<string, unknown> }[] };
+	ctx: {
+		input: { device: string; touch: Touch; held(action: string): boolean; move(): { x: number; y: number } };
+		entities: { player: { controllable: boolean; teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } | null };
+	};
+};
+const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+test.use({ hasTouch: true });
+// Boots the game; slow on a busy machine.
+test.beforeEach(() => test.slow());
+
+const device = (page: Page) => game(page, (g) => g.ctx.input.device);
+const swings = (page: Page) => game(page, (g) => g.bus.log.filter((e) => e.type === 'player:attack').length);
+
+async function boot(page: Page, kingdom: string, query = ''): Promise<void> {
+	await bootGame(page, kingdom, query);
+	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
+}
+
+/** The middle of the play field, clear of the HUD's corners. */
+async function fieldCentre(page: Page): Promise<{ x: number; y: number }> {
+	const view = page.viewportSize()!;
+	return { x: view.width / 2, y: view.height / 2 };
+}
+
+test('the first touch makes touch the device, and a key press gives it back', async ({ page }) => {
+	await boot(page, 'touch-device', 'renderer=none');
+	expect(await device(page)).toBe('keyboard');
+	const at = await fieldCentre(page);
+	await page.touchscreen.tap(at.x, at.y);
+	await expect.poll(() => device(page)).toBe('touch');
+	await page.keyboard.press('KeyW');
+	await expect.poll(() => device(page)).toBe('keyboard');
+	const seen = await game(page, (g) => g.bus.log.filter((e) => e.type === 'input:device').map((e) => e.payload.device));
+	expect(seen).toEqual(['touch', 'keyboard']);
+});
+
+// With a canvas the touch is cancelled there; without one (renderer=none) the mouse events are told apart on arrival.
+for (const [name, query] of [
+	['on the canvas', ''],
+	['with no canvas', 'renderer=none'],
+] as const) {
+	test(`a tap on the play field does not swing, ${name}`, async ({ page }) => {
+		await boot(page, `touch-tap-${query ? 'none' : 'gl'}`, query);
+		const at = await fieldCentre(page);
+		await page.touchscreen.tap(at.x, at.y);
+		await page.touchscreen.tap(at.x + 30, at.y);
+		await expect.poll(() => device(page)).toBe('touch');
+		await game(page, (g) => g.step(10));
+		expect(await swings(page)).toBe(0);
+		expect(await device(page)).toBe('touch');
+	});
+}
+
+test('a real mouse click still swings on a touch screen, and makes the keyboard the device', async ({ page }) => {
+	await boot(page, 'touch-mouse');
+	const at = await fieldCentre(page);
+	await page.touchscreen.tap(at.x, at.y);
+	await expect.poll(() => device(page)).toBe('touch');
+	await page.mouse.move(at.x - 100, at.y - 60);
+	await page.mouse.down();
+	await page.mouse.up();
+	await expect.poll(() => swings(page)).toBe(1);
+	expect(await device(page)).toBe('keyboard');
+});
+
+test('a touch control taps and holds actions with a key\'s edges, and steers the heir', async ({ page }) => {
+	await boot(page, 'touch-source', 'renderer=none');
+	const out = await game(page, (g) => {
+		const count = (type: string) => g.bus.log.filter((e) => e.type === type).length;
+		const touch = g.ctx.input.touch;
+		// Two taps in one task: no animation frame can poll between them.
+		touch.tap('interact');
+		touch.tap('interact');
+		g.step(2);
+		const uses = count('player:interact');
+		const start = { ...g.playerPosition! };
+		touch.move(1, 0);
+		g.step(30);
+		const walked = g.playerPosition!.x - start.x;
+		touch.press('dash', 4);
+		g.step(1);
+		const held = g.ctx.input.held('dash');
+		touch.releaseAll();
+		g.step(1);
+		return { uses, walked, held, device: g.ctx.input.device, dashes: count('player:dash'), after: { held: g.ctx.input.held('dash'), move: g.ctx.input.move() } };
+	});
+	expect(out.uses).toBe(2);
+	expect(out.walked).toBeGreaterThan(0.5);
+	expect(out.held).toBe(true);
+	expect(out.dashes).toBe(1);
+	expect(out.device).toBe('touch');
+	expect(out.after).toEqual({ held: false, move: { x: 0, y: 0 } });
+});
+
+// Needs the camera for the mouse aim it must not use, so a real renderer.
+test('an attack on touch goes along the facing, not at the pointer', async ({ page }) => {
+	await boot(page, 'touch-aim');
+	await page.evaluate(() => window.__game!.do('setSettings', { gameSpeed: 0.25 }));
+	// The mouse moved in play a moment ago, up and left: a key attack would aim at it.
+	const box = (await page.locator('canvas').first().boundingBox())!;
+	await page.mouse.move(box.x + 40, box.y + 40);
+	await page.mouse.move(box.x + 10, box.y + 10);
+	await page.waitForTimeout(100);
+	const direction = await game(page, (g) => {
+		const p = g.ctx.entities.player!;
+		p.teleport({ x: 200, y: 0, z: 200 });
+		p.facing.set(1, 0, 0);
+		g.bus.log.length = 0;
+		g.ctx.input.touch.tap('attack');
+		g.step(2);
+		return g.bus.log.find((e) => e.type === 'player:attack')?.payload.direction ?? null;
+	});
+	expect(direction).toMatchObject({ x: 1, z: 0 });
+});
+
+test('lifting the last finger releases what a control still holds', async ({ page }) => {
+	await boot(page, 'touch-lift', 'renderer=none');
+	const at = await fieldCentre(page);
+	await game(page, (g) => {
+		g.ctx.input.touch.press('attack', 9);
+		g.ctx.input.touch.move(0, -1);
+		g.step(1);
+	});
+	expect(await game(page, (g) => g.ctx.input.held('attack'))).toBe(true);
+	await page.touchscreen.tap(at.x, at.y);
+	await game(page, (g) => g.step(2));
+	expect(await game(page, (g) => ({ held: g.ctx.input.held('attack'), move: g.ctx.input.move() }))).toEqual({ held: false, move: { x: 0, y: 0 } });
+});
+
+test.describe('browser gestures', () => {
+	/** A real touch gesture through the browser's own gesture handling, which is what honours `touch-action`. */
+	async function gesture(page: Page, method: string, params: Record<string, unknown>): Promise<void> {
+		const cdp = await page.context().newCDPSession(page);
+		await cdp.send(method as 'Input.synthesizePinchGesture', { gestureSourceType: 'touch', ...params } as never);
+		await cdp.detach();
+	}
+	const pageView = (page: Page) =>
+		page.evaluate(() => ({
+			scale: window.visualViewport!.scale,
+			scrollX: window.scrollX,
+			scrollY: window.scrollY,
+			offsetTop: window.visualViewport!.offsetTop,
+			selection: String(getSelection()),
+		}));
+	const still = { scale: 1, scrollX: 0, scrollY: 0, offsetTop: 0, selection: '' };
+
+	test('a pinch, a double tap, a drag and a long press on the play field do nothing', async ({ page }) => {
+		await boot(page, 'touch-gestures');
+		const at = await fieldCentre(page);
+		await gesture(page, 'Input.synthesizePinchGesture', { x: at.x, y: at.y, scaleFactor: 2 });
+		expect(await pageView(page)).toEqual(still);
+		await gesture(page, 'Input.synthesizeTapGesture', { x: at.x, y: at.y, tapCount: 2 });
+		expect(await pageView(page)).toEqual(still);
+		await gesture(page, 'Input.synthesizeScrollGesture', { x: at.x, y: at.y, yDistance: -150 });
+		expect(await pageView(page)).toEqual(still);
+		// A long press on the HUD's text, where a selection or a callout would start.
+		const hud = (await page.locator('.hud-tr').boundingBox())!;
+		let menus = 0;
+		await page.exposeFunction('sawContextMenu', () => menus++);
+		await page.evaluate(() => window.addEventListener('contextmenu', () => (window as unknown as { sawContextMenu(): void }).sawContextMenu()));
+		await gesture(page, 'Input.synthesizeTapGesture', { x: hud.x + hud.width / 2, y: hud.y + hud.height / 2, duration: 1200 });
+		expect(await pageView(page)).toEqual(still);
+		expect(await swings(page)).toBe(0);
+		const styles = await page.evaluate(() => {
+			const of = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+			return { game: of('#game').touchAction, overlay: of('#overlay').touchAction, select: of('.hud-tr').userSelect };
+		});
+		expect(styles).toEqual({ game: 'none', overlay: 'none', select: 'none' });
+		expect(menus, 'no context menu from the long press').toBe(0);
+	});
+
+	test('the Map tab still scrolls under a finger', async ({ page }) => {
+		const kingdom = 'touch-map-scroll';
+		await page.setViewportSize({ width: 960, height: 540 });
+		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(twoRegions(kingdom))]);
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
+		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		await expect(page.locator('#map-village')).toBeFocused();
+		const panel = page.locator('#panel-map');
+		const before = await panel.evaluate((el) => el.scrollTop);
+		expect(before, 'the map opens scrolled down to the village').toBeGreaterThan(100);
+		const box = (await panel.boundingBox())!;
+		// The finger moves down, so the content follows it and the panel scrolls up.
+		await gesture(page, 'Input.synthesizeScrollGesture', { x: box.x + box.width / 2, y: box.y + box.height / 2, yDistance: 100 });
+		await expect.poll(() => panel.evaluate((el) => el.scrollTop)).toBeLessThan(before - 50);
+		expect((await pageView(page)).scale).toBe(1);
+	});
+});

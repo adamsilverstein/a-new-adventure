@@ -577,6 +577,8 @@ export function createSettingsSystem(): GameSystem {
 	 * are game bindings, so resuming at once would hand that press to the heir.
 	 */
 	function onClosed(): void {
+		// A close event that arrives after the menu was opened again (pauseHidden) is old news.
+		if (dialog.open) return;
 		portraits.stop();
 		if (!paused) return;
 		capture = null;
@@ -606,6 +608,8 @@ export function createSettingsSystem(): GameSystem {
 
 	/** The page hid (#422): pause as a pause press would, so the player comes back to the menu, not a live fight. */
 	function pauseHidden(): void {
+		// close() has run but the dialog's close event has not: count the menu as closed now, or this hide is lost.
+		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
 		const action = onHide({ paused, resuming, stale: stale.shown });
 		// Closed but not yet resumed: end that resume first. No step runs before the menu is back.
 		if (action === 'reopen') finishResume();

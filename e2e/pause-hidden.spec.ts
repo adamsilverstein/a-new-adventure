@@ -123,6 +123,33 @@ test('hiding the page while the closing press is still held brings the menu back
 	await pressResume(page);
 });
 
+test('a hide in the same task as the menu closing is not lost', async ({ page }) => {
+	await bootGame(page, 'pause-hidden-closing', 'renderer=none');
+	await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+	// The dialog's close event comes a task after close(): the hide lands in between.
+	await page.evaluate(() => {
+		window.__game!.do('closeMenu');
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+		document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+	});
+	await page.waitForTimeout(300);
+	expect(await paused(page)).toBe(true);
+	await expectFrozen(page);
+
+	await setHidden(page, false);
+	await expect(menu(page)).toBeVisible();
+	await expect(resume(page)).toBeFocused();
+	expect(await hook<string | null>(page, 'menuTab')).toBe('settings');
+	expect(await paused(page)).toBe(true);
+	// The late close event did not start a resume behind the open menu.
+	await expectFrozen(page);
+	const events = await page.evaluate(() => window.__game!.events);
+	expect(events.filter((e) => e === 'screen:opened')).toHaveLength(1);
+	expect(events.filter((e) => e === 'screen:closed')).toHaveLength(1);
+	await pressResume(page);
+});
+
 test('hidden during the generation card: the card waits behind the menu, then runs on', async ({ page }) => {
 	await fallToCard(page, 'pause-hidden-card');
 
@@ -173,13 +200,21 @@ test('hidden at the Continue prompt: the prompt waits, and the Enter that resume
 test('hidden during a cinematic: the shot holds behind the menu and ends after Resume', async ({ page }) => {
 	await bootGame(page, 'pause-hidden-cinematic', 'renderer=none');
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
-	await page.evaluate(() =>
-		(window.__game as unknown as Hook).emit('cinematic:request', { id: 'pause-hidden', focus: { x: 0, y: 0, z: 0 }, distance: 6, pushMs: 200, holdMs: 400, skipAfterMs: 0 }),
-	);
-	expect(await hook<string | null>(page, 'cinematic')).toBe('pause-hidden');
+	// The request and the hide in one task, so a starved runner cannot let the 600 ms shot end before the page hides.
+	const shot = await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		g.emit('cinematic:request', { id: 'pause-hidden', focus: { x: 0, y: 0, z: 0 }, distance: 6, pushMs: 200, holdMs: 400, skipAfterMs: 0 });
+		const started = g.cinematic;
+		Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+		Object.defineProperty(document, 'hidden', { configurable: true, get: () => true });
+		document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+		return started;
+	});
+	expect(shot).toBe('pause-hidden');
 
 	// Away for longer than the whole shot.
-	await away(page, 1500);
+	await page.waitForTimeout(1500);
+	await setHidden(page, false);
 	await expect(menu(page)).toBeVisible();
 	expect(await hook<string | null>(page, 'cinematic')).toBe('pause-hidden');
 	expect(await page.evaluate(() => window.__game!.events)).not.toContain('cinematic:ended');

@@ -25,7 +25,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
   |---|---|
   | In play, wherever a pause press opens the menu: a fight, the generation card, the Continue prompt, a cinematic, the death veil | The menu opens (`game:paused`) |
   | The menu is open | Nothing: it stays on its tab |
-  | The menu has closed but the closing press is still held | That resume is finished and the menu opens again at once; no step runs in between, so `game:resumed` and `game:paused` arrive together |
+  | The menu has closed but the closing press is still held | That resume is finished and the menu opens again at once; no step runs in between, so `game:resumed` and `game:paused` arrive together. A hide in the gap between `dialog.close()` and the dialog's `close` event counts as this case, and that late event is then ignored |
   | The newer-save notice is up | Nothing: the notice keeps the screen |
 
   Showing the page does nothing by itself. Cards, the prompt and cinematics already wait behind the menu (hud/ stops their clocks on `game:paused`; camera/ times its shots in steps), so none is skipped or left stuck, and the press that resumes is held back from them like any closing press. The other hide listeners are untouched: loot/, generation/ and telemetry/ still save, and audio/ still suspends the sound and brings it back on show. settings/ is first in the system list, so its `game:paused` goes out before those run. Only `visibilitychange` is read, not `pagehide` or the window's `blur`: a window that loses focus but stays in view plays on.

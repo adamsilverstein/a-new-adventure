@@ -63,7 +63,7 @@ test.describe('touch', () => {
 	});
 });
 
-test('hiding the page suspends the sound, and showing it picks the music up where it was (#413)', async ({ page }) => {
+test('hiding the page suspends the sound, and showing it picks the music up where it was (#413), behind the pause menu and after Resume (#422)', async ({ page }) => {
 	await bootGame(page, 'audio-hide');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => audioState(page)).toBe('running');
@@ -72,6 +72,8 @@ test('hiding the page suspends the sound, and showing it picks the music up wher
 
 	await page.evaluate(SET_HIDDEN(true));
 	await expect.poll(() => audioState(page)).toBe('suspended');
+	// settings/ paused the game first (#422), so the menu's opening cue was asked for once before the fade.
+	expect(await page.evaluate(() => (window.__game as unknown as { audio: { counts: Record<string, number> } }).audio.counts['ui-open'])).toBe(1);
 	const asleep = await music(page);
 	await page.waitForTimeout(1000);
 	// The context clock stopped, so the music's did too: nothing scheduled, and nothing to catch up on later.
@@ -82,7 +84,15 @@ test('hiding the page suspends the sound, and showing it picks the music up wher
 
 	await page.evaluate(SET_HIDDEN(false));
 	await expect.poll(() => audioState(page)).toBe('running');
+	// The game paused as the page hid (#422), and the music plays on behind the pause menu as it does for any pause.
+	expect(await page.evaluate(() => (window.__game as unknown as { paused: boolean }).paused)).toBe(true);
 	await expect.poll(async () => (await music(page)).notes!, { timeout: 15_000 }).toBeGreaterThan(asleep.notes!);
+
+	await page.locator('#menu-resume').click();
+	await expect.poll(() => page.evaluate(() => (window.__game as unknown as { paused: boolean }).paused)).toBe(false);
+	expect(await audioState(page)).toBe('running');
+	const resumed = (await music(page)).notes!;
+	await expect.poll(async () => (await music(page)).notes!, { timeout: 15_000 }).toBeGreaterThan(resumed);
 });
 
 test('a page hidden before any gesture stays locked when it shows again (#413)', async ({ page }) => {

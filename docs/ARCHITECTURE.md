@@ -12,7 +12,7 @@ flowchart LR
         ctx --- kingdom[KingdomStore] & input[Input] & settings[SettingsStore] & entities[Entities registry]
     end
     subgraph systems["src/systems (one folder per owner)"]
-        settingsS[settings] --> telemetry --> generation --> magic --> world --> player --> enemies --> guardian --> combat --> loot --> story --> juice --> audio --> camera --> hud
+        settingsS[settings] --> telemetry --> generation --> magic --> world --> player --> enemies --> guardian --> combat --> loot --> story --> juice --> audio --> camera --> touch --> hud
     end
     art["src/art (shared library)"]
     systems -- "init(ctx), update(dt), frame()" --> core
@@ -48,6 +48,12 @@ M2 adds these, with M2 issues taking over the M1 folders they change (see the ta
 | [#65](https://github.com/adamsilverstein/a-new-adventure/issues/65), [#71](https://github.com/adamsilverstein/a-new-adventure/issues/71) | `src/systems/guardian/` (new) | The seal guardian, its memory, the seal stone; writes `kingdom.guardians` and `.seals` |
 | [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53), [#54](https://github.com/adamsilverstein/a-new-adventure/issues/54), [#61](https://github.com/adamsilverstein/a-new-adventure/issues/61), [#62](https://github.com/adamsilverstein/a-new-adventure/issues/62) | `src/systems/world/rooms/forest/` (one file per room, sets A and B in `forest/index.ts`) | Forest rooms and their states |
 
+The mobile plan (#367) adds:
+
+| Issue | Folder(s) | What |
+|---|---|---|
+| [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
+
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
 ## Conventions
@@ -80,7 +86,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 
 ### Touch input
 
-`ctx.input.touch` is the way in for on-screen controls. Nothing in core draws one.
+`ctx.input.touch` is the way in for on-screen controls. Nothing in core draws one. touch/ (#424) draws the stick and the four action buttons.
 
 | Call | Does |
 |---|---|

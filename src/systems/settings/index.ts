@@ -136,50 +136,68 @@ export function createSettingsSystem(): GameSystem {
 		const output = el('output');
 		output.htmlFor.add(id);
 		output.id = `${id}-value`;
-		input.addEventListener('input', () => {
+		// Only a real change: a finger that lifts where the slider already was saves nothing.
+		const save = () => {
 			const value = Number(input.value);
-			ctx.settings.set({ [def.key]: value } as Partial<Settings>);
-		});
+			if (value !== ctx.settings.get()[def.key]) ctx.settings.set({ [def.key]: value } as Partial<Settings>);
+		};
+		const show = (value: number) => {
+			input.value = String(value);
+			output.textContent = def.format(Number(input.value));
+			input.setAttribute('aria-valuetext', output.textContent);
+		};
 		sliders.set(def.key, { input, output });
 		const label = def.key === 'screenShake' ? t('settings.shakeStrength') : t(`settings.${def.key}`);
 		const row = el('div', { className: 'ana-row ana-slider' }, el('label', { htmlFor: id }, label), input, output);
-		slideByTouch(row, input);
+		const held = holdForLift(row, input, show, save, () => show(ctx.settings.get()[def.key]));
+		// A finger's change shows at once and is saved when it lifts.
+		input.addEventListener('input', () => (held() ? show(Number(input.value)) : save()));
 		return row;
 	}
 
 	/**
-	 * In the touch layout the row works its slider (#427). The slider takes no finger there (settings.css):
-	 * a browser jumps it to a finger that may only be starting a scroll. A slide along it sets it, and so does a tap.
+	 * A finger on a slider (#427). What it does is saved when it lifts, since until then the browser may
+	 * take the drag for a scroll (pointercancel), and the slider goes back to where it was. In the touch
+	 * layout the slider takes no pointer (settings.css), because a browser jumps it to a finger as it lands:
+	 * the row sets it there, on a slide along it or a tap. Returns whether a finger is on it now.
 	 */
-	function slideByTouch(row: HTMLElement, input: HTMLInputElement): void {
-		let finger: { id: number; x: number; y: number; sliding: boolean } | null = null;
+	function holdForLift(row: HTMLElement, input: HTMLInputElement, show: (value: number) => void, save: () => void, restore: () => void): () => boolean {
+		/** `ours`: the row is working the slider. `touch`: a finger, whose change waits. */
+		let down: { id: number; x: number; y: number; sliding: boolean; ours: boolean; touch: boolean } | null = null;
 		const set = (x: number) => {
 			const box = input.getBoundingClientRect();
 			const along = Math.min(1, Math.max(0, (x - box.left - THUMB_PX / 2) / (box.width - THUMB_PX)));
 			// The input rounds this to its own step.
-			input.value = String(Number(input.min) + along * (Number(input.max) - Number(input.min)));
-			input.dispatchEvent(new Event('input', { bubbles: true }));
+			show(Number(input.min) + along * (Number(input.max) - Number(input.min)));
+			if (!down?.touch) save();
 		};
 		row.addEventListener('pointerdown', (e) => {
 			const box = input.getBoundingClientRect();
-			if (dialog.dataset.device !== 'touch' || e.clientX < box.left || e.clientX > box.right) return;
-			finger = { id: e.pointerId, x: e.clientX, y: e.clientY, sliding: false };
-			row.setPointerCapture(e.pointerId);
+			const ours = dialog.dataset.device === 'touch';
+			const touch = e.pointerType === 'touch';
+			if (down || (!ours && !touch) || e.clientX < box.left || e.clientX > box.right) return;
+			down = { id: e.pointerId, x: e.clientX, y: e.clientY, sliding: false, ours, touch };
+			if (ours) row.setPointerCapture(e.pointerId);
 		});
 		row.addEventListener('pointermove', (e) => {
-			if (finger?.id !== e.pointerId) return;
-			const dx = Math.abs(e.clientX - finger.x);
-			// Mostly up or down is a scroll, which the browser takes over (pointercancel).
-			if (!finger.sliding && (dx < SLIDE_AFTER_PX || dx < Math.abs(e.clientY - finger.y))) return;
-			finger.sliding = true;
+			if (down?.id !== e.pointerId || !down.ours) return;
+			const dx = Math.abs(e.clientX - down.x);
+			if (!down.sliding && (dx < SLIDE_AFTER_PX || dx < Math.abs(e.clientY - down.y))) return;
+			down.sliding = true;
 			set(e.clientX);
 		});
 		row.addEventListener('pointerup', (e) => {
-			if (finger?.id !== e.pointerId) return;
-			if (!finger.sliding) set(e.clientX);
-			finger = null;
+			if (down?.id !== e.pointerId) return;
+			if (down.ours && !down.sliding) set(e.clientX);
+			down = null;
+			save();
 		});
-		row.addEventListener('pointercancel', () => (finger = null));
+		row.addEventListener('pointercancel', (e) => {
+			if (down?.id !== e.pointerId) return;
+			down = null;
+			restore();
+		});
+		return () => !!down?.touch;
 	}
 
 	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap', label: string, hint?: string): HTMLElement {
@@ -869,12 +887,10 @@ export function createSettingsSystem(): GameSystem {
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
 			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
-			dialog.addEventListener('click', () => layoutFor(footDevice));
-			c.bus.on('magic:changed', ({ mods }) => (spellId = mods.spell?.id ?? null));
-
-			const onKey = (e: KeyboardEvent) => {
-				if (capture && (capture.device === 'keyboard' || e.code === 'Escape')) {
-					// Swallow the key so it neither moves the heir nor closes the dialog.
+			// Not a tap in the binding rows: a finger on a laptop's screen rebinds too, and the rows would go from under it.
+			dialog.addEventListener('click', (e) => {
+				// By the path: a chip that was ta			dialog.addEventListener('click', () => layoutFor(footDevice));
+				// Swallow the key so it neither moves the heir nor closes the dialog.
 					e.preventDefault();
 					e.stopImmediatePropagation();
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);

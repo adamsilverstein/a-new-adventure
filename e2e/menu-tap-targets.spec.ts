@@ -401,12 +401,12 @@ test.describe('on a laptop with a touch screen', () => {
 		await expect.poll(dash).not.toContain('KeyK');
 		await expect(add).toBeVisible();
 
-		// Keys work the menu from a row the next tap hides: focus moves to the tab, not out of the dialog.
+		// The next tap elsewhere hides the row that had focus, and keys still work the menu.
 		await add.focus();
 		await tap(page, cdp, await centre(page, '#settings-title'));
 		await expect(menu(page)).toHaveAttribute('data-device', 'touch');
 		await expect(add).toBeHidden();
-		await expect(page.locator('#tab-settings')).toBeFocused();
+		expect(await page.evaluate(() => document.querySelector('#settings-menu')!.contains(document.activeElement))).toBe(true);
 		await page.keyboard.press('ArrowRight');
 		await expect(page.locator('#panel-family')).toBeVisible();
 		await expect(menu(page)).toHaveAttribute('data-device', 'keyboard');

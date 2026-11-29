@@ -577,6 +577,8 @@ export function createSettingsSystem(): GameSystem {
 	function layoutFor(device: InputDevice): void {
 		if (dialog.dataset.device === device) return;
 		dialog.dataset.device = device;
+		// Keys go to the dialog through whatever has focus: it must not be left on a row that is going.
+		if (device === 'touch' && controls.contains(document.activeElement)) tabButtons.get(tab)!.focus();
 		controls.hidden = device === 'touch';
 		// The button that was listening has gone with its row.
 		if (device === 'touch') endCapture(null);
@@ -889,8 +891,15 @@ export function createSettingsSystem(): GameSystem {
 			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
 			// Not a tap in the binding rows: a finger on a laptop's screen rebinds too, and the rows would go from under it.
 			dialog.addEventListener('click', (e) => {
-				// By the path: a chip that was ta			dialog.addEventListener('click', () => layoutFor(footDevice));
-				// Swallow the key so it neither moves the heir nor closes the dialog.
+				// By the path: a chip that was tapped has been redrawn by now, and is in no row.
+				if (footDevice === 'touch' && e.composedPath().includes(controls)) return;
+				layoutFor(footDevice);
+			});
+			c.bus.on('magic:changed', ({ mods }) => (spellId = mods.spell?.id ?? null));
+
+			const onKey = (e: KeyboardEvent) => {
+				if (capture && (capture.device === 'keyboard' || e.code === 'Escape')) {
+					// Swallow the key so it neither moves the heir nor closes the dialog.
 					e.preventDefault();
 					e.stopImmediatePropagation();
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);

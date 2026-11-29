@@ -931,7 +931,7 @@
 	}
 }
 
-/* The row slides it (slideByTouch in index.ts), so a drag that starts on a slider can scroll the panel. */
+/* The row slides it (holdForLift in index.ts), so a drag that starts on a slider can scroll the panel. */
 .ana-menu[data-device='touch'] input[type='range'] {
 	block-size: max(var(--tap), 2.5em);
 	pointer-events: none;

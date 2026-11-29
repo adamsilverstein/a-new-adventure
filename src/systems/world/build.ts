@@ -48,6 +48,9 @@ import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overl
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
 
+/** How far a door frame stands out from each face of its wall, metres. */
+const FRAME_PROUD = 0.08;
+
 /** Seconds a door's seal slab takes to sink into the ground once its seal breaks. */
 const SEAL_SINK_SECONDS = 1.4;
 
@@ -449,8 +452,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 		// South doors sit in the low camera-side wall, so they are low gates.
 		const low = door.side === 'south';
-		const piece = kit.door({ w, low, depth: WALL_THICKNESS + 0.1, seed: seedOf(`door:${door.id}`) });
-		piece.frame.position.z = -0.05;
+		// The frame stands proud of both faces of the wall. Flush with either one, the two surfaces flicker as the camera moves (#435).
+		const piece = kit.door({ w, low, depth: WALL_THICKNESS + 2 * FRAME_PROUD, seed: seedOf(`door:${door.id}`) });
+		// The kit builds the frame 5 cm forward of its own origin; take that back out, then centre it on the wall.
+		piece.frame.position.z = FRAME_PROUD - 0.05;
 		local.add(piece.frame);
 		if (!low) piece.frame.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: door.side }));
 

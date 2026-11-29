@@ -36,17 +36,18 @@
 		"hud.announce.item.gift": "Screen reader only. A gift: ferrymans-coin the first time an heir enters ferry-landing once it is cleared, and bridge-iron from the friendly troll",
 		"hud.announce.item.relic": "Screen reader only. Nothing grants an item from a relic today, so no player hears this yet",
 		"prompt.try-seal": "The interact prompt at a seal stone while its keeper still bars it (screen readers hear \"press E to try the seal\"; sighted players see the key cap)",
-		"seal.barred.troll": "Over the river seal for 4.5 s, with the barred door's knock, when the heir presses E on it and the troll is unresolved this generation and wary: a heir who ran past it, or one who came by the ford (#436)",
-		"seal.barred.troll.friendly": "Over the river seal, as above, when an earlier heir spared the troll and this one reached the seal without passing it (by the ford, old-ford silted)",
-		"seal.barred.old-stag": "Over the forest seal, as above, when the heir reached it without sparing or felling the Old Stag or its fawn this generation",
-		"seal.barred.old-stag.friendly": "Over the forest seal, as above, when the stag or fawn was spared by an earlier heir and this one has not walked past it yet",
-		"seal.barred": "Over a seal whose keeper has no lines of its own. Both keepers have them today, so no player sees this yet"
+		"seal.barred.troll": "A caption at the foot of the screen for 4.5 s, with the barred door's knock, when the heir presses E on the river seal and the troll is unresolved this generation and wary: a heir who ran past it, or one who came by the ford (#436)",
+		"seal.barred.troll.friendly": "A caption, as above, at the river seal when the troll is friendly (an earlier heir spared it, or it let one pass) and this heir reached the seal without passing it (by the ford, old-ford silted)",
+		"seal.barred.old-stag": "A caption, as above, at the forest seal when the heir reached it without sparing or felling the Old Stag or its fawn this generation",
+		"seal.barred.old-stag.friendly": "A caption, as above, at the forest seal for a friendly stag or fawn not yet passed. The glade is the only way to that seal and walking past a friendly keeper opens it, so no player sees this yet",
+		"seal.barred": "A caption, as above, at a seal whose keeper has no lines of its own. Both keepers have them today, so no player sees this yet"
 	},
 	"unsure": [
 		"door.barred.here",
 		"hud.announce.item.stash",
 		"hud.announce.item.relic",
 		"seal.barred.troll.friendly",
-		"seal.barred"
+		"seal.barred",
+		"seal.barred.old-stag.friendly"
 	]
 }

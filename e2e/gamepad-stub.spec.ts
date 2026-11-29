@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bootGame, gotoGame, type GameHook } from './game';
 
-type Hook = GameHook & { ctx: { input: { device: string; move(): { x: number; y: number } } } };
+type Hook = GameHook & { menuTab: string | null; ctx: { input: { device: string; move(): { x: number; y: number } } } };
+type DeskPad = { axes: number[] };
 const input = (page: Page) =>
 	page.evaluate(() => {
 		const input = (window.__game as unknown as Hook).ctx.input;
@@ -15,7 +16,18 @@ async function realPad(page: Page): Promise<void> {
 		const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 0, touched: i === 0, value: i === 0 ? 1 : 0 }));
 		const pad = { connected: true, index: 0, id: 'desk pad', mapping: 'standard', axes: [1, 0, 0, 0], buttons, timestamp: 0 };
 		Navigator.prototype.getGamepads = () => [pad as unknown as Gamepad];
+		(window as unknown as { __deskPad: DeskPad }).__deskPad = pad;
 	});
+}
+
+/** Open the menu on Family, then let the stick go and push it right again: a pad in someone's hands. Returns the tab that is left showing. */
+async function steerFromFamily(page: Page): Promise<string | null> {
+	await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+	for (const x of [0, 1]) {
+		await page.evaluate((to) => void ((window as unknown as { __deskPad: DeskPad }).__deskPad.axes[0] = to), x);
+		await frames(page);
+	}
+	return page.evaluate(() => (window.__game as unknown as Hook).menuTab);
 }
 
 test.describe("the machine's gamepad and the suite (#448)", () => {
@@ -26,6 +38,8 @@ test.describe("the machine's gamepad and the suite (#448)", () => {
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await expect.poll(async () => (await input(page)).device).toBe('gamepad');
 		expect((await input(page)).move.x).toBe(1);
+		// And it works the menu: right on the stick turns Family to Map (#452).
+		expect(await steerFromFamily(page)).toBe('map');
 	});
 
 	for (const [name, open] of [
@@ -41,6 +55,7 @@ test.describe("the machine's gamepad and the suite (#448)", () => {
 				await frames(page);
 				expect(await input(page)).toEqual({ device: 'keyboard', move: { x: 0, y: 0 }, pads: 0 });
 			}
+			expect(await steerFromFamily(page)).toBe('family');
 		});
 	}
 

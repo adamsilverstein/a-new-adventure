@@ -54,6 +54,18 @@ Per device, each action lists its inputs as buttons (activate one to remove it) 
 
 Export telemetry and Copy telemetry emit `telemetry:export` with `format: 'download' | 'clipboard'`; telemetry/ does the rest.
 
+## Touch layout (#427)
+
+While touch is the menu's device the dialog has `data-device="touch"`, and [`settings.css`](settings.css) gives everything a thumb taps at least 44 px both ways: the tabs, Resume, every button, each slider, each switch and the map's rooms. The floor is in px, since a thumb is no smaller at 75% text; past that the em sizes still follow the text size. With a keyboard, a mouse or a pad the attribute names that device and no rule here applies, so the menu is as it was.
+
+- **The device** is `ctx.input.device` as the menu opens, so a phone gets this layout from the start. After that a key or a pad command changes it at once. A tap or a click changes it once the click has landed (the dialog's `click`), so the control under the finger stays put (#404). The footer's hints still swap as the press goes down.
+- **No binding rows.** The keyboard and gamepad tables mean nothing to a thumb, so `.ana-controls` is `hidden`, which takes most of the scrolling out of Settings. A capture that was listening ends, as Esc ends it. The two reset buttons stay.
+- **Switches** keep their drawn size in the middle of the target: the checkbox is 44 px with a clear border round its box. Forced colours get the browser's own checkbox at the full size.
+- **Sliders.** Chromium jumps a range input to a finger as it lands, so a scroll that began on one changed it. Here the slider takes no pointer and its row sets it (`slideByTouch`): a slide along it, or a tap. A drag up or down is left to the browser, which scrolls the panel (`touch-action: pan-y`).
+- **The short map** (`data-compact`) has rows of 44 px in place of 2.6 em.
+
+Not here: the newer-save notice's button, and the header, which is two rows and leaves a 375 px screen a panel about 195 px tall.
+
 ## New kingdom
 
 The last section, in every build (#18). It shows the generation, heir and bank, and a New kingdom button. Pressing it swaps the button for a warning with Keep this kingdom (where New kingdom was, and focused) and Erase and start over. Erase ignores presses for 0.5 s after the question appears, so a double click, double Enter or double A can't reach it. Keep, B and closing the menu all cancel. Erase calls `kingdom.reset()` with a new seed and reloads the page, which boots a fresh generation 1; settings are a separate key and stay. The flow is [`reset.ts`](reset.ts), DOM-free and unit-tested. No browser `confirm()`.

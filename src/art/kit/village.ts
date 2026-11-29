@@ -374,13 +374,18 @@ export interface DoorPiece {
 	leaf: Group;
 }
 
+/** How far a door post stands into its opening, metres. */
+export const DOOR_POST_INSET = 0.03;
+
 /** A timber door frame and plank leaf, `w` wide. `low` for the camera-side gates. */
 export function door({ w, low = false, depth = 0.6, seed = 1 }: { w: number; low?: boolean; depth?: number; seed?: number }): DoorPiece {
 	const postH = low ? 1 : 2.6;
 	const f = new Parts(seed);
+	// Each post stands a little into the opening, so its inner face is never on the plane of the wall's end (#435).
+	const postX = w / 2 + 0.16 - DOOR_POST_INSET;
 	for (const sx of [-1, 1]) {
-		f.add(new BoxGeometry(0.32, postH, depth), { color: PALETTE.timberDark, top: PALETTE.timber, at: [sx * (w / 2 + 0.16), postH / 2, -depth / 2 + 0.05] });
-		f.add(new BoxGeometry(0.4, 0.2, depth + 0.08), { color: PALETTE.stoneDark, at: [sx * (w / 2 + 0.16), 0.1, -depth / 2 + 0.05] });
+		f.add(new BoxGeometry(0.32, postH, depth), { color: PALETTE.timberDark, top: PALETTE.timber, at: [sx * postX, postH / 2, -depth / 2 + 0.05] });
+		f.add(new BoxGeometry(0.4, 0.2, depth + 0.08), { color: PALETTE.stoneDark, at: [sx * postX, 0.1, -depth / 2 + 0.05] });
 	}
 	if (!low) f.add(new BoxGeometry(w + 0.7, 0.32, depth + 0.06), { color: PALETTE.timber, top: 0x9a6a3e, at: [0, postH + 0.16, -depth / 2 + 0.05] });
 	const frame = new Group();

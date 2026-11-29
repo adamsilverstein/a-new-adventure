@@ -2,17 +2,18 @@ import type { GameContext, GameSystem } from '@core/context';
 import { ACTIONS, DEFAULT_BINDINGS, type Action } from '@core/input/bindings';
 import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, START_ROOM } from '../world/rooms';
 import { familyTree } from './family';
+import { nextGoal } from './goal';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
-import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh } from './minimap';
+import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
 import { KingdomReset } from './reset';
-import { renderFamily, renderMap } from './screens';
+import { goalIcon, goalLine, renderFamily, renderMap } from './screens';
 import { StaleNotice } from './stale';
 import { registerSettingsStrings } from './strings';
 import './settings.css';
@@ -79,6 +80,8 @@ export function createSettingsSystem(): GameSystem {
 	let portraits: ReturnType<typeof createFamilyPortraits>;
 	let mapGrid: HTMLElement;
 	let mapDetail: HTMLElement;
+	let mapGoal: HTMLElement;
+	let mapGoalFoot: HTMLElement;
 	let resumeButton: HTMLButtonElement;
 	/** The last focused control, so ui-move plays only when focus really moves (not when a redraw restores it). */
 	let lastFocus: { el: Element; id: string } | null = null;
@@ -199,6 +202,11 @@ export function createSettingsSystem(): GameSystem {
 		mapGrid = el('div', { className: 'map-grid' });
 		mapDetail = el('p', { className: 'map-detail', id: 'map-detail' });
 		mapDetail.setAttribute('aria-live', 'polite');
+		// Pinned to the panel's top (its foot on a short screen), so it stays in view however far the map runs (#437).
+		mapGoal = el('p', { className: 'map-goal', id: 'map-goal' });
+		// The short screen shows this copy over the footer instead (see settings.css). The first one is the one read out.
+		mapGoalFoot = el('p', { className: 'map-goal-foot', hidden: true });
+		mapGoalFoot.setAttribute('aria-hidden', 'true');
 		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 		mapGrid.addEventListener('keydown', (e) => {
 			const dir = ARROWS[e.key];
@@ -232,7 +240,9 @@ export function createSettingsSystem(): GameSystem {
 				kingdomSection(),
 			);
 		const familyPanel = el('div', { className: 'ana-menu-body', id: 'panel-family' }, el('p', { className: 'ana-hint' }, t('family.hint')), familyList);
-		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, el('p', { className: 'ana-hint' }, t('map.hint')), mapGrid, mapDetail);
+		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, mapGoal, el('p', { className: 'ana-hint' }, t('map.hint')), mapGrid, mapDetail);
+		// The goal line describes the whole map, so it is read on the way in to it.
+		mapPanel.setAttribute('aria-describedby', mapGoal.id);
 		for (const [id, panel] of [['settings', settingsPanel], ['family', familyPanel], ['map', mapPanel]] as const) {
 			panel.setAttribute('role', 'tabpanel');
 			panel.setAttribute('aria-labelledby', `tab-${id}`);
@@ -246,6 +256,7 @@ export function createSettingsSystem(): GameSystem {
 			familyPanel,
 			mapPanel,
 			footer,
+			mapGoalFoot,
 		);
 	}
 
@@ -348,7 +359,14 @@ export function createSettingsSystem(): GameSystem {
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();
-		if (next === 'map') relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId), ROOMS);
+		mapGoalFoot.hidden = next !== 'map';
+		if (next === 'map') {
+			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
+			// The star stands beside the line only while one is on the map.
+			for (const line of [mapGoal, mapGoalFoot]) line.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
+			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
+			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
+		}
 		fitFooter();
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
@@ -451,7 +469,7 @@ export function createSettingsSystem(): GameSystem {
 	function drawMinimap(roomId: string | null): void {
 		if (!roomId) return;
 		const save = ctx.kingdom.get();
-		const known = mapRooms(save, ROOMS, roomId, layout);
+		const known = mapRooms(save, ROOMS, roomId, layout, nextGoal(save, ROOMS, START_ROOM, roomId));
 		const box = ctx.overlay.getBoundingClientRect();
 		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
 		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms. A south edge
@@ -463,7 +481,7 @@ export function createSettingsSystem(): GameSystem {
 		for (let reach = MINIMAP_REACH.y; reach >= 1; reach--) {
 			for (const stretch of ['both', 'near', 'none'] as const) {
 				const cells = minimapCells(known, save.generation, reach, stretch);
-				minimap.render(cells, missedFresh(known, save.generation, cells));
+				minimap.render(cells, missedFresh(known, save.generation, cells), missedGoal(known, cells));
 				const { scale, fits } = minimapScale(minimap.naturalSize(), room, minimapFloor(reach));
 				if (fits) {
 					minimap.setScale(scale);
@@ -478,7 +496,7 @@ export function createSettingsSystem(): GameSystem {
 		// once even the heir's row is too small.
 		for (const stretch of ['both', 'near', 'none'] as const) {
 			const cells = minimapCells(known, save.generation, 0, stretch);
-			minimap.render(cells, missedFresh(known, save.generation, cells));
+			minimap.render(cells, missedFresh(known, save.generation, cells), missedGoal(known, cells));
 			const scale = Math.min(minimapScale(minimap.naturalSize(), room, 0).scale, wider);
 			if (scale >= MINIMAP_UNREADABLE_SCALE || stretch === 'none') {
 				minimap.setScale(Math.max(scale, 0.01));
@@ -736,6 +754,8 @@ export function createSettingsSystem(): GameSystem {
 			};
 			window.addEventListener('resize', refit);
 			cleanups.push(() => window.removeEventListener('resize', refit));
+			// A broken seal moves the goal on, and opens the way its door kept shut (#437).
+			c.bus.on('seal:broken', () => drawMinimap(c.entities.currentRoomId));
 			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
 			c.bus.on('cinematic:ended', () => minimap.block('cinematic', false));
 			c.bus.on('player:died', () => minimap.block('dead', true));
@@ -746,6 +766,14 @@ export function createSettingsSystem(): GameSystem {
 				current: minimap.root.querySelector<HTMLElement>('[data-current]')?.dataset.room ?? null,
 				fresh: [...minimap.root.querySelectorAll<HTMLElement>('[data-fresh]')].map((e) => e.dataset.room),
 				edges: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-edge:not([hidden])')].map((e) => (e.classList.contains('minimap-edge-north') ? 'north' : 'south')),
+				// #437: the ways not yet taken as drawn, and where the goal's mark is: on a room, on a way, or on the box's edge.
+				ways: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-way')].map((e) => ({ room: e.parentElement?.dataset.room, side: e.dataset.side })),
+				goal: {
+					seal: nextGoal(c.kingdom.get(), ROOMS, START_ROOM, c.entities.currentRoomId)?.seal.sealId ?? null,
+					room: minimap.root.querySelector<HTMLElement>('.minimap-room[data-goal]')?.dataset.room ?? null,
+					way: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-way[data-goal]')].map((e) => ({ room: e.parentElement?.dataset.room, side: e.dataset.side }))[0] ?? null,
+					edge: minimap.root.querySelector<HTMLElement>('.minimap-goal-edge:not([hidden])')?.dataset.side ?? null,
+				},
 			}));
 			c.bus.on('kingdom:stale', () => {
 				// The menu steps aside, and the game stays paused behind the notice: nothing more can be saved here.

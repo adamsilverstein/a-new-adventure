@@ -2,6 +2,7 @@ import { t } from '@core/strings';
 import type { HeirLook, ItemSource, RoomId } from '@core/types';
 import type { DoorTell, RoomDef } from '../world/rooms';
 import type { GuardianDeed, HeirEntry, HeirFind } from './family';
+import type { Goal } from './goal';
 import { mapBands, type MapRoom } from './mapgrid';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -54,6 +55,8 @@ const TELL_ICONS: Record<DoorTell['kind'], string> = {
 
 export const tellIcon = (kind: DoorTell['kind']) => svg('0 0 16 16', `map-icon map-tell-${kind}`, { d: TELL_ICONS[kind] });
 const stashIcon = () => svg('0 0 16 16', 'map-mark map-stash', { d: 'M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z M8 5v5 M5.5 7.5h5' });
+/** The goal's mark (#437): a star, on the seal's room or on the way towards it. */
+export const goalIcon = (className = 'map-goal-star') => svg('0 0 16 16', className, { d: 'M8 1l2.1 4.6 5 .5-3.8 3.3 1.1 4.9L8 11.8l-4.4 2.5 1.1-4.9L.9 6.1l5-.5z', fill: 'currentColor', stroke: 'none' });
 const relicIcon = () => svg('0 0 16 16', 'map-mark map-relic', { d: 'M5 5h6l2 4c1 3-1 6-5 6s-6-3-5-6z M6 5l-1-3h6l-1 3' });
 
 /** Cheap, stable hash of a seed to [0, 1). */
@@ -143,6 +146,9 @@ export const guardianLine = (deed: Pick<GuardianDeed, 'area' | 'outcome'>) => t(
 
 export const sealLine = (seal: { area: string | null }) => byArea('family.seal', seal.area);
 
+/** The order a room's ways are read out in. */
+const SIDES = ['north', 'east', 'south', 'west'] as const;
+
 const LIST = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
 
 /** "After they fell, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
@@ -216,8 +222,33 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const change = room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged');
 	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
 	if (room.stash) notes.push(t('map.stash'));
-	if (room.current) notes.push(t('map.here'));
-	return (notesFirst ? [name, ...notes, change] : [name, change, ...notes]).join('. ') + '.';
+	// Where to go next (#437). On the short screen these come last: the goal has its own line there, and the cut must spare the coins.
+	const ways: string[] = [];
+	if (room.goal) ways.push(t('map.goal.here'));
+	const sides = SIDES.filter((side) => room.ways.some((w) => w.side === side)).map((side) => t(`map.side.${side}`));
+	if (sides.length) ways.push(t('map.way', { sides: LIST.format(sides) }));
+	const leads = room.ways.find((w) => w.goal);
+	if (leads) ways.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
+	const here = room.current ? [t('map.here')] : [];
+	return (notesFirst ? [name, ...notes, ...here, change, ...ways] : [name, change, ...notes, ...ways, ...here]).join('. ') + '.';
+}
+
+/**
+ * The Map tab's goal line (#437): the next seal by its region, then where its mark is on the map.
+ * With every seal broken it says so.
+ */
+export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>): string {
+	if (!goal) return t('map.goal.done');
+	const next = byArea('map.goal', goal.seal.area);
+	if (goal.known) return t('map.goal.known', { goal: next, room: inSentence(roomName(rooms, goal.seal.roomId)) });
+	return goal.way ? t('map.goal.way', { goal: next, room: inSentence(roomName(rooms, goal.way.roomId)) }) : next;
+}
+
+/** Where the map's view starts in `panel`: its top edge, or the foot of the goal line while that is pinned there (#437). */
+function viewTop(panel: HTMLElement): number {
+	const top = panel.getBoundingClientRect().top + panel.clientTop;
+	const goal = panel.querySelector<HTMLElement>(':scope > .map-goal');
+	return goal && getComputedStyle(goal).position === 'sticky' ? Math.max(top, goal.getBoundingClientRect().bottom) : top;
 }
 
 /**
@@ -276,6 +307,15 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			'button',
 			{ type: 'button', className: 'map-room', id: `map-${room.roomId}` },
 			...room.links.map((side) => el('span', { className: `map-link map-link-${side}` })),
+			...room.ways.map((way) => {
+				// A ring in the gap on the door's side, or the goal's star when the way leads to the next seal.
+				const stub = el('span', { className: `map-way map-way-${way.side}` }, way.goal ? goalIcon() : '');
+				stub.dataset.side = way.side;
+				if (way.shift) stub.dataset.shift = String(way.shift);
+				if (way.goal) stub.dataset.goal = 'true';
+				return stub;
+			}),
+			room.goal ? goalIcon('map-goal-star map-goal-here') : '',
 			room.tell ? tellIcon(room.tell.kind) : '',
 			el('span', { className: 'map-name' }, roomName(rooms, room.roomId)),
 			marks,
@@ -289,6 +329,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		if (room.current) cell.setAttribute('aria-current', 'location');
 		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
+		if (room.goal) cell.dataset.goal = 'true';
 		if (marked) cell.dataset.marks = String(marked);
 		// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
 		const reveal = () => {
@@ -299,7 +340,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const box = cell.getBoundingClientRect();
 			const under = box.bottom + ring - detail.getBoundingClientRect().top;
 			// `nearest` parks a room flush with the panel's top edge, which would clip its ring there.
-			const over = panel.getBoundingClientRect().top + panel.clientTop - (box.top - ring);
+			const over = viewTop(panel) - (box.top - ring);
 			if (under > 0) panel.scrollTop += under;
 			else if (over > 0) panel.scrollTop -= over;
 			// And sideways, where a map wider than the panel scrolls (#364).
@@ -316,7 +357,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const box = cell.getBoundingClientRect();
 			const view = panel.getBoundingClientRect();
 			const left = view.left + panel.clientLeft;
-			return box.bottom > view.top + panel.clientTop && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
+			return box.bottom > viewTop(panel) && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
 		};
 		cell.addEventListener('focus', () => {
 			// On a later reline only while the room still has focus and was not scrolled out of view: a map taken

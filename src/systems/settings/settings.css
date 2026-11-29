@@ -577,6 +577,181 @@
 }
 
 /*
+ * Where to go next (#437). A ring in the gap is a way nobody has taken; the goal is a star, on the
+ * seal's room or in place of the ring on the way towards it. Shapes, so neither reads by colour alone.
+ */
+.map-goal,
+.map-goal-foot,
+.map-grid {
+	--map-goal: #8fe3ff;
+}
+
+.map-goal,
+.map-goal-foot {
+	display: flex;
+	align-items: center;
+	gap: 0.4em;
+	background: var(--menu-bg);
+}
+
+.map-goal {
+	/*
+	 * Pinned to the top of the scrolling panel, as the room's line is to its foot, so the goal stays
+	 * in view however far the map runs. Out over the panel's padding, and to its left edge when a wide map scrolls.
+	 */
+	position: sticky;
+	inset-block-start: -0.5em;
+	inset-inline-start: -1.25em;
+	z-index: 2;
+	margin: -0.5em -1.25em 0.4em;
+	padding: 0.4em 1.25em;
+	border-block-end: 0.1em solid var(--menu-line);
+}
+
+/*
+ * The short screen's panel is barely one room tall (#364), with no row to spare. There a copy of
+ * the line lies over the footer, which holds only the status line then, and that is only written
+ * on the Settings tab. The line in the panel stays where it is, unseen and unpinned: taking it out
+ * of the panel's flow there stopped the browser holding the map still through a resize (#396).
+ * One line; each room's own line and the labels carry the rest.
+ */
+.ana-menu[data-compact] .map-goal {
+	position: static;
+	visibility: hidden;
+}
+
+.map-goal-foot {
+	display: none;
+}
+
+.ana-menu[data-compact] .map-goal-foot:not([hidden]) {
+	position: absolute;
+	inset-block-end: 0.1em;
+	inset-inline: 0.2em;
+	display: flex;
+	margin: 0;
+	padding: 0.15em 1.05em;
+}
+
+.ana-menu[data-compact] .map-goal-text {
+	min-inline-size: 0;
+	overflow: hidden;
+	white-space: nowrap;
+	text-overflow: ellipsis;
+}
+
+.map-goal-star {
+	flex: none;
+	inline-size: 1.1em;
+	block-size: 1.1em;
+	color: var(--map-goal);
+	filter: drop-shadow(0 0 0.1em #000);
+}
+
+.map-way {
+	position: absolute;
+	box-sizing: border-box;
+	inline-size: 0.56em;
+	block-size: 0.56em;
+	border: 0.13em solid var(--menu-fg);
+	border-radius: 50%;
+}
+
+.map-way[data-goal] {
+	display: grid;
+	inline-size: 1.1em;
+	block-size: 1.1em;
+	border: 0;
+	border-radius: 0;
+}
+
+.map-way-north,
+.map-way-south {
+	inset-inline-start: calc(50% - 0.28em);
+}
+
+.map-way-north {
+	inset-block-start: -0.74em;
+}
+
+.map-way-south {
+	inset-block-end: -0.74em;
+}
+
+.map-way-east,
+.map-way-west {
+	inset-block-start: calc(50% - 0.28em);
+}
+
+.map-way-east {
+	inset-inline-end: -0.74em;
+}
+
+.map-way-west {
+	inset-inline-start: -0.74em;
+}
+
+.map-way-north[data-goal],
+.map-way-south[data-goal] {
+	inset-inline-start: calc(50% - 0.55em);
+}
+
+.map-way-east[data-goal],
+.map-way-west[data-goal] {
+	inset-block-start: calc(50% - 0.55em);
+}
+
+.map-way-north[data-goal] {
+	inset-block-start: -1em;
+}
+
+.map-way-south[data-goal] {
+	inset-block-end: -1em;
+}
+
+.map-way-east[data-goal] {
+	inset-inline-end: -1em;
+}
+
+.map-way-west[data-goal] {
+	inset-inline-start: -1em;
+}
+
+/* Two doors in one wall (woodcutter camp's north): each mark keeps to its own end. */
+.map-way-north[data-shift='-1'],
+.map-way-south[data-shift='-1'] {
+	translate: -1.8em 0;
+}
+
+.map-way-north[data-shift='1'],
+.map-way-south[data-shift='1'] {
+	translate: 1.8em 0;
+}
+
+.map-way-east[data-shift='-1'],
+.map-way-west[data-shift='-1'] {
+	translate: 0 -0.9em;
+}
+
+.map-way-east[data-shift='1'],
+.map-way-west[data-shift='1'] {
+	translate: 0 0.9em;
+}
+
+/* The seal's own room: a ring round it and the star across its lower corner, clear of the name, the tell and the marks. */
+.ana-menu .map-room[data-goal] {
+	box-shadow: 0 0 0 0.16em var(--map-goal);
+}
+
+.map-goal-here {
+	position: absolute;
+	inset-block-end: -0.7em;
+	inset-inline-start: -0.7em;
+	inline-size: 1.6em;
+	block-size: 1.6em;
+}
+
+/*
  * The selected room's description. Pinned to the foot of the scrolling panel while the map runs on
  * below it, so a room picked by key or pad is always described in view (#336).
  */
@@ -708,7 +883,9 @@
 	--mm-room: #f4efe6;
 	--mm-here: #f0c35a;
 	--mm-fresh: #ff8a3d;
+	--mm-goal: #8fe3ff;
 	--mm-gap: 0.55em;
+	--mm-star: polygon(50% 0%, 62% 34%, 98% 36%, 69% 58%, 79% 93%, 50% 72%, 21% 93%, 31% 58%, 2% 36%, 38% 34%);
 
 	position: absolute;
 	inset-block-start: 4em;
@@ -824,6 +1001,161 @@
 .minimap-edge-south {
 	inset-block-end: -0.45em;
 	border-block-start: 0.4em solid var(--mm-fresh);
+}
+
+/*
+ * Where to go next (#437). A way nobody has taken is a small ring outside the room's wall; the goal is
+ * a star, in the seal's room (with a ring round the room) or in place of the ring on the way towards it.
+ * All of it is drawn outside the grid's own box, so the fit (#245) measures the same rooms as before.
+ */
+.minimap-way {
+	position: absolute;
+	box-sizing: border-box;
+	inline-size: 0.4em;
+	block-size: 0.4em;
+	border: 0.1em solid var(--mm-room);
+	border-radius: 50%;
+}
+
+.minimap-way[data-goal] {
+	inline-size: 0.64em;
+	block-size: 0.64em;
+	border: 0;
+	border-radius: 0;
+	background: var(--mm-goal);
+	clip-path: var(--mm-star);
+}
+
+.minimap-way-north,
+.minimap-way-south {
+	inset-inline-start: calc(50% - 0.2em);
+}
+
+.minimap-way-east,
+.minimap-way-west {
+	inset-block-start: calc(50% - 0.2em);
+}
+
+.minimap-way-north {
+	inset-block-end: calc(100% + 0.15em);
+}
+
+.minimap-way-south {
+	inset-block-start: calc(100% + 0.15em);
+}
+
+.minimap-way-east {
+	inset-inline-start: calc(100% + 0.15em);
+}
+
+.minimap-way-west {
+	inset-inline-end: calc(100% + 0.15em);
+}
+
+.minimap-way-north[data-goal],
+.minimap-way-south[data-goal] {
+	inset-inline-start: calc(50% - 0.32em);
+}
+
+.minimap-way-east[data-goal],
+.minimap-way-west[data-goal] {
+	inset-block-start: calc(50% - 0.32em);
+}
+
+.minimap-way-north[data-goal] {
+	inset-block-end: 100%;
+}
+
+.minimap-way-south[data-goal] {
+	inset-block-start: 100%;
+}
+
+.minimap-way-east[data-goal] {
+	inset-inline-start: 100%;
+}
+
+.minimap-way-west[data-goal] {
+	inset-inline-end: 100%;
+}
+
+.minimap-way-north[data-shift='-1'],
+.minimap-way-south[data-shift='-1'] {
+	translate: -0.6em 0;
+}
+
+.minimap-way-north[data-shift='1'],
+.minimap-way-south[data-shift='1'] {
+	translate: 0.6em 0;
+}
+
+.minimap-way-east[data-shift='-1'],
+.minimap-way-west[data-shift='-1'] {
+	translate: 0 -0.4em;
+}
+
+.minimap-way-east[data-shift='1'],
+.minimap-way-west[data-shift='1'] {
+	translate: 0 0.4em;
+}
+
+.minimap-room[data-goal='true'] {
+	outline: 0.1em solid var(--mm-goal);
+	outline-offset: 0.1em;
+}
+
+.minimap-room[data-goal='true']::before {
+	content: '';
+	position: absolute;
+	inset-block-start: calc(50% - 0.45em);
+	inset-inline-start: calc(50% - 0.45em);
+	inline-size: 0.9em;
+	block-size: 0.9em;
+	background: var(--mm-goal);
+	clip-path: var(--mm-star);
+}
+
+/* The heir is in the seal's room: the star goes dark on the filled room. */
+.minimap-room[data-goal='true'][data-current='true']::before {
+	background: #15131a;
+}
+
+/* The goal's mark is off the map: a star on the box's edge on that side, beside the fresh arrow's place. */
+.minimap-goal-edge {
+	position: absolute;
+	inline-size: 0.8em;
+	block-size: 0.8em;
+	background: var(--mm-goal);
+	clip-path: var(--mm-star);
+}
+
+.minimap-goal-edge[hidden] {
+	display: none;
+}
+
+.minimap-goal-edge[data-side='north'],
+.minimap-goal-edge[data-side='south'] {
+	inset-inline-start: calc(50% - 1.4em);
+}
+
+.minimap-goal-edge[data-side='north'] {
+	inset-block-start: -0.4em;
+}
+
+.minimap-goal-edge[data-side='south'] {
+	inset-block-end: -0.4em;
+}
+
+.minimap-goal-edge[data-side='east'],
+.minimap-goal-edge[data-side='west'] {
+	inset-block-start: calc(50% - 0.4em);
+}
+
+.minimap-goal-edge[data-side='east'] {
+	inset-inline-end: -0.4em;
+}
+
+.minimap-goal-edge[data-side='west'] {
+	inset-inline-start: -0.4em;
 }
 
 @media (prefers-reduced-motion: reduce) {

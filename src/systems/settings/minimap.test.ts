@@ -15,6 +15,8 @@ const room = (roomId: string, x: number, y: number, extra: Partial<MapRoom> = {}
 	relics: [],
 	stash: false,
 	links: [],
+	ways: [],
+	goal: false,
 	...extra,
 });
 

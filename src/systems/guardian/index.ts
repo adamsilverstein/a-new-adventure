@@ -24,7 +24,7 @@ import {
 	type FighterAction,
 } from './fighter';
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
-import { DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
+import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { GIFT_BEATS, giftAt } from './gift';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
@@ -69,6 +69,8 @@ interface Seal {
 	breakMs: number | null;
 	/** ms since its break's show ended (played or skipped): the caption is up and the way on is lit. Null otherwise. */
 	afterMs: number | null;
+	/** `clock` when it last answered a heir its keeper bars, so a mashed key says the line once. */
+	answeredAt: number;
 	unregister: () => void;
 }
 
@@ -138,6 +140,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
 	let hold: Hold | null = null;
+	/** Seconds of simulation, for the barred seal's repeat. */
+	let clock = 0;
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
@@ -464,6 +468,19 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		startShow(s);
 	}
 
+	/**
+	 * A seal its keeper still bars answers the heir (#436): a line over the stone that says who
+	 * keeps it and what to do, and the barred door's dull knock. Once per `SEAL_ANSWER.repeat`.
+	 */
+	function answerBarred(s: Seal): void {
+		if (sealBroken(s.sealId) || sealReady(s.sealId) || clock - s.answeredAt < SEAL_ANSWER.repeat) return;
+		s.answeredAt = clock;
+		const keeper = SEAL_KEEPERS[s.sealId];
+		const friendly = !!keeper && dispositionFor(normaliseMemory(ctx.kingdom.get().guardians[keeper])) === 'friendly';
+		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: s.x, y: 1, z: s.z } });
+		ctx.bus.emit('bark:show', { id: 'seal-barred', text: t(barredSealLine(keeper, friendly)), speaker: null, position: { x: s.x, y: 2.4, z: s.z }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' });
+	}
+
 	/** Push the camera in on the seal and stage the break, then the montage of what the family changed. */
 	function startShow(s: Seal): void {
 		endShow();
@@ -525,17 +542,29 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			z: prop.z,
 			breakMs: sealBroken(prop.id) ? SPENT : null,
 			afterMs: null,
+			answeredAt: -Infinity,
 			unregister: () => {},
 		};
-		s.unregister = ctx.entities.interactables.add({
+		const at = { roomId, position: () => ({ x: prop.x, y: 0.8, z: prop.z }), radius: 2 };
+		const unregisterBreak = ctx.entities.interactables.add({
+			...at,
 			id: `seal:${prop.id}`,
-			roomId,
-			position: () => ({ x: prop.x, y: 0.8, z: prop.z }),
-			radius: 2,
 			prompt: 'prompt.break-seal',
 			enabled: () => !sealBroken(prop.id) && sealReady(prop.id),
 			interact: () => breakSeal(s),
 		});
+		// Its keeper still bars it: the stone takes the press and says why, under its own prompt.
+		const unregisterBarred = ctx.entities.interactables.add({
+			...at,
+			id: `seal:${prop.id}:barred`,
+			prompt: 'prompt.try-seal',
+			enabled: () => !sealBroken(prop.id) && !sealReady(prop.id),
+			interact: () => answerBarred(s),
+		});
+		s.unregister = () => {
+			unregisterBreak();
+			unregisterBarred();
+		};
 		return s;
 	}
 
@@ -716,6 +745,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			rng = c.rng.fork('guardian');
 			registerStrings({
 				'prompt.break-seal': 'Break the seal',
+				'prompt.try-seal': 'Try the seal',
+				// A seal its keeper still bars (#436), by keeper: SEAL_BARRED in tuning.ts.
+				'seal.barred': 'The seal holds. Its keeper still guards it.',
+				'seal.barred.old-stag': 'The seal holds. Its keeper in the glade still guards it. Spare it or fell it.',
+				'seal.barred.old-stag.friendly': 'The seal holds. Its keeper in the glade still guards it. Go to it, and it will let you by.',
+				'seal.barred.troll': 'The seal holds. The troll on the bridge still keeps it. Pay it, spare it or fell it.',
+				'seal.barred.troll.friendly': 'The seal holds. The troll on the bridge still keeps it. Go to it, and it will let you by.',
 				// Says the troll's toll, TOLLS.troll (the test keeps them in step).
 				'prompt.pay-toll': 'Pay 30',
 				// Display names by form (the damageable's subkind), for hud/'s guardian bar.
@@ -830,7 +866,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				};
 			});
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
-			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
+			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), barred: !sealBroken(seal.sealId) && !sealReady(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
@@ -852,6 +888,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}) as never);
 		},
 		update(dt) {
+			clock += dt;
 			if (show) {
 				show.ms += dt * 1000;
 				if (seal && seal.breakMs !== null && seal.breakMs < SPENT) seal.breakMs = show.ms;

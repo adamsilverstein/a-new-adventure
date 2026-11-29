@@ -12,7 +12,7 @@ import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
-import { DECK_BAR, FORMS, KNEEL_GRACE, sealCaption, TOLLS, TROLL } from './tuning';
+import { barredSealLine, DECK_BAR, FORMS, KNEEL_GRACE, SEAL_ANSWER, SEAL_BARRED, SEAL_KEEPERS, sealCaption, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
 const glade: RoomDef = {
@@ -291,6 +291,115 @@ describe('the caption after a seal breaks', () => {
 		expect(sealCaption('seal-stone', false)).toBe('seal.after');
 		expect(sealCaption('river-seal', false)).toBe('seal.after.river');
 		expect(sealCaption('other', true)).toBe('seal.after');
+	});
+});
+
+describe('a seal its keeper still bars (#436)', () => {
+	const barred = (s: ReturnType<typeof setup>, sealId: string) => s.entities.interactables.get(`seal:${sealId}:barred`)!;
+	const lines = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'bark:show').map((e) => e.payload as { id: string; text: string; speaker: string | null; position: { x: number; z: number } | null });
+	const knocks = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'fx:sound' && (e.payload as { cue: string }).cue === 'blocked').length;
+
+	it('has lines for every keeper, and a plain one for a keeper without', () => {
+		for (const keeper of Object.values(SEAL_KEEPERS)) {
+			const own = SEAL_BARRED[keeper]!;
+			expect(barredSealLine(keeper, false)).toBe(own.wary);
+			expect(barredSealLine(keeper, true)).toBe(own.friendly);
+			// Registered, not a bare key.
+			for (const key of [own.wary, own.friendly]) expect(t(key)).not.toBe(key);
+		}
+		expect(barredSealLine('nobody', false)).toBe('seal.barred');
+		expect(barredSealLine(undefined, true)).toBe('seal.barred');
+	});
+
+	it('answers a heir who ran past the troll: a prompt at the stone, a line that names the troll, and a knock', () => {
+		const s = setup();
+		s.enter('test-deck');
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(false);
+		const stone = barred(s, 'river-seal');
+		expect(stone.enabled()).toBe(true);
+		expect(t(stone.prompt)).toBe('Try the seal');
+		expect((s.debugSnapshot().seal as { barred: boolean }).barred).toBe(true);
+		stone.interact();
+		expect(lines(s)).toEqual([{ id: 'seal-barred', text: t('seal.barred.troll'), speaker: null, position: { x: 0, y: 2.4, z: -2 }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' }]);
+		expect(t('seal.barred.troll')).toContain('troll');
+		expect(knocks(s)).toBe(1);
+		expect(s.kingdom.get().seals['river-seal']).toBeUndefined();
+	});
+
+	it('says the line once however often the key is mashed, and again after the repeat', () => {
+		const s = setup();
+		s.enter('test-deck');
+		s.enter('river-seal');
+		const stone = barred(s, 'river-seal');
+		for (let i = 0; i < 20; i++) {
+			stone.interact();
+			s.step(0.1);
+		}
+		expect(lines(s)).toHaveLength(1);
+		expect(knocks(s)).toBe(1);
+		s.step(SEAL_ANSWER.repeat - 2 + 0.1);
+		stone.interact();
+		expect(lines(s)).toHaveLength(2);
+		// A new visit answers at once.
+		s.enter('village');
+		s.enter('river-seal');
+		barred(s, 'river-seal').interact();
+		expect(lines(s)).toHaveLength(3);
+	});
+
+	it('keeps the line up no longer than the wait before it can repeat', () => {
+		expect(SEAL_ANSWER.durationMs).toBeLessThanOrEqual(SEAL_ANSWER.repeat * 1000);
+	});
+
+	it('the forest seal answers for its keeper in the glade, stag or fawn', () => {
+		const s = setup();
+		s.enter('glade');
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag'));
+		// Slain: its fawn keeps the glade, hostile, and the next heir is told the same.
+		s.enter('glade');
+		bringLow(s);
+		s.step(KNEEL_GRACE + 0.1);
+		s.hit(1);
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag'));
+	});
+
+	it('a friendly keeper not yet passed is named as one who will let the heir by', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('village');
+		s.nextGeneration();
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag.friendly'));
+		// Walking past it opens the seal: the barred prompt goes and the break prompt comes.
+		s.enter('glade');
+		s.enter('seal');
+		expect(barred(s, 'seal-stone').enabled()).toBe(false);
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
+		const before = lines(s).length;
+		barred(s, 'seal-stone').interact();
+		expect(lines(s)).toHaveLength(before);
+	});
+
+	it('a broken seal has neither prompt, and both go with the room', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		expect(barred(s, 'seal-stone').enabled()).toBe(false);
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(false);
+		s.enter('village');
+		expect(s.entities.interactables.get('seal:seal-stone:barred')).toBeUndefined();
+		expect(s.entities.interactables.get('seal:seal-stone')).toBeUndefined();
 	});
 });
 

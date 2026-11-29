@@ -1,6 +1,8 @@
 import { Box3, Mesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
+import { HOLE_WALL_INSET } from './ground';
 import { kit } from './index';
+import { DOOR_POST_INSET } from './village';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -103,6 +105,20 @@ describe('kit', () => {
 		expect(meshes(door.frame)).toHaveLength(1);
 		const shrine = kit.shrine();
 		expect(meshes(shrine.glow)[0]!.castShadow).toBe(false);
+	});
+
+	it('stands door posts and hole walls clear of the planes they would share (#435)', () => {
+		// A post's inner face on the wall's end, or a pit wall on the floor slab's side, flickers as the camera moves.
+		const w = 2;
+		// Above the stone feet, which are wider than the posts.
+		const frame = positions(kit.door({ w }).frame)[0]!;
+		const xs = frame.filter((_, i) => i % 3 === 0 && frame[i + 1]! > 0.5).map(Math.abs);
+		expect(Math.min(...xs)).toBeCloseTo(w / 2 - DOOR_POST_INSET, 5);
+		// A pit's east wall is the only thing in its plane, and that plane is inside the hole's edge.
+		const pit = positions(kit.pit({ w: 3, d: 2 }))[0]!;
+		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
+		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);
+		expect(HOLE_WALL_INSET).toBeGreaterThanOrEqual(0.01);
 	});
 
 	it('samples ground colour in room space, so slabs either side of a pit match', () => {

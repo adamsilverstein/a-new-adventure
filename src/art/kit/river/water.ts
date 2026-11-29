@@ -1,5 +1,6 @@
 import { BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, PlaneGeometry, SphereGeometry } from 'three';
 import { PALETTE } from '../../palette';
+import { HOLE_WALL_INSET } from '../ground';
 import { lumpy, Parts } from '../parts';
 import { parts, RIVER, wrap } from './common';
 
@@ -81,7 +82,9 @@ export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = f
 		const edge = (sign * (ns ? d : w)) / 2;
 		// The lip: an inward-facing earth wall from the floor down past the surface.
 		const ry = { n: 0, s: Math.PI, w: Math.PI / 2, e: -Math.PI / 2 }[side];
-		p.add(new PlaneGeometry(len, lipH, Math.max(1, Math.round(len)), 1), { color: 0x1a120c, top: RIVER.mud, at: ns ? [c, -lipH / 2, edge] : [edge, -lipH / 2, c], rot: [0, ry, 0], tint: 0.05 });
+		// A touch inside the edge, so it never shares a plane with the side of the floor slab (#435).
+		const lip = edge - sign * HOLE_WALL_INSET;
+		p.add(new PlaneGeometry(len, lipH, Math.max(1, Math.round(len)), 1), { color: 0x1a120c, top: RIVER.mud, at: ns ? [c, -lipH / 2, lip] : [lip, -lipH / 2, c], rot: [0, ry, 0], tint: 0.05 });
 		const band = (offset: number, width: number, color: number, y: number) => {
 			const at = edge - sign * (offset + width / 2);
 			if (ns) flat(c, at, len, width, y, color);

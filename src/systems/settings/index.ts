@@ -657,6 +657,7 @@ export function createSettingsSystem(): GameSystem {
 
 	/** The device was turned upright (#428): the card covers whatever is up, and pauses the game if nothing has. */
 	function turnUpright(): void {
+		if (turnHolds) return;
 		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
 		// The same three cases as a hide: from play, from a resume waiting on its closing press, and under a menu or the notice.
 		const action = onHide({ paused, resuming, stale: stale.shown });
@@ -801,7 +802,7 @@ export function createSettingsSystem(): GameSystem {
 				// Read again: the device may have been turned while the game loaded.
 				if (upright()) turnUpright();
 				else turn.hide();
-				cleanups.push(watchUpright(window, (upright) => (upright ? turnUpright() : turnLevel())));
+				cleanups.push(watchUpright(window, (up) => (up ? turnUpright() : turnLevel())));
 			});
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.

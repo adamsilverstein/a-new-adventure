@@ -13,12 +13,6 @@ type MenuAction = Extract<Action, 'pause' | 'map'>;
 /** The cooldown ring: its length is normalised with pathLength=1, so the dash offset is the share still to run. */
 const RING = '<svg class="touch-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="touch-ring-track" cx="20" cy="20" r="18" pathLength="1"/><circle class="touch-ring-arc" cx="20" cy="20" r="18" pathLength="1"/></svg>';
 
-const MENU_GLYPHS: Record<MenuAction, string> = {
-	// Two bars.
-	pause: '<path d="M6.5 4.5h3.6v15H6.5zM13.9 4.5h3.6v15h-3.6z"/>',
-	// A folded map.
-	map: '<path d="M9 3.6L3 5.8v14.6l6-2.2 6 2.2 6-2.2V3.6l-6 2.2zm.9 2.1l4.2 1.5v10.9l-4.2-1.5z"/>',
-};
 const MENU: readonly MenuAction[] = ['pause', 'map'];
 
 /** Laid out from the bottom right corner in this order, so a screen reader meets them as the first-run panel lists them. */
@@ -103,7 +97,7 @@ export function createTouchSystem(): GameSystem {
 		button.className = 'touch-menu-button';
 		button.dataset.action = action;
 		button.setAttribute('aria-label', t(`touch.${action}`));
-		button.innerHTML = `<svg class="touch-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${MENU_GLYPHS[action]}</svg>`;
+		button.innerHTML = controlSvg(action, 'touch-glyph');
 		// No focus from a press: the menu would hand focus back here on closing, and Enter would open it again.
 		button.addEventListener('pointerdown', (e) => e.preventDefault());
 		// settings/ reads the press as it reads Esc or M: the menu opens on Settings, or on Map.

@@ -12,8 +12,8 @@ export interface ControlLine {
 	control?: TouchControl;
 }
 
-/** The on-screen controls a touch footer lists, in play order. Cast is on screen only while the heir has a spell. */
-const ON_SCREEN: readonly TouchControl[] = ['move', 'attack', 'dash', 'interact', 'cast'];
+/** The on-screen controls a touch footer lists, in the order of the other devices' lines. Cast is on screen only while the heir has a spell. */
+const ON_SCREEN: readonly TouchControl[] = ['move', 'attack', 'dash', 'interact', 'cast', 'map', 'pause'];
 
 /** The actions the pause footer lists, in play order. */
 const LISTED: readonly Action[] = ['attack', 'dash', 'interact', 'cast', 'map', 'pause'];
@@ -22,7 +22,7 @@ const LISTED: readonly Action[] = ['attack', 'dash', 'interact', 'cast', 'map', 
  * The pause footer's controls for one device (#211): the first one or two
  * inputs per action, from the live bindings so remaps show. Keyboard keeps
  * a mouse button beside the first key, since a click aims. Touch has no
- * bindings: it lists the controls on screen, which have no Map or Pause among them.
+ * bindings: it lists the controls on screen, Map and Pause among them (#425).
  */
 export function controlLines(bindings: Bindings, device: InputDevice, hasSpell = false): ControlLine[] {
 	if (device === 'touch') return ON_SCREEN.filter((control) => control !== 'cast' || hasSpell).map((control) => ({ action: control, keys: [], control }));

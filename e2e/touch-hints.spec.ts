@@ -37,6 +37,7 @@ const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => r
 const controls = (page: Page) => page.locator('#touch-controls');
 /** The glyph on an on-screen button: what a hint for it has to show. */
 const buttonGlyph = (page: Page, action: string) => page.locator(`#touch-controls .touch-button[data-action="${action}"] .touch-glyph`).innerHTML();
+const menuGlyph = (page: Page, action: string) => page.locator(`#touch-controls .touch-menu-button[data-action="${action}"] .touch-glyph`).innerHTML();
 /** The polite live region: what a screen reader is told. */
 const said = (page: Page) => page.locator('.hud-live').textContent();
 
@@ -213,8 +214,11 @@ test.describe('with only a finger to point with', () => {
 			const hints = page.locator('#pause-controls');
 			await expect(hints).toHaveAttribute('data-device', 'touch');
 			expect(await namedCaps(page, '#pause-controls')).toEqual([]);
-			expect(await hints.locator('.ana-foot-control').allTextContents()).toEqual([' Move', ' Attack', ' Dash', ' Interact']);
+			expect(await hints.locator('.ana-foot-control').allTextContents()).toEqual([' Move', ' Attack', ' Dash', ' Interact', ' Map', ' Pause']);
 			expect(await hints.locator('.ana-foot-control').nth(1).locator('svg').innerHTML()).toBe(await buttonGlyph(page, 'attack'));
+			// Map and Pause as their own buttons draw them (#425).
+			expect(await hints.locator('.ana-foot-control').nth(4).locator('svg').innerHTML()).toBe(await menuGlyph(page, 'map'));
+			expect(await hints.locator('.ana-foot-control').nth(5).locator('svg').innerHTML()).toBe(await menuGlyph(page, 'pause'));
 			// No keys to work the menu with either.
 			await expect(page.locator('#pause-nav')).toBeHidden();
 			await expect(page.locator('#settings-menu')).not.toContainText('Arrow keys');
@@ -274,7 +278,7 @@ test.describe('with only a finger to point with', () => {
 		const glyph = await buttonGlyph(page, 'cast');
 		await game(page, (g) => g.do('openMenu'));
 		const lines = page.locator('#pause-controls .ana-foot-control');
-		expect(await lines.allTextContents()).toEqual([' Move', ' Attack', ' Dash', ' Interact', ' Cast']);
+		expect(await lines.allTextContents()).toEqual([' Move', ' Attack', ' Dash', ' Interact', ' Cast', ' Map', ' Pause']);
 		expect(await lines.nth(4).locator('svg').innerHTML()).toBe(glyph);
 	});
 });

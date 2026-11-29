@@ -26,15 +26,15 @@ describe('controlLines', () => {
 		expect(controlLines(bindings, 'keyboard').find((l) => l.action === 'dash')!.keys).toEqual(['F']);
 	});
 
-	it('lists the on-screen controls for a touch player, with no key, pad button, Map or Pause (#426)', () => {
+	it('lists the on-screen controls for a touch player, Map and Pause last, with no key or pad button (#426, #425)', () => {
 		const lines = controlLines(DEFAULT_BINDINGS, 'touch');
-		expect(lines.map((l) => l.action)).toEqual(['move', 'attack', 'dash', 'interact']);
-		expect(lines.map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact']);
+		expect(lines.map((l) => l.action)).toEqual(['move', 'attack', 'dash', 'interact', 'map', 'pause']);
+		expect(lines.map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact', 'map', 'pause']);
 		expect(lines.flatMap((l) => l.keys)).toEqual([]);
 	});
 
 	it('lists Cast on touch only while its button is on screen: with a spell in hand', () => {
-		expect(controlLines(DEFAULT_BINDINGS, 'touch', true).map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact', 'cast']);
+		expect(controlLines(DEFAULT_BINDINGS, 'touch', true).map((l) => l.control)).toEqual(['move', 'attack', 'dash', 'interact', 'cast', 'map', 'pause']);
 		// The keyboard and the pad list Cast either way, and no on-screen control.
 		for (const device of ['keyboard', 'gamepad'] as const) {
 			expect(controlLines(DEFAULT_BINDINGS, device, true)).toEqual(controlLines(DEFAULT_BINDINGS, device));

@@ -70,7 +70,9 @@ function setup(storage = new MemoryStorage()) {
 			removeCollider: (c: object) => bars.delete(c),
 		},
 	};
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics } as unknown as GameContext;
+	/** Game time, as core advances it each fixed step. */
+	const time = { elapsed: 0 };
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics, time } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
@@ -81,7 +83,10 @@ function setup(storage = new MemoryStorage()) {
 		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn });
 	};
 	const step = (seconds: number) => {
-		for (let i = 0; i < Math.round(seconds * 60); i++) system.update!(1 / 60);
+		for (let i = 0; i < Math.round(seconds * 60); i++) {
+			time.elapsed += 1 / 60;
+			system.update!(1 / 60);
+		}
 	};
 	const stag = () => entities.damageables.get('glade:old-stag');
 	/** Land a hit the way combat/ does: lower health, onHit, then death at 0. */

@@ -69,7 +69,7 @@ interface Seal {
 	breakMs: number | null;
 	/** ms since its break's show ended (played or skipped): the caption is up and the way on is lit. Null otherwise. */
 	afterMs: number | null;
-	/** `clock` when it last answered a heir its keeper bars, so a mashed key says the line once. */
+	/** `ctx.time.elapsed` when it last answered a heir its keeper bars, so a mashed key says the line once. */
 	answeredAt: number;
 	unregister: () => void;
 }
@@ -140,8 +140,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
 	let hold: Hold | null = null;
-	/** Seconds of simulation, for the barred seal's repeat. */
-	let clock = 0;
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
@@ -473,8 +471,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	 * keeps it and what to do, and the barred door's dull knock. Once per `SEAL_ANSWER.repeat`.
 	 */
 	function answerBarred(s: Seal): void {
-		if (sealBroken(s.sealId) || sealReady(s.sealId) || clock - s.answeredAt < SEAL_ANSWER.repeat) return;
-		s.answeredAt = clock;
+		if (sealBroken(s.sealId) || sealReady(s.sealId) || ctx.time.elapsed - s.answeredAt < SEAL_ANSWER.repeat) return;
+		s.answeredAt = ctx.time.elapsed;
 		const keeper = SEAL_KEEPERS[s.sealId];
 		const friendly = !!keeper && dispositionFor(normaliseMemory(ctx.kingdom.get().guardians[keeper])) === 'friendly';
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: s.x, y: 1, z: s.z } });
@@ -891,7 +889,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}) as never);
 		},
 		update(dt) {
-			clock += dt;
 			if (show) {
 				show.ms += dt * 1000;
 				if (seal && seal.breakMs !== null && seal.breakMs < SPENT) seal.breakMs = show.ms;

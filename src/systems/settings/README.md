@@ -6,7 +6,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 |---|---|
 | Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
 | Consumes | `settings:changed`, `room:entered`, `seal:broken` (minimap), `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap), `kingdom:stale` (the newer-save notice), `magic:changed` (the Cast glyph in the touch footer), `game:ready` (the turn card's pause on a page loaded upright) |
-| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload), `ctx.input.touch.releaseAll()` (as the turn card goes up) |
+| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
 | Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `ctx.input.device` (the footer's hints), `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map), the document's `visibilitychange` (pause on hide), the window's media queries (the turn card) |
 
 ## Minimap (#193)
@@ -61,12 +61,13 @@ flowchart TB
     cover --> back2["turned back"] --> same["card down: the menu or notice as it was, still paused"]
     back --> hid{"did the page hide meanwhile?"}
     hid -- no --> resume["game:resumed, play carries on"]
-    hid -- yes --> menu["game:resumed, then the menu opens at once (no step between)"]
+    hid -- yes --> menu["the menu opens and takes the pause over: no game:resumed, no second game:paused"]
 ```
 
-- Going up it calls `ctx.input.touch.releaseAll()`, so the stick and every held button are let go, and touch/ forgets its fingers on `game:paused` as it does for the menu. Coming down it drops the presses latched behind it (`endStep`), so nothing pressed under the card is the heir's next move.
+- The stick and every held button are let go as for the menu: touch/ drops them on `game:paused`, in the frame before any step could read them, so the card makes no release call of its own. Coming down it drops the presses latched behind it (`endStep`), so nothing pressed under the card is the heir's next move.
 - The card is a modal `<dialog>`, so it is in the top layer over the menu and the notice, and everything under it is inert. If the notice opens while the card is up, the card is put back on top (`raise`). Turning back with the notice up shows the notice, and nothing resumes.
-- While it is up keys stop at it (as at the notice), the pad drives no menu under it, and Esc does not close it. Turning the device is the only way out.
+- While it is up keys stop at it (as at the notice), the pad drives no menu under it and does not press the notice's button, and Esc does not close it. An A held as the card comes off the notice must be let go first. A rebinding capture ends as the card goes up, as Esc ends it, so nothing pressed under the card is bound. Turning the device is the only way out.
+- A turn in the gap between `dialog.close()` and the dialog's `close` event counts that menu as closed at once, as a hide does, and the late event is then ignored: it would otherwise leave a resume waiting that the next menu would finish while still open.
 - The page hiding behind the card opens no menu over it. If the card held the game, turning back then lands on the pause menu (#422), not a live fight. Under a menu, the menu just stays.
 - Loading upright: the card shows in `init`, before anything is drawn, and the pause goes out on `game:ready`, once every system is listening and before generation/ starts the run. So the first heir card is put up paused and has its whole time to play after the turn.
 - It is an `alertdialog` named by its line, and takes focus itself since nothing in it can be pressed. It is sized in em, so it follows the text size; the picture and the line fit 320x568 at 200% text. The upright phone is dashed and the turned one solid, so the picture does not read by colour alone.

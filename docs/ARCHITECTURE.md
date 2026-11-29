@@ -70,12 +70,30 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
 | `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`). Each write counts up `rev`; `save()` does nothing in a tab once storage holds a newer `rev` than its own, and sends `kingdom:stale` (see Two tabs below) |
 | `entities.ts` | `PlayerHandle`, `Damageable`, `Interactable` registries, `RunState` |
-| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Presses are counted from key and mouse events and handed out one per fixed step, so two taps inside one frame are two presses (at most two wait per action); gamepad buttons are polled once per frame. Touch is a third device (#423): on-screen controls call `ctx.input.touch` (`move(x, y)`, `press(action, id?)`, `release(action, id?)`, `tap(action)`, `releaseAll()`), whose presses take the key path and so have a key's edges. `input.device` and `input:device` are `keyboard`, `gamepad` or `touch`: the first touch makes it `touch`, a key, mouse or pad press takes it back. Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`; the last finger lifting, or the window losing focus, releases what touch holds. `index.html` sets `touch-action: none` and `user-select: none` on the play field |
+| `input/` | Actions, not keys (M2 adds `cast`: Q, V, middle click, LB; and `map`: M, Tab, Back/Select, which moved off `pause`). Keyboard, mouse and gamepad, remappable through settings. Presses are counted from key and mouse events and handed out one per fixed step, so two taps inside one frame are two presses (at most two wait per action); gamepad buttons are polled once per frame |
+| `input/` touch | A third device beside keyboard and gamepad (#423). On-screen controls call `ctx.input.touch`; see Touch input below |
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
 | `screen.ts` | `keepOnScreen`: slides a world-anchored label's anchor so the whole label stays inside the overlay (#339). hud/ (bubbles, interact prompt) and loot/ (float text) use it |
+
+### Touch input
+
+`ctx.input.touch` is the way in for on-screen controls. Nothing in core draws one.
+
+| Call | Does |
+|---|---|
+| `move(x, y)` | Sets the stick, screen-up negative y. `move()` prefers it to the pad and the keys while it is not zero. (0, 0) lets go |
+| `press(action, id?)`, `release(action, id?)` | Holds an action. `id` (the pointer id) tells two fingers on one action apart |
+| `tap(action)` | A press and release at once |
+| `releaseAll()` | Lets go of the stick and every hold |
+
+- Presses take the key path, so they have a key's edges: a tap shorter than a frame reports `pressed`, and two taps inside one frame are two presses.
+- `input.device` and `input:device` are `keyboard`, `gamepad` or `touch`. The first touch makes it `touch`; a key, mouse or pad press takes it back.
+- A control calls `touch` from its own pointer events. `Input` listens only to know when the last finger lifts, and then (or when the window loses focus) releases everything touch holds, so a control hidden or removed under a finger can't stick.
+- Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`. A touch on the canvas is cancelled outright.
+- `index.html` sets `touch-action: none` on the whole page: no pinch or double-tap zoom anywhere, menus included (text scale is the way to bigger text). A scroll area still pans. `user-select: none` covers everything in `#game` and `#overlay` but text fields.
 
 `t()` also turns "in the {place}" (or "our", "my", and a leading "In") into the room's own preposition, "at the weir" or "on the ruined bridge", from the table world/ registers with `registerPrepositions()` (`world/rooms/prepositions.ts`, #340). This bends rule 3: it changes every string, not one line, and puts English grammar in the string table. It was kept for M3a because one swap fixed some fifty lines and covers new ones; an explicit place token (`{lastPlaceIn}`) is the localisable way if that matters later. The same pass drops "the" before a place that takes no article and gives its name as registered, "on Heron island" or "on Market street", from `NO_ARTICLE_ROOMS` via `registerNoArticle()` (#380).
 

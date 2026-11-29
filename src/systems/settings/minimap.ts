@@ -67,6 +67,9 @@ export interface MinimapCell {
 	/** Changed at the last death handoff: what the heir should go and look at. */
 	fresh: boolean;
 	links: MapRoom['links'];
+	/** Ways not yet taken, and whether the next seal is here (#437). */
+	ways: MapRoom['ways'];
+	goal: boolean;
 }
 
 /**
@@ -118,6 +121,8 @@ export function minimapCells(known: MapRoom[], generation: number, reachY = MINI
 		current: r.current,
 		fresh: isFresh(r, generation),
 		links: r.links,
+		ways: r.ways,
+		goal: r.goal,
 	}));
 }
 
@@ -133,6 +138,28 @@ export function missedFresh(known: MapRoom[], generation: number, cells: Minimap
 		else if (r.cell.y > window.here.cell.y) out.south = true;
 	}
 	return out;
+}
+
+/** A side of the minimap's box. */
+export type MinimapSide = 'north' | 'south' | 'east' | 'west';
+
+/** The room that carries the goal mark: the seal's own, or the one with the way towards it. */
+const hasGoal = (r: Pick<MapRoom, 'goal' | 'ways'>) => r.goal || r.ways.some((w) => w.goal);
+
+/**
+ * The side of the box to mark when the room with the goal mark is known but
+ * not among `cells` (#437): north or south when it lies past the rows shown,
+ * else east or west. Null when it is on the map, or there is no mark.
+ */
+export function missedGoal(known: MapRoom[], cells: MinimapCell[]): MinimapSide | null {
+	const here = known.find((r) => r.current);
+	const marked = known.find(hasGoal);
+	if (!here || !marked || !cells.length || cells.some((c) => c.roomId === marked.roomId)) return null;
+	const shown = new Set(cells.map((c) => c.roomId));
+	const rows = known.filter((r) => shown.has(r.roomId)).map((r) => r.cell.y);
+	if (marked.cell.y < Math.min(...rows)) return 'north';
+	if (marked.cell.y > Math.max(...rows)) return 'south';
+	return marked.cell.x < here.cell.x ? 'west' : 'east';
 }
 
 /**
@@ -160,8 +187,11 @@ export class Minimap {
 		this.sync();
 	}
 
-	/** Draw `cells`; `missed` puts a small arrow on the box's top or bottom edge toward a fresh room left out. */
-	render(cells: MinimapCell[], missed = { north: false, south: false }): void {
+	/**
+	 * Draw `cells`; `missed` puts a small arrow on the box's top or bottom edge toward a fresh room left out,
+	 * and `goal` a star on the edge toward a goal mark left out.
+	 */
+	render(cells: MinimapCell[], missed = { north: false, south: false }, goal: MinimapSide | null = null): void {
 		for (const side of ['north', 'south'] as const) {
 			let edge = this.root.querySelector<HTMLElement>(`.minimap-edge-${side}`);
 			if (!edge) {
@@ -171,6 +201,15 @@ export class Minimap {
 			}
 			edge.hidden = !missed[side];
 		}
+		let star = this.root.querySelector<HTMLElement>('.minimap-goal-edge');
+		if (!star) {
+			star = document.createElement('span');
+			star.className = 'minimap-goal-edge';
+			this.root.append(star);
+		}
+		star.hidden = !goal;
+		if (goal) star.dataset.side = goal;
+		else delete star.dataset.side;
 		this.grid.replaceChildren(
 			...cells.map((c) => {
 				const cell = document.createElement('span');
@@ -180,10 +219,19 @@ export class Minimap {
 				cell.style.gridRow = String(c.row);
 				if (c.current) cell.dataset.current = 'true';
 				if (c.fresh) cell.dataset.fresh = 'true';
+				if (c.goal) cell.dataset.goal = 'true';
 				for (const side of c.links) {
 					const link = document.createElement('span');
 					link.className = `minimap-link minimap-link-${side}`;
 					cell.append(link);
+				}
+				for (const way of c.ways) {
+					const stub = document.createElement('span');
+					stub.className = `minimap-way minimap-way-${way.side}`;
+					stub.dataset.side = way.side;
+					if (way.shift) stub.dataset.shift = String(way.shift);
+					if (way.goal) stub.dataset.goal = 'true';
+					cell.append(stub);
 				}
 				return cell;
 			}),

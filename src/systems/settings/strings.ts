@@ -111,6 +111,23 @@ export function registerSettingsStrings(): void {
 		'map.relic': "{heir}'s lost pouch, {coins} coins",
 		'map.stash': "An ancestor's chest waits here",
 		'map.here': 'You are here',
+		// Where to go next (#437). The goal is the next unbroken seal, named by its region.
+		'map.goal': 'Next: break the seal.',
+		'map.goal.forest': 'Next: break the forest seal.',
+		'map.goal.river': 'Next: break the river seal.',
+		'map.goal.done': 'Every seal is broken. The road is yours to wander.',
+		// After the goal line: where the mark is.
+		'map.goal.known': 'It waits in the {room}.',
+		'map.goal.way': 'A way not yet taken leads on from the {room}.',
+		'map.legend': 'A star marks the goal. A ring marks a way not yet taken.',
+		// In a room's own line. {sides} lists the walls: "north and east".
+		'map.way': 'A way not yet taken leads {sides}',
+		'map.goal.here': 'The next seal is here',
+		'map.goal.leads': 'The way to the next seal leads {side}',
+		'map.side.north': 'north',
+		'map.side.south': 'south',
+		'map.side.east': 'east',
+		'map.side.west': 'west',
 		'action.moveUp': 'Move up',
 		'action.moveDown': 'Move down',
 		'action.moveLeft': 'Move left',

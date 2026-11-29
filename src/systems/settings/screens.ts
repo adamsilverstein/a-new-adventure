@@ -2,6 +2,7 @@ import { t } from '@core/strings';
 import type { HeirLook, ItemSource, RoomId } from '@core/types';
 import type { DoorTell, RoomDef } from '../world/rooms';
 import type { GuardianDeed, HeirEntry, HeirFind } from './family';
+import type { Goal } from './goal';
 import { mapBands, type MapRoom } from './mapgrid';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -54,6 +55,8 @@ const TELL_ICONS: Record<DoorTell['kind'], string> = {
 
 export const tellIcon = (kind: DoorTell['kind']) => svg('0 0 16 16', `map-icon map-tell-${kind}`, { d: TELL_ICONS[kind] });
 const stashIcon = () => svg('0 0 16 16', 'map-mark map-stash', { d: 'M8 1l6 2v5c0 4-3 6-6 7-3-1-6-3-6-7V3z M8 5v5 M5.5 7.5h5' });
+/** The goal's mark (#437): a star, on the seal's room or on the way towards it. */
+export const goalIcon = (className = 'map-goal-star') => svg('0 0 16 16', className, { d: 'M8 1l2.1 4.6 5 .5-3.8 3.3 1.1 4.9L8 11.8l-4.4 2.5 1.1-4.9L.9 6.1l5-.5z', fill: 'currentColor', stroke: 'none' });
 const relicIcon = () => svg('0 0 16 16', 'map-mark map-relic', { d: 'M5 5h6l2 4c1 3-1 6-5 6s-6-3-5-6z M6 5l-1-3h6l-1 3' });
 
 /** Cheap, stable hash of a seed to [0, 1). */
@@ -216,8 +219,24 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const change = room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged');
 	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
 	if (room.stash) notes.push(t('map.stash'));
+	if (room.goal) notes.push(t('map.goal.here'));
+	const sides = [...new Set(room.ways.map((w) => w.side))].map((side) => t(`map.side.${side}`));
+	if (sides.length) notes.push(t('map.way', { sides: LIST.format(sides) }));
+	const leads = room.ways.find((w) => w.goal);
+	if (leads) notes.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
 	if (room.current) notes.push(t('map.here'));
 	return (notesFirst ? [name, ...notes, change] : [name, change, ...notes]).join('. ') + '.';
+}
+
+/**
+ * The Map tab's goal line (#437): the next seal by its region, then where its mark is on the map.
+ * With every seal broken it says so.
+ */
+export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>): string {
+	if (!goal) return t('map.goal.done');
+	const next = byArea('map.goal', goal.seal.area);
+	if (goal.known) return `${next} ${t('map.goal.known', { room: inSentence(roomName(rooms, goal.seal.roomId)) })}`;
+	return goal.way ? `${next} ${t('map.goal.way', { room: inSentence(roomName(rooms, goal.way.roomId)) })}` : next;
 }
 
 /**
@@ -276,6 +295,15 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			'button',
 			{ type: 'button', className: 'map-room', id: `map-${room.roomId}` },
 			...room.links.map((side) => el('span', { className: `map-link map-link-${side}` })),
+			...room.ways.map((way) => {
+				// A ring in the gap on the door's side, or the goal's star when the way leads to the next seal.
+				const stub = el('span', { className: `map-way map-way-${way.side}` }, way.goal ? goalIcon() : '');
+				stub.dataset.side = way.side;
+				if (way.shift) stub.dataset.shift = String(way.shift);
+				if (way.goal) stub.dataset.goal = 'true';
+				return stub;
+			}),
+			room.goal ? goalIcon('map-goal-star map-goal-here') : '',
 			room.tell ? tellIcon(room.tell.kind) : '',
 			el('span', { className: 'map-name' }, roomName(rooms, room.roomId)),
 			marks,
@@ -289,6 +317,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		if (room.current) cell.setAttribute('aria-current', 'location');
 		cell.dataset.area = room.area;
 		if (room.tell) cell.dataset.tell = room.tell.kind;
+		if (room.goal) cell.dataset.goal = 'true';
 		if (marked) cell.dataset.marks = String(marked);
 		// The line is pinned to the foot of the scrolling panel: bring the selected room, and its focus ring, clear of it.
 		const reveal = () => {

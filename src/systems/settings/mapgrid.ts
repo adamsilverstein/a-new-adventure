@@ -1,6 +1,7 @@
 import type { KingdomSave, RegionEvent } from '@core/kingdom';
 import type { RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { DoorTell, RoomDef, WallSide } from '../world/rooms';
+import { knownRooms, openWays, type Goal, type Way } from './goal';
 
 export type Cell = { x: number; y: number };
 
@@ -69,12 +70,27 @@ export interface MapRoom {
 	stash: boolean;
 	/** Walls with a door into another known room. */
 	links: WallSide[];
+	/** Open doors into rooms nobody has visited (#437). `goal` marks the one that leads towards the next seal. */
+	ways: MapWay[];
+	/** The next seal to break is in this room. */
+	goal: boolean;
 }
 
-/** Known rooms only: visited ones, plus the room the heir is standing in. Unvisited rooms stay hidden. */
-export function mapRooms(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, currentRoom: RoomId | null, layout = layoutRooms(rooms)): MapRoom[] {
-	const known = new Set(Object.entries(save.rooms).filter(([id, r]) => r.visited && rooms[id]).map(([id]) => id));
-	if (currentRoom && rooms[currentRoom]) known.add(currentRoom);
+export type MapWay = Pick<Way, 'side' | 'shift'> & { goal: boolean };
+
+/**
+ * Known rooms only: visited ones, plus the room the heir is standing in. Unvisited rooms stay hidden;
+ * a known room's `ways` say where one lies. `goal` (see `nextGoal`) puts the goal mark on its room or way.
+ */
+export function mapRooms(
+	save: Readonly<KingdomSave>,
+	rooms: Record<RoomId, RoomDef>,
+	currentRoom: RoomId | null,
+	layout = layoutRooms(rooms),
+	goal: Goal | null = null,
+): MapRoom[] {
+	const known = knownRooms(save, rooms, currentRoom);
+	const ways = openWays(save, rooms, known);
 	return [...known].sort().map((roomId) => {
 		const def = rooms[roomId];
 		const record = save.rooms[roomId];
@@ -95,6 +111,10 @@ export function mapRooms(save: Readonly<KingdomSave>, rooms: Record<RoomId, Room
 			relics: save.relics.filter((r) => r.roomId === roomId).map((r) => ({ coins: r.coins, heirName: r.heirName })),
 			stash: save.stashes.some((s) => s.roomId === roomId && !s.opened),
 			links: [...new Set(def.doors.filter((d) => known.has(d.to)).map((d) => d.side))],
+			ways: ways
+				.filter((w) => w.roomId === roomId)
+				.map((w) => ({ side: w.side, shift: w.shift, goal: goal?.way?.roomId === roomId && goal.way.doorId === w.doorId })),
+			goal: !!goal?.known && goal.seal.roomId === roomId,
 		};
 	});
 }

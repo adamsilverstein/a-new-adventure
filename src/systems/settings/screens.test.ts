@@ -238,13 +238,13 @@ describe('two regions (#287)', () => {
 		expect(map.find((r) => r.roomId === 'ruined-bridge')).toMatchObject({ tell: { kind: 'mended' }, turn: null });
 		// Changed in the turn's generation, but by time, not by the river.
 		expect(map.find((r) => r.roomId === 'river-seal')).toMatchObject({ tell: { kind: 'overgrown' }, turn: null });
-		expect(describeRoom(map.find((r) => r.roomId === 'toll-house')!, ROOMS)).toBe('Toll house, the river. The river rose in generation 5: The ford has spilled over the road, with a deep cut by the east door.');
+		expect(describeRoom(map.find((r) => r.roomId === 'toll-house')!, ROOMS)).toBe('Toll house, the river. The river rose in generation 5: The ford has spilled over the road, with a deep cut by the east door. A way not yet taken leads west.');
 		expect(describeRoom(map.find((r) => r.roomId === 'ruined-bridge')!, ROOMS)).toBe('Ruined bridge, the river. Changed in generation 4: The troll mended its bridge.');
 		expect(describeRoom(map.find((r) => r.roomId === 'willow-gate')!, ROOMS)).toContain('You are here.');
 		// The short screen's line leads with what is in the room, so a cut never lands on a coin count (#364).
 		const weir = map.find((r) => r.roomId === 'weir')!;
-		expect(describeRoom(weir, ROOMS)).toMatch(/^Weir, the river\. .+: .+\. Cael's lost pouch, 12 coins\.$/);
-		expect(describeRoom(weir, ROOMS, true)).toMatch(/^Weir, the river\. Cael's lost pouch, 12 coins\. .+: .+\.$/);
+		expect(describeRoom(weir, ROOMS)).toMatch(/^Weir, the river\. .+: .+\. Cael's lost pouch, 12 coins\. A way not yet taken leads south\.$/);
+		expect(describeRoom(weir, ROOMS, true)).toMatch(/^Weir, the river\. Cael's lost pouch, 12 coins\. A way not yet taken leads south\. .+: .+\.$/);
 		expect(describeRoom(weir, ROOMS, true).length).toBe(describeRoom(weir, ROOMS).length);
 	});
 

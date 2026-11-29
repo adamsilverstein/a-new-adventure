@@ -12,7 +12,7 @@ import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
-import { DECK_BAR, FORMS, KNEEL_GRACE, sealCaption, TOLLS, TROLL } from './tuning';
+import { barredSealLine, DECK_BAR, FORMS, KNEEL_GRACE, SEAL_ANSWER, SEAL_BARRED, SEAL_KEEPERS, sealCaption, TALK, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
 const glade: RoomDef = {
@@ -70,7 +70,9 @@ function setup(storage = new MemoryStorage()) {
 			removeCollider: (c: object) => bars.delete(c),
 		},
 	};
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics } as unknown as GameContext;
+	/** Game time, as core advances it each fixed step. */
+	const time = { elapsed: 0 };
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics, time } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
@@ -81,7 +83,10 @@ function setup(storage = new MemoryStorage()) {
 		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn });
 	};
 	const step = (seconds: number) => {
-		for (let i = 0; i < Math.round(seconds * 60); i++) system.update!(1 / 60);
+		for (let i = 0; i < Math.round(seconds * 60); i++) {
+			time.elapsed += 1 / 60;
+			system.update!(1 / 60);
+		}
 	};
 	const stag = () => entities.damageables.get('glade:old-stag');
 	/** Land a hit the way combat/ does: lower health, onHit, then death at 0. */
@@ -294,6 +299,115 @@ describe('the caption after a seal breaks', () => {
 	});
 });
 
+describe('a seal its keeper still bars (#436)', () => {
+	const barred = (s: ReturnType<typeof setup>, sealId: string) => s.entities.interactables.get(`seal:${sealId}:barred`)!;
+	const lines = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'bark:show').map((e) => e.payload as { id: string; text: string; speaker: string | null; position: { x: number; z: number } | null });
+	const knocks = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'fx:sound' && (e.payload as { cue: string }).cue === 'blocked').length;
+
+	it('has lines for every keeper, and a plain one for a keeper without', () => {
+		for (const keeper of Object.values(SEAL_KEEPERS)) {
+			const own = SEAL_BARRED[keeper]!;
+			expect(barredSealLine(keeper, false)).toBe(own.wary);
+			expect(barredSealLine(keeper, true)).toBe(own.friendly);
+			// Registered, not a bare key.
+			for (const key of [own.wary, own.friendly]) expect(t(key)).not.toBe(key);
+		}
+		expect(barredSealLine('nobody', false)).toBe('seal.barred');
+		expect(barredSealLine(undefined, true)).toBe('seal.barred');
+	});
+
+	it('answers a heir who ran past the troll: a prompt at the stone, a line that names the troll, and a knock', () => {
+		const s = setup();
+		s.enter('test-deck');
+		s.enter('river-seal');
+		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(false);
+		const stone = barred(s, 'river-seal');
+		expect(stone.enabled()).toBe(true);
+		expect(t(stone.prompt)).toBe('Try the seal');
+		expect(s.debugSnapshot().seal).toMatchObject({ ready: false, broken: false });
+		stone.interact();
+		expect(lines(s)).toEqual([{ id: 'seal-barred', text: t('seal.barred.troll'), speaker: null, position: { x: 0, y: 2.4, z: -2 }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' }]);
+		expect(t('seal.barred.troll')).toContain('troll');
+		expect(knocks(s)).toBe(1);
+		expect(s.kingdom.get().seals['river-seal']).toBeUndefined();
+	});
+
+	it('says the line once however often the key is mashed, and again after the repeat', () => {
+		const s = setup();
+		s.enter('test-deck');
+		s.enter('river-seal');
+		const stone = barred(s, 'river-seal');
+		for (let i = 0; i < 20; i++) {
+			stone.interact();
+			s.step(0.1);
+		}
+		expect(lines(s)).toHaveLength(1);
+		expect(knocks(s)).toBe(1);
+		s.step(SEAL_ANSWER.repeat - 2 + 0.1);
+		stone.interact();
+		expect(lines(s)).toHaveLength(2);
+		// A new visit answers at once.
+		s.enter('village');
+		s.enter('river-seal');
+		barred(s, 'river-seal').interact();
+		expect(lines(s)).toHaveLength(3);
+	});
+
+	it('keeps the line up no longer than the wait before it can repeat', () => {
+		expect(SEAL_ANSWER.durationMs).toBeLessThanOrEqual(SEAL_ANSWER.repeat * 1000);
+	});
+
+	it('the forest seal answers for its keeper in the glade, stag or fawn', () => {
+		const s = setup();
+		s.enter('glade');
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag'));
+		// Slain: its fawn keeps the glade, hostile, and the next heir is told the same.
+		s.enter('glade');
+		bringLow(s);
+		s.step(KNEEL_GRACE + 0.1);
+		s.hit(1);
+		s.nextGeneration();
+		s.enter('village');
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag'));
+	});
+
+	it('a friendly keeper not yet passed is named as one who will let the heir by', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('village');
+		s.nextGeneration();
+		s.enter('seal');
+		barred(s, 'seal-stone').interact();
+		expect(lines(s).at(-1)?.text).toBe(t('seal.barred.old-stag.friendly'));
+		// Walking past it opens the seal: the barred prompt goes and the break prompt comes.
+		s.enter('glade');
+		s.enter('seal');
+		expect(barred(s, 'seal-stone').enabled()).toBe(false);
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
+		const before = lines(s).length;
+		barred(s, 'seal-stone').interact();
+		expect(lines(s)).toHaveLength(before);
+	});
+
+	it('a broken seal has neither prompt, and both go with the room', () => {
+		const s = setup();
+		s.enter('glade');
+		bringLow(s);
+		s.enter('seal');
+		s.entities.interactables.get('seal:seal-stone')!.interact();
+		expect(barred(s, 'seal-stone').enabled()).toBe(false);
+		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(false);
+		s.enter('village');
+		expect(s.entities.interactables.get('seal:seal-stone:barred')).toBeUndefined();
+		expect(s.entities.interactables.get('seal:seal-stone')).toBeUndefined();
+	});
+});
+
 describe('guardian system, the bridge troll', () => {
 	const deck = testDeck.states.base.spawns[0]!.arena!;
 	const troll = (s: ReturnType<typeof setup>) => s.entities.damageables.get('test-deck:troll');
@@ -388,6 +502,37 @@ describe('guardian system, the bridge troll', () => {
 			s.step(1 / 60);
 			expect(s.state()?.state).not.toBe('guard');
 			expect(s.bars.size).toBe(0);
+		});
+
+		it('never bars the deck for a heir who arrives at its far end, out of talk reach (#436)', () => {
+			const s = setup();
+			// The north bank, with the move south held: the troll guards 19.5 m away at the south end.
+			const north = { x: 0, y: 0, z: deck.z - deck.d / 2 - 0.5 };
+			s.entities.player!.position.set(north.x, 0, north.z);
+			s.move.y = 1;
+			s.enter('test-deck', north);
+			expect(s.bars.size).toBe(0);
+			expect((s.debugSnapshot().guardian as { held: boolean }).held).toBe(false);
+			expect(s.state()?.state).toBe('guard');
+			// So the step on to the deck is the heir's own, and counts.
+			onDeck(s, -10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
+
+		it('holds at the edge of its reach and not a step past it', () => {
+			const at = (d: number) => {
+				const s = setup();
+				// West of the troll, off the deck's side, `d` from its centre.
+				const spawn = { x: -d, y: 0, z: 8 };
+				s.entities.player!.position.set(spawn.x, 0, spawn.z);
+				s.move.x = 1;
+				s.enter('test-deck', spawn);
+				return s.bars.size;
+			};
+			expect(DECK_BAR.reach).toBeGreaterThanOrEqual(TALK.radius);
+			expect(at(DECK_BAR.reach - 0.1)).toBe(4);
+			expect(at(DECK_BAR.reach + 0.1)).toBe(0);
 		});
 
 		it('leaves no bar behind on the way out, and sets none for a heir who walked in with no move held', () => {

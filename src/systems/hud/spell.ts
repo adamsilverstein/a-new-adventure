@@ -1,10 +1,6 @@
+import { spellGlyph } from '@art/glyphs';
 import { cooldownLeft } from './model';
 
-/** Glyph per spell id; anything else gets a spark. */
-const GLYPHS: Record<string, string> = {
-	ember: 'M12 2c.8 3.6 5.5 5.6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.4 1.2-4.2 2.8-5.4-.1 2 .8 3.3 2 3.7C11 8.4 11 5.3 12 2z',
-};
-const SPARK = 'M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z';
 /** Ring circumference is normalised with pathLength=1, so the dash offset is the share drained. */
 const RING = '<svg class="hud-spell-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="hud-spell-track" cx="20" cy="20" r="18" pathLength="1"/><circle class="hud-spell-arc" cx="20" cy="20" r="18" pathLength="1"/></svg>';
 
@@ -46,7 +42,7 @@ export class SpellSlot {
 			return;
 		}
 		this.root.dataset.spell = id;
-		this.glyph.setAttribute('d', GLYPHS[id] ?? SPARK);
+		this.glyph.setAttribute('d', spellGlyph(id));
 		this.root.setAttribute('aria-label', label);
 		if (this.state === 'none') this.setState('ready');
 	}

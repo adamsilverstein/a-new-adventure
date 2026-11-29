@@ -586,31 +586,36 @@
 }
 
 .map-goal {
+	/*
+	 * Pinned to the top of the scrolling panel, as the room's line is to its foot, so the goal stays
+	 * in view however far the map runs. Out over the panel's padding, and to its left edge when a wide map scrolls.
+	 */
+	position: sticky;
+	inset-block-start: -0.5em;
+	inset-inline-start: -1.25em;
+	z-index: 2;
 	display: flex;
-	flex: none;
 	align-items: center;
 	gap: 0.4em;
-	margin: 0;
+	margin: -0.5em -1.25em 0.4em;
 	padding: 0.4em 1.25em;
 	border-block-end: 0.1em solid var(--menu-line);
-}
-
-.map-goal[hidden] {
-	display: none;
+	background: var(--menu-bg);
 }
 
 /*
- * The short screen's panel is barely one room tall (#364), so the line can't have a row of its own
- * there. It lies over the footer instead, which holds only the status line then, and that is only
- * written on the Settings tab. One line; each room's own line and the labels carry the rest.
+ * The short screen's panel is barely one room tall (#364), with no row to spare. There the line
+ * leaves the panel and lies over the footer, which holds only the status line then, and that is
+ * only written on the Settings tab. (The panel is not positioned, so the line doesn't scroll with it.)
+ * One line; each room's own line and the labels carry the rest.
  */
 .ana-menu[data-compact] .map-goal {
 	position: absolute;
-	inset-block-end: 0.1em;
+	inset-block: auto 0.1em;
 	inset-inline: 0.2em;
+	margin: 0;
 	padding-block: 0.15em;
 	border: 0;
-	background: var(--menu-bg);
 }
 
 .ana-menu[data-compact] .map-goal-text {

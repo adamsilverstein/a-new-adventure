@@ -244,6 +244,13 @@ export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>): str
 	return goal.way ? t('map.goal.way', { goal: next, room: inSentence(roomName(rooms, goal.way.roomId)) }) : next;
 }
 
+/** Where the map's view starts in `panel`: its top edge, or the foot of the goal line while that is pinned there (#437). */
+function viewTop(panel: HTMLElement): number {
+	const top = panel.getBoundingClientRect().top + panel.clientTop;
+	const goal = panel.querySelector<HTMLElement>(':scope > .map-goal');
+	return goal && getComputedStyle(goal).position === 'sticky' ? Math.max(top, goal.getBoundingClientRect().bottom) : top;
+}
+
 /**
  * The Map tab: known rooms on a grid, each a button that shows its details below. Returns a call that
  * writes the shown room's line again and, if that room has focus and was in view, keeps it in view, for
@@ -333,7 +340,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const box = cell.getBoundingClientRect();
 			const under = box.bottom + ring - detail.getBoundingClientRect().top;
 			// `nearest` parks a room flush with the panel's top edge, which would clip its ring there.
-			const over = panel.getBoundingClientRect().top + panel.clientTop - (box.top - ring);
+			const over = viewTop(panel) - (box.top - ring);
 			if (under > 0) panel.scrollTop += under;
 			else if (over > 0) panel.scrollTop -= over;
 			// And sideways, where a map wider than the panel scrolls (#364).
@@ -350,7 +357,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const box = cell.getBoundingClientRect();
 			const view = panel.getBoundingClientRect();
 			const left = view.left + panel.clientLeft;
-			return box.bottom > view.top + panel.clientTop && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
+			return box.bottom > viewTop(panel) && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
 		};
 		cell.addEventListener('focus', () => {
 			// On a later reline only while the room still has focus and was not scrolled out of view: a map taken

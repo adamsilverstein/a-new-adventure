@@ -45,7 +45,7 @@ const openMap = async (page: Page) => {
 /** Closing only starts the resume: the menu can't open again until the game has it back. */
 const closeMap = async (page: Page) => {
 	await page.evaluate(() => window.__game!.do('closeMenu'));
-	await page.waitForFunction(() => (window.__game as unknown as { paused: boolean }).paused === false);
+	await page.waitForFunction(() => (window.__game as unknown as { paused: boolean }).paused === false, undefined, { timeout: 30_000 });
 };
 
 /** PR shots: `PR_MEDIA=1 npx playwright test e2e/map-goal.spec.ts`. */
@@ -150,7 +150,7 @@ test.describe('the next goal', () => {
 	});
 });
 
-/** Review of #439: inside the scrolling panel the line was gone as soon as the map ran past it, which is when it is wanted. */
+/** Review of #439: left to scroll with the map, the line was gone as soon as the map ran past it, which is when it is wanted. */
 for (const { width, height, text } of [
 	{ width: 1280, height: 720, text: 1 },
 	{ width: 960, height: 540, text: 2 },
@@ -177,15 +177,17 @@ for (const { width, height, text } of [
 			const v = await view();
 			expect(v.scrolls, 'the map is taller than the panel').toBe(true);
 			expect(v.line.height).toBeGreaterThan(0);
-			// Whole inside the dialog, and outside the panel (above it, or below on the short screen), so it covers no room.
+			// Whole inside the dialog: pinned to the panel's top, or under the panel on the short screen.
 			expect(v.line.top).toBeGreaterThanOrEqual(v.dialog.top);
 			expect(v.line.bottom).toBeLessThanOrEqual(v.dialog.bottom);
 			expect(v.line.left).toBeGreaterThanOrEqual(v.dialog.left);
 			expect(v.line.right).toBeLessThanOrEqual(v.dialog.right);
-			expect(v.line.bottom <= v.panel.top + 1 || v.line.top >= v.panel.bottom - 1, `line ${JSON.stringify(v.line)} outside panel ${JSON.stringify(v.panel)}`).toBe(true);
-			// The focused room is in the panel's view, so the line is clear of it.
+			const pinned = Math.abs(v.line.top - v.panel.top) <= 2;
+			expect(pinned || v.line.top >= v.panel.bottom - 1, `line ${JSON.stringify(v.line)} against panel ${JSON.stringify(v.panel)}`).toBe(true);
+			// The focused room is in the panel's view and the line doesn't cover it.
 			expect(v.room.bottom, v.focus).toBeGreaterThan(v.panel.top);
 			expect(v.room.top, v.focus).toBeLessThan(v.panel.bottom);
+			expect(v.room.top >= v.line.bottom - 1 || v.room.bottom <= v.line.top + 1, `${v.focus} clear of the line`).toBe(true);
 		};
 		await expect(page.locator('#map-goal')).toHaveText(/^Next: break the river seal\./);
 		await check();
@@ -243,6 +245,8 @@ for (const { width, height, text } of [
 
 test.describe('PR shots', () => {
 	test.skip(!MEDIA, 'set PR_MEDIA=1 to write the screenshots');
+	// WebGL without a GPU is slow, slower still on a busy machine.
+	const patient = expect.configure({ timeout: 30_000 });
 	test.use({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 2 });
 
 	for (const palette of ['normal', 'colour-safe'] as const) {
@@ -255,7 +259,7 @@ test.describe('PR shots', () => {
 			// Early on: three rooms known, and the star on the way north out of the back alley.
 			await visit(page, VILLAGE);
 			await enter(page, 'market-street');
-			await expect.poll(async () => (await minimap(page)).goal.way).toEqual({ room: 'back-alley', side: 'north' });
+			await patient.poll(async () => (await minimap(page)).goal.way).toEqual({ room: 'back-alley', side: 'north' });
 			await page.waitForTimeout(600);
 			await page.screenshot({ path: `${MEDIA}/minimap-way-${palette}.png`, clip: corner });
 			if (palette === 'normal') await page.screenshot({ path: `${MEDIA}/play-way-${palette}.png` });
@@ -271,7 +275,7 @@ test.describe('PR shots', () => {
 				});
 			});
 			await enter(page, 'stag-approach');
-			await expect.poll(async () => (await minimap(page)).goal.room).toBe('seal-stone');
+			await patient.poll(async () => (await minimap(page)).goal.room).toBe('seal-stone');
 			await page.waitForTimeout(600);
 			await page.screenshot({ path: `${MEDIA}/minimap-room-${palette}.png`, clip: corner });
 			await openMap(page);
@@ -281,7 +285,7 @@ test.describe('PR shots', () => {
 
 			// Back in the village the seal is off the minimap: the star sits on the box's north edge.
 			await enter(page, 'village');
-			await expect.poll(async () => (await minimap(page)).goal.edge).toBe('north');
+			await patient.poll(async () => (await minimap(page)).goal.edge).toBe('north');
 			await page.waitForTimeout(600);
 			await page.screenshot({ path: `${MEDIA}/minimap-edge-${palette}.png`, clip: corner });
 		});

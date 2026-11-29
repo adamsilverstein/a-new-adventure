@@ -12,6 +12,15 @@ export interface Axis {
 export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
 
 /**
+ * The device before any input (#426): `touch` where a finger is all there is, so a phone opens with its
+ * on-screen controls and touch hints. `matches` is the window's `matchMedia`. A mouse, a trackpad or anything
+ * that hovers keeps the keyboard, so a laptop with a touch screen starts as it always did.
+ */
+export function bootDevice(matches: (query: string) => boolean): InputDevice {
+	return matches('(pointer: coarse)') && !matches('(any-pointer: fine)') && !matches('(any-hover: hover)') ? 'touch' : 'keyboard';
+}
+
+/**
  * The way in for on-screen controls (#423): `ctx.input.touch`. A press goes through the same queue as a key,
  * so it has a key's edges: a tap shorter than a frame still reports `pressed`, and two taps inside one frame
  * report it on two steps. Using it makes `touch` the device.
@@ -117,6 +126,8 @@ export class Input {
 	}
 
 	attach(target: Window, canvas?: HTMLElement): void {
+		// Before any system reads it, and with no `input:device`: nothing has changed yet.
+		if (typeof target.matchMedia === 'function') this.device = bootDevice((query) => target.matchMedia(query).matches);
 		const key = (e: KeyboardEvent, isDown: boolean) => {
 			// A bound Tab (map) must not move focus mid-game; with focus in a menu, Tab still moves through it.
 			if (e.code === 'Tab' && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();

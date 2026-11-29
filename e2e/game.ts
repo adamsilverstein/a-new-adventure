@@ -33,3 +33,14 @@ export async function bootGame(page: Page, kingdom: string, query = ''): Promise
 	await page.goto(`/?seed=1&skipIntro=1&fresh=1&kingdom=${encodeURIComponent(kingdom)}${query ? `&${query}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
+
+/**
+ * Makes the page a laptop with a touch screen and a trackpad. Touch emulation alone (`hasTouch`) reads as a phone:
+ * no fine pointer anywhere, so the game boots with touch as the device (#426). Call before the page loads.
+ */
+export async function addFinePointer(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const real = window.matchMedia.bind(window);
+		window.matchMedia = (query: string) => (query === '(any-pointer: fine)' ? ({ matches: true, media: query } as MediaQueryList) : real(query));
+	});
+}

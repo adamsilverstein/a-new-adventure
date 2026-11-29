@@ -158,13 +158,6 @@
 	transition: scale 0.15s;
 }
 
-.touch-line {
-	fill: none;
-	stroke: currentColor;
-	stroke-width: 2.4;
-	stroke-linecap: round;
-}
-
 /* The cooldown, as on hud/'s spell glyph: a full ring when ready, growing back from empty after a cast. */
 .touch-ring {
 	inline-size: 100%;

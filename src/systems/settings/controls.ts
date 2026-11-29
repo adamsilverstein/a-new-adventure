@@ -1,11 +1,19 @@
+import type { TouchControl } from '@art/glyphs';
 import type { Action, Bindings } from '@core/input/bindings';
-import { labelFor, type Device } from './remap';
+import type { InputDevice } from '@core/input/input';
+import { labelFor } from './remap';
 
 export interface ControlLine {
 	/** Action id, or `move` for the four move actions together. */
 	action: Action | 'move';
+	/** Key or pad button names. Empty on touch, which has `control`. */
 	keys: string[];
+	/** On touch, the on-screen control that does it: the footer draws its glyph (#426). */
+	control?: TouchControl;
 }
+
+/** The on-screen controls a touch footer lists, in play order. Cast is on screen only while the heir has a spell. */
+const ON_SCREEN: readonly TouchControl[] = ['move', 'attack', 'dash', 'interact', 'cast'];
 
 /** The actions the pause footer lists, in play order. */
 const LISTED: readonly Action[] = ['attack', 'dash', 'interact', 'cast', 'map', 'pause'];
@@ -13,9 +21,11 @@ const LISTED: readonly Action[] = ['attack', 'dash', 'interact', 'cast', 'map', 
 /**
  * The pause footer's controls for one device (#211): the first one or two
  * inputs per action, from the live bindings so remaps show. Keyboard keeps
- * a mouse button beside the first key, since a click aims.
+ * a mouse button beside the first key, since a click aims. Touch has no
+ * bindings: it lists the controls on screen, which have no Map or Pause among them.
  */
-export function controlLines(bindings: Bindings, device: Device): ControlLine[] {
+export function controlLines(bindings: Bindings, device: InputDevice, hasSpell = false): ControlLine[] {
+	if (device === 'touch') return ON_SCREEN.filter((control) => control !== 'cast' || hasSpell).map((control) => ({ action: control, keys: [], control }));
 	const label = (code: string | number) => labelFor(device, code);
 	const lines: ControlLine[] = [];
 	if (device === 'gamepad') {

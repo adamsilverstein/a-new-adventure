@@ -11,7 +11,7 @@ The on-screen controls for a phone or tablet in landscape: a stick that floats u
 
 ## When they show
 
-Only while `ctx.input.device` is `touch` and the heir is in play. So they are hidden:
+Only while `ctx.input.device` is `touch` and the heir is in play. On a phone or a tablet with no mouse that is from the first frame: core boots as `touch` where a finger is the only pointer (#426), so the buttons are there for a thumb and for a screen reader before anything is touched. On a laptop with a touch screen it is from the first touch. So they are hidden:
 
 - on keyboard, mouse and gamepad, where nothing else changes either
 - while the pause menu or the newer-save notice is up (`game:paused`)
@@ -35,7 +35,7 @@ flowchart LR
     move --> up["pointerup / pointercancel"] --> zero
 ```
 
-- It has no element to land on. A `pointerdown` from a finger in the left half of the window, not on something in the overlay that takes pointer events, starts it there. So the very first touch of a session can steer, before `touch` is the device.
+- It has no element to land on. A `pointerdown` from a finger in the left half of the window, not on something in the overlay that takes pointer events, starts it there. So the very first touch of a session can steer, on a machine that booted as the keyboard and has yet to make `touch` the device.
 - Reach is 13% of the screen's short side, held between 40 and 64 px (`stickRadius`).
 - The axis is the pad stick's: nothing inside `STICK_DEADZONE` (0.2), the raw tilt past it, length 1 at the rim and beyond (`stickVector`). Screen-up is negative y.
 - One finger owns it until it lifts. A second finger in the left half does nothing.
@@ -50,7 +50,7 @@ flowchart LR
 | Use (hand) | `interact` | with an enabled interactable in reach, the test player/ makes (`inReach`) |
 | Cast (the spell's glyph) | `cast` | once `magic:changed` carries a spell |
 
-- Each is a `<button>` with a glyph and no words, named for screen readers through `t()`: Attack, Dash, Use, Cast.
+- Each is a `<button>` with a glyph and no words, named for screen readers through `t()`: Attack, Dash, Use, Cast. The glyphs come from `@art/glyphs`, where hud/ and settings/ get the same ones for their touch hints (#426).
 - A press is `touch.press(action, pointerId)` on `pointerdown` (a mouse's left button only), and a release on that pointer's `pointerup`, `pointercancel` or `lostpointercapture`, whichever comes first (`Holds` releases a finger once). Each button does this itself, since a mouse or pen has no last-finger release in core. The pointer is captured, so a thumb or a mouse that slides off still lets go.
 - A click with no pointer event just before it (a screen reader's activation) is `touch.tap(action)`.
 - Two fingers on one button hold it until both lift. Stick and buttons do not share fingers, so walking while swinging and Dash then Attack work with two or three fingers down.
@@ -87,7 +87,7 @@ Bottom right: Attack in the corner (1.35 of a button), Dash beside it (1.1), Cas
 
 The stick is left of the middle and the buttons right of it at every landscape size tested (667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
 
-Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); touch hints in place of key caps (#426); portrait (#428).
+Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); portrait (#428). The touch hints in place of key caps (#426) are hud/'s and settings/'s.
 
 ## Accessibility
 

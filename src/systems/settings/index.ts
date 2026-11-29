@@ -548,7 +548,8 @@ export function createSettingsSystem(): GameSystem {
 		paused = true;
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
-		footDevice = ctx.input.device;
+		// Touch has no bindings to list; it reads the keyboard's until its own hints land (#426).
+		footDevice = ctx.input.device === 'gamepad' ? 'gamepad' : 'keyboard';
 		sync();
 		announce('');
 		tab = 'settings';

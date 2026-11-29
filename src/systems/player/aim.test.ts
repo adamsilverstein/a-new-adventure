@@ -74,4 +74,11 @@ describe('MouseAim (#211)', () => {
 		expect(aim.active(1, 'gamepad', false)).toBe(false);
 		expect(aim.active(1, 'gamepad', true)).toBe(false);
 	});
+
+	it('never aims at the pointer on touch: attack and cast go along the stick or the facing', () => {
+		const aim = new MouseAim();
+		moved(aim, 1);
+		expect(aim.active(1, 'touch', false)).toBe(false);
+		expect(aim.active(1, 'touch', true)).toBe(false);
+	});
 });

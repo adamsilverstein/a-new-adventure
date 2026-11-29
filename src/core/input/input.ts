@@ -8,13 +8,48 @@ export interface Axis {
 	y: number;
 }
 
+/** What the player last used. `touch` has no bindings: its layout is fixed. */
+export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
+
+/**
+ * The way in for on-screen controls (#423): `ctx.input.touch`. A press goes through the same queue as a key,
+ * so it has a key's edges: a tap shorter than a frame still reports `pressed`, and two taps inside one frame
+ * report it on two steps. Using it makes `touch` the device.
+ *
+ * Call it from a control's own pointer events; nothing here listens for them:
+ *
+ *     button.addEventListener('pointerdown', (e) => ctx.input.touch.press('attack', e.pointerId));
+ *     button.addEventListener('pointerup', (e) => ctx.input.touch.release('attack', e.pointerId));
+ *     button.addEventListener('pointercancel', (e) => ctx.input.touch.release('attack', e.pointerId));
+ *
+ * `Input` releases everything itself when the last finger lifts or the window loses focus, so a control
+ * removed under a finger can't leave an action held.
+ */
+export interface TouchSource {
+	/**
+	 * Sets the stick, screen-up negative y as on a gamepad; `move()` prefers it to the pad and the keys.
+	 * Length over 1 is normalised. The control applies its own dead zone; (0, 0) lets go.
+	 */
+	move(x: number, y: number): void;
+	/**
+	 * Holds `action` until `release`. `id` tells apart two fingers holding one action (pass the pointer id):
+	 * the action stays held until each has let go, and a second finger landing on a held action is not a new press.
+	 */
+	press(action: Action, id?: number): void;
+	release(action: Action, id?: number): void;
+	/** A press and release at once, for a control with nothing to hold (tap to skip a card). */
+	tap(action: Action): void;
+	/** Lets go of the stick and every action touch holds; each reports `released`. */
+	releaseAll(): void;
+}
+
 /**
  * Action-based input. Systems ask "is dash pressed?", never "is Space down?".
  *
  * Presses are counted from the key and mouse events between polls and handed
  * out one per fixed step: a tap shorter than a frame still reports `pressed`,
  * and two taps inside one frame report it on two steps running. At most two
- * presses wait per action. Call `nextStep()` after each fixed step.
+ * presses wait per action. Call `nextStep()` after each fixed step. Touch presses (`touch`) take the same path.
  *
  * Gamepad buttons have no events and are read once per poll, so a button tap
  * shorter than a frame is missed and two taps inside one frame read as one hold.
@@ -34,8 +69,34 @@ export class Input {
 	private prevPolled = new Set<Action>();
 	private prevHeld = new Set<Action>();
 	private stick: Axis = { x: 0, y: 0 };
+	private touchStick: Axis = { x: 0, y: 0 };
+	/** Fingers on the screen as of the last touch event, and when that was (`Event.timeStamp`). */
+	private touching = false;
+	private lastTouchAt = -Infinity;
 	private detach: (() => void) | null = null;
-	device: 'keyboard' | 'gamepad' = 'keyboard';
+	device: InputDevice = 'keyboard';
+	/** On-screen controls press actions and set the stick through this. */
+	readonly touch: TouchSource = {
+		move: (x, y) => {
+			this.touchStick = { x, y };
+			if (x !== 0 || y !== 0) this.setDevice('touch');
+		},
+		press: (action, id = 0) => {
+			this.setDevice('touch');
+			this.changes.push({ code: touchCode(action, id), isDown: true });
+		},
+		release: (action, id = 0) => {
+			this.changes.push({ code: touchCode(action, id), isDown: false });
+		},
+		tap: (action) => {
+			this.touch.press(action, TAP_ID);
+			this.touch.release(action, TAP_ID);
+		},
+		releaseAll: () => {
+			this.touchStick = { x: 0, y: 0 };
+			this.releaseHeld((code) => code.startsWith(TOUCH_PREFIX));
+		},
+	};
 	/** Pointer position in normalised device coords (-1..1), for mouse aiming. */
 	pointer = { x: 0, y: 0 };
 
@@ -63,6 +124,7 @@ export class Input {
 		const kd = (e: KeyboardEvent) => key(e, true);
 		const ku = (e: KeyboardEvent) => key(e, false);
 		const md = (e: MouseEvent) => {
+			if (this.fromTouch(e)) return;
 			// A bound middle click (cast) must not start the browser's autoscroll.
 			if (e.button === 1 && this.boundKey('Mouse1')) e.preventDefault();
 			this.setDevice('keyboard');
@@ -70,19 +132,31 @@ export class Input {
 		};
 		const mu = (e: MouseEvent) => this.changes.push({ code: `Mouse${e.button}`, isDown: false });
 		const mm = (e: MouseEvent) => {
+			if (this.fromTouch(e)) return;
 			const el = canvas ?? document.body;
 			const r = el.getBoundingClientRect();
 			this.pointer.x = ((e.clientX - r.left) / r.width) * 2 - 1;
 			this.pointer.y = -(((e.clientY - r.top) / r.height) * 2 - 1);
 		};
 		const blur = () => {
-			const held = new Set(this.down);
-			for (const { code, isDown } of this.changes) {
-				if (isDown) held.add(code);
-				else held.delete(code);
-			}
-			for (const code of held) this.changes.push({ code, isDown: false });
+			this.touchStick = { x: 0, y: 0 };
+			this.releaseHeld(() => true);
 		};
+		const touched = (e: TouchEvent) => {
+			this.lastTouchAt = e.timeStamp;
+			this.touching = e.touches.length > 0;
+			if (e.type === 'touchstart') this.setDevice('touch');
+			// A control that never saw its finger lift (removed, or covered by a menu) must not stay held.
+			else if (!this.touching) this.touch.releaseAll();
+		};
+		// Cancelling the touch keeps the browser from making a mouse click of a tap on the play field, where
+		// `Mouse0` would swing. Only on the canvas: taps on menus and HUD buttons must still click.
+		const noClick = (e: TouchEvent) => {
+			if (e.cancelable) e.preventDefault();
+		};
+		const seen = { capture: true, passive: true };
+		for (const type of TOUCH_EVENTS) target.addEventListener(type, touched as EventListener, seen);
+		canvas?.addEventListener('touchstart', noClick, { passive: false });
 		target.addEventListener('keydown', kd);
 		target.addEventListener('keyup', ku);
 		(canvas ?? target).addEventListener('mousedown', md as EventListener);
@@ -96,11 +170,33 @@ export class Input {
 			target.removeEventListener('mouseup', mu);
 			target.removeEventListener('mousemove', mm);
 			target.removeEventListener('blur', blur);
+			for (const type of TOUCH_EVENTS) target.removeEventListener(type, touched as EventListener, seen);
+			canvas?.removeEventListener('touchstart', noClick);
 		};
 	}
 
 	dispose(): void {
 		this.detach?.();
+	}
+
+	/** Queues a release for every code held as of now that `which` picks. */
+	private releaseHeld(which: (code: string) => boolean): void {
+		const held = new Set(this.down);
+		for (const { code, isDown } of this.changes) {
+			if (isDown) held.add(code);
+			else held.delete(code);
+		}
+		for (const code of held) if (which(code)) this.changes.push({ code, isDown: false });
+	}
+
+	/**
+	 * True for the mouse events a browser makes up after a touch. Chromium says so on the event. Elsewhere,
+	 * and for a tap off the canvas, any mouse event with a finger down or just lifted is taken for one.
+	 */
+	private fromTouch(e: MouseEvent): boolean {
+		const source = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } | null }).sourceCapabilities;
+		if (source) return source.firesTouchEvents;
+		return this.touching || e.timeStamp - this.lastTouchAt < TOUCH_MOUSE_MS;
 	}
 
 	/** Polls gamepads and counts the presses since the last poll. Called by core once per animation frame. */
@@ -121,7 +217,9 @@ export class Input {
 
 		for (const action of ACTIONS) {
 			const codes = this.bindings.keyboard[action];
-			const keys = new Set(codes.filter((code) => this.down.has(code)));
+			const touch = touchCode(action, '');
+			const mine = (code: string) => codes.includes(code) || code.startsWith(touch);
+			const keys = new Set([...this.down].filter(mine));
 			const polledBefore = this.prevPolled.has(action);
 			let on = polledBefore || keys.size > 0;
 			let pressed = false;
@@ -132,7 +230,7 @@ export class Input {
 				else if (queue.length < MAX_WAITING_PRESSES) queue.push(byMouse);
 			};
 			for (const { code, isDown } of this.changes) {
-				if (!codes.includes(code)) continue;
+				if (!mine(code)) continue;
 				if (isDown) keys.add(code);
 				else keys.delete(code);
 				const next = polledBefore || keys.size > 0;
@@ -201,8 +299,8 @@ export class Input {
 	/** Movement axis, length <= 1. */
 	move(): Axis {
 		if (this.injectedMove) return this.injectedMove;
-		let x = this.stick.x;
-		let y = this.stick.y;
+		let { x, y } = this.touchStick;
+		if (x === 0 && y === 0) ({ x, y } = this.stick);
 		if (x === 0 && y === 0) {
 			x = (this.held('moveRight') ? 1 : 0) - (this.held('moveLeft') ? 1 : 0);
 			y = (this.held('moveDown') ? 1 : 0) - (this.held('moveUp') ? 1 : 0);
@@ -228,7 +326,7 @@ export class Input {
 		return null;
 	}
 
-	private setDevice(device: 'keyboard' | 'gamepad'): void {
+	private setDevice(device: InputDevice): void {
 		if (this.device === device) return;
 		this.device = device;
 		this.bus.emit('input:device', { device });
@@ -255,6 +353,20 @@ export class Input {
  * one step apart, after a hit-stop or a long frame.
  */
 const MAX_WAITING_PRESSES = 2;
+
+const TOUCH_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const;
+
+/** How long after a touch a mouse event is still taken for the browser's copy of it. Safari sends its copy up to 350 ms late. */
+const TOUCH_MOUSE_MS = 700;
+
+const TOUCH_PREFIX = 'Touch:';
+/** The id `tap()` holds its action under, clear of any pointer id. */
+const TAP_ID = -1;
+
+/** A touch hold's code in the key queue, beside `KeyJ` and `Mouse0`; with `id` empty, the prefix of every hold of `action`. */
+function touchCode(action: Action, id: number | ''): string {
+	return `${TOUCH_PREFIX}${action}:${id}`;
+}
 
 /** True when focus is on the page itself or the canvas, not in a menu. */
 function inGame(canvas: HTMLElement | undefined): boolean {

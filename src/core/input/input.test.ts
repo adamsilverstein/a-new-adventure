@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../bus';
+import type { GameEvents } from '../events';
 import { DEFAULT_BINDINGS } from './bindings';
 import { Input } from './input';
 
@@ -292,6 +293,250 @@ describe('Input', () => {
 		key(target, 'keydown', 'KeyL');
 		input.poll();
 		expect(input.pressed('dash')).toBe(true);
+	});
+
+	describe('touch', () => {
+		/** A touch event with `fingers` left on the screen, at `at` ms. */
+		function touch(target: EventTarget, type: 'touchstart' | 'touchend' | 'touchcancel', fingers: number, at = 0): Event {
+			const e = Object.assign(new Event(type, { cancelable: true }), { touches: { length: fingers } });
+			Object.defineProperty(e, 'timeStamp', { value: at });
+			target.dispatchEvent(e);
+			return e;
+		}
+		function mouse(target: EventTarget, type: 'mousedown' | 'mouseup' | 'mousemove', at: number, extra: object = {}): void {
+			const e = Object.assign(new Event(type), { button: 0, clientX: 0, clientY: 0, ...extra });
+			Object.defineProperty(e, 'timeStamp', { value: at });
+			target.dispatchEvent(e);
+		}
+		function withDevices() {
+			const target = new EventTarget();
+			const bus = new EventBus<GameEvents>();
+			const devices: string[] = [];
+			bus.on('input:device', ({ device }) => devices.push(device));
+			const input = new Input(DEFAULT_BINDINGS, bus);
+			input.attach(target as unknown as Window, target as unknown as HTMLElement);
+			return { target, input, devices };
+		}
+
+		it('holds and releases an action with a key\'s edges', () => {
+			const { input } = setup();
+			input.touch.press('dash');
+			input.poll();
+			expect(input.pressed('dash')).toBe(true);
+			expect(input.held('dash')).toBe(true);
+			expect(input.pressedByMouse('dash')).toBe(false);
+			input.nextStep();
+			input.poll();
+			expect(input.pressed('dash')).toBe(false);
+			expect(input.held('dash')).toBe(true);
+			input.touch.release('dash');
+			input.poll();
+			expect(input.held('dash')).toBe(false);
+			expect(input.released('dash')).toBe(true);
+			input.nextStep();
+			expect(input.released('dash')).toBe(false);
+		});
+
+		it('does not lose a tap shorter than a frame', () => {
+			const { input } = setup();
+			input.touch.press('attack');
+			input.touch.release('attack');
+			input.poll();
+			expect(input.pressed('attack')).toBe(true);
+			expect(input.held('attack')).toBe(true);
+			input.nextStep();
+			input.poll();
+			expect(input.pressed('attack')).toBe(false);
+			expect(input.held('attack')).toBe(false);
+			expect(input.released('attack')).toBe(true);
+		});
+
+		it('hands two taps inside one frame to two steps, as keys do', () => {
+			const { input } = setup();
+			input.touch.tap('interact');
+			input.touch.tap('interact');
+			input.poll();
+			expect(input.pressed('interact')).toBe(true);
+			input.nextStep();
+			expect(input.pressed('interact')).toBe(true);
+			input.nextStep();
+			expect(input.pressed('interact')).toBe(false);
+		});
+
+		it('keeps an action held until every finger on it lifts, with one press between them', () => {
+			const { input } = setup();
+			input.touch.press('attack', 1);
+			input.touch.press('attack', 2);
+			input.poll();
+			input.nextStep();
+			expect(input.pressed('attack')).toBe(false);
+			input.touch.release('attack', 1);
+			input.poll();
+			expect(input.held('attack')).toBe(true);
+			expect(input.released('attack')).toBe(false);
+			input.touch.release('attack', 2);
+			input.poll();
+			expect(input.released('attack')).toBe(true);
+		});
+
+		it('counts a touch press on top of a held key as the same hold', () => {
+			const { target, input } = setup();
+			key(target, 'keydown', 'KeyJ');
+			input.poll();
+			input.nextStep();
+			input.touch.press('attack');
+			input.poll();
+			expect(input.pressed('attack')).toBe(false);
+			key(target, 'keyup', 'KeyJ');
+			input.poll();
+			expect(input.held('attack')).toBe(true);
+		});
+
+		it('sets the move axis ahead of the keys, normalised, and lets go at zero', () => {
+			const { target, input } = setup();
+			key(target, 'keydown', 'KeyA');
+			input.poll();
+			input.touch.move(0.3, -0.4);
+			expect(input.move()).toEqual({ x: 0.3, y: -0.4 });
+			input.touch.move(3, 4);
+			expect(input.move().x).toBeCloseTo(0.6);
+			expect(input.move().y).toBeCloseTo(0.8);
+			input.touch.move(0, 0);
+			expect(input.move()).toEqual({ x: -1, y: 0 });
+		});
+
+		it('becomes the device on the first touch and gives it back on a key or mouse press', () => {
+			const { target, input, devices } = withDevices();
+			touch(target, 'touchstart', 1, 1000);
+			expect(input.device).toBe('touch');
+			touch(target, 'touchend', 0, 1050);
+			key(target, 'keydown', 'KeyW');
+			expect(input.device).toBe('keyboard');
+			touch(target, 'touchstart', 1, 5000);
+			touch(target, 'touchend', 0, 5050);
+			mouse(target, 'mousedown', 9000);
+			expect(input.device).toBe('keyboard');
+			expect(devices).toEqual(['touch', 'keyboard', 'touch', 'keyboard']);
+		});
+
+		it('becomes the device when a control presses or steers, and gives it back to a gamepad', () => {
+			const buttons = Array.from({ length: 16 }, () => ({ pressed: false }));
+			vi.stubGlobal('navigator', { getGamepads: () => [{ connected: true, axes: [0, 0], buttons }] });
+			try {
+				const { input, devices } = withDevices();
+				input.touch.move(0, 0);
+				input.touch.release('attack');
+				expect(input.device).toBe('keyboard');
+				input.touch.move(1, 0);
+				expect(input.device).toBe('touch');
+				buttons[0]!.pressed = true;
+				input.poll();
+				expect(input.device).toBe('gamepad');
+				input.touch.press('attack');
+				expect(devices).toEqual(['touch', 'gamepad', 'touch']);
+			} finally {
+				vi.unstubAllGlobals();
+			}
+		});
+
+		it('takes the mouse events a browser makes of a tap for the touch, not a click', () => {
+			const { target, input } = setup();
+			touch(target, 'touchstart', 1, 1000);
+			// A long press: the finger is still down.
+			mouse(target, 'mousedown', 2500);
+			touch(target, 'touchend', 0, 2600);
+			mouse(target, 'mousemove', 2600, { clientX: 40, clientY: 40 });
+			mouse(target, 'mousedown', 2900);
+			mouse(target, 'mouseup', 2900);
+			input.poll();
+			expect(input.pressed('attack')).toBe(false);
+			expect(input.device).toBe('touch');
+			expect(input.pointer).toEqual({ x: 0, y: 0 });
+			// A real click, well after the finger lifted.
+			mouse(target, 'mousedown', 4000);
+			input.poll();
+			expect(input.pressedByMouse('attack')).toBe(true);
+			expect(input.device).toBe('keyboard');
+		});
+
+		it('believes the browser where it says which mouse events came from a touch', () => {
+			const { target, input } = setup();
+			touch(target, 'touchstart', 1, 1000);
+			touch(target, 'touchend', 0, 1050);
+			// A mouse click right behind a tap on a touch-screen laptop.
+			mouse(target, 'mousedown', 1100, { sourceCapabilities: { firesTouchEvents: false } });
+			input.poll();
+			expect(input.pressedByMouse('attack')).toBe(true);
+			input.endStep();
+			mouse(target, 'mouseup', 1150, { sourceCapabilities: { firesTouchEvents: false } });
+			input.poll();
+			mouse(target, 'mousedown', 9000, { sourceCapabilities: { firesTouchEvents: true } });
+			input.poll();
+			expect(input.pressed('attack')).toBe(false);
+		});
+
+		it('cancels a touch on the canvas, so the browser makes no click of it', () => {
+			const target = new EventTarget();
+			const canvas = new EventTarget();
+			new Input(DEFAULT_BINDINGS, new EventBus()).attach(target as unknown as Window, canvas as unknown as HTMLElement);
+			expect(touch(canvas, 'touchstart', 1).defaultPrevented).toBe(true);
+			// Off the canvas a tap must still click: menus and HUD buttons.
+			expect(touch(target, 'touchstart', 1).defaultPrevented).toBe(false);
+		});
+
+		it('releases everything touch holds when the last finger lifts, and leaves keys alone', () => {
+			const { target, input } = setup();
+			key(target, 'keydown', 'Space');
+			touch(target, 'touchstart', 2);
+			input.touch.press('attack', 1);
+			input.touch.press('interact', 2);
+			input.touch.move(1, 0);
+			input.poll();
+			input.nextStep();
+			touch(target, 'touchend', 1);
+			input.poll();
+			expect(input.held('attack')).toBe(true);
+			expect(input.move()).toEqual({ x: 1, y: 0 });
+			touch(target, 'touchcancel', 0);
+			input.poll();
+			for (const action of ['attack', 'interact'] as const) {
+				expect(input.held(action)).toBe(false);
+				expect(input.released(action)).toBe(true);
+			}
+			expect(input.held('dash')).toBe(true);
+			expect(input.move()).toEqual({ x: 0, y: 0 });
+		});
+
+		it('releases a hold made and dropped inside one frame', () => {
+			const { target, input } = setup();
+			input.touch.press('cast', 7);
+			touch(target, 'touchend', 0);
+			input.poll();
+			expect(input.pressed('cast')).toBe(true);
+			input.nextStep();
+			input.poll();
+			expect(input.held('cast')).toBe(false);
+		});
+
+		it('releases the stick and every touch hold when the window loses focus', () => {
+			const { target, input } = setup();
+			input.touch.press('attack', 3);
+			input.touch.move(0, -1);
+			input.poll();
+			input.nextStep();
+			target.dispatchEvent(new Event('blur'));
+			input.poll();
+			expect(input.held('attack')).toBe(false);
+			expect(input.released('attack')).toBe(true);
+			expect(input.move()).toEqual({ x: 0, y: 0 });
+		});
+
+		it('stops listening on dispose', () => {
+			const { target, input } = setup();
+			input.dispose();
+			touch(target, 'touchstart', 1);
+			expect(input.device).toBe('keyboard');
+		});
 	});
 
 	it('accepts injected actions for tests', () => {

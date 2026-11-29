@@ -507,6 +507,60 @@ describe('Input', () => {
 			expect(input.move()).toEqual({ x: 0, y: 0 });
 		});
 
+		function pointer(target: EventTarget, type: 'pointerdown' | 'pointerup' | 'pointercancel', pointerId: number, at = 0, pointerType = 'touch'): void {
+			const e = Object.assign(new Event(type), { pointerId, pointerType });
+			Object.defineProperty(e, 'timeStamp', { value: at });
+			target.dispatchEvent(e);
+		}
+
+		it('releases by the pointer events when the touchend is lost with a removed control', () => {
+			const { target, input } = setup();
+			touch(target, 'touchstart', 2, 1000);
+			pointer(target, 'pointerdown', 5, 1000);
+			pointer(target, 'pointerdown', 6, 1000);
+			input.touch.press('attack', 5);
+			input.touch.press('interact', 6);
+			input.touch.move(1, 0);
+			input.poll();
+			input.nextStep();
+			// One finger of two lifts: nothing lets go.
+			pointer(target, 'pointerup', 6, 1500);
+			input.poll();
+			expect(input.held('interact')).toBe(true);
+			expect(input.move()).toEqual({ x: 1, y: 0 });
+			// The last one, with no touchend behind it.
+			pointer(target, 'pointercancel', 5, 2000);
+			input.poll();
+			for (const action of ['attack', 'interact'] as const) {
+				expect(input.held(action)).toBe(false);
+				expect(input.released(action)).toBe(true);
+			}
+			expect(input.move()).toEqual({ x: 0, y: 0 });
+			// No finger is taken to be down still: a real click, past the window, swings.
+			mouse(target, 'mousedown', 4000);
+			input.poll();
+			expect(input.pressedByMouse('attack')).toBe(true);
+		});
+
+		it('leaves touch holds alone when a mouse or pen pointer lifts', () => {
+			const { target, input } = setup();
+			pointer(target, 'pointerdown', 5);
+			input.touch.press('attack', 5);
+			input.poll();
+			pointer(target, 'pointerup', 1, 0, 'mouse');
+			input.poll();
+			expect(input.held('attack')).toBe(true);
+		});
+
+		it('takes a stick value that is not a number for letting go', () => {
+			const { input } = setup();
+			input.touch.move(1, 0);
+			input.touch.move(NaN, 0.5);
+			expect(input.move()).toEqual({ x: 0, y: 0 });
+			input.touch.move(0.5, Infinity);
+			expect(input.move()).toEqual({ x: 0, y: 0 });
+		});
+
 		it('releases a hold made and dropped inside one frame', () => {
 			const { target, input } = setup();
 			input.touch.press('cast', 7);

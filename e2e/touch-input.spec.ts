@@ -146,6 +146,35 @@ test('lifting the last finger releases what a control still holds', async ({ pag
 	expect(await game(page, (g) => ({ held: g.ctx.input.held('attack'), move: g.ctx.input.move() }))).toEqual({ held: false, move: { x: 0, y: 0 } });
 });
 
+// The touchend of a touch goes to the element it started on, and never reaches the window once that element is gone.
+test('a control removed under a finger does not leave its hold or the stick behind', async ({ page }) => {
+	await boot(page, 'touch-removed', 'renderer=none');
+	await page.evaluate(() => {
+		const g = (window as unknown as { __game: Hook }).__game;
+		const button = document.createElement('button');
+		button.id = 'touch-probe';
+		button.style.cssText = 'position: fixed; left: 40px; bottom: 40px; width: 80px; height: 80px;';
+		button.addEventListener('pointerdown', (e) => {
+			g.ctx.input.touch.press('attack', e.pointerId);
+			g.ctx.input.touch.move(1, 0);
+			button.remove();
+		});
+		button.addEventListener('pointerup', (e) => g.ctx.input.touch.release('attack', e.pointerId));
+		document.querySelector('#overlay')!.append(button);
+	});
+	const box = (await page.locator('#touch-probe').boundingBox())!;
+	await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2);
+	await expect(page.locator('#touch-probe')).toHaveCount(0);
+	await game(page, (g) => g.step(2));
+	expect(await game(page, (g) => ({ held: g.ctx.input.held('attack'), move: g.ctx.input.move() }))).toEqual({ held: false, move: { x: 0, y: 0 } });
+	// On the play field, well clear of where the probe was.
+	const at = await fieldCentre(page);
+	await page.mouse.move(at.x, at.y);
+	await page.mouse.down();
+	await page.mouse.up();
+	await expect.poll(() => swings(page)).toBeGreaterThan(0);
+});
+
 test.describe('browser gestures', () => {
 	/** A real touch gesture through the browser's own gesture handling, which is what honours `touch-action`. */
 	async function gesture(page: Page, method: string, params: Record<string, unknown>): Promise<void> {

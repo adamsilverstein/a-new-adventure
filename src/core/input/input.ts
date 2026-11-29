@@ -23,12 +23,12 @@ export type InputDevice = 'keyboard' | 'gamepad' | 'touch';
  *     button.addEventListener('pointercancel', (e) => ctx.input.touch.release('attack', e.pointerId));
  *
  * `Input` releases everything itself when the last finger lifts or the window loses focus, so a control
- * removed under a finger can't leave an action held.
+ * hidden or removed under a finger can't leave an action held.
  */
 export interface TouchSource {
 	/**
 	 * Sets the stick, screen-up negative y as on a gamepad; `move()` prefers it to the pad and the keys.
-	 * Length over 1 is normalised. The control applies its own dead zone; (0, 0) lets go.
+	 * Length over 1 is normalised. The control applies its own dead zone; (0, 0) lets go, and so does a value that is not a number.
 	 */
 	move(x: number, y: number): void;
 	/**
@@ -73,11 +73,14 @@ export class Input {
 	/** Fingers on the screen as of the last touch event, and when that was (`Event.timeStamp`). */
 	private touching = false;
 	private lastTouchAt = -Infinity;
+	/** Touch pointers down, by pointer id. */
+	private fingers = new Set<number>();
 	private detach: (() => void) | null = null;
 	device: InputDevice = 'keyboard';
 	/** On-screen controls press actions and set the stick through this. */
 	readonly touch: TouchSource = {
 		move: (x, y) => {
+			if (!Number.isFinite(x) || !Number.isFinite(y)) x = y = 0;
 			this.touchStick = { x, y };
 			if (x !== 0 || y !== 0) this.setDevice('touch');
 		},
@@ -142,12 +145,30 @@ export class Input {
 			this.touchStick = { x: 0, y: 0 };
 			this.releaseHeld(() => true);
 		};
+		// A control that never saw its finger lift (hidden, removed, or covered by a menu) must not stay held.
+		const lifted = () => {
+			this.touching = false;
+			this.fingers.clear();
+			this.touch.releaseAll();
+		};
 		const touched = (e: TouchEvent) => {
 			this.lastTouchAt = e.timeStamp;
 			this.touching = e.touches.length > 0;
 			if (e.type === 'touchstart') this.setDevice('touch');
-			// A control that never saw its finger lift (removed, or covered by a menu) must not stay held.
-			else if (!this.touching) this.touch.releaseAll();
+			else if (!this.touching) lifted();
+		};
+		// A touchend goes to the element the touch began on and is lost with it if that element has left the
+		// page. The pointer events still arrive, so the fingers are counted from them as well.
+		const finger = (e: PointerEvent) => {
+			if (e.pointerType !== 'touch') return;
+			this.lastTouchAt = e.timeStamp;
+			if (e.type === 'pointerdown') {
+				this.fingers.add(e.pointerId);
+				this.touching = true;
+				return;
+			}
+			this.fingers.delete(e.pointerId);
+			if (this.fingers.size === 0) lifted();
 		};
 		// Cancelling the touch keeps the browser from making a mouse click of a tap on the play field, where
 		// `Mouse0` would swing. Only on the canvas: taps on menus and HUD buttons must still click.
@@ -156,6 +177,7 @@ export class Input {
 		};
 		const seen = { capture: true, passive: true };
 		for (const type of TOUCH_EVENTS) target.addEventListener(type, touched as EventListener, seen);
+		for (const type of FINGER_EVENTS) target.addEventListener(type, finger as EventListener, seen);
 		canvas?.addEventListener('touchstart', noClick, { passive: false });
 		target.addEventListener('keydown', kd);
 		target.addEventListener('keyup', ku);
@@ -171,6 +193,7 @@ export class Input {
 			target.removeEventListener('mousemove', mm);
 			target.removeEventListener('blur', blur);
 			for (const type of TOUCH_EVENTS) target.removeEventListener(type, touched as EventListener, seen);
+			for (const type of FINGER_EVENTS) target.removeEventListener(type, finger as EventListener, seen);
 			canvas?.removeEventListener('touchstart', noClick);
 		};
 	}
@@ -355,6 +378,7 @@ export class Input {
 const MAX_WAITING_PRESSES = 2;
 
 const TOUCH_EVENTS = ['touchstart', 'touchend', 'touchcancel'] as const;
+const FINGER_EVENTS = ['pointerdown', 'pointerup', 'pointercancel'] as const;
 
 /** How long after a touch a mouse event is still taken for the browser's copy of it. Safari sends its copy up to 350 ms late. */
 const TOUCH_MOUSE_MS = 700;

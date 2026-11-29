@@ -290,7 +290,7 @@ test.describe("the map keeps the selected room's description in view (#336)", ()
 		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 		await page.locator('#map-weir').focus();
 		const line = page.locator('#map-detail');
-		const tall = "Weir, the river. Changed in generation 4: The weir broke and its boards jammed across the tailrace. Cael's lost pouch, 12 coins.";
+		const tall = "Weir, the river. Changed in generation 4: The weir broke and its boards jammed across the tailrace. Cael's lost pouch, 12 coins. A way not yet taken leads south.";
 		await expect(line).toHaveText(tall);
 		await page.setViewportSize({ width: 960, height: 540 });
 		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');

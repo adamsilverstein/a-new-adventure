@@ -222,13 +222,15 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const change = room.stateLabel ? t(room.turn ? `map.changed.${room.turn}` : 'map.changed', { generation: room.changedInGeneration, state: room.stateLabel }) : t('map.unchanged');
 	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
 	if (room.stash) notes.push(t('map.stash'));
-	if (room.goal) notes.push(t('map.goal.here'));
+	// Where to go next (#437). On the short screen these come last: the goal has its own line there, and the cut must spare the coins.
+	const ways: string[] = [];
+	if (room.goal) ways.push(t('map.goal.here'));
 	const sides = SIDES.filter((side) => room.ways.some((w) => w.side === side)).map((side) => t(`map.side.${side}`));
-	if (sides.length) notes.push(t('map.way', { sides: LIST.format(sides) }));
+	if (sides.length) ways.push(t('map.way', { sides: LIST.format(sides) }));
 	const leads = room.ways.find((w) => w.goal);
-	if (leads) notes.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
-	if (room.current) notes.push(t('map.here'));
-	return (notesFirst ? [name, ...notes, change] : [name, change, ...notes]).join('. ') + '.';
+	if (leads) ways.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
+	const here = room.current ? [t('map.here')] : [];
+	return (notesFirst ? [name, ...notes, ...here, change, ...ways] : [name, change, ...notes, ...ways, ...here]).join('. ') + '.';
 }
 
 /**

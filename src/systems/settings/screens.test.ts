@@ -244,7 +244,7 @@ describe('two regions (#287)', () => {
 		// The short screen's line leads with what is in the room, so a cut never lands on a coin count (#364).
 		const weir = map.find((r) => r.roomId === 'weir')!;
 		expect(describeRoom(weir, ROOMS)).toMatch(/^Weir, the river\. .+: .+\. Cael's lost pouch, 12 coins\. A way not yet taken leads south\.$/);
-		expect(describeRoom(weir, ROOMS, true)).toMatch(/^Weir, the river\. Cael's lost pouch, 12 coins\. A way not yet taken leads south\. .+: .+\.$/);
+		expect(describeRoom(weir, ROOMS, true)).toMatch(/^Weir, the river\. Cael's lost pouch, 12 coins\. .+: .+\. A way not yet taken leads south\.$/);
 		expect(describeRoom(weir, ROOMS, true).length).toBe(describeRoom(weir, ROOMS).length);
 	});
 

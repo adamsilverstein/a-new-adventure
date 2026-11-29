@@ -292,9 +292,11 @@ export const TROLL: TrollTuning = {
 /**
  * The walls that bar the deck to a heir carried in by a held move (#334): `inset` inside
  * each edge, so the heir's centre stops short of the deck. They stand for `linger` seconds
- * after the move is let go, while the heir's run dies away. Metres.
+ * after the move is let go, while the heir's run dies away. They only go up for a heir who
+ * arrives within `reach` of the troll: its talk reach and a metre, so Talk is at hand where
+ * they stop. A heir who comes in at the deck's far end walks on freely (#436). Metres.
  */
-export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25 } as const;
+export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25, reach: TALK.radius + 1 } as const;
 
 /** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
 export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

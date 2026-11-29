@@ -589,9 +589,12 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/**
 	 * Bar the deck to a heir who arrived off it with a move held, while the troll guards.
 	 * Thin walls just inside each edge, solid to the heir only, until `watchHold` lifts them.
+	 * Only for an arrival within `DECK_BAR.reach` of the troll: the hold leaves the heir where they
+	 * can talk or pay, and at the deck's far end they can do neither, so there it would only trap them (#436).
 	 */
 	function holdAtDeck(g: Guardian, at: { x: number; z: number }): void {
 		if (!g.floor || g.brain.state !== 'guard' || inRect(g.floor, at.x, at.z)) return;
+		if (Math.hypot(at.x - g.brain.x, at.z - g.brain.z) > DECK_BAR.reach) return;
 		const move = ctx.input?.move();
 		if (!move || (move.x === 0 && move.y === 0)) return;
 		hold = { move: { ...move }, bars: [], ends: null };

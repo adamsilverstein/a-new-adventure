@@ -12,7 +12,7 @@ import type { RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
-import { barredSealLine, DECK_BAR, FORMS, KNEEL_GRACE, SEAL_ANSWER, SEAL_BARRED, SEAL_KEEPERS, sealCaption, TOLLS, TROLL } from './tuning';
+import { barredSealLine, DECK_BAR, FORMS, KNEEL_GRACE, SEAL_ANSWER, SEAL_BARRED, SEAL_KEEPERS, sealCaption, TALK, TOLLS, TROLL } from './tuning';
 import { t } from '@core/strings';
 
 const glade: RoomDef = {
@@ -497,6 +497,37 @@ describe('guardian system, the bridge troll', () => {
 			s.step(1 / 60);
 			expect(s.state()?.state).not.toBe('guard');
 			expect(s.bars.size).toBe(0);
+		});
+
+		it('never bars the deck for a heir who arrives at its far end, out of talk reach (#436)', () => {
+			const s = setup();
+			// The north bank, with the move south held: the troll guards 19.5 m away at the south end.
+			const north = { x: 0, y: 0, z: deck.z - deck.d / 2 - 0.5 };
+			s.entities.player!.position.set(north.x, 0, north.z);
+			s.move.y = 1;
+			s.enter('test-deck', north);
+			expect(s.bars.size).toBe(0);
+			expect((s.debugSnapshot().guardian as { held: boolean }).held).toBe(false);
+			expect(s.state()?.state).toBe('guard');
+			// So the step on to the deck is the heir's own, and counts.
+			onDeck(s, -10);
+			s.step(TROLL.intro + 0.1);
+			expect(s.state()?.state).not.toBe('guard');
+		});
+
+		it('holds at the edge of its reach and not a step past it', () => {
+			const at = (d: number) => {
+				const s = setup();
+				// West of the troll, off the deck's side, `d` from its centre.
+				const spawn = { x: -d, y: 0, z: 8 };
+				s.entities.player!.position.set(spawn.x, 0, spawn.z);
+				s.move.x = 1;
+				s.enter('test-deck', spawn);
+				return s.bars.size;
+			};
+			expect(DECK_BAR.reach).toBeGreaterThanOrEqual(TALK.radius);
+			expect(at(DECK_BAR.reach - 0.1)).toBe(4);
+			expect(at(DECK_BAR.reach + 0.1)).toBe(0);
 		});
 
 		it('leaves no bar behind on the way out, and sets none for a heir who walked in with no move held', () => {

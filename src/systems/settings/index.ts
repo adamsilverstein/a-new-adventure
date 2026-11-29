@@ -26,6 +26,9 @@ const CAPTURE_TIMEOUT = 6;
 const FOOT_DEVICES: readonly InputDevice[] = ['keyboard', 'gamepad', 'touch'];
 /** A screen under this many em tall (720p from 150% text) counts as short: see fitFooter. */
 const COMPACT_BELOW_EM = 32;
+/** A slider's thumb as browsers draw it, near enough, and how far a finger moves along one before it is a slide. */
+const THUMB_PX = 16;
+const SLIDE_AFTER_PX = 8;
 
 type SliderKey = 'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume';
 
@@ -139,7 +142,44 @@ export function createSettingsSystem(): GameSystem {
 		});
 		sliders.set(def.key, { input, output });
 		const label = def.key === 'screenShake' ? t('settings.shakeStrength') : t(`settings.${def.key}`);
-		return el('div', { className: 'ana-row' }, el('label', { htmlFor: id }, label), input, output);
+		const row = el('div', { className: 'ana-row ana-slider' }, el('label', { htmlFor: id }, label), input, output);
+		slideByTouch(row, input);
+		return row;
+	}
+
+	/**
+	 * In the touch layout the row works its slider (#427). The slider takes no finger there (settings.css):
+	 * a browser jumps it to a finger that may only be starting a scroll. A slide along it sets it, and so does a tap.
+	 */
+	function slideByTouch(row: HTMLElement, input: HTMLInputElement): void {
+		let finger: { id: number; x: number; y: number; sliding: boolean } | null = null;
+		const set = (x: number) => {
+			const box = input.getBoundingClientRect();
+			const along = Math.min(1, Math.max(0, (x - box.left - THUMB_PX / 2) / (box.width - THUMB_PX)));
+			// The input rounds this to its own step.
+			input.value = String(Number(input.min) + along * (Number(input.max) - Number(input.min)));
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+		};
+		row.addEventListener('pointerdown', (e) => {
+			const box = input.getBoundingClientRect();
+			if (dialog.dataset.device !== 'touch' || e.clientX < box.left || e.clientX > box.right) return;
+			finger = { id: e.pointerId, x: e.clientX, y: e.clientY, sliding: false };
+			row.setPointerCapture(e.pointerId);
+		});
+		row.addEventListener('pointermove', (e) => {
+			if (finger?.id !== e.pointerId) return;
+			const dx = Math.abs(e.clientX - finger.x);
+			// Mostly up or down is a scroll, which the browser takes over (pointercancel).
+			if (!finger.sliding && (dx < SLIDE_AFTER_PX || dx < Math.abs(e.clientY - finger.y))) return;
+			finger.sliding = true;
+			set(e.clientX);
+		});
+		row.addEventListener('pointerup', (e) => {
+			if (finger?.id !== e.pointerId) return;
+			if (!finger.sliding) set(e.clientX);
+			finger = null;
+		});
+		row.addEventListener('pointercancel', () => (finger = null));
 	}
 
 	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap', label: string, hint?: string): HTMLElement {

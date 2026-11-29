@@ -701,11 +701,11 @@ test.describe('the buttons', () => {
 	});
 });
 
-// The only tests that draw. Kept small: a frame costs by the pixel under software GL.
+// The only test that draws. Kept small: a frame costs by the pixel under software GL.
 test.describe('on the canvas', () => {
 	test.use({ viewport: SMALL_PHONE });
 
-	test('the stick starts under a thumb on the canvas, where core cancels the touch', async ({ page }) => {
+	test('the stick starts under a thumb where core cancels the touch, and a mouse on a button holds it and lets go on its own pointerup', async ({ page }) => {
 		await boot(page, 'touch-ctl-canvas', true);
 		await hold(page);
 		await place(page, VOID);
@@ -725,15 +725,11 @@ test.describe('on the canvas', () => {
 		expect(out.walked).toBeGreaterThan(1);
 		await fingers.up(1);
 		expect(await game(page, (g) => g.touch.stick.down)).toBe(false);
-	});
 
-	test('a mouse on a button holds it and lets go on its own pointerup', async ({ page }) => {
 		// Core hears mouse presses on the canvas only, so one on a button never reaches the field and touch stays the
 		// device. With no canvas it would hear this one on the window and take the device.
-		await boot(page, 'touch-ctl-mouse', true);
-		const fingers = await Fingers.on(page);
-		await firstTouch(page, fingers);
-		await place(page, VOID);
+		await expect(controls(page)).toBeVisible();
+		await game(page, (g) => (g.bus.log.length = 0));
 		const attack = await centreOf(page, 'attack');
 		await page.mouse.move(attack.x, attack.y);
 		await page.mouse.down();

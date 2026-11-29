@@ -5,6 +5,7 @@ import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
 import { familyTree } from './family';
 import { nextGoal } from './goal';
+import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
@@ -566,7 +567,8 @@ export function createSettingsSystem(): GameSystem {
 		paused = true;
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
-		footDevice = ctx.input.device;
+		// Touch has no bindings to list; it reads the keyboard's until its own hints land (#426).
+		footDevice = ctx.input.device === 'gamepad' ? 'gamepad' : 'keyboard';
 		sync();
 		announce('');
 		tab = 'settings';
@@ -594,6 +596,8 @@ export function createSettingsSystem(): GameSystem {
 	 * are game bindings, so resuming at once would hand that press to the heir.
 	 */
 	function onClosed(): void {
+		// A close event that arrives after the menu was opened again (pauseHidden) is old news.
+		if (dialog.open) return;
 		portraits.stop();
 		if (!paused) return;
 		capture = null;
@@ -619,6 +623,16 @@ export function createSettingsSystem(): GameSystem {
 			mapWhileResuming = false;
 			open('map');
 		}
+	}
+
+	/** The page hid (#422): pause as a pause press would, so the player comes back to the menu, not a live fight. */
+	function pauseHidden(): void {
+		// close() has run but the dialog's close event has not: count the menu as closed now, or this hide is lost.
+		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
+		const action = onHide({ paused, resuming, stale: stale.shown });
+		// Closed but not yet resumed: end that resume first. No step runs before the menu is back.
+		if (action === 'reopen') finishResume();
+		if (action !== 'none') open();
 	}
 
 	function focusables(): HTMLElement[] {
@@ -772,6 +786,7 @@ export function createSettingsSystem(): GameSystem {
 				}
 				stale.show();
 			});
+			cleanups.push(watchHidden(document, pauseHidden));
 			dialog.addEventListener('close', onClosed);
 			dialog.addEventListener('focusin', (e) => {
 				const target = e.target as HTMLElement;

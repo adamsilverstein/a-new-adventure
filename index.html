@@ -11,6 +11,15 @@
 			#game canvas { display: block; width: 100%; height: 100%; }
 			#overlay { position: fixed; inset: 0; pointer-events: none; font-size: calc(16px * var(--text-scale, 1)); }
 			#overlay > * { pointer-events: auto; }
+			/*
+			 * Touch (#423): a long press, double tap or pinch on the play field is not the browser's to act on.
+			 * No zoom anywhere; a pan still scrolls a scroll area of its own (the menu's panels), since the
+			 * browser only asks the elements up to the nearest scroller whether a pan is allowed.
+			 */
+			html, body, #game, #overlay { touch-action: none; }
+			html { overscroll-behavior: none; -webkit-tap-highlight-color: transparent; -webkit-touch-callout: none; }
+			#game, #overlay { -webkit-user-select: none; user-select: none; }
+			#overlay :is(input, textarea) { -webkit-user-select: text; user-select: text; }
 		</style>
 	</head>
 	<body>

@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { Box3, Color, Mesh, type Object3D } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../palette';
+import { HOLE_WALL_INSET } from '../ground';
 import { animateWater, BRIDGE_WATER_DEPTH, FLOW_PERIOD, RIVER, riverKit, TROLL_POSES, WATER_LEVEL } from './index';
 
 const meshes = (o: Object3D) => {
@@ -100,7 +101,8 @@ describe('water', () => {
 	});
 
 	it('draws its lip only along the banks it is given, so joined stretches have no wall between them', () => {
-		const lipAt = (o: Object3D, x: number) => count(o, (vx, vy) => Math.abs(vx - x) < 0.001 && vy < WATER_LEVEL.deep - 0.1);
+		// The lip stands HOLE_WALL_INSET inside the edge, clear of the floor slab's side (#435).
+		const lipAt = (o: Object3D, x: number) => count(o, (vx, vy) => Math.abs(Math.abs(vx - x) - HOLE_WALL_INSET) < 0.001 && Math.abs(vx) < Math.abs(x) && vy < WATER_LEVEL.deep - 0.1);
 		const all = riverKit.water({ w: 4, d: 2, seed: 3 });
 		expect(lipAt(all.group, 2)).toBeGreaterThan(0);
 		expect(lipAt(all.group, -2)).toBeGreaterThan(0);

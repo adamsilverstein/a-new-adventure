@@ -148,6 +148,24 @@ export function sealCaption(sealId: string, riverOpen: boolean): string {
 	return next === 'seal.after.forest' && !riverOpen ? 'seal.after' : next;
 }
 
+/**
+ * What a seal answers while its keeper still bars it (#436), by keeper (guardian id): `wary` for one
+ * that must be faced or paid, `friendly` for one that only needs walking past. Says where it is and what to do.
+ */
+export const SEAL_BARRED: Record<string, { wary: string; friendly: string }> = {
+	'old-stag': { wary: 'seal.barred.old-stag', friendly: 'seal.barred.old-stag.friendly' },
+	troll: { wary: 'seal.barred.troll', friendly: 'seal.barred.troll.friendly' },
+};
+
+/** The line key for a seal its keeper bars. A keeper with no lines of its own gets the plain one. */
+export function barredSealLine(keeper: string | undefined, friendly: boolean): string {
+	const lines = keeper ? SEAL_BARRED[keeper] : undefined;
+	return lines ? (friendly ? lines.friendly : lines.wary) : 'seal.barred';
+}
+
+/** The barred seal's answer: how long its line stays up, and the seconds before a press can bring it again (so mashing never restarts it). */
+export const SEAL_ANSWER = { durationMs: 4500, repeat: 4.5 } as const;
+
 /** Coins a guardian asks at its `toll-post` prop (the troll's 30, D36). A guardian not listed charges none. */
 export const TOLLS: Record<string, number> = { troll: 30 };
 
@@ -274,9 +292,11 @@ export const TROLL: TrollTuning = {
 /**
  * The walls that bar the deck to a heir carried in by a held move (#334): `inset` inside
  * each edge, so the heir's centre stops short of the deck. They stand for `linger` seconds
- * after the move is let go, while the heir's run dies away. Metres.
+ * after the move is let go, while the heir's run dies away. They only go up for a heir who
+ * arrives within `reach` of the troll: its talk reach and a metre, so Talk is at hand where
+ * they stop. A heir who comes in at the deck's far end walks on freely (#436). Metres.
  */
-export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25 } as const;
+export const DECK_BAR = { inset: 0.4, thickness: 0.2, height: 2, linger: 0.25, reach: TALK.radius + 1 } as const;
 
 /** A deck for the dev arena when the room has no troll spawn of its own (room-local, centred). */
 export const DEV_DECK = { x: 0, z: 0, w: 5, d: 22 } as const;

@@ -7,7 +7,7 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 | Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
 | Consumes | `settings:changed`, `room:entered`, `seal:broken` (minimap), `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap), `kingdom:stale` (the newer-save notice) |
 | Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
-| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map) |
+| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map), the document's `visibilitychange` (pause on hide) |
 
 ## Minimap (#193)
 
@@ -28,6 +28,16 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 - Paused = `ctx.time.speed = 0`: fixed steps stop, `frame()` keeps running. Core resets the speed from `gameSpeed` on `settings:changed`; this system re-zeroes it after (it is first in the list, but core subscribes earlier).
 - Closing the menu does not resume at once: simulation stays frozen until the buttons down on the first frame after closing (the closing press) are released, then their latches are cleared and `game:resumed` fires. Presses latched while the menu was open are dropped on that first frame. A press made after closing is the player's next move and is kept: Space tapped as Esc comes up still dashes, and M opens the map once play resumes (#214). Enter clicks Resume on keydown and A, B and Start close from the pad, and all of them are game bindings, so this keeps the closing press (and anything pressed in the menu) away from the heir. `__game.paused` stays true until then.
 - The context menu is suppressed while the menu is open, so binding right click works.
+- **Hiding the page pauses (#422).** On `visibilitychange` to hidden (a call or an app switch on a phone, another tab on desktop) the menu opens as a pause press would, so the player comes back to the menu, Resume focused, and play resumes only from there. This is every device, desktop included. [`hide.ts`](hide.ts) holds the rule (`onHide`, unit-tested):
+
+  | When the page hides | What happens |
+  |---|---|
+  | In play, wherever a pause press opens the menu: a fight, the generation card, the Continue prompt, a cinematic, the death veil | The menu opens (`game:paused`) |
+  | The menu is open | Nothing: it stays on its tab |
+  | The menu has closed but the closing press is still held | That resume is finished and the menu opens again at once; no step runs in between, so `game:resumed` and `game:paused` arrive together. A hide in the gap between `dialog.close()` and the dialog's `close` event counts as this case, and that late event is then ignored |
+  | The newer-save notice is up | Nothing: the notice keeps the screen |
+
+  Showing the page does nothing by itself. Cards, the prompt and cinematics already wait behind the menu (hud/ stops their clocks on `game:paused`; camera/ times its shots in steps), so none is skipped or left stuck, and the press that resumes is held back from them like any closing press. The other hide listeners are untouched: loot/, generation/ and telemetry/ still save, and audio/ still suspends the sound and brings it back on show. settings/ is first in the system list, so its `game:paused` goes out before those run. Only `visibilitychange` is read, not `pagehide` or the window's `blur`: a window that loses focus but stays in view plays on.
 
 ## Settings
 

@@ -160,6 +160,9 @@ function ashScatter({ w, d, seed, avoid }: { w: number; d: number; seed: number;
 	return mesh;
 }
 
+/** How far inside a hole's edge its earth walls stand (a pit's, a river bank's), clear of the floor slab's own side. Metres. */
+export const HOLE_WALL_INSET = 0.012;
+
 /**
  * A pit: open-topped, its earth walls darkening to black, faces pointing
  * inwards only. Seen from outside the room it has nothing to show, so it
@@ -169,10 +172,13 @@ export function pit({ w, d, depth = 2.5, seed = 1 }: { w: number; d: number; dep
 	const p = new Parts(seed);
 	const wall = (len: number, at: [number, number, number], ry: number) =>
 		p.add(new PlaneGeometry(len, depth, Math.max(1, Math.round(len)), 2), { color: 0x050404, top: PALETTE.barkDark, at, rot: [0, ry, 0], tint: 0.04 });
-	wall(w, [0, -depth / 2, -d / 2], 0);
-	wall(w, [0, -depth / 2, d / 2], Math.PI);
-	wall(d, [-w / 2, -depth / 2, 0], Math.PI / 2);
-	wall(d, [w / 2, -depth / 2, 0], -Math.PI / 2);
+	// Just inside the hole's edge: on the edge itself a wall shares its plane with the side of the floor slab, and the two flicker (#435).
+	const hw = w / 2 - HOLE_WALL_INSET;
+	const hd = d / 2 - HOLE_WALL_INSET;
+	wall(w, [0, -depth / 2, -hd], 0);
+	wall(w, [0, -depth / 2, hd], Math.PI);
+	wall(d, [-hw, -depth / 2, 0], Math.PI / 2);
+	wall(d, [hw, -depth / 2, 0], -Math.PI / 2);
 	p.add(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), { color: 0x020202, at: [0, -depth, 0], tint: 0 });
 	const group = new Group();
 	group.name = 'kit:pit';

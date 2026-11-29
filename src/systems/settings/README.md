@@ -5,9 +5,9 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
 | | |
 |---|---|
 | Emits | `game:paused`, `game:resumed`, `fx:sound` `ui-move` (focus moves between controls, tabs or map rooms; audio/ plays open and close itself), `telemetry:export` (Playtest buttons), `screen:opened` / `screen:closed` (Family and Map tabs) |
-| Consumes | `settings:changed`, `room:entered`, `seal:broken` (minimap), `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap), `kingdom:stale` (the newer-save notice), `magic:changed` (the Cast glyph in the touch footer) |
-| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload) |
-| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `ctx.input.device` (the footer's hints), `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map), the document's `visibilitychange` (pause on hide) |
+| Consumes | `settings:changed`, `room:entered`, `seal:broken` (minimap), `cinematic:started` / `cinematic:ended`, `player:died`, `run:started` (minimap), `kingdom:stale` (the newer-save notice), `magic:changed` (the Cast glyph in the touch footer), `game:ready` (the turn card's pause on a page loaded upright) |
+| Writes | `ctx.settings.set(patch)`, `ctx.time.speed` (0 while paused), `ctx.kingdom.reset()` (New kingdom, then a page reload), `ctx.input.touch.releaseAll()` (as the turn card goes up) |
+| Reads | `ACTIONS`, `DEFAULT_BINDINGS` from `@core/input/bindings`, `ctx.input.held('pause')` and `held('map')`, `ctx.input.device` (the footer's hints), `navigator.getGamepads()`, the kingdom save and `world/rooms` (Family and Map), the document's `visibilitychange` (pause on hide), the window's media queries (the turn card) |
 
 ## Minimap (#193)
 
@@ -38,6 +38,40 @@ The pause menu and accessibility UI. The store is core's `ctx.settings` (persist
   | The newer-save notice is up | Nothing: the notice keeps the screen |
 
   Showing the page does nothing by itself. Cards, the prompt and cinematics already wait behind the menu (hud/ stops their clocks on `game:paused`; camera/ times its shots in steps), so none is skipped or left stuck, and the press that resumes is held back from them like any closing press. The other hide listeners are untouched: loot/, generation/ and telemetry/ still save, and audio/ still suspends the sound and brings it back on show. settings/ is first in the system list, so its `game:paused` goes out before those run. Only `visibilitychange` is read, not `pagehide` or the window's `blur`: a window that loses focus but stays in view plays on.
+
+## The turn card (#428)
+
+The game is landscape only (#367). A phone or tablet held upright gets a card over the whole page: a picture of a phone turning, and under it "Turn your device sideways to play." The game is paused behind it, and turning back drops the card and plays on with no menu in between. The rule is [`portrait.ts`](portrait.ts) (unit-tested), the card [`turncard.ts`](turncard.ts).
+
+**Who gets it** (`heldUpright`): a device whose only pointer is a finger, by core's boot rule (`bootDevice`: `(pointer: coarse)`, no `(any-pointer: fine)`, no `(any-hover: hover)`), while `(orientation: portrait)` matches. Both are read live, on the queries' `change` events and on `resize`.
+
+- It is the machine, not `input.device`: a laptop with a touch screen never gets the card, even after a touch makes touch the device, and a phone keeps it with a pad or a keyboard paired. A desktop window dragged tall and narrow has a mouse, so it plays on.
+- It is the viewport's orientation, not `screen.orientation`: a tall viewport is what leaves the camera a strip of the room, the query changes with every turn in every browser, and nothing is locked (the Screen Orientation lock needs fullscreen, and iOS Safari has none for pages).
+- A tablet with a mouse or trackpad attached counts as a laptop and gets no card.
+
+**It lives here** because settings/ owns the pause: `paused`, `ctx.time.speed` and `game:paused` / `game:resumed`. The card pauses through the same state as the menu, so hud/'s cards and prompt, camera/'s shots, touch/'s controls and audio/ all treat it as a pause, and a pause press, the page hiding and `settings:changed` can't start or end a second pause under it.
+
+```mermaid
+flowchart TB
+    up["turned upright"] --> what{"what holds the game?"}
+    what -- "nothing (play, a card, a cinematic, the prompt)" --> hold["card up, game:paused, the card holds"]
+    what -- "a resume waiting on its closing press" --> fin["that resume ends (game:resumed)"] --> hold
+    what -- "the menu or the newer-save notice" --> cover["card up over it, nothing else changes"]
+    hold --> back["turned back"]
+    cover --> back2["turned back"] --> same["card down: the menu or notice as it was, still paused"]
+    back --> hid{"did the page hide meanwhile?"}
+    hid -- no --> resume["game:resumed, play carries on"]
+    hid -- yes --> menu["game:resumed, then the menu opens at once (no step between)"]
+```
+
+- Going up it calls `ctx.input.touch.releaseAll()`, so the stick and every held button are let go, and touch/ forgets its fingers on `game:paused` as it does for the menu. Coming down it drops the presses latched behind it (`endStep`), so nothing pressed under the card is the heir's next move.
+- The card is a modal `<dialog>`, so it is in the top layer over the menu and the notice, and everything under it is inert. If the notice opens while the card is up, the card is put back on top (`raise`). Turning back with the notice up shows the notice, and nothing resumes.
+- While it is up keys stop at it (as at the notice), the pad drives no menu under it, and Esc does not close it. Turning the device is the only way out.
+- The page hiding behind the card opens no menu over it. If the card held the game, turning back then lands on the pause menu (#422), not a live fight. Under a menu, the menu just stays.
+- Loading upright: the card shows in `init`, before anything is drawn, and the pause goes out on `game:ready`, once every system is listening and before generation/ starts the run. So the first heir card is put up paused and has its whole time to play after the turn.
+- It is an `alertdialog` named by its line, and takes focus itself since nothing in it can be pressed. It is sized in em, so it follows the text size; the picture and the line fit 320x568 at 200% text. The upright phone is dashed and the turned one solid, so the picture does not read by colour alone.
+
+Not here: safe areas (#429), a portrait layout (out of scope by decision), and the itch page's orientation setting. Debug: `__game.turnCard` (`shown`, `holds`).
 
 ## Settings
 

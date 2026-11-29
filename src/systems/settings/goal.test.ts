@@ -220,6 +220,10 @@ describe('the Map tab in words', () => {
 		const rooms = mapRooms(save, ROOMS, 'village', layout, nextGoal(save, ROOMS, START_ROOM, 'village'));
 		expect(describeRoom(rooms.find((r) => r.roomId === 'village')!, ROOMS)).toBe('Village, the village. As it always was. A way not yet taken leads east and west. You are here.');
 		expect(describeRoom(rooms.find((r) => r.roomId === 'market-street')!, ROOMS)).toBe('Market street, the village. As it always was. A way not yet taken leads north. The way to the next seal leads north.');
+		// Walls are read north, east, south, west, whatever order the doors are written in.
+		const alone = kingdom(['village']);
+		const village = mapRooms(alone, ROOMS, 'village', layout, nextGoal(alone, ROOMS, START_ROOM, 'village'))[0]!;
+		expect(describeRoom(village, ROOMS)).toContain('A way not yet taken leads north, east and west. The way to the next seal leads north.');
 		const forest = kingdom(FOREST);
 		const seal = mapRooms(forest, ROOMS, 'village', layout, nextGoal(forest, ROOMS, START_ROOM, 'village')).find((r) => r.roomId === 'seal-stone')!;
 		expect(describeRoom(seal, ROOMS)).toBe('Seal stone, the forest. As it always was. The next seal is here.');

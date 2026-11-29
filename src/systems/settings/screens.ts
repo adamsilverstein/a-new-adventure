@@ -146,6 +146,9 @@ export const guardianLine = (deed: Pick<GuardianDeed, 'area' | 'outcome'>) => t(
 
 export const sealLine = (seal: { area: string | null }) => byArea('family.seal', seal.area);
 
+/** The order a room's ways are read out in. */
+const SIDES = ['north', 'east', 'south', 'west'] as const;
+
 const LIST = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
 
 /** "After they fell, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
@@ -220,7 +223,7 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const notes = room.relics.map((relic) => t('map.relic', { heir: relic.heirName, coins: relic.coins }));
 	if (room.stash) notes.push(t('map.stash'));
 	if (room.goal) notes.push(t('map.goal.here'));
-	const sides = [...new Set(room.ways.map((w) => w.side))].map((side) => t(`map.side.${side}`));
+	const sides = SIDES.filter((side) => room.ways.some((w) => w.side === side)).map((side) => t(`map.side.${side}`));
 	if (sides.length) notes.push(t('map.way', { sides: LIST.format(sides) }));
 	const leads = room.ways.find((w) => w.goal);
 	if (leads) notes.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
@@ -235,8 +238,8 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>): string {
 	if (!goal) return t('map.goal.done');
 	const next = byArea('map.goal', goal.seal.area);
-	if (goal.known) return `${next} ${t('map.goal.known', { room: inSentence(roomName(rooms, goal.seal.roomId)) })}`;
-	return goal.way ? `${next} ${t('map.goal.way', { room: inSentence(roomName(rooms, goal.way.roomId)) })}` : next;
+	if (goal.known) return t('map.goal.known', { goal: next, room: inSentence(roomName(rooms, goal.seal.roomId)) });
+	return goal.way ? t('map.goal.way', { goal: next, room: inSentence(roomName(rooms, goal.way.roomId)) }) : next;
 }
 
 /**

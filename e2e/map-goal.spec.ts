@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { bootGame } from './game';
+import { twoRegions } from '../src/systems/settings/fixtures';
 
 /** #437: the ways nobody has taken and the next goal, on the minimap and the Map tab. */
 
@@ -41,7 +42,11 @@ const openMap = async (page: Page) => {
 	await page.evaluate(() => window.__game!.do('openMenu', 'map'));
 	await expect(page.locator('#panel-map')).toBeVisible();
 };
-const closeMap = (page: Page) => page.evaluate(() => window.__game!.do('closeMenu'));
+/** Closing only starts the resume: the menu can't open again until the game has it back. */
+const closeMap = async (page: Page) => {
+	await page.evaluate(() => window.__game!.do('closeMenu'));
+	await page.waitForFunction(() => (window.__game as unknown as { paused: boolean }).paused === false);
+};
 
 /** PR shots: `PR_MEDIA=1 npx playwright test e2e/map-goal.spec.ts`. */
 const MEDIA = process.env.PR_MEDIA ? 'docs/pr-media/437' : null;
@@ -109,9 +114,10 @@ test.describe('the next goal', () => {
 		await openMap(page);
 		const line = page.locator('#map-goal');
 		await expect(line).toHaveText('Next: break the forest seal. A way not yet taken leads on from the village square.');
+		await expect(line.locator('svg')).toHaveCount(1);
 		await expect(page.locator('#panel-map')).toHaveAttribute('aria-describedby', 'map-goal');
 		const village = page.locator('#map-village');
-		await expect(village).toHaveAccessibleName('Village square, the village. As it always was. A way not yet taken leads east, north and west. The way to the next seal leads north. You are here.');
+		await expect(village).toHaveAccessibleName('Village square, the village. As it always was. A way not yet taken leads north, east and west. The way to the next seal leads north. You are here.');
 		await expect(village.locator('.map-way')).toHaveCount(3);
 		await expect(village.locator('.map-way[data-goal]')).toHaveAttribute('data-side', 'north');
 		// The star is drawn, not a ring: shape, not colour, tells the goal's way from the others.
@@ -138,9 +144,63 @@ test.describe('the next goal', () => {
 		await breakSeal(page, 'river-seal');
 		await openMap(page);
 		await expect(line).toHaveText('Every seal is broken. The road is yours to wander.');
+		// No star on the map, so none beside the line.
+		await expect(line.locator('svg')).toHaveCount(0);
 		await expect(page.locator('.map-grid [data-goal]')).toHaveCount(0);
 	});
 });
+
+/** Review of #439: inside the scrolling panel the line was gone as soon as the map ran past it, which is when it is wanted. */
+for (const { width, height, text } of [
+	{ width: 1280, height: 720, text: 1 },
+	{ width: 960, height: 540, text: 2 },
+]) {
+	test(`the goal line stays in view over a map taller than the panel at ${width}x${height} and ${text * 100}% text`, async ({ page }) => {
+		test.slow();
+		await page.setViewportSize({ width, height });
+		const kingdom = `map-goal-line-${width}`;
+		// Two regions known, the river seal still to break.
+		const save = twoRegions(kingdom);
+		delete save.seals['river-seal'];
+		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t }), text);
+		await openMap(page);
+		const view = () =>
+			page.evaluate(() => {
+				const rect = (sel: string) => document.querySelector(sel)!.getBoundingClientRect().toJSON() as DOMRect;
+				const panel = document.querySelector<HTMLElement>('#panel-map')!;
+				return { line: rect('#map-goal'), dialog: rect('#settings-menu, dialog.ana-menu'), panel: rect('#panel-map'), room: document.activeElement!.getBoundingClientRect().toJSON() as DOMRect, scrolls: panel.scrollHeight > panel.clientHeight, focus: document.activeElement!.id };
+			});
+		const check = async () => {
+			const v = await view();
+			expect(v.scrolls, 'the map is taller than the panel').toBe(true);
+			expect(v.line.height).toBeGreaterThan(0);
+			// Whole inside the dialog, and outside the panel (above it, or below on the short screen), so it covers no room.
+			expect(v.line.top).toBeGreaterThanOrEqual(v.dialog.top);
+			expect(v.line.bottom).toBeLessThanOrEqual(v.dialog.bottom);
+			expect(v.line.left).toBeGreaterThanOrEqual(v.dialog.left);
+			expect(v.line.right).toBeLessThanOrEqual(v.dialog.right);
+			expect(v.line.bottom <= v.panel.top + 1 || v.line.top >= v.panel.bottom - 1, `line ${JSON.stringify(v.line)} outside panel ${JSON.stringify(v.panel)}`).toBe(true);
+			// The focused room is in the panel's view, so the line is clear of it.
+			expect(v.room.bottom, v.focus).toBeGreaterThan(v.panel.top);
+			expect(v.room.top, v.focus).toBeLessThan(v.panel.bottom);
+		};
+		await expect(page.locator('#map-goal')).toHaveText(/^Next: break the river seal\./);
+		await check();
+		if (MEDIA) await page.screenshot({ path: `${MEDIA}/map-line-${width}x${height}.png` });
+		// And after walking to the far end of the map.
+		await page.locator('#map-river-seal').focus();
+		await check();
+		await page.locator('#map-village').focus();
+		await check();
+		// Only the Map tab has it.
+		await page.getByRole('tab', { name: 'Family' }).click();
+		await expect(page.locator('#panel-family')).toBeVisible();
+		await expect(page.locator('#map-goal')).toBeHidden();
+	});
+}
 
 /** The marks hang outside the rooms, so they must not move the fit (#245) or leave the top band. */
 for (const { width, height, text } of [

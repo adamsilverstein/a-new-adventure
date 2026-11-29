@@ -200,7 +200,9 @@ export function createSettingsSystem(): GameSystem {
 		mapGrid = el('div', { className: 'map-grid' });
 		mapDetail = el('p', { className: 'map-detail', id: 'map-detail' });
 		mapDetail.setAttribute('aria-live', 'polite');
+		// Outside the scrolling panel, so it stays in view however far the map runs (#437).
 		mapGoal = el('p', { className: 'map-goal', id: 'map-goal' });
+		mapGoal.hidden = true;
 		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
 		mapGrid.addEventListener('keydown', (e) => {
 			const dir = ARROWS[e.key];
@@ -234,7 +236,7 @@ export function createSettingsSystem(): GameSystem {
 				kingdomSection(),
 			);
 		const familyPanel = el('div', { className: 'ana-menu-body', id: 'panel-family' }, el('p', { className: 'ana-hint' }, t('family.hint')), familyList);
-		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, mapGoal, el('p', { className: 'ana-hint' }, `${t('map.hint')} ${t('map.legend')}`), mapGrid, mapDetail);
+		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, el('p', { className: 'ana-hint' }, t('map.hint')), mapGrid, mapDetail);
 		// The goal line describes the whole map, so it is read on the way in to it.
 		mapPanel.setAttribute('aria-describedby', mapGoal.id);
 		for (const [id, panel] of [['settings', settingsPanel], ['family', familyPanel], ['map', mapPanel]] as const) {
@@ -246,6 +248,7 @@ export function createSettingsSystem(): GameSystem {
 		dialog.append(
 			// Resume before the tab row, in reading and Tab order alike.
 			el('header', { className: 'ana-menu-head' }, el('h2', { id: 'settings-title' }, t('settings.title')), resume, tablist),
+			mapGoal,
 			settingsPanel,
 			familyPanel,
 			mapPanel,
@@ -352,9 +355,11 @@ export function createSettingsSystem(): GameSystem {
 			renderFamily(familyList, heirs, ROOMS);
 			portraits.fill(familyList, heirs);
 		} else portraits.stop();
+		mapGoal.hidden = next !== 'map';
 		if (next === 'map') {
 			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
-			mapGoal.replaceChildren(goalIcon(), goalLine(goal, ROOMS));
+			// The star stands beside the line only while one is on the map.
+			mapGoal.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
 			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
 		}

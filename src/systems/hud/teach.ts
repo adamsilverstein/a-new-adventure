@@ -1,15 +1,22 @@
+import { controlSvg, type TouchControl } from '@art/glyphs';
 import type { Bindings } from '@core/input/bindings';
 import type { InputDevice } from '@core/input/input';
-import { bindingGlyph, keyboardGlyph } from './model';
+import { bindingGlyph, capId, keyboardGlyph, type Cap } from './model';
 
-/** `touch` shows the keyboard's caps until it has hints of its own (#426). */
 export type TeachDevice = InputDevice;
 export type TeachStep = 'move' | 'attack' | 'dash' | 'interact';
 
 export const TEACH_STEPS: readonly TeachStep[] = ['move', 'attack', 'dash', 'interact'];
 
-/** Key glyphs for each first-run step on a device, read from the live bindings so remaps show. */
-export function teachKeys(bindings: Bindings, device: TeachDevice): Record<TeachStep, string[]> {
+/**
+ * The caps for each first-run step on a device. Keys and pad buttons are read from the live bindings so
+ * remaps show. Touch has no bindings: each step is the on-screen control that does it (#426).
+ */
+export function teachKeys(bindings: Bindings, device: TeachDevice): Record<TeachStep, Cap[]> {
+	if (device === 'touch') {
+		const control = (step: TouchControl): Cap[] => [{ control: step }];
+		return { move: control('move'), attack: control('attack'), dash: control('dash'), interact: control('interact') };
+	}
 	if (device === 'gamepad') {
 		const pad = (a: keyof Bindings['gamepad'], fallback: number) => [bindingGlyph(bindings.gamepad[a][0] ?? fallback)];
 		return { move: ['L stick'], attack: pad('attack', 2), dash: pad('dash', 0), interact: pad('interact', 3) };
@@ -19,6 +26,47 @@ export function teachKeys(bindings: Bindings, device: TeachDevice): Record<Teach
 	// A click attack aims at the cursor, so it is worth naming beside the key.
 	const attack = [keyboardGlyph(k.attack), ...(k.attack.includes('Mouse0') ? ['Click'] : [])];
 	return { move, attack, dash: [keyboardGlyph(k.dash)], interact: [keyboardGlyph(k.interact)] };
+}
+
+/**
+ * Draws `cap` in a key cap element: a key's or pad button's name as text, an on-screen control as its glyph.
+ * The glyph is wordless, so where no word beside it says what it is, `name` does, for screen readers.
+ */
+export function fillCap(el: HTMLElement, cap: Cap, name?: string): void {
+	if (typeof cap === 'string') {
+		if (el.dataset.control) {
+			delete el.dataset.control;
+			el.removeAttribute('role');
+			el.removeAttribute('aria-label');
+		}
+		el.textContent = cap;
+		return;
+	}
+	el.dataset.control = cap.control;
+	el.innerHTML = controlSvg(cap.control, 'hud-cap-glyph', cap.spell);
+	if (name === undefined) {
+		el.removeAttribute('role');
+		el.removeAttribute('aria-label');
+		return;
+	}
+	el.setAttribute('role', 'img');
+	el.setAttribute('aria-label', name);
+}
+
+function capElement(cap: Cap, name?: string): HTMLElement {
+	const el = document.createElement('kbd');
+	fillCap(el, cap, name);
+	return el;
+}
+
+/** A cap as words: the key's name, or the name a glyph was given. */
+function capText(el: Element): string {
+	return el.getAttribute('aria-label') ?? el.textContent ?? '';
+}
+
+/** Caps, then the words beside them. */
+function rowText(row: Element): string {
+	return [...[...row.querySelectorAll('kbd')].map(capText), row.querySelector('.hud-teach-label')!.textContent].filter((part) => part).join(' ');
 }
 
 /** Real seconds the first-run panel stays up if the heir never tries everything. */
@@ -68,7 +116,7 @@ export class TeachPanel {
 	}
 
 	/** Show the four controls for `device`. */
-	showControls(keys: Record<TeachStep, string[]>, device: TeachDevice): void {
+	showControls(keys: Record<TeachStep, Cap[]>, device: TeachDevice): void {
 		this.mode = 'controls';
 		this.done.clear();
 		this.left = TEACH_SECONDS;
@@ -79,21 +127,21 @@ export class TeachPanel {
 	}
 
 	/** Redraw the key caps, e.g. after the player picks up a gamepad. */
-	setKeys(keys: Record<TeachStep, string[]>, device: TeachDevice): void {
+	setKeys(keys: Record<TeachStep, Cap[]>, device: TeachDevice): void {
 		this.root.dataset.device = device;
 		for (const step of TEACH_STEPS) {
 			const caps = this.rows.get(step)!.querySelector<HTMLElement>('.hud-teach-keys')!;
-			const sig = keys[step].join('\n');
+			const sig = keys[step].map(capId).join('\n');
 			if (caps.dataset.keys === sig) continue;
 			caps.dataset.keys = sig;
-			caps.replaceChildren(
-				...keys[step].map((k) => {
-					const cap = document.createElement('kbd');
-					cap.textContent = k;
-					return cap;
-				}),
-			);
+			// The step's word is beside each cap, so a glyph needs no name of its own.
+			caps.replaceChildren(...keys[step].map((k) => capElement(k)));
 		}
+	}
+
+	/** The device the caps on show were drawn for. */
+	get device(): string | undefined {
+		return this.root.dataset.device;
 	}
 
 	/**
@@ -123,37 +171,46 @@ export class TeachPanel {
 		if (this.done.size === TEACH_STEPS.length) this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}
 
-	/** One line on how to cast the spell just found. Replaces the controls if they are still up. */
-	showCast(text: string): void {
+	/**
+	 * One line on how to cast the spell just found. Replaces the controls if they are still up.
+	 * `parts` is the line in reading order: its words, and on touch the Cast button's glyph among them, named `name`.
+	 */
+	showCast(parts: (string | Cap)[], device: TeachDevice, name: string): void {
 		this.mode = 'cast';
 		this.left = CAST_SECONDS;
 		this.root.dataset.mode = 'cast';
 		delete this.castRow.dataset.done;
-		this.castRow.textContent = text;
+		this.setCast(parts, device, name);
 		this.root.hidden = this.yielding;
 	}
 
-	/** One line on sending a bolt back, behind the Attack key caps. Replaces whatever is up. */
-	showDeflect(keys: string[], device: TeachDevice, text: string): void {
+	/** Redraw the Cast line for another device, with its time untouched. */
+	setCast(parts: (string | Cap)[], device: TeachDevice, name: string): void {
+		this.root.dataset.device = device;
+		if (parts.every((part) => typeof part === 'string')) this.castRow.textContent = parts.join('');
+		else this.castRow.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : capElement(part, name))));
+	}
+
+	/** One line on sending a bolt back, behind the Attack caps (named `name` where they are glyphs). Replaces whatever is up. */
+	showDeflect(keys: Cap[], device: TeachDevice, text: string, name: string): void {
 		this.mode = 'deflect';
 		this.left = DEFLECT_SECONDS;
 		this.root.dataset.mode = 'deflect';
-		this.root.dataset.device = device;
 		delete this.castRow.dataset.done;
+		this.setDeflect(keys, device, text, name);
+		this.root.hidden = this.yielding;
+	}
+
+	/** Redraw the deflect line for another device, with its time and its tick untouched. */
+	setDeflect(keys: Cap[], device: TeachDevice, text: string, name: string): void {
+		this.root.dataset.device = device;
 		const caps = document.createElement('span');
 		caps.className = 'hud-teach-keys';
-		caps.append(
-			...keys.map((k) => {
-				const cap = document.createElement('kbd');
-				cap.textContent = k;
-				return cap;
-			}),
-		);
+		caps.append(...keys.map((k) => capElement(k, name)));
 		const label = document.createElement('span');
 		label.className = 'hud-teach-label';
 		label.textContent = text;
 		this.castRow.replaceChildren(caps, label);
-		this.root.hidden = this.yielding;
 	}
 
 	/**
@@ -192,10 +249,8 @@ export class TeachPanel {
 
 	get text(): string | null {
 		if (this.root.hidden) return null;
-		if (this.mode === 'cast') return this.castRow.textContent;
-		if (this.mode === 'deflect') return `${[...this.castRow.querySelectorAll('kbd')].map((k) => k.textContent).join(' ')} ${this.castRow.querySelector('.hud-teach-label')!.textContent}`;
-		return [...this.rows.values()]
-			.map((r) => `${[...r.querySelectorAll('kbd')].map((k) => k.textContent).join(' ')} ${r.querySelector('.hud-teach-label')!.textContent}`)
-			.join(', ');
+		if (this.mode === 'cast') return [...this.castRow.childNodes].map((node) => (node instanceof Element ? capText(node) : node.textContent)).join('');
+		if (this.mode === 'deflect') return rowText(this.castRow);
+		return [...this.rows.values()].map(rowText).join(', ');
 	}
 }

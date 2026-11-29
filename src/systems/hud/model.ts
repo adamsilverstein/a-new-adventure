@@ -1,5 +1,8 @@
 /** Pure HUD maths, kept out of the DOM code so it can be unit-tested. */
 
+import type { TouchControl } from '@art/glyphs';
+import type { Bindings } from '../../core/input/bindings';
+import type { InputDevice } from '../../core/input/input';
 import type { ItemSource } from '../../core/types';
 
 /**
@@ -75,6 +78,36 @@ export function bindingGlyph(code: string | number): string {
 export function keyboardGlyph(codes: readonly string[]): string {
 	const code = codes.find((c) => !c.startsWith('Mouse')) ?? codes[0];
 	return code === undefined ? '?' : bindingGlyph(code);
+}
+
+/**
+ * What a hint shows for an input (#426): a key or pad button by its short name, or the on-screen control
+ * a thumb would use, drawn as that control's glyph. Cast's glyph is its spell's.
+ */
+export type Cap = string | { control: TouchControl; spell?: string | null };
+
+/** The pad button a hint falls back on when the action has none bound. */
+const PAD_FALLBACK = { interact: 3, cast: 4 } as const;
+
+/** The cap for Use or Cast on `device`: the first binding, so remaps show, or the on-screen button on touch, which has no bindings. */
+export function actionCap(bindings: Bindings, device: InputDevice, action: 'interact' | 'cast', spell?: string | null): Cap {
+	if (device === 'touch') return action === 'cast' ? { control: action, spell } : { control: action };
+	return device === 'gamepad' ? bindingGlyph(bindings.gamepad[action][0] ?? PAD_FALLBACK[action]) : keyboardGlyph(bindings.keyboard[action]);
+}
+
+/** Tells two caps apart, so a hint is redrawn only when what it shows changes. */
+export function capId(cap: Cap): string {
+	return typeof cap === 'string' ? cap : `touch:${cap.control}:${cap.spell ?? ''}`;
+}
+
+/**
+ * A line with a cap in it, split round the cap: `line` is the string with `{key}` filled by `hole`.
+ * A named key stays in the words, so the line is one piece of text as it always was.
+ */
+export function lineRoundCap(line: string, hole: string, cap: Cap): (string | Cap)[] {
+	if (typeof cap === 'string') return [line.split(hole).join(cap)];
+	const [before = '', ...after] = line.split(hole);
+	return [before, cap, after.join('')].filter((part) => part !== '');
 }
 
 /**

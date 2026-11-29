@@ -1,5 +1,6 @@
+import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
+import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -342,5 +343,41 @@ describe('teachesCast (#417)', () => {
 	it('stays quiet for a find that brings no spell', () => {
 		expect(teachesCast('chest', 'ember', 'ember')).toBe(false);
 		expect(teachesCast('chest', null, null)).toBe(false);
+	});
+});
+
+describe('hint caps for the third device (#426)', () => {
+	it('names the first key or pad button, so a remap shows', () => {
+		expect(actionCap(DEFAULT_BINDINGS, 'keyboard', 'interact')).toBe('E');
+		expect(actionCap(DEFAULT_BINDINGS, 'keyboard', 'cast')).toBe('Q');
+		expect(actionCap(DEFAULT_BINDINGS, 'gamepad', 'interact')).toBe('Y');
+		expect(actionCap(DEFAULT_BINDINGS, 'gamepad', 'cast')).toBe('LB');
+		const bindings = structuredClone(DEFAULT_BINDINGS);
+		bindings.keyboard.interact = ['KeyF'];
+		bindings.gamepad.cast = [];
+		expect(actionCap(bindings, 'keyboard', 'interact')).toBe('F');
+		expect(actionCap(bindings, 'gamepad', 'cast')).toBe('LB');
+	});
+
+	it('is the on-screen control on touch, with the spell on Cast', () => {
+		expect(actionCap(DEFAULT_BINDINGS, 'touch', 'interact')).toEqual({ control: 'interact' });
+		expect(actionCap(DEFAULT_BINDINGS, 'touch', 'cast', 'ember')).toEqual({ control: 'cast', spell: 'ember' });
+	});
+
+	it('tells caps apart: a key from a control, and one spell from another', () => {
+		expect(capId('E')).toBe('E');
+		expect(capId({ control: 'interact' })).not.toBe(capId({ control: 'attack' }));
+		expect(capId({ control: 'cast', spell: 'ember' })).not.toBe(capId({ control: 'cast' }));
+		// No key or pad button is named like a control.
+		expect(capId({ control: 'interact' })).not.toBe('interact');
+	});
+
+	it('keeps a named key in the words of a line, and splits the line round a glyph', () => {
+		const line = 'Ember found. Press \n to cast it.';
+		expect(lineRoundCap(line, '\n', 'Q')).toEqual(['Ember found. Press Q to cast it.']);
+		const cap = { control: 'cast', spell: 'ember' } as const;
+		expect(lineRoundCap(line, '\n', cap)).toEqual(['Ember found. Press ', cap, ' to cast it.']);
+		// A line that opens or closes with its cap has no empty piece.
+		expect(lineRoundCap('\n casts it.', '\n', cap)).toEqual([cap, ' casts it.']);
 	});
 });

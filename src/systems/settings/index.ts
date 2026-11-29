@@ -1,5 +1,7 @@
+import { controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import { ACTIONS, DEFAULT_BINDINGS, type Action } from '@core/input/bindings';
+import type { InputDevice } from '@core/input/input';
 import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
@@ -20,6 +22,8 @@ import './settings.css';
 
 /** Seconds before an unanswered remap capture gives up. */
 const CAPTURE_TIMEOUT = 6;
+/** Every device the footer has hints for; the footer is as tall as the tallest of them. */
+const FOOT_DEVICES: readonly InputDevice[] = ['keyboard', 'gamepad', 'touch'];
 /** A screen under this many em tall (720p from 150% text) counts as short: see fitFooter. */
 const COMPACT_BELOW_EM = 32;
 
@@ -106,7 +110,9 @@ export function createSettingsSystem(): GameSystem {
 	/** Both of those: in the footer, or at the end of the open tab's panel on a short screen. */
 	let footHints: HTMLElement;
 	let footer: HTMLElement;
-	let footDevice: Device = 'keyboard';
+	let footDevice: InputDevice = 'keyboard';
+	/** The heir's spell, for the Cast button's glyph in the touch footer. */
+	let spellId: string | null = null;
 	let shakeRow: HTMLElement;
 	let reset: KingdomReset;
 	/** Up once another tab has saved this kingdom past this one (#406). Nothing resumes after that. */
@@ -276,7 +282,7 @@ export function createSettingsSystem(): GameSystem {
 		if (tab === 'map' && dialog.open) relineMap();
 	}
 
-	/** Holds the hints at the taller device's height, so a press that swaps them moves nothing under the pointer (#404). */
+	/** Holds the hints at the tallest device's height, so a press or a tap that swaps them moves nothing under the pointer (#404, #426). */
 	function reserveHints(): void {
 		if (!dialog.open) return;
 		const shown = footDevice;
@@ -286,7 +292,7 @@ export function createSettingsSystem(): GameSystem {
 		footHints.style.minBlockSize = '';
 		let tallest = 0;
 		// The device in use goes last, so its hints are left showing.
-		for (const device of [shown === 'keyboard' ? 'gamepad' : 'keyboard', shown] as const) {
+		for (const device of [...FOOT_DEVICES.filter((d) => d !== shown), shown]) {
 			renderFooter(device);
 			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
 		}
@@ -506,19 +512,25 @@ export function createSettingsSystem(): GameSystem {
 		}
 	}
 
-	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help. */
-	function renderFooter(device: Device): void {
+	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help, and a thumb reads neither. */
+	function renderFooter(device: InputDevice): void {
 		footDevice = device;
 		footControls.dataset.device = device;
 		footControls.replaceChildren(
-			...controlLines(ctx.settings.get().bindings, device).map(({ action, keys }) =>
-				el('span', { className: 'ana-foot-control' }, ...keys.map((k) => el('kbd', {}, k)), ' ', t(action === 'move' ? 'settings.move' : `action.${action}`)),
-			),
+			...controlLines(ctx.settings.get().bindings, device, spellId !== null).map(({ action, keys, control }) => {
+				const line = el('span', { className: 'ana-foot-control' }, ...keys.map((k) => el('kbd', {}, k)));
+				// The on-screen control's own glyph; the action's name beside it is what a screen reader gets.
+				if (control) line.insertAdjacentHTML('beforeend', `<kbd>${controlSvg(control, 'ana-foot-glyph', spellId)}</kbd>`);
+				line.append(' ', t(action === 'move' ? 'settings.move' : `action.${action}`));
+				return line;
+			}),
 		);
 		if (device === 'keyboard' && ctx.settings.get().bindings.keyboard.attack.includes('Mouse0')) {
 			footControls.append(el('span', { className: 'ana-foot-aim' }, t('settings.aimHint')));
 		}
-		footNav.textContent = t(device === 'gamepad' ? 'settings.padHint' : 'settings.keysHint');
+		// Touch has no menu keys: everything in the menu is tapped.
+		footNav.hidden = device === 'touch';
+		footNav.textContent = device === 'touch' ? '' : t(device === 'gamepad' ? 'settings.padHint' : 'settings.keysHint');
 	}
 
 	function announce(text: string): void {
@@ -567,8 +579,7 @@ export function createSettingsSystem(): GameSystem {
 		paused = true;
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
-		// Touch has no bindings to list; it reads the keyboard's until its own hints land (#426).
-		footDevice = ctx.input.device === 'gamepad' ? 'gamepad' : 'keyboard';
+		footDevice = ctx.input.device;
 		sync();
 		announce('');
 		tab = 'settings';
@@ -794,12 +805,15 @@ export function createSettingsSystem(): GameSystem {
 				lastFocus = { el: target, id: target.id };
 				if (!quietFocus && !same) ctx.bus.emit('fx:sound', { cue: 'ui-move' });
 			});
-			const notPad = () => {
+			const notPad = (e: Event) => {
 				delete dialog.dataset.input;
-				if (footDevice !== 'keyboard') renderFooter('keyboard');
+				// A finger gets the on-screen controls; a key, a mouse or a pen the keyboard's (#426).
+				const device = e instanceof PointerEvent && e.pointerType === 'touch' ? 'touch' : 'keyboard';
+				if (footDevice !== device) renderFooter(device);
 			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
+			c.bus.on('magic:changed', ({ mods }) => (spellId = mods.spell?.id ?? null));
 
 			const onKey = (e: KeyboardEvent) => {
 				if (capture && (capture.device === 'keyboard' || e.code === 'Escape')) {

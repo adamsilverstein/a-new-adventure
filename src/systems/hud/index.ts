@@ -6,10 +6,10 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { bindingGlyph, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, keyboardGlyph, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
-import { TeachPanel, teachKeys, type TeachDevice } from './teach';
+import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
@@ -420,7 +420,8 @@ export function createHudSystem(): GameSystem {
 		}
 		const bindings = ctx.settings.get().bindings;
 		const device = ctx.input.device;
-		const glyph = device === 'gamepad' ? bindingGlyph(bindings.gamepad.interact[0] ?? 3) : keyboardGlyph(bindings.keyboard.interact);
+		const cap = actionCap(bindings, device, 'interact');
+		const glyph = capId(cap);
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
@@ -428,7 +429,8 @@ export function createHudSystem(): GameSystem {
 		if (key !== lastInteract) {
 			lastInteract = key;
 			promptSize = null;
-			interactKey.textContent = glyph;
+			// On touch the cap is the Use button's hand, with no key to name (#426).
+			fillCap(interactKey, cap);
 			interactKey.dataset.device = device;
 			interactVerb.textContent = t(target.prompt);
 			interactEl.dataset.labelled = String(!!target.labelled);
@@ -436,7 +438,7 @@ export function createHudSystem(): GameSystem {
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			interactEl.hidden = false;
-			const say = t('hud.interact', { key: glyph, verb: t(target.prompt).toLowerCase() });
+			const say = t('hud.interact', { key: capName(cap, 'interact'), verb: t(target.prompt).toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say);
 		}
 		const p = target.position();
@@ -468,27 +470,36 @@ export function createHudSystem(): GameSystem {
 
 	const device = (): TeachDevice => ctx.input.device;
 
-	/** The deflect hint, with the Attack key caps for the active device. */
+	/** What a hint calls a cap aloud: the key's or pad button's name, or the on-screen control's ("Use", "Attack"). */
+	function capName(cap: string | object, control: 'attack' | 'interact'): string {
+		return typeof cap === 'string' ? cap : t(`hud.teach.${control}`);
+	}
+
+	/** The deflect hint, with the Attack caps for the active device. */
 	function showDeflectHint(): void {
 		const keys = teachKeys(ctx.settings.get().bindings, device()).attack;
-		teach.showDeflect(keys, device(), t('hud.teach.deflect'));
-		announce(t('hud.announce.deflect', { key: keys[0] ?? '' }));
+		teach.showDeflect(keys, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
+		announce(t('hud.announce.deflect', { key: keys[0] === undefined ? '' : capName(keys[0], 'attack') }));
 	}
 
 	const lessons = (): DeflectLessons => ctx.kingdom.slice<{ deflect: DeflectLessons }>('hud', () => ({ deflect: { shown: 0, deflected: false } })).deflect;
 
-	/** The Cast binding for the active device. */
-	function castGlyph(): string {
-		const bindings = ctx.settings.get().bindings;
-		return device() === 'gamepad' ? bindingGlyph(bindings.gamepad.cast[0] ?? 4) : keyboardGlyph(bindings.keyboard.cast);
+	/** The Cast line for the active device: its words, and on touch the Cast button's glyph where a key's name would be. */
+	function castLine(spellId: string): Parameters<TeachPanel['showCast']> {
+		const cap = actionCap(ctx.settings.get().bindings, device(), 'cast', spellId);
+		const hole = '\n';
+		return [lineRoundCap(t('hud.teach.cast', { spell: spellLabel(spellId), key: hole }), hole, cap), device(), t('hud.touch.cast')];
 	}
 
-	/** The Cast binding for the active device, shown on the spell glyph. */
+	/** The Cast binding for the active device, shown on the spell glyph. On touch the glyph is the Cast button's own, and has no key. */
 	function drawSpellKey(): void {
 		if (spell.state === 'none') return;
-		spell.setKey(castGlyph(), device());
+		const cap = actionCap(ctx.settings.get().bindings, device(), 'cast');
+		spell.setKey(typeof cap === 'string' ? cap : '', device());
 	}
 
+	/** The spell the Cast line on show is about. */
+	let castSpell: string | null = null;
 	/** The panel was held on the last frame drawn. */
 	let teachHolding = false;
 	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
@@ -518,6 +529,9 @@ export function createHudSystem(): GameSystem {
 			ctx.kingdom.save();
 		}
 		const { input } = ctx;
+		// A hint follows the device while it is up: a thumb, a key or a pad press mid-line changes its caps (#426).
+		if (teach.mode === 'cast' && castSpell && teach.device !== device()) teach.setCast(...castLine(castSpell));
+		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 			if (ctx.entities.player?.controllable) {
@@ -666,7 +680,8 @@ export function createHudSystem(): GameSystem {
 				// magic/ has already sent the new spell. Teach Cast when this find is what brought it (#417).
 				if (!castTaught && spellNow && teachesCast(source, spellBefore, spellNow)) {
 					castTaught = true;
-					teach.showCast(t('hud.teach.cast', { spell: spellLabel(spellNow), key: castGlyph() }));
+					castSpell = spellNow;
+					teach.showCast(...castLine(spellNow));
 				}
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
@@ -817,7 +832,8 @@ export function createHudSystem(): GameSystem {
 				card: !card.hidden,
 				cardsShown,
 				prompt,
-				interact: interactEl.hidden ? null : `${interactKey.textContent} ${interactVerb.textContent}`,
+				// On touch the cap is a glyph with no text: the verb alone.
+				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteParts.join(''),
 				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent },

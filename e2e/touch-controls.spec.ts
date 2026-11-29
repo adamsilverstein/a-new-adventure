@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { addFinePointer, bootGame } from './game';
 
 /**
  * #424: the on-screen stick and buttons. Fingers are raw touch events (`Input.dispatchTouchEvent`), so the
@@ -177,6 +177,8 @@ async function standByVillager(page: Page): Promise<string> {
 
 test.describe('who sees the controls', () => {
 	test('nothing shows for a keyboard or mouse player, the first touch brings them, and a key takes them away', async ({ page }) => {
+		// A laptop with a touch screen: a phone has the controls from the start (#426, e2e/touch-hints.spec.ts).
+		await addFinePointer(page);
 		await boot(page, 'touch-ctl-device');
 		await expect(controls(page)).toBeHidden();
 		await page.keyboard.press('KeyD');
@@ -306,6 +308,8 @@ test.describe('who sees the controls', () => {
 
 test.describe('the stick', () => {
 	test('floats under the left thumb and walks the heir, with a dead zone, on the very first touch', async ({ page }) => {
+		// A touch screen beside a trackpad, which boots as the keyboard (#426).
+		await addFinePointer(page);
 		await boot(page, 'touch-ctl-walk');
 		await hold(page);
 		await place(page, VOID);

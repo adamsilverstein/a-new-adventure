@@ -1,3 +1,4 @@
+import { controlGlyph, controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Action } from '@core/input/bindings';
 import { t } from '@core/strings';
@@ -7,23 +8,6 @@ import './touch.css';
 
 type ButtonAction = Extract<Action, 'attack' | 'dash' | 'cast' | 'interact'>;
 
-/** A glyph per button, drawn in a 24 px box. The first-run hints (#426) should show these same shapes. */
-const GLYPHS: Record<ButtonAction, string> = {
-	// A sword, point up and to the right.
-	attack: '<path d="M21 3l-1.2 5.2-9.3 9.3-3-3 9.3-9.3z"/><path class="touch-line" d="M5.2 12.2l6.6 6.6M7.6 16.4L3.8 20.2"/>',
-	// The wing hud/ draws for a dash charge.
-	dash: '<path d="M2 15c5-1 9-4 12-10 1 2 1 4 0 6 3-1 6-3 8-6-1 8-7 14-20 14z"/>',
-	// Filled in per spell.
-	cast: '<path class="touch-spell"/>',
-	// An open hand.
-	interact:
-		'<path d="M7.2 11.5V5.6a1.4 1.4 0 0 1 2.8 0V10h.7V3.9a1.4 1.4 0 0 1 2.8 0V10h.7V5a1.4 1.4 0 0 1 2.8 0v6.2h.7V8.3a1.4 1.4 0 0 1 2.8 0v6.2c0 4.3-2.6 7-6.6 7-3 0-4.8-1.2-6.3-3.6l-3-4.8a1.5 1.5 0 0 1 2.4-1.8z"/>',
-};
-/** Glyph per spell id, as on hud/'s spell glyph; anything else gets a spark. */
-const SPELLS: Record<string, string> = {
-	ember: 'M12 2c.8 3.6 5.5 5.6 5.5 11a5.5 5.5 0 0 1-11 0c0-2.4 1.2-4.2 2.8-5.4-.1 2 .8 3.3 2 3.7C11 8.4 11 5.3 12 2z',
-};
-const SPARK = 'M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2z';
 /** The cooldown ring: its length is normalised with pathLength=1, so the dash offset is the share still to run. */
 const RING = '<svg class="touch-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="touch-ring-track" cx="20" cy="20" r="18" pathLength="1"/><circle class="touch-ring-arc" cx="20" cy="20" r="18" pathLength="1"/></svg>';
 
@@ -103,7 +87,8 @@ export function createTouchSystem(): GameSystem {
 		button.dataset.action = action;
 		button.dataset.held = 'false';
 		button.setAttribute('aria-label', t(`touch.${action}`));
-		button.innerHTML = `${action === 'cast' ? RING : ''}<svg class="touch-glyph" viewBox="0 0 24 24" aria-hidden="true" focusable="false">${GLYPHS[action]}</svg>`;
+		// The shapes are shared (`@art/glyphs`): hud/ and settings/ show the same ones in their touch hints (#426).
+		button.innerHTML = `${action === 'cast' ? RING : ''}${controlSvg(action, 'touch-glyph')}`;
 		let lastPointerAt = -Infinity;
 		button.addEventListener('pointerdown', (e) => {
 			// A right or middle click is not a press.
@@ -222,7 +207,7 @@ export function createTouchSystem(): GameSystem {
 			c.bus.on('kingdom:reset', () => (cinematic = false));
 			c.bus.on('magic:changed', ({ mods }) => {
 				spellId = mods.spell?.id ?? null;
-				(buttons.cast.querySelector('.touch-spell') as SVGPathElement).setAttribute('d', SPELLS[spellId ?? ''] ?? SPARK);
+				buttons.cast.querySelector('.touch-glyph')!.innerHTML = controlGlyph('cast', spellId);
 			});
 			c.bus.on('spell:cast', ({ cooldownMs }) => {
 				castSeconds = cooldownMs / 1000;

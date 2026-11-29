@@ -29,6 +29,7 @@ flowchart LR
 | `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
 | `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
 | `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
+| `@art/glyphs`: `controlGlyph(control, spellId?)`, `controlSvg(control, className, spellId?)`, `spellGlyph(spellId)`, `TouchControl` | The 24 px glyphs of the on-screen controls (stick, Attack, Dash, Use, and Cast as its spell's glyph) and of the spells, as SVG markup filled with `currentColor`. No three and nothing from `@art/index`, so importing it adds nothing to a system's load | touch/ (its buttons), hud/ (touch hints, the spell glyph), settings/ (the menu footer on touch) |
 | `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
 `HeirLook` and `HeirAge` live in `@core/types` so saves and events can carry them without importing three.

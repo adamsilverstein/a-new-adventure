@@ -303,6 +303,22 @@
 	border-block-end-width: 0.1em;
 }
 
+/* On-screen controls (#426): a round cap with the button's own glyph, and no key to name. */
+.hud-teach[data-device='touch'] kbd {
+	inline-size: 1.5em;
+	min-inline-size: 0;
+	padding: 0;
+	border-radius: 50%;
+	border-block-end-width: 0.1em;
+	vertical-align: middle;
+}
+
+.hud-cap-glyph {
+	inline-size: 1em;
+	block-size: 1em;
+	fill: currentColor;
+}
+
 .hud-teach[data-mode='cast'] ul,
 .hud-teach[data-mode='controls'] .hud-teach-cast {
 	display: none;
@@ -564,6 +580,15 @@
 	border-block-end-width: 0.12em;
 }
 
+/* The Use button's hand on touch (#426), in a round cap as wide as it is tall. */
+.hud-interact-key[data-device='touch'] {
+	inline-size: 1.6em;
+	min-inline-size: 0;
+	padding: 0;
+	border-radius: 50%;
+	border-block-end-width: 0.12em;
+}
+
 /* Story lines (#73): speech bubbles over the speaker, captions for places. */
 .hud-barks {
 	position: absolute;
@@ -769,6 +794,11 @@
 .hud-spell-key[data-device='gamepad'] {
 	border-radius: 50%;
 	border-block-end-width: 0.1em;
+}
+
+/* On touch the glyph is the Cast button's own (#426): there is no key to show beside it. */
+.hud-spell-key[data-device='touch'] {
+	display: none;
 }
 
 .hud-spell.hud-ready .hud-spell-glyph {

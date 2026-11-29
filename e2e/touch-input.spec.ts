@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { bootGame } from './game';
+import { addFinePointer, bootGame } from './game';
 
 /** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
 
@@ -42,6 +42,8 @@ async function fieldCentre(page: Page): Promise<{ x: number; y: number }> {
 }
 
 test('the first touch makes touch the device, and a key press gives it back', async ({ page }) => {
+	// A laptop with a touch screen starts as the keyboard; a phone starts as touch (#426, e2e/touch-hints.spec.ts).
+	await addFinePointer(page);
 	await boot(page, 'touch-device', 'renderer=none');
 	expect(await device(page)).toBe('keyboard');
 	const at = await fieldCentre(page);

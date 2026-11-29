@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { EventBus } from '../bus';
 import type { GameEvents } from '../events';
 import { DEFAULT_BINDINGS } from './bindings';
-import { Input } from './input';
+import { bootDevice, Input } from './input';
 
 function key(target: EventTarget, type: 'keydown' | 'keyup', code: string): void {
 	target.dispatchEvent(Object.assign(new Event(type), { code, repeat: false }));
@@ -598,5 +598,43 @@ describe('Input', () => {
 		input.inject('interact', true);
 		input.poll();
 		expect(input.pressed('interact')).toBe(true);
+	});
+
+	describe('the device at boot (#426)', () => {
+		const media = (...on: string[]) => (query: string) => on.includes(query);
+		const PHONE = ['(pointer: coarse)', '(any-pointer: coarse)'];
+
+		it('is touch where a finger is the only pointer', () => {
+			expect(bootDevice(media(...PHONE))).toBe('touch');
+		});
+
+		it('is the keyboard on a desktop, and on a laptop whose touch screen sits beside a trackpad', () => {
+			expect(bootDevice(media('(pointer: fine)', '(any-pointer: fine)', '(hover: hover)', '(any-hover: hover)'))).toBe('keyboard');
+			expect(bootDevice(media('(pointer: fine)', '(any-pointer: fine)', '(any-pointer: coarse)', '(hover: hover)', '(any-hover: hover)'))).toBe('keyboard');
+		});
+
+		it('is the keyboard on a tablet with a mouse or a trackpad case attached', () => {
+			expect(bootDevice(media(...PHONE, '(any-pointer: fine)', '(any-hover: hover)'))).toBe('keyboard');
+			expect(bootDevice(media(...PHONE, '(any-hover: hover)'))).toBe('keyboard');
+		});
+
+		it('is read once on attach, without an input:device, and the first key still takes over', () => {
+			const target = Object.assign(new EventTarget(), { matchMedia: (query: string) => ({ matches: PHONE.includes(query) }) });
+			const bus = new EventBus<GameEvents>();
+			const devices: string[] = [];
+			bus.on('input:device', ({ device }) => devices.push(device));
+			const input = new Input(DEFAULT_BINDINGS, bus);
+			expect(input.device).toBe('keyboard');
+			input.attach(target as unknown as Window, target as unknown as HTMLElement);
+			expect(input.device).toBe('touch');
+			expect(devices).toEqual([]);
+			key(target, 'keydown', 'KeyW');
+			expect(input.device).toBe('keyboard');
+			expect(devices).toEqual(['keyboard']);
+		});
+
+		it('stays the keyboard where there is no matchMedia to ask', () => {
+			expect(setup().input.device).toBe('keyboard');
+		});
 	});
 });

@@ -35,7 +35,9 @@ export function registerHudStrings(): void {
 		'hud.teach.attack': 'Attack',
 		'hud.teach.dash': 'Dash',
 		'hud.teach.interact': 'Use',
+		// {key} is a key's or pad button's name. On touch it is the Cast button's glyph, read out as hud.touch.cast (#426).
 		'hud.teach.cast': '{spell} found. Press {key} to cast it.',
+		'hud.touch.cast': 'Cast',
 		'hud.guardian.spare': 'Walk away to spare',
 		// The troll is spared by leaving the deck, not the room (guardian/, #270).
 		'hud.guardian.spare.troll': 'Step off the bridge to spare',

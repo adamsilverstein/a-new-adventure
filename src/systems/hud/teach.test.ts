@@ -19,4 +19,17 @@ describe('teachKeys', () => {
 		expect(keys.attack).toEqual(['F']);
 		expect(keys.move[0]).toBe('ArrowUp');
 	});
+
+	it('shows the on-screen controls on touch, whatever the keys are bound to (#426)', () => {
+		const touch = { move: [{ control: 'move' }], attack: [{ control: 'attack' }], dash: [{ control: 'dash' }], interact: [{ control: 'interact' }] };
+		expect(teachKeys(DEFAULT_BINDINGS, 'touch')).toEqual(touch);
+		const bindings = structuredClone(DEFAULT_BINDINGS);
+		bindings.keyboard.attack = ['KeyF'];
+		bindings.gamepad.dash = [5];
+		expect(teachKeys(bindings, 'touch')).toEqual(touch);
+	});
+
+	it('names no key and no pad button on touch', () => {
+		expect(Object.values(teachKeys(DEFAULT_BINDINGS, 'touch')).flat().filter((cap) => typeof cap === 'string')).toEqual([]);
+	});
 });

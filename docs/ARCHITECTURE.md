@@ -97,6 +97,8 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 
 - Presses take the key path, so they have a key's edges: a tap shorter than a frame reports `pressed`, and two taps inside one frame are two presses.
 - `input.device` and `input:device` are `keyboard`, `gamepad` or `touch`. The first touch makes it `touch`; a key, mouse or pad press takes it back.
+- At boot it is `touch` where a finger is the only pointer (`bootDevice`, #426): `(pointer: coarse)` with no `(any-pointer: fine)` and no `(any-hover: hover)`. So a phone opens with its on-screen controls and touch hints, and a laptop with a touch screen opens as the keyboard. No `input:device` is sent for it: it is set before any system starts.
+- hud/ and settings/ read `input.device` for their hints: key caps, pad buttons, or on touch the glyph of the on-screen control, from `@art/glyphs`, which touch/ draws its buttons from too (#426).
 - A control calls `touch` from its own pointer events. `Input` listens only to know when the last finger lifts, and then (or when the window loses focus) releases everything touch holds, so a control hidden or removed under a finger can't stick.
 - Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`. A touch on the canvas is cancelled outright.
 - `index.html` sets `touch-action: none` on the whole page: no pinch or double-tap zoom anywhere, menus included (text scale is the way to bigger text). A scroll area still pans. `user-select: none` covers everything in `#game` and `#overlay` but text fields.

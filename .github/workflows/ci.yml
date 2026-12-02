@@ -29,9 +29,10 @@ jobs:
       - run: npm test
       - run: npm run build
 
-  # About 35 minutes of e2e on one worker (#159), so it runs in three shards side by side. --shard splits
-  # by test count in file order, not by time, so the last shard holds screens.spec and smoke.spec and runs
-  # about 21 minutes; the 30-minute cap is a backstop while those specs get faster (#201).
+  # Over an hour of e2e on one worker (#159), so it runs in four shards side by side. --shard splits by
+  # test count in file order, not by time, so the shards are uneven. With three, the first and last ran
+  # 24 to 26 minutes and a slow runner hit the cap; the 30-minute cap is a backstop while the slow specs
+  # get faster (#201).
   e2e:
     if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
     runs-on: ubuntu-latest
@@ -39,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3]
+        shard: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -49,7 +50,7 @@ jobs:
       - run: npm ci
       - name: Install Playwright Chromium
         run: npx playwright install --with-deps chromium
-      - run: npx playwright test --shard=${{ matrix.shard }}/3
+      - run: npx playwright test --shard=${{ matrix.shard }}/4
         env:
           CI: true
       - uses: actions/upload-artifact@v7

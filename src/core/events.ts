@@ -149,6 +149,8 @@ export interface GameEvents {
 	'kingdom:reset': { kingdomId: string };
 	/** Another tab has stored a newer save of this kingdom, so this tab's saves are refused from here on. Once per page, or once more after a reset. settings/ shows the notice. */
 	'kingdom:stale': { kingdomId: string };
+	/** The renderer stepped its quality (#460): 0 is full, higher draws less. `frameMs` is the frame time that moved it. */
+	'quality:changed': { level: number; pixelRatio: number; shadows: boolean; frameMs: number | null };
 
 	// Telemetry (owner: telemetry/; settings/ emits export requests from the pause menu)
 	'telemetry:export': { format: 'download' | 'clipboard' };

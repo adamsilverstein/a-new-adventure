@@ -135,10 +135,10 @@ export class AudioEngine {
 	}
 
 	/**
-	 * A gamepad button went down. A pad sends no DOM event, so the gesture
-	 * listeners never see it; try the same resume they would. Browsers that
-	 * don't count a pad press as a user activation leave the context
-	 * suspended, which does no harm (#418).
+	 * A fresh gamepad button press, which audio/ polls for while the sound waits (#418). A pad sends no
+	 * DOM event, so the gesture listeners never see it; try the same resume they would. A browser that
+	 * doesn't count a pad press as a user activation leaves the context suspended, which does no harm,
+	 * and the next press tries again.
 	 */
 	padPressed(): void {
 		if (this.armed) this.unlock();

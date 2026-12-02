@@ -29,6 +29,14 @@ async function addPad(page: Page): Promise<void> {
 		const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
 		(window as unknown as { __pad: typeof pad }).__pad = pad;
 		Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+		// Count every try at starting the sound, whether the browser lets it or not.
+		const w = window as unknown as { __resumes: number };
+		w.__resumes = 0;
+		const resume = AudioContext.prototype.resume;
+		AudioContext.prototype.resume = function (this: AudioContext) {
+			w.__resumes++;
+			return resume.call(this);
+		};
 	});
 }
 
@@ -49,6 +57,20 @@ const TAP_X = `(async () => {
 	window.__pad.buttons[2].pressed = false;
 	await frames();
 })()`;
+
+/** Y, which is Interact and skips a card half a second in. */
+const TAP_Y = TAP_X.replaceAll('buttons[2]', 'buttons[3]');
+
+/** The left stick pushed right and let go, two frames each way. */
+const TILT = `(async () => {
+	const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+	window.__pad.axes[0] = 1;
+	await frames();
+	window.__pad.axes[0] = 0;
+	await frames();
+})()`;
+
+const RESUMES = 'window.__resumes';
 
 /** A fresh generation card, as generation/ starts one. */
 const CARD_NOW = `(() => { const g = window.__game; g.emit('generation:started', { generation: g.generation, heirName: g.heir, changedRooms: [] }); })()`;
@@ -92,6 +114,40 @@ test('the hint shows on one card only, and never on the keyboard (#418)', async 
 	await quiet(cdp, CARD_NOW);
 	await expect.poll(() => quiet(cdp, CARD)).toBe(true);
 	expect(await quiet(cdp, HINT)).toBeNull();
+	expect(await quiet(cdp, STATE)).toBe('suspended');
+	expect(await quiet(cdp, ACTIVATED)).toBe(false);
+});
+
+test('a stick tilt first spends nothing: the first button after it still tries to start the sound (#418)', async ({ page }) => {
+	const cdp = await bootQuietly(page, 'pad-sound-stick');
+	await quiet(cdp, TILT);
+	expect(await quiet(cdp, DEVICE)).toBe('gamepad');
+	const afterTilt = await quiet<number>(cdp, RESUMES);
+	await quiet(cdp, TAP_X);
+	expect(await quiet<number>(cdp, RESUMES)).toBeGreaterThan(afterTilt);
+	// And the one after that tries again, since this browser didn't count the first.
+	const afterX = await quiet<number>(cdp, RESUMES);
+	await quiet(cdp, TAP_X);
+	expect(await quiet<number>(cdp, RESUMES)).toBeGreaterThan(afterX);
+	expect(await quiet(cdp, ACTIVATED)).toBe(false);
+	expect(await quiet(cdp, STATE)).toBe('suspended');
+});
+
+test('Y skipping the first card shows the hint instead of closing the card under it (#418)', async ({ page }) => {
+	await addPad(page);
+	const cdp = await page.context().newCDPSession(page);
+	await page.goto('/?seed=1&fresh=1&kingdom=pad-sound-y&renderer=none');
+	await expect.poll(() => quiet<boolean>(cdp, 'window.__game?.ready === true && window.__game.hud.card === true'), { timeout: 45_000 }).toBe(true);
+	// Past the half second after which Interact skips the card.
+	await quiet(cdp, 'new Promise((r) => setTimeout(r, 700))');
+	expect(await quiet(cdp, CARD)).toBe(true);
+	await quiet(cdp, TAP_Y);
+	// The press brought the pad in and the hint came up: the card stayed for it.
+	expect(await quiet(cdp, CARD)).toBe(true);
+	expect(await quiet(cdp, HINT)).toBe('Press any key, click or tap for sound');
+	// A second Y does skip it, now that the hint has been seen.
+	await quiet(cdp, TAP_Y);
+	await expect.poll(() => quiet(cdp, CARD)).toBe(false);
 	expect(await quiet(cdp, STATE)).toBe('suspended');
 	expect(await quiet(cdp, ACTIVATED)).toBe(false);
 });

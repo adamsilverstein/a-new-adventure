@@ -14,6 +14,7 @@ import { CHIME_CYCLE, chimeKey } from './cues/chime';
 import { AudioEngine, HIDE_FADE, MAX_VOICES, type EngineOptions } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
+import { PadPresses } from './pad';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
 import { GLINT_EVERY, GLINT_RANGE, STEP_GAIN, STEP_LENGTH, STEP_MIN_SPEED } from './triggers';
 import { VoicePool } from './voices';
@@ -529,7 +530,7 @@ describe('spatial pan', () => {
 });
 
 describe('audio system', () => {
-	function setup(options?: EngineOptions) {
+	function setup(options?: EngineOptions, pad?: PadPresses) {
 		const storage = new MemoryStorage();
 		const bus = new EventBus<GameEvents>();
 		const ctx = {
@@ -541,47 +542,69 @@ describe('audio system', () => {
 			debug: new Debug(),
 			kingdom: { get: () => ({ generation: 1 }) },
 		} as unknown as GameContext;
-		const audio = createAudioSystem(options);
+		const audio = createAudioSystem(options, pad ?? new PadPresses(() => null));
 		audio.init(ctx);
 		type Snap = ReturnType<AudioEngine['snapshot']>;
 		return { ctx, bus, audio, state: () => ctx.debug.snapshot().audio as Snap };
 	}
 
-	it('says whether sound waits on a gesture, and a pad taking over tries to start it (#418)', async () => {
+	/** A stand-in pad: the buttons `fresh()` reads each frame. */
+	function stubPad() {
+		const buttons = [false, false, false, false];
+		return { buttons, presses: new PadPresses(() => buttons) };
+	}
+
+	it('says whether sound waits on a gesture, and each fresh pad button tries to start it (#418)', async () => {
 		const target = new EventTarget();
 		const fake = new FakeAudioContext();
 		fake.state = 'suspended';
 		fake.allowResume = false;
-		const t = setup({ target, create: () => fake.asContext(), hidden: () => false });
+		const pad = stubPad();
+		const t = setup({ target, create: () => fake.asContext(), hidden: () => false }, pad.presses);
 		const said: boolean[] = [];
 		t.bus.on('audio:waiting', ({ waiting }) => said.push(waiting));
 		t.bus.emit('game:ready', { seed: 1 });
 		t.audio.frame!(0, 1 / 60);
 		expect(said).toEqual([true]);
-		// The first pad press: the browser here doesn't count it, so the hint stays wanted.
-		t.bus.emit('input:device', { device: 'gamepad' });
-		await settle();
+		// A press the browser doesn't count: the sound still waits, and a held button is no fresh press.
+		pad.buttons[2] = true;
 		t.audio.frame!(0, 1 / 60);
+		t.audio.frame!(0, 1 / 60);
+		await settle();
 		expect(fake.resumes).toBe(1);
 		expect(said).toEqual([true]);
+		// The next press tries again, not just the first.
+		pad.buttons[2] = false;
+		t.audio.frame!(0, 1 / 60);
+		pad.buttons[3] = true;
+		t.audio.frame!(0, 1 / 60);
+		expect(fake.resumes).toBe(2);
 		// A key does count.
 		fake.allowResume = true;
 		target.dispatchEvent(new Event('keydown'));
 		await settle();
 		t.audio.frame!(0, 1 / 60);
 		expect(said).toEqual([true, false]);
-		// Back on the keyboard and to the pad: nothing more to try.
-		t.bus.emit('input:device', { device: 'keyboard' });
-		t.bus.emit('input:device', { device: 'gamepad' });
-		expect(fake.resumes).toBe(2);
+		// Sound running: pad presses try nothing more.
+		pad.buttons[3] = false;
+		t.audio.frame!(0, 1 / 60);
+		pad.buttons[0] = true;
+		t.audio.frame!(0, 1 / 60);
+		expect(fake.resumes).toBe(3);
 		t.audio.dispose!();
 	});
 
-	it('a pad press starts the sound where the browser counts it (#418)', async () => {
+	it('a pad button starts the sound where the browser counts it, and a tilt of the stick spends nothing (#418)', async () => {
 		const fake = new FakeAudioContext();
 		fake.state = 'suspended';
-		const t = setup({ target: new EventTarget(), create: () => fake.asContext(), hidden: () => false });
+		const pad = stubPad();
+		const t = setup({ target: new EventTarget(), create: () => fake.asContext(), hidden: () => false }, pad.presses);
+		// The stick taking the pad in as the device is no button press.
 		t.bus.emit('input:device', { device: 'gamepad' });
+		t.audio.frame!(0, 1 / 60);
+		expect(fake.resumes).toBe(0);
+		pad.buttons[1] = true;
+		t.audio.frame!(0, 1 / 60);
 		await settle();
 		expect(fake.state).toBe('running');
 		expect(t.state().state).toBe('running');

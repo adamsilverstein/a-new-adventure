@@ -358,17 +358,22 @@ export function createHudSystem(): GameSystem {
 		announce(t('hud.generation.label', { generation, heir }));
 	}
 
-	/** The card's sound hint for a pad player (#418), on or off for this frame. */
-	function drawSoundHint(): void {
+	/**
+	 * The card's sound hint for a pad player (#418), on or off for this frame. True on the frame it first
+	 * shows, so the press that brought the pad in can't close the card before the hint is seen.
+	 */
+	function drawSoundHint(): boolean {
 		const on = showsSoundHint({ card: cardTime >= 0, pad: ctx.input.device === 'gamepad', waiting: soundWaiting, showing: !cardSound.hidden, shownBefore: soundHintShown });
-		if (on === !cardSound.hidden) return;
+		// Spent only once it has been on screen for a frame: a card closing under it leaves it for the next card.
+		if (on && !cardSound.hidden) soundHintShown = true;
+		if (on === !cardSound.hidden) return false;
 		cardSound.hidden = !on;
-		if (!on) return;
-		soundHintShown = true;
+		if (!on) return false;
 		cardSound.textContent = t('hud.card.sound');
 		// Long enough to read, as a card with a chronicle line.
 		cardSeconds = Math.max(cardSeconds, CHRONICLE_CARD_SECONDS);
 		announce(cardSound.textContent);
+		return true;
 	}
 
 	function finishCard(): void {
@@ -904,8 +909,9 @@ export function createHudSystem(): GameSystem {
 			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += cardFrameSeconds(realDt, wasSlow);
-				drawSoundHint();
-				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
+				// The frame the hint appears holds the card: Y or B bringing the pad in would otherwise skip it unseen.
+				const hintAppeared = drawSoundHint();
+				if (!hintAppeared && (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER))) finishCard();
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) {
 				if (notePageNow + 1 < notePages.length) showNotePage(notePageNow + 1);

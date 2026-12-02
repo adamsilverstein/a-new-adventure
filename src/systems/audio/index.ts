@@ -4,6 +4,7 @@ import { chimeKey } from './cues/chime';
 import { AudioEngine, type EngineOptions } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
+import { PadPresses } from './pad';
 import { panFor } from './spatial';
 import { CoinGlints, Footsteps, listenForCues } from './triggers';
 
@@ -15,7 +16,7 @@ const MAX_STRENGTH = 1.2;
  * cue. Any system asks for a sound with `fx:sound`; juice/ maps its feel
  * recipes to cues; the music (music/) follows game state. See README.md.
  */
-export function createAudioSystem(options: EngineOptions = {}): GameSystem {
+export function createAudioSystem(options: EngineOptions = {}, pad = new PadPresses()): GameSystem {
 	let engine: AudioEngine;
 	let director: MusicDirector;
 	let glints: CoinGlints;
@@ -85,10 +86,6 @@ export function createAudioSystem(options: EngineOptions = {}): GameSystem {
 					music?.setPaused(false);
 				}),
 				bus.on('settings:changed', ({ settings }) => engine.setVolumes(settings)),
-				// The first pad press: a pad sends no DOM event, so the engine's gesture listeners miss it (#418).
-				bus.on('input:device', ({ device }) => {
-					if (device === 'gamepad') engine.padPressed();
-				}),
 				// Once every system has subscribed, say whether sound is waiting on a gesture (hud/ hints it for a pad).
 				bus.on('game:ready', () => sendWaiting()),
 				bus.on('cinematic:started', ({ id }) => {
@@ -107,6 +104,9 @@ export function createAudioSystem(options: EngineOptions = {}): GameSystem {
 			if (TEST_FLAGS_ENABLED) c.debug.action('measureCues', (() => import('./render').then((r) => r.measureCues())) as never);
 		},
 		frame() {
+			// Each fresh pad button tries to start the sound while it waits: a pad sends no DOM event, so the
+			// engine's gesture listeners never see one (#418). Polled only while waiting, so a running game reads no pad here.
+			if (engine.waitingForGesture && pad.fresh()) engine.padPressed();
 			sendWaiting();
 			glints.tick();
 			steps.tick();

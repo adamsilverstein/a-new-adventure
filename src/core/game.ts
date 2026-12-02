@@ -3,11 +3,12 @@ import type { GameContext, GameSystem } from './context';
 import { Debug } from './debug';
 import { Entities, newRunState } from './entities';
 import type { GameEvents } from './events';
-import { Input } from './input/input';
+import { bootDevice, Input } from './input/input';
 import { KingdomStore, watchForNewerSave } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
+import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor } from './quality';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { createSetPieces } from './setpiece';
@@ -86,8 +87,13 @@ export async function createGame(
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
 	let draw = true;
+	const quality = createQuality(ctx, render.setQuality);
 	const loop = new FixedLoop(time, {
-		beginFrame: () => input.poll(),
+		beginFrame: (realDtMs) => {
+			input.poll();
+			// Hand-stepped test frames don't draw, so they say nothing about the frame rate.
+			if (draw) quality?.frame(realDtMs);
+		},
 		step: (dt) => {
 			for (const system of systems) system.update?.(dt);
 			physics.world.timestep = dt;
@@ -134,6 +140,34 @@ export async function createGame(
 			bus.clear();
 			physics.world.free();
 			render.renderer?.dispose();
+		},
+	};
+}
+
+/**
+ * The quality step (#460): hold 60 fps on a phone by lowering the pixel ratio, then the shadows, while frames
+ * run long. A desktop steps only when frames are really long. Null without a renderer.
+ */
+function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean) => void): { frame(ms: number): void } | null {
+	if (!ctx.renderer) return null;
+	const phone = bootDevice((query) => window.matchMedia(query).matches) === 'touch';
+	const governor = new QualityGovernor(window.devicePixelRatio || 1, phone ? PHONE_TUNING : DESKTOP_TUNING, phone);
+	const set = (level: number) => {
+		governor.level = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, Math.round(level)));
+		const { shadows } = governor.current;
+		apply(governor.pixelRatio(), shadows);
+		ctx.bus.emit('quality:changed', { level: governor.level, pixelRatio: governor.pixelRatio(), shadows, frameMs: governor.snapshot().frameMs });
+	};
+	ctx.debug.expose('quality', () => governor.snapshot());
+	ctx.debug.action('setQuality', ((level: number) => set(level)) as never);
+	const pinned = ctx.options.quality;
+	if (pinned !== 'auto') {
+		if (pinned !== 0) set(pinned);
+		return null;
+	}
+	return {
+		frame(ms) {
+			if (governor.frame(ms)) set(governor.level);
 		},
 	};
 }

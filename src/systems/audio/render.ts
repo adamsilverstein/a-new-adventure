@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '@core/settings';
-import { CUES, type CueDef } from './cues';
+import { CUES, cueTakes, type CueDef } from './cues';
 import { AudioEngine } from './engine';
 import { Mixer } from './mixer';
 import { Music, type MusicState } from './music';
@@ -12,6 +12,8 @@ export interface Hit {
 	gain?: number;
 	/** Pitch multiplier, eg. a generation's chime key. */
 	pitch?: number;
+	/** Which take of a varied cue; the engine's rotation when left out. */
+	take?: number;
 }
 
 /** Anything that plays cues at the context's current time: the engine, or M1's Sfx for a before/after. */
@@ -42,7 +44,7 @@ export function enginePlayer(volumes = DEFAULT_SETTINGS, key = 0, hall = true): 
 	return (ac, hit) => {
 		engine ??= new AudioEngine(volumes, { target: null, offline: true, create: () => ac, clock: () => clock, random: () => 0.5, key: () => key, noise: seeded(7), hall });
 		clock = hit.at;
-		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1 });
+		engine.play(hit.cue, { pan: hit.pan ?? 0, gain: hit.gain ?? 1, pitch: hit.pitch ?? 1, take: hit.take });
 	};
 }
 
@@ -106,6 +108,7 @@ export function seedRandom(seed: number): () => void {
 }
 
 export interface CueMeasure {
+	/** The cue id; a varied cue's other takes follow it as `hit (take 2)`. */
 	cue: string;
 	bus: CueDef['bus'];
 	/** Loudest sample, 1 is full scale. */
@@ -130,7 +133,7 @@ export function concat(bufs: AudioBuffer[], gap = 0): AudioBuffer {
 }
 
 /**
- * Render every cue alone at the loudest the game allows (every slider at
+ * Render every cue, and every take of it, alone at the loudest the game allows (every slider at
  * 100%, strength at its 1.2 cap) and measure it, for the clipping and
  * length-budget checks in e2e/audio.spec.ts.
  */
@@ -138,19 +141,21 @@ export async function measureCues(): Promise<CueMeasure[]> {
 	const loudest = { ...DEFAULT_SETTINGS, volume: 1, musicVolume: 1, sfxVolume: 1 };
 	const out: CueMeasure[] = [];
 	for (const [cue, def] of Object.entries(CUES) as [string, CueDef][]) {
-		// Dry: the length budget is the cue's own sound, not the hall's echo of it.
-		const buf = await renderHits([{ cue, at: 0, gain: 1.2 }], def.maxLength + 1, enginePlayer(loudest, 0, false));
-		let peak = 0;
-		let last = 0;
-		for (let c = 0; c < buf.numberOfChannels; c++) {
-			const data = buf.getChannelData(c);
-			for (let i = 0; i < data.length; i++) {
-				const v = Math.abs(data[i]!);
-				if (v > peak) peak = v;
-				if (v > 0.001 && i > last) last = i;
+		for (let take = 0; take < cueTakes(def).length; take++) {
+			// Dry: the length budget is the cue's own sound, not the hall's echo of it.
+			const buf = await renderHits([{ cue, at: 0, gain: 1.2, take }], def.maxLength + 1, enginePlayer(loudest, 0, false));
+			let peak = 0;
+			let last = 0;
+			for (let c = 0; c < buf.numberOfChannels; c++) {
+				const data = buf.getChannelData(c);
+				for (let i = 0; i < data.length; i++) {
+					const v = Math.abs(data[i]!);
+					if (v > peak) peak = v;
+					if (v > 0.001 && i > last) last = i;
+				}
 			}
+			out.push({ cue: take ? `${cue} (take ${take + 1})` : cue, bus: def.bus, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
 		}
-		out.push({ cue, bus: def.bus, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
 	}
 	return out;
 }

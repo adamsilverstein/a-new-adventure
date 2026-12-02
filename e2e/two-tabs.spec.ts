@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 /** #406: a second tab left open on an older state of the kingdom must not write it over the newer save. */
 
@@ -36,7 +36,7 @@ const loadButton = (page: Page) => notice(page).getByRole('button', { name: 'Loa
 
 /** Load the kingdom from its save, as a player's tab does (no ?fresh, which would wipe it again on a reload). */
 async function open(page: Page, kingdom: string): Promise<Page> {
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${QUERY}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}${QUERY}`);
 	await ready(page);
 	return page;
 }

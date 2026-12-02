@@ -12,4 +12,15 @@ describe('parseOptions', () => {
 		const o = parseOptions('?seed=123&skipIntro=1&kingdom=test&fresh=1&room=cellar', false);
 		expect(o).toMatchObject({ skipIntro: false, kingdom: 'default', fresh: false, room: null, renderer: 'webgl' });
 	});
+
+	it('steps quality automatically, holds full quality in the Playwright build unless asked, and pins a level on request (#460)', () => {
+		expect(parseOptions('', true, false).quality).toBe('auto');
+		expect(parseOptions('', true, true).quality).toBe(0);
+		expect(parseOptions('?quality=auto', true, true).quality).toBe('auto');
+		expect(parseOptions('?quality=3', true, false).quality).toBe(3);
+		expect(parseOptions('?quality=9', true, false).quality).toBe('auto');
+		expect(parseOptions('?quality=', true, false).quality).toBe('auto');
+		// A release build ignores the flag and always steps.
+		expect(parseOptions('?quality=0', false, false).quality).toBe('auto');
+	});
 });

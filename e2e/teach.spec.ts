@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Teach = { mode: string; text: string | null; tried: string[] };
 type TeachHook = {
@@ -35,7 +35,7 @@ test.describe('teaching the controls', () => {
 		await bootGame(page, 'teach-later', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('nextGeneration'));
 		await page.waitForFunction(() => window.__game!.generation === 2);
-		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=teach-later');
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=teach-later');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && window.__game.generation === 2);
 		await page.waitForFunction(() => window.__game!.events.includes('run:started'));
 		expect((await teach(page)).mode).toBe('none');
@@ -55,7 +55,7 @@ test.describe('teaching the controls', () => {
 		await page.evaluate(() => window.__game!.do('nextGeneration'));
 		await page.waitForFunction(() => window.__game!.generation === 2);
 		// A fresh page load: the Cast line has not shown on this one.
-		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=teach-inherited');
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=teach-inherited');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && window.__game.generation === 2);
 		await page.waitForFunction(() => window.__game!.events.includes('run:started'));
 		await expect(page.locator('.hud-spell')).toHaveAttribute('data-spell', 'ember');

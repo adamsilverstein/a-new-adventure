@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 // The M3a HUD (#286): the troll's bar and toll, the deflect hint, dash charges, the river's turn on the card.
 
@@ -407,7 +407,7 @@ test.describe('hud M3a', () => {
 	});
 
 	test("the river's turn marks the card and stays under the Continue prompt", async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-turn&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-turn&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 		const turn = page.locator('.hud-turn');
@@ -686,7 +686,7 @@ test('media: the troll bar, the toll, the deflect hint, dash wings and the river
 	await scale(1);
 
 	// The river's turn on a real handoff's card, with the chronicle line story/ sends for it.
-	await page.goto('/?seed=1&fresh=1&kingdom=hud-m3a-media-turn');
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-m3a-media-turn');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 	const card = async (kind: string, text: string) => {

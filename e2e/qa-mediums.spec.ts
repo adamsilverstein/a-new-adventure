@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { twoMarks, twoRegions } from '../src/systems/settings/fixtures';
 import { ROOMS } from '../src/systems/world/rooms';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 /**
  * The two Medium findings from M3a QA (#336): the map's description line, and what a barred door says.
@@ -141,7 +141,7 @@ async function bootMap(page: Page, kingdom: string, view = { width: 1280, height
 	await page.setViewportSize(view);
 	const save = fixture(kingdom);
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => (window.__game as Any).ctx.entities.player.controllable);
 }

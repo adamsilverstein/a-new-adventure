@@ -18,12 +18,21 @@ export interface GameOptions {
 	room: string | null;
 	/** ?debug=1 - show debug helpers (physics wireframes, fps) where systems support it. */
 	debug: boolean;
+	/**
+	 * ?quality=auto or ?quality=0..3 - the quality step (#460): `auto` steps down while frames run long, a
+	 * number holds that level. The Playwright build holds 0 unless asked, so software GL on a busy runner
+	 * never changes what a test or a shot sees.
+	 */
+	quality: 'auto' | number;
 }
+
+/** Levels in quality.ts's ladder; a ?quality= past the last is ignored. */
+const QUALITY_LEVEL_COUNT = 4;
 
 /** URL flags are honoured in `vite dev` and in the Playwright build (VITE_E2E=1), never in a release build. */
 export const TEST_FLAGS_ENABLED: boolean = import.meta.env.DEV || import.meta.env.VITE_E2E === '1';
 
-export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED): GameOptions {
+export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED, e2eBuild = import.meta.env.VITE_E2E === '1'): GameOptions {
 	const p = new URLSearchParams(allowTestFlags ? search : '');
 	const flag = (name: string) => ['1', 'true', 'yes', ''].includes(p.get(name) ?? 'no');
 	const seedParam = p.get('seed');
@@ -36,5 +45,13 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',
 		room: p.get('room'),
 		debug: flag('debug'),
+		quality: parseQuality(p.get('quality'), e2eBuild),
 	};
+}
+
+function parseQuality(value: string | null, e2eBuild: boolean): 'auto' | number {
+	if (value === 'auto') return 'auto';
+	const level = Number(value);
+	if (value !== null && value !== '' && Number.isInteger(level) && level >= 0 && level < QUALITY_LEVEL_COUNT) return level;
+	return e2eBuild ? 0 : 'auto';
 }

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 interface WorldDebug {
 	room: string;
@@ -86,7 +86,7 @@ test('a seal broken before the waystones existed lights them at the next run sta
 		g.ctx.kingdom.update((k: { seals: Record<string, object> }) => (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Someone', outcome: 'spared' }));
 		g.ctx.kingdom.save();
 	});
-	await page.goto('/?seed=1&skipIntro=1&kingdom=planks-seals-old-seal&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=planks-seals-old-seal&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	expect(await waystones(page)).toEqual({ 'village-square': { lit: true, generation: 1 }, 'seal-stone': { lit: true, generation: 1 } });
 });

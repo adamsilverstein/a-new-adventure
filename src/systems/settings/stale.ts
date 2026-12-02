@@ -45,9 +45,12 @@ export class StaleNotice {
 		this.armedAt = this.now() + STALE_ARM_MS;
 	}
 
-	/** Call each frame while shown with whether the pad's A is down: a fresh press of it is the button. */
-	pollPad(down: boolean): void {
-		const pressed = down && !this.padWasDown;
+	/**
+	 * Call each frame while shown with whether the pad's A is down: a fresh press of it is the button.
+	 * `live` false (the notice is covered) reads no press, whatever `down` says.
+	 */
+	pollPad(down: boolean, live = true): void {
+		const pressed = live && down && !this.padWasDown;
 		this.padWasDown = down;
 		if (pressed) {
 			this.root.dataset.input = 'pad';

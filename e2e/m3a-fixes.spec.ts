@@ -1,6 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import type { GameHook } from './game';
+import { gotoGame, type GameHook } from './game';
 
 /**
  * The large-text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.
@@ -25,7 +25,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 test('on the painted card the chronicle line sits under the heir name at 100% and 200% text', async ({ page }) => {
-	await page.goto('/?seed=1&fresh=1&kingdom=m3a-fixes-card');
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m3a-fixes-card');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
 	// The card is up for a few seconds, so each text size gets a card of its own, measured in the page as it opens.
@@ -76,7 +76,7 @@ for (const tab of ['settings', 'family', 'map'] as const) {
 	test(`the ${tab} tab keeps a usable panel at every text size on 720p, the hints moving into it from 150%`, async ({ page }) => {
 		const save = twoRegions(`m3a-fixes-${tab}`);
 		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [save.kingdomId, JSON.stringify(save)]);
-		await page.goto(`/?seed=1&skipIntro=1&kingdom=${save.kingdomId}${RENDERER}`);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${save.kingdomId}${RENDERER}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		const panel = page.locator(`#panel-${tab}`);
 		const hints = page.locator('.ana-foot-hints');

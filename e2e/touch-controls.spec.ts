@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { addFinePointer, bootGame } from './game';
+import { addFinePointer, bootGame, gotoGame } from './game';
 
 /**
  * #424: the on-screen stick and buttons. Fingers are raw touch events (`Input.dispatchTouchEvent`), so the
@@ -49,15 +49,9 @@ const TABLET = { width: 1180, height: 820 };
 const VOID = { x: 200, z: 200 };
 
 test.use({ hasTouch: true, viewport: PHONE });
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	// A gamepad on the desk of whoever runs this is read by headless Chromium, and would take the device from touch.
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
 });
 
 /** Fingers on the glass, each with its own id, so one can stay down while another taps. */
@@ -222,7 +216,7 @@ test.describe('who sees the controls', () => {
 
 	test('they are hidden behind the heir card and the Continue prompt, and back in play', async ({ page }) => {
 		// No skipIntro: the first card plays.
-		await page.goto('/?seed=1&fresh=1&kingdom=touch-ctl-card&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=touch-ctl-card&renderer=none');
 		await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 		// Touch becomes the device under the card, and two frames are drawn with it up.
 		const underCard = await page.evaluate(async () => {

@@ -11,6 +11,7 @@ import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
+import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
@@ -18,6 +19,7 @@ import { KingdomReset } from './reset';
 import { goalIcon, goalLine, renderFamily, renderMap } from './screens';
 import { StaleNotice } from './stale';
 import { registerSettingsStrings } from './strings';
+import { TurnCard } from './turncard';
 import './settings.css';
 
 /** Seconds before an unanswered remap capture gives up. */
@@ -120,6 +122,10 @@ export function createSettingsSystem(): GameSystem {
 	let reset: KingdomReset;
 	/** Up once another tab has saved this kingdom past this one (#406). Nothing resumes after that. */
 	let stale: StaleNotice;
+	let turn: TurnCard;
+	/** The turn card paused the game itself (#428), and whether the page hid while it did. */
+	let turnHolds = false;
+	let hidUpright = false;
 	let kingdomSummary: HTMLElement;
 	let kingdomAsk: HTMLElement;
 	let kingdomConfirm: HTMLElement;
@@ -647,8 +653,9 @@ export function createSettingsSystem(): GameSystem {
 		return pad ? pad.buttons.map((b) => b.pressed) : [];
 	}
 
-	function open(start: Tab = 'settings'): void {
-		if (paused) return;
+	function open(start: Tab = 'settings', held = false): void {
+		// `held`: the turn card's pause becomes the menu's (#428), so nothing is paused twice.
+		if (paused && !held) return;
 		paused = true;
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
@@ -661,7 +668,7 @@ export function createSettingsSystem(): GameSystem {
 		quietFocus = true;
 		dialog.showModal();
 		// Paused first, then which screen: listeners see the menu open before the map or family on top of it.
-		ctx.bus.emit('game:paused', {});
+		if (!held) ctx.bus.emit('game:paused', {});
 		// Resume first, so it is one press away; the map key opens on the heir's room.
 		showTab(start, 'content');
 		quietFocus = false;
@@ -681,8 +688,9 @@ export function createSettingsSystem(): GameSystem {
 	 * are game bindings, so resuming at once would hand that press to the heir.
 	 */
 	function onClosed(): void {
-		// A close event that arrives after the menu was opened again (pauseHidden) is old news.
-		if (dialog.open) return;
+		// A close event that arrives after the menu was opened again (pauseHidden) is old news, and so is one
+		// that arrives once the turn card holds the game: turnUpright has already counted that menu as closed.
+		if (dialog.open || turnHolds) return;
 		portraits.stop();
 		if (!paused) return;
 		capture = null;
@@ -712,12 +720,50 @@ export function createSettingsSystem(): GameSystem {
 
 	/** The page hid (#422): pause as a pause press would, so the player comes back to the menu, not a live fight. */
 	function pauseHidden(): void {
+		// The turn card holds the game (#428): turning back lands on the menu, opened then, not under the card.
+		if (turnHolds) hidUpright = true;
+		if (turn.shown) return;
 		// close() has run but the dialog's close event has not: count the menu as closed now, or this hide is lost.
 		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
 		const action = onHide({ paused, resuming, stale: stale.shown });
 		// Closed but not yet resumed: end that resume first. No step runs before the menu is back.
 		if (action === 'reopen') finishResume();
 		if (action !== 'none') open();
+	}
+
+	/** The device was turned upright (#428): the card covers whatever is up, and pauses the game if nothing has. */
+	function turnUpright(): void {
+		if (turnHolds) return;
+		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
+		// The same three cases as a hide: from play, from a resume waiting on its closing press, and under a menu or the notice.
+		const action = onHide({ paused, resuming, stale: stale.shown });
+		if (action === 'reopen') finishResume();
+		// A key, a click or a pad button under the card must not be bound.
+		endCapture(null);
+		turn.show();
+		if (action === 'none' || paused) return;
+		paused = true;
+		turnHolds = true;
+		hidUpright = false;
+		ctx.time.speed = 0;
+		minimap.block('paused', true);
+		ctx.bus.emit('game:paused', {});
+	}
+
+	/** Turned back on its side: the card goes, and play carries on unless a menu or the notice holds it. */
+	function turnLevel(): void {
+		turn.hide();
+		const action = onLevel({ holds: turnHolds, stale: stale.shown, hid: hidUpright });
+		turnHolds = false;
+		if (action === 'none') return;
+		// The page hid meanwhile: the card's pause becomes the menu's, with no resume between them.
+		if (action === 'menu') return open('settings', true);
+		paused = false;
+		minimap.block('paused', false);
+		ctx.time.speed = ctx.settings.get().gameSpeed;
+		// Nothing pressed behind the card is the heir's next move.
+		ctx.input.endStep();
+		ctx.bus.emit('game:resumed', {});
 	}
 
 	function focusables(): HTMLElement[] {
@@ -824,8 +870,18 @@ export function createSettingsSystem(): GameSystem {
 			registerSettingsStrings();
 			reset = new KingdomReset(c.kingdom, () => location.reload());
 			stale = new StaleNotice(() => location.reload());
+			turn = new TurnCard();
 			build();
-			c.overlay.append(minimap.root, dialog, stale.root);
+			c.overlay.append(minimap.root, dialog, stale.root, turn.root);
+			// Held upright as the page loads: the card is the first thing drawn, and the pause waits for every system to be listening.
+			const upright = () => heldUpright((query) => window.matchMedia(query).matches);
+			if (upright()) turn.show();
+			c.bus.on('game:ready', () => {
+				// Read again: the device may have been turned while the game loaded.
+				if (upright()) turnUpright();
+				else turn.hide();
+				cleanups.push(watchUpright(window, (up) => (up ? turnUpright() : turnLevel())));
+			});
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.
 			c.bus.on('room:entered', ({ roomId }) => {
@@ -870,6 +926,7 @@ export function createSettingsSystem(): GameSystem {
 					c.bus.emit('game:paused', {});
 				}
 				stale.show();
+				turn.raise();
 			});
 			cleanups.push(watchHidden(document, pauseHidden));
 			dialog.addEventListener('close', onClosed);
@@ -905,8 +962,8 @@ export function createSettingsSystem(): GameSystem {
 					if (!e.repeat) endCapture(e.code === 'Escape' ? null : e.code);
 					return;
 				}
-				if (stale.shown) {
-					// Keys are for the notice's button, not the heir. The button still gets its Enter or Space.
+				if (stale.shown || turn.shown) {
+					// Keys are for the notice's button, not the heir. The button still gets its Enter or Space. The turn card takes none.
 					e.stopImmediatePropagation();
 					return;
 				}
@@ -957,17 +1014,20 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.action('closeMenu', (() => close()) as never);
 			c.debug.expose('paused', () => paused);
 			c.debug.expose('menuTab', () => (paused ? tab : null));
+			c.debug.expose('turnCard', () => ({ shown: turn.shown, holds: turnHolds }));
 			c.debug.expose('familyPortraits', () => portraits.stats());
 		},
 		frame(_alpha, realDt) {
 			minimap.update(realDt);
-			if (stale.shown) return stale.pollPad(firstPad()?.buttons[0]?.pressed ?? false);
+			// Under the turn card the notice's button takes no pad press, and an A held as the card goes must be let go first.
+			if (stale.shown) return stale.pollPad(turn.shown || (firstPad()?.buttons[0]?.pressed ?? false), !turn.shown);
 			const held = ctx.input.held('pause');
 			const rising = held && !pauseWasHeld;
 			pauseWasHeld = held;
 			const mapHeld = ctx.input.held('map');
 			const mapRising = mapHeld && !mapWasHeld;
 			mapWasHeld = mapHeld;
+			if (turn.shown) return;
 			if (!paused) {
 				if (rising) open();
 				else if (mapRising) open('map');
@@ -1015,6 +1075,7 @@ export function createSettingsSystem(): GameSystem {
 			portraits.dispose();
 			dialog.remove();
 			stale.root.remove();
+			turn.root.remove();
 			minimap.root.remove();
 		},
 	};

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Minimap = { visible: boolean; rooms: string[]; current: string | null; fresh: string[] };
 type MinimapHook = {
@@ -52,7 +52,7 @@ test.describe('minimap', () => {
 		await page.waitForTimeout(3_000);
 		expect((await minimap(page)).visible).toBe(true);
 
-		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=minimap-always');
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=minimap-always');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.waitForTimeout(3_000);
 		expect((await minimap(page)).visible).toBe(true);

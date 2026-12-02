@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type SetPiece = { mode: 'card' | 'chest' | null; loaded: boolean; painted: boolean };
 const setPiece = (page: Page) => page.evaluate(() => (window.__game as unknown as { setPiece: SetPiece }).setPiece);
@@ -11,7 +11,7 @@ const emit = (page: Page, type: string, id: string) =>
 test('the generation card is painted, and play is not', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
-	await page.goto('/?seed=1&fresh=1&kingdom=setpiece-card');
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=setpiece-card');
 	// Read on the frame it is first painted: a stall before a second call could outlast the card.
 	const painted = await page.waitForFunction(() => {
 		const piece = (window.__game as unknown as { setPiece?: SetPiece } | undefined)?.setPiece;
@@ -72,7 +72,7 @@ test.describe('family tree portraits', () => {
 	 */
 	async function fiveHeirs(page: Page, kingdom: string): Promise<void> {
 		await page.addInitScript(([k, save]) => localStorage.setItem(`ana:kingdom:${k}`, save!), [kingdom, JSON.stringify(twoRegions(kingdom))]);
-		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}`);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	}
 

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
+import { gotoGame } from './game';
 
 /** #396: the Map tab tells the player's scroll from one a resize caused. The #336 and #389 map tests are in qa-mediums.spec.ts. */
 
@@ -16,7 +17,7 @@ async function bootMap(page: Page, kingdom: string, view: { width: number; heigh
 	await page.setViewportSize(view);
 	const save = twoRegions(kingdom);
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => (window.__game as Any).ctx.entities.player.controllable);
 	await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));

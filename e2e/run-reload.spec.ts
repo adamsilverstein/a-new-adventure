@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 type Hook = GameHook & {
 	runSoFar: { banked: number; playedS: number };
@@ -11,7 +11,7 @@ const RENDERER = 'renderer=none';
 
 /** Back in through the save: `?fresh` would wipe it. Leaving the page is what saves the run. */
 async function reload(page: Page, kingdom: string): Promise<void> {
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&${RENDERER}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&${RENDERER}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
 

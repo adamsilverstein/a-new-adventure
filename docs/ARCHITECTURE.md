@@ -81,6 +81,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the warm storybook lights from `@art/lighting`, WebGL renderer |
+| `quality.ts` | The quality step (#460): `QualityGovernor` watches the 75th percentile of frame times over a 120-frame window and steps the pixel ratio down from 2 to 1.5 to 1, then turns the sun's shadows off, after waiting out the first 120 frames of a boot. A phone (`bootDevice` is `touch`) steps once a quarter of its frames run over 20 ms; a desktop only past 40 ms. Back up after 10 s of frames on time, and never again to a level that failed within 15 s of being retried. Sends `quality:changed`; `__game.quality` reads the level. `?quality=auto` or `?quality=0..3`; the Playwright build holds 0 unless asked |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
 | `screen.ts` | `keepOnScreen`: slides a world-anchored label's anchor so the whole label stays inside the overlay (#339). hud/ (bubbles, interact prompt) and loot/ (float text) use it |
 
@@ -101,6 +102,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 - hud/ and settings/ read `input.device` for their hints: key caps, pad buttons, or on touch the glyph of the on-screen control, from `@art/glyphs`, which touch/ draws its buttons from too (#426).
 - A control calls `touch` from its own pointer events. `Input` listens only to know when the last finger lifts, and then (or when the window loses focus) releases everything touch holds, so a control hidden or removed under a finger can't stick.
 - Mouse events a browser makes of a touch are ignored, so a tap never clicks `Mouse0`. A touch on the canvas is cancelled outright.
+- Landscape only: on a device that boots as `touch`, settings/ covers the page with a card and pauses while it is held upright (#428, `settings/README.md`).
 - `index.html` sets `touch-action: none` on the whole page: no pinch or double-tap zoom anywhere, menus included (text scale is the way to bigger text). A scroll area still pans. `user-select: none` covers everything in `#game` and `#overlay` but text fields.
 
 `t()` also turns "in the {place}" (or "our", "my", and a leading "In") into the room's own preposition, "at the weir" or "on the ruined bridge", from the table world/ registers with `registerPrepositions()` (`world/rooms/prepositions.ts`, #340). This bends rule 3: it changes every string, not one line, and puts English grammar in the string table. It was kept for M3a because one swap fixed some fifty lines and covers new ones; an explicit place token (`{lastPlaceIn}`) is the localisable way if that matters later. The same pass drops "the" before a place that takes no article and gives its name as registered, "on Heron island" or "on Market street", from `NO_ARTICLE_ROOMS` via `registerNoArticle()` (#380).
@@ -130,7 +132,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
-| Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale` | core (paused/resumed: settings) |
+| Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
 Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
 
@@ -193,10 +195,10 @@ npm run e2e          # builds with VITE_E2E=1, serves dist-e2e with vite preview
 
 Parallel worktrees: locally the preview port is derived from the worktree path (4200-4999), so each worktree gets its own server; CI uses 4173. Override with `E2E_PORT=4321 npm run e2e`. Playwright never reuses an existing server, so a port clash fails loudly instead of testing another branch's build.
 
-URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`. **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
+URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`, `?quality=` (`auto` or a level, 0 to 3). **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 
-`window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
+`window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, `quality`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
 
 Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in three Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in four Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.

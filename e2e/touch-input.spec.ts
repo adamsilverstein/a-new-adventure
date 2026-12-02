@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { addFinePointer, bootGame } from './game';
+import { addFinePointer, bootGame, gotoGame } from './game';
 
 /** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
 
@@ -263,7 +263,7 @@ test.describe('browser gestures', () => {
 		const kingdom = 'touch-map-scroll';
 		await page.setViewportSize({ width: 960, height: 540 });
 		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(twoRegions(kingdom))]);
-		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 2 }));

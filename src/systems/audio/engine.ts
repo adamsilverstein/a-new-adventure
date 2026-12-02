@@ -125,6 +125,25 @@ export class AudioEngine {
 		this.page?.addEventListener('visibilitychange', this.onVisibility);
 	}
 
+	/**
+	 * True until a gesture has started the context: what the player hears is
+	 * nothing, and only a key, click or tap is sure to change that. False
+	 * without WebAudio, where no gesture would help.
+	 */
+	get waitingForGesture(): boolean {
+		return !this.unlocked && !this.opts.offline && this.state !== 'unavailable' && this.state !== 'running';
+	}
+
+	/**
+	 * A gamepad button went down. A pad sends no DOM event, so the gesture
+	 * listeners never see it; try the same resume they would. Browsers that
+	 * don't count a pad press as a user activation leave the context
+	 * suspended, which does no harm (#418).
+	 */
+	padPressed(): void {
+		if (this.armed) this.unlock();
+	}
+
 	get state(): AudioContextState | 'unavailable' {
 		if (this.ac) return this.ac.state;
 		return (this.opts.create ? true : audioContextCtor()) ? 'suspended' : 'unavailable';

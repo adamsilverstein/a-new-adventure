@@ -4,8 +4,8 @@ The one AudioContext, the mixer, every sound cue and (from #67) the music. All b
 
 | | |
 |---|---|
-| Emits | none |
-| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), `player:died` and `run:started` (footsteps stop and start), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
+| Emits | `audio:waiting` (at `game:ready` and on each change: whether the sound still waits on a key, click or tap) |
+| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), `input:device` (a pad taking over tries to start the sound, #418), `player:died` and `run:started` (footsteps stop and start), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
 | Writes | nothing persisted; slice `systems.audio` if music position ever needs saving |
 | Reads | `ctx.settings` volumes, `ctx.entities.player.position` (pan) and `.velocity`, `.dashing`, `.controllable` (footsteps), world/'s `ROOMS` (the area, for the music and the ground underfoot), `ctx.time.elapsed` (coin ladder, minGap), `ctx.kingdom.get().generation` (the chime's key) |
 

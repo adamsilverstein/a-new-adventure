@@ -300,6 +300,29 @@ export function bubbleSideY(head: number, feet: number, height: number, top: num
 /** Longest lone frame the card counts, so a hitch on boot or death can't eat the card unseen. */
 export const CARD_HITCH_SECONDS = 0.1;
 
+export interface SoundHintState {
+	/** A generation card is up. */
+	card: boolean;
+	/** The player is on a gamepad. */
+	pad: boolean;
+	/** audio/ is still waiting on a key, click or tap to start the sound. */
+	waiting: boolean;
+	/** The hint is up now. */
+	showing: boolean;
+	/** The hint has been up before this session. */
+	shownBefore: boolean;
+}
+
+/**
+ * Whether the card says how to get sound (#418). A pad sends no DOM event, so
+ * some browsers never start the sound from it. Shown on the first card that
+ * finds a pad in use and the sound waiting, and kept for the rest of that card.
+ */
+export function showsSoundHint(s: SoundHintState): boolean {
+	if (!s.card || !s.pad || !s.waiting) return false;
+	return s.showing || !s.shownBefore;
+}
+
 /**
  * Seconds of card a frame counts. A lone long frame is a hitch and counts at
  * most `CARD_HITCH_SECONDS`; once the frame before was slow too, the machine is

@@ -11,7 +11,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { createAudioSystem } from '.';
 import { cueDef, CUES, cueTakes, Ladder, nextTake } from './cues';
 import { CHIME_CYCLE, chimeKey } from './cues/chime';
-import { AudioEngine, HIDE_FADE, MAX_VOICES } from './engine';
+import { AudioEngine, HIDE_FADE, MAX_VOICES, type EngineOptions } from './engine';
 import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
@@ -186,6 +186,49 @@ describe('audio engine', () => {
 		for (const type of ['touchend', 'click', 'keydown', 'pointerdown']) target.dispatchEvent(new Event(type));
 		await settle();
 		expect(fake.resumes).toBe(2);
+	});
+
+	describe('a gamepad press (#418)', () => {
+		it('tries the resume a gesture would, and the sound starts where the browser counts it', async () => {
+			const { e, fake } = locked();
+			expect(e.waitingForGesture).toBe(true);
+			e.padPressed();
+			await settle();
+			expect(fake.resumes).toBe(1);
+			expect(fake.state).toBe('running');
+			expect(e.waitingForGesture).toBe(false);
+			e.play('crunch');
+			expect(e.sounded).toBe(1);
+		});
+
+		it('leaves the context waiting where the browser does not, and a key still starts it', async () => {
+			const { e, fake, target } = locked();
+			fake.allowResume = false;
+			e.padPressed();
+			e.padPressed();
+			await settle();
+			expect(fake.state).toBe('suspended');
+			expect(e.waitingForGesture).toBe(true);
+			fake.allowResume = true;
+			target.dispatchEvent(new Event('keydown'));
+			await settle();
+			expect(fake.state).toBe('running');
+			expect(e.waitingForGesture).toBe(false);
+		});
+
+		it('does nothing once the sound has started', async () => {
+			const { e, fake, target } = locked();
+			target.dispatchEvent(new Event('keydown'));
+			await settle();
+			const before = fake.resumes;
+			e.padPressed();
+			await settle();
+			expect(fake.resumes).toBe(before);
+		});
+
+		it('is not waiting without WebAudio, where no gesture would help', () => {
+			expect(new AudioEngine(defaults, { target: null }).waitingForGesture).toBe(false);
+		});
 	});
 
 	it('listens again if the browser stops the context while the page is showing', async () => {
@@ -486,7 +529,7 @@ describe('spatial pan', () => {
 });
 
 describe('audio system', () => {
-	function setup() {
+	function setup(options?: EngineOptions) {
 		const storage = new MemoryStorage();
 		const bus = new EventBus<GameEvents>();
 		const ctx = {
@@ -498,11 +541,52 @@ describe('audio system', () => {
 			debug: new Debug(),
 			kingdom: { get: () => ({ generation: 1 }) },
 		} as unknown as GameContext;
-		const audio = createAudioSystem();
+		const audio = createAudioSystem(options);
 		audio.init(ctx);
 		type Snap = ReturnType<AudioEngine['snapshot']>;
 		return { ctx, bus, audio, state: () => ctx.debug.snapshot().audio as Snap };
 	}
+
+	it('says whether sound waits on a gesture, and a pad taking over tries to start it (#418)', async () => {
+		const target = new EventTarget();
+		const fake = new FakeAudioContext();
+		fake.state = 'suspended';
+		fake.allowResume = false;
+		const t = setup({ target, create: () => fake.asContext(), hidden: () => false });
+		const said: boolean[] = [];
+		t.bus.on('audio:waiting', ({ waiting }) => said.push(waiting));
+		t.bus.emit('game:ready', { seed: 1 });
+		t.audio.frame!(0, 1 / 60);
+		expect(said).toEqual([true]);
+		// The first pad press: the browser here doesn't count it, so the hint stays wanted.
+		t.bus.emit('input:device', { device: 'gamepad' });
+		await settle();
+		t.audio.frame!(0, 1 / 60);
+		expect(fake.resumes).toBe(1);
+		expect(said).toEqual([true]);
+		// A key does count.
+		fake.allowResume = true;
+		target.dispatchEvent(new Event('keydown'));
+		await settle();
+		t.audio.frame!(0, 1 / 60);
+		expect(said).toEqual([true, false]);
+		// Back on the keyboard and to the pad: nothing more to try.
+		t.bus.emit('input:device', { device: 'keyboard' });
+		t.bus.emit('input:device', { device: 'gamepad' });
+		expect(fake.resumes).toBe(2);
+		t.audio.dispose!();
+	});
+
+	it('a pad press starts the sound where the browser counts it (#418)', async () => {
+		const fake = new FakeAudioContext();
+		fake.state = 'suspended';
+		const t = setup({ target: new EventTarget(), create: () => fake.asContext(), hidden: () => false });
+		t.bus.emit('input:device', { device: 'gamepad' });
+		await settle();
+		expect(fake.state).toBe('running');
+		expect(t.state().state).toBe('running');
+		t.audio.dispose!();
+	});
 
 	it('plays fx:sound cues and counts them', () => {
 		const t = setup();

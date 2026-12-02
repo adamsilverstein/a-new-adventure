@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { TEST_FLAGS_ENABLED } from '@core/options';
 import { chimeKey } from './cues/chime';
-import { AudioEngine } from './engine';
+import { AudioEngine, type EngineOptions } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { panFor } from './spatial';
@@ -15,7 +15,7 @@ const MAX_STRENGTH = 1.2;
  * cue. Any system asks for a sound with `fx:sound`; juice/ maps its feel
  * recipes to cues; the music (music/) follows game state. See README.md.
  */
-export function createAudioSystem(): GameSystem {
+export function createAudioSystem(options: EngineOptions = {}): GameSystem {
 	let engine: AudioEngine;
 	let director: MusicDirector;
 	let glints: CoinGlints;
@@ -23,9 +23,20 @@ export function createAudioSystem(): GameSystem {
 	let music: Music | null = null;
 	let paused = false;
 	let disposed = false;
+	/** What `audio:waiting` last said, so it is sent only on a change. */
+	let waiting: boolean | null = null;
 	/** Cinematics holding the music down. Nested requests only release on the last end. */
 	const cinematics = new Set<string>();
 	const offs: (() => void)[] = [];
+
+	let ctx: GameContext;
+
+	function sendWaiting(): void {
+		const now = engine.waitingForGesture;
+		if (now === waiting) return;
+		waiting = now;
+		ctx.bus.emit('audio:waiting', { waiting: now });
+	}
 
 	return {
 		id: 'audio',
@@ -35,7 +46,9 @@ export function createAudioSystem(): GameSystem {
 				clock: () => c.time.elapsed,
 				random: () => rng.next(),
 				key: () => chimeKey(c.kingdom.get().generation),
+				...options,
 			});
+			ctx = c;
 			const { bus } = c;
 			const key = () => chimeKey(c.kingdom.get().generation);
 			director = new MusicDirector(bus, (s, cleared) => music?.setState(s, undefined, cleared));
@@ -72,6 +85,12 @@ export function createAudioSystem(): GameSystem {
 					music?.setPaused(false);
 				}),
 				bus.on('settings:changed', ({ settings }) => engine.setVolumes(settings)),
+				// The first pad press: a pad sends no DOM event, so the engine's gesture listeners miss it (#418).
+				bus.on('input:device', ({ device }) => {
+					if (device === 'gamepad') engine.padPressed();
+				}),
+				// Once every system has subscribed, say whether sound is waiting on a gesture (hud/ hints it for a pad).
+				bus.on('game:ready', () => sendWaiting()),
 				bus.on('cinematic:started', ({ id }) => {
 					cinematics.add(id);
 					engine.duck(true);
@@ -88,6 +107,7 @@ export function createAudioSystem(): GameSystem {
 			if (TEST_FLAGS_ENABLED) c.debug.action('measureCues', (() => import('./render').then((r) => r.measureCues())) as never);
 		},
 		frame() {
+			sendWaiting();
 			glints.tick();
 			steps.tick();
 			if (music && engine.state === 'running') {

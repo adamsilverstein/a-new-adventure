@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
+import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -379,5 +379,24 @@ describe('hint caps for the third device (#426)', () => {
 		expect(lineRoundCap(line, '\n', cap)).toEqual(['Ember found. Press ', cap, ' to cast it.']);
 		// A line that opens or closes with its cap has no empty piece.
 		expect(lineRoundCap('\n casts it.', '\n', cap)).toEqual([cap, ' casts it.']);
+	});
+});
+
+describe('showsSoundHint (#418)', () => {
+	const base = { card: true, pad: true, waiting: true, showing: false, shownBefore: false };
+
+	it('shows on the first card that finds a pad in use and the sound waiting', () => {
+		expect(showsSoundHint(base)).toBe(true);
+	});
+
+	it('needs a card, a pad and the sound waiting', () => {
+		expect(showsSoundHint({ ...base, card: false })).toBe(false);
+		expect(showsSoundHint({ ...base, pad: false })).toBe(false);
+		expect(showsSoundHint({ ...base, waiting: false })).toBe(false);
+	});
+
+	it('stays for the rest of its card, but never comes back on a later one', () => {
+		expect(showsSoundHint({ ...base, showing: true, shownBefore: true })).toBe(true);
+		expect(showsSoundHint({ ...base, shownBefore: true })).toBe(false);
 	});
 });

@@ -1,5 +1,5 @@
 import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 interface MusicState {
 	beat: number;
@@ -22,7 +22,7 @@ async function quiet<T>(cdp: CDPSession, expression: string): Promise<T> {
 /** Open the game as `bootGame` does, with no activation granted along the way. */
 async function bootQuietly(page: Page, kingdom: string): Promise<CDPSession> {
 	const cdp = await page.context().newCDPSession(page);
-	await page.goto(`/?seed=1&skipIntro=1&fresh=1&kingdom=${kingdom}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=${kingdom}`);
 	await expect.poll(() => quiet<boolean>(cdp, 'window.__game?.ready === true && window.__game.currentRoom !== null'), { timeout: 45_000 }).toBe(true);
 	return cdp;
 }

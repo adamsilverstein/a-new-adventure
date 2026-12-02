@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 interface GuardianInfo {
 	guardianId: string;
@@ -151,7 +151,7 @@ test('breaking the seal writes kingdom.seals and survives a reload', async ({ pa
 	const seal = (await hook(page)).kingdom.seals['seal-stone'];
 	expect(seal).toMatchObject({ broken: true, generation: 1, outcome: 'spared' });
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=guardian-seal&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=guardian-seal&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	expect((await hook(page)).kingdom.seals['seal-stone']).toEqual(seal);
 	expect((await hook(page)).kingdom.guardians['old-stag']?.disposition).toBe('friendly');

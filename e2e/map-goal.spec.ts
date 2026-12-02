@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 import { twoRegions } from '../src/systems/settings/fixtures';
 
 /** #437: the ways nobody has taken and the next goal, on the minimap and the Map tab. */
@@ -163,7 +163,7 @@ for (const { width, height, text } of [
 		const save = twoRegions(kingdom);
 		delete save.seals['river-seal'];
 		await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
-		await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.evaluate((t) => window.__game!.do('setSettings', { textScale: t }), text);
 		await openMap(page);

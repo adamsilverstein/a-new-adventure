@@ -54,6 +54,8 @@ export function registerSettingsStrings(): void {
 		'settings.stale.title': 'This kingdom is open in another tab',
 		'settings.stale.body': 'It was saved there after this tab loaded it, so nothing more can be saved here.',
 		'settings.stale.load': 'Load the newer save',
+		// The card over a phone or tablet held upright (#428), under a picture of a phone turning.
+		'settings.turn.line': 'Turn your device sideways to play.',
 		'settings.keysHint': 'Arrow keys move and switch tabs, Enter selects, Esc resumes.',
 		'settings.move': 'Move',
 		'settings.aimHint': 'A click aims at the cursor; keys swing the way you move.',

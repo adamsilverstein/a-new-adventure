@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { test } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
+import { gotoGame } from './game';
 import { legs, REACH } from './river-bot';
 
 /**
@@ -34,7 +35,7 @@ for (const leg of [...legs('river'), ...legs('forest')]) {
 		test.setTimeout(300_000);
 		const visits: Visit[] = [];
 		for (const seed of SEEDS) {
-			await page.goto(`/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=arrival-${leg.room}-${seed}`);
+			await gotoGame(page, `/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=arrival-${leg.room}-${seed}`);
 			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 			for (const [stateId, state] of states) {
 				for (const door of room.doors) {

@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { KingdomSave } from '../src/core/kingdom';
 import { riverFinds, threeGenerations, twoRegions } from '../src/systems/settings/fixtures';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 /** #72: Family and Map tabs in the pause menu. */
 
@@ -30,7 +30,7 @@ const menuTab = (page: Page) => page.evaluate(() => (window.__game as unknown as
 /** Open a kingdom from a fixture save, as a returning player would. */
 async function bootFixture(page: Page, kingdom: string, save: KingdomSave = threeGenerations(kingdom), query = ''): Promise<void> {
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s), [kingdom, JSON.stringify(save)]);
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}${query}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}${query}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
 }

@@ -124,9 +124,14 @@ const noteStands = (page: Page) =>
 
 const showNote = (page: Page, text: string) => page.evaluate((t) => (window.__game as Hook).emit('note:shown', { text: t, author: 'Bryn' }), text);
 
-/** Try all four first-run controls, so the panel ticks them off and goes. */
+/** Try all four first-run controls, so the panel ticks them off and goes. Use counts on the village bank box (#449). */
 async function learnControls(page: Page): Promise<void> {
 	await expect(page.locator('.hud-teach')).toBeVisible();
+	await page.evaluate(() => {
+		const g = window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void } } } };
+		g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 });
+	});
+	await expect.poll(async () => (await hud(page)).interact).not.toBeNull();
 	await page.evaluate(() => {
 		const g = window.__game as Hook;
 		g.move(1, 0);

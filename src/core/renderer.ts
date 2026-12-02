@@ -1,4 +1,4 @@
-import { createLights } from '@art/lighting';
+import { createLights, LIGHT_NAMES } from '@art/lighting';
 import { NeutralToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 
 export interface RenderSetup {
@@ -6,7 +6,12 @@ export interface RenderSetup {
 	camera: PerspectiveCamera;
 	renderer: WebGLRenderer | null;
 	resize(): void;
+	/** Draw at `pixelRatio`, with or without the sun's shadows: the quality step (#460). */
+	setQuality(pixelRatio: number, shadows: boolean): void;
 }
+
+/** Highest device pixel ratio drawn at full quality. quality.ts steps down from here. */
+export const MAX_PIXEL_RATIO = 2;
 
 /**
  * Scene, camera, base lighting and the WebGL renderer. Lights come from
@@ -26,7 +31,7 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean): Ren
 	if (enabled) {
 		try {
 			renderer = new WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-			renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+			renderer.setPixelRatio(Math.min(window.devicePixelRatio, MAX_PIXEL_RATIO));
 			renderer.shadowMap.enabled = true;
 			// Neutral keeps the palette's saturation where ACES would wash the greens out.
 			renderer.toneMapping = NeutralToneMapping;
@@ -47,5 +52,16 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean): Ren
 	resize();
 	window.addEventListener('resize', resize);
 
-	return { scene, camera, renderer, resize };
+	const setQuality = (pixelRatio: number, shadows: boolean) => {
+		if (!renderer) return;
+		// Keeps the drawing-buffer size in step with the CSS size.
+		renderer.setPixelRatio(pixelRatio);
+		renderer.shadowMap.enabled = shadows;
+		// The sun's flag is part of the lights' state, so three rebuilds every material's shader without the
+		// shadow lookup; turning only the shadow map off would leave them sampling a stale map.
+		const sun = scene.getObjectByName(LIGHT_NAMES.sun);
+		if (sun) sun.castShadow = shadows;
+	};
+
+	return { scene, camera, renderer, resize, setQuality };
 }

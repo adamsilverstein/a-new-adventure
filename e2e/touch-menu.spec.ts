@@ -224,11 +224,14 @@ test.describe('the pause and map buttons', () => {
 		await firstTouch(page, fingers);
 		await fingers.tap(1, await centre(page, '.touch-menu-button[data-action="pause"]'));
 		await expect(menu(page)).toBeVisible();
+		// A key first: on touch the binding rows are hidden until one is pressed (#427).
+		await page.keyboard.press('Shift');
 		const add = page.locator('#bind-keyboard-dash-add');
 		await add.tap();
 		await expect(add).toHaveClass(/ana-capturing/);
-		// The next tap anywhere: the browser follows it with a mousedown of its own.
-		await fingers.tap(1, await centre(page, '#settings-title'));
+		// The next tap, on the row's name: the browser follows it with a mousedown of its own. A tap that lands
+		// outside the binding rows would put the menu in its touch layout, which ends the capture (#427).
+		await fingers.tap(1, await centre(page, 'tr:has(#bind-keyboard-dash-add) th'));
 		await frames(page);
 		const keys = await game(page, (g) => g.settings.bindings.keyboard);
 		expect(keys.dash).not.toContain('Mouse0');

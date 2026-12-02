@@ -5,6 +5,7 @@ import { COMBAT_CUES } from './combat';
 import { GUARDIAN_CUES } from './guardian';
 import { IMPACT_CUES } from './impacts';
 import { MOMENT_CUES } from './moments';
+import { STEP_CUES } from './steps';
 import { TROLL_CUES } from './troll';
 import { UI_CUES } from './ui';
 import { WORLD_CUES } from './world';
@@ -22,6 +23,12 @@ export interface CueDef {
 	wet?: number;
 	/** Played on the guitars (`Synth.pluck`), so the engine renders its notes ahead for each new key. */
 	strings?: boolean;
+	/**
+	 * `low` sits under every other sound (footsteps): it never cuts another
+	 * voice, is the first cut when the pool is full, and plays quieter while
+	 * any other cue sounds.
+	 */
+	priority?: 'low';
 	/** Transposed to the current generation's key (the heirloom chime). */
 	keyed?: boolean;
 	/**
@@ -31,6 +38,11 @@ export interface CueDef {
 	ladder?: { window: number; steps: number; jitter: number };
 	/** Schedule the sound at context time `t`. `pitch` multiplies frequencies, `gain` scales loudness. */
 	play(s: Synth, t: number, pitch: number, gain: number): void;
+	/**
+	 * Other takes of the same sound, for cues heard hundreds of times a run.
+	 * The engine rotates through `play` and these, never one twice in a row.
+	 */
+	variants?: readonly CueDef['play'][];
 }
 
 /**
@@ -45,6 +57,7 @@ export const CUES = {
 	...WORLD_CUES,
 	...CHIME_CUES,
 	...MOMENT_CUES,
+	...STEP_CUES,
 	...UI_CUES,
 } satisfies Record<string, CueDef>;
 
@@ -52,6 +65,20 @@ export type CueId = keyof typeof CUES;
 
 export function cueDef(id: string): CueDef | undefined {
 	return Object.hasOwn(CUES, id) ? (CUES as Record<string, CueDef>)[id] : undefined;
+}
+
+/** Every take of a cue: `play`, then its `variants`. */
+export function cueTakes(def: CueDef): readonly CueDef['play'][] {
+	return def.variants ? [def.play, ...def.variants] : [def.play];
+}
+
+/**
+ * The take to play next out of `count`: the first to start with, then any
+ * but `last`, chosen evenly by `random` in [0, 1).
+ */
+export function nextTake(count: number, last: number | undefined, random: number): number {
+	if (count < 2 || last === undefined) return 0;
+	return (last + 1 + Math.min(count - 2, Math.floor(random * (count - 1)))) % count;
 }
 
 /**

@@ -25,6 +25,8 @@ export interface QualityTuning {
 	window: number;
 	/** Frames ignored after a change, while the new size or shaders settle. */
 	settle: number;
+	/** Frames ignored at boot, while the first room builds and its shaders compile. */
+	warmup: number;
 	/** The window's 75th percentile above this many ms steps down. */
 	slowMs: number;
 	/** At or under this many ms for `upFrames` in a row steps back up. */
@@ -42,7 +44,7 @@ export interface QualityTuning {
  * so this means a quarter of them are missed). Back up after ten seconds of
  * frames on time.
  */
-export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, ignoreMs: 200 };
+export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, ignoreMs: 200 };
 
 /** A desktop keeps full quality unless a quarter of its frames take over 40 ms (under 25 fps). */
 export const DESKTOP_TUNING: QualityTuning = { ...PHONE_TUNING, slowMs: 40 };
@@ -84,7 +86,9 @@ export class QualityGovernor {
 		private readonly devicePixelRatio: number,
 		private readonly tuning: QualityTuning,
 		readonly phone: boolean,
-	) {}
+	) {
+		this.settleLeft = tuning.warmup;
+	}
 
 	get current(): QualityLevel {
 		return QUALITY_LEVELS[this.level]!;

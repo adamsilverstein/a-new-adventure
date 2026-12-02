@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor, type QualityTuning } from './quality';
 
 /** Small numbers so a test runs a handful of windows, with the phone's thresholds. */
-const TUNING: QualityTuning = { ...PHONE_TUNING, window: 10, settle: 2, upFrames: 20, probeFrames: 40 };
+const TUNING: QualityTuning = { ...PHONE_TUNING, window: 10, settle: 2, warmup: 0, upFrames: 20, probeFrames: 40 };
 
 /** Feed `n` frames of `ms`; returns how many changed the level. */
 function run(g: QualityGovernor, ms: number, n: number): number {
@@ -43,6 +43,12 @@ describe('QualityGovernor (#460)', () => {
 		const h = new QualityGovernor(2, TUNING, true);
 		// Two slow frames in ten: under the 75th percentile, so not running long.
 		for (let i = 0; i < 100; i++) expect(h.frame(i % 5 === 0 ? 50 : 16.7)).toBe(false);
+	});
+
+	it('ignores the frames of the boot, while the first room builds', () => {
+		const g = new QualityGovernor(2, { ...TUNING, warmup: 30 }, true);
+		expect(run(g, 80, 30)).toBe(0);
+		expect(run(g, 33, TUNING.window)).toBe(1);
 	});
 
 	it('drops frames a hidden page or a long hitch leaves, so they never count as slow', () => {
@@ -96,7 +102,7 @@ describe('QualityGovernor (#460)', () => {
 	});
 
 	it('never steps down a desktop at 30 fps, only when frames are really long', () => {
-		const g = new QualityGovernor(2, { ...DESKTOP_TUNING, window: 10, settle: 2 }, false);
+		const g = new QualityGovernor(2, { ...DESKTOP_TUNING, window: 10, settle: 2, warmup: 0 }, false);
 		expect(run(g, 33.3, 500)).toBe(0);
 		expect(run(g, 50, 12)).toBe(1);
 		expect(g.snapshot()).toMatchObject({ level: 1, phone: false });

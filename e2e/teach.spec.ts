@@ -25,7 +25,12 @@ test.describe('teaching the controls', () => {
 		await page.keyboard.down('KeyD');
 		await expect.poll(async () => (await teach(page)).tried).toEqual(['move']);
 		await page.keyboard.up('KeyD');
-		for (const key of ['KeyJ', 'Space', 'KeyE']) await page.keyboard.press(key);
+		for (const key of ['KeyJ', 'Space']) await page.keyboard.press(key);
+		await expect.poll(async () => (await teach(page)).tried).toEqual(['move', 'attack', 'dash']);
+		// Use counts once it reaches something: the bank box (#449).
+		await game(page, (g) => g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 }));
+		await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Bank coins');
+		await page.keyboard.press('KeyE');
 		// All four tried: the panel lingers a moment, then goes.
 		await expect.poll(async () => (await teach(page)).mode, { timeout: 10_000 }).toBe('none');
 		await expect(page.locator('#hud-teach')).toBeHidden();

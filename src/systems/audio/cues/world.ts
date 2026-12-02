@@ -78,6 +78,26 @@ export const WORLD_CUES = {
 			[0, 4, 7, 12].forEach((n, i) => s.tone(t + 0.28 + i * 0.07, 'triangle', C5 * 2 * semis(n) * pitch, C5 * 2 * semis(n) * pitch, 0.5, 0.2 * gain));
 		},
 	},
+	/**
+	 * A magic item found: do, sol and re rolled up the guitar in stacked
+	 * fifths, and one music-box tine landing on the third above.
+	 */
+	'item-found': {
+		bus: 'sfx',
+		jitter: 0,
+		maxLength: 2,
+		minGap: 0.5,
+		keyed: true,
+		strings: true,
+		wet: 0.3,
+		play(s, t, pitch, gain) {
+			const hz = (n: number) => C5 * semis(n) * pitch;
+			s.pluck(t, 'nylon', hz(-12), 0.14 * gain, { vel: 0.7, damp: 1.3 });
+			s.pluck(t + 0.09, 'twelve', hz(-5), 0.12 * gain, { vel: 0.75, damp: 1.25 });
+			s.pluck(t + 0.18, 'twelve', hz(2), 0.12 * gain, { vel: 0.8, damp: 1.2 });
+			s.tine(t + 0.36, hz(16), 0.07 * gain, 1.1);
+		},
+	},
 	/** Banking at the family house: a cascade of coins, then a warm chord strummed slowly on the guitar. */
 	bank: {
 		bus: 'sfx',

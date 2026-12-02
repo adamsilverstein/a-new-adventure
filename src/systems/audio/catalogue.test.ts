@@ -49,6 +49,7 @@ function emittedCues(): { cue: string; from: string }[] {
 	const triggers = readFileSync(join(SYSTEMS, 'audio/triggers.ts'), 'utf8');
 	for (const m of triggers.matchAll(/play\('([a-z0-9-]+)'/g)) out.push({ cue: m[1]!, from: 'audio/triggers.ts' });
 	for (const m of triggers.matchAll(/TELLS[^=]*=\s*\{([^}]+)\}/g)) literals(m[1]!).filter((c) => c.includes('-')).forEach((cue) => out.push({ cue, from: 'audio/triggers.ts TELLS' }));
+	for (const m of triggers.matchAll(/SURFACES[^=]*=\s*\{([^}]+)\}/g)) literals(m[1]!).filter((c) => c.includes('-')).forEach((cue) => out.push({ cue, from: 'audio/triggers.ts SURFACES' }));
 	return out;
 }
 
@@ -74,5 +75,13 @@ describe('cue catalogue', () => {
 		// The ones guardian/ already sends; the laugh and the toll wait on their emitters.
 		const ids = new Set(emittedCues().map((c) => c.cue));
 		for (const cue of ['troll-heave', 'troll-slam', 'troll-grunt', 'troll-snort', 'troll-stuck', 'troll-sit', 'troll-fall', 'plank-break', 'river-seal-crack']) expect(ids.has(cue), `${cue} is emitted`).toBe(true);
+	});
+
+	it('has the last missing cues (#258), each with an emitter', () => {
+		const ids = new Set(emittedCues().map((c) => c.cue));
+		for (const cue of ['item-found', 'continue', 'step-earth', 'step-leaf', 'step-gravel', 'step-stone']) {
+			expect(cueDef(cue), `${cue} is in the catalogue`).toBeDefined();
+			expect(ids.has(cue), `${cue} is emitted`).toBe(true);
+		}
 	});
 });

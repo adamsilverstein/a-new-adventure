@@ -1,5 +1,5 @@
 import type { Settings } from '@core/settings';
-import { cueDef, CUES, Ladder, type CueDef } from './cues';
+import { cueDef, CUES, cueTakes, Ladder, nextTake, type CueDef } from './cues';
 import { busLevels, HUSH_OUT, Mixer } from './mixer';
 import { stringBank, type VoiceId } from './string-bank';
 import { makeNoise, Synth } from './synth';
@@ -7,6 +7,9 @@ import { VoicePool } from './voices';
 
 /** Cues sounding at once before the oldest is cut. M1 play rarely passes eight. */
 export const MAX_VOICES = 24;
+
+/** How loud a low-priority cue plays while any other cue sounds. */
+const UNDER = 0.5;
 
 /** Pan is equal-power, which puts a centred mono voice at -3 dB per side. This puts it back at M1's level. */
 const PAN_MAKEUP = Math.SQRT2;
@@ -53,6 +56,8 @@ export interface PlayOptions {
 	pitch?: number;
 	/** Seconds ahead of now to start (offline renders lay cues out on a timeline). */
 	delay?: number;
+	/** Play this take instead of the next in rotation (renders and tests). */
+	take?: number;
 }
 
 /**
@@ -66,6 +71,8 @@ export class AudioEngine {
 	/** Cues that actually reached the speakers. */
 	sounded = 0;
 	readonly voices = new VoicePool(MAX_VOICES);
+	/** The take each varied cue played last, so the next play is a different one. */
+	readonly lastTake = new Map<string, number>();
 	private readonly unknown = new Set<string>();
 	private readonly ladders = new Map<string, Ladder>();
 	private readonly lastPlayed = new Map<string, number>();
@@ -179,12 +186,21 @@ export class AudioEngine {
 		}
 		if (def.keyed && this.opts.key) pitch *= Math.pow(2, this.opts.key() / 12);
 		pitch *= o.pitch ?? 1;
+		const takes = cueTakes(def);
+		let take = 0;
+		if (takes.length > 1) {
+			take = o.take === undefined ? nextTake(takes.length, this.lastTake.get(id), random()) : Math.max(0, Math.min(takes.length - 1, Math.floor(o.take)));
+			this.lastTake.set(id, take);
+		}
 
 		const ac = this.context();
 		const mix = this.mix;
 		if (!ac || !mix || !this.noise) return;
 		if (!this.opts.offline && ac.state !== 'running') return;
 		if (mix.level(def.bus) <= 0) return;
+		const low = def.priority === 'low';
+		if (low && this.voices.full(ac.currentTime)) return;
+		const gain = (o.gain ?? 1) * (low && this.voices.busy(ac.currentTime) ? UNDER : 1);
 
 		const t = ac.currentTime + (o.delay ?? 0);
 		const voiceGain = ac.createGain();
@@ -199,12 +215,13 @@ export class AudioEngine {
 			panner.connect(wet).connect(send);
 		}
 		const synth = new Synth(ac, this.noise, voiceGain, this.opts.noise);
-		def.play(synth, t, pitch, o.gain ?? 1);
+		takes[take]!(synth, t, pitch, gain);
 		this.sounded++;
 		this.voices.add(
 			{
 				cue: id,
 				end: synth.end,
+				low,
 				stop: () => {
 					const now = ac.currentTime;
 					voiceGain.gain.setTargetAtTime(0, now, 0.005);
@@ -232,10 +249,12 @@ export class AudioEngine {
 		const listen = new Proxy({} as Synth, { get: (_, prop) => (prop === 'pluck' ? pluck : prop === 'random' ? () => 0.5 : nothing) });
 		for (const def of Object.values(CUES) as CueDef[]) {
 			if (!def.strings) continue;
-			try {
-				def.play(listen, 0, def.keyed ? Math.pow(2, key / 12) : 1, 1);
-			} catch {
-				// A cue that can't play into the stand-in just isn't warmed; it renders when it plays.
+			for (const play of cueTakes(def)) {
+				try {
+					play(listen, 0, def.keyed ? Math.pow(2, key / 12) : 1, 1);
+				} catch {
+					// A cue that can't play into the stand-in just isn't warmed; it renders when it plays.
+				}
 			}
 		}
 		const bank = stringBank(ac);

@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
+import { gotoGame } from './game';
 import { arrival, flowField, HEIRS, legs, outward, playRoom, type BotArgs, type BotResult } from './river-bot';
 
 /**
@@ -42,7 +43,7 @@ for (const leg of [...legs('river'), ...(process.env.RIVER_HITS === 'forest' ? l
 		for (const mode of MODES) {
 			for (const heir of HEIRS) {
 				for (const seed of SEEDS) {
-					await page.goto(`/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=river-hits-${leg.room}-${mode.id}-${heir.id}-${seed}`);
+					await gotoGame(page, `/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=river-hits-${leg.room}-${mode.id}-${heir.id}-${seed}`);
 					await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 					const args: BotArgs = { room: leg.room, entry: leg.entry, from: room.doors.find((d) => d.id === leg.entry)!.to, field, stops, out: leg.exit ? outward(room, leg.exit) : null, seed, gameSpeed: mode.gameSpeed, damageTaken: mode.damageTaken, heir };
 					trials.push({ mode: mode.id, heir: heir.id, seed, ...(await page.evaluate(playRoom, args)) });

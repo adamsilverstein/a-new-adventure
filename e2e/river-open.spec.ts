@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 // Saying the river is open (#334): the waystone's prompt, the forest seal's caption, and the village's pointer.
 
@@ -13,7 +13,7 @@ async function oldSealSave(page: Page, kingdom: string, query = 'renderer=none')
 		g.ctx.kingdom.update((k: { seals: Record<string, object> }) => (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Someone', outcome: 'spared' }));
 		g.ctx.kingdom.save();
 	});
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}&${query}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&${query}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
 
@@ -71,7 +71,7 @@ test('a save whose forest seal was already broken is pointed at the waystone onc
 	await expect(page.locator('.hud-captions')).toContainText(line);
 	expect(await firedCount(page, 'place.waystone')).toBe(1);
 	// The run after that starts without it.
-	await page.goto('/?seed=1&skipIntro=1&kingdom=river-open-old-save&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=river-open-old-save&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await inGame(page, (g) => g.step(30));
 	expect(await firedCount(page, 'place.waystone')).toBe(1);

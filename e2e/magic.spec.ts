@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Logged = { type: string; payload: { itemId?: string; stacks?: Record<string, number>; mods?: { smashRadius: number; smashDamage: number } } };
 type MagicHook = {
@@ -40,7 +40,7 @@ test('the inherited chest grants the gauntlets as a stack of 1, and a reload kee
 	expect(after[0]!.payload.itemId).toBe('founders-gauntlets');
 	expect(after[1]!.payload).toMatchObject({ stacks: { 'founders-gauntlets': 1 }, mods: { smashRadius: 1.5, smashDamage: 1 } });
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=magic-gauntlets');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=magic-gauntlets');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('magic:changed'));
 	expect(await game(page, (g) => g.magic)).toMatchObject({ items: ['founders-gauntlets'], stacks: { 'founders-gauntlets': 1 } });
 	const changed = await game(page, (g) => g.ctx.bus.log.find((e) => e.type === 'magic:changed')!.payload);
@@ -67,7 +67,7 @@ test('the river shrine grants a river item once per generation, and a reload kee
 	expect(after).toMatchObject({ stacks: { [offer!]: 1 }, riverShrineTaken: true });
 	expect(after.mods[offer === 'reed-whistle' ? 'deflectWindowMs' : 'healOnClear']).toBe(offer === 'reed-whistle' ? 60 : 0.25);
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=magic-river');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=magic-river');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('magic:changed'));
 	expect(await river(page, (g) => g.magic)).toMatchObject({ stacks: { [offer!]: 1 }, riverOffer: offer, riverShrineTaken: true });
 });

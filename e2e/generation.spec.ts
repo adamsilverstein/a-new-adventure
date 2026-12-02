@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Room = { stateId: string; changedInGeneration: number };
 type GenHook = {
@@ -113,7 +113,7 @@ test('the change survives a reload: one kingdom, no rerolls', async ({ page }) =
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
 	await continueAsNextHeir(page);
 	const before = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
-	await page.goto('/?seed=1&skipIntro=1&kingdom=gen-reload&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=gen-reload&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await gen(page, (g) => ({ rooms: g.kingdom.rooms, heir: g.heir }));
 	expect(after.heir).toBe(before.heir);

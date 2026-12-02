@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 type Look = { seed: number; age: string; params: Record<string, number> };
 type HeirHook = GameHook & {
@@ -58,7 +58,7 @@ test('generations 1-3 get different looks, young to old, saved and stable after 
 	const history = await page.evaluate(() => (window.__game as unknown as HeirHook).history);
 	expect(history.map((h) => h.look)).toEqual([seen[0]!.look, seen[1]!.look]);
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=heir-generations');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=heir-generations');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await heir(page);
 	expect(after.look).toEqual(seen[2]!.look);

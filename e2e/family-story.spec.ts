@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { KingdomSave, RoomRecord } from '../src/core/kingdom';
-import type { GameHook } from './game';
+import { gotoGame, type GameHook } from './game';
 
 /** #212: the generation card and the Family tab only state what happened. */
 
@@ -82,7 +82,7 @@ function ai2Kingdom(kingdomId: string): KingdomSave {
 async function boot(page: Page, kingdom: string): Promise<void> {
 	const save = JSON.stringify(ai2Kingdom(kingdom));
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s), [kingdom, save]);
-	await page.goto(`/?seed=1&kingdom=${kingdom}${RENDERER}`);
+	await gotoGame(page, `/?seed=1&kingdom=${kingdom}${RENDERER}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	await page.waitForFunction(() => (window.__game as unknown as Hook).ctx.entities.player.controllable);
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));

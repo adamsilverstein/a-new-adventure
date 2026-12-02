@@ -371,6 +371,8 @@ test.describe('with something else holding the game', () => {
 	test('turned while the menu waits for a key to bind: the wait ends, and a key under the card binds nothing', async ({ page }) => {
 		await boot(page, 'portrait-capture');
 		await game(page, (g) => g.do('openMenu'));
+		// A key first: on touch the binding rows are hidden until one is pressed (#427).
+		await page.keyboard.press('Shift');
 		await page.locator('#bind-keyboard-attack-add').click();
 		const bound = () => page.evaluate(() => (window.__game!.settings as { bindings: { keyboard: { attack: string[] } } }).bindings.keyboard.attack);
 		const before = await bound();

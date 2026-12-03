@@ -73,6 +73,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `startedAt`, `lastActiveAt` | ISO wall times. A closed tab's session ends at `lastActiveAt` |
 | `kingdomId`, `seed` | Save slot and world seed |
 | `activeMs`, `pausedMs` | Time played and time paused or hidden |
+| `quality` | The renderer's quality step (#460): `devicePixelRatio` of the screen; `level` (0 full, 1 pixel ratio 1.5, 2 pixel ratio 1, 3 pixel ratio 1 and no shadows), `pixelRatio` and `shadows` where the session ended; `changes`, each step with `msIntoSession`, `sessionRun` (null between runs), the new level and `frameMs`, the 75th percentile frame time that moved it (null when pinned with `?quality=`). No changes means it held full quality. Absent in sessions recorded before #460. For the device pass (#431), the last `level` is where that device settled |
 | `runCount`, `totalRunMs` | Number of runs and their summed `activeMs` |
 | `gate` | See above |
 | `runs[]` | In order |

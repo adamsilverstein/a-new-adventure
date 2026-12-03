@@ -1,6 +1,7 @@
 import type { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import type { Vec3 } from '@core/types';
+import { QUALITY_LEVELS } from '@core/quality';
 import type { Counts, Decisions, GuardianFight, GuardianRecord, GuardianResult, LootRecord, MagicRecord, RiverRecord, RiverRoute, RunRecord, SessionRecord, StoryRecord, TimelineEntry, TrollMove } from './schema';
 
 /** A smash this soon after a dash ends still counts as a dash-smash (dash strikes end the dash). */
@@ -85,6 +86,8 @@ export interface SessionInfo {
 	sessionId: string;
 	kingdomId: string;
 	seed: number;
+	/** The screen's `devicePixelRatio`, for reading the quality levels (#460). */
+	devicePixelRatio?: number;
 }
 
 type PauseReason = 'menu' | 'hidden';
@@ -282,7 +285,18 @@ export class TelemetryRecorder {
 	) {
 		this.sessionStartMs = clock.now();
 		const iso = clock.iso();
-		this.session = { ...info, startedAt: iso, lastActiveAt: iso, activeMs: 0, pausedMs: 0, runs: [] };
+		const { devicePixelRatio = 1, ...ids } = info;
+		const full = QUALITY_LEVELS[0]!;
+		this.session = {
+			...ids,
+			startedAt: iso,
+			lastActiveAt: iso,
+			activeMs: 0,
+			pausedMs: 0,
+			runs: [],
+			// Every page starts at full quality; quality:changed moves it.
+			quality: { devicePixelRatio, level: 0, pixelRatio: Math.min(devicePixelRatio, full.maxPixelRatio), shadows: full.shadows, changes: [] },
+		};
 		this.subscribe(bus);
 	}
 
@@ -466,6 +480,14 @@ export class TelemetryRecorder {
 		};
 
 		this.offs.push(
+			// The quality step (#460), with or without a run going: where each device settles for #431.
+			bus.on('quality:changed', ({ level, pixelRatio, shadows, frameMs }) => {
+				const quality = this.session.quality!;
+				const run = this.run && !this.run.endedAt ? this.run.sessionRun : null;
+				quality.changes.push({ msIntoSession: round(this.activeNow()), sessionRun: run, level, pixelRatio, shadows, frameMs: frameMs === null ? null : Math.round(frameMs * 10) / 10 });
+				Object.assign(quality, { level, pixelRatio, shadows });
+				this.dirty = true;
+			}),
 			bus.on('generation:started', ({ changedRooms }) => {
 				this.pendingChanged = [...changedRooms];
 				this.pendingTurn = null;

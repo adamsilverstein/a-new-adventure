@@ -11,8 +11,11 @@
 	--hud-risk: #ff8a3d;
 	--hud-panel: #15131acc;
 
+	/* Inside the notch and the home indicator (#429); the veil alone reaches the edges. */
 	position: absolute;
-	inset: 0;
+	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
+	/* Its height in em, at the player's text size, says whether the cards stack (see the end of this file). */
+	container: hud / size;
 	pointer-events: none;
 	color: var(--hud-fg);
 	text-shadow: 0 0.06em 0.12em #000;
@@ -36,6 +39,8 @@
 	inset-block-start: 0.75em;
 	inset-inline-start: 0.75em;
 	display: grid;
+	/* Each row as wide as what it shows, so a toast can pass beside the coins on a phone (#429). */
+	justify-items: start;
 	gap: 0.7em;
 }
 
@@ -367,7 +372,9 @@
 
 .hud-veil {
 	position: absolute;
-	inset: 0;
+	/* Out to the screen's edges, under the notch too; what it shows stays inside. */
+	inset: calc(-1 * var(--safe-top)) calc(-1 * var(--safe-right)) calc(-1 * var(--safe-bottom)) calc(-1 * var(--safe-left));
+	padding: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	display: grid;
 	place-items: center;
 	text-align: center;
@@ -713,8 +720,8 @@
 /* The chronicle line under the card and the Continue prompt. */
 .hud-chronicle {
 	position: absolute;
-	inset-block-end: 22%;
-	inset-inline: 0;
+	inset-block-end: calc(22% + var(--safe-bottom));
+	inset-inline: var(--safe-left) var(--safe-right);
 	max-inline-size: 30em;
 	margin: 0 auto;
 	padding-inline: 1em;
@@ -1050,8 +1057,8 @@
 /* The river's turn on the generation card: a mark above the heir, not a sentence. The chronicle tells it. */
 .hud-turn {
 	position: absolute;
-	inset-block-start: 14%;
-	inset-inline: 0;
+	inset-block-start: calc(14% + var(--safe-top));
+	inset-inline: var(--safe-left) var(--safe-right);
 	display: grid;
 	justify-items: center;
 	gap: 0.3em;
@@ -1082,4 +1089,86 @@
 	letter-spacing: 0.25em;
 	text-transform: uppercase;
 	opacity: 0.85;
+}
+
+/*
+ * Behind a card or the Continue prompt the first-run controls wait (#429): the toast column sits low,
+ * where the chronicle line is on a phone. They show again with the play.
+ */
+.ana-hud:has(> .hud-veil:not([hidden])) .hud-teach {
+	display: none;
+}
+
+/*
+ * A short screen at the player's text size (#429): a phone held sideways, or a tablet or a 720p window at 200%.
+ * The card's parts stand in one centred column, so the chronicle line never runs under the heir's name or the
+ * Continue button. Taller screens keep the card as it was, with the line low and the mark high.
+ */
+@container hud (max-height: 30em) {
+	.hud-veil {
+		display: flex;
+		flex-direction: column;
+		align-items: center;
+		justify-content: safe center;
+		gap: 0.75em;
+		overflow: hidden;
+	}
+
+	.hud-turn,
+	.hud-chronicle {
+		position: static;
+	}
+
+	.hud-turn {
+		order: -1;
+	}
+
+	.hud-chronicle {
+		inline-size: 100%;
+		box-sizing: border-box;
+		font-size: 1.05em;
+	}
+
+	/* Still the largest words on the card, with room left for the line under them. */
+	.hud-card-heir {
+		font-size: 2em;
+	}
+
+	.hud-continue {
+		font-size: 1.25em;
+	}
+
+	/*
+	 * Notes in play a little smaller than the text setting, so the item's toast and the first-run panel fit
+	 * between the hearts and the bottom with the on-screen buttons beside them. The card keeps its size.
+	 */
+	.hud-toasts {
+		font-size: 0.85em;
+		gap: 0.5em;
+	}
+
+	/* hud/'s own spell glyph is the one part of the HUD drawn over the veil, and here it lands on the line. */
+	.ana-hud:has(> .hud-veil:not([hidden])) .hud-spell {
+		visibility: hidden;
+	}
+}
+
+/* Shorter still: the smallest phones at 200% text. The line and the button give a little more, so both fit. */
+@container hud (max-height: 14em) {
+	.hud-veil {
+		gap: 0.4em;
+	}
+
+	.hud-chronicle {
+		font-size: 0.9em;
+		line-height: 1.3;
+	}
+
+	.hud-card-heir {
+		font-size: 1.6em;
+	}
+
+	.hud-continue {
+		font-size: 1em;
+	}
 }

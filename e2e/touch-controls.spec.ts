@@ -44,6 +44,8 @@ const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toStrin
 const PHONE = { width: 844, height: 390 };
 /** The smallest phone in the audit: every button must still be a thumb wide here. */
 const SMALL_PHONE = { width: 667, height: 375 };
+/** Smaller still: a 4-inch phone held sideways (#450). */
+const SMALLEST_PHONE = { width: 568, height: 320 };
 const TABLET = { width: 1180, height: 820 };
 /** Far outside every room: nothing to walk into or to use. */
 const VOID = { x: 200, z: 200 };
@@ -781,7 +783,7 @@ test.describe('where they sit', () => {
 
 	const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-	for (const view of [SMALL_PHONE, PHONE, TABLET]) {
+	for (const view of [SMALLEST_PHONE, SMALL_PHONE, PHONE, TABLET]) {
 		test(`at ${view.width}x${view.height} each button is a thumb wide and covers none of the HUD, the prompt or the speaker`, async ({ page }) => {
 			await page.setViewportSize(view);
 			await boot(page, `touch-ctl-layout-${view.width}`);

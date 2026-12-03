@@ -1,6 +1,6 @@
 # touch/ - #424, #425
 
-The on-screen controls for a phone or tablet in landscape: a stick that floats under the left thumb, Attack, Dash, Cast and Use under the right, and Pause and Map on the left edge (#425). A tap on the field passes a card or skips a cinematic. Everything goes in through `ctx.input.touch` (#423), so player/ and combat/ read it as they read a gamepad: aim follows the stick, or the facing when the stick is still. Pure maths in [`model.ts`](model.ts), strings in [`strings.ts`](strings.ts).
+The on-screen controls for a phone or tablet in landscape: a stick that floats under the left thumb, Attack, Dash, Cast and Use under the right, and Pause and Map in the top left corner (#425, #450). A tap on the field passes a card or skips a cinematic. Everything goes in through `ctx.input.touch` (#423), so player/ and combat/ read it as they read a gamepad: aim follows the stick, or the facing when the stick is still. Pure maths in [`model.ts`](model.ts), strings in [`strings.ts`](strings.ts).
 
 | | |
 |---|---|
@@ -68,7 +68,7 @@ flowchart LR
 - Each sends `touch.tap(action)` on its `click`, when the finger has lifted. Nothing is held, so there is nothing to release. Acting on the press would open the menu under a finger still on the glass, and that finger's lift would be a click on whatever the menu put there.
 - A click needs no pointer, so a screen reader's activation works. A right or middle button makes no click.
 - A finger on one starts no stick: the stick ignores anything in the overlay that takes a finger.
-- They are on the left edge, 8em down: under the hearts, the coins and the line hud/ shows below them when the pouch is short of a toll. The top band has no room: the guardian's bar fills the middle, and the generation and the minimap the right. `clamp(44px, 12vmin, 56px)` square.
+- They are in the top left corner, `clamp(44px, 12vmin, 56px)` square. While touch is the device, shown or not, hud/'s hearts and coins move down under them (a rule in `touch.css`, keyed on `data-device` on this system's root, so they never jump under a card). Before #450 they sat 8em down the left edge, under the hearts: at 200% text on a phone that put them where the stick's thumb lands. The rest of the top band has no room: the guardian's bar fills the middle, and the generation and the minimap the right.
 - Closing the menu is settings/'s: Resume acts on the tap's click, no game button is held by it, and play resumes with the finger already up. The tap reaches nothing in play.
 
 ## A tap to pass a card or skip a cinematic (#425)
@@ -85,9 +85,11 @@ While a card or a cinematic has the screen and the menu is not over it (`tapPass
 
 Bottom right: Attack in the corner (1.35 of a button), Dash beside it (1.1), Cast above Attack and Use on the diagonal. A button is `clamp(44px, 15vmin, 76px)`: 56 px at 667x375, 76 px on a tablet. Sizes come from the screen, not the text scale: the buttons carry no words, and a thumb is no bigger at 200% text.
 
-The stick is left of the middle and the buttons right of it at every landscape size tested (667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
+The stick is left of the middle and the buttons right of it at every landscape size tested (568x320, 667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
 
-Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429). Portrait is settings/'s turn card (#428), which pauses the game, so the controls hide and let go as they do for the menu. The touch hints in place of key caps (#426) are hud/'s and settings/'s.
+**Safe areas (#429).** The root is inset by the `--safe-*` variables (`index.html`, from `env(safe-area-inset-*)`), so every control keeps off an iPhone's notch and home indicator. The stick is drawn at the finger's `clientX`/`clientY`, so it is placed from the screen's corner, not the inset root's. While touch is the device, hud/'s toast column ends where the buttons begin (`2.95` buttons in from the right), so the first-run panel and an item's toast never run under Dash.
+
+Not handled here: Portrait is settings/'s turn card (#428), which pauses the game, so the controls hide and let go as they do for the menu. The touch hints in place of key caps (#426) are hud/'s and settings/'s.
 
 ## Accessibility
 

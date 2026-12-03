@@ -31,6 +31,8 @@ const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toStrin
 
 const PHONE = { width: 844, height: 390 };
 const SMALL_PHONE = { width: 667, height: 375 };
+/** Below the audit's smallest: an iPhone SE (1st gen) or a 4-inch phone, held sideways (#450). */
+const SMALLEST_PHONE = { width: 568, height: 320 };
 const TABLET = { width: 1180, height: 820 };
 
 test.use({ hasTouch: true, viewport: PHONE });
@@ -247,7 +249,7 @@ test.describe('where they sit', () => {
 	type Box = { name: string; left: number; top: number; right: number; bottom: number };
 	const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 
-	test('each is a thumb wide and clear of the hearts, the coins, the generation, the minimap and the action buttons', async ({ page }) => {
+	test('each is a thumb wide, clear of the hearts, the coins, the generation, the minimap and the action buttons, and high above the stick at every text size', async ({ page }) => {
 		await boot(page, 'touch-menu-layout');
 		// A phone has no fine pointer, so it boots as touch: both are there before any finger comes down.
 		expect(await game(page, (g) => ({ device: g.ctx.input.device, menu: g.touch.menu }))).toEqual({ device: 'touch', menu: ['pause', 'map'] });
@@ -261,7 +263,12 @@ test.describe('where they sit', () => {
 			g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' });
 		});
 		for (const [view, textScale] of [
+			[SMALLEST_PHONE, 1],
+			[SMALLEST_PHONE, 1.5],
+			[SMALLEST_PHONE, 2],
+			[SMALL_PHONE, 0.75],
 			[SMALL_PHONE, 1],
+			[SMALL_PHONE, 2],
 			[PHONE, 1],
 			[PHONE, 2],
 			[TABLET, 1],
@@ -299,6 +306,8 @@ test.describe('where they sit', () => {
 				expect(b.right, `${b.name} on screen ${where}`).toBeLessThanOrEqual(view.width);
 				expect(b.bottom, `${b.name} on screen ${where}`).toBeLessThanOrEqual(view.height);
 				for (const other of keepOff) expect(overlaps(b, other), `${b.name} over ${other.name} ${where}`).toBe(false);
+				// Out of the stick's thumb's way at any text size (#450): it rests low on the left.
+				expect(b.bottom, `${b.name} clear of the stick's thumb ${where}`).toBeLessThanOrEqual(view.height * 0.3);
 			}
 			expect(overlaps(buttons[0]!, buttons[1]!), `pause over map ${where}`).toBe(false);
 		}

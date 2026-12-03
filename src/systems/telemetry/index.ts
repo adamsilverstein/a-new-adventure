@@ -134,7 +134,7 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 					},
 				},
 				{ now: () => performance.now(), iso: () => new Date().toISOString() },
-				{ sessionId: newSessionId(), kingdomId: save0.kingdomId, seed: save0.seed },
+				{ sessionId: newSessionId(), kingdomId: save0.kingdomId, seed: save0.seed, devicePixelRatio: window.devicePixelRatio || 1 },
 			);
 
 			c.bus.on('telemetry:export', ({ format }) => {

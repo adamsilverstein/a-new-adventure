@@ -502,3 +502,16 @@ describe('the M3a report', () => {
 		expect(riverSummary([a.rec.session, b.rec.session]).troll).toHaveLength(1);
 	});
 });
+
+describe('the quality step in the export (#460)', () => {
+	it('carries each session quality record, and still reports a session recorded before it', () => {
+		const old = twoRunSession({ dashSmash: false, look: false, play: false });
+		delete old.quality;
+		const live = twoRunSession({ dashSmash: false, look: false, play: false });
+		live.quality = { devicePixelRatio: 3, level: 3, pixelRatio: 1, shadows: false, changes: [{ msIntoSession: 9000, sessionRun: 1, level: 3, pixelRatio: 1, shadows: false, frameMs: 34 }] };
+		const out = buildExport([old, live], '2026-12-03T00:00:00.000Z');
+		expect(out.sessions[0]!.quality).toBeUndefined();
+		expect(out.sessions[0]!.runCount).toBe(2);
+		expect(out.sessions[1]!.quality).toEqual(live.quality);
+	});
+});

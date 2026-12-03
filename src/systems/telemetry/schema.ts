@@ -61,6 +61,32 @@ export interface SessionRecord {
 	activeMs: number;
 	pausedMs: number;
 	runs: RunRecord[];
+	/** The renderer's quality step (#460) over the session. Absent in sessions recorded before it. */
+	quality?: SessionQuality;
+}
+
+/** Where the quality step (core/quality.ts) left this session, and each step it took. */
+export interface SessionQuality {
+	/** The screen's `devicePixelRatio`: level 0 draws at this, capped at 2. */
+	devicePixelRatio: number;
+	/** The level the session is at now, or ended on: 0 is full, 3 is pixel ratio 1 with no shadows. */
+	level: number;
+	pixelRatio: number;
+	shadows: boolean;
+	/** Every change, oldest first. Empty when the session stayed at full quality. */
+	changes: QualityChange[];
+}
+
+export interface QualityChange {
+	/** Active ms into the session. */
+	msIntoSession: number;
+	/** The run going on then (1-based within the session), or null between runs. */
+	sessionRun: number | null;
+	level: number;
+	pixelRatio: number;
+	shadows: boolean;
+	/** The 75th percentile frame time in ms that moved it; null for a level pinned with `?quality=` or set by hand. */
+	frameMs: number | null;
 }
 
 export interface SessionReport extends SessionRecord {

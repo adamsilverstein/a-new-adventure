@@ -133,6 +133,8 @@ export interface GameEvents {
 	// Sound requests any system may emit (owner: audio/)
 	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */
 	'fx:sound': { cue: string; position?: Vec3; strength?: number };
+	/** Whether the sound is still waiting on a key, click or tap to start it. Sent at game:ready and on each change. hud/ hints it to a pad player (#418). */
+	'audio:waiting': { waiting: boolean };
 
 	// Combat bookkeeping (owner: combat/)
 	'combat:hit': { attackerId: string; targetId: string; team: Team; amount: number; position: Vec3 };

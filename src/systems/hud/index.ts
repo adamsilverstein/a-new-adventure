@@ -6,7 +6,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { actionCap, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
@@ -89,7 +89,7 @@ export function createHudSystem(): GameSystem {
 		</div>
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
-			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p></div>
+			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p><p class="hud-card-sound" hidden></p></div>
 			<p class="hud-turn" hidden><svg class="hud-turn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg><span class="hud-turn-label"></span></p>
 			<p class="hud-chronicle" hidden></p>
 			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
@@ -119,6 +119,7 @@ export function createHudSystem(): GameSystem {
 	const card = $('.hud-card');
 	const cardGen = $('.hud-card-gen');
 	const cardHeir = $('.hud-card-heir');
+	const cardSound = $('.hud-card-sound');
 	const live = $('.hud-live');
 	const continueBtn = $<HTMLButtonElement>('.hud-continue');
 	const interactEl = $('.hud-interact');
@@ -174,6 +175,9 @@ export function createHudSystem(): GameSystem {
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
+	/** audio/ is waiting on a key, click or tap to start the sound (#418). */
+	let soundWaiting = false;
+	let soundHintShown = false;
 	/** Whether the last frame ran long: a run of slow frames is a slow machine, not a hitch. */
 	let lastFrameSlow = false;
 	/**
@@ -354,9 +358,28 @@ export function createHudSystem(): GameSystem {
 		announce(t('hud.generation.label', { generation, heir }));
 	}
 
+	/**
+	 * The card's sound hint for a pad player (#418), on or off for this frame. True on the frame it first
+	 * shows, so the press that brought the pad in can't close the card before the hint is seen.
+	 */
+	function drawSoundHint(): boolean {
+		const on = showsSoundHint({ card: cardTime >= 0, pad: ctx.input.device === 'gamepad', waiting: soundWaiting, showing: !cardSound.hidden, shownBefore: soundHintShown });
+		// Spent only once it has been on screen for a frame: a card closing under it leaves it for the next card.
+		if (on && !cardSound.hidden) soundHintShown = true;
+		if (on === !cardSound.hidden) return false;
+		cardSound.hidden = !on;
+		if (!on) return false;
+		cardSound.textContent = t('hud.card.sound');
+		// Long enough to read, as a card with a chronicle line.
+		cardSeconds = Math.max(cardSeconds, CHRONICLE_CARD_SECONDS);
+		announce(cardSound.textContent);
+		return true;
+	}
+
 	function finishCard(): void {
 		cardTime = -1;
 		card.hidden = true;
+		cardSound.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
 		// The chronicle line stays under the Continue prompt, where there's time to read it.
 		if (handoff) showPrompt();
@@ -831,6 +854,7 @@ export function createHudSystem(): GameSystem {
 			});
 			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
 			window.addEventListener('resize', relayNote);
+			c.bus.on('audio:waiting', ({ waiting }) => (soundWaiting = waiting));
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
 
@@ -839,6 +863,7 @@ export function createHudSystem(): GameSystem {
 				pouch: lastPouch,
 				card: !card.hidden,
 				cardsShown,
+				soundHint: cardSound.hidden ? null : cardSound.textContent,
 				prompt,
 				// On touch the cap is a glyph with no text: the verb alone.
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
@@ -892,7 +917,9 @@ export function createHudSystem(): GameSystem {
 			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
 			if (cardTime >= 0) {
 				cardTime += cardFrameSeconds(realDt, wasSlow);
-				if (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER)) finishCard();
+				// The frame the hint appears holds the card: Y or B bringing the pad in would otherwise skip it unseen.
+				const hintAppeared = drawSoundHint();
+				if (!hintAppeared && (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER))) finishCard();
 			}
 			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) {
 				if (notePageNow + 1 < notePages.length) showNotePage(notePageNow + 1);

@@ -41,6 +41,15 @@ A bubble is out of sight until it has been placed, and rises in with its own ani
 
 Timers run on real time and stop while the menu is open. A lone long frame counts at most 0.1 s of card, so a hitch on boot or death can't skip it unseen; once frames stay slow (under 10 fps) they count in full, so a slow machine still sees the card for its real length (#169). Debug `__game.hud.cardsShown` counts cards shown, for tests that can't rely on catching the card on screen.
 
+## On a phone (#429)
+
+- **Safe areas.** The HUD is inset by the `--safe-*` variables (`index.html`), so the hearts, the coins, the generation and the spell glyph keep off an iPhone's notch and home indicator. The veil reaches back out to the screen's edges and pads its contents in by the same amounts.
+- **Short screens.** `.ana-hud` is a size container (`hud`). Under 30em tall at the player's text size (a phone held sideways, or a tablet or a 720p window at 200%), the card's parts stand in one centred column: the river's mark, the generation and name, the chronicle line, Continue. The line can then never run under the name or the button. The name, the line and Continue are drawn a little smaller there, and smaller again under 14em (568x320 at 200%), so all of them fit. The painted card keeps its column at its foot (`art/look/setpiece.ts`). Toasts in play are drawn at 85% of the text size, so the item's toast and the first-run panel fit beside the on-screen buttons.
+- **The first-run panel waits for the card.** It is hidden while the veil is up, so it never shows behind the heir's name or across the chronicle line, and comes back with play. hud/'s own spell glyph, the one part of the HUD drawn over the veil, is hidden there on a short screen too.
+- touch/ moves the hearts and coins down under its Pause and Map buttons, and ends the toast column where its action buttons begin (rules in `touch.css`).
+
+Known limit: on a 568x320 phone at 150% text and above, the item's toast and the first-run panel stacked are taller than the room between the top HUD and the bottom.
+
 ## Accessibility
 
 - Everything is sized in `em`, so the text-scale setting scales the whole HUD.

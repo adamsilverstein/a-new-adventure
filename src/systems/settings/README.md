@@ -72,7 +72,7 @@ flowchart TB
 - Loading upright: the card shows in `init`, before anything is drawn, and the pause goes out on `game:ready`, once every system is listening and before generation/ starts the run. So the first heir card is put up paused and has its whole time to play after the turn.
 - It is an `alertdialog` named by its line, and takes focus itself since nothing in it can be pressed. It is sized in em, so it follows the text size; the picture and the line fit 320x568 at 200% text. The upright phone is dashed and the turned one solid, so the picture does not read by colour alone.
 
-Not here: safe areas (#429), a portrait layout (out of scope by decision), and the itch page's orientation setting. Debug: `__game.turnCard` (`shown`, `holds`).
+Not here: a portrait layout (out of scope by decision), and the itch page's orientation setting. Debug: `__game.turnCard` (`shown`, `holds`).
 
 ## Settings
 

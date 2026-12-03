@@ -129,6 +129,8 @@ export function createSettingsSystem(): GameSystem {
 	let kingdomSummary: HTMLElement;
 	let kingdomAsk: HTMLElement;
 	let kingdomConfirm: HTMLElement;
+	/** Resets the key and pad bindings, which touch has none of: away with their rows (#457). */
+	let resetControls: HTMLButtonElement;
 
 	function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: Record<string, unknown> = {}, ...children: (Node | string)[]): HTMLElementTagNameMap[K] {
 		const node = Object.assign(document.createElement(tag), props);
@@ -203,6 +205,15 @@ export function createSettingsSystem(): GameSystem {
 			down = null;
 			restore();
 		});
+		// The menu closing under a finger (Esc, the pad, Start) drops the slide: its lift comes after the close,
+		// and must not save or apply a value in play (#457).
+		dialog.addEventListener('close', () => {
+			if (!down) return;
+			const { id, ours } = down;
+			down = null;
+			if (ours && row.hasPointerCapture(id)) row.releasePointerCapture(id);
+			restore();
+		});
 		return () => !!down?.touch;
 	}
 
@@ -236,7 +247,7 @@ export function createSettingsSystem(): GameSystem {
 		status.setAttribute('role', 'status');
 		controls = el('div', { className: 'ana-controls' });
 		shakeRow = sliderRow(SLIDERS.screenShake);
-		const resetControls = el('button', { type: 'button' }, t('settings.resetControls'));
+		resetControls = el('button', { type: 'button', id: 'reset-controls' }, t('settings.resetControls'));
 		resetControls.addEventListener('click', () => {
 			ctx.settings.set({ bindings: structuredClone(DEFAULT_BINDINGS) });
 			announce(t('settings.resetDone'));
@@ -471,7 +482,11 @@ export function createSettingsSystem(): GameSystem {
 
 	function renderControls(): void {
 		const bindings = ctx.settings.get().bindings;
-		const focusedId = document.activeElement instanceof HTMLElement && controls.contains(document.activeElement) ? document.activeElement.id : null;
+		const focused = document.activeElement instanceof HTMLElement && controls.contains(document.activeElement) ? document.activeElement : null;
+		const focusedId = focused?.id ?? null;
+		// A removed chip is gone after the redraw: its row's next chip, or its Add button, takes focus (#457).
+		const chipCell = focused?.classList.contains('ana-chip') ? [...(focused.parentElement?.children ?? [])] : [];
+		const fallbackIds = chipCell.slice(chipCell.indexOf(focused!) + 1).concat(chipCell.slice(0, chipCell.indexOf(focused!)).reverse()).map((n) => n.id);
 		controls.replaceChildren();
 		for (const device of ['keyboard', 'gamepad'] as const) {
 			const table = el('table', { className: 'ana-bindings' });
@@ -504,7 +519,9 @@ export function createSettingsSystem(): GameSystem {
 			table.append(body);
 			controls.append(table);
 		}
-		if (focusedId) document.getElementById(focusedId)?.focus();
+		if (!focusedId) return;
+		const target = [focusedId, ...fallbackIds].map((id) => document.getElementById(id)).find((n) => n && controls.contains(n));
+		target?.focus();
 	}
 
 	function sync(): void {
@@ -584,8 +601,9 @@ export function createSettingsSystem(): GameSystem {
 		if (dialog.dataset.device === device) return;
 		dialog.dataset.device = device;
 		// Keys go to the dialog through whatever has focus: it must not be left on a row that is going.
-		if (device === 'touch' && controls.contains(document.activeElement)) tabButtons.get(tab)!.focus();
+		if (device === 'touch' && (controls.contains(document.activeElement) || document.activeElement === resetControls)) tabButtons.get(tab)!.focus();
 		controls.hidden = device === 'touch';
+		resetControls.hidden = device === 'touch';
 		// The button that was listening has gone with its row.
 		if (device === 'touch') endCapture(null);
 		if (dialog.open) fitFooter();

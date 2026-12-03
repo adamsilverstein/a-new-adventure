@@ -142,9 +142,15 @@
 	cursor: pointer;
 }
 
-.ana-menu button:hover,
-.ana-notice button:hover {
-	border-color: var(--menu-muted);
+/*
+ * Only where there is something to hover with: a tapped button on a touch screen keeps :hover until the next tap (#457).
+ * :where adds nothing to the specificity, so the map's "you are here" and tell borders still win over a hover.
+ */
+@media (hover: hover) {
+	.ana-menu:where(:not([data-device='touch'])) button:hover,
+	.ana-notice button:hover {
+		border-color: var(--menu-muted);
+	}
 }
 
 .ana-menu .ana-primary,
@@ -928,6 +934,14 @@
 	.ana-menu[data-device='touch'] input[type='checkbox'] {
 		appearance: auto;
 		border: 0;
+	}
+}
+
+/* The newer-save notice (#406) is no menu, so it has no data-device: a coarse pointer gets the thumb-sized button (#457). */
+@media (pointer: coarse) {
+	.ana-notice button {
+		min-inline-size: 44px;
+		min-block-size: max(44px, 2.25em);
 	}
 }
 

@@ -36,6 +36,12 @@ async function frames(page: Page, n = 2): Promise<void> {
 	}), n);
 }
 
+/** Every animation that ends has ended: toasts rise in, so their boxes move for a moment. */
+async function settled(page: Page): Promise<void> {
+	await frames(page);
+	await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+}
+
 /** A tap on the field, right of the middle: brings the on-screen controls up without starting the stick. */
 async function firstTouch(page: Page): Promise<void> {
 	const view = page.viewportSize()!;
@@ -85,7 +91,7 @@ test.describe('inside the safe area (#429)', () => {
 			await firstTouch(page);
 			await game(page, (g) => g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
 			await expect(page.locator('.touch-button[data-action="cast"]')).toBeVisible();
-			await frames(page);
+			await settled(page);
 			const safe = { left: INSETS.left, top: INSETS.top, right: view.width - INSETS.right, bottom: view.height - INSETS.bottom };
 			const inside = (b: Box, where: string) => {
 				expect(b.left, `${b.name} left ${where}`).toBeGreaterThanOrEqual(safe.left);
@@ -105,6 +111,8 @@ test.describe('inside the safe area (#429)', () => {
 			});
 			for (const name of ['hearts', 'coins', 'generation', 'minimap', 'toast', 'touch button', 'menu button']) expect(play.map((b) => b.name), `${name} on screen`).toContain(name);
 			for (const b of play) inside(b, 'in play');
+			// And none over another: the toasts and the first-run panel keep clear of the buttons too.
+			for (const a of play) for (const b of play) if (a !== b && !(a.name.startsWith('touch button') && b.name.startsWith('touch button'))) expect(overlaps(a, b), `${a.name} over ${b.name}`).toBe(false);
 
 			// The stick is drawn where the thumb lands, not off by the inset.
 			const cdp = await page.context().newCDPSession(page);

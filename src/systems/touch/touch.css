@@ -104,6 +104,7 @@
  * middle is the guardian's bar, and its right the generation and the minimap.
  */
 #overlay:has(> .ana-touch[data-device='touch']) {
+	--touch-b: clamp(44px, 15vmin, 76px);
 	--touch-m: clamp(44px, 12vmin, 56px);
 }
 
@@ -118,6 +119,14 @@
 /* While touch is the device, whether or not the buttons are up just now, so the hearts never jump under a card. */
 #overlay:has(> .ana-touch[data-device='touch']) .hud-tl {
 	inset-block-start: calc(0.75em + var(--touch-m) + 0.6em);
+}
+
+/*
+ * hud/'s toasts and first-run panel keep left of the buttons (#429): their column ends where the buttons
+ * begin, 2.95 buttons in from the right and a little more, and as far in from the left, clear of the coins.
+ */
+#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+	padding-inline: calc(var(--touch-b) * 2.95 + 0.8em) calc(var(--touch-b) * 2.95 + 0.4em);
 }
 
 .touch-menu-button {

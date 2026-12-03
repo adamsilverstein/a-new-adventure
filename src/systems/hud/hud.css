@@ -39,6 +39,8 @@
 	inset-block-start: 0.75em;
 	inset-inline-start: 0.75em;
 	display: grid;
+	/* Each row as wide as what it shows, so a toast can pass beside the coins on a phone (#429). */
+	justify-items: start;
 	gap: 0.7em;
 }
 
@@ -1098,9 +1100,9 @@
 }
 
 /*
- * A short screen at the player's text size: a phone held sideways, or a tablet at 200% (#429). The card's
- * parts stand in one centred column, so the chronicle line never runs under the heir's name or the Continue
- * button. Taller screens keep the card as it was, with the line low and the mark high.
+ * A short screen at the player's text size (#429): a phone held sideways, or a tablet or a 720p window at 200%.
+ * The card's parts stand in one centred column, so the chronicle line never runs under the heir's name or the
+ * Continue button. Taller screens keep the card as it was, with the line low and the mark high.
  */
 @container hud (max-height: 30em) {
 	.hud-veil {
@@ -1134,6 +1136,15 @@
 
 	.hud-continue {
 		font-size: 1.25em;
+	}
+
+	/*
+	 * Notes in play a little smaller than the text setting, so the item's toast and the first-run panel fit
+	 * between the hearts and the bottom with the on-screen buttons beside them. The card keeps its size.
+	 */
+	.hud-toasts {
+		font-size: 0.85em;
+		gap: 0.5em;
 	}
 
 	/* hud/'s own spell glyph is the one part of the HUD drawn over the veil, and here it lands on the line. */

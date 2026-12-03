@@ -429,16 +429,10 @@
 
 /* Map: known rooms on their grid cells, north at the top. */
 .map-grid {
+	--map-col: minmax(6em, 9em);
 	--map-row: 4.2em;
 	--map-empty: 0.6em;
 	--map-band-name: 1.1em;
-	/*
-	 * A room's column is 6em to 9em, or narrower where that many would not fit the panel's width: at 200% text on a
-	 * phone, or a wide kingdom (#458). Never under 44 px, a thumb's width; past that the panel scrolls, as before.
-	 * --map-cols and --map-gaps count the columns with rooms and the empty ones between them (screens.ts).
-	 */
-	--map-share: calc((100% - var(--map-band-name) - var(--map-gaps, 0) * var(--map-empty) - (var(--map-cols, 1) + var(--map-gaps, 0)) * 0.6em) / var(--map-cols, 1));
-	--map-col: minmax(min(6em, max(44px, var(--map-share))), 9em);
 
 	display: grid;
 	gap: 0.6em;
@@ -1010,6 +1004,17 @@
 
 .ana-menu[data-device='touch'] .ana-slider {
 	touch-action: pan-y;
+}
+
+/*
+ * On touch a room's column narrows from 6em where that many would not fit the panel's width: at large text on a
+ * phone, where a sideways scroll fights the thumb (#458). Never under 44 px; past that the panel scrolls, as before.
+ * --map-cols and --map-gaps count the columns with rooms and the empty ones between them (screens.ts). Keys and a
+ * mouse keep the 6em rooms, and a wide map scrolls there.
+ */
+.ana-menu[data-device='touch'] .map-grid {
+	--map-share: calc((100% - var(--map-band-name) - var(--map-gaps, 0) * var(--map-empty) - (var(--map-cols, 1) + var(--map-gaps, 0)) * 0.6em) / var(--map-cols, 1));
+	--map-col: minmax(min(6em, max(44px, var(--map-share))), 9em);
 }
 
 .ana-menu[data-device='touch'][data-compact] .map-grid {

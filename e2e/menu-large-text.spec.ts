@@ -132,9 +132,9 @@ test.describe('on a 667x375 phone', () => {
 			await expect(menu(page)).toHaveAccessibleName('Paused');
 		}
 		await openAt(page, 1);
-		expect((await measure(page)).panel, 'the panel at 100%').toBeGreaterThanOrEqual(230);
+		expect((await measure(page)).panel, 'the panel at 100%').toBeGreaterThanOrEqual(260);
 		await openAt(page, 2);
-		expect((await measure(page)).panel, 'the panel at 200%').toBeGreaterThanOrEqual(150);
+		expect((await measure(page)).panel, 'the panel at 200%').toBeGreaterThanOrEqual(220);
 	});
 
 	test('a tap on a stacked slider\'s label line moves nothing; a tap on the slider sets it', async ({ page }) => {

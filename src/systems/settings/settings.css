@@ -142,9 +142,12 @@
 	cursor: pointer;
 }
 
-/* Only where there is something to hover with: a tapped button on a touch screen keeps :hover until the next tap (#457). */
+/*
+ * Only where there is something to hover with: a tapped button on a touch screen keeps :hover until the next tap (#457).
+ * :where adds nothing to the specificity, so the map's "you are here" and tell borders still win over a hover.
+ */
 @media (hover: hover) {
-	.ana-menu:not([data-device='touch']) button:hover,
+	.ana-menu:where(:not([data-device='touch'])) button:hover,
 	.ana-notice button:hover {
 		border-color: var(--menu-muted);
 	}

@@ -123,6 +123,31 @@ test.describe('on a phone', () => {
 });
 
 test.describe('with a mouse and keys', () => {
+	test("hovering the heir's room on the map keeps its 'you are here' border", async ({ page }) => {
+		await boot(page, 'leftovers-map-hover');
+		await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+		const here = page.locator('.map-room[aria-current]');
+		await expect(here).toBeVisible();
+		const border = () => here.evaluate((el) => getComputedStyle(el).borderTopColor);
+		const before = await border();
+		// The hover border is the muted grey; the heir's room keeps its own.
+		const muted = await page.locator('#settings-menu').evaluate((el) => {
+			const probe = document.createElement('span');
+			probe.style.color = getComputedStyle(el).getPropertyValue('--menu-muted');
+			el.append(probe);
+			const c = getComputedStyle(probe).color;
+			probe.remove();
+			return c;
+		});
+		expect(before).not.toBe(muted);
+		await here.hover();
+		expect(await here.evaluate((el) => el.matches(':hover'))).toBe(true);
+		expect(await border()).toBe(before);
+		// An ordinary button still shows the hover.
+		await page.locator('#tab-family').hover();
+		expect(await page.locator('#tab-family').evaluate((el) => getComputedStyle(el).borderTopColor)).toBe(muted);
+	});
+
 	test('removing a binding chip leaves focus in the menu, where the arrow keys still move it', async ({ page }) => {
 		await boot(page, 'leftovers-chip');
 		await openMenu(page);

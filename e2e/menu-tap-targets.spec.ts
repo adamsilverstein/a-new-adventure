@@ -162,8 +162,8 @@ test.describe('on a phone in landscape, 667x375', () => {
 		// Screen shake is on, so its strength slider shows too.
 		expectTappable(await sizes(page, 'input[type="range"]'), 'slider', 7);
 		expectTappable(await sizes(page, 'input[type="checkbox"]'), 'switch', 4);
-		// Reset, Playtest and New kingdom. No binding chip is among them.
-		expectTappable(await sizes(page, '#panel-settings button'), 'button', 5);
+		// Reset all, Playtest and New kingdom. No binding chip is among them, nor Reset controls (#457).
+		expectTappable(await sizes(page, '#panel-settings button'), 'button', 4);
 
 		// New kingdom's question, reached as a thumb reaches it.
 		const cdp = await page.context().newCDPSession(page);

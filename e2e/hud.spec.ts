@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Hook = NonNullable<Window['__game']> & { paused: boolean; ctx: { time: { speed: number }; run: { pouch: number } } };
 /** Menu tests are DOM-only; skipping WebGL keeps them fast on software-rendered CI runners. */
@@ -115,7 +115,7 @@ test.describe('hud', () => {
 	});
 
 	test('the first generation card shows, then the first run starts with no prompt', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-first-card');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-first-card');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		// The card may already be gone on a slow runner, so check that it was shown, not that it still is.
 		await expect.poll(() => g(page, (h) => (h as unknown as { hud: { cardsShown: number } }).hud.cardsShown)).toBe(1);
@@ -133,7 +133,7 @@ test.describe('hud', () => {
 		// No renderer: the budget is hud/ and generation/ timing, and CI's software GL ran under 10 fps, which
 		// stretched the card to 10.07-10.25 s of game time (#159). #169 keeps the card to real time on slow
 		// frames now, and the at-4-fps test covers that; this one stays on hud/ and generation/ alone.
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-death&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-death&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 
 		// The 10 s design budget is game time: a loaded runner's wall clock also counts its own stalls (#98).
@@ -174,7 +174,7 @@ test.describe('hud', () => {
 			window.requestAnimationFrame = (cb) => window.setTimeout(() => cb(performance.now()), 240);
 			window.cancelAnimationFrame = (id) => window.clearTimeout(id);
 		});
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-slow&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-slow&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
 			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; wall?: { died?: number; ready?: number } };
@@ -192,7 +192,7 @@ test.describe('hud', () => {
 	});
 
 	test('a held confirm press continues only once released', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-continue&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await handoff(page);
 		const prompt = page.getByRole('button', { name: /^Continue as / });
@@ -209,7 +209,7 @@ test.describe('hud', () => {
 
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
 		test.setTimeout(60_000);
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
 			// Card length in game time: generation:started to intro:finished.
@@ -250,7 +250,7 @@ test.describe('hud', () => {
 			(window as unknown as { __pad: typeof pad }).__pad = pad;
 			Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
 		});
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-pad-a&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-pad-a&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
 			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };
@@ -309,7 +309,7 @@ test.describe('hud', () => {
 	});
 
 	test('Interact skips the card only after its 0.5 s lockout', async ({ page }) => {
-		await page.goto('/?seed=1&fresh=1&kingdom=hud-lockout&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-lockout&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
 			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void }; ctx: { time: { elapsed: number } }; cardAt?: { shown?: number; done?: number } };

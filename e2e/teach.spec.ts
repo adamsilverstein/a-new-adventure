@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type Teach = { mode: string; text: string | null; tried: string[] };
 type TeachHook = {
@@ -25,7 +25,12 @@ test.describe('teaching the controls', () => {
 		await page.keyboard.down('KeyD');
 		await expect.poll(async () => (await teach(page)).tried).toEqual(['move']);
 		await page.keyboard.up('KeyD');
-		for (const key of ['KeyJ', 'Space', 'KeyE']) await page.keyboard.press(key);
+		for (const key of ['KeyJ', 'Space']) await page.keyboard.press(key);
+		await expect.poll(async () => (await teach(page)).tried).toEqual(['move', 'attack', 'dash']);
+		// Use counts once it reaches something: the bank box (#449).
+		await game(page, (g) => g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 }));
+		await expect.poll(() => game(page, (g) => g.hud.interact)).toBe('E Bank coins');
+		await page.keyboard.press('KeyE');
 		// All four tried: the panel lingers a moment, then goes.
 		await expect.poll(async () => (await teach(page)).mode, { timeout: 10_000 }).toBe('none');
 		await expect(page.locator('#hud-teach')).toBeHidden();
@@ -35,7 +40,7 @@ test.describe('teaching the controls', () => {
 		await bootGame(page, 'teach-later', 'renderer=none');
 		await page.evaluate(() => window.__game!.do('nextGeneration'));
 		await page.waitForFunction(() => window.__game!.generation === 2);
-		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=teach-later');
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=teach-later');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && window.__game.generation === 2);
 		await page.waitForFunction(() => window.__game!.events.includes('run:started'));
 		expect((await teach(page)).mode).toBe('none');
@@ -55,7 +60,7 @@ test.describe('teaching the controls', () => {
 		await page.evaluate(() => window.__game!.do('nextGeneration'));
 		await page.waitForFunction(() => window.__game!.generation === 2);
 		// A fresh page load: the Cast line has not shown on this one.
-		await page.goto('/?seed=1&skipIntro=1&renderer=none&kingdom=teach-inherited');
+		await gotoGame(page, '/?seed=1&skipIntro=1&renderer=none&kingdom=teach-inherited');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && window.__game.generation === 2);
 		await page.waitForFunction(() => window.__game!.events.includes('run:started'));
 		await expect(page.locator('.hud-spell')).toHaveAttribute('data-spell', 'ember');

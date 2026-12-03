@@ -560,7 +560,8 @@ export function createHudSystem(): GameSystem {
 			if (ctx.entities.player?.controllable) {
 				const m = input.move();
 				if (m.x !== 0 || m.y !== 0) teach.mark('move', starting);
-				for (const step of ['attack', 'dash', 'interact'] as const) if (input.held(step)) teach.mark(step, starting);
+				// Use is ticked off by a press that reaches something (player:interact below), not by any press (#449).
+				for (const step of ['attack', 'dash'] as const) if (input.held(step)) teach.mark(step, starting);
 			}
 		}
 		if (veil.hidden) teach.update(realDt);
@@ -744,6 +745,13 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('spell:cast', ({ spellId, cooldownMs }) => {
 				castAnswered = true;
 				spell.cast(c.time.elapsed, cooldownMs, spellId, t('hud.spell.ready', { spell: spellLabel(spellId) }));
+			});
+			// Use is learned by using something. A press under a card, or with nothing in reach, is not that:
+			// it is the tap or key that passes the card, on any device (#449). Marked as the press lands, before
+			// the bubble or note it raises makes the panel step aside; a press while it already waits isn't seen.
+			c.bus.on('player:interact', ({ targetId }) => {
+				if (targetId === null || cardTime >= 0 || !veil.hidden || !ctx.entities.player?.controllable) return;
+				teach.mark('interact');
 			});
 			// magic/ answers player:cast first (it runs before hud/), so no spell:cast means it was refused.
 			c.bus.on('player:cast', () => {

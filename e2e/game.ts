@@ -25,12 +25,35 @@ export interface GameHook {
 declare global {
 	interface Window {
 		__game?: GameHook;
+		/** The pads the page can see, set by `hideGamepads`. Empty until a test adds one. */
+		__pads?: unknown[];
 	}
+}
+
+/**
+ * Hides the machine's own gamepads from the page. Headless Chromium reads a real pad, so one on the desk of whoever
+ * runs the suite can take the device or move the heir (#448). `navigator.getGamepads()` returns `window.__pads`: push
+ * a fake there, or define `getGamepads` again, in a test that needs a pad. `gotoGame` and `bootGame` call it.
+ */
+export async function hideGamepads(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		// The real one sits on the prototype. An own one is a test's fake, or this stub from an earlier call.
+		if (Object.getOwnPropertyDescriptor(navigator, 'getGamepads')) return;
+		const pads: unknown[] = [];
+		Object.defineProperty(navigator, 'getGamepads', { value: () => pads, configurable: true, writable: true });
+		window.__pads = pads;
+	});
+}
+
+/** `page.goto` for the game: no load without `hideGamepads`. Specs use this in place of `page.goto`. */
+export async function gotoGame(page: Page, url: string): Promise<void> {
+	await hideGamepads(page);
+	await page.goto(url);
 }
 
 /** Open the game with a fresh, test-unique kingdom and wait until the first room is built. */
 export async function bootGame(page: Page, kingdom: string, query = ''): Promise<void> {
-	await page.goto(`/?seed=1&skipIntro=1&fresh=1&kingdom=${encodeURIComponent(kingdom)}${query ? `&${query}` : ''}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=${encodeURIComponent(kingdom)}${query ? `&${query}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
 

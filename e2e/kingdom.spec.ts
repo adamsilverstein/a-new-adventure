@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 /** #69: New kingdom in the pause menu, and a reload that keeps the pouch (QA P5). */
 
@@ -37,7 +37,7 @@ const saved = (page: Page, kingdom: string) => page.evaluate((k) => localStorage
 
 /** Load the kingdom from its save, as a returning player would (no ?fresh). */
 async function returnTo(page: Page, kingdom: string): Promise<void> {
-	await page.goto(`/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}`);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 }
 

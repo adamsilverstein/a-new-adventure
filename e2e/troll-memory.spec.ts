@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, gotoGame, type GameHook } from './game';
 
 // The troll's memory, talk, toll and gift (#278) in the real ruined-bridge.
 
@@ -188,7 +188,7 @@ test('a toll paid before a reload still mends the bridge and is told in the next
 	expect((await deeds())['ruined-bridge']).toMatchObject({ smashed: 1, guardian: 'paid' });
 
 	// The reload: back in through the save, since ?fresh would wipe it.
-	await page.goto('/?seed=1&skipIntro=1&kingdom=troll-reload&renderer=none');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=troll-reload&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
 	const kept = await deeds();

@@ -63,7 +63,7 @@ Bottom right: Attack in the corner (1.35 of a button), Dash beside it (1.1), Cas
 
 The stick is left of the middle and the buttons right of it at every landscape size tested (667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
 
-Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); the pause and map buttons (#425); portrait (#428). The touch hints in place of key caps (#426) are hud/'s and settings/'s.
+Not handled here: safe areas and the toast column, whose first-run panel can run under the Dash button on a phone (#429); the pause and map buttons (#425). Portrait is settings/'s turn card (#428), which pauses the game, so the controls hide and let go as they do for the menu. The touch hints in place of key caps (#426) are hud/'s and settings/'s.
 
 ## Accessibility
 

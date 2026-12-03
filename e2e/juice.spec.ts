@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 interface JuiceState {
 	trauma: number;
@@ -64,7 +64,7 @@ test('scuff marks persist in the kingdom save across a reload', async ({ page })
 	await page.waitForFunction(() => (window.__game as unknown as { juice: JuiceState }).juice.scuffs === 1);
 	await page.evaluate(() => (window.__game!.ctx as { kingdom: { save(): void } }).kingdom.save());
 
-	await page.goto('/?seed=1&skipIntro=1&kingdom=juice-scuffs');
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=juice-scuffs');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	const after = await page.evaluate(() => {
 		const g = window.__game as unknown as { juice: JuiceState; kingdom: { rooms: Record<string, { scuffs: unknown[] }> } };

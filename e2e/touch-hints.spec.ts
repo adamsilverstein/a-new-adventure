@@ -40,15 +40,6 @@ const buttonGlyph = (page: Page, action: string) => page.locator(`#touch-control
 /** The polite live region: what a screen reader is told. */
 const said = (page: Page) => page.locator('.hud-live').textContent();
 
-/** A gamepad on the desk of whoever runs this is read by headless Chromium. The list starts empty; a test may add a pad. */
-async function stubPads(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
-}
-
 /** One press and release of pad button `index`, each seen by a poll. */
 async function padTap(page: Page, index: number): Promise<void> {
 	for (const pressed of [true, false]) {
@@ -99,10 +90,9 @@ const namedCaps = (page: Page, scope: string) => page.locator(`${scope} kbd`).ev
 /** PR shots, only when asked: they land in tracked docs/pr-media. */
 const shoot = (page: Page, name: string) => (CAPTURE ? page.screenshot({ path: `${MEDIA}/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	await stubPads(page);
 });
 
 test.describe('with only a finger to point with', () => {

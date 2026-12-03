@@ -1,0 +1,73 @@
+import { expect, test, type Page } from '@playwright/test';
+import { bootGame } from './game';
+
+/** #460: the quality step. The stepping itself is unit-tested (src/core/quality.test.ts); this checks it reaches the renderer. */
+type Snapshot = { level: number; pixelRatio: number; shadows: boolean; frameMs: number | null; phone: boolean };
+type Hook = {
+	quality: Snapshot;
+	do(action: string, ...args: unknown[]): unknown;
+	bus: { log: { type: string; payload: Record<string, unknown> }[] };
+	ctx: {
+		renderer: { getPixelRatio(): number; shadowMap: { enabled: boolean }; domElement: HTMLCanvasElement };
+		scene: { getObjectByName(name: string): { castShadow: boolean } | undefined };
+	};
+};
+const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+const drawn = (page: Page) =>
+	game(page, (g) => ({
+		ratio: g.ctx.renderer.getPixelRatio(),
+		shadowMap: g.ctx.renderer.shadowMap.enabled,
+		sun: g.ctx.scene.getObjectByName('sun')!.castShadow,
+		buffer: g.ctx.renderer.domElement.width / g.ctx.renderer.domElement.clientWidth,
+	}));
+
+test.describe('on a 2x screen', () => {
+	test.use({ deviceScaleFactor: 2 });
+
+	test('the Playwright build holds full quality: pixel ratio 2 and the sun casting shadows', async ({ page }) => {
+		await bootGame(page, 'quality-full');
+		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 0, pixelRatio: 2, shadows: true, phone: false });
+		expect(await drawn(page)).toEqual({ ratio: 2, shadowMap: true, sun: true, buffer: 2 });
+	});
+
+	test('each level reaches the renderer, and says so with quality:changed', async ({ page }) => {
+		await bootGame(page, 'quality-levels');
+		const expected = [
+			{ ratio: 1.5, shadowMap: true, sun: true, buffer: 1.5 },
+			{ ratio: 1, shadowMap: true, sun: true, buffer: 1 },
+			{ ratio: 1, shadowMap: false, sun: false, buffer: 1 },
+			{ ratio: 2, shadowMap: true, sun: true, buffer: 2 },
+		];
+		for (const [i, level] of [1, 2, 3, 0].entries()) {
+			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
+			expect(await drawn(page), `level ${level}`).toEqual(expected[i]);
+		}
+		const sent = await game(page, (g) => g.bus.log.filter((e) => e.type === 'quality:changed').map((e) => [e.payload.level, e.payload.pixelRatio, e.payload.shadows]));
+		expect(sent).toEqual([
+			[1, 1.5, true],
+			[2, 1, true],
+			[3, 1, false],
+			[0, 2, true],
+		]);
+	});
+
+	test('?quality= pins a level from the start', async ({ page }) => {
+		await bootGame(page, 'quality-pinned', 'quality=3');
+		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 3, shadows: false });
+		expect(await drawn(page)).toEqual({ ratio: 1, shadowMap: false, sun: false, buffer: 1 });
+	});
+});
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 }, deviceScaleFactor: 3 });
+
+	test('?quality=auto steps with the phone thresholds', async ({ page }) => {
+		await bootGame(page, 'quality-phone', 'quality=auto');
+		const q = await game(page, (g) => g.quality);
+		expect(q.phone).toBe(true);
+		// Software GL may already have stepped it down; whatever the level, the renderer draws what it says.
+		const d = await drawn(page);
+		expect(d.ratio).toBe(q.pixelRatio);
+		expect(d.shadowMap).toBe(q.shadows);
+	});
+});

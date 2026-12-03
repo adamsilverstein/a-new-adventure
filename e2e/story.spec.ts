@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, gotoGame } from './game';
 
 type StoryHook = {
 	story: { shown: { id: string; channel: string; speaker: string | null; text: string }[] };
@@ -114,7 +114,7 @@ test('media: the fisher child and the village after a river death', async ({ pag
 	await page.screenshot({ path: 'docs/pr-media/281/fisher-child.png' });
 
 	// Without skipIntro, so the card and its Continue prompt show.
-	await page.goto('/?seed=1&fresh=1&kingdom=story-media-river');
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=story-media-river');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), null, { timeout: 60_000 });
 	await page.evaluate(() => window.__game!.do('enterRoom', 'mill-race', 'east'));
 	await page.evaluate(() => window.__game!.do('damagePlayer', 99));

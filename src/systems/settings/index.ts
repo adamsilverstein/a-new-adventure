@@ -182,6 +182,8 @@ export function createSettingsSystem(): GameSystem {
 			const ours = dialog.dataset.device === 'touch';
 			const touch = e.pointerType === 'touch';
 			if (down || (!ours && !touch) || e.clientX < box.left || e.clientX > box.right) return;
+			// Not on the label's line over a stacked slider (#458): only on the slider, or a few px off it.
+			if (e.clientY < box.top - SLIDE_AFTER_PX || e.clientY > box.bottom + SLIDE_AFTER_PX) return;
 			down = { id: e.pointerId, x: e.clientX, y: e.clientY, sliding: false, ours, touch };
 			if (ours) row.setPointerCapture(e.pointerId);
 		});

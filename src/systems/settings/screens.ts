@@ -267,7 +267,11 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	const track = (from: number, to: number, used: Set<number>, size: string) =>
 		Array.from({ length: to - from + 1 }, (_, i) => (used.has(from + i) ? size : 'var(--map-empty)')).join(' ');
 	// The first column is room for the region names; each region's rows sit on a band (the forest, the river above it).
-	grid.style.gridTemplateColumns = `var(--map-band-name) ${track(minX, maxX, new Set(known.map((r) => r.cell.x)), 'var(--map-col)')}`;
+	const usedX = new Set(known.map((r) => r.cell.x));
+	grid.style.gridTemplateColumns = `var(--map-band-name) ${track(minX, maxX, usedX, 'var(--map-col)')}`;
+	// How many columns hold rooms and how many are gaps, so a room's column can narrow to fit the panel (#458).
+	grid.style.setProperty('--map-cols', String(usedX.size));
+	grid.style.setProperty('--map-gaps', String(maxX - minX + 1 - usedX.size));
 	grid.style.gridTemplateRows = track(minY, maxY, new Set(known.map((r) => r.cell.y)), 'var(--map-row)');
 	for (const band of mapBands(known)) {
 		// The name is the band's child, so it sticks only as far as its own band runs.

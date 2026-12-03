@@ -5,7 +5,7 @@ import { vec3 } from '@core/types';
 import { DASH_GRACE_MS, TELL_LEAD_MS, TELL_LOOK_M, TelemetryRecorder, normalizeRun, type RecorderView, type TellSpot } from './recorder';
 import type { RunRecord } from './schema';
 
-function setup() {
+function setup(devicePixelRatio?: number) {
 	const bus = new EventBus<GameEvents>();
 	let now = 1000;
 	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[], hearts: 3, savedTurn: null as { kind: string; rooms: string[] } | null };
@@ -23,7 +23,7 @@ function setup() {
 		perchedCasters: (roomId, stateId) => (roomId === 'reed-shallows' && stateId === 'base' ? 2 : roomId === 'weir' ? 1 : 0),
 		riverTurn: () => state.savedTurn,
 	};
-	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1 });
+	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1, devicePixelRatio });
 	const advance = (ms: number) => {
 		now += ms;
 	};
@@ -753,5 +753,42 @@ describe('TelemetryRecorder', () => {
 		expect(r.story).toEqual({ barks: {}, npcTalks: 2, talksByNpc: {}, npcReplies: 0, storylets: 1 });
 		expect(r.guardian).toMatchObject({ encounters: [{ guardianId: 'old-stag', roomId: null, pouch: null }], fights: [], tolls: [], tollsRefused: [], results: {} });
 		expect(r.river).toMatchObject({ route: [], turn: null, deflects: { swatted: 0, returned: 0, landed: 0 } });
+	});
+});
+
+describe('the quality step (#460)', () => {
+	it('starts every session at full quality for its screen', () => {
+		expect(setup(3).rec.session.quality).toEqual({ devicePixelRatio: 3, level: 0, pixelRatio: 2, shadows: true, changes: [] });
+		expect(setup().rec.session.quality).toMatchObject({ devicePixelRatio: 1, pixelRatio: 1 });
+	});
+
+	it('records each change with its frame time and run, and the level the session is left at', () => {
+		const t = setup(3);
+		t.advance(5000);
+		// Before any run: a phone stepping down during the first card.
+		t.bus.emit('quality:changed', { level: 1, pixelRatio: 1.5, shadows: true, frameMs: 24.36 });
+		t.startRun(1);
+		t.advance(20_000);
+		t.bus.emit('quality:changed', { level: 3, pixelRatio: 1, shadows: false, frameMs: 33.3 });
+		// Pinned by hand: no frame time.
+		t.bus.emit('quality:changed', { level: 2, pixelRatio: 1, shadows: true, frameMs: null });
+		const q = t.rec.session.quality!;
+		expect(q.changes).toEqual([
+			{ msIntoSession: 5000, sessionRun: null, level: 1, pixelRatio: 1.5, shadows: true, frameMs: 24.4 },
+			{ msIntoSession: 25_000, sessionRun: 1, level: 3, pixelRatio: 1, shadows: false, frameMs: 33.3 },
+			{ msIntoSession: 25_000, sessionRun: 1, level: 2, pixelRatio: 1, shadows: true, frameMs: null },
+		]);
+		expect(q).toMatchObject({ level: 2, pixelRatio: 1, shadows: true });
+		expect(t.rec.dirty).toBe(true);
+	});
+
+	it('counts only active time, so a paused menu does not push a change later', () => {
+		const t = setup(2);
+		t.advance(1000);
+		t.rec.pause('menu');
+		t.advance(60_000);
+		t.rec.resume('menu');
+		t.bus.emit('quality:changed', { level: 1, pixelRatio: 1.5, shadows: true, frameMs: 21 });
+		expect(t.rec.session.quality!.changes[0]!.msIntoSession).toBe(1000);
 	});
 });

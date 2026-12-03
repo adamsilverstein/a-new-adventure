@@ -51,6 +51,16 @@ test.describe('on a 2x screen', () => {
 		]);
 	});
 
+	test('telemetry records each change and where the session is left (#460)', async ({ page }) => {
+		await bootGame(page, 'quality-telemetry');
+		await page.evaluate(() => window.__game!.do('setQuality', 3));
+		const quality = await page.evaluate(() => {
+			const t = (window.__game as unknown as { telemetry: { sessions: { quality?: unknown }[] } }).telemetry;
+			return t.sessions[t.sessions.length - 1]!.quality;
+		});
+		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 3, pixelRatio: 1, shadows: false, changes: [{ level: 3, pixelRatio: 1, shadows: false, frameMs: null, sessionRun: 1 }] });
+	});
+
 	test('?quality= pins a level from the start', async ({ page }) => {
 		await bootGame(page, 'quality-pinned', 'quality=3');
 		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 3, shadows: false });

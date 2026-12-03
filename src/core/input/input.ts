@@ -226,8 +226,9 @@ export class Input {
 	/**
 	 * True for the mouse events a browser makes up after a touch. Chromium says so on the event. Elsewhere,
 	 * and for a tap off the canvas, any mouse event with a finger down or just lifted is taken for one.
+	 * Public for a system that listens for mouse buttons itself (settings/'s rebinding).
 	 */
-	private fromTouch(e: MouseEvent): boolean {
+	fromTouch(e: MouseEvent): boolean {
 		const source = (e as MouseEvent & { sourceCapabilities?: { firesTouchEvents: boolean } | null }).sourceCapabilities;
 		if (source) return source.firesTouchEvents;
 		return this.touching || e.timeStamp - this.lastTouchAt < TOUCH_MOUSE_MS;

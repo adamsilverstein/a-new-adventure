@@ -95,6 +95,50 @@
 	grid-area: interact;
 }
 
+/*
+ * Pause and Map (#425): on the left edge under the hearts, the coins and the line hud/ puts below them
+ * when the pouch is short of a toll, which ends 7.6em down at any text size. The top band has no room:
+ * the guardian's bar fills the middle, and the generation and the minimap the right. This is the stick's
+ * side, but above where a thumb rests, and a finger on a button starts no stick.
+ */
+.touch-menu {
+	--touch-m: clamp(44px, 12vmin, 56px);
+
+	position: absolute;
+	left: 0.75em;
+	top: 8em;
+	display: flex;
+	gap: calc(var(--touch-m) * 0.2);
+}
+
+.touch-menu-button {
+	display: grid;
+	place-items: center;
+	box-sizing: border-box;
+	inline-size: var(--touch-m);
+	block-size: var(--touch-m);
+	margin: 0;
+	padding: 0;
+	border: 2px solid color-mix(in srgb, var(--touch-fg) 75%, transparent);
+	border-radius: 28%;
+	background: color-mix(in srgb, var(--touch-panel) 60%, transparent);
+	color: inherit;
+	font: inherit;
+	pointer-events: auto;
+	touch-action: none;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-user-select: none;
+	user-select: none;
+	transition: scale 0.08s ease-out;
+}
+
+.touch-menu-button:active {
+	scale: 0.9;
+	border-color: var(--touch-fg);
+	background: var(--touch-fg);
+	color: var(--touch-panel);
+}
+
 /* Held: filled in and a little smaller. */
 .touch-button[data-held='true'] {
 	scale: 0.9;
@@ -176,6 +220,7 @@
 
 @media (prefers-reduced-motion: reduce) {
 	.touch-button,
+	.touch-menu-button,
 	.touch-glyph {
 		transition: none;
 	}

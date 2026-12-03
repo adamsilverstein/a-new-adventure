@@ -7,5 +7,7 @@ export function registerTouchStrings(): void {
 		'touch.dash': 'Dash',
 		'touch.cast': 'Cast',
 		'touch.interact': 'Use',
+		'touch.pause': 'Pause',
+		'touch.map': 'Map',
 	});
 }

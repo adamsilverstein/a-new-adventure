@@ -3,7 +3,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_BINDINGS, STICK_DEADZONE } from '@core/input/bindings';
 import { Input } from '@core/input/input';
-import { clickWithoutPointer, controlsShown, cooldownLeft, Holds, inPlay, inReach, inStickZone, knobOffset, Stick, stickRadius, stickVector, type PlayState } from './model';
+import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, knobOffset, Stick, stickRadius, stickVector, tapPasses, type PlayState } from './model';
 
 describe('stickVector', () => {
 	it('gives nothing inside the dead zone, the pad stick\'s own', () => {
@@ -286,6 +286,45 @@ describe('when the controls show', () => {
 
 	it('lets the stick start in play whatever the device, so the first touch of all can steer', () => {
 		expect(inPlay(play)).toBe(true);
+	});
+});
+
+describe('a tap to pass a card or a cinematic (#425)', () => {
+	const play: PlayState = { paused: false, card: false, cinematic: false, controllable: true };
+
+	it('counts while a card or a cinematic has the screen, whether or not the heir takes input', () => {
+		expect(tapPasses({ ...play, card: true })).toBe(true);
+		expect(tapPasses({ ...play, cinematic: true })).toBe(true);
+		expect(tapPasses({ ...play, card: true, controllable: false })).toBe(true);
+	});
+
+	it('does not count in play, behind the Continue prompt, or with the menu over the card', () => {
+		expect(tapPasses(play)).toBe(false);
+		expect(tapPasses({ ...play, controllable: false })).toBe(false);
+		expect(tapPasses({ ...play, card: true, paused: true })).toBe(false);
+		expect(tapPasses({ ...play, cinematic: true, paused: true })).toBe(false);
+	});
+
+	it('takes a lift for a tap only from a finger that landed on the card', () => {
+		const taps = new FieldTaps();
+		// Finger 1 was down before the card came up and never landed here.
+		expect(taps.lift(1)).toBe(false);
+		taps.land(2);
+		expect(taps.lift(2)).toBe(true);
+		// One lift, one tap.
+		expect(taps.lift(2)).toBe(false);
+	});
+
+	it('forgets a cancelled touch, and every finger once the card is over', () => {
+		const taps = new FieldTaps();
+		taps.land(1);
+		taps.land(2);
+		taps.forget(1);
+		expect(taps.lift(1)).toBe(false);
+		taps.land(3);
+		taps.forget();
+		expect(taps.lift(2)).toBe(false);
+		expect(taps.lift(3)).toBe(false);
 	});
 });
 

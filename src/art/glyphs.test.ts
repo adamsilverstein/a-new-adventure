@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { controlGlyph, controlSvg, spellGlyph, type TouchControl } from './glyphs';
 
-const CONTROLS: readonly TouchControl[] = ['move', 'attack', 'dash', 'cast', 'interact'];
+const CONTROLS: readonly TouchControl[] = ['move', 'attack', 'dash', 'cast', 'interact', 'map', 'pause'];
 
 describe('control glyphs (#426)', () => {
 	it('has a shape of its own for every on-screen control', () => {

@@ -4,8 +4,8 @@
  * `<svg viewBox="0 0 24 24">`, filled with `currentColor`.
  */
 
-/** What a thumb can work on screen: the stick, and the four buttons by their action. */
-export type TouchControl = 'move' | 'attack' | 'dash' | 'cast' | 'interact';
+/** What a thumb can work on screen: the stick, the four action buttons, and Map and Pause (#425), each by its action. */
+export type TouchControl = 'move' | 'attack' | 'dash' | 'cast' | 'interact' | 'map' | 'pause';
 
 /** Glyph per spell id; anything else gets a spark. */
 const SPELLS: Record<string, string> = {
@@ -30,6 +30,10 @@ const CONTROLS: Record<Exclude<TouchControl, 'cast'>, string> = {
 	// An open hand.
 	interact:
 		'<path d="M7.2 11.5V5.6a1.4 1.4 0 0 1 2.8 0V10h.7V3.9a1.4 1.4 0 0 1 2.8 0V10h.7V5a1.4 1.4 0 0 1 2.8 0v6.2h.7V8.3a1.4 1.4 0 0 1 2.8 0v6.2c0 4.3-2.6 7-6.6 7-3 0-4.8-1.2-6.3-3.6l-3-4.8a1.5 1.5 0 0 1 2.4-1.8z"/>',
+	// A folded map.
+	map: '<path d="M9 3.6L3 5.8v14.6l6-2.2 6 2.2 6-2.2V3.6l-6 2.2zm.9 2.1l4.2 1.5v10.9l-4.2-1.5z"/>',
+	// Two bars.
+	pause: '<path d="M6.5 4.5h3.6v15H6.5zM13.9 4.5h3.6v15h-3.6z"/>',
 };
 
 /** The glyph of an on-screen control. Cast carries its spell's glyph (`spellId`), as the button does. */

@@ -2,14 +2,18 @@ import { controlGlyph, controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Action } from '@core/input/bindings';
 import { t } from '@core/strings';
-import { clickWithoutPointer, controlsShown, cooldownLeft, Holds, inPlay, inReach, inStickZone, Stick, stickRadius, type PlayState } from './model';
+import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, Stick, stickRadius, tapPasses, type PlayState } from './model';
 import { registerTouchStrings } from './strings';
 import './touch.css';
 
 type ButtonAction = Extract<Action, 'attack' | 'dash' | 'cast' | 'interact'>;
+/** The two that open the menu (#425). Nothing is held: each is one press, sent when the tap ends. */
+type MenuAction = Extract<Action, 'pause' | 'map'>;
 
 /** The cooldown ring: its length is normalised with pathLength=1, so the dash offset is the share still to run. */
 const RING = '<svg class="touch-ring" viewBox="0 0 40 40" aria-hidden="true" focusable="false"><circle class="touch-ring-track" cx="20" cy="20" r="18" pathLength="1"/><circle class="touch-ring-arc" cx="20" cy="20" r="18" pathLength="1"/></svg>';
+
+const MENU: readonly MenuAction[] = ['pause', 'map'];
 
 /** Laid out from the bottom right corner in this order, so a screen reader meets them as the first-run panel lists them. */
 const BUTTONS: readonly ButtonAction[] = ['attack', 'dash', 'interact', 'cast'];
@@ -36,9 +40,12 @@ export function createTouchSystem(): GameSystem {
 	const knobEl = stickEl.firstElementChild as HTMLElement;
 	const buttonsEl = document.createElement('div');
 	buttonsEl.className = 'touch-buttons';
-	root.append(stickEl, buttonsEl);
+	const menuEl = document.createElement('div');
+	menuEl.className = 'touch-menu';
+	root.append(stickEl, menuEl, buttonsEl);
 
 	const stick = new Stick();
+	const taps = new FieldTaps();
 	let holds: Holds;
 	const buttons = {} as Record<ButtonAction, HTMLButtonElement>;
 
@@ -78,6 +85,25 @@ export function createTouchSystem(): GameSystem {
 		}
 		holds.drop();
 		drawHeld();
+	}
+
+	/**
+	 * Pause or Map. It acts on the click, when the finger has lifted, so the menu never opens under a finger
+	 * still on the glass: that finger's lift would be a click on whatever the menu put there.
+	 */
+	function makeMenuButton(action: MenuAction): HTMLButtonElement {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'touch-menu-button';
+		button.dataset.action = action;
+		button.setAttribute('aria-label', t(`touch.${action}`));
+		button.innerHTML = controlSvg(action, 'touch-glyph');
+		// No focus from a press: the menu would hand focus back here on closing, and Enter would open it again.
+		button.addEventListener('pointerdown', (e) => e.preventDefault());
+		// settings/ reads the press as it reads Esc or M: the menu opens on Settings, or on Map.
+		button.addEventListener('click', () => ctx.input.touch.tap(action));
+		button.addEventListener('contextmenu', (e) => e.preventDefault());
+		return button;
 	}
 
 	function makeButton(action: ButtonAction): HTMLButtonElement {
@@ -143,14 +169,18 @@ export function createTouchSystem(): GameSystem {
 			for (const action of BUTTONS) buttonsEl.append((buttons[action] = makeButton(action)));
 			buttons.cast.hidden = true;
 			buttons.interact.hidden = true;
+			for (const action of MENU) menuEl.append(makeMenuButton(action));
 			c.overlay.append(root);
 
 			// The stick has no element to land on: it starts wherever a finger meets the field in the left half.
 			const landed = (e: PointerEvent) => {
-				if (e.pointerType !== 'touch' || !inPlay(state()) || !inStickZone(e.clientX, window.innerWidth)) return;
+				if (e.pointerType !== 'touch') return;
 				// Not through something in the overlay that takes the finger itself (a button, the minimap).
 				const on = e.target;
 				if (on instanceof Element && on !== c.overlay && c.overlay.contains(on)) return;
+				// Behind a card or a cinematic there is no stick: the finger may be a tap to pass it.
+				if (tapPasses(state())) return taps.land(e.pointerId);
+				if (!inPlay(state()) || !inStickZone(e.clientX, window.innerWidth)) return;
 				if (!stick.begin(e.pointerId, { x: e.clientX, y: e.clientY }, stickRadius(window.innerWidth, window.innerHeight))) return;
 				drawStick();
 			};
@@ -161,6 +191,10 @@ export function createTouchSystem(): GameSystem {
 				drawStick();
 			};
 			const lifted = (e: PointerEvent) => {
+				// A tap that began and ended on the card or cinematic is an Interact press: hud/ passes the card on it
+				// under its own rule (not in the first 0.5 s), and camera/ skips a cinematic once its skipAfterMs has passed.
+				if (e.type === 'pointercancel') taps.forget(e.pointerId);
+				else if (taps.lift(e.pointerId) && tapPasses(state())) c.input.touch.tap('interact');
 				if (!stick.end(e.pointerId)) return;
 				c.input.touch.move(0, 0);
 				drawStick();
@@ -173,13 +207,17 @@ export function createTouchSystem(): GameSystem {
 			// Core lets go of every hold and the stick when the window loses focus; a hidden page may never send the
 			// finger's pointerup. Let go here too, or a button stays drawn as held and its stale pointer id swallows
 			// the next press from that id (a mouse is always id 1).
-			const hidden = () => {
-				if (document.visibilityState === 'hidden') letGo();
+			const lost = () => {
+				taps.forget();
+				letGo();
 			};
-			window.addEventListener('blur', letGo);
+			const hidden = () => {
+				if (document.visibilityState === 'hidden') lost();
+			};
+			window.addEventListener('blur', lost);
 			document.addEventListener('visibilitychange', hidden);
 			detach = () => {
-				window.removeEventListener('blur', letGo);
+				window.removeEventListener('blur', lost);
 				document.removeEventListener('visibilitychange', hidden);
 				window.removeEventListener('pointerdown', landed, seen);
 				window.removeEventListener('pointermove', moved, seen);
@@ -218,6 +256,7 @@ export function createTouchSystem(): GameSystem {
 				shown,
 				stick: { down: stick.id !== null, base: { ...stick.base }, axis: { ...stick.axis } },
 				held: BUTTONS.filter((action) => holds.held(action)),
+				menu: shown ? [...MENU] : [],
 				use: shown && !buttons.interact.hidden,
 				cast: { shown: shown && !buttons.cast.hidden, left: castLeft },
 			}));
@@ -225,6 +264,7 @@ export function createTouchSystem(): GameSystem {
 		frame() {
 			const now = state();
 			if (!inPlay(now)) letGo();
+			if (!tapPasses(now)) taps.forget();
 			const show = controlsShown(ctx.input.device, now);
 			if (show !== shown) {
 				shown = show;

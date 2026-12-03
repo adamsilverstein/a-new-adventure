@@ -771,7 +771,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				Object.assign(caption.style, {
 					position: 'absolute',
 					left: '50%',
-					bottom: '5%',
+					// Clear of the home indicator (#429).
+					bottom: 'calc(5% + var(--safe-bottom, 0px))',
 					transform: 'translateX(-50%)',
 					padding: '6px 14px',
 					borderRadius: '6px',

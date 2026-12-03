@@ -6,12 +6,14 @@
 .ana-touch {
 	/* A button's width: 56 px at 667x375, never under the 44 px a thumb needs. */
 	--touch-b: clamp(44px, 15vmin, 76px);
+	--touch-m: clamp(44px, 12vmin, 56px);
 	--touch-fg: #f4efe6;
 	--touch-panel: #15131a;
 	--touch-gold: #f0c35a;
 
+	/* Inside the notch and the home indicator (#429). */
 	position: absolute;
-	inset: 0;
+	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	/* The HUD and the field take no finger; each button opts in below. */
 	pointer-events: none;
 	color: var(--touch-fg);
@@ -96,19 +98,26 @@
 }
 
 /*
- * Pause and Map (#425): on the left edge under the hearts, the coins and the line hud/ puts below them
- * when the pouch is short of a toll, which ends 7.6em down at any text size. The top band has no room:
- * the guardian's bar fills the middle, and the generation and the minimap the right. This is the stick's
- * side, but above where a thumb rests, and a finger on a button starts no stick.
+ * Pause and Map (#425): the top left corner, the hearts and the coins moved down under them (below).
+ * The corner is clear of every thumb: the stick's thumb rests low on the left, and at 200% text on a
+ * phone anything placed under the hearts would be down in that thumb's way (#450). The top band's
+ * middle is the guardian's bar, and its right the generation and the minimap.
  */
-.touch-menu {
+#overlay:has(> .ana-touch[data-device='touch']) {
 	--touch-m: clamp(44px, 12vmin, 56px);
+}
 
+.touch-menu {
 	position: absolute;
 	left: 0.75em;
-	top: 8em;
+	top: 0.75em;
 	display: flex;
 	gap: calc(var(--touch-m) * 0.2);
+}
+
+/* While touch is the device, whether or not the buttons are up just now, so the hearts never jump under a card. */
+#overlay:has(> .ana-touch[data-device='touch']) .hud-tl {
+	inset-block-start: calc(0.75em + var(--touch-m) + 0.6em);
 }
 
 .touch-menu-button {
@@ -189,9 +198,10 @@
 .touch-stick {
 	--touch-r: 48px;
 
+	/* Placed at the finger's clientX and clientY, so from the screen's corner, not the safe area's. */
 	position: absolute;
-	left: 0;
-	top: 0;
+	left: calc(-1 * var(--safe-left));
+	top: calc(-1 * var(--safe-top));
 	inline-size: 0;
 	block-size: 0;
 }

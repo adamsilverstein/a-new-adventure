@@ -171,6 +171,7 @@ export function createTouchSystem(): GameSystem {
 			buttons.interact.hidden = true;
 			for (const action of MENU) menuEl.append(makeMenuButton(action));
 			c.overlay.append(root);
+			root.dataset.device = c.input.device;
 
 			// The stick has no element to land on: it starts wherever a finger meets the field in the left half.
 			const landed = (e: PointerEvent) => {
@@ -265,6 +266,8 @@ export function createTouchSystem(): GameSystem {
 			const now = state();
 			if (!inPlay(now)) letGo();
 			if (!tapPasses(now)) taps.forget();
+			// The HUD makes room for Pause and Map while touch is the device, shown or not (touch.css).
+			if (root.dataset.device !== ctx.input.device) root.dataset.device = ctx.input.device;
 			const show = controlsShown(ctx.input.device, now);
 			if (show !== shown) {
 				shown = show;

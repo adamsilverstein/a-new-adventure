@@ -13,7 +13,8 @@
 	max-inline-size: none;
 	max-block-size: none;
 	margin: 0;
-	padding: 1.5em;
+	/* Edge to edge, its picture and line inside the notch and the home indicator (#429). */
+	padding: calc(1.5em + var(--safe-top)) calc(1.5em + var(--safe-right)) calc(1.5em + var(--safe-bottom)) calc(1.5em + var(--safe-left));
 	border: 0;
 	outline: 0;
 	background: var(--turn-bg);

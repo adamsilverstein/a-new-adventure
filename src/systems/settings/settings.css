@@ -9,8 +9,10 @@
 	--menu-focus: #ffffff;
 	--menu-danger: #ef8f6d;
 
-	inline-size: min(44em, calc(100vw - 2em));
-	max-block-size: calc(100dvh - 2em);
+	/* Inside the notch and the home indicator (#429), centred in what is left. */
+	inline-size: min(44em, calc(100vw - 2em - var(--safe-left) - var(--safe-right)));
+	max-block-size: calc(100dvh - 2em - var(--safe-top) - var(--safe-bottom));
+	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	padding: 0;
 	border: 0.15em solid var(--menu-line);
 	border-radius: 0.6em;
@@ -960,8 +962,8 @@
 	--mm-star: polygon(50% 0%, 62% 34%, 98% 36%, 69% 58%, 79% 93%, 50% 72%, 21% 93%, 31% 58%, 2% 36%, 38% 34%);
 
 	position: absolute;
-	inset-block-start: 4em;
-	inset-inline-end: 0.75em;
+	inset-block-start: calc(4em + var(--safe-top));
+	inset-inline-end: calc(0.75em + var(--safe-right));
 	padding: 0.5em;
 	border-radius: 0.4em;
 	background: #15131acc;

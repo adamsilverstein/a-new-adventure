@@ -28,6 +28,9 @@ const CAPTURE_TIMEOUT = 6;
 const FOOT_DEVICES: readonly InputDevice[] = ['keyboard', 'gamepad', 'touch'];
 /** A screen under this many em tall (720p from 150% text) counts as short: see fitFooter. */
 const COMPACT_BELOW_EM = 32;
+/** A slider's thumb as browsers draw it, near enough, and how far a finger moves along one before it is a slide. */
+const THUMB_PX = 16;
+const SLIDE_AFTER_PX = 8;
 
 type SliderKey = 'gameSpeed' | 'damageTaken' | 'textScale' | 'screenShake' | 'volume' | 'musicVolume' | 'sfxVolume';
 
@@ -139,13 +142,68 @@ export function createSettingsSystem(): GameSystem {
 		const output = el('output');
 		output.htmlFor.add(id);
 		output.id = `${id}-value`;
-		input.addEventListener('input', () => {
+		// Only a real change: a finger that lifts where the slider already was saves nothing.
+		const save = () => {
 			const value = Number(input.value);
-			ctx.settings.set({ [def.key]: value } as Partial<Settings>);
-		});
+			if (value !== ctx.settings.get()[def.key]) ctx.settings.set({ [def.key]: value } as Partial<Settings>);
+		};
+		const show = (value: number) => {
+			input.value = String(value);
+			output.textContent = def.format(Number(input.value));
+			input.setAttribute('aria-valuetext', output.textContent);
+		};
 		sliders.set(def.key, { input, output });
 		const label = def.key === 'screenShake' ? t('settings.shakeStrength') : t(`settings.${def.key}`);
-		return el('div', { className: 'ana-row' }, el('label', { htmlFor: id }, label), input, output);
+		const row = el('div', { className: 'ana-row ana-slider' }, el('label', { htmlFor: id }, label), input, output);
+		const held = holdForLift(row, input, show, save, () => show(ctx.settings.get()[def.key]));
+		// A finger's change shows at once and is saved when it lifts.
+		input.addEventListener('input', () => (held() ? show(Number(input.value)) : save()));
+		return row;
+	}
+
+	/**
+	 * A finger on a slider (#427). What it does is saved when it lifts, since until then the browser may
+	 * take the drag for a scroll (pointercancel), and the slider goes back to where it was. In the touch
+	 * layout the slider takes no pointer (settings.css), because a browser jumps it to a finger as it lands:
+	 * the row sets it there, on a slide along it or a tap. Returns whether a finger is on it now.
+	 */
+	function holdForLift(row: HTMLElement, input: HTMLInputElement, show: (value: number) => void, save: () => void, restore: () => void): () => boolean {
+		/** `ours`: the row is working the slider. `touch`: a finger, whose change waits. */
+		let down: { id: number; x: number; y: number; sliding: boolean; ours: boolean; touch: boolean } | null = null;
+		const set = (x: number) => {
+			const box = input.getBoundingClientRect();
+			const along = Math.min(1, Math.max(0, (x - box.left - THUMB_PX / 2) / (box.width - THUMB_PX)));
+			// The input rounds this to its own step.
+			show(Number(input.min) + along * (Number(input.max) - Number(input.min)));
+			if (!down?.touch) save();
+		};
+		row.addEventListener('pointerdown', (e) => {
+			const box = input.getBoundingClientRect();
+			const ours = dialog.dataset.device === 'touch';
+			const touch = e.pointerType === 'touch';
+			if (down || (!ours && !touch) || e.clientX < box.left || e.clientX > box.right) return;
+			down = { id: e.pointerId, x: e.clientX, y: e.clientY, sliding: false, ours, touch };
+			if (ours) row.setPointerCapture(e.pointerId);
+		});
+		row.addEventListener('pointermove', (e) => {
+			if (down?.id !== e.pointerId || !down.ours) return;
+			const dx = Math.abs(e.clientX - down.x);
+			if (!down.sliding && (dx < SLIDE_AFTER_PX || dx < Math.abs(e.clientY - down.y))) return;
+			down.sliding = true;
+			set(e.clientX);
+		});
+		row.addEventListener('pointerup', (e) => {
+			if (down?.id !== e.pointerId) return;
+			if (down.ours && !down.sliding) set(e.clientX);
+			down = null;
+			save();
+		});
+		row.addEventListener('pointercancel', (e) => {
+			if (down?.id !== e.pointerId) return;
+			down = null;
+			restore();
+		});
+		return () => !!down?.touch;
 	}
 
 	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap', label: string, hint?: string): HTMLElement {
@@ -518,6 +576,21 @@ export function createSettingsSystem(): GameSystem {
 		}
 	}
 
+	/**
+	 * Lays the menu out for `device` (#427): on touch every target is thumb-sized (settings.css) and the key and
+	 * pad binding rows are away. The footer swaps as a press lands; this waits for the press to end (see init).
+	 */
+	function layoutFor(device: InputDevice): void {
+		if (dialog.dataset.device === device) return;
+		dialog.dataset.device = device;
+		// Keys go to the dialog through whatever has focus: it must not be left on a row that is going.
+		if (device === 'touch' && controls.contains(document.activeElement)) tabButtons.get(tab)!.focus();
+		controls.hidden = device === 'touch';
+		// The button that was listening has gone with its row.
+		if (device === 'touch') endCapture(null);
+		if (dialog.open) fitFooter();
+	}
+
 	/** The footer's controls and menu keys for `device`: a keyboard player never reads gamepad help, and a thumb reads neither. */
 	function renderFooter(device: InputDevice): void {
 		footDevice = device;
@@ -587,6 +660,7 @@ export function createSettingsSystem(): GameSystem {
 		ctx.time.speed = 0;
 		minimap.block('paused', true);
 		footDevice = ctx.input.device;
+		layoutFor(footDevice);
 		sync();
 		announce('');
 		tab = 'settings';
@@ -867,9 +941,17 @@ export function createSettingsSystem(): GameSystem {
 				// A finger gets the on-screen controls; a key, a mouse or a pen the keyboard's (#426).
 				const device = e instanceof PointerEvent && e.pointerType === 'touch' ? 'touch' : 'keyboard';
 				if (footDevice !== device) renderFooter(device);
+				if (e instanceof KeyboardEvent) layoutFor(device);
 			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
+			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
+			// Not a tap in the binding rows: a finger on a laptop's screen rebinds too, and the rows would go from under it.
+			dialog.addEventListener('click', (e) => {
+				// By the path: a chip that was tapped has been redrawn by now, and is in no row.
+				if (footDevice === 'touch' && e.composedPath().includes(controls)) return;
+				layoutFor(footDevice);
+			});
 			c.bus.on('magic:changed', ({ mods }) => (spellId = mods.spell?.id ?? null));
 
 			const onKey = (e: KeyboardEvent) => {
@@ -983,6 +1065,7 @@ export function createSettingsSystem(): GameSystem {
 				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
 				dialog.dataset.input = 'pad';
 				if (footDevice !== 'gamepad') renderFooter('gamepad');
+				layoutFor('gamepad');
 				padCommand(cmd);
 			}
 		},

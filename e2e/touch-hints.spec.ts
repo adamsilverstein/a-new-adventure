@@ -252,9 +252,15 @@ test.describe('with only a finger to point with', () => {
 		const keyboard = await foot();
 		const title = (await page.locator('#settings-title').boundingBox())!;
 		const cdp = await page.context().newCDPSession(page);
-		await tap(page, cdp, { x: title.x + title.width / 2, y: title.y + title.height / 2 });
+		const at = { x: title.x + title.width / 2, y: title.y + title.height / 2 };
+		// A finger down swaps the hints, and nothing moves under it.
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, ...at }] });
 		await expect(hints).toHaveAttribute('data-device', 'touch');
 		expect(await foot()).toEqual(keyboard);
+		// The touch layout waits for it to lift (#427): the header above is taller then, and the footer as tall as it was.
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id: 1, ...at }] });
+		await expect(page.locator('#settings-menu')).toHaveAttribute('data-device', 'touch');
+		expect((await foot()).height).toBe(keyboard.height);
 	});
 
 	test('with a spell in hand the footer lists Cast, with the spell\'s glyph', async ({ page }) => {

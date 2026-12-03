@@ -79,7 +79,7 @@ test.describe('on a phone', () => {
 
 	test('the newer-save notice has a thumb-sized button', async ({ page }) => {
 		await boot(page, 'leftovers-stale');
-		await page.evaluate(() => window.__game!.emit('kingdom:stale', { kingdomId: 'leftovers-stale' }));
+		await game(page, (g) => g.emit('kingdom:stale', { kingdomId: 'leftovers-stale' }));
 		const button = page.locator('#stale-load');
 		await expect(button).toBeVisible();
 		const box = (await button.boundingBox())!;

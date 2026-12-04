@@ -80,7 +80,7 @@ export function createSettingsSystem(): GameSystem {
 	let mapWasHeld = false;
 	let tab: Tab = 'settings';
 	/** Writes the Map tab's line again for the layout it is in; set each time the map is drawn. */
-	let relineMap: () => void = () => {};
+	let relineMap: (opts?: { here?: boolean }) => void = () => {};
 	const minimap = new Minimap();
 	const layout = layoutRooms(ROOMS);
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
@@ -451,6 +451,8 @@ export function createSettingsSystem(): GameSystem {
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
 		}
 		fitFooter();
+		// Focus on the tab scrolls nothing, so the heir's room is brought into view here, as focusing it does (#503).
+		if (next === 'map' && focus !== 'content') relineMap({ here: true });
 		if (focus === 'tab') tabButtons.get(next)!.focus();
 		else if (focus === 'content') firstItem(next).focus();
 		if (prev === next) return;

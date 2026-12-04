@@ -30,6 +30,8 @@ export interface NoteEvent {
 	inst?: 'mbira' | 'marimba' | SampledInst;
 	/** How a recorded clarinet or violin shapes the note (sampled.ts). */
 	expr?: Expression;
+	/** Seconds behind the grid, as a player leans: a recorded guitar's figure breathing before the chord changes. */
+	lag?: number;
 	/** Only on alternate loops (0 = even, 1 = odd), so the tune breathes. */
 	loops?: 0 | 1;
 }
@@ -236,12 +238,16 @@ const riverBed: NoteEvent[] = FREYGISH.flatMap((c, i) =>
 	FIGURE.map((step, k) => {
 		const beat = i * 2 * BEATS_PER_BAR + k / 3;
 		const bass = step === 0 || step === 5;
+		// A player's phrasing over the two bars: louder towards the middle, a lean on each beat's first note,
+		// and a little held back into the chord change.
+		const arch = 0.82 + 0.3 * Math.sin((Math.PI * k) / FIGURE.length);
 		return {
 			beat,
 			note: step === 0 ? c.bass : step === 5 ? c.alt : c.up[step - 1]!,
 			dur: bass ? 3 : 1,
-			vel: bass ? 0.75 : k % 3 === 0 ? 0.45 : 0.32,
+			vel: (bass ? 0.75 : k % 3 === 0 ? 0.45 : 0.32) * arch,
 			inst: 'guitar' as const,
+			lag: k >= FIGURE.length - 3 ? 0.012 * (k - FIGURE.length + 4) : k % 3 === 1 ? 0.008 : 0,
 		};
 	}),
 );

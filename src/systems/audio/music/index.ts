@@ -379,7 +379,11 @@ export class Music {
 		if (note.inst === 'marimba') return marimba(s, t, hz, vel, 0.08);
 		if (note.inst && SAMPLED.includes(note.inst)) {
 			const midi = 72 + note.note + this.keyAt(Math.floor(beat / BEATS_PER_BAR));
-			playSampled(this.ac, this.stems[stem], note.inst as SampledInst, t, midi, dur, vel * RECORDED_GAIN, note.expr);
+			// A recorded guitar gets a looser hand than the modelled one: up to 25 ms late and a wider spread of touch.
+			const guitar = note.inst === 'guitar';
+			const when = t + (note.lag ?? 0) + (guitar ? this.random() * 0.013 : 0);
+			const touch = guitar ? vel * (0.85 + this.random() * 0.3) : vel;
+			playSampled(this.ac, this.stems[stem], note.inst as SampledInst, when, midi, dur, Math.min(1, touch) * RECORDED_GAIN, note.expr);
 			return;
 		}
 		// A fingerpicked note rings past its written length, until the hand moves on.

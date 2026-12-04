@@ -1,10 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { registerCredits } from '@core/credits';
+import { registerStrings } from '@core/strings';
 import { TEST_FLAGS_ENABLED } from '@core/options';
 import { chimeKey } from './cues/chime';
 import { AudioEngine, type EngineOptions } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { PadPresses } from './pad';
+import { creditedSources } from './samples/sources';
 import { panFor } from './spatial';
 import { CoinGlints, Footsteps, listenForCues } from './triggers';
 
@@ -42,6 +45,9 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 	return {
 		id: 'audio',
 		init(c: GameContext) {
+			// The recordings the sound effects are cut from (#474), for the pause menu's credits.
+			registerStrings({ 'credits.sounds': 'The sound effects are made from these recordings. Thank you to everyone who shared them.' });
+			registerCredits('credits.sounds', creditedSources());
 			const rng = c.rng.fork('audio');
 			engine = new AudioEngine(c.settings.get(), {
 				clock: () => c.time.elapsed,

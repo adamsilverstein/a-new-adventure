@@ -39,6 +39,8 @@ export class BarkLayer {
 	readonly captions = document.createElement('div');
 	private readonly bubbles: Bubble[] = [];
 	private readonly projected = new Vector3();
+	/** Place lines are out of sight (hud/ hides its toast column under a card): their clocks wait meanwhile (#396). */
+	captionsHeld = false;
 
 	constructor() {
 		this.root.className = 'hud-barks';
@@ -89,7 +91,7 @@ export class BarkLayer {
 		let key: ScreenRect | null | undefined;
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
-			b.left -= realDt;
+			if (b.position || !this.captionsHeld) b.left -= realDt;
 			if (b.left <= 0) {
 				this.drop(i);
 				continue;

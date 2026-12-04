@@ -142,6 +142,40 @@ test.describe('hud', () => {
 		await expect(caption).toBeVisible();
 	});
 
+	// #484 review: with the column hidden under the card, a place line sent at load ran most of its time unseen.
+	test('a place line sent under the card on a reload is on screen for its time after the card', async ({ page }) => {
+		test.slow();
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-card-reload&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 60_000 });
+		// A real fall and the real Continue button: generation 2.
+		await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+		await page.locator('#hud-continue').click({ timeout: 30_000 });
+		await page.waitForFunction(() => window.__game!.generation === 2 && window.__game!.events.lastIndexOf('run:started') > window.__game!.events.lastIndexOf('player:died'), undefined, { timeout: 30_000 });
+
+		// Every returning player's first screen: the card, with the doorstep's line sent under it.
+		await gotoGame(page, '/?seed=1&kingdom=hud-card-reload&renderer=none');
+		await expect(page.locator('#generation-card')).toBeVisible({ timeout: 30_000 });
+		const caption = page.locator('.hud-captions .hud-bark', { hasText: 'flowers on the doorstep' });
+		await expect(caption).toHaveCount(1);
+		await expect(caption).toBeHidden();
+		const ms = await page.evaluate(() => {
+			const shown = (window.__game as unknown as { bus: { log: { type: string; payload: { text?: string; durationMs?: number } }[] } }).bus.log.find((e) => e.type === 'bark:show' && e.payload.text?.includes('flowers on the doorstep'));
+			return shown!.payload.durationMs!;
+		});
+		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), undefined, { timeout: 30_000 });
+		await expect(caption).toBeVisible();
+		// Timed in the page from the card's end: up for all but its last fraction of a second.
+		const seen = await page.evaluate(
+			() =>
+				new Promise<number>((done) => {
+					const start = performance.now();
+					const look = () => (document.querySelector('.hud-captions .hud-bark') ? requestAnimationFrame(look) : done(performance.now() - start));
+					look();
+				}),
+		);
+		expect(seen).toBeGreaterThan(ms - 1000);
+	});
+
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
 		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
 		test.setTimeout(60_000);

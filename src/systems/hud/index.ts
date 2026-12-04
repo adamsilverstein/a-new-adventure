@@ -940,6 +940,8 @@ export function createHudSystem(): GameSystem {
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
+			barks.captionsHeld = !veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt');
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
 			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));

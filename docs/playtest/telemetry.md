@@ -74,6 +74,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `kingdomId`, `seed` | Save slot and world seed |
 | `activeMs`, `pausedMs` | Time played and time paused or hidden |
 | `quality` | The renderer's quality step (#460): `devicePixelRatio` of the screen; `level` (0 full, 1 pixel ratio 1.5, 2 pixel ratio 1, 3 pixel ratio 1 and no shadows), `pixelRatio` and `shadows` where the session ended; `changes`, each step with `msIntoSession`, `sessionRun` (null between runs), the new level and `frameMs`, the 75th percentile frame time that moved it (null when pinned with `?quality=`). No changes means it held full quality. Absent in sessions recorded before #460. For the device pass (#431), the last `level` is where that device settled |
+| `musicFailures` | Each time the music's code failed to load (#485): `msIntoSession`, `attempt` (1 to 3), `final` and the browser's `message`. Empty when the music loaded. A `final: true` entry means the rest of that session had no music, so a player's "it was quiet" has an answer. Absent in sessions recorded before #485 |
 | `runCount`, `totalRunMs` | Number of runs and their summed `activeMs` |
 | `gate` | See above |
 | `runs[]` | In order |

@@ -1,5 +1,5 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { BrowserContext, Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 /** #406: a second tab left open on an older state of the kingdom must not write it over the newer save. */
 

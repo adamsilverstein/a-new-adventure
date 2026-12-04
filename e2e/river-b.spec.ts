@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ROOMS, RIVER_SETS } from '../src/systems/world/rooms';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 /** The island route, willow-gate to bridge-foot (river set B, #268). */
 const ROUTE = ['willow-gate', ...RIVER_SETS.b, 'bridge-foot'];

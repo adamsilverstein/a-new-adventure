@@ -131,7 +131,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |
-| Sound state | `audio:waiting` | audio (hud/ shows a pad player the sound hint) |
+| Sound state | `audio:waiting`, `audio:music-failed` | audio (hud/ shows a pad player the sound hint; telemetry/ records a music load that failed) |
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |

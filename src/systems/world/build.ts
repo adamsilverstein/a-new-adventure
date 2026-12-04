@@ -31,6 +31,7 @@ import {
 	subtractRects,
 	WALL_HEIGHT,
 	WALL_THICKNESS,
+	wallPieceRect,
 	wallSpans,
 	yRotation,
 } from './geometry';
@@ -323,8 +324,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const h = WALL_HEIGHT[side];
 			const seed = seedOf(`wall:${side}:${r.x}:${r.z}`);
 			// The river's banks are wooded like the forest's edge, not walled like the village.
-			const piece = area === 'forest' || river ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: r.w, d: r.d, h, seed });
-			solidPiece(r, h, piece, side, `wall:${side}`);
+			const wooded = area === 'forest' || river;
+			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
+			const v = wooded ? r : wallPieceRect(def, side, span);
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: v.w, d: v.d, h, seed });
+			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
 

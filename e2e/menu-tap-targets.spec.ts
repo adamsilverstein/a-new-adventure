@@ -1,6 +1,6 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { addFinePointer } from './game';
+import { addFinePointer, expect, test } from './game';
 
 /**
  * #427: on touch the pause menu's controls are at least 44 px each way, the binding rows are away, and a drag
@@ -33,15 +33,6 @@ const openMenu = async (page: Page, tab?: string) => {
 	await page.evaluate((t) => window.__game!.do('openMenu', t), tab);
 	await expect(menu(page)).toBeVisible();
 };
-
-/** A gamepad on the desk of whoever runs this is read by headless Chromium (#448). The list starts empty; a test may add a pad. */
-async function stubPads(page: Page): Promise<void> {
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
-}
 
 /** One press and release of pad button `index`, each seen by a poll. */
 async function padTap(page: Page, index: number): Promise<void> {
@@ -144,10 +135,9 @@ const shoot = (page: Page, name: string) => (CAPTURE ? page.screenshot({ path: `
 /** The menu alone, with no frame of the game behind it, to compare two builds byte for byte: `COMPARE=dir` says where. */
 const shootMenu = (page: Page, name: string) => (process.env.COMPARE ? menu(page).screenshot({ path: `${process.env.COMPARE}/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	await stubPads(page);
 });
 
 test.describe('on a phone in landscape, 667x375', () => {

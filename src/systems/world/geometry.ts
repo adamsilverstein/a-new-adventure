@@ -125,6 +125,21 @@ export function spanRect(def: RoomDef, side: WallSide, [from, to]: [number, numb
 	}
 }
 
+/** How far short of the south wall's outer face an east or west wall's piece stops, metres. */
+export const WALL_CORNER_INSET = 0.02;
+
+/**
+ * The rect a wall span's piece is drawn in. The spans meet at the corners, so an east or west wall's
+ * south end would lie on the plane of the south wall's outer face, which faces the camera, and the two
+ * flicker (#442). Those pieces stop just short of it, inside the south wall. The collider keeps `spanRect`.
+ */
+export function wallPieceRect(def: RoomDef, side: WallSide, span: [number, number]): Rect {
+	const r = spanRect(def, side, span);
+	const southEnd = def.size.depth / 2 + WALL_THICKNESS;
+	if (isNorthSouth(side) || span[1] < southEnd) return r;
+	return { ...r, z: r.z - WALL_CORNER_INSET / 2, d: r.d - WALL_CORNER_INSET };
+}
+
 const edges = (r: Rect) => ({ x0: r.x - r.w / 2, x1: r.x + r.w / 2, z0: r.z - r.d / 2, z1: r.z + r.d / 2 });
 
 /**

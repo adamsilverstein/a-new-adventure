@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { addFinePointer, bootGame, gotoGame } from './game';
+import type { CDPSession, Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 
 /**
  * #424: the on-screen stick and buttons. Fingers are raw touch events (`Input.dispatchTouchEvent`), so the

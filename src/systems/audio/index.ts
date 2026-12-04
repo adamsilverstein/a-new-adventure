@@ -4,6 +4,7 @@ import { chimeKey } from './cues/chime';
 import { AudioEngine, type EngineOptions } from './engine';
 import type { Music } from './music';
 import { MusicDirector } from './music/director';
+import { MUSIC_LOAD_TRIES, MusicLoader } from './music-loader';
 import { PadPresses } from './pad';
 import { panFor } from './spatial';
 import { CoinGlints, Footsteps, listenForCues } from './triggers';
@@ -57,23 +58,27 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 			steps = new Footsteps(c, (cue, o) => engine.play(cue, o));
 			// The music starts with the context, on the first gesture. Its code loads
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
-			engine.whenReady((ac, mixer) => {
+			const musicLoader = new MusicLoader({
+				load: () => import('./music'),
+				disposed: () => disposed,
+				loaded: ({ Music }) => {
+					const ac = engine.audioContext!;
+					music = new Music(ac, engine.mixer!, { key, perfNow: () => performance.now() });
+					music.setState(director.state, ac.currentTime);
+					music.setPaused(paused);
+				},
+				failed: (err, attempt, final) => {
+					console.warn(`audio: the music failed to load (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
+					bus.emit('audio:music-failed', { attempt, final, message: err instanceof Error ? err.message : String(err) });
+				},
+			});
+			engine.whenReady(() => {
 				engine.warmCues();
-				import('./music')
-					.then(({ Music }) => {
-						if (disposed) return;
-						music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
-						music.setState(director.state, ac.currentTime);
-						music.setPaused(paused);
-					})
-					// A load that fails after dispose is nothing to report: in unit tests the environment is torn down
-					// under a slow import (#473). Before it, the game goes on without music rather than with an
-					// unhandled rejection: a chunk that fails to load is a network matter, not a crash.
-					.catch((err: unknown) => {
-						if (!disposed) console.warn('audio: the music failed to load', err);
-					});
+				musicLoader.start();
 			});
 			offs.push(
+				// A music load that failed tries again on the next room change (#473).
+				bus.on('room:entered', () => musicLoader.retry()),
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
 				),

@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { expect, test, type Browser, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Browser, Page } from '@playwright/test';
+import { bootGame, expect, hideGamepads, test, type GameHook } from './game';
 
 // The river seal's break and the troll's gift moment (#285), in the real ruined-bridge and river-seal.
 
@@ -236,7 +236,9 @@ test('the river seal breaks with the montage, then light runs to the portcullis 
 /** Record `run` at 960x540 and write it to docs/pr-media/285 as a gif and an mp4. */
 async function record(browser: Browser, baseURL: string, name: string, run: (page: Page) => Promise<void>): Promise<void> {
 	const dir = mkdtempSync(join(tmpdir(), 'ana-285-'));
+	// eslint-disable-next-line no-restricted-syntax -- it records video, which the fixture's context does not; the stub is added below.
 	const context = await browser.newContext({ baseURL, viewport: { width: 960, height: 540 }, recordVideo: { dir, size: { width: 960, height: 540 } } });
+	await hideGamepads(context);
 	const page = await context.newPage();
 	const started = Date.now();
 	let from = 0;

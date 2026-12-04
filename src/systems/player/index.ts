@@ -44,6 +44,8 @@ export function createPlayerSystem(): GameSystem {
 	let interactTarget: Interactable | null = null;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
+	/** A generation card is up (#479): input is ignored, so nothing pressed there acts unseen behind it. */
+	let card = false;
 
 	const handle: PlayerHandle = {
 		object: root,
@@ -203,6 +205,10 @@ export function createPlayerSystem(): GameSystem {
 				cinematic = null;
 				visual.kneeling = false;
 			});
+			// hud/ shows the card on generation:started and ends it with intro:finished, or at once with ?skipIntro=1 (as in touch/).
+			c.bus.on('generation:started', () => (card = !c.options.skipIntro));
+			c.bus.on('intro:finished', () => (card = false));
+			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('kingdom:reset', () => {
 				cinematic = null;
 				visual.kneeling = false;
@@ -211,6 +217,7 @@ export function createPlayerSystem(): GameSystem {
 			c.debug.expose('player', () => ({
 				controllable: handle.controllable,
 				cinematic,
+				card,
 				dashing: handle.dashing,
 				dashCharges: motor.dashCharges,
 				combo: motor.combo,
@@ -230,8 +237,8 @@ export function createPlayerSystem(): GameSystem {
 		},
 		update(dt) {
 			prev.copy(curr);
-			interactTarget = handle.controllable && !cinematic ? nearestInteractable() : null;
-			if (!handle.controllable || cinematic) {
+			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
+			if (!handle.controllable || cinematic || card) {
 				curr.copy(root.position);
 				return;
 			}

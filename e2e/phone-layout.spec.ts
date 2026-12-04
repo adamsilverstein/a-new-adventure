@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { expect, gotoGame, test, type GameHook } from './game';
 
 /**
  * #429, #450, #458: a phone held sideways, with and without a notch. Boxes, not pixels: each test reads

@@ -63,6 +63,22 @@ export interface SessionRecord {
 	runs: RunRecord[];
 	/** The renderer's quality step (#460) over the session. Absent in sessions recorded before it. */
 	quality?: SessionQuality;
+	/**
+	 * Each time the music's code failed to load (#473), oldest first. Empty when it loaded or never needed to.
+	 * One with `final: true` means the rest of the session had no music. Absent in sessions recorded before it.
+	 */
+	musicFailures?: MusicFailure[];
+}
+
+export interface MusicFailure {
+	/** Active ms into the session. */
+	msIntoSession: number;
+	/** Which load this was, 1-based; audio/ tries up to 3. */
+	attempt: number;
+	/** No tries left: no music for the rest of the session. */
+	final: boolean;
+	/** The error's message, as the browser gave it. */
+	message: string;
 }
 
 /** Where the quality step (core/quality.ts) left this session, and each step it took. */

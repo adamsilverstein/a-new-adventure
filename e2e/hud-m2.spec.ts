@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 
 type HudState = {
 	barks: string[];
@@ -90,6 +90,33 @@ test.describe('hud M2', () => {
 		await expect(bar).toHaveAttribute('data-state', 'resolved');
 		await expect(bar).toContainText(/old stag spared/i);
 		await expect(bar).toBeHidden({ timeout: 6_000 });
+	});
+
+	test('the death veil dims the guardian bar with the rest of the HUD (#480)', async ({ page }) => {
+		await bootGame(page, 'hud-guardian-veil');
+		await g(page, (h) => {
+			const room = h.ctx.entities.currentRoomId;
+			h.ctx.entities.damageables.add({
+				id: `${room}:old-stag`, team: 'enemy', kind: 'enemy', subkind: 'old-stag', roomId: room,
+				radius: 1, maxHealth: 20, health: 20, position: () => ({ x: 0, y: 1, z: -6 }),
+			});
+			h.emit('guardian:encountered', { guardianId: 'old-stag', roomId: room, disposition: 'wary', generation: 1 });
+		});
+		const bar = page.locator('.hud-guardian');
+		await expect(bar).toHaveAttribute('data-state', 'fight');
+		await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+		await expect(page.locator('.hud-veil[data-mode="death"]')).toBeVisible();
+		await expect(bar).toBeVisible();
+		// The veil takes no pointer, so paint order is read from the page: with no z-index anywhere in the HUD,
+		// whatever comes after the veil is drawn over it. The bar should sit before it, as the hearts do.
+		const underVeil = await page.evaluate(() => {
+			const veil = document.querySelector('.hud-veil')!;
+			return ['.hud-guardian', '.hud-hearts'].map((sel) => {
+				const el = document.querySelector(sel)!;
+				return Boolean(veil.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_PRECEDING) && getComputedStyle(el).zIndex === 'auto';
+			});
+		});
+		expect(underVeil).toEqual([true, true]);
 	});
 
 	test('the slain stag\'s fawn is named by its form, not the guardian id', async ({ page }) => {

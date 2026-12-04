@@ -386,6 +386,8 @@ export function createHudSystem(): GameSystem {
 		// The chronicle line stays under the Continue prompt, where there's time to read it.
 		if (handoff) showPrompt();
 		else {
+			// Drop presses latched under the card, so the one that passed it doesn't reach the heir (#479).
+			ctx.input.endStep();
 			veil.hidden = true;
 			showChronicle(null);
 			showTurn(null);
@@ -567,7 +569,8 @@ export function createHudSystem(): GameSystem {
 		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
-			if (ctx.entities.player?.controllable) {
+			// Not under a card or the veil: the heir doesn't act there, so nothing is tried (#479).
+			if (ctx.entities.player?.controllable && cardTime < 0 && veil.hidden) {
 				const m = input.move();
 				if (m.x !== 0 || m.y !== 0) teach.mark('move', starting);
 				// Use is ticked off by a press that reaches something (player:interact below), not by any press (#449).
@@ -635,7 +638,9 @@ export function createHudSystem(): GameSystem {
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			root.querySelector('.hud-toasts')!.append(teach.root);
 			root.querySelector('.hud-tl')!.append(dash.root);
-			root.append(spell.root, guardian.root);
+			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
+			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
+			root.append(spell.root);
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {

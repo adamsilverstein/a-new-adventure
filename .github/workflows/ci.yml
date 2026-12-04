@@ -42,8 +42,15 @@ jobs:
         with:
           sparse-checkout: package-lock.json
           sparse-checkout-cone-mode: false
+      # Fails here, naming the lockfile, rather than as "manifest unknown" when the e2e job starts its container.
       - id: version
-        run: echo "image=mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" >> "$GITHUB_OUTPUT"
+        run: |
+          version=$(jq -er '.packages["node_modules/@playwright/test"].version | select(type == "string" and . != "")' package-lock.json) \
+            || { echo "::error file=package-lock.json::No @playwright/test version in package-lock.json"; exit 1; }
+          image="mcr.microsoft.com/playwright:v${version}-noble"
+          docker manifest inspect "$image" > /dev/null \
+            || { echo "::error file=package-lock.json::$image is not on MCR. Check the @playwright/test version in package-lock.json"; exit 1; }
+          echo "image=$image" >> "$GITHUB_OUTPUT"
 
   # Over an hour of e2e on one worker (#159), so it runs in four shards side by side. --shard splits by
   # test count in file order, not by time, so the shards are uneven. With three, the first and last ran

@@ -156,16 +156,15 @@ for (const viewport of [SMALLEST, PHONE]) {
 			const seen = () =>
 				menu(page).evaluate((root) => {
 					const panel = root.querySelector<HTMLElement>('#panel-settings')!.getBoundingClientRect();
-					// A slider a thumb can reach: its top in view and its middle above the fold. In CI's Playwright container the
-					// fonts run taller, and at 568x320 the second slider's foot sits 12 px under the fold with its middle 10 px above.
+					// The slider a thumb slides along, whole in the panel's view: its label may sit just above the fold (Linux fonts in CI run a little taller).
 					const sliders = [...root.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter((el) => {
 						const box = el.getBoundingClientRect();
-						return box.top >= panel.top - 1 && (box.top + box.bottom) / 2 <= panel.bottom;
+						return box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1;
 					});
 					return { sliders: sliders.length, foot: root.querySelector<HTMLElement>('.ana-menu-foot')!.getBoundingClientRect().height };
 				});
 			const now = await seen();
-			expect(now.sliders, 'sliders a thumb can reach').toBeGreaterThanOrEqual(2);
+			expect(now.sliders, 'whole sliders in view').toBeGreaterThanOrEqual(2);
 			expect(now.foot, 'the empty status line').toBeLessThanOrEqual(1);
 			// Something to say: the line opens to it.
 			await page.evaluate(() => {

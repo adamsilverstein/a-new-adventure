@@ -830,9 +830,15 @@ export function createHudSystem(): GameSystem {
 				known.deflected = true;
 				c.kingdom.save();
 				if (teach.mode !== 'deflect') return;
-				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
-				holdTeach();
-				teach.deflected();
+				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
+				if (deflectUnseen) {
+					deflectUnseen = false;
+					teach.hide();
+				} else {
+					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+					holdTeach();
+					teach.deflected();
+				}
 				// Read out either way: the hint was, when the caster came.
 				announce(t('hud.announce.deflected'));
 			});

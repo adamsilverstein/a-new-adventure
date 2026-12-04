@@ -68,7 +68,7 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 					music.setPaused(paused);
 				},
 				failed: (err, attempt, final) => {
-					console.warn(`audio: the music failed to load (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
+					console.warn(`audio: the music failed to load or start (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
 					bus.emit('audio:music-failed', { attempt, final, message: err instanceof Error ? err.message : String(err) });
 				},
 			});

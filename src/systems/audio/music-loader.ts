@@ -7,7 +7,7 @@ export interface MusicLoaderHooks<M> {
 	/** The system has been disposed: a load that settles after this is dropped either way. */
 	disposed: () => boolean;
 	loaded: (module: M) => void;
-	/** A load failed while the game ran. `final` once there is no try left. */
+	/** A load failed while the game ran, or `loaded` threw. `final` once nothing more will be tried. */
 	failed: (err: unknown, attempt: number, final: boolean) => void;
 }
 
@@ -38,8 +38,14 @@ export class MusicLoader<M> {
 			.then((module) => {
 				this.loading = false;
 				if (this.hooks.disposed()) return;
+				// Either way nothing more is loaded. A player that fails to build from code that did load would
+				// fail the same way again, so that is final, not a load to retry (#489 review).
 				this.done = true;
-				this.hooks.loaded(module);
+				try {
+					this.hooks.loaded(module);
+				} catch (err) {
+					this.hooks.failed(err, attempt, true);
+				}
 			})
 			// After dispose the failure is nothing to report: in unit tests the environment is torn down under a
 			// slow import (#473). Before it, the game goes on without music rather than with an unhandled rejection.

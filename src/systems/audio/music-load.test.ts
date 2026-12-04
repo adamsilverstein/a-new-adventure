@@ -22,7 +22,10 @@ let failFirst = Infinity;
 /** The real Music would build a whole score on the fake context; a stand-in says it was made. */
 class StubMusic {
 	static made = 0;
+	/** Make the constructor throw, as a player that can't build on this context would. */
+	static breaks = false;
 	constructor() {
+		if (StubMusic.breaks) throw new Error('cannot build');
 		StubMusic.made++;
 	}
 	setState(): void {}
@@ -40,6 +43,7 @@ beforeEach(() => {
 	loads = 0;
 	failFirst = Infinity;
 	StubMusic.made = 0;
+	StubMusic.breaks = false;
 	vi.resetModules();
 	vi.doMock('./music', () => {
 		loads++;
@@ -137,6 +141,20 @@ describe('the music failing to load (#485)', () => {
 		t.room();
 		await settle();
 		expect(loads).toBe(0);
+		t.audio.dispose!();
+	});
+
+	it('says it has given up, and tries no more, when the code loads but the player fails to build', async () => {
+		failFirst = 0;
+		StubMusic.breaks = true;
+		const t = await boot();
+		t.gesture();
+		await settle();
+		expect(t.failed).toEqual([{ attempt: 1, final: true, message: 'cannot build' }]);
+		expect(String(t.warn.mock.calls[0]![0])).toContain('giving up');
+		t.room();
+		await settle();
+		expect(loads).toBe(1);
 		t.audio.dispose!();
 	});
 });

@@ -63,9 +63,21 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 				disposed: () => disposed,
 				loaded: ({ Music }) => {
 					const ac = engine.audioContext!;
-					music = new Music(ac, engine.mixer!, { key, perfNow: () => performance.now() });
-					music.setState(director.state, ac.currentTime);
-					music.setPaused(paused);
+					// Built aside and kept only once it has started: a player that throws half-way is never updated
+					// each frame. Its throw reaches MusicLoader, which reports it as final.
+					const player = new Music(ac, engine.mixer!, { key, perfNow: () => performance.now() });
+					try {
+						player.setState(director.state, ac.currentTime);
+						player.setPaused(paused);
+					} catch (err) {
+						try {
+							player.dispose();
+						} catch {
+							// Already broken; the first error is the one worth reporting.
+						}
+						throw err;
+					}
+					music = player;
 				},
 				failed: (err, attempt, final) => {
 					console.warn(`audio: the music failed to load or start (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);

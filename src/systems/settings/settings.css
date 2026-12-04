@@ -1071,11 +1071,12 @@
 }
 
 /*
- * In those narrowed rooms a name's words stop growing at 16 px, and a word still too long breaks rather than
- * running over the room's border (#472). The room's label carries the whole name either way.
+ * In those narrowed rooms a name's words stop growing at 13 px, the size that fits "Village square" in a room at
+ * 200% text on a 568x320 phone, and a word still too long breaks rather than running over the room's border (#472).
+ * The line under the map names the room at the player's own size, and the room's label carries the whole name.
  */
 .ana-menu[data-device='touch'] .map-room {
-	font-size: min(0.8em, 16px);
+	font-size: min(0.8em, 13px);
 }
 
 .ana-menu[data-device='touch'] .map-name {

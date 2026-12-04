@@ -1,7 +1,7 @@
 import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, PAUSED_LEVEL } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
@@ -12,6 +12,12 @@ import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 import type { STEMS } from './score';
 import { LOOP_BEATS, SCORE, secondsPerBeat } from './score';
 import { LOOKAHEAD, notesBetween, Sequencer, type ScheduledNote } from './sequencer';
+
+/**
+ * Tests here render guitar notes inline, up to about 150 ms each on an idle machine. On a loaded one (e2e and
+ * other suites alongside) they ran past Vitest's 5 s default (#473), so this file gives them more room.
+ */
+vi.setConfig({ testTimeout: 30_000 });
 
 const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 

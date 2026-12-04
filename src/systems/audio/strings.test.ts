@@ -10,6 +10,12 @@ import { MAX_NOTES, StringBank, stringBank, STRING_RATE, type NoteWorker } from 
 import { MUTED, noteDamping, noteSustain, NYLON, renderString, seededFor, sympatheticStrings, TWELVE } from './strings';
 import { makeNoise, Synth } from './synth';
 
+/**
+ * Tests here render guitar notes inline, up to about 150 ms each on an idle machine. On a loaded one (e2e and
+ * other suites alongside) they ran past Vitest's 5 s default (#473), so this file gives them more room.
+ */
+vi.setConfig({ testTimeout: 30_000 });
+
 const RATE = 16000;
 
 /** Level of `hz` in `data` (Goertzel), over the first `seconds`. */

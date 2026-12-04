@@ -19,6 +19,12 @@ import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
 import { GLINT_EVERY, GLINT_RANGE, STEP_GAIN, STEP_LENGTH, STEP_MIN_SPEED } from './triggers';
 import { VoicePool } from './voices';
 
+/**
+ * Tests here render guitar notes inline, up to about 150 ms each on an idle machine. On a loaded one (e2e and
+ * other suites alongside) they ran past Vitest's 5 s default (#473), so this file gives them more room.
+ */
+vi.setConfig({ testTimeout: 30_000 });
+
 const defaults = { volume: DEFAULT_SETTINGS.volume, musicVolume: DEFAULT_SETTINGS.musicVolume, sfxVolume: DEFAULT_SETTINGS.sfxVolume };
 
 function engine(fake = new FakeAudioContext(), warn = vi.fn()) {

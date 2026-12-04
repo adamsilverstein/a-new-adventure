@@ -195,8 +195,10 @@ test('the river brings in its own music layer and its water bed, and leaving let
 	await page.waitForFunction(() => (window.__game as unknown as { music: RiverSnap }).music.river.bubbles > 3);
 	const atRiver = await snap();
 	expect(atRiver.state.area).toBe('river');
-	expect(atRiver.gains).toMatchObject({ river: 1, explore: 0 });
 	expect(atRiver.river.running).toBe(true);
+	// Its music is the code-built river until the recorded instruments have loaded, then the guitar and klezmer blend (#474).
+	await page.waitForFunction(() => (window.__game as unknown as { music: { recorded: boolean } }).music.recorded);
+	expect((await snap()).gains).toMatchObject({ river: 0, explore: 0, riverBed: 1, riverGuest: 1 });
 	expect(atRiver.river.level).toBeGreaterThan(0);
 
 	// The bed is on the effects bus: the music slider leaves the river running.
@@ -206,7 +208,7 @@ test('the river brings in its own music layer and its water bed, and leaving let
 
 	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
 	await page.waitForFunction(() => (window.__game as unknown as { music: RiverSnap }).music.river.level === 0);
-	expect((await snap()).gains.river).toBe(0);
+	expect((await snap()).gains).toMatchObject({ river: 0, riverBed: 0, riverGuest: 0 });
 });
 
 test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({ page }) => {

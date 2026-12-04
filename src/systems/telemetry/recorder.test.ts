@@ -792,3 +792,20 @@ describe('the quality step (#460)', () => {
 		expect(t.rec.session.quality!.changes[0]!.msIntoSession).toBe(1000);
 	});
 });
+
+describe('the music failing to load (#473)', () => {
+	it('records each failure, so a session that went on without music shows in the export', () => {
+		const t = setup();
+		expect(t.rec.session.musicFailures).toEqual([]);
+		t.advance(3000);
+		t.bus.emit('audio:music-failed', { attempt: 1, final: false, message: 'Failed to fetch dynamically imported module' });
+		t.advance(9000);
+		t.bus.emit('audio:music-failed', { attempt: 3, final: true, message: 'x'.repeat(500) });
+		const f = t.rec.session.musicFailures!;
+		expect(f[0]).toEqual({ msIntoSession: 3000, attempt: 1, final: false, message: 'Failed to fetch dynamically imported module' });
+		expect(f[1]).toMatchObject({ msIntoSession: 12_000, attempt: 3, final: true });
+		// A long message is cut, so one bad error can't swell the save.
+		expect(f[1]!.message).toHaveLength(200);
+		expect(t.rec.dirty).toBe(true);
+	});
+});

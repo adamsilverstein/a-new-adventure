@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
 import { HOLE_WALL_INSET } from './ground';
 import { kit } from './index';
-import { DOOR_POST_INSET } from './village';
+import { DOOR_POST_INSET, STONE_STAGGER, STONE_STAGGER_LEVELS } from './village';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -130,6 +130,22 @@ describe('kit', () => {
 		const found = findCoplanar(piece, { views, occlusion: true });
 		// A well's roof boards and a deck's skewed planks meet in slivers of a few cm², too small to see.
 		expect(found.filter((f) => f.cm2 > 20)).toEqual([]);
+	});
+
+	it('keeps long stone walls\' proud stones set into the wall, none on another\'s plane (#442 review)', () => {
+		// A stone is 6 cm deep and stands 2 cm proud: one more than 1 cm prouder and its back leaves the wall.
+		expect((STONE_STAGGER_LEVELS - 1) * STONE_STAGGER).toBeLessThan(0.01);
+		const thick = 0.5;
+		const views = [new Vector3(0, -1, -1), new Vector3(0, -1, 1)];
+		for (const seed of [1, 4, 9, 23]) {
+			const wall = kit.stoneWall({ w: 24, d: thick, h: 3, seed });
+			// Below the ivy, which hangs from 70% of the height: only the slab, stones and course lines.
+			const p = positions(wall)[0]!;
+			let front = 0;
+			for (let i = 0; i < p.length; i += 3) if (p[i + 1]! < 1.2) front = Math.max(front, Math.abs(p[i + 2]!));
+			expect(front - thick / 2, `seed ${seed}`).toBeLessThan(0.06);
+			expect(findCoplanar(wall, { views }).filter((f) => f.cm2 > 1), `seed ${seed}`).toEqual([]);
+		}
 	});
 
 	it('samples ground colour in room space, so slabs either side of a pit match', () => {

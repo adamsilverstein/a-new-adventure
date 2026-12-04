@@ -114,6 +114,10 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	return wrap('kit:house', p);
 }
 
+/** How much prouder each overlapping wall stone stands than the one under it, metres, and how many steps there are. */
+export const STONE_STAGGER = 0.0015;
+export const STONE_STAGGER_LEVELS = 6;
+
 /**
  * A stone wall segment filling a footprint: footing, coursed stone with a few
  * proud stones, a capstone row, and ivy here and there. Village boundary
@@ -139,14 +143,20 @@ export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 	}
 	// Proud stones on both faces, and course lines.
 	const stones = Math.round(len * h * 0.35);
+	const placed: { face: number; t: number; y: number; sw: number; sh: number; level: number }[] = [];
 	for (let i = 0; i < stones; i++) {
 		const t = (p.rng.next() - 0.5) * (len - 0.4);
 		const y = 0.15 + p.rng.next() * (h - 0.35);
 		const face = p.rng.next() < 0.5 ? -1 : 1;
 		const sw = 0.3 + p.rng.next() * 0.3;
 		const sh = 0.16 + p.rng.next() * 0.1;
-		// Each stone 1.5 mm prouder than the last, so two that overlap never share a front face (#442).
-		const o = (face * thick) / 2 + face * (0.02 + i * 0.0015);
+		// A stone that overlaps one already on its face stands a step prouder or less proud, so the two never
+		// share a front face (#442). The steps stay under the 1 cm a stone is set into the wall, so none floats off it.
+		const taken = new Set(placed.filter((q) => q.face === face && Math.abs(q.t - t) < (q.sw + sw) / 2 && Math.abs(q.y - y) < (q.sh + sh) / 2).map((q) => q.level));
+		let level = 0;
+		while (taken.has(level) && level < STONE_STAGGER_LEVELS - 1) level++;
+		placed.push({ face, t, y, sw, sh, level });
+		const o = (face * thick) / 2 + face * (0.02 + level * STONE_STAGGER);
 		p.add(new BoxGeometry(along ? sw : 0.06, sh, along ? 0.06 : sw), {
 			color: p.rng.next() < 0.5 ? PALETTE.stone : 0xa89c90,
 			at: along ? [t, y, o] : [o, y, t],

@@ -67,13 +67,21 @@ export const SOURCES = {
 		licence: 'CC0 1.0',
 		download: 'https://cdn.freesound.org/previews/352/352719_6513636-hq.mp3',
 	},
-	'short-whooshes': {
-		title: 'Short Whoosh, 13x',
-		author: 'Kinoton',
+	'cable-whoosh': {
+		title: 'Clean fast Swoosh',
+		author: 'Danjocross',
 		site: 'Freesound',
-		url: 'https://freesound.org/people/Kinoton/sounds/427979/',
+		url: 'https://freesound.org/people/Danjocross/sounds/507466/',
 		licence: 'CC0 1.0',
-		download: 'https://cdn.freesound.org/previews/427/427979_2247456-hq.mp3',
+		download: 'https://cdn.freesound.org/previews/507/507466_2977885-hq.mp3',
+	},
+	'pipe-whooshes': {
+		title: 'Several low fast swooshes',
+		author: 'Danjocross',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/Danjocross/sounds/507470/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/507/507470_2977885-hq.mp3',
 	},
 	'pot-break': {
 		title: 'Breaking pot short',
@@ -129,6 +137,8 @@ export interface SampleRecipe {
 	length: number;
 	/** Decibels taken off the sharpest peaks (6 when left out), for recordings spikier than the game's limiter likes. */
 	limit?: number;
+	/** Peak level in dBFS (-1 when left out): lower for a take that would otherwise stand out from its cue's others. */
+	peak?: number;
 	layers: Layer[];
 }
 
@@ -138,12 +148,12 @@ const Gb3 = { source: 'guitar-d-string', start: 42.045, length: 0.3, semis: 0.15
 
 /**
  * Effects family A from #434, dry and woody (#474). Each file is mono and
- * peaks at -1 dBFS; a cue's own `SAMPLE_GAIN` sets how loud it plays.
+ * peaks at -1 dBFS (or its `peak`); a cue's own `SAMPLE_GAIN` sets how loud it plays.
  */
 export const SAMPLES = {
 	'swing-1': { length: 0.28, layers: [{ source: 'stick-swing', trim: true }] },
-	'swing-2': { length: 0.28, layers: [{ source: 'short-whooshes', start: 1.3, length: 0.6, trim: true }] },
-	'swing-3': { length: 0.28, layers: [{ source: 'short-whooshes', start: 3.45, length: 0.6, trim: true, semis: -1 }] },
+	'swing-2': { length: 0.28, layers: [{ source: 'cable-whoosh', trim: true }] },
+	'swing-3': { length: 0.28, peak: -3.4, layers: [{ source: 'pipe-whooshes', start: 0.85, length: 0.6, trim: true }] },
 	'hit-1': { length: 0.28, layers: [{ source: 'wood-3', trim: true }, { source: 'book-place-1', trim: true, at: 0.005, gain: 0.6 }] },
 	'hit-2': { length: 0.28, layers: [{ source: 'wood-1', trim: true }, { source: 'book-place-2', trim: true, at: 0.005, gain: 0.6 }] },
 	'hit-3': { length: 0.28, layers: [{ source: 'wood-2', trim: true }, { source: 'book-place-3', trim: true, at: 0.005, gain: 0.6 }] },

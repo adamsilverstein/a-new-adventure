@@ -7,7 +7,9 @@ import { gotoGame, type GameHook } from './game';
  */
 
 /** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=after npx playwright test e2e/phone-layout.spec.ts`. */
-const MEDIA = 'docs/pr-media/429';
+const MEDIA = process.env.SHOT_DIR ?? 'docs/pr-media/429';
+/** Text sizes for the shots, e.g. `SHOT_SCALES=1.5,2` (#472). */
+const SHOT_SCALES = (process.env.SHOT_SCALES ?? '1,2').split(',').map(Number);
 const CAPTURE = process.env.CAPTURE ?? '';
 
 type Hook = GameHook & {
@@ -207,7 +209,7 @@ test.describe('PR shots', () => {
 		['667x375', SE],
 		['568x320', SMALL],
 	] as const) {
-		for (const scale of [1, 2]) {
+		for (const scale of SHOT_SCALES) {
 			test(`${label} at ${scale * 100}% text`, async ({ page }) => {
 				await page.setViewportSize(view);
 				const name = (what: string) => `${MEDIA}/${CAPTURE}-${label}-${scale * 100}-${what}.png`;
@@ -223,6 +225,10 @@ test.describe('PR shots', () => {
 				await game(page, (g) => g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
 				await page.waitForTimeout(900);
 				await page.screenshot({ path: name('play') });
+				// The Cast line on its own, once the item's toast has gone.
+				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 20_000 });
+				await page.waitForTimeout(600);
+				await page.screenshot({ path: name('play-cast') });
 				await game(page, (g) => g.do('openMenu'));
 				await page.waitForTimeout(400);
 				await page.screenshot({ path: name('menu-settings') });

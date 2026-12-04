@@ -8,7 +8,9 @@ import { gotoGame } from './game';
  * keeps its height. Fingers are raw touch events, and everything read is DOM, so each test boots with
  * `renderer=none`. Shots keep the renderer: `CAPTURE=after npx playwright test e2e/menu-large-text.spec.ts`.
  */
-const MEDIA = 'docs/pr-media/458';
+const MEDIA = process.env.SHOT_DIR ?? 'docs/pr-media/458';
+/** Text sizes for the shots, e.g. `SHOT_SCALES=1.5,2` (#472). */
+const SHOT_SCALES = (process.env.SHOT_SCALES ?? '1,2').split(',').map(Number);
 const CAPTURE = process.env.CAPTURE;
 const RENDERER = CAPTURE ? '' : '&renderer=none';
 
@@ -225,7 +227,7 @@ test.describe('PR shots', () => {
 	] as const) {
 		test.describe(label, () => {
 			test.use({ hasTouch: true, viewport });
-			for (const scale of [1, 2]) {
+			for (const scale of SHOT_SCALES) {
 				test(`the menu at ${scale * 100}% text`, async ({ page }) => {
 					await boot(page, `large-text-shots-${viewport.width}-${scale}`);
 					const cdp = await page.context().newCDPSession(page);

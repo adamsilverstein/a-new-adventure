@@ -125,6 +125,12 @@
 		grid-area: 1 / 2;
 	}
 
+	/* A set line height, so the line over the slider is as tall with Linux's fonts as with the Mac's (#472). */
+	.ana-slider label,
+	.ana-slider output {
+		line-height: 1.15;
+	}
+
 	/* Under its own label a thumb's height is enough: 2.5em of slider at 200% text left room for one row (#472). */
 	.ana-menu[data-device='touch'] .ana-slider input[type='range'] {
 		block-size: var(--tap);
@@ -929,11 +935,16 @@
 
 /* A little less air above each section on a short screen, so a second slider fits at 200% text on a 568x320 phone (#472). */
 .ana-menu[data-compact] #panel-settings {
-	padding-block-start: 0.25em;
+	padding-block-start: 0;
 }
 
 .ana-menu[data-compact] .ana-section {
 	margin-block-start: 0.4em;
+	padding-block-start: 0.25em;
+}
+
+.ana-menu[data-compact] .ana-section legend {
+	line-height: 1.15;
 }
 
 /*

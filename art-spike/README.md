@@ -15,6 +15,7 @@ One medium-poly heir at three ages (young, adult, old) on one shared rig, with w
 | `sheet.html`, `src/sheet.ts` | Contact-sheet viewer for the game's heir in `src/art` (#51), under the game's lights and camera |
 | `scripts/sheet.mjs` | `npm run art:capture`: young, adult and old at game distance and portrait, into `screenshots/sheet/contact-sheet.png` |
 | `scripts/village.mjs` | `npm run art:village`: the real game's village at 1280x720 with the three heirs standing in it |
+| `scripts/coplanar.mjs` | `npm run art:coplanar`: faces that share a plane in every room, and how many pixels each pair fights over, close up from the game camera's heading (#442). Run it after adding or changing a kit piece |
 | `public/glb/` | Exported heirs, about 330 KiB each |
 | `screenshots/` | Review screenshots |
 

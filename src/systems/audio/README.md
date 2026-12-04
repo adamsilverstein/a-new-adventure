@@ -31,13 +31,13 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
 | `smash-pot` | sfx | *recorded:* a clay pot breaking (code-built until it loads: ceramic shards over a small thump) | juice/, pots and other unknown breakables |
-| `smash-crate` | sfx | hollow wooden knock and splinters | juice/, crates and barrels |
-| `smash-stone` | sfx | low crack and gravel | juice/, stone props that are not walls |
-| `smash-bramble` | sfx | crackle of dry snaps and a leafy swish | juice/, brambles |
-| `smash-log` | sfx | soft dull give and a crumble | juice/, rotten logs |
-| `crunch` | sfx | crunch with a falling puff; three takes (as written, softer and lower, dry with splinters) | juice/, enemy death |
-| `boom` | sfx | long low rubble and raining gravel | juice/, walls |
-| `thud` | sfx | short knock | juice/, a chipped wall, a landing |
+| `smash-crate` | sfx | *recorded:* a wooden crate breaking (code-built until it loads: hollow wooden knock and splinters) | juice/, crates and barrels |
+| `smash-stone` | sfx | *recorded:* a brick dropped on bricks and small stones crumbling (code-built until it loads: low crack and gravel) | juice/, stone props that are not walls |
+| `smash-bramble` | sfx | *recorded:* small dry branches snapping (code-built until it loads: crackle of dry snaps and a leafy swish) | juice/, brambles |
+| `smash-log` | sfx | *recorded:* a dull wooden knock, an old trunk splitting and a crumble (code-built until it loads: soft dull give and a crumble) | juice/, rotten logs |
+| `crunch` | sfx | *recorded:* three takes, frozen celery breaking, a pepper crushed and a hard candy bitten (code-built until they load: a crunch with a falling puff; as written, softer and lower, dry with splinters) | juice/, enemy death |
+| `boom` | sfx | *recorded:* gravel falling over a brick dropped and slowed (code-built until it loads: long low rubble and raining gravel) | juice/, walls |
+| `thud` | sfx | *recorded:* a short wooden knock (code-built until it loads) | juice/, a chipped wall, a landing |
 | `hit` | sfx | *recorded:* a wooden knock over a leather thump, three takes (code-built until they load: a punchy knock with a bright edge, a heavier duller blow, a glancing crack) | juice/, enemy hit |
 | `whoosh` | sfx | *recorded:* a scuff and a stick swished through the air (code-built until it loads: an airy swoosh) | juice/, dash |
 | `hurt` | sfx | *recorded:* a punch and a sour second on the guitar, F and G flat (code-built until it loads: a falling sting with a sour second) | juice/, heir damaged or dies |
@@ -114,13 +114,13 @@ Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](trigge
 
 ## Recorded samples
 
-Since #474 (D49) eight cues play recordings: `swing`, `hit`, `smash-pot`, `whoosh`, `jingle`, `chest-open`, `hurt` and `door`, effects family A from the #434 listening pack (dry and woody).
+Since #474 (D49) fifteen cues play recordings, effects family A from the #434 listening pack (dry and woody): `swing`, `hit`, `smash-pot`, `whoosh`, `jingle`, `chest-open`, `hurt` and `door`, then the rest of the impacts (`smash-crate`, `smash-stone`, `smash-bramble`, `smash-log`, `crunch`, `boom`, `thud`).
 
 - **Sources and credits:** [`samples/sources.ts`](samples/sources.ts) lists every recording (title, author, page, licence, where to fetch it) and how each sample is cut from them. audio/ registers the list with `@core/credits` in init, and the pause menu's Credits section shows it. Only CC0 or free-for-any-use recordings, and nothing from an audio generation model. A recording ships only with an entry there: `samples/samples.test.ts` fails otherwise.
 - **Files:** [`samples/files/`](samples/files/), mono 96 kbps MP3s, 76 KB for the twelve. Each is built by `node scripts/run.mjs src/systems/audio/tools/build-samples.ts` (needs ffmpeg and unzip; it fetches the recordings once into `.cache/audio-sources/`): the layers cut, trimmed, pitched and placed, the sharpest peaks limited (6 dB; 10 for the coin and the door and 14 for the pot, whose spikes otherwise clip at the loudest settings), then peaked at -1 dBFS (the third swing at -3.4, so it sits with the other two).
 - **Loading:** the engine starts fetching the files when it is made and decodes them on the context after the first gesture ([`samples/bank.ts`](samples/bank.ts)), trimming any silence the encoder left in front. A cue whose sample hasn't decoded yet, or never will (no WebAudio decode, a failed fetch), plays its code-built sound, so nothing waits on the files. The debug hook's `samples` counts the decoded ones.
 - **Playing:** a cue's `play` calls `s.sample(t, id, gain, pitch)` first and returns if it played. The cue's pitch spread, ladder and takes work as before: pitch is the playback rate.
-- **Levels:** `samples/gains.ts` sets each cue's `SAMPLE_GAIN` so the recording sounds about as loud as the code-built cue did (within 1.5 dB, RMS over the part within 30 dB of the peak). The pot sits 1.5 dB under its match so it never clips at the loudest settings (`audio.spec.ts`). `node src/systems/audio/tools/render-samples.mjs <out-dir>` prints both levels and the gain that matches, and writes the before and after listening pack.
+- **Levels:** `samples/gains.ts` sets each cue's `SAMPLE_GAIN` so the recording sounds about as loud as the code-built cue did (within 1.5 dB, RMS over the part within 30 dB of the peak). The pot sits 1.5 dB under its match so it never clips at the loudest settings (`audio.spec.ts`), and so does each impact whose recording is spikier than its code-built cue: no sample cue plays above 0.9, so the stone sits 6.5 dB under its match, the wall 7.9, the crunch 2 to 5, the log and the thud about 3. `node src/systems/audio/tools/render-samples.mjs <out-dir>` prints both levels and the gain that matches, and writes the before and after listening pack.
 - **Length:** a recording runs longer than the synthesis did, so these cues' `maxLength` went up (the pot to 1 s, the door to 1.15 s). The sample at the bottom of the cue's pitch spread still fits; the unit test checks it.
 
 ## Mixer

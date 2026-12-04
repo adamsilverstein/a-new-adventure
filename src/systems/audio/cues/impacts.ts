@@ -26,8 +26,9 @@ export const IMPACT_CUES = {
 	'smash-crate': {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.4,
+		maxLength: 0.78,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'smash-crate', SAMPLE_GAIN['smash-crate'] * gain, pitch)) return;
 			s.tone(t, 'triangle', 230 * pitch, 120 * pitch, 0.12, 0.6 * gain);
 			s.tone(t, 'sine', 110 * pitch, 50, 0.16, 0.55 * gain);
 			s.noiseBurst(t, 0.15, 1000 * pitch, 450 * pitch, 0.45 * gain, 3);
@@ -38,8 +39,9 @@ export const IMPACT_CUES = {
 	'smash-stone': {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.6,
+		maxLength: 0.78,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'smash-stone', SAMPLE_GAIN['smash-stone'] * gain, pitch)) return;
 			s.noiseBurst(t, 0.3, 1300 * pitch, 220, 0.6 * gain, 1);
 			s.tone(t, 'sine', 95 * pitch, 40, 0.25, 0.65 * gain);
 			s.ticks(t + 0.04, 8, 0.3, 1300, 2800, 0.25 * gain);
@@ -49,8 +51,9 @@ export const IMPACT_CUES = {
 	'smash-bramble': {
 		bus: 'sfx',
 		jitter: 0.1,
-		maxLength: 0.4,
+		maxLength: 0.56,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'smash-bramble', SAMPLE_GAIN['smash-bramble'] * gain, pitch)) return;
 			s.ticks(t, 11, 0.16, 3500 * pitch, 7000 * pitch, 1.1 * gain);
 			s.noiseBurst(t, 0.22, 2600 * pitch, 1500 * pitch, 0.75 * gain, 0.7, 0.02);
 			s.tone(t, 'triangle', 420 * pitch, 260 * pitch, 0.05, 0.6 * gain);
@@ -60,8 +63,9 @@ export const IMPACT_CUES = {
 	'smash-log': {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.6,
+		maxLength: 0.66,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'smash-log', SAMPLE_GAIN['smash-log'] * gain, pitch)) return;
 			s.tone(t, 'sine', 140 * pitch, 55, 0.2, 0.7 * gain);
 			s.noiseBurst(t, 0.34, 600 * pitch, 180, 0.5 * gain, 1);
 			s.ticks(t + 0.05, 6, 0.3, 700, 1500, 0.3 * gain);
@@ -73,6 +77,7 @@ export const IMPACT_CUES = {
 		jitter: 0.08,
 		maxLength: 0.5,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'crunch-1', SAMPLE_GAIN.crunch * gain, pitch)) return;
 			s.noiseBurst(t, 0.2, 2600 * pitch, 500 * pitch, 0.6 * gain, 2);
 			s.tone(t, 'sine', 150 * pitch, 45, 0.14, 0.6 * gain);
 			s.noiseBurst(t + 0.035, 0.06, 4200 * pitch, 2000, 0.25 * gain, 6);
@@ -81,6 +86,7 @@ export const IMPACT_CUES = {
 		variants: [
 			// Softer and lower, with a longer puff.
 			(s, t, pitch, gain) => {
+				if (s.sample(t, 'crunch-2', SAMPLE_GAIN.crunch * gain, pitch)) return;
 				s.noiseBurst(t, 0.22, 1800 * pitch, 360 * pitch, 0.66 * gain, 1.7);
 				s.tone(t, 'sine', 130 * pitch, 42, 0.16, 0.62 * gain);
 				s.noiseBurst(t + 0.04, 0.07, 2800 * pitch, 1400, 0.22 * gain, 5);
@@ -88,6 +94,7 @@ export const IMPACT_CUES = {
 			},
 			// Dry and brittle, with a few splinters.
 			(s, t, pitch, gain) => {
+				if (s.sample(t, 'crunch-3', SAMPLE_GAIN.crunch * gain, pitch)) return;
 				s.noiseBurst(t, 0.17, 3500 * pitch, 750 * pitch, 0.62 * gain, 2.3);
 				s.tone(t, 'sine', 170 * pitch, 50, 0.12, 0.55 * gain);
 				s.ticks(t + 0.02, 5, 0.12, 3000 * pitch, 5600 * pitch, 0.34 * gain);
@@ -99,8 +106,9 @@ export const IMPACT_CUES = {
 	boom: {
 		bus: 'sfx',
 		jitter: 0.06,
-		maxLength: 0.9,
+		maxLength: 1.1,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'boom', SAMPLE_GAIN.boom * gain, pitch)) return;
 			s.noiseBurst(t, 0.6, 1100 * pitch, 120, 0.65 * gain, 0.9);
 			s.tone(t, 'sine', 80 * pitch, 30, 0.5, 0.7 * gain);
 			s.ticks(t + 0.08, 14, 0.5, 1200, 3200, 0.22 * gain);
@@ -112,6 +120,7 @@ export const IMPACT_CUES = {
 		jitter: 0.08,
 		maxLength: 0.25,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'thud', SAMPLE_GAIN.thud * gain, pitch)) return;
 			s.tone(t, 'triangle', 220 * pitch, 70, 0.1, 0.55 * gain);
 			s.noiseBurst(t, 0.05, 1600 * pitch, 700, 0.3 * gain, 3);
 		},

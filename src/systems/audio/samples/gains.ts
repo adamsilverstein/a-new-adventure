@@ -7,6 +7,13 @@
 export const SAMPLE_GAIN = {
 	swing: 0.22,
 	hit: 1.09,
+	'smash-crate': 0.86,
+	'smash-stone': 0.85,
+	'smash-bramble': 0.9,
+	'smash-log': 0.9,
+	crunch: 0.85,
+	boom: 0.85,
+	thud: 0.9,
 	'smash-pot': 0.85,
 	whoosh: 0.23,
 	jingle: 1.06,

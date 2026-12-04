@@ -144,34 +144,36 @@ for (const viewport of [SMALLEST, SE, PHONE]) {
 	});
 }
 
-test.describe('on a 568x320 phone at 200% text (#472)', () => {
-	test.use({ hasTouch: true, viewport: SMALLEST });
+for (const viewport of [SMALLEST, PHONE]) {
+	test.describe(`on a ${viewport.width}x${viewport.height} phone at 200% text (#472)`, () => {
+		test.use({ hasTouch: true, viewport });
 
-	test('Settings shows two sliders at once, with no empty strip under the panel until there is something to say', async ({ page }) => {
-		await boot(page, 'large-text-smallest');
-		const cdp = await page.context().newCDPSession(page);
-		await tap(page, cdp, { x: 340, y: 100 });
-		await openAt(page, 2);
-		const seen = () =>
-			menu(page).evaluate((root) => {
-				const panel = root.querySelector<HTMLElement>('#panel-settings')!.getBoundingClientRect();
-				const sliders = [...root.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter((el) => {
-					const box = el.closest('.ana-row')!.getBoundingClientRect();
-					return box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1;
+		test('Settings shows two sliders at once, with no empty strip under the panel until there is something to say', async ({ page }) => {
+			await boot(page, `large-text-strip-${viewport.width}`);
+			const cdp = await page.context().newCDPSession(page);
+			await tap(page, cdp, { x: viewport.width * 0.6, y: viewport.height * 0.3 });
+			await openAt(page, 2);
+			const seen = () =>
+				menu(page).evaluate((root) => {
+					const panel = root.querySelector<HTMLElement>('#panel-settings')!.getBoundingClientRect();
+					const sliders = [...root.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter((el) => {
+						const box = el.closest('.ana-row')!.getBoundingClientRect();
+						return box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1;
+					});
+					return { sliders: sliders.length, foot: root.querySelector<HTMLElement>('.ana-menu-foot')!.getBoundingClientRect().height };
 				});
-				return { sliders: sliders.length, foot: root.querySelector<HTMLElement>('.ana-menu-foot')!.getBoundingClientRect().height };
+			const now = await seen();
+			expect(now.sliders, 'whole slider rows in view').toBeGreaterThanOrEqual(2);
+			expect(now.foot, 'the empty status line').toBeLessThanOrEqual(1);
+			// Something to say: the line opens to it.
+			await page.evaluate(() => {
+				document.querySelector('.ana-status')!.textContent = 'Controls reset.';
 			});
-		const now = await seen();
-		expect(now.sliders, 'whole slider rows in view').toBeGreaterThanOrEqual(2);
-		expect(now.foot, 'the empty status line').toBeLessThanOrEqual(1);
-		// Something to say: the line opens to it.
-		await page.evaluate(() => {
-			document.querySelector('.ana-status')!.textContent = 'Controls reset.';
+			await frames(page);
+			expect((await seen()).foot, 'the status line with words in it').toBeGreaterThan(20);
 		});
-		await frames(page);
-		expect((await seen()).foot, 'the status line with words in it').toBeGreaterThan(20);
 	});
-});
+}
 
 test.describe('on a 667x375 phone', () => {
 	test.use({ hasTouch: true, viewport: SE });

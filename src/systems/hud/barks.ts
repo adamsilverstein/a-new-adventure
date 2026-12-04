@@ -2,7 +2,7 @@ import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '@core/types';
 import { keepOnScreen } from '@core/screen';
-import { bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearBelow, type BubbleSide, type ScreenRect } from './model';
+import { besideKeepingMore, bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearBelow, type BubbleSide, type ScreenRect } from './model';
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
@@ -118,7 +118,7 @@ export class BarkLayer {
 				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key);
 				const otherSpot = mine.off > 0 ? bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em) : null;
 				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key);
-				this.placeBeside(b, other && other.off < mine.off ? other : mine);
+				this.placeBeside(b, besideKeepingMore(mine, other));
 				continue;
 			}
 			b.el.dataset.side = 'above';

@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -398,5 +398,20 @@ describe('showsSoundHint (#418)', () => {
 	it('stays for the rest of its card, but never comes back on a later one', () => {
 		expect(showsSoundHint({ ...base, showing: true, shownBefore: true })).toBe(true);
 		expect(showsSoundHint({ ...base, shownBefore: true })).toBe(false);
+	});
+});
+
+describe('besideKeepingMore', () => {
+	const mine = { side: 'right', off: 40 };
+	it('keeps its own side while the other is not tried or keeps no more on screen', () => {
+		expect(besideKeepingMore({ side: 'right', off: 0 }, null)).toEqual({ side: 'right', off: 0 });
+		expect(besideKeepingMore(mine, null)).toBe(mine);
+		expect(besideKeepingMore(mine, { side: 'left', off: 40 })).toBe(mine);
+		expect(besideKeepingMore(mine, { side: 'left', off: 60 })).toBe(mine);
+	});
+
+	it('takes the other side when it keeps more of the bubble on screen', () => {
+		const other = { side: 'left', off: 12 };
+		expect(besideKeepingMore(mine, other)).toBe(other);
 	});
 });

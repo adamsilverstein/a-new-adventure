@@ -4,8 +4,8 @@ The one AudioContext, the mixer, every sound cue and (from #67) the music. All b
 
 | | |
 |---|---|
-| Emits | `audio:waiting` (at `game:ready` and on each change: whether the sound still waits on a key, click or tap) |
-| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), `player:died` and `run:started` (footsteps stop and start), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
+| Emits | `audio:waiting` (at `game:ready` and on each change: whether the sound still waits on a key, click or tap), `audio:music-failed` (the music's code failed to load, #485) |
+| Consumes | `fx:sound`, the music's state events (`room:entered`, `room:exited`, `enemy:spawned`, `enemy:died`, `guardian:*`, `player:died`, `run:started`), `settings:changed` (`volume`, `musicVolume`, `sfxVolume`), `cinematic:started` / `cinematic:ended` (duck the music), `room:entered` (a music load that failed tries again, #485), `player:died` and `run:started` (footsteps stop and start), and the moments in [Cues audio/ plays itself](#cues-audio-plays-itself). |
 | Writes | nothing persisted; slice `systems.audio` if music position ever needs saving |
 | Reads | `ctx.settings` volumes, `ctx.entities.player.position` (pan) and `.velocity`, `.dashing`, `.controllable` (footsteps), world/'s `ROOMS` (the area, for the music and the ground underfoot), `ctx.time.elapsed` (coin ladder, minGap), `ctx.kingdom.get().generation` (the chime's key), and the first pad's buttons (`navigator.getGamepads`) while the sound waits on a gesture: each fresh press tries to start it (#418) |
 
@@ -138,6 +138,8 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 ## Music
 
+
+The music's code loads on the first gesture (`music-loader.ts`), so it stays out of the first-load chunk. A load that fails while the game runs warns, sends `audio:music-failed` and tries again on the next `room:entered`, up to 3 loads in all; telemetry/ records each failure. One that settles after dispose is dropped (#473, #485).
 [`music/`](music/) plays a slow lullaby waltz on fingerpicked guitars (#262; 3/4, 72 BPM, a 16-bar loop of 40 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run. It plays about half as many notes a second as the marimba waltz before it (about 3 a second in the village, against 5), so each one has room to ring.
 
 Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:

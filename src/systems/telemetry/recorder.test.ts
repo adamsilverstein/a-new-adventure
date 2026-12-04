@@ -793,7 +793,7 @@ describe('the quality step (#460)', () => {
 	});
 });
 
-describe('the music failing to load (#473)', () => {
+describe('the music failing to load (#485)', () => {
 	it('records each failure, so a session that went on without music shows in the export', () => {
 		const t = setup();
 		expect(t.rec.session.musicFailures).toEqual([]);

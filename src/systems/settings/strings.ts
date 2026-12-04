@@ -44,6 +44,8 @@ export function registerSettingsStrings(): void {
 		'settings.playtest': 'Playtest',
 		'menu.exportTelemetry': 'Export telemetry',
 		'menu.copyTelemetry': 'Copy telemetry',
+		'settings.credits': 'Credits',
+		'settings.credits.line': '{title} by {author} ({site}, {licence})',
 		'settings.kingdom': 'Kingdom',
 		'settings.kingdom.summary': 'Generation {generation}, {heir}. {bank} coins banked.',
 		'settings.kingdom.new': 'New kingdom',

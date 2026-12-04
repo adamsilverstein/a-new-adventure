@@ -14,7 +14,7 @@ const PORT = Number(process.env.E2E_PORT ?? (process.env.CI ? 4173 : worktreePor
  * audio clock running even when the host's speakers stall Chromium's real stream (#187).
  */
 const MUTED = ['--mute-audio', '--disable-audio-output'];
-const PHONE_SPECS = /[\\/]phone[\\/][^\\/]+\.spec\.ts$/;
+const PHONE_SPECS = /[\\/]e2e[\\/]phone[\\/].+\.spec\.ts$/;
 
 export default defineConfig({
 	testDir: './e2e',

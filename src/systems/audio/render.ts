@@ -3,6 +3,7 @@ import { CUES, cueTakes, type CueDef } from './cues';
 import { AudioEngine } from './engine';
 import { Mixer } from './mixer';
 import { Music, type MusicState } from './music';
+import { sampleBank } from './samples/bank';
 
 /** One cue on a render timeline. */
 export interface Hit {
@@ -25,8 +26,10 @@ export type Player = (ac: OfflineAudioContext, hit: Hit) => void;
  * to each hit's time while it schedules, so players that read the clock (as
  * every cue does) land where the timeline says.
  */
-export async function renderHits(hits: Hit[], seconds: number, player: Player = enginePlayer(), sampleRate = 44100): Promise<AudioBuffer> {
+export async function renderHits(hits: Hit[], seconds: number, player: Player = enginePlayer(), sampleRate = 44100, samples = true): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	// The recorded samples (#474), as the game plays them once loaded. Without them, the code-built sounds.
+	if (samples) await sampleBank(ac).load();
 	let now = 0;
 	Object.defineProperty(ac, 'currentTime', { get: () => now });
 	Object.defineProperty(ac, 'state', { get: () => 'running' });
@@ -197,8 +200,9 @@ export async function renderMusic(timeline: [number, MusicState, boolean?][], se
  * limiter, at the default settings: the mix checks in the listening pack.
  * `state` is one music state, or a timeline like `renderMusic`'s.
  */
-export async function renderMix(state: MusicState | [number, MusicState, boolean?][], hits: Hit[], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+export async function renderMix(state: MusicState | [number, MusicState, boolean?][], hits: Hit[], seconds: number, key = 0, sampleRate = 44100, samples = true): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	if (samples) await sampleBank(ac).load();
 	let now = 0;
 	Object.defineProperty(ac, 'currentTime', { get: () => now });
 	Object.defineProperty(ac, 'state', { get: () => 'running' });

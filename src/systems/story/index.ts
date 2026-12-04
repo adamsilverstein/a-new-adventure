@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { RELIC_RECOVER_RADIUS, type Relic } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import { Layer, groups } from '@core/physics';
@@ -218,9 +219,11 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				if (fromRoomId) extra.cameFrom = fromRoomId;
 				if (rec && rec.stateId !== 'base' && rec.changedInGeneration === save.generation) extra.hereChangedNow = true;
 				// A pouch from this generation is the living heir's own, set down by a reload: nobody fell (#417).
+				// One the heir lands on is taken up at once, so it gets no line.
 				const pouches = save.relics.filter((r) => r.roomId === roomId);
+				const away = (r: Relic) => Math.hypot(r.position.x - spawn.x, r.position.z - spawn.z) > RELIC_RECOVER_RADIUS;
 				if (pouches.some((r) => r.generation < save.generation)) extra.relicHere = true;
-				else if (pouches.length > 0) extra.pouchHere = true;
+				else if (pouches.some(away)) extra.pouchHere = true;
 				if (save.history.at(-1)?.roomId === roomId) extra.hereIsLastRoom = true;
 				// world/ saves right after room:entered, which keeps what fired here.
 				tell('place', extra, roomId, spawn);

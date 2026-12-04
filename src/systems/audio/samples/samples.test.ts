@@ -1,0 +1,104 @@
+import { readdirSync } from 'node:fs';
+import { DEFAULT_SETTINGS } from '@core/settings';
+import { describe, expect, it } from 'vitest';
+import { cueDef, cueTakes } from '../cues';
+import { AudioEngine } from '../engine';
+import { FakeAudioContext } from '../fake-context';
+import { SampleBank, sampleBank, SAMPLE_URLS, trimLead } from './bank';
+import { SAMPLE_GAIN } from './gains';
+import { creditedSources, SAMPLES, SOURCES, type SampleRecipe } from './sources';
+
+const FILES = new URL('./files/', import.meta.url);
+
+describe('recorded samples (#474)', () => {
+	it('ships exactly the files the recipes build', () => {
+		const onDisk = readdirSync(FILES)
+			.filter((f) => f.endsWith('.mp3'))
+			.map((f) => f.slice(0, -4))
+			.sort();
+		expect(onDisk).toEqual(Object.keys(SAMPLES).sort());
+		expect(Object.keys(SAMPLE_URLS).sort()).toEqual(onDisk);
+	});
+
+	it('credits every recording a sample uses, with its page, author and licence', () => {
+		for (const [id, recipe] of Object.entries(SAMPLES) as [string, SampleRecipe][]) {
+			for (const layer of recipe.layers) expect(SOURCES, `${id} uses ${layer.source}`).toHaveProperty(layer.source);
+		}
+		for (const s of Object.values(SOURCES)) {
+			expect(s.url).toMatch(/^https:\/\//);
+			expect(s.download).toMatch(/^https:\/\//);
+			expect(s.author.length).toBeGreaterThan(0);
+			expect(['CC0 1.0', 'Free for any use']).toContain(s.licence);
+		}
+	});
+
+	it('lists no recording nothing uses, and each pack once', () => {
+		const used = new Set(Object.values(SAMPLES).flatMap((r: SampleRecipe) => r.layers.map((l) => l.source)));
+		expect(Object.keys(SOURCES).filter((id) => !used.has(id as never))).toEqual([]);
+		const credits = creditedSources();
+		expect(credits.filter((c) => c.title === '50 RPG sound effects')).toHaveLength(1);
+		expect(new Set(credits.map((c) => `${c.title}|${c.url}`)).size).toBe(credits.length);
+	});
+
+	it('keeps each sample within its cue length budget', () => {
+		const cueOf: Record<string, string> = { dash: 'whoosh', coin: 'jingle' };
+		for (const [id, recipe] of Object.entries(SAMPLES) as [string, SampleRecipe][]) {
+			const cue = cueOf[id] ?? id.replace(/-\d$/, '');
+			const def = cueDef(cue)!;
+			expect(def, id).toBeDefined();
+			expect(cue in SAMPLE_GAIN, `${cue} has a gain`).toBe(true);
+			// Played at the bottom of the cue's pitch spread, the sample runs longest.
+			expect(recipe.length / (1 - def.jitter), id).toBeLessThanOrEqual(def.maxLength);
+		}
+	});
+
+	it('plays a loaded sample at the cue pitch instead of the code-built sound', () => {
+		const fake = new FakeAudioContext();
+		const e = new AudioEngine(DEFAULT_SETTINGS, { target: null, create: () => fake.asContext(), random: () => 1 });
+		e.play('ui-move', { gain: 0 }); // makes the context
+		const buf = fake.asContext().createBuffer(1, 1600, 8000);
+		sampleBank(fake.asContext()).set('hit-1', buf);
+		const before = fake.sources.length;
+		e.play('hit', { take: 0 });
+		const made = fake.sources.slice(before);
+		expect(made).toHaveLength(1);
+		expect(made[0]!.kind).toBe('buffer');
+		expect(made[0]!.buffer).toBe(buf);
+		// random() of 1 is the top of hit's 8% spread.
+		expect(made[0]!.playbackRate.value).toBeCloseTo(1.08);
+		expect(made[0]!.stopped).toBeCloseTo(0.2 / 1.08 + 0.01);
+	});
+
+	it('falls back to the code-built sound for a take whose sample has not loaded', () => {
+		const fake = new FakeAudioContext();
+		const e = new AudioEngine(DEFAULT_SETTINGS, { target: null, create: () => fake.asContext(), random: () => 0.5 });
+		e.play('ui-move', { gain: 0 });
+		const before = fake.sources.length;
+		e.play('hit', { take: 1 });
+		expect(fake.sources.slice(before).some((s) => s.kind === 'oscillator')).toBe(true);
+	});
+
+	it('every take of a sampled cue asks for its own sample', () => {
+		const asked: string[] = [];
+		const listen = { sample: (_t: number, id: string) => (asked.push(id), true) } as never;
+		for (const cue of ['swing', 'hit']) for (const play of cueTakes(cueDef(cue)!)) play(listen, 0, 1, 1);
+		expect(asked).toEqual(['swing-1', 'swing-2', 'swing-3', 'hit-1', 'hit-2', 'hit-3']);
+	});
+
+	it('leaves a file that will not fetch or decode on the code-built sound', async () => {
+		const fake = new FakeAudioContext();
+		const bank = new SampleBank(fake.asContext(), { nothing: 'not a url' });
+		await bank.load();
+		expect(bank.size).toBe(0);
+	});
+
+	it('trims the silence an encoder leaves before the sound', () => {
+		const ac = new FakeAudioContext().asContext();
+		const buf = ac.createBuffer(1, 1000, 8000);
+		buf.getChannelData(0)[400] = 0.5;
+		const out = trimLead(ac, buf);
+		// 1 ms (8 samples) before the sound.
+		expect(out.length).toBe(1000 - 392);
+		expect(out.getChannelData(0)[8]).toBe(0.5);
+	});
+});

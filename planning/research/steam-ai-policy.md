@@ -47,7 +47,7 @@ From the same page's FAQ (checked 2026-10-30):
 | Game code (TypeScript) | Written mostly by Claude agents | Not in scope: a development tool | High. The 2026 text says so, and code was removed from the definition |
 | In-game text: storylets, captions, item and place names, the itch and Steam page copy | Written by Claude, directed by Adam | **Pre-Generated** ("narrative") | High |
 | 3D models, animation, lighting | Built at runtime by Three.js code that Claude wrote; no image, mesh or texture models | Grey zone. **Recommend Pre-Generated** | Medium |
-| Music and sound effects | Synthesized at runtime by Web Audio code that Claude wrote; no audio models | Grey zone. **Recommend Pre-Generated** | Medium |
+| Music and sound effects | Synthesized at runtime by Web Audio code that Claude wrote, plus (from #474) real recordings shared under CC0 or free-use terms, credited in the game; no audio models | Grey zone. **Recommend Pre-Generated** | Medium |
 | Translations, if made later with an LLM | Not planned yet | **Pre-Generated** ("localization") | High |
 | Opt-in in-browser model (D5): dialogue, lore, descriptions, picks place changes from authored states | Runs on the player's device | **Live-Generated**, with guardrails described | High |
 | Capsule, screenshots, trailer | Not made yet (O10) | In scope as store assets. A plain game render adds nothing new. Image-model art would have to be disclosed | Medium (secondary source for store-asset scope) |
@@ -91,7 +91,7 @@ Adam settled open questions 1, 2, 3, 5 and 6 on 2026-11-02. The statement names 
 
 ### Steam "AI Generated Content Disclosure" (public, Pre-Generated)
 
-> A New Adventure is made by one developer directing AI coding assistants (Claude, by Anthropic). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. No image, 3D or audio generation models were used, and no art or sound comes from other games or artists. The in-game text (story moments, names and descriptions) was also written with AI.
+> A New Adventure is made by one developer directing AI coding assistants (Claude, by Anthropic). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. Some of the sound is cut from real recordings that their makers shared for free use (CC0 or similar), and the game credits each one. No image, 3D or audio generation models were used, and no art or sound comes from other games. The in-game text (story moments, names and descriptions) was also written with AI.
 
 Not used at launch: the opt-in model stays off Steam (D44). Kept for the support ticket if it's ever added. If it ships on Steam, add:
 
@@ -118,7 +118,7 @@ All seven are answered: 1, 2, 3, 5 and 6 on 2026-11-02 (D43, D44), and 4 and 7 l
 4. **Capsule source (O10):** an in-game render (recommended), a commissioned human artist, or image-model art (needs disclosure and carries the documented backlash)? *Answered: an in-game render, a still from the grandfather's-chest scene in the painted set-piece look (D46). The capsule design itself is still O10.*
 5. **itch sub-tags:** tick Graphics and Sound for consistency with Steam, or only Code and Text & Dialog under itch's procedural exemption? *Answered: only Code and Text & Dialog, with the art and audio in the statement (D43).*
 6. **Naming the tool:** name Claude and Anthropic in the public statement, or say "AI coding assistants"? *Answered: name them, as "AI coding assistants (Claude, by Anthropic)" (2026-11-02).*
-7. **Future models:** P0-11 expected AI-generated art and audio to ship. Is that still the plan, or is everything code-built from now on? The answer decides whether the "no image or audio models" sentence can stay. *Answered: everything is code-built from now on, with no image or audio models, so the sentence stays (D47).*
+7. **Future models:** P0-11 expected AI-generated art and audio to ship. Is that still the plan, or is everything code-built from now on? The answer decides whether the "no image or audio models" sentence can stay. *Answered: everything is code-built from now on, with no image or audio models, so the sentence stays (D47). Since D49 (2026-12-03) the sound may also use real recordings under CC0 or free-use terms; still no audio models, so the sentence stays.*
 
 ## Sources
 

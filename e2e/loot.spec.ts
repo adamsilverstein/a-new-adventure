@@ -5,6 +5,7 @@ interface LootState {
 	coins: number;
 	looseValue: number;
 	relics: string[];
+	labelled: string[];
 	bankSpot: { x: number; y: number; z: number } | null;
 }
 
@@ -119,6 +120,33 @@ test('death leaves a relic the next heir recovers and must carry home', async ({
 	const after = await game(page);
 	expect(after.kingdom.relics).toEqual([]);
 	expect(after.bank).toBe(0);
+});
+
+// #407 L8: the label over the cairn showed through the death veil, over "has fallen" and under Continue.
+test("a fallen heir's relic keeps its label down under the death veil, and shows it to the next heir", async ({ page }) => {
+	await bootGame(page, 'loot-relic-veil', 'renderer=none');
+	await teleport(page, 1, 4);
+	await fillPouch(page, 9);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+	await page.waitForFunction(() => (window.__game as unknown as Hook).loot.relics.length === 1);
+	await expect(page.locator('.hud-veil[data-mode="death"]')).toBeVisible();
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+	expect((await game(page)).loot.labelled).toEqual([]);
+	const [relic] = (await game(page)).kingdom.relics;
+
+	await page.waitForFunction(
+		() => {
+			const g = window.__game as unknown as GameHook & { awaitingContinue?: number | null };
+			if (g.awaitingContinue) g.do('continueRun');
+			return g.generation === 2 && g.events.lastIndexOf('run:started') > g.events.lastIndexOf('player:died');
+		},
+		undefined,
+		{ timeout: 20_000 },
+	);
+	await page.waitForFunction((id) => (window.__game as unknown as Hook).loot.relics.includes(id), relic!.id);
+	// Near enough to read, not near enough to take it up.
+	await teleport(page, relic!.position.x + 3, relic!.position.z);
+	await page.waitForFunction((id) => (window.__game as unknown as Hook).loot.labelled.includes(id), relic!.id);
 });
 
 test('a spend takes coins from the pouch, all or nothing (#279)', async ({ page }) => {

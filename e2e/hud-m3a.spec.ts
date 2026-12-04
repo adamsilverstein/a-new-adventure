@@ -12,7 +12,7 @@ type Hook = GameHook & {
 		teach: { mode: string; text: string | null; tried: string[]; held: boolean; left: number };
 		dash: { left: number; max: number };
 		note: string | null;
-		notePage: { page: number; pages: number; text: string } | null;
+		notePage: { page: number; pages: number; text: string; left: number } | null;
 		turn: string | null;
 		pouchShort: string | null;
 	};
@@ -389,6 +389,88 @@ test.describe('hud M3a', () => {
 		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
 	});
 
+	// A bubble that comes up on the frame of the bolt has not reached drawTeach yet: the handler reads the hold afresh.
+	test('a bolt sent back on the frame a bubble comes up drops the deflect hint, not struck through', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-same-frame', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect(page.locator('#hud-teach')).toBeVisible();
+		await expect.poll(async () => (await lessons(page)).shown).toBe(1);
+		const teach = await page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.emit('bark:show', { text: 'Mind the casters on the stones.', speaker: 'Old Maren', position: { ...g.playerPosition!, y: 1.5 }, durationMs: 6000, channel: 'bark' });
+			g.emit('projectile:deflected', { id: 'bolt', position: { x: 0, y: 0, z: 0 } });
+			return g.hud.teach;
+		});
+		expect(teach.mode).toBe('none');
+		await expect(page.locator('.hud-teach-cast')).not.toHaveAttribute('data-done', 'true');
+	});
+
+	// The note hides after drawTeach in a frame, so for one frame the hint is neither held nor yet shown (#401 review).
+	test('a bolt sent back on the frame the note goes drops the unseen deflect hint, and spends no showing', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-note-frame', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+		await showNote(page, 'Mind the troll.');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		// Wait in the page for the frame the note goes, and send the bolt back before the next one.
+		const teach = await page.evaluate(
+			() =>
+				new Promise<Hook['hud']['teach']>((done) => {
+					const g = window.__game as Hook;
+					const note = document.querySelector<HTMLElement>('.hud-note')!;
+					new MutationObserver((_, watch) => {
+						if (!note.hidden) return;
+						watch.disconnect();
+						g.emit('projectile:deflected', { id: 'bolt', position: { x: 0, y: 0, z: 0 } });
+						done(g.hud.teach);
+					}).observe(note, { attributes: true, attributeFilter: ['hidden'] });
+				}),
+		);
+		expect(teach.mode).toBe('none');
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		await expect(page.locator('#hud-teach')).toBeHidden();
+		expect(await lessons(page)).toEqual({ shown: 0, deflected: true });
+	});
+
+	test('a second perched caster while the deflect hint waits unseen does not bring it up again', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-second', 'renderer=none');
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.do('setSettings', { damageTaken: 0 });
+			// Count each time the hint is read out.
+			(window as unknown as { deflectSaid: number }).deflectSaid = 0;
+			new MutationObserver(() => {
+				if (document.querySelector('.hud-live')!.textContent!.includes('to send it back')) (window as unknown as { deflectSaid: number }).deflectSaid++;
+			}).observe(document.querySelector('.hud-live')!, { childList: true, characterData: true, subtree: true });
+		});
+		await showNote(page, FLOOD_NOTE);
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		await expect.poll(() => page.evaluate(() => (window as unknown as { deflectSaid: number }).deflectSaid)).toBe(1);
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.do('spawnPerched', 4, 0);
+			g.step(2);
+		});
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		expect(await page.evaluate(() => (window as unknown as { deflectSaid: number }).deflectSaid)).toBe(1);
+	});
+
+	test('a deflect hint replaced by the Cast line before it was seen spends no showing', async ({ page }) => {
+		await bootGame(page, 'hud-deflect-replaced', 'renderer=none');
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+		await showNote(page, 'Mind the troll.');
+		await page.evaluate(() => window.__game!.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'deflect', held: true, text: null });
+		// The Cast line, as a first spell found under the note sends it, takes the hint's place.
+		await page.evaluate(() => (window.__game as Hook).emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+		await expect.poll(async () => (await hud(page)).teach).toMatchObject({ mode: 'cast', held: true });
+		await expect(page.locator('.hud-note')).toBeHidden({ timeout: 12_000 });
+		await expect(page.locator('#hud-teach')).toBeVisible();
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		expect((await lessons(page)).shown).toBe(0);
+	});
+
 	test('dash charges show as wings once the family has the kingfisher feather', async ({ page }) => {
 		await bootGame(page, 'hud-dash', 'renderer=none');
 		const pips = page.locator('.hud-dash');
@@ -574,6 +656,21 @@ test.describe('hud M3a', () => {
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 
+	// A drag sends many resize events, and each laid the page out with its reading time new (#401 review).
+	test('a resize while a note is up keeps the time already spent reading it', async ({ page }) => {
+		await bootGame(page, 'hud-note-relay-time', 'renderer=none');
+		// One page at either size, so its reading time is the same at both.
+		await showNote(page, FOUNDER_NOTE);
+		const full = (await hud(page)).notePage!.left;
+		await expect.poll(async () => (await hud(page)).notePage!.left, { timeout: 10_000 }).toBeLessThan(full - 2);
+		const before = (await hud(page)).notePage!.left;
+		await page.setViewportSize({ width: 1100, height: 640 });
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		const after = (await hud(page)).notePage!;
+		expect(after.pages).toBe(1);
+		expect(after.left).toBeLessThanOrEqual(before);
+	});
+
 	test('a hint that arrives under a note already up waits, and does not move the note', async ({ page }) => {
 		await bootGame(page, 'hud-m3a-late', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
@@ -612,6 +709,9 @@ test.describe('hud M3a', () => {
 		const held = (await hud(page)).teach;
 		expect(held).toMatchObject({ mode: 'controls', held: true, text: null, tried: [] });
 		expect(held.left).toBeGreaterThan(15);
+		// Past the frame the note took the panel: what the heir does on that frame still ticks (#395), and a
+		// starved page can draw no frame between the note and the key going down.
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 		// A step taken while the panel is out of sight is not ticked off behind the note.
 		await page.keyboard.down('KeyD');
 		await page.waitForTimeout(1500);

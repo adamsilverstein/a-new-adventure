@@ -7,7 +7,9 @@ import { expect, gotoGame, test, type GameHook } from './game';
  */
 
 /** PR screenshots land in tracked docs/pr-media, so only take them when asked: `CAPTURE=after npx playwright test e2e/phone-layout.spec.ts`. */
-const MEDIA = 'docs/pr-media/429';
+const MEDIA = process.env.SHOT_DIR ?? 'docs/pr-media/429';
+/** Text sizes for the shots, e.g. `SHOT_SCALES=1.5,2` (#472). */
+const SHOT_SCALES = (process.env.SHOT_SCALES ?? '1,2').split(',').map(Number);
 const CAPTURE = process.env.CAPTURE ?? '';
 
 type Hook = GameHook & {
@@ -57,10 +59,12 @@ function boxes(page: Page, named: Record<string, string>): Promise<Box[]> {
 	return page.evaluate((named) => {
 		const out: Box[] = [];
 		for (const [name, sel] of Object.entries(named)) {
-			document.querySelectorAll(sel).forEach((el, i) => {
+			let n = 0;
+			document.querySelectorAll(sel).forEach((el) => {
 				const r = el.getBoundingClientRect();
 				const style = getComputedStyle(el);
-				if (r.width > 0 && r.height > 0 && style.visibility !== 'hidden') out.push({ name: i ? `${name} ${i + 1}` : name, left: r.left, top: r.top, right: r.right, bottom: r.bottom });
+				// Numbered among those shown, so the first shown is always plain `name`.
+				if (r.width > 0 && r.height > 0 && style.visibility !== 'hidden') out.push({ name: n++ ? `${name} ${n}` : name, left: r.left, top: r.top, right: r.right, bottom: r.bottom });
 			});
 		}
 		return out;
@@ -71,13 +75,17 @@ function boxes(page: Page, named: Record<string, string>): Promise<Box[]> {
 const INSETS = { top: 0, right: 47, bottom: 21, left: 47 };
 
 test.describe('inside the safe area (#429)', () => {
-	// 568x320 at 150% is left out: the item's toast and the first-run panel stacked are taller than the room between the top HUD and the bottom there.
+	// Every phone at every text size the setting offers past 100%, up to 200% (#472).
 	for (const [view, scale] of [
 		[SMALL, 1],
+		[SMALL, 1.5],
+		[SMALL, 2],
 		[SE, 1],
 		[SE, 1.5],
+		[SE, 2],
 		[{ width: 844, height: 390 }, 1],
 		[{ width: 844, height: 390 }, 1.5],
+		[{ width: 844, height: 390 }, 2],
 	] as const) {
 		test(`at ${view.width}x${view.height} and ${scale * 100}% text the HUD, the controls and the menu keep off the notch and the home indicator`, async ({ page }) => {
 			await page.setViewportSize(view);
@@ -99,7 +107,7 @@ test.describe('inside the safe area (#429)', () => {
 				expect(b.right, `${b.name} right ${where}`).toBeLessThanOrEqual(safe.right);
 				expect(b.bottom, `${b.name} bottom ${where}`).toBeLessThanOrEqual(safe.bottom);
 			};
-			const play = await boxes(page, {
+			const named = {
 				hearts: '.hud-hearts',
 				coins: '.hud-coins',
 				generation: '.hud-tr',
@@ -108,11 +116,26 @@ test.describe('inside the safe area (#429)', () => {
 				toast: '.hud-item, #hud-teach',
 				'touch button': '#touch-controls .touch-button:not([hidden])',
 				'menu button': '#touch-controls .touch-menu-button',
-			});
-			for (const name of ['hearts', 'coins', 'generation', 'minimap', 'toast', 'touch button', 'menu button']) expect(play.map((b) => b.name), `${name} on screen`).toContain(name);
-			for (const b of play) inside(b, 'in play');
-			// And none over another: the toasts and the first-run panel keep clear of the buttons too.
-			for (const a of play) for (const b of play) if (a !== b && !(a.name.startsWith('touch button') && b.name.startsWith('touch button'))) expect(overlaps(a, b), `${a.name} over ${b.name}`).toBe(false);
+			};
+			const check = (play: Box[], when: string) => {
+				for (const name of ['hearts', 'coins', 'generation', 'minimap', 'toast', 'touch button', 'menu button']) expect(play.map((b) => b.name), `${name} on screen ${when}`).toContain(name);
+				for (const b of play) inside(b, when);
+				// And none over another: the toasts and the first-run panel keep clear of the buttons too.
+				for (const a of play) for (const b of play) if (a !== b && !(a.name.startsWith('touch button') && b.name.startsWith('touch button'))) expect(overlaps(a, b), `${a.name} over ${b.name} ${when}`).toBe(false);
+			};
+			check(await boxes(page, named), 'with the item toast up');
+			// On the shortest screens the Cast line waits for the toast (#472).
+			const waited = !(await page.locator('#hud-teach').isVisible());
+			// The Cast line on its own, once the item's toast has gone (#472: at 568x320 and 200% it covered the coins).
+			await expect(page.locator('.hud-item')).toBeHidden({ timeout: 20_000 });
+			await expect(page.locator('#hud-teach')).toBeVisible();
+			await settled(page);
+			check(await boxes(page, named), 'with the Cast line up');
+			// Where it waited for the toast, it waited with its time untouched: the line's 6 s are still to run.
+			if (waited) {
+				await page.waitForTimeout(3000);
+				await expect(page.locator('#hud-teach'), 'the Cast line 3 s after the toast').toBeVisible();
+			}
 
 			// The stick is drawn where the thumb lands, not off by the inset.
 			const cdp = await page.context().newCDPSession(page);
@@ -151,6 +174,8 @@ test.describe("the card's line (#429)", () => {
 					expect(b.bottom, `${b.name} on screen`).toBeLessThanOrEqual(view.height);
 					if (b !== line) expect(overlaps(b, line), `the line under ${b.name}`).toBe(false);
 				}
+				// Nor does the card's text run over the hearts or the coins, which show through the painted card's veil (#472).
+				for (const b of await boxes(page, { hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr' })) for (const c of card) expect(overlaps(b, c), `${c.name} over the ${b.name}`).toBe(false);
 
 				await page.waitForFunction(() => (window.__game as unknown as Hook).events.includes('intro:finished'));
 				await expect(page.locator('#hud-teach')).toBeVisible();
@@ -191,7 +216,7 @@ test.describe('PR shots', () => {
 		['667x375', SE],
 		['568x320', SMALL],
 	] as const) {
-		for (const scale of [1, 2]) {
+		for (const scale of SHOT_SCALES) {
 			test(`${label} at ${scale * 100}% text`, async ({ page }) => {
 				await page.setViewportSize(view);
 				const name = (what: string) => `${MEDIA}/${CAPTURE}-${label}-${scale * 100}-${what}.png`;
@@ -207,6 +232,10 @@ test.describe('PR shots', () => {
 				await game(page, (g) => g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
 				await page.waitForTimeout(900);
 				await page.screenshot({ path: name('play') });
+				// The Cast line on its own, once the item's toast has gone.
+				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 20_000 });
+				await page.waitForTimeout(600);
+				await page.screenshot({ path: name('play-cast') });
 				await game(page, (g) => g.do('openMenu'));
 				await page.waitForTimeout(400);
 				await page.screenshot({ path: name('menu-settings') });

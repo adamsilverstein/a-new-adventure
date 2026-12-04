@@ -1,6 +1,6 @@
 # audio/ - owner #52 (engine), #66 (chime and sound set), #67 (music)
 
-The one AudioContext, the mixer, every sound cue and (from #67) the music. All built in code with WebAudio in the repo, no downloaded assets (D47). Since #262 the music and the musical cues are played on modelled guitars (plucked strings, `strings.ts`) in one shared hall.
+The one AudioContext, the mixer, every sound cue and (from #67) the music. Built in code with WebAudio, except the cues marked *recorded* below, which play real recordings under CC0 or free-use terms (#474, D49; see [Recorded samples](#recorded-samples)). Since #262 the music and the musical cues are played on modelled guitars (plucked strings, `strings.ts`) in one shared hall.
 
 | | |
 |---|---|
@@ -30,7 +30,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 
 | Cue | Bus | Sound | Played by |
 |---|---|---|---|
-| `smash-pot` | sfx | ceramic shards over a small thump | juice/, pots and other unknown breakables |
+| `smash-pot` | sfx | *recorded:* a clay pot breaking (code-built until it loads: ceramic shards over a small thump) | juice/, pots and other unknown breakables |
 | `smash-crate` | sfx | hollow wooden knock and splinters | juice/, crates and barrels |
 | `smash-stone` | sfx | low crack and gravel | juice/, stone props that are not walls |
 | `smash-bramble` | sfx | crackle of dry snaps and a leafy swish | juice/, brambles |
@@ -38,12 +38,12 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `crunch` | sfx | crunch with a falling puff; three takes (as written, softer and lower, dry with splinters) | juice/, enemy death |
 | `boom` | sfx | long low rubble and raining gravel | juice/, walls |
 | `thud` | sfx | short knock | juice/, a chipped wall, a landing |
-| `hit` | sfx | punchy knock with a bright edge; three takes (as written, a heavier duller blow, a glancing crack) | juice/, enemy hit |
-| `whoosh` | sfx | airy swoosh | juice/, dash |
-| `hurt` | sfx | falling sting with a sour second | juice/, heir damaged or dies |
-| `jingle` | sfx | two pings a fifth apart; climbs a semitone per pickup within 0.6 s, up to an octave | juice/, coin picked |
+| `hit` | sfx | *recorded:* a wooden knock over a leather thump, three takes (code-built until they load: a punchy knock with a bright edge, a heavier duller blow, a glancing crack) | juice/, enemy hit |
+| `whoosh` | sfx | *recorded:* a scuff and a stick swished through the air (code-built until it loads: an airy swoosh) | juice/, dash |
+| `hurt` | sfx | *recorded:* a punch and a sour second on the guitar, F and G flat (code-built until it loads: a falling sting with a sour second) | juice/, heir damaged or dies |
+| `jingle` | sfx | *recorded:* a small clink of coins; climbs a semitone per pickup within 0.6 s, up to an octave (code-built until it loads: two pings a fifth apart) | juice/, coin picked |
 | `sparkle` | sfx | three high glints | juice/, coins dropped |
-| `swing` | sfx | short swell of cut air; three takes (as written, lower and fuller, a quick thin cut) | audio/, `player:attack` |
+| `swing` | sfx | *recorded:* a wooden stick swung through the air, three takes (code-built until they load: short swells of cut air) | audio/, `player:attack` |
 | `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher |
 | `caster-tell` | sfx | two beating sines rising | audio/, `enemy:telegraph` from a caster |
 | `caster-shot` | sfx | quick falling zap | audio/, `enemy:projectile` |
@@ -68,8 +68,8 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `plank-break` | sfx | a sharp crack, splinters, and the pieces dropping into the river | guardian/, a weak plank the slam breaks |
 | `river-seal-crack` | sfx | the seal's stone splitting with the river rushing into the gap and bubbling up, under the rising shimmer | guardian/, the crack beat of the river seal's break |
 | `seal-crack` | sfx | stone splitting and a thin rising shimmer | guardian/, the crack beat of the seal break (the river seal plays `river-seal-crack`) |
-| `door` | sfx | short creak, then the thunk of it closing | audio/, `door:opened` |
-| `chest-open` | sfx | lid creak, latch, a small rising sparkle | audio/, `chest:opened` |
+| `door` | sfx | *recorded:* a short creak, then the thunk of a wooden door closing (code-built until it loads) | audio/, `door:opened` |
+| `chest-open` | sfx | *recorded:* the latch and a creaking lid; the found item's notes or the heirloom chime follow (code-built until it loads: lid creak, latch, a small rising sparkle) | audio/, `chest:opened` |
 | `item-found` | sfx | do, sol and re rolled up the guitar in stacked fifths, one music-box tine landing on top; in this generation's key | audio/, `item:granted` from a chest or shrine (0.6 s after the lid) or a gift; an ancestor's item has the chime instead |
 | `bank` | sfx | a cascade of coins, then a warm chord strummed slowly on the nylon guitar | audio/, `loot:banked` |
 | `heirloom-chime` | sfx | the family motif on a music box, in this generation's key | audio/, see below |
@@ -112,6 +112,17 @@ They are the catalogue's only low-priority cues (`priority: 'low'`), so they sit
 
 Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](triggers.ts) from gameplay events, so the emitters need no changes: `player:attack`, `spell:cast`, `spell:attack`, `enemy:telegraph` (rusher and caster; swarms send their own `swarm-buzz`), `enemy:projectile`, `enemy:died` (the room's last), `door:opened`, `chest:opened`, `stash:opened`, `relic:recovered`, `note:shown`, `item:granted`, `loot:banked`, `loot:dropped` / `loot:picked` (the glint), `guardian:encountered`, `player:healed`, `player:died`, `generation:started`, `run:continue`, `game:paused`, `game:resumed`, `screen:opened`, `screen:closed`. Footsteps come from the heir's own movement, read every frame. Don't also emit `fx:sound` for these, or they play twice.
 
+## Recorded samples
+
+Since #474 (D49) eight cues play recordings: `swing`, `hit`, `smash-pot`, `whoosh`, `jingle`, `chest-open`, `hurt` and `door`, effects family A from the #434 listening pack (dry and woody).
+
+- **Sources and credits:** [`samples/sources.ts`](samples/sources.ts) lists every recording (title, author, page, licence, where to fetch it) and how each sample is cut from them. audio/ registers the list with `@core/credits` in init, and the pause menu's Credits section shows it. Only CC0 or free-for-any-use recordings, and nothing from an audio generation model. A recording ships only with an entry there: `samples/samples.test.ts` fails otherwise.
+- **Files:** [`samples/files/`](samples/files/), mono 96 kbps MP3s, 76 KB for the twelve. Each is built by `node scripts/run.mjs src/systems/audio/tools/build-samples.ts` (needs ffmpeg and unzip; it fetches the recordings once into `.cache/audio-sources/`): the layers cut, trimmed, pitched and placed, the sharpest peaks limited (6 dB; 10 for the coin and the door and 14 for the pot, whose spikes otherwise clip at the loudest settings), then peaked at -1 dBFS.
+- **Loading:** the engine starts fetching the files when it is made and decodes them on the context after the first gesture ([`samples/bank.ts`](samples/bank.ts)), trimming any silence the encoder left in front. A cue whose sample hasn't decoded yet, or never will (no WebAudio decode, a failed fetch), plays its code-built sound, so nothing waits on the files. The debug hook's `samples` counts the decoded ones.
+- **Playing:** a cue's `play` calls `s.sample(t, id, gain, pitch)` first and returns if it played. The cue's pitch spread, ladder and takes work as before: pitch is the playback rate.
+- **Levels:** `samples/gains.ts` sets each cue's `SAMPLE_GAIN` so the recording sounds about as loud as the code-built cue did (within 1.5 dB, RMS over the part within 30 dB of the peak). The pot sits 1.5 dB under its match so it never clips at the loudest settings (`audio.spec.ts`). `node src/systems/audio/tools/render-samples.mjs <out-dir>` prints both levels and the gain that matches, and writes the before and after listening pack.
+- **Length:** a recording runs longer than the synthesis did, so these cues' `maxLength` went up (the pot to 1 s, the door to 1.15 s). The sample at the bottom of the cue's pitch spread still fits; the unit test checks it.
+
 ## Mixer
 
 ```
@@ -138,8 +149,7 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 ## Music
 
-
-The music's code loads on the first gesture (`music-loader.ts`), so it stays out of the first-load chunk. A load that fails while the game runs warns, sends `audio:music-failed` and tries again on the next `room:entered`, up to 3 loads in all; telemetry/ records each failure. One that settles after dispose is dropped (#473, #485).
+The music's code loads on the first gesture (`music-loader.ts`), so it stays out of the first-load chunk. A load that fails while the game runs warns, sends `audio:music-failed` and tries again on the next `room:entered`, up to 3 loads in all. Code that loads but whose player throws as it is built is final at once, as it would fail the same way again; telemetry/ records each failure. One that settles after dispose is dropped (#473, #485).
 [`music/`](music/) plays a slow lullaby waltz on fingerpicked guitars (#262; 3/4, 72 BPM, a 16-bar loop of 40 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run. It plays about half as many notes a second as the marimba waltz before it (about 3 a second in the village, against 5), so each one has room to ring.
 
 Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:

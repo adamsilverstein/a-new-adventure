@@ -182,6 +182,8 @@ test('the guitars render their notes ahead in a worker, so a note is ready when 
 	const warm = await snap();
 	expect(warm.worker).toBe(true);
 	expect(warm.notes).toBeGreaterThan(20);
+	// Loose, as the count is the machine's (2 to 13 seen over 20 runs), but late warming would render most notes inline.
+	expect(warm.inline).toBeLessThan(warm.ahead / 2);
 	// The forest brings in the rest of the guitars.
 	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
 	await page.waitForFunction((n) => (window.__game as unknown as StringsHook).music.notes >= n + 20, warm.played);

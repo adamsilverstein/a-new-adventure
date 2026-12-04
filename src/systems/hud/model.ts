@@ -246,6 +246,14 @@ export function clearBelow(left: number, right: number, clear: ScreenRect[], top
 	return clear.reduce((low, r) => (r.left < right && left < r.right ? Math.max(low, r.bottom + gap) : low), top);
 }
 
+/**
+ * The lowest a box spanning `left` to `right` may reach: over `bottom` and over every rect in `clear` it would
+ * cross, with `gap` px above each. The on-screen buttons on a phone (#477).
+ */
+export function clearAbove(left: number, right: number, clear: ScreenRect[], bottom: number, gap = 0): number {
+	return clear.reduce((high, r) => (r.left < right && left < r.right ? Math.min(high, r.top - gap) : high), bottom);
+}
+
 /** Whether two boxes share any ground. */
 export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
@@ -288,6 +296,14 @@ export function bubbleSideClearOfCap(y: number, left: number, right: number, hei
 		...(above - top >= height ? [Math.min(y, above - height / 2)] : []),
 	].sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
 	return spots.length ? { y: spots[0]!, off: 0 } : { y: below + height / 2, off: off(below) };
+}
+
+/**
+ * The side a bubble beside its speaker takes: its own while that is whole on screen, failing that the other
+ * if it keeps more of the bubble on. `other` is null when it wasn't tried. A tie keeps the bubble's own side.
+ */
+export function besideKeepingMore<T extends { off: number }>(mine: T, other: T | null): T {
+	return other && other.off < mine.off ? other : mine;
 }
 
 /** The middle of a bubble beside its speaker: level with their middle, but whole between `top` and `foot`. With no room for that, its top stays at `top`. */

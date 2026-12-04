@@ -135,7 +135,7 @@ export interface GameEvents {
 	'fx:sound': { cue: string; position?: Vec3; strength?: number };
 	/** Whether the sound is still waiting on a key, click or tap to start it. Sent at game:ready and on each change. hud/ hints it to a pad player (#418). */
 	'audio:waiting': { waiting: boolean };
-	/** The music's code failed to load (#473). `final`: no tries left, so the session goes on without music. telemetry/ records it. */
+	/** The music's code failed to load (#485). `final`: no tries left, so the session goes on without music. telemetry/ records it. */
 	'audio:music-failed': { attempt: number; final: boolean; message: string };
 
 	// Combat bookkeeping (owner: combat/)

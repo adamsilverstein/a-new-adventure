@@ -141,6 +141,22 @@ describe('story system', () => {
 		fallen.kingdom.update((k) => void (k.relics[0]!.roomId = 'well-yard'));
 		expect(enter(fallen, 'well-yard')).toBe("Something of the family's glints here, left by a fallen heir.");
 		expect(fallen.of('storylet:fired').map((e) => e.storyletId)).not.toContain('place.pouch-here');
+
+		// The heir's own pouch beside a fallen heir's in one room: the fall is the news.
+		const both = setup(fixtureStorage());
+		both.kingdom.update((k) => {
+			k.relics[0]!.roomId = 'well-yard';
+			k.relics.push({ id: 'relic-3-left', roomId: 'well-yard', position: { x: 2, y: 0, z: 0 }, coins: 12, generation: k.generation, heirName: k.heir.name });
+		});
+		expect(enter(both, 'well-yard')).toBe("Something of the family's glints here, left by a fallen heir.");
+		expect(both.of('storylet:fired').map((e) => e.storyletId)).not.toContain('place.pouch-here');
+	});
+
+	it("says nothing of the heir's own pouch when they land on it, as it is taken up at once (#420 review)", () => {
+		const s = setup();
+		s.kingdom.update((k) => void k.relics.push({ id: 'relic-1-left', roomId: 'village', position: { x: 0.8, y: 0, z: 0.6 }, coins: 36, generation: 1, heirName: 'Aldric' }));
+		s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		expect(s.of('storylet:fired').map((e) => e.storyletId)).not.toContain('place.pouch-here');
 	});
 
 	it('picks the same tied line for the same kingdom', () => {

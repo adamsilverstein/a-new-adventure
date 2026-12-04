@@ -86,3 +86,23 @@ test('a room picked by key is whole again after the window goes under the floor 
 	expect(after.room.top - after.ring, "the room's top and ring are below the panel top").toBeGreaterThanOrEqual(after.panelTop - 1);
 	expect(after.room.bottom + after.ring, 'and it is clear of the line').toBeLessThanOrEqual(after.lineTop + 1);
 });
+
+// The focus handler settles the panel where reveal() left it: that scroll is the map's, not the player's (#414 review).
+// At 747x240 the line leaves no room under the panel's top, so the pick can't bring the room into view.
+test('a room picked by key where none can show is whole once the window grows back', async ({ page }) => {
+	await bootMap(page, 'map-scroll-picked-small', { width: 960, height: 540 });
+	await page.evaluate(() => window.__game!.do('openMenu', 'map'));
+	await expect(page.locator('#map-village')).toBeFocused();
+	await resize(page, 747, 240);
+	await page.keyboard.press('ArrowUp');
+	const picked = await mapView(page);
+	expect(picked.id).not.toBe('map-village');
+	// Let the scroll the pick caused arrive before the window grows.
+	await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+
+	await resize(page, 960, 540);
+	const after = await mapView(page);
+	expect(after.id).toBe(picked.id);
+	expect(after.room.top - after.ring, "the room's top and ring are below the panel top").toBeGreaterThanOrEqual(after.panelTop - 1);
+	expect(after.room.bottom + after.ring, 'and it is clear of the line').toBeLessThanOrEqual(after.lineTop + 1);
+});

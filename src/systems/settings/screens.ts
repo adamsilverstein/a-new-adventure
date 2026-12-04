@@ -256,7 +256,7 @@ function viewTop(panel: HTMLElement): number {
  * writes the shown room's line again and, if that room has focus and was in view, keeps it in view, for
  * when the layout turns short or tall under it (#375).
  */
-export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): () => void {
+export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): (opts?: { here?: boolean }) => void {
 	grid.replaceChildren();
 	if (!known.length) return () => {};
 	const minX = Math.min(...known.map((r) => r.cell.x));
@@ -286,6 +286,8 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
 	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
 	let shown: { room: MapRoom; visible: () => boolean; reveal: () => void } | undefined;
+	/** Brings the heir's room into view without focusing it, for a map reached by its tab (#503). */
+	let revealHere: (() => void) | undefined;
 	/** The shown room was in view after the player's last scroll. A resize is too late to ask: the layout has moved by then. */
 	let inView = false;
 	const scroller = detail.parentElement;
@@ -363,6 +365,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			const left = view.left + panel.clientLeft;
 			return box.bottom > viewTop(panel) && box.top < detail.getBoundingClientRect().top && box.right > left && box.left < left + panel.clientWidth;
 		};
+		if (room.current) revealHere = reveal;
 		cell.addEventListener('focus', () => {
 			// On a later reline only while the room still has focus and was not scrolled out of view: a map taken
 			// somewhere else by wheel stays where it was put (#389).
@@ -382,12 +385,16 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	}
 	const here = known.find((r) => r.current);
 	shown = here && { room: here, visible: () => false, reveal: () => {} };
-	const write = () => {
+	/** Writes the line for the room shown. With `here`, also brings the heir's room into view, focused or not. */
+	const write = (opts?: { here?: boolean }) => {
 		const text = shown ? line(shown.room) : '';
 		// Only when it differs: the line is read out, and the same words set again would be read again.
 		if (detail.textContent !== text) detail.textContent = text;
 		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
-		shown?.reveal();
+		if (opts?.here && revealHere) {
+			revealHere();
+			inView = true;
+		} else shown?.reveal();
 		settle();
 	};
 	write();

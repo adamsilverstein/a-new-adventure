@@ -388,6 +388,11 @@
 	display: none;
 }
 
+/* The painted card leaves its top half clear, so nothing of play's toast column may show through it (#407 L2). */
+.ana-hud:has(> .hud-veil:not([hidden]):is([data-mode='card'], [data-mode='prompt'])) > .hud-toasts {
+	visibility: hidden;
+}
+
 .hud-veil[data-mode='death'] {
 	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
 }
@@ -1138,13 +1143,9 @@
 		font-size: 1.25em;
 	}
 
-	/*
-	 * Notes in play a little smaller than the text setting, so the item's toast and the first-run panel fit
-	 * between the hearts and the bottom with the on-screen buttons beside them. The card keeps its size.
-	 */
-	.hud-toasts {
-		font-size: 0.85em;
-		gap: 0.5em;
+	/* The hearts, coins and generation wait under the card too: the painted card's veil is clear at the top, and its text ran over them (#472). */
+	.ana-hud:has(> .hud-veil:not([hidden])) :is(.hud-tl, .hud-tr) {
+		visibility: hidden;
 	}
 
 	/* hud/'s own spell glyph is the one part of the HUD drawn over the veil, and here it lands on the line. */

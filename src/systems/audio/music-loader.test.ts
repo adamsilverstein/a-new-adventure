@@ -16,7 +16,7 @@ function loader(results: ('ok' | 'fail')[], disposed = () => false) {
 	return { l, loaded, failed, calls: () => i };
 }
 
-describe('MusicLoader (#473)', () => {
+describe('MusicLoader (#485)', () => {
 	it('loads once and is done', async () => {
 		const t = loader(['ok']);
 		t.l.start();
@@ -61,5 +61,31 @@ describe('MusicLoader (#473)', () => {
 		ok.l.start();
 		await settle();
 		expect(ok.loaded).not.toHaveBeenCalled();
+	});
+
+	it('reports a player that fails to build once its code loaded as final, with no retry', async () => {
+		let i = 0;
+		const failed = vi.fn();
+		const l = new MusicLoader<string>({
+			load: () => {
+				i++;
+				return Promise.resolve('music');
+			},
+			disposed: () => false,
+			loaded: () => {
+				throw new Error('no context');
+			},
+			failed,
+		});
+		l.start();
+		await settle();
+		expect(failed).toHaveBeenCalledTimes(1);
+		expect(failed.mock.calls[0]!.slice(1)).toEqual([1, true]);
+		expect((failed.mock.calls[0]![0] as Error).message).toBe('no context');
+		expect(l.settled).toBe(true);
+		l.retry();
+		await settle();
+		expect(i).toBe(1);
+		expect(failed).toHaveBeenCalledTimes(1);
 	});
 });

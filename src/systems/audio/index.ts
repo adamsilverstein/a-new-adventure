@@ -1,4 +1,6 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { registerCredits } from '@core/credits';
+import { registerStrings } from '@core/strings';
 import { TEST_FLAGS_ENABLED } from '@core/options';
 import { chimeKey } from './cues/chime';
 import { AudioEngine, type EngineOptions } from './engine';
@@ -6,6 +8,7 @@ import type { Music } from './music';
 import { MusicDirector } from './music/director';
 import { MUSIC_LOAD_TRIES, MusicLoader } from './music-loader';
 import { PadPresses } from './pad';
+import { creditedSources } from './samples/sources';
 import { panFor } from './spatial';
 import { CoinGlints, Footsteps, listenForCues } from './triggers';
 
@@ -43,6 +46,9 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 	return {
 		id: 'audio',
 		init(c: GameContext) {
+			// The recordings the sound effects are cut from (#474), for the pause menu's credits.
+			registerStrings({ 'credits.sounds': 'The sound effects are made from these recordings. Thank you to everyone who shared them.' });
+			registerCredits('credits.sounds', creditedSources());
 			const rng = c.rng.fork('audio');
 			engine = new AudioEngine(c.settings.get(), {
 				clock: () => c.time.elapsed,
@@ -63,12 +69,24 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 				disposed: () => disposed,
 				loaded: ({ Music }) => {
 					const ac = engine.audioContext!;
-					music = new Music(ac, engine.mixer!, { key, perfNow: () => performance.now() });
-					music.setState(director.state, ac.currentTime);
-					music.setPaused(paused);
+					// Built aside and kept only once it has started: a player that throws half-way is never updated
+					// each frame. Its throw reaches MusicLoader, which reports it as final.
+					const player = new Music(ac, engine.mixer!, { key, perfNow: () => performance.now() });
+					try {
+						player.setState(director.state, ac.currentTime);
+						player.setPaused(paused);
+					} catch (err) {
+						try {
+							player.dispose();
+						} catch {
+							// Already broken; the first error is the one worth reporting.
+						}
+						throw err;
+					}
+					music = player;
 				},
 				failed: (err, attempt, final) => {
-					console.warn(`audio: the music failed to load (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
+					console.warn(`audio: the music failed to load or start (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
 					bus.emit('audio:music-failed', { attempt, final, message: err instanceof Error ? err.message : String(err) });
 				},
 			});
@@ -77,7 +95,7 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 				musicLoader.start();
 			});
 			offs.push(
-				// A music load that failed tries again on the next room change (#473).
+				// A music load that failed tries again on the next room change (#485).
 				bus.on('room:entered', () => musicLoader.retry()),
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),

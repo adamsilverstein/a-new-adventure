@@ -683,7 +683,7 @@
 **Consequences:** Picks the source only. O10 stays open for the capsule design itself: framing, colours, title treatment and thumbnail readability at Steam's sizes.
 
 
-## D47: No image or audio models; everything is code-built  (accepted)
+## D47: No image or audio models; everything is code-built  (accepted; the code-built part superseded for audio by D49)
 
 - **Area:** art
 - **Date:** 2026-11-02T14:20:25
@@ -710,3 +710,17 @@
 **Alternatives considered:** A darker folk palette (fiddle, lute, drone); AI-generated stems from an external music tool, which would supersede D47 and change both disclosures; quiet synthesised ambient beds for village and forest
 
 **Consequences:** Pre-rendered stems add audio files to the build, so bundle size and loading need watching. Follow-up issues split the remaining work: the new instruments, fight fills, a longer score that varies with depth and mood, and the remaining cues. No reference soundtracks were named; the next listening pack is the check.
+
+
+## D49: Audio direction: recorded samples, a guitar base with klezmer guests, dry woody effects, a cimbalom chime  (accepted)
+
+- **Area:** audio
+- **Date:** 2026-12-03
+
+**Decision:** The sound moves from code-built synthesis to real recordings shared under CC0 or other unrestricted terms, each credited in the game. Music: a fingerpicked guitar base, with klezmer (clarinet, violin, D freygish) as a guest only at chosen moments: the river, the guardians and the death sting. Effects: family A from the #434 pack, dry and woody, with the guitar for the musical bits. The heirloom chime moves to the cimbalom. The waltz score in #412 is dropped and the score starts fresh on the blend, keeping #412's list (the A, B, A' form, depth players, the low-health mood, the director's inputs). Still no image or audio generation models.
+
+**Rationale:** Designer's picks from the #434 listening pack (2026-12-03): sketch 03 for the music, family A for the effects, the cimbalom for the chime, and yes to recorded samples. Small synth timbre changes didn't register; real instruments did.
+
+**Alternatives considered:** Ethereal guitar alone (sketch 01); the klezmer doina throughout (02); a slow ambient bed (04); today's waltz (05); effects families B (soft and rounded) and C (weighty, with a low thump); the guitar, vibraphone, piano or clarinet for the chime
+
+**Consequences:** Supersedes D47's "everything is code-built" for audio; its "no image or audio models" part stands. The D43 statements on the itch and Steam pages now say some sound is cut from free-use recordings, credited in the game. Recordings are listed with their source, author and licence in `src/systems/audio/samples/sources.ts`, which the pause menu's credits read. Work is tracked in #474, in slices: the sample pipeline with credits and effects family A first, then the cimbalom chime, the blend score, the klezmer guest moments and the remaining cues.

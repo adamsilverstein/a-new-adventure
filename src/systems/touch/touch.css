@@ -129,6 +129,37 @@
 	padding-inline: calc(var(--touch-b) * 2.95 + 0.8em) calc(var(--touch-b) * 2.95 + 0.4em);
 }
 
+/*
+ * A short screen with the on-screen controls (#429, #472): hud/'s notes in play are drawn at 85% of the text
+ * size, so they fit between the hearts and the bottom beside the buttons. Touch only: a desktop window at 200%
+ * keeps full-size notes. The card keeps its size.
+ */
+@container hud (max-height: 30em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+		font-size: 0.85em;
+		gap: 0.5em;
+	}
+
+	/*
+	 * The hearts, the coins and the generation stop growing at 20 px here (#472), as the menu's header does, so a
+	 * note fits beside them at 150% and 200% text. The notes themselves keep the player's size, at 85% as above.
+	 */
+	#overlay:has(> .ana-touch[data-device='touch']) :is(.hud-tl, .hud-tr) {
+		font-size: min(1em, 20px);
+	}
+}
+
+/*
+ * Shorter still (568x320 from about 125% text, 667x375 from about 150%): the notes' words stop growing at 20 px,
+ * like the corners above. hud/ shows them one at a time there (ONE_NOTE_BELOW_EM): the first-run panel steps
+ * aside, its time untouched, while an item's toast is up.
+ */
+@container hud (max-height: 16em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+		font-size: min(0.85em, 20px);
+	}
+}
+
 .touch-menu-button {
 	display: grid;
 	place-items: center;
@@ -235,6 +266,23 @@
 /* The Cast button carries the spell's glyph and cooldown while it is up, in the corner hud/'s glyph has. */
 #overlay:has(.ana-touch:not([hidden]) .touch-button[data-action='cast']:not([hidden])) .hud-spell {
 	display: none;
+}
+
+/*
+ * A speech bubble on a short screen with the on-screen controls (#477): its words stop growing at 20 px, so at 200%
+ * text a troll's line fits between the top HUD and the buttons it keeps over (`data-keep-clear="above"`).
+ */
+@container hud (max-height: 30em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-bark {
+		font-size: min(1em, 20px);
+	}
+}
+
+/* On the shortest, 16 px: a troll's four lines then fit beside him, under the hearts or over the buttons. */
+@container hud (max-height: 16em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-bark {
+		font-size: min(1em, 16px);
+	}
 }
 
 @media (prefers-reduced-motion: reduce) {

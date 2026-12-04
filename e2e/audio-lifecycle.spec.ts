@@ -36,9 +36,11 @@ const SET_HIDDEN = (hidden: boolean) => `(() => {
 
 const STATE = 'window.__game.audio.state';
 
-// Playwright's Chromium lets sound start with no gesture at all. A player's browser does not, so ask for
-// the shipping policy here. Still muted, and still on the fake output that keeps the audio clock running (#187).
-// Tracing is off because its snapshots run in the page as user gestures, which unlocks the sound too.
+// Playwright's own page.evaluate and waitForFunction run as user gestures, so after either one the next event
+// of any kind starts the sound. These tests read the page with quiet() (no gesture) and check hasBeenActive to
+// stay honest. Tracing is off because its snapshots run as gestures too. The autoplay flag only spells out the
+// policy Chromium already applies; it is not what keeps the sound locked. Still muted, and still on the fake
+// output that keeps the audio clock running (#187).
 test.use({
 	trace: 'off',
 	launchOptions: { args: ['--mute-audio', '--disable-audio-output', '--autoplay-policy=document-user-activation-required'] },

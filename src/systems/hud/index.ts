@@ -24,6 +24,8 @@ const NOTE_SECONDS_PER_WORD = 0.35;
 /** Tallest the note may stand, as a share of the screen. A longer one (a five-room flood at 200% text) turns its pages (#286). */
 const NOTE_MAX_SHARE = 0.5;
 const ITEM_SECONDS = 5;
+/** Under this many em tall, with the on-screen controls, notes come one at a time (#472). touch.css draws the rest of that layout at the same height. */
+const ONE_NOTE_BELOW_EM = 16;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
  * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
@@ -171,6 +173,8 @@ export function createHudSystem(): GameSystem {
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
 	let noteLeft = 0;
+	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
+	let notePageSeconds = 0;
 	let itemLeft = 0;
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
@@ -310,13 +314,18 @@ export function createHudSystem(): GameSystem {
 	/**
 	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
 	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 * The time already spent reading the page carries over, so a drag doesn't hold the note up.
 	 */
 	function relayNote(): void {
 		if (noteEl.hidden || relayDue) return;
 		relayDue = true;
 		requestAnimationFrame(() => {
 			relayDue = false;
-			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+			if (noteEl.hidden) return;
+			const spent = notePageSeconds - noteLeft;
+			layNote(notePages[notePageNow] ?? 0);
+			// Still above zero, so the countdown turns the page on its next frame.
+			noteLeft = Math.max(noteLeft - spent, Number.EPSILON);
 		});
 	}
 
@@ -326,7 +335,7 @@ export function createHudSystem(): GameSystem {
 		noteText.textContent = text;
 		notePage.hidden = notePages.length < 2;
 		notePage.textContent = `${page + 1} / ${notePages.length}`;
-		noteLeft = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
+		noteLeft = notePageSeconds = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
 	}
 
 	function showChronicle(text: string | null): void {
@@ -384,6 +393,8 @@ export function createHudSystem(): GameSystem {
 		// The chronicle line stays under the Continue prompt, where there's time to read it.
 		if (handoff) showPrompt();
 		else {
+			// Drop presses latched under the card, so the one that passed it doesn't reach the heir (#479).
+			ctx.input.endStep();
 			veil.hidden = true;
 			showChronicle(null);
 			showTurn(null);
@@ -473,7 +484,10 @@ export function createHudSystem(): GameSystem {
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
 		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
-		const under = guardian.root.hidden ? 0 : clearBelow(at.x - promptSize.width / 2, at.x + promptSize.width / 2, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR);
+		// And under the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
+		const corners = clearBelow(...span, cornerBoxes(rect, '.hud-tl > *, .hud-tr'), 0, PROMPT_CLEAR);
+		const under = Math.max(corners, guardian.root.hidden ? 0 : clearBelow(...span, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR));
 		interactEl.style.translate = `${at.x}px ${Math.max(at.y, under + promptSize.height)}px`;
 	}
 
@@ -528,9 +542,14 @@ export function createHudSystem(): GameSystem {
 	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
 	let deflectUnseen = false;
 
-	/** The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). */
+	/**
+	 * The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). On the shortest
+	 * screens with the on-screen controls it waits for an item's toast too, with its time untouched, since the two
+	 * stacked are taller than the room beside the hearts and the buttons (#472).
+	 */
 	function holdTeach(): boolean {
-		const hold = !noteEl.hidden || barks.speaking;
+		const crowded = !itemEl.hidden && device() === 'touch' && root.clientHeight < ONE_NOTE_BELOW_EM * parseFloat(getComputedStyle(root).fontSize);
+		const hold = !noteEl.hidden || barks.speaking || crowded;
 		teach.held = hold;
 		return hold;
 	}
@@ -557,7 +576,8 @@ export function createHudSystem(): GameSystem {
 		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
-			if (ctx.entities.player?.controllable) {
+			// Not under a card or the veil: the heir doesn't act there, so nothing is tried (#479).
+			if (ctx.entities.player?.controllable && cardTime < 0 && veil.hidden) {
 				const m = input.move();
 				if (m.x !== 0 || m.y !== 0) teach.mark('move', starting);
 				// Use is ticked off by a press that reaches something (player:interact below), not by any press (#449).
@@ -625,7 +645,9 @@ export function createHudSystem(): GameSystem {
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			root.querySelector('.hud-toasts')!.append(teach.root);
 			root.querySelector('.hud-tl')!.append(dash.root);
-			root.append(spell.root, guardian.root);
+			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
+			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
+			root.append(spell.root);
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
@@ -823,9 +845,15 @@ export function createHudSystem(): GameSystem {
 				known.deflected = true;
 				c.kingdom.save();
 				if (teach.mode !== 'deflect') return;
-				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
-				holdTeach();
-				teach.deflected();
+				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
+				if (deflectUnseen) {
+					deflectUnseen = false;
+					teach.hide();
+				} else {
+					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+					holdTeach();
+					teach.deflected();
+				}
 				// Read out either way: the hint was, when the caster came.
 				announce(t('hud.announce.deflected'));
 			});
@@ -869,7 +897,7 @@ export function createHudSystem(): GameSystem {
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteParts.join(''),
-				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent },
+				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent, left: noteLeft },
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
@@ -927,8 +955,12 @@ export function createHudSystem(): GameSystem {
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
-			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect));
+			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
+			barks.captionsHeld = !veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt');
+			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
+			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
+			const clear = guardian.root.hidden ? '.hud-tl, .hud-tr, [data-keep-clear="true"]' : '.hud-tl, .hud-tr, [data-keep-clear="true"], .hud-guardian > *';
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (guardian.root.hidden ? [] : cornerBoxes(rect, '.hud-guardian > *')));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

@@ -62,6 +62,27 @@ test.describe('input right after unpausing', () => {
 		await expect.poll(() => page.evaluate(() => (window.__game as unknown as { menuTab: string | null }).menuTab)).toBe('map');
 	});
 
+	test('M pressed while the closing Esc is held opens the map once, with screen events paired (#451)', async ({ page }) => {
+		await bootGame(page, 'resume-map-held', 'renderer=none');
+		await openMenu(page);
+		// Frames, not milliseconds: M must go down after the frame that takes Esc as the closing press, and be seen held.
+		const frames = () => page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+		await page.keyboard.down('Escape');
+		await expect.poll(() => page.evaluate(() => document.querySelector('dialog')!.open)).toBe(false);
+		await frames();
+		await page.keyboard.down('KeyM');
+		await frames();
+		await page.keyboard.up('Escape');
+		const menuTab = () => page.evaluate(() => (window.__game as unknown as { menuTab: string | null }).menuTab);
+		const screens = () => page.evaluate(() => window.__game!.events.filter((e) => e === 'screen:opened' || e === 'screen:closed'));
+		await expect.poll(menuTab).toBe('map');
+		await page.keyboard.up('KeyM');
+		expect(await screens()).toEqual(['screen:opened']);
+		await page.keyboard.press('Escape');
+		await expect.poll(menuTab).toBe(null);
+		expect(await screens()).toEqual(['screen:opened', 'screen:closed']);
+	});
+
 	test('the Enter that clicks Resume still never reaches the heir', async ({ page }) => {
 		await bootGame(page, 'resume-enter', 'renderer=none');
 		await openMenu(page);

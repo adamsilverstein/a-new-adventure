@@ -995,7 +995,8 @@ export function createSettingsSystem(): GameSystem {
 				else if (paused && e.code !== 'Escape' && pauseKeys.includes(e.code)) {
 					e.preventDefault();
 					close();
-				} else if (paused && e.code !== 'Tab' && ctx.settings.get().bindings.keyboard.map.includes(e.code)) {
+				} else if (paused && !resuming && e.code !== 'Tab' && ctx.settings.get().bindings.keyboard.map.includes(e.code)) {
+					// Not while resuming: the menu is shut, and frame() opens the map once the closing press is up (#451).
 					// Tab keeps moving focus inside the menu; M (or whatever else is bound) flips to the map.
 					e.preventDefault();
 					toggleMap();

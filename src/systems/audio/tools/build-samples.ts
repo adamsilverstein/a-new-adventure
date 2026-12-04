@@ -8,7 +8,7 @@
  *
  * Each sample: its layers cut, trimmed of leading silence, pitched by
  * resampling and placed, then cut to its length with short fades, peaked at
- * -1 dBFS and encoded at 96 kbps.
+ * -1 dBFS (or the recipe's `peak`) and encoded at 96 kbps.
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
@@ -120,7 +120,7 @@ function build(recipe: SampleRecipe): Float32Array {
 	limit(mix, recipe.limit ?? 6);
 	let peak = 0;
 	for (const v of mix) peak = Math.max(peak, Math.abs(v));
-	const g = Math.pow(10, -1 / 20) / (peak || 1);
+	const g = Math.pow(10, (recipe.peak ?? -1) / 20) / (peak || 1);
 	for (let i = 0; i < mix.length; i++) mix[i]! *= g;
 	return mix;
 }

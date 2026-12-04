@@ -10,21 +10,26 @@ import { expect, gotoGame, test } from './game';
 test.beforeEach(() => test.slow());
 test.use({ hasTouch: true });
 
-/** Some of the heir's room shows between the panel's top and the line pinned to its foot. */
+/**
+ * How much of the heir's room shows between the panel's top and the line pinned to its foot, against as much as
+ * could. With Linux's taller text, the panel at 568x320 is shorter than a room, so "whole" can't be asked there:
+ * the room focused by the Map button shows the same part (#504).
+ */
 const heirRoomInView = (page: Page) =>
 	page.evaluate(() => {
 		const panel = document.querySelector<HTMLElement>('#panel-map')!;
 		const room = document.querySelector<HTMLElement>('#panel-map [aria-current]')!.getBoundingClientRect();
 		const top = panel.getBoundingClientRect().top + panel.clientTop;
 		const line = document.querySelector('#map-detail')!.getBoundingClientRect().top;
-		return { whole: room.top >= top && room.bottom <= line, room: [Math.round(room.top), Math.round(room.bottom)], view: [Math.round(top), Math.round(line)] };
+		const shown = Math.max(0, Math.min(room.bottom, line) - Math.max(room.top, top));
+		return { shown: Math.round(shown), could: Math.round(Math.min(room.height, line - top)) };
 	});
 
 for (const view of [
 	{ width: 844, height: 390 },
 	{ width: 568, height: 320 },
 ]) {
-	test(`at ${view.width}x${view.height} and 200% text, a tap on the Map tab shows the heir's room`, async ({ page }) => {
+	test(`at ${view.width}x${view.height} and 200% text, a tap on the Map tab brings the heir's room into view`, async ({ page }) => {
 		await page.setViewportSize(view);
 		await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=map-tab-${view.width}&renderer=none`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
@@ -35,6 +40,10 @@ for (const view of [
 		await expect(tab).toHaveAttribute('aria-selected', 'true');
 		// Focus stays on the tab, as for any tab picked on the row.
 		await expect(tab).toBeFocused();
-		await expect.poll(async () => (await heirRoomInView(page)).whole).toBe(true);
+		// Most of it: a room taller than the view keeps its focus ring's clearance from the line, as a focused one does.
+		await expect.poll(async () => {
+			const { shown, could } = await heirRoomInView(page);
+			return shown >= 0.75 * could && could > 0;
+		}).toBe(true);
 	});
 }

@@ -29,14 +29,37 @@ jobs:
       - run: npm test
       - run: npm run build
 
+  # The Playwright image to run e2e in, at the version package-lock.json pins, so the image's browser is
+  # the one the test runner expects. Read here because a job's container cannot be read from a file.
+  playwright:
+    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      image: ${{ steps.version.outputs.image }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: package-lock.json
+          sparse-checkout-cone-mode: false
+      - id: version
+        run: echo "image=mcr.microsoft.com/playwright:v$(jq -r '.packages["node_modules/@playwright/test"].version' package-lock.json)-noble" >> "$GITHUB_OUTPUT"
+
   # Over an hour of e2e on one worker (#159), so it runs in four shards side by side. --shard splits by
   # test count in file order, not by time, so the shards are uneven. With three, the first and last ran
   # 24 to 26 minutes and a slow runner hit the cap; the 30-minute cap is a backstop while the slow specs
   # get faster (#201).
+  # In the Playwright image, Chromium and its system packages come with it: `install --with-deps` once
+  # spent 27 of the 30 minutes on a slow apt mirror before any test ran (#493). The image's version is the
+  # lockfile's, so its browser is the one the runner looks for; if not, the first test fails at once.
   e2e:
-    if: github.event_name == 'workflow_dispatch' || github.event.label.name == 'run-ci'
+    needs: playwright
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    container:
+      image: ${{ needs.playwright.outputs.image }}
+      # A non-root user, as Playwright's CI guide sets for this image.
+      options: --user 1001
     strategy:
       fail-fast: false
       matrix:
@@ -48,8 +71,7 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        timeout-minutes: 5
       - run: npx playwright test --shard=${{ matrix.shard }}/4
         env:
           CI: true

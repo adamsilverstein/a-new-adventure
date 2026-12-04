@@ -106,11 +106,6 @@ const PEAK_FLOOR = { sfx: 0.16, ui: 0.1, music: 0.1 };
 const QUIET_FLOOR: Record<string, number> = { 'coin-glint': 0.1 };
 const STEP_FLOOR = 0.05;
 const floorOf = (cue: string, bus: keyof typeof PEAK_FLOOR) => QUIET_FLOOR[cue] ?? (cue.startsWith('step-') ? STEP_FLOOR : PEAK_FLOOR[bus]);
-/**
- * Still pass full scale at the loudest settings. #492 replaces them with
- * recorded samples, level-matched below it; drop this once it has merged.
- */
-const CLIPS_UNTIL_492 = /^(hit|smash-pot)( \(take \d\))?$/;
 
 test('every cue renders inside its length budget, never clips and is loud enough to hear', async ({ page }) => {
 	test.setTimeout(60_000);
@@ -118,7 +113,7 @@ test('every cue renders inside its length budget, never clips and is loud enough
 	const cues = await page.evaluate(() => window.__game!.do('measureCues') as Promise<{ cue: string; bus: 'sfx' | 'ui' | 'music'; peak: number; length: number; maxLength: number }[]>);
 	expect(cues.length).toBeGreaterThan(20);
 	for (const c of cues) {
-		if (!CLIPS_UNTIL_492.test(c.cue)) expect.soft(c.peak, `${c.cue} peak`).toBeLessThan(0.99);
+		expect.soft(c.peak, `${c.cue} peak`).toBeLessThan(0.99);
 		expect.soft(c.peak, `${c.cue} is too quiet for its bus`).toBeGreaterThan(floorOf(c.cue, c.bus));
 		expect.soft(c.length, `${c.cue} length`).toBeLessThanOrEqual(c.maxLength);
 	}

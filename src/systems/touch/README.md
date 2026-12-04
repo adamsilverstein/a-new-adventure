@@ -87,7 +87,7 @@ Bottom right: Attack in the corner (1.35 of a button), Dash beside it (1.1), Cas
 
 The stick is left of the middle and the buttons right of it at every landscape size tested (568x320, 667x375, 844x390, 1180x820), where no button crosses the hearts, the pouch and bank, the generation, the minimap, the interact prompt or the speaker.
 
-**Safe areas (#429).** The root is inset by the `--safe-*` variables (`index.html`, from `env(safe-area-inset-*)`), so every control keeps off an iPhone's notch and home indicator. The stick is drawn at the finger's `clientX`/`clientY`, so it is placed from the screen's corner, not the inset root's. While touch is the device, hud/'s toast column ends where the buttons begin (`2.95` buttons in from the right), so the first-run panel and an item's toast never run under Dash.
+**Safe areas (#429).** The root is inset by the `--safe-*` variables (`index.html`, from `env(safe-area-inset-*)`), so every control keeps off an iPhone's notch and home indicator. The stick is drawn at the finger's `clientX`/`clientY`, so it is placed from the screen's corner, not the inset root's. While touch is the device, hud/'s toast column ends where the buttons begin (`2.95` buttons in from the right), so the first-run panel and an item's toast never run under Dash. On a short screen it also draws hud/'s notes at 85% of the text size and stops the hearts, coins and generation at 20 px, and on the shortest the notes too (#472); see hud/'s README.
 
 Not handled here: Portrait is settings/'s turn card (#428), which pauses the game, so the controls hide and let go as they do for the menu. The touch hints in place of key caps (#426) are hud/'s and settings/'s.
 

@@ -65,10 +65,10 @@ export const GUARDIAN_CUES = {
 		jitter: 0.05,
 		maxLength: 0.9,
 		play(s, t, pitch, gain) {
-			s.tone(t, 'sine', 90 * pitch, 32, 0.45, 1 * gain);
-			s.tone(t, 'triangle', 200 * pitch, 95 * pitch, 0.16, 0.7 * gain);
-			s.noiseBurst(t, 0.5, 900 * pitch, 160, 0.9 * gain, 0.9);
-			s.ticks(t + 0.02, 12, 0.35, 1600, 3600, 0.45 * gain);
+			s.tone(t, 'sine', 90 * pitch, 32, 0.45, 0.46 * gain);
+			s.tone(t, 'triangle', 200 * pitch, 95 * pitch, 0.16, 0.32 * gain);
+			s.noiseBurst(t, 0.5, 900 * pitch, 160, 0.41 * gain, 0.9);
+			s.ticks(t + 0.02, 12, 0.35, 1600, 3600, 0.21 * gain);
 		},
 	},
 	/**

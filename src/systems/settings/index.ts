@@ -1,3 +1,4 @@
+import { creditGroups } from '@core/credits';
 import { controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import { ACTIONS, DEFAULT_BINDINGS, type Action } from '@core/input/bindings';
@@ -321,6 +322,7 @@ export function createSettingsSystem(): GameSystem {
 				section(t('settings.controls'), controls, el('div', { className: 'ana-buttons' }, resetControls, resetAll)),
 				section(t('settings.playtest'), el('div', { className: 'ana-buttons' }, telemetryButton('download', 'menu.exportTelemetry'), telemetryButton('clipboard', 'menu.copyTelemetry'))),
 				kingdomSection(),
+				creditsSection(),
 			);
 		const familyPanel = el('div', { className: 'ana-menu-body', id: 'panel-family' }, el('p', { className: 'ana-hint' }, t('family.hint')), familyList);
 		const mapPanel = el('div', { className: 'ana-menu-body', id: 'panel-map' }, mapGoal, el('p', { className: 'ana-hint' }, t('map.hint')), mapGrid, mapDetail);
@@ -404,6 +406,31 @@ export function createSettingsSystem(): GameSystem {
 			syncKingdom();
 		});
 		return section(t('settings.kingdom'), kingdomSummary, kingdomAsk, kingdomConfirm);
+	}
+
+	/**
+	 * The recordings the game is built from (#474), as each system registered
+	 * them. Filled on every open: audio/ registers its credits after this
+	 * panel is built.
+	 */
+	let credits: HTMLElement;
+	function creditsSection(): HTMLElement {
+		// One stop for the keys and the pad, which move between buttons and [tabindex="0"].
+		credits = el('div', { className: 'ana-credits', tabIndex: 0, id: 'settings-credits' });
+		credits.setAttribute('aria-label', t('settings.credits'));
+		fillCredits();
+		return section(t('settings.credits'), credits);
+	}
+
+	function fillCredits(): void {
+		const parts: HTMLElement[] = [];
+		for (const [group, list] of creditGroups()) {
+			if (!list.length) continue;
+			parts.push(el('p', { className: 'ana-hint' }, t(group)));
+			parts.push(el('ul', {}, ...list.map((c) => el('li', {}, t('settings.credits.line', { title: c.title, author: c.author, site: c.site, licence: c.licence })))));
+		}
+		credits.replaceChildren(...parts);
+		credits.hidden = parts.length === 0;
 	}
 
 	function cancelReset(refocus: boolean): void {
@@ -685,6 +712,7 @@ export function createSettingsSystem(): GameSystem {
 		layoutFor(footDevice);
 		sync();
 		announce('');
+		fillCredits();
 		tab = 'settings';
 		// audio/ plays ui-open itself; the focus that opening sets is not a move.
 		quietFocus = true;

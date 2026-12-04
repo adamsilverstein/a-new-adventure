@@ -151,6 +151,18 @@
 	color: var(--menu-muted);
 }
 
+/* The recordings the game is built from (#474): small print, one line each. */
+.ana-credits ul {
+	margin: 0.3em 0 0;
+	padding-inline-start: 1.2em;
+	font-size: 0.85em;
+	line-height: 1.4;
+}
+
+.ana-credits li + li {
+	margin-block-start: 0.15em;
+}
+
 .ana-status {
 	margin: 0;
 	min-block-size: 1.4em;

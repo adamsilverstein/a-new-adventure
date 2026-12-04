@@ -28,7 +28,7 @@ Paste-ready copy for the [itch.io page](https://adamsilverstein.itch.io/a-new-ad
 >
 > Works best in Chrome or Firefox on a laptop or desktop.
 >
-> A New Adventure is made by one developer directing AI coding assistants (Claude, by Anthropic). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. No image, 3D or audio generation models were used, and no art or sound comes from other games or artists. The in-game text (story moments, names and descriptions) was also written with AI.
+> A New Adventure is made by one developer directing AI coding assistants (Claude, by Anthropic). The assistants wrote the code that builds the game's 3D models, animation, music and sound effects while you play. Some of the sound is cut from real recordings that their makers shared for free use (CC0 or similar), and the game credits each one. No image, 3D or audio generation models were used, and no art or sound comes from other games. The in-game text (story moments, names and descriptions) was also written with AI.
 
 ## Settings on itch
 

@@ -1,0 +1,182 @@
+/**
+ * Every recording the game's sound is built from, and how each shipped sample
+ * is cut from them (#474). The credits list in the pause menu is read from
+ * `SOURCES`, and `tools/build-samples.ts` builds `files/` from `SAMPLES`.
+ * A recording ships only with an entry here: `samples.test.ts` checks it.
+ */
+
+export interface Source {
+	title: string;
+	author: string;
+	site: 'Freesound' | 'OpenGameArt' | 'University of Iowa';
+	/** The page that states the licence. */
+	url: string;
+	licence: 'CC0 1.0' | 'Free for any use';
+	/** Where the build tool fetches it. */
+	download: string;
+	/** A file inside the downloaded zip. */
+	member?: string;
+}
+
+const IOWA = 'University of Iowa' as const;
+const IOWA_GUITAR = 'https://theremin.music.uiowa.edu/sound%20files/MIS/Piano_Other/guitar/';
+const KENNEY_ZIP = 'https://opengameart.org/sites/default/files/RPGsounds_Kenney.zip';
+const RUBBERDUCK_ZIP = 'https://opengameart.org/sites/default/files/80-CC0-RPG-SFX_0.zip';
+
+const kenney = (file: string): Source => ({
+	title: '50 RPG sound effects',
+	author: 'Kenney',
+	site: 'OpenGameArt',
+	url: 'https://opengameart.org/content/50-rpg-sound-effects',
+	licence: 'CC0 1.0',
+	download: KENNEY_ZIP,
+	member: `OGG/${file}.ogg`,
+});
+const rubberduck = (file: string): Source => ({
+	title: '80 CC0 RPG SFX',
+	author: 'rubberduck',
+	site: 'OpenGameArt',
+	url: 'https://opengameart.org/content/80-cc0-rpg-sfx',
+	licence: 'CC0 1.0',
+	download: RUBBERDUCK_ZIP,
+	member: `${file}.ogg`,
+});
+const iowaGuitar = (file: string): Source => ({
+	title: 'Guitar, Musical Instrument Samples',
+	author: 'Lawrence Fritts',
+	site: IOWA,
+	url: 'https://theremin.music.uiowa.edu/MIS.html',
+	licence: 'Free for any use',
+	download: `${IOWA_GUITAR}${file}.mono.aif`,
+});
+
+export const SOURCES = {
+	'stick-swing': {
+		title: 'Wooden Stick Swing 1_4',
+		author: 'Joao_Janz',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/Joao_Janz/sounds/485279/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/485/485279_9961300-hq.mp3',
+	},
+	'stick-woosh': {
+		title: 'Woosh (stick swung in the air)',
+		author: 'Dalesome',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/Dalesome/sounds/352719/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/352/352719_6513636-hq.mp3',
+	},
+	'short-whooshes': {
+		title: 'Short Whoosh, 13x',
+		author: 'Kinoton',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/Kinoton/sounds/427979/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/427/427979_2247456-hq.mp3',
+	},
+	'pot-break': {
+		title: 'Breaking pot short',
+		author: 'anna_bliss',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/anna_bliss/sounds/810043/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/810/810043_17435303-hq.mp3',
+	},
+	punches: {
+		title: 'Punch Sounds',
+		author: 'uEffects',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/uEffects/sounds/208791/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/208/208791_2901073-hq.mp3',
+	},
+	'wood-1': rubberduck('wood_01'),
+	'wood-2': rubberduck('wood_02'),
+	'wood-3': rubberduck('wood_03'),
+	coins: rubberduck('item_coins_01'),
+	'book-place-1': kenney('bookPlace1'),
+	'book-place-2': kenney('bookPlace2'),
+	'book-place-3': kenney('bookPlace3'),
+	footstep: kenney('footstep03'),
+	latch: kenney('metalLatch'),
+	'creak-1': kenney('creak1'),
+	'creak-2': kenney('creak2'),
+	'door-close': kenney('doorClose_1'),
+	'guitar-a-string': iowaGuitar('Guitar.mf.sulA.C3B3'),
+	'guitar-d-string': iowaGuitar('Guitar.mf.sulD.D3B3'),
+} satisfies Record<string, Source>;
+
+export type SourceId = keyof typeof SOURCES;
+
+/** One recording placed in a sample. Times in seconds. */
+export interface Layer {
+	source: SourceId;
+	/** Where it starts in the sample. */
+	at?: number;
+	/** Where to cut it from the recording; the sound's own start when `trim` is set. */
+	start?: number;
+	length?: number;
+	/** Skip the recording's silence before the sound, from `start`. */
+	trim?: boolean;
+	/** Semitones, by resampling. */
+	semis?: number;
+	gain?: number;
+}
+
+export interface SampleRecipe {
+	/** Seconds, a short fade included. Within the cue's `maxLength`. */
+	length: number;
+	/** Decibels taken off the sharpest peaks (6 when left out), for recordings spikier than the game's limiter likes. */
+	limit?: number;
+	layers: Layer[];
+}
+
+/** The hurt's sour second on the guitar. The recordings sit a little flat; `semis` brings each note to pitch. */
+const F3 = { source: 'guitar-a-string', start: 64.1741, length: 0.3, semis: 0.15 } as const;
+const Gb3 = { source: 'guitar-d-string', start: 42.045, length: 0.3, semis: 0.15 } as const;
+
+/**
+ * Effects family A from #434, dry and woody (#474). Each file is mono and
+ * peaks at -1 dBFS; a cue's own `SAMPLE_GAIN` sets how loud it plays.
+ */
+export const SAMPLES = {
+	'swing-1': { length: 0.28, layers: [{ source: 'stick-swing', trim: true }] },
+	'swing-2': { length: 0.28, layers: [{ source: 'short-whooshes', start: 1.3, length: 0.6, trim: true }] },
+	'swing-3': { length: 0.28, layers: [{ source: 'short-whooshes', start: 3.45, length: 0.6, trim: true, semis: -1 }] },
+	'hit-1': { length: 0.28, layers: [{ source: 'wood-3', trim: true }, { source: 'book-place-1', trim: true, at: 0.005, gain: 0.6 }] },
+	'hit-2': { length: 0.28, layers: [{ source: 'wood-1', trim: true }, { source: 'book-place-2', trim: true, at: 0.005, gain: 0.6 }] },
+	'hit-3': { length: 0.28, layers: [{ source: 'wood-2', trim: true }, { source: 'book-place-3', trim: true, at: 0.005, gain: 0.6 }] },
+	'smash-pot': { length: 0.9, limit: 14, layers: [{ source: 'pot-break', start: 0.7, trim: true }] },
+	dash: { length: 0.4, layers: [{ source: 'footstep', trim: true, gain: 0.5 }, { source: 'stick-woosh', trim: true, at: 0.03, semis: 2 }] },
+	coin: { length: 0.42, limit: 10, layers: [{ source: 'coins', trim: true }] },
+	// The latch and the lid only: the found item's notes or the heirloom chime follow it (triggers.ts).
+	'chest-open': { length: 0.8, layers: [{ source: 'latch', trim: true, gain: 0.7 }, { source: 'creak-1', trim: true, at: 0.12, gain: 0.8 }] },
+	hurt: {
+		length: 0.45,
+		layers: [
+			{ source: 'punches', start: 0.42, length: 0.4, trim: true, gain: 0.8 },
+			{ ...F3, at: 0.02, gain: 0.55 },
+			{ ...Gb3, at: 0.02, gain: 0.55 },
+		],
+	},
+	door: { length: 1.05, limit: 10, layers: [{ source: 'creak-2', trim: true, length: 0.45, gain: 0.8 }, { source: 'door-close', trim: true, at: 0.42 }] },
+} satisfies Record<string, SampleRecipe>;
+
+export type SampleId = keyof typeof SAMPLES;
+
+/** The recordings the shipped samples use, once per work (a pack's files share one line), in the order the credits list them. */
+export function creditedSources(): Source[] {
+	const used = new Set<SourceId>();
+	for (const recipe of Object.values(SAMPLES) as SampleRecipe[]) for (const layer of recipe.layers) used.add(layer.source);
+	const seen = new Set<string>();
+	const out: Source[] = [];
+	for (const id of Object.keys(SOURCES) as SourceId[]) {
+		const s: Source = SOURCES[id];
+		const key = `${s.title}|${s.url}`;
+		if (!used.has(id) || seen.has(key)) continue;
+		seen.add(key);
+		out.push(s);
+	}
+	return out;
+}

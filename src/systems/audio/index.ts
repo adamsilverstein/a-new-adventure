@@ -77,7 +77,7 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 				musicLoader.start();
 			});
 			offs.push(
-				// A music load that failed tries again on the next room change (#473).
+				// A music load that failed tries again on the next room change (#485).
 				bus.on('room:entered', () => musicLoader.retry()),
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),

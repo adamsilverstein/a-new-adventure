@@ -12,7 +12,7 @@ import { FakeAudioContext } from './fake-context';
 import { MUSIC_LOAD_TRIES } from './music-loader';
 
 /**
- * The music's code failing to load (#473), with `./music` mocked. Each test loads audio/ afresh, so the mock
+ * The music's code failing to load (#485), with `./music` mocked. Each test loads audio/ afresh, so the mock
  * reaches its `import('./music')`.
  */
 let loads = 0;
@@ -83,7 +83,7 @@ async function boot() {
 	return { audio, failed, warn, room, gesture };
 }
 
-describe('the music failing to load (#473)', () => {
+describe('the music failing to load (#485)', () => {
 	it('drops a failure that lands after dispose: no warning, no event', async () => {
 		const t = await boot();
 		t.gesture();

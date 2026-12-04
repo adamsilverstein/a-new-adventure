@@ -14,7 +14,7 @@ export interface MusicLoaderHooks<M> {
 /**
  * The music's code, loaded on the first gesture so it stays out of the first-load chunk. A load that fails
  * (a dropped connection, a chunk gone after a deploy) is tried again on `retry()`, which audio/ calls on each
- * room change, up to `MUSIC_LOAD_TRIES` loads in all (#473).
+ * room change, up to `MUSIC_LOAD_TRIES` loads in all (#485).
  */
 export class MusicLoader<M> {
 	attempts = 0;

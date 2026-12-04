@@ -16,7 +16,7 @@ function loader(results: ('ok' | 'fail')[], disposed = () => false) {
 	return { l, loaded, failed, calls: () => i };
 }
 
-describe('MusicLoader (#473)', () => {
+describe('MusicLoader (#485)', () => {
 	it('loads once and is done', async () => {
 		const t = loader(['ok']);
 		t.l.start();

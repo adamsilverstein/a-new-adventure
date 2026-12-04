@@ -1,4 +1,6 @@
 import type { CueDef } from '.';
+import type { Synth } from '../synth';
+import { SAMPLE_GAIN } from '../samples/gains';
 import { C5, semis } from './notes';
 
 /**
@@ -27,6 +29,28 @@ export function chimeKey(generation: number): number {
 	return step > 6 ? step - 12 : step;
 }
 
+/** The cimbalom strikes the chime is played from (#474). */
+const CIMBALOM = ['cimbalom-ab2', 'cimbalom-f3', 'cimbalom-c4'] as const;
+/** The cimbalom motif sits an octave under the music box's: middle C is the tonic in generation 1. */
+const CIMBALOM_TONIC = 60;
+
+/**
+ * The motif on the cimbalom: each note a recorded strike, pitched to the
+ * generation's key (`pitch`), landing on a low fifth. False until the strikes
+ * have loaded.
+ */
+function cimbalomChime(s: Synth, t: number, pitch: number, gain: number): boolean {
+	const key = CIMBALOM_TONIC + 12 * Math.log2(pitch);
+	const g = SAMPLE_GAIN['heirloom-chime'] * gain;
+	const [first, ...rest] = CHIME_MOTIF;
+	if (!s.note(t + first!.at, CIMBALOM, key + first!.note, g)) return false;
+	for (const { at, note } of rest) s.note(t + at, CIMBALOM, key + note, (note === 12 ? 1.15 : 1) * g);
+	const end = CHIME_MOTIF[CHIME_MOTIF.length - 1]!.at;
+	s.note(t + end, CIMBALOM, key - 12, 0.6 * g);
+	s.note(t + end + 0.03, CIMBALOM, key - 5, 0.5 * g);
+	return true;
+}
+
 export const CHIME_CUES = {
 	/**
 	 * The family's signature: a music-box motif in this generation's key,
@@ -41,6 +65,7 @@ export const CHIME_CUES = {
 		// It rings out in the same hall as the music (#262).
 		wet: 0.3,
 		play(s, t, pitch, gain) {
+			if (cimbalomChime(s, t, pitch, gain)) return;
 			const hz = (n: number) => C5 * semis(n) * pitch;
 			for (const { at, note } of CHIME_MOTIF) s.tine(t + at, hz(note), 0.2 * gain, at < 0.9 ? 1.4 : 2.4);
 			const end = CHIME_MOTIF[CHIME_MOTIF.length - 1]!.at;

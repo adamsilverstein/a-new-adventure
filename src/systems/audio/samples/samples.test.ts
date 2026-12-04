@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { DEFAULT_SETTINGS } from '@core/settings';
 import { describe, expect, it } from 'vitest';
 import { cueDef, cueTakes } from '../cues';
+import { chimeKey, CHIME_CYCLE } from '../cues/chime';
 import { AudioEngine } from '../engine';
 import { FakeAudioContext } from '../fake-context';
 import { SampleBank, sampleBank, SAMPLE_URLS, trimLead } from './bank';
@@ -43,6 +44,8 @@ describe('recorded samples (#474)', () => {
 	it('keeps each sample within its cue length budget', () => {
 		const cueOf: Record<string, string> = { dash: 'whoosh', coin: 'jingle' };
 		for (const [id, recipe] of Object.entries(SAMPLES) as [string, SampleRecipe][]) {
+			// Pitched notes belong to no one cue: the chime's are checked below.
+			if (recipe.note !== undefined) continue;
 			const cue = cueOf[id] ?? id.replace(/-\d$/, '');
 			const def = cueDef(cue)!;
 			expect(def, id).toBeDefined();
@@ -83,6 +86,30 @@ describe('recorded samples (#474)', () => {
 		const listen = { sample: (_t: number, id: string) => (asked.push(id), true) } as never;
 		for (const cue of ['swing', 'hit']) for (const play of cueTakes(cueDef(cue)!)) play(listen, 0, 1, 1);
 		expect(asked).toEqual(['swing-1', 'swing-2', 'swing-3', 'hit-1', 'hit-2', 'hit-3']);
+	});
+
+	it('plays the heirloom chime on the cimbalom in every generation key, inside its length budget', () => {
+		const def = cueDef('heirloom-chime')!;
+		for (let generation = 1; generation <= CHIME_CYCLE; generation++) {
+			const key = chimeKey(generation);
+			const fake = new FakeAudioContext();
+			const ac = fake.asContext();
+			for (const id of ['cimbalom-ab2', 'cimbalom-f3', 'cimbalom-c4']) {
+				const len = (SAMPLES as Record<string, SampleRecipe>)[id]!.length;
+				sampleBank(ac).set(id, ac.createBuffer(1, Math.round(len * 8000), 8000));
+			}
+			const e = new AudioEngine(DEFAULT_SETTINGS, { target: null, create: () => ac, random: () => 0.5, key: () => key });
+			e.play('ui-move', { gain: 0 });
+			const before = fake.sources.length;
+			e.play('heirloom-chime');
+			const made = fake.sources.slice(before);
+			// Five motif notes and the low fifth, all recorded strikes.
+			expect(made, `generation ${generation}`).toHaveLength(7);
+			expect(made.every((s) => s.kind === 'buffer')).toBe(true);
+			// The recordings stop at C4, so the high do in F sharp is pitched up an octave and a half; never further.
+			for (const s of made) expect(Math.abs(12 * Math.log2(s.playbackRate.value))).toBeLessThanOrEqual(18.1);
+			expect(Math.max(...made.map((s) => s.stopped!)), `generation ${generation} length`).toBeLessThanOrEqual(def.maxLength);
+		}
 	});
 
 	it('leaves a file that will not fetch or decode on the code-built sound', async () => {

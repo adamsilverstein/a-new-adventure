@@ -129,6 +129,41 @@
 	padding-inline: calc(var(--touch-b) * 2.95 + 0.8em) calc(var(--touch-b) * 2.95 + 0.4em);
 }
 
+/*
+ * A short screen with the on-screen controls (#429, #472): hud/'s notes in play are drawn at 85% of the text
+ * size, so they fit between the hearts and the bottom beside the buttons. Touch only: a desktop window at 200%
+ * keeps full-size notes. The card keeps its size.
+ */
+@container hud (max-height: 30em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+		font-size: 0.85em;
+		gap: 0.5em;
+	}
+
+	/*
+	 * The hearts, the coins and the generation stop growing at 20 px here (#472), as the menu's header does, so a
+	 * note fits beside them at 150% and 200% text. The notes themselves keep the player's size, at 85% as above.
+	 */
+	#overlay:has(> .ana-touch[data-device='touch']) :is(.hud-tl, .hud-tr) {
+		font-size: min(1em, 20px);
+	}
+}
+
+/*
+ * Shorter still (568x320 from about 125% text, 667x375 from about 150%): one note at a time, and its words stop
+ * growing at 20 px, like the corners above. The first-run panel waits while an item's toast is up, as it waits
+ * for a card, and comes back when the toast goes.
+ */
+@container hud (max-height: 16em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+		font-size: min(0.85em, 20px);
+	}
+
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts:has(> .hud-item:not([hidden])) > .hud-teach {
+		display: none;
+	}
+}
+
 .touch-menu-button {
 	display: grid;
 	place-items: center;

@@ -4,6 +4,12 @@ import { materials } from '../materials';
 
 type V3 = [number, number, number];
 
+/**
+ * How far a part stands clear of a face it would otherwise share, metres. Two faces on one plane
+ * fight in the depth buffer and flicker as the camera moves (#442).
+ */
+export const PROUD = 0.01;
+
 export interface PartOptions {
 	/** Base colour. */
 	color: number;

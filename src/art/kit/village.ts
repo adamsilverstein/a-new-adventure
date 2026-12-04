@@ -11,7 +11,7 @@ import {
 import { materials } from '../materials';
 import { PALETTE } from '../palette';
 import type { Footprint } from './nature';
-import { lumpy, Parts } from './parts';
+import { lumpy, Parts, PROUD } from './parts';
 
 const wrap = (name: string, parts: Parts): Group => {
 	const g = new Group();
@@ -37,7 +37,9 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	p.add(new BoxGeometry(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03 });
 	// Timber frame: corner posts, a sill beam and a top plate.
 	const t = 0.16;
-	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(t, h - foot, t), { color: PALETTE.timberDark, at: [(sx * w) / 2, foot + (h - foot) / 2, (sz * d) / 2] });
+	// The posts stand clear of the sill and top plates, whose faces would otherwise lie on theirs, and stop under the wall's top.
+	const postH = h - foot - PROUD;
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(t + 2 * PROUD, postH, t + 2 * PROUD), { color: PALETTE.timberDark, at: [(sx * w) / 2, foot + postH / 2, (sz * d) / 2] });
 	for (const y of [foot + 0.05, h - 0.08]) {
 		p.add(new BoxGeometry(w + 0.04, t * 0.8, t), { color: PALETTE.timber, at: [0, y, d / 2] });
 		p.add(new BoxGeometry(w + 0.04, t * 0.8, t), { color: PALETTE.timber, at: [0, y, -d / 2] });
@@ -56,7 +58,9 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	const slope = Math.hypot(span / 2, rise);
 	const pitch = Math.atan2(rise, span / 2);
 	for (const s of [-1, 1]) {
-		p.add(new BoxGeometry(along ? len : 0.14, 0.14, along ? slope + 0.1 : len), {
+		// The two slopes cross at the ridge: one runs a little longer, so their ends aren't on one plane.
+		const slopeLen = len + (s > 0 ? 2 * PROUD : 0);
+		p.add(new BoxGeometry(along ? slopeLen : 0.14, 0.14, along ? slope + 0.1 : slopeLen), {
 			color: roofColour,
 			top: 0xd8784e,
 			at: along ? [0, h + rise / 2, (s * span) / 4] : [(s * span) / 4, h + rise / 2, 0],
@@ -67,7 +71,8 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 		for (let k = 1; k < 4; k++) {
 			const f = k / 4;
 			const off = (span / 2) * (1 - f);
-			p.add(new BoxGeometry(along ? len : 0.05, 0.05, along ? 0.05 : len), {
+			// Tile courses stop short of the slope's ends.
+			p.add(new BoxGeometry(along ? len - 2 * PROUD : 0.05, 0.05, along ? 0.05 : len - 2 * PROUD), {
 				color: 0x8a3624,
 				at: along ? [0, h + rise * f + 0.09, s * off] : [s * off, h + rise * f + 0.09, 0],
 			});
@@ -91,8 +96,10 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 
 	// Door and windows on the camera side.
 	const doorX = (p.rng.next() - 0.5) * w * 0.3;
-	p.add(new BoxGeometry(1.1, 1.9, 0.08), { color: PALETTE.timberDark, top: PALETTE.timber, at: [doorX, foot + 0.95, d / 2 + 0.04] });
-	p.add(new SphereGeometry(0.04, 6, 4), { color: PALETTE.gold, at: [doorX + 0.38, foot + 0.95, d / 2 + 0.1] });
+	// The door stands clear of the sill beam it crosses.
+	const doorD = t / 2 + PROUD;
+	p.add(new BoxGeometry(1.1, 1.9, doorD), { color: PALETTE.timberDark, top: PALETTE.timber, at: [doorX, foot + 0.95, d / 2 + doorD / 2] });
+	p.add(new SphereGeometry(0.04, 6, 4), { color: PALETTE.gold, at: [doorX + 0.38, foot + 0.95, d / 2 + doorD + 0.02] });
 	const windows = Math.max(1, Math.floor((w - 1.6) / 2.2));
 	for (let i = 0; i < windows; i++) {
 		const x = -w / 2 + ((i + 0.5) * w) / windows;
@@ -106,6 +113,10 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	}
 	return wrap('kit:house', p);
 }
+
+/** How much prouder each overlapping wall stone stands than the one under it, metres, and how many steps there are. */
+export const STONE_STAGGER = 0.0015;
+export const STONE_STAGGER_LEVELS = 6;
 
 /**
  * A stone wall segment filling a footprint: footing, coursed stone with a few
@@ -132,13 +143,20 @@ export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 	}
 	// Proud stones on both faces, and course lines.
 	const stones = Math.round(len * h * 0.35);
+	const placed: { face: number; t: number; y: number; sw: number; sh: number; level: number }[] = [];
 	for (let i = 0; i < stones; i++) {
 		const t = (p.rng.next() - 0.5) * (len - 0.4);
 		const y = 0.15 + p.rng.next() * (h - 0.35);
 		const face = p.rng.next() < 0.5 ? -1 : 1;
 		const sw = 0.3 + p.rng.next() * 0.3;
 		const sh = 0.16 + p.rng.next() * 0.1;
-		const o = (face * thick) / 2 + face * 0.02;
+		// A stone that overlaps one already on its face stands a step prouder or less proud, so the two never
+		// share a front face (#442). The steps stay under the 1 cm a stone is set into the wall, so none floats off it.
+		const taken = new Set(placed.filter((q) => q.face === face && Math.abs(q.t - t) < (q.sw + sw) / 2 && Math.abs(q.y - y) < (q.sh + sh) / 2).map((q) => q.level));
+		let level = 0;
+		while (taken.has(level) && level < STONE_STAGGER_LEVELS - 1) level++;
+		placed.push({ face, t, y, sw, sh, level });
+		const o = (face * thick) / 2 + face * (0.02 + level * STONE_STAGGER);
 		p.add(new BoxGeometry(along ? sw : 0.06, sh, along ? 0.06 : sw), {
 			color: p.rng.next() < 0.5 ? PALETTE.stone : 0xa89c90,
 			at: along ? [t, y, o] : [o, y, t],
@@ -195,7 +213,8 @@ export function platform({ w, d, h, seed = 1 }: Footprint): Group {
 		return wrap('kit:hurdle', p);
 	}
 	const plank = 0.08;
-	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(0.16, h, 0.16), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.12), h / 2, sz * (d / 2 - 0.12)] });
+	// The legs stop just under the deck, so their tops don't share its plane.
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(0.16, h - PROUD, 0.16), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.12), (h - PROUD) / 2, sz * (d / 2 - 0.12)] });
 	const along = w >= d;
 	const n = Math.max(1, Math.round((along ? d : w) / 0.3));
 	for (let i = 0; i < n; i++) {
@@ -252,7 +271,8 @@ export function crate({ seed = 1 }: { seed?: number } = {}): Group {
 		for (const sz of [-1, 1]) p.add(new BoxGeometry(s, f, f), { color: 0xb8864e, at: [0, y, (sz * (s - f)) / 2] });
 		for (const sx of [-1, 1]) p.add(new BoxGeometry(f, f, s), { color: 0xb8864e, at: [(sx * (s - f)) / 2, y, 0] });
 	}
-	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(f, s, f), { color: 0xa87a44, at: [(sx * (s - f)) / 2, s / 2, (sz * (s - f)) / 2] });
+	// Corner posts stand clear of the rails, whose ends and faces would otherwise lie on theirs.
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(f + 2 * PROUD, s + PROUD, f + 2 * PROUD), { color: 0xa87a44, at: [(sx * (s - f)) / 2, (s + PROUD) / 2, (sz * (s - f)) / 2] });
 	// Diagonal braces on the side faces.
 	const diag = Math.hypot(s - f * 2, s - f * 2);
 	for (const sz of [-1, 1]) p.add(new BoxGeometry(f * 0.8, diag, 0.04), { color: 0xc89a5e, at: [0, s / 2, (sz * s) / 2], rot: [0, 0, Math.PI / 4] });
@@ -307,10 +327,13 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	const band = family ? PALETTE.familyGold : PALETTE.iron;
 	const body = new Parts(seed);
 	body.add(new BoxGeometry(w, h, d), { color: family ? 0x7a1e1e : PALETTE.timberDark, top: wood, at: [0, h / 2, 0] });
-	for (const sx of [-0.35, 0.35]) body.add(new BoxGeometry(0.1, h + 0.02, d + 0.04), { color: band, at: [sx * w, h / 2, 0] });
-	body.add(new BoxGeometry(w + 0.04, 0.06, d + 0.04), { color: band, at: [0, h - 0.03, 0] });
+	// The upright bands stop under the rim's top, not on it.
+	for (const sx of [-0.35, 0.35]) body.add(new BoxGeometry(0.1, h, d + 0.04), { color: band, at: [sx * w, h / 2, 0] });
+	// The rim stands clear of the upright bands it crosses, and of the body's top, which shows when the lid is up.
+	body.add(new BoxGeometry(w + 0.04 + 2 * PROUD, 0.06, d + 0.04 + 2 * PROUD), { color: band, at: [0, h - 0.03 + PROUD, 0] });
+	// The feet stand clear of the body's faces.
 	body.add(new BoxGeometry(0.2, 0.22, 0.05), { color: PALETTE.gold, at: [0, h - 0.14, d / 2 + 0.02] });
-	for (const sx of [-1, 1]) for (const sz of [-1, 1]) body.add(new BoxGeometry(0.1, 0.06, 0.1), { color: band, at: [(sx * (w - 0.1)) / 2, 0.03, (sz * (d - 0.1)) / 2] });
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) body.add(new BoxGeometry(0.1 + 2 * PROUD, 0.06, 0.1 + 2 * PROUD), { color: band, at: [(sx * (w - 0.1)) / 2, 0.03, (sz * (d - 0.1)) / 2] });
 	const group = new Group();
 	group.name = family ? 'kit:family-chest' : 'kit:chest';
 	group.add(body.build(`${group.name}:body`));
@@ -319,7 +342,8 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	// Curved lid: half a cylinder along x, hinged at the back.
 	lidParts.add(new CylinderGeometry(d / 2, d / 2, w, 10, 1, false, 0, Math.PI), { color: wood, top: family ? 0xc84040 : 0x9a6a3e, at: [0, 0, d / 2], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.55] });
 	for (const sx of [-0.35, 0.35]) lidParts.add(new CylinderGeometry(d / 2 + 0.02, d / 2 + 0.02, 0.1, 10, 1, false, 0, Math.PI), { color: band, at: [sx * w, 0, d / 2], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.57] });
-	lidParts.add(new BoxGeometry(0.16, 0.14, 0.05), { color: PALETTE.gold, at: [0, -0.02, d + 0.02] });
+	// The lid's hasp stands in front of the lock plate below it, not on its plane.
+	lidParts.add(new BoxGeometry(0.16, 0.14, 0.05), { color: PALETTE.gold, at: [0, -0.02, d + 0.02 + 2 * PROUD] });
 	const lid = new Group();
 	lid.name = 'lid';
 	lid.position.set(0, h, -d / 2);
@@ -447,7 +471,8 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 	const stripe = [PALETTE.family, 0x3d64a8, 0x4c7a2c][seed % 3] ?? PALETTE.family;
 	p.add(new BoxGeometry(w, h, d), { color: PALETTE.timberDark, top: PALETTE.timber, at: [0, h / 2, 0] });
 	const top = 2.3;
-	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(0.1, top, 0.1), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.05), top / 2, sz * (d / 2 - 0.05)] });
+	// Posts stand clear of the counter's faces.
+	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(new BoxGeometry(0.1 + 2 * PROUD, top, 0.1 + 2 * PROUD), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.05), top / 2, sz * (d / 2 - 0.05)] });
 	const n = Math.max(3, Math.round(w / 0.4));
 	for (let i = 0; i < n; i++) {
 		p.add(new BoxGeometry(w / n, 0.06, d + 0.5), { color: i % 2 ? stripe : PALETTE.cloth, at: [-w / 2 + (i + 0.5) * (w / n), top + 0.1, 0.1], rot: [0.2, 0, 0] });
@@ -463,7 +488,8 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 export function slab({ w, d, h, seed = 1 }: Footprint): Group {
 	const p = new Parts(seed);
 	p.add(new BoxGeometry(w, h, d), { color: PALETTE.stoneDark, top: 0xc8bcae, at: [0, h / 2, 0] });
-	p.add(new BoxGeometry(w + 0.06, 0.06, d + 0.06), { color: PALETTE.stone, at: [0, h - 0.03, 0] });
+	// The rim stands clear of the slab's top, or the two flicker across the whole step (#442).
+	p.add(new BoxGeometry(w + 0.06, 0.06, d + 0.06), { color: PALETTE.stone, at: [0, h - 0.03 + PROUD, 0] });
 	return wrap('kit:slab', p);
 }
 
@@ -474,7 +500,8 @@ export function shelf({ w, d, h, seed = 1 }: Footprint): Group {
 	const len = along ? w : d;
 	for (const s of [-1, 1]) p.add(new BoxGeometry(along ? 0.08 : w, h, along ? d : 0.08), { color: PALETTE.timberDark, at: along ? [(s * w) / 2, h / 2, 0] : [0, h / 2, (s * d) / 2] });
 	for (let y = 0.25; y < h; y += 0.6) {
-		p.add(new BoxGeometry(w, 0.05, d), { color: PALETTE.timber, at: [0, y, 0] });
+		// Set back from the uprights' front and back faces, not on them.
+		p.add(new BoxGeometry(along ? w : w - 2 * PROUD, 0.05, along ? d - 2 * PROUD : d), { color: PALETTE.timber, at: [0, y, 0] });
 		const n = Math.round(len / 0.4);
 		for (let i = 0; i < n; i++) {
 			if (p.rng.next() < 0.3) continue;

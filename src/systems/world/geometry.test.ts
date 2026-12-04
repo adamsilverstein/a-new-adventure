@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearDoorway, nearestOnSegment, subtractRects, wallSpans, WALL_THICKNESS } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, nearDoorway, nearestOnSegment, spanRect, subtractRects, WALL_CORNER_INSET, wallPieceRect, wallSpans, WALL_THICKNESS } from './geometry';
 import { ROOMS, type RoomDef } from './rooms';
 
 const area = (rects: { w: number; d: number }[]) => rects.reduce((sum, r) => sum + r.w * r.d, 0);
@@ -77,6 +77,24 @@ describe('doors', () => {
 		]);
 		const solid: RoomDef = { ...room, doors: [] };
 		expect(wallSpans(solid, 'north')).toEqual([[-half, half]]);
+	});
+
+	it('stop east and west wall pieces short of the south wall\'s outer face, colliders unchanged (#442)', () => {
+		// The south wall's outer face looks at the camera; an east or west wall's end on that plane flickers.
+		const southFace = room.size.depth / 2 + WALL_THICKNESS;
+		for (const side of ['east', 'west'] as const) {
+			for (const span of wallSpans(room, side)) {
+				const collider = spanRect(room, side, span);
+				const piece = wallPieceRect(room, side, span);
+				const northEnd = (r: typeof piece) => r.z - r.d / 2;
+				expect(northEnd(piece)).toBeCloseTo(northEnd(collider), 9);
+				if (span[1] < southFace) expect(piece).toEqual(collider);
+				else expect(piece.z + piece.d / 2).toBeCloseTo(southFace - WALL_CORNER_INSET, 9);
+			}
+		}
+		expect(WALL_CORNER_INSET).toBeGreaterThanOrEqual(0.01);
+		// North and south walls run the full width.
+		for (const side of ['north', 'south'] as const) for (const span of wallSpans(room, side)) expect(wallPieceRect(room, side, span)).toEqual(spanRect(room, side, span));
 	});
 });
 

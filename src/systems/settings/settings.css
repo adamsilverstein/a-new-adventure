@@ -115,6 +115,20 @@
 		grid-column: 1 / -1;
 		grid-row: 2;
 	}
+
+	/* Each placed by hand: left to the grid, the label or the value went to a third row under the slider (#472). */
+	.ana-slider label {
+		grid-area: 1 / 1;
+	}
+
+	.ana-slider output {
+		grid-area: 1 / 2;
+	}
+
+	/* Under its own label a thumb's height is enough: 2.5em of slider at 200% text left room for one row (#472). */
+	.ana-menu[data-device='touch'] .ana-slider input[type='range'] {
+		block-size: var(--tap);
+	}
 }
 
 .ana-toggle {
@@ -913,6 +927,29 @@
 	padding-block: 0.25em;
 }
 
+/* A little less air above each section on a short screen, so a second slider fits at 200% text on a 568x320 phone (#472). */
+.ana-menu[data-compact] #panel-settings {
+	padding-block-start: 0.25em;
+}
+
+.ana-menu[data-compact] .ana-section {
+	margin-block-start: 0.4em;
+}
+
+/*
+ * And while it has nothing to say, it takes no room (#472): at 200% text on a 568x320 phone its empty line was a
+ * 60 px strip under a panel that showed one slider. It stays in the page, so a screen reader still hears what it
+ * says, and opens to its line when there is something. Not on the Map tab, whose goal line is drawn over it.
+ */
+.ana-menu[data-compact]:not(:has(.map-goal-foot:not([hidden]))) .ana-menu-foot:has(> .ana-status:empty) {
+	padding-block: 0;
+	border-block-start-width: 0;
+}
+
+.ana-menu[data-compact]:not(:has(.map-goal-foot:not([hidden]))) .ana-status:empty {
+	min-block-size: 0;
+}
+
 /* Footer controls (#211): the inputs for the device in use, key caps then the action. */
 .ana-foot-controls {
 	display: flex;
@@ -1031,6 +1068,19 @@
 .ana-menu[data-device='touch'] .map-grid {
 	--map-share: calc((100% - var(--map-band-name) - var(--map-gaps, 0) * var(--map-empty) - (var(--map-cols, 1) + var(--map-gaps, 0)) * 0.6em) / var(--map-cols, 1));
 	--map-col: minmax(min(6em, max(44px, var(--map-share))), 9em);
+}
+
+/*
+ * In those narrowed rooms a name's words stop growing at 13 px, the size that fits "Village square" in a room at
+ * 200% text on a 568x320 phone, and a word still too long breaks rather than running over the room's border (#472).
+ * The line under the map names the room at the player's own size, and the room's label carries the whole name.
+ */
+.ana-menu[data-device='touch'] .map-room {
+	font-size: min(0.8em, 13px);
+}
+
+.ana-menu[data-device='touch'] .map-name {
+	overflow-wrap: anywhere;
 }
 
 .ana-menu[data-device='touch'][data-compact] .map-grid {

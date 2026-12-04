@@ -24,6 +24,8 @@ const NOTE_SECONDS_PER_WORD = 0.35;
 /** Tallest the note may stand, as a share of the screen. A longer one (a five-room flood at 200% text) turns its pages (#286). */
 const NOTE_MAX_SHARE = 0.5;
 const ITEM_SECONDS = 5;
+/** Under this many em tall, with the on-screen controls, notes come one at a time (#472). touch.css draws the rest of that layout at the same height. */
+const ONE_NOTE_BELOW_EM = 16;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
  * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
@@ -530,9 +532,14 @@ export function createHudSystem(): GameSystem {
 	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
 	let deflectUnseen = false;
 
-	/** The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). */
+	/**
+	 * The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). On the shortest
+	 * screens with the on-screen controls it waits for an item's toast too, with its time untouched, since the two
+	 * stacked are taller than the room beside the hearts and the buttons (#472).
+	 */
 	function holdTeach(): boolean {
-		const hold = !noteEl.hidden || barks.speaking;
+		const crowded = !itemEl.hidden && device() === 'touch' && root.clientHeight < ONE_NOTE_BELOW_EM * parseFloat(getComputedStyle(root).fontSize);
+		const hold = !noteEl.hidden || barks.speaking || crowded;
 		teach.held = hold;
 		return hold;
 	}

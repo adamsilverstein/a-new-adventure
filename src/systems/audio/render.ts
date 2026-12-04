@@ -133,6 +133,15 @@ export function concat(bufs: AudioBuffer[], gap = 0): AudioBuffer {
 }
 
 /**
+ * Silence before each cue in `measureCues`, seconds. At time zero of a fresh context the mixer's
+ * compressor holds the output down for its first tens of milliseconds, so a cue that peaks early
+ * read 10 to 14 dB low there (#416). By 0.25 s in it has settled, as it has in play. Where a cue
+ * lands against the noise and the compressor's timing still moves its peak by a decibel or so,
+ * so each cue is measured after both lead-ins and keeps the louder reading.
+ */
+export const MEASURE_LEAD_INS = [0.25, 1];
+
+/**
  * Render every cue, and every take of it, alone at the loudest the game allows (every slider at
  * 100%, strength at its 1.2 cap) and measure it, for the clipping and
  * length-budget checks in e2e/audio.spec.ts.
@@ -142,19 +151,23 @@ export async function measureCues(): Promise<CueMeasure[]> {
 	const out: CueMeasure[] = [];
 	for (const [cue, def] of Object.entries(CUES) as [string, CueDef][]) {
 		for (let take = 0; take < cueTakes(def).length; take++) {
-			// Dry: the length budget is the cue's own sound, not the hall's echo of it.
-			const buf = await renderHits([{ cue, at: 0, gain: 1.2, take }], def.maxLength + 1, enginePlayer(loudest, 0, false));
 			let peak = 0;
-			let last = 0;
-			for (let c = 0; c < buf.numberOfChannels; c++) {
-				const data = buf.getChannelData(c);
-				for (let i = 0; i < data.length; i++) {
-					const v = Math.abs(data[i]!);
-					if (v > peak) peak = v;
-					if (v > 0.001 && i > last) last = i;
+			let length = 0;
+			for (const lead of MEASURE_LEAD_INS) {
+				// Dry: the length budget is the cue's own sound, not the hall's echo of it.
+				const buf = await renderHits([{ cue, at: lead, gain: 1.2, take }], lead + def.maxLength + 1, enginePlayer(loudest, 0, false));
+				let last = 0;
+				for (let c = 0; c < buf.numberOfChannels; c++) {
+					const data = buf.getChannelData(c);
+					for (let i = 0; i < data.length; i++) {
+						const v = Math.abs(data[i]!);
+						if (v > peak) peak = v;
+						if (v > 0.001 && i > last) last = i;
+					}
 				}
+				length = Math.max(length, last / buf.sampleRate - lead);
 			}
-			out.push({ cue: take ? `${cue} (take ${take + 1})` : cue, bus: def.bus, peak, length: last / buf.sampleRate, maxLength: def.maxLength });
+			out.push({ cue: take ? `${cue} (take ${take + 1})` : cue, bus: def.bus, peak, length, maxLength: def.maxLength });
 		}
 	}
 	return out;

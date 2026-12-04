@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 /**
  * #477: on a phone at large text, what hangs over the world keeps off the HUD and the on-screen buttons. Old Tollan's

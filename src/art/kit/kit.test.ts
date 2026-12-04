@@ -1,5 +1,6 @@
-import { Box3, Mesh, type Object3D } from 'three';
+import { Box3, Mesh, type Object3D, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { findCoplanar } from '../coplanar';
 import { HOLE_WALL_INSET } from './ground';
 import { kit } from './index';
 import { DOOR_POST_INSET } from './village';
@@ -120,6 +121,15 @@ describe('kit', () => {
 		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
 		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);
 		expect(HOLE_WALL_INSET).toBeGreaterThanOrEqual(0.01);
+	});
+
+	it.each([...Object.keys(PIECES), 'chest', 'familyChest'])('%s has no faces sharing a plane in the camera\'s view (#442)', (name) => {
+		const piece = name === 'chest' ? kit.chest().group : name === 'familyChest' ? kit.chest({ family: true }).group : PIECES[name]!();
+		// The game camera's heading, and turned towards either edge of the screen.
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		const found = findCoplanar(piece, { views, occlusion: true });
+		// A well's roof boards and a deck's skewed planks meet in slivers of a few cm², too small to see.
+		expect(found.filter((f) => f.cm2 > 20)).toEqual([]);
 	});
 
 	it('samples ground colour in room space, so slabs either side of a pit match', () => {

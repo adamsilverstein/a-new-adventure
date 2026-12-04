@@ -45,5 +45,8 @@ export default defineConfig({
 	test: {
 		include: ['src/**/*.test.ts', 'tests/**/*.test.ts'],
 		environment: 'node',
+		// CPU-bound tests (rendering guitar notes, walking every room state) take a few hundred ms idle, but with
+		// e2e or other suites running alongside they ran past the 5 s default (#473). A hang still fails, later.
+		testTimeout: 30_000,
 	},
 });

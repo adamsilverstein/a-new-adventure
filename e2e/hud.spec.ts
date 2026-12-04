@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 
 type Hook = NonNullable<Window['__game']> & { paused: boolean; ctx: { time: { speed: number }; run: { pouch: number } } };
 /** Menu tests are DOM-only; skipping WebGL keeps them fast on software-rendered CI runners. */
@@ -360,6 +360,15 @@ test.describe('settings menu', () => {
 		await expect(menu).toBeHidden();
 		await expect.poll(() => g(page, (h) => [h.paused, h.ctx.time.speed])).toEqual([false, 1]);
 		expect((await page.evaluate(() => window.__game!.events))).toContain('game:resumed');
+	});
+
+	test("the openMenu hook throws when the menu is already up on another tab (#456)", async ({ page }) => {
+		await bootGame(page, 'menu-open-loud', MENU_ONLY);
+		await page.keyboard.press('Escape');
+		await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+		await expect(page.evaluate(() => window.__game!.do('openMenu', 'family'))).rejects.toThrow("openMenu('family') left the settings tab");
+		// The tab it is already on is no error.
+		await page.evaluate(() => window.__game!.do('openMenu', 'settings'));
 	});
 
 	test('assist sliders persist and stay paused while changed', async ({ page }) => {

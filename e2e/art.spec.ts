@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 test('the village boots under the art library lights', async ({ page }) => {
 	const errors: string[] = [];

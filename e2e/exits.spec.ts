@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;

@@ -24,15 +24,25 @@ class StubMusic {
 	static made = 0;
 	/** Make the constructor throw, as a player that can't build on this context would. */
 	static breaks = false;
+	/** Make `setState` throw, after the constructor has built the player. */
+	static stateBreaks = false;
+	static updates = 0;
+	static disposed = 0;
 	constructor() {
 		if (StubMusic.breaks) throw new Error('cannot build');
 		StubMusic.made++;
 	}
-	setState(): void {}
+	setState(): void {
+		if (StubMusic.stateBreaks) throw new Error('cannot start');
+	}
 	setPaused(): void {}
 	rekey(): void {}
-	update(): void {}
-	dispose(): void {}
+	update(): void {
+		StubMusic.updates++;
+	}
+	dispose(): void {
+		StubMusic.disposed++;
+	}
 	snapshot(): object {
 		return {};
 	}
@@ -44,6 +54,9 @@ beforeEach(() => {
 	failFirst = Infinity;
 	StubMusic.made = 0;
 	StubMusic.breaks = false;
+	StubMusic.stateBreaks = false;
+	StubMusic.updates = 0;
+	StubMusic.disposed = 0;
 	vi.resetModules();
 	vi.doMock('./music', () => {
 		loads++;
@@ -84,7 +97,8 @@ async function boot() {
 	const room = () => bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
 	// The first gesture makes the context, and the music's code starts loading.
 	const gesture = () => target.dispatchEvent(new Event('keydown'));
-	return { audio, failed, warn, room, gesture };
+	const music = () => ctx.debug.snapshot().music as { started?: boolean };
+	return { audio, failed, warn, room, gesture, music };
 }
 
 describe('the music failing to load (#485)', () => {
@@ -155,6 +169,34 @@ describe('the music failing to load (#485)', () => {
 		t.room();
 		await settle();
 		expect(loads).toBe(1);
+		t.audio.dispose!();
+	});
+
+	it('keeps no half-started player when starting it throws: nothing is updated each frame', async () => {
+		failFirst = 0;
+		StubMusic.stateBreaks = true;
+		const t = await boot();
+		t.gesture();
+		await settle();
+		// Built, then setState threw: reported as final, and the half-built player was let go.
+		expect(StubMusic.made).toBe(1);
+		expect(StubMusic.disposed).toBe(1);
+		expect(t.failed).toEqual([{ attempt: 1, final: true, message: 'cannot start' }]);
+		for (let i = 0; i < 5; i++) t.audio.frame!(0, 1 / 60);
+		expect(StubMusic.updates).toBe(0);
+		expect(t.music().started).toBe(false);
+		t.audio.dispose!();
+		// Disposing the system has no player of its own to dispose again.
+		expect(StubMusic.disposed).toBe(1);
+	});
+
+	it('updates a player that started, so the frame check above can fail', async () => {
+		failFirst = 0;
+		const t = await boot();
+		t.gesture();
+		await settle();
+		for (let i = 0; i < 5; i++) t.audio.frame!(0, 1 / 60);
+		expect(StubMusic.updates).toBe(5);
 		t.audio.dispose!();
 	});
 });

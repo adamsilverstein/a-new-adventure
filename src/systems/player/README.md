@@ -7,7 +7,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | | |
 |---|---|
 | Emits | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact`, `player:cast` |
-| Consumes | `run:started` (make controllable, build this generation's heir from `kingdom.heir.look`), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `spell:cast` (cast pose), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`) |
+| Consumes | `run:started` (make controllable, build this generation's heir from `kingdom.heir.look`), `room:entered` (teleport to `spawn`), `magic:changed` (`HeirMods`), `spell:cast` (cast pose), `cinematic:started` / `cinematic:ended` (hold still; kneel when the id ends `:kneel`), `generation:started` / `intro:finished` / `run:continue` (no input while a generation card is up, #479) |
 | Writes | `ctx.entities.player` (the `PlayerHandle`), the `player` damageable, one Rapier capsule collider (`Layer.player`) |
 | Reads | `ctx.input`, `ctx.camera` (mouse aim only), `ctx.entities.interactables`, `kingdom.items`, `kingdom.heir.look`, `ctx.time.inHitStop` |
 
@@ -21,6 +21,7 @@ The heir controller: move, dash, attack, smash, interact. Input feel target: und
 | Dash strike | Attack mid-dash: one big hit (radius 1.4, damage 2) that ends the dash. This is the dash-smash. |
 | Smash | Attacking a breakable, or dashing through one. combat/ resolves dash contact itself while `PlayerHandle.dashing` is true (once per breakable per dash); player/ emits no attack for it. |
 | Interact | Nearest enabled interactable within its radius. |
+| Generation card | Between `generation:started` and `intro:finished` (or `run:continue`) every input is ignored, as for a cinematic, so nothing pressed on the card acts unseen behind it (#479). Never with `?skipIntro=1`, which has no card. |
 | Cinematics | Between `cinematic:started` and the matching `cinematic:ended` every input is ignored (no move, dash, attack or interact) and the heir stands still; the caller may `teleport` and set `facing`. An id ending `:kneel` eases the heir into a kneel for the shot. |
 
 Dash and attack presses are buffered for 0.2 s, so a press slightly early still fires.

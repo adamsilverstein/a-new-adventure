@@ -1,4 +1,5 @@
 import { sampleBank } from './samples/bank';
+import { SAMPLES, type SampleRecipe } from './samples/sources';
 import { stringBank, type VoiceId } from './string-bank';
 
 /**
@@ -142,6 +143,26 @@ export class Synth {
 		src.connect(g).connect(this.out);
 		this.schedule(src, t, t + buf.duration / rate + 0.01);
 		return true;
+	}
+
+	/**
+	 * MIDI note `midi` (fractional is fine) from the nearest loaded sample in
+	 * `ids` that knows its note, pitched by playback rate. False when none of
+	 * them has loaded, so the cue plays its code-built sound instead.
+	 */
+	note(t: number, ids: readonly string[], midi: number, gain: number): boolean {
+		const bank = sampleBank(this.ac);
+		let best: string | null = null;
+		let bestNote = 0;
+		for (const id of ids) {
+			const note = (SAMPLES as Record<string, SampleRecipe>)[id]?.note;
+			if (note === undefined || !bank.get(id)) continue;
+			if (best === null || Math.abs(note - midi) < Math.abs(bestNote - midi)) {
+				best = id;
+				bestNote = note;
+			}
+		}
+		return best !== null && this.sample(t, best, gain, Math.pow(2, (midi - bestNote) / 12));
 	}
 
 	/** Start and stop a source the cue built itself, so the voice limit can cut it. */

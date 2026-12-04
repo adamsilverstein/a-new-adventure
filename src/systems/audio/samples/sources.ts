@@ -91,6 +91,14 @@ export const SOURCES = {
 		licence: 'CC0 1.0',
 		download: 'https://cdn.freesound.org/previews/208/208791_2901073-hq.mp3',
 	},
+	cimbalom: {
+		title: 'Zimbalom.wav',
+		author: 'BuytheField',
+		site: 'Freesound',
+		url: 'https://freesound.org/people/BuytheField/sounds/404364/',
+		licence: 'CC0 1.0',
+		download: 'https://cdn.freesound.org/previews/404/404364_4438873-hq.mp3',
+	},
 	'wood-1': rubberduck('wood_01'),
 	'wood-2': rubberduck('wood_02'),
 	'wood-3': rubberduck('wood_03'),
@@ -127,6 +135,8 @@ export interface Layer {
 export interface SampleRecipe {
 	/** Seconds, a short fade included. Within the cue's `maxLength`. */
 	length: number;
+	/** The note it sounds, as MIDI (69 is A4), fractional when the recording is off pitch: a pitched sample a cue can play at any note. */
+	note?: number;
 	/** Decibels taken off the sharpest peaks (6 when left out), for recordings spikier than the game's limiter likes. */
 	limit?: number;
 	layers: Layer[];
@@ -161,6 +171,11 @@ export const SAMPLES = {
 		],
 	},
 	door: { length: 1.05, limit: 10, layers: [{ source: 'creak-2', trim: true, length: 0.45, gain: 0.8 }, { source: 'door-close', trim: true, at: 0.42 }] },
+	// The heirloom chime on the cimbalom (#474): three single strikes from one CC0 improvisation, each pitched to the
+	// motif's notes in the generation's key. Short enough that the lowest note, played slowest, ends inside the cue.
+	'cimbalom-ab2': { length: 2, note: 44, layers: [{ source: 'cimbalom', start: 56.39, length: 2.6, trim: true }] },
+	'cimbalom-f3': { length: 2, note: 52.85, layers: [{ source: 'cimbalom', start: 102.24, length: 2.6, trim: true }] },
+	'cimbalom-c4': { length: 2, note: 59.95, layers: [{ source: 'cimbalom', start: 82.18, length: 2.6, trim: true }] },
 } satisfies Record<string, SampleRecipe>;
 
 export type SampleId = keyof typeof SAMPLES;

@@ -34,6 +34,13 @@ const CUES = [
 	['chest-open', 1],
 	['hurt', 1],
 	['door', 1],
+	['smash-crate', 1],
+	['smash-stone', 1],
+	['smash-bramble', 1],
+	['smash-log', 1],
+	['crunch', 3],
+	['boom', 1],
+	['thud', 1],
 ];
 
 /** A stretch of play: [cue, seconds after the previous, pan]. */
@@ -61,6 +68,12 @@ const PLAY = [
 	['jingle', 0.15, 0],
 	['chest-open', 2.0, 0.2],
 	['item-found', 0.6, 0.2],
+	['smash-crate', 2.4, -0.3],
+	['smash-bramble', 0.8, 0.3],
+	['smash-log', 0.8, -0.1],
+	['thud', 0.9, 0.2],
+	['smash-stone', 0.6, 0.2],
+	['boom', 1.2, 0],
 ];
 
 await mkdir(outDir, { recursive: true });
@@ -160,7 +173,7 @@ try {
 		const wav = await page.evaluate(
 			async ({ timeline, hits, samples }) => {
 				const { r, b64 } = globalThis.__p;
-				return b64(r.toWav(await r.renderMix(timeline, hits, 26, 0, 44100, samples)));
+				return b64(r.toWav(await r.renderMix(timeline, hits, 34, 0, 44100, samples)));
 			},
 			{ timeline, hits, samples },
 		);

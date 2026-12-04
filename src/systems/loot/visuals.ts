@@ -106,6 +106,11 @@ export class RelicMarker {
 		}
 	}
 
+	/** The heir's name and the coins are up over the cairn, for tests. */
+	get labelShown(): boolean {
+		return this.label?.visible ?? false;
+	}
+
 	frame(realDt: number, near: boolean): void {
 		this.clock += realDt;
 		const pulse = 0.5 + 0.5 * Math.sin(this.clock * 3);

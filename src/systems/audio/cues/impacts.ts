@@ -40,9 +40,9 @@ export const IMPACT_CUES = {
 		jitter: 0.08,
 		maxLength: 0.6,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.3, 1300 * pitch, 220, 0.6 * gain, 1);
-			s.tone(t, 'sine', 95 * pitch, 40, 0.25, 0.65 * gain);
-			s.ticks(t + 0.04, 8, 0.3, 1300, 2800, 0.25 * gain);
+			s.noiseBurst(t, 0.3, 1300 * pitch, 220, 0.48 * gain, 1);
+			s.tone(t, 'sine', 95 * pitch, 40, 0.25, 0.52 * gain);
+			s.ticks(t + 0.04, 8, 0.3, 1300, 2800, 0.2 * gain);
 		},
 	},
 	/** Dry thorns: a crackle of snaps and a leafy swish. */
@@ -73,25 +73,25 @@ export const IMPACT_CUES = {
 		jitter: 0.08,
 		maxLength: 0.5,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.2, 2600 * pitch, 500 * pitch, 0.6 * gain, 2);
-			s.tone(t, 'sine', 150 * pitch, 45, 0.14, 0.6 * gain);
-			s.noiseBurst(t + 0.035, 0.06, 4200 * pitch, 2000, 0.25 * gain, 6);
-			s.noiseBurst(t + 0.05, 0.32, 1600 * pitch, 300, 0.25 * gain, 0.8, 0.04);
+			s.noiseBurst(t, 0.2, 2600 * pitch, 500 * pitch, 0.504 * gain, 2);
+			s.tone(t, 'sine', 150 * pitch, 45, 0.14, 0.504 * gain);
+			s.noiseBurst(t + 0.035, 0.06, 4200 * pitch, 2000, 0.21 * gain, 6);
+			s.noiseBurst(t + 0.05, 0.32, 1600 * pitch, 300, 0.21 * gain, 0.8, 0.04);
 		},
 		variants: [
 			// Softer and lower, with a longer puff.
 			(s, t, pitch, gain) => {
-				s.noiseBurst(t, 0.22, 1800 * pitch, 360 * pitch, 0.66 * gain, 1.7);
-				s.tone(t, 'sine', 130 * pitch, 42, 0.16, 0.62 * gain);
-				s.noiseBurst(t + 0.04, 0.07, 2800 * pitch, 1400, 0.22 * gain, 5);
-				s.noiseBurst(t + 0.06, 0.34, 1100 * pitch, 220, 0.3 * gain, 0.8, 0.05);
+				s.noiseBurst(t, 0.22, 1800 * pitch, 360 * pitch, 0.554 * gain, 1.7);
+				s.tone(t, 'sine', 130 * pitch, 42, 0.16, 0.521 * gain);
+				s.noiseBurst(t + 0.04, 0.07, 2800 * pitch, 1400, 0.185 * gain, 5);
+				s.noiseBurst(t + 0.06, 0.34, 1100 * pitch, 220, 0.252 * gain, 0.8, 0.05);
 			},
 			// Dry and brittle, with a few splinters.
 			(s, t, pitch, gain) => {
-				s.noiseBurst(t, 0.17, 3500 * pitch, 750 * pitch, 0.62 * gain, 2.3);
-				s.tone(t, 'sine', 170 * pitch, 50, 0.12, 0.55 * gain);
-				s.ticks(t + 0.02, 5, 0.12, 3000 * pitch, 5600 * pitch, 0.34 * gain);
-				s.noiseBurst(t + 0.05, 0.28, 1900 * pitch, 380, 0.22 * gain, 0.9, 0.04);
+				s.noiseBurst(t, 0.17, 3500 * pitch, 750 * pitch, 0.521 * gain, 2.3);
+				s.tone(t, 'sine', 170 * pitch, 50, 0.12, 0.462 * gain);
+				s.ticks(t + 0.02, 5, 0.12, 3000 * pitch, 5600 * pitch, 0.286 * gain);
+				s.noiseBurst(t + 0.05, 0.28, 1900 * pitch, 380, 0.185 * gain, 0.9, 0.04);
 			},
 		],
 	},
@@ -101,9 +101,9 @@ export const IMPACT_CUES = {
 		jitter: 0.06,
 		maxLength: 0.9,
 		play(s, t, pitch, gain) {
-			s.noiseBurst(t, 0.6, 1100 * pitch, 120, 0.65 * gain, 0.9);
-			s.tone(t, 'sine', 80 * pitch, 30, 0.5, 0.7 * gain);
-			s.ticks(t + 0.08, 14, 0.5, 1200, 3200, 0.22 * gain);
+			s.noiseBurst(t, 0.6, 1100 * pitch, 120, 0.488 * gain, 0.9);
+			s.tone(t, 'sine', 80 * pitch, 30, 0.5, 0.525 * gain);
+			s.ticks(t + 0.08, 14, 0.5, 1200, 3200, 0.165 * gain);
 		},
 	},
 	/** A blow that lands but breaks nothing: a cracked wall chipped, a landing. */

@@ -129,6 +129,9 @@ test.describe('inside the safe area (#429)', () => {
 			await expect(page.locator('#hud-teach')).toBeVisible();
 			await settled(page);
 			check(await boxes(page, named), 'with the Cast line up');
+			// Where it waited for the toast, it waited with its time untouched: the line's 6 s are still to run.
+			await page.waitForTimeout(3000);
+			await expect(page.locator('#hud-teach'), 'the Cast line 3 s after the toast').toBeVisible();
 
 			// The stick is drawn where the thumb lands, not off by the inset.
 			const cdp = await page.context().newCDPSession(page);

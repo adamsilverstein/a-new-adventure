@@ -150,17 +150,13 @@
 }
 
 /*
- * Shorter still (568x320 from about 125% text, 667x375 from about 150%): one note at a time, and its words stop
- * growing at 20 px, like the corners above. The first-run panel waits while an item's toast is up, as it waits
- * for a card, and comes back when the toast goes.
+ * Shorter still (568x320 from about 125% text, 667x375 from about 150%): the notes' words stop growing at 20 px,
+ * like the corners above. hud/ shows them one at a time there (ONE_NOTE_BELOW_EM): the first-run panel steps
+ * aside, its time untouched, while an item's toast is up.
  */
 @container hud (max-height: 16em) {
 	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
 		font-size: min(0.85em, 20px);
-	}
-
-	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts:has(> .hud-item:not([hidden])) > .hud-teach {
-		display: none;
 	}
 }
 

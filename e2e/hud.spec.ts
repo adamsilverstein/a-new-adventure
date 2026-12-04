@@ -127,6 +127,21 @@ test.describe('hud', () => {
 		expect(await g(page, (h) => (h.ctx as unknown as { entities: { player: { controllable: boolean } } }).entities.player.controllable)).toBe(true);
 	});
 
+	// #407 L2: the painted card leaves its top half clear, and a place caption showed through it under the heir's name.
+	test('a place caption waits out of sight under the generation card', async ({ page }) => {
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-card-caption&renderer=none');
+		await expect(page.locator('#generation-card')).toBeVisible();
+		await page.evaluate(() => {
+			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
+			hook.emit('bark:show', { id: 'place-test', text: 'Flowers on the doorstep.', speaker: null, position: null, durationMs: 60_000, channel: 'bark' });
+		});
+		const caption = page.locator('.hud-captions .hud-bark', { hasText: 'Flowers on the doorstep.' });
+		await expect(caption).toHaveCount(1);
+		await expect(caption).toBeHidden();
+		await page.waitForFunction(() => window.__game!.events.includes('intro:finished'), undefined, { timeout: 30_000 });
+		await expect(caption).toBeVisible();
+	});
+
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
 		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
 		test.setTimeout(60_000);

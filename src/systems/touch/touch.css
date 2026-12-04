@@ -237,6 +237,16 @@
 	display: none;
 }
 
+/*
+ * A speech bubble on a short screen with the on-screen controls (#477): its words stop growing at 20 px, so at 200%
+ * text a troll's line fits between the top HUD and the buttons it keeps over (`data-keep-clear="above"`).
+ */
+@container hud (max-height: 30em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-bark {
+		font-size: min(1em, 20px);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.touch-button,
 	.touch-menu-button,

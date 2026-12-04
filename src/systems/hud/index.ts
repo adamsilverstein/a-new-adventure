@@ -473,7 +473,10 @@ export function createHudSystem(): GameSystem {
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
 		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
 		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
-		const under = guardian.root.hidden ? 0 : clearBelow(at.x - promptSize.width / 2, at.x + promptSize.width / 2, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR);
+		// And under the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
+		const corners = clearBelow(...span, cornerBoxes(rect, '.hud-tl > *, .hud-tr'), 0, PROMPT_CLEAR);
+		const under = Math.max(corners, guardian.root.hidden ? 0 : clearBelow(...span, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR));
 		interactEl.style.translate = `${at.x}px ${Math.max(at.y, under + promptSize.height)}px`;
 	}
 
@@ -928,7 +931,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect), () => cornerBoxes(rect, '[data-keep-clear="above"]'));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

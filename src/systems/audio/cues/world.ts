@@ -69,7 +69,7 @@ export const WORLD_CUES = {
 		bus: 'sfx',
 		jitter: 0.03,
 		wet: 0.12,
-		maxLength: 0.85,
+		maxLength: 1.2,
 		play(s, t, pitch, gain) {
 			if (s.sample(t, 'chest-open', SAMPLE_GAIN['chest-open'] * gain, pitch)) return;
 			const bp = s.ac.createBiquadFilter();

@@ -35,7 +35,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `smash-stone` | sfx | *recorded:* a brick dropped on bricks and small stones crumbling (code-built until it loads: low crack and gravel) | juice/, stone props that are not walls |
 | `smash-bramble` | sfx | *recorded:* small dry branches snapping (code-built until it loads: crackle of dry snaps and a leafy swish) | juice/, brambles |
 | `smash-log` | sfx | *recorded:* a dull wooden knock, an old trunk splitting and a crumble (code-built until it loads: soft dull give and a crumble) | juice/, rotten logs |
-| `crunch` | sfx | *recorded:* three takes, frozen celery breaking, a pepper crushed and a hard candy bitten (code-built until they load: a crunch with a falling puff; as written, softer and lower, dry with splinters) | juice/, enemy death |
+| `crunch` | sfx | *recorded:* three takes, frozen celery breaking, bones (foley) crunching and a hard candy bitten (code-built until they load: a crunch with a falling puff; as written, softer and lower, dry with splinters) | juice/, enemy death |
 | `boom` | sfx | *recorded:* gravel falling over a brick dropped and slowed (code-built until it loads: long low rubble and raining gravel) | juice/, walls |
 | `thud` | sfx | *recorded:* a short wooden knock (code-built until it loads) | juice/, a chipped wall, a landing |
 | `hit` | sfx | *recorded:* a wooden knock over a leather thump, three takes (code-built until they load: a punchy knock with a bright edge, a heavier duller blow, a glancing crack) | juice/, enemy hit |

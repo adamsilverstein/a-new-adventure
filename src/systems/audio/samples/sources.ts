@@ -155,13 +155,13 @@ export const SOURCES = {
 		licence: 'CC0 1.0',
 		download: 'https://cdn.freesound.org/previews/174/174943_2655326-hq.mp3',
 	},
-	'pepper': {
-		title: 'Long Wet Pepper Crunch with Rip',
-		author: 'minituffy',
+	bones: {
+		title: 'Crunching Bones.wav',
+		author: 'spookymodem',
 		site: 'Freesound',
-		url: 'https://freesound.org/people/minituffy/sounds/385965/',
+		url: 'https://freesound.org/people/spookymodem/sounds/249811/',
 		licence: 'CC0 1.0',
-		download: 'https://cdn.freesound.org/previews/385/385965_4705955-hq.mp3',
+		download: 'https://cdn.freesound.org/previews/249/249811_3756348-hq.mp3',
 	},
 	'candy': {
 		title: 'Hard Candy / Bone Crunch',
@@ -258,7 +258,7 @@ export const SAMPLES = {
 	'smash-bramble': { length: 0.5, layers: [{ source: 'branches-snap', start: 1.0, length: 0.45, trim: true }, { source: 'branch-break', trim: true, at: 0.02, gain: 0.7 }] },
 	'smash-log': { length: 0.6, limit: 14, layers: [{ source: 'wood-4', trim: true, semis: -7, gain: 0.8 }, { source: 'trunk-split', start: 2.28, length: 0.5, trim: true, at: 0.02, gain: 0.8 }, { source: 'stones-crumble', start: 2.0, length: 0.5, trim: true, at: 0.08, gain: 0.5 }] },
 	'crunch-1': { length: 0.45, limit: 14, peak: -3.5, layers: [{ source: 'celery', start: 18.08, length: 0.45, trim: true }] },
-	'crunch-2': { length: 0.45, limit: 16, layers: [{ source: 'pepper', start: 0.85, length: 0.45, trim: true }] },
+	'crunch-2': { length: 0.45, limit: 16, layers: [{ source: 'bones', start: 0.75, length: 0.45, trim: true }] },
 	'crunch-3': { length: 0.4, limit: 14, peak: -2.5, layers: [{ source: 'candy', start: 0.12, length: 0.4, trim: true }] },
 	boom: { length: 1, limit: 14, layers: [{ source: 'gravel', start: 2.33, length: 1, trim: true }, { source: 'brick-drop', start: 0.75, length: 0.6, trim: true, semis: -5, gain: 0.8 }] },
 	thud: { length: 0.22, layers: [{ source: 'wood-4', trim: true }] },

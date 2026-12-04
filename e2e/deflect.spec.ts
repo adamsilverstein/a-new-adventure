@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, expect, test, type GameHook } from './game';
 
 type DeflectHook = GameHook & {
 	enemies: { id: string; state: string; health: number; perch: boolean; x: number; z: number }[];

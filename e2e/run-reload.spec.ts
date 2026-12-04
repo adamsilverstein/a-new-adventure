@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 type Hook = GameHook & {
 	runSoFar: { banked: number; playedS: number };

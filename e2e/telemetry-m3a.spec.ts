@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 // The M3a counters (#288) read from the real troll, toll, deflect, river rooms and the river's turn.
 

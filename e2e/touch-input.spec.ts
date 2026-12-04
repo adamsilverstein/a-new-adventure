@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { addFinePointer, bootGame, gotoGame } from './game';
+import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 
 /** #423: touch as a third input device. Nothing here is visible; the on-screen controls (#424) call `ctx.input.touch`. */
 

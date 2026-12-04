@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { test } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
-import { gotoGame } from './game';
+import { gotoGame, test } from './game';
 import { legs, REACH } from './river-bot';
 
 /**

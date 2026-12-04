@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { twoMarks, twoRegions } from '../src/systems/settings/fixtures';
 import { ROOMS } from '../src/systems/world/rooms';
-import { bootGame, gotoGame } from './game';
+import { bootGame, expect, gotoGame, test } from './game';
 
 /**
  * The two Medium findings from M3a QA (#336): the map's description line, and what a barred door says.

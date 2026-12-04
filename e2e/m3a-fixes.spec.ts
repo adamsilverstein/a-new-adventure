@@ -1,6 +1,6 @@
-import { expect, test, type Locator, type Page } from '@playwright/test';
+import type { Locator, Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { gotoGame, type GameHook } from './game';
+import { expect, gotoGame, test, type GameHook } from './game';
 
 /**
  * The large-text fixes from M3a integration (#289): the painted generation card and the Map and Family panel.

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /** #404: the menu footer keeps its height when the device changes, so a mouse press with a pad active lands. */
 

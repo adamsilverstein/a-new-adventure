@@ -4,8 +4,12 @@ import { bootGame, type GameHook } from './game';
 /**
  * #477: on a phone at large text, what hangs over the world keeps off the HUD and the on-screen buttons. Old Tollan's
  * bubble stays over Use, Attack and Dash and whole on screen; the Bank coins prompt stays under the hearts and coins.
- * Boxes, not pixels, so `renderer=none`: the camera still places both.
+ * Boxes, not pixels, so `renderer=none`: the camera still places both. Shots keep the renderer:
+ * `CAPTURE=after npx playwright test e2e/phone-bubbles.spec.ts`.
  */
+const CAPTURE = process.env.CAPTURE;
+const RENDERER = CAPTURE ? '' : '&renderer=none';
+const shoot = (page: Page, name: string) => (CAPTURE ? page.screenshot({ path: `docs/pr-media/477/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
 
 type Box = { left: number; top: number; right: number; bottom: number };
 type Hook = GameHook & {
@@ -62,7 +66,7 @@ for (const view of PHONES) {
 			test.use({ viewport: view });
 
 			test("Old Tollan's bubble is whole on screen and over the on-screen buttons", async ({ page }) => {
-				await bootGame(page, `phone-bubble-${view.width}-${textScale * 10}`, 'room=ruined-bridge&renderer=none');
+				await bootGame(page, `phone-bubble-${view.width}-${textScale * 10}`, `room=ruined-bridge${RENDERER}`);
 				await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 				await firstTouch(page);
 				await page.waitForFunction(() => (window.__game as unknown as Hook).guardian?.state === 'guard');
@@ -82,6 +86,7 @@ for (const view of PHONES) {
 				await expect(bubble).toContainText('Come back heavier');
 				// Past its rise-in animation.
 				await settled(page);
+				await shoot(page, `${view.width}x${view.height}-${textScale * 100}-tollan`);
 				const [rect] = await boxes(page, '.hud-bark[data-anchor="world"]');
 				expect(rect, 'the bubble').toBeTruthy();
 				expect(rect!.top, 'the bubble on screen').toBeGreaterThanOrEqual(0);
@@ -94,7 +99,7 @@ for (const view of PHONES) {
 			});
 
 			test('the Bank coins prompt keeps under the hearts and the coins', async ({ page }) => {
-				await bootGame(page, `phone-bank-${view.width}-${textScale * 10}`, 'renderer=none');
+				await bootGame(page, `phone-bank-${view.width}-${textScale * 10}`, RENDERER.slice(1));
 				await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 				await firstTouch(page);
 				await page.evaluate(() => {
@@ -106,6 +111,7 @@ for (const view of PHONES) {
 				});
 				await expect(page.locator('#hud-interact')).toBeVisible();
 				await settled(page);
+				await shoot(page, `${view.width}x${view.height}-${textScale * 100}-bank`);
 				const [prompt] = await boxes(page, '#hud-interact');
 				for (const hud of await boxes(page, '.hud-hearts, .hud-coins, .hud-tr')) expect(overlaps(prompt!, hud), `prompt ${JSON.stringify(prompt)} over the HUD ${JSON.stringify(hud)}`).toBe(false);
 			});

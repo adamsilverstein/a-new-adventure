@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 // Old Tollan's lines (#282) in the real ruined-bridge, through guardian/'s talk, toll and spare (#278).
 

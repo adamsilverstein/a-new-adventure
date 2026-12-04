@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 /** The forest gate's x in the back alley, from room data, so the route follows the village layout. */
 const GATE_X = ROOMS['back-alley']!.doors.find((d) => d.id === 'north')!.offset;

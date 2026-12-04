@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /** Events since the last game:resumed. */
 const sinceResume = (page: Page) => page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('game:resumed')));

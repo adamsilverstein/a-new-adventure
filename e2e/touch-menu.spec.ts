@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { addFinePointer, bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, Fingers, gotoGame, test, type Point } from './game';
 
 /**
  * #425: the pause and map buttons, and a tap to pass a card or skip a cinematic. Fingers are raw touch events
@@ -11,7 +11,6 @@ import { addFinePointer, bootGame } from './game';
 const MEDIA = 'docs/pr-media/425';
 const CAPTURE = !!process.env.CAPTURE;
 
-type Point = { x: number; y: number };
 type Logged = { type: string; payload: Record<string, unknown> };
 type Hook = {
 	step(n: number): void;
@@ -36,54 +35,10 @@ const SMALLEST_PHONE = { width: 568, height: 320 };
 const TABLET = { width: 1180, height: 820 };
 
 test.use({ hasTouch: true, viewport: PHONE });
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	// A gamepad on the desk of whoever runs this is read by headless Chromium, and would take the device from touch.
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
 });
-
-/** Fingers on the glass, each with its own id, so one can stay down while the game moves on under it. */
-class Fingers {
-	private readonly points = new Map<number, Point>();
-	private constructor(
-		private readonly page: Page,
-		private readonly cdp: CDPSession,
-	) {}
-
-	static async on(page: Page): Promise<Fingers> {
-		return new Fingers(page, await page.context().newCDPSession(page));
-	}
-
-	/** Two frames on, whatever the touch did has reached the page and been drawn. */
-	private settle(): Promise<void> {
-		return this.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-	}
-
-	async down(id: number, at: Point): Promise<void> {
-		this.points.set(id, at);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...this.points].map(([i, p]) => ({ id: i, ...p })) });
-		await this.settle();
-	}
-
-	async up(id: number): Promise<void> {
-		const at = this.points.get(id)!;
-		this.points.delete(id);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, ...at }] });
-		await this.settle();
-	}
-
-	/** Down and up with no frame between, as a quick thumb is. */
-	async tap(id: number, at: Point): Promise<void> {
-		this.points.set(id, at);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...this.points].map(([i, p]) => ({ id: i, ...p })) });
-		await this.up(id);
-	}
-}
 
 const controls = (page: Page) => page.locator('#touch-controls');
 const menuButton = (page: Page, action: 'pause' | 'map') => page.locator(`#touch-controls .touch-menu-button[data-action="${action}"]`);
@@ -329,7 +284,7 @@ test.describe('a tap on a card or a cinematic', () => {
 	test('passes the heir card after its 0.5 s, never as a swing, and not when the finger was down before the card', async ({ page }) => {
 		test.setTimeout(120_000);
 		// No skipIntro: the cards and the Continue prompt play.
-		await page.goto('/?seed=1&fresh=1&kingdom=touch-menu-card&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=touch-menu-card&renderer=none');
 		await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 		const fingers = await Fingers.on(page);
 		// Bottom right, where Attack will be once the card has gone.
@@ -450,7 +405,7 @@ test.describe('PR media', () => {
 			test.setTimeout(180_000);
 			await page.setViewportSize(view);
 			// With the renderer, and the cards: the first one is the card a tap passes.
-			await page.goto(`/?seed=1&fresh=1&kingdom=touch-menu-media-${view.width}`);
+			await gotoGame(page, `/?seed=1&fresh=1&kingdom=touch-menu-media-${view.width}`);
 			await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 			const fingers = await Fingers.on(page);
 			await page.screenshot({ path: `${MEDIA}/${name}-card.png` });

@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { CDPSession, Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /**
  * #457: leftovers from the touch menu (#454). Fingers are raw touch events (`Input.dispatchTouchEvent`). Everything
@@ -40,11 +40,9 @@ async function tap(page: Page, cdp: CDPSession, at: Point): Promise<void> {
 	await frames(page);
 }
 
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	// A gamepad on the desk of whoever runs this is read by headless Chromium, and would take the device from touch.
-	await page.addInitScript(() => Object.defineProperty(navigator, 'getGamepads', { value: () => [] }));
 });
 
 test.describe('on a phone', () => {

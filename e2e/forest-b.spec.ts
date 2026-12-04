@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 const TRUNK = ['forest-edge', 'bramble-path', 'ember-hollow', 'mossy-bridge', 'woodcutter-camp'];
 const BRANCH_A = ['fallen-oak', 'swarm-hive', 'mushroom-ring'];

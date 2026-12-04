@@ -48,5 +48,8 @@ export default defineConfig({
 		// CPU-bound tests (rendering guitar notes, walking every room state) take a few hundred ms idle, but with
 		// e2e or other suites running alongside they ran past the 5 s default (#473). A hang still fails, later.
 		testTimeout: 30_000,
+		// With that much room a test can grow slow unnoticed: the reporter flags any over 500 ms. The slowest
+		// today (rendering notes, walking room states) take up to about 360 ms on an idle machine.
+		slowTestThreshold: 500,
 	},
 });

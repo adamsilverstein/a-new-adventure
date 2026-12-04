@@ -1,5 +1,5 @@
 import { gzipSync } from 'node:zlib';
-import { expect, test } from '@playwright/test';
+import { expect, test } from './game';
 
 /**
  * What the page fetches before anything runs (#289): index.html's script and preloads, and

@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import { bootGame, expect, test, type GameHook } from './game';
 
 type Hook = GameHook & {
 	ctx: { time: { speed: number; fixedDt: number }; bus: { on(type: string, fn: (p: unknown) => void): () => void } };

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 // #339: three things the M3a QA (docs/M3A-QA.md L3 to L5) found on screen over what the player needs to see.
 

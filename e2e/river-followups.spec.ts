@@ -1,6 +1,6 @@
 import { mkdirSync } from 'node:fs';
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;

@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { KingdomSave } from '../src/core/kingdom';
 import { riverFinds, threeGenerations, twoRegions } from '../src/systems/settings/fixtures';
-import { bootGame, gotoGame, type GameHook } from './game';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 /** #72: Family and Map tabs in the pause menu. */
 

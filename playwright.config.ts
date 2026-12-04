@@ -9,6 +9,13 @@ function worktreePort(): number {
 
 const PORT = Number(process.env.E2E_PORT ?? (process.env.CI ? 4173 : worktreePort()));
 
+/**
+ * Muted, so test runs never play the game's audio over whatever is on the machine. The fake output keeps the
+ * audio clock running even when the host's speakers stall Chromium's real stream (#187).
+ */
+const MUTED = ['--mute-audio', '--disable-audio-output'];
+const PHONE_SPECS = /[\\/]phone[\\/][^\\/]+\.spec\.ts$/;
+
 export default defineConfig({
 	testDir: './e2e',
 	// Software GL with several workers on a busy machine can starve a page for tens of seconds; game-flow
@@ -25,9 +32,15 @@ export default defineConfig({
 	projects: [
 		{
 			name: 'chromium',
-			// Muted, so test runs never play the game's audio over whatever is on the machine. The fake output
-			// keeps the audio clock running even when the host's speakers stall Chromium's real stream (#187).
-			use: { ...devices['Desktop Chrome'], launchOptions: { args: ['--mute-audio', '--disable-audio-output'] } },
+			testIgnore: PHONE_SPECS,
+			use: { ...devices['Desktop Chrome'], launchOptions: { args: MUTED } },
+		},
+		{
+			// An iPhone held sideways, in Chromium's emulation (#430): no fine pointer, so the game boots on touch.
+			// Only e2e/phone runs here, so the suite's time barely grows. Alone: `npx playwright test --project=phone`.
+			name: 'phone',
+			testMatch: PHONE_SPECS,
+			use: { browserName: 'chromium', viewport: { width: 844, height: 390 }, deviceScaleFactor: 3, isMobile: true, hasTouch: true, launchOptions: { args: MUTED } },
 		},
 	],
 	webServer: {

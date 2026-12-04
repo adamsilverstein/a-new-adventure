@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /** Run a snippet against the live game. `g` is window.__game with ctx loosely typed. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

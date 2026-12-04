@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
 import { WAYSTONES } from '../src/systems/world/waystones';
-import { bootGame, gotoGame } from './game';
+import { bootGame, expect, gotoGame, test } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
 	const errors: string[] = [];

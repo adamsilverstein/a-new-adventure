@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 
 // Saying the river is open (#334): the waystone's prompt, the forest seal's caption, and the village's pointer.
 

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 // A heir who runs past the troll (#436): the river seal answers, and the deck is open on the way back.
 

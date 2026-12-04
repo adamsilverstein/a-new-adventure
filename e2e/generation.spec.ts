@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 
 type Room = { stateId: string; changedInGeneration: number };
 type GenHook = {

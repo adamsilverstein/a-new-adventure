@@ -333,6 +333,26 @@ for (const view of VIEWS) {
 	}
 }
 
+for (const textScale of SCALES) {
+	test(`the key cap keeps off Old Tollan's words and name while the window is resized, at ${textScale * 100}% text`, async ({ page }) => {
+		await boot(page, `caps-resize-${textScale}`, VIEWS[0]!, textScale, 'keyboard', 'room=ruined-bridge&renderer=none');
+		await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
+		await page.evaluate(() => (window.__game as Hook).step(90));
+		await talkFrom(page, null);
+		// Through the sizes in turn while his line is up, and back to where it started.
+		for (const view of [VIEWS[1]!, { width: 1100, height: 600 }, VIEWS[0]!]) {
+			await page.setViewportSize(view);
+			await page.waitForFunction(([w, h]) => innerWidth === w && innerHeight === h, [view.width, view.height]);
+			await page.evaluate(() => (window.__game as Hook).step(2));
+			const s = await seen(page);
+			const where = `resized to ${view.width}x${view.height}`;
+			expect(s.bubbles.map((b) => b.text).join(), where).toContain('Old Tollan');
+			expect(s.cap, `the Talk prompt is up, ${where}`).not.toBeNull();
+			expectClear(s, view, where);
+		}
+	});
+}
+
 test('L1: a line comes up at its speaker, not from the top left corner', async ({ page }) => {
 	await boot(page, 'caps-l1', VIEWS[0]!, 1, 'keyboard', `room=ruined-bridge${process.env.PR_MEDIA ? '' : '&renderer=none'}`);
 	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');

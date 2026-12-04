@@ -9,6 +9,9 @@ const emit = (page: Page, type: string, id: string) =>
 	page.evaluate(([t, i]) => (window.__game as unknown as { emit(t: string, p: object): void }).emit(t!, { id: i }), [type, id]);
 
 test('the generation card is painted, and play is not', async ({ page }) => {
+	// A fresh boot with the painter's chunk: at 16 workers the card is first painted 30 to 40 s in, and a starved
+	// page takes several seconds to answer each poll after the card has gone.
+	test.slow();
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await gotoGame(page, '/?seed=1&fresh=1&kingdom=setpiece-card');
@@ -20,8 +23,8 @@ test('the generation card is painted, and play is not', async ({ page }) => {
 	expect(await painted.jsonValue()).toEqual({ mode: 'card', loaded: true, painted: true });
 	await expect.poll(() => marker(page)).toBe('card');
 	await page.waitForFunction(() => window.__game!.events.includes('intro:finished'));
-	await expect.poll(() => setPiece(page)).toEqual({ mode: null, loaded: true, painted: false });
-	await expect.poll(() => marker(page)).toBeNull();
+	await expect.poll(() => setPiece(page), { timeout: 20_000 }).toEqual({ mode: null, loaded: true, painted: false });
+	await expect.poll(() => marker(page), { timeout: 20_000 }).toBeNull();
 	expect(errors).toEqual([]);
 });
 

@@ -96,6 +96,8 @@ for (const view of PHONES) {
 				const buttons = await boxes(page, '#touch-controls .touch-button');
 				expect(buttons.length, 'the on-screen buttons').toBeGreaterThan(0);
 				for (const b of buttons) expect(overlaps(rect!, b), `bubble ${JSON.stringify(rect)} over a button ${JSON.stringify(b)}`).toBe(false);
+				// Nor over the troll's name and bar at top centre.
+				for (const g of await boxes(page, '.hud-guardian > *')) expect(overlaps(rect!, g), `bubble ${JSON.stringify(rect)} over the guardian's ${JSON.stringify(g)}`).toBe(false);
 			});
 
 			test('the Bank coins prompt keeps under the hearts and the coins', async ({ page }) => {

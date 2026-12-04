@@ -84,8 +84,9 @@ export class BarkLayer {
 	 * speaker has a bubble. It goes above its speaker, or beside them when
 	 * held that low it would cover them (#339, #356), and always whole on screen.
 	 * Beside its speaker it also keeps over the boxes `keepAbove` gives: a phone's on-screen buttons (#477).
+	 * With no room for that it may cross the boxes `clear` gives, but never those `keepOff` gives (the guardian's name and bar).
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => []): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => []): void {
 		let boxes: ScreenRect[] | null = null;
 		let buttons: ScreenRect[] | null = null;
 		let key: ScreenRect | null | undefined;
@@ -125,7 +126,7 @@ export class BarkLayer {
 				if (best.off > 0 && keep.length) {
 					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
 					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.
-					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, [], top, height, key ?? null, keep));
+					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, keepOff(), top, height, key ?? null, keep));
 					for (const fit of both) if (fit.off < best.off) best = fit;
 				}
 				this.placeBeside(b, best);

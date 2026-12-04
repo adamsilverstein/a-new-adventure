@@ -64,7 +64,7 @@ export interface SessionRecord {
 	/** The renderer's quality step (#460) over the session. Absent in sessions recorded before it. */
 	quality?: SessionQuality;
 	/**
-	 * Each time the music's code failed to load (#473), oldest first. Empty when it loaded or never needed to.
+	 * Each time the music's code failed to load (#485), oldest first. Empty when it loaded or never needed to.
 	 * One with `final: true` means the rest of the session had no music. Absent in sessions recorded before it.
 	 */
 	musicFailures?: MusicFailure[];

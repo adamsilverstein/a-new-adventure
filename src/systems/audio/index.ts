@@ -68,7 +68,7 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 					music.setPaused(paused);
 				},
 				failed: (err, attempt, final) => {
-					console.warn(`audio: the music failed to load (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
+					console.warn(`audio: the music failed to load or start (try ${attempt} of ${MUSIC_LOAD_TRIES}${final ? ', giving up' : ', trying again on the next room'})`, err);
 					bus.emit('audio:music-failed', { attempt, final, message: err instanceof Error ? err.message : String(err) });
 				},
 			});
@@ -77,7 +77,7 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 				musicLoader.start();
 			});
 			offs.push(
-				// A music load that failed tries again on the next room change (#473).
+				// A music load that failed tries again on the next room change (#485).
 				bus.on('room:entered', () => musicLoader.retry()),
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),

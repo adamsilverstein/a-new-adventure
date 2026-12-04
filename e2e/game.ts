@@ -1,4 +1,4 @@
-import { test as base, type BrowserContext, type Page } from '@playwright/test';
+import { test as base, type BrowserContext, type CDPSession, type Page } from '@playwright/test';
 
 export { expect } from '@playwright/test';
 
@@ -79,4 +79,58 @@ export async function addFinePointer(page: Page): Promise<void> {
 		const real = window.matchMedia.bind(window);
 		window.matchMedia = (query: string) => (query === '(any-pointer: fine)' ? ({ matches: true, media: query } as MediaQueryList) : real(query));
 	});
+}
+
+export type Point = { x: number; y: number };
+
+/**
+ * Fingers on the glass, each with its own id, so one can stay down while the game moves on under it. Raw touch
+ * events (`Input.dispatchTouchEvent`, which `page.touchscreen` and `locator.tap()` send too): the path a thumb takes.
+ */
+export class Fingers {
+	private readonly points = new Map<number, Point>();
+	private constructor(
+		private readonly page: Page,
+		private readonly cdp: CDPSession,
+	) {}
+
+	static async on(page: Page): Promise<Fingers> {
+		return new Fingers(page, await page.context().newCDPSession(page));
+	}
+
+	/** Two frames on, whatever the touch did has reached the page and been drawn. */
+	private settle(): Promise<void> {
+		return this.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+	}
+
+	private all() {
+		return [...this.points].map(([id, p]) => ({ id, ...p }));
+	}
+
+	async down(id: number, at: Point): Promise<void> {
+		this.points.set(id, at);
+		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: this.all() });
+		await this.settle();
+	}
+
+	/** Slides a finger that is already down. */
+	async move(id: number, to: Point): Promise<void> {
+		this.points.set(id, to);
+		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: this.all() });
+		await this.settle();
+	}
+
+	async up(id: number): Promise<void> {
+		const at = this.points.get(id)!;
+		this.points.delete(id);
+		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, ...at }] });
+		await this.settle();
+	}
+
+	/** Down and up with no frame between, as a quick thumb is. */
+	async tap(id: number, at: Point): Promise<void> {
+		this.points.set(id, at);
+		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: this.all() });
+		await this.up(id);
+	}
 }

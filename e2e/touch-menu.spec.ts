@@ -1,5 +1,5 @@
-import type { CDPSession, Page } from '@playwright/test';
-import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
+import type { Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, Fingers, gotoGame, test, type Point } from './game';
 
 /**
  * #425: the pause and map buttons, and a tap to pass a card or skip a cinematic. Fingers are raw touch events
@@ -11,7 +11,6 @@ import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 const MEDIA = 'docs/pr-media/425';
 const CAPTURE = !!process.env.CAPTURE;
 
-type Point = { x: number; y: number };
 type Logged = { type: string; payload: Record<string, unknown> };
 type Hook = {
 	step(n: number): void;
@@ -40,44 +39,6 @@ test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
 });
-
-/** Fingers on the glass, each with its own id, so one can stay down while the game moves on under it. */
-class Fingers {
-	private readonly points = new Map<number, Point>();
-	private constructor(
-		private readonly page: Page,
-		private readonly cdp: CDPSession,
-	) {}
-
-	static async on(page: Page): Promise<Fingers> {
-		return new Fingers(page, await page.context().newCDPSession(page));
-	}
-
-	/** Two frames on, whatever the touch did has reached the page and been drawn. */
-	private settle(): Promise<void> {
-		return this.page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
-	}
-
-	async down(id: number, at: Point): Promise<void> {
-		this.points.set(id, at);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...this.points].map(([i, p]) => ({ id: i, ...p })) });
-		await this.settle();
-	}
-
-	async up(id: number): Promise<void> {
-		const at = this.points.get(id)!;
-		this.points.delete(id);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, ...at }] });
-		await this.settle();
-	}
-
-	/** Down and up with no frame between, as a quick thumb is. */
-	async tap(id: number, at: Point): Promise<void> {
-		this.points.set(id, at);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [...this.points].map(([i, p]) => ({ id: i, ...p })) });
-		await this.up(id);
-	}
-}
 
 const controls = (page: Page) => page.locator('#touch-controls');
 const menuButton = (page: Page, action: 'pause' | 'map') => page.locator(`#touch-controls .touch-menu-button[data-action="${action}"]`);

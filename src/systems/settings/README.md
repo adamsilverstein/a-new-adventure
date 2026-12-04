@@ -100,7 +100,9 @@ While touch is the menu's device the dialog has `data-device="touch"`, and [`set
 - **Sliders.** Chromium jumps a range input to a finger as it lands, so a scroll that began on one changed it. Here the slider takes no pointer and its row sets it (`holdForLift`): a slide along it, or a tap. A drag up or down is left to the browser, which scrolls the panel (`touch-action: pan-y`). The browser can still take a drag for a scroll after the slide has begun, so a finger's change only shows until it lifts and is saved then; a `pointercancel` puts the slider back, and nothing was saved or sounded. That hold goes by the pointer being a finger, not by the layout, so it also covers the browser's own slider when a finger is used in the keyboard's layout (the thumb jumps there, then goes back).
 - **The short map** (`data-compact`) has rows of 44 px in place of 2.6 em.
 
-Not here: the newer-save notice's button, and the header, which is two rows and leaves a 375 px screen a panel about 195 px tall.
+On a short screen (`data-compact`) the header is one row (#458): the tabs and Resume side by side, the title kept for a screen reader only, its words no bigger than 20 px, and the dialog's margin in px. A narrow panel (under 24em, a phone from 150% text) stacks each slider under its label and value, a thumb's height tall on touch (#472), and `holdForLift` ignores a press more than 8 px off the slider, so the label's line sets nothing. On touch the map's rooms narrow to fit the panel, never under 44 px, with names drawn at up to 13 px that break a word rather than cross the border (#472); keys and a mouse keep 6em rooms. The empty status line takes no room on a short screen, except on the Map tab, whose goal line is drawn over it (#472).
+
+Known limit: at 200% text on a 568x320 phone a room with a tell and marks can still break a short name mid-word, such as "Wel l yar d"; the line under the map names the room in full.
 
 ## New kingdom
 

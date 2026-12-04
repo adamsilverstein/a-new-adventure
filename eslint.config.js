@@ -99,7 +99,11 @@ export default tseslint.config(
 			],
 			'no-restricted-syntax': [
 				'error',
-				{ selector: "CallExpression[callee.property.name='newContext']", message: "Use the test's own context; a context made by hand needs hideGamepads(context) from './game'." },
+				{
+					selector: "CallExpression[callee.object.name='browser'][callee.property.name=/^(newContext|newPage)$/]",
+					message: "Use the test's own context; a context made by hand needs hideGamepads(context) from './game'.",
+				},
+				{ selector: "CallExpression[callee.property.name=/^(launch|launchPersistentContext)$/]", message: "Use the test's own browser and context; a browser launched by hand skips the gamepad stub." },
 			],
 		},
 	},

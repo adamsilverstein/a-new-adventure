@@ -709,6 +709,9 @@ test.describe('hud M3a', () => {
 		const held = (await hud(page)).teach;
 		expect(held).toMatchObject({ mode: 'controls', held: true, text: null, tried: [] });
 		expect(held.left).toBeGreaterThan(15);
+		// Past the frame the note took the panel: what the heir does on that frame still ticks (#395), and a
+		// starved page can draw no frame between the note and the key going down.
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
 		// A step taken while the panel is out of sight is not ticked off behind the note.
 		await page.keyboard.down('KeyD');
 		await page.waitForTimeout(1500);

@@ -145,7 +145,8 @@ export function stoneWall({ w, d, h, seed = 1 }: Footprint): Group {
 		const face = p.rng.next() < 0.5 ? -1 : 1;
 		const sw = 0.3 + p.rng.next() * 0.3;
 		const sh = 0.16 + p.rng.next() * 0.1;
-		const o = (face * thick) / 2 + face * 0.02;
+		// Each stone 1.5 mm prouder than the last, so two that overlap never share a front face (#442).
+		const o = (face * thick) / 2 + face * (0.02 + i * 0.0015);
 		p.add(new BoxGeometry(along ? sw : 0.06, sh, along ? 0.06 : sw), {
 			color: p.rng.next() < 0.5 ? PALETTE.stone : 0xa89c90,
 			at: along ? [t, y, o] : [o, y, t],
@@ -316,9 +317,11 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 	const band = family ? PALETTE.familyGold : PALETTE.iron;
 	const body = new Parts(seed);
 	body.add(new BoxGeometry(w, h, d), { color: family ? 0x7a1e1e : PALETTE.timberDark, top: wood, at: [0, h / 2, 0] });
-	for (const sx of [-0.35, 0.35]) body.add(new BoxGeometry(0.1, h + 0.02, d + 0.04), { color: band, at: [sx * w, h / 2, 0] });
-	// The rim stands clear of the upright bands it crosses, and the feet of the body's faces.
-	body.add(new BoxGeometry(w + 0.04 + 2 * PROUD, 0.06, d + 0.04 + 2 * PROUD), { color: band, at: [0, h - 0.03, 0] });
+	// The upright bands stop under the rim's top, not on it.
+	for (const sx of [-0.35, 0.35]) body.add(new BoxGeometry(0.1, h, d + 0.04), { color: band, at: [sx * w, h / 2, 0] });
+	// The rim stands clear of the upright bands it crosses, and of the body's top, which shows when the lid is up.
+	body.add(new BoxGeometry(w + 0.04 + 2 * PROUD, 0.06, d + 0.04 + 2 * PROUD), { color: band, at: [0, h - 0.03 + PROUD, 0] });
+	// The feet stand clear of the body's faces.
 	body.add(new BoxGeometry(0.2, 0.22, 0.05), { color: PALETTE.gold, at: [0, h - 0.14, d / 2 + 0.02] });
 	for (const sx of [-1, 1]) for (const sz of [-1, 1]) body.add(new BoxGeometry(0.1 + 2 * PROUD, 0.06, 0.1 + 2 * PROUD), { color: band, at: [(sx * (w - 0.1)) / 2, 0.03, (sz * (d - 0.1)) / 2] });
 	const group = new Group();

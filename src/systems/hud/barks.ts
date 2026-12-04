@@ -2,7 +2,7 @@ import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '@core/types';
 import { keepOnScreen } from '@core/screen';
-import { bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearAbove, clearBelow, type BubbleSide, type ScreenRect } from './model';
+import { besideKeepingMore, bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearAbove, clearBelow, type BubbleSide, type ScreenRect } from './model';
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
@@ -39,6 +39,8 @@ export class BarkLayer {
 	readonly captions = document.createElement('div');
 	private readonly bubbles: Bubble[] = [];
 	private readonly projected = new Vector3();
+	/** Place lines are out of sight (hud/ hides its toast column under a card): their clocks wait meanwhile (#396). */
+	captionsHeld = false;
 
 	constructor() {
 		this.root.className = 'hud-barks';
@@ -92,7 +94,7 @@ export class BarkLayer {
 		let key: ScreenRect | null | undefined;
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
-			b.left -= realDt;
+			if (b.position || !this.captionsHeld) b.left -= realDt;
 			if (b.left <= 0) {
 				this.drop(i);
 				continue;
@@ -122,7 +124,7 @@ export class BarkLayer {
 				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key, keep);
 				const otherSpot = mine.off > 0 ? bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em) : null;
 				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key, keep);
-				let best = other && other.off < mine.off ? other : mine;
+				let best = besideKeepingMore(mine, other);
 				if (best.off > 0 && keep.length) {
 					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
 					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.

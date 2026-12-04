@@ -138,8 +138,7 @@ The `/ 0.9` trim keeps M1's loudness at the default `sfxVolume` of 0.9. Pan is e
 
 ## Music
 
-
-The music's code loads on the first gesture (`music-loader.ts`), so it stays out of the first-load chunk. A load that fails while the game runs warns, sends `audio:music-failed` and tries again on the next `room:entered`, up to 3 loads in all; telemetry/ records each failure. One that settles after dispose is dropped (#473, #485).
+The music's code loads on the first gesture (`music-loader.ts`), so it stays out of the first-load chunk. A load that fails while the game runs warns, sends `audio:music-failed` and tries again on the next `room:entered`, up to 3 loads in all. Code that loads but whose player throws as it is built is final at once, as it would fail the same way again; telemetry/ records each failure. One that settles after dispose is dropped (#473, #485).
 [`music/`](music/) plays a slow lullaby waltz on fingerpicked guitars (#262; 3/4, 72 BPM, a 16-bar loop of 40 s) written as note data in [`score.ts`](music/score.ts). It opens on the heirloom motif, quotes it again in bar 15, and plays in the generation's key (`chimeKey`, read once per loop), so the chime sits inside the music. On odd loops the tune rests for the first half, so it breathes over a 15-minute run. It plays about half as many notes a second as the marimba waltz before it (about 3 a second in the village, against 5), so each one has room to ring.
 
 Five stems run on one `Sequencer` clock, each with its own gain, and the mix goes through a fixed +6 dB lift (`MUSIC_TRIM`, #219) on its way to the music bus:

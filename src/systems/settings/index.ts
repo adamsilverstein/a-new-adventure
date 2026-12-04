@@ -919,6 +919,11 @@ export function createSettingsSystem(): GameSystem {
 			c.bus.on('seal:broken', () => drawMinimap(c.entities.currentRoomId));
 			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
 			c.bus.on('cinematic:ended', () => minimap.block('cinematic', false));
+			// Not on a generation card (#478): the room under it is entered there, and its glance waits for the card to go.
+			// hud/ ends the card with intro:finished, at once with ?skipIntro=1 (as touch/ and player/ track it).
+			c.bus.on('generation:started', () => minimap.block('card', !c.options.skipIntro));
+			c.bus.on('intro:finished', () => minimap.block('card', false));
+			c.bus.on('run:continue', () => minimap.block('card', false));
 			c.bus.on('player:died', () => minimap.block('dead', true));
 			c.bus.on('run:started', () => minimap.block('dead', false));
 			c.debug.expose('minimap', () => ({

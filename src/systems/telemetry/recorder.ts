@@ -482,7 +482,7 @@ export class TelemetryRecorder {
 
 		this.offs.push(
 			// The quality step (#460), with or without a run going: where each device settles for #431.
-			// The music's code failing to load (#473): a session that went on without music shows in the export.
+			// The music's code failing to load (#485): a session that went on without music shows in the export.
 			bus.on('audio:music-failed', ({ attempt, final, message }) => {
 				(this.session.musicFailures ??= []).push({ msIntoSession: round(this.activeNow()), attempt, final, message: message.slice(0, 200) });
 				this.dirty = true;

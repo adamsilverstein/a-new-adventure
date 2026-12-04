@@ -120,10 +120,16 @@ export class Fingers {
 		await this.settle();
 	}
 
+	/**
+	 * Lifts one finger; the others stay where they are. The last finger up sends a touchEnd with no points, as
+	 * CDP documents. While others stay down it names the finger: Chromium lifts the points a touchEnd names, and a
+	 * touchEnd with none lifts every finger, while a touchMove that leaves a finger out lifts nothing (#487).
+	 */
 	async up(id: number): Promise<void> {
 		const at = this.points.get(id)!;
 		this.points.delete(id);
-		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [{ id, ...at }] });
+		const lifted = this.points.size > 0 ? [{ id, ...at }] : [];
+		await this.cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: lifted });
 		await this.settle();
 	}
 

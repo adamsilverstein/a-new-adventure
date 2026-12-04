@@ -51,8 +51,8 @@ export const SPILL = { fraction: 0.15, min: 1, max: 12, settle: 1.1, speedScale:
 
 /** Relics: at most this many wait in the kingdom; the oldest is lost when a new one drops. */
 export const MAX_RELICS = 3;
-/** The next heir recovers a relic by walking within this distance of it. */
-export const RELIC_RECOVER_RADIUS = 1.3;
+/** The next heir recovers a relic by walking within this distance of it. Kept in core, where story/ reads it too. */
+export { RELIC_RECOVER_RADIUS } from '@core/kingdom';
 
 export const BANK_RADIUS = 1.8;
 /** Coins drawn flying into the bank, at most. */

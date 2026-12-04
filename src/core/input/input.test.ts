@@ -212,6 +212,25 @@ describe('Input', () => {
 		for (const action of ['interact', 'dash'] as const) expect(input.pressed(action)).toBe(false);
 	});
 
+	it('drops the newest press past the cap, so key, key, click keeps the two keys', () => {
+		const { target, input } = setup();
+		const mouse = (type: string) => target.dispatchEvent(Object.assign(new Event(type), { button: 0 }));
+		key(target, 'keydown', 'KeyJ');
+		key(target, 'keyup', 'KeyJ');
+		key(target, 'keydown', 'KeyJ');
+		key(target, 'keyup', 'KeyJ');
+		mouse('mousedown');
+		mouse('mouseup');
+		input.poll();
+		// The second swing doesn't turn to the cursor.
+		for (let i = 0; i < 2; i++) {
+			expect(input.pressed('attack')).toBe(true);
+			expect(input.pressedByMouse('attack')).toBe(false);
+			input.nextStep();
+		}
+		expect(input.pressed('attack')).toBe(false);
+	});
+
 	it('still reads a tap past the cap as held for its poll', () => {
 		const { target, input } = setup();
 		for (let i = 0; i < 3; i++) {

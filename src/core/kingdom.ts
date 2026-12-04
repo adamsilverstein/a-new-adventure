@@ -79,6 +79,9 @@ export interface InheritedChest {
 	opened: boolean;
 }
 
+/** The heir takes a relic up by walking within this distance of it. loot/ picks it up; story/ knows one landed on is no news. */
+export const RELIC_RECOVER_RADIUS = 1.3;
+
 export interface Relic {
 	id: string;
 	roomId: RoomId;

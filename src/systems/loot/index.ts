@@ -54,6 +54,8 @@ export function createLootSystem(): GameSystem {
 	let bankFx: BankFx;
 	let floats: FloatText;
 	let dropSeq = 0;
+	/** The heir has fallen: the death veil is up, and a relic's label would show through it (#407 L8). */
+	let heirDown = false;
 	let roomId: RoomId | null = null;
 	let bankSpot: Vec3 | null = null;
 	let offBank: (() => void) | null = null;
@@ -275,7 +277,10 @@ export function createLootSystem(): GameSystem {
 			c.bus.on('cinematic:ended', () => void (sack.hidden = false));
 			// A reset or new run mid-cinematic never sees its ended event; don't leave the sack hidden.
 			c.bus.on('kingdom:reset', () => void (sack.hidden = false));
-			c.bus.on('run:started', () => void (sack.hidden = false));
+			c.bus.on('run:started', () => {
+				sack.hidden = false;
+				heirDown = false;
+			});
 			slice = c.kingdom.slice<LootSlice>('loot', newSlice);
 			leaveCarried();
 			const onVisibility = () => document.visibilityState === 'hidden' && onHide();
@@ -319,6 +324,7 @@ export function createLootSystem(): GameSystem {
 					floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
+					heirDown = true;
 					const feet = ctx.entities.player?.position;
 					dropRelic(feet ? { x: feet.x, y: 0, z: feet.z } : position, room || roomId || '');
 				}),
@@ -369,6 +375,7 @@ export function createLootSystem(): GameSystem {
 				coins: coins.count,
 				looseValue: coins.value,
 				relics: [...markers.keys()],
+				labelled: [...markers].filter(([, m]) => m.labelShown).map(([id]) => id),
 				left: [...slice.left],
 				carried: slice.carried && { ...slice.carried },
 				bankSpot,
@@ -386,7 +393,7 @@ export function createLootSystem(): GameSystem {
 			sack.frame(realDt, heir, ctx.run.pouch);
 			bankFx.frame(realDt);
 			for (const marker of markers.values()) {
-				const near = !!heir && Math.hypot(heir.position.x - marker.relic.position.x, heir.position.z - marker.relic.position.z) < 6;
+				const near = !!heir && !heirDown && Math.hypot(heir.position.x - marker.relic.position.x, heir.position.z - marker.relic.position.z) < 6;
 				marker.frame(realDt, near);
 			}
 			floats.frame(realDt, ctx.camera);

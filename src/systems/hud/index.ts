@@ -173,6 +173,8 @@ export function createHudSystem(): GameSystem {
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
 	let noteLeft = 0;
+	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
+	let notePageSeconds = 0;
 	let itemLeft = 0;
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
@@ -312,13 +314,18 @@ export function createHudSystem(): GameSystem {
 	/**
 	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
 	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 * The time already spent reading the page carries over, so a drag doesn't hold the note up.
 	 */
 	function relayNote(): void {
 		if (noteEl.hidden || relayDue) return;
 		relayDue = true;
 		requestAnimationFrame(() => {
 			relayDue = false;
-			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+			if (noteEl.hidden) return;
+			const spent = notePageSeconds - noteLeft;
+			layNote(notePages[notePageNow] ?? 0);
+			// Still above zero, so the countdown turns the page on its next frame.
+			noteLeft = Math.max(noteLeft - spent, Number.EPSILON);
 		});
 	}
 
@@ -328,7 +335,7 @@ export function createHudSystem(): GameSystem {
 		noteText.textContent = text;
 		notePage.hidden = notePages.length < 2;
 		notePage.textContent = `${page + 1} / ${notePages.length}`;
-		noteLeft = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
+		noteLeft = notePageSeconds = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
 	}
 
 	function showChronicle(text: string | null): void {
@@ -835,9 +842,15 @@ export function createHudSystem(): GameSystem {
 				known.deflected = true;
 				c.kingdom.save();
 				if (teach.mode !== 'deflect') return;
-				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
-				holdTeach();
-				teach.deflected();
+				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
+				if (deflectUnseen) {
+					deflectUnseen = false;
+					teach.hide();
+				} else {
+					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+					holdTeach();
+					teach.deflected();
+				}
 				// Read out either way: the hint was, when the caster came.
 				announce(t('hud.announce.deflected'));
 			});
@@ -881,7 +894,7 @@ export function createHudSystem(): GameSystem {
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteParts.join(''),
-				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent },
+				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent, left: noteLeft },
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
@@ -939,6 +952,8 @@ export function createHudSystem(): GameSystem {
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
+			barks.captionsHeld = !veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt');
 			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
 			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));

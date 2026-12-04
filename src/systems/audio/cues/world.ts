@@ -1,4 +1,5 @@
 import type { CueDef } from '.';
+import { SAMPLE_GAIN } from '../samples/gains';
 import { C5, semis } from './notes';
 
 /** Coins, doors, chests and the bank. */
@@ -10,6 +11,7 @@ export const WORLD_CUES = {
 		maxLength: 0.45,
 		ladder: { window: 0.6, steps: 12, jitter: 0.015 },
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'coin', SAMPLE_GAIN.jingle * gain, pitch)) return;
 			s.tone(t, 'triangle', 1318.5 * pitch, 1318.5 * pitch, 0.22, 0.3 * gain);
 			s.tone(t + 0.045, 'sine', 1975.5 * pitch, 1975.5 * pitch, 0.28, 0.22 * gain);
 		},
@@ -49,8 +51,9 @@ export const WORLD_CUES = {
 	door: {
 		bus: 'sfx',
 		jitter: 0.06,
-		maxLength: 0.6,
+		maxLength: 1.15,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'door', SAMPLE_GAIN.door * gain, pitch)) return;
 			const bp = s.ac.createBiquadFilter();
 			bp.type = 'bandpass';
 			bp.frequency.value = 900 * pitch;
@@ -66,8 +69,9 @@ export const WORLD_CUES = {
 		bus: 'sfx',
 		jitter: 0.03,
 		wet: 0.12,
-		maxLength: 1.2,
+		maxLength: 0.85,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'chest-open', SAMPLE_GAIN['chest-open'] * gain, pitch)) return;
 			const bp = s.ac.createBiquadFilter();
 			bp.type = 'bandpass';
 			bp.frequency.value = 1100 * pitch;

@@ -1,4 +1,5 @@
 import type { CueDef } from '.';
+import { SAMPLE_GAIN } from '../samples/gains';
 import { semis } from './notes';
 
 /** The heir's sword, hurts, enemy tells and the Ember spell. The Old Stag is in guardian.ts. */
@@ -7,15 +8,20 @@ export const COMBAT_CUES = {
 	swing: {
 		bus: 'sfx',
 		jitter: 0.1,
-		maxLength: 0.25,
+		maxLength: 0.32,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'swing-1', SAMPLE_GAIN.swing * gain, pitch)) return;
 			s.noiseBurst(t, 0.14, 800 * pitch, 3200 * pitch, 0.85 * gain, 2.2, 0.035);
 		},
 		variants: [
 			// The flat of the blade: lower and fuller.
-			(s, t, pitch, gain) => s.noiseBurst(t, 0.16, 520 * pitch, 2000 * pitch, 1.05 * gain, 1.8, 0.045),
+			(s, t, pitch, gain) => {
+				if (s.sample(t, 'swing-2', SAMPLE_GAIN.swing * gain, pitch)) return;
+				s.noiseBurst(t, 0.16, 520 * pitch, 2000 * pitch, 1.05 * gain, 1.8, 0.045);
+			},
 			// A quick thin cut, with the flick of the tip after it.
 			(s, t, pitch, gain) => {
+				if (s.sample(t, 'swing-3', SAMPLE_GAIN.swing * gain, pitch)) return;
 				s.noiseBurst(t, 0.12, 1000 * pitch, 4000 * pitch, 1.4 * gain, 2.6, 0.028);
 				s.noiseBurst(t + 0.05, 0.07, 2600 * pitch, 1500 * pitch, 0.3 * gain, 1.5, 0.02);
 			},
@@ -25,8 +31,9 @@ export const COMBAT_CUES = {
 	hit: {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.25,
+		maxLength: 0.31,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'hit-1', SAMPLE_GAIN.hit * gain, pitch)) return;
 			s.tone(t, 'sine', 200 * pitch, 65, 0.1, 0.7 * gain);
 			s.noiseBurst(t, 0.06, 2400 * pitch, 900, 0.4 * gain, 2);
 			s.tone(t, 'square', 1200 * pitch, 900 * pitch, 0.03, 0.08 * gain);
@@ -34,12 +41,14 @@ export const COMBAT_CUES = {
 		variants: [
 			// A heavier blow on the body: lower and duller.
 			(s, t, pitch, gain) => {
+				if (s.sample(t, 'hit-2', SAMPLE_GAIN.hit * gain, pitch)) return;
 				s.tone(t, 'sine', 170 * pitch, 58, 0.12, 0.72 * gain);
 				s.noiseBurst(t, 0.07, 1800 * pitch, 700, 0.42 * gain, 1.6);
 				s.tone(t, 'triangle', 950 * pitch, 700 * pitch, 0.03, 0.1 * gain);
 			},
 			// A glancing crack: tighter and brighter, with a small second knock.
 			(s, t, pitch, gain) => {
+				if (s.sample(t, 'hit-3', SAMPLE_GAIN.hit * gain, pitch)) return;
 				s.tone(t, 'sine', 235 * pitch, 80, 0.085, 0.74 * gain);
 				s.noiseBurst(t, 0.05, 3000 * pitch, 1200, 0.5 * gain, 2.4);
 				s.tone(t, 'square', 1450 * pitch, 1050 * pitch, 0.025, 0.07 * gain);
@@ -51,8 +60,9 @@ export const COMBAT_CUES = {
 	whoosh: {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.35,
+		maxLength: 0.45,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'dash', SAMPLE_GAIN.whoosh * gain, pitch)) return;
 			s.noiseBurst(t, 0.22, 500 * pitch, 2400 * pitch, 0.4 * gain, 1.3, 0.05);
 			s.swell(t, 'sine', 120 * pitch, 70 * pitch, 0.04, 0.18, 0.2 * gain);
 		},
@@ -61,8 +71,9 @@ export const COMBAT_CUES = {
 	hurt: {
 		bus: 'sfx',
 		jitter: 0.05,
-		maxLength: 0.4,
+		maxLength: 0.48,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'hurt', SAMPLE_GAIN.hurt * gain, pitch)) return;
 			s.tone(t, 'triangle', 520 * pitch, 260 * pitch, 0.22, 0.3 * gain);
 			s.tone(t, 'triangle', 520 * semis(1) * pitch, 260 * semis(1) * pitch, 0.18, 0.18 * gain);
 			s.tone(t, 'sine', 160 * pitch, 60, 0.18, 0.5 * gain);

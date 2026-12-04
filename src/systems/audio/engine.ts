@@ -1,4 +1,5 @@
 import type { Settings } from '@core/settings';
+import { prefetchSamples, sampleBank } from './samples/bank';
 import { cueDef, CUES, cueTakes, Ladder, nextTake, type CueDef } from './cues';
 import { busLevels, HUSH_OUT, Mixer } from './mixer';
 import { stringBank, type VoiceId } from './string-bank';
@@ -123,6 +124,7 @@ export class AudioEngine {
 		this.page = (this.target as Partial<Window> | null)?.document ?? this.target;
 		this.arm();
 		this.page?.addEventListener('visibilitychange', this.onVisibility);
+		if (!opts.offline && typeof window !== 'undefined') prefetchSamples();
 	}
 
 	/**
@@ -293,6 +295,8 @@ export class AudioEngine {
 			buses: this.mix?.snapshot() ?? { ...busLevels(this.volumes), ducked: this.ducked },
 			/** The guitars' rendered notes (#262): how many the worker made ahead and how many had to render inline. */
 			strings: this.ac ? stringBank(this.ac).snapshot() : null,
+			/** Recorded samples decoded so far (#474); cues without theirs play their code-built sound. */
+			samples: this.ac ? sampleBank(this.ac).size : 0,
 		};
 	}
 
@@ -382,6 +386,8 @@ export class AudioEngine {
 		this.mix = new Mixer(this.ac, this.volumes, { hall: this.opts.hall });
 		this.mix.duck(this.ducked);
 		this.noise = makeNoise(this.ac, this.opts.noise);
+		// The recorded samples (#474); cues play their code-built sound until these decode.
+		if (!this.opts.offline) void sampleBank(this.ac).load();
 		for (const fn of this.ready.splice(0)) fn(this.ac, this.mix);
 		return this.ac;
 	}

@@ -1,4 +1,5 @@
 import type { CueDef } from '.';
+import { SAMPLE_GAIN } from '../samples/gains';
 
 /**
  * Things breaking and landing. One smash cue per material so a pot, a crate
@@ -10,8 +11,9 @@ export const IMPACT_CUES = {
 	'smash-pot': {
 		bus: 'sfx',
 		jitter: 0.08,
-		maxLength: 0.4,
+		maxLength: 1,
 		play(s, t, pitch, gain) {
+			if (s.sample(t, 'smash-pot', SAMPLE_GAIN['smash-pot'] * gain, pitch)) return;
 			s.noiseBurst(t, 0.18, 3200 * pitch, 1100 * pitch, 0.75 * gain, 1.4);
 			s.tone(t, 'sine', 190 * pitch, 60, 0.12, 0.8 * gain);
 			for (let i = 0; i < 5; i++) {

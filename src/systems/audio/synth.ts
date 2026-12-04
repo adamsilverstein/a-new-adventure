@@ -1,3 +1,4 @@
+import { sampleBank } from './samples/bank';
 import { stringBank, type VoiceId } from './string-bank';
 
 /**
@@ -123,6 +124,24 @@ export class Synth {
 		f.frequency.value = hz;
 		f.Q.value = q;
 		return f;
+	}
+
+	/**
+	 * A recorded sample (#474) at `rate` times its speed, so pitch and length
+	 * move together. False when the sample hasn't loaded on this context: the
+	 * cue then plays its code-built sound instead.
+	 */
+	sample(t: number, id: string, gain: number, rate = 1): boolean {
+		const buf = sampleBank(this.ac).get(id);
+		if (!buf) return false;
+		const src = this.ac.createBufferSource();
+		src.buffer = buf;
+		src.playbackRate.value = rate;
+		const g = this.ac.createGain();
+		g.gain.value = gain;
+		src.connect(g).connect(this.out);
+		this.schedule(src, t, t + buf.duration / rate + 0.01);
+		return true;
 	}
 
 	/** Start and stop a source the cue built itself, so the voice limit can cut it. */

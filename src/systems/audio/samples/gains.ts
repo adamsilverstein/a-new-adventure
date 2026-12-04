@@ -1,0 +1,16 @@
+/**
+ * How loud each recorded sample plays (#474), as a gain on the cue's own:
+ * set so the cue sounds about as loud as its code-built version did. The
+ * files all peak at -1 dBFS, so this is where the levels live.
+ * `tools/render-samples.mjs` measures both and prints the gain that matches.
+ */
+export const SAMPLE_GAIN = {
+	swing: 0.22,
+	hit: 1.09,
+	'smash-pot': 0.85,
+	whoosh: 0.23,
+	jingle: 1.06,
+	'chest-open': 0.53,
+	hurt: 0.36,
+	door: 0.7,
+} as const;

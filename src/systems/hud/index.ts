@@ -171,6 +171,8 @@ export function createHudSystem(): GameSystem {
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
 	let noteLeft = 0;
+	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
+	let notePageSeconds = 0;
 	let itemLeft = 0;
 	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
@@ -310,13 +312,18 @@ export function createHudSystem(): GameSystem {
 	/**
 	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
 	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
+	 * The time already spent reading the page carries over, so a drag doesn't hold the note up.
 	 */
 	function relayNote(): void {
 		if (noteEl.hidden || relayDue) return;
 		relayDue = true;
 		requestAnimationFrame(() => {
 			relayDue = false;
-			if (!noteEl.hidden) layNote(notePages[notePageNow] ?? 0);
+			if (noteEl.hidden) return;
+			const spent = notePageSeconds - noteLeft;
+			layNote(notePages[notePageNow] ?? 0);
+			// Still above zero, so the countdown turns the page on its next frame.
+			noteLeft = Math.max(noteLeft - spent, Number.EPSILON);
 		});
 	}
 
@@ -326,7 +333,7 @@ export function createHudSystem(): GameSystem {
 		noteText.textContent = text;
 		notePage.hidden = notePages.length < 2;
 		notePage.textContent = `${page + 1} / ${notePages.length}`;
-		noteLeft = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
+		noteLeft = notePageSeconds = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
 	}
 
 	function showChronicle(text: string | null): void {
@@ -869,7 +876,7 @@ export function createHudSystem(): GameSystem {
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteParts.join(''),
-				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent },
+				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent, left: noteLeft },
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),

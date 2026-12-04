@@ -12,7 +12,7 @@ type Hook = GameHook & {
 		teach: { mode: string; text: string | null; tried: string[]; held: boolean; left: number };
 		dash: { left: number; max: number };
 		note: string | null;
-		notePage: { page: number; pages: number; text: string } | null;
+		notePage: { page: number; pages: number; text: string; left: number } | null;
 		turn: string | null;
 		pouchShort: string | null;
 	};
@@ -656,6 +656,21 @@ test('media: the troll bar, the toll, the deflect hint, dash wings and the river
 	await page.waitForTimeout(500);
 	await shot('toll-refused-200');
 	await scale(1);
+	// A drag sends many resize events, and each laid the page out with its reading time new (#401 review).
+	test('a resize while a note is up keeps the time already spent reading it', async ({ page }) => {
+		await bootGame(page, 'hud-note-relay-time', 'renderer=none');
+		// One page at either size, so its reading time is the same at both.
+		await showNote(page, FOUNDER_NOTE);
+		const full = (await hud(page)).notePage!.left;
+		await expect.poll(async () => (await hud(page)).notePage!.left, { timeout: 10_000 }).toBeLessThan(full - 2);
+		const before = (await hud(page)).notePage!.left;
+		await page.setViewportSize({ width: 1100, height: 640 });
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		const after = (await hud(page)).notePage!;
+		expect(after.pages).toBe(1);
+		expect(after.left).toBeLessThanOrEqual(before);
+	});
+
 
 	// The fight: the bar, then the yield.
 	await page.evaluate((p) => {

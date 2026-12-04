@@ -112,6 +112,65 @@ for (const viewport of [SMALLEST, SE, PHONE, TABLET]) {
 	});
 }
 
+for (const viewport of [SMALLEST, SE, PHONE]) {
+	test.describe(`the map at ${viewport.width}x${viewport.height} with touch (#472)`, () => {
+		test.use({ hasTouch: true, viewport });
+
+		test('every room name stays inside its room at 150% and 200% text', async ({ page }) => {
+			await boot(page, `large-text-names-${viewport.width}`);
+			const cdp = await page.context().newCDPSession(page);
+			await tap(page, cdp, { x: viewport.width * 0.6, y: viewport.height * 0.3 });
+			for (const scale of [1.5, 2]) {
+				await openAt(page, scale, 'map');
+				const out = await menu(page).evaluate((root) =>
+					[...root.querySelectorAll<HTMLElement>('.map-room')]
+						.filter((room) => room.getClientRects().length > 0)
+						.map((room) => {
+							const box = room.getBoundingClientRect();
+							const style = getComputedStyle(room);
+							const inner = { left: box.left + parseFloat(style.borderLeftWidth), right: box.right - parseFloat(style.borderRightWidth) };
+							const range = document.createRange();
+							range.selectNodeContents(room.querySelector('.map-name')!);
+							const letters = [...range.getClientRects()];
+							return { id: room.id || room.textContent, inside: letters.every((l) => l.left >= inner.left - 0.5 && l.right <= inner.right + 0.5) };
+						}),
+				);
+				expect(out.length, `rooms at ${scale * 100}%`).toBeGreaterThan(0);
+				for (const room of out) expect(room.inside, `${room.id}: the name inside its room at ${scale * 100}%`).toBe(true);
+			}
+		});
+	});
+}
+
+test.describe('on a 568x320 phone at 200% text (#472)', () => {
+	test.use({ hasTouch: true, viewport: SMALLEST });
+
+	test('Settings shows two sliders at once, with no empty strip under the panel until there is something to say', async ({ page }) => {
+		await boot(page, 'large-text-smallest');
+		const cdp = await page.context().newCDPSession(page);
+		await tap(page, cdp, { x: 340, y: 100 });
+		await openAt(page, 2);
+		const seen = () =>
+			menu(page).evaluate((root) => {
+				const panel = root.querySelector<HTMLElement>('#panel-settings')!.getBoundingClientRect();
+				const sliders = [...root.querySelectorAll<HTMLInputElement>('input[type="range"]')].filter((el) => {
+					const box = el.closest('.ana-row')!.getBoundingClientRect();
+					return box.top >= panel.top - 1 && box.bottom <= panel.bottom + 1;
+				});
+				return { sliders: sliders.length, foot: root.querySelector<HTMLElement>('.ana-menu-foot')!.getBoundingClientRect().height };
+			});
+		const now = await seen();
+		expect(now.sliders, 'whole slider rows in view').toBeGreaterThanOrEqual(2);
+		expect(now.foot, 'the empty status line').toBeLessThanOrEqual(1);
+		// Something to say: the line opens to it.
+		await page.evaluate(() => {
+			document.querySelector('.ana-status')!.textContent = 'Controls reset.';
+		});
+		await frames(page);
+		expect((await seen()).foot, 'the status line with words in it').toBeGreaterThan(20);
+	});
+});
+
 test.describe('on a 667x375 phone', () => {
 	test.use({ hasTouch: true, viewport: SE });
 

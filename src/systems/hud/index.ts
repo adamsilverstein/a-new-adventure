@@ -625,7 +625,9 @@ export function createHudSystem(): GameSystem {
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			root.querySelector('.hud-toasts')!.append(teach.root);
 			root.querySelector('.hud-tl')!.append(dash.root);
-			root.append(spell.root, guardian.root);
+			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
+			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
+			root.append(spell.root);
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {

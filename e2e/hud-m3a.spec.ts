@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 // The M3a HUD (#286): the troll's bar and toll, the deflect hint, dash charges, the river's turn on the card.
 

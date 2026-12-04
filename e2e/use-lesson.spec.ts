@@ -1,4 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { expect, test } from './game';
 
 /**
  * #449: the press that passes a kingdom's first card is an Interact press, and it used to tick off the Use

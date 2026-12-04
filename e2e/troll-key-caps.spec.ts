@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
 
 // #419, from the pre-check QA sweep (#407): the interact key cap sat on Old Tollan's words and on his name, and a line flew in from the top left corner.
 

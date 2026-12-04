@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { CDPSession, Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 
 interface MusicState {
 	beat: number;

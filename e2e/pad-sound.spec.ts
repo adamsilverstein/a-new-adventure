@@ -1,4 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
+import { expect, test } from './game';
 
 // Playwright's Chromium lets sound start with no gesture; ask for the shipping policy, as audio-lifecycle.spec.ts does.
 // Tracing is off because its snapshots run in the page as user gestures, which would start the sound.

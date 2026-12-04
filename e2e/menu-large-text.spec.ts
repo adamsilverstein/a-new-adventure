@@ -1,6 +1,6 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
+import type { CDPSession, Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { gotoGame } from './game';
+import { expect, gotoGame, test } from './game';
 
 /**
  * #458: the pause menu on a phone at every text size the setting offers. The sliders keep a width a finger

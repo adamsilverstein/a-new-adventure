@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 type Look = { seed: number; age: string; params: Record<string, number> };
 type HeirHook = GameHook & {

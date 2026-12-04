@@ -59,12 +59,19 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 			// then too, so it stays out of the first-load chunk (the brief: music after the title card).
 			engine.whenReady((ac, mixer) => {
 				engine.warmCues();
-				void import('./music').then(({ Music }) => {
-					if (disposed) return;
-					music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
-					music.setState(director.state, ac.currentTime);
-					music.setPaused(paused);
-				});
+				import('./music')
+					.then(({ Music }) => {
+						if (disposed) return;
+						music = new Music(ac, mixer, { key, perfNow: () => performance.now() });
+						music.setState(director.state, ac.currentTime);
+						music.setPaused(paused);
+					})
+					// A load that fails after dispose is nothing to report: in unit tests the environment is torn down
+					// under a slow import (#473). Before it, the game goes on without music rather than with an
+					// unhandled rejection: a chunk that fails to load is a network matter, not a crash.
+					.catch((err: unknown) => {
+						if (!disposed) console.warn('audio: the music failed to load', err);
+					});
 			});
 			offs.push(
 				bus.on('fx:sound', ({ cue, position, strength }) =>

@@ -26,6 +26,13 @@ const frames = (page: Page, n = 3) =>
 		requestAnimationFrame(tick);
 	}), n);
 
+/** Every animation that ends has ended: the prompt and a bubble rise in, so their boxes move for a moment. */
+async function settled(page: Page): Promise<void> {
+	await frames(page);
+	await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+	await frames(page);
+}
+
 /** Boxes on screen by selector, hidden ones left out. */
 const boxes = (page: Page, sel: string) =>
 	page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })), sel);
@@ -74,8 +81,7 @@ for (const view of PHONES) {
 				const bubble = page.locator('.hud-bark[data-anchor="world"]');
 				await expect(bubble).toContainText('Come back heavier');
 				// Past its rise-in animation.
-				await page.waitForTimeout(700);
-				await frames(page);
+				await settled(page);
 				const [rect] = await boxes(page, '.hud-bark[data-anchor="world"]');
 				expect(rect, 'the bubble').toBeTruthy();
 				expect(rect!.top, 'the bubble on screen').toBeGreaterThanOrEqual(0);
@@ -99,7 +105,7 @@ for (const view of PHONES) {
 					g.step(2);
 				});
 				await expect(page.locator('#hud-interact')).toBeVisible();
-				await frames(page);
+				await settled(page);
 				const [prompt] = await boxes(page, '#hud-interact');
 				for (const hud of await boxes(page, '.hud-hearts, .hud-coins, .hud-tr')) expect(overlaps(prompt!, hud), `prompt ${JSON.stringify(prompt)} over the HUD ${JSON.stringify(hud)}`).toBe(false);
 			});

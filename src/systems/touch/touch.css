@@ -278,6 +278,13 @@
 	}
 }
 
+/* On the shortest, 16 px: a troll's four lines then fit beside him, under the hearts or over the buttons. */
+@container hud (max-height: 16em) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-bark {
+		font-size: min(1em, 16px);
+	}
+}
+
 @media (prefers-reduced-motion: reduce) {
 	.touch-button,
 	.touch-menu-button,

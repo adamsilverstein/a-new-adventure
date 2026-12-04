@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
+import { actionCap, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -398,5 +398,21 @@ describe('showsSoundHint (#418)', () => {
 	it('stays for the rest of its card, but never comes back on a later one', () => {
 		expect(showsSoundHint({ ...base, showing: true, shownBefore: true })).toBe(true);
 		expect(showsSoundHint({ ...base, shownBefore: true })).toBe(false);
+	});
+});
+
+describe('clearAbove', () => {
+	const buttons = [{ left: 400, top: 200, right: 560, bottom: 300 }];
+
+	it('is the bottom when nothing is under the span', () => {
+		expect(clearAbove(0, 300, buttons, 380)).toBe(380);
+	});
+
+	it('is the top of a box the span crosses, less the gap', () => {
+		expect(clearAbove(350, 450, buttons, 380, 8)).toBe(192);
+	});
+
+	it('takes the highest of the boxes crossed', () => {
+		expect(clearAbove(0, 600, [...buttons, { left: 500, top: 150, right: 560, bottom: 190 }], 380)).toBe(150);
 	});
 });

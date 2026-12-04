@@ -937,8 +937,10 @@ export function createHudSystem(): GameSystem {
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
-			const top = guardian.root.hidden ? 0 : guardian.root.getBoundingClientRect().bottom - rect.top;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, top, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect), () => cornerBoxes(rect, '[data-keep-clear="above"]'));
+			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
+			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
+			const clear = guardian.root.hidden ? '.hud-tl, .hud-tr, [data-keep-clear="true"]' : '.hud-tl, .hud-tr, [data-keep-clear="true"], .hud-guardian > *';
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

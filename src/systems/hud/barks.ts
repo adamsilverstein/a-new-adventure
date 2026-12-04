@@ -117,11 +117,18 @@ export class BarkLayer {
 			const spot = bubbleSide(at, feet, b.size, gap, GAP * em, screen, under, EDGE, em, was, floor);
 			if (spot.side !== 'above') {
 				// Its side if it is whole on screen under the boxes there; failing that the other, if that keeps more of it on.
-				buttons ??= keepAbove();
-				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key, buttons);
+				const keep = (buttons ??= keepAbove());
+				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key, keep);
 				const otherSpot = mine.off > 0 ? bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em) : null;
-				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key, buttons);
-				this.placeBeside(b, other && other.off < mine.off ? other : mine);
+				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key, keep);
+				let best = other && other.off < mine.off ? other : mine;
+				if (best.off > 0 && keep.length) {
+					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
+					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.
+					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, [], top, height, key ?? null, keep));
+					for (const fit of both) if (fit.off < best.off) best = fit;
+				}
+				this.placeBeside(b, best);
 				continue;
 			}
 			b.el.dataset.side = 'above';

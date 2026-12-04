@@ -1023,7 +1023,8 @@ export function createSettingsSystem(): GameSystem {
 				else if (paused && e.code !== 'Escape' && pauseKeys.includes(e.code)) {
 					e.preventDefault();
 					close();
-				} else if (paused && e.code !== 'Tab' && ctx.settings.get().bindings.keyboard.map.includes(e.code)) {
+				} else if (paused && !resuming && e.code !== 'Tab' && ctx.settings.get().bindings.keyboard.map.includes(e.code)) {
+					// Not while resuming: the menu is shut, and frame() opens the map once the closing press is up (#451).
 					// Tab keeps moving focus inside the menu; M (or whatever else is bound) flips to the map.
 					e.preventDefault();
 					toggleMap();
@@ -1060,7 +1061,11 @@ export function createSettingsSystem(): GameSystem {
 			});
 
 			c.debug.action('setSettings', ((patch: Parameters<typeof c.settings.set>[0]) => c.settings.set(patch)) as never);
-			c.debug.action('openMenu', ((start?: Tab) => open(start)) as never);
+			// Loud when the menu is not up on the tab asked for: open() keeps an already paused game as it is (#456).
+			c.debug.action('openMenu', ((start: Tab = 'settings') => {
+				open(start);
+				if (!paused || tab !== start) throw new Error(`openMenu('${start}') left ${paused ? `the ${tab} tab` : 'the menu closed'}`);
+			}) as never);
 			c.debug.action('closeMenu', (() => close()) as never);
 			c.debug.expose('paused', () => paused);
 			c.debug.expose('menuTab', () => (paused ? tab : null));

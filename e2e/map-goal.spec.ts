@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test } from './game';
 import { twoRegions } from '../src/systems/settings/fixtures';
 
 /** #437: the ways nobody has taken and the next goal, on the minimap and the Map tab. */

@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import type { KingdomSave, RoomRecord } from '../src/core/kingdom';
-import { gotoGame, type GameHook } from './game';
+import { expect, gotoGame, test, type GameHook } from './game';
 
 /** #212: the generation card and the Family tab only state what happened. */
 

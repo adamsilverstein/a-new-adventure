@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 /** #69: New kingdom in the pause menu, and a reload that keeps the pouch (QA P5). */
 

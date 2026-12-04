@@ -124,14 +124,18 @@ test.describe('inside the safe area (#429)', () => {
 				for (const a of play) for (const b of play) if (a !== b && !(a.name.startsWith('touch button') && b.name.startsWith('touch button'))) expect(overlaps(a, b), `${a.name} over ${b.name} ${when}`).toBe(false);
 			};
 			check(await boxes(page, named), 'with the item toast up');
+			// On the shortest screens the Cast line waits for the toast (#472).
+			const waited = !(await page.locator('#hud-teach').isVisible());
 			// The Cast line on its own, once the item's toast has gone (#472: at 568x320 and 200% it covered the coins).
 			await expect(page.locator('.hud-item')).toBeHidden({ timeout: 20_000 });
 			await expect(page.locator('#hud-teach')).toBeVisible();
 			await settled(page);
 			check(await boxes(page, named), 'with the Cast line up');
 			// Where it waited for the toast, it waited with its time untouched: the line's 6 s are still to run.
-			await page.waitForTimeout(3000);
-			await expect(page.locator('#hud-teach'), 'the Cast line 3 s after the toast').toBeVisible();
+			if (waited) {
+				await page.waitForTimeout(3000);
+				await expect(page.locator('#hud-teach'), 'the Cast line 3 s after the toast').toBeVisible();
+			}
 
 			// The stick is drawn where the thumb lands, not off by the inset.
 			const cdp = await page.context().newCDPSession(page);

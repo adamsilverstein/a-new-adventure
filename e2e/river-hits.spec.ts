@@ -1,7 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { expect, test } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
-import { gotoGame } from './game';
+import { expect, gotoGame, test } from './game';
 import { arrival, flowField, HEIRS, legs, outward, playRoom, type BotArgs, type BotResult } from './river-bot';
 
 /**

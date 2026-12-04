@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /**
  * Input latency against the brief's <50 ms target: from the keydown event's

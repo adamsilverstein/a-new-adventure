@@ -1,6 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { test } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, test } from './game';
 
 /**
  * Frame times in the busiest river room and during the troll fight (#289), for the M3a

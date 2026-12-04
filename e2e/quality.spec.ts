@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 /** #460: the quality step. The stepping itself is unit-tested (src/core/quality.test.ts); this checks it reaches the renderer. */
 type Snapshot = { level: number; pixelRatio: number; shadows: boolean; frameMs: number | null; phone: boolean };

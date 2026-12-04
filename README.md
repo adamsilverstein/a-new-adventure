@@ -10,6 +10,8 @@ npm run dev    # http://localhost:5173/?skipIntro=1
 npm run typecheck && npm run lint && npm test && npm run e2e
 ```
 
+The e2e suite runs in two Playwright projects: `chromium` (desktop) for most specs, and `phone` (844x390, touch, `isMobile`) for the touch-only play-through in `e2e/phone/`. Run the phone one alone with `npx playwright test --project=phone`.
+
 ## Controls
 
 | Action | Keyboard and mouse | Gamepad (Xbox / PlayStation) |

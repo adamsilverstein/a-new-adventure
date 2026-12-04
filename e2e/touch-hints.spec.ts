@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { addFinePointer, bootGame } from './game';
+import type { CDPSession, Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, test } from './game';
 
 /**
  * #426: with touch as the device, every hint shows the glyph of the on-screen control that does the job, and

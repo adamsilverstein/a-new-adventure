@@ -28,6 +28,26 @@ test.describe('minimap', () => {
 		await expect.poll(() => minimap(page)).toMatchObject({ visible: true, current: 'village' });
 	});
 
+	test('waits behind the generation card, then gives its glance once the card goes (#478)', async ({ page }) => {
+		// No skipIntro: the first card plays, and the first room is entered under it.
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=minimap-card&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && (window.__game as unknown as { hud: { card: boolean } }).hud.card);
+		// Sampled across the card's 2 s, longer than the glance itself: it never shows on the card.
+		const under: boolean[] = [];
+		for (let i = 0; i < 6; i++) {
+			const at = await game(page, (g) => ({ card: (g as unknown as { hud: { card: boolean } }).hud.card, visible: g.minimap.visible }));
+			if (!at.card) break;
+			under.push(at.visible);
+			await page.waitForTimeout(300);
+		}
+		expect(under.length).toBeGreaterThan(0);
+		expect(under).not.toContain(true);
+		// The card goes: the room's glance follows, then fades as usual.
+		await page.keyboard.press('KeyE');
+		await expect.poll(() => minimap(page)).toMatchObject({ visible: true, current: 'village' });
+		await expect.poll(async () => (await minimap(page)).visible, { timeout: 5_000 }).toBe(false);
+	});
+
 	test('flags a room changed at the last life', async ({ page }) => {
 		await bootGame(page, 'minimap-fresh', 'renderer=none');
 		await enter(page, 'market-street');

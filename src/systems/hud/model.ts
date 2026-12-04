@@ -246,6 +246,14 @@ export function clearBelow(left: number, right: number, clear: ScreenRect[], top
 	return clear.reduce((low, r) => (r.left < right && left < r.right ? Math.max(low, r.bottom + gap) : low), top);
 }
 
+/**
+ * The lowest a box spanning `left` to `right` may reach: over `bottom` and over every rect in `clear` it would
+ * cross, with `gap` px above each. The on-screen buttons on a phone (#477).
+ */
+export function clearAbove(left: number, right: number, clear: ScreenRect[], bottom: number, gap = 0): number {
+	return clear.reduce((high, r) => (r.left < right && left < r.right ? Math.min(high, r.top - gap) : high), bottom);
+}
+
 /** Whether two boxes share any ground. */
 export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;

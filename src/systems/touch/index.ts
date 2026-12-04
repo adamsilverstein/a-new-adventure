@@ -40,6 +40,8 @@ export function createTouchSystem(): GameSystem {
 	const knobEl = stickEl.firstElementChild as HTMLElement;
 	const buttonsEl = document.createElement('div');
 	buttonsEl.className = 'touch-buttons';
+	// hud/'s speech bubbles keep over the buttons, so the one a player needs to answer is never under one (#477).
+	buttonsEl.dataset.keepClear = 'above';
 	const menuEl = document.createElement('div');
 	menuEl.className = 'touch-menu';
 	root.append(stickEl, menuEl, buttonsEl);

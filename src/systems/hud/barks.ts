@@ -2,7 +2,7 @@ import type { Camera } from 'three';
 import { Vector3 } from 'three';
 import type { Vec3 } from '@core/types';
 import { keepOnScreen } from '@core/screen';
-import { besideKeepingMore, bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearBelow, type BubbleSide, type ScreenRect } from './model';
+import { besideKeepingMore, bubbleBeside, bubbleOverCap, bubblePlacement, bubbleSide, bubbleSideClearOfCap, bubbleSideY, clearAbove, clearBelow, type BubbleSide, type ScreenRect } from './model';
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
@@ -85,9 +85,12 @@ export class BarkLayer {
 	 * top corners, the minimap while it shows); both are read only while a
 	 * speaker has a bubble. It goes above its speaker, or beside them when
 	 * held that low it would cover them (#339, #356), and always whole on screen.
+	 * Beside its speaker it also keeps over the boxes `keepAbove` gives: a phone's on-screen buttons (#477).
+	 * With no room for that it may cross the boxes `clear` gives, but never those `keepOff` gives (the guardian's name and bar).
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => []): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => []): void {
 		let boxes: ScreenRect[] | null = null;
+		let buttons: ScreenRect[] | null = null;
 		let key: ScreenRect | null | undefined;
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
@@ -117,10 +120,18 @@ export class BarkLayer {
 			const spot = bubbleSide(at, feet, b.size, gap, GAP * em, screen, under, EDGE, em, was, floor);
 			if (spot.side !== 'above') {
 				// Its side if it is whole on screen under the boxes there; failing that the other, if that keeps more of it on.
-				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key);
+				const keep = (buttons ??= keepAbove());
+				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key, keep);
 				const otherSpot = mine.off > 0 ? bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em) : null;
-				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key);
-				this.placeBeside(b, besideKeepingMore(mine, other));
+				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key, keep);
+				let best = besideKeepingMore(mine, other);
+				if (best.off > 0 && keep.length) {
+					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
+					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.
+					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, keepOff(), top, height, key ?? null, keep));
+					for (const fit of both) if (fit.off < best.off) best = fit;
+				}
+				this.placeBeside(b, best);
 				continue;
 			}
 			b.el.dataset.side = 'above';
@@ -137,7 +148,7 @@ export class BarkLayer {
 	 * there: the y of its middle, under every box it would cross and off the
 	 * key cap `cap`. `off` is how many px of it that leaves past the screen's foot.
 	 */
-	private fitBeside(b: Bubble, spot: Beside, head: { y: number }, feet: { y: number }, boxes: ScreenRect[], top: number, height: number, cap: ScreenRect | null): { spot: Beside; width: number; y: number; off: number } {
+	private fitBeside(b: Bubble, spot: Beside, head: { y: number }, feet: { y: number }, boxes: ScreenRect[], top: number, height: number, cap: ScreenRect | null, above: ScreenRect[] = []): { spot: Beside; width: number; y: number; off: number } {
 		let size = b.beside[spot.side];
 		if (!size || Math.abs(size.width - spot.width) > 8) {
 			const { maxInlineSize, boxSizing } = b.el.style;
@@ -149,7 +160,8 @@ export class BarkLayer {
 		const [left, right] = spot.side === 'right' ? [spot.x, spot.x + spot.width] : [spot.x - spot.width, spot.x];
 		const em = b.size?.em ?? 16;
 		const low = clearBelow(left, right, boxes, top, CLEAR_GAP * em);
-		const foot = height - EDGE;
+		// Its foot: the screen's, or higher over any on-screen button under its span.
+		const foot = clearAbove(left, right, above, height - EDGE, CLEAR_GAP * em);
 		return { spot, width: size.width, ...bubbleSideClearOfCap(bubbleSideY(head.y, feet.y, size.height, low, foot), left, right, size.height, cap, low, foot, CLEAR_GAP * em) };
 	}
 

@@ -168,8 +168,10 @@ export async function measureCues(): Promise<CueMeasure[]> {
  * at the default settings. For PR samples and the CPU estimate. A third
  * entry of `true` marks the change as a room clear.
  */
-export async function renderMusic(timeline: [number, MusicState, boolean?][], seconds: number, key = 0, sampleRate = 44100): Promise<AudioBuffer> {
+export async function renderMusic(timeline: [number, MusicState, boolean?][], seconds: number, key = 0, sampleRate = 44100, samples = true): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
+	// The music's recorded instruments (#474), as the game plays them once loaded.
+	if (samples) await sampleBank(ac).loadMusic();
 	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key, noise: seeded(7) });
 	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
 	for (let t = 0; t < seconds; t += 0.05) {
@@ -189,7 +191,7 @@ export async function renderMusic(timeline: [number, MusicState, boolean?][], se
  */
 export async function renderMix(state: MusicState | [number, MusicState, boolean?][], hits: Hit[], seconds: number, key = 0, sampleRate = 44100, samples = true): Promise<AudioBuffer> {
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
-	if (samples) await sampleBank(ac).load();
+	if (samples) await Promise.all([sampleBank(ac).load(), sampleBank(ac).loadMusic()]);
 	let now = 0;
 	Object.defineProperty(ac, 'currentTime', { get: () => now });
 	Object.defineProperty(ac, 'state', { get: () => 'running' });

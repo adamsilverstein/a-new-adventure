@@ -41,6 +41,16 @@ const rubberduck = (file: string): Source => ({
 	download: RUBBERDUCK_ZIP,
 	member: `${file}.ogg`,
 });
+const IOWA_STRINGS = 'https://theremin.music.uiowa.edu/sound%20files/MIS/Strings/violin/';
+const IOWA_CLARINET = 'https://theremin.music.uiowa.edu/sound%20files/MIS/Woodwinds/Bbclarinet/';
+const iowa = (title: string, download: string): Source => ({
+	title: `${title}, Musical Instrument Samples`,
+	author: 'Lawrence Fritts',
+	site: IOWA,
+	url: 'https://theremin.music.uiowa.edu/MIS.html',
+	licence: 'Free for any use',
+	download,
+});
 const iowaGuitar = (file: string): Source => ({
 	title: 'Guitar, Musical Instrument Samples',
 	author: 'Lawrence Fritts',
@@ -113,6 +123,21 @@ export const SOURCES = {
 	'door-close': kenney('doorClose_1'),
 	'guitar-a-string': iowaGuitar('Guitar.mf.sulA.C3B3'),
 	'guitar-d-string': iowaGuitar('Guitar.mf.sulD.D3B3'),
+	// The music's instruments (#474): the guitar on every string, the clarinet and the violin.
+	'guitar-low-e': iowaGuitar('Guitar.mf.sulE.E2B2'),
+	'guitar-low-e-up': iowaGuitar('Guitar.mf.sulE.C3B3'),
+	'guitar-d-up': iowaGuitar('Guitar.mf.sulD.C4Ab4'),
+	'guitar-g': iowaGuitar('Guitar.mf.sulG.C4B4'),
+	'guitar-g-up': iowaGuitar('Guitar.mf.sulG.C5Db5'),
+	'guitar-high-e': iowaGuitar('Guitar.mf.sul_E.C5B5'),
+	'clarinet-low': iowa('Clarinet', `${IOWA_CLARINET}BbClar.mf.D3B3.aiff`),
+	'clarinet-mid': iowa('Clarinet', `${IOWA_CLARINET}BbClar.mf.C4B4.aiff`),
+	'clarinet-high': iowa('Clarinet', `${IOWA_CLARINET}BbClar.mf.C5B5.aiff`),
+	'violin-a-low': iowa('Violin', `${IOWA_STRINGS}Violin.arco.mf.sulA.A4B4.aiff`),
+	'violin-a': iowa('Violin', `${IOWA_STRINGS}Violin.arco.mf.sulA.C5C6.aiff`),
+	'violin-a-high': iowa('Violin', `${IOWA_STRINGS}Violin.arco.mf.sulA.Db6Ab6.aiff`),
+	'violin-d': iowa('Violin', `${IOWA_STRINGS}Violin.arco.mf.sulD.Bb4C6.aiff`),
+	'violin-g': iowa('Violin', `${IOWA_STRINGS}Violin.arco.mf.sulG.C5G5.aiff`),
 } satisfies Record<string, Source>;
 
 export type SourceId = keyof typeof SOURCES;
@@ -135,6 +160,12 @@ export interface Layer {
 export interface SampleRecipe {
 	/** Seconds, a short fade included. Within the cue's `maxLength`. */
 	length: number;
+	/** Fetched with the music, not at start: `music` samples load the first time the music leaves the village. */
+	group?: 'music';
+	/** MP3 bitrate (96 when left out). */
+	kbps?: number;
+	/** The note it sounds, as MIDI (69 is A4), fractional when the recording is off pitch: a pitched sample a cue or the music can play at any note. */
+	note?: number;
 	/** Decibels taken off the sharpest peaks (6 when left out), for recordings spikier than the game's limiter likes. */
 	limit?: number;
 	/** Peak level in dBFS (-1 when left out): lower for a take that would otherwise stand out from its cue's others. */
@@ -171,6 +202,36 @@ export const SAMPLES = {
 		],
 	},
 	door: { length: 1.05, limit: 10, layers: [{ source: 'creak-2', trim: true, length: 0.45, gain: 0.8 }, { source: 'door-close', trim: true, at: 0.42 }] },
+	// The music's sampled instruments (#474): a note every three semitones or so, each played at any note by
+	// playback rate. Measured pitch in `note`; loaded with the music, at a lower bitrate, with no limiting.
+	'gtr-40': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 39.61, layers: [{ source: 'guitar-low-e', start: 0.0813, length: 3.0999999999999996, trim: true }] },
+	'gtr-43': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 42.62, layers: [{ source: 'guitar-low-e', start: 33.994, length: 3.0999999999999996, trim: true }] },
+	'gtr-46': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 45.64, layers: [{ source: 'guitar-low-e', start: 63.8839, length: 3.0999999999999996, trim: true }] },
+	'gtr-50': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 49.65, layers: [{ source: 'guitar-low-e-up', start: 25.4723, length: 3.0999999999999996, trim: true }] },
+	'gtr-52': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 51.78, layers: [{ source: 'guitar-low-e-up', start: 49.3482, length: 3.0999999999999996, trim: true }] },
+	'gtr-55': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 54.75, layers: [{ source: 'guitar-d-string', start: 65.19, length: 3.0999999999999996, trim: true }] },
+	'gtr-58': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 57.89, layers: [{ source: 'guitar-d-string', start: 91.6376, length: 3.0999999999999996, trim: true }] },
+	'gtr-61': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 60.84, layers: [{ source: 'guitar-d-up', start: 6.9892, length: 3.0999999999999996, trim: true }] },
+	'gtr-64': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 63.83, layers: [{ source: 'guitar-d-up', start: 29.8551, length: 3.0999999999999996, trim: true }] },
+	'gtr-67': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 66.88, layers: [{ source: 'guitar-g', start: 51.6992, length: 3.0999999999999996, trim: true }] },
+	'gtr-70': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 70.3, layers: [{ source: 'guitar-g', start: 74.745, length: 3.0999999999999996, trim: true }] },
+	'gtr-73': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 73.0, layers: [{ source: 'guitar-g-up', start: 6.3042, length: 3.0999999999999996, trim: true }] },
+	'gtr-77': { group: 'music', kbps: 80, limit: 0, length: 2.8, note: 76.78, layers: [{ source: 'guitar-high-e', start: 30.8825, length: 3.0999999999999996, trim: true }] },
+	'vln-69': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 68.92, layers: [{ source: 'violin-a-low', start: 2.5252, length: 3.8, trim: true }] },
+	'vln-72': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 71.97, layers: [{ source: 'violin-d', start: 19.9285, length: 3.8, trim: true }] },
+	'vln-75': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 75.46, layers: [{ source: 'violin-g', start: 28.7173, length: 3.8, trim: true }] },
+	'vln-78': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 78.44, layers: [{ source: 'violin-d', start: 70.1823, length: 3.8, trim: true }] },
+	'vln-81': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 81.02, layers: [{ source: 'violin-d', start: 90.7552, length: 3.8, trim: true }] },
+	'vln-84': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 83.74, layers: [{ source: 'violin-a', start: 114.9156, length: 3.8, trim: true }] },
+	'vln-87': { group: 'music', kbps: 80, limit: 0, length: 3.5, note: 86.87, layers: [{ source: 'violin-a-high', start: 12.2601, length: 3.8, trim: true }] },
+	'clar-57': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 56.98, layers: [{ source: 'clarinet-low', start: 37.2223, length: 2.9, trim: true }] },
+	'clar-60': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 59.96, layers: [{ source: 'clarinet-mid', start: 3.0796, length: 2.9, trim: true }] },
+	'clar-63': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 62.93, layers: [{ source: 'clarinet-mid', start: 18.0693, length: 2.9, trim: true }] },
+	'clar-66': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 65.95, layers: [{ source: 'clarinet-mid', start: 33.0357, length: 2.9, trim: true }] },
+	'clar-69': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 68.96, layers: [{ source: 'clarinet-mid', start: 47.172, length: 2.9, trim: true }] },
+	'clar-72': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 72.07, layers: [{ source: 'clarinet-high', start: 3.6394, length: 2.9, trim: true }] },
+	'clar-75': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 74.96, layers: [{ source: 'clarinet-high', start: 17.1301, length: 2.9, trim: true }] },
+	'clar-78': { group: 'music', kbps: 80, limit: 0, length: 2.6, note: 77.92, layers: [{ source: 'clarinet-high', start: 32.8081, length: 2.9, trim: true }] },
 } satisfies Record<string, SampleRecipe>;
 
 export type SampleId = keyof typeof SAMPLES;

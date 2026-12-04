@@ -6,7 +6,9 @@ import { RiverBed } from './ambience';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
 import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
+import { playSampled, type SampledInst } from './sampled';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
+import { sampleBank } from '../samples/bank';
 
 export { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 export { riverLevel, RiverBed } from './ambience';
@@ -26,7 +28,7 @@ export const ECHO_WET = 0.2;
 const ECHO_FEEDBACK = 0.34;
 
 /** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
-const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river'];
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'riverBed'];
 
 /** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass is the only muted string. */
 export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
@@ -43,6 +45,9 @@ export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 			return note.note <= -12 ? 'nylon' : 'twelve';
 		case 'combat':
 			return note.note < -24 ? 'muted' : null;
+		case 'riverBed':
+		case 'riverGuest':
+			return null;
 	}
 }
 
@@ -61,7 +66,12 @@ export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
 }
 
 /** Where each player stands, left to right, so the band has some width. */
-const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06 };
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06, riverBed: -0.1, riverGuest: 0.15 };
+
+const SAMPLED: readonly string[] = ['guitar', 'clarinet', 'violin'] satisfies SampledInst[];
+
+/** Level of the recorded instruments against the code-built stems (#474), set by ear and measurement against the river it replaces. */
+export const RECORDED_GAIN = 0.06;
 
 /** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
 export const CLEAR_HANDOVER = 0.5;
@@ -106,6 +116,9 @@ export class Music {
 	private keyBar = -1;
 	private rekeyPending = false;
 	private paused = false;
+	/** The music's recorded instruments have loaded (#474): the river at peace plays the blend. */
+	recorded = false;
+	private recordedAsked = false;
 	/** One-off notes outside the loop (the fight's lift and its resolve), in time order. */
 	private extra: ScheduledNote[] = [];
 	/** The fight's loop stays quiet before this beat (under the lift) and from `quietFrom` (after a clear). */
@@ -141,6 +154,23 @@ export class Music {
 		}
 		this.stems = stems;
 		this.river = new RiverBed(ac, mixer, { noise: opts.noise });
+		this.recorded = sampleBank(ac).musicReady;
+	}
+
+	/**
+	 * Fetch the recorded instruments the first time the music leaves the
+	 * village (#474), and switch to them when they've all decoded. Until then,
+	 * and if any fails, the code-built stems play.
+	 */
+	private askForRecorded(state: MusicState): void {
+		if (this.recordedAsked || this.recorded || state.area === 'village') return;
+		this.recordedAsked = true;
+		const bank = sampleBank(this.ac);
+		void bank.loadMusic().then(() => {
+			if (!bank.musicReady) return;
+			this.recorded = true;
+			this.setState(this.state);
+		});
 	}
 
 	/**
@@ -161,7 +191,8 @@ export class Music {
 	 * letting them fade.
 	 */
 	setState(state: MusicState, at = this.ac.currentTime, cleared = false): void {
-		const next = layerGains(state);
+		this.askForRecorded(state);
+		const next = layerGains(state, this.recorded);
 		const lift = fighting(state) && !fighting(this.state);
 		const resolve = cleared && !fighting(state) && fighting(this.state);
 		if (lift) this.lift(at);
@@ -246,6 +277,8 @@ export class Music {
 			loop: Math.floor(beat / LOOP_BEATS),
 			key: this.key ?? this.opts.key?.() ?? 0,
 			paused: this.paused,
+			/** The recorded instruments have loaded (#474). */
+			recorded: this.recorded,
 			river: this.river.snapshot(),
 			notes: this.notes,
 			skipped: this.seq.skipped,
@@ -344,6 +377,15 @@ export class Music {
 		const vel = Math.min(1, note.vel * (0.9 + this.random() * 0.2));
 		if (note.inst === 'mbira') return mbira(s, t, hz, vel * 0.7, dur, 0.06);
 		if (note.inst === 'marimba') return marimba(s, t, hz, vel, 0.08);
+		if (note.inst && SAMPLED.includes(note.inst)) {
+			const midi = 72 + note.note + this.keyAt(Math.floor(beat / BEATS_PER_BAR));
+			// A recorded guitar gets a looser hand than the modelled one: up to 25 ms late and a wider spread of touch.
+			const guitar = note.inst === 'guitar';
+			const when = t + (note.lag ?? 0) + (guitar ? this.random() * 0.013 : 0);
+			const touch = guitar ? vel * (0.85 + this.random() * 0.3) : vel;
+			playSampled(this.ac, this.stems[stem], note.inst as SampledInst, when, midi, dur, Math.min(1, touch) * RECORDED_GAIN, note.expr);
+			return;
+		}
 		// A fingerpicked note rings past its written length, until the hand moves on.
 		const damp = dur + 1;
 		switch (stem) {

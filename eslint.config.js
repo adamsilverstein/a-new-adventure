@@ -89,6 +89,21 @@ export default tseslint.config(
 		rules: { 'ana/no-cross-system-imports': 'error' },
 	},
 	{
+		// The gamepad stub rides on game.ts's `test` (#456): a spec on Playwright's own, or a context made by hand, skips it.
+		files: ['e2e/**/*.ts'],
+		ignores: ['e2e/game.ts'],
+		rules: {
+			'@typescript-eslint/no-restricted-imports': [
+				'error',
+				{ paths: [{ name: '@playwright/test', allowTypeImports: true, message: "Import test and expect from './game', which hides the desk's gamepads from every page." }] },
+			],
+			'no-restricted-syntax': [
+				'error',
+				{ selector: "CallExpression[callee.property.name='newContext']", message: "Use the test's own context; a context made by hand needs hideGamepads(context) from './game'." },
+			],
+		},
+	},
+	{
 		files: ['src/art/**/*.ts'],
 		// Tests may import vitest; the library itself stays three and @core only.
 		ignores: ['src/art/**/*.test.ts'],

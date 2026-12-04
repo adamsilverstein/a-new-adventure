@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame, gotoGame, type GameHook } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 /** #422: hiding the page pauses the game, and the player comes back to the pause menu. */
 

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { addFinePointer, bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 
 /**
  * #428: a phone or tablet held upright gets a card that asks for landscape, over a paused game. A turn is a
@@ -84,15 +84,9 @@ async function boot(page: Page, kingdom: string, canvas = false): Promise<void> 
 }
 
 test.use({ hasTouch: true, viewport: PHONE });
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	// A gamepad on the desk of whoever runs this is read by headless Chromium, and would take the device from touch.
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
 });
 
 /** A pad with one button down (1 is B, which backs out of the menu) for a few frames, then gone. */
@@ -224,7 +218,7 @@ test.describe('loading the page upright', () => {
 
 	test('the card comes first, and the first heir card plays after the turn', async ({ page }) => {
 		// With the generation card, which `skipIntro` leaves out.
-		await page.goto('/?seed=1&fresh=1&kingdom=portrait-load&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=portrait-load&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('run:started'));
 		await expect(card(page)).toBeVisible();
 		expect(await game(page, (g) => ({ paused: g.paused, card: g.turnCard, heir: g.hud.card }))).toEqual({ paused: true, card: { shown: true, holds: true }, heir: true });

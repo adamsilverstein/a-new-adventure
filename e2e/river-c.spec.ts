@@ -1,6 +1,5 @@
-import { expect, test } from '@playwright/test';
 import { RIVER_SETS } from '../src/systems/world/rooms/river';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Any = any;

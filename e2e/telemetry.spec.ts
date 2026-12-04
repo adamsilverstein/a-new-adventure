@@ -1,6 +1,6 @@
 import { readFile } from 'node:fs/promises';
-import { expect, test, type Page } from '@playwright/test';
-import { bootGame } from './game';
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
 
 interface RunLike {
 	sessionRun: number;

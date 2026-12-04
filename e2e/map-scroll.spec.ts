@@ -1,6 +1,6 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { twoRegions } from '../src/systems/settings/fixtures';
-import { gotoGame } from './game';
+import { expect, gotoGame, test } from './game';
 
 /** #396: the Map tab tells the player's scroll from one a resize caused. The #336 and #389 map tests are in qa-mediums.spec.ts. */
 

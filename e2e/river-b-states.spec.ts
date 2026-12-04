@@ -1,7 +1,7 @@
-import { expect, test, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { ROOMS, RIVER_SETS } from '../src/systems/world/rooms';
 import { grid } from '../src/systems/world/rooms/river/set-b-walk';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 /** River set B's changed states (#276): each builds, with its prize, its chests, lit exits and its enemies. */
 

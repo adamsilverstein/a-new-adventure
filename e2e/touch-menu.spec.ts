@@ -1,5 +1,5 @@
-import { expect, test, type CDPSession, type Page } from '@playwright/test';
-import { addFinePointer, bootGame } from './game';
+import type { CDPSession, Page } from '@playwright/test';
+import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 
 /**
  * #425: the pause and map buttons, and a tap to pass a card or skip a cinematic. Fingers are raw touch events
@@ -36,15 +36,9 @@ const SMALLEST_PHONE = { width: 568, height: 320 };
 const TABLET = { width: 1180, height: 820 };
 
 test.use({ hasTouch: true, viewport: PHONE });
-test.beforeEach(async ({ page }) => {
+test.beforeEach(() => {
 	// Boots the game; slow on a busy machine.
 	test.slow();
-	// A gamepad on the desk of whoever runs this is read by headless Chromium, and would take the device from touch.
-	await page.addInitScript(() => {
-		const pads: unknown[] = [];
-		Object.defineProperty(navigator, 'getGamepads', { value: () => pads });
-		(window as unknown as { __pads: unknown[] }).__pads = pads;
-	});
 });
 
 /** Fingers on the glass, each with its own id, so one can stay down while the game moves on under it. */
@@ -329,7 +323,7 @@ test.describe('a tap on a card or a cinematic', () => {
 	test('passes the heir card after its 0.5 s, never as a swing, and not when the finger was down before the card', async ({ page }) => {
 		test.setTimeout(120_000);
 		// No skipIntro: the cards and the Continue prompt play.
-		await page.goto('/?seed=1&fresh=1&kingdom=touch-menu-card&renderer=none');
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=touch-menu-card&renderer=none');
 		await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 		const fingers = await Fingers.on(page);
 		// Bottom right, where Attack will be once the card has gone.
@@ -450,7 +444,7 @@ test.describe('PR media', () => {
 			test.setTimeout(180_000);
 			await page.setViewportSize(view);
 			// With the renderer, and the cards: the first one is the card a tap passes.
-			await page.goto(`/?seed=1&fresh=1&kingdom=touch-menu-media-${view.width}`);
+			await gotoGame(page, `/?seed=1&fresh=1&kingdom=touch-menu-media-${view.width}`);
 			await page.waitForFunction(() => (window.__game as unknown as Hook | undefined)?.hud?.card === true);
 			const fingers = await Fingers.on(page);
 			await page.screenshot({ path: `${MEDIA}/${name}-card.png` });

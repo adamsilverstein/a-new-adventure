@@ -1,5 +1,4 @@
-import { expect, test } from '@playwright/test';
-import { bootGame } from './game';
+import { bootGame, expect, test } from './game';
 
 /** #474: the recorded sound effects load and play in the game, and the pause menu credits them. */
 type Audio = { state: string; samples: number; counts: Record<string, number>; sounded: number };

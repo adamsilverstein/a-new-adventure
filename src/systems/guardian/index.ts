@@ -422,7 +422,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (itemId && Math.hypot(heir.x - g.brain.x, heir.z - g.brain.z) <= TALK.giftRange) giveGift(g, itemId, heir);
 	}
 
-	/** A cylinder the heir's walk stops at, like any `Layer.enemy` body (a dash still passes, as through any enemy). */
+	/** A cylinder the heir's walk stops at (their capsule collides with `Layer.enemy`); a dash still passes, as the dash drops that layer. */
 	function addSolid(b: Fighter): RAPIER.Collider | null {
 		if (!ctx.physics) return null;
 		const { rapier, world } = ctx.physics;
@@ -944,7 +944,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
 			if (gift?.g !== g) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
-			keepOffHeir(b, heir, arena);
+			keepOffHeir(b, heir, arena, dt);
 			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},
 		frame(_alpha, realDt) {

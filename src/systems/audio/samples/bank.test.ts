@@ -95,4 +95,64 @@ describe('SampleBank retries a sample that fails to load', () => {
 		await settle();
 		expect(fetch.mock.calls.length).toBeGreaterThan(calls);
 	});
+
+	it('fetches again on a retry after a 404', async () => {
+		const ac = new FakeAudioContext().asContext();
+		(ac as { decodeAudioData: unknown }).decodeAudioData = () => Promise.resolve(ac.createBuffer(1, 100, 8000));
+		const ok = { ok: true, status: 200, arrayBuffer: () => Promise.resolve(new ArrayBuffer(8)) } as Response;
+		const missing = { ok: false, status: 404, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) } as Response;
+		const fetch = vi.fn().mockResolvedValueOnce(missing).mockResolvedValueOnce(ok);
+		vi.stubGlobal('fetch', fetch);
+		const id = `retry-${++n}`;
+		const bank = new SampleBank(ac, { [id]: `/samples/${id}.mp3` });
+		await bank.load();
+		expect(bank.get(id)).toBeUndefined();
+		bank.retry();
+		await settle();
+		expect(fetch).toHaveBeenCalledTimes(2);
+		expect(bank.get(id)).toBeDefined();
+	});
+
+	it('fetches the bytes again on a retry after they fail to decode', async () => {
+		const t = setup(['ok', 'ok']);
+		const decode = vi.fn().mockRejectedValueOnce(new DOMException('Unable to decode', 'EncodingError')).mockResolvedValue(t.ac.createBuffer(1, 100, 8000));
+		(t.ac as { decodeAudioData: unknown }).decodeAudioData = decode;
+		await t.bank.load();
+		expect(t.bank.get(t.id)).toBeUndefined();
+		t.bank.retry();
+		await settle();
+		expect(t.fetch).toHaveBeenCalledTimes(2);
+		expect(decode).toHaveBeenCalledTimes(2);
+		expect(t.bank.get(t.id)).toBeDefined();
+	});
+
+	it('a failed decode forgets only the bytes it decoded, not a newer fetch made for another context', async () => {
+		const t = setup(['ok', 'hang', 'ok']);
+		// Context A's decode fails only when told to; context B's first decode fails at once.
+		let failA!: () => void;
+		(t.ac as { decodeAudioData: unknown }).decodeAudioData = () => new Promise((_, reject) => (failA = () => reject(new Error('cut off'))));
+		const acB = new FakeAudioContext().asContext();
+		const decodeB = vi.fn().mockRejectedValueOnce(new Error('cut off')).mockResolvedValue(acB.createBuffer(1, 100, 8000));
+		(acB as { decodeAudioData: unknown }).decodeAudioData = decodeB;
+		const bankB = new SampleBank(acB, { [t.id]: `/samples/${t.id}.mp3` });
+		const loadedA = t.bank.load();
+		await bankB.load();
+		expect(t.fetch).toHaveBeenCalledTimes(1);
+		// B's failed decode drops the first bytes; its retry starts a second fetch, still in flight.
+		bankB.retry();
+		await settle();
+		expect(t.fetch).toHaveBeenCalledTimes(2);
+		// A's decode of the first bytes fails now; the second fetch must stay cached.
+		failA();
+		await loadedA;
+		t.release[0]!();
+		await settle();
+		expect(bankB.get(t.id)).toBeDefined();
+		// A's retry reuses the second fetch's bytes rather than fetching a third time.
+		(t.ac as { decodeAudioData: unknown }).decodeAudioData = () => Promise.resolve(t.ac.createBuffer(1, 100, 8000));
+		t.bank.retry();
+		await settle();
+		expect(t.fetch).toHaveBeenCalledTimes(2);
+		expect(t.bank.get(t.id)).toBeDefined();
+	});
 });

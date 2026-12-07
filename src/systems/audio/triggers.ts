@@ -27,8 +27,6 @@ export const GLINT_RANGE = 7;
 export const STEP_LENGTH = 1.7;
 /** Slower than this (metres a second) is a shove or a drift, not a run. */
 export const STEP_MIN_SPEED = 2;
-/** Footsteps play far under the cue as designed, which has to pass the catalogue's loudness floor. */
-export const STEP_GAIN = 0.15;
 /** The ground of each area. Rooms carry no finer surface data. */
 const SURFACES: Record<RoomArea, string> = { village: 'step-earth', forest: 'step-leaf', river: 'step-gravel', castle: 'step-stone' };
 
@@ -196,6 +194,6 @@ export class Footsteps {
 		this.run += speed * dt;
 		if (this.run < STEP_LENGTH) return;
 		this.run %= STEP_LENGTH;
-		this.play(this.surface, { gain: STEP_GAIN });
+		this.play(this.surface, {});
 	}
 }

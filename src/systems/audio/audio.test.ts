@@ -16,7 +16,7 @@ import { FakeAudioContext } from './fake-context';
 import { busLevels, DUCK_LEVEL, Mixer } from './mixer';
 import { PadPresses } from './pad';
 import { MAX_PAN, panFor, PAN_RANGE } from './spatial';
-import { GLINT_EVERY, GLINT_RANGE, STEP_GAIN, STEP_LENGTH, STEP_MIN_SPEED } from './triggers';
+import { GLINT_EVERY, GLINT_RANGE, STEP_LENGTH, STEP_MIN_SPEED } from './triggers';
 import { VoicePool } from './voices';
 
 const defaults = { volume: DEFAULT_SETTINGS.volume, musicVolume: DEFAULT_SETTINGS.musicVolume, sfxVolume: DEFAULT_SETTINGS.sfxVolume };
@@ -838,8 +838,8 @@ describe('audio system', () => {
 			const t = walking();
 			const play = vi.spyOn(AudioEngine.prototype, 'play');
 			t.wait(0.5);
-			expect(play).toHaveBeenCalledWith('step-earth', { gain: STEP_GAIN });
-			expect(STEP_GAIN).toBeLessThan(1);
+			// Written at the level they play at (#416): the trigger asks at full strength.
+			expect(play).toHaveBeenCalledWith('step-earth', {});
 			play.mockRestore();
 			t.audio.dispose!();
 		});

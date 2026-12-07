@@ -54,7 +54,8 @@ jobs:
 
   # Over an hour of e2e on one worker (#159), so it runs in six shards side by side. --shard splits by
   # test count in file order, not by time, and the early files are few tests but mostly WebGL: with four,
-  # shard 1 ran 27 of its 30 minutes while the others ran 14 to 18 (#500). Six puts the slowest near 19.
+  # shard 1 ran 27 of its 30 minutes while the others ran 14 to 18 (#500). Six puts the slowest near 19
+  # on a 2-vCPU runner with one worker; the 4-vCPU runner a public repo gets runs two, and shards take 4 to 7.
   # The 30-minute cap is a backstop while the slow specs get faster (#201).
   # In the Playwright image, Chromium and its system packages come with it: `install --with-deps` once
   # spent 27 of the 30 minutes on a slow apt mirror before any test ran (#493). The image's version is the

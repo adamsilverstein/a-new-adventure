@@ -70,8 +70,13 @@ const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, e
 
 const SAMPLED: readonly string[] = ['guitar', 'clarinet', 'violin'] satisfies SampledInst[];
 
-/** Level of the recorded instruments against the code-built stems (#474), set by ear and measurement against the river it replaces. */
-export const RECORDED_GAIN = 0.06;
+/**
+ * Level of the recorded instruments against the code-built stems (#474). At
+ * 0.12 the blend's RMS is -28.7 dB against -28.5 for main's code-built river
+ * (generation 1, default settings, `render-river.mjs`). The water bed under
+ * both stays put, so the notes rise more than the mix: 0.06 read -31.8.
+ */
+export const RECORDED_GAIN = 0.12;
 
 /** Seconds from the last enemy's death to the `room-clear` cue (triggers.ts), where the drums hand over. */
 export const CLEAR_HANDOVER = 0.5;
@@ -88,6 +93,8 @@ export interface MusicOptions {
 	noise?: () => number;
 	/** Wall-clock milliseconds, for the debug hook's cost figure. */
 	perfNow?: () => number;
+	/** False keeps the code-built stems and never fetches the recorded ones (#474): an offline "before" render. */
+	recorded?: boolean;
 }
 
 /**
@@ -154,7 +161,7 @@ export class Music {
 		}
 		this.stems = stems;
 		this.river = new RiverBed(ac, mixer, { noise: opts.noise });
-		this.recorded = sampleBank(ac).musicReady;
+		this.recorded = opts.recorded !== false && sampleBank(ac).musicReady;
 	}
 
 	/**
@@ -163,7 +170,7 @@ export class Music {
 	 * and if any fails, the code-built stems play.
 	 */
 	private askForRecorded(state: MusicState): void {
-		if (this.recordedAsked || this.recorded || state.area === 'village') return;
+		if (this.recordedAsked || this.recorded || this.opts.recorded === false || state.area === 'village') return;
 		this.recordedAsked = true;
 		const bank = sampleBank(this.ac);
 		void bank.loadMusic().then(() => {

@@ -1,12 +1,13 @@
 import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, PAUSED_LEVEL } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
+import { SampleBank } from '../samples/bank';
 import { MusicDirector } from './director';
 import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 import type { STEMS } from './score';
@@ -215,6 +216,21 @@ describe('instruments (#255)', () => {
 		new Music(ac as unknown as BaseAudioContext, new Mixer(ac as unknown as BaseAudioContext, DEFAULT_SETTINGS), { noise: () => 0.5 });
 		expect(ac.gains.some((g) => g.gain.value === CHORUS_WET)).toBe(true);
 		expect(ac.gains.some((g) => g.gain.value === ECHO_WET)).toBe(true);
+	});
+
+	it('never fetches the recorded instruments when told not to, so a "before" render stays code-built (#474)', () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		try {
+			const fake = new FakeAudioContext();
+			const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5, recorded: false });
+			music.setState({ ...CALM_VILLAGE, area: 'river' }, 0);
+			expect(load).not.toHaveBeenCalled();
+			const asks = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5 });
+			asks.setState({ ...CALM_VILLAGE, area: 'river' }, 0);
+			expect(load).toHaveBeenCalledOnce();
+		} finally {
+			load.mockRestore();
+		}
 	});
 });
 

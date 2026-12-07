@@ -172,7 +172,7 @@ export async function renderMusic(timeline: [number, MusicState, boolean?][], se
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
 	// The music's recorded instruments (#474), as the game plays them once loaded.
 	if (samples) await sampleBank(ac).loadMusic();
-	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key, noise: seeded(7) });
+	const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { key: () => key, noise: seeded(7), recorded: samples });
 	const pending = [...timeline].sort((a, b) => a[0] - b[0]);
 	for (let t = 0; t < seconds; t += 0.05) {
 		while (pending.length && pending[0]![0] <= t + 0.3) {
@@ -198,7 +198,7 @@ export async function renderMix(state: MusicState | [number, MusicState, boolean
 	const engine = new AudioEngine(DEFAULT_SETTINGS, { target: null, offline: true, create: () => ac, clock: () => now, random: () => 0.5, key: () => key, noise: seeded(7) });
 	let music: Music | null = null;
 	engine.whenReady((c, mixer) => {
-		music = new Music(c, mixer, { key: () => key, noise: seeded(7) });
+		music = new Music(c, mixer, { key: () => key, noise: seeded(7), recorded: samples });
 		if (!Array.isArray(state)) music.setState(state, 0);
 	});
 	const states = Array.isArray(state) ? [...state].sort((a, b) => a[0] - b[0]) : [];

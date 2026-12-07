@@ -260,6 +260,45 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 }
 
 /**
+ * The interact prompt slid sideways off the HUD boxes in `clear` it would cross, rather than pushed down under them
+ * (#515): at 200% text on a small phone, under the coins and "30 needed" the toll prompt sat on the heir. Returns the
+ * prompt's new centre x, right of what it crosses or else left of it, while its span still holds `targetX` (so it
+ * still hangs over what it names) and it stays on screen clear of every box; `box.left + box.right` over 2 when it
+ * crosses nothing, and null when neither side works.
+ */
+export function slideClear(box: ScreenRect, clear: ScreenRect[], targetX: number, width: number, gap: number, edge: number): number | null {
+	const hit = clear.filter((r) => crosses(box, r));
+	const w = box.right - box.left;
+	if (!hit.length) return box.left + w / 2;
+	for (const left of [Math.max(...hit.map((r) => r.right)) + gap, Math.min(...hit.map((r) => r.left)) - gap - w]) {
+		const moved = { ...box, left, right: left + w };
+		if (left <= targetX && targetX <= left + w && left >= edge && left + w <= width - edge && !clear.some((r) => crosses(moved, r))) return left + w / 2;
+	}
+	return null;
+}
+
+/**
+ * The interact key cap beside the guardian's name instead of under it (#515). `cap` is where it would hang, `by` the
+ * guardian's boxes and `avoid` the HUD's top corners. Under the name it sat on the troll's head and chest at 200%
+ * text on a phone. Returns the cap's foot centre (x, y), right of the boxes it crosses and level with them, else
+ * left, or null when it crosses none or neither side fits on screen clear of `by` and `avoid`.
+ */
+export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[], width: number, gap: number, edge: number): { x: number; y: number } | null {
+	const hit = by.filter((r) => crosses(cap, r));
+	if (!hit.length) return null;
+	const top = Math.min(...hit.map((r) => r.top));
+	const bottom = Math.max(...hit.map((r) => r.bottom));
+	const w = cap.right - cap.left;
+	const h = cap.bottom - cap.top;
+	const y = Math.max(h, (top + bottom + h) / 2);
+	for (const x of [Math.max(...hit.map((r) => r.right)) + gap + w / 2, Math.min(...hit.map((r) => r.left)) - gap - w / 2]) {
+		const box = { left: x - w / 2, right: x + w / 2, top: y - h, bottom: y };
+		if (box.left >= edge && box.right <= width - edge && ![...by, ...avoid].some((r) => crosses(box, r))) return { x, y };
+	}
+	return null;
+}
+
+/**
  * How a bubble above its speaker gets over the interact key cap. The cap
  * hangs over whatever the heir can use, which is often the speaker, at a
  * height of its own (the troll's is a metre over his line), so the bubble

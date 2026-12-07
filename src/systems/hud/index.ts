@@ -6,7 +6,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { actionCap, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster } from './rooms';
 import { SpellSlot } from './spell';
 import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
@@ -482,13 +482,23 @@ export function createHudSystem(): GameSystem {
 		const rect = ctx.overlay.getBoundingClientRect();
 		// It hangs above its point; by a wall it slides in so the key cap and any price stay on screen (#339).
 		promptSize ??= { width: interactEl.offsetWidth, height: interactEl.offsetHeight };
-		const at = keepOnScreen({ x: ((projected.x + 1) / 2) * rect.width, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
-		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
-		// And under the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		const targetX = ((projected.x + 1) / 2) * rect.width;
+		const at = keepOnScreen({ x: targetX, y: ((1 - projected.y) / 2) * rect.height }, promptSize, rect, 8, { x: 0.5, y: 1 });
+		// Clear of the hearts, the coins and the generation: at 200% text on a phone they reach down to it (#477).
+		// Slid aside while it still hangs over its target, else under them: pushed down, the toll's sat on the heir (#515).
+		const cornerRects = cornerBoxes(rect, '.hud-tl > *, .hud-tr');
+		at.x = slideClear({ left: at.x - promptSize.width / 2, right: at.x + promptSize.width / 2, top: at.y - promptSize.height, bottom: at.y }, cornerRects, targetX, rect.width, PROMPT_CLEAR, 8) ?? at.x;
 		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
-		const corners = clearBelow(...span, cornerBoxes(rect, '.hud-tl > *, .hud-tr'), 0, PROMPT_CLEAR);
-		const under = Math.max(corners, guardian.root.hidden ? 0 : clearBelow(...span, cornerBoxes(rect, '.hud-guardian > *'), 0, PROMPT_CLEAR));
-		interactEl.style.translate = `${at.x}px ${Math.max(at.y, under + promptSize.height)}px`;
+		const y = Math.max(at.y, clearBelow(...span, cornerRects, 0, PROMPT_CLEAR) + promptSize.height);
+		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
+		const named = guardian.root.hidden ? [] : cornerBoxes(rect, '.hud-guardian > *');
+		// Beside the guardian's name where it would cross it, not under it, where it sat on the troll (#515).
+		const beside = capBeside({ left: span[0], right: span[1], top: y - promptSize.height, bottom: y }, named, cornerRects, rect.width, PROMPT_CLEAR * 2, 8);
+		if (beside) {
+			interactEl.style.translate = `${beside.x}px ${beside.y}px`;
+			return;
+		}
+		interactEl.style.translate = `${at.x}px ${Math.max(y, clearBelow(...span, named, 0, PROMPT_CLEAR) + promptSize.height)}px`;
 	}
 
 	/**

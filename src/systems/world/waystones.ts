@@ -19,10 +19,11 @@ export interface WaystoneDef {
  * The M3a pair (D35): the village square to the seal-stone, lit by breaking the
  * forest seal. Kept here rather than in the room files so the rooms stay with
  * their teams; M3b grows this into the network. The village stone stands by the
- * doorstep, in view from where every run starts (#334).
+ * doorstep, in view from where every run starts (#334), and east of the bank and
+ * near enough the heir that the caption pointing at it sits below it (#517).
  */
 export const WAYSTONES: Record<string, WaystoneDef> = {
-	'village-square': { id: 'village-square', roomId: 'village', x: -5.4, z: 1.5, to: 'seal-stone', sealId: 'seal-stone', arrive: { x: -5.4, z: -0.1 } },
+	'village-square': { id: 'village-square', roomId: 'village', x: -3.8, z: -2.3, to: 'seal-stone', sealId: 'seal-stone', arrive: { x: -5.1, z: -2.2 } },
 	// South-west of the aisle near the way in, well away from the seal.
 	'seal-stone': { id: 'seal-stone', roomId: 'seal-stone', x: -4.6, z: 3.2, to: 'village-square', sealId: 'seal-stone', arrive: { x: -3.3, z: 3.2 } },
 };

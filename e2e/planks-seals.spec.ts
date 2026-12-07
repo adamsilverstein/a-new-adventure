@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
 import { bootGame, expect, gotoGame, test } from './game';
+import { WAYSTONES } from '../src/systems/world/waystones';
 
 interface WorldDebug {
 	room: string;
@@ -68,9 +69,11 @@ test('breaking the forest seal opens the river door at once, lights the waystone
 	await page.waitForFunction(() => window.__game!.currentRoom === 'village');
 	expect(await inGame(page, (g) => g.events.includes('waystone:travel'))).toBe(true);
 	const there = await inGame(page, (g) => g.playerPosition as { x: number; z: number });
-	expect(Math.hypot(there.x + 5.4, there.z + 0.1)).toBeLessThan(0.6);
+	// Read from WAYSTONES so the spec follows the village stone when it moves (#334, #517).
+	const home = WAYSTONES['village-square']!;
+	expect(Math.hypot(there.x - home.arrive.x, there.z - home.arrive.z)).toBeLessThan(0.6);
 
-	await useWaystone(page, -5.4, 1.5);
+	await useWaystone(page, home.x, home.z);
 	await page.waitForFunction(() => window.__game!.currentRoom === 'seal-stone');
 
 	// The river door stays open on the next visit too, and says so again.

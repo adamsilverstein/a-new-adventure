@@ -100,6 +100,25 @@ test('the lit village waystone is in view from the doorstep', async ({ page }) =
 	expect(rune.y).toBeLessThan(0.85);
 });
 
+for (const [width, height] of [[1280, 720], [844, 390]] as const) {
+	test(`the caption that points at the village waystone sits clear of it at ${width}x${height} (#517)`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await oldSealSave(page, `river-open-caption-${width}`);
+		const caption = page.locator('.hud-captions .hud-bark');
+		await expect(caption).toContainText('The waystone by the doorstep is lit.');
+		// The caption is fixed to the screen: measure it while it shows, then let the camera settle on the heir.
+		const box = (await caption.boundingBox({ timeout: 2000 }))!;
+		await inGame(page, (g) => g.step(90));
+		const stone = (await stoneAt(page, 'village-square'))!;
+		// The stone's front corners at its foot, its lowest points on screen, in px.
+		for (const dx of [-0.45, 0.45]) {
+			const p = await onScreen(page, { x: stone.x + dx, y: 0, z: stone.z + 0.35 });
+			const px = { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height };
+			expect(px.y).toBeLessThan(box.y);
+		}
+	});
+}
+
 /** Break the forest seal the way guardian.spec does: bring the stag low, then press E at the seal. */
 async function breakForestSeal(page: Page): Promise<void> {
 	await inGame(page, (g) => {

@@ -21,7 +21,7 @@ Each guardian is keyed by its spawn id (`old-stag`, `troll`) and takes a form pe
 - **After a charge** it skids, blows and turns (the stag 1.6 s, the warier fawn 1.2 s), and 0.8 s longer when the charge missed: an opening for a heir back on their feet, and a bigger one for a heir who side-stepped.
 - **Length:** [`fight.test.ts`](fight.test.ts) simulates a plain chase-and-swing heir in the real glade, and the heir can die. One who never dodges makes the stag (30 hp) kneel in 10-14 s (no items, the gauntlets, or blade and gauntlets), sees two charges and gets there with at least half their hearts, so a stranger always reaches the spare-or-slay choice. The margin is deliberate: QA's real non-dodger took more hits than the sim's and died at 12.1 s at full charge damage (#132). One who side-steps every other charge that would have hit (either phase) loses at most one heart. The fawn (30 hp, half-heart charges in pairs) lands about twice as many charges and kills a non-dodger with no items, but a half-dodger survives it and it lasts longer than the stag.
 - **Yield:** the hit that takes it to 20% health or below (even an overkill) makes it **kneel** instead. It stops attacking, the outline goes and the antlers warm, and a pale ring shows round it. For 0.8 s nothing can hit it, so a combo's follow-through never slays it by accident.
-- **Spare:** leave the glade (any door) while it kneels. Dying there does not count.
+- **Spare:** leave the glade (any door) while it kneels. Dying there does not count. hud/'s chip says so: "Leave the glade to spare" (#518).
 - **Slay:** one deliberate swing by the heir after the grace. Spells and other hits on a kneeling guardian are absorbed.
 - **Contract this relies on:** melee swings and dash strikes resolve with `attackerId: 'player'`; spell hits must resolve with the spell's own `spell:attack.id` (never `'player'`). Otherwise a stray Ember bolt would slay a kneeling guardian.
 
@@ -92,6 +92,8 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 `cinematic:ended` for its id (on time or skipped) clears the stage; if no camera answers, it clears on time anyway. A seal broken in an earlier visit shows its spent look: cracks, no ring. `__game.sealShow` gives `ms` and the montage rooms; `__game.seal.way` gives the light's `run` and `glow`.
 
 ## Combat hooks
+
+**Its body is solid** (#518). Each guardian has a cylinder collider of its `radius` in `Layer.enemy`, moved with the brain every step and removed once it falls, so the heir's walk stops at its edge (a dash still passes, as through any enemy). [`keepOffHeir`](fighter.ts) puts back a body that ends a step inside the heir (a dash through it, a sit), outside a charge, which runs through to hit. It only acts on a real overlap (more than 0.1 m), so a heir leaning on it can't shove it along the deck.
 
 The damageable id is `${roomId}:${guardianId}` (e.g. `guardian-glade:old-stag`); the `guardian:*` events carry the bare `guardianId` plus `roomId`. Display names are string keys by form: `guardian.old-stag`, `guardian.fawn`, `guardian.troll`.
 

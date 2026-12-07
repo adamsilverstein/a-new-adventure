@@ -56,18 +56,28 @@ function setup(storage = new MemoryStorage()) {
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
 	/** The held move, as core's Input reports it. */
 	const move = { x: 0, y: 0 };
-	/** Stand-in physics: counts the walls guardian/ has up. */
+	/** Stand-in physics: counts the walls guardian/ has up, and its body's collider (#518) apart. */
 	const bars = new Set<object>();
-	const desc = { setTranslation: () => desc, setCollisionGroups: () => desc };
+	const solids = new Set<{ at: { x: number; z: number } }>();
+	type Desc = { solid: boolean; setTranslation: () => Desc; setCollisionGroups: () => Desc };
+	const shape = (solid: boolean): Desc => {
+		const d: Desc = { solid, setTranslation: () => d, setCollisionGroups: () => d };
+		return d;
+	};
 	const physics = {
-		rapier: { ColliderDesc: { cuboid: () => desc } },
+		rapier: { ColliderDesc: { cuboid: () => shape(false), cylinder: () => shape(true) } },
 		world: {
-			createCollider: () => {
-				const c = {};
-				bars.add(c);
+			createCollider: (d: Desc) => {
+				if (!d.solid) {
+					const c = {};
+					bars.add(c);
+					return c;
+				}
+				const c = { at: { x: 0, z: 0 }, setTranslation: (p: { x: number; z: number }) => (c.at = { x: p.x, z: p.z }) };
+				solids.add(c);
 				return c;
 			},
-			removeCollider: (c: object) => bars.delete(c),
+			removeCollider: (c: object) => bars.delete(c) || solids.delete(c as never),
 		},
 	};
 	/** Game time, as core advances it each fixed step. */
@@ -100,9 +110,9 @@ function setup(storage = new MemoryStorage()) {
 	};
 	const nextGeneration = () => kingdom.update((s) => void (s.generation += 1));
 	const names = () => events.map((e) => e.type);
-	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string } | null);
+	const state = () => (ctx.debug.snapshot().guardian as { state: string; form: string; disposition: string; x: number; z: number } | null);
 	const debugSnapshot = () => ctx.debug.snapshot();
-	return { move, bars, bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
+	return { move, bars, solids, bus, kingdom, enter, step, stag, hit, nextGeneration, names, events, state, storage, entities, debugSnapshot, scene: ctx.scene };
 }
 
 /** Beat it down to its kneel. */
@@ -182,6 +192,26 @@ describe('guardian system', () => {
 		s.enter('glade');
 		expect(s.state()).toMatchObject({ form: 'fawn', disposition: 'hostile' });
 		expect(s.stag()?.subkind).toBe('fawn');
+	});
+
+	it('its body is solid to the heir while it stands or kneels, follows it, and goes when it falls or the room does (#518)', () => {
+		const s = setup();
+		s.enter('glade');
+		expect(s.solids.size).toBe(1);
+		s.step(2);
+		const [solid] = [...s.solids];
+		expect(solid!.at).toMatchObject({ x: s.state()!.x, z: s.state()!.z });
+		bringLow(s);
+		expect(s.solids.size).toBe(1);
+		s.step(KNEEL_GRACE + 0.05);
+		s.hit(1);
+		expect(s.state()?.state).toBe('fallen');
+		expect(s.solids.size).toBe(0);
+		s.nextGeneration();
+		s.enter('glade');
+		expect(s.solids.size).toBe(1);
+		s.enter('village');
+		expect(s.solids.size).toBe(0);
 	});
 
 	it('a slain stag never locks the forest seal: its fawn keeps the glade and can be resolved', () => {

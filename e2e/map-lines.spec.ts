@@ -30,6 +30,7 @@ const measure = (page: Page, selector: string) =>
 			scrollWidth: line.scrollWidth,
 			scrollTop: line.scrollTop,
 			overflowY: getComputedStyle(line).overflowY,
+			fade: Number(getComputedStyle(line, '::after').opacity),
 		};
 	}, selector);
 
@@ -55,9 +56,14 @@ for (const view of [
 			expect(line.top, `${name} line's top`).toBeGreaterThanOrEqual(line.dialogTop);
 			expect(line.bottom, `${name} line's foot`).toBeLessThanOrEqual(line.dialogBottom);
 			expect(line.scrollWidth, `${name} line's width`).toBeLessThanOrEqual(line.clientWidth);
-			if (line.scrollHeight <= line.clientHeight + 1) continue;
-			// Longer than its box: the line scrolls, and a swipe on it reaches its last words.
+			if (line.scrollHeight <= line.clientHeight + 1) {
+				// A line that fits shows no fade.
+				expect(line.fade, `${name} line's fade`).toBe(0);
+				continue;
+			}
+			// Longer than its box: the line scrolls, fading at its foot, and a swipe on it reaches its last words.
 			expect(line.overflowY, `${name} line scrolls`).toBe('auto');
+			expect(line.fade, `${name} line's fade before scrolling`).toBeGreaterThan(0);
 			const box = (await page.locator(selector).boundingBox())!;
 			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
 			await expect
@@ -67,16 +73,46 @@ for (const view of [
 					return now.scrollTop >= now.scrollHeight - now.clientHeight - 1;
 				}, { message: `${name} line scrolls to its end` })
 				.toBe(true);
+			// At its end the fade is gone.
+			await expect.poll(async () => (await measure(page, selector)).fade, { message: `${name} line's fade at its end` }).toBeLessThan(0.05);
 		}
 
-		// The map stays in view: the heir's room shows between the panel's top and the room's line (#503).
-		const shown = await page.evaluate(() => {
+		// The map stays in view (#503): most of the heir's room shows between the panel's top and the room's line,
+		// against as much as could (with Linux's taller text the panel at 568x320 is shorter than a room).
+		const { shown, could } = await page.evaluate(() => {
 			const panel = document.querySelector<HTMLElement>('#panel-map')!;
 			const room = document.querySelector<HTMLElement>('#panel-map [aria-current]')!.getBoundingClientRect();
 			const top = panel.getBoundingClientRect().top + panel.clientTop;
 			const line = document.querySelector('#map-detail')!.getBoundingClientRect().top;
-			return Math.min(room.bottom, line) - Math.max(room.top, top);
+			return { shown: Math.min(room.bottom, line) - Math.max(room.top, top), could: Math.min(room.height, line - top) };
 		});
-		expect(shown).toBeGreaterThan(0);
+		expect(could).toBeGreaterThan(0);
+		expect(shown).toBeGreaterThanOrEqual(0.75 * could);
+
+		// Tab from the heir's room never lands inside something hidden from a screen reader: the goal's foot copy
+		// scrolls, which makes it a Tab stop in Chrome unless it says otherwise.
+		await page.locator('#panel-map [aria-current]').focus();
+		for (let i = 0; i < 8; i++) {
+			await page.keyboard.press('Tab');
+			const hidden = await page.evaluate(() => {
+				const active = document.activeElement;
+				return active?.closest('[aria-hidden="true"]') ? active.outerHTML.slice(0, 80) : null;
+			});
+			expect(hidden, `Tab ${i + 1} lands inside aria-hidden`).toBeNull();
+		}
+
+		// With the room's line focused, the arrow keys scroll it rather than leaving for Resume.
+		const room = await measure(page, LINES.room);
+		if (room.scrollHeight > room.clientHeight + 1) {
+			await page.evaluate(() => {
+				const line = document.querySelector<HTMLElement>('#map-detail')!;
+				line.scrollTop = 0;
+				line.tabIndex = -1;
+				line.focus();
+			});
+			await page.keyboard.press('ArrowDown');
+			await expect(page.locator('#map-detail')).toBeFocused();
+			await expect.poll(async () => (await measure(page, LINES.room)).scrollTop).toBeGreaterThan(0);
+		}
 	});
 }

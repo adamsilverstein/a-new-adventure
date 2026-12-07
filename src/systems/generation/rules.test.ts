@@ -4,7 +4,7 @@ import { registerPrepositions, registerStrings } from '@core/strings';
 import type { RoomRecord } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome } from '@core/types';
 import { NAME_PREPOSITIONS, RIVER_NAMES, ROOMS as GAME_ROOMS, type RoomDef, type RoomStateDef } from '../world/rooms';
-import { STRINGS, guardianForms, heirNote, tellTurn } from './notes';
+import { STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
 import { BRAMBLES_PER_SMASH, EMBER_PER_FIGHT, GUARDIAN_ROOMS, MIN_CHANGES, ageFor, chooseChanges, deedScore, emptyDeeds, guardianDeed, heirNameFor, reasonFor, reservedState, type RoomDeeds } from './rules';
 
 const state = (label: string, tell = true, extra: Partial<RoomStateDef> = {}): RoomStateDef => ({
@@ -154,6 +154,24 @@ describe('heirNote', () => {
 		const mended = heirNote(GAME_ROOMS, null, [{ roomId: 'ruined-bridge', stateId: 'mended', reason: 'spared' }], [], [], 1, deeds);
 		expect(mended.match(/spared/g)).toHaveLength(1);
 		expect(mended).not.toContain('still mended');
+	});
+
+	it('tells a seal the heir broke, after their changes and before the river\'s turn (#517)', () => {
+		registerStrings(STRINGS);
+		const text = heirNote(GAME_ROOMS, null, [{ roomId: 'chapel', stateId: 'scorched', reason: 'time' }], [], [], 3, {}, {}, ['river-seal']);
+		expect(text).toContain('I broke the river seal.');
+		expect(text.indexOf('I broke the river seal.')).toBeGreaterThan(text.indexOf('chapel'));
+		expect(text.endsWith('The gauntlets are yours now.')).toBe(true);
+		expect(heirNote(GAME_ROOMS, null, [], [], [], 3, {}, {}, ['seal-stone'])).toMatch(/^I broke the forest seal\./);
+		// A seal with no line says nothing rather than a bare key.
+		expect(heirNote(GAME_ROOMS, null, [], [], [], 3, {}, {}, ['no-such-seal'])).toBe('The gauntlets are yours now.');
+	});
+
+	it('counts only the seals broken in this generation (#517)', () => {
+		const seal = (generation: number) => ({ broken: true, generation, heirName: 'Jory', outcome: 'spared' as const });
+		const seals = { 'seal-stone': seal(2), 'river-seal': seal(4) };
+		expect(sealsBrokenBy({ seals, generation: 4 })).toEqual(['river-seal']);
+		expect(sealsBrokenBy({ seals, generation: 3 })).toEqual([]);
 	});
 
 	describe('the Old Stag\'s deed, which changes no room of its own (#360)', () => {

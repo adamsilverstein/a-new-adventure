@@ -50,6 +50,18 @@ for (const view of [
 		await expect(page.locator('.ana-menu')).toHaveAttribute('data-compact', '');
 		await expect(page.locator(LINES.goal)).toBeVisible();
 
+		// The map stays in view (#503): most of the heir's room shows between the panel's top and the room's line,
+		// against as much as could (with Linux's taller text the panel at 568x320 is shorter than a room).
+		const { shown, could } = await page.evaluate(() => {
+			const panel = document.querySelector<HTMLElement>('#panel-map')!;
+			const room = document.querySelector<HTMLElement>('#panel-map [aria-current]')!.getBoundingClientRect();
+			const top = panel.getBoundingClientRect().top + panel.clientTop;
+			const line = document.querySelector('#map-detail')!.getBoundingClientRect().top;
+			return { shown: Math.min(room.bottom, line) - Math.max(room.top, top), could: Math.min(room.height, line - top) };
+		});
+		expect(could).toBeGreaterThan(0);
+		expect(shown).toBeGreaterThanOrEqual(0.75 * could);
+
 		for (const [name, selector] of Object.entries(LINES)) {
 			const line = await measure(page, selector);
 			// Whole lines in the dialog, and nothing cut at the side.
@@ -77,17 +89,17 @@ for (const view of [
 			await expect.poll(async () => (await measure(page, selector)).fade, { message: `${name} line's fade at its end` }).toBeLessThan(0.05);
 		}
 
-		// The map stays in view (#503): most of the heir's room shows between the panel's top and the room's line,
-		// against as much as could (with Linux's taller text the panel at 568x320 is shorter than a room).
-		const { shown, could } = await page.evaluate(() => {
-			const panel = document.querySelector<HTMLElement>('#panel-map')!;
-			const room = document.querySelector<HTMLElement>('#panel-map [aria-current]')!.getBoundingClientRect();
-			const top = panel.getBoundingClientRect().top + panel.clientTop;
-			const line = document.querySelector('#map-detail')!.getBoundingClientRect().top;
-			return { shown: Math.min(room.bottom, line) - Math.max(room.top, top), could: Math.min(room.height, line - top) };
+		// A line with nowhere left to scroll hands the wheel on to the map, so it never traps the wheel (#527 CI).
+		const panelTop = () => page.locator('#panel-map').evaluate((panel) => panel.scrollTop);
+		await page.evaluate(() => {
+			document.querySelector<HTMLElement>('#panel-map')!.scrollTop = 0;
+			const line = document.querySelector<HTMLElement>('#map-detail')!;
+			line.scrollTop = line.scrollHeight;
 		});
-		expect(could).toBeGreaterThan(0);
-		expect(shown).toBeGreaterThanOrEqual(0.75 * could);
+		const detail = (await page.locator(LINES.room).boundingBox())!;
+		await page.mouse.move(detail.x + detail.width / 2, detail.y + detail.height / 2);
+		await page.mouse.wheel(0, 200);
+		await expect.poll(panelTop, { message: 'a wheel down over the line at its end moves the map' }).toBeGreaterThan(0);
 
 		// Tab from the heir's room never lands inside something hidden from a screen reader: the goal's foot copy
 		// scrolls, which makes it a Tab stop in Chrome unless it says otherwise.

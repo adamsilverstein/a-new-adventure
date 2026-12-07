@@ -1097,7 +1097,7 @@ describe('guardian system, the bridge troll', () => {
 		// The shot ends (or is skipped): the caption names the gate, and the gate stays lit while it is up.
 		s.bus.emit('cinematic:ended', { id: 'seal-break:kneel' });
 		expect(afterSeal()).toHaveLength(1);
-		expect(afterSeal()[0]).toMatchObject({ text: 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.', durationMs: 7000 });
+		expect(afterSeal()[0]).toMatchObject({ text: 'The river seal is broken. The castle gate stands ahead, still shut.', durationMs: 7000 });
 		s.step(6.9);
 		expect(sealOf().way).toEqual({ run: 1, glow: 1 });
 		s.step(1.5);

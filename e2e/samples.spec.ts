@@ -8,7 +8,7 @@ test('the recorded samples decode after the first gesture and the cues play them
 	await bootGame(page, 'samples-load', 'renderer=none');
 	await page.keyboard.press('KeyE');
 	await page.waitForFunction(() => (window.__game as unknown as { audio: Audio }).audio.state === 'running');
-	// Fifteen files: three swings, three hits, the pot, the dash, the coin, the chest, the hurt, the door and three cimbalom strikes.
+	// Fifteen files: three swings, three hits, the pot, the dash, the coin, the chest, the hurt, the door and three santoor strikes.
 	await page.waitForFunction(() => (window.__game as unknown as { audio: Audio }).audio.samples === 15);
 	const before = (await page.evaluate(audio)).sounded;
 	await page.evaluate(() => (window.__game as unknown as { ctx: { bus: { emit(type: string, payload: unknown): void } } }).ctx.bus.emit('fx:sound', { cue: 'smash-pot' }));
@@ -24,7 +24,7 @@ test('the pause menu credits every recording, with its author and licence (#474)
 	await expect(credits.locator('li')).toHaveCount(10);
 	await expect(credits).toContainText('Wooden Stick Swing 1_4 by Joao_Janz (Freesound, CC0 1.0)');
 	await expect(credits).toContainText('50 RPG sound effects by Kenney (OpenGameArt, CC0 1.0)');
-	await expect(credits).toContainText('Zimbalom.wav by BuytheField (Freesound, CC0 1.0)');
+	await expect(credits).toContainText('India Santoor by batchku (Freesound, CC0 1.0)');
 	await expect(credits).toContainText('Guitar, Musical Instrument Samples by Lawrence Fritts (University of Iowa, Free for any use)');
 	// The keys reach it: it is one stop at the end of the settings.
 	await credits.focus();

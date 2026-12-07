@@ -146,9 +146,10 @@ export class Synth {
 	}
 
 	/**
-	 * MIDI note `midi` (fractional is fine) from the nearest loaded sample in
-	 * `ids` that knows its note, pitched by playback rate. False when none of
-	 * them has loaded, so the cue plays its code-built sound instead.
+	 * MIDI note `midi` (fractional is fine) from the nearest sample in `ids`
+	 * that knows its note, pitched by playback rate. False until all of them
+	 * have loaded, so no note is ever stretched from a far strike: the cue
+	 * plays its code-built sound instead.
 	 */
 	note(t: number, ids: readonly string[], midi: number, gain: number): boolean {
 		const bank = sampleBank(this.ac);
@@ -156,7 +157,8 @@ export class Synth {
 		let bestNote = 0;
 		for (const id of ids) {
 			const note = (SAMPLES as Record<string, SampleRecipe>)[id]?.note;
-			if (note === undefined || !bank.get(id)) continue;
+			if (note === undefined) continue;
+			if (!bank.get(id)) return false;
 			if (best === null || Math.abs(note - midi) < Math.abs(bestNote - midi)) {
 				best = id;
 				bestNote = note;

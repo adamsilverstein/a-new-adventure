@@ -9,8 +9,8 @@
  * - 02-in-play-before.wav and 03-in-play-after.wav: the same 24 s over the
  *   forest music (pots, coins, a door, a fight, a hurt, a chest), code-built
  *   then recorded, through the game's mixer at the default settings.
- * - 04-chime-before-after.wav: the heirloom chime in generation 1, code-built then on the cimbalom.
- * - 05-chime-generations.wav: the cimbalom chime in each of the twelve generations' keys, in order.
+ * - 04-chime-before-after.wav: the heirloom chime in generation 1, code-built then on the santoor.
+ * - 05-chime-generations.wav: the santoor chime in each of the twelve generations' keys, in order.
  * - 06-chest-chime-before.wav and 07-chest-chime-after.wav: opening the inherited chest over the village music.
  * - index.txt: what plays when, and the levels.
  *
@@ -199,7 +199,7 @@ try {
 	const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
 	lines.push(
 		'',
-		'04-chime-before-after.wav: generation 1, code-built at 0.25 s, the cimbalom at 4.95 s.',
+		'04-chime-before-after.wav: generation 1, code-built at 0.25 s, the santoor at 4.95 s.',
 		'05-chime-generations.wav, each 4.5 s apart, the chime starting 0.25 s in:',
 		...chime.keys.map((k, i) => `  ${(i * 4.5).toFixed(1).padStart(5)} s  generation ${i + 1}, ${NAMES[(k + 12) % 12]} (${k >= 0 ? '+' : ''}${k})`),
 		'',

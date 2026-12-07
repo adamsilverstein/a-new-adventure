@@ -117,7 +117,7 @@ function build(recipe: SampleRecipe): Float32Array {
 		for (let i = 0; i < x.length && at + i < mix.length; i++) mix[at + i]! += x[i]! * g;
 	}
 	fade(mix, 0.002, Math.min(0.06, recipe.length / 4));
-	limit(mix, recipe.limit ?? 6);
+	if ((recipe.limit ?? 6) > 0) limit(mix, recipe.limit ?? 6);
 	let peak = 0;
 	for (const v of mix) peak = Math.max(peak, Math.abs(v));
 	const g = Math.pow(10, (recipe.peak ?? -1) / 20) / (peak || 1);
@@ -135,7 +135,7 @@ export function main(args: string[]): number {
 		if (only && !only.includes(id)) continue;
 		const pcm = build(recipe);
 		const out = join(outDir, `${id}.mp3`);
-		execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-codec:a', 'libmp3lame', '-b:a', '96k', out], {
+		execFileSync('ffmpeg', ['-loglevel', 'error', '-y', '-f', 'f32le', '-ar', String(RATE), '-ac', '1', '-i', '-', '-codec:a', 'libmp3lame', '-b:a', `${recipe.kbps ?? 96}k`, out], {
 			input: Buffer.from(pcm.buffer),
 		});
 		const size = readFileSync(out).length;

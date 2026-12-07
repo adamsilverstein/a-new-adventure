@@ -1,9 +1,15 @@
-import type { SampleId } from './sources';
+import { SAMPLES, type SampleId, type SampleRecipe } from './sources';
 
 /** The built files, as asset URLs: Vite fingerprints and serves them. */
 const FILES = import.meta.glob('./files/*.mp3', { query: '?url', import: 'default', eager: true }) as Record<string, string>;
 
-export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(Object.entries(FILES).map(([path, url]) => [path.slice('./files/'.length, -'.mp3'.length), url]));
+const ALL_URLS: [string, string][] = Object.entries(FILES).map(([path, url]) => [path.slice('./files/'.length, -'.mp3'.length), url]);
+const groupOf = (id: string) => (SAMPLES as Record<string, SampleRecipe>)[id]?.group ?? 'start';
+
+/** The samples fetched at start: the sound effects. */
+export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(ALL_URLS.filter(([id]) => groupOf(id) === 'start'));
+/** The music's instruments, fetched the first time the music needs them (`loadMusic`). */
+export const MUSIC_SAMPLE_URLS: Record<string, string> = Object.fromEntries(ALL_URLS.filter(([id]) => groupOf(id) === 'music'));
 
 /**
  * The recorded samples decoded on one context (#474). `load` fetches them all
@@ -14,15 +20,32 @@ export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(Object.ent
 export class SampleBank {
 	private readonly buffers = new Map<string, AudioBuffer>();
 	private loading: Promise<void> | null = null;
+	private loadingMusic: Promise<void> | null = null;
 
 	constructor(
 		private readonly ac: BaseAudioContext,
 		private readonly urls: Record<string, string> = SAMPLE_URLS,
+		private readonly musicUrls: Record<string, string> = MUSIC_SAMPLE_URLS,
 	) {}
 
 	load(): Promise<void> {
-		this.loading ??= Promise.all(Object.entries(this.urls).map(([id, url]) => this.fetchOne(id, url))).then(() => undefined);
+		this.loading ??= this.fetchAll(this.urls);
 		return this.loading;
+	}
+
+	/** The music's instruments: fetched and decoded once, the first time it's asked for. */
+	loadMusic(): Promise<void> {
+		this.loadingMusic ??= this.fetchAll(this.musicUrls);
+		return this.loadingMusic;
+	}
+
+	/** True once every music sample that will load has (none failed to fetch or decode). */
+	get musicReady(): boolean {
+		return Object.keys(this.musicUrls).length > 0 && Object.keys(this.musicUrls).every((id) => this.buffers.has(id));
+	}
+
+	private fetchAll(urls: Record<string, string>): Promise<void> {
+		return Promise.all(Object.entries(urls).map(([id, url]) => this.fetchOne(id, url))).then(() => undefined);
 	}
 
 	get(id: SampleId | string): AudioBuffer | undefined {

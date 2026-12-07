@@ -167,3 +167,24 @@ test.describe('at 568x320', () => {
 		});
 	}
 });
+
+// An iPad held sideways at 200% text is under 30em tall too, but it is no phone: its prompt keeps full size and its
+// coins stay under the hearts, as on main (#531 review).
+for (const view of [{ width: 1180, height: 820 }, { width: 1024, height: 768 }]) {
+	test.describe(`an iPad at ${view.width}x${view.height}`, () => {
+		test.use({ viewport: view });
+		test('keeps its full-size prompt and the coins under the hearts at 200% text', async ({ page }) => {
+			await boot(page, `ipad-${view.width}`, 2);
+			const seen = await page.evaluate(() => {
+				const css = (sel: string) => getComputedStyle(document.querySelector(sel)!);
+				return { hud: css('.ana-hud').fontSize, prompt: css('.hud-interact').fontSize, columns: css('.hud-tl').gridTemplateColumns };
+			});
+			expect(seen.prompt, 'the prompt at the HUD text size').toBe(seen.hud);
+			expect(parseFloat(seen.prompt), 'the prompt at 200% text').toBeGreaterThan(24);
+			expect(seen.columns.trim().split(/\s+/), 'one column: the coins under the hearts').toHaveLength(1);
+			const [hearts] = await boxes(page, '.hud-hearts');
+			const [coins] = await boxes(page, '.hud-coins');
+			expect(coins!.top, 'the coins under the hearts').toBeGreaterThanOrEqual(hearts!.bottom);
+		});
+	});
+}

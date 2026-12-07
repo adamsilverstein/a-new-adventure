@@ -149,6 +149,21 @@
 	}
 
 	/*
+	 * A place line on its own sits at the foot of the column, as it does at 100% text (#515). Lifted 4em, it rose
+	 * with the text into the middle of the room at 200%, between the heir and the doors. The buttons are beside the
+	 * column here, not under it, so there is no corner to clear.
+	 */
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts:not(:has(> :not(.hud-captions):not([hidden]))) .hud-captions {
+		margin-block-end: 0;
+	}
+}
+
+/*
+ * Phones only (#515): a short screen at the player's text size that is also narrow. An iPad held sideways at 200%
+ * text is under 30em tall too, but has the room to keep its full-size prompt and the coins under the hearts.
+ */
+@container hud (max-height: 30em) and (max-width: 960px) {
+	/*
 	 * The coins stand beside the hearts, not under them (#515): stacked, they reached down over the inherited chest
 	 * on the doorstep at 568x320 at every text size, and over a heir coming in by a west door at 200%. What hangs
 	 * under the pouch ("30 needed", the dash wings) stays under it. Not while a guardian's name and bar hold the top
@@ -170,15 +185,6 @@
 	 */
 	#overlay:has(> .ana-touch[data-device='touch']) .hud-interact {
 		font-size: min(1em, 20px);
-	}
-
-	/*
-	 * A place line on its own sits at the foot of the column, as it does at 100% text (#515). Lifted 4em, it rose
-	 * with the text into the middle of the room at 200%, between the heir and the doors. The buttons are beside the
-	 * column here, not under it, so there is no corner to clear.
-	 */
-	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts:not(:has(> :not(.hud-captions):not([hidden]))) .hud-captions {
-		margin-block-end: 0;
 	}
 }
 
@@ -313,7 +319,13 @@
 
 /* On the shortest, 16 px: a troll's four lines then fit beside him, under the hearts or over the buttons, and the toll prompt keeps to its post. */
 @container hud (max-height: 16em) {
-	#overlay:has(> .ana-touch[data-device='touch']) :is(.hud-bark, .hud-interact) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-bark {
+		font-size: min(1em, 16px);
+	}
+}
+
+@container hud (max-height: 16em) and (max-width: 960px) {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-interact {
 		font-size: min(1em, 16px);
 	}
 }

@@ -283,7 +283,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 		strip.setAttribute('aria-hidden', 'true');
 		grid.append(strip);
 	}
-	// The short layout cuts the line at two lines, so there it leads with the room's pouches and chest.
+	// The short layout shows two lines at a time, so there it leads with the room's pouches and chest.
 	const line = (room: MapRoom) => describeRoom(room, rooms, !!detail.closest('[data-compact]'));
 	let shown: { room: MapRoom; visible: () => boolean; reveal: () => void } | undefined;
 	/** Brings the heir's room into view without focusing it, for a map reached by its tab (#503). */
@@ -377,6 +377,8 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 				},
 			};
 			detail.textContent = line(room);
+			// A short screen's line scrolls (#516): a new room's line reads from its start.
+			detail.scrollTop = 0;
 			reveal();
 			inView = true;
 			settle();
@@ -389,7 +391,10 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 	const write = (opts?: { here?: boolean }) => {
 		const text = shown ? line(shown.room) : '';
 		// Only when it differs: the line is read out, and the same words set again would be read again.
-		if (detail.textContent !== text) detail.textContent = text;
+		if (detail.textContent !== text) {
+			detail.textContent = text;
+			detail.scrollTop = 0;
+		}
 		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
 		if (opts?.here && revealHere) {
 			revealHere();

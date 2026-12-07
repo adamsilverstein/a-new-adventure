@@ -26,6 +26,8 @@ const NOTE_MAX_SHARE = 0.5;
 const ITEM_SECONDS = 5;
 /** Under this many em tall, with the on-screen controls, notes come one at a time (#472). touch.css draws the rest of that layout at the same height. */
 const ONE_NOTE_BELOW_EM = 16;
+/** Under this many em tall, with the on-screen controls, a place line has the toast column to itself (#532, #533): 568x320 at 100% text is 20em. */
+const CAPTION_ALONE_BELOW_EM = 21;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
  * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
@@ -552,15 +554,32 @@ export function createHudSystem(): GameSystem {
 	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
 	let deflectUnseen = false;
 
+	/** The on-screen controls are up and the HUD is under `em` of its text tall. */
+	function shorterThan(em: number): boolean {
+		return device() === 'touch' && root.clientHeight < em * parseFloat(getComputedStyle(root).fontSize);
+	}
+
+	/**
+	 * On the shortest screens a place line waits out of sight, its time untouched, while an item's toast is up:
+	 * stacked over it, the line ran off the top and over the coins (#533).
+	 */
+	function drawCaptions(): void {
+		barks.captions.hidden = !itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM);
+	}
+
 	/**
 	 * The note and a speaker's bubble are each read once; the panel waits for both (#379, #395). On the shortest
 	 * screens with the on-screen controls it waits for an item's toast too, with its time untouched, since the two
-	 * stacked are taller than the room beside the hearts and the buttons (#472).
+	 * stacked are taller than the room beside the hearts and the buttons (#472). There it waits for a place line as well:
+	 * the line over it rose onto what it names, such as the village waystone (#532).
 	 */
 	function holdTeach(): boolean {
-		const crowded = !itemEl.hidden && device() === 'touch' && root.clientHeight < ONE_NOTE_BELOW_EM * parseFloat(getComputedStyle(root).fontSize);
-		const hold = !noteEl.hidden || barks.speaking || crowded;
+		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
+		const read = !noteEl.hidden || barks.speaking || crowded;
+		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
+		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
+		teach.countsWhileHeld = hold && !read;
 		return hold;
 	}
 
@@ -927,6 +946,7 @@ export function createHudSystem(): GameSystem {
 			drawGeneration();
 			drawInteract();
 			drawSpellKey();
+			drawCaptions();
 			drawTeach(realDt);
 			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
 			drawParley();
@@ -966,7 +986,7 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
-			barks.captionsHeld = !veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt');
+			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const clear = guardian.root.hidden ? '.hud-tl, .hud-tr, [data-keep-clear="true"]' : '.hud-tl, .hud-tr, [data-keep-clear="true"], .hud-guardian > *';

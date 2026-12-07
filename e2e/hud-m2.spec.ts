@@ -83,7 +83,7 @@ test.describe('hud M2', () => {
 		});
 		await expect(bar).toHaveAttribute('data-state', 'yield');
 		await expect(bar.locator('.hud-guardian-yield')).toBeVisible();
-		await expect(bar.locator('[data-choice="spare"]')).toHaveText('Walk away to spare');
+		await expect(bar.locator('[data-choice="spare"]')).toHaveText('Leave the glade to spare');
 		await expect(bar.locator('[data-choice="slay"]')).toHaveText('Strike to slay');
 		await expect(bar.locator('.hud-guardian-bar')).toHaveAttribute('aria-valuenow', '20');
 		await g(page, (h) => h.emit('guardian:resolved', { guardianId: 'old-stag', roomId: h.ctx.entities.currentRoomId, outcome: 'spared', generation: 1 }));

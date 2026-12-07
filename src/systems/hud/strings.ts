@@ -29,7 +29,7 @@ export function registerHudStrings(): void {
 		'hud.announce.item.relic': 'Recovered: {item}',
 		'hud.announce.note': 'A note from {author}: {text}',
 		'hud.announce.bark': '{speaker}: {text}',
-		'hud.announce.yielded': '{guardian} kneels. Walk away to spare it, or strike to slay it.',
+		'hud.announce.yielded': '{guardian} kneels. Leave the glade to spare it, or strike to slay it.',
 		'hud.spell.ready': '{spell} ready',
 		'spell.ember': 'Ember',
 		'hud.teach.move': 'Move',
@@ -39,7 +39,7 @@ export function registerHudStrings(): void {
 		// {key} is a key's or pad button's name. On touch it is the Cast button's glyph, read out as hud.touch.cast (#426).
 		'hud.teach.cast': '{spell} found. Press {key} to cast it.',
 		'hud.touch.cast': 'Cast',
-		'hud.guardian.spare': 'Walk away to spare',
+		'hud.guardian.spare': 'Leave the glade to spare',
 		// The troll is spared by leaving the deck, not the room (guardian/, #270).
 		'hud.guardian.spare.troll': 'Step off the bridge to spare',
 		'hud.announce.yielded.troll': '{guardian} sits down. Step off the bridge to spare it, or strike to slay it.',

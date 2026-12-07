@@ -1,0 +1,131 @@
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+
+/**
+ * On the smallest phone a place line waits for what would push it up the screen (#532, #533). Under an item's toast
+ * it rose over the coins and off the top; over the first-run panel it rose onto the village waystone it names.
+ * Boxes, not pixels, so `renderer=none`. Shots: `CAPTURE=after npx playwright test e2e/phone-captions.spec.ts`.
+ */
+const CAPTURE = process.env.CAPTURE;
+const RENDERER = CAPTURE ? '' : 'renderer=none';
+const shoot = (page: Page, name: string) => (CAPTURE ? page.screenshot({ path: `docs/pr-media/532-533/${CAPTURE}-${name}.png` }).then(() => undefined) : Promise.resolve());
+
+type Box = { left: number; top: number; right: number; bottom: number };
+type Vec = { x: number; y: number; z: number };
+type Hook = GameHook & {
+	emit(type: string, payload: unknown): void;
+	hud: { item: string | null; barks: string[]; teach: { mode: string; held: boolean } };
+	ctx: {
+		scene: { getObjectByName(name: string): { position: Vec } | undefined };
+		camera: { position: { constructor: new (x: number, y: number, z: number) => { project(c: unknown): Vec } } };
+		kingdom: { update(fn: (k: { seals: Record<string, object> }) => void): void; save(): void };
+	};
+};
+
+const SMALL = { width: 568, height: 320 };
+/** An iPhone held sideways, as phone-layout.spec sets it: the notch on both sides, the home indicator at the foot. */
+const INSETS = { top: 0, right: 47, bottom: 21, left: 47 };
+const GATE = 'North stands the forest gate';
+const WAYSTONE = 'The waystone by the doorstep is lit.';
+
+const overlaps = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+const frames = (page: Page, n = 3) =>
+	page.evaluate((n) => new Promise<void>((done) => {
+		let left = n;
+		const tick = () => (--left <= 0 ? done() : requestAnimationFrame(tick));
+		requestAnimationFrame(tick);
+	}), n);
+
+/** Every animation that ends has ended: toasts rise in, so their boxes move for a moment. */
+async function settled(page: Page): Promise<void> {
+	await frames(page);
+	await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => a.effect?.getTiming().iterations !== Infinity).map((a) => a.finished.catch(() => undefined))));
+	await frames(page);
+}
+
+/** Boxes on screen by selector, hidden ones left out. */
+const boxes = (page: Page, sel: string) =>
+	page.evaluate((sel) => [...document.querySelectorAll(sel)].map((e) => e.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0).map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })), sel);
+
+/** A point in the room in screen px. */
+const toScreen = (page: Page, at: Vec) =>
+	page.evaluate((at) => {
+		const g = window.__game as unknown as Hook;
+		const V = g.ctx.camera.position.constructor;
+		const p = new V(at.x, at.y, at.z).project(g.ctx.camera);
+		return { x: ((p.x + 1) / 2) * innerWidth, y: ((1 - p.y) / 2) * innerHeight };
+	}, at);
+
+const caption = (page: Page) => page.locator('.hud-bark[data-anchor="caption"]');
+
+test.use({ hasTouch: true, viewport: SMALL });
+test.beforeEach(() => {
+	// Boots the game twice; slow on a busy machine.
+	test.slow();
+});
+
+for (const textScale of [1.5, 2]) {
+	test(`with a notch at ${textScale * 100}% text, a place line waits for an item's toast, off the coins and whole on screen (#533)`, async ({ page }) => {
+		const kingdom = `captions-item-${textScale * 10}`;
+		await bootGame(page, kingdom, 'renderer=none');
+		// A later heir: no first-run panel in the column.
+		await page.evaluate(() => window.__game!.do('nextGeneration'));
+		await page.waitForFunction(() => window.__game!.generation === 2);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=back-alley${RENDERER ? `&${RENDERER}` : ''}`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		await page.addStyleTag({ content: `:root { --safe-top: ${INSETS.top}px; --safe-right: ${INSETS.right}px; --safe-bottom: ${INSETS.bottom}px; --safe-left: ${INSETS.left}px; }` });
+		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
+		await page.touchscreen.tap(SMALL.width * 0.6, SMALL.height * 0.3);
+		await expect(page.locator('#touch-controls')).toBeVisible();
+		await expect(caption(page)).toContainText(GATE);
+		await page.evaluate(() => (window.__game as unknown as Hook).emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
+		await expect(page.locator('.hud-item')).toBeVisible();
+		await settled(page);
+		await shoot(page, `568x320-${textScale * 100}-notch-item`);
+		const [coins] = await boxes(page, '.hud-coins');
+		for (const line of await boxes(page, '.hud-bark[data-anchor="caption"]')) {
+			expect(overlaps(line, coins!), `the line ${JSON.stringify(line)} over the coins ${JSON.stringify(coins)}`).toBe(false);
+			expect(line.top, `the line ${JSON.stringify(line)} whole on screen`).toBeGreaterThanOrEqual(0);
+		}
+		// The toast goes, and the line is still there to be read, whole and off the coins.
+		await page.waitForFunction(() => (window.__game as unknown as Hook).hud.item === null, undefined, { timeout: 15_000 });
+		await expect(caption(page)).toBeVisible();
+		await expect(caption(page)).toContainText(GATE);
+		await settled(page);
+		const [after] = await boxes(page, '.hud-bark[data-anchor="caption"]');
+		expect(after!.top).toBeGreaterThanOrEqual(0);
+		expect(overlaps(after!, coins!), `the line ${JSON.stringify(after)} over the coins`).toBe(false);
+	});
+}
+
+for (const textScale of [1, 1.5, 2]) {
+	test(`in the first run at ${textScale * 100}% text, the line that points at the village waystone keeps off it (#532)`, async ({ page }) => {
+		const kingdom = `captions-waystone-${textScale * 10}`;
+		await bootGame(page, kingdom, 'renderer=none');
+		await page.evaluate((s) => {
+			const g = window.__game as unknown as Hook;
+			g.do('setSettings', { textScale: s });
+			g.ctx.kingdom.update((k) => (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Someone', outcome: 'spared' }));
+			g.ctx.kingdom.save();
+		}, textScale);
+		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}${RENDERER ? `&${RENDERER}` : ''}`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		expect(await page.evaluate(() => window.__game!.generation)).toBe(1);
+		await expect(caption(page)).toContainText(WAYSTONE);
+		// The first heir's controls panel is up, out of sight or not.
+		expect(await page.evaluate(() => (window.__game as unknown as Hook).hud.teach.mode)).toBe('controls');
+		await settled(page);
+		await shoot(page, `568x320-${textScale * 100}-waystone`);
+		const [line] = await boxes(page, '.hud-bark[data-anchor="caption"]');
+		const stone = await page.evaluate(() => (window.__game as unknown as Hook).ctx.scene.getObjectByName('waystone:village-square')!.position);
+		// The stone's front corners at its foot: its lowest points on screen.
+		for (const dx of [-0.45, 0.45]) {
+			const p = await toScreen(page, { x: stone.x + dx, y: 0, z: stone.z + 0.35 });
+			expect(p.y, `the stone's foot at ${p.y} px under the line from ${line!.top} px`).toBeLessThan(line!.top);
+		}
+		// The line is read in full, then the panel comes back with its time.
+		await page.waitForFunction(() => !(window.__game as unknown as Hook).hud.barks.some((l) => l.startsWith('The waystone')), undefined, { timeout: 20_000 });
+		await frames(page);
+		await expect(page.locator('.hud-teach')).toBeVisible();
+	});
+}

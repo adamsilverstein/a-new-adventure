@@ -11,8 +11,7 @@
  * --compare measures other cues alongside without writing them.
  *
  * Each WAV is the cue as the game plays it at the default settings, hall
- * included, and footsteps at the strength the game asks for them
- * (`STEP_GAIN`). The numbers are from a dry render at the same settings:
+ * included. The numbers are from a dry render at the same settings:
  * length to the last sample above -60 dB, peak and RMS in dB full scale, and
  * the spectral centroid. `apart` is how far a take's third-octave spectrum
  * is, in dB on average, from the cue's first take.
@@ -45,12 +44,11 @@ const LEAD = 0.25;
 const IN_PLAY =
 	'over the village music: a run, a chest and its item (4 s), a run into a fight of four swings, three hits and a crunch (8 s), a run on, a fall (13 s), the new heir (17.5 s), Continue (20.5 s) and a run';
 
-/** The #258 cues in play over the village music, footsteps at the game's own strength and pace. */
-async function inPlay(page) {
-	const gain = await page.evaluate(async () => (await import('/src/systems/audio/triggers.ts')).STEP_GAIN);
+/** The #258 cues in play over the village music, footsteps at the game's pace. */
+function inPlay() {
 	const hits = [];
 	const run = (from, to) => {
-		for (let t = from; t < to; t += 0.24) hits.push({ cue: 'step-earth', at: t, gain });
+		for (let t = from; t < to; t += 0.24) hits.push({ cue: 'step-earth', at: t });
 	};
 	const V = { area: 'village', enemies: 0, guardian: false, mourning: false };
 	run(1, 3.4);
@@ -170,9 +168,8 @@ try {
 	const takesOf = (cue) =>
 		page.evaluate(async (cue) => {
 			const { cueDef, cueTakes } = await import('/src/systems/audio/cues/index.ts');
-			const { STEP_GAIN } = await import('/src/systems/audio/triggers.ts');
 			const def = cueDef(cue);
-			return def ? { takes: cueTakes(def).length, maxLength: def.maxLength, gain: def.priority === 'low' ? STEP_GAIN : 1 } : null;
+			return def ? { takes: cueTakes(def).length, maxLength: def.maxLength, gain: 1 } : null;
 		}, cue);
 
 	/** Mean distance in dB between two band spectra, over bands within 40 dB of either's loudest. */
@@ -223,7 +220,7 @@ try {
 				for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000));
 				return btoa(s);
 			},
-			await inPlay(page),
+			inPlay(),
 		);
 		await writeFile(`${outDir}/${file}`, Buffer.from(res, 'base64'));
 		rows.push({ file, label: IN_PLAY });

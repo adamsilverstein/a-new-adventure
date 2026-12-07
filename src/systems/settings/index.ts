@@ -474,6 +474,8 @@ export function createSettingsSystem(): GameSystem {
 			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
 			// The star stands beside the line only while one is on the map.
 			for (const line of [mapGoal, mapGoalFoot]) line.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
+			// The foot copy scrolls on a short screen, and Chrome lets Tab reach a scroller; this one is aria-hidden (#516).
+			mapGoalFoot.querySelector('.map-goal-text')!.setAttribute('tabindex', '-1');
 			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
 		}
@@ -889,6 +891,8 @@ export function createSettingsSystem(): GameSystem {
 		const active = document.activeElement as HTMLElement | null;
 		if (!active || !dialog.contains(active) || active instanceof HTMLInputElement || active.classList.contains('map-room')) return false;
 		if (active.getAttribute('role') === 'tab' && (cmd === 'left' || cmd === 'right')) return false;
+		// The room's line scrolls on a short screen (#516): up and down read it there.
+		if (active === mapDetail && (cmd === 'up' || cmd === 'down')) return false;
 		e.preventDefault();
 		padCommand(cmd);
 		return true;

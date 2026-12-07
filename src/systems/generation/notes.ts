@@ -1,5 +1,5 @@
 import { t } from '@core/strings';
-import type { RoomRecord, Stash } from '@core/kingdom';
+import type { KingdomSave, RoomRecord, Stash } from '@core/kingdom';
 import type { RoomId } from '@core/types';
 import { RIVER_NOTES, type RoomDef } from '../world/rooms';
 import { FOREST_A_NOTES } from './notes-forest-a';
@@ -16,6 +16,8 @@ export const STRINGS: Record<string, string> = {
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',
 	'note.keep': 'The gauntlets are yours now.',
+	'note.seal.seal-stone': 'I broke the forest seal. The waystone in the village square takes you there now.',
+	'note.seal.river-seal': 'I broke the river seal. The castle gate beyond it is still shut.',
 	'note.change': 'The {room} has changed since I passed.',
 	'note.turn.flood.two': 'The river has flooded in the {room} and one other place.',
 	'note.turn.flood.more': 'The river has flooded in the {room} and {others} other places.',
@@ -122,12 +124,20 @@ export function guardianForms(
 	return forms;
 }
 
+/** The seals the current heir broke, in the order they were broken in the save. */
+export function sealsBrokenBy(save: Pick<KingdomSave, 'seals' | 'generation'>): string[] {
+	return Object.entries(save.seals)
+		.filter(([, s]) => s.broken && s.generation === save.generation)
+		.map(([id]) => id);
+}
+
 /**
  * The note the fallen heir leaves in the inherited chest for the next one.
  * `turn` is the river's turn at this handoff: not the heir's deed, but they saw it.
  * A bare list of changes names its first room; `tellTurn` says whether the family has seen it.
  * `deeds` lets a guardian deed its room's change doesn't tell still be told (`note.deed.<room>.<deed>`),
  * and `forms` says which guardian it was when not the first (`note.deed.<room>.<deed>.<form>`).
+ * `seals` are the seals this heir broke, told after their own changes (`note.seal.<seal>`, #517).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -138,6 +148,7 @@ export function heirNote(
 	generation = 0,
 	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
 	forms: Readonly<Record<RoomId, string>> = {},
+	seals: readonly string[] = [],
 ): string {
 	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
 	// A deed the room's own change doesn't tell still gets its line: sparing a troll whose bridge was
@@ -152,7 +163,8 @@ export function heirNote(
 	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
 	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
 	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
-	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
+	const sealLines = seals.map((id) => `note.seal.${id}`).filter((key) => t(key) !== key).map((key) => t(key));
+	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...sealLines, ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.
 	for (const s of stashes.filter((x) => !x.opened)) {
 		if (s.hiddenBy.generation === generation) lines.push(t('note.stash.hidden', { room: roomName(rooms, s.roomId) }));

@@ -204,4 +204,4 @@ URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1`
 
 Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in four Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in six Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.

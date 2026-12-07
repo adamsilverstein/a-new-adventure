@@ -97,12 +97,15 @@ test('opening the inherited chest plays the heirloom chime', async ({ page }) =>
 
 /**
  * Quietest peak a cue may have at the loudest settings (#219), so a new cue
- * can't land lost under the rest, as the swing and dash once did (about
- * -24 dB here): -20 dB for effects, -30 dB for menu ticks. A cue meant to
- * sit under everything has its own floor.
+ * can't land lost under the rest: -16 dB for effects, -20 dB for menu ticks.
+ * Set from readings taken after the compressor has settled (#416); the
+ * quietest effect, `sparkle`, reads about -14.5 dB. A cue meant to sit under
+ * everything has its own floor: the coin glint, and footsteps at about -20 dB.
  */
-const PEAK_FLOOR = { sfx: 0.1, ui: 0.03, music: 0.1 };
-const QUIET_FLOOR: Record<string, number> = { 'coin-glint': 0.03 };
+const PEAK_FLOOR = { sfx: 0.16, ui: 0.1, music: 0.1 };
+const QUIET_FLOOR: Record<string, number> = { 'coin-glint': 0.1 };
+const STEP_FLOOR = 0.05;
+const floorOf = (cue: string, bus: keyof typeof PEAK_FLOOR) => QUIET_FLOOR[cue] ?? (cue.startsWith('step-') ? STEP_FLOOR : PEAK_FLOOR[bus]);
 
 test('every cue renders inside its length budget, never clips and is loud enough to hear', async ({ page }) => {
 	test.setTimeout(60_000);
@@ -111,7 +114,7 @@ test('every cue renders inside its length budget, never clips and is loud enough
 	expect(cues.length).toBeGreaterThan(20);
 	for (const c of cues) {
 		expect.soft(c.peak, `${c.cue} peak`).toBeLessThan(0.99);
-		expect.soft(c.peak, `${c.cue} is too quiet for its bus`).toBeGreaterThan(QUIET_FLOOR[c.cue] ?? PEAK_FLOOR[c.bus]);
+		expect.soft(c.peak, `${c.cue} is too quiet for its bus`).toBeGreaterThan(floorOf(c.cue, c.bus));
 		expect.soft(c.length, `${c.cue} length`).toBeLessThanOrEqual(c.maxLength);
 	}
 });

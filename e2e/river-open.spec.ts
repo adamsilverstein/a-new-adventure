@@ -65,6 +65,17 @@ test('each waystone says where it goes', async ({ page }) => {
 	expect(await prompt(page)).toContain('Travel to the village');
 });
 
+test('with the village stone lit, the bank keeps its own prompt and the stone keeps its own (#517)', async ({ page }) => {
+	await oldSealSave(page, 'river-open-bank-and-stone');
+	await inGame(page, (g) => {
+		g.ctx.entities.player.teleport({ x: -5.4, y: 0, z: -2.2 });
+		g.step(5);
+	});
+	expect(await prompt(page)).not.toContain('Travel');
+	await standBy(page, 'village-square');
+	expect(await prompt(page)).toContain('Travel to the seal');
+});
+
 test('a save whose forest seal was already broken is pointed at the waystone once, at its next run start', async ({ page }) => {
 	await oldSealSave(page, 'river-open-old-save');
 	const line = 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.';
@@ -99,6 +110,24 @@ test('the lit village waystone is in view from the doorstep', async ({ page }) =
 	expect(foot.y).toBeGreaterThan(-0.8);
 	expect(rune.y).toBeLessThan(0.85);
 });
+
+for (const [width, height] of [[1280, 720], [844, 390]] as const) {
+	test(`the caption that points at the village waystone sits clear of it at ${width}x${height} (#517)`, async ({ page }) => {
+		await page.setViewportSize({ width, height });
+		await oldSealSave(page, `river-open-caption-${width}`);
+		const caption = page.locator('.hud-captions .hud-bark');
+		await expect(caption).toContainText('The waystone by the doorstep is lit.');
+		// The caption is fixed to the screen, and the camera snaps to the heir when the room loads.
+		const box = (await caption.boundingBox({ timeout: 2000 }))!;
+		const stone = (await stoneAt(page, 'village-square'))!;
+		// The stone's front corners at its foot, its lowest points on screen, in px.
+		for (const dx of [-0.45, 0.45]) {
+			const p = await onScreen(page, { x: stone.x + dx, y: 0, z: stone.z + 0.35 });
+			const px = { x: ((p.x + 1) / 2) * width, y: ((1 - p.y) / 2) * height };
+			expect(px.y).toBeLessThan(box.y);
+		}
+	});
+}
 
 /** Break the forest seal the way guardian.spec does: bring the stag low, then press E at the seal. */
 async function breakForestSeal(page: Page): Promise<void> {

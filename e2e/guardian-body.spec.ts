@@ -54,6 +54,48 @@ test('holding forward into the troll stops at its body', async ({ page }) => {
 	expect(closest).toBeGreaterThan(HEIR + 1.3 - SLACK);
 });
 
+test('leaning on the troll for a few seconds never shoves it along the deck', async ({ page }) => {
+	await bootGame(page, 'guardian-body-lean', 'room=bridge-foot&renderer=none');
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.move(0, -1);
+		for (let i = 0; i < 600 && g.currentRoom !== 'ruined-bridge'; i++) g.step(1);
+		g.move(0, 0);
+		g.step(30);
+	});
+	// Straight in, then slanted so the heir slides round its body: it stands its ground, only
+	// turning to swing, and the heir stays outside the 0.1 m keepOffHeir allows (#535).
+	const leaned = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const start = { x: g.guardian!.x, z: g.guardian!.z };
+		let drift = 0;
+		let closest = Infinity;
+		for (const slant of [0, 0.6, -0.6]) {
+			const c = Math.cos(slant);
+			const s = Math.sin(slant);
+			for (let i = 0; i < 240; i++) {
+				const p = g.playerPosition!;
+				const b = g.guardian!;
+				const d = Math.hypot(b.x - p.x, b.z - p.z);
+				const ux = (b.x - p.x) / d;
+				const uz = (b.z - p.z) / d;
+				g.move(ux * c - uz * s, ux * s + uz * c);
+				g.do('healPlayer', 3);
+				g.step(1);
+				const q = g.playerPosition!;
+				const k = g.guardian!;
+				drift = Math.max(drift, Math.hypot(k.x - start.x, k.z - start.z));
+				closest = Math.min(closest, Math.hypot(k.x - q.x, k.z - q.z));
+			}
+		}
+		g.move(0, 0);
+		g.step(1);
+		return { drift, closest };
+	});
+	expect(leaned.drift).toBeLessThan(1e-3);
+	expect(leaned.closest).toBeGreaterThan(HEIR + 1.3 - SLACK);
+});
+
 test('holding forward into the stag stops at its body', async ({ page }) => {
 	await bootGame(page, 'guardian-body-stag', 'room=guardian-glade&renderer=none');
 	await page.evaluate(() => {

@@ -699,7 +699,6 @@
 	min-inline-size: 0;
 	max-block-size: 1lh;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	scrollbar-width: none;
 }
 
@@ -873,7 +872,6 @@
 	/* Two lines in view; a swipe on the line reads the rest, which a phone at 200% text needs (#516). */
 	max-block-size: 2lh;
 	overflow-y: auto;
-	overscroll-behavior: contain;
 	scrollbar-width: none;
 	/* No padding: a scrolled line would show through it. The line height leaves a little air above. */
 	padding-block: 0;

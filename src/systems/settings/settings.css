@@ -672,7 +672,7 @@
  * the line lies over the footer, which holds only the status line then, and that is only written
  * on the Settings tab. The line in the panel stays where it is, unseen and unpinned: taking it out
  * of the panel's flow there stopped the browser holding the map still through a resize (#396).
- * One line; each room's own line and the labels carry the rest.
+ * One line in view, and a swipe on it reads the rest (#516).
  */
 .ana-menu[data-compact] .map-goal {
 	position: static;
@@ -688,15 +688,18 @@
 	inset-block-end: 0.1em;
 	inset-inline: 0.2em;
 	display: flex;
+	align-items: start;
 	margin: 0;
 	padding: 0.15em 1.05em;
 }
 
+/* One line in view, as the room's line keeps two; a swipe on it reads the rest (#516). */
 .ana-menu[data-compact] .map-goal-text {
+	flex: 1 1 auto;
 	min-inline-size: 0;
-	overflow: hidden;
-	white-space: nowrap;
-	text-overflow: ellipsis;
+	max-block-size: 1lh;
+	overflow-y: auto;
+	scrollbar-width: none;
 }
 
 .map-goal-star {
@@ -831,8 +834,8 @@
 
 /*
  * On a short screen (960x540 at 200% text) the panel is about 6.5 em tall, less than one full room,
- * its focus ring and the line. So the rooms lie flat, tell beside name, and the line keeps to two
- * lines; the room's label still carries the whole text (#364).
+ * its focus ring and the line. So the rooms lie flat, tell beside name, and the line shows two
+ * lines at a time; the room's label still carries the whole text (#364).
  */
 .ana-menu[data-compact] .map-grid {
 	--map-row: 2.6em;
@@ -864,15 +867,49 @@
 }
 
 .ana-menu[data-compact] .map-detail {
-	display: -webkit-box;
-	-webkit-box-orient: vertical;
-	-webkit-line-clamp: 2;
-	line-clamp: 2;
-	overflow: hidden;
+	box-sizing: content-box;
 	min-block-size: 0;
-	padding-block: 0.2em 0;
-	/* Not padding: a clamped line would show through it. */
+	/* Two lines in view; a swipe on the line reads the rest, which a phone at 200% text needs (#516). */
+	max-block-size: 2lh;
+	overflow-y: auto;
+	scrollbar-width: none;
+	/* No padding: a scrolled line would show through it. The line height leaves a little air above. */
+	padding-block: 0;
 	border-block-end: 0.2em solid transparent;
+}
+
+/*
+ * A line that runs on past its box fades at the box's foot until it is scrolled to its end (#516). The fade is drawn
+ * by the line's scroll, so a line that fits shows none, and a browser without scroll timelines shows none either.
+ */
+.ana-menu[data-compact] :is(.map-detail, .map-goal-text)::after {
+	content: '';
+	position: sticky;
+	inset-block-end: 0;
+	display: block;
+	block-size: 0.5lh;
+	margin-block-start: -0.5lh;
+	background: linear-gradient(transparent, var(--menu-bg));
+	opacity: 0;
+	pointer-events: none;
+}
+
+@supports (animation-timeline: scroll()) {
+	.ana-menu[data-compact] :is(.map-detail, .map-goal-text)::after {
+		animation: map-line-more linear both;
+		animation-timeline: scroll(nearest block);
+	}
+}
+
+@keyframes map-line-more {
+	from,
+	85% {
+		opacity: 1;
+	}
+
+	to {
+		opacity: 0;
+	}
 }
 
 /* The footer's hints: a row of the footer, or the end of the open panel on a short screen. Spare height (reserveHints) sits below the lines. */

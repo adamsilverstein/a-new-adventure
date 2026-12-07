@@ -93,7 +93,7 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 
 ## Combat hooks
 
-**Its body is solid** (#518). Each guardian has a cylinder collider of its `radius` in `Layer.enemy`, moved with the brain every step and removed once it falls, so the heir's walk stops at its edge (a dash still passes, as through any enemy). [`keepOffHeir`](fighter.ts) puts back a body that ends a step inside the heir (a dash through it, a sit), outside a charge, which runs through to hit. It only acts on a real overlap (more than 0.1 m), so a heir leaning on it can't shove it along the deck.
+**Its body is solid** (#518). Each guardian has a cylinder collider of its `radius` in `Layer.enemy`, moved with the brain every step and removed once it falls, so the heir's walk stops at its edge, since walking collides with `Layer.enemy` (a dash drops that layer and still passes). It is the only collider on that layer: other enemies have no body, and the heir walks through them. [`keepOffHeir`](fighter.ts) eases out a body that ends a step inside the heir (a dash through it, a stag's charge ending on them, a sit), at most about 0.25 m a step (`PUSH_SPEED`), so it slides clear in a few frames rather than popping. A charge in progress runs through to hit. It only acts on a real overlap (more than 0.1 m): the heir's capsule stops about 1.72 m from the troll's centre and the push starts at 1.65 m, so a heir leaning on it can't shove it along the deck (`e2e/guardian-body.spec.ts` holds that).
 
 The damageable id is `${roomId}:${guardianId}` (e.g. `guardian-glade:old-stag`); the `guardian:*` events carry the bare `guardianId` plus `roomId`. Display names are string keys by form: `guardian.old-stag`, `guardian.fawn`, `guardian.troll`.
 

@@ -116,7 +116,7 @@ function build(recipe: SampleRecipe): Float32Array {
 		const g = l.gain ?? 1;
 		for (let i = 0; i < x.length && at + i < mix.length; i++) mix[at + i]! += x[i]! * g;
 	}
-	fade(mix, 0.002, Math.min(0.06, recipe.length / 4));
+	fade(mix, 0.002, recipe.fade ?? Math.min(0.06, recipe.length / 4));
 	limit(mix, recipe.limit ?? 6);
 	let peak = 0;
 	for (const v of mix) peak = Math.max(peak, Math.abs(v));

@@ -310,12 +310,13 @@
 	}
 }
 
+/* Sliders only: caught by `.ana-row`, each checkbox sat alone above its label on the smallest phone. */
 @media (max-width: 36em) {
-	.ana-row {
+	.ana-slider {
 		grid-template-columns: 1fr 4em;
 	}
 
-	.ana-row label {
+	.ana-slider label {
 		grid-column: 1 / -1;
 	}
 }

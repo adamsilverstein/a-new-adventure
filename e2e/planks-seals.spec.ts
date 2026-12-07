@@ -98,7 +98,8 @@ test('a waystone does nothing until the forest seal breaks', async ({ page }) =>
 	await bootGame(page, 'planks-seals-unlit', 'renderer=none');
 	expect((await world(page)).waystones).toEqual(['village-square']);
 	await inGame(page, (g) => g.emit('waystone:travel', { from: 'village-square', to: 'seal-stone' }));
-	await useWaystone(page, -5.4, 1.5);
+	const stone = WAYSTONES['village-square']!;
+	await useWaystone(page, stone.x, stone.z);
 	expect(await inGame(page, (g) => g.currentRoom)).toBe('village');
 });
 

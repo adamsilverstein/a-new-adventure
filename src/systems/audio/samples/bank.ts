@@ -60,13 +60,15 @@ export class SampleBank {
 	}
 
 	private async fetchOne(url: string): Promise<AudioBuffer> {
-		const bytes = await fetchBytes(url);
+		const p = fetchBytes(url);
+		const bytes = await p;
 		try {
 			// decodeAudioData takes the buffer over, so each context decodes its own copy.
 			return await this.ac.decodeAudioData(bytes.slice(0));
 		} catch (err) {
 			// Bytes that will not decode may be a cut-off download: the next try fetches them again.
-			forget(url, fetched.get(url));
+			// Only these bytes, so a newer fetch made for another context is kept.
+			forget(url, p);
 			throw err;
 		}
 	}

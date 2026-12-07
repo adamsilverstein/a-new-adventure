@@ -92,11 +92,14 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 			});
 			engine.whenReady(() => {
 				engine.warmCues();
-				musicLoader.start();
+				void musicLoader.start();
 			});
 			offs.push(
-				// A music load that failed tries again on the next room change (#485).
-				bus.on('room:entered', () => musicLoader.retry()),
+				// A music or sample load that failed tries again on the next room change (#485, #525).
+				bus.on('room:entered', () => {
+					musicLoader.retry();
+					engine.retrySamples();
+				}),
 				bus.on('fx:sound', ({ cue, position, strength }) =>
 					engine.play(cue, { pan: panFor(position, c.entities.player?.position), gain: Math.min(MAX_STRENGTH, strength ?? 1) }),
 				),

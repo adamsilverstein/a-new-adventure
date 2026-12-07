@@ -1,3 +1,4 @@
+import { MusicLoader } from '../music-loader';
 import type { SampleId } from './sources';
 
 /** The built files, as asset URLs: Vite fingerprints and serves them. */
@@ -8,11 +9,13 @@ export const SAMPLE_URLS: Record<string, string> = Object.fromEntries(Object.ent
 /**
  * The recorded samples decoded on one context (#474). `load` fetches them all
  * once; until a file has decoded, `get` has nothing and the cue plays its
- * code-built sound instead. A file that fails to fetch or decode stays on the
- * code-built sound for good.
+ * code-built sound instead. A file that fails to fetch or decode is tried
+ * again on `retry()`, which audio/ calls on each room change, up to
+ * `MUSIC_LOAD_TRIES` tries in all, the same as the music.
  */
 export class SampleBank {
 	private readonly buffers = new Map<string, AudioBuffer>();
+	private readonly loaders = new Map<string, MusicLoader<AudioBuffer>>();
 	private loading: Promise<void> | null = null;
 
 	constructor(
@@ -20,9 +23,27 @@ export class SampleBank {
 		private readonly urls: Record<string, string> = SAMPLE_URLS,
 	) {}
 
+	/** Settles once each file's first try has, loaded or not. */
 	load(): Promise<void> {
-		this.loading ??= Promise.all(Object.entries(this.urls).map(([id, url]) => this.fetchOne(id, url))).then(() => undefined);
+		this.loading ??= Promise.all(
+			Object.entries(this.urls).map(([id, url]) => {
+				const loader = new MusicLoader<AudioBuffer>({
+					load: () => this.fetchOne(url),
+					disposed: () => false,
+					loaded: (buf) => this.buffers.set(id, trimLead(this.ac, buf)),
+					// Nothing to report: the cue keeps its code-built sound until a try loads.
+					failed: () => undefined,
+				});
+				this.loaders.set(id, loader);
+				return loader.start();
+			}),
+		).then(() => undefined);
 		return this.loading;
+	}
+
+	/** Try again each file that failed and has tries left; one still loading is left to finish. */
+	retry(): void {
+		for (const loader of this.loaders.values()) loader.retry();
 	}
 
 	get(id: SampleId | string): AudioBuffer | undefined {
@@ -38,29 +59,36 @@ export class SampleBank {
 		return this.buffers.size;
 	}
 
-	private async fetchOne(id: string, url: string): Promise<void> {
+	private async fetchOne(url: string): Promise<AudioBuffer> {
+		const bytes = await fetchBytes(url);
 		try {
-			const bytes = await fetchBytes(url);
-			if (!bytes) return;
 			// decodeAudioData takes the buffer over, so each context decodes its own copy.
-			const buf = await this.ac.decodeAudioData(bytes.slice(0));
-			this.buffers.set(id, trimLead(this.ac, buf));
-		} catch {
-			// No sample: the cue keeps its code-built sound.
+			return await this.ac.decodeAudioData(bytes.slice(0));
+		} catch (err) {
+			// Bytes that will not decode may be a cut-off download: the next try fetches them again.
+			forget(url, fetched.get(url));
+			throw err;
 		}
 	}
 }
 
-const fetched = new Map<string, Promise<ArrayBuffer | null>>();
+const fetched = new Map<string, Promise<ArrayBuffer>>();
 
-/** The file's bytes, fetched once however many contexts decode it. */
-function fetchBytes(url: string): Promise<ArrayBuffer | null> {
+function forget(url: string, p: Promise<ArrayBuffer> | undefined): void {
+	if (p && fetched.get(url) === p) fetched.delete(url);
+}
+
+/** The file's bytes, fetched once however many contexts decode it. A failed fetch is forgotten, so a retry fetches again. */
+function fetchBytes(url: string): Promise<ArrayBuffer> {
 	let p = fetched.get(url);
 	if (!p) {
-		p = fetch(url)
-			.then((res) => (res.ok ? res.arrayBuffer() : null))
-			.catch(() => null);
-		fetched.set(url, p);
+		const next = fetch(url).then((res) => {
+			if (!res.ok) throw new Error(`${res.status} fetching ${url}`);
+			return res.arrayBuffer();
+		});
+		fetched.set(url, next);
+		next.catch(() => forget(url, next));
+		p = next;
 	}
 	return p;
 }
@@ -70,7 +98,7 @@ function fetchBytes(url: string): Promise<ArrayBuffer | null> {
  * (that waits for the first gesture), so they are ready sooner after it.
  */
 export function prefetchSamples(urls: Record<string, string> = SAMPLE_URLS): void {
-	for (const url of Object.values(urls)) void fetchBytes(url);
+	for (const url of Object.values(urls)) fetchBytes(url).catch(() => undefined);
 }
 
 /**

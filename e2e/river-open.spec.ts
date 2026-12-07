@@ -72,6 +72,12 @@ test('with the village stone lit, the bank keeps its own prompt and the stone ke
 		g.step(5);
 	});
 	expect(await prompt(page)).not.toContain('Travel');
+	// Between the two, where the stone at its old spot (-3.8, -2.3) took the bank's prompt.
+	await inGame(page, (g) => {
+		g.ctx.entities.player.teleport({ x: -4.6, y: 0, z: -2.6 });
+		g.step(5);
+	});
+	expect(await prompt(page)).toContain('Bank coins');
 	await standBy(page, 'village-square');
 	expect(await prompt(page)).toContain('Travel to the seal');
 });

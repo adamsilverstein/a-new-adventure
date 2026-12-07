@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, Fingers, gotoGame, test, type GameHook } from './game';
 
 /**
  * On the smallest phone a place line waits for what would push it up the screen (#532, #533). Under an item's toast
@@ -14,7 +14,7 @@ type Box = { left: number; top: number; right: number; bottom: number };
 type Vec = { x: number; y: number; z: number };
 type Hook = GameHook & {
 	emit(type: string, payload: unknown): void;
-	hud: { item: string | null; barks: string[]; teach: { mode: string; held: boolean } };
+	hud: { item: string | null; barks: string[]; teach: { mode: string; held: boolean; tried: string[]; left: number } };
 	ctx: {
 		scene: { getObjectByName(name: string): { position: Vec } | undefined };
 		camera: { position: { constructor: new (x: number, y: number, z: number) => { project(c: unknown): Vec } } };
@@ -129,3 +129,23 @@ for (const textScale of [1, 1.5, 2]) {
 		await expect(page.locator('.hud-teach')).toBeVisible();
 	});
 }
+
+test("the first heir's moves still tick while the panel steps aside for the opening line (#538)", async ({ page }) => {
+	await bootGame(page, 'captions-first-moves', 'renderer=none');
+	const hud = () => page.evaluate(() => (window.__game as unknown as Hook).hud);
+	await expect(caption(page)).toBeVisible();
+	await expect.poll(async () => (await hud()).teach.held).toBe(true);
+	expect((await hud()).teach.tried).toEqual([]);
+	// A thumb on the stick, slid up, while the line is still up and the panel out of sight.
+	const fingers = await Fingers.on(page);
+	const base = { x: SMALL.width * 0.2, y: SMALL.height * 0.65 };
+	await fingers.down(1, base);
+	await fingers.move(1, { x: base.x, y: base.y - 40 });
+	await frames(page, 5);
+	await fingers.up(1);
+	const seen = await hud();
+	expect(seen.teach.held, 'still out of the way of the line').toBe(true);
+	expect(seen.teach.tried).toContain('move');
+	// Its time waits all the same.
+	expect(seen.teach.left).toBe(20);
+});

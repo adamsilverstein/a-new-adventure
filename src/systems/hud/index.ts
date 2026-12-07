@@ -575,8 +575,11 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const hold = !noteEl.hidden || barks.speaking || crowded || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
+		const read = !noteEl.hidden || barks.speaking || crowded;
+		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
+		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
+		teach.countsWhileHeld = hold && !read;
 		return hold;
 	}
 

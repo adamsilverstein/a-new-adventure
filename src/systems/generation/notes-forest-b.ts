@@ -15,7 +15,7 @@ export const FOREST_B_NOTES: Record<string, string> = {
 	'note.change.old-shrine.cleared': 'We cleared the old shrine and left offerings by the chest.',
 	'note.change.old-shrine.cleared.smashed': 'I cut the brambles at the old shrine and stacked the fallen stones aside.',
 	'note.change.thorn-maze.scorched': 'Fire burned a road through the thorn maze. The alcove in the corner is open now.',
-	'note.change.thorn-maze.scorched.fought': 'My fire burned a road through the thorn maze. The alcove in the corner is open now.',
+	'note.change.thorn-maze.scorched.fought': 'The fight in the thorn maze set it burning, and left a road through. The alcove in the corner is open now.',
 	'note.change.thorn-maze.overgrown': 'Thorns have closed the west paths in the maze. Cut through the middle.',
 	'note.change.thorn-maze.overgrown.died': 'Thorns grew over the west paths where I fell. Cut through the middle.',
 	'note.change.stag-approach.fallen': 'A great tree has fallen across the stag\'s avenue. Go round its east end.',

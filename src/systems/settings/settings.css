@@ -688,12 +688,9 @@
 	inset-block-end: 0.1em;
 	inset-inline: 0.2em;
 	display: flex;
+	align-items: start;
 	margin: 0;
 	padding: 0.15em 1.05em;
-}
-
-.ana-menu[data-compact] .map-goal-foot:not([hidden]) {
-	align-items: start;
 }
 
 /* One line in view, as the room's line keeps two; a swipe on it reads the rest (#516). */

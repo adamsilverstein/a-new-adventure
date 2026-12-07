@@ -3,10 +3,12 @@
  * set so the cue sounds about as loud as its code-built version did. The
  * files peak at -1 dBFS (a take that would stand out sets its own `peak`), so this is where the levels live.
  * `tools/render-samples.mjs` measures both and prints the gain that matches.
+ * `hit`, `smash-pot` and `jingle` sit 2 to 3 dB under that: matched, they pass
+ * full scale at the loudest settings (#416).
  */
 export const SAMPLE_GAIN = {
 	swing: 0.22,
-	hit: 1.09,
+	hit: 0.75,
 	'smash-crate': 0.86,
 	'smash-stone': 0.85,
 	'smash-bramble': 0.9,
@@ -14,9 +16,9 @@ export const SAMPLE_GAIN = {
 	crunch: 0.85,
 	boom: 0.85,
 	thud: 0.9,
-	'smash-pot': 0.85,
+	'smash-pot': 0.7,
 	whoosh: 0.23,
-	jingle: 1.06,
+	jingle: 0.8,
 	'chest-open': 0.53,
 	hurt: 0.36,
 	door: 0.7,

@@ -163,6 +163,20 @@ describe('generation lifecycle', () => {
 		expect(save.inheritedChest.note!.text).toContain('I fell in');
 	});
 
+	it('tells the next heir about a seal this heir broke, not one an older heir broke (#517)', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.kingdom.update((k) => {
+			k.seals['seal-stone'] = { broken: true, generation: 0, heirName: 'Founder', outcome: 'spared' };
+			k.seals['river-seal'] = { broken: true, generation: 1, heirName: 'Aldric', outcome: 'passed' };
+		});
+		s.bus.emit('player:died', died());
+		s.step(HANDOFF_DELAY_S + 0.1);
+		const text = s.kingdom.get().inheritedChest.note!.text;
+		expect(text).toContain('I broke the river seal.');
+		expect(text).not.toContain('forest seal');
+	});
+
 	it('moves a changed room on along its chain the next time, and says so', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });

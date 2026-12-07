@@ -104,7 +104,7 @@ One step per 1.7 m run (`STEP_LENGTH`, the heir's walk cycle), so about four a s
 
 They are the catalogue's only low-priority cues (`priority: 'low'`), so they sit under everything else:
 
-- The trigger asks for them at 0.15 strength (`STEP_GAIN`), which puts a step about 20 dB under a `hit` and 10 dB under a `swing`.
+- They are written about 20 dB under a `hit` and 10 dB under a `swing`, and the trigger asks for them at full strength, so `playCue('step-earth')` and the renders play them as the game does (#416).
 - While any other cue is sounding they play at half that again.
 - With all 24 voices in use a step is dropped, not played, and a sounding step is the first voice cut to make room for another cue.
 

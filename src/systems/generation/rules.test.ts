@@ -158,9 +158,11 @@ describe('heirNote', () => {
 
 	it('tells a seal the heir broke, after their changes and before the river\'s turn (#517)', () => {
 		registerStrings(STRINGS);
-		const text = heirNote(GAME_ROOMS, null, [{ roomId: 'chapel', stateId: 'scorched', reason: 'time' }], [], [], 3, {}, {}, ['river-seal']);
-		expect(text).toContain('I broke the river seal.');
-		expect(text.indexOf('I broke the river seal.')).toBeGreaterThan(text.indexOf('chapel'));
+		const turn = [{ roomId: 'well-yard', stateId: 'flooded', reason: 'time' as const }];
+		const text = heirNote(GAME_ROOMS, null, [{ roomId: 'chapel', stateId: 'scorched', reason: 'time' }], turn, [], 3, {}, {}, ['river-seal']);
+		const seal = text.indexOf('I broke the river seal.');
+		expect(seal).toBeGreaterThan(text.indexOf('chapel'));
+		expect(seal).toBeLessThan(text.indexOf('well'));
 		expect(text.endsWith('The gauntlets are yours now.')).toBe(true);
 		expect(heirNote(GAME_ROOMS, null, [], [], [], 3, {}, {}, ['seal-stone'])).toMatch(/^I broke the forest seal\./);
 		// A seal with no line says nothing rather than a bare key.

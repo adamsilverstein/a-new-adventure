@@ -92,7 +92,7 @@ A PR that adds a fact for lines (the troll's payer, the river's turn) adds its t
 - No em or en dashes, ellipsis characters or curly quotes. Use " - ", "..." and straight quotes.
 - No exclamation marks outside children's lines: `story.child.*` and the river's fisher child, whose key is `story.fisher-child.*`. Four shipped M2 lines are grandfathered in `lint.ts`; none are added.
 - No double spaces. No two lines with the same words.
-- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>[.<form>]` for a guardian deed its room's change doesn't tell, with `.fawn` when the heir met the fawn, `note.turn.<flood|silt>.<two|more|unseen>` for a river's turn that moved more than one room, or only rooms the family hasn't seen), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
+- Key names: `story.<speaker>.<name>` for barks, `note.change.<room>.<state>[.<deed>]` for notes (`note.deed.<room>.<deed>[.<form>]` for a guardian deed its room's change doesn't tell, with `.fawn` when the heir met the fawn, `note.turn.<flood|silt>.<two|more|unseen>` for a river's turn that moved more than one room, or only rooms the family hasn't seen, `note.seal.<seal>` for a seal the heir broke), `item.<id>[.desc|.tree]` for items. The review sheet finds lines by these keys.
 
 ## Items
 

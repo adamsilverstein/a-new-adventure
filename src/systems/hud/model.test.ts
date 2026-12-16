@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -429,5 +429,32 @@ describe('clearAbove', () => {
 
 	it('takes the highest of the boxes crossed', () => {
 		expect(clearAbove(0, 600, [...buttons, { left: 500, top: 150, right: 560, bottom: 190 }], 380)).toBe(150);
+	});
+});
+
+describe('the interact prompt on a small phone at large text (#515)', () => {
+	const coins = { left: 15, top: 125, right: 148, bottom: 157 };
+	const short = { left: 15, top: 160, right: 130, bottom: 190 };
+
+	it('slides the toll prompt right off the coins while it still hangs over the post', () => {
+		const prompt = { left: 54, top: 161, right: 259, bottom: 219 };
+		expect(slideClear(prompt, [coins, short], 167, 568, 4, 8)).toBe(134 + 102.5);
+		// Nothing crossed: where it was.
+		expect(slideClear({ ...prompt, top: 200, bottom: 258 }, [coins], 167, 568, 4, 8)).toBe(156.5);
+		// Slid that far it would no longer be over its post: left to go under them instead.
+		expect(slideClear(prompt, [coins, short], 120, 568, 4, 8)).toBeNull();
+	});
+
+	it("puts the Talk chip beside the guardian's name it would cross, not under it", () => {
+		const name = { left: 280, top: 24, right: 390, bottom: 104 };
+		const hearts = { left: 15, top: 71, right: 143, bottom: 111 };
+		const gen = { left: 450, top: 15, right: 555, bottom: 65 };
+		const chip = { left: 267, top: 40, right: 301, bottom: 74 };
+		expect(capBeside(chip, [name], [hearts, gen], 568, 8, 8)).toEqual({ x: 398 + 17, y: 81 });
+		// No room on the right before the generation: on the left of the name.
+		expect(capBeside(chip, [name], [hearts, { ...gen, left: 400 }], 568, 8, 8)).toEqual({ x: 272 - 17, y: 81 });
+		// Clear of the name already, or no room either side: null, and it goes under the name as before.
+		expect(capBeside({ ...chip, top: 110, bottom: 144 }, [name], [hearts, gen], 568, 8, 8)).toBeNull();
+		expect(capBeside(chip, [{ ...name, left: 20, right: 548 }], [], 568, 8, 8)).toBeNull();
 	});
 });

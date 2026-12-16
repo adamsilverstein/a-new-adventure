@@ -9,7 +9,7 @@ const KNEEL = icon('<path d="M6 2v4l3 3M3 5l3 1M18 2v4l-3 3M21 5l-3 1"/><path cl
 const SIT = icon('<path d="M3 21c0-4 3-6.5 9-6.5s9 2.5 9 6.5"/><path d="M5.5 8 2 6.5l1.5 5M18.5 8 22 6.5l-1.5 5"/><path class="hud-solid" d="M7 6.5h10l1.5 5.5L16 16H8l-2.5-4z"/>', 'hud-kneel');
 /** Kneel icon per guardian form; anything else kneels like the stag. */
 const KNEELS: Record<string, string> = { troll: SIT };
-/** Footsteps leading out: walk away to spare. */
+/** Footsteps leading out: leave the glade to spare. */
 const WALK = icon('<path d="M3 12h13M11 6l6 6-6 6"/><path d="M20 4v16"/>', 'hud-walk');
 /** A blade: strike to slay. */
 const STRIKE = icon('<path d="M20 3l-1.5 5.5L9 18l-3-3 9.5-9.5zM7.5 16.5 4 20M5 14l5 5"/>', 'hud-strike');
@@ -22,7 +22,7 @@ const OUTCOME_SECONDS = 4.5;
 /**
  * The guardian's health bar (#73): top centre, with a notch where it yields.
  * When it yields the bar turns hatched with a dashed frame and two hints
- * appear, a kneeling stag and "walk away to spare" beside "strike to slay",
+ * appear, a kneeling stag and "leave the glade to spare" beside "strike to slay",
  * each with its own icon, so the choice reads by shape before colour.
  * A guardian that can be talked to first (the troll at its toll, #286) shows
  * only its name until the fight starts.

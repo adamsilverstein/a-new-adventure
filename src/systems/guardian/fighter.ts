@@ -1,4 +1,4 @@
-import type { Arena, Rect } from './arena';
+import { collide, type Arena, type Rect } from './arena';
 import { befriendBrain, createBrain, damageTaken, fallBrain, fighting, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction, type Target } from './brain';
 import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting, type TrollAction, type TrollBrain } from './troll';
 import { REST_SPOT, type GuardianForm } from './tuning';
@@ -21,6 +21,33 @@ export function createFighter(form: GuardianForm, x: number, z: number, circleDi
 
 export function stepFighter(b: Fighter, dt: number, heir: Target | null, arena: Arena): FighterAction[] {
 	return isTroll(b) ? stepTroll(b, dt, heir, arena) : stepBrain(b, dt, heir, arena);
+}
+
+/** How far a heir's body may sink into a guardian's before `keepOffHeir` pushes it off. */
+const CONTACT_SLACK = 0.1;
+/** How fast `keepOffHeir` eases a body out of the heir: about 0.25 m a step, so a 1.65 m overlap clears in 7 steps rather than popping. */
+const PUSH_SPEED = 15;
+
+/**
+ * Its body never stays inside the heir's (#518): one that ends a step inside them (a dash through
+ * it, a step into them, a sit) eases back to their edge over a few steps, within its arena. Not
+ * mid-charge, which runs through the heir to hit them, and not once fallen.
+ */
+export function keepOffHeir(b: Fighter, heir: Target | null, arena: Arena, dt: number): void {
+	if (!heir || b.state === 'charge' || b.state === 'fallen') return;
+	const dx = b.x - heir.x;
+	const dz = b.z - heir.z;
+	const d = Math.hypot(dx, dz);
+	// Short of the full reach: a heir walked up to it (the collider stops them a hair inside) must not shove it.
+	const min = heir.r + b.tuning.radius - CONTACT_SLACK;
+	if (d >= min) return;
+	// Dead centre: back off the way it faces.
+	const ux = d > 1e-6 ? dx / d : -b.fx;
+	const uz = d > 1e-6 ? dz / d : -b.fz;
+	const push = Math.min(min - d, PUSH_SPEED * dt);
+	const p = collide(arena, b.x + ux * push, b.z + uz * push, b.tuning.radius);
+	b.x = p.x;
+	b.z = p.z;
 }
 
 /** Damage a hit really does (its guard), then how it reacts. Returns the damage. */

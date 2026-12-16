@@ -39,7 +39,7 @@ export class BarkLayer {
 	readonly captions = document.createElement('div');
 	private readonly bubbles: Bubble[] = [];
 	private readonly projected = new Vector3();
-	/** Place lines are out of sight (hud/ hides its toast column under a card): their clocks wait meanwhile (#396). */
+	/** Place lines are out of sight (hud/ hides its toast column under a card, or them under an item's toast on a short phone): their clocks wait meanwhile (#396, #533). */
 	captionsHeld = false;
 
 	constructor() {
@@ -188,6 +188,11 @@ export class BarkLayer {
 	/** Someone on screen has a bubble up. hud/ keeps the controls panel out of its way meanwhile (#395). */
 	get speaking(): boolean {
 		return this.bubbles.some((b) => b.position !== null && !b.el.hidden);
+	}
+
+	/** A place line is up and in sight. hud/ keeps the controls panel out of its way on the shortest screens (#532). */
+	get captioning(): boolean {
+		return !this.captions.hidden && this.bubbles.some((b) => b.position === null);
 	}
 
 	/** Lines on screen, oldest first, for tests. */

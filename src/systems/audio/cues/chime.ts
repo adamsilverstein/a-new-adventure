@@ -1,4 +1,6 @@
 import type { CueDef } from '.';
+import type { Synth } from '../synth';
+import { SAMPLE_GAIN } from '../samples/gains';
 import { C5, semis } from './notes';
 
 /**
@@ -27,6 +29,28 @@ export function chimeKey(generation: number): number {
 	return step > 6 ? step - 12 : step;
 }
 
+/** The santoor strikes the chime is played from (#474). */
+const SANTOOR = ['santoor-d4', 'santoor-gs4', 'santoor-gs5'] as const;
+/** The santoor plays the motif where the music box did: C5 is the tonic in generation 1. */
+const SANTOOR_TONIC = 72;
+
+/**
+ * The motif on the santoor: each note a recorded strike, pitched to the
+ * generation's key (`pitch`), landing on a low fifth. False until all the
+ * strikes have loaded.
+ */
+function santoorChime(s: Synth, t: number, pitch: number, gain: number): boolean {
+	const key = SANTOOR_TONIC + 12 * Math.log2(pitch);
+	const g = SAMPLE_GAIN['heirloom-chime'] * gain;
+	const [first, ...rest] = CHIME_MOTIF;
+	if (!s.note(t + first!.at, SANTOOR, key + first!.note, g)) return false;
+	for (const { at, note } of rest) s.note(t + at, SANTOOR, key + note, (note === 12 ? 1.15 : 1) * g);
+	const end = CHIME_MOTIF[CHIME_MOTIF.length - 1]!.at;
+	s.note(t + end, SANTOOR, key - 12, 0.6 * g);
+	s.note(t + end + 0.03, SANTOOR, key - 5, 0.5 * g);
+	return true;
+}
+
 export const CHIME_CUES = {
 	/**
 	 * The family's signature: a music-box motif in this generation's key,
@@ -41,6 +65,7 @@ export const CHIME_CUES = {
 		// It rings out in the same hall as the music (#262).
 		wet: 0.3,
 		play(s, t, pitch, gain) {
+			if (santoorChime(s, t, pitch, gain)) return;
 			const hz = (n: number) => C5 * semis(n) * pitch;
 			for (const { at, note } of CHIME_MOTIF) s.tine(t + at, hz(note), 0.2 * gain, at < 0.9 ? 1.4 : 2.4);
 			const end = CHIME_MOTIF[CHIME_MOTIF.length - 1]!.at;

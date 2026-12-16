@@ -41,6 +41,15 @@ const rubberduck = (file: string): Source => ({
 	download: RUBBERDUCK_ZIP,
 	member: `${file}.ogg`,
 });
+/** One note's rolls from batchku's India Santoor pack: an Indian santoor recorded with contact microphones. */
+const santoor = (id: number): Source => ({
+	title: 'India Santoor',
+	author: 'batchku',
+	site: 'Freesound',
+	url: 'https://freesound.org/people/batchku/packs/581/',
+	licence: 'CC0 1.0',
+	download: `https://cdn.freesound.org/previews/10/${id}_186-hq.mp3`,
+});
 const iowaGuitar = (file: string): Source => ({
 	title: 'Guitar, Musical Instrument Samples',
 	author: 'Lawrence Fritts',
@@ -179,6 +188,9 @@ export const SOURCES = {
 		licence: 'CC0 1.0',
 		download: 'https://cdn.freesound.org/previews/179/179341_544580-hq.mp3',
 	},
+	'santoor-d4': santoor(10666),
+	'santoor-gs4': santoor(10674),
+	'santoor-gs5': santoor(10675),
 	'wood-1': rubberduck('wood_01'),
 	'wood-4': rubberduck('wood_04'),
 	'wood-2': rubberduck('wood_02'),
@@ -216,8 +228,12 @@ export interface Layer {
 export interface SampleRecipe {
 	/** Seconds, a short fade included. Within the cue's `maxLength`. */
 	length: number;
+	/** The note it sounds, as MIDI (69 is A4), fractional when the recording is off pitch: a pitched sample a cue can play at any note. */
+	note?: number;
 	/** Decibels taken off the sharpest peaks (6 when left out), for recordings spikier than the game's limiter likes. */
 	limit?: number;
+	/** Seconds of fade at the end (60 ms or a quarter of the length when left out), longer for a note cut while it still rings. */
+	fade?: number;
 	/** Peak level in dBFS (-1 when left out): lower for a take that would otherwise stand out from its cue's others. */
 	peak?: number;
 	layers: Layer[];
@@ -262,6 +278,12 @@ export const SAMPLES = {
 	'crunch-3': { length: 0.4, limit: 14, peak: -2.5, layers: [{ source: 'candy', start: 0.12, length: 0.4, trim: true }] },
 	boom: { length: 1, limit: 14, layers: [{ source: 'gravel', start: 2.33, length: 1, trim: true }, { source: 'brick-drop', start: 0.75, length: 0.6, trim: true, semis: -5, gain: 0.8 }] },
 	thud: { length: 0.22, layers: [{ source: 'wood-4', trim: true }] },
+	// The heirloom chime on the santoor (#474): the last strike of three recorded rolls, D4, G#4 and G#5 (measured a
+	// little off concert pitch), each pitched to the motif's notes in the generation's key, never more than 10.5
+	// semitones. The D4 is shorter so the lowest note, the root in G played slowest, still ends inside the cue.
+	'santoor-d4': { length: 1.75, fade: 0.7, note: 61.82, layers: [{ source: 'santoor-d4', start: 5.67, length: 2, trim: true }] },
+	'santoor-gs4': { length: 2, fade: 0.7, note: 68.1, layers: [{ source: 'santoor-gs4', start: 6.72, length: 2.2, trim: true }] },
+	'santoor-gs5': { length: 2, fade: 0.7, note: 79.53, layers: [{ source: 'santoor-gs5', start: 6.32, length: 2.2, trim: true }] },
 } satisfies Record<string, SampleRecipe>;
 
 export type SampleId = keyof typeof SAMPLES;

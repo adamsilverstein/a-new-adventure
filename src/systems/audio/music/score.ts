@@ -1,3 +1,5 @@
+import type { Expression, SampledInst } from './sampled';
+
 /**
  * The village theme as note data. One 16-bar loop in 3/4, a slow lullaby
  * waltz, written in C and transposed to the generation's key at play time
@@ -13,8 +15,8 @@ export const BARS = 16;
 export const LOOP_BEATS = BARS * BEATS_PER_BAR;
 
 /** The stems, all on one clock. Game state only moves their gains. */
-export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'river' | 'combat';
-export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'combat'];
+export type StemId = 'pad' | 'melody' | 'waltz' | 'explore' | 'river' | 'combat' | 'riverBed' | 'riverGuest';
+export const STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'combat', 'riverBed', 'riverGuest'];
 
 /** A note in the loop. `beat` counts from the loop's start; `dur` is in beats. */
 export interface NoteEvent {
@@ -24,8 +26,12 @@ export interface NoteEvent {
 	vel: number;
 	/** Percussion voice, for the combat stem. */
 	drum?: 'kick' | 'tom' | 'shaker';
-	/** A struck instrument supporting the guitars, instead of the stem's own. */
-	inst?: 'mbira' | 'marimba';
+	/** A struck instrument supporting the guitars, instead of the stem's own; or a recorded one (#474). */
+	inst?: 'mbira' | 'marimba' | SampledInst;
+	/** How a recorded clarinet or violin shapes the note (sampled.ts). */
+	expr?: Expression;
+	/** Seconds behind the grid, as a player leans: a recorded guitar's figure breathing before the chord changes. */
+	lag?: number;
 	/** Only on alternate loops (0 = even, 1 = odd), so the tune breathes. */
 	loops?: 0 | 1;
 }
@@ -210,6 +216,79 @@ export const RESOLVE: readonly { at: number; note: NoteEvent }[] = [0.12, 0.22, 
 	note: { beat: 0, note: 0, dur: 0.25, vel: 0.35 + k * 0.15, drum: 'tom' as const },
 }));
 
-export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, river, combat };
+/**
+ * The river on recorded instruments (#474, D49), the blend Adam picked in #434: a fingerpicked guitar in
+ * a lilting triplet figure, three to a beat, in freygish on the key's tonic (in C: C, Db, E, F, G, Ab,
+ * Bb), with the klezmer clarinet and violin as the guest. Two bars a chord: I, bII, vii, I, I, bII, iv, I.
+ */
+const FREYGISH: { bass: number; alt: number; up: [number, number, number, number] }[] = [
+	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] }, // I
+	{ bass: -23, alt: -28, up: [-16, -11, -7, -4] }, // bII
+	{ bass: -26, alt: -31, up: [-19, -14, -11, -7] }, // vii (minor)
+	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
+	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
+	{ bass: -23, alt: -28, up: [-16, -11, -7, -4] },
+	{ bass: -31, alt: -24, up: [-16, -12, -7, -4] }, // iv (minor)
+	{ bass: -24, alt: -29, up: [-17, -12, -8, -5] },
+];
+/** Two bars of the figure, a step per triplet eighth: 0 is the bass, then the four strings up. */
+const FIGURE = [0, 1, 2, 3, 4, 3, 2, 1, 2, 5, 1, 2, 3, 4, 3, 2, 3, 4];
+
+const riverBed: NoteEvent[] = FREYGISH.flatMap((c, i) =>
+	FIGURE.map((step, k) => {
+		const beat = i * 2 * BEATS_PER_BAR + k / 3;
+		const bass = step === 0 || step === 5;
+		// A player's phrasing over the two bars: louder towards the middle, a lean on each beat's first note,
+		// and a little held back into the chord change.
+		const arch = 0.82 + 0.3 * Math.sin((Math.PI * k) / FIGURE.length);
+		return {
+			beat,
+			note: step === 0 ? c.bass : step === 5 ? c.alt : c.up[step - 1]!,
+			dur: bass ? 3 : 1,
+			vel: (bass ? 0.75 : k % 3 === 0 ? 0.45 : 0.32) * arch,
+			inst: 'guitar' as const,
+			lag: k >= FIGURE.length - 3 ? 0.012 * (k - FIGURE.length + 4) : k % 3 === 1 ? 0.008 : 0,
+		};
+	}),
+);
+
+/** The guest, [bar, beat in bar, note, beats, instrument, expression]: the clarinet sings, the violin answers. */
+const GUEST: [number, number, number, number, 'clarinet' | 'violin', Expression?][] = [
+	[3, 0, -5, 2, 'clarinet', { scoop: 0.5, vib: 0.2 }],
+	[3, 2, -4, 2 / 3, 'clarinet'],
+	[3, 8 / 3, -5, 4 / 3, 'clarinet', { vib: 0.15 }],
+	[4, 1, -7, 1, 'clarinet'],
+	[4, 2, -8, 1, 'clarinet'],
+	[5, 0, -11, 2, 'clarinet', { sob: 1.3, vib: 0.15 }],
+	[5, 2, -8, 0.5, 'clarinet'],
+	[5, 2.5, -7, 0.5, 'clarinet'],
+	[6, 0, -5, 8 / 3, 'clarinet', { vib: 0.2 }],
+	[7, 0, -12, 2.8, 'clarinet', { scoop: 0.3, vib: 0.2 }],
+	[9, 0, 0, 2, 'violin', { scoop: 1, vib: 0.2 }],
+	[9, 2, 1, 1, 'violin', { vib: 0.1 }],
+	[10, 0, 4, 2, 'violin', { scoop: 0.6, vib: 0.22 }],
+	[10, 2, 5, 0.5, 'violin'],
+	[10, 2.5, 4, 0.5, 'violin'],
+	[11, 0, 1, 2.5, 'violin', { sob: 1, vib: 0.15 }],
+	[12, 0, 0, 3, 'violin', { vib: 0.2 }],
+	[13, 0, -4, 1.5, 'clarinet', { scoop: 0.5 }],
+	[13, 1.5, -5, 0.5, 'clarinet'],
+	[13, 2, -7, 1, 'clarinet'],
+	[14, 0, -8, 1, 'clarinet'],
+	[14, 1, -11, 2, 'clarinet', { sob: 1.5, vib: 0.15 }],
+	[15, 0, -12, 3, 'clarinet', { vib: 0.2 }],
+	[15, 0, 7, 3, 'violin', { vib: 0.12 }],
+];
+const riverGuest: NoteEvent[] = GUEST.map(([bar, beat, note, dur, inst, expr]) => ({
+	beat: at(bar, beat),
+	note,
+	dur,
+	// The violin's high note over the last phrase is a quiet answer.
+	vel: inst === 'violin' ? (note >= 7 ? 0.35 : 0.7) : 0.75,
+	inst,
+	...(expr ? { expr } : {}),
+}));
+
+export const SCORE: Record<StemId, readonly NoteEvent[]> = { pad, melody, waltz, explore, river, combat, riverBed, riverGuest };
 
 export const secondsPerBeat = (bpm = BPM) => 60 / bpm;

@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { cueDef, cueTakes } from '../cues';
 import { AudioEngine } from '../engine';
 import { FakeAudioContext } from '../fake-context';
-import { SampleBank, sampleBank, SAMPLE_URLS, trimLead } from './bank';
+import { MUSIC_SAMPLE_URLS, SampleBank, sampleBank, SAMPLE_URLS, trimLead } from './bank';
 import { SAMPLE_GAIN } from './gains';
 import { creditedSources, SAMPLES, SOURCES, type SampleRecipe } from './sources';
 
@@ -17,7 +17,9 @@ describe('recorded samples (#474)', () => {
 			.map((f) => f.slice(0, -4))
 			.sort();
 		expect(onDisk).toEqual(Object.keys(SAMPLES).sort());
-		expect(Object.keys(SAMPLE_URLS).sort()).toEqual(onDisk);
+		expect([...Object.keys(SAMPLE_URLS), ...Object.keys(MUSIC_SAMPLE_URLS)].sort()).toEqual(onDisk);
+		// The music's instruments load with the music, not at start.
+		expect(Object.keys(SAMPLE_URLS).some((id) => /^(gtr|clar|vln)-/.test(id))).toBe(false);
 	});
 
 	it('credits every recording a sample uses, with its page, author and licence', () => {
@@ -43,6 +45,8 @@ describe('recorded samples (#474)', () => {
 	it('keeps each sample within its cue length budget', () => {
 		const cueOf: Record<string, string> = { dash: 'whoosh', coin: 'jingle' };
 		for (const [id, recipe] of Object.entries(SAMPLES) as [string, SampleRecipe][]) {
+			// Pitched notes belong to no one cue.
+			if (recipe.note !== undefined) continue;
 			const cue = cueOf[id] ?? id.replace(/-\d$/, '');
 			const def = cueDef(cue)!;
 			expect(def, id).toBeDefined();

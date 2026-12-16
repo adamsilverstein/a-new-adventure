@@ -20,12 +20,17 @@ export const CALM_VILLAGE: MusicState = { area: 'village', enemies: 0, guardian:
  * the river trades the arpeggio for its own falling ripple (#283), with the
  * tune fainter still; enemies bring in the drums and pull the tune back; a
  * guardian fight is drums and the area's figure over a full pad; after a
- * death only the pad remains.
+ * death only the pad remains. With `recorded` (the music's instruments have
+ * loaded, #474) the river at peace is the recorded blend instead.
  */
-export function layerGains(s: MusicState): Record<StemId, number> {
-	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0 };
+export function layerGains(s: MusicState, recorded = false): Record<StemId, number> {
+	const none = { riverBed: 0, riverGuest: 0 };
+	if (s.mourning) return { pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, ...none };
 	const river = s.area === 'river';
-	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: river ? 0 : 0.6, river: river ? 0.6 : 0, combat: 1 };
+	if (s.guardian) return { pad: 1, melody: 0, waltz: 0, explore: river ? 0 : 0.6, river: river ? 0.6 : 0, combat: 1, ...none };
+	// The river at peace, once its recorded instruments have loaded (#474): the guitar and klezmer blend alone.
+	// It is in its own mode (freygish), so nothing code-built plays over it.
+	if (river && recorded && s.enemies === 0) return { pad: 0, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, riverBed: 1, riverGuest: 1 };
 	// The castle has no theme of its own yet (M3), so it plays the village waltz.
 	const wild = s.area === 'forest' || river;
 	const fight = s.enemies > 0;
@@ -36,6 +41,7 @@ export function layerGains(s: MusicState): Record<StemId, number> {
 		explore: s.area === 'forest' ? 1 : 0,
 		river: river ? 1 : 0,
 		combat: fight ? 1 : 0,
+		...none,
 	};
 }
 

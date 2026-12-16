@@ -1,12 +1,13 @@
 import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_SETTINGS } from '@core/settings';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { CHORUS_WET, CLEAR_HANDOVER, ECHO_WET, Music, PAUSED_LEVEL } from '.';
 import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
+import { SampleBank } from '../samples/bank';
 import { MusicDirector } from './director';
 import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 import type { STEMS } from './score';
@@ -17,21 +18,26 @@ const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 
 describe('layer gains', () => {
 	it('gives each game state its own mix', () => {
-		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0 });
+		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0, riverBed: 0, riverGuest: 0 });
 		expect(layerGains(forest)).toMatchObject({ explore: 1, waltz: 0, combat: 0 });
 		expect(layerGains(forest).melody).toBeLessThan(0.5);
 		const fight = layerGains({ ...forest, enemies: 3 });
 		expect(fight.combat).toBe(1);
 		expect(fight.melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...CALM_VILLAGE, enemies: 1 })).toMatchObject({ combat: 1, waltz: 0.5 });
-		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1 });
+		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1, riverBed: 0, riverGuest: 0 });
 		// The river (#283): its own falling ripple in place of the forest's arpeggio, and in place of it in the troll's fight.
 		const river: MusicState = { ...CALM_VILLAGE, area: 'river' };
 		expect(layerGains(river)).toMatchObject({ river: 1, explore: 0, waltz: 0, combat: 0 });
 		expect(layerGains(river).melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...river, guardian: true })).toMatchObject({ river: 0.6, explore: 0, combat: 1 });
 		expect(layerGains(forest).river).toBe(0);
-		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0 });
+		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, riverBed: 0, riverGuest: 0 });
+		// The recorded blend (#474) plays only at the river at peace, and alone; a fight there goes back to the code-built mix.
+		expect(layerGains(river, true)).toEqual({ pad: 0, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, riverBed: 1, riverGuest: 1 });
+		expect(layerGains({ ...river, enemies: 2 }, true)).toEqual(layerGains({ ...river, enemies: 2 }));
+		expect(layerGains({ ...river, guardian: true }, true)).toEqual(layerGains({ ...river, guardian: true }));
+		expect(layerGains(forest, true)).toEqual(layerGains(forest));
 	});
 });
 
@@ -57,8 +63,11 @@ describe('sequencer', () => {
 		expect(seq.skipped).toBeGreaterThan(20);
 		expect(after.every((n) => n.time >= 25)).toBe(true);
 		expect(after.every((n) => n.time <= 25 + LOOKAHEAD)).toBe(true);
-		// Every stem's notes land on the same grid: whole multiples of an eighth.
-		for (const n of after) expect((n.beat * 2) % 1).toBeCloseTo(0, 6);
+		// Every stem's notes land on the same grid: whole multiples of an eighth, or of a triplet eighth for the river's recorded guitar (#474).
+		for (const n of after) {
+			const grid = n.stem === 'riverBed' ? 3 : n.stem === 'riverGuest' ? 6 : 2;
+			expect(Math.abs(((n.beat * grid) % 1) - Math.round((n.beat * grid) % 1))).toBeLessThan(1e-6);
+		}
 		const stems = new Set(after.map((n) => n.stem));
 		const downbeat = after.find((n) => n.beat % 3 === 0);
 		if (downbeat) expect(after.filter((n) => n.beat === downbeat.beat).length).toBeGreaterThan(1);
@@ -207,6 +216,21 @@ describe('instruments (#255)', () => {
 		new Music(ac as unknown as BaseAudioContext, new Mixer(ac as unknown as BaseAudioContext, DEFAULT_SETTINGS), { noise: () => 0.5 });
 		expect(ac.gains.some((g) => g.gain.value === CHORUS_WET)).toBe(true);
 		expect(ac.gains.some((g) => g.gain.value === ECHO_WET)).toBe(true);
+	});
+
+	it('never fetches the recorded instruments when told not to, so a "before" render stays code-built (#474)', () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		try {
+			const fake = new FakeAudioContext();
+			const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5, recorded: false });
+			music.setState({ ...CALM_VILLAGE, area: 'river' }, 0);
+			expect(load).not.toHaveBeenCalled();
+			const asks = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5 });
+			asks.setState({ ...CALM_VILLAGE, area: 'river' }, 0);
+			expect(load).toHaveBeenCalledOnce();
+		} finally {
+			load.mockRestore();
+		}
 	});
 });
 

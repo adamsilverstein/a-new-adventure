@@ -1,4 +1,4 @@
-/** Loads in all, the first included, before the session goes on without music. */
+/** Loads in all, the first included, before the session goes on without music (or a recorded sample). */
 export const MUSIC_LOAD_TRIES = 3;
 
 export interface MusicLoaderHooks<M> {
@@ -28,12 +28,13 @@ export class MusicLoader<M> {
 		return this.done;
 	}
 
-	start(): void {
-		if (this.done || this.loading || this.attempts >= MUSIC_LOAD_TRIES) return;
+	/** Settles once this try has, loaded or not; never rejects. */
+	start(): Promise<void> {
+		if (this.done || this.loading || this.attempts >= MUSIC_LOAD_TRIES) return Promise.resolve();
 		this.attempts++;
 		this.loading = true;
 		const attempt = this.attempts;
-		this.hooks
+		return this.hooks
 			.load()
 			.then((module) => {
 				this.loading = false;
@@ -60,6 +61,6 @@ export class MusicLoader<M> {
 
 	/** Another try, if a load has failed and tries are left. Nothing before the first load or after success. */
 	retry(): void {
-		if (this.attempts > 0) this.start();
+		if (this.attempts > 0) void this.start();
 	}
 }

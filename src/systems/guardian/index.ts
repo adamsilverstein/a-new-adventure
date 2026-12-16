@@ -15,6 +15,7 @@ import {
 	guardFighter,
 	hitFighter,
 	isTroll,
+	keepOffHeir,
 	kneelFighter,
 	provokeFighter,
 	restSpot,
@@ -34,6 +35,8 @@ import { createGuardianView, createSealView, type GuardianView, type SealGate, t
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
+/** Height of the body's collider: taller than the heir, who only walks into it. */
+const SOLID_HEIGHT = 2;
 /** Dash strikes and finishers hit this hard or harder; they break poise twice as fast. */
 const HEAVY_KNOCKBACK = 12;
 
@@ -57,6 +60,8 @@ interface Guardian {
 	/** Last frame's position, for the walk cycle. */
 	px: number;
 	pz: number;
+	/** Its body, solid to the heir's walk (#518): moved with the brain, gone once it falls. Null without physics. */
+	solid: RAPIER.Collider | null;
 }
 
 interface Seal {
@@ -218,6 +223,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			onDeath: () => {
 				fallFighter(g.brain);
 				unregister(g);
+				removeSolid(g);
 				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
 				ctx.bus.emit('fx:sound', { cue: troll ? 'troll-fall' : 'guardian-fall', position: body.position() });
 				resolve(g.guardianId, g.roomId, 'slain');
@@ -277,7 +283,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain) };
 		if (disposition !== 'friendly') {
 			g.body = makeBody(g);
 			register(g);
@@ -416,11 +422,26 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (itemId && Math.hypot(heir.x - g.brain.x, heir.z - g.brain.z) <= TALK.giftRange) giveGift(g, itemId, heir);
 	}
 
+	/** A cylinder the heir's walk stops at (their capsule collides with `Layer.enemy`); a dash still passes, as the dash drops that layer. */
+	function addSolid(b: Fighter): RAPIER.Collider | null {
+		if (!ctx.physics) return null;
+		const { rapier, world } = ctx.physics;
+		const h = SOLID_HEIGHT / 2;
+		const desc = rapier.ColliderDesc.cylinder(h, b.tuning.radius).setTranslation(b.x, h, b.z).setCollisionGroups(groups(Layer.enemy, Layer.player));
+		return world.createCollider(desc);
+	}
+
+	function removeSolid(g: Guardian): void {
+		if (g.solid) ctx.physics.world.removeCollider(g.solid, false);
+		g.solid = null;
+	}
+
 	function removeGuardian(): void {
 		if (!guardian) return;
 		guardian.unregisterTalk?.();
 		guardian.unregisterTalk = null;
 		unregister(guardian);
+		removeSolid(guardian);
 		if (guardian.brain.state === 'fallen') fallen.push(guardian.view);
 		else {
 			guardian.view.group.removeFromParent();
@@ -762,7 +783,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
-				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut. Go home and tell the family.',
+				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut.',
 			});
 			if (typeof document !== 'undefined') {
 				caption = document.createElement('div');
@@ -922,8 +943,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
-			if (gift?.g === g) return;
-			for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
+			if (gift?.g !== g) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
+			keepOffHeir(b, heir, arena, dt);
+			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},
 		frame(_alpha, realDt) {
 			const g = guardian;

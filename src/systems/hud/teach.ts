@@ -92,6 +92,8 @@ export class TeachPanel {
 	private done = new Set<TeachStep>();
 	private left = 0;
 	private yielding = false;
+	/** Held only for room, not for something to read first: steps still tick while it is out of sight (#538). */
+	countsWhileHeld = false;
 	mode: 'none' | 'controls' | 'cast' | 'deflect' = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
@@ -162,10 +164,11 @@ export class TeachPanel {
 
 	/**
 	 * Tick a step off. Once all four are done the panel lingers briefly, then goes. Nothing is ticked out of sight,
-	 * but for `starting`: what the heir was doing as the panel stepped aside, such as the Use that got someone talking (#395).
+	 * but for `starting`: what the heir was doing as the panel stepped aside, such as the Use that got someone talking (#395),
+	 * and while it steps aside only for a place line, which leaves the heir playing and the panel coming back (#538).
 	 */
 	mark(step: TeachStep, starting = false): void {
-		if ((this.yielding && !starting) || this.mode !== 'controls' || this.done.has(step)) return;
+		if ((this.yielding && !starting && !this.countsWhileHeld) || this.mode !== 'controls' || this.done.has(step)) return;
 		this.done.add(step);
 		this.rows.get(step)!.dataset.done = 'true';
 		if (this.done.size === TEACH_STEPS.length) this.left = Math.min(this.left, TEACH_DONE_SECONDS);

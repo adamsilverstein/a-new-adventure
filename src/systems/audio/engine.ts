@@ -253,6 +253,11 @@ export class AudioEngine {
 		);
 	}
 
+	/** Try again the recorded samples that failed to load and have tries left (#525). */
+	retrySamples(): void {
+		if (this.ac && !this.opts.offline) sampleBank(this.ac).retry();
+	}
+
 	/**
 	 * Render ahead the guitar notes of the cues played on strings, in the
 	 * current key, so a room clear or a new heir never waits on one. Each

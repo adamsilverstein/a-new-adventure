@@ -27,7 +27,7 @@ const outDir = process.argv[2];
 if (!outDir) throw new Error('usage: render-samples.mjs <out-dir>');
 const port = Number(process.env.AUDIO_RENDER_PORT ?? 5195);
 
-/** Each sampled cue and how many takes it has. */
+/** Each sampled cue, how many takes it has, and its render window in seconds if longer than the default. */
 const CUES = [
 	['swing', 3],
 	['hit', 3],
@@ -44,7 +44,7 @@ const CUES = [
 	['crunch', 3],
 	['boom', 1],
 	['thud', 1],
-	['heirloom-chime', 1],
+	['heirloom-chime', 1, 4.2],
 ];
 
 /** A stretch of play: [cue, seconds after the previous, pan]. */
@@ -123,11 +123,11 @@ try {
 	const levels = await page.evaluate(async (cues) => {
 		const { r, DEFAULT_SETTINGS, level } = globalThis.__p;
 		const out = [];
-		for (const [cue, takes] of cues) {
+		for (const [cue, takes, seconds = 2] of cues) {
 			for (let take = 0; take < takes; take++) {
 				const hit = [{ cue, at: 0.25, take }];
-				const code = await r.renderHits(hit, 2, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, false);
-				const rec = await r.renderHits(hit, 2, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, true);
+				const code = await r.renderHits(hit, seconds, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, false);
+				const rec = await r.renderHits(hit, seconds, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, true);
 				out.push({ cue, take, code: level(code), recorded: level(rec) });
 			}
 		}
@@ -146,13 +146,13 @@ try {
 		const parts = [];
 		const index = [];
 		let t = 0;
-		for (const [cue, takes] of cues) {
+		for (const [cue, takes, seconds = 1.6] of cues) {
 			for (let take = 0; take < takes; take++) {
 				for (const samples of [false, true]) {
-					const buf = await r.renderHits([{ cue, at: 0.25, take }], 1.6, r.enginePlayer(), 44100, samples);
+					const buf = await r.renderHits([{ cue, at: 0.25, take }], seconds, r.enginePlayer(), 44100, samples);
 					parts.push(buf);
 					index.push(`${t.toFixed(1).padStart(5)} s  ${cue}${takes > 1 ? ` take ${take + 1}` : ''}, ${samples ? 'recorded' : 'code-built'}`);
-					t += 1.6 + 0.3;
+					t += seconds + 0.3;
 				}
 			}
 		}

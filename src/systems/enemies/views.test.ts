@@ -75,4 +75,13 @@ describe('enemy views', () => {
 		for (let i = 0; i < 60; i++) view.animate(1 / 60, 1);
 		expect(swing(view.group)).toBeLessThan(0.02);
 	});
+
+	it('does not skip a stride when a lunge follows a wind-up', () => {
+		const view = createEnemyView('rusher', 0.5, 0.7);
+		for (let i = 0; i < 30; i++) view.animate(1 / 60, 1);
+		view.group.position.x += 11 / 60;
+		view.animate(1 / 60, 1);
+		expect(swing(view.group)).toBeGreaterThan(0);
+		expect(swing(view.group)).toBeLessThan(0.07);
+	});
 });

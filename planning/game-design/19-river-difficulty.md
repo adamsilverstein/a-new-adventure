@@ -11,7 +11,7 @@
 | **Too hard, in one or two rooms** | **Ease those rooms**, otter-holt first | Room data |
 | Too hard everywhere | Put the river back on the forest's enemy numbers | One line in `tuning.ts` |
 
-**When to act.** Adam's read decides, not the hits number alone. Adam plays like the script's practised heir, who took 0.05 hits a room, so a low number is expected even if the river is right for a new player.
+**When to act.** Adam's read decides, not the hits number alone. The assumption here, not measured, is that Adam knows the game well enough to play closer to the script's practised heir (0.05 hits a room) than its new one (0.50). If so, a low number is expected even if the river is right for a new player.
 
 ## Why the river reads easy
 
@@ -50,7 +50,7 @@ Copy what already lands in reed-shallows, ferry-landing and otter-holt.
 | weir | Add a rusher on the landing, (3.5, 0) | 0.12 | about 0.9 |
 | willow-gate | Add a weak rusher at (-1, -1). Or leave it: it is meant to be gentle | 0.00 | about 0.1 |
 
-- **Expected effect:** about 10.5 hits over the fourteen rooms, a mean near **0.75**, from 0.50. Just under the target, and about 0.95 over the eleven rooms with enemies.
+- **Expected effect:** about 10.7 hits over the fourteen rooms, a mean near **0.76**, from 0.50. Just under the target, and about 0.97 over the eleven rooms with enemies.
 - **By bank:** the south bank (willow-gate to bridge-foot) goes from about 0.55 to 0.8 a room, the islands from about 0.3 to 0.6. If the islands still read easy, add a rusher on stepping-stones' east bank at (7, 6).
 - **Risk:** low to medium. The rooms read more alike. Heron island stops being a calm place for the shrine. otter-holt shows that enemies at a landing can hit every time.
 - **Checked on paper:** every position passes `validateRooms()` (6 m from doors for rushers, 9 m for casters) and is clear of blocks in every state of its room. Walking reach, sight lines and the changed states' prizes are not checked.

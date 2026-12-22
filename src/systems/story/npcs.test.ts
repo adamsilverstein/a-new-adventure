@@ -1,4 +1,4 @@
-import { VILLAGER_ROLES, villagerModel } from '@art/villagers/index';
+import { VILLAGER_ROLES, villagerMaterial, villagerModel } from '@art/villagers/index';
 import { Box3, type BufferAttribute, type Mesh, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
@@ -53,11 +53,16 @@ describe('witness spots', () => {
 		expect(meshes[0]!.userData.noCutaway).toBe(true);
 		let freed = false;
 		meshes[0]!.geometry.addEventListener('dispose', () => (freed = true));
+		let materialFreed = false;
+		villagerMaterial().addEventListener('dispose', () => (materialFreed = true));
 		new Scene().add(view.object);
 		view.frame(1);
 		view.dispose();
 		expect(view.object.parent).toBeNull();
 		expect(freed).toBe(false);
+		// Every other villager still draws with this material.
+		expect(meshes[0]!.material).toBe(villagerMaterial());
+		expect(materialFreed).toBe(false);
 	});
 
 	it('has a model for every witness in the rooms, as tall as the barks expect', () => {

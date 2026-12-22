@@ -80,5 +80,6 @@ export type { FloorStyle, Rect } from './ground';
 export type { DoorPiece } from './buildings';
 export type { ChestPiece } from './village';
 export type { GlowPiece } from './forest';
+export { wellWater } from './buildings';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

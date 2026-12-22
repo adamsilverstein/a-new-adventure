@@ -5,7 +5,7 @@ import type { Footprint } from '../nature';
 import { lumpy, Parts } from '../parts';
 import { cuts, moss, STONES, strut } from './masonry';
 import { gableRoof } from './roof';
-import { beam, block, board, cutout, type Face, foliage, jig, on, pick, stud, type V3, wrap } from './shapes';
+import { beam, block, board, cutout, type Face, foliage, jig, on, pick, Soup, stud, type V3, wrap } from './shapes';
 
 const PLANKS = [PALETTE.timber, 0x8a5a36, 0x80502e, 0x94643c];
 const ROPE = 0xc8b088;
@@ -155,6 +155,33 @@ export function well({ r = 1, h = 1, seed = 1 }: { r?: number; h?: number; seed?
 	for (const [y, q] of [[-0.07, 0.163], [0.08, 0.178]] as const) p.add(new TorusGeometry(q, 0.013, 3, 9), { color: PALETTE.iron, at: [0.09, by + y, 0.08], rot: [Math.PI / 2, 0, 0] });
 	p.add(new TorusGeometry(0.165, 0.012, 3, 8, Math.PI), { color: PALETTE.iron, at: [0.09, by + 0.12, 0.08], scale: [1, 0.85, 1] });
 	return wrap('kit:well', p);
+}
+
+/** The water in a well of radius `r`: rings of ripple in flat facets, spreading from under the bucket. Drawn by the caller, whose water colour changes with the settings. */
+export function wellWater({ r = 1 }: { r?: number } = {}): BufferGeometry {
+	const rng = new Parts(1).rng;
+	const seg = 14;
+	const rings = [0, 0.14, 0.27, 0.42, 0.58, 0.8].map((q, k): V3[] =>
+		Array.from({ length: seg }, (_, i) => {
+			const a = ((i + (k % 2) / 2) / seg) * Math.PI * 2;
+			return [Math.sin(a) * q * r, (k % 2 ? 0.022 : -0.012) + (k ? jig(rng, 0.006) : 0), Math.cos(a) * q * r];
+		}),
+	);
+	const s = new Soup();
+	for (let k = 0; k < rings.length - 1; k++) {
+		const [a, b] = [rings[k]!, rings[k + 1]!];
+		for (let i = 0; i < seg; i++) {
+			const n = (i + 1) % seg;
+			if (k % 2) s.tri(b[i]!, b[n]!, a[i]!).tri(b[n]!, a[n]!, a[i]!);
+			else {
+				if (k) s.tri(a[i]!, b[i]!, a[n]!);
+				s.tri(b[i]!, b[n]!, a[k ? n : 0]!);
+			}
+		}
+	}
+	const g = s.geometry();
+	g.computeVertexNormals();
+	return g;
 }
 
 export interface DoorPiece {

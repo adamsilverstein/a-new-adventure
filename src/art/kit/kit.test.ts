@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
 import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
-import { kit } from './index';
+import { kit, wellWater } from './index';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -176,6 +176,19 @@ describe('kit', () => {
 			expect(proud(wall, -1) > 0, `${bare} bare: west`).toBe(west);
 			expect(new Box3().setFromObject(wall).max.y).toBeGreaterThan(3);
 		}
+	});
+
+	it('fills a well with water that faces up all over', () => {
+		const g = wellWater({ r: 1 });
+		const n = g.getAttribute('normal');
+		const p = g.getAttribute('position');
+		let area = 0;
+		for (let i = 0; i < p.count; i += 3) {
+			expect(n.getY(i)).toBeGreaterThan(0.8);
+			area += ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) - (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) / 2;
+		}
+		// A 14-sided pool of radius 0.8, with no gaps or overlaps.
+		expect(area).toBeCloseTo(7 * Math.sin(Math.PI / 7) * 0.64, 2);
 	});
 
 	it('keeps decks and steps level where the heir stands', () => {

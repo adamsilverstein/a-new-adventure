@@ -1,4 +1,4 @@
-import { isShared, kit } from '@art/kit/index';
+import { isShared, kit, wellWater } from '@art/kit/index';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
@@ -563,7 +563,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				stone.position.y = -h * k * k;
 				if (k < 1) return;
 				stone.removeFromParent();
-				stone.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+				stone.traverse((o) => o instanceof Mesh && !isShared(o.geometry) && o.geometry.dispose());
 			});
 			return {
 				open() {
@@ -679,8 +679,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		well.position.set(block.x, 0, block.z);
 		group.add(well);
 		well.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: 'interior' }));
-		const water = mesh(new CylinderGeometry(r * 0.75, r * 0.75, 0.05, 16), mats.water, well);
-		water.position.y = h - 0.15;
+		const water = mesh(wellWater({ r }), mats.water, well);
+		water.position.y = h - 0.13;
 		water.castShadow = false;
 		collider(rapier.ColliderDesc.cuboid(block.w / 2, h / 2, block.d / 2), Layer.static, block.x, h / 2, block.z);
 	}

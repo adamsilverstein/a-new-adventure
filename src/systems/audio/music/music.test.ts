@@ -7,7 +7,7 @@ import { makeNoise, Synth } from '../synth';
 import { marimba, mbira } from './instruments';
 import { FakeAudioContext } from '../fake-context';
 import { Mixer } from '../mixer';
-import { SampleBank } from '../samples/bank';
+import { MUSIC_SAMPLE_URLS, SampleBank, sampleBank } from '../samples/bank';
 import { MusicDirector } from './director';
 import { CALM_VILLAGE, layerGains, type MusicState } from './mix';
 import type { STEMS } from './score';
@@ -434,6 +434,42 @@ describe('the fight layer (#256)', () => {
 			load.mockRestore();
 			ready.mockRestore();
 		}
+	});
+
+	it.each([
+		['the Old Stag', 'forest', 'stagGuest', 'vln-'],
+		['the troll', 'river', 'trollGuest', 'clar-'],
+	] as const)('starts recorded notes on the guitar and the guest of %s, and the guest lets go first at a death (#474)', (_, area, guest, prefix) => {
+		const fake = new FakeAudioContext();
+		const ac = fake.asContext();
+		const bank = sampleBank(ac);
+		const ids = new Map<unknown, string>();
+		for (const id of Object.keys(MUSIC_SAMPLE_URLS)) {
+			const buf = ac.createBuffer(1, 16_000, 8000);
+			bank.set(id, buf);
+			ids.set(buf, id);
+		}
+		const music = new Music(ac, new Mixer(ac, DEFAULT_SETTINGS), { noise: () => 0.5 });
+		const state: MusicState = { ...CALM_VILLAGE, area, guardian: true };
+		music.setState(state, 0);
+		for (let t = 0; t < 8; t += 1 / 60) {
+			fake.currentTime = t;
+			music.update(t);
+		}
+		/** The recordings started on a stem: each source goes through its own envelope into the stem's gain. */
+		const started = (stem: 'guardianBed' | typeof guest) =>
+			fake.sources.filter((s) => s.started !== null && s.outputs.some((env) => env.outputs.includes(music.stems[stem] as never))).map((s) => ids.get(s.buffer));
+		expect(started('guardianBed').length).toBeGreaterThan(10);
+		expect(started('guardianBed').every((id) => id?.startsWith('gtr-'))).toBe(true);
+		// The vibrato's oscillators drive the pitch, not the stem, so every source here is a recording.
+		expect(started(guest).length).toBeGreaterThan(4);
+		expect(started(guest).every((id) => id?.startsWith(prefix))).toBe(true);
+
+		const guestFade = vi.spyOn(music.stems[guest].gain, 'setTargetAtTime');
+		const bedFade = vi.spyOn(music.stems.guardianBed.gain, 'setTargetAtTime');
+		music.setState({ ...state, mourning: true }, 8);
+		expect(guestFade).toHaveBeenCalledWith(0, 8, 0.25);
+		expect(bedFade).toHaveBeenCalledWith(0, 8, 0.8);
 	});
 
 	it('just fades when the heir leaves mid-fight', () => {

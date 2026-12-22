@@ -1,4 +1,4 @@
-import { kit } from '@art/kit/index';
+import { crackShape, kit, scorchMark, siltBanks, vines } from '@art/kit/index';
 import { PALETTE } from '@art/palette';
 import { t as tr } from '@core/strings';
 import type { DoorTell, WallSide } from './rooms';
@@ -8,7 +8,6 @@ import {
 	CanvasTexture,
 	CircleGeometry,
 	ConeGeometry,
-	CylinderGeometry,
 	Group,
 	Mesh,
 	type Material,
@@ -117,7 +116,9 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 				[0.7, 2.2, -0.6],
 				[-0.1, 1.4, 0.9],
 			] as const) {
-				add(new BoxGeometry(0.1, 0.02, len), mats.crack, x + Math.sin(a) * len * 0.5, 0.012, Math.cos(a) * len * 0.5, 0, a, 0);
+				// Drawn up the page from the threshold, then laid on the floor.
+				const run = [[0, 0], [0.12, len * 0.24], [-0.1, len * 0.5], [0.07, len * 0.76], [0, len]] as const;
+				add(crackShape(run, 0.13, 0.02, Math.round(len * 10)), mats.crack, x, 0.012, 0, Math.PI / 2, 0, -a);
 			}
 			break;
 		}
@@ -161,14 +162,16 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			break;
 		}
 		case 'overgrown': {
-			for (const x of [-0.7, -0.1, 0.6]) add(new CylinderGeometry(0.06, 0.04, 2.2, 6), mats.vine, x, 1.3, 0.2, 0, 0, x * 0.3);
+			add(vines([-0.7, -0.1, 0.6], 2.4, 0.2, 7), mats.vine, 0, 0, 0.2);
 			// Leafy clumps creeping over the frame and across the threshold.
 			piece(kit.thicket({ w: 2.6, d: 0.5, h: 0.6, seed: 5 }), 0, 2.3, 0.2);
 			piece(kit.thicket({ w: 1.6, d: 0.9, h: 0.5, seed: 6 }), -0.4, 0, 0.7);
 			break;
 		}
 		case 'scorched': {
-			add(new CircleGeometry(1.4, 20), mats.scorch, 0, 0.014, 0.6, -Math.PI / 2, 0, 0);
+			add(scorchMark(1.4, 5), mats.scorch, 0, 0.014, 0.6);
+			// Off the chevrons, which drift out through the middle.
+			group.add(kit.cinders({ at: [[-1.02, 0.55], [0.95, 1.05], [-0.72, 1.45], [1.12, 0.4]], seed: 6 }));
 			break;
 		}
 		case 'barricaded': {
@@ -197,15 +200,31 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 		}
 		case 'silted': {
 			// Low banks of silt washed over the threshold where the water fell back.
-			for (const [x, z, sx, sz] of [
-				[-0.5, 0.45, 0.9, 0.5],
-				[0.45, 0.8, 0.8, 0.45],
-				[0.05, 0.25, 0.6, 0.3],
-			] as const) {
-				const bank = add(new SphereGeometry(1, 10, 5, 0, Math.PI * 2, 0, Math.PI / 2), mats.silt, x, 0, z);
-				bank.scale.set(sx, 0.07, sz);
-				bank.castShadow = false;
-			}
+			add(
+				siltBanks(
+					[
+						[-0.5, 0.45, 0.9, 0.5],
+						[0.45, 0.8, 0.8, 0.45],
+						[0.05, 0.25, 0.6, 0.3],
+					],
+					0.075,
+					4,
+				),
+				mats.silt,
+				0,
+				0,
+				0,
+			).castShadow = false;
+			// Pebbles the river dropped with it.
+			stones(
+				[
+					[-1.05, 0.07, 0.7, 0.13],
+					[-0.86, 0.06, 0.86, 0.09],
+					[0.98, 0.07, 1.05, 0.12],
+				],
+				23,
+				PALETTE.stone,
+			);
 			break;
 		}
 	}

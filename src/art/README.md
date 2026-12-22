@@ -171,6 +171,7 @@ npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
 KIT_SET=plants npm run art:kit -- <outDir>       # trees, bushes and scatter, burnt ones too
 KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, chests shut and open
+KIT_SET=odds npm run art:kit -- <outDir>         # signs, thresholds, toadstools and the fallen tree
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights
 KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir

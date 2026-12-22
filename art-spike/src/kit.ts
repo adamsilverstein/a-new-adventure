@@ -1,3 +1,4 @@
+import { runeShape } from '@art/kit/index';
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
 import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
 import type { BrainState } from '../../src/systems/guardian/brain';
@@ -5,6 +6,10 @@ import { kitBody } from '../../src/systems/guardian/troll-kit-body';
 import type { TrollState } from '../../src/systems/guardian/troll';
 import { createGuardianView } from '../../src/systems/guardian/views';
 import * as riverModule from '@art/kit/river/index';
+import { buildExitMarker, type ExitStyle } from '../../src/systems/world/exit-markers';
+import { createMaterials } from '../../src/systems/world/materials';
+import type { DoorTell } from '../../src/systems/world/rooms';
+import { buildTell } from '../../src/systems/world/tells';
 import { buildNpcView } from '../../src/systems/story/npcs';
 import { StashScene } from '../../src/systems/generation/stash-scene';
 import { PouchSack, RelicMarker } from '../../src/systems/loot/visuals';
@@ -334,6 +339,44 @@ for (const [kind, colour] of [['pot', 0xc0794a], ['crate', 0x9c7a4c], ['stone', 
 PROPS['tell things'] = () => row(1.4, kit.stump({ w: 0.8, h: 0.4, seed: 9 }), kit.billets({ seed: 4 }), kit.mallet());
 Object.assign(PIECES, PROPS);
 
+/** What the first batches left: signs, thresholds, toadstools and the fallen tree. */
+const odds = createMaterials();
+const door = (kind: DoorTell['kind']) => {
+	const g = buildTell({ kind, label: 'x' }, odds, false, 'north').group;
+	for (const o of ['tell-icon-anchor', 'tell-caption']) g.getObjectByName(o)?.removeFromParent();
+	return g;
+};
+const lit = (style: ExitStyle) => new Group().add(kit.door({ w: 2, seed: 3 }).frame, buildExitMarker(2, style, odds, 7).group);
+const ODDS: Record<string, (area: Area) => Object3D> = {
+	'sign and arm': () => PIECES.signpost!('village'),
+	'bank sign': () => kit.bank({ seed: 2 }),
+	'exit torches': () => lit('indoor'),
+	'path stones': () => lit('village'),
+	'waystone rune': () => {
+		const rune = new Mesh(runeShape(0.26, 0.05, 0.42), odds.waystoneRune);
+		rune.position.set(0, 1.35, 0.33);
+		return new Group().add(kit.standingStone({ w: 0.9, d: 0.7, h: 2.2, seed: 5 }), rune);
+	},
+	'seal rune': () => {
+		const rune = new Mesh(runeShape(0.55, 0.07, 0.9), odds.sealRune);
+		rune.position.set(0, 1.6, 0.27);
+		return new Group().add(kit.sealSlab({ w: 2.3, h: 2.9 }), rune);
+	},
+	'overgrown tell': () => door('overgrown'),
+	'silted tell': () => door('silted'),
+	'scorched tell': () => door('scorched'),
+	'collapsed tell': () => door('collapsed-floor'),
+	toadstools: () => row(0.95, ...[0, 1, 2].map((seed) => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed }))),
+	'giant toadstools': () => row(1.4, ...[3, 4].map((seed) => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed }))),
+	'burnt toadstools': () => row(0.8, ...[0, 1, 2].map((seed) => kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed, burnt: true }))),
+	'root ball': () => kit.rootBall({ w: 1.8, d: 1.6, h: 1.2, seed: 2 }),
+	'fallen crown': () => kit.fallenCrown({ w: 1.4, d: 1.2, h: 0.7, seed: 2 }),
+	'burnt tent': () => kit.burntTent({ w: 2.2, d: 1.8, h: 0.3, seed: 2 }),
+	portcullis: () => riverKit.portcullis({ w: 3.6, d: 0.4, h: 3.2, seed: 2 }),
+	'great trunk': () => kit.log({ w: 10, d: 1, h: 0.9, seed: 2 }),
+};
+Object.assign(PIECES, ODDS);
+
 function loose(geometry: BufferGeometry, color: number, y: number, lean = 0): Mesh {
 	const m = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2, flatShading: true }));
 	m.position.y = y;
@@ -464,6 +507,7 @@ window.__kit = {
 	plants: Object.keys(PLANTS),
 	villagers: Object.keys(VILLAGERS),
 	props: Object.keys(PROPS),
+	odds: Object.keys(ODDS),
 	show,
 	stats: () => {
 		let calls = 0;

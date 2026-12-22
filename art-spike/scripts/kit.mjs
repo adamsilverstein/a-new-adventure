@@ -10,6 +10,7 @@
  *   KIT_SET=plants npm run art:kit -- <outDir>  # only trees, bushes and scatter, burnt ones too
  *   KIT_SET=villagers npm run art:kit -- <outDir> # only the villagers, front and back
  *   KIT_SET=props npm run art:kit -- <outDir>   # props and loot, chests shut and open
+ *   KIT_SET=odds npm run art:kit -- <outDir>    # signs, thresholds, toadstools and the fallen tree
  *   KIT_ZOOM=3 ...                              # close up, to check the detail
  */
 import { mkdir, readFile } from 'node:fs/promises';
@@ -24,6 +25,7 @@ const SETS = {
 	guardians: 'guardians: each beat of the fight, outlined as in play, game camera pitch',
 	props: 'props and loot: chests shut and open, game camera pitch',
 	plants: 'trees, bushes and scatter, forest light, game camera pitch',
+	odds: 'signs, thresholds, toadstools and the fallen tree, game camera pitch',
 	villagers: 'villagers: every role, front and back, game camera pitch',
 };
 

@@ -69,6 +69,19 @@ describe('Cutaway', () => {
 		for (const m of [wall, hand]) expect(m.material).toBe(shared);
 	});
 
+	it('leaves a cut figure a little more solid than cut scenery, even on a shared material', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		const body = new Mesh(wall.geometry, shared);
+		body.position.copy(wall.position);
+		figure.add(body);
+		scene.add(figure);
+		new Cutaway().update(scene, camera, targets, heir, 1 / 60);
+		expect((wall.material as MeshStandardMaterial).opacity).toBe(0.22);
+		expect((body.material as MeshStandardMaterial).opacity).toBe(0.35);
+	});
+
 	it('keeps a cut copy glowing as its original does', () => {
 		const { scene, camera, wall, heir, shared, targets } = setup();
 		const cut = new Cutaway();

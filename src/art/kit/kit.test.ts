@@ -132,7 +132,7 @@ describe('kit', () => {
 	});
 
 	it('fills the block it stands for, neither short of it nor spilling over', () => {
-		// Solid blocks the heir walks round: what is drawn has to match what stops them.
+		// What is drawn has to match the block's own edges, whether it stops the heir or, burnt, is stepped over.
 		const cases: [string, (seed: number) => Object3D, { w: number; d: number }][] = [
 			['toadstool', (seed) => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed }), { w: 0.7, d: 0.7 }],
 			['giant toadstool', (seed) => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed }), { w: 1.1, d: 1.1 }],
@@ -147,6 +147,15 @@ describe('kit', () => {
 					expect.soft(got / want, `${name} ${seed} ${axis}`).toBeLessThan(1.25);
 				}
 			}
+		}
+	});
+
+	it('keeps burnt toadstools low, since the heir walks over their 0.15 m blocks', () => {
+		for (let seed = 1; seed <= 24; seed++) {
+			const { max } = new Box3().setFromObject(kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed, burnt: true }));
+			expect(max.y, `seed ${seed}`).toBeLessThanOrEqual(0.2);
+			// Still a cap and a stub, not a stain.
+			expect(max.y, `seed ${seed}`).toBeGreaterThan(0.1);
 		}
 	});
 

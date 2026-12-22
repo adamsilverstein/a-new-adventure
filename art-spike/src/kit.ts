@@ -1,5 +1,6 @@
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
 import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
+import { buildNpcView } from '../../src/systems/story/npcs';
 import { StashScene } from '../../src/systems/generation/stash-scene';
 import { PouchSack, RelicMarker } from '../../src/systems/loot/visuals';
 import { riverKit, BRIDGE_WATER_DEPTH, type BridgeCondition, type TrollPose } from '@art/kit/river/index';
@@ -187,6 +188,48 @@ const ENEMIES: Record<string, () => Object3D> = {
 };
 Object.assign(PIECES, ENEMIES);
 
+/** Trees, bushes and ground scatter, burnt ones too, shot with `KIT_SET=plants`. */
+const PLANTS: Record<string, () => Object3D> = {
+	'plant leafy': () => withHeir(kit.tree({ height: 4.2, seed: 2 })),
+	'plant pine': () => withHeir(kit.tree({ height: 4.5, pine: true, seed: 5 })),
+	'plant dead': () => withHeir(kit.grove({ w: 1.2, d: 1.2, h: 3, seed: 5, burnt: true })),
+	'plant bramble': () => withHeir(kit.bramble({ seed: 3 })),
+	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, 'forest'),
+	'plant line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
+	'plant line burnt': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3, burnt: true }),
+	'plant hedge': () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
+	'plant thicket': () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2 }),
+	'plant thicket burnt': () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2, burnt: true }),
+	'plant scatter village': () => kit.scatter({ w: 9, d: 9, area: 'village', seed: 3 }),
+	'plant scatter forest': () => kit.scatter({ w: 9, d: 9, area: 'forest', seed: 3 }),
+	'plant scatter burnt': () => kit.scatter({ w: 9, d: 9, seed: 3, burnt: true }),
+};
+Object.assign(PIECES, PLANTS);
+
+/** Villagers as story/ places them, front and back, shot with `KIT_SET=villagers`. */
+const VILLAGERS: Record<string, () => Object3D> = {};
+const ROLES = ['elder', 'child', 'shopkeeper', 'widow', 'woodcutter', 'ferryman', 'miller', 'miller-child', 'fisher-child'];
+for (const role of ROLES) {
+	VILLAGERS[role] = () => villager(role, 0, 0.35);
+	VILLAGERS[`${role} back`] = () => villager(role, 0, Math.PI * 0.8);
+}
+VILLAGERS['woodcutter 2'] = () => villager('woodcutter', 0, 0.35, 'woodcutter-2');
+VILLAGERS['woodcutter 2 back'] = () => villager('woodcutter', 0, Math.PI * 0.8, 'woodcutter-2');
+VILLAGERS['grown-ups by the heir'] = () => lineUp(['elder', 'woodcutter', 'miller']);
+VILLAGERS['children by the heir'] = () => lineUp(['child', 'miller-child', 'fisher-child']);
+Object.assign(PIECES, VILLAGERS);
+
+/** Villagers in a row with an adult heir at the end, for scale. */
+function lineUp(roles: string[]): Object3D {
+	const heir = buildHeir(lookFor(1, 2, 'adult'));
+	heir.group.position.x = 1.15;
+	return new Group().add(heir.group, ...roles.map((role, i) => villager(role, (i - 1.5) * 0.76, 0.1)));
+}
+
+function villager(role: string, x: number, facing: number, id = role): Object3D {
+	return buildNpcView({ id, role, x, z: 0, facing }).object;
+}
+
 /** Props and loot, chests shut and open, shot with `KIT_SET=props`. */
 const PROPS: Record<string, (area: Area) => Object3D> = {
 	'three pots': () => row(0.95, kit.pot({ seed: 3 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
@@ -363,6 +406,8 @@ window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
 	enemies: Object.keys(ENEMIES),
+	plants: Object.keys(PLANTS),
+	villagers: Object.keys(VILLAGERS),
 	props: Object.keys(PROPS),
 	show,
 	stats: () => {

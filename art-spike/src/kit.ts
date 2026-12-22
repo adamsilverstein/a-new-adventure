@@ -62,6 +62,7 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	rock: (a) => kit.rock({ w: 1.2, d: 1, h: 0.8, seed: 2 }, a),
 	'rock pile': (a) => kit.rockPile({ w: 2, d: 1.5, h: 0.6, seed: 3 }, a),
 	stump: () => kit.stump(),
+	'stump burnt': () => kit.stump({ burnt: true, seed: 2 }),
 	thicket: () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2 }),
 	'felled log': () => kit.log({ w: 5, d: 1.2, h: 1.1, seed: 2 }),
 	campfire: () => kit.campfire({ w: 1.2, d: 1.2, h: 0.3 }),
@@ -74,6 +75,16 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	shrine: () => kit.shrine().group,
 	'stash chest': () => kit.stashChest(),
 	'seal stone': () => kit.sealStone().group,
+	'loose stones': () =>
+		kit.stones({
+			at: [
+				[-0.6, 0.12, 0.6, 0.35],
+				[0.3, 0.16, 0.9, 0.45],
+				[0.8, 0.1, 0.4, 0.3],
+				[-0.1, 0.09, 1.5, 0.25],
+			],
+			seed: 11,
+		}),
 	pit: () => {
 		const g = new Group();
 		g.add(kit.pit({ w: 3, d: 2 }));

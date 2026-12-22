@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadNavigator, padAxes } from './padnav';
+import { arrowCommand, PadNavigator, padAxes } from './padnav';
 
 const pad = (...pressed: number[]) => Array.from({ length: 17 }, (_, i) => pressed.includes(i));
 
@@ -112,5 +112,25 @@ describe('padAxes', () => {
 		const poll = (mapping: GamepadMappingType) => new PadNavigator().poll(pad(), padAxes({ axes, mapping }), 0.016);
 		expect(poll('standard')).toEqual(['down', 'readBack']);
 		expect(poll('')).toEqual(['down']);
+	});
+});
+
+describe('arrowCommand', () => {
+	const all = (on: Parameters<typeof arrowCommand>[1]) => ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map((key) => arrowCommand(key, on));
+
+	it('moves off a slider or a checkbox with up and down, and leaves left and right to it', () => {
+		expect(all('slider')).toEqual(['up', 'down', null, null]);
+		expect(all('checkbox')).toEqual(['up', 'down', null, null]);
+	});
+
+	it('leaves the map, the tab row and the room line their own arrows', () => {
+		expect(all('map')).toEqual([null, null, null, null]);
+		expect(all('tab')).toEqual(['up', 'down', null, null]);
+		expect(all('line')).toEqual([null, null, 'left', 'right']);
+	});
+
+	it('is the d-pad anywhere else, and nothing for any other key', () => {
+		expect(all('other')).toEqual(['up', 'down', 'left', 'right']);
+		for (const key of ['PageDown', 'Home', 'End', '2', 'Enter']) expect(arrowCommand(key, 'slider')).toBeNull();
 	});
 });

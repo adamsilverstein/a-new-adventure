@@ -87,3 +87,23 @@ function active(buttons: readonly boolean[], axes: readonly number[]): Set<PadCo
 	if (readY > STICK) set.add('readOn');
 	return set;
 }
+
+export type ArrowCommand = 'up' | 'down' | 'left' | 'right';
+/** What an arrow key is pressed on: `line` is the Map tab's room line, which scrolls. */
+export type ArrowTarget = 'slider' | 'checkbox' | 'tab' | 'map' | 'line' | 'other';
+
+const ARROWS: Record<string, ArrowCommand> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
+
+/**
+ * The d-pad command an arrow key stands for, or null where the focused control handles the key itself (or the browser
+ * does). By `key`, so the number pad's arrows count too.
+ */
+export function arrowCommand(key: string, on: ArrowTarget): ArrowCommand | null {
+	const cmd = ARROWS[key];
+	if (!cmd || on === 'map') return null;
+	const sideways = cmd === 'left' || cmd === 'right';
+	// A browser's slider takes up and down as more and less, so only left and right are left to it.
+	if ((on === 'tab' || on === 'slider' || on === 'checkbox') && sideways) return null;
+	if (on === 'line' && !sideways) return null;
+	return cmd;
+}

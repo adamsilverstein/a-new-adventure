@@ -1,7 +1,10 @@
 import { cached } from './cache';
-import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
+import { stashChest } from './forest';
 import { ground, pit, scatter } from './ground';
-import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stones, stump, thicket, tree, treeLine, woodpile } from './nature';
+import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
+import { sealStone, shrine } from './monuments';
+import { bramble, grove, thicket, tree, treeLine } from './nature';
+import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
 import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
 
 /**
@@ -71,6 +74,6 @@ export const kit = {
 export type { Area, Footprint } from './nature';
 export type { FloorStyle, Rect } from './ground';
 export type { ChestPiece, DoorPiece } from './village';
-export type { GlowPiece } from './forest';
+export type { GlowPiece } from './monuments';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

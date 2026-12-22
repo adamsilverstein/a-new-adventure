@@ -1,6 +1,7 @@
 import { BoxGeometry, Color, ConeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, OctahedronGeometry, PlaneGeometry } from 'three';
 import { materials } from '../materials';
 import { PALETTE } from '../palette';
+import { addEarthWall } from './earth';
 import type { Area } from './nature';
 import { lumpy, Parts, patches, shape } from './parts';
 
@@ -164,21 +165,20 @@ function ashScatter({ w, d, seed, avoid }: { w: number; d: number; seed: number;
 export const HOLE_WALL_INSET = 0.012;
 
 /**
- * A pit: open-topped, its earth walls darkening to black, faces pointing
- * inwards only. Seen from outside the room it has nothing to show, so it
+ * A pit: open-topped, its earth walls (stones and roots showing) darkening to
+ * black, faces pointing inwards only. Seen from outside the room it has nothing to show, so it
  * never pokes out under a low wall (QA P3). Top at y = 0.
  */
 export function pit({ w, d, depth = 2.5, seed = 1 }: { w: number; d: number; depth?: number; seed?: number }): Group {
 	const p = new Parts(seed);
-	const wall = (len: number, at: [number, number, number], ry: number) =>
-		p.add(new PlaneGeometry(len, depth, Math.max(1, Math.round(len)), 2), { color: 0x050404, top: PALETTE.barkDark, at, rot: [0, ry, 0], tint: 0.04 });
 	// Just inside the hole's edge: on the edge itself a wall shares its plane with the side of the floor slab, and the two flicker (#435).
 	const hw = w / 2 - HOLE_WALL_INSET;
 	const hd = d / 2 - HOLE_WALL_INSET;
-	wall(w, [0, -depth / 2, -hd], 0);
-	wall(w, [0, -depth / 2, hd], Math.PI);
-	wall(d, [-hw, -depth / 2, 0], Math.PI / 2);
-	wall(d, [hw, -depth / 2, 0], -Math.PI / 2);
+	addEarthWall(p, hw * 2, depth, [0, 0, -hd], 0, true);
+	// The camera looks north, so it never sees the south wall.
+	addEarthWall(p, hw * 2, depth, [0, 0, hd], Math.PI, false);
+	addEarthWall(p, hd * 2, depth, [-hw, 0, 0], Math.PI / 2, true);
+	addEarthWall(p, hd * 2, depth, [hw, 0, 0], -Math.PI / 2, true);
 	p.add(new PlaneGeometry(w, d).rotateX(-Math.PI / 2), { color: 0x020202, at: [0, -depth, 0], tint: 0 });
 	const group = new Group();
 	group.name = 'kit:pit';

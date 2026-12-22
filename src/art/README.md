@@ -84,6 +84,11 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 | Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
 | Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` |
 
+Stone and wood are built from two sets of parts, so new pieces should start there:
+
+- `kit/carve.ts`: `hewn` and `Stone.cut` slice a convex block the way rock breaks, `Stone.chip` wears its edges, and `addMoss`, `addCracks`, `addLichen` and `addTuft` dress it. `Stone.topAt` gives the surface to lay moss on.
+- `kit/timber.ts`: `addBark` (ridged trunks), `addGrain` (sawn ends with rings), `addSplinters`, `addStub`, `addBrackets` and `addToadstool`. `lie` says which way the grain runs.
+
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
 
 ### Creatures (`creatures/`)

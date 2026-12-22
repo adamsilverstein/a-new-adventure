@@ -116,10 +116,17 @@ describe('kit', () => {
 		const xs = frame.filter((_, i) => i % 3 === 0 && frame[i + 1]! > 0.5).map(Math.abs);
 		expect(Math.min(...xs)).toBeCloseTo(w / 2 - DOOR_POST_INSET, 5);
 		expect(DOOR_POST_INSET).toBeGreaterThanOrEqual(0.02);
-		// A pit's east and west walls each lie in one plane, inside the hole's edge.
+		// A pit's walls stand inside the hole's edge, and what is dug out of them only comes further in.
 		const pit = positions(kit.pit({ w: 3, d: 2 }))[0]!;
-		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
-		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);
+		const reach = (axis: 0 | 2) => {
+			const at = pit.filter((_, i) => i % 3 === axis && pit[i - axis + 1]! > -2);
+			return [Math.min(...at), Math.max(...at)];
+		};
+		for (const [axis, half] of [[0, 1.5], [2, 1]] as const) {
+			const [low, high] = reach(axis);
+			expect(low).toBeCloseTo(HOLE_WALL_INSET - half, 5);
+			expect(high).toBeCloseTo(half - HOLE_WALL_INSET, 5);
+		}
 		expect(HOLE_WALL_INSET).toBeGreaterThanOrEqual(0.01);
 	});
 

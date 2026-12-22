@@ -1,6 +1,7 @@
-import { Box3, Mesh, type Object3D, Vector3 } from 'three';
+import { Box3, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
+import { LIGHTING } from '../lighting';
 import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
 import { kit, wellWater } from './index';
@@ -113,6 +114,24 @@ describe('kit', () => {
 			expect.soft(box.max.z - box.min.z, `${name} depth`).toBeLessThanOrEqual(fp.d + 1.2);
 			expect.soft(box.min.y, `${name} bottom`).toBeGreaterThanOrEqual(-0.35);
 			expect.soft(box.max.y, `${name} top`).toBeLessThanOrEqual(fp.h * tall);
+		}
+	});
+
+	it('keeps the sun off the floor inside a house, which shows when the house fades', () => {
+		const { azimuth, elevation } = LIGHTING.village.sun;
+		const toSun = new Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
+		for (const f of [{ w: 10, d: 5, h: 3.5, seed: 4 }, { w: 12, d: 4, h: 3.5, seed: 32 }, { w: 4, d: 8, h: 3.5, seed: 1 }]) {
+			const house = kit.house(f);
+			house.updateMatrixWorld(true);
+			const ray = new Raycaster();
+			let lit = 0;
+			// Just above the floor, since the shadow bias hides a caster lying on it. Near the walls the sun can slip in under the footing.
+			for (let x = 0.8 - f.w / 2; x <= f.w / 2 - 0.8; x += 0.25) for (let z = 0.8 - f.d / 2; z <= f.d / 2 - 0.8; z += 0.25) {
+				ray.set(new Vector3(x, 0.05, z), toSun);
+				// Shadows are drawn from the faces turned away from the sun: the ones a ray towards it meets from the front.
+				if (!ray.intersectObject(house).length) lit++;
+			}
+			expect(lit, `${f.w} by ${f.d}`).toBe(0);
 		}
 	});
 

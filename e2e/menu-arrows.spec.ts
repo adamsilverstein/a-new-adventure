@@ -83,6 +83,76 @@ test('left and right still set the game speed, and up and down leave it there th
 	expect(await saved()).toBeCloseTo(0.95);
 });
 
+test('no page key, and no arrow with Ctrl, Alt or Cmd, changes a slider that has focus', async ({ page }) => {
+	await bootGame(page, 'menu-arrows-page-keys', 'renderer=none');
+	await openMenu(page);
+	// Halfway, so a step either way would show.
+	const middle = await page.locator('#panel-settings input[type=range]').evaluateAll((all) =>
+		all.map((e) => {
+			const input = e as HTMLInputElement;
+			input.value = String((Number(input.min) + Number(input.max)) / 2);
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+			return input.id;
+		}),
+	);
+	expect(middle.length).toBeGreaterThan(3);
+	const before = await settings(page);
+	const arrows = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+	const pages = ['PageUp', 'PageDown', 'Home', 'End'];
+	const keys = [...pages, ...pages.map((k) => `Shift+${k}`), ...['Control', 'Alt', 'Meta'].flatMap((m) => [...arrows, ...pages].map((k) => `${m}+${k}`))];
+	const changed: string[] = [];
+	for (const id of middle) {
+		const slider = page.locator(`#${id}`);
+		await slider.focus();
+		for (const key of keys) {
+			const was = await slider.inputValue();
+			await page.keyboard.press(key);
+			if ((await slider.inputValue()) !== was) changed.push(`${id} ${key}`);
+			await expect(slider, `after ${key}`).toBeFocused();
+		}
+	}
+	expect(changed).toEqual([]);
+	expect(await settings(page)).toEqual(before);
+	// On purpose still works.
+	const speed = page.locator('#setting-gameSpeed');
+	await speed.focus();
+	await page.keyboard.press('ArrowRight');
+	expect((await settings(page)).gameSpeed).toBeGreaterThan(before.gameSpeed as number);
+});
+
+test('the page keys scroll the settings from a slider as they do from a checkbox', async ({ page }) => {
+	await bootGame(page, 'menu-arrows-scroll', 'renderer=none');
+	await openMenu(page);
+	const panel = page.locator('#panel-settings');
+	/** Where each key leaves the list, starting halfway down it. */
+	const from = async (on: string) => {
+		const ends: Record<string, number> = {};
+		for (const key of ['PageUp', 'PageDown', 'Home', 'End']) {
+			await page.locator(on).first().focus();
+			await panel.evaluate((e) => void (e.scrollTop = (e.scrollHeight - e.clientHeight) / 2));
+			const start = await panel.evaluate((e) => e.scrollTop);
+			await page.keyboard.press(key);
+			// A browser's own scroll is eased: wait until it has moved and come to rest.
+			await expect.poll(() => panel.evaluate((e) => e.scrollTop)).not.toBe(start);
+			await panel.evaluate(async (e) => {
+				for (let last = -1, still = 0; still < 10; still = e.scrollTop === last ? still + 1 : 0) {
+					last = e.scrollTop;
+					await new Promise((r) => requestAnimationFrame(r));
+				}
+			});
+			ends[key] = await panel.evaluate((e) => Math.round(e.scrollTop));
+		}
+		return ends;
+	};
+	const checkbox = await from('#panel-settings input[type=checkbox]');
+	const slider = await from('#setting-gameSpeed');
+	// How much of a page a browser keeps in view differs by system, so not to the pixel.
+	const near = (await panel.evaluate((e) => e.clientHeight)) / 10;
+	for (const [key, at] of Object.entries(checkbox)) expect(Math.abs(slider[key]! - at), `${key}: ${slider[key]} from a slider, ${at} from a checkbox`).toBeLessThan(near);
+	expect((await settings(page)).gameSpeed).toBe(1);
+});
+
 test('up and down walk the heirs on the Family tab and the rooms on the Map tab, and left and right switch tabs', async ({ page }) => {
 	const kingdom = 'menu-arrows-tabs';
 	await page.addInitScript(([k, save]) => localStorage.setItem(`ana:kingdom:${k}`, save!), [kingdom, JSON.stringify(threeGenerations(kingdom))] as const);

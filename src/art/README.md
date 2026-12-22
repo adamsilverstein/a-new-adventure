@@ -86,6 +86,11 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 | Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
 | Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
+Stone and wood are built from two sets of parts, so new pieces should start there:
+
+- `kit/carve.ts`: `hewn` and `Stone.cut` slice a convex block the way rock breaks, `Stone.chip` wears its edges, and `addMoss`, `addCracks`, `addLichen` and `addTuft` dress it. `Stone.topAt` gives the surface to lay moss on.
+- `kit/timber.ts`: `addBark` (ridged trunks), `addGrain` (sawn ends with rings), `addSplinters`, `addStub`, `addBrackets` and `addToadstool`. `lie` says which way the grain runs.
+
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
 
 Everything leafy is built from `kit/foliage.ts`: `addClump` (a dark core shingled with folded leaves), `addTrunk` (ridged bark and roots), `limb`, `addPineBoughs`, `addBriar`, and the tufts and ferns of `scatter`. Its leaves are single-sided and face outwards, so a shape that will be seen from behind needs `materials.cloth`. A forest room has about 80 m of `treeLine` at up to 300 triangles a metre (tested), drawn twice with shadows, so spend detail on single trees (`rich`) before boundaries.

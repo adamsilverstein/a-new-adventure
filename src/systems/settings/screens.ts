@@ -254,9 +254,9 @@ function viewTop(panel: HTMLElement): number {
 /**
  * The Map tab: known rooms on a grid, each a button that shows its details below. Returns a call that
  * writes the shown room's line again and, if that room has focus and was in view, keeps it in view, for
- * when the layout turns short or tall under it (#375).
+ * when the layout turns short or tall under it (#375). `onLine` runs each time the line may have changed.
  */
-export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>): (opts?: { here?: boolean }) => void {
+export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom[], rooms: Record<RoomId, RoomDef>, onLine: () => void = () => {}): (opts?: { here?: boolean }) => void {
 	grid.replaceChildren();
 	if (!known.length) return () => {};
 	const minX = Math.min(...known.map((r) => r.cell.x));
@@ -379,6 +379,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			detail.textContent = line(room);
 			// A short screen's line scrolls (#516): a new room's line reads from its start.
 			detail.scrollTop = 0;
+			onLine();
 			reveal();
 			inView = true;
 			settle();
@@ -395,6 +396,7 @@ export function renderMap(grid: HTMLElement, detail: HTMLElement, known: MapRoom
 			detail.textContent = text;
 			detail.scrollTop = 0;
 		}
+		onLine();
 		// The panel and the line have new sizes too, so a room with focus may have gone under one of them.
 		if (opts?.here && revealHere) {
 			revealHere();

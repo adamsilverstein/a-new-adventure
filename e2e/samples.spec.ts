@@ -16,6 +16,27 @@ test('the recorded samples decode after the first gesture and the cues play them
 	await expect.poll(async () => (await page.evaluate(audio)).sounded).toBe(before + 1);
 });
 
+test("the music's instruments download when the heir leaves the village, not before (#474)", async ({ page }) => {
+	const fetched: string[] = [];
+	page.on('request', (r) => {
+		const file = /\/((?:gtr|clar|vln)-\d+)-[\w-]+\.mp3$/.exec(r.url())?.[1];
+		if (file) fetched.push(file);
+	});
+	await bootGame(page, 'samples-music', 'renderer=none');
+	await page.keyboard.press('KeyE');
+	// The effects are in and the music is playing: whatever the village needs has been asked for.
+	await page.waitForFunction(() => {
+		const g = window.__game as unknown as { audio: Audio; music: { notes?: number } };
+		return g.audio.samples === 24 && (g.music.notes ?? 0) > 0;
+	});
+	expect(fetched).toEqual([]);
+	await page.evaluate(() => window.__game!.do('enterRoom', 'forest-edge'));
+	await page.waitForFunction(() => (window.__game as unknown as { music: { recorded: boolean } }).music.recorded);
+	// 13 guitar, 8 clarinet and 7 violin notes, each asked for once.
+	expect(fetched).toHaveLength(28);
+	expect(new Set(fetched).size).toBe(28);
+});
+
 test('the pause menu credits every recording, with its author and licence (#474)', async ({ page }) => {
 	await bootGame(page, 'samples-credits', 'renderer=none');
 	await page.evaluate(() => window.__game!.do('openMenu'));

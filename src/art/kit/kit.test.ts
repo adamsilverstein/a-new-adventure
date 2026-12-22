@@ -174,6 +174,36 @@ describe('kit', () => {
 	});
 });
 
+describe('plants', () => {
+	const triangles = (o: Object3D) => meshes(o).reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
+	const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+
+	it.each([
+		['leafy tree', 900, (seed: number) => kit.tree({ seed })],
+		['pine', 400, (seed: number) => kit.tree({ seed, pine: true })],
+		['bramble', 450, (seed: number) => kit.bramble({ seed })],
+		// A forest room has about 80 m of these.
+		['tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed })],
+		['hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed })],
+	] as const)('%s stays under %i triangles', (name, most, make) => {
+		for (const seed of seeds) expect(triangles(make(seed)) / (name.includes('per metre') ? 10 : 1), `seed ${seed}`).toBeLessThanOrEqual(most);
+	});
+
+	it('keeps a bramble too small for the camera cutaway to fade', () => {
+		// Cutaway skips anything under 0.75 m: a hedge row must stay solid while the heir stands behind it.
+		for (const seed of seeds) {
+			const g = meshes(kit.bramble({ seed }))[0]!.geometry;
+			expect(g.boundingSphere!.radius, `seed ${seed}`).toBeLessThan(0.75);
+		}
+	});
+
+	it('stands every trunk and bush on the ground', () => {
+		for (const piece of [kit.tree(), kit.tree({ pine: true }), kit.treeLine({ w: 8, d: 0.5, h: 3 }), kit.thicket({ w: 3, d: 2, h: 1.6 }), kit.bramble()]) {
+			expect(new Box3().setFromObject(piece).min.y).toBeLessThanOrEqual(0.02);
+		}
+	});
+});
+
 describe('burnt pieces (scorched rooms)', () => {
 	const greenish = (o: Object3D) => {
 		let green = 0;

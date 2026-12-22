@@ -18,7 +18,8 @@ export class Soup {
 	private readonly verts: number[] = [];
 
 	tri(a: V3, b: V3, c: V3): this {
-		this.verts.push(...a, ...b, ...c);
+		// Spelled out: spreading here is a sixth of a house's build time.
+		this.verts.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
 		return this;
 	}
 

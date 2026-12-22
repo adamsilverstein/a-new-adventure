@@ -123,6 +123,32 @@ describe('burnt variants', () => {
 	});
 });
 
+describe('repeated pieces', () => {
+	it('stay thrifty: rooms hold several', () => {
+		for (const seed of [1, 2, 3, 4, 5]) {
+			expect(tris(riverKit.willow({ seed }))).toBeLessThan(1300);
+			expect(tris(riverKit.cairn({ seed }))).toBeLessThan(900);
+			expect(tris(riverKit.reeds({ w: 2, d: 0.6, seed }))).toBeLessThan(900);
+			// The longest bed in a room, and one far past it.
+			expect(tris(riverKit.reeds({ w: 1.3, d: 7.3, seed }))).toBeLessThan(3500);
+			expect(tris(riverKit.reeds({ w: 8, d: 8, seed }))).toBeLessThan(8500);
+		}
+	});
+});
+
+describe('boat', () => {
+	it('keeps its lining above the ground it is drawn up on, and turns over when capsized', () => {
+		// The boards amidships, seen from above: nothing of the ground shows through.
+		expect(count(riverKit.boat(), (x, y, z) => Math.abs(x) < 0.3 && Math.abs(z) < 1 && y > 0.03 && y < 0.1)).toBeGreaterThan(0);
+		const up = new Box3().setFromObject(riverKit.boat());
+		const over = new Box3().setFromObject(riverKit.boat({ capsized: true }));
+		for (const box of [up, over]) {
+			expect(box.max.z - box.min.z).toBeCloseTo(3, 0);
+			expect(box.max.y).toBeLessThan(0.6);
+		}
+	});
+});
+
 describe('bridge', () => {
 	const gaps = [[-2.5, -1.5]] as const;
 	const deckIn = (o: Object3D, z0: number, z1: number) => count(o, (x, y, z) => Math.abs(y) < 0.002 && Math.abs(x) < 1.6 && z > z0 && z < z1);
@@ -157,6 +183,19 @@ describe('mill', () => {
 		const after = new Box3().setFromObject(m.wheel, true);
 		// A wheel spinning about its axle keeps its footprint.
 		expect(after.max.y - after.min.y).toBeCloseTo(before.max.y - before.min.y, 0);
+	});
+
+	it('keeps to the kit budget at the size the room builds it, whole or burnt', () => {
+		for (const burnt of [false, true]) {
+			const m = riverKit.mill({ w: 6, d: 6, h: 3.6, seed: 3, burnt });
+			const wheel = tris(m.wheel);
+			expect(wheel).toBeLessThan(1200);
+			expect(tris(m.group) - wheel).toBeLessThan(4000);
+		}
+	});
+
+	it('loses paddles in a fire', () => {
+		expect(tris(riverKit.mill({ burnt: true }).wheel)).toBeLessThan(tris(riverKit.mill().wheel));
 	});
 });
 

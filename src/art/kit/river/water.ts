@@ -1,8 +1,11 @@
-import { BoxGeometry, CircleGeometry, Color, ConeGeometry, CylinderGeometry, DodecahedronGeometry, Group, PlaneGeometry, SphereGeometry } from 'three';
+import { BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Group, PlaneGeometry } from 'three';
+import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
 import { lumpy, Parts } from '../parts';
 import { parts, RIVER, wrap } from './common';
+import { Faces, pebble, type Point } from './joinery';
+import { addClump } from './plants';
 
 /** Water surface heights below the floor (y = 0): open water and a wadeable ford. */
 export const WATER_LEVEL = { deep: -0.22, shallow: -0.1 } as const;
@@ -190,19 +193,50 @@ export function animateWater(piece: WaterPiece, t: number, speed = 0.5): void {
 	else piece.flow.position.z = s;
 }
 
-/** A silt bar left by falling water: a low sandy mound with driftwood and a few reeds. */
+/** A silt bar left by falling water: a rippled sandy mound with driftwood, pebbles and a few reeds. */
 export function sandbar({ w, d, seed = 1 }: { w: number; d: number; seed?: number }): Group {
 	const p = parts(seed);
-	p.add(lumpy(new SphereGeometry(0.5, 10, 4, 0, Math.PI * 2, 0, Math.PI / 2), 0.12, seed), { color: RIVER.siltDark, top: RIVER.silt, at: [0, 0, 0], scale: [w, 0.5, d] });
-	const n = Math.max(2, Math.round((w * d) / 3));
-	for (let i = 0; i < n; i++) {
-		const x = (p.rng.next() - 0.5) * w * 0.6;
-		const z = (p.rng.next() - 0.5) * d * 0.6;
-		if (p.rng.next() < 0.5) {
-			p.add(new CylinderGeometry(0.06, 0.08, 0.8 + p.rng.next() * 0.8, 5), { color: 0x8a7a68, top: 0xb8a890, at: [x, 0.16, z], rot: [0, p.rng.next() * 3, Math.PI / 2] });
-		} else {
-			for (let k = 0; k < 4; k++) p.add(new ConeGeometry(0.03, 0.5 + p.rng.next() * 0.3, 3, 1, true), { color: RIVER.reed, top: RIVER.reedTop, at: [x + (k - 1.5) * 0.05, 0.4, z], rot: [(k - 1.5) * 0.12, 0, (k - 1.5) * 0.1] });
+	// Rings from the waterline in, each a ripple the water left: a wet dark skirt, then dry sand.
+	const sides = 16;
+	const edge = Array.from({ length: sides }, () => 0.9 + p.rng.next() * 0.1);
+	const rings: [number, number][] = [[1, -0.02], [0.86, 0.07], [0.8, 0.055], [0.62, 0.15], [0.55, 0.135], [0.34, 0.22], [0, 0.24]];
+	const at = (k: number, i: number): Point => {
+		const a = (i / sides) * Math.PI * 2;
+		const [r, y] = rings[k]!;
+		const e = r * (r ? edge[i % sides]! : 1);
+		return [(Math.sin(a) * w * e) / 2, y, (Math.cos(a) * d * e) / 2];
+	};
+	for (let k = 0; k < rings.length - 1; k++) {
+		const f = new Faces();
+		for (let i = 0; i < sides; i++) {
+			if (k === rings.length - 2) f.tri(at(k, i), at(k, i + 1), at(k + 1, i));
+			else f.quad(at(k, i), at(k, i + 1), at(k + 1, i + 1), at(k + 1, i));
 		}
+		p.add(f.build(), { color: k ? 0xb8a678 : RIVER.siltDark, top: k ? 0xd4c69a : RIVER.silt, tint: 0.05 });
+	}
+	/** The sand's height at a share of the way out to the edge. */
+	const sand = (r: number) => 0.24 * (1 - r) ** 0.8;
+	const spot = (reach: number): [number, number, number] => {
+		const a = p.rng.next() * Math.PI * 2;
+		const r = reach * Math.sqrt(p.rng.next());
+		return [(Math.sin(a) * w * r) / 2, sand(r), (Math.cos(a) * d * r) / 2];
+	};
+	const n = Math.max(2, Math.round((w * d) / 3));
+	const small = Math.min(1, Math.min(w, d));
+	for (let i = 0; i < n; i++) {
+		const [x, y, z] = spot(0.55);
+		if (i % 2 === 0) {
+			// Driftwood: a bleached, crooked limb with a snapped side branch.
+			const l = (0.45 + p.rng.next() * 0.35) * small;
+			const rot: Point = [0, p.rng.next() * 3, 0];
+			p.add(tapered([[-l, 0.02, 0], [-l * 0.3, 0.07, 0.06], [l * 0.4, 0.05, -0.05], [l, 0.12, 0.03]], 0.075, 0.02, 5, 5), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
+			p.add(tapered([[-l * 0.2, 0.08, 0.04], [0.05, 0.16, 0.16], [l * 0.35, 0.3, 0.2]], 0.04, 0.012, 3, 4), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
+		} else addClump(p, x, z, 0.75, false, 5, y);
+	}
+	for (let i = 0; i < 3 + n * 2; i++) {
+		const [x, y, z] = spot(0.92);
+		const r = (0.05 + p.rng.next() * 0.08) * (0.6 + small * 0.4);
+		p.add(pebble(p.rng, r, r * 0.9, 6), { color: PALETTE.stoneDark, top: i % 2 ? PALETTE.stone : 0xb8b0a0, at: [x, y - 0.02, z] });
 	}
 	return wrap('kit:sandbar', p);
 }

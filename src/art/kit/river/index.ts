@@ -1,6 +1,8 @@
 import { cached } from '../cache';
-import { boat, bridge, cairn, deckPlank, tollPost } from './bridge';
+import { boat } from './boat';
+import { bridge, deckPlank } from './bridge';
 import { reedCaster } from './caster';
+import { cairn, tollPost } from './markers';
 import { mill } from './mill';
 import { reeds, willow, willows } from './plants';
 import { boulder, troll } from './troll';

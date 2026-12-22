@@ -13,12 +13,6 @@ const meshes = (o: Object3D): Mesh[] => {
 const lit = (o: Object3D) => meshes(o).filter((m) => (m.material as MeshStandardMaterial).isMeshStandardMaterial);
 
 describe('the stag and fawn views', () => {
-	it.each(FORMS)('%s never fades when it stands between the camera and the heir', (form) => {
-		const solid = meshes(createGuardianView(form).group).filter((m) => !(m.material as MeshStandardMaterial).transparent && m.geometry.type !== 'SphereGeometry');
-		expect(solid.length).toBeGreaterThan(20);
-		expect(solid.every((m) => m.userData.noCutaway)).toBe(true);
-	});
-
 	it.each(FORMS)('%s glows red through a wind-up, white on a hit, and tints nobody else', (form) => {
 		const view = createGuardianView(form);
 		const other = createGuardianView(form);
@@ -28,12 +22,53 @@ describe('the stag and fawn views', () => {
 		view.flash();
 		view.animate(1 / 60, 'circle', null, 0);
 		expect(hide.emissive.getHex()).toBe(0xffffff);
+		// The flash fades to nothing, and so does a tell that ends without one.
+		for (let i = 0; i < 12; i++) view.animate(1 / 60, 'circle', null, 0);
+		expect(hide.emissive.getHex()).toBe(0);
+		view.animate(1 / 60, 'charge-tell', 0.5, 0);
+		expect(hide.emissive.getHex()).not.toBe(0);
+		view.animate(1 / 60, 'charge', null, 0);
+		expect(hide.emissive.getHex()).toBe(0);
 		expect((lit(other.group)[0]!.material as MeshStandardMaterial).emissive.getHex()).toBe(0);
 		// The models are shared, so a view that goes leaves the geometry for the next.
 		let disposed = 0;
 		for (const m of lit(view.group)) m.geometry.addEventListener('dispose', () => disposed++);
 		view.dispose();
 		expect(disposed).toBe(0);
+	});
+
+	it.each(FORMS)('%s wears its outline, one per limb, all through the fight', (form) => {
+		const view = createGuardianView(form);
+		for (const state of ['circle', 'charge-tell', 'charge', 'sweep-tell', 'dazed'] as const) {
+			view.animate(1 / 60, state, null, 0);
+			const shown = meshes(view.group).filter((m) => m.name === 'guardian:outline' && m.visible);
+			expect(shown).toHaveLength(12);
+		}
+	});
+
+	it.each(FORMS)('%s bends its knees: running, pawing and down on them', (form) => {
+		// The figure's torso holds four hips, each with a knee as its last child.
+		const kneesOf = (view: ReturnType<typeof createGuardianView>) => lit(view.group)[0]!.parent!.children.filter((c) => !(c instanceof Mesh)).slice(0, 4).map((hip) => hip.children.at(-1)!);
+		const view = createGuardianView(form);
+		const knees = kneesOf(view);
+		view.animate(1 / 60, 'circle', null, 0);
+		for (const k of knees) expect(Math.abs(k.rotation.x)).toBeLessThan(0.01);
+		const most = [0, 0, 0, 0];
+		for (let i = 0; i < 60; i++) {
+			view.animate(1 / 60, 'charge', null, 9);
+			knees.forEach((k, n) => (most[n] = Math.max(most[n]!, Math.abs(k.rotation.x))));
+		}
+		for (const m of most) expect(m).toBeGreaterThan(0.4);
+		let paw = 0;
+		for (let i = 0; i < 30; i++) {
+			view.animate(1 / 60, 'charge-tell', 0.5, 0);
+			paw = Math.max(paw, knees[0]!.rotation.x);
+		}
+		expect(paw).toBeGreaterThan(0.6);
+		for (let i = 0; i < 180; i++) view.animate(1 / 60, 'kneel', null, 0);
+		expect(knees[0]!.rotation.x).toBeGreaterThan(2);
+		expect(knees[1]!.rotation.x).toBeGreaterThan(2);
+		expect(knees[2]!.rotation.x).toBeLessThan(-0.4);
 	});
 
 	it.each(FORMS)('%s kneels with its outline off and stays above the ground', (form) => {

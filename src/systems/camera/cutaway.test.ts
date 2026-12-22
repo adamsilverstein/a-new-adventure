@@ -51,6 +51,37 @@ describe('Cutaway', () => {
 		expect(cut.count).toBe(0);
 	});
 
+	it('fades a figure whole when any part of it is in the way, and brings it all back', () => {
+		const { scene, camera, wall, other, heir, shared, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		const hand = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), shared);
+		const hidden = new Mesh(new BoxGeometry(0.2, 0.2, 0.2), shared);
+		hidden.visible = false;
+		figure.add(wall, hand, hidden);
+		scene.add(figure);
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		for (const m of [wall, hand]) expect((m.material as MeshStandardMaterial).transparent).toBe(true);
+		for (const m of [hidden, other]) expect(m.material).toBe(shared);
+		wall.position.x = 40;
+		cut.update(scene, camera, targets, heir, 0.3);
+		for (const m of [wall, hand]) expect(m.material).toBe(shared);
+	});
+
+	it('keeps a cut copy glowing as its original does', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
+		const cut = new Cutaway();
+		for (const [hex, intensity] of [[0x000000, 1], [0xff2a1a, 0.6], [0x000000, 1]] as const) {
+			shared.emissive.setHex(hex);
+			shared.emissiveIntensity = intensity;
+			cut.update(scene, camera, targets, heir, 1 / 60);
+			const copy = wall.material as MeshStandardMaterial;
+			expect(copy).not.toBe(shared);
+			expect([copy.emissive.getHex(), copy.emissiveIntensity]).toEqual([hex, intensity]);
+		}
+	});
+
 	it('tolerates sprites in the line of sight', () => {
 		const { scene, camera, heir, targets } = setup();
 		const label = new Sprite();

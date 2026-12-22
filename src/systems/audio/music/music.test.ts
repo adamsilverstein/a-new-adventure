@@ -224,6 +224,26 @@ describe('instruments (#255)', () => {
 		expect(ac.gains.some((g) => g.gain.value === ECHO_WET)).toBe(true);
 	});
 
+	it('switches to the recorded instruments when the last one loads, even on a later retry (#474)', async () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		const ready = vi.spyOn(SampleBank.prototype, 'musicReady', 'get').mockReturnValue(false);
+		try {
+			const fake = new FakeAudioContext();
+			const music = new Music(fake.asContext(), new Mixer(fake.asContext(), DEFAULT_SETTINGS), { noise: () => 0.5 });
+			music.setState({ ...CALM_VILLAGE, area: 'river' }, 0);
+			await Promise.resolve();
+			music.update(0);
+			expect(music.targetGains()).toMatchObject({ river: 1, riverBed: 0, riverGuest: 0 });
+			ready.mockReturnValue(true);
+			music.update(0.1);
+			expect(music.recorded).toBe(true);
+			expect(music.targetGains()).toMatchObject({ river: 0, riverBed: 1, riverGuest: 1 });
+		} finally {
+			load.mockRestore();
+			ready.mockRestore();
+		}
+	});
+
 	it('never fetches the recorded instruments when told not to, so a "before" render stays code-built (#474)', () => {
 		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
 		try {

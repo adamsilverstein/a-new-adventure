@@ -166,18 +166,19 @@ export class Music {
 
 	/**
 	 * Fetch the recorded instruments the first time the music leaves the
-	 * village (#474), and switch to them when they've all decoded. Until then,
-	 * and if any fails, the code-built stems play.
+	 * village (#474). Until they've all decoded, the code-built stems play.
 	 */
 	private askForRecorded(state: MusicState): void {
 		if (this.recordedAsked || this.recorded || this.opts.recorded === false || state.area === 'village') return;
 		this.recordedAsked = true;
-		const bank = sampleBank(this.ac);
-		void bank.loadMusic().then(() => {
-			if (!bank.musicReady) return;
-			this.recorded = true;
-			this.setState(this.state);
-		});
+		void sampleBank(this.ac).loadMusic();
+	}
+
+	/** Switch to the recorded instruments once the last has decoded, which may be on a retry after a room change. */
+	private useRecordedWhenReady(): void {
+		if (this.recorded || !this.recordedAsked || !sampleBank(this.ac).musicReady) return;
+		this.recorded = true;
+		this.setState(this.state);
 	}
 
 	/**
@@ -254,6 +255,7 @@ export class Music {
 	/** Schedule the notes due in the next lookahead window. */
 	update(now = this.ac.currentTime): void {
 		const t0 = this.opts.perfNow?.();
+		this.useRecordedWhenReady();
 		this.river.update(now);
 		const due = this.seq
 			.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002)

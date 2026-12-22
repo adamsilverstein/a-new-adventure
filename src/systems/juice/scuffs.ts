@@ -75,6 +75,8 @@ export class ScuffLayer {
 		this.mesh.receiveShadow = true;
 		// Its marks lie anywhere in the room, and move as they are added.
 		this.mesh.frustumCulled = false;
+		// After the floor, before every other see-through thing: it is sorted by one point for the whole room, so a mark could cover an enemy's warning ring.
+		this.mesh.renderOrder = -1;
 		this.group.add(this.mesh);
 		this.show();
 	}

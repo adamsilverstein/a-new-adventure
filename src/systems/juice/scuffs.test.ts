@@ -49,6 +49,14 @@ describe('scuffs', () => {
 		layer.dispose();
 	});
 
+	it('draws under every enemy\'s warning ring and shadow, wherever in the room its marks lie', () => {
+		const layer = new ScuffLayer();
+		layer.add(scuff(2), 1);
+		// Those draw at the default order, sorted by one point a mesh, which says nothing about a mesh as wide as the room.
+		expect(drawn(layer).meshes[0]!.renderOrder).toBeLessThan(0);
+		layer.dispose();
+	});
+
 	it.each(['scuff', 'scorch'] as const)('a %s fades out at its rim instead of ending in an edge, and is never pit-dark', (kind) => {
 		const layer = new ScuffLayer();
 		layer.add({ ...scuff(2), r: 0.8, kind }, 1);

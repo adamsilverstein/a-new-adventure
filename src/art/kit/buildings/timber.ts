@@ -1,8 +1,9 @@
-import { type BufferGeometry, CylinderGeometry, Group, IcosahedronGeometry, TorusGeometry } from 'three';
+import { type BufferGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, TorusGeometry, Vector2 } from 'three';
 import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import type { Footprint } from '../nature';
 import { lumpy, Parts } from '../parts';
+import { addBark, lie } from '../timber';
 import { cuts, moss, STONES, strut } from './masonry';
 import { gableRoof } from './roof';
 import { beam, block, board, cutout, type Face, foliage, jig, on, pick, Soup, stud, type V3, wrap } from './shapes';
@@ -283,8 +284,18 @@ export function plank({ w, h = 0.22, d = 0.12, seed = 1 }: { w: number; h?: numb
 export function signpost({ h, seed = 1 }: { h: number; seed?: number }): Group {
 	const p = new Parts(seed);
 	const { rng } = p;
-	p.add(tapered([[0, 0, 0], [0.025, h * 0.35, 0.015], [-0.02, h * 0.7, 0], [0, h, 0]], 0.115, 0.085, 5, 7), { color: PALETTE.timberDark, top: PALETTE.timber, tint: 0.12 });
-	p.add(new CylinderGeometry(0.02, 0.13, 0.16, 7), { color: PALETTE.timber, top: 0xb8864e, at: [0, h + 0.05, 0] });
+	// Bark on below, pared to clean wood above, where the arms are pegged.
+	const pare = h * 0.42;
+	addBark(p, lie([0, 0, 0], [0, 0, -0.012]), { length: pare, from: 0.125, to: 0.11, plates: 8, rows: 3, torn: 0.05 });
+	p.add(tapered([[0, pare - 0.03, 0], [-0.015, h * 0.7, 0.01], [0, h, 0]], 0.1, 0.085, 5, 8), { color: 0x7a4e30, top: 0xa87648, tint: 0.12 });
+	// A row of notches cut round it, and splits where it dried.
+	for (let i = 0; i < 8; i++) {
+		const a = (i / 8) * Math.PI * 2;
+		on(p, { yaw: a, out: 0.096 }, cutout([[-0.5, 0], [0, -0.5], [0.5, 0], [0, 0.5]], 0.008), { color: 0x3a2416, tint: 0, at: [0, pare + 0.12, 0], scale: [0.045, 0.09, 1] });
+	}
+	for (const [a, y, l] of [[0.3, 0.5, 0.2], [-0.7, 0.72, 0.16], [1.5, 0.6, 0.18]] as const) on(p, { yaw: a, out: 0.088 }, cutout([[-0.5, 0], [0, -0.5], [0.5, 0.1], [0, 0.5]], 0.01), { color: 0x3a2416, tint: 0, at: [0, h * y + 0.1, 0], scale: [0.018, h * l, 1] });
+	// A carved finial over a rope binding.
+	p.add(new LatheGeometry([[0.1, 0], [0.135, 0.015], [0.135, 0.045], [0.07, 0.075], [0.06, 0.095], [0.088, 0.13], [0.075, 0.17], [0.001, 0.215]].map(([r, y]) => new Vector2(r, y)), 8), { color: PALETTE.timber, top: 0xc08c54, at: [0, h - 0.02, 0], tint: 0.1 });
 	lashing(p, [0, h - 0.06, 0], 0.1, 3);
 	for (let i = 0; i < 6; i++) {
 		const a = (i / 6) * Math.PI * 2 + jig(rng, 0.2);
@@ -303,6 +314,9 @@ export function signArm({ seed = 1 }: { seed?: number } = {}): Group {
 	for (const s of [-1, 1]) {
 		const f: Face = { yaw: (s * Math.PI) / 2, out: 0.055 };
 		for (const [z, y, l] of [[0.5, 0.05, 0.5], [0.85, -0.06, 0.42]] as const) on(p, f, cutout([[-0.5, 0], [0, -0.5], [0.5, 0.1], [0, 0.5]], 0.008), { color: 0x4e2f1c, tint: 0.02, at: [-s * z, y, 0], scale: [l, 0.022, 1] });
+		// The point is cut back to pale wood, with a chevron carved behind it.
+		on(p, f, cutout([[1.29, -0.165], [1.56, 0], [1.29, 0.165]].map(([z, y]): [number, number] => [-s * z!, y!]), 0.012), { color: 0xc8965c, top: 0xe0b47c, tint: 0.04, at: [0, 0, 0] });
+		on(p, f, cutout([[1.05, -0.1], [1.17, 0], [1.05, 0.1], [1.1, 0.1], [1.22, 0], [1.1, -0.1]].map(([z, y]): [number, number] => [-s * z!, y!]), 0.01), { color: 0x4e2f1c, tint: 0.02, at: [0, 0, 0] });
 		for (const y of [-0.07, 0.07]) on(p, f, stud(), { color: PALETTE.iron, at: [-s * 0.14, y, 0], scale: [0.024, 0.024, 0.024] });
 	}
 	return wrap('kit:sign-arm', p);

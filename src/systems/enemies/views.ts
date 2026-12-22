@@ -76,7 +76,7 @@ const STRIDE = 5.5;
 const SWING = 0.65;
 /** Fastest walk the legs keep up with, m/s: a lunge or a knockback shouldn't make them blur. */
 const TOP_WALK = 4.5;
-/** Seconds without moving before the legs settle. Longer than a hit-stop, or the gap between steps in slow motion. */
+/** Seconds without moving before the legs settle. Longer than an ordinary hit-stop, or the gap between steps in slow motion. */
 const SETTLE = 0.12;
 
 export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: number): EnemyView {
@@ -117,7 +117,8 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		lastZ = group.position.z;
 		still += dt;
 		if (moved > 0.001) {
-			walked += Math.min(moved, TOP_WALK * still) * STRIDE;
+			// Time spent standing (a wind-up) doesn't count, or the lunge after it would skip a stride.
+			walked += Math.min(moved, TOP_WALK * (still < SETTLE ? still : dt)) * STRIDE;
 			still = 0;
 		}
 		gait += ((still < SETTLE ? 1 : 0) - gait) * Math.min(1, dt * 12);

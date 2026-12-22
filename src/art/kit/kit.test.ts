@@ -46,6 +46,10 @@ const PIECES: Record<string, () => Object3D> = {
 	planks: () => kit.planks(footprint),
 	banks: () => kit.banks(footprint),
 	stashChest: () => kit.stashChest(),
+	stashLid: () => kit.stashLid(),
+	flagpole: () => kit.flagpole(),
+	billets: () => kit.billets(),
+	mallet: () => kit.mallet(),
 	pit: () => kit.pit({ w: 3, d: 2 }),
 };
 

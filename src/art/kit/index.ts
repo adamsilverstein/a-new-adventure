@@ -1,8 +1,9 @@
 import { cached } from './cache';
-import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
+import { banks, outcrop, planks, sealStone, shrine, standingStone } from './forest';
 import { ground, pit, scatter } from './ground';
 import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stones, stump, thicket, tree, treeLine, woodpile } from './nature';
-import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
+import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
+import { banner, column, door, fence, house, plank, platform, slab, stall, stoneWall, tent, well } from './village';
 
 /**
  * The environment kit (#60): procedural village and forest pieces in the warm
@@ -44,6 +45,9 @@ export const kit = {
 	slab: cached('slab', slab),
 	shelf: cached('shelf', shelf),
 	trough: cached('trough', trough),
+	flagpole: cached('flagpole', flagpole),
+	billets: cached('billets', billets),
+	mallet: cached('mallet', mallet),
 	// Nature, both areas.
 	tree: cached('tree', tree),
 	grove: cached('grove', grove),
@@ -65,12 +69,14 @@ export const kit = {
 	banks: cached('banks', banks),
 	shrine,
 	stashChest: cached('stashChest', stashChest),
+	stashLid: cached('stashLid', stashLid),
 	sealStone,
 };
 
 export type { Area, Footprint } from './nature';
 export type { FloorStyle, Rect } from './ground';
-export type { ChestPiece, DoorPiece } from './village';
+export type { ChestPiece } from './props';
+export type { DoorPiece } from './village';
 export type { GlowPiece } from './forest';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

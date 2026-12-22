@@ -1,4 +1,5 @@
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
+import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
 import { riverKit, BRIDGE_WATER_DEPTH, type BridgeCondition, type TrollPose } from '@art/kit/river/index';
 import { Box3, Group, NeutralToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 
@@ -152,6 +153,30 @@ HOLES['river bank'] = { w: 12, d: 3.5 };
 for (const c of ['broken', 'mended', 'fallen']) HOLES[`bridge ${c}`] = { w: 10.4, d: 5 };
 Object.assign(PIECES, RIVER);
 
+/** Enemies as the game draws them, outline and all, shot with `KIT_SET=enemies`. */
+const ENEMIES: Record<string, () => Object3D> = {
+	rusher: () => withHeir(posed(createEnemyView('rusher', 0.5, 0.7))),
+	'rusher back': () => turned(posed(createEnemyView('rusher', 0.5, 0.7)), Math.PI * 0.8),
+	'rusher tell': () => posed(createEnemyView('rusher', 0.5, 0.7), 0.7),
+	'weak rusher': () => withHeir(posed(createEnemyView('weak-rusher', 0.45, 0.65))),
+	caster: () => withHeir(posed(createEnemyView('caster', 0.45, 0.65))),
+	'caster back': () => turned(posed(createEnemyView('caster', 0.45, 0.65)), Math.PI * 0.8),
+	'caster tell': () => posed(createEnemyView('caster', 0.45, 0.65), 0.7),
+	critter: () => withHeir(posed(createCritterView(0.28))),
+};
+Object.assign(PIECES, ENEMIES);
+
+function posed(view: EnemyView, tell: number | null = null): Object3D {
+	view.setTelegraph(tell);
+	view.animate(1 / 60, 1);
+	return turned(view.group, 0.35);
+}
+
+function turned(o: Object3D, y: number): Object3D {
+	o.rotation.y = y;
+	return o;
+}
+
 /** The bridge along x over a stretch of deep water, as in ruined-bridge; broken with a weak board in its middle gap. */
 function bridgeScene(condition: BridgeCondition): Object3D {
 	const g = new Group();
@@ -189,7 +214,7 @@ function withHeir(o: Object3D): Object3D {
 let ground: Object3D | null = null;
 let piece: Object3D | null = null;
 
-function show(name: string, area: Area = 'village') {
+function show(name: string, area: Area = 'village', zoom = 1) {
 	applyLighting(scene, area as LightingArea);
 	if (piece) scene.remove(piece);
 	if (ground) scene.remove(ground);
@@ -217,6 +242,7 @@ function show(name: string, area: Area = 'village') {
 	const target = new Vector3(0, box.max.y * 0.35, 0);
 	camera.position.set(0, target.y + dist * Math.sin(p), dist * Math.cos(p));
 	camera.lookAt(target);
+	camera.zoom = zoom;
 	camera.updateProjectionMatrix();
 	renderer.render(scene, camera);
 }
@@ -238,6 +264,7 @@ declare global {
 window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
+	enemies: Object.keys(ENEMIES),
 	show,
 	stats: () => {
 		let calls = 0;

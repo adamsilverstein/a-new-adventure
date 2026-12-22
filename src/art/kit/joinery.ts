@@ -103,6 +103,9 @@ function facing(faces: V3[][]): BufferGeometry {
 /** A rivet or nail head facing +z. Turn it with `rot`. */
 export const stud = (r = 0.018): BufferGeometry => shape(`stud:${r}`, () => new ConeGeometry(r, r * 0.8, 5, 1, true).rotateX(Math.PI / 2).translate(0, 0, r * 0.4));
 
+/** How far out of true `turned` leaves a vessel at angle `a`: a factor on its radius. */
+export const outOfTrue = (a: number, wobble: number, seed: number): number => 1 + wobble * (Math.sin(a * 2 + seed) + 0.6 * Math.sin(a * 3 + seed * 1.7));
+
 /** A lathe of [radius, y] points, bottom to top, a little out of true so it reads as thrown by hand. */
 export function turned(points: [number, number][], segments: number, wobble = 0, seed = 0): BufferGeometry {
 	const geo = new LatheGeometry(points.map(([r, y]) => new Vector2(r, y)), segments);
@@ -110,7 +113,7 @@ export function turned(points: [number, number][], segments: number, wobble = 0,
 	const pos = geo.getAttribute('position');
 	for (let i = 0; i < pos.count; i++) {
 		const a = Math.round((Math.atan2(pos.getX(i), pos.getZ(i)) / (Math.PI * 2)) * segments) * ((Math.PI * 2) / segments);
-		const k = 1 + wobble * (Math.sin(a * 2 + seed) + 0.6 * Math.sin(a * 3 + seed * 1.7));
+		const k = outOfTrue(a, wobble, seed);
 		pos.setXYZ(i, pos.getX(i) * k, pos.getY(i), pos.getZ(i) * k);
 	}
 	return geo;

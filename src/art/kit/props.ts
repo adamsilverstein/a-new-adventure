@@ -1,7 +1,7 @@
 import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometry, OctahedronGeometry, SphereGeometry, TorusGeometry, Vector2 } from 'three';
 import { tapered } from '../creatures/shapes';
 import { PALETTE } from '../palette';
-import { board, convex, hoop, prism, quilted, shade, stud, turned } from './joinery';
+import { board, convex, hoop, outOfTrue, prism, quilted, shade, stud, turned } from './joinery';
 import type { Footprint } from './nature';
 import { lumpy, Parts, PROUD } from './parts';
 
@@ -54,10 +54,16 @@ export function pot({ seed = 1 }: { seed?: number } = {}): Group {
 	// A painted zigzag round the band.
 	const mark = kind === 1 ? PALETTE.terracotta : 0xf0e4c8;
 	for (let i = 0; i < SEG; i++) {
-		const a = ((i + 0.5) / SEG) * Math.PI * 2;
-		const r = 0.334 * Math.cos(Math.PI / SEG) + 0.006;
+		// On the facet as thrown, out of true and all, just proud of the paint.
+		const corner = (n: number) => {
+			const a = (n / SEG) * Math.PI * 2;
+			const r = (0.334 + 0.005) * outOfTrue(a, wob, seed);
+			return [Math.sin(a) * r, Math.cos(a) * r] as const;
+		};
+		const [[x0, z0], [x1, z1]] = [corner(i), corner(i + 1)];
+		const on = (t: number, y: number): V3 => [x0 + (x1 - x0) * t, y, z0 + (z1 - z0) * t];
 		const up = i % 2 ? 1 : -1;
-		p.add(convex([[[-0.07, -0.042 * up, r], [0.07, -0.042 * up, r], [0, 0.042 * up, r]], [[0, 0, 0]]]), { color: mark, at: [0, 0.32, 0], rot: [0, a, 0], tint: 0.02 });
+		p.add(convex([[on(0.1, 0.32 - 0.042 * up), on(0.9, 0.32 - 0.042 * up), on(0.5, 0.32 + 0.042 * up)], [[0, 0.32, 0]]]), { color: mark, tint: 0.02 });
 	}
 	if (kind === 1) {
 		// Cloth tied down over the mouth, its hem flaring below the string.
@@ -297,7 +303,7 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 			const rotZ = sz > 0 ? ([0, 0, 0] as V3) : BACK;
 			for (const y of [foot + cap / 2 - 0.02, h - 0.06 - cap / 2]) {
 				board(body, cap, cap, 0.02, { ...rim, at: [sx * (w / 2 - cap / 2 + 0.013), y, sz * (d / 2 + 0.008)], rot: rotZ });
-				board(body, cap, cap, 0.02, { ...rim, at: [sx * (w / 2 + 0.008), y, sz * (d / 2 - cap / 2 + 0.016)], rot: rotX });
+				board(body, cap, cap, 0.02, { ...rim, at: [sx * (w / 2 + 0.008), y - 0.003, sz * (d / 2 - cap / 2 + 0.016)], rot: rotX });
 				body.add(stud(0.018), { color: rivet, at: [sx * (w / 2 - cap / 2 + 0.018), y, sz * (d / 2 + 0.017)], rot: rotZ });
 				body.add(stud(0.018), { color: rivet, at: [sx * (w / 2 + 0.017), y, sz * (d / 2 - cap / 2 + 0.016)], rot: rotX });
 			}

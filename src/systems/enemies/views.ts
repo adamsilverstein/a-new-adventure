@@ -96,7 +96,8 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		figure.scale.setScalar(kind === 'weak-rusher' ? 0.85 : 1);
 		model.legs.forEach((geometry, i) => {
 			const leg = new Mesh(geometry, body);
-			leg.castShadow = true;
+			// No shadow of its own: it stands in the body's, and each one is another draw call.
+			leg.name = 'enemy:leg';
 			leg.userData.noCutaway = true;
 			leg.position.set(i ? HIP[0] : -HIP[0], HIP[1], HIP[2]);
 			legs.push(leg);

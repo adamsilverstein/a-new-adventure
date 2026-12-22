@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test } from './game';
+import { bootGame, expect, smallWindow, test } from './game';
 
 /** Run a snippet against the live game. `g` is window.__game with ctx loosely typed. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -34,6 +34,7 @@ test('every forest stub builds', async ({ page }) => {
 	// Filled rooms take a second or two each to build and draw under software GL.
 	test.setTimeout(90_000);
 	const errors = trackErrors(page);
+	await smallWindow(page);
 	await bootGame(page, 'forest-stubs');
 	for (const id of FOREST) {
 		await page.evaluate((room) => window.__game!.do('enterRoom', room), id);

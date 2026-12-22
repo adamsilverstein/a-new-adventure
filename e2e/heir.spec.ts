@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+import { bootGame, expect, gotoGame, smallWindow, test, type GameHook } from './game';
 
 type Look = { seed: number; age: string; params: Record<string, number> };
 type HeirHook = GameHook & {
@@ -44,6 +44,7 @@ test('the art heir replaces the capsule and its clips follow the motor', async (
 
 test('generations 1-3 get different looks, young to old, saved and stable after reload', async ({ page }) => {
 	test.setTimeout(60_000);
+	await smallWindow(page);
 	await bootGame(page, 'heir-generations');
 	const seen = [await heir(page)];
 	await nextHeir(page);

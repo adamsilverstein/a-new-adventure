@@ -21,8 +21,8 @@ test('the pause menu credits every recording, with its author and licence (#474)
 	await page.evaluate(() => window.__game!.do('openMenu'));
 	const credits = page.locator('#settings-credits');
 	await expect(credits).toBeVisible();
-	await expect(credits).toContainText('The sound effects are made from these recordings.');
-	await expect(credits.locator('li')).toHaveCount(20);
+	await expect(credits).toContainText('The sound effects and some of the music are made from these recordings.');
+	await expect(credits.locator('li')).toHaveCount(22);
 	await expect(credits).toContainText('Wooden Stick Swing 1_4 by Joao_Janz (Freesound, CC0 1.0)');
 	await expect(credits).toContainText('50 RPG sound effects by Kenney (OpenGameArt, CC0 1.0)');
 	await expect(credits).toContainText('India Santoor by batchku (Freesound, CC0 1.0)');

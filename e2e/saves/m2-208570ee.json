@@ -1,0 +1,64 @@
+{
+	"version": 1,
+	"kingdomId": "m2-save",
+	"seed": 1,
+	"generation": 4,
+	"heir": {"name": "Petra", "generation": 4, "look": {"seed": 4032543406, "age": "young", "params": {"height": 0.681, "build": 0.882, "hairTone": 0.515, "skinTone": 0.936, "tunicShade": 0.999, "hairStyle": 0.126, "beard": 0.838}}},
+	"rooms": {
+		"village": {"stateId": "base", "changedInGeneration": 0, "visited": true, "cleared": [], "scuffs": []},
+		"pot-corridor": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"market-street": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"well-yard": {"stateId": "flooded", "changedInGeneration": 3, "visited": true, "cleared": [], "scuffs": [{"x": 6, "z": 0, "r": 1.09, "kind": "scorch", "generation": 2}]},
+		"ember-hollow": {"stateId": "cleared", "changedInGeneration": 2, "visited": true, "cleared": ["ember-chest"], "scuffs": []},
+		"bramble-path": {"stateId": "scorched", "changedInGeneration": 4, "visited": true, "cleared": [], "scuffs": [{"x": -8, "z": 0, "r": 1.09, "kind": "scorch", "generation": 3}]},
+		"mossy-bridge": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"old-shrine": {"stateId": "cleared", "changedInGeneration": 4, "visited": true, "cleared": [], "scuffs": []},
+		"sunken-path": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"thorn-maze": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"hunter-blind": {"stateId": "scorched", "changedInGeneration": 2, "visited": true, "cleared": [], "scuffs": [{"x": 0, "z": 6.5, "r": 1.11, "kind": "scorch", "generation": 1}]},
+		"woodcutter-camp": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"chapel": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"cellar": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"swarm-hive": {"stateId": "overgrown", "changedInGeneration": 3, "visited": false, "cleared": [], "scuffs": []},
+		"guardian-glade": {"stateId": "overgrown", "changedInGeneration": 4, "visited": true, "cleared": [], "scuffs": []},
+		"stag-approach": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"seal-stone": {"stateId": "base", "changedInGeneration": 0, "visited": true, "cleared": [], "scuffs": []},
+		"forest-edge": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []},
+		"back-alley": {"stateId": "base", "changedInGeneration": 0, "visited": true, "cleared": [], "scuffs": []},
+		"cracked-wall": {"stateId": "base", "changedInGeneration": 0, "visited": false, "cleared": [], "scuffs": []}
+	},
+	"bank": 35,
+	"inheritedChest": {"itemId": "founders-gauntlets", "note": {"text": "I fell in the bramble path. The bramble hedges burned down to stumps. We cleared the old shrine and left offerings by the chest. Thickets have closed the glade into a ring. Only the two paths lead out. The gauntlets are yours now.", "author": "Fenna"}, "opened": false},
+	"relics": [
+		{"id": "relic-1", "roomId": "hunter-blind", "position": {"x": 0, "y": 0, "z": 6.5}, "coins": 25, "generation": 1, "heirName": "Aldric"},
+		{"id": "relic-2", "roomId": "well-yard", "position": {"x": 6, "y": 0, "z": 0}, "coins": 12, "generation": 2, "heirName": "Cael"},
+		{"id": "relic-3", "roomId": "bramble-path", "position": {"x": -8, "y": 0, "z": 0}, "coins": 18, "generation": 3, "heirName": "Fenna"}
+	],
+	"items": ["founders-gauntlets", "ember-charm", "ancestor-blade"],
+	"finds": [
+		{"itemId": "founders-gauntlets", "generation": 1, "heirName": "Aldric", "roomId": "village", "source": "inherited-chest"},
+		{"itemId": "ember-charm", "generation": 1, "heirName": "Aldric", "roomId": "ember-hollow", "source": "chest"},
+		{"itemId": "ancestor-blade", "generation": 3, "heirName": "Fenna", "roomId": "old-shrine", "source": "stash"}
+	],
+	"stashes": [
+		{"id": "old-shrine:stash-chest", "roomId": "old-shrine", "propId": "stash-chest", "itemId": "ancestor-blade", "position": {"x": 0, "y": 0, "z": -2.2}, "hiddenBy": {"name": "Aldric", "generation": 1, "look": {"seed": 4116431501, "age": "young", "params": {"height": 0.061, "build": 0.306, "hairTone": 0.561, "skinTone": 0.446, "tunicShade": 0.272, "hairStyle": 0.618, "beard": 0.343}}}, "opensFrom": 3, "opened": true}
+	],
+	"guardians": {
+		"old-stag": {"met": [3], "fought": 1, "spared": 1, "slain": 0, "lastOutcome": "spared", "disposition": "friendly"}
+	},
+	"seals": {
+		"seal-stone": {"broken": true, "generation": 3, "heirName": "Fenna", "outcome": "spared"}
+	},
+	"history": [
+		{"generation": 1, "heirName": "Aldric", "cause": "died", "roomId": "hunter-blind", "coinsBanked": 0, "coinsLost": 21, "look": {"seed": 4116431501, "age": "young", "params": {"height": 0.061, "build": 0.306, "hairTone": 0.561, "skinTone": 0.446, "tunicShade": 0.272, "hairStyle": 0.618, "beard": 0.343}}, "changes": [{"roomId": "hunter-blind", "from": "base", "to": "scorched", "reason": "died"}, {"roomId": "old-shrine", "from": "base", "to": "overgrown", "reason": "visited"}, {"roomId": "ember-hollow", "from": "base", "to": "cleared", "reason": "visited"}]},
+		{"generation": 2, "heirName": "Cael", "cause": "died", "roomId": "well-yard", "coinsBanked": 35, "coinsLost": 12, "look": {"seed": 4066098644, "age": "adult", "params": {"height": 0.73, "build": 0.427, "hairTone": 0.4, "skinTone": 0.134, "tunicShade": 0.113, "hairStyle": 0.962, "beard": 0.191}}, "changes": [{"roomId": "well-yard", "from": "base", "to": "flooded", "reason": "died"}, {"roomId": "swarm-hive", "from": "base", "to": "overgrown", "reason": "time"}]},
+		{"generation": 3, "heirName": "Fenna", "cause": "died", "roomId": "bramble-path", "coinsBanked": 0, "coinsLost": 18, "look": {"seed": 4082876263, "age": "old", "params": {"height": 0.268, "build": 0.472, "hairTone": 0.107, "skinTone": 0.215, "tunicShade": 0.151, "hairStyle": 0.197, "beard": 0.279}}, "changes": [{"roomId": "bramble-path", "from": "base", "to": "scorched", "reason": "died"}, {"roomId": "old-shrine", "from": "overgrown", "to": "cleared", "reason": "visited"}, {"roomId": "guardian-glade", "from": "base", "to": "overgrown", "reason": "visited"}]}
+	],
+	"systems": {
+		"generation": {"pending": null, "changes": {"2": [{"roomId": "hunter-blind", "from": "base", "stateId": "scorched", "reason": "died"}, {"roomId": "old-shrine", "from": "base", "stateId": "overgrown", "reason": "visited"}, {"roomId": "ember-hollow", "from": "base", "stateId": "cleared", "reason": "visited"}], "3": [{"roomId": "well-yard", "from": "base", "stateId": "flooded", "reason": "died"}, {"roomId": "swarm-hive", "from": "base", "stateId": "overgrown", "reason": "time"}], "4": [{"roomId": "bramble-path", "from": "base", "stateId": "scorched", "reason": "died"}, {"roomId": "old-shrine", "from": "overgrown", "stateId": "cleared", "reason": "visited"}, {"roomId": "guardian-glade", "from": "base", "stateId": "overgrown", "reason": "visited"}]}, "pendingGrants": []},
+		"magic": {"offers": {"1": "heartwood-acorn", "2": "heartwood-acorn", "3": "fleet-feather", "4": "fleet-feather"}},
+		"loot": {"carried": null, "left": []},
+		"story": {"fired": {"chronicle.once-upon": {"count": 1, "lastGeneration": 1}, "chronicle.remembers": {"count": 1, "lastGeneration": 2}, "place.home": {"count": 3, "lastGeneration": 4}, "chronicle.stash": {"count": 1, "lastGeneration": 3}, "chronicle.left-coins": {"count": 1, "lastGeneration": 4}, "place.gate": {"count": 1, "lastGeneration": 4}}, "chronicle": {"generation": 4, "storyletId": "chronicle.left-coins"}},
+		"guardian": {"resolved": {"old-stag": {"generation": 3, "outcome": "spared"}}, "fought": {"old-stag": 3}}
+	}
+}

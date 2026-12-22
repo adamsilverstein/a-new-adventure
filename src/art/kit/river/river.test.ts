@@ -198,11 +198,34 @@ describe('troll', () => {
 	});
 });
 
+describe("the troll's detail", () => {
+	it('stays within a boss budget, with an outline for every mesh, the same every time', () => {
+		const t = riverKit.troll();
+		expect(tris(t.group)).toBeGreaterThan(5000);
+		expect(tris(t.group)).toBeLessThan(8000);
+		const outlines = Object.values(t.outlines);
+		expect(outlines).toHaveLength(t.meshes);
+		expect(outlines.reduce((n, g) => n + (g.index?.count ?? 0) / 3, 0)).toBeLessThan(2500);
+		expect(positions(t.group)).toEqual(positions(riverKit.troll().group));
+		expect(positions(t.group).flat().every(Number.isFinite)).toBe(true);
+	});
+
+	it('stands on the ground, and drops its club on it', () => {
+		const t = riverKit.troll();
+		expect(Math.abs(new Box3().setFromObject(t.rig.legL).min.y)).toBeLessThan(0.06);
+		t.pose('sit');
+		t.group.updateMatrixWorld(true);
+		expect(new Box3().setFromObject(t.rig.club, true).min.y).toBeGreaterThan(-0.4);
+	});
+});
+
 describe('reed-caster', () => {
 	it('is one mesh with the orb anchor held out in front', () => {
 		const c = riverKit.reedCaster();
 		expect(meshes(c.group)).toHaveLength(1);
 		expect(c.orb.position.z).toBeGreaterThan(0.4);
 		expect(c.orb.position.y).toBeGreaterThan(0.9);
+		expect(tris(c.group)).toBeLessThan(2500);
+		expect(positions(c.group)).toEqual(positions(riverKit.reedCaster().group));
 	});
 });

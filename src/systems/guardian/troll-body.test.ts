@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { BoxGeometry, Vector3 } from 'three';
+import { BoxGeometry, Mesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createTrollBody, loadTrollKit } from './troll-body';
 import { hull } from '@art/creatures/shapes';
@@ -31,6 +31,8 @@ describe("the troll's body", () => {
 		body.root.traverse((o) => void names.push(o.name));
 		expect(names.filter((n) => n.startsWith('kit:troll:'))).toHaveLength(7);
 		expect(names.filter((n) => n === 'guardian:troll:outline')).toHaveLength(7);
+		// camera/ must never fade it, or its tell with it.
+		body.root.traverse((o) => void (o instanceof Mesh && !o.name.includes('boulder') && expect(o.userData.noCutaway).toBe(true)));
 		// Every state poses without throwing, and the open hand ends up in front of it when it reaches.
 		for (const state of ['guard', 'stalk', 'slam-tell', 'slam', 'stuck', 'lob-tell', 'lob-recover', 'sweep-tell', 'sweep', 'stagger', 'kneel', 'friendly', 'fallen'] as const) {
 			body.pose({ realDt: 1 / 60, clock: 1, state, tell: 0.5, speed: 1, reach: 0 });

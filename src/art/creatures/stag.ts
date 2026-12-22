@@ -1,6 +1,7 @@
 import { type BufferGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry, SphereGeometry } from 'three';
 import { PALETTE } from '../palette';
 import { lumpy } from '../kit/parts';
+import { FERN, FERN_TIP, fern, flower } from './growth';
 import { loft, type Section, spike } from './loft';
 import { Creature, type Point, tapered } from './shapes';
 
@@ -51,8 +52,6 @@ const BONE = 0xb49c74;
 const BONE_TIP = 0xf6ecd2;
 const EYE = 0xfff4d8;
 const VINE = 0x4a5a26;
-const FERN = 0x3f7a34;
-const FERN_TIP = 0x8cc04a;
 
 const FAWN = 0xa0683a;
 const FAWN_DARK = 0x7c4c28;
@@ -379,23 +378,6 @@ function ear(c: Creature, s: number, length: number, coat: number, top: number, 
 	c.mass(new OctahedronGeometry(1, 1), { color: coat, top, at: at(0.55), rot: [0, s * 0.23, s * 0.32], scale: [length * 0.52, length * 0.24, 0.035] });
 	const [x, y, z] = at(0.52);
 	c.detail(new OctahedronGeometry(1, 1), { color: inside, at: [x + s * 0.004, y, z + 0.018], rot: [0, s * 0.23, s * 0.32], scale: [length * 0.38, length * 0.14, 0.03] });
-}
-
-/** An arching frond with leaflets down both sides, rooted at `at`. */
-function fern(c: Creature, at: Point, yaw: number, length: number): void {
-	const sx = Math.sin(yaw);
-	const sz = Math.cos(yaw);
-	const p = (t: number): Point => [at[0] + sx * length * t, at[1] + length * (0.95 * t - 0.75 * t * t), at[2] + sz * length * t];
-	c.detail(tapered([p(0), p(0.5), p(1)], 0.012, 0.004, 4, 3), { color: FERN });
-	for (let i = 1; i <= 5; i++) {
-		const t = i / 6;
-		for (const s of [-1, 1]) c.detail(...spike(p(t), [sz * s + sx * 0.6, 0.15, -sx * s + sz * 0.6], length * 0.38 * (1.15 - t), 0.03, FERN, FERN_TIP, 0.35));
-	}
-}
-
-function flower(c: Creature, at: Point): void {
-	c.detail(new OctahedronGeometry(0.032, 0), { color: 0xf8f4e8, at, scale: [1.3, 0.6, 1.3] });
-	c.detail(new OctahedronGeometry(0.015, 0), { color: 0xf0c040, at: [at[0], at[1] + 0.018, at[2]] });
 }
 
 interface LegLook {

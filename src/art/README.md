@@ -90,11 +90,14 @@ world/ picks a piece from the block's kind and area, and from its id where the i
 
 The enemies' models: `rusherModel(runt?)`, `casterModel()` and `critterModel()`. Each returns plain geometry in the vertex-coloured look, a `body` and an `outline` hull (the rusher adds two `legs`, the critter a `wing`). enemies/ adds the materials, tells and movement, and builds each model once for every body of its kind, so never dispose one.
 
+The Old Stag and its fawn are `stagModel()` and `fawnModel()`: a `body` and an `outline` per limb, each with its pivot at the origin, hung from the joints in `DEER` (torso, neck, head, four hips, four knees). The `glow` limb, antlers and eyes, is apart so guardian/ can light it cold or warm. `growth.ts` has the ferns and flowers that grow on the old guardians.
+
 Build a new creature with `Creature` (`creatures/shapes.ts`):
 
 - `mass` for the big shapes, which also make the outline. `detail` for claws, fur, eyes and trim, which don't, so the outline stays one clean line. `silhouette` for a plain stand-in when the real shape is too ragged to outline (the caster's robe).
+- `loft` (`creatures/loft.ts`) skins a body, neck or head over cross-sections, and `spike` places a tuft, thorn or leaf along a direction.
 - `tapered` makes horns, limbs and tails along a curve, `folded` makes hanging cloth, `hull` makes the outline.
-- Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested).
+- Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested). A guardian, one to a room, may go higher: 7,500 for the stag, 4,800 for the fawn, 8,000 for the troll without its outline.
 
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
@@ -115,7 +118,7 @@ const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
 | `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
 | `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
 | `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's cairn with its club (`slain`), a boat or a capsized one (`died`), the lobbed boulder |
-| `troll()` | `{ group, rig, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
+| `troll()` | `{ group, rig, outlines, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig, built in `troll-parts.ts`, with an outline hull for each in `outlines`. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
 | `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
 
 Open water (`RIVER.deep`) is under a third of the value of grass, path and every deck colour (tested), so a gap over water reads as a drop in greyscale, not by hue (#143). River colours live in `RIVER` (`kit/river/common.ts`) so they stay in the river chunk.
@@ -128,6 +131,7 @@ npm run art:village     # the real game's village at 1280x720, with the three he
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
+KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

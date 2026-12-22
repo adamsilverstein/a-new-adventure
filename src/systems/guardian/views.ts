@@ -1,9 +1,7 @@
 import {
 	BackSide,
 	BoxGeometry,
-	CapsuleGeometry,
 	CircleGeometry,
-	ConeGeometry,
 	CylinderGeometry,
 	DoubleSide,
 	Group,
@@ -13,17 +11,17 @@ import {
 	RingGeometry,
 	SphereGeometry,
 	TorusGeometry,
-	type BufferGeometry,
-	type Material,
 	type Object3D,
 } from 'three';
+import { DEER, type DeerModel, fawnModel, type Limb, stagModel } from '@art/creatures/index';
+import { materials } from '@art/materials';
 import type { BrainState } from './brain';
 import type { TrollState } from './troll';
 import type { StagForm } from './tuning';
 
 /**
- * Greybox guardian visuals, built from primitives until src/art has a kit
- * piece for it. Same readability rules as enemies/: a cool outline while it
+ * The Old Stag and its fawn, on the models in src/art/creatures, posed on a rig
+ * of pivots. Same readability rules as enemies/: a cool outline while it
  * fights, a red pulse and a closing ring before every attack, and every tell
  * also reads as a pose (head down and pawing for a charge, head wound back for
  * a sweep), so nothing depends on colour alone. Kneeling and friendly drop the
@@ -53,124 +51,61 @@ export interface GuardianView {
 	dispose(): void;
 }
 
+/** Build on first use, then share: every view of a form draws the same geometry, so none disposes it. */
+const models: Partial<Record<StagForm, DeerModel>> = {};
+const modelFor = (form: StagForm): DeerModel => (models[form] ??= form === 'fawn' ? fawnModel() : stagModel());
+
+/** Build both forms ahead of time, so the glade doesn't hitch as the heir walks in. */
+export function prepareGuardianModels(): void {
+	modelFor('old-stag');
+	modelFor('fawn');
+}
+
 export function createGuardianView(form: StagForm): GuardianView {
 	const fawn = form === 'fawn';
 	const s = fawn ? 0.85 : 1.35;
 	const group = new Group();
 	group.name = `guardian:${form}`;
-	const geometries: BufferGeometry[] = [];
-	const materials: Material[] = [];
 	const outlines: Object3D[] = [];
-	const track = <T extends BufferGeometry>(g: T): T => (geometries.push(g), g);
-	const mat = <T extends Material>(m: T): T => (materials.push(m), m);
+	const model = modelFor(form);
 
-	const coat = mat(new MeshStandardMaterial({ color: fawn ? 0xb07a4a : 0x7a5638, roughness: 0.85, flatShading: true }));
-	const belly = mat(new MeshStandardMaterial({ color: fawn ? 0xe8d2b0 : 0xc9ad88, roughness: 0.9, flatShading: true }));
-	const hoof = mat(new MeshStandardMaterial({ color: 0x2e241c, roughness: 0.8 }));
-	const antlerMat = mat(new MeshStandardMaterial({ color: 0xe8dcc0, emissive: ANTLER_COLD, emissiveIntensity: 0.35, roughness: 0.6, flatShading: true }));
+	// Its own copies of the shared vertex-coloured material: one the tell and the flash tint, and one
+	// for the antlers and eyes, whose glow says whether it will fight.
+	const hide = materials.vertex.clone();
+	const antlerMat = materials.vertex.clone();
+	antlerMat.emissive.setHex(ANTLER_COLD);
+	antlerMat.emissiveIntensity = 0.35;
 
-	function part(geometry: BufferGeometry, material: MeshStandardMaterial, parent: Object3D, outline = true): Mesh {
-		const m = new Mesh(geometry, material);
-		m.castShadow = true;
-		parent.add(m);
-		if (outline) {
-			const o = new Mesh(geometry, OUTLINE);
-			o.scale.setScalar(1.1);
-			m.add(o);
-			outlines.push(o);
-		}
-		return m;
+	/** A joint in `parent`'s frame, wearing one limb of the model. */
+	function joint(parent: Object3D, at: readonly [number, number, number], limb: Limb, material = hide): Group {
+		const pivot = new Group();
+		pivot.position.set(...at);
+		const body = new Mesh(limb.body, material);
+		body.castShadow = true;
+		const outline = new Mesh(limb.outline, OUTLINE);
+		outline.name = 'guardian:outline';
+		// Between the camera and the heir it is still the fight: camera/ must never fade it, or its tell with it.
+		for (const m of [body, outline]) m.userData.noCutaway = true;
+		outlines.push(outline);
+		pivot.add(outline, body);
+		parent.add(pivot);
+		return pivot;
 	}
 
 	const pose = new Group();
 	group.add(pose);
+	const figure = new Group();
+	figure.scale.setScalar(s);
+	pose.add(figure);
 
-	// Body along +z (facing), on four legs hung from hip pivots.
-	const torso = new Group();
-	torso.position.y = 1.15 * s;
-	pose.add(torso);
-	const body = part(track(new CapsuleGeometry(0.36 * s, 1.15 * s, 4, 10)), coat, torso);
-	body.rotation.x = Math.PI / 2;
-	const under = part(track(new CapsuleGeometry(0.3 * s, 0.8 * s, 4, 8)), belly, torso, false);
-	under.rotation.x = Math.PI / 2;
-	under.position.y = -0.16 * s;
-
-	const legGeometry = track(new CylinderGeometry(0.09 * s, 0.065 * s, 1 * s, 6));
-	const hoofGeometry = track(new BoxGeometry(0.14 * s, 0.1 * s, 0.18 * s));
-	const legs: Group[] = [];
-	for (const [x, z] of [
-		[0.22, 0.5],
-		[-0.22, 0.5],
-		[0.22, -0.55],
-		[-0.22, -0.55],
-	] as const) {
-		const hip = new Group();
-		hip.position.set(x * s, -0.05 * s, z * s);
-		const leg = part(legGeometry, coat, hip);
-		leg.position.y = -0.5 * s;
-		const h = part(hoofGeometry, hoof, hip, false);
-		h.position.y = -1.02 * s;
-		torso.add(hip);
-		legs.push(hip);
-	}
-
+	// Body along +z (facing), on four legs hung from hip pivots, each with a knee.
+	const torso = joint(figure, [0, DEER.torso, 0], model.torso);
+	const legs = DEER.hips.map((at, i) => joint(torso, at, model.legs[i]!.upper));
+	const knees = legs.map((hip, i) => joint(hip, i < 2 ? DEER.foreKnee : DEER.hock, model.legs[i]!.lower));
 	// Neck and head, with the antlers on the head so a bow carries them down.
-	const neck = new Group();
-	neck.position.set(0, 0.2 * s, 0.7 * s);
-	torso.add(neck);
-	const neckMesh = part(track(new CylinderGeometry(0.17 * s, 0.24 * s, 0.75 * s, 7)), coat, neck);
-	neckMesh.position.y = 0.33 * s;
-	const head = new Group();
-	head.position.y = 0.72 * s;
-	neck.add(head);
-	part(track(new BoxGeometry(0.3 * s, 0.3 * s, 0.42 * s)), coat, head).position.z = 0.08 * s;
-	part(track(new BoxGeometry(0.2 * s, 0.18 * s, 0.3 * s)), belly, head).position.set(0, -0.06 * s, 0.38 * s);
-	const earGeometry = track(new ConeGeometry(0.07 * s, 0.22 * s, 5));
-	for (const side of [1, -1]) {
-		const ear = part(earGeometry, coat, head, false);
-		ear.position.set(0.19 * side * s, 0.12 * s, -0.05 * s);
-		ear.rotation.z = -1.1 * side;
-	}
-
-	const antlers = new Group();
-	antlers.position.set(0, 0.15 * s, 0);
-	head.add(antlers);
-	const beamGeometry = track(new CylinderGeometry(0.035, 0.05, 1, 5));
-	function tine(parent: Object3D, length: number, rx: number, rz: number, y: number): Object3D {
-		const pivot = new Group();
-		pivot.position.y = y;
-		pivot.rotation.set(rx, 0, rz);
-		parent.add(pivot);
-		const m = part(beamGeometry, antlerMat, pivot);
-		m.scale.set(s, length, s);
-		m.position.y = length / 2;
-		return pivot;
-	}
-	for (const side of [1, -1]) {
-		if (fawn) {
-			// Nubs: the fawn's antlers have barely started.
-			tine(antlers, 0.18, -0.2, -0.35 * side, 0);
-			continue;
-		}
-		const beam = tine(antlers, 1.05, -0.35, -0.7 * side, 0);
-		tine(beam, 0.4, 0.5, 0.4 * side, 0.35);
-		tine(beam, 0.38, 0.4, -0.5 * side, 0.65);
-		tine(beam, 0.32, -0.3, 0.45 * side, 0.95);
-	}
-
-	const tail = part(track(new ConeGeometry(0.09 * s, 0.22 * s, 5)), belly, torso, false);
-	tail.position.set(0, 0.2 * s, -0.95 * s);
-	tail.rotation.x = -2.3;
-
-	if (fawn) {
-		// White dapples along the back.
-		const spot = track(new SphereGeometry(0.06, 6, 4));
-		for (let i = 0; i < 8; i++) {
-			const m = new Mesh(spot, belly);
-			m.position.set((i % 2 ? 0.14 : -0.14) * s, 0.36 * s, (-0.5 + i * 0.14) * s);
-			torso.add(m);
-		}
-	}
+	const neck = joint(torso, DEER.neck, model.neck);
+	const head = joint(neck, DEER.head, model.head);
+	joint(head, [0, 0, 0], model.glow, antlerMat);
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
 	shadow.rotation.x = -Math.PI / 2;
@@ -207,7 +142,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 	let flashLeft = 0;
 	let fallen = -1;
 	// Smoothed pose values.
-	let lower = 0;
 	let neckPitch = 0;
 	let neckYaw = 0;
 	let lean = 0;
@@ -262,8 +196,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 
 			neck.rotation.set(neckPitch, neckYaw, 0);
 			torso.rotation.x = lean + kneel * 0.08;
-			lower = kneel * 0.72 * s;
-			torso.position.y = 1.15 * s - lower;
+			torso.position.y = DEER.torso - kneel * 0.72;
 
 			// Legs: a walk cycle scaled by speed, a gallop in a charge, a paw in a charge tell, folded when kneeling.
 			const gallop = state === 'charge';
@@ -273,22 +206,27 @@ export function createGuardianView(form: StagForm): GuardianView {
 				const phase = i === 0 || i === 3 ? 0 : Math.PI;
 				let a = Math.sin(clock * rate + phase) * stride;
 				if (state === 'charge-tell' && i === 0) a = -Math.abs(Math.sin(clock * 14)) * 0.9;
-				// Folded under the body: forelegs tuck back, hind legs forward.
-				const fold = i < 2 ? 1.5 : -1.35;
-				hip.rotation.x = a * (1 - kneel) + fold * kneel;
+				// Down on its knees: forearms out in front with the shins tucked back, hind legs folded forward.
+				const fore = i < 2;
+				hip.rotation.x = a * (1 - kneel) + (fore ? -1.25 : -1.05) * kneel;
+				// A leg coming forward lifts its foot: the knee bends back, the hock forward.
+				const lift = Math.max(0, -Math.sin(clock * rate + phase + 0.9)) * stride;
+				const pawing = state === 'charge-tell' && i === 0;
+				const bend = fore ? (pawing ? -a * 1.2 : lift * 1.3) : -lift * 0.8;
+				knees[i]!.rotation.x = bend * (1 - kneel) + (fore ? 2.55 : -0.5) * kneel;
 			});
 
 			// Telegraph: red pulse, a closing ring, all on top of the pose.
 			ring.visible = tell !== null;
 			if (tell !== null) ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
 			if (flashLeft > 0) {
-				coat.emissive.setHex(FLASH_WHITE);
-				coat.emissiveIntensity = 1;
+				hide.emissive.setHex(FLASH_WHITE);
+				hide.emissiveIntensity = 1;
 			} else if (tell !== null) {
-				coat.emissive.setHex(TELL_RED);
-				coat.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
+				hide.emissive.setHex(TELL_RED);
+				hide.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
 			} else {
-				coat.emissive.setHex(0x000000);
+				hide.emissive.setHex(0x000000);
 			}
 
 			antlerMat.emissive.setHex(warm > 0.5 ? ANTLER_WARM : ANTLER_COLD);
@@ -317,8 +255,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 			return fallen > 4.5;
 		},
 		dispose() {
-			for (const m of materials) m.dispose();
-			for (const g of geometries) g.dispose();
+			hide.dispose();
+			antlerMat.dispose();
 		},
 	};
 }

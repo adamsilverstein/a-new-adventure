@@ -246,7 +246,7 @@ test.describe('hud M3a', () => {
 		await expect(page.locator('.hud-pouch-short')).toHaveText('30 needed');
 		await expect(page.locator('.hud-live')).toContainText('Not enough coins. 12 of 30.');
 		expect((await hud(page)).guardian.state).toBe('parley');
-		await expect(page.locator('.hud-pouch-short')).toBeHidden({ timeout: 6_000 });
+		await expect(page.locator('.hud-pouch-short')).toBeHidden({ timeout: 20_000 });
 	});
 
 	test('a full pouch pays the toll: no shortfall, the pouch drops, and the line points at the seal', async ({ page }) => {

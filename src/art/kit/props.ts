@@ -208,9 +208,9 @@ export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
 	}
 	if (seed % 3 === 0) {
 		// A tap to draw from.
-		p.add(new CylinderGeometry(0.024, 0.03, 0.12, 6), { color: 0xc8965a, at: [0, 0.18, 0.4], rot: [HALF, 0, 0] });
-		p.add(new CylinderGeometry(0.016, 0.02, 0.07, 5), { color: 0xc8965a, at: [0, 0.155, 0.44] });
-		p.add(new BoxGeometry(0.07, 0.022, 0.022), { color: 0x7a4a2a, at: [0, 0.225, 0.43] });
+		p.add(new CylinderGeometry(0.024, 0.03, 0.12, 6), { color: 0xc8965a, at: [0, 0.18, 0.375], rot: [HALF, 0, 0] });
+		p.add(new CylinderGeometry(0.016, 0.02, 0.07, 5), { color: 0xc8965a, at: [0, 0.155, 0.415] });
+		p.add(new BoxGeometry(0.07, 0.022, 0.022), { color: 0x7a4a2a, at: [0, 0.225, 0.405] });
 	}
 	return wrap('kit:barrel', p);
 }
@@ -453,8 +453,11 @@ export function bank({ seed = 1 }: { seed?: number } = {}): Group {
 	// The sign: a great coin on a post.
 	const post: [number, number] = [0.75, 0];
 	p.add(turned([[0.1, 0], [0.11, 0.06], [0.07, 0.12]], 7), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [post[0], 0, 0] });
-	p.add(new CylinderGeometry(0.045, 0.055, 1.5, 7, 1, true), { color: PALETTE.timberDark, top: PALETTE.timber, at: [post[0], 0.8, 0] });
-	for (const y of [0.5, 1.36]) p.add(hoop(0.05, y, 0.05, 0.012, 7), { color: IRON, at: [post[0], 0, 0] });
+	// A turned post, split as it dried, with an iron fork holding the coin.
+	p.add(turned([[0.066, 0.08], [0.074, 0.16], [0.056, 0.24], [0.052, 0.86], [0.068, 0.9], [0.068, 0.94], [0.052, 0.98], [0.046, 1.38], [0.06, 1.41], [0.001, 1.47]], 8, 0.03, seed), { color: PALETTE.timberDark, top: 0x9a663c, at: [post[0], 0, 0], tint: 0.1 });
+	for (const [a, y, l] of [[0.2, 0.3, 0.42], [-0.5, 1.02, 0.3], [0.9, 0.42, 0.34]] as const) p.add(tapered([[Math.sin(a) * 0.052, y, Math.cos(a) * 0.052], [Math.sin(a) * 0.051, y + l / 2, Math.cos(a) * 0.051], [Math.sin(a) * 0.047, y + l, Math.cos(a) * 0.047]], 0.006, 0.003, 2, 3), { color: 0x2a1a10, at: [post[0], 0, 0] });
+	for (const y of [0.5, 1.3]) p.add(hoop(0.05, y, 0.05, 0.012, 8), { color: IRON, at: [post[0], 0, 0] });
+	for (const s of [-1, 1]) p.add(tapered([[s * 0.04, 1.3, 0.01], [s * 0.15, 1.38, 0.01], [s * 0.27, 1.52, 0.01], [s * 0.33, 1.68, 0.01]], 0.017, 0.009, 5, 5), { color: IRON, top: 0x9a948c, at: [post[0], 0, 0] });
 	const coin: V3 = [0.75, 1.75, 0.03];
 	p.add(turned([[0.001, -0.03], [0.3, -0.03], [0.32, -0.01], [0.32, 0.02], [0.295, 0.04], [0.245, 0.04], [0.23, 0.018], [0.001, 0.018]], 18), { color: 0xc89020, top: 0xf0bc48, at: coin, rot: [HALF, 0, 0], tint: 0.04 });
 	p.add(star(0.17, 0.085, 0.035), { color: 0xffe08a, at: [coin[0], coin[1], coin[2] + 0.02], tint: 0.03 });

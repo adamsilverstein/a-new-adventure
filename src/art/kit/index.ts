@@ -1,11 +1,15 @@
 import type { Group } from 'three';
 import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
 import { cached } from './cache';
+import { burntTent } from './burnt';
+import { fallenCrown, rootBall } from './fallen';
+import { toadstool } from './fungi';
 import { ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
 import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine } from './nature';
 import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
+import { cinders, torch } from './thresholds';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
 
 /** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
@@ -66,6 +70,8 @@ export const kit = {
 	flagpole: cached('flagpole', flagpole),
 	billets: cached('billets', billets),
 	mallet: cached('mallet', mallet),
+	torch: cached('torch', torch),
+	cinders: cached('cinders', cinders),
 	// Nature, both areas.
 	tree: cached('tree', tree),
 	grove: cached('grove', grove),
@@ -77,6 +83,10 @@ export const kit = {
 	rottenLog: cached('rottenLog', rottenLog),
 	thicket: cached('thicket', thicket),
 	log: cached('log', log),
+	rootBall: cached('rootBall', rootBall),
+	fallenCrown: cached('fallenCrown', fallenCrown),
+	toadstool: cached('toadstool', toadstool),
+	burntTent: cached('burntTent', burntTent),
 	campfire: cached('campfire', campfire),
 	woodpile: cached('woodpile', woodpile),
 	stones: cached('stones', stones),
@@ -96,6 +106,8 @@ export type { FloorStyle, Rect } from './ground';
 export type { DoorPiece } from './buildings';
 export type { ChestPiece } from './props';
 export { wellWater } from './buildings';
+export { crackShape, runeShape } from './marks';
+export { pathStone, scorchMark, siltBanks, torchFlame, vines } from './thresholds';
 export type { GlowPiece } from './monuments';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

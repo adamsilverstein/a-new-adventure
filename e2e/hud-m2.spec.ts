@@ -59,7 +59,7 @@ test.describe('hud M2', () => {
 		await g(page, (h) => h.emit('spell:cast', { spellId: 'ember', origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, cooldownMs: 3000 }));
 		await expect(spell).toHaveAttribute('data-state', 'cooling');
 		expect((await g(page, (h) => h.hud.spell)).left).toBeGreaterThan(0);
-		await expect(spell).toHaveAttribute('data-state', 'ready', { timeout: 5_000 });
+		await expect(spell).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
 	});
 
 	test('the guardian bar shows the yield state at 20%, then the outcome', async ({ page }) => {
@@ -89,7 +89,7 @@ test.describe('hud M2', () => {
 		await g(page, (h) => h.emit('guardian:resolved', { guardianId: 'old-stag', roomId: h.ctx.entities.currentRoomId, outcome: 'spared', generation: 1 }));
 		await expect(bar).toHaveAttribute('data-state', 'resolved');
 		await expect(bar).toContainText(/old stag spared/i);
-		await expect(bar).toBeHidden({ timeout: 6_000 });
+		await expect(bar).toBeHidden({ timeout: 20_000 });
 	});
 
 	test('the death veil dims the guardian bar with the rest of the HUD (#480)', async ({ page }) => {

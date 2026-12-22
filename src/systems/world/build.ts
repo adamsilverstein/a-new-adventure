@@ -1,4 +1,4 @@
-import { isShared, kit, wellWater } from '@art/kit/index';
+import { crackShape, isShared, kit, runeShape, wellWater } from '@art/kit/index';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
@@ -6,7 +6,6 @@ import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
 import {
 	AdditiveBlending,
-	BoxGeometry,
 	type BufferGeometry,
 	CylinderGeometry,
 	Group,
@@ -16,7 +15,6 @@ import {
 	type Object3D,
 	PlaneGeometry,
 	Sprite,
-	TorusGeometry,
 	Vector3,
 } from 'three';
 import {
@@ -33,6 +31,7 @@ import {
 	wallSpans,
 	yRotation,
 } from './geometry';
+import { namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
@@ -160,6 +159,31 @@ const CRACK_BRANCHES: [number, number][][] = [
 		[0.85, 0.8],
 	],
 ];
+/** The cracks a crate, barrel and rotten log show once hit, down the face from the top. */
+const CRATE_CRACK = [
+	[0.02, 0.8],
+	[0.13, 0.56],
+	[0.03, 0.36],
+	[0.12, 0.1],
+] as const;
+const LID_CRACK = [
+	[-0.36, 0.2],
+	[-0.12, 0.05],
+	[0.08, 0.12],
+	[0.34, -0.22],
+] as const;
+const BARREL_CRACK = [
+	[-0.03, 0.75],
+	[0.04, 0.56],
+	[-0.02, 0.42],
+	[0.02, 0.25],
+] as const;
+const LOG_CRACK = [
+	[-0.02, 0.4],
+	[0.05, 0.12],
+	[-0.05, -0.1],
+	[0.02, -0.4],
+] as const;
 /** x, y, width, height, tilt. */
 const LOOSE_STONES: [number, number, number, number, number][] = [
 	[-0.85, 1.95, 0.5, 0.3, 0.12],
@@ -193,19 +217,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return m;
 	};
 
-	/** A crack drawn as dark segments along `points` on the face at `z`. */
-	const crackPath = (parent: Group, points: [number, number][], z: number, width: number, visible = true): Group => {
-		const path = new Group();
-		path.visible = visible;
-		parent.add(path);
-		for (let i = 1; i < points.length; i++) {
-			const [x0, y0] = points[i - 1]!;
-			const [x1, y1] = points[i]!;
-			const seg = mesh(new BoxGeometry(width, Math.hypot(x1 - x0, y1 - y0) + width, 0.04), mats.crack, path);
-			seg.position.set((x0 + x1) / 2, (y0 + y1) / 2, z);
-			seg.rotation.z = Math.atan2(x0 - x1, y1 - y0);
-		}
-		return path;
+	/** A dark crack along `points` on the face at `z`. */
+	const crackPath = (parent: Object3D, points: readonly (readonly [number, number])[], z: number, width: number, visible = true, depth = 0.04): Mesh => {
+		const crack = mesh(crackShape(points, width, depth, 1 + points.length), mats.crack, group);
+		parent.add(crack);
+		crack.position.z = z;
+		crack.visible = visible;
+		return crack;
 	};
 
 	/** Fixed collider. `rotation` about Y in radians. */
@@ -415,16 +433,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const thin = Math.min(block.w, block.d) < 1.2;
 		const fromRiver = river && riverPiece(river, block, f);
 		if (fromRiver) return fromRiver;
-		if (/stump|^char-/.test(id)) return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
-		if (/tent/.test(id)) return kit.tent(f);
-		if (/campfire/.test(id)) return kit.campfire(f);
-		if (/woodpile/.test(id)) return kit.woodpile(f);
-		if (/(felled|fallen)-log/.test(id)) return kit.log(f);
-		if (/trough/.test(id)) return kit.trough(f);
-		if (/stall/.test(id)) return kit.stall(f);
-		if (/shelf/.test(id)) return kit.shelf(f);
-		if (/fence/.test(id)) return kit.fence(f);
-		if (/thicket|hedge/.test(id)) return kit.thicket(f);
+		const named = namedPiece(id);
+		if (named === 'stump') return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
+		if (named) return kit[named](f);
 		switch (block.kind) {
 			case 'wall':
 				if (area === 'forest') return thin || f.h < 2 ? kit.thicket(f) : kit.outcrop(f);
@@ -545,8 +556,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			ring.name = 'door-seal-rune';
 			ring.position.set(0, h * 0.55, 0.27);
 			stone.add(ring);
-			mesh(new TorusGeometry(Math.min(0.55, h * 0.3), 0.07, 6, 20), mats.sealRune, ring).castShadow = false;
-			mesh(new BoxGeometry(0.09, Math.min(0.9, h * 0.5), 0.05), mats.sealRune, ring).castShadow = false;
+			mesh(runeShape(Math.min(0.55, h * 0.3), 0.07, Math.min(0.9, h * 0.5)), mats.sealRune, ring).castShadow = false;
 			if (!low) stone.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: door.side }));
 			const bars = shut();
 			let opened = false;
@@ -776,11 +786,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			}
 			case 'crate': {
 				obj.add(kit.crate({ seed: seedOf(prop.id) }));
-				const crack = mesh(new BoxGeometry(0.05, 0.6, 0.92), mats.crack, obj);
-				crack.position.set(0.1, 0.45, 0);
-				crack.rotation.x = 0.4;
-				crack.visible = false;
-				cracks.push(crack);
+				// Front and back, and across the lid, which is what the camera sees most of.
+				const split = new Group();
+				split.visible = false;
+				obj.add(split);
+				for (const face of [-1, 1]) crackPath(split, CRATE_CRACK, face * 0.465, 0.06, true, 0.012);
+				const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
+				lid.position.y = 0.866;
+				lid.rotation.x = -Math.PI / 2;
+				cracks.push(split);
 				c = collider(rapier.ColliderDesc.cuboid(0.425, 0.425, 0.425), Layer.breakable, prop.x, 0.425, prop.z, rot);
 				radius = 0.5;
 				height = 0.45;
@@ -788,10 +802,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			}
 			case 'barrel': {
 				obj.add(kit.barrel({ seed: seedOf(prop.id) }));
-				const crack = mesh(new BoxGeometry(0.05, 0.5, 0.05), mats.crack, obj);
-				crack.position.set(0, 0.5, 0.39);
-				crack.visible = false;
-				cracks.push(crack);
+				cracks.push(crackPath(obj, BARREL_CRACK, 0.39, 0.06, false, 0.05));
 				c = collider(rapier.ColliderDesc.cylinder(0.475, 0.36), Layer.breakable, prop.x, 0.475, prop.z);
 				radius = 0.45;
 				height = 0.5;
@@ -813,10 +824,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					[0.9, 0.3],
 				] as const) {
 					for (const face of [-1, 1]) {
-						const crack = mesh(new BoxGeometry(0.12, 0.8, 0.03), mats.crack, obj);
+						const crack = crackPath(obj, LOG_CRACK, face * 0.36, 0.12, x < 0, 0.03);
 						crack.position.set(x, 0.55, face * 0.36);
 						crack.rotation.z = rz;
-						crack.visible = x < 0;
 						cracks.push(crack);
 					}
 				}
@@ -1042,9 +1052,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			board.rotation.y = (across ? 0 : Math.PI / 2) + ((seedOf(`tilt:${id}:${i}`) % 7) - 3) * 0.012;
 			piece.add(board);
 			if (i % 2) continue;
-			const split = mesh(new BoxGeometry(span * 0.6, 0.02, 0.05), mats.plankSplit, board);
+			const split = mesh(crackShape([[-span * 0.3, 0], [-span * 0.08, 0.03], [span * 0.1, -0.02], [span * 0.3, 0.01]], 0.055, 0.02, seedOf(`split:${id}:${i}`)), mats.plankSplit, board);
 			split.position.set(span * 0.08, 0.045, 0);
-			split.rotation.y = 0.15;
+			split.rotation.set(-Math.PI / 2, 0, 0.15);
 		}
 		piece.traverse((o) => o instanceof Mesh && (o.userData.noCutaway = true));
 		return { collider: c, piece };
@@ -1137,6 +1147,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'willow':
 				if (Math.max(f.w, f.d) > 2.6) return riverKit.willows(f);
 				return riverKit.willow({ height: 3.6 + (f.seed % 7) * 0.12, crown: Math.min(1.8, Math.max(1.1, Math.max(f.w, f.d))), seed: f.seed, burnt });
+			case 'portcullis':
+				return riverKit.portcullis(f);
 			default:
 				return null;
 		}
@@ -1171,8 +1183,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		ring.name = 'waystone-rune';
 		ring.position.set(0, 1.35, 0.33);
 		obj.add(ring);
-		mesh(new TorusGeometry(0.26, 0.05, 6, 18), rune, ring).castShadow = false;
-		mesh(new BoxGeometry(0.06, 0.42, 0.04), rune, ring).castShadow = false;
+		mesh(runeShape(0.26, 0.05, 0.42), rune, ring).castShadow = false;
 		const shaftMat = new MeshBasicMaterial({ color: 0xcfeeff, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
 		ownedMaterials.push(shaftMat);
 		const shaft = new Mesh(new CylinderGeometry(0.35, 0.6, 4, 12, 1, true), shaftMat);

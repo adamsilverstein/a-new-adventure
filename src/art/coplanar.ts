@@ -190,7 +190,9 @@ export function findCoplanar(root: Object3D, options: CoplanarOptions = {}): Cop
 						if (s < 1e-7) continue;
 						const cx = poly.reduce((q, p) => q + p[0], 0) / poly.length;
 						const cy = poly.reduce((q, p) => q + p[1], 0) / poly.length;
-						const at = u.clone().multiplyScalar(cx).addScaledVector(w, cy).addScaledVector(a.t.n, a.t.d);
+						const at = u.clone().multiplyScalar(cx).addScaledVector(w, cy);
+						// Up the bucket's normal onto a's own plane, which may lean a little from it.
+						at.addScaledVector(n0, (a.t.d - a.t.n.dot(at)) / a.t.n.dot(n0));
 						// Far from the origin, two planes a degree apart can share an offset and still be centimetres apart here.
 						if (Math.abs(b.t.n.dot(at) - b.t.d) > tolerance) continue;
 						if (covered(at, a.t.n)) continue;

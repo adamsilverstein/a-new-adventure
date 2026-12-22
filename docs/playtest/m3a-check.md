@@ -49,7 +49,7 @@ __game.kingdom.guardians.troll?.lastOutcome
 | It prints | Do |
 |---|---|
 | `spared`, `passed` or `slain` | The toll and the choice are gone. **Start a fresh kingdom in another browser or browser profile**, so yours is kept. Play [the forest leg](#the-forest-leg) there first (20 to 40 min, less with the skip), then do the telemetry steps there |
-| Anything else (`undefined`, `null`, `paid`) | Play on: the troll still asks 30 coins. This holds even if the river seal is broken and the Map tab says "Every seal is broken. The road is yours to wander." After `paid`, heir 1 is already a memory heir |
+| Anything else (`undefined`, `null`, `paid`) | Play on: the troll still asks 30 coins. This holds even if the river seal is broken and the Map tab says "Every seal is broken. The road is yours to wander." After `paid`, the next heir is asked again and is already a memory heir. If your current heir is the one who paid, let them fall first |
 
 Don't use New kingdom in the Settings tab for this: it erases every heir, the bank and the changes for good.
 

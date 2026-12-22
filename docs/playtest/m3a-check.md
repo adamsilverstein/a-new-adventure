@@ -9,7 +9,7 @@ Nothing has to merge first. What to know before you start is in [m3a-open-items.
 ## Quick start
 
 1. Open the [itch page](https://adamsilverstein.itch.io/a-new-adventure), signed in as its owner (visitors are asked for a password), in the browser you played in before.
-2. Pause (Escape), Settings tab, Kingdom: your generation and heir. **Is the forest seal broken?** If it is, the Map tab says "Next: break the river seal" and the village stone offers "Travel to the seal". If not, see [the forest leg](#the-forest-leg).
+2. Pause (Escape), Settings tab, Kingdom: your generation and heir. **Is the forest seal broken?** If it is, the Map tab says "Next: break the river seal" and the village stone offers "Travel to the seal". If not, see [the forest leg](#the-forest-leg). If it says "Every seal is broken", or an earlier heir has met the troll, see [a kingdom that is further along](#a-kingdom-that-is-further-along).
 3. Reload, export telemetry, clear it ([how](#telemetry-in-this-order)), and don't reload again.
 4. Play [two or three heirs](#2-play-by-heir).
 5. Export, [score](#5-score-go-fix-or-cut), and give one estimate of your M3a time.
@@ -38,6 +38,21 @@ The export holds the last 30 sessions in this browser and the targets pool every
 
 Only if the forest seal isn't broken. About 20 to 40 min, best a day before: the stag, then the seal at seal-stone. It's also your baseline for "at least as fun as the forest". If time is short, `__game.do('enterRoom', 'guardian-glade')` in the game frame's console skips the walk to the stag. You're through when the caption says "The west door stands open to the river".
 
+### A kingdom that is further along
+
+What matters is the troll, not the river seal: criterion 2 needs a troll that still asks its toll. In the game frame's console (the context switch in step 3 above):
+
+```js
+__game.kingdom.guardians.troll?.lastOutcome
+```
+
+| It prints | Do |
+|---|---|
+| `spared`, `passed` or `slain` | The toll and the choice are gone. **Start a fresh kingdom in another browser or browser profile**, so yours is kept. Play [the forest leg](#the-forest-leg) there first (20 to 40 min, less with the skip), then do the telemetry steps there |
+| Anything else (`undefined`, `null`, `paid`) | Play on: the troll still asks 30 coins. This holds even if the river seal is broken and the Map tab says "Every seal is broken. The road is yours to wander." After `paid`, heir 1 is already a memory heir |
+
+Don't use New kingdom in the Settings tab for this: it erases every heir, the bank and the changes for good.
+
 ## 2. Play, by heir
 
 30 to 45 minutes in all. Play as a player would: no console from here on. **A run ends only when the heir falls.** Once an heir has dealt with the troll and seen the far bank, pick a fight, so the next heir comes while there's time. Stop once the memory heir has seen the bridge, or at 45 minutes.
@@ -65,7 +80,7 @@ Pause, Settings tab, Playtest, Export telemetry. If no file arrives from itch's 
 | Bolts sent back | Every run that met a perched caster | `targets[]` `deflects-per-run` |
 | Changed river rooms entered | Every heir with river changes | `targets[]` `river-changed-rooms-entered` |
 
-**Reading the hits.** You know the game, so expect a low number: the script's practised heir took 0.05 hits a room, its new one about 0.5. Below 0.8 is not proof the river is too easy; your own read decides. If you say it is, or it's too hard, the options are ready in [19-river-difficulty.md](../../planning/game-design/19-river-difficulty.md).
+**Reading the hits.** You know the game, so your number may well be low: the script's practised heir took 0.05 hits a room, its new one about 0.5. Below 0.8 is not proof the river is too easy; your own read decides. If you say it is, or it's too hard, the options are ready in [19-river-difficulty.md](../../planning/game-design/19-river-difficulty.md).
 
 ## 4. The river rows for the sheet
 
@@ -124,9 +139,10 @@ db.commit()
 PY
 ```
 
-Then follow [recording-the-gate.md](recording-the-gate.md) from step 1 (open a session, `decide`, close, export), with this `decide`:
+Then record the check, on a branch. This is the whole recipe: don't follow [recording-the-gate.md](recording-the-gate.md) as well, because its later steps are for the M1 gate (it resolves open items against D27 and closes #14).
 
 ```sh
+python3 planning/interview/tools/interview.py session --notes "M3a check: Adam's session"
 python3 planning/interview/tools/interview.py decide \
   --area production \
   --title "M3a check: <go / fix <the miss> / cut the castle>" \
@@ -135,9 +151,11 @@ python3 planning/interview/tools/interview.py decide \
   --alternatives "<the two calls not made>" \
   --consequences "<Write the M3b brief, sized by the director time / the fix wave / the M3c brief>. Tuning: <missed targets>." \
   --status accepted
+python3 planning/interview/tools/interview.py session --close
+python3 planning/interview/tools/interview.py export --out planning/interview/export
 ```
 
-**Skip its step 5.** Regenerating would drop notes written by hand into the decision log (D47) and the open questions (O1, O2, O7, O8, O10). Copy the new D50 block from `planning/interview/export/decisions.md` to the end of `10-decision-log.md` instead.
+**Don't regenerate the planning docs from the export.** That would drop notes written by hand into the decision log (D47) and the open questions (O1, O2, O7, O8, O10). Copy the new D50 block from `planning/interview/export/decisions.md` to the end of `10-decision-log.md` instead.
 
 Then:
 
@@ -154,4 +172,12 @@ Then:
   - **Director time, M3a:** <h>, estimated, against about 20 h.
   - **Next:** <M3b brief / the fix wave and re-check / M3c brief>.
   ```
-- Tick [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291)'s box with the commit.
+- Snapshot the plan, export again and commit:
+
+  ```sh
+  python3 planning/interview/tools/interview.py snapshot --version v1.4-m3a-check --file planning/game-design/WORKING-PLAN.md
+  python3 planning/interview/tools/interview.py export --out planning/interview/export
+  git add planning/interview planning/game-design docs/playtest/sessions docs/director-log.md
+  git commit -m "Record the M3a check" -m "<the call, and why>"
+  ```
+- Open a PR. Once it merges, tick [#291](https://github.com/adamsilverstein/a-new-adventure/issues/291)'s box with a link to the commit.

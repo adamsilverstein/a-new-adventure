@@ -19,6 +19,7 @@ Checked against `main` at bf4498e on 2026-12-22. The check page is [m3a-check.md
 
 | Item | Where |
 |---|---|
+| **First load: accept about 1.66 MB, or trim it?** You accepted about 1.57 MB on 2026-11-16, against the 1.50 MB target. It has grown by about 89 KB since, all of it JavaScript, and that is not accepted yet. It doesn't affect the check | [Bundle size](../M3A-INTEGRATION.md#bundle-size) (1,658 KB at bf4498e, counted the same way) |
 | Go, fix or cut | [Score](m3a-check.md#5-score-go-fix-or-cut) |
 | One overall estimate of your M3a time | Criterion 6 |
 | Is the river too easy, right or too hard? Nothing was tuned before the check. The rooms that read easiest to the script: willow-gate, mill-race, toll-house, heron-island, weir | Options for either answer: [19-river-difficulty.md](../../planning/game-design/19-river-difficulty.md) |
@@ -29,7 +30,6 @@ Checked against `main` at bf4498e on 2026-12-22. The check page is [m3a-check.md
 |---|---|
 | Review sheets in [docs/review](../review/README.md) | They stay blank for M3a; the one overall estimate replaces their minutes (2026-12-22) |
 | A pause at the door before rushers come ([#341](https://github.com/adamsilverstein/a-new-adventure/issues/341)) | No (2026-11-16) |
-| First load over the 1.50 MB target | Accepted for M3a (2026-11-16); looked at again at M3b |
 | A waystone at the river seal ([#526](https://github.com/adamsilverstein/a-new-adventure/issues/526)) | Later, with the castle gate; it links to the village square (2026-12-22) |
 
 ## Not urgent

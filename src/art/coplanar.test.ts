@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, Float32BufferAttribute, Group, Mesh, MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from './coplanar';
 
@@ -20,6 +20,37 @@ describe('findCoplanar (#442)', () => {
 		expect(found[0]).toMatchObject({ a: 'wall', b: 'post', self: false, normal: [0, 0, 1] });
 		// 0.2 m by 1 m in front, and 0.2 m by 0.5 m on top.
 		expect(found[0]!.cm2).toBeCloseTo(3000, 0);
+	});
+
+	const face = (name: string, points: [number, number, number][]) => {
+		const m = new Mesh(new BufferGeometry().setAttribute('position', new Float32BufferAttribute(points.flat(), 3)), new MeshStandardMaterial());
+		m.name = name;
+		return m;
+	};
+	const quad = (name: string, x: number, y: number, tilt = 0) => {
+		const at = (dx: number, z: number): [number, number, number] => [x + dx, y + dx * Math.tan(tilt), z];
+		return face(name, [at(0, 1), at(1, 1), at(1, 0), at(0, 1), at(1, 0), at(0, 0)]);
+	};
+
+	it('finds an overlap far from the origin when an earlier face leans a little', () => {
+		const lean = 0.1 * Math.tan((0.4 * Math.PI) / 180);
+		const g = new Group();
+		// The sliver shares the quads' bucket and sets its normal.
+		g.add(face('sliver', [[0, 0, 0.1], [0.1, lean, 0.1], [0.1, lean, 0]]), quad('a', 9, 0), quad('b', 9, 0));
+		const found = findCoplanar(g, { views }).filter((f) => f.a !== 'sliver' && f.b !== 'sliver');
+		expect(found).toHaveLength(1);
+		expect(found[0]!.cm2).toBeCloseTo(10000, 0);
+		expect(found[0]!.at[1]).toBeCloseTo(0, 3);
+	});
+
+	it('lets faces go that share an offset from the origin but not a plane', () => {
+		const g = new Group();
+		// Little enough to share a bucket.
+		const tilt = (0.4 * Math.PI) / 180;
+		const lean = 0.1 * Math.tan(tilt);
+		// Both pass through the origin, so by x = 9 one is 6 cm above the other. The sliver sets the bucket's normal.
+		g.add(face('sliver', [[0, 0, 0.1], [0.1, lean, 0.1], [0.1, lean, 0]]), quad('flat', 9, 0), quad('leaning', 9, 9 * Math.tan(tilt), tilt));
+		expect(findCoplanar(g, { views })).toEqual([]);
 	});
 
 	it('lets a piece that stands a centimetre clear go', () => {

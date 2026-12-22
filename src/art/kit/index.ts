@@ -1,4 +1,5 @@
 import type { Group } from 'three';
+import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
 import { cached } from './cache';
 import { ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
@@ -6,7 +7,6 @@ import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine } from './nature';
 import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
-import { banner, column, door, fence, house, plank, platform, slab, stall, stoneWall, tent, well } from './village';
 
 /** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
 function cachedGlow(name: string, build: (o?: { seed?: number }) => GlowPiece): (o?: { seed?: number }) => GlowPiece {
@@ -57,6 +57,12 @@ export const kit = {
 	slab: cached('slab', slab),
 	shelf: cached('shelf', shelf),
 	trough: cached('trough', trough),
+	signpost: cached('signpost', signpost),
+	signArm: cached('signArm', signArm),
+	forestGate: cached('forestGate', forestGate),
+	crackedWall: cached('crackedWall', crackedWall),
+	wallRemains: cached('wallRemains', wallRemains),
+	sealSlab: cached('sealSlab', sealSlab),
 	flagpole: cached('flagpole', flagpole),
 	billets: cached('billets', billets),
 	mallet: cached('mallet', mallet),
@@ -87,8 +93,9 @@ export const kit = {
 
 export type { Area, Footprint } from './nature';
 export type { FloorStyle, Rect } from './ground';
+export type { DoorPiece } from './buildings';
 export type { ChestPiece } from './props';
-export type { DoorPiece } from './village';
+export { wellWater } from './buildings';
 export type { GlowPiece } from './monuments';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

@@ -23,7 +23,7 @@ const F = { ...R, area: 'forest' };
 /** [file, timeline, seconds, key, recorded, what it is]. */
 const FILES = [
 	['01-river-before', [[0, R]], 44, 0, false, 'the river as main plays it (generation 1, C), code-built'],
-	['02-river-after', [[0, R]], 44, 0, true, 'the river on the recorded guitar, clarinet and violin (generation 1, C); the loop starts again at 40 s'],
+	['02-river-after', [[0, R]], 90, 0, true, 'the river on the recorded guitar, clarinet and violin (generation 1, C): the guest from 0 to 40 s, the guitar alone from 40 to 80 s, then the guest is due back'],
 	['03-river-after-g', [[0, R]], 24, -5, true, 'the same in generation 2 (G, the lowest key)'],
 	['04-river-after-f-sharp', [[0, R]], 24, 6, true, 'the same in generation 7 (F sharp, the highest key)'],
 	['05-forest-to-river', [[0, F], [12, R]], 30, 0, true, 'the forest (code-built) then the river at 12 s'],

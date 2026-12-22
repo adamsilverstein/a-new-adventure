@@ -252,7 +252,10 @@ const riverBed: NoteEvent[] = FREYGISH.flatMap((c, i) =>
 	}),
 );
 
-/** The guest, [bar, beat in bar, note, beats, instrument, expression]: the clarinet sings, the violin answers. */
+/**
+ * The guest, [bar, beat in bar, note, beats, instrument, expression]: the clarinet sings, the violin answers.
+ * It plays on even loops only, with the guitar alone in between, so it stays a guest over a long river run.
+ */
 const GUEST: [number, number, number, number, 'clarinet' | 'violin', Expression?][] = [
 	[3, 0, -5, 2, 'clarinet', { scoop: 0.5, vib: 0.2 }],
 	[3, 2, -4, 2 / 3, 'clarinet'],
@@ -283,6 +286,7 @@ const riverGuest: NoteEvent[] = GUEST.map(([bar, beat, note, dur, inst, expr]) =
 	beat: at(bar, beat),
 	note,
 	dur,
+	loops: 0,
 	// The violin's high note over the last phrase is a quiet answer.
 	vel: inst === 'violin' ? (note >= 7 ? 0.35 : 0.7) : 0.75,
 	inst,

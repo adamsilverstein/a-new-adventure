@@ -85,6 +85,12 @@ describe('sequencer', () => {
 		for (const d of drums) expect(d.time).toBeCloseTo(d.beat * spb, 9);
 	});
 
+	it('rests the klezmer guest on every other pass of the river, while the guitar plays on (#474)', () => {
+		const count = (stem: 'riverBed' | 'riverGuest', loop: number) => notesBetween(SCORE[stem], loop * LOOP_BEATS, (loop + 1) * LOOP_BEATS).length;
+		expect([0, 1, 2, 3].map((l) => count('riverGuest', l) > 0)).toEqual([true, false, true, false]);
+		expect(count('riverBed', 1)).toBe(count('riverBed', 0));
+	});
+
 	it('plays alternate-loop notes only on their loop', () => {
 		const first = notesBetween(SCORE.melody, 0, LOOP_BEATS).length;
 		const second = notesBetween(SCORE.melody, LOOP_BEATS, 2 * LOOP_BEATS).length;

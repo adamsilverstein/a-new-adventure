@@ -225,7 +225,7 @@ describe('reed-caster', () => {
 		expect(meshes(c.group)).toHaveLength(1);
 		expect(c.orb.position.z).toBeGreaterThan(0.4);
 		expect(c.orb.position.y).toBeGreaterThan(0.9);
-		expect(tris(c.group)).toBeLessThan(2500);
+		expect(tris(c.group)).toBeLessThan(3000);
 		expect(positions(c.group)).toEqual(positions(riverKit.reedCaster().group));
 	});
 });

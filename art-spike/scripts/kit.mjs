@@ -6,6 +6,7 @@
  *   ART_SPIKE_PORT=5300 node art-spike/scripts/kit.mjs <outDir>
  *   KIT_SET=river npm run art:kit -- <outDir>   # only the river kit (#266)
  *   KIT_SET=enemies npm run art:kit -- <outDir> # only the enemies, outlined as in play
+ *   KIT_SET=villagers npm run art:kit -- <outDir> # only the villagers, front and back
  *   KIT_SET=props npm run art:kit -- <outDir>   # props and loot, chests shut and open
  *   KIT_ZOOM=3 ...                              # close up, to check the detail
  */
@@ -13,6 +14,14 @@ import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import { chromium } from '@playwright/test';
 import { createServer } from 'vite';
+
+/** The sheets KIT_SET can pick, by the name kit.ts lists them under, with their titles. */
+const SETS = {
+	river: 'src/art river kit (#266): every piece, game camera pitch, village light',
+	enemies: 'enemies: every kind, outlined as in play, game camera pitch',
+	props: 'props and loot: chests shut and open, game camera pitch',
+	villagers: 'villagers: every role, front and back, game camera pitch',
+};
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const port = Number(process.env.ART_SPIKE_PORT ?? 5191);
@@ -32,8 +41,7 @@ try {
 	const set = process.env.KIT_SET;
 	const zoom = Number(process.env.KIT_ZOOM || 1);
 	if (!(zoom > 0 && Number.isFinite(zoom))) throw new Error(`KIT_ZOOM must be a positive number, not "${process.env.KIT_ZOOM}"`);
-	const river = set === 'river';
-	const names = await page.evaluate((k) => window.__kit[k], river || set === 'enemies' || set === 'props' ? set : 'names');
+	const names = await page.evaluate((k) => window.__kit[k], SETS[set] ? set : 'names');
 	const tiles = [];
 	for (const name of names) {
 		const area = FOREST.has(name) ? 'forest' : 'village';
@@ -53,7 +61,7 @@ try {
 		figure { margin: 0; }
 		img { display: block; width: 360px; height: 300px; }
 		figcaption { padding: 4px 2px; } span { opacity: 0.7; }
-	</style><h1>${river ? 'src/art river kit (#266): every piece, game camera pitch, village light' : set === 'enemies' ? 'enemies: every kind, outlined as in play, game camera pitch' : set === 'props' ? 'props and loot: chests shut and open, game camera pitch' : 'src/art environment kit: every piece, game camera pitch, village or forest light'}</h1><div class="grid">${cells.join('')}</div>`);
+	</style><h1>${SETS[set] ?? 'src/art environment kit: every piece, game camera pitch, village or forest light'}</h1><div class="grid">${cells.join('')}</div>`);
 	await sheet.screenshot({ path: `${out}/kit-sheet.png`, fullPage: true });
 	console.log('shot kit-sheet');
 } finally {

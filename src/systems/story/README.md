@@ -15,7 +15,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 | [`storylets.ts`](storylets.ts) | `Storylet` type, conditions, `pick()` (pure), `validateStorylets()` |
 | [`facts.ts`](facts.ts) | `buildFacts(save, rooms, run)`: the flat facts snapshot |
 | [`content/`](content/) | The storylets and their text: [`chronicle.ts`](content/chronicle.ts), [`places.ts`](content/places.ts), [`witnesses.ts`](content/witnesses.ts); [`index.ts`](content/index.ts) lists them |
-| [`npcs.ts`](npcs.ts) | Where witnesses stand, and their placeholder look |
+| [`npcs.ts`](npcs.ts) | Where witnesses stand, their heights and their sway; the models are in `src/art/villagers` |
 | [`index.ts`](index.ts) | The system: triggers, fired state, `bark:show` |
 
 ## How a line fires
@@ -31,7 +31,7 @@ The chronicle fires at most once per generation. A reload re-shows the same line
 
 A room state's `npcs` (`NpcDef`) says who stands where. Room data is the only source: #55 places the elder and the child (village square), the shopkeeper (market street) and the widow (back alley, by the forest gate). Need another role? Ask world/ for a spot. In the forest, woodcutter-camp's `cleared` state (world/, #94) places two `woodcutter`s, who share their lines. A state's own `npcs` always wins.
 
-On the river (M3a, #281) each room file exports its witnesses for the states to list: `FERRY_LANDING_WITNESSES` (the `ferryman`, once the ferry runs), `MILL_RACE_WITNESSES` (the `miller` and `miller-child`) and `FISHERS_HUT_WITNESSES` (the `fisher-child`, in base). A state shows only the witnesses in its own `npcs`; `deriveState` copies them from the state it derives from, so only a hand-written state needs to list them again. The look is a placeholder (tunic cone, head, hat) until `src/art/` (#51) has villagers.
+On the river (M3a, #281) each room file exports its witnesses for the states to list: `FERRY_LANDING_WITNESSES` (the `ferryman`, once the ferry runs), `MILL_RACE_WITNESSES` (the `miller` and `miller-child`) and `FISHERS_HUT_WITNESSES` (the `fisher-child`, in base). A state shows only the witnesses in its own `npcs`; `deriveState` copies them from the state it derives from, so only a hand-written state needs to list them again. Each role has its model in `src/art/villagers` (see "Villagers" in [src/art](../../art/README.md)); a second witness of a role, with an id ending in `-2`, wears its other look where it has one.
 
 Witness lines are written with `witness(role, lines)` in [`witnesses.ts`](content/witnesses.ts): each gets `npc: role` added to its conditions, the role's speaker name, and a one-generation cooldown, so a topical line is said once per heir. Lines with no other condition are small talk with no cooldown, so talking always gets an answer. Every role needs at least one.
 

@@ -11,7 +11,7 @@ import { nextGoal } from './goal';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
-import { PadNavigator, padAxes, type PadCommand } from './padnav';
+import { arrowCommand, type ArrowTarget, PadNavigator, padAxes, type PadCommand } from './padnav';
 import { readOn, runsOn } from './readon';
 import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
@@ -912,21 +912,27 @@ export function createSettingsSystem(): GameSystem {
 
 	/**
 	 * Arrow keys walk the menu like the d-pad (#211): up and down move, left
-	 * and right move along a button row or switch tabs. Sliders, the tab row
-	 * and the map keep their own arrow handling. True when the key was used.
+	 * and right move along a button row or switch tabs. `arrowCommand` says
+	 * where a control keeps an arrow for itself. True when the key was used.
 	 */
 	function arrowKey(e: KeyboardEvent): boolean {
-		const ARROWS: Record<string, 'up' | 'down' | 'left' | 'right'> = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right' };
-		const cmd = ARROWS[e.code];
-		if (!cmd || e.altKey || e.ctrlKey || e.metaKey) return false;
+		if (e.altKey || e.ctrlKey || e.metaKey) return false;
 		const active = document.activeElement as HTMLElement | null;
-		if (!active || !dialog.contains(active) || active instanceof HTMLInputElement || active.classList.contains('map-room')) return false;
-		if (active.getAttribute('role') === 'tab' && (cmd === 'left' || cmd === 'right')) return false;
-		// The room's line scrolls on a short screen (#516): up and down read it there.
-		if (active === mapDetail && (cmd === 'up' || cmd === 'down')) return false;
+		if (!active || !dialog.contains(active)) return false;
+		const cmd = arrowCommand(e.key, arrowTarget(active));
+		if (!cmd) return false;
 		e.preventDefault();
 		padCommand(cmd);
 		return true;
+	}
+
+	function arrowTarget(e: HTMLElement): ArrowTarget {
+		// The menu's only inputs are sliders and checkboxes.
+		if (e instanceof HTMLInputElement) return e.type === 'range' ? 'slider' : 'checkbox';
+		if (e.classList.contains('map-room')) return 'map';
+		if (e.getAttribute('role') === 'tab') return 'tab';
+		// The room's line scrolls on a short screen (#516): up and down read it there.
+		return e === mapDetail ? 'line' : 'other';
 	}
 
 	/** The nearest map room in a direction, so the d-pad walks the map like the map, not like a list. */

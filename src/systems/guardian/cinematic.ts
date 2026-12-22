@@ -22,9 +22,10 @@ export const SEAL_SHOT = {
 
 /**
  * The heir backs off the stone's base as the shot begins: its steps are drawn wider than the stone
- * they collide with, so an heir at the face knelt in them. `clear` is metres from the stone's middle.
+ * they collide with, so an heir at the face knelt in them. `clear` is metres from the stone's middle:
+ * past the steps, and short of the low stones the forest seal's cleared state sets beside it.
  */
-export const SEAL_STAND = { clear: 1.7, ms: 350 } as const;
+export const SEAL_STAND = { clear: 1.6, ms: 350 } as const;
 
 /** Where an heir at `from` has backed to, `ms` into the shot: straight out from the stone, or nowhere if already clear. */
 export function backOff(from: { x: number; z: number }, stone: { x: number; z: number }, ms: number): { x: number; z: number } {

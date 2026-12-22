@@ -80,7 +80,7 @@ The `seal-stone` prop gets an interactable (prompt "Break the seal"), enabled on
 
 ## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
 
-On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera/ pushes in on the stone, player/ kneels the heir), 0.7 s push, 6.5 s hold, 0.7 s return, skippable after 2 s (`skipAfterMs`). An heir closer than 1.7 m backs straight off as the push begins (`SEAL_STAND`), since the stone's steps are drawn wider than its collider and they knelt in them. The camera looks at 2.1 m (`focusY`), so they stay above the caption. During the hold it stages the beats itself, timed in simulation steps like camera/:
+On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera/ pushes in on the stone, player/ kneels the heir), 0.7 s push, 6.5 s hold, 0.7 s return, skippable after 2 s (`skipAfterMs`). An heir closer than 1.6 m backs straight off as the push begins (`SEAL_STAND`), since the stone's steps are drawn wider than its collider and they knelt in them. The camera looks at 2.1 m (`focusY`), so they stay above the caption. During the hold it stages the beats itself, timed in simulation steps like camera/:
 
 | From | Beat |
 |---|---|

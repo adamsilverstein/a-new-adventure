@@ -247,7 +247,7 @@ test('the heir kneels in front of the seal stone, not in its base', async ({ pag
 	});
 	expect(dist.cinematic).toBe('seal-break:kneel');
 	expect(dist.x).toBeCloseTo(0, 1);
-	expect(dist.out).toBeGreaterThan(1.6);
+	expect(dist.out).toBeCloseTo(1.6, 1);
 });
 
 test('the river seal breaks with the montage, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {

@@ -191,6 +191,8 @@ export function findCoplanar(root: Object3D, options: CoplanarOptions = {}): Cop
 						const cx = poly.reduce((q, p) => q + p[0], 0) / poly.length;
 						const cy = poly.reduce((q, p) => q + p[1], 0) / poly.length;
 						const at = u.clone().multiplyScalar(cx).addScaledVector(w, cy).addScaledVector(a.t.n, a.t.d);
+						// Far from the origin, two planes a degree apart can share an offset and still be centimetres apart here.
+						if (Math.abs(b.t.n.dot(at) - b.t.d) > tolerance) continue;
 						if (covered(at, a.t.n)) continue;
 						const pk = `${Math.min(a.t.mesh, b.t.mesh)}:${Math.max(a.t.mesh, b.t.mesh)}`;
 						let e = pairs.get(pk);

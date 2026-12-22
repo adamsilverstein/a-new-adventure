@@ -38,8 +38,13 @@ export function trollTorso(seed: number): Creature {
 	for (const s of [-1, 1]) {
 		c.detail(lumpy(new OctahedronGeometry(0.34, 1), 0.05, seed + 5), { color: RIVER.troll, top: HIDE_TOP, at: [s * 0.29, 0.98, 0.42], rot: [0.3, 0, -s * 0.15], scale: [1.05, 0.72, 0.6] });
 		c.mass(lumpy(new IcosahedronGeometry(0.37, 1), 0.08, seed + 6 + s), { color: RIVER.troll, top: HIDE_TOP, at: [s * 0.74, 1.14, 0.08], scale: [1, 0.95, 1] });
-		// Warts down his sides.
-		for (let i = 0; i < 3; i++) c.detail(new IcosahedronGeometry(0.04 + rng.next() * 0.025, 0), { color: WART, top: HIDE_TOP, at: [s * (0.72 + rng.next() * 0.06), 0.45 + i * 0.2, -0.05 - rng.next() * 0.25] });
+		// Warts down his sides. The lowest is where he narrows towards the back, so it follows him in.
+		for (let i = 0; i < 3; i++) {
+			const r = 0.04 + rng.next() * 0.025;
+			const out = 0.72 + rng.next() * 0.06;
+			const z = -0.05 - rng.next() * 0.25;
+			c.detail(new IcosahedronGeometry(r, 0), { color: WART, top: HIDE_TOP, at: [s * (i ? out : 0.72 * Math.sqrt(1 - ((z - 0.05) / 0.54) ** 2)), 0.45 + i * 0.2, z] });
+		}
 	}
 
 	// Burlap kilt in folds to a torn hem, a darker one beneath, two rough patches.
@@ -94,10 +99,10 @@ export function trollTorso(seed: number): Creature {
 		c.detail(new CylinderGeometry(0.035, 0.035, 0.16, 6), { color: RIVER.cattail, top: 0x8a5a34, at: [x + 0.02, 1.32 + h, -0.45] });
 	}
 	// A bird has moved in on his left shoulder: a nest of twigs with three eggs.
-	c.detail(new CylinderGeometry(0.19, 0.12, 0.1, 8), { color: 0x4a3624, top: 0x8a6a40, at: [0.76, 1.55, 0.0], tint: 0.2 });
-	c.detail(new TorusGeometry(0.17, 0.045, 3, 9), { color: 0x6a5030, top: 0xa88450, at: [0.76, 1.6, 0.0], rot: [Math.PI / 2, 0, 0], tint: 0.25 });
-	for (let i = 0; i < 6; i++) c.detail(...spike([0.76 + Math.sin(i * 1.05) * 0.16, 1.58, Math.cos(i * 1.05) * 0.16], [Math.cos(i * 1.05) + Math.sin(i), 0.25, -Math.sin(i * 1.05)], 0.17, 0.014, 0x6a5030, 0xa88450));
-	for (let i = 0; i < 3; i++) c.detail(new OctahedronGeometry(0.056, 1), { color: 0xa8d0d0, top: 0xe0f4f0, at: [0.76 + Math.sin(i * 2.1) * 0.06, 1.62, Math.cos(i * 2.1) * 0.06], scale: [1, 1.2, 1] });
+	c.detail(new CylinderGeometry(0.19, 0.12, 0.1, 8), { color: 0x4a3624, top: 0x8a6a40, at: [0.76, 1.48, 0.0], tint: 0.2 });
+	c.detail(new TorusGeometry(0.17, 0.045, 3, 9), { color: 0x6a5030, top: 0xa88450, at: [0.76, 1.53, 0.0], rot: [Math.PI / 2, 0, 0], tint: 0.25 });
+	for (let i = 0; i < 6; i++) c.detail(...spike([0.76 + Math.sin(i * 1.05) * 0.16, 1.51, Math.cos(i * 1.05) * 0.16], [Math.cos(i * 1.05) + Math.sin(i), 0.25, -Math.sin(i * 1.05)], 0.17, 0.014, 0x6a5030, 0xa88450));
+	for (let i = 0; i < 3; i++) c.detail(new OctahedronGeometry(0.056, 1), { color: 0xa8d0d0, top: 0xe0f4f0, at: [0.76 + Math.sin(i * 2.1) * 0.06, 1.55, Math.cos(i * 2.1) * 0.06], scale: [1, 1.2, 1] });
 	return c;
 }
 

@@ -53,36 +53,53 @@ export class Stone {
 		const onRim = (p: Vector3) => {
 			if (!rim.some((q) => q.distanceToSquared(p) < EPS * EPS)) rim.push(p);
 		};
+		let missed = true;
 		for (const f of this.facets) {
+			const past = f.points.map((p) => n.x * p.x + n.y * p.y + n.z * p.z - d);
+			const furthest = Math.max(...past);
+			// Most faces lie wholly on the near side, and stay as they are.
+			if (furthest < -EPS) {
+				kept.push(f);
+				continue;
+			}
+			if (furthest > EPS) missed = false;
 			const out: Vector3[] = [];
 			for (let i = 0; i < f.points.length; i++) {
+				const j = (i + 1) % f.points.length;
 				const a = f.points[i]!;
-				const b = f.points[(i + 1) % f.points.length]!;
-				const da = n.dot(a) - d;
-				const db = n.dot(b) - d;
+				const da = past[i]!;
+				const db = past[j]!;
 				if (da <= EPS) out.push(a);
 				if (Math.abs(da) <= EPS) onRim(a);
 				if ((da > EPS && db < -EPS) || (da < -EPS && db > EPS)) {
-					const p = a.clone().lerp(b, da / (da - db));
+					const p = a.clone().lerp(f.points[j]!, da / (da - db));
 					out.push(p);
 					onRim(p);
 				}
 			}
-			if (out.length >= 3) kept.push({ ...f, points: out });
+			if (out.length >= 3) kept.push({ n: f.n, d: f.d, worn: f.worn, points: out });
 		}
+		if (missed) return this;
 		if (rim.length < 3 || kept.length < 3) return this;
 		this.facets = kept;
 		// Wind the new face round its normal.
 		const centre = rim.reduce((c, p) => c.add(p), new Vector3()).divideScalar(rim.length);
 		const u = rim[0]!.clone().sub(centre).normalize();
 		const v = n.clone().cross(u);
-		const angle = (p: Vector3) => Math.atan2(p.clone().sub(centre).dot(v), p.clone().sub(centre).dot(u));
+		const [cu, cv] = [centre.dot(u), centre.dot(v)];
+		const angle = (p: Vector3) => Math.atan2(p.dot(v) - cv, p.dot(u) - cu);
 		this.facets.push({ n, d, worn, points: rim.map((p) => [angle(p), p] as const).sort((a, b) => a[0] - b[0]).map(([, p]) => p) });
 		return this;
 	}
 
 	/** Knock the sharp edges off, about `depth` deep: `share` of them, the ones out of sight underneath left alone. */
 	chip(rng: Rng, depth: number, share = 1): this {
+		if (share <= 0) {
+			// Nothing to find, but draw the same three numbers an edge, so what follows doesn't change.
+			const edges = this.facets.reduce((n, f) => n + f.points.length, 0) / 2;
+			for (let i = 0; i < edges * 3; i++) rng.next();
+			return this;
+		}
 		const edges = new Map<string, { a: Vector3; b: Vector3; faces: Facet[] }>();
 		const key = (p: Vector3) => `${Math.round(p.x * 2000)},${Math.round(p.y * 2000)},${Math.round(p.z * 2000)}`;
 		for (const f of this.facets) {

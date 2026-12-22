@@ -1,11 +1,21 @@
+import type { Group } from 'three';
 import { cached } from './cache';
 import { ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
-import { sealStone, shrine } from './monuments';
+import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine } from './nature';
 import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
 import { banner, column, door, fence, house, plank, platform, slab, stall, stoneWall, tent, well } from './village';
+
+/** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
+function cachedGlow(name: string, build: (o?: { seed?: number }) => GlowPiece): (o?: { seed?: number }) => GlowPiece {
+	const group = cached(name, (o?: { seed?: number }) => build(o).group);
+	return (o = {}) => {
+		const g = group(o);
+		return { group: g, glow: g.getObjectByName('glow') as Group };
+	};
+}
 
 /**
  * The environment kit (#60): procedural village and forest pieces in the warm
@@ -16,8 +26,8 @@ import { banner, column, door, fence, house, plank, platform, slab, stall, stone
  *
  * Pieces are cached by their arguments (see cache.ts): a repeat call clones the
  * first build and shares its geometry, so never dispose a kit geometry whose
- * `userData.shared` is set. `chest`, `door`, `shrine` and `sealStone` return
- * records of moving parts and are built fresh each time.
+ * `userData.shared` is set. `chest` and `door` return records of
+ * moving parts and are built fresh each time.
  *
  * Origin at the piece's footprint centre on the floor, +y up, +z towards the
  * camera. Every piece takes a `seed`, so a room looks the same every visit.
@@ -69,10 +79,10 @@ export const kit = {
 	outcrop: cached('outcrop', outcrop),
 	planks: cached('planks', planks),
 	banks: cached('banks', banks),
-	shrine,
+	shrine: cachedGlow('shrine', shrine),
 	stashChest: cached('stashChest', stashChest),
 	stashLid: cached('stashLid', stashLid),
-	sealStone,
+	sealStone: cachedGlow('sealStone', sealStone),
 };
 
 export type { Area, Footprint } from './nature';

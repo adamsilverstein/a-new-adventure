@@ -7,7 +7,7 @@ import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
 import * as RiverKit from '@art/kit/river/index';
-import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene } from 'three';
+import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom } from './build';
 import { createMaterials } from './materials';
@@ -33,6 +33,31 @@ const shown = (o: Object3D): Mesh[] => {
 };
 
 describe('buildRoom', () => {
+	it("draws the troll's club by his cairn, clear of the heir's body wherever they can stand", () => {
+		const { room } = build('bridge-foot', 'cairn');
+		room.group.updateMatrixWorld(true);
+		const club = shown(room.group.getObjectByName('block:fallen-log-club')!)[0]!;
+		expect(club.geometry.getAttribute('position').count).toBe(shown(RiverKit.riverKit.trollClub())[0]!.geometry.getAttribute('position').count);
+		const blocks = ROOMS['bridge-foot']!.states['cairn']!.blocks.filter((b) => b.id === 'troll-cairn' || b.id === 'fallen-log-club');
+		expect(blocks).toHaveLength(2);
+		// The heir's centre stays its radius off a block, and nothing of the club is within half a body's width of it.
+		const RADIUS = 0.45;
+		const HALF_WIDTH = 0.25;
+		const outOfReach = (x: number, z: number) =>
+			blocks.some((b) => Math.hypot(Math.max(0, Math.abs(x - b.x) - b.w / 2), Math.max(0, Math.abs(z - b.z) - b.d / 2)) <= RADIUS);
+		const p = club.geometry.getAttribute('position');
+		const v = new Vector3();
+		let clipped = 0;
+		for (let i = 0; i < p.count; i++) {
+			v.fromBufferAttribute(p, i).applyMatrix4(club.matrixWorld);
+			for (let a = 0; a < 16; a++) {
+				if (!outOfReach(v.x + Math.sin((a / 8) * Math.PI) * HALF_WIDTH, v.z + Math.cos((a / 8) * Math.PI) * HALF_WIDTH)) clipped++;
+			}
+		}
+		expect(clipped).toBe(0);
+		room.dispose();
+	});
+
 	it.each([
 		['mushroom-ring', 'base', 'cap-0', 'toadstool'],
 		['mushroom-ring', 'scorched', 'ash-cap-0', 'toadstool'],

@@ -1,4 +1,5 @@
-import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, TorusGeometry, BoxGeometry, Vector3, type Object3D } from 'three';
+import { bridgeIronGeometry } from '@art/loot';
+import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import type { GuardianView } from './views';
 import type { TrollBrain, TrollState } from './troll';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
@@ -47,16 +48,9 @@ function createIron(): { group: Group; dispose(): void } {
 	group.name = 'guardian:troll:gift';
 	const iron = new MeshStandardMaterial({ color: 0x565c66, roughness: 0.45, metalness: 0.7, emissive: 0xffc860, emissiveIntensity: 0.35, flatShading: true });
 	const glow = new MeshBasicMaterial({ color: 0xffe2a0, transparent: true, opacity: 0.22, depthWrite: false });
-	const bar = new BoxGeometry(0.6, 0.09, 0.09);
-	const eye = new TorusGeometry(0.12, 0.04, 5, 10);
+	const bar = bridgeIronGeometry();
 	const halo = new SphereGeometry(0.36, 12, 8);
-	const shaft = new Mesh(bar, iron);
-	const ring = new Mesh(eye, iron);
-	ring.position.x = 0.4;
-	const head = new Mesh(bar, iron);
-	head.scale.set(0.2, 1, 2.6);
-	head.position.x = -0.3;
-	group.add(shaft, ring, head, new Mesh(halo, glow));
+	group.add(new Mesh(bar, iron), new Mesh(halo, glow));
 	group.visible = false;
 	return {
 		group,
@@ -64,7 +58,6 @@ function createIron(): { group: Group; dispose(): void } {
 			iron.dispose();
 			glow.dispose();
 			bar.dispose();
-			eye.dispose();
 			halo.dispose();
 		},
 	};

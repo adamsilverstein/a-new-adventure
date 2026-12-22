@@ -1,6 +1,5 @@
 import {
 	AdditiveBlending,
-	BoxGeometry,
 	Group,
 	type Material,
 	Mesh,
@@ -9,12 +8,11 @@ import {
 	PointLight,
 	type Scene,
 	SphereGeometry,
-	TorusGeometry,
 } from 'three';
 import { atAge, buildHeir, kit } from '@art/index';
 import { isShared } from '@art/kit/cache';
 import { STASH_HINGE } from '@art/kit/props';
-import { bladeGeometry } from '@art/loot';
+import { bladeGeometry, crestBarGeometry, crestGeometry } from '@art/loot';
 import type { HeirLook } from '@core/types';
 import type { PropDef } from '../world/rooms';
 import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
@@ -90,10 +88,12 @@ export class StashScene {
 		// The marker chest's lid, hinged at the back.
 		this.lid.position.set(0, STASH_HINGE.y, STASH_HINGE.z);
 		this.lid.add(kit.stashLid());
+		// The chest under it casts the shadow; the lid's own would be one more draw call.
+		this.lid.traverse((o) => (o.castShadow = false));
 
-		this.crest = new Mesh(new TorusGeometry(0.3, 0.07, 8, 6), this.crestMat);
+		this.crest = new Mesh(crestGeometry(), this.crestMat);
 		this.crest.position.set(0, CREST_Y, 0.1);
-		this.bar = new Mesh(new BoxGeometry(0.62, 0.09, 0.06), this.crestMat);
+		this.bar = new Mesh(crestBarGeometry(), this.crestMat);
 		this.bar.rotation.z = -Math.PI / 4;
 		this.crest.add(this.bar);
 		this.light.position.set(0, 1.1, 0.4);

@@ -234,6 +234,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		};
 		const view = createShotView(p.radius);
 		view.group.position.set(p.x, 0, p.z);
+		view.face(p.vx, p.vz);
 		ctx.scene.add(view.group);
 		shots.set(p.id, { p, view });
 		ctx.bus.emit('enemy:projectile', {
@@ -252,7 +253,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		const position = { x: p.x, y: SHOT_Y, z: p.z };
 		ctx.bus.emit('projectile:deflected', { id: p.id, position });
 		ctx.bus.emit('fx:impact', { position, strength: 0.7, kind: 'hit' });
-		shots.get(p.id)?.view.setDeflected();
+		const view = shots.get(p.id)?.view;
+		view?.setDeflected();
+		view?.face(p.vx, p.vz);
 	}
 
 	/** Returned bolts hit the first enemy-team body they touch (the guardian included); combat/ resolves it. */

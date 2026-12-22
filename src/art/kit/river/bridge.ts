@@ -1,8 +1,8 @@
 import type { Group } from 'three';
-import { BoxGeometry, type BufferGeometry, ConeGeometry, CylinderGeometry, IcosahedronGeometry, OctahedronGeometry } from 'three';
+import { BoxGeometry, ConeGeometry, OctahedronGeometry } from 'three';
 import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
-import { lumpy, type Parts, PROUD } from '../parts';
+import { type Parts, PROUD } from '../parts';
 import { parts, RIVER, wrap } from './common';
 import { block, blossom, board, Faces, lashing, masonry, pebble, type Point, pole } from './joinery';
 
@@ -301,22 +301,6 @@ export function deckPlank({ w = 3, d = 1, weak = false, seed = 1, burnt = false 
 	}
 	if (weak) for (const sx of [-1, 1]) p.add(new BoxGeometry(0.16, 0.2, d), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.35), -0.21, 0] });
 	return wrap(weak ? 'kit:deck-plank-weak' : 'kit:deck-plank', p);
-}
-
-/** The troll's club: a gnarled limb with a stone lashed to its head. Exported for the troll rig. */
-export function addClub(p: Parts, at: [number, number, number], rot: [number, number, number], scale: number): void {
-	// Laid out along +y in the club's own frame, then placed with one transform.
-	const pieces: [BufferGeometry, number, number, [number, number, number]][] = [
-		[new CylinderGeometry(0.1, 0.07, 1.6, 6), PALETTE.barkDark, PALETTE.bark, [0, 0.8, 0]],
-		[lumpy(new IcosahedronGeometry(0.26, 0), 0.25, 5), PALETTE.stoneDark, PALETTE.stone, [0, 1.6, 0]],
-		[new CylinderGeometry(0.2, 0.2, 0.08, 6), RIVER.rope, RIVER.rope, [0, 1.42, 0]],
-		[new OctahedronGeometry(0.12, 0), PALETTE.barkDark, PALETTE.bark, [0.1, 1.0, 0.04]],
-	];
-	for (const [g, color, top, local] of pieces) {
-		g.scale(scale, scale, scale);
-		g.translate(local[0] * scale, local[1] * scale, local[2] * scale);
-		p.add(g, { color, top, at, rot });
-	}
 }
 
 /** Board-run segments between gaps. */

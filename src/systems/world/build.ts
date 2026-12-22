@@ -1136,6 +1136,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'cairn':
 			case 'troll-cairn':
 				return riverKit.cairn({ troll: riverPieceFor(block) === 'troll-cairn', seed: f.seed });
+			case 'troll-club':
+				return riverKit.trollClub();
 			case 'campfire':
 				return kit.campfire(f);
 			case 'log':

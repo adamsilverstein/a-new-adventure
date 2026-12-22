@@ -108,7 +108,7 @@ Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or 
 
 ### Loot (`loot.ts`)
 
-`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()` and `shardGeometries(kind)`: plain geometry for loot/, generation/ and juice/, built fresh on each call, so the caller disposes it. The sack and cairn are vertex-coloured; the others take one colour from the caller's material.
+`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()`, `crestGeometry()` and `crestBarGeometry()` (over a stash), `bridgeIronGeometry()` (the troll's gift), `flameGeometry()` (every bolt of fire, flying towards +z), `dizzyStarGeometry()` and `shardGeometries(kind)`: plain geometry for the systems, built fresh on each call, so the caller disposes it. The sack, cairn and flame are vertex-coloured; the others take one colour from the caller's material.
 
 ### Creatures (`creatures/`)
 
@@ -153,7 +153,7 @@ const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
 | `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
 | `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
-| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's cairn with its club (`slain`), a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
+| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's larger one with flowers (`slain`), `trollClub()` beside it, a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
 | `troll()` | `{ group, rig, outlines, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig, built in `troll-parts.ts`, with an outline hull for each in `outlines`. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
 | `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
 
@@ -174,8 +174,11 @@ KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, che
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights
 KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir
+KIT_PIECES='troll club,chest' npm run art:kit -- <outDir>  # only the named pieces
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```
+
+`art:kit` draws on the GPU; `ART_SWIFTSHADER=1` uses software GL instead.
 
 Both write PNGs under `art-spike/screenshots/` (or to a directory passed as the first argument) and take a port from `ART_SPIKE_PORT` / `ART_GAME_PORT`.

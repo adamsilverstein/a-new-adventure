@@ -7,9 +7,9 @@ import { PALETTE } from './palette';
 
 /**
  * Loot and the small things that fly about: coins, the coin sack, a fallen heir's cairn, the family
- * blade and what a smashed prop breaks into. Plain geometry, built fresh on each call, so the caller
- * owns it and disposes it. The sack and cairn are vertex-coloured; the rest take one colour from the
- * caller's material.
+ * blade and crest, the bridge iron, bolts of fire, dizzy stars and what a smashed prop breaks into. Plain geometry, built fresh on each call, so the caller
+ * owns it and disposes it. The sack and cairn are vertex-coloured, a flame is shaded in
+ * white for its material to colour, and the rest take one colour from the caller's material.
  */
 
 type V3 = [number, number, number];
@@ -99,6 +99,69 @@ export function bladeGeometry(): { steel: BufferGeometry; gold: BufferGeometry; 
 	grip.add(new CylinderGeometry(0.023, 0.026, 0.19, 7, 1, true), { ...plain, at: [0, 0.125, 0] });
 	for (let i = 0; i < 6; i++) grip.add(new TorusGeometry(0.026, 0.006, 3, 7), { ...plain, at: [0, 0.065 + i * 0.026, 0], rot: [HALF, 0.22, 0] });
 	return { steel: bare(steel.build('steel').geometry), gold: bare(gold.build('gold').geometry), grip: bare(grip.build('grip').geometry) };
+}
+
+/**
+ * A bolt of fire flying towards +z: a faceted coal one unit in radius, as far as it hurts, with
+ * tongues of flame streaming behind. Shaded in white, darker down the tongues, so one geometry
+ * serves every colour of bolt.
+ */
+export function flameGeometry(): BufferGeometry {
+	const p = new Parts(3);
+	p.add(lumpy(new IcosahedronGeometry(1, 1), 0.07, 4), { color: 0xd8d8d8, top: 0xffffff, tint: 0.12 });
+	// Each tongue's gradient runs along y, so it is laid out upright and then turned back.
+	const tongue = (a: number, out: number, length: number, r: number) => {
+		const lick = tapered([[0, 0, 0], [0, length * 0.55, out * 0.5], [0, length, out * 0.2]], r, 0.02, 4, 5);
+		p.add(lick, { color: 0xffffff, top: 0x7a7a7a, tint: 0.1, at: [Math.sin(a) * out, Math.cos(a) * out, -0.35], rot: [-HALF, 0, 0] });
+	};
+	tongue(0, 0, 2.3, 0.62);
+	for (let i = 0; i < 6; i++) tongue(i * 1.047 + 0.3, 0.55, i % 2 ? 1.25 : 1.75, 0.36);
+	return p.build('flame').geometry;
+}
+
+/** The family crest over a stash: a bevelled ring about 0.37 in radius facing z, six points round it. */
+export function crestGeometry(): BufferGeometry {
+	const p = new Parts(1);
+	const plain = { color: 0xffffff, tint: 0 };
+	p.add(turned([[0.235, 0], [0.26, -0.05], [0.33, -0.05], [0.35, 0], [0.33, 0.05], [0.26, 0.05], [0.235, 0]], 18), { ...plain, rot: [HALF, 0, 0] });
+	for (let i = 0; i < 6; i++) {
+		const a = (i / 6) * Math.PI * 2;
+		p.add(new OctahedronGeometry(0.06, 0), { ...plain, at: [Math.sin(a) * 0.35, Math.cos(a) * 0.35, 0], rot: [0, 0, -a], scale: [0.8, 1.25, 0.8] });
+	}
+	return bare(p.build('crest').geometry);
+}
+
+/** The bar across a locked crest, along x: a strap of iron with a rivet at each end. */
+export function crestBarGeometry(): BufferGeometry {
+	const p = new Parts(1);
+	const plain = { color: 0xffffff, tint: 0 };
+	p.add(prism([[0.045, 0.03], [0.045, -0.03], [0, -0.05], [-0.045, -0.03], [-0.045, 0.03], [0, 0.05]], 0.62), plain);
+	for (const s of [-1, 1]) p.add(new OctahedronGeometry(0.065, 0), { ...plain, at: [s * 0.3, 0, 0.02] });
+	return bare(p.build('crest-bar').geometry);
+}
+
+/** The bridge iron: a forged tie bar 0.6 long on x, drawn out to an eye at one end and a wedged cross-head at the other. */
+export function bridgeIronGeometry(): BufferGeometry {
+	const p = new Parts(1);
+	const plain = { color: 0xffffff, tint: 0 };
+	const c = (r: number): [number, number][] => [[r, r * 0.5], [r * 0.5, r], [-r * 0.5, r], [-r, r * 0.5], [-r, -r * 0.5], [-r * 0.5, -r], [r * 0.5, -r], [r, -r * 0.5]];
+	p.add(prism(c(0.045), 0.6), plain);
+	for (const x of [-0.12, 0.02, 0.16]) p.add(prism(c(0.058), 0.035), { ...plain, at: [x, 0, 0] });
+	// The eye, hammered thicker where it joins the bar.
+	p.add(new TorusGeometry(0.12, 0.04, 6, 12), { ...plain, at: [0.4, 0, 0] });
+	p.add(tapered([[0.2, 0, 0], [0.3, 0, 0]], 0.045, 0.062, 1, 6), plain);
+	// The cross-head, thickest at the middle, with the wedge that holds it on.
+	for (const s of [-1, 1]) p.add(tapered([[-0.3, 0, 0], [-0.3, 0, s * 0.12]], 0.066, 0.05, 1, 6), plain);
+	for (const s of [-1, 1]) p.add(new OctahedronGeometry(0.056, 0), { ...plain, at: [-0.3, 0, s * 0.12] });
+	p.add(prism([[0.02, 0.09], [0.02, -0.08], [-0.02, -0.08], [-0.02, 0.09]], 0.05), { ...plain, at: [-0.345, 0, 0] });
+	return bare(p.build('bridge-iron').geometry);
+}
+
+/** A star that circles a dazed head, 0.1 in radius, facing +z. */
+export function dizzyStarGeometry(): BufferGeometry {
+	const p = new Parts(1);
+	for (const s of [0, Math.PI]) p.add(star(0.1, 0.045, 0.035), { color: 0xffffff, tint: 0, rot: [0, s, 0] });
+	return bare(p.build('dizzy-star').geometry);
 }
 
 /** What flies off when something breaks, by what it was made of. */

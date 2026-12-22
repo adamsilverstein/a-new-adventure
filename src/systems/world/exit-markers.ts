@@ -147,6 +147,8 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 			const torch = new Group();
 			torch.position.set(side * (width / 2 + 0.35), 0, 0.3);
 			const post = kit.torch({ seed: side + 2 });
+			// A thin post beside its own light: not worth a draw call each for a shadow.
+			post.traverse((o) => (o.castShadow = false));
 			const flame = new Mesh(torchFlame(), mats.exitFlame);
 			flame.position.y = 1.5;
 			const halo = new Mesh(new PlaneGeometry(1.1, 1.1), mats.exitGlow);

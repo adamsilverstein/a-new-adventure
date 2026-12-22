@@ -62,6 +62,8 @@ export function registerSettingsStrings(): void {
 		'settings.move': 'Move',
 		'settings.aimHint': 'A click aims at the cursor; keys swing the way you move.',
 		'settings.padHint': 'D-pad up and down move, left and right (or LB and RB) switch tabs, A selects, B goes back, Start resumes.',
+		'settings.padRead': 'Right stick up and down reads the lines marked RS.',
+		'settings.padRead.cap': 'RS',
 		'settings.tab.settings': 'Settings',
 		'settings.tab.family': 'Family',
 		'settings.tab.map': 'Map',

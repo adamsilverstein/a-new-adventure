@@ -1,16 +1,7 @@
-import {
-	BoxGeometry,
-	ConeGeometry,
-	type Material,
-	CylinderGeometry,
-	DodecahedronGeometry,
-	Group,
-	SphereGeometry,
-	TorusGeometry,
-} from 'three';
+import { Group, type Material } from 'three';
 import { PALETTE } from '../palette';
 import { addBareTree, addBriar, addBurntBrush, addBush, addLeafyTree, addPineTree } from './foliage';
-import { charred, lumpy, Parts } from './parts';
+import { charred, Parts } from './parts';
 
 /** Footprint of a block-sized piece: width along x, depth along z, height. */
 export interface Footprint {
@@ -97,82 +88,6 @@ export function bramble({ seed = 1, material }: { seed?: number; material?: Mate
 	return g;
 }
 
-/** A rock, sized to its footprint. Mossy on top in the forest. */
-export function rock({ w, d, h, seed = 1 }: Footprint, area: Area = 'forest'): Group {
-	const p = new Parts(seed);
-	addRock(p, 0, 0, w, d, h, area, seed);
-	return wrap('kit:rock', p);
-}
-
-function addRock(p: Parts, x: number, z: number, w: number, d: number, h: number, area: Area, seed: number): void {
-	p.add(lumpy(new DodecahedronGeometry(0.5, 0), 0.15, seed), {
-		color: PALETTE.stoneDark,
-		top: area === 'forest' ? 0x8e9a74 : PALETTE.stone,
-		tint: 0.08,
-		at: [x, h * 0.42, z],
-		scale: [w, h, d],
-		rot: [0, p.rng.next() * Math.PI, 0],
-	});
-}
-
-/** Low rubble or a cairn of stones filling a footprint (`rubble` blocks). */
-export function rockPile({ w, d, h, seed = 1, burnt = false }: Footprint, area: Area = 'forest'): Group {
-	const p = parts(seed, burnt);
-	const n = Math.max(1, Math.min(6, Math.round((w * d) / 0.35)));
-	if (n === 1) addRock(p, 0, 0, w, d, h, area, seed);
-	for (let i = 0; n > 1 && i < n; i++) {
-		const s = 0.45 + p.rng.next() * 0.35;
-		const x = (p.rng.next() - 0.5) * w * 0.55;
-		const z = (p.rng.next() - 0.5) * d * 0.55;
-		addRock(p, x, z, w * s, d * s, h * (0.7 + p.rng.next() * 0.5), area, seed + i * 17);
-	}
-	return wrap('kit:rock-pile', p);
-}
-
-/** A cut stump with its rings showing; burnt, a blackened stump still glowing at the heart. */
-export function stump({ seed = 1, burnt = false, w = 0.84, h = 0.45 }: { seed?: number; burnt?: boolean; w?: number; h?: number } = {}): Group {
-	const p = parts(seed, burnt);
-	const r = w / 2;
-	p.add(lumpy(new CylinderGeometry(r * 0.76, r, h, 9), burnt ? 0.14 : 0.06, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [0, h / 2, 0] });
-	if (burnt) {
-		// Charred top, split, with embers in the cracks.
-		p.add(new CylinderGeometry(r * 0.72, r * 0.72, 0.02, 9), { color: 0x1a1410, at: [0, h + 0.01, 0] });
-		for (let i = 0; i < 3; i++) {
-			const a = p.rng.next() * Math.PI * 2;
-			p.add(new BoxGeometry(r * 0.9, 0.025, 0.05), { color: PALETTE.ember, top: 0xffd080, at: [Math.sin(a) * r * 0.2, h + 0.025, Math.cos(a) * r * 0.2], rot: [0, a, 0], keep: true });
-		}
-		return wrap('kit:stump', p);
-	}
-	p.add(new CylinderGeometry(r * 0.72, r * 0.72, 0.02, 9), { color: 0xd8b07a, at: [0, h + 0.01, 0] });
-	p.add(new TorusGeometry(r * 0.4, 0.018, 3, 12), { color: 0xa87a4a, at: [0, h + 0.025, 0], rot: [Math.PI / 2, 0, 0] });
-	return wrap('kit:stump', p);
-}
-
-/**
- * The rotten log (3 m along x, about 1.1 m tall): hollow ends, moss on top
- * and a few mushrooms. Cracks are the caller's, since they spread with hits.
- */
-export function rottenLog({ length = 3, seed = 1 }: { length?: number; seed?: number } = {}): Group {
-	const p = new Parts(seed);
-	p.add(lumpy(new CylinderGeometry(0.52, 0.56, length, 10, 3), 0.05, seed), {
-		color: PALETTE.barkDark,
-		top: PALETTE.moss,
-		at: [0, 0.52, 0],
-		rot: [0, 0, Math.PI / 2],
-		scale: [1, 1, 0.68],
-	});
-	for (const sx of [-1, 1]) {
-		p.add(new CylinderGeometry(0.4, 0.4, 0.03, 10), { color: 0x2a1a10, at: [(sx * length) / 2 + sx * 0.005, 0.52, 0], rot: [0, 0, Math.PI / 2], scale: [1, 1, 0.68] });
-		p.add(new TorusGeometry(0.46, 0.06, 4, 10), { color: 0xc89a62, at: [(sx * length) / 2, 0.52, 0], rot: [0, Math.PI / 2, 0], scale: [1, 1, 0.68] });
-	}
-	for (let i = 0; i < 4; i++) {
-		const x = (p.rng.next() - 0.5) * length * 0.8;
-		p.add(new CylinderGeometry(0.02, 0.025, 0.12, 5), { color: 0xf0e4c8, at: [x, 1.0, 0.18] });
-		p.add(new SphereGeometry(0.08, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), { color: PALETTE.mushroom, at: [x, 1.06, 0.18] });
-	}
-	return wrap('kit:rotten-log', p);
-}
-
 /**
  * A boundary of trees and undergrowth along a wall span (forest rooms):
  * trunks and crowns for the tall sides, a low hedge for the camera side.
@@ -222,67 +137,4 @@ export function thicket({ w, d, h, seed = 1, burnt = false }: Footprint): Group 
 		}
 	}
 	return wrap('kit:thicket', p);
-}
-
-/** A felled log lying along the long side of its footprint. */
-export function log({ w, d, h, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
-	const along = w >= d;
-	const len = along ? w : d;
-	const r = Math.min(h, along ? d : w) / 2;
-	p.add(lumpy(new CylinderGeometry(r * 0.95, r, len, 9, 2), 0.04, seed), { color: PALETTE.barkDark, top: PALETTE.bark, at: [0, r, 0], rot: along ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
-	for (const s of [-1, 1]) {
-		p.add(new CylinderGeometry(r * 0.85, r * 0.85, 0.03, 9), { color: 0xd8b07a, at: along ? [(s * len) / 2, r, 0] : [0, r, (s * len) / 2], rot: along ? [0, 0, Math.PI / 2] : [Math.PI / 2, 0, 0] });
-	}
-	// A broken-off branch stub.
-	p.add(new CylinderGeometry(r * 0.25, r * 0.35, r * 1.4, 6), { color: PALETTE.bark, at: along ? [len * 0.2, r * 1.6, 0] : [0, r * 1.6, len * 0.2], rot: [0.3, 0, 0.4] });
-	return wrap('kit:log', p);
-}
-
-/** A ring of stones with crossed logs and embers. */
-export function campfire({ w, d, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
-	const r = Math.min(w, d) / 2;
-	for (let i = 0; i < 9; i++) {
-		const a = (i / 9) * Math.PI * 2;
-		p.add(lumpy(new DodecahedronGeometry(r * 0.22, 0), 0.2, seed + i), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [Math.sin(a) * r * 0.8, r * 0.1, Math.cos(a) * r * 0.8], scale: [1, 0.7, 1] });
-	}
-	for (let i = 0; i < 3; i++) {
-		p.add(new CylinderGeometry(0.06, 0.07, r * 1.2, 6), { color: PALETTE.barkDark, top: 0x2a1a10, at: [0, 0.12, 0], rot: [Math.PI / 2 - 0.25, (i / 3) * Math.PI, 0] });
-	}
-	p.add(new SphereGeometry(r * 0.3, 7, 4, 0, Math.PI * 2, 0, Math.PI / 2), { color: 0x2a1a10, at: [0, 0.02, 0], scale: [1, 0.4, 1] });
-	p.add(new ConeGeometry(0.12, 0.35, 5), { color: PALETTE.ember, top: 0xffe08a, at: [0, 0.3, 0] });
-	return wrap('kit:campfire', p);
-}
-
-/** Split logs stacked in a pile. */
-export function woodpile({ w, d, h, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
-	const along = w >= d;
-	const len = along ? d : w;
-	const width = along ? w : d;
-	const per = Math.max(2, Math.floor(width / 0.28));
-	const rows = Math.max(1, Math.floor(h / 0.25));
-	for (let row = 0; row < rows; row++) {
-		const n = per - row;
-		for (let i = 0; i < n; i++) {
-			const t = -width / 2 + 0.14 + (i + row * 0.5) * 0.28;
-			p.add(new CylinderGeometry(0.13, 0.13, len * 0.95, 6), {
-				color: PALETTE.bark,
-				top: 0xc89a62,
-				at: along ? [t, 0.13 + row * 0.23, 0] : [0, 0.13 + row * 0.23, t],
-				rot: along ? [Math.PI / 2, 0, 0] : [0, 0, Math.PI / 2],
-			});
-		}
-	}
-	return wrap('kit:woodpile', p);
-}
-
-/** Loose stones at given spots ([x, y, z, size] each), in one mesh: spilled rubble, thrown masonry. */
-export function stones({ at, colour = PALETTE.stoneDark, seed = 1 }: { at: readonly (readonly [number, number, number, number])[]; colour?: number; seed?: number }): Group {
-	const p = new Parts(seed);
-	for (const [x, y, z, size] of at) {
-		p.add(lumpy(new DodecahedronGeometry(size * 0.6, 0), 0.2, seed + Math.round(x * 100)), { color: colour, top: PALETTE.stone, at: [x, y, z], rot: [0.3, x, 0.2], scale: [1, 0.7, 1] });
-	}
-	return wrap('kit:stones', p);
 }

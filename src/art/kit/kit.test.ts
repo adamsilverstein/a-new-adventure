@@ -154,11 +154,43 @@ describe('kit', () => {
 		const xs = frame.filter((_, i) => i % 3 === 0 && Math.abs(frame[i + 1]! - 2.6) < 1e-4).map(Math.abs);
 		expect(Math.min(...xs)).toBeCloseTo(w / 2 - DOOR_POST_INSET, 5);
 		expect(DOOR_POST_INSET).toBeGreaterThanOrEqual(0.02);
-		// A pit's east and west walls each lie in one plane, inside the hole's edge.
-		const pit = positions(kit.pit({ w: 3, d: 2 }))[0]!;
-		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
-		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);
 		expect(HOLE_WALL_INSET).toBeGreaterThanOrEqual(0.01);
+	});
+
+	it.each([[3, 2, 2.5, 1], [19, 1.5, 2.5, 7], [2, 12, 2.5, 3], [3, 2, 0.8, 5]])('walls a %d x %d m pit %d m deep on every side, dark at the bottom (seed %d)', (w, d, depth, seed) => {
+		const mesh = meshes(kit.pit({ w, d, depth, seed }))[0]!;
+		const pos = mesh.geometry.getAttribute('position');
+		const col = mesh.geometry.getAttribute('color');
+		const hw = w / 2 - HOLE_WALL_INSET;
+		const hd = d / 2 - HOLE_WALL_INSET;
+		const lip = { west: 0, east: 0, north: 0, south: 0 };
+		let highest = -Infinity;
+		let astray = 0;
+		let furthest = 0;
+		let outside = 0;
+		let palest = 0;
+		for (let i = 0; i < pos.count; i++) {
+			const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+			// How far in from each wall's plane.
+			const from = { west: x + hw, east: hw - x, north: z + hd, south: hd - z };
+			highest = Math.max(highest, y);
+			// The floor reaches under the walls.
+			if (y > -depth + 1e-4) {
+				outside = Math.min(outside, ...Object.values(from));
+				furthest = Math.max(furthest, Math.min(...Object.values(from)));
+			} else palest = Math.max(palest, col.getX(i), col.getY(i), col.getZ(i));
+			if (y < -1e-4) continue;
+			const on = (Object.keys(from) as (keyof typeof from)[]).filter((side) => Math.abs(from[side]) < 1e-4);
+			if (on.length === 0) astray++;
+			// A corner belongs to two walls, so only the points between corners say a wall is there.
+			if (on.length === 1) lip[on[0]!]++;
+		}
+		expect(highest, 'nothing above the lip').toBeLessThan(1e-4);
+		expect(astray, 'lip points off every wall').toBe(0);
+		for (const [side, points] of Object.entries(lip)) expect(points, `${side} wall`).toBeGreaterThan(0);
+		expect(outside, 'past the hole').toBeGreaterThan(-1e-4);
+		expect(furthest, 'reach into the hole').toBeLessThan(0.2);
+		expect(palest, 'bottom').toBeLessThan(0.01);
 	});
 
 	it.each([...Object.keys(PIECES), 'chest', 'familyChest'])('%s has no faces sharing a plane in the camera\'s view (#442)', (name) => {

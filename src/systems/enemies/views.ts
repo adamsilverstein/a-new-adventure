@@ -5,12 +5,12 @@ import {
 	Group,
 	Mesh,
 	MeshBasicMaterial,
-	MeshStandardMaterial,
+	type MeshStandardMaterial,
 	RingGeometry,
-	SphereGeometry,
 	type BufferGeometry,
 } from 'three';
 import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/creatures/index';
+import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import type { EnemyKind } from './tuning';
 
@@ -22,12 +22,12 @@ import type { EnemyKind } from './tuning';
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
-const SHOT = new MeshStandardMaterial({ color: 0xffb060, emissive: 0xff6a20, emissiveIntensity: 1.2 });
+const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
-const SHOT_RETURNED = new MeshStandardMaterial({ color: 0xe8f4ff, emissive: 0x9cc8ff, emissiveIntensity: 1.4 });
+const SHOT_RETURNED = new MeshBasicMaterial({ color: 0xdcebff, vertexColors: true });
 const ringGeometry = new RingGeometry(0.92, 1, 40);
 const shadowGeometry = new CircleGeometry(1, 20);
-const shotGeometry = new SphereGeometry(1, 14, 10);
+const shotGeometry = flameGeometry();
 
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
@@ -128,9 +128,12 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 
 	// Caster's charging orb, held out in front.
 	const orb = new Mesh(shotGeometry, SHOT);
+	orb.name = 'enemy:orb';
 	orb.visible = kind === 'caster';
 	orb.scale.setScalar(0.12);
 	orb.position.set(...CASTER_ORB);
+	// Held still, its flames rise.
+	orb.rotation.x = Math.PI / 2;
 	pose.add(orb);
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
@@ -328,6 +331,8 @@ export function createSwarmTellView(): SwarmTellView {
 
 export interface ShotView {
 	group: Group;
+	/** Turn to fly along (dx, dz), its flames behind it. */
+	face(dx: number, dz: number): void;
 	/** Switch to the returned look. */
 	setDeflected(): void;
 }
@@ -345,6 +350,9 @@ export function createShotView(radius: number): ShotView {
 	group.add(ball, shadow);
 	return {
 		group,
+		face(dx, dz) {
+			ball.rotation.y = Math.atan2(dx, dz);
+		},
 		setDeflected() {
 			ball.material = SHOT_RETURNED;
 			ball.scale.setScalar(radius * 1.35);

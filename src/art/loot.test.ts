@@ -1,6 +1,6 @@
 import { Box3, type BufferGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bladeGeometry, cairnGeometry, coinGeometry, sackGeometry, shardGeometries, type ShardKind } from './loot';
+import { bladeGeometry, bridgeIronGeometry, cairnGeometry, coinGeometry, crestBarGeometry, crestGeometry, dizzyStarGeometry, flameGeometry, sackGeometry, shardGeometries, type ShardKind } from './loot';
 
 const boxOf = (g: BufferGeometry) => new Box3().setFromBufferAttribute(g.getAttribute('position') as never);
 const triangles = (g: BufferGeometry) => g.getAttribute('position').count / 3;
@@ -37,6 +37,29 @@ describe('loot', () => {
 		const { steel, gold, grip } = bladeGeometry();
 		expect(boxOf(steel).min.y).toBeCloseTo(-0.895, 3);
 		expect(boxOf(gold).max.y).toBeGreaterThan(boxOf(grip).max.y);
+	});
+
+	it('burns a bolt as wide as it hurts, its flames all behind it', () => {
+		const flame = flameGeometry();
+		const box = boxOf(flame);
+		for (const side of [box.max.x, -box.min.x, box.max.y, -box.min.y, box.max.z]) {
+			expect(side).toBeGreaterThan(0.88);
+			expect(side).toBeLessThan(1.08);
+		}
+		expect(box.min.z).toBeLessThan(-2);
+		expect(triangles(flame)).toBeLessThan(400);
+	});
+
+	it('keeps the crest, its bar, the iron and the stars to the size of what they replaced', () => {
+		const size = (g: BufferGeometry) => boxOf(g).getSize(new Vector3());
+		expect(size(crestGeometry()).x).toBeCloseTo(0.74, 1);
+		expect(size(crestBarGeometry()).x).toBeLessThan(size(crestGeometry()).x);
+		expect(size(bridgeIronGeometry()).x).toBeCloseTo(0.93, 1);
+		expect(size(dizzyStarGeometry()).x).toBeLessThan(0.21);
+		for (const g of [crestGeometry(), crestBarGeometry(), bridgeIronGeometry(), dizzyStarGeometry()]) {
+			expect(triangles(g)).toBeLessThan(500);
+			expect(g.getAttribute('color')).toBeUndefined();
+		}
 	});
 
 	it('breaks each material into three shards, the same every time', () => {

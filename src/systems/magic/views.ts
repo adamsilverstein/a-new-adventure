@@ -1,25 +1,27 @@
+import { flameGeometry } from '@art/loot';
 import { AdditiveBlending, Group, Mesh, MeshBasicMaterial, SphereGeometry } from 'three';
 
-const CORE = new MeshBasicMaterial({ color: 0xfff1c0 });
+const CORE = new MeshBasicMaterial({ color: 0xfff1c0, vertexColors: true });
 const GLOW = new MeshBasicMaterial({ color: 0xff7a1a, transparent: true, opacity: 0.55, blending: AdditiveBlending, depthWrite: false });
 const sphere = new SphereGeometry(1, 14, 10);
+const flame = flameGeometry();
 const TRAIL = 5;
 
-/** One Ember bolt: a white-hot core, an orange halo and a short trail of embers. */
+/** One Ember bolt: a white-hot flame, an orange halo and a short trail of embers. */
 export class BoltView {
 	readonly group = new Group();
+	private readonly core = new Mesh(flame, CORE);
 	private readonly trail: Mesh[] = [];
 	private readonly history: { x: number; z: number }[] = [];
 	private age = 0;
 
 	constructor(private readonly height: number) {
 		this.group.name = 'magic:bolt';
-		const core = new Mesh(sphere, CORE);
-		core.scale.setScalar(0.12);
+		this.core.scale.setScalar(0.12);
 		const glow = new Mesh(sphere, GLOW);
 		glow.scale.setScalar(0.26);
 		glow.name = 'glow';
-		this.group.add(core, glow);
+		this.group.add(this.core, glow);
 		for (let i = 0; i < TRAIL; i++) {
 			const ember = new Mesh(sphere, GLOW);
 			ember.scale.setScalar(0.16 * (1 - i / TRAIL));
@@ -33,7 +35,9 @@ export class BoltView {
 		return this.trail;
 	}
 
-	place(x: number, z: number): void {
+	/** At (x, z), flying along (dx, dz). */
+	place(x: number, z: number, dx: number, dz: number): void {
+		this.core.rotation.y = Math.atan2(dx, dz);
 		this.group.position.set(x, this.height, z);
 		this.history.unshift({ x, z });
 		if (this.history.length > TRAIL * 2) this.history.pop();

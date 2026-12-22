@@ -108,7 +108,7 @@ Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or 
 
 ### Loot (`loot.ts`)
 
-`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()` and `shardGeometries(kind)`: plain geometry for loot/, generation/ and juice/, built fresh on each call, so the caller disposes it. The sack and cairn are vertex-coloured; the others take one colour from the caller's material.
+`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()`, `crestGeometry()` and `crestBarGeometry()` (over a stash), `bridgeIronGeometry()` (the troll's gift), `flameGeometry()` (every bolt of fire, flying towards +z), `dizzyStarGeometry()` and `shardGeometries(kind)`: plain geometry for the systems, built fresh on each call, so the caller disposes it. The sack, cairn and flame are vertex-coloured; the others take one colour from the caller's material.
 
 ### Creatures (`creatures/`)
 

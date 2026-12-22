@@ -9,11 +9,11 @@ import {
 	MeshBasicMaterial,
 	MeshStandardMaterial,
 	RingGeometry,
-	SphereGeometry,
 	TorusGeometry,
 	type Object3D,
 } from 'three';
 import { DEER, type DeerModel, fawnModel, type Limb, stagModel } from '@art/creatures/index';
+import { dizzyStarGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import type { BrainState } from './brain';
 import type { TrollState } from './troll';
@@ -34,7 +34,7 @@ const STAR = new MeshBasicMaterial({ color: 0xffe28a });
 const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
 const ringGeometry = new RingGeometry(0.92, 1, 48);
 const shadowGeometry = new CircleGeometry(1, 24);
-const starGeometry = new SphereGeometry(0.07, 8, 6);
+const starGeometry = dizzyStarGeometry();
 
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
@@ -136,6 +136,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 		const m = new Mesh(starGeometry, STAR);
 		const a = (i / 3) * Math.PI * 2;
 		m.position.set(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35);
+		// Facing out, and up at the camera.
+		m.rotation.set(-0.8, Math.PI / 2 - a, 0, 'YXZ');
 		stars.add(m);
 	}
 	group.add(stars);

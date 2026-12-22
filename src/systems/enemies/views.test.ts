@@ -1,6 +1,6 @@
-import { type BufferGeometry, Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { type BufferGeometry, Mesh, type MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { createCritterView, createEnemyView } from './views';
+import { createCritterView, createEnemyView, createShotView } from './views';
 
 const meshes = (o: Object3D): Mesh[] => {
 	const out: Mesh[] = [];
@@ -32,11 +32,23 @@ describe('enemy views', () => {
 		}
 	});
 
+	it('flies a bolt with its flames behind it, and turns them when it is sent back', () => {
+		const shot = createShotView(0.25);
+		const ball = meshes(shot.group)[0]!;
+		/** Which way the flames stream, from the longest reach of the geometry. */
+		const flames = () => new Vector3(0, 0, -1).applyEuler(ball.rotation);
+		shot.face(1, 0);
+		expect(flames().x).toBeCloseTo(-1);
+		shot.setDeflected();
+		shot.face(-1, 0);
+		expect(flames().x).toBeCloseTo(1);
+	});
+
 	it('is never faded by the camera cutaway', () => {
 		for (const view of [createEnemyView('rusher', 0.5, 0.7), createEnemyView('caster', 0.45, 0.65), createCritterView(0.28)]) {
 			const solid = meshes(view.group).filter((m) => !(m.material as MeshStandardMaterial).transparent && m.visible);
 			// The orb is under the size camera/ looks at.
-			const big = solid.filter((m) => m.geometry.type === 'BufferGeometry');
+			const big = solid.filter((m) => m.name !== 'enemy:orb');
 			expect(big.length).toBeGreaterThanOrEqual(2);
 			expect(big.every((m) => m.userData.noCutaway === true)).toBe(true);
 		}

@@ -1,6 +1,7 @@
 import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { riverKit } from './index';
+import { trollClub } from './troll-parts';
 
 const mesh = (o: Object3D): Mesh => {
 	let found: Mesh | undefined;
@@ -38,6 +39,21 @@ describe('cairn', () => {
 			const { geometry } = mesh(riverKit.cairn({ seed }));
 			geometry.computeBoundingSphere();
 			expect(geometry.boundingSphere!.radius, `seed ${seed}`).toBeLessThan(0.75);
+		}
+	});
+
+	it("has the troll's club lying on the ground in front of it, head and grip both", () => {
+		for (const seed of [1, 2, 3, 4, 5, 6]) {
+			const pos = mesh(riverKit.cairn({ troll: true, seed })).geometry.getAttribute('position');
+			// The club is the last thing in the mesh.
+			const from = pos.count - trollClub(seed).build('club', 0).body.getAttribute('position').count;
+			const low = { head: Infinity, grip: Infinity };
+			for (let i = from; i < pos.count; i++) {
+				const end = pos.getX(i) < 0 ? 'head' : 'grip';
+				low[end] = Math.min(low[end], pos.getY(i));
+				expect(Math.abs(pos.getX(i)), `seed ${seed}`).toBeLessThan(1);
+			}
+			for (const y of Object.values(low)) expect(Math.abs(y), `seed ${seed}`).toBeLessThan(0.02);
 		}
 	});
 });

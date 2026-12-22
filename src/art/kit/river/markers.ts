@@ -101,11 +101,14 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 	return group;
 }
 
-/** The troll's own club, laid across the front of its cairn as part of the same mesh. Smaller than in its hand, to keep to the block. */
+/** The troll's own club, lying along the front of its cairn against the stones, as part of the same mesh. Smaller than in its hand, to keep close to the block. */
 function layClub(cairnMesh: Mesh, seed: number): void {
 	const { body, outline } = trollClub(seed).build('club', 0);
 	outline.dispose();
-	body.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(0, 0.4, Math.PI / 2 - 0.12, 'YXZ')).scale(new Vector3().setScalar(CLUB_SCALE)).setPosition(-0.28, 0.5, 0.85));
+	// Tipped up a little at the head, which is thicker than the grip, so both rest on the ground.
+	body.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(0, 0.12, Math.PI / 2 - 0.12, 'YXZ')).scale(new Vector3().setScalar(CLUB_SCALE)).setPosition(0.58, 0, 0.755));
+	body.computeBoundingBox();
+	body.translate(0, -body.boundingBox!.min.y - 0.005, 0);
 	const stones = cairnMesh.geometry;
 	cairnMesh.geometry = mergeGeometries([stones, body]);
 	cairnMesh.geometry.computeBoundingSphere();

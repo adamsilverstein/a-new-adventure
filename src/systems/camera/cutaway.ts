@@ -36,7 +36,7 @@ export class Cutaway {
 	private readonly faded = new Map<Material, Material>();
 	private readonly fadedFigures = new Map<Material, Material>();
 	/** Cut meshes, with their original material and seconds left to hold. */
-	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number }>();
+	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; figure: boolean }>();
 
 	get count(): number {
 		return this.cut.size;
@@ -69,13 +69,13 @@ export class Cutaway {
 			const entry = this.cut.get(mesh);
 			if (entry) entry.hold = HOLD_SECONDS;
 			else {
-				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS });
 				const figure = figureOf(mesh) !== null;
+				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, figure });
 				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, figure)) : this.fade(mesh.material, figure);
 			}
 		}
 		for (const [mesh, entry] of this.cut) {
-			this.followGlow(entry.original, mesh.material);
+			this.followGlow(entry.original, mesh.material, entry.figure);
 			if (hits.has(mesh)) continue;
 			entry.hold -= dt;
 			if (entry.hold <= 0 || !mesh.parent) this.restore(mesh);
@@ -94,12 +94,15 @@ export class Cutaway {
 		}
 	}
 
-	/** A cut copy keeps up with its original's glow, so a tell or a hit flash still shows on a faded guardian. */
-	private followGlow(from: Material | Material[], to: Material | Material[]): void {
+	/**
+	 * A cut copy keeps up with its original's glow, so a tell or a hit flash still shows on a faded guardian.
+	 * A figure's glow is raised by what the fade takes away, or the red tell is lost against the floor behind it.
+	 */
+	private followGlow(from: Material | Material[], to: Material | Material[], figure: boolean): void {
 		if (Array.isArray(from) || Array.isArray(to)) return;
 		if (!(from instanceof MeshStandardMaterial && to instanceof MeshStandardMaterial)) return;
 		to.emissive.copy(from.emissive);
-		to.emissiveIntensity = from.emissiveIntensity;
+		to.emissiveIntensity = figure ? from.emissiveIntensity / FIGURE_OPACITY : from.emissiveIntensity;
 	}
 
 	/** The hit mesh, or all of the figure it belongs to. */

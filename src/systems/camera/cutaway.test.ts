@@ -95,6 +95,24 @@ describe('Cutaway', () => {
 		}
 	});
 
+	it('raises the glow of a cut figure by what its fade takes away, so a red tell still reads', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		figure.add(wall);
+		scene.add(figure);
+		const cut = new Cutaway();
+		for (const intensity of [0.5, 0.2]) {
+			shared.emissive.setHex(0xff2a1a);
+			shared.emissiveIntensity = intensity;
+			cut.update(scene, camera, targets, heir, 1 / 60);
+			const copy = wall.material as MeshStandardMaterial;
+			expect(copy.emissive.getHex()).toBe(0xff2a1a);
+			expect(copy.emissiveIntensity * copy.opacity).toBeCloseTo(intensity);
+			expect(shared.emissiveIntensity).toBe(intensity);
+		}
+	});
+
 	it('tolerates sprites in the line of sight', () => {
 		const { scene, camera, heir, targets } = setup();
 		const label = new Sprite();

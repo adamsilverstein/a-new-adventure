@@ -1,5 +1,5 @@
 import type { HeirLook } from '@core/types';
-import { SkinnedMesh } from 'three';
+import { type BufferAttribute, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bodyFor, LOOK_PARAMS } from './body';
 import { buildHeir } from './build';
@@ -69,6 +69,97 @@ describe('buildHeir', () => {
 			expect(heir.mesh.skeleton.bones.map((b) => b.name)).toEqual(BONES.map(([n]) => n));
 			expect(heir.triangles).toBeGreaterThan(4000);
 			expect(heir.triangles).toBeLessThan(8000);
+			heir.dispose();
+		}
+	});
+
+	it('stays inside the triangle budget in every hair and beard style', () => {
+		const styles = new Set<string>();
+		for (const age of ['young', 'adult', 'old'] as const) {
+			for (const hairStyle of [0, 1]) {
+				for (const beard of [0, 0.5, 1]) {
+					const heir = buildHeir({ seed: 3, age, params: { hairStyle, beard } });
+					styles.add(`${heir.body.hair}/${heir.body.beard}`);
+					expect(heir.triangles).toBeGreaterThan(4000);
+					expect(heir.triangles).toBeLessThan(8000);
+					heir.dispose();
+				}
+			}
+		}
+		expect(styles.size).toBe(9);
+	});
+
+	it('builds the same mesh from the same look', () => {
+		const [a, b] = [buildHeir(lookFor(5, 2, 'young')), buildHeir(lookFor(5, 2, 'young'))];
+		for (const name of ['position', 'color', 'skinWeight']) expect(a.mesh.geometry.getAttribute(name).array).toEqual(b.mesh.geometry.getAttribute(name).array);
+	});
+
+	it('shares every vertex out fully among its bones', () => {
+		const heir = buildHeir(lookFor(5, 2, 'adult'));
+		const w = heir.mesh.geometry.getAttribute('skinWeight');
+		for (let i = 0; i < w.count; i++) {
+			const shares = [w.getX(i), w.getY(i), w.getZ(i), w.getW(i)];
+			expect(Math.min(...shares)).toBeGreaterThanOrEqual(0);
+			expect(shares.reduce((sum, x) => sum + x, 0)).toBeCloseTo(1, 5);
+		}
+	});
+
+	it('never tears: no edge stretches far in any clip', () => {
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			const pos = heir.mesh.geometry.getAttribute('position');
+			const at = (i: number, posed: boolean) => {
+				const v = new Vector3().fromBufferAttribute(pos, i);
+				return posed ? heir.mesh.applyBoneTransform(i, v) : v;
+			};
+			let worst = 0;
+			for (const clip of CLIP_NAMES) {
+				for (const f of [0.25, 0.45, 0.7]) {
+					heir.pose(clip, heir.clips[clip].duration * f);
+					heir.group.updateMatrixWorld(true);
+					for (let t = 0; t < pos.count; t += 3) {
+						const rest = at(t, false).distanceTo(at(t + 1, false));
+						worst = Math.max(worst, at(t, true).distanceTo(at(t + 1, true)) - rest);
+					}
+				}
+			}
+			// The cape flung out in a dash stretches most, about 0.11 m on the adult.
+			expect(worst).toBeLessThan(0.13);
+			heir.dispose();
+		}
+	});
+
+	it('draws its faces from back to front, so the see-through ghost shows his front', () => {
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			const pos = heir.mesh.geometry.getAttribute('position');
+			let last = -Infinity;
+			let backwards = 0;
+			for (let i = 0; i < pos.count; i += 3) {
+				const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+				if (z < last - 1e-6) backwards++;
+				last = z;
+			}
+			expect(backwards).toBe(0);
+			heir.dispose();
+		}
+	});
+
+	it('holds the sword in the fist, its point 0.76 m down the tilted blade', () => {
+		const hand = BONES.findIndex(([name]) => name === 'Hand.R');
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			const { position, skinIndex, skinWeight } = heir.mesh.geometry.attributes;
+			const toHand = heir.mesh.skeleton.boneInverses[hand]!;
+			const tip = new Vector3();
+			for (let i = 0; i < position!.count; i++) {
+				if (skinIndex!.getX(i) !== hand || skinWeight!.getX(i) !== 1) continue;
+				const v = new Vector3().fromBufferAttribute(position as BufferAttribute, i).applyMatrix4(toHand);
+				if (v.y < tip.y) tip.copy(v);
+			}
+			expect(tip.x).toBeCloseTo(0, 2);
+			expect(tip.y).toBeCloseTo(-0.756, 2);
+			expect(tip.z).toBeCloseTo(0.271, 2);
 			heir.dispose();
 		}
 	});

@@ -1,9 +1,11 @@
-import { Box3, Mesh, type Object3D, Vector3 } from 'three';
+import { Box3, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
+import { LIGHTING } from '../lighting';
+import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
-import { kit } from './index';
-import { DOOR_POST_INSET, STONE_STAGGER, STONE_STAGGER_LEVELS } from './village';
+import { addClump, addPineBoughs } from './foliage';
+import { kit, Parts, torchFlame, wellWater } from './index';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -24,6 +26,21 @@ const PIECES: Record<string, () => Object3D> = {
 	barrel: () => kit.barrel(),
 	bank: () => kit.bank(),
 	well: () => kit.well(),
+	signpost: () => kit.signpost({ h: 2.4 }),
+	signArm: () => kit.signArm(),
+	forestGate: () => kit.forestGate({ w: 2 }),
+	plank: () => kit.plank({ w: 2.4 }),
+	doorFrame: () => kit.door({ w: 2 }).frame,
+	doorLeaf: () => kit.door({ w: 2 }).leaf,
+	gateFrame: () => kit.door({ w: 2, low: true }).frame,
+	gateLeaf: () => kit.door({ w: 2, low: true }).leaf,
+	banner: () => kit.banner(),
+	crackedWall: () => kit.crackedWall({ loose: [[-0.85, 1.95, 0.5, 0.3, 0.12]] }),
+	wallRemains: () => kit.wallRemains(),
+	sealSlab: () => kit.sealSlab({ w: 2.3, h: 2.9 }),
+	hurdle: () => kit.platform({ w: 0.6, d: 2.4, h: 1, seed: 4 }),
+	thatchedHouse: () => kit.house({ w: 12, d: 4, h: 3.5, seed: 32 }),
+	tiledHouse: () => kit.house({ w: 12, d: 4, h: 3.5, seed: 1 }),
 	tent: () => kit.tent(footprint),
 	stall: () => kit.stall(footprint),
 	slab: () => kit.slab(footprint),
@@ -46,8 +63,23 @@ const PIECES: Record<string, () => Object3D> = {
 	planks: () => kit.planks(footprint),
 	banks: () => kit.banks(footprint),
 	stashChest: () => kit.stashChest(),
+	stashLid: () => kit.stashLid(),
+	flagpole: () => kit.flagpole(),
+	billets: () => kit.billets(),
+	mallet: () => kit.mallet(),
 	pit: () => kit.pit({ w: 3, d: 2 }),
+	torch: () => kit.torch(),
+	cinders: () => kit.cinders({ at: [[-1, 0.5], [1, 1]] }),
+	toadstool: () => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed: 4 }),
+	giantToadstool: () => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed: 5 }),
+	burntToadstool: () => kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed: 4, burnt: true }),
+	burntTent: () => kit.burntTent({ w: 2.2, d: 1.8, h: 0.3, seed: 4 }),
+	rootBall: () => kit.rootBall({ w: 1.8, d: 1.6, h: 1.2, seed: 4 }),
+	fallenCrown: () => kit.fallenCrown({ w: 1.4, d: 1.2, h: 0.7, seed: 4 }),
+	greatTrunk: () => kit.log({ w: 10, d: 1, h: 0.9, seed: 4 }),
 };
+
+const triangles = (o: Object3D) => meshes(o).reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
 
 describe('kit', () => {
 	it.each(Object.keys(PIECES))('%s is one mesh, deterministic per seed', (name) => {
@@ -87,6 +119,8 @@ describe('kit', () => {
 			// Crowns over a 0.5 m boundary wall spread a tree's width: give it the crown, not the wall.
 			['treeLine', kit.treeLine({ ...f, w: 8, d: 0.5, h: 3 }), { ...f, w: 8, d: 1.8, h: 3 }, 1.7],
 			['rock', kit.rock(f), f, 1.1],
+			['rootBall', kit.rootBall({ ...f, w: 1.8, d: 1.6, h: 1.2 }), { ...f, w: 1.8, d: 1.6, h: 1.2 }, 1.3],
+			['fallenCrown', kit.fallenCrown({ ...f, w: 1.4, d: 1.2, h: 0.7 }), { ...f, w: 1.4, d: 1.2, h: 0.7 }, 1.4],
 		];
 		for (const [name, piece, fp, tall] of cases) {
 			const box = new Box3().setFromObject(piece);
@@ -94,6 +128,56 @@ describe('kit', () => {
 			expect.soft(box.max.z - box.min.z, `${name} depth`).toBeLessThanOrEqual(fp.d + 1.2);
 			expect.soft(box.min.y, `${name} bottom`).toBeGreaterThanOrEqual(-0.35);
 			expect.soft(box.max.y, `${name} top`).toBeLessThanOrEqual(fp.h * tall);
+		}
+	});
+
+	it('fills the block it stands for, neither short of it nor spilling over', () => {
+		// What is drawn has to match the block's own edges, whether it stops the heir or, burnt, is stepped over.
+		const cases: [string, (seed: number) => Object3D, { w: number; d: number }][] = [
+			['toadstool', (seed) => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed }), { w: 0.7, d: 0.7 }],
+			['giant toadstool', (seed) => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed }), { w: 1.1, d: 1.1 }],
+			['burnt toadstool', (seed) => kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed, burnt: true }), { w: 0.5, d: 0.5 }],
+			['burnt tent', (seed) => kit.burntTent({ w: 2.2, d: 1.8, h: 0.3, seed }), { w: 2.2, d: 1.8 }],
+		];
+		for (const [name, make, f] of cases) {
+			for (const seed of [1, 2, 3, 4, 5, 6]) {
+				const size = new Box3().setFromObject(make(seed)).getSize(new Vector3());
+				for (const [axis, got, want] of [['width', size.x, f.w], ['depth', size.z, f.d]] as const) {
+					expect.soft(got / want, `${name} ${seed} ${axis}`).toBeGreaterThan(0.88);
+					expect.soft(got / want, `${name} ${seed} ${axis}`).toBeLessThan(1.25);
+				}
+			}
+		}
+	});
+
+	it('keeps burnt toadstools low, since the heir walks over their 0.15 m blocks', () => {
+		for (let seed = 1; seed <= 24; seed++) {
+			const { max } = new Box3().setFromObject(kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed, burnt: true }));
+			expect(max.y, `seed ${seed}`).toBeLessThanOrEqual(0.2);
+			// Still a cap and a stub, not a stain.
+			expect(max.y, `seed ${seed}`).toBeGreaterThan(0.1);
+		}
+	});
+
+	it('keeps a torch cheap, since every indoor door has two', () => {
+		for (const seed of [1, 2, 3]) expect(triangles(kit.torch({ seed })) + torchFlame().getAttribute('position').count / 3).toBeLessThanOrEqual(700);
+	});
+
+	it('keeps the sun off the floor inside a house, which shows when the house fades', () => {
+		const { azimuth, elevation } = LIGHTING.village.sun;
+		const toSun = new Vector3(Math.sin(azimuth) * Math.cos(elevation), Math.sin(elevation), Math.cos(azimuth) * Math.cos(elevation));
+		for (const f of [{ w: 10, d: 5, h: 3.5, seed: 4 }, { w: 12, d: 4, h: 3.5, seed: 32 }, { w: 4, d: 8, h: 3.5, seed: 1 }]) {
+			const house = kit.house(f);
+			house.updateMatrixWorld(true);
+			const ray = new Raycaster();
+			let lit = 0;
+			// Just above the floor, since the shadow bias hides a caster lying on it. Near the walls the sun can slip in under the footing.
+			for (let x = 0.8 - f.w / 2; x <= f.w / 2 - 0.8; x += 0.25) for (let z = 0.8 - f.d / 2; z <= f.d / 2 - 0.8; z += 0.25) {
+				ray.set(new Vector3(x, 0.05, z), toSun);
+				// Shadows are drawn from the faces turned away from the sun: the ones a ray towards it meets from the front.
+				if (!ray.intersectObject(house).length) lit++;
+			}
+			expect(lit, `${f.w} by ${f.d}`).toBe(0);
 		}
 	});
 
@@ -111,16 +195,48 @@ describe('kit', () => {
 	it('stands door posts and hole walls clear of the planes they would share (#435)', () => {
 		// A post's inner face on the wall's end, or a pit wall on the floor slab's side, flickers as the camera moves.
 		const w = 2;
-		// Above the stone feet, which are wider than the posts.
+		// At the posts' tops: their stone feet are wider, and the braces up to the lintel lean into the opening.
 		const frame = positions(kit.door({ w }).frame)[0]!;
-		const xs = frame.filter((_, i) => i % 3 === 0 && frame[i + 1]! > 0.5).map(Math.abs);
+		const xs = frame.filter((_, i) => i % 3 === 0 && Math.abs(frame[i + 1]! - 2.6) < 1e-4).map(Math.abs);
 		expect(Math.min(...xs)).toBeCloseTo(w / 2 - DOOR_POST_INSET, 5);
 		expect(DOOR_POST_INSET).toBeGreaterThanOrEqual(0.02);
-		// A pit's east and west walls each lie in one plane, inside the hole's edge.
-		const pit = positions(kit.pit({ w: 3, d: 2 }))[0]!;
-		const wallXs = new Set(pit.filter((_, i) => i % 3 === 0 && Math.abs(pit[i + 2]!) < 0.9 && pit[i + 1]! > -2).map((x) => Math.abs(x).toFixed(3)));
-		expect([...wallXs]).toEqual([(1.5 - HOLE_WALL_INSET).toFixed(3)]);
 		expect(HOLE_WALL_INSET).toBeGreaterThanOrEqual(0.01);
+	});
+
+	it.each([[3, 2, 2.5, 1], [19, 1.5, 2.5, 7], [2, 12, 2.5, 3], [3, 2, 0.8, 5]])('walls a %d x %d m pit %d m deep on every side, dark at the bottom (seed %d)', (w, d, depth, seed) => {
+		const mesh = meshes(kit.pit({ w, d, depth, seed }))[0]!;
+		const pos = mesh.geometry.getAttribute('position');
+		const col = mesh.geometry.getAttribute('color');
+		const hw = w / 2 - HOLE_WALL_INSET;
+		const hd = d / 2 - HOLE_WALL_INSET;
+		const lip = { west: 0, east: 0, north: 0, south: 0 };
+		let highest = -Infinity;
+		let astray = 0;
+		let furthest = 0;
+		let outside = 0;
+		let palest = 0;
+		for (let i = 0; i < pos.count; i++) {
+			const [x, y, z] = [pos.getX(i), pos.getY(i), pos.getZ(i)];
+			// How far in from each wall's plane.
+			const from = { west: x + hw, east: hw - x, north: z + hd, south: hd - z };
+			highest = Math.max(highest, y);
+			// The floor reaches under the walls.
+			if (y > -depth + 1e-4) {
+				outside = Math.min(outside, ...Object.values(from));
+				furthest = Math.max(furthest, Math.min(...Object.values(from)));
+			} else palest = Math.max(palest, col.getX(i), col.getY(i), col.getZ(i));
+			if (y < -1e-4) continue;
+			const on = (Object.keys(from) as (keyof typeof from)[]).filter((side) => Math.abs(from[side]) < 1e-4);
+			if (on.length === 0) astray++;
+			// A corner belongs to two walls, so only the points between corners say a wall is there.
+			if (on.length === 1) lip[on[0]!]++;
+		}
+		expect(highest, 'nothing above the lip').toBeLessThan(1e-4);
+		expect(astray, 'lip points off every wall').toBe(0);
+		for (const [side, points] of Object.entries(lip)) expect(points, `${side} wall`).toBeGreaterThan(0);
+		expect(outside, 'past the hole').toBeGreaterThan(-1e-4);
+		expect(furthest, 'reach into the hole').toBeLessThan(0.2);
+		expect(palest, 'bottom').toBeLessThan(0.01);
 	});
 
 	it.each([...Object.keys(PIECES), 'chest', 'familyChest'])('%s has no faces sharing a plane in the camera\'s view (#442)', (name) => {
@@ -133,18 +249,55 @@ describe('kit', () => {
 	});
 
 	it('keeps long stone walls\' proud stones set into the wall, none on another\'s plane (#442 review)', () => {
-		// A stone is 6 cm deep and stands 2 cm proud: one more than 1 cm prouder and its back leaves the wall.
-		expect((STONE_STAGGER_LEVELS - 1) * STONE_STAGGER).toBeLessThan(0.01);
 		const thick = 0.5;
 		const views = [new Vector3(0, -1, -1), new Vector3(0, -1, 1)];
 		for (const seed of [1, 4, 9, 23]) {
 			const wall = kit.stoneWall({ w: 24, d: thick, h: 3, seed });
-			// Below the ivy, which hangs from 70% of the height: only the slab, stones and course lines.
+			// Below the ivy, which hangs from 70% of the height: only the mortar and stones.
 			const p = positions(wall)[0]!;
 			let front = 0;
 			for (let i = 0; i < p.length; i += 3) if (p[i + 1]! < 1.2) front = Math.max(front, Math.abs(p[i + 2]!));
-			expect(front - thick / 2, `seed ${seed}`).toBeLessThan(0.06);
+			expect(front - thick / 2, `seed ${seed}`).toBeLessThanOrEqual(STONE_PROUD + 1e-6);
 			expect(findCoplanar(wall, { views }).filter((f) => f.cm2 > 1), `seed ${seed}`).toEqual([]);
+		}
+	});
+
+	it('leaves a boundary wall\'s far side bare without changing its shape', () => {
+		const f = { w: 0.5, d: 12, h: 3, seed: 4 };
+		/** Stone faces standing proud of the wall on one side, below the capstones. */
+		const proud = (o: Object3D, side: number) => {
+			const p = positions(o)[0]!;
+			let n = 0;
+			for (let i = 0; i < p.length; i += 3) if (p[i]! * side > 0.26 && p[i + 1]! < 1.2) n++;
+			return n;
+		};
+		for (const [bare, east, west] of [['east', false, true], ['west', true, false], [undefined, true, true]] as const) {
+			const wall = kit.stoneWall({ ...f, bare });
+			expect(proud(wall, 1) > 0, `${bare} bare: east`).toBe(east);
+			expect(proud(wall, -1) > 0, `${bare} bare: west`).toBe(west);
+			expect(new Box3().setFromObject(wall).max.y).toBeGreaterThan(3);
+		}
+	});
+
+	it('fills a well with water that faces up all over', () => {
+		const g = wellWater({ r: 1 });
+		const n = g.getAttribute('normal');
+		const p = g.getAttribute('position');
+		let area = 0;
+		for (let i = 0; i < p.count; i += 3) {
+			expect(n.getY(i)).toBeGreaterThan(0.8);
+			area += ((p.getZ(i + 1) - p.getZ(i)) * (p.getX(i + 2) - p.getX(i)) - (p.getX(i + 1) - p.getX(i)) * (p.getZ(i + 2) - p.getZ(i))) / 2;
+		}
+		// A 14-sided pool of radius 0.8, with no gaps or overlaps.
+		expect(area).toBeCloseTo(7 * Math.sin(Math.PI / 7) * 0.64, 2);
+	});
+
+	it('keeps decks and steps level where the heir stands', () => {
+		for (const [name, piece, h] of [['slab', kit.slab({ w: 6, d: 2, h: 0.3 }), 0.3], ['platform', kit.platform({ w: 3, d: 2, h: 0.6 }), 0.6]] as const) {
+			const ys = positions(piece)[0]!.filter((_, i) => i % 3 === 1);
+			// Moss and nail heads stand a little higher.
+			expect(Math.max(...ys), name).toBeLessThan(h + 0.07);
+			expect(ys.filter((y) => Math.abs(y - h) < 0.03).length, name).toBeGreaterThan(30);
 		}
 	});
 
@@ -167,6 +320,70 @@ describe('kit', () => {
 		const avoid = [{ x: 0, z: 0, w: 20, d: 20 }];
 		const m = kit.scatter({ w: 16, d: 16, avoid });
 		expect(m.geometry.getAttribute('position')?.count ?? 0).toBe(0);
+	});
+});
+
+describe('plants', () => {
+	const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
+
+	it.each([
+		['leafy tree', 900, (seed: number) => kit.tree({ seed })],
+		['pine', 400, (seed: number) => kit.tree({ seed, pine: true })],
+		['bramble', 450, (seed: number) => kit.bramble({ seed })],
+		// A forest room has about 80 m of these.
+		['tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed })],
+		['hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed })],
+	] as const)('%s stays under %i triangles', (name, most, make) => {
+		for (const seed of seeds) expect(triangles(make(seed)) / (name.includes('per metre') ? 10 : 1), `seed ${seed}`).toBeLessThanOrEqual(most);
+	});
+
+	it.each([
+		// A little under what each has now, so one that lost its leaves falls short.
+		['leafy tree', 700, (seed: number) => kit.tree({ seed })],
+		['pine', 260, (seed: number) => kit.tree({ seed, pine: true })],
+		['bramble', 360, (seed: number) => kit.bramble({ seed })],
+		['thicket', 340, (seed: number) => kit.thicket({ w: 3, d: 2, h: 1.6, seed })],
+		['grove', 1150, (seed: number) => kit.grove({ w: 6, d: 2, h: 3, seed })],
+	] as const)('%s has at least %i triangles', (_name, least, make) => {
+		for (const seed of seeds) expect(triangles(make(seed)), `seed ${seed}`).toBeGreaterThanOrEqual(least);
+	});
+
+	it('winds leaves to face out, since only their fronts are drawn', () => {
+		/** Triangles of a plant at the origin: which way each faces, and where from. */
+		const faces = (add: (p: Parts) => void) => {
+			const p = new Parts(3);
+			add(p);
+			const g = p.build('leaves').geometry;
+			const [pos, n] = [g.getAttribute('position'), g.getAttribute('normal')];
+			return Array.from({ length: pos.count / 3 }, (_, t) => {
+				const at = new Vector3();
+				for (const v of [0, 1, 2]) at.add(new Vector3().fromBufferAttribute(pos, t * 3 + v));
+				return { at: at.divideScalar(3), n: new Vector3().fromBufferAttribute(n, t * 3) };
+			});
+		};
+		const look = { size: [1, 1, 1] as [number, number, number], core: 0, low: 0, high: 0 };
+		const clump = faces((p) => addClump(p, [0, 0, 0], look));
+		// The core is a closed 20-sided lump; the leaves shingle over it, tips lifting off.
+		expect(clump.length).toBeGreaterThan(50);
+		for (const { at, n } of clump) expect(n.dot(at.normalize())).toBeGreaterThan(0);
+		const pine = faces((p) => addPineBoughs(p, 0, 0, 1, 0, 2, 3));
+		expect(pine.length).toBeGreaterThan(50);
+		// Boughs droop off the trunk: what shows from above and from the side, never the underside alone.
+		expect(pine.filter(({ n }) => n.y > 0).length / pine.length).toBeGreaterThan(0.9);
+	});
+
+	it('keeps a bramble too small for the camera cutaway to fade', () => {
+		// Cutaway skips anything under 0.75 m: a hedge row must stay solid while the heir stands behind it.
+		for (const seed of seeds) {
+			const g = meshes(kit.bramble({ seed }))[0]!.geometry;
+			expect(g.boundingSphere!.radius, `seed ${seed}`).toBeLessThan(0.75);
+		}
+	});
+
+	it('stands every trunk and bush on the ground', () => {
+		for (const piece of [kit.tree(), kit.tree({ pine: true }), kit.treeLine({ w: 8, d: 0.5, h: 3 }), kit.thicket({ w: 3, d: 2, h: 1.6 }), kit.bramble()]) {
+			expect(new Box3().setFromObject(piece).min.y).toBeLessThanOrEqual(0.02);
+		}
 	});
 });
 

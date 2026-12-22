@@ -10,14 +10,12 @@ import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { barredLine } from './barred-lines';
+import { clearFade } from './fade';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
-
-/** Real seconds the black fade takes to clear after a room transition. */
-const FADE_SECONDS = 0.22;
 
 /**
  * world/ (#4): builds the current room state from data and owns doors, room
@@ -349,7 +347,7 @@ export function createWorldSystem(): GameSystem {
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
-			if (fade > 0) fade = Math.max(0, fade - realDt / FADE_SECONDS);
+			if (fade > 0) fade = clearFade(fade, realDt);
 			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);
 		},
 		dispose() {

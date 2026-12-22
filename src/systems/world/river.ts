@@ -228,7 +228,7 @@ export function boardsAlongZ(plank: Rect, water: readonly Rect[]): boolean {
 	return ns && !ew;
 }
 
-export type RiverPiece = 'reeds' | 'sandbar' | 'boat' | 'capsized-boat' | 'cairn' | 'troll-cairn' | 'campfire' | 'log' | 'post' | 'standing-stone' | 'willow';
+export type RiverPiece = 'reeds' | 'sandbar' | 'boat' | 'capsized-boat' | 'cairn' | 'troll-cairn' | 'campfire' | 'log' | 'post' | 'standing-stone' | 'willow' | 'portcullis';
 
 /**
  * Which river kit piece a solid block's id names, or null for the shared kit. Each rule
@@ -249,5 +249,6 @@ export function riverPieceFor(block: Pick<BlockDef, 'kind' | 'id'>): RiverPiece 
 	if (is('pillar') && /(^|-)post(-|$)/.test(id)) return 'post';
 	if (is('pillar') && /(^|-)stone(-|$)/.test(id)) return 'standing-stone';
 	if (is('tree') && /(^|-)willow(-|$)/.test(id)) return 'willow';
+	if (is('wall') && id === 'portcullis') return 'portcullis';
 	return null;
 }

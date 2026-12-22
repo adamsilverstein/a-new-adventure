@@ -1,7 +1,6 @@
 import {
 	AdditiveBlending,
 	BoxGeometry,
-	CylinderGeometry,
 	Group,
 	type Material,
 	Mesh,
@@ -12,7 +11,10 @@ import {
 	SphereGeometry,
 	TorusGeometry,
 } from 'three';
-import { atAge, buildHeir } from '@art/index';
+import { atAge, buildHeir, kit } from '@art/index';
+import { isShared } from '@art/kit/cache';
+import { STASH_HINGE } from '@art/kit/props';
+import { bladeGeometry } from '@art/loot';
 import type { HeirLook } from '@core/types';
 import type { PropDef } from '../world/rooms';
 import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
@@ -43,23 +45,17 @@ export function buildAncestorFigure(look: HeirLook): { group: Group; materials: 
 
 /** The family blade: steel, a gold guard, a leather grip. Points down along -y from the guard when placed. */
 function buildBlade(): { group: Group; glow: MeshBasicMaterial; steel: MeshStandardMaterial } {
-	const steel = new MeshStandardMaterial({ color: 0xdfe6ee, metalness: 0.6, roughness: 0.25, emissive: 0xffd27a, emissiveIntensity: 0 });
-	const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.5, roughness: 0.35 });
-	const grip = new MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8 });
+	const steel = new MeshStandardMaterial({ color: 0xdfe6ee, metalness: 0.6, roughness: 0.25, emissive: 0xffd27a, emissiveIntensity: 0, flatShading: true });
+	const gold = new MeshStandardMaterial({ color: 0xd9a441, metalness: 0.5, roughness: 0.35, flatShading: true });
+	const grip = new MeshStandardMaterial({ color: 0x5a3a22, roughness: 0.8, flatShading: true });
 	const glow = new MeshBasicMaterial({ color: 0xffd98a, transparent: true, opacity: 0, depthWrite: false, blending: AdditiveBlending });
 	const group = new Group();
 	group.name = 'ancestor-blade';
-	const blade = new Mesh(new BoxGeometry(0.07, 0.85, 0.02), steel);
-	blade.position.y = -0.47;
-	const guard = new Mesh(new BoxGeometry(0.32, 0.05, 0.06), gold);
-	const handle = new Mesh(new CylinderGeometry(0.025, 0.025, 0.2, 6), grip);
-	handle.position.y = 0.12;
-	const pommel = new Mesh(new SphereGeometry(0.04, 8, 6), gold);
-	pommel.position.y = 0.24;
+	const parts = bladeGeometry();
 	const halo = new Mesh(new SphereGeometry(0.4, 16, 12), glow);
 	halo.position.y = -0.35;
 	halo.scale.set(0.5, 1.4, 0.5);
-	group.add(blade, guard, handle, pommel, halo);
+	group.add(new Mesh(parts.steel, steel), new Mesh(parts.gold, gold), new Mesh(parts.grip, grip), halo);
 	return { group, glow, steel };
 }
 
@@ -91,11 +87,9 @@ export class StashScene {
 		this.root.position.set(prop.x, 0, prop.z);
 		this.root.rotation.y = prop.rotation ?? 0;
 
-		// A lid over the marker's top, hinged at the back.
-		this.lid.position.set(0, 0.62, -0.42);
-		const slab = new Mesh(new BoxGeometry(1.26, 0.12, 0.86), new MeshStandardMaterial({ color: 0x4a2f5c, roughness: 0.7 }));
-		slab.position.set(0, 0.06, 0.43);
-		this.lid.add(slab);
+		// The marker chest's lid, hinged at the back.
+		this.lid.position.set(0, STASH_HINGE.y, STASH_HINGE.z);
+		this.lid.add(kit.stashLid());
 
 		this.crest = new Mesh(new TorusGeometry(0.3, 0.07, 8, 6), this.crestMat);
 		this.crest.position.set(0, CREST_Y, 0.1);
@@ -197,7 +191,7 @@ export class StashScene {
 	dispose(): void {
 		this.scene.remove(this.root);
 		this.root.traverse((o) => {
-			if (o instanceof Mesh) o.geometry.dispose();
+			if (o instanceof Mesh && !isShared(o.geometry)) o.geometry.dispose();
 		});
 		for (const m of this.owned) m.dispose();
 	}

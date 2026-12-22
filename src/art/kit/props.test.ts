@@ -1,0 +1,104 @@
+import { Box3, Group, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { findCoplanar } from '../coplanar';
+import { kit } from './index';
+import { STASH_HINGE } from './props';
+
+const triangles = (o: Object3D) => {
+	let n = 0;
+	o.traverse((c) => c instanceof Mesh && (n += c.geometry.getAttribute('position').count / 3));
+	return n;
+};
+const VIEWS = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+const fighting = (o: Object3D) => findCoplanar(o, { views: VIEWS, occlusion: true }).filter((f) => f.cm2 > 5);
+
+/** What a ray straight down at (x, z) lands on, by height. */
+const under = (o: Object3D, x: number, z: number) => {
+	o.updateMatrixWorld(true);
+	return new Raycaster(new Vector3(x, 5, z), new Vector3(0, -1, 0)).intersectObject(o, true)[0]?.point.y ?? null;
+};
+
+describe('things to break', () => {
+	const builds = { pot: kit.pot, crate: kit.crate, barrel: kit.barrel };
+	// Half-width and height of the solid each stands for (world/build.ts).
+	const solid = { pot: [0.33, 0.74], crate: [0.425, 0.85], barrel: [0.38, 0.95] } as const;
+
+	it.each(['pot', 'crate', 'barrel'] as const)('makes three kinds of %s, each inside its collider and budget', (kind) => {
+		const seen = new Set<string>();
+		for (const seed of [3, 1, 2]) {
+			const piece = builds[kind]({ seed });
+			const box = new Box3().setFromObject(piece);
+			const [half, tall] = solid[kind];
+			expect(box.max.x, `${seed}`).toBeLessThan(half + 0.06);
+			expect(box.min.x, `${seed}`).toBeGreaterThan(-half - 0.06);
+			// Front to back too: a tap or handle sticks out this way.
+			expect(box.max.z, `${seed} front`).toBeLessThan(half + 0.06);
+			expect(box.min.z, `${seed} back`).toBeGreaterThan(-half - 0.06);
+			expect(box.min.y).toBeGreaterThan(-0.01);
+			expect(box.max.y).toBeGreaterThan(tall - 0.05);
+			expect(box.max.y).toBeLessThan(tall + 0.15);
+			expect(triangles(piece)).toBeLessThan(900);
+			expect(fighting(piece)).toEqual([]);
+			seen.add(`${triangles(piece)} ${box.max.y.toFixed(3)}`);
+		}
+		expect(seen.size).toBe(3);
+	});
+
+	it('keeps the crate and barrel inside the cracks world/ draws on them', () => {
+		// The crate's crack is 0.46 m from its middle, the barrel's 0.415 m at half its height.
+		for (const seed of [1, 2, 3]) expect(new Box3().setFromObject(kit.crate({ seed })).max.z).toBeLessThan(0.465);
+		const barrel = kit.barrel({ seed: 1 });
+		barrel.updateMatrixWorld(true);
+		const hit = new Raycaster(new Vector3(0, 0.5, 3), new Vector3(0, 0, -1)).intersectObject(barrel, true)[0]!;
+		expect(hit.point.z).toBeLessThan(0.41);
+	});
+});
+
+describe('chests', () => {
+	it.each([false, true])('is hollow under its lid (family: %s)', (family) => {
+		const { group, lid } = kit.chest({ family });
+		const h = family ? 0.6 : 0.5;
+		expect(lid.position.toArray()).toEqual([0, h, family ? -0.425 : -0.35]);
+		expect(under(group, 0, 0.05)).toBeGreaterThan(h);
+		lid.rotation.x = -1.9;
+		// Open, the floor and what lies on it show, well below the rim.
+		for (const x of [-0.3, 0, 0.3]) expect(under(group, x, 0.1)).toBeLessThan(h - 0.15);
+		expect(fighting(group)).toEqual([]);
+		expect(triangles(group)).toBeLessThan(3000);
+	});
+
+	it('makes the family chest the richer one', () => {
+		expect(triangles(kit.chest({ family: true }).group)).toBeGreaterThan(triangles(kit.chest().group));
+	});
+
+	it('shuts the stash with its lid, and leaves room inside for the blade', () => {
+		const lid = kit.stashLid();
+		const hinge = new Group();
+		hinge.position.set(0, STASH_HINGE.y, STASH_HINGE.z);
+		hinge.add(lid);
+		const both = new Group().add(kit.stashChest(), hinge);
+		expect(under(both, 0.2, 0.05)).toBeGreaterThan(STASH_HINGE.y);
+		expect(fighting(both)).toEqual([]);
+		hinge.rotation.x = -2.3;
+		expect(under(both, 0, 0)).toBeLessThan(STASH_HINGE.y - 0.25);
+		expect(fighting(both)).toEqual([]);
+	});
+});
+
+describe('furniture', () => {
+	it.each([
+		['shelf', () => kit.shelf({ w: 0.6, d: 5, h: 2, seed: 4 }), 3600],
+		['shelf along the wall', () => kit.shelf({ w: 4, d: 0.6, h: 2, seed: 2 }), 3600],
+		['trough', () => kit.trough({ w: 3, d: 0.8, h: 0.6, seed: 3 }), 1200],
+		['garden trough', () => kit.trough({ w: 1, d: 0.5, h: 0.5, seed: 5 }), 1000],
+		['bank', () => kit.bank({ seed: 2 }), 1800],
+	] as const)('%s keeps to its budget with no faces fighting', (_name, build, cap) => {
+		const piece = build();
+		expect(triangles(piece)).toBeLessThan(cap);
+		expect(fighting(piece)).toEqual([]);
+	});
+
+	it('leaves the trough open to its water', () => {
+		expect(under(kit.trough({ w: 3, d: 0.8, h: 0.6 }), 0.9, 0)).toBeCloseTo(0.535, 2);
+	});
+});

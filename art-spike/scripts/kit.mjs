@@ -5,6 +5,8 @@
  *   npm run art:kit                         # into art-spike/screenshots/kit
  *   ART_SPIKE_PORT=5300 node art-spike/scripts/kit.mjs <outDir>
  *   KIT_SET=river npm run art:kit -- <outDir>   # only the river kit (#266)
+ *   KIT_SET=enemies npm run art:kit -- <outDir> # only the enemies, outlined as in play
+ *   KIT_ZOOM=3 ...                              # close up, to check the detail
  */
 import { mkdir, readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -26,12 +28,13 @@ try {
 	page.on('pageerror', (e) => console.error('pageerror', e));
 	await page.goto(`http://localhost:${port}/kit.html`);
 	await page.waitForFunction(() => window.__kit !== undefined);
-	const river = process.env.KIT_SET === 'river';
-	const names = await page.evaluate((r) => (r ? window.__kit.river : window.__kit.names), river);
+	const set = process.env.KIT_SET;
+	const river = set === 'river';
+	const names = await page.evaluate((k) => window.__kit[k], river || set === 'enemies' ? set : 'names');
 	const tiles = [];
 	for (const name of names) {
 		const area = FOREST.has(name) ? 'forest' : 'village';
-		const stats = await page.evaluate(([n, a]) => (window.__kit.show(n, a), window.__kit.stats()), [name, area]);
+		const stats = await page.evaluate(([n, a, z]) => (window.__kit.show(n, a, z), window.__kit.stats()), [name, area, Number(process.env.KIT_ZOOM ?? 1)]);
 		const path = `${out}/tiles/${name.replace(/ /g, '-')}.png`;
 		await page.screenshot({ path });
 		tiles.push({ name, area, path, ...stats });
@@ -47,7 +50,7 @@ try {
 		figure { margin: 0; }
 		img { display: block; width: 360px; height: 300px; }
 		figcaption { padding: 4px 2px; } span { opacity: 0.7; }
-	</style><h1>${river ? 'src/art river kit (#266): every piece, game camera pitch, village light' : 'src/art environment kit: every piece, game camera pitch, village or forest light'}</h1><div class="grid">${cells.join('')}</div>`);
+	</style><h1>${river ? 'src/art river kit (#266): every piece, game camera pitch, village light' : set === 'enemies' ? 'enemies: every kind, outlined as in play, game camera pitch' : 'src/art environment kit: every piece, game camera pitch, village or forest light'}</h1><div class="grid">${cells.join('')}</div>`);
 	await sheet.screenshot({ path: `${out}/kit-sheet.png`, fullPage: true });
 	console.log('shot kit-sheet');
 } finally {

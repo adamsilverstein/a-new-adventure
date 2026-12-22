@@ -1,3 +1,4 @@
+import { cairnGeometry, coinGeometry, sackGeometry } from '@art/loot';
 import type { PlayerHandle } from '@core/entities';
 import type { Relic } from '@core/kingdom';
 import { keepOnScreen, type Size } from '@core/screen';
@@ -7,12 +8,10 @@ import {
 	AdditiveBlending,
 	CanvasTexture,
 	CylinderGeometry,
-	DodecahedronGeometry,
 	Group,
 	Mesh,
 	MeshBasicMaterial,
 	MeshStandardMaterial,
-	SphereGeometry,
 	Sprite,
 	SpriteMaterial,
 	TorusGeometry,
@@ -20,8 +19,9 @@ import {
 	type Camera,
 } from 'three';
 
-const gold = () => new MeshStandardMaterial({ color: 0xffc83d, emissive: 0x7a4a00, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.35 });
-const sackMaterial = () => new MeshStandardMaterial({ color: 0x8a6238, roughness: 0.9 });
+const gold = () => new MeshStandardMaterial({ color: 0xffc83d, emissive: 0x7a4a00, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.35, flatShading: true });
+/** The sack's and cairn's own copy of the kit's look, so each can be disposed with its mesh. */
+const painted = () => new MeshStandardMaterial({ vertexColors: true, roughness: 0.9, flatShading: true });
 
 /** Text on a canvas sprite. Null outside a DOM (unit tests). */
 function labelSprite(lines: string[]): Sprite | null {
@@ -68,25 +68,19 @@ export class RelicMarker {
 	) {
 		this.object.name = `loot:relic:${relic.id}`;
 		this.object.position.set(relic.position.x, 0, relic.position.z);
-		const stone = new MeshStandardMaterial({ color: 0x8c8a86, roughness: 1 });
-		(left
-			? []
-			: [
-					[0.42, 0.25, 0, 0],
-					[0.32, 0.6, 0.05, 0.02],
-					[0.22, 0.88, -0.03, 0],
-				]
-		).forEach(([r, y, x, z]) => {
-			const m = new Mesh(new DodecahedronGeometry(r, 0), stone);
-			m.position.set(x, y, z - 0.25);
-			m.castShadow = true;
-			this.object.add(m);
-		});
-		this.sack = new Mesh(new SphereGeometry(0.34, 14, 10), sackMaterial());
-		this.sack.scale.set(1, 0.85, 1);
+		if (!left) {
+			const cairn = new Mesh(cairnGeometry(), painted());
+			cairn.position.z = -0.25;
+			cairn.castShadow = true;
+			// One mesh is big enough for the camera cutaway to fade; a landmark stays solid.
+			cairn.userData.noCutaway = true;
+			this.object.add(cairn);
+		}
+		this.sack = new Mesh(sackGeometry(0.34), painted());
+		this.sack.castShadow = true;
 		this.sack.position.set(0.15, 0.3, 0.3);
 		this.object.add(this.sack);
-		const coin = new CylinderGeometry(0.12, 0.12, 0.04, 12);
+		const coin = coinGeometry(0.12, 0.04);
 		const coinMat = gold();
 		for (let i = 0; i < 4; i++) {
 			const c = new Mesh(coin, coinMat);
@@ -144,11 +138,8 @@ export class PouchSack {
 
 	constructor() {
 		this.object.name = 'loot:pouch';
-		this.body = new Mesh(new SphereGeometry(0.22, 14, 10), sackMaterial());
+		this.body = new Mesh(sackGeometry(0.22), painted());
 		this.body.castShadow = true;
-		const tie = new Mesh(new CylinderGeometry(0.05, 0.09, 0.12, 8), sackMaterial());
-		tie.position.y = 0.24;
-		this.body.add(tie);
 		this.object.add(this.body);
 		this.object.visible = false;
 	}
@@ -206,7 +197,7 @@ export class BankFx {
 	readonly object = new Group();
 	private flyers: Flyer[] = [];
 	private rings: { mesh: Mesh; t: number }[] = [];
-	private readonly coinGeometry = new CylinderGeometry(0.15, 0.15, 0.05, 12);
+	private readonly coinGeometry = coinGeometry(0.15);
 	private readonly coinMaterial = gold();
 	private readonly ringGeometry = new TorusGeometry(0.6, 0.06, 8, 32);
 

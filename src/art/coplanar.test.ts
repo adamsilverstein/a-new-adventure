@@ -45,9 +45,11 @@ describe('findCoplanar (#442)', () => {
 
 	it('lets faces go that share an offset from the origin but not a plane', () => {
 		const g = new Group();
-		const tilt = (0.8 * Math.PI) / 180;
-		// Through the origin like the flat one, so 13 cm above it by x = 9.
-		g.add(quad('flat', 9, 0), quad('leaning', 9, 9 * Math.tan(tilt), tilt));
+		// Little enough to share a bucket.
+		const tilt = (0.4 * Math.PI) / 180;
+		const lean = 0.1 * Math.tan(tilt);
+		// Both pass through the origin, so by x = 9 one is 6 cm above the other. The sliver sets the bucket's normal.
+		g.add(face('sliver', [[0, 0, 0.1], [0.1, lean, 0.1], [0.1, lean, 0]]), quad('flat', 9, 0), quad('leaning', 9, 9 * Math.tan(tilt), tilt));
 		expect(findCoplanar(g, { views })).toEqual([]);
 	});
 

@@ -120,7 +120,7 @@ test('every cue renders inside its length budget, never clips and is loud enough
 });
 
 interface MusicSnap {
-	state: { area: string; enemies: number };
+	state: { area: string; enemies: number; guardian: boolean };
 	gains: Record<string, number>;
 	levels: Record<string, number>;
 	notes: number;
@@ -222,6 +222,13 @@ test('the Old Stag fight plays its cues, with no unknown ones (QA H4)', async ({
 	// Unlock audio with a key no action uses (Shift dashes, which could carry the heir out of the glade).
 	await page.keyboard.press('F10');
 	await page.evaluate(() => window.__game!.do('spawnGuardian', 'old-stag', 0, 0));
+	// Once the recorded instruments have loaded, its music is the guitar with the violin as guest, over the drums (#474).
+	await page.waitForFunction(() => {
+		const m = (window.__game as unknown as { music: MusicSnap & { recorded?: boolean } }).music;
+		return m.recorded === true && m.state.guardian;
+	});
+	expect((await music(page)).gains).toMatchObject({ combat: 1, guardianBed: 1, trollGuest: 0, pad: 0, explore: 0 });
+	expect((await music(page)).gains.stagGuest).toBeGreaterThan(0);
 	// Stand still: the stag circles, then telegraphs a charge or a sweep.
 	await page.waitForFunction(
 		() => {

@@ -1,5 +1,6 @@
 import { sampleBank } from '../samples/bank';
 import { SAMPLES, type SampleRecipe } from '../samples/sources';
+import type { Synth } from '../synth';
 
 /** The recorded instruments the music plays (#474, D49). */
 export type SampledInst = 'guitar' | 'clarinet' | 'violin';
@@ -30,13 +31,14 @@ const VIB_RATE = 5.2;
 const VIB_DELAY = 0.45;
 
 /**
- * Play `midi` on a recorded instrument at context time `t`, through `out`:
- * the nearest loaded recording, pitched by playback rate, with its
+ * Play `midi` on a recorded instrument at context time `t`, as part of the
+ * voice `s` (the music's, or a cue's, so the voice limit can cut it): the nearest loaded recording, pitched by playback rate, with its
  * expression as curves on that rate. A guitar note rings for `ring` seconds
  * past `dur` then fades; a clarinet or violin note swells and lets go at
  * `dur`. False when the instrument hasn't loaded.
  */
-export function playSampled(ac: BaseAudioContext, out: AudioNode, inst: SampledInst, t: number, midi: number, dur: number, vel: number, expr: Expression = {}, ring = 1.2): boolean {
+export function playSampled(s: Synth, inst: SampledInst, t: number, midi: number, dur: number, vel: number, expr: Expression = {}, ring = 1.2): boolean {
+	const ac = s.ac;
 	const bank = sampleBank(ac);
 	let best: [string, number] | null = null;
 	for (const n of NOTES[inst]) {
@@ -73,9 +75,8 @@ export function playSampled(ac: BaseAudioContext, out: AudioNode, inst: SampledI
 		env.setValueAtTime(vel, t);
 		env.setTargetAtTime(0.0001, t + Math.min(length - 0.4, dur + ring), 0.12);
 	}
-	src.connect(g).connect(out);
-	src.start(t);
-	src.stop(t + end);
+	src.connect(g).connect(s.out);
+	s.schedule(src, t, t + end);
 	if (expr.vib) {
 		const lfo = ac.createOscillator();
 		lfo.frequency.value = VIB_RATE;
@@ -84,13 +85,12 @@ export function playSampled(ac: BaseAudioContext, out: AudioNode, inst: SampledI
 		depth.gain.setValueAtTime(0, t + VIB_DELAY);
 		depth.gain.linearRampToValueAtTime(rate * (Math.pow(2, expr.vib / 12) - 1), t + VIB_DELAY + 0.5);
 		lfo.connect(depth).connect(p);
-		lfo.start(t);
-		lfo.stop(t + end);
+		s.schedule(lfo, t, t + end);
 	}
 	return true;
 }
 
-/** Start fetching the music's instruments; true once they're all decoded. */
+/** True once the music's instruments have all decoded on `ac`. The music asks for them (`Music.setState`). */
 export function musicSamplesReady(ac: BaseAudioContext): boolean {
 	return sampleBank(ac).musicReady;
 }

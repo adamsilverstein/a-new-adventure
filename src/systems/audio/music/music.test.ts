@@ -18,25 +18,32 @@ const forest: MusicState = { ...CALM_VILLAGE, area: 'forest' };
 
 describe('layer gains', () => {
 	it('gives each game state its own mix', () => {
-		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0, riverBed: 0, riverGuest: 0 });
+		const silent = { riverBed: 0, riverGuest: 0, guardianBed: 0, stagGuest: 0, trollGuest: 0 };
+		expect(layerGains(CALM_VILLAGE)).toEqual({ pad: 0.8, melody: 1, waltz: 0.9, explore: 0, river: 0, combat: 0, ...silent });
 		expect(layerGains(forest)).toMatchObject({ explore: 1, waltz: 0, combat: 0 });
 		expect(layerGains(forest).melody).toBeLessThan(0.5);
 		const fight = layerGains({ ...forest, enemies: 3 });
 		expect(fight.combat).toBe(1);
 		expect(fight.melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...CALM_VILLAGE, enemies: 1 })).toMatchObject({ combat: 1, waltz: 0.5 });
-		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1, riverBed: 0, riverGuest: 0 });
+		expect(layerGains({ ...forest, guardian: true })).toEqual({ pad: 1, melody: 0, waltz: 0, explore: 0.6, river: 0, combat: 1, ...silent });
 		// The river (#283): its own falling ripple in place of the forest's arpeggio, and in place of it in the troll's fight.
 		const river: MusicState = { ...CALM_VILLAGE, area: 'river' };
 		expect(layerGains(river)).toMatchObject({ river: 1, explore: 0, waltz: 0, combat: 0 });
 		expect(layerGains(river).melody).toBeLessThan(layerGains(forest).melody);
 		expect(layerGains({ ...river, guardian: true })).toMatchObject({ river: 0.6, explore: 0, combat: 1 });
 		expect(layerGains(forest).river).toBe(0);
-		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, riverBed: 0, riverGuest: 0 });
+		expect(layerGains({ ...forest, enemies: 2, mourning: true })).toEqual({ pad: 0.6, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, ...silent });
 		// The recorded blend (#474) plays only at the river at peace, and alone; a fight there goes back to the code-built mix.
-		expect(layerGains(river, true)).toEqual({ pad: 0, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, riverBed: 1, riverGuest: 1 });
+		expect(layerGains(river, true)).toEqual({ pad: 0, melody: 0, waltz: 0, explore: 0, river: 0, combat: 0, ...silent, riverBed: 1, riverGuest: 1 });
 		expect(layerGains({ ...river, enemies: 2 }, true)).toEqual(layerGains({ ...river, enemies: 2 }));
-		expect(layerGains({ ...river, guardian: true }, true)).toEqual(layerGains({ ...river, guardian: true }));
+		// A guardian's fight is the recorded guitar and drums, with the violin for the Old Stag and the clarinet for the troll.
+		const code = { pad: 0, melody: 0, waltz: 0, explore: 0, river: 0, riverBed: 0, riverGuest: 0, combat: 1, guardianBed: 1 };
+		const stag = layerGains({ ...forest, guardian: true }, true);
+		expect(stag).toMatchObject({ ...code, trollGuest: 0 });
+		expect(stag.stagGuest).toBeGreaterThan(0);
+		expect(layerGains({ ...river, guardian: true }, true)).toEqual({ ...code, stagGuest: 0, trollGuest: 1 });
+		expect(layerGains({ ...river, guardian: true, mourning: true }, true)).toEqual(layerGains({ ...river, mourning: true }));
 		expect(layerGains(forest, true)).toEqual(layerGains(forest));
 	});
 });
@@ -89,6 +96,25 @@ describe('sequencer', () => {
 		const count = (stem: 'riverBed' | 'riverGuest', loop: number) => notesBetween(SCORE[stem], loop * LOOP_BEATS, (loop + 1) * LOOP_BEATS).length;
 		expect([0, 1, 2, 3].map((l) => count('riverGuest', l) > 0)).toEqual([true, false, true, false]);
 		expect(count('riverBed', 1)).toBe(count('riverBed', 0));
+	});
+
+	it('gives a guardian\'s guest four bars in every eight, on every pass, over a guitar that never rests (#474)', () => {
+		const bars = (stem: 'guardianBed' | 'stagGuest' | 'trollGuest', loop: number) => [...new Set(notesBetween(SCORE[stem], loop * LOOP_BEATS, (loop + 1) * LOOP_BEATS).map((n) => Math.floor(n.beat / 3) % 16))].sort((a, b) => a - b);
+		for (const loop of [0, 1]) {
+			expect(bars('guardianBed', loop)).toHaveLength(16);
+			for (const guest of ['stagGuest', 'trollGuest'] as const) expect(bars(guest, loop)).toEqual([0, 1, 2, 3, 8, 9, 10, 11]);
+		}
+	});
+
+	it('keeps the guardians in the river\'s mode, one note at a time for the guest (#474)', () => {
+		const freygish = new Set([0, 1, 4, 5, 7, 8, 10]);
+		for (const stem of ['guardianBed', 'stagGuest', 'trollGuest'] as const) {
+			for (const n of SCORE[stem]) expect(freygish.has(((n.note % 12) + 12) % 12), `${stem} beat ${n.beat} note ${n.note}`).toBe(true);
+		}
+		for (const stem of ['stagGuest', 'trollGuest'] as const) {
+			const notes = SCORE[stem];
+			for (let i = 1; i < notes.length; i++) expect(notes[i]!.beat, `${stem} beat ${notes[i]!.beat}`).toBeGreaterThanOrEqual(notes[i - 1]!.beat + notes[i - 1]!.dur);
+		}
 	});
 
 	it('plays alternate-loop notes only on their loop', () => {
@@ -339,6 +365,51 @@ describe('the fight layer (#256)', () => {
 		expect(roll.map((n) => n.note.drum)).toEqual(['tom', 'tom', 'tom', 'tom']);
 		expect(roll.map((n) => n.note.vel)).toEqual([...roll.map((n) => n.note.vel)].sort((a, b) => a - b));
 		expect(Math.max(...roll.map((n) => n.time))).toBeLessThan(death + CLEAR_HANDOVER);
+	});
+
+	it('keeps only the drums of the fight layer under a guardian on the recorded guitar, through the fade after it (#474)', () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		const ready = vi.spyOn(SampleBank.prototype, 'musicReady', 'get').mockReturnValue(true);
+		try {
+			const t = setup();
+			t.run(5);
+			t.music.setState({ ...forest, guardian: true }, t.fake.currentTime);
+			t.run(20);
+			t.music.setState(forest, t.fake.currentTime);
+			t.run(24);
+			const notes = t.combat(5);
+			expect(notes.some((n) => n.note.drum)).toBe(true);
+			// The pitched notes left are the lift's, on the guitar.
+			const pitched = notes.filter((n) => !n.note.drum);
+			expect(pitched.length).toBeGreaterThan(3);
+			expect(pitched.every((n) => n.note.inst === 'guitar' && !fromScore(n))).toBe(true);
+			// An ordinary fight gets its bass and marimba back.
+			t.music.setState({ ...forest, enemies: 2 }, t.fake.currentTime);
+			t.run(34);
+			expect(t.combat(24).some((n) => fromScore(n) && !n.note.drum)).toBe(true);
+		} finally {
+			load.mockRestore();
+			ready.mockRestore();
+		}
+	});
+
+	it('hands a guardian fight over to the recorded guitar when the last instrument loads during it (#474)', () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		const ready = vi.spyOn(SampleBank.prototype, 'musicReady', 'get').mockReturnValue(false);
+		try {
+			const t = setup();
+			t.music.setState({ ...forest, guardian: true }, 0);
+			t.run(10);
+			expect(t.music.targetGains()).toMatchObject({ pad: 1, explore: 0.6, guardianBed: 0 });
+			expect(t.combat().some((n) => fromScore(n) && !n.note.drum)).toBe(true);
+			ready.mockReturnValue(true);
+			t.run(20);
+			expect(t.music.targetGains()).toMatchObject({ pad: 0, explore: 0, combat: 1, guardianBed: 1 });
+			expect(t.combat(10 + LOOKAHEAD + 0.1).every((n) => n.note.drum)).toBe(true);
+		} finally {
+			load.mockRestore();
+			ready.mockRestore();
+		}
 	});
 
 	it('just fades when the heir leaves mid-fight', () => {

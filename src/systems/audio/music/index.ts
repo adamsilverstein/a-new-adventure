@@ -5,7 +5,7 @@ import { makeNoise, Synth } from '../synth';
 import { RiverBed } from './ambience';
 import { drum, marimba, mbira } from './instruments';
 import { CALM_VILLAGE, fadeTime, layerGains, type MusicState } from './mix';
-import { BARS, BEATS_PER_BAR, CHORDS, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
+import { BARS, BEATS_PER_BAR, CHORDS, guardianChord, liftNotes, LOOP_BEATS, RESOLVE, SCORE, STEMS, type NoteEvent, type StemId } from './score';
 import { playSampled, type SampledInst } from './sampled';
 import { LOOKAHEAD, Sequencer, type ScheduledNote } from './sequencer';
 import { sampleBank } from '../samples/bank';
@@ -28,7 +28,7 @@ export const ECHO_WET = 0.2;
 const ECHO_FEEDBACK = 0.34;
 
 /** Stems played on the guitars, which go through the chorus and echo. The drums stay dry. */
-const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'riverBed'];
+const GUITAR_STEMS: readonly StemId[] = ['pad', 'melody', 'waltz', 'explore', 'river', 'riverBed', 'guardianBed'];
 
 /** The guitar a note plays on, or null for a drum or a struck instrument. The fight's bass is the only muted string. */
 export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
@@ -47,6 +47,9 @@ export function noteVoice(stem: StemId, note: NoteEvent): VoiceId | null {
 			return note.note < -24 ? 'muted' : null;
 		case 'riverBed':
 		case 'riverGuest':
+		case 'guardianBed':
+		case 'stagGuest':
+		case 'trollGuest':
 			return null;
 	}
 }
@@ -66,7 +69,7 @@ export function scoreNotes(key: number): Map<VoiceId, Set<number>> {
 }
 
 /** Where each player stands, left to right, so the band has some width. */
-const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06, riverBed: -0.1, riverGuest: 0.15 };
+const STEM_PAN: Record<StemId, number> = { pad: 0, melody: 0.18, waltz: -0.22, explore: -0.12, river: 0.12, combat: 0.06, riverBed: -0.1, riverGuest: 0.15, guardianBed: -0.1, stagGuest: 0.15, trollGuest: 0.15 };
 
 const SAMPLED: readonly string[] = ['guitar', 'clarinet', 'violin'] satisfies SampledInst[];
 
@@ -98,7 +101,7 @@ export interface MusicOptions {
 }
 
 /**
- * The music: one Sequencer clock driving five stems, each with its own gain
+ * The music: one Sequencer clock driving the stems, each with its own gain
  * under the music bus. Game state only moves those gains (`setState`), so the
  * stems never drift: they read the same clock and a stem that fades back in
  * rejoins on the beat. Call `update()` every frame to schedule ahead.
@@ -123,7 +126,7 @@ export class Music {
 	private keyBar = -1;
 	private rekeyPending = false;
 	private paused = false;
-	/** The music's recorded instruments have loaded (#474): the river at peace plays the blend. */
+	/** The music's recorded instruments have loaded (#474): the river at peace and the guardians' fights play them. */
 	recorded = false;
 	private recordedAsked = false;
 	/** One-off notes outside the loop (the fight's lift and its resolve), in time order. */
@@ -131,6 +134,8 @@ export class Music {
 	/** The fight's loop stays quiet before this beat (under the lift) and from `quietFrom` (after a clear). */
 	private holdUntil = 0;
 	private quietFrom = Infinity;
+	/** The last fight was a guardian's on the recorded guitar: the combat stem's own pitched notes, in another mode, stay out, through its fade too. */
+	private drumsOnly = false;
 	notes = 0;
 	/** Average milliseconds of main-thread time per `update()`. */
 	updateMs = 0;
@@ -203,6 +208,7 @@ export class Music {
 		const next = layerGains(state, this.recorded);
 		const lift = fighting(state) && !fighting(this.state);
 		const resolve = cleared && !fighting(state) && fighting(this.state);
+		if (fighting(state)) this.drumsOnly = next.guardianBed > 0;
 		if (lift) this.lift(at);
 		if (resolve) this.resolve(at);
 		for (const id of STEMS) {
@@ -222,8 +228,9 @@ export class Music {
 	private lift(at: number): void {
 		const from = Math.ceil(this.seq.beatAt(at + 0.05) * 2) / 2;
 		const to = Math.ceil((from + BEATS_PER_BAR) / BEATS_PER_BAR) * BEATS_PER_BAR;
-		const chord = CHORDS[Math.floor(from / BEATS_PER_BAR) % BARS]!;
-		this.extra = liftNotes(from, to, chord).map(({ beat, note }) => ({ stem: 'combat' as const, time: this.seq.timeOf(beat), beat, note, loop: Math.floor(beat / LOOP_BEATS) }));
+		const bar = Math.floor(from / BEATS_PER_BAR) % BARS;
+		const notes = this.drumsOnly ? liftNotes(from, to, guardianChord(bar), 'guitar') : liftNotes(from, to, CHORDS[bar]!);
+		this.extra = notes.map(({ beat, note }) => ({ stem: 'combat' as const, time: this.seq.timeOf(beat), beat, note, loop: Math.floor(beat / LOOP_BEATS) }));
 		this.holdUntil = to;
 		this.quietFrom = Infinity;
 	}
@@ -259,7 +266,7 @@ export class Music {
 		this.river.update(now);
 		const due = this.seq
 			.update(now, (id) => this.targets[id] > 0 || this.stems[id].gain.value > 0.002)
-			.filter((n) => n.stem !== 'combat' || (n.beat >= this.holdUntil && n.beat < this.quietFrom));
+			.filter((n) => n.stem !== 'combat' || (n.beat >= this.holdUntil && n.beat < this.quietFrom && (!this.drumsOnly || n.note.drum !== undefined)));
 		const horizon = now + LOOKAHEAD;
 		if (this.extra.length && this.extra[0]!.time < horizon) {
 			const k = this.extra.findIndex((n) => n.time >= horizon);
@@ -392,7 +399,7 @@ export class Music {
 			const guitar = note.inst === 'guitar';
 			const when = t + (note.lag ?? 0) + (guitar ? this.random() * 0.013 : 0);
 			const touch = guitar ? vel * (0.85 + this.random() * 0.3) : vel;
-			playSampled(this.ac, this.stems[stem], note.inst as SampledInst, when, midi, dur, Math.min(1, touch) * RECORDED_GAIN, note.expr);
+			playSampled(s, note.inst as SampledInst, when, midi, dur, Math.min(1, touch) * RECORDED_GAIN, note.expr);
 			return;
 		}
 		// A fingerpicked note rings past its written length, until the hand moves on.

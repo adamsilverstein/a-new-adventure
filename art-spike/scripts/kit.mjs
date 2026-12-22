@@ -29,12 +29,14 @@ try {
 	await page.goto(`http://localhost:${port}/kit.html`);
 	await page.waitForFunction(() => window.__kit !== undefined);
 	const set = process.env.KIT_SET;
+	const zoom = Number(process.env.KIT_ZOOM || 1);
+	if (!(zoom > 0 && Number.isFinite(zoom))) throw new Error(`KIT_ZOOM must be a positive number, not "${process.env.KIT_ZOOM}"`);
 	const river = set === 'river';
 	const names = await page.evaluate((k) => window.__kit[k], river || set === 'enemies' ? set : 'names');
 	const tiles = [];
 	for (const name of names) {
 		const area = FOREST.has(name) ? 'forest' : 'village';
-		const stats = await page.evaluate(([n, a, z]) => (window.__kit.show(n, a, z), window.__kit.stats()), [name, area, Number(process.env.KIT_ZOOM ?? 1)]);
+		const stats = await page.evaluate(([n, a, z]) => (window.__kit.show(n, a, z), window.__kit.stats()), [name, area, zoom]);
 		const path = `${out}/tiles/${name.replace(/ /g, '-')}.png`;
 		await page.screenshot({ path });
 		tiles.push({ name, area, path, ...stats });

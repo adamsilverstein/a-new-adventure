@@ -5,7 +5,7 @@ import { PALETTE } from '../../palette';
 import type { Footprint } from '../nature';
 import { lumpy, Parts } from '../parts';
 import { cuts } from './masonry';
-import { beam, board, cutout, type Face, jig, on, pick, Soup, stud, type V3, wrap } from './shapes';
+import { batten, beam, board, cutout, type Face, jig, on, pick, seen, sleeve, Soup, stud, type V3, wrap } from './shapes';
 
 const ROPE = 0xc8b088;
 
@@ -102,18 +102,21 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 	const { rng } = p;
 	const stripe = [PALETTE.family, 0x3d64a8, 0x4c7a2c][seed % 3] ?? PALETTE.family;
 	const slab = 0.07;
-	p.add(new BoxGeometry(w - 0.08, h - slab, d - 0.08), { color: 0x2e1c12, at: [0, (h - slab) / 2, 0] });
+	p.add(sleeve(w - 0.08, h - slab, d - 0.08), { color: 0x2e1c12, at: [0, (h - slab) / 2, 0] });
 	// Boarded sides with a rail across. The far side is never seen.
 	const faces: [Face, number][] = [[{ yaw: 0, out: d / 2 - 0.04 }, w], [{ yaw: Math.PI / 2, out: w / 2 - 0.04 }, d], [{ yaw: -Math.PI / 2, out: w / 2 - 0.04 }, d]];
 	for (const [f, len] of faces) {
-		for (const [a, b] of cuts(rng, -len / 2 + 0.05, len - 0.1, 0.3, false, 0.1)) {
+		for (const [a, b] of cuts(rng, -len / 2 + 0.05, len - 0.1, f.yaw ? 0.4 : 0.3, false, 0.1)) {
 			const tall = h - slab - 0.03 - rng.next() * 0.03;
-			on(p, f, beam(rng, b - a - 0.02, tall, 0.04, 0.005), { color: pick(rng, [PALETTE.timber, 0x6e4224, 0x80502e]), top: 0x8a5a36, tint: 0.1, at: [(a + b) / 2, tall / 2 + 0.02, 0.012] });
+			on(p, f, batten(rng, b - a - 0.02, tall, 0.04, 0.005), { color: pick(rng, [PALETTE.timber, 0x6e4224, 0x80502e]), top: 0x8a5a36, tint: 0.1, at: [(a + b) / 2, tall / 2 + 0.02, -0.008] });
 		}
-		on(p, f, beam(rng, len - 0.12, 0.1, 0.04, 0.006), { color: PALETTE.timberDark, at: [0, h * 0.45, 0.045] });
+		on(p, f, batten(rng, len - 0.12, 0.1, 0.04, 0.006), { color: PALETTE.timberDark, at: [0, h * 0.45, 0.025] });
 	}
-	for (const [i, [a, b]] of cuts(rng, -d / 2 - 0.04, d + 0.08, 0.36, false, 0.1).entries()) {
-		p.add(board(rng, w + 0.1, slab, b - a - 0.015, 0.03), { color: i % 2 ? PALETTE.timber : 0x8a5a36, top: 0xa8784a, at: [0, h - slab / 2 - rng.next() * 0.004, (a + b) / 2] });
+	const boards = cuts(rng, -d / 2 - 0.04, d + 0.08, 0.36, false, 0.1);
+	for (const [i, [a, b]] of boards.entries()) {
+		const front = i === boards.length - 1;
+		const geo = front ? board(rng, w + 0.1, slab, b - a - 0.015, 0.03) : seen(beam(rng, w + 0.08 + jig(rng, 0.02), slab, b - a - 0.015, 0.003));
+		p.add(geo, { color: i % 2 ? PALETTE.timber : 0x8a5a36, top: 0xa8784a, at: [0, h - slab / 2 - rng.next() * 0.004, (a + b) / 2] });
 	}
 
 	const top = 2.3;
@@ -126,29 +129,42 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 		const z = sz * (d / 2 - 0.05);
 		const tall = cloth(x, z) - 0.05;
 		p.add(beam(rng, 0.12, tall, 0.12), { color: PALETTE.timberDark, top: PALETTE.timber, at: [x, tall / 2, z] });
-		p.add(beam(rng, 0.07, 0.5, 0.07, 0.006), { color: PALETTE.timber, at: [x - sx * 0.17, tall - 0.2, z], rot: [0, 0, sx * 0.8] });
 	}
-	for (const sz of [-1, 1]) p.add(beam(rng, w + 0.1, 0.08, 0.08, 0.006), { color: PALETTE.timber, at: [0, cloth(0, sz * (d / 2 - 0.05)) - 0.07, sz * (d / 2 - 0.05)] });
 	const n = Math.max(3, Math.round(w / 0.4)) | 1;
 	const wide = (w + 0.16) / n;
 	const z0 = 0.1 - deep / 2;
+	const x0 = -w / 2 - 0.08;
+	// The cloth's underside, in one: it throws the shade.
+	const under = new Soup();
+	const rows = 5;
+	for (let j = 0; j < rows; j++) {
+		const [za, zb] = [z0 + (deep * j) / rows, z0 + (deep * (j + 1)) / rows];
+		const low = (x: number, z: number): V3 => [x, cloth(x, z) - 0.035, z];
+		under.quad(low(x0, za), low(-x0, za), low(-x0, zb), low(x0, zb));
+	}
+	p.add(under.geometry(), { color: 0x8a7a60 });
 	for (let i = 0; i < n; i++) {
-		const x = -w / 2 - 0.08 + i * wide;
+		const x = x0 + i * wide;
 		const c = i % 2 ? stripe : PALETTE.cloth;
-		p.add(sheet(1, 5, (u, v): V3 => {
-			const z = z0 + deep * (1 - v);
-			return [x + u * wide, cloth(x + u * wide, z), z];
-		}, [0, 0.035, 0]), { color: c, tint: 0.05 });
-		// The valance: a rounded scallop, front and back.
-		for (const e of [1, -1]) {
-			const z = z0 + (e > 0 ? deep : 0);
-			const y = Math.min(cloth(x, z), cloth(x + wide, z)) - 0.004;
-			const r = wide / 2;
-			const hem: V3[] = [[-r, 0, 0], [-r, -0.13, 0], [-r * 0.6, -0.21, 0], [r * 0.6, -0.21, 0], [r, -0.13, 0], [r, 0, 0]];
-			const scallop = new Soup();
-			for (let k = 1; k < hem.length - 1; k++) scallop.tri(hem[0]!, hem[k]!, hem[k + 1]!).tri(hem[0]!, hem[k + 1]!, hem[k]!);
-			p.add(scallop.geometry(), { color: c, tint: 0.03, at: [x + r, y, z + e * 0.012], rot: [e * (0.12 + rng.next() * 0.1), 0, 0] });
+		const strip = new Soup();
+		const at = (u: number, k: number, drop = 0): V3 => {
+			const z = z0 + (deep * k) / rows;
+			return [x + u * wide, cloth(x + u * wide, z) - drop, z];
+		};
+		for (let k = 0; k < rows; k++) {
+			strip.quad(at(0, k + 1), at(1, k + 1), at(1, k), at(0, k));
+			// The hem down each side of the awning.
+			if (i === 0) strip.quad(at(0, k, 0.05), at(0, k + 1, 0.05), at(0, k + 1), at(0, k));
+			if (i === n - 1) strip.quad(at(1, k + 1, 0.05), at(1, k, 0.05), at(1, k), at(1, k + 1));
 		}
+		p.add(strip.geometry(), { color: c, tint: 0.05 });
+		// The valance: a rounded scallop along the front.
+		const y = Math.min(cloth(x, z0 + deep), cloth(x + wide, z0 + deep)) - 0.004;
+		const r = wide / 2;
+		const hem: V3[] = [[-r, 0, 0], [-r, -0.13, 0], [-r * 0.6, -0.21, 0], [r * 0.6, -0.21, 0], [r, -0.13, 0], [r, 0, 0]];
+		const scallop = new Soup();
+		for (let k = 1; k < hem.length - 1; k++) scallop.tri(hem[0]!, hem[k]!, hem[k + 1]!);
+		p.add(scallop.geometry(), { color: c, tint: 0.03, at: [x + r, y, z0 + deep + 0.012], rot: [0.12 + rng.next() * 0.1, 0, 0] });
 	}
 
 	// Trays of goods along the counter, tipped towards the buyer.
@@ -157,6 +173,8 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 	const trays = Math.max(1, Math.round(run / 0.72));
 	for (let i = 0; i < trays; i++) {
 		const t = -run / 2 + ((i + 0.5) * run) / trays;
+		// Further back than this, the awning hides the counter.
+		if (!long && t < d / 2 - 1.7) continue;
 		const tw = run / trays - 0.1;
 		const td = Math.min(0.6, (long ? d : w) - 0.4);
 		const [bw, bd] = long ? [tw, td] : [td, tw];
@@ -166,17 +184,17 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 			return [cx + x, h + y + (bd / 2 - z) * 0.18, cz + z];
 		};
 		const tilt = Math.atan(0.18);
-		p.add(new BoxGeometry(bw, 0.05, bd), { color: 0x6e4a28, at: at(0, 0.03, 0), rot: [tilt, 0, 0] });
+		p.add(new PlaneGeometry(bw, bd).rotateX(-Math.PI / 2), { color: 0x6e4a28, at: at(0, 0.055, 0), rot: [tilt, 0, 0] });
 		for (const s of [-1, 1]) {
-			p.add(beam(rng, bw + 0.04, 0.13, 0.03, 0.004), { color: 0x9a6a3e, top: 0xb8864e, at: at(0, 0.07, (s * bd) / 2), rot: [tilt, 0, 0] });
-			p.add(beam(rng, 0.03, 0.12, bd, 0.004), { color: 0x9a6a3e, top: 0xb8864e, at: at((s * bw) / 2, 0.07, 0), rot: [tilt, 0, 0] });
+			p.add(seen(beam(rng, bw + 0.04, 0.13, 0.03, 0.004)), { color: 0x9a6a3e, top: 0xb8864e, at: at(0, 0.07, (s * bd) / 2), rot: [tilt, 0, 0] });
+			p.add(seen(beam(rng, 0.03, 0.12, bd, 0.004)), { color: 0x9a6a3e, top: 0xb8864e, at: at((s * bw) / 2, 0.07, 0), rot: [tilt, 0, 0] });
 		}
 		goods(p, (seed + i) % 4, bw, bd, at);
 	}
 	// A string of onions on one post, a lantern on the other.
 	const hx = w / 2 - 0.12;
 	const hz = d / 2 + 0.03;
-	for (let i = 0; i < 6; i++) p.add(new SphereGeometry(0.052, 5, 4), { color: pick(rng, [0xd8a860, 0xc88a4a, 0xe0c890]), at: [-hx + (i % 2 ? 0.035 : -0.035), top - 0.75 - i * 0.065, hz + 0.02] });
+	for (let i = 0; i < 6; i++) p.add(seen(new SphereGeometry(0.052, 5, 4)), { color: pick(rng, [0xd8a860, 0xc88a4a, 0xe0c890]), at: [-hx + (i % 2 ? 0.035 : -0.035), top - 0.75 - i * 0.065, hz + 0.02] });
 	p.add(new CylinderGeometry(0.055, 0.07, 0.17, 4), { color: 0xffb648, top: 0xffe28a, tint: 0, at: [hx, top - 0.82, hz + 0.06] });
 	p.add(new CylinderGeometry(0.02, 0.1, 0.09, 4), { color: PALETTE.iron, at: [hx, top - 0.69, hz + 0.06] });
 	return wrap('kit:stall', p);
@@ -191,23 +209,24 @@ function goods(p: Parts, kind: number, w: number, d: number, at: (x: number, y: 
 		for (let i = 0; i < nx * nz; i++) each((((i % nx) + 0.5) / nx - 0.5) * (w - 0.06), ((Math.floor(i / nx) + 0.5) / nz - 0.5) * (d - 0.06), i);
 	};
 	if (kind === 0) {
-		grid(0.17, (x, z, i) => p.add(lumpy(new IcosahedronGeometry(0.088, 0), 0.08, i + 3), { color: pick(rng, [PALETTE.mushroom, 0xc83a34, 0xe08a3a]), top: 0xf09a50, at: at(x + jig(rng, 0.015), 0.11 + rng.next() * 0.05, z), rot: [rng.next() * 3, rng.next() * 3, 0] }));
+		grid(0.17, (x, z, i) => p.add(seen(lumpy(new IcosahedronGeometry(0.088, 0).rotateZ(i * 0.7).rotateX(i * 1.1), 0.08, i + 3)), { color: pick(rng, [PALETTE.mushroom, 0xc83a34, 0xe08a3a]), top: 0xf09a50, at: at(x + jig(rng, 0.015), 0.11 + rng.next() * 0.05, z) }));
 	} else if (kind === 1) {
 		grid(0.25, (x, z, i) => {
-			p.add(lumpy(new SphereGeometry(0.13, 6, 4), 0.06, i), { color: 0xa8662c, top: 0xe0a858, at: at(x, 0.11, z), rot: [0, jig(rng, 0.4), 0], scale: [0.85, 0.62, 1.1] });
-			p.add(new BoxGeometry(0.11, 0.02, 0.025), { color: 0xf0d090, at: at(x, 0.192, z), rot: [0.15, 0.5, 0] });
+			p.add(seen(lumpy(new SphereGeometry(0.13, 6, 4), 0.06, i)), { color: 0xa8662c, top: 0xe0a858, at: at(x, 0.11, z), rot: [0, jig(rng, 0.4), 0], scale: [0.85, 0.62, 1.1] });
+			p.add(seen(new BoxGeometry(0.11, 0.02, 0.025)), { color: 0xf0d090, at: at(x, 0.192, z), rot: [0.15, 0.5, 0] });
 		});
 	} else if (kind === 2) {
 		grid(0.27, (x, z, i) => {
-			p.add(lumpy(new IcosahedronGeometry(0.105, 0), 0.05, i), { color: PALETTE.leafLight, top: 0xc4dc84, at: at(x, 0.14, z) });
+			p.add(seen(lumpy(new IcosahedronGeometry(0.105, 0), 0.05, i)), { color: PALETTE.leafLight, top: 0xc4dc84, at: at(x, 0.14, z) });
 			for (let k = 0; k < 4; k++) {
 				const a = (k / 4) * Math.PI * 2 + i;
-				p.add(new CylinderGeometry(0.09, 0.03, 0.15, 4, 1, false, 0, Math.PI), { color: PALETTE.leaf, top: 0x9cc85a, at: at(x + Math.sin(a) * 0.055, 0.13, z + Math.cos(a) * 0.055), rot: [0.45, a, 0], scale: [1, 1, 0.55] });
+				// Its outer leaves, laid open round the heart.
+				p.add(seen(new CylinderGeometry(0.09, 0.03, 0.15, 3, 1, true, -Math.PI / 2, Math.PI).scale(1, 1, 0.55).rotateX(0.45).rotateY(a)), { color: PALETTE.leaf, top: 0x9cc85a, at: at(x + Math.sin(a) * 0.055, 0.13, z + Math.cos(a) * 0.055) });
 			}
 		});
 	} else {
 		const n = Math.max(2, Math.floor(d / 0.15));
-		for (let i = 0; i < n; i++) p.add(new CylinderGeometry(0.066, 0.066, w * (0.82 + rng.next() * 0.12), 7), { color: pick(rng, [0x3d64a8, PALETTE.family, 0xd8b048, 0x6a4a8a]), tint: 0.1, at: at(jig(rng, 0.02), 0.12, -d / 2 + ((i + 0.5) * d) / n), rot: [0, 0, Math.PI / 2] });
+		for (let i = 0; i < n; i++) p.add(seen(new CylinderGeometry(0.066, 0.066, w * (0.82 + rng.next() * 0.12), 7).rotateZ(Math.PI / 2)), { color: pick(rng, [0x3d64a8, PALETTE.family, 0xd8b048, 0x6a4a8a]), tint: 0.1, at: at(jig(rng, 0.02), 0.12, -d / 2 + ((i + 0.5) * d) / n) });
 	}
 }
 

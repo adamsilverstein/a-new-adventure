@@ -42,31 +42,77 @@ describe('cut stone', () => {
 	});
 });
 
-describe('what world/ lays on the stones', () => {
+/** How far towards +z a mesh reaches on the line through (x, y): the face a viewer in front of it sees there. */
+function frontAt(mesh: Mesh, x: number, y: number): number {
+	const pos = mesh.geometry.getAttribute('position');
+	const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+	let front = -Infinity;
+	for (let i = 0; i < pos.count; i += 3) {
+		a.fromBufferAttribute(pos, i);
+		b.fromBufferAttribute(pos, i + 1);
+		c.fromBufferAttribute(pos, i + 2);
+		const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+		if (Math.abs(area) < 1e-9) continue;
+		const u = ((b.x - x) * (c.y - y) - (b.y - y) * (c.x - x)) / area;
+		const v = ((c.x - x) * (a.y - y) - (c.y - y) * (a.x - x)) / area;
+		if (u >= 0 && v >= 0 && u + v <= 1) front = Math.max(front, a.z * u + b.z * v + c.z * (1 - u - v));
+	}
+	return front;
+}
+
+/** Points round a ring of radius `r` centred on (0, y). */
+const ringAt = (r: number, y: number) => Array.from({ length: 12 }, (_, k) => [Math.sin((k / 12) * Math.PI * 2) * r, y + Math.cos((k / 12) * Math.PI * 2) * r] as const);
+
+describe('what sits on the stones', () => {
 	it.each(SEEDS)('keeps a waystone\'s face just behind its rune (seed %i)', (seed) => {
 		// world/ hangs the rune ring at (0, 1.35), 0.31 to 0.38 out from the middle, 0.26 m across.
 		const mesh = kit.standingStone({ w: 0.9, d: 0.7, h: 2.2, seed }).children[0] as Mesh;
-		const pos = mesh.geometry.getAttribute('position');
-		let front = -Infinity;
-		const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
-		for (let i = 0; i < pos.count; i += 3) {
-			a.fromBufferAttribute(pos, i);
-			b.fromBufferAttribute(pos, i + 1);
-			c.fromBufferAttribute(pos, i + 2);
-			// Where the face crosses the line through each point of the ring.
-			for (let k = 0; k < 12; k++) {
-				const x = Math.sin((k / 12) * Math.PI * 2) * 0.26;
-				const y = 1.35 + Math.cos((k / 12) * Math.PI * 2) * 0.26;
-				const area = (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
-				if (Math.abs(area) < 1e-9) continue;
-				const u = ((b.x - x) * (c.y - y) - (b.y - y) * (c.x - x)) / area;
-				const v = ((c.x - x) * (a.y - y) - (c.y - y) * (a.x - x)) / area;
-				if (u < 0 || v < 0 || u + v > 1) continue;
-				front = Math.max(front, a.z * u + b.z * v + c.z * (1 - u - v));
-			}
-		}
+		const front = Math.max(...ringAt(0.26, 1.35).map(([x, y]) => frontAt(mesh, x, y)));
 		expect(front).toBeGreaterThan(0.24);
 		expect(front).toBeLessThan(0.37);
+	});
+
+	it.each(SEEDS)('shows the seal\'s whole rune, set against the stone (seed %i)', (seed) => {
+		const { group, glow } = kit.sealStone({ seed });
+		const stone = group.children[0] as Mesh;
+		const rune = glow.children[0] as Mesh;
+		for (const [x, y] of [...ringAt(0.3, 0), ...ringAt(0.05, 0)]) {
+			const proud = glow.position.z + frontAt(rune, x, y) - frontAt(stone, x, y + glow.position.y);
+			expect(proud).toBeGreaterThan(0.03);
+			expect(proud).toBeLessThan(0.12);
+		}
+	});
+
+	it('gives each seal and shrine its own glow to pulse, over shared geometry', () => {
+		for (const make of [kit.sealStone, kit.shrine]) {
+			const [a, b] = [make({ seed: 5 }), make({ seed: 5 })];
+			expect(a.glow.parent).toBe(a.group);
+			expect(a.glow).not.toBe(b.glow);
+			expect((a.glow.children[0] as Mesh).geometry).toBe((b.glow.children[0] as Mesh).geometry);
+		}
+	});
+
+	it.each(SEEDS)('keeps standing stones within their footprint above knee height (seed %i)', (seed) => {
+		// The collider is the footprint: solid stone past it, chest high, is stone the heir walks through.
+		for (const [w, d, h] of [[0.9, 0.9, 3], [0.8, 0.8, 2.4], [0.8, 0.8, 2.2], [0.9, 0.7, 2.2]] as const) {
+			const pos = (kit.standingStone({ w, d, h, seed }).children[0] as Mesh).geometry.getAttribute('position');
+			let over = -Infinity;
+			for (let i = 0; i < pos.count; i++) if (pos.getY(i) > 0.5) over = Math.max(over, Math.abs(pos.getX(i)) - w / 2, Math.abs(pos.getZ(i)) - d / 2);
+			expect(over).toBeLessThan(0.07);
+		}
+	});
+
+	it.each([[10, 1, 0.9], [11, 0.5, 0.6], [0.6, 5.5, 0.9], [4, 0.5, 0.9], [0.5, 3, 0.9]])('lays long rubble (%d x %d x %d) as a row of stones, not one beam', (w, d, h) => {
+		const pos = (kit.rockPile({ w, d, h, seed: 3 }).children[0] as Mesh).geometry.getAttribute('position');
+		const [long, short] = [Math.max(w, d), Math.min(w, d)];
+		let longest = 0;
+		for (let i = 0; i < pos.count; i += 3) {
+			const t = [0, 1, 2].map((k) => (w >= d ? pos.getX(i + k) : pos.getZ(i + k)));
+			longest = Math.max(longest, Math.max(...t) - Math.min(...t));
+		}
+		expect(longest).toBeLessThan(short * 2);
+		expect(longest).toBeLessThan(long / 2);
+		expect(pos.count / 3).toBeLessThan(4000);
 	});
 
 	it.each(SEEDS)('keeps the small, repeated pieces thrifty (seed %i)', (seed) => {

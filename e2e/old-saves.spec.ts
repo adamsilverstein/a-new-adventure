@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import type { Page } from '@playwright/test';
 import type { KingdomSave } from '../src/core/kingdom';
+import { ROOMS } from '../src/systems/world/rooms';
 import { expect, gotoGame, test, type GameHook } from './game';
 
 /**
@@ -19,7 +20,7 @@ type Hook = GameHook & {
 	magic: { items: string[]; stacks: Record<string, number> };
 	awaitingContinue: number | null;
 	guardian: { state: string } | null;
-	loot: { relics: string[] };
+	riverKitLoaded: boolean;
 	world: { doors: { id: string; sealed: boolean; blocked: boolean }[] };
 	ctx: { entities: { player: { teleport(p: object): void } } };
 };
@@ -27,11 +28,21 @@ type Hook = GameHook & {
 const game = <T>(page: Page, fn: (g: Hook) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 const stored = (page: Page, id: string) => page.evaluate((k) => JSON.parse(localStorage.getItem(k)!) as KingdomSave, `ana:kingdom:${id}`);
 
-/** Boots on what is stored: no `fresh=1`. */
+/** Boots on what is stored: no `fresh=1`. Waits for the river kit, or timing would decide which kit river rooms build from. */
 async function load(page: Page, id: string): Promise<void> {
 	await gotoGame(page, `/?seed=1&skipIntro=1&renderer=none&kingdom=${id}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.waitForFunction(() => (window.__game as Hook).riverKitLoaded);
 }
+
+/** The parts of the systems' own slices that a load leaves alone. Missing in M2: `riverReachedIn`. */
+interface Slices {
+	generation: { changes: unknown; riverReachedIn?: number | null };
+	guardian: unknown;
+	magic: Record<string, unknown>;
+	story: { fired: Record<string, { count: number; lastGeneration: number }>; chronicle: unknown };
+}
+const slices = (k: KingdomSave) => k.systems as unknown as Slices;
 
 /** The family's progress: all of it must come through a load untouched. */
 const progress = ({ generation, heir, bank, items, finds, stashes, relics, history, seals, inheritedChest }: KingdomSave) => ({ generation, heir, bank, items, finds, stashes, relics, history, seals, inheritedChest });
@@ -58,9 +69,20 @@ for (const { name, file } of SAVES) {
 				expect(progress(k)).toEqual(progress(save));
 				for (const [guardian, memory] of Object.entries(save.guardians)) expect(k.guardians[guardian], guardian).toMatchObject({ ...memory });
 				for (const [room, record] of Object.entries(save.rooms)) {
-					const { stateId, changedInGeneration, cleared, scuffs } = record;
-					expect(k.rooms[room], room).toMatchObject({ stateId, changedInGeneration, cleared, scuffs });
+					expect(k.rooms[room], room).toEqual(record);
 				}
+				// M2 had no river, so no turns to keep. Its waystones light on load, which 'plays on' checks.
+				expect(k.regionEvents).toEqual(save.regionEvents ?? []);
+				if (save.waystones) expect(k.waystones).toEqual(save.waystones);
+				const [now, then] = [slices(k), slices(save)];
+				expect(now.generation.changes).toEqual(then.generation.changes);
+				expect(now.generation.riverReachedIn ?? null).toBe(then.generation.riverReachedIn ?? null);
+				expect(now.guardian).toEqual(then.guardian);
+				// The river shrine's offers join an M2 save's on load.
+				expect(now.magic).toMatchObject(then.magic);
+				expect(now.story.chronicle).toEqual(then.story.chronicle);
+				// Walking about tells more lines, so a count can grow, but none told before is forgotten.
+				for (const [line, told] of Object.entries(then.story.fired)) expect(now.story.fired[line]?.count ?? 0, line).toBeGreaterThanOrEqual(told.count);
 			};
 			check(await game(page, (g) => g.kingdom));
 			// The items still work, not only sit in the save.
@@ -75,6 +97,9 @@ for (const { name, file } of SAVES) {
 		});
 
 		test('builds every room it knows in its saved state', async ({ page }) => {
+			// A state this build no longer has would quietly build as the base room, with `roomState` still saying the old name.
+			const unknown = Object.entries(save.rooms).filter(([room, r]) => !ROOMS[room]?.states[r.stateId]);
+			expect(unknown.map(([room, r]) => `${room}/${r.stateId}`)).toEqual([]);
 			const built = await page.evaluate((rooms) => {
 				const g = window.__game as Hook;
 				g.do('setSettings', { damageTaken: 0 });
@@ -129,6 +154,7 @@ test('a troll spared on an early M3a build is still a friend on its mended bridg
 	await page.addInitScript(([k, s]) => localStorage.setItem(k!, s!), [`ana:kingdom:${save.kingdomId}`, JSON.stringify(save)]);
 	await load(page, save.kingdomId);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
+	expect(ROOMS['ruined-bridge']!.states.mended).toBeDefined();
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('mended');
 	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'friendly');
 });

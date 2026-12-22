@@ -1,5 +1,6 @@
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
 import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
+import { buildNpcView } from '../../src/systems/story/npcs';
 import { riverKit, BRIDGE_WATER_DEPTH, type BridgeCondition, type TrollPose } from '@art/kit/river/index';
 import { Box3, Group, NeutralToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 
@@ -166,6 +167,30 @@ const ENEMIES: Record<string, () => Object3D> = {
 };
 Object.assign(PIECES, ENEMIES);
 
+/** Villagers as story/ places them, front and back, shot with `KIT_SET=villagers`. */
+const VILLAGERS: Record<string, () => Object3D> = {};
+const ROLES = ['elder', 'child', 'shopkeeper', 'widow', 'woodcutter', 'ferryman', 'miller', 'miller-child', 'fisher-child'];
+for (const role of ROLES) {
+	VILLAGERS[role] = () => villager(role, 0, 0.35);
+	VILLAGERS[`${role} back`] = () => villager(role, 0, Math.PI * 0.8);
+}
+VILLAGERS['woodcutter 2'] = () => villager('woodcutter', 0, 0.35, 'woodcutter-2');
+VILLAGERS['woodcutter 2 back'] = () => villager('woodcutter', 0, Math.PI * 0.8, 'woodcutter-2');
+VILLAGERS['grown-ups by the heir'] = () => lineUp(['elder', 'woodcutter', 'miller']);
+VILLAGERS['children by the heir'] = () => lineUp(['child', 'miller-child', 'fisher-child']);
+Object.assign(PIECES, VILLAGERS);
+
+/** Villagers in a row with an adult heir at the end, for scale. */
+function lineUp(roles: string[]): Object3D {
+	const heir = buildHeir(lookFor(1, 2, 'adult'));
+	heir.group.position.x = 1.15;
+	return new Group().add(heir.group, ...roles.map((role, i) => villager(role, (i - 1.5) * 0.76, 0.1)));
+}
+
+function villager(role: string, x: number, facing: number, id = role): Object3D {
+	return buildNpcView({ id, role, x, z: 0, facing }).object;
+}
+
 function posed(view: EnemyView, tell: number | null = null): Object3D {
 	view.setTelegraph(tell);
 	view.animate(1 / 60, 1);
@@ -265,6 +290,7 @@ window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
 	enemies: Object.keys(ENEMIES),
+	villagers: Object.keys(VILLAGERS),
 	show,
 	stats: () => {
 		let calls = 0;

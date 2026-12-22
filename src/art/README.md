@@ -96,6 +96,18 @@ Build a new creature with `Creature` (`creatures/shapes.ts`):
 - `tapered` makes horns, limbs and tails along a curve, `folded` makes hanging cloth, `hull` makes the outline.
 - Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested).
 
+### Villagers (`villagers/`)
+
+`villagerModel(role, second?)` returns one merged, vertex-coloured geometry per role, feet at the origin and facing +z, and `villagerMaterial()` the one material they share. story/ places them, sways them and owns their colliders. Each model is built once and kept, so never dispose one. `second` is the other look of a role two people share (the woodcutters).
+
+Build a new one with `Figure` (`villagers/figure.ts`), in `grownups.ts` or `children.ts`:
+
+- `head` draws the face, then calls `wear` to add hair, hat and beard measured in head radii. `arm`, `fist` (round a shaft), `hand` (open) and `shoe` are shared by all of them.
+- `turned` and `panel` make round clothes and ones open at the front, and `trim` and `fringe` follow the folds of `folded` cloth.
+- Children are about four heads tall with short legs, not small grown-ups. The game camera looks down on them, so put who they are in the hat, the shoulders and what they carry.
+- Keep red capes for the family, and leave villagers without an outline, which is for enemies.
+- Budget: 3,700 triangles (tested), one draw call.
+
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
 Same rules as the kit above, but **not** exported from `@art/index` or `kit/index`: the river loads after the title card (M3a definition of done), so world/ imports it on demand. A test fails if either index starts importing it.
@@ -128,6 +140,7 @@ npm run art:village     # the real game's village at 1280x720, with the three he
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
+KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

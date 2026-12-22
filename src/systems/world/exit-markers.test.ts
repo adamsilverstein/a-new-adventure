@@ -23,6 +23,12 @@ describe('exit markers', () => {
 		expect(outdoor.anchor.position.z).toBeGreaterThan(0);
 	});
 
+	it('cast no shadow from an indoor torch, a draw call each', () => {
+		const casting: string[] = [];
+		buildExitMarker(2, 'indoor', createExitMaterials(), 7).group.traverse((o) => o.castShadow && casting.push(o.name));
+		expect(casting).toEqual([]);
+	});
+
 	it('leave the floor bare for a door tell, keeping the torches and the arrow anchor (#199)', () => {
 		const mats = createExitMaterials();
 		const floors = (g: { traverse(f: (o: { name: string }) => void): void }) => {

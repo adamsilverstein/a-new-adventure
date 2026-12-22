@@ -58,3 +58,25 @@ describe('PadNavigator hitches', () => {
 		expect(nav.poll(down, [], 0.5)).toEqual([]);
 	});
 });
+
+describe('PadNavigator right stick', () => {
+	it('reads on or back with up and down, and is no direction', () => {
+		const nav = new PadNavigator();
+		expect(nav.poll(pad(), [0, 0, 0, 0.9], 0.016)).toEqual(['readOn']);
+		expect(nav.poll(pad(), [0, 0, 0, 0], 0.016)).toEqual([]);
+		expect(nav.poll(pad(), [0, 0, 0, -0.9], 0.016)).toEqual(['readBack']);
+		expect(nav.poll(pad(), [0, 0, 0.9, 0], 0.016)).toEqual([]);
+	});
+
+	it('repeats slowly enough to read, and not from a stick held as the menu opened', () => {
+		const nav = new PadNavigator();
+		const held = [0, 0, 0, 0.9];
+		let steps = 0;
+		for (let i = 0; i < 120; i++) steps += nav.poll(pad(), held, 1 / 60).length;
+		// 2 s held: one at once, one at 0.4 s, then one every 0.4 s.
+		expect(steps).toBeGreaterThanOrEqual(5);
+		expect(steps).toBeLessThanOrEqual(6);
+		nav.reset(pad(), held);
+		expect(nav.poll(pad(), held, 0.1)).toEqual([]);
+	});
+});

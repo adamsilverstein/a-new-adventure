@@ -12,6 +12,7 @@ import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
 import { PadNavigator, type PadCommand } from './padnav';
+import { readOn, runsOn } from './readon';
 import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
@@ -373,9 +374,12 @@ export function createSettingsSystem(): GameSystem {
 		// The device in use goes last, so its hints are left showing.
 		for (const device of [...FOOT_DEVICES.filter((d) => d !== shown), shown]) {
 			renderFooter(device);
+			// Room for the reading hint whether or not this room's line needs it, so walking the map moves nothing.
+			if (device === 'gamepad' && tab === 'map' && dialog.hasAttribute('data-compact')) footNav.textContent = padHint(true);
 			tallest = Math.max(tallest, footHints.getBoundingClientRect().height);
 		}
 		footHints.style.minBlockSize = `${tallest}px`;
+		syncReads();
 		panel.scrollTop = scrollTop;
 		panel.scrollLeft = scrollLeft;
 	}
@@ -477,7 +481,7 @@ export function createSettingsSystem(): GameSystem {
 			// The foot copy scrolls on a short screen, and Chrome lets Tab reach a scroller; this one is aria-hidden (#516).
 			mapGoalFoot.querySelector('.map-goal-text')!.setAttribute('tabindex', '-1');
 			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
-			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS);
+			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS, syncReads);
 		}
 		fitFooter();
 		// Focus on the tab scrolls nothing, so the heir's room is brought into view here, as focusing it does (#503).
@@ -660,7 +664,29 @@ export function createSettingsSystem(): GameSystem {
 		}
 		// Touch has no menu keys: everything in the menu is tapped.
 		footNav.hidden = device === 'touch';
-		footNav.textContent = device === 'touch' ? '' : t(device === 'gamepad' ? 'settings.padHint' : 'settings.keysHint');
+		footNav.textContent = device === 'touch' ? '' : device === 'gamepad' ? padHint(false) : t('settings.keysHint');
+		syncReads();
+	}
+
+	function padHint(reads: boolean): string {
+		return reads ? `${t('settings.padHint')} ${t('settings.padRead')}` : t('settings.padHint');
+	}
+
+	/** The Map tab's lines that scroll on a short screen, in reading order: the room's, then the goal's (#516). */
+	function mapLines(): HTMLElement[] {
+		if (tab !== 'map' || !dialog.hasAttribute('data-compact')) return [];
+		return [mapDetail, ...mapGoalFoot.querySelectorAll<HTMLElement>('.map-goal-text')];
+	}
+
+	/** Marks the lines the right stick reads, and says so in the footer, only while a pad is in use and a line runs on (#530). */
+	function syncReads(): void {
+		const lines = [mapDetail, ...mapGoalFoot.querySelectorAll<HTMLElement>('.map-goal-text')];
+		// Measured without the caps, whose room at the side could make a line run on that fits.
+		for (const line of lines) delete line.dataset.padCap;
+		if (footDevice !== 'gamepad') return;
+		const long = mapLines().filter(runsOn);
+		for (const line of long) line.dataset.padCap = t('settings.padRead.cap');
+		footNav.textContent = padHint(long.length > 0);
 	}
 
 	function announce(text: string): void {
@@ -867,6 +893,10 @@ export function createSettingsSystem(): GameSystem {
 				}
 				// Off a slider and a button row (and past the map's edge), left and right switch tabs.
 				return stepTab(cmd === 'left' ? -1 : 1, 'content');
+			case 'readOn':
+			case 'readBack':
+				// A line height of `normal` has no computed px; the fade at the line's foot is half a row tall (settings.css).
+				return readOn(mapLines(), cmd === 'readOn' ? 1 : -1, (line) => 2 * parseFloat(getComputedStyle(line, '::after').height));
 			case 'activate':
 				if (active && active !== dialog && !isRange) active.click();
 				return;
@@ -1128,6 +1158,8 @@ export function createSettingsSystem(): GameSystem {
 			const pad = firstPad();
 			if (!pad) return;
 			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), [...pad.axes], realDt)) {
+				// With nothing to read the right stick does nothing, not even take the hints from another device (#530).
+				if ((cmd === 'readOn' || cmd === 'readBack') && !mapLines().some(runsOn)) continue;
 				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
 				dialog.dataset.input = 'pad';
 				if (footDevice !== 'gamepad') renderFooter('gamepad');

@@ -912,6 +912,39 @@
 	}
 }
 
+/*
+ * The pad's cap on a line that runs on, while a pad is in use (#530): at the top of the line's end padding, clear of
+ * the text. It takes no height, and sticks there as the line scrolls.
+ */
+.ana-menu[data-compact] :is(.map-detail, .map-goal-text)[data-pad-cap] {
+	--pad-cap: 2.4em;
+	padding-inline-end: var(--pad-cap);
+}
+
+/* Out over the goal's padding, so both caps stand in one column and the text gives up less of its width. */
+.ana-menu[data-compact] .map-goal-text[data-pad-cap] {
+	margin-inline-end: -1.25em;
+}
+
+.ana-menu[data-compact] :is(.map-detail, .map-goal-text)[data-pad-cap]::before {
+	/* The second form keeps it from a screen reader, which has the whole line already. */
+	content: attr(data-pad-cap);
+	content: attr(data-pad-cap) / '';
+	position: sticky;
+	inset-block-start: 0;
+	display: block;
+	box-sizing: border-box;
+	inline-size: 2.1em;
+	block-size: 1.15em;
+	margin-block-end: -1.15em;
+	margin-inline: auto calc(-1 * var(--pad-cap) + 0.1em);
+	border: 0.08em solid var(--menu-muted);
+	border-radius: 1em;
+	color: var(--menu-fg);
+	line-height: 1;
+	text-align: center;
+}
+
 /* The footer's hints: a row of the footer, or the end of the open panel on a short screen. Spare height (reserveHints) sits below the lines. */
 .ana-foot-hints {
 	display: flex;

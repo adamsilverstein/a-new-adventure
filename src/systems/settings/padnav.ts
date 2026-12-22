@@ -1,5 +1,5 @@
 /** Menu commands a gamepad can send. Fixed buttons, independent of game bindings. */
-export type PadCommand = 'up' | 'down' | 'left' | 'right' | 'activate' | 'back' | 'close' | 'prevTab' | 'nextTab' | 'map';
+export type PadCommand = 'up' | 'down' | 'left' | 'right' | 'activate' | 'back' | 'close' | 'prevTab' | 'nextTab' | 'map' | 'readOn' | 'readBack';
 
 const BUTTONS: [number, PadCommand][] = [
 	[12, 'up'],
@@ -14,16 +14,19 @@ const BUTTONS: [number, PadCommand][] = [
 	[8, 'map'],
 ];
 
-const REPEATABLE = new Set<PadCommand>(['up', 'down', 'left', 'right']);
+const REPEATABLE = new Set<PadCommand>(['up', 'down', 'left', 'right', 'readOn', 'readBack']);
 const STICK = 0.5;
 const REPEAT_DELAY = 0.4;
 const REPEAT_RATE = 0.1;
+/** Reading steps a row of text at a time, so a held stick goes at a reader's pace (#530). */
+const READ_RATE = 0.4;
 /** One hitchy frame must not count as a long hold and fire a repeat. */
 const MAX_DT = 0.1;
 
 /**
  * Turns raw pad state into menu commands: one per press, with key-repeat for
- * directions (d-pad or left stick) so a slider can be held.
+ * directions (d-pad or left stick) so a slider can be held. The right stick up
+ * and down reads a long line back and on.
  */
 export class PadNavigator {
 	private held = new Map<PadCommand, number>();
@@ -45,8 +48,9 @@ export class PadNavigator {
 				out.push(cmd);
 			} else if (REPEATABLE.has(cmd) && t !== -Infinity) {
 				const next = t + Math.min(dt, MAX_DT);
-				const before = Math.floor((t - REPEAT_DELAY) / REPEAT_RATE);
-				const after = Math.floor((next - REPEAT_DELAY) / REPEAT_RATE);
+				const rate = cmd === 'readOn' || cmd === 'readBack' ? READ_RATE : REPEAT_RATE;
+				const before = Math.floor((t - REPEAT_DELAY) / rate);
+				const after = Math.floor((next - REPEAT_DELAY) / rate);
 				if (next >= REPEAT_DELAY && after > before) out.push(cmd);
 				this.held.set(cmd, next);
 			}
@@ -58,10 +62,12 @@ export class PadNavigator {
 function active(buttons: readonly boolean[], axes: readonly number[]): Set<PadCommand> {
 	const set = new Set<PadCommand>();
 	for (const [i, cmd] of BUTTONS) if (buttons[i]) set.add(cmd);
-	const [x = 0, y = 0] = axes;
+	const [x = 0, y = 0, , readY = 0] = axes;
 	if (y < -STICK) set.add('up');
 	if (y > STICK) set.add('down');
 	if (x < -STICK) set.add('left');
 	if (x > STICK) set.add('right');
+	if (readY < -STICK) set.add('readBack');
+	if (readY > STICK) set.add('readOn');
 	return set;
 }

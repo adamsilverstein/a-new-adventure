@@ -43,7 +43,7 @@ export function trollTorso(seed: number): Creature {
 	}
 
 	// Burlap kilt in folds to a torn hem, a darker one beneath, two rough patches.
-	c.silhouette(bell([[0.71, -0.36], [0.68, -0.18], [0.64, 0.16]], 0.05, 0.3));
+	c.silhouette(bell([[0.76, -0.34], [0.71, -0.16], [0.65, 0.16]], 0.05, 0.3));
 	c.detail(folded(KILT, 9, 0.09, 0.13), { color: CLOTH, top: RIVER.burlap, tint: 0.1 });
 	c.detail(folded([[0.66, -0.52], [0.6, 0.0]], 9, 0.06, 0.05), { color: 0x35281c });
 	for (const [a, y, tone] of [[0.55, -0.18, 0x8a4a34], [-0.75, -0.24, 0xb89a68], [2.7, -0.2, 0x6e6a4a]] as const) {
@@ -82,6 +82,8 @@ export function trollTorso(seed: number): Creature {
 			if (Math.abs(x) > 0.3) c.detail(...spike([x + dx, y - 0.02, 0.1], [x * 0.2, -1, 0.75], 0.2 + rng.next() * 0.12, 0.07, PALETTE.moss, PALETTE.leafDark, 0.5));
 		}
 	}
+	// The outline goes round the moss as one bolster, not round each clump.
+	c.silhouette(loft([[-1.06, 1.2, 0.12, 0.1, 0.06], [-0.86, 1.22, 0.27, 0.19, 0.08], [-0.4, 1.3, 0.36, 0.23, 0.2], [0, 1.36, 0.36, 0.22, 0.2], [0.4, 1.3, 0.36, 0.23, 0.2], [0.86, 1.22, 0.27, 0.19, 0.08], [1.06, 1.2, 0.12, 0.1, 0.06]], 8).rotateY(Math.PI / 2).translate(0, 0, -0.26));
 	for (const [x, z, yaw] of [[-0.72, -0.05, -1.3], [-0.45, -0.3, -2.4], [0.4, -0.3, 2.6]] as const) fern(c, [x, 1.38, z], yaw, 0.46);
 	for (const [x, z] of [[-0.55, 0.02], [-0.32, -0.12], [0.24, -0.1], [-0.86, -0.12]] as const) flower(c, [x, 1.5 - Math.abs(x) * 0.14, z]);
 	// Reeds and a cattail or two rooted in the hump.
@@ -106,9 +108,9 @@ export function trollHead(seed: number): Creature {
 	c.mass(lumpy(loft([[-0.12, 0.04, 0.28, 0.14, 0.12], [0.16, 0.02, 0.35, 0.14, 0.15], [0.36, 0.03, 0.3, 0.11, 0.13], [0.45, 0.03, 0.16, 0.07, 0.08]], 10), 0.04, seed + 1), { color: HIDE, top: RIVER.troll });
 	c.detail(tapered([[-0.29, 0.1, 0.3], [-0.15, 0.115, 0.43], [0, 0.105, 0.47], [0.15, 0.115, 0.43], [0.29, 0.1, 0.3]], 0.03, 0.03, 6, 5), { color: 0x7a6a54, top: 0x9c886c });
 	c.detail(tapered([[-0.28, 0.135, 0.28], [0, 0.145, 0.44], [0.28, 0.135, 0.28]], 0.022, 0.022, 4, 3), { color: SHADE });
-	// The nose, bulbous and warm, hanging over the lip.
-	c.mass(tapered([[0, 0.36, 0.3], [0, 0.32, 0.45], [0, 0.22, 0.58]], 0.09, 0.14, 4, 8), { color: RIVER.troll, top: HIDE_TOP });
-	c.mass(lumpy(new IcosahedronGeometry(0.145, 1), 0.06, seed + 2), { color: NOSE, top: NOSE_TOP, at: [0, 0.2, 0.6], scale: [1.08, 0.92, 1] });
+	// The nose, bulbous and warm, hanging over the lip. Like the brow, left out of the outline so no line crosses the eyes.
+	c.detail(tapered([[0, 0.36, 0.3], [0, 0.32, 0.45], [0, 0.22, 0.58]], 0.09, 0.14, 4, 8), { color: RIVER.troll, top: HIDE_TOP });
+	c.detail(lumpy(new IcosahedronGeometry(0.145, 1), 0.06, seed + 2), { color: NOSE, top: NOSE_TOP, at: [0, 0.2, 0.6], scale: [1.08, 0.92, 1] });
 	c.detail(new IcosahedronGeometry(0.036, 0), { color: 0x8a6a54, at: [0.07, 0.31, 0.63] });
 	for (const s of [-1, 1]) {
 		c.detail(lumpy(new IcosahedronGeometry(0.07, 0), 0.05, seed), { color: NOSE, top: NOSE_TOP, at: [s * 0.125, 0.18, 0.55] });
@@ -118,7 +120,7 @@ export function trollHead(seed: number): Creature {
 		c.detail(new OctahedronGeometry(0.068, 1), { color: EYE, tint: 0, at: [s * 0.185, 0.33, 0.385], scale: [1.05, 0.85, 0.6] });
 		c.detail(new OctahedronGeometry(0.024, 0), { color: 0x201408, at: [s * 0.175, 0.335, 0.425], scale: [1, 1.4, 0.6] });
 		c.detail(tapered([[s * 0.09, 0.245, 0.4], [s * 0.19, 0.225, 0.4], [s * 0.29, 0.26, 0.31]], 0.026, 0.016, 3, 4), { color: RIVER.trollLight, top: HIDE_TOP });
-		c.mass(tapered([[0, 0.42, 0.33], [s * 0.14, 0.47, 0.34], [s * 0.29, 0.44, 0.25], [s * 0.37, 0.34, 0.12]], 0.07, 0.035, 4, 5), { color: HIDE, top: RIVER.troll });
+		c.detail(tapered([[0, 0.42, 0.33], [s * 0.14, 0.47, 0.34], [s * 0.29, 0.44, 0.25], [s * 0.37, 0.34, 0.12]], 0.07, 0.035, 4, 5), { color: HIDE, top: RIVER.troll });
 		// Bushy eyebrows, swept up and out so they never hide the eyes.
 		for (let i = 0; i < 3; i++) c.detail(...spike([s * (0.1 + i * 0.08), 0.49 - i * 0.012, 0.38 - i * 0.035], [s * 1.1, 0.75, 0.5], 0.17, 0.045, PALETTE.leafDark, 0x84ac44, 0.6));
 		c.detail(lumpy(new IcosahedronGeometry(0.13, 0), 0.06, seed + 3), { color: RIVER.troll, top: HIDE_TOP, at: [s * 0.25, 0.17, 0.24], scale: [0.9, 0.75, 1] });
@@ -130,7 +132,7 @@ export function trollHead(seed: number): Creature {
 		if (s > 0) c.detail(new TorusGeometry(0.06, 0.018, 4, 8), { color: PALETTE.gold, top: 0xf4d070, at: [0.7, 0.07, -0.02], rot: [0, 0.4, 0] });
 	}
 	// Moss for hair, hanging in a fringe, and a wisp of it for a beard.
-	c.detail(lumpy(new SphereGeometry(0.27, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 4), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0, 0.48, -0.13], scale: [1.15, 0.55, 0.95] });
+	c.mass(lumpy(new SphereGeometry(0.27, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 4), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0, 0.48, -0.13], scale: [1.15, 0.55, 0.95] });
 	for (let i = 0; i < 16; i++) {
 		const a = (i / 16) * Math.PI * 2;
 		if (Math.cos(a) > 0.3) continue; // the brow stays bare, or he couldn't see out

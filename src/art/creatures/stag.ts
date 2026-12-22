@@ -133,6 +133,8 @@ function stagTorso(seed: number): Limb {
 			}
 		}
 	}
+	// The outline goes over the moss as one hump, not round each clump.
+	c.silhouette(loft([[-0.42, 0.18, 0.2, 0.14, 0.1], [-0.28, 0.2, 0.27, 0.21, 0.1], [0.55, 0.22, 0.28, 0.24, 0.1], [0.74, 0.2, 0.18, 0.12, 0.1]], 8));
 	// Ferns arching out of it, a stand of mushrooms on the flank and a few white flowers.
 	for (const [x, z, yaw] of [[0.13, 0.36, 0.9], [-0.15, 0.2, -1.2], [0.1, -0.06, 2.0], [-0.1, -0.22, -2.3], [0.02, 0.5, 0.1]] as const) fern(c, [x, 0.37, z], yaw, 0.34);
 	for (const [x, y, z, r] of [[-0.25, 0.24, -0.02, 0.085], [-0.3, 0.17, 0.08, 0.06], [-0.27, 0.2, -0.13, 0.055], [0.26, 0.23, 0.26, 0.07], [0.3, 0.16, 0.17, 0.05]] as const) {

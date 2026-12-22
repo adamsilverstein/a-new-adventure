@@ -992,8 +992,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const lidPivot = piece.lid;
 		if (big) {
 			// The family's chest flies a banner, so it reads from across the square.
-			const pole = mesh(new CylinderGeometry(0.04, 0.04, 2.2, 6), mats.doorFrame, obj);
-			pole.position.set(-w / 2 - 0.2, 1.1, -d / 2);
+			const pole = kit.flagpole();
+			pole.position.set(-w / 2 - 0.2, 0, -d / 2);
+			obj.add(pole);
 			const banner = kit.banner({ seed: seedOf(prop.id) });
 			banner.position.set(-w / 2 + 0.17, 1.95, -d / 2);
 			obj.add(banner);

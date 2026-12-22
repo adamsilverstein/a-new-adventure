@@ -1,5 +1,4 @@
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
-import { hull } from '@art/creatures/shapes';
 import type * as RiverKit from '@art/kit/river/index';
 import type { TrollState } from './troll';
 import { OUTLINE, ease, type TrollBody } from './troll-body';
@@ -51,13 +50,17 @@ export function kitBody(module: Module): TrollBody {
 	// Its own copy of the shared vertex material, so the tell and the flash tint only the troll.
 	const skin = (meshes[0]!.material as MeshStandardMaterial).clone();
 	const hulls: Mesh[] = [];
-	for (const m of meshes) {
-		m.material = skin;
-		const o = new Mesh(hull(m.geometry, 0.045), OUTLINE);
+	for (const m of meshes) m.material = skin;
+	for (const [joint, geometry] of Object.entries(piece.outlines)) {
+		const o = new Mesh(geometry, OUTLINE);
 		o.name = 'guardian:troll:outline';
-		m.add(o);
+		// After every body, so on a faded guardian it stays a rim and doesn't show through.
+		o.renderOrder = 1;
+		piece.rig[joint as keyof typeof piece.rig].add(o);
 		hulls.push(o);
 	}
+	// In front of the heir it fades as one: a faded torso inside a solid arm or outline would still hide them.
+	root.userData.cutawayWhole = true;
 	const stone = module.riverKit.boulder();
 	stone.scale.setScalar(0.9);
 	stone.position.set(0, -1.85, 0.1);

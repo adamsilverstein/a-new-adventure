@@ -31,7 +31,7 @@ import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
 import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
-import { createGuardianView, createSealView, type GuardianView, type SealGate, type SealView } from './views';
+import { createGuardianView, createSealView, prepareGuardianModels, type GuardianView, type SealGate, type SealView } from './views';
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
@@ -851,6 +851,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			c.bus.on('player:died', () => (heirDown = true));
 			c.bus.on('run:started', () => {
 				// The troll's body is in the river kit's chunk: have it in before a heir reaches the bridge.
+				prepareGuardianModels();
 				void loadTrollKit();
 				heirDown = false;
 				smashed.clear();

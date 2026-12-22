@@ -1,5 +1,10 @@
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
 import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
+import type { BrainState } from '../../src/systems/guardian/brain';
+import { kitBody } from '../../src/systems/guardian/troll-kit-body';
+import type { TrollState } from '../../src/systems/guardian/troll';
+import { createGuardianView } from '../../src/systems/guardian/views';
+import * as riverModule from '@art/kit/river/index';
 import { buildNpcView } from '../../src/systems/story/npcs';
 import { StashScene } from '../../src/systems/generation/stash-scene';
 import { PouchSack, RelicMarker } from '../../src/systems/loot/visuals';
@@ -198,6 +203,44 @@ const ENEMIES: Record<string, () => Object3D> = {
 	critter: () => withHeir(posed(createCritterView(0.28))),
 };
 Object.assign(PIECES, ENEMIES);
+
+/** Guardians as the game draws them, held in each beat of the fight, shot with `KIT_SET=guardians`. */
+const GUARDIANS: Record<string, () => Object3D> = {
+	stag: () => withHeir(guardian('old-stag', 'circle')),
+	'stag side': () => turned(guardian('old-stag', 'circle'), 1.35),
+	'stag back': () => turned(guardian('old-stag', 'circle'), Math.PI * 0.8),
+	'stag charge tell': () => guardian('old-stag', 'charge-tell', 0.7),
+	'stag sweep tell': () => guardian('old-stag', 'sweep-tell', 0.7),
+	'stag charge': () => turned(guardian('old-stag', 'charge'), 1.1),
+	'stag kneel': () => guardian('old-stag', 'kneel'),
+	'stag friendly': () => turned(guardian('old-stag', 'friendly'), 0.9),
+	fawn: () => withHeir(guardian('fawn', 'circle')),
+	'fawn back': () => turned(guardian('fawn', 'circle'), Math.PI * 0.8),
+	'fawn charge tell': () => guardian('fawn', 'charge-tell', 0.7),
+	'fawn kneel': () => turned(guardian('fawn', 'kneel'), 0.9),
+	'troll in play': () => withHeir(tollan('guard')),
+	'troll in play back': () => turned(tollan('guard'), Math.PI * 0.8),
+	'troll slam tell': () => tollan('slam-tell', 0.7),
+	'troll yield': () => tollan('kneel'),
+	'reed caster close': () => turned(riverKit.reedCaster({ seed: 2 }).group, 0.35),
+	'reed caster back': () => turned(riverKit.reedCaster({ seed: 2 }).group, Math.PI * 0.8),
+};
+Object.assign(PIECES, GUARDIANS);
+
+function guardian(form: 'old-stag' | 'fawn', state: BrainState, tell: number | null = null): Object3D {
+	const view = createGuardianView(form);
+	// Long enough for every eased joint to arrive.
+	for (let i = 0; i < 180; i++) view.animate(1 / 60, state, tell, 0);
+	return turned(view.group, 0.35);
+}
+
+function tollan(state: TrollState, tell: number | null = null): Object3D {
+	const body = kitBody(riverModule);
+	for (let i = 0; i < 180; i++) body.pose({ realDt: 1 / 60, clock: i / 60, state, tell, speed: 0, reach: 0 });
+	body.outline(state !== 'kneel');
+	if (tell !== null) body.tint(0xff2a1a, 0.5);
+	return turned(body.root, 0.35);
+}
 
 /** Trees, bushes and ground scatter, burnt ones too, shot with `KIT_SET=plants`. */
 const PLANTS: Record<string, () => Object3D> = {
@@ -417,6 +460,7 @@ window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
 	enemies: Object.keys(ENEMIES),
+	guardians: Object.keys(GUARDIANS),
 	plants: Object.keys(PLANTS),
 	villagers: Object.keys(VILLAGERS),
 	props: Object.keys(PROPS),

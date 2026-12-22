@@ -1,8 +1,10 @@
-import { CylinderGeometry, ConeGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, type Object3D, OctahedronGeometry, SphereGeometry, TorusGeometry } from 'three';
+import { type BufferGeometry, DodecahedronGeometry, Group, IcosahedronGeometry, Mesh, type Object3D, SphereGeometry } from 'three';
+import { spike } from '../../creatures/loft';
+import type { Creature } from '../../creatures/shapes';
+import { materials } from '../../materials';
 import { PALETTE } from '../../palette';
 import { lumpy, Parts } from '../parts';
-import { addClub } from './bridge';
-import { RIVER } from './common';
+import { trollArm, trollClub, trollHead, trollLeg, trollTorso } from './troll-parts';
 
 /** The troll's poses, one per beat of its fight and memory (see the brief's tells table). */
 export type TrollPose = 'idle' | 'heave' | 'slam' | 'stuck' | 'lob' | 'sweep' | 'sit' | 'fall';
@@ -15,6 +17,8 @@ export interface TrollPiece {
 	group: Group;
 	/** Pivots, each holding one merged mesh (the club sits in the right hand). */
 	rig: Record<Joint, Group>;
+	/** An outline hull per mesh, drawn round its big shapes only. The caller's to use and dispose, as the meshes' geometry is. */
+	outlines: Partial<Record<Joint, BufferGeometry>>;
 	/**
 	 * Set a pose, `t` of the way from idle (0..1), so a wind-up can ease in:
 	 * `pose('heave', tell)`. `sit` and `fall` drop the club beside it.
@@ -46,11 +50,14 @@ const POSES: Record<TrollPose, { joints: Partial<Record<Joint, Rot>>; lift?: num
 };
 
 const HIP_Y = 1.0;
+const HEAD_SCALE = 1.3;
+/** Metres the outline stands off the body. */
+const OUTLINE_WIDTH = 0.045;
 
 /**
  * Old Tollan, the bridge troll: about 3 m, broad and stooped, mossy grey-green
- * with a big nose, droopy ears, a burlap kilt, a coin pouch and a stone-headed
- * club. Gruff and a bit comic, never monstrous (tone, 04). Feet at the origin,
+ * with a big nose, droopy ears, a burlap kilt, a string of toll coins and a
+ * stone-headed club, all built in troll-parts.ts. Gruff and a bit comic, never monstrous (tone, 04). Feet at the origin,
  * facing +z. Seven merged meshes on a rig of pivots, posed by `pose()`;
  * guardian/ adds its outline, tell ring and flash on top, as for the stag.
  */
@@ -65,8 +72,14 @@ export function troll({ seed = 1 }: { seed?: number } = {}): TrollPiece {
 		return g;
 	};
 	let meshes = 0;
-	const fill = (g: Group, p: Parts) => {
-		g.add(p.build(`kit:troll:${g.name}`));
+	const outlines: TrollPiece['outlines'] = {};
+	const fill = (g: Group, c: Creature) => {
+		const { body: geometry, outline } = c.build(`kit:troll:${g.name}`, OUTLINE_WIDTH / (g.name === 'head' ? HEAD_SCALE : 1));
+		const mesh = new Mesh(geometry, materials.vertex);
+		mesh.name = `kit:troll:${g.name}`;
+		mesh.castShadow = mesh.receiveShadow = true;
+		g.add(mesh);
+		outlines[g.name as Joint] = outline;
 		meshes++;
 	};
 
@@ -83,81 +96,14 @@ export function troll({ seed = 1 }: { seed?: number } = {}): TrollPiece {
 	const legL = pivot('legL', body, 0.36, HIP_Y, 0);
 	const legR = pivot('legR', body, -0.36, HIP_Y, 0);
 
-	// Torso: hips and kilt, pot belly, a great humped back with stones and moss along it.
-	const t = new Parts(seed);
-	t.add(lumpy(new SphereGeometry(0.5, 8, 5), 0.06, seed), { color: RIVER.trollDark, top: RIVER.troll, at: [0, 0.05, 0], scale: [1.25, 0.8, 1] });
-	t.add(new CylinderGeometry(0.58, 0.68, 0.5, 9, 1, true), { color: 0x6a5032, top: RIVER.burlap, at: [0, -0.12, 0], tint: 0.1 });
-	for (let i = 0; i < 9; i++) {
-		const a = (i / 9) * Math.PI * 2 + 0.2;
-		t.add(new ConeGeometry(0.13, 0.22, 3), { color: 0x6a5032, at: [Math.sin(a) * 0.65, -0.42, Math.cos(a) * 0.65], rot: [Math.PI + Math.cos(a) * 0.3, 0, -Math.sin(a) * 0.3] });
-	}
-	t.add(new TorusGeometry(0.66, 0.05, 4, 12), { color: RIVER.rope, at: [0, 0.16, 0], rot: [Math.PI / 2, 0, 0] });
-	t.add(lumpy(new IcosahedronGeometry(0.2, 1), 0.15, seed + 2), { color: RIVER.burlap, top: 0xd8c8a0, at: [0.5, -0.05, 0.45] });
-	t.add(new CylinderGeometry(0.07, 0.07, 0.02, 7), { color: PALETTE.gold, at: [0.52, 0.12, 0.52], rot: [0.6, 0, 0.3] });
-	t.add(lumpy(new SphereGeometry(0.6, 8, 6), 0.05, seed + 3), { color: RIVER.trollBelly, top: RIVER.trollLight, at: [0, 0.6, 0.2], scale: [1.05, 1, 0.9] });
-	t.add(lumpy(new IcosahedronGeometry(0.7, 1), 0.08, seed + 4), { color: RIVER.trollDark, top: RIVER.troll, at: [0, 0.95, -0.12], scale: [1.3, 0.8, 0.85] });
-	for (const sx of [-1, 1]) t.add(lumpy(new SphereGeometry(0.36, 7, 5), 0.08, seed + 5 + sx), { color: RIVER.troll, top: RIVER.trollLight, at: [sx * 0.72, 1.12, 0.1] });
-	for (let i = 0; i < 4; i++) {
-		t.add(lumpy(new DodecahedronGeometry(0.14 + i * 0.02, 0), 0.25, seed + 10 + i), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [(i % 2 ? 0.12 : -0.1), 0.6 + i * 0.22, -0.78 + i * 0.04] });
-	}
-	// Moss across the shoulders, with a few white flowers in it.
-	for (let i = 0; i < 6; i++) {
-		const x = -0.75 + i * 0.3;
-		t.add(lumpy(new SphereGeometry(0.22, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 20 + i), { color: PALETTE.leafDark, top: PALETTE.moss, at: [x, 1.28 - Math.abs(x) * 0.12, -0.22], scale: [1.1, 0.5, 1.1] });
-	}
-	for (let i = 0; i < 4; i++) t.add(new OctahedronGeometry(0.05, 0), { color: 0xf4f0e0, at: [-0.5 + i * 0.35, 1.36 - i * 0.02, -0.12 + (i % 2) * 0.1] });
-	fill(torso, t);
-
-	// Head: low-slung, a heavy brow, a long nose, droopy ears, two tusks and a tuft of moss.
-	const h = new Parts(seed + 1);
-	h.add(lumpy(new IcosahedronGeometry(0.38, 1), 0.08, seed + 30), { color: RIVER.troll, top: RIVER.trollLight, at: [0, 0.22, 0.05], scale: [1.15, 0.95, 1.05] });
-	h.add(new CylinderGeometry(0.3, 0.34, 0.24, 7), { color: RIVER.trollDark, top: RIVER.troll, at: [0, 0.02, 0.18], scale: [1.2, 1, 1] });
-	h.add(lumpy(new SphereGeometry(0.14, 7, 5), 0.1, seed + 31), { color: RIVER.trollLight, top: 0xb8b890, at: [0, 0.2, 0.5], scale: [0.95, 0.85, 1.6] });
-	h.add(new CylinderGeometry(0.05, 0.05, 0.62, 5), { color: RIVER.trollDark, at: [0, 0.37, 0.36], rot: [0, 0, Math.PI / 2], scale: [2.2, 1, 1] });
-	for (const sx of [-1, 1]) {
-		h.add(new OctahedronGeometry(0.055, 0), { color: 0xfff0c0, at: [sx * 0.15, 0.3, 0.41] });
-		h.add(new ConeGeometry(0.13, 0.42, 4), { color: RIVER.troll, top: RIVER.trollLight, at: [sx * 0.46, 0.2, 0.02], rot: [0, 0, -sx * (Math.PI / 2 + 0.45)], scale: [1, 1, 0.45] });
-		h.add(new ConeGeometry(0.045, 0.15, 4), { color: 0xf0e8d0, at: [sx * 0.13, 0.16, 0.42], rot: [0.2, 0, -sx * 0.15] });
-	}
-	h.add(lumpy(new SphereGeometry(0.2, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.25, seed + 32), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0, 0.52, -0.02], scale: [1.3, 0.7, 1.2] });
-	h.add(new OctahedronGeometry(0.06, 0), { color: 0xf0d050, at: [0.12, 0.62, 0.05] });
-	fill(head, h);
-	head.scale.setScalar(1.3);
-
-	// Arms: long, hanging to the knees, with huge forearms and hands.
-	for (const [arm, sx] of [
-		[armL, 1],
-		[armR, -1],
-	] as const) {
-		const a = new Parts(seed + 2 + sx);
-		a.add(lumpy(new CylinderGeometry(0.22, 0.19, 0.72, 7), 0.06, seed + 40), { color: RIVER.troll, top: RIVER.trollLight, at: [0, -0.34, 0] });
-		a.add(new SphereGeometry(0.2, 7, 5), { color: RIVER.troll, at: [0, -0.72, 0] });
-		a.add(lumpy(new CylinderGeometry(0.25, 0.2, 0.62, 7), 0.06, seed + 41), { color: RIVER.trollDark, top: RIVER.troll, at: [0, -1.04, 0.02] });
-		a.add(new TorusGeometry(0.21, 0.04, 4, 10), { color: RIVER.rope, at: [0, -1.28, 0.02], rot: [Math.PI / 2, 0, 0] });
-		a.add(lumpy(new IcosahedronGeometry(0.27, 1), 0.1, seed + 42), { color: RIVER.trollDark, top: RIVER.troll, at: [0, -1.46, 0.06], scale: [1, 0.9, 1.1] });
-		for (let f = 0; f < 3; f++) a.add(new ConeGeometry(0.08, 0.2, 5), { color: RIVER.trollDark, at: [(f - 1) * 0.11, -1.66, 0.14], rot: [Math.PI - 0.3, 0, 0] });
-		a.add(new ConeGeometry(0.08, 0.2, 5), { color: RIVER.trollDark, at: [-sx * 0.2, -1.5, 0.15], rot: [Math.PI / 2, 0, sx * 0.5] });
-		fill(arm, a);
-	}
-
-	// The club, gripped a little above its butt.
-	const c = new Parts(seed + 5);
-	addClub(c, [0, -0.3, 0], [0, 0, 0], 1.3);
-	fill(club, c);
-
-	// Legs: short and thick, big flat feet with three toes.
-	for (const [leg, s] of [
-		[legL, 1],
-		[legR, -1],
-	] as const) {
-		const l = new Parts(seed + 6 + s);
-		l.add(lumpy(new CylinderGeometry(0.3, 0.26, 0.5, 7), 0.06, seed + 50), { color: RIVER.trollDark, top: RIVER.troll, at: [0, -0.25, 0] });
-		l.add(new SphereGeometry(0.24, 7, 5), { color: RIVER.troll, at: [0, -0.55, 0.03] });
-		l.add(lumpy(new CylinderGeometry(0.24, 0.2, 0.36, 7), 0.06, seed + 51), { color: RIVER.trollDark, top: RIVER.troll, at: [0, -0.76, 0] });
-		l.add(lumpy(new DodecahedronGeometry(0.28, 0), 0.08, seed + 52), { color: RIVER.trollDark, top: RIVER.troll, at: [0, -0.9, 0.14], scale: [1.05, 0.45, 1.45] });
-		for (let f = 0; f < 3; f++) l.add(new SphereGeometry(0.08, 6, 4), { color: RIVER.trollDark, at: [(f - 1) * 0.13, -0.94, 0.48] });
-		fill(leg, l);
-	}
+	fill(torso, trollTorso(seed));
+	fill(head, trollHead(seed + 1));
+	head.scale.setScalar(HEAD_SCALE);
+	fill(armL, trollArm(1, seed + 2));
+	fill(armR, trollArm(-1, seed + 3));
+	fill(club, trollClub(seed + 5));
+	fill(legL, trollLeg(1, seed + 6));
+	fill(legR, trollLeg(-1, seed + 7));
 
 	const rig: Record<Joint, Group> = { body, torso, head, armL, armR, club, legL, legR };
 	const rest = club.parent!;
@@ -184,14 +130,24 @@ export function troll({ seed = 1 }: { seed?: number } = {}): TrollPiece {
 		}
 	};
 	pose('idle');
-	return { group, rig, pose, height: 2.9, meshes };
+	return { group, rig, outlines, pose, height: 2.9, meshes };
 }
 
-/** The boulder the troll lobs: a rough stone about 0.9 m across. */
+/** The boulder the troll lobs: a rough stone about 0.9 m across, chipped, cracked and mossy on top. */
 export function boulder({ seed = 1 }: { seed?: number } = {}): Group {
 	const p = new Parts(seed);
-	p.add(lumpy(new DodecahedronGeometry(0.45, 1), 0.18, seed), { color: PALETTE.stoneDark, top: PALETTE.stone });
-	p.add(lumpy(new SphereGeometry(0.25, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 1), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0.05, 0.3, 0], scale: [1.2, 0.5, 1] });
+	p.add(lumpy(new IcosahedronGeometry(0.42, 1), 0.2, seed), { color: PALETTE.stoneDark, top: 0xb0a598, tint: 0.14 });
+	// Slabs split off its sides.
+	for (let i = 0; i < 6; i++) {
+		const a = (i / 6) * Math.PI * 2 + p.rng.next() * 0.6;
+		const y = (p.rng.next() - 0.5) * 0.4;
+		p.add(lumpy(new DodecahedronGeometry(0.17 + p.rng.next() * 0.06, 0), 0.22, seed + 3 + i), { color: PALETTE.stoneDark, top: PALETTE.stone, tint: 0.12, at: [Math.sin(a) * 0.28, y, Math.cos(a) * 0.28], rot: [y * 2, a, 0], scale: [1.1, 0.9, 0.7] });
+	}
+	p.add(lumpy(new SphereGeometry(0.26, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 1), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0.04, 0.3, 0], scale: [1.2, 0.5, 1.05] });
+	for (let i = 0; i < 10; i++) {
+		const a = (i / 10) * Math.PI * 2;
+		p.add(...spike([0.04 + Math.sin(a) * 0.25, 0.35, Math.cos(a) * 0.23], [Math.sin(a) * 0.7, -1, Math.cos(a) * 0.7], 0.14 + p.rng.next() * 0.1, 0.06, PALETTE.moss, PALETTE.leafDark, 0.5));
+	}
 	const g = new Group();
 	g.name = 'kit:boulder';
 	g.add(p.build('kit:boulder:mesh'));

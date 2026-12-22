@@ -6,3 +6,4 @@ export { casterModel, CASTER_ORB, type CasterModel } from './caster';
 export { critterModel, type CritterModel } from './critter';
 export { HIP, rusherModel, type RusherModel } from './rusher';
 export { hull } from './shapes';
+export { DEER, type DeerModel, fawnModel, type Limb, stagModel } from './stag';

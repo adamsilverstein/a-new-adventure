@@ -5,6 +5,9 @@ import { PALETTE } from '../../palette';
 import { lumpy, Parts } from '../parts';
 import { RIVER } from './common';
 
+const THATCH = 0xc8a050;
+const THATCH_DARK = 0x8a6a30;
+
 export interface CasterPiece {
 	group: Group;
 	/** Empty anchor between the hands, where enemies/ grows its charging orb. */
@@ -75,8 +78,8 @@ export function reedCaster({ seed = 1 }: { seed?: number } = {}): CasterPiece {
 	p.add(new TorusGeometry(0.235, 0.026, 4, 14), { color: RIVER.rope, at: [0, 0.93, 0], rot: [Math.PI / 2, 0, 0], tint: 0.12 });
 	p.add(tapered([[0.07, 0.92, 0.23], [0.08, 0.76, 0.3], [0.07, 0.6, 0.33]], 0.017, 0.02, 3, 4), { color: RIVER.rope });
 	for (let i = 0; i < 3; i++) p.add(new TorusGeometry(0.03, 0.02, 4, 7), { color: 0xa87850, top: 0xe8d0a0, at: [-0.05 - i * 0.075, 0.86 - (i % 2) * 0.03, 0.27 - i * 0.02], rot: [0, -i * 0.35, 0] });
-	p.add(new CylinderGeometry(0.1, 0.075, 0.17, 8), { color: RIVER.thatchDark, top: RIVER.thatch, at: [0.31, 0.78, 0.1], rot: [0, 0, 0.15], tint: 0.16 });
-	p.add(new CylinderGeometry(0.105, 0.105, 0.025, 8), { color: RIVER.thatchDark, at: [0.297, 0.87, 0.1], rot: [0, 0, 0.15] });
+	p.add(new CylinderGeometry(0.1, 0.075, 0.17, 8), { color: THATCH_DARK, top: THATCH, at: [0.31, 0.78, 0.1], rot: [0, 0, 0.15], tint: 0.16 });
+	p.add(new CylinderGeometry(0.105, 0.105, 0.025, 8), { color: THATCH_DARK, at: [0.297, 0.87, 0.1], rot: [0, 0, 0.15] });
 	// The staff: three stems twisted together, crooked at the top, with a lantern of glow-worms in the crook.
 	const staff: Point[] = [[-0.42, 0, 0.27], [-0.44, 0.7, 0.24], [-0.4, 1.4, 0.27], [-0.44, 1.95, 0.25], [-0.36, 2.14, 0.27], [-0.24, 2.08, 0.29], [-0.24, 1.97, 0.3]];
 	p.add(tapered(staff, 0.036, 0.018, 12, 5), { color: 0x5a4a28, top: 0xa89a58 });

@@ -1,4 +1,4 @@
-import { type BufferGeometry, BoxGeometry } from 'three';
+import type { BufferGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import type { Parts } from '../parts';
 import { beam, jig, pick, Soup, type V3 } from './shapes';
@@ -26,7 +26,8 @@ export interface RoofOptions {
 
 /**
  * A gabled roof with a sagging ridge and kicked-out eaves, laid course by course: clay tiles or bundles of thatch.
- * Each course covers the top of the one below; a dark deck shows wherever one has slipped.
+ * Each course covers the top of the one below; a dark deck shows wherever one has slipped. Laps are kept short and
+ * tiles have no sides: when the roof fades to show the heir behind it, every layer dims them.
  */
 export function gableRoof(p: Parts, o: RoofOptions): void {
 	const { rng } = p;
@@ -49,13 +50,23 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 	const thick = thatch ? 0.16 : 0.055;
 	const [tileW, tileL] = o.tile ?? (thatch ? [Math.max(0.5, len * 0.05), 1.2] : [0.52, 0.52]);
 	for (const s of [1, -1]) {
-		// The deck: closed, so it throws the roof's shadow.
-		const deck = new BoxGeometry(len - 0.06, 1, 0.08, 6, 3, 1);
-		const pos = deck.getAttribute('position');
+		// The deck: closed along the slope, so it throws the roof's shadow. The barge boards cover its ends.
 		// Its rows sit closest where the eaves curve, so it stays under the tiles.
-		const row = [0, 0.16, 0.35, 0.995];
-		for (let i = 0; i < pos.count; i++) pos.setXYZ(i, ...at(s, pos.getX(i), row[Math.round((pos.getY(i) + 0.5) * 3)]!, pos.getZ(i) - 0.055));
-		add(deck, thatch ? 0x6a4c22 : 0x4a2418, undefined, 0.03);
+		const deck = new Soup();
+		const vs = [0, 0.16, 0.35, 0.995];
+		const cols = 6;
+		const half = len / 2 - 0.03;
+		for (let i = 0; i < cols; i++) {
+			const l = -half + (i * half * 2) / cols;
+			const r = l + (half * 2) / cols;
+			for (let k = 0; k < 3; k++) {
+				const [v0, v1] = [vs[k]!, vs[k + 1]!];
+				deck.quad(at(s, l, v0, -0.015), at(s, r, v0, -0.015), at(s, r, v1, -0.015), at(s, l, v1, -0.015));
+				deck.quad(at(s, l, v1, -0.095), at(s, r, v1, -0.095), at(s, r, v0, -0.095), at(s, l, v0, -0.095));
+			}
+			deck.quad(at(s, l, 0, -0.095), at(s, r, 0, -0.095), at(s, r, 0, -0.015), at(s, l, 0, -0.015));
+		}
+		add(deck.geometry(), thatch ? 0x6a4c22 : 0x4a2418, undefined, 0.03);
 
 		// The far slope is seen at a glancing angle: longer, wider pieces do.
 		const far = s < 0 ? 1.45 : 1;
@@ -92,7 +103,6 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 					g.tri(A, m, D).tri(m, B, C).tri(m, C, D);
 					g.quad(a, at(s, (l + r) / 2, v0 + 0.03, 0.002), m, A).quad(at(s, (l + r) / 2, v0 + 0.03, 0.002), b, B, m);
 				} else g.quad(A, B, C, D).quad(a, b, B, A);
-				if (!thatch) g.tri(b, C, B).tri(a, A, D);
 				const green = rng.next() < mossy * (row === 0 ? 2 : 1);
 				const c = green ? pick(rng, [0x7a7a3a, 0x8a7040]) : pick(rng, colours);
 				add(g.geometry(), c, undefined, thatch ? 0.12 : 0.08);
@@ -142,22 +152,21 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 	for (const e of [-1, 1]) for (const s of [1, -1]) {
 		const g = new Soup();
 		const x = (e * len) / 2;
-		// Each pair laps at the ridge, one board outside the other.
-		const x0 = x + e * (0.005 + (s > 0 ? 0.05 : 0));
-		const x1 = x0 + e * 0.05;
+		// From just inside the last tile. Each pair laps at the ridge, one board outside the other.
+		const x0 = x - e * 0.06;
+		const x1 = x + e * (s > 0 ? 0.105 : 0.055);
 		const line = (v: number, n: number, X: number): V3 => {
 			const [, y, z] = at(s, x * s, v, n);
 			return [X, y, z];
 		};
-		const N = thatch ? [-0.2, 0.03] as const : [-0.17, 0.05] as const;
+		const N = thatch ? [-0.2, 0.05] as const : [-0.17, 0.09] as const;
 		for (const [v0, v1] of [[-0.02, 0.33], [0.33, 1.07]] as const) {
 			const q = [line(v0, N[0], x1), line(v1, N[0], x1), line(v1, N[1], x1), line(v0, N[1], x1)] as const;
 			const i = [line(v0, N[0], x0), line(v1, N[0], x0), line(v1, N[1], x0), line(v0, N[1], x0)] as const;
 			const flip = e * s > 0;
-			// Outer face, inner face, top edge, both ends.
+			// Outer face, top edge, both ends. The inner face lies against the tiles.
 			const face = (a: V3, b: V3, c: V3, d: V3) => (flip ? g.quad(d, c, b, a) : g.quad(a, b, c, d));
 			face(q[3], q[2], q[1], q[0]);
-			face(i[0], i[1], i[2], i[3]);
 			face(i[3], i[2], q[2], q[3]);
 			face(q[0], q[1], i[1], i[0]);
 			face(q[0], i[0], i[3], q[3]);

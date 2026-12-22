@@ -94,6 +94,8 @@ The village's structures live in `kit/buildings/`, built from a few shared parts
 - Stones, tiles and timbers are each a little out of true and never overlap flat, so none share a plane (#442). Keep it that way: `npm run art:coplanar` finds the ones that do.
 - Backs and undersides the camera never sees are left off (`pillow`, `batten`, a boundary wall's `bare` side). Something closed must stay behind them: three.js draws shadows from back faces, so an open sheet casts none.
 - A house stays under 4,000 triangles however wide its footprint.
+- A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
+- `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
 
 Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. `pot`, `crate` and `barrel` each come in three kinds, picked by the seed. Budget: under 900 triangles for a thing the heir breaks, 3,000 for a chest (tested).
 

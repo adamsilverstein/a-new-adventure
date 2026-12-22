@@ -4,7 +4,7 @@ import type { Footprint } from '../nature';
 import { Parts } from '../parts';
 import { courses, cuts, MORTAR, STONES } from './masonry';
 import { gableRoof } from './roof';
-import { batten, beam, block, cutout, type Face, ivy, jig, leaf, on, pick, pillow, stud, wrap } from './shapes';
+import { batten, beam, block, cutout, type Face, flush, ivy, jig, leaf, on, pick, pillow, sleeve, Soup, stud, wrap } from './shapes';
 
 const TILES: readonly (readonly number[])[] = [
 	[PALETTE.roof, 0xb95234, 0x9c4029, 0xc4633f],
@@ -32,8 +32,8 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	const front: Face = { yaw: 0, out: d / 2 };
 
 	// Footing and walls. Only the three sides the camera can see are dressed.
-	p.add(new BoxGeometry(w + 0.06, foot, d + 0.06), { color: MORTAR, at: [0, foot / 2, 0] });
-	p.add(new BoxGeometry(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03 });
+	p.add(sleeve(w + 0.06, foot, d + 0.06), { color: MORTAR, at: [0, foot / 2, 0] });
+	p.add(sleeve(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03 });
 	const footing = { y0: 0, y1: foot, course: 0.3, stone: 0.95, proud: 0.05 };
 	courses(p, { ...front, out: d / 2 + 0.03 }, { ...footing, t0: -w / 2 - 0.05, t1: w / 2 + 0.05 });
 	for (const f of sides) courses(p, { ...f, out: w / 2 + 0.03 }, { ...footing, t0: -d / 2 - 0.05, t1: d / 2 + 0.05 });
@@ -53,15 +53,18 @@ export function house({ w, d, h, seed = 1 }: Footprint): Group {
 	const gables: Face[] = along ? sides : [front, { yaw: Math.PI, out: d / 2 }];
 	for (const g of gables) {
 		const half = across / 2 - 0.02;
-		on(p, g, cutout([[-half, h - 0.3], [half, h - 0.3], [half, under(half)], [0, under(0)], [-half, under(half)]], 0.12), { color: PALETTE.plasterShade, top: plaster, at: [0, 0, -0.072], tint: 0.03 });
+		const wall = new Soup().quad([-half, h, 0], [half, h, 0], [half, under(half), 0], [-half, under(half), 0]).tri([-half, under(half), 0], [half, under(half), 0], [0, under(0), 0]);
+		on(p, g, wall.geometry(), { color: PALETTE.plasterShade, top: plaster, at: [0, 0, -0.012], tint: 0.03 });
 	}
 
 	// Timber frame. Every beam is hewn a little out of true, so none lies flat on another.
 	const t = 0.2;
+	/** On the end walls the framing is let in almost flush: seen edge on, beams standing proud would hide an heir beside the house. */
 	const timber = (f: Face, a: [number, number], b: [number, number], size: number, proud: number, color: number = PALETTE.timber) => {
 		const dx = b[0] - a[0];
 		const dy = b[1] - a[1];
-		on(p, f, batten(rng, size, Math.hypot(dx, dy), proud + 0.02), { color, top: PALETTE.timber, tint: 0.1, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -0.02], rz: Math.atan2(-dx, dy) });
+		const geo = f === front ? batten(rng, size, Math.hypot(dx, dy), proud + 0.02) : flush(rng, size, Math.hypot(dx, dy), 0.02 + proud * 0.35);
+		on(p, f, geo, { color, top: PALETTE.timber, tint: 0.1, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, -0.02], rz: Math.atan2(-dx, dy) });
 	};
 	for (const sx of [-1, 1]) for (const sz of [-1, 1]) p.add(beam(rng, t, h - foot, t), { color: PALETTE.timberDark, top: PALETTE.timber, at: [(sx * w) / 2, foot + (h - foot) / 2, (sz * d) / 2] });
 	const sill = foot + 0.08;
@@ -181,7 +184,7 @@ function chimney(p: Parts, x: number, z: number, from: number, ridge: number): v
 	const { rng } = p;
 	const s = 0.62;
 	const top = ridge + 0.55;
-	p.add(new BoxGeometry(s, top - from, s), { color: MORTAR, at: [x, (from + top) / 2, z] });
+	p.add(sleeve(s, top - from, s), { color: MORTAR, at: [x, (from + top) / 2, z] });
 	for (const yaw of [0, Math.PI / 2, -Math.PI / 2]) courses(p, { yaw, out: s / 2, cx: x, cz: z }, { t0: -s / 2, t1: s / 2, y0: ridge - 0.65, y1: top, course: 0.24, stone: 0.34, proud: 0.05 });
 	p.add(block(rng, s + 0.24, 0.13, s + 0.24, 0.035), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [x, top - 0.02, z] });
 	for (const k of [-1, 1]) {

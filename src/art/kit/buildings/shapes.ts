@@ -62,6 +62,38 @@ export function batten(rng: Rng, w: number, h: number, d: number, rough = 0.01):
 	return s.geometry();
 }
 
+/** The outermost ways a piece looks back at the camera, which never turns: from high or low on the screen, and from either side. */
+const TO_CAMERA = [[0, 0.56, 0.83], [0, 0.94, 0.34], [0.44, 0.56, 0.7], [-0.44, 0.56, 0.7]] as const;
+
+/** A shape without the faces the camera can never see. Only for things in a shadow already: shadows are drawn from the far faces. Turn it little when placing it. */
+export function seen(geo: BufferGeometry): BufferGeometry {
+	const g = geo.index ? geo.toNonIndexed() : geo;
+	const p = g.getAttribute('position');
+	const s = new Soup();
+	const at = (i: number): V3 => [p.getX(i), p.getY(i), p.getZ(i)];
+	for (let i = 0; i < p.count; i += 3) {
+		const [a, b, c] = [at(i), at(i + 1), at(i + 2)];
+		const [ux, uy, uz, vx, vy, vz] = [b[0] - a[0], b[1] - a[1], b[2] - a[2], c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+		const [nx, ny, nz] = [uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx];
+		if (TO_CAMERA.some(([x, y, z]) => nx * x + ny * y + nz * z > 0)) s.tri(a, b, c);
+	}
+	return s.geometry();
+}
+
+/** The front of a timber let into a wall, `d` clear of z = 0. */
+export function flush(rng: Rng, w: number, h: number, d: number): BufferGeometry {
+	const [a, b, c, e] = ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).map(([x, y]): V3 => [(x * w) / 2 + jig(rng, 0.01), (y * h) / 2, d]);
+	return new Soup().quad(a!, b!, c!, e!).geometry();
+}
+
+/** An upright box, open above and below where something else always covers it: a faded piece shows every face turned to the camera, hidden or not. */
+export function sleeve(w: number, h: number, d: number): BufferGeometry {
+	const ring = (y: number): V3[] => [[-w / 2, y, d / 2], [w / 2, y, d / 2], [w / 2, y, -d / 2], [-w / 2, y, -d / 2]];
+	const s = new Soup();
+	band(s, ring(-h / 2), ring(h / 2));
+	return s.geometry();
+}
+
 /** A dressed stone standing on y = 0, its top edges worn round. No underside. */
 export function block(rng: Rng, w: number, h: number, d: number, worn = 0.04): BufferGeometry {
 	const ring = (y: number, inset: number, rough: number): V3[] =>

@@ -926,7 +926,7 @@ export function createSettingsSystem(): GameSystem {
 		return true;
 	}
 
-	/** Only plain left and right set a focused slider: every other key a browser would move it by leaves it alone (#566). */
+	/** Only left and right, with or without Shift, set a focused slider: every other key a browser would move it by leaves it alone (#566). */
 	function guardSlider(e: KeyboardEvent): void {
 		const slider = document.activeElement;
 		if (!(slider instanceof HTMLInputElement) || slider.type !== 'range' || !dialog.contains(slider)) return;
@@ -1063,6 +1063,8 @@ export function createSettingsSystem(): GameSystem {
 			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
+			// After notPad: a first key after a tap brings the binding tables back, and the scroll measures the list with them in.
+			dialog.addEventListener('keydown', guardSlider);
 			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
 			// Not a tap in the binding rows: a finger on a laptop's screen rebinds too, and the rows would go from under it.
 			dialog.addEventListener('click', (e) => {
@@ -1085,10 +1087,7 @@ export function createSettingsSystem(): GameSystem {
 					e.stopImmediatePropagation();
 					return;
 				}
-				if (paused && !resuming) {
-					if (arrowKey(e)) return;
-					guardSlider(e);
-				}
+				if (paused && !resuming && arrowKey(e)) return;
 				if (e.repeat) return;
 				const pauseKeys = ctx.settings.get().bindings.keyboard.pause;
 				// Esc always opens and closes the menu, even when remapped away from pause.

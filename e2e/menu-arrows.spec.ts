@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { threeGenerations } from '../src/systems/settings/fixtures';
-import { bootGame, expect, gotoGame, test } from './game';
+import { addFinePointer, bootGame, expect, gotoGame, test } from './game';
 
 /**
  * The arrow keys walk the pause menu like the d-pad: up and down leave a slider or a checkbox as they found it, and
@@ -151,6 +151,28 @@ test('the page keys scroll the settings from a slider as they do from a checkbox
 	const near = (await panel.evaluate((e) => e.clientHeight)) / 10;
 	for (const [key, at] of Object.entries(checkbox)) expect(Math.abs(slider[key]! - at), `${key}: ${slider[key]} from a slider, ${at} from a checkbox`).toBeLessThan(near);
 	expect((await settings(page)).gameSpeed).toBe(1);
+});
+
+test.describe('with a touch screen and keys', () => {
+	// An iPad's size. On a shorter screen the browser's scroll anchoring makes up the difference and hides a short scroll.
+	test.use({ hasTouch: true, viewport: { width: 768, height: 1024 } });
+
+	test('End from a slider reaches the bottom on the first press after a tap, which brings the binding tables back', async ({ page }) => {
+		await addFinePointer(page);
+		await bootGame(page, 'menu-arrows-touch', 'renderer=none');
+		await openMenu(page);
+		const dialog = page.locator('.ana-menu');
+		await page.locator('#settings-title').tap();
+		await expect(dialog).toHaveAttribute('data-device', 'touch');
+		const panel = page.locator('#panel-settings');
+		const short = await panel.evaluate((e) => e.scrollHeight);
+		await page.locator('#setting-gameSpeed').focus();
+		await page.keyboard.press('End');
+		await expect(dialog).toHaveAttribute('data-device', 'keyboard');
+		const { left, height } = await panel.evaluate((e) => ({ left: e.scrollHeight - e.clientHeight - e.scrollTop, height: e.scrollHeight }));
+		expect(height).toBeGreaterThan(short);
+		expect(left).toBeLessThan(2);
+	});
 });
 
 test('up and down walk the heirs on the Family tab and the rooms on the Map tab, and left and right switch tabs', async ({ page }) => {

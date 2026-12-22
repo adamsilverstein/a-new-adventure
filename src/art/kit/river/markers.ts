@@ -1,11 +1,11 @@
-import type { Group } from 'three';
-import { BoxGeometry, CylinderGeometry, OctahedronGeometry, TorusGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Euler, type Group, Matrix4, type Mesh, OctahedronGeometry, TorusGeometry, Vector3 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import type { Parts } from '../parts';
-import { addClub } from './bridge';
 import { parts, RIVER, wrap } from './common';
 import { block, board, frond, lashing, pebble, turned } from './joinery';
+import { trollClub } from './troll-parts';
 
 /** A tuft of grass at the foot of something. */
 function addTuft(p: Parts, x: number, z: number, h: number): void {
@@ -60,6 +60,8 @@ export function tollPost({ seed = 1 }: { seed?: number } = {}): Group {
 	return wrap('kit:toll-post', p);
 }
 
+const CLUB_SCALE = 0.7;
+
 /** A cairn of flat river stones, balanced to a point. `troll` lays the troll's club across it among flowers (the `slain` bridge-foot). */
 export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: number } = {}): Group {
 	const p = parts(seed);
@@ -84,7 +86,6 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 		addTuft(p, Math.sin(a) * 0.47 * k, Math.cos(a) * 0.45 * k, 0.17 + p.rng.next() * 0.08);
 	}
 	if (troll) {
-		addClub(p, [0, 0.5, 0.75], [0, 0.4, Math.PI / 2 - 0.12], 1);
 		for (let i = 0; i < 9; i++) {
 			const a = i * 0.72 + p.rng.next() * 0.3;
 			const x = Math.sin(a) * (0.72 + p.rng.next() * 0.1);
@@ -95,5 +96,19 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 			p.add(new OctahedronGeometry(0.02, 0), { color: 0xe0a030, at: [x, fh + 0.025, z] });
 		}
 	}
-	return wrap(troll ? 'kit:troll-cairn' : 'kit:cairn', p);
+	const group = wrap(troll ? 'kit:troll-cairn' : 'kit:cairn', p);
+	if (troll) layClub(group.children[0] as Mesh, seed);
+	return group;
+}
+
+/** The troll's own club, laid across the front of its cairn as part of the same mesh. Smaller than in its hand, to keep to the block. */
+function layClub(cairnMesh: Mesh, seed: number): void {
+	const { body, outline } = trollClub(seed).build('club', 0);
+	outline.dispose();
+	body.applyMatrix4(new Matrix4().makeRotationFromEuler(new Euler(0, 0.4, Math.PI / 2 - 0.12, 'YXZ')).scale(new Vector3().setScalar(CLUB_SCALE)).setPosition(-0.28, 0.5, 0.85));
+	const stones = cairnMesh.geometry;
+	cairnMesh.geometry = mergeGeometries([stones, body]);
+	cairnMesh.geometry.computeBoundingSphere();
+	stones.dispose();
+	body.dispose();
 }

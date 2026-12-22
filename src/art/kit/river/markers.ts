@@ -97,12 +97,20 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 	return wrap(troll ? 'kit:troll-cairn' : 'kit:cairn', p);
 }
 
-/** The troll's club on the ground, along z with its stone to the front: the very one `troll` holds, so its seed is that one's. */
+/**
+ * The troll's club, the very one `troll` holds, propped by its handle on his cairn 1.5 m to the left.
+ * Its stone rests where the heir can't reach: laid flat it is longer and wider than its block.
+ */
 export function lyingClub(): Group {
+	const LEAN = 0.42;
+	const TURN = 1.2;
 	const { body, outline } = trollClub(TROLL_CLUB_SEED).build('kit:troll-club', 0);
 	outline.dispose();
-	// Tipped so the butt and the wider stone both touch the ground, and centred on its length.
-	body.rotateX(Math.PI / 2 - 0.12).translate(0, 0.17, -0.86);
+	body.rotateX(Math.PI / 2 + LEAN).rotateY(TURN);
+	body.computeBoundingBox();
+	const { min, max } = body.boundingBox!;
+	// The stone's front corner over the block's, sunk a little into the grass.
+	body.translate(0.3 - max.x, -0.04 - min.y, 1 - max.z);
 	const mesh = new Mesh(body, materials.vertex);
 	mesh.name = 'kit:troll-club:mesh';
 	mesh.castShadow = mesh.receiveShadow = true;

@@ -54,13 +54,11 @@ describe("the troll's club", () => {
 		expect(edges(lying)).toEqual(edges(held));
 	});
 
-	it('rests on the ground, centred on its block and near enough to it that the heir never stands in it', () => {
+	it('rests its stone on the ground and its handle up on the cairn', () => {
 		const box = new Box3().setFromObject(riverKit.trollClub());
 		expect(box.min.y).toBeGreaterThan(-0.06);
 		expect(box.min.y).toBeLessThan(0.02);
-		// bridge-foot's block is 0.4 by 1.8, and the heir's body (0.45) keeps that far off it.
-		expect(Math.max(box.max.x, -box.min.x)).toBeLessThan(0.2 + 0.45);
-		expect(Math.max(box.max.z, -box.min.z)).toBeLessThan(0.9 + 0.45);
+		expect(box.max.y).toBeGreaterThan(1);
 	});
 });
 

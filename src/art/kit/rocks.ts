@@ -63,12 +63,14 @@ export function rockPile({ w, d, h, seed = 1, burnt = false }: Footprint, area: 
 	const p = parts(seed, burnt);
 	const short = Math.min(w, d);
 	const along = w >= d;
-	const n = Math.max(1, Math.min(6, Math.round((w * d) / 0.35)));
+	const long = Math.max(w, d);
+	// Long, low walls take more stones, so none is stretched into a beam.
+	const n = Math.max(1, Math.min(6, Math.round((w * d) / 0.35)), Math.min(13, Math.round(long / (short * 1.6))));
 	const grass = burnt ? 0 : 0.5;
 	// Burnt rock keeps its cracks but has no moss left to draw.
 	const cover: Area = burnt ? 'village' : area;
-	if (h >= short * 0.74 && short < 1.2) {
-		// Nearly as tall as it is wide: a cairn, stones stacked by hand and none too straight.
+	if (h >= short * 0.74 && short < 1.2 && long < short * 1.6) {
+		// Nearly as tall as it is wide, and no longer than a stone is: a cairn, stones stacked by hand and none too straight.
 		const tiers = 3;
 		let y = 0;
 		for (let i = 0; i < tiers; i++) {
@@ -91,7 +93,6 @@ export function rockPile({ w, d, h, seed = 1, burnt = false }: Footprint, area: 
 		return piece('kit:rock-pile', p);
 	}
 	// Boulders shoulder to shoulder down the long side, big ones among small.
-	const long = Math.max(w, d);
 	const rows = short > 1.2 && n > 3 ? 2 : 1;
 	const cols = Math.ceil(n / rows);
 	for (let i = 0; i < n; i++) {
@@ -144,8 +145,8 @@ export function standingStone({ w, d, h, seed = 1 }: Footprint): Group {
 	addStone(p, s, { color: PALETTE.stoneDark, top: 0xa49a88, rot });
 	addCracks(p, s, 2, { rot, width: 0.034 });
 	addLichen(p, s, 9, Math.min(w, d) * 0.07, { rot });
-	// A flake sheared off one side, still propped against it.
-	const flake = hewn(rng, { w: w * 0.34, d: d * 0.62, h: h * (0.3 + rng.next() * 0.14), sides: 5, square: 0.7, taper: 0.05, shoulders: 2, shoulder: 0.8, slant: 0.5, chips: 0.6 });
+	// A flake sheared off one side, lying against its foot: low, since it reaches past the collider.
+	const flake = hewn(rng, { w: w * 0.34, d: d * 0.62, h: Math.min(0.42, h * (0.3 + rng.next() * 0.14)), sides: 5, square: 0.7, taper: 0.05, shoulders: 2, shoulder: 0.8, slant: 0.5, chips: 0.6 });
 	addStone(p, flake, { color: PALETTE.stoneDark, top: 0x958c7c, at: [-side * w * 0.55, 0, d * 0.06], rot: [0, 0.2, side * 0.1] });
 	const peak = -side * w * 0.1;
 	addMossCap(p, s, { x: peak, rx: w * 0.42, rz: d * 0.42, thick: 0.045, drop: h * 0.16, rot });

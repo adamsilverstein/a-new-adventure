@@ -58,13 +58,26 @@ function outlined(model: { body: BufferGeometry; outline: BufferGeometry }, mate
 	const g = new Group();
 	const body = new Mesh(model.body, material);
 	body.castShadow = true;
-	g.add(new Mesh(model.outline, OUTLINE), body);
+	const outline = new Mesh(model.outline, OUTLINE);
+	// An enemy between the camera and the heir is the fight: camera/ must never fade it, or its tell with it.
+	for (const m of [body, outline]) m.userData.noCutaway = true;
+	g.add(outline, body);
 	return g;
+}
+
+/** Build every model up front, so the first room with a new enemy doesn't hitch. */
+export function prepareEnemyModels(): void {
+	for (const model of Object.values(MODELS)) model();
+	critter();
 }
 
 /** Radians of leg swing per metre walked, and the furthest a leg swings. */
 const STRIDE = 5.5;
 const SWING = 0.65;
+/** Fastest walk the legs keep up with, m/s: a lunge or a knockback shouldn't make them blur. */
+const TOP_WALK = 4.5;
+/** Seconds without moving before the legs settle. Longer than a hit-stop, or the gap between steps in slow motion. */
+const SETTLE = 0.12;
 
 export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: number): EnemyView {
 	const group = new Group();
@@ -84,6 +97,7 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		model.legs.forEach((geometry, i) => {
 			const leg = new Mesh(geometry, body);
 			leg.castShadow = true;
+			leg.userData.noCutaway = true;
 			leg.position.set(i ? HIP[0] : -HIP[0], HIP[1], HIP[2]);
 			legs.push(leg);
 			figure.add(leg);
@@ -93,15 +107,20 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	let lastX: number | null = null;
 	let lastZ = 0;
 	let walked = 0;
+	/** Seconds since the last move. Positions change on simulation steps, not on every rendered frame. */
+	let still = SETTLE;
 	/** 0 standing to 1 in full stride. */
 	let gait = 0;
 	const walk = (dt: number) => {
 		const moved = lastX === null ? 0 : Math.hypot(group.position.x - lastX, group.position.z - lastZ);
 		lastX = group.position.x;
 		lastZ = group.position.z;
-		if (dt <= 0) return;
-		walked += moved * STRIDE;
-		gait += ((moved / dt > 0.3 ? 1 : 0) - gait) * Math.min(1, dt * 12);
+		still += dt;
+		if (moved > 0.001) {
+			walked += Math.min(moved, TOP_WALK * still) * STRIDE;
+			still = 0;
+		}
+		gait += ((still < SETTLE ? 1 : 0) - gait) * Math.min(1, dt * 12);
 		legs.forEach((leg, i) => (leg.rotation.x = Math.sin(walked + i * Math.PI) * SWING * gait));
 		pose.position.y = Math.abs(Math.sin(walked)) * 0.05 * gait;
 	};

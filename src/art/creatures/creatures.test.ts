@@ -1,4 +1,4 @@
-import { Box3, type BufferGeometry, Vector3 } from 'three';
+import { Box3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from './index';
 
@@ -8,11 +8,12 @@ const MODELS = { rusher: () => rusherModel(), runt: () => rusherModel(true), cas
 
 describe('creature models', () => {
 	it.each(Object.entries(MODELS))('%s is built from many parts, within its budget', (name, make) => {
-		const { body, outline } = make();
+		const model = make();
+		const legs: BufferGeometry[] = 'legs' in model ? (model.legs as BufferGeometry[]) : [];
 		// A pack of critters shares a room, so each is held lower.
-		const most = name === 'critter' ? 2000 : 5000;
-		expect(tris(body)).toBeGreaterThan(500);
-		expect(tris(body) + tris(outline)).toBeLessThan(most);
+		const most = name === 'critter' ? 2000 : 5500;
+		expect(tris(model.body)).toBeGreaterThan(500);
+		expect([model.body, model.outline, ...legs].reduce((n, g) => n + tris(g), 0)).toBeLessThan(most);
 	});
 
 	it.each(Object.entries(MODELS))('%s is the same every time and has no broken vertices', (_name, make) => {
@@ -25,9 +26,9 @@ describe('creature models', () => {
 		const { body, outline } = make();
 		const b = box(body);
 		const o = box(outline);
-		const mid = b.getCenter(new Vector3());
-		expect(Math.abs(o.getCenter(new Vector3()).x - mid.x)).toBeLessThan(0.05);
-		expect(o.min.y).toBeLessThan(mid.y);
+		// Small details (claws, mantle trim) may reach a little past it, so allow a centimetre or two.
+		expect(o.max.x).toBeGreaterThan(b.max.x - 0.02);
+		expect(o.min.x).toBeLessThan(b.min.x + 0.02);
 		expect(o.max.y).toBeGreaterThan(b.max.y - 0.05);
 	});
 

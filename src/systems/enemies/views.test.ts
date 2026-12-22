@@ -32,19 +32,47 @@ describe('enemy views', () => {
 		}
 	});
 
-	it('swings a rusher\'s legs only while it walks', () => {
+	it('is never faded by the camera cutaway', () => {
+		for (const view of [createEnemyView('rusher', 0.5, 0.7), createEnemyView('caster', 0.45, 0.65), createCritterView(0.28)]) {
+			const solid = meshes(view.group).filter((m) => !(m.material as MeshStandardMaterial).transparent && m.visible);
+			// The orb is under the size camera/ looks at.
+			const big = solid.filter((m) => m.geometry.type === 'BufferGeometry');
+			expect(big.length).toBeGreaterThanOrEqual(2);
+			expect(big.every((m) => m.userData.noCutaway === true)).toBe(true);
+		}
+	});
+
+	const swing = (o: Object3D) => Math.max(...meshes(o).filter((m) => m.castShadow).map((m) => Math.abs(m.rotation.x)));
+	/** The widest leg swing over the last half second of two, stepping the position every `every` frames. */
+	const stride = (hz: number, every: number) => {
 		const view = createEnemyView('rusher', 0.5, 0.7);
-		const swing = () => Math.max(...meshes(view.group).filter((m) => m.castShadow).map((m) => Math.abs(m.rotation.x)));
-		for (let i = 0; i < 10; i++) view.animate(1 / 60, 1);
-		expect(swing()).toBe(0);
 		let most = 0;
+		for (let i = 0; i < hz * 2; i++) {
+			if (i % every === 0) view.group.position.x += 3.4 / 60;
+			view.animate(1 / hz, 1);
+			if (i > hz * 1.5) most = Math.max(most, swing(view.group));
+		}
+		return most;
+	};
+
+	it.each([
+		['60 Hz', 60, 1],
+		['120 Hz', 120, 2],
+		['240 Hz', 240, 4],
+		['60 Hz at quarter speed', 60, 4],
+	])('walks a rusher in full stride on %s', (_name, hz, every) => {
+		expect(stride(hz, every)).toBeGreaterThan(0.55);
+	});
+
+	it('settles the legs once a rusher stops', () => {
+		const view = createEnemyView('rusher', 0.5, 0.7);
+		for (let i = 0; i < 10; i++) view.animate(1 / 60, 1);
+		expect(swing(view.group)).toBe(0);
 		for (let i = 0; i < 30; i++) {
 			view.group.position.x += 3.4 / 60;
 			view.animate(1 / 60, 1);
-			most = Math.max(most, swing());
 		}
-		expect(most).toBeGreaterThan(0.4);
 		for (let i = 0; i < 60; i++) view.animate(1 / 60, 1);
-		expect(swing()).toBeLessThan(0.02);
+		expect(swing(view.group)).toBeLessThan(0.02);
 	});
 });

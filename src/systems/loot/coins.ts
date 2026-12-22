@@ -1,10 +1,11 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { coinGeometry } from '@art/loot';
 import type { GameContext } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { Vec3 } from '@core/types';
-import { CylinderGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
+import { type BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
 import { inMagnetRange, pullStep, sprayVelocity, type Pull } from './rules';
 import { LOST_BELOW_Y, MAGNET, SPRAY } from './tuning';
 
@@ -38,8 +39,8 @@ const coinRadius = (value: number) => (value >= 50 ? 0.26 : value >= 10 ? 0.21 :
 export class CoinField {
 	readonly group = new Group();
 	private coins: Coin[] = [];
-	private readonly geometries = new Map<number, CylinderGeometry>();
-	private readonly material = new MeshStandardMaterial({ color: 0xffc83d, emissive: 0x7a4a00, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.35 });
+	private readonly geometries = new Map<number, BufferGeometry>();
+	private readonly material = new MeshStandardMaterial({ color: 0xffc83d, emissive: 0x7a4a00, emissiveIntensity: 0.6, metalness: 0.6, roughness: 0.35, flatShading: true });
 	private readonly heirCentre = { x: 0, y: 0, z: 0 };
 	/** Magnet radius multiplier from `HeirMods` (magic:changed). */
 	magnetScale = 1;
@@ -160,11 +161,11 @@ export class CoinField {
 		coin.body = null;
 	}
 
-	private geometry(value: number): CylinderGeometry {
+	private geometry(value: number): BufferGeometry {
 		const r = coinRadius(value);
 		let g = this.geometries.get(r);
 		if (!g) {
-			g = new CylinderGeometry(r, r, 0.05, 14);
+			g = coinGeometry(r);
 			this.geometries.set(r, g);
 		}
 		return g;

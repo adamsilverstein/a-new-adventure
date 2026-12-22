@@ -1,7 +1,10 @@
 import { applyLighting, buildHeir, createLights, kit, type LightingArea, lookFor } from '@art/index';
 import { createCritterView, createEnemyView, type EnemyView } from '../../src/systems/enemies/views';
+import { StashScene } from '../../src/systems/generation/stash-scene';
+import { PouchSack, RelicMarker } from '../../src/systems/loot/visuals';
 import { riverKit, BRIDGE_WATER_DEPTH, type BridgeCondition, type TrollPose } from '@art/kit/river/index';
-import { Box3, Group, NeutralToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
+import { bladeGeometry, coinGeometry, shardGeometries } from '@art/loot';
+import { Box3, type BufferGeometry, Group, Mesh, MeshStandardMaterial, NeutralToneMapping, type Object3D, PerspectiveCamera, Scene, Sphere, Vector3, WebGLRenderer } from 'three';
 
 /**
  * Contact-sheet viewer for the environment kit: one piece at a time on a
@@ -166,6 +169,83 @@ const ENEMIES: Record<string, () => Object3D> = {
 };
 Object.assign(PIECES, ENEMIES);
 
+/** Props and loot, chests shut and open, shot with `KIT_SET=props`. */
+const PROPS: Record<string, (area: Area) => Object3D> = {
+	'three pots': () => row(0.95, kit.pot({ seed: 3 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
+	'three crates': () => row(1.15, kit.crate({ seed: 3 }), kit.crate({ seed: 1 }), kit.crate({ seed: 2 })),
+	'three barrels': () => row(1.1, kit.barrel({ seed: 3 }), kit.barrel({ seed: 1 }), kit.barrel({ seed: 2 })),
+	'chest shut': () => turned(openChest(false, 0), 0.35),
+	'chest open': () => turned(openChest(false, 1.9), 0.35),
+	'family chest shut': () => turned(openChest(true, 0), 0.35),
+	'family chest open': () => turned(openChest(true, 1.9), 0.35),
+	'chest back': () => turned(openChest(true, 0), Math.PI * 0.8),
+	'stash shut': () => stash(false),
+	'stash open': () => stash(true),
+	'bank box': () => kit.bank(),
+	'cellar shelf': () => kit.shelf({ w: 0.6, d: 5, h: 2, seed: 4 }),
+	'yard trough': () => kit.trough({ w: 3, d: 0.8, h: 0.6 }),
+	relic: () => {
+		const r = new RelicMarker({ id: 'r', heirName: 'Aldric', coins: 30, position: { x: 0, y: 0, z: 0 } } as ConstructorParameters<typeof RelicMarker>[0]);
+		r.frame(0, false);
+		// The light pillar would set the framing.
+		for (const o of [...r.object.children]) if (new Box3().setFromObject(o).max.y > 5) r.object.remove(o);
+		return r.object;
+	},
+	pouch: () => {
+		const g = withHeir(new Group());
+		const heir = g.children[1]!;
+		heir.position.set(0, 0, 0);
+		heir.rotation.y = Math.PI * 0.8;
+		const sack = new PouchSack();
+		const facing = { x: Math.sin(heir.rotation.y), y: 0, z: Math.cos(heir.rotation.y) };
+		for (let i = 0; i < 120; i++) sack.frame(1 / 60, { position: heir.position, facing } as unknown as Parameters<PouchSack['frame']>[1], 40);
+		g.add(sack.object);
+		return g;
+	},
+};
+PROPS.coins = () => row(0.62, ...[0.13, 0.17, 0.21, 0.26].map((r) => loose(coinGeometry(r), 0xffc83d, r + 0.02, 1.2)));
+PROPS.blade = () => {
+	const { steel, gold, grip } = bladeGeometry();
+	const g = new Group().add(loose(steel, 0xdfe6ee, 0), loose(gold, 0xd9a441, 0), loose(grip, 0x5a3a22, 0));
+	g.rotation.set(-0.9, 0, 0.5);
+	g.position.set(0, 0.7, 0);
+	return new Group().add(g);
+};
+for (const [kind, colour] of [['pot', 0xc0794a], ['crate', 0x9c7a4c], ['stone', 0x6a6378], ['bone', 0xe8e0cc]] as const) PROPS[`${kind} shards`] = () => row(0.6, ...shardGeometries(kind).map((g, i) => {
+	const m = loose(g, colour, 0.25, 0.5 + i);
+	m.scale.setScalar(0.45);
+	return m;
+}));
+PROPS['tell things'] = () => row(1.4, kit.stump({ w: 0.8, h: 0.4, seed: 9 }), kit.billets({ seed: 4 }), kit.mallet());
+Object.assign(PIECES, PROPS);
+
+function loose(geometry: BufferGeometry, color: number, y: number, lean = 0): Mesh {
+	const m = new Mesh(geometry, new MeshStandardMaterial({ color, roughness: 0.5, metalness: 0.2, flatShading: true }));
+	m.position.y = y;
+	m.rotation.x = lean;
+	m.castShadow = true;
+	return m;
+}
+
+function row(gap: number, ...pieces: Object3D[]): Object3D {
+	const g = new Group();
+	pieces.forEach((o, i) => o.position.setX((i - (pieces.length - 1) / 2) * gap));
+	return g.add(...pieces);
+}
+
+function openChest(family: boolean, by: number): Object3D {
+	const c = kit.chest({ family });
+	c.lid.rotation.x = -by;
+	return c.group;
+}
+
+/** The stash as in play: world/'s chest with generation/'s lid on it. */
+function stash(open: boolean): Object3D {
+	const s = new StashScene(scene, { id: 'stash', kind: 'stash-chest', x: 0, z: 0 });
+	if (open) s.settle();
+	return new Group().add(kit.stashChest(), s.root);
+}
+
 function posed(view: EnemyView, tell: number | null = null): Object3D {
 	view.setTelegraph(tell);
 	view.animate(1 / 60, 1);
@@ -265,6 +345,7 @@ window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
 	enemies: Object.keys(ENEMIES),
+	props: Object.keys(PROPS),
 	show,
 	stats: () => {
 		let calls = 0;

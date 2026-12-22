@@ -33,7 +33,7 @@ export function trollTorso(seed: number): Creature {
 	c.mass(lumpy(trunk, 0.05, seed), { color: HIDE, top: HIDE_TOP });
 	// Pot belly, creased under the chest, with a navel.
 	c.detail(lumpy(new SphereGeometry(0.6, 10, 7), 0.03, seed + 3), { color: RIVER.trollBelly, top: 0xc8c098, at: [0, 0.5, 0.17], scale: [1.02, 0.86, 1] });
-	for (const [y, w, z] of [[0.36, 0.4, 0.72], [0.66, 0.42, 0.74]] as const) c.detail(tapered([[-w, y + 0.07, z - 0.13], [0, y, z + 0.035], [w, y + 0.07, z - 0.13]], 0.022, 0.022, 6, 4), { color: 0x86805e });
+	for (const [y, w, z] of [[0.36, 0.4, 0.72], [0.66, 0.42, 0.715]] as const) c.detail(tapered([[-w, y + 0.07, z - 0.13], [0, y, z + 0.035], [w, y + 0.07, z - 0.13]], 0.022, 0.022, 6, 4), { color: 0x86805e });
 	c.detail(new OctahedronGeometry(0.045, 0), { color: 0x5e5a40, at: [0, 0.5, 0.775], scale: [1, 1.3, 0.5] });
 	for (const s of [-1, 1]) {
 		c.detail(lumpy(new OctahedronGeometry(0.34, 1), 0.05, seed + 5), { color: RIVER.troll, top: HIDE_TOP, at: [s * 0.29, 0.98, 0.42], rot: [0.3, 0, -s * 0.15], scale: [1.05, 0.72, 0.6] });

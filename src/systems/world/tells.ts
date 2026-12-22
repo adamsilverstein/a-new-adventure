@@ -183,14 +183,8 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 		}
 		case 'cleared': {
 			// A sawn stump beside the threshold and a short stack of cut logs: someone worked here.
-			add(new CylinderGeometry(0.35, 0.4, 0.4, 10), mats.barricade, -1.5, 0.2, 0.7);
-			for (const [y, z] of [
-				[0.15, 0.5],
-				[0.15, 0.85],
-				[0.43, 0.68],
-			] as const) {
-				add(new CylinderGeometry(0.14, 0.14, 0.9, 8), mats.barricade, 1.5, y, z, 0, 0, Math.PI / 2);
-			}
+			piece(kit.stump({ w: 0.8, h: 0.4, seed: 9 }), -1.5, 0, 0.7);
+			piece(kit.billets({ seed: 4 }), 1.5, 0, 0.68);
 			break;
 		}
 		case 'mended': {
@@ -198,8 +192,7 @@ export function buildTell(tell: DoorTell, mats: WorldMaterials, fresh: boolean, 
 			[0, 0.08, -0.05].forEach((ry, i) => {
 				piece(kit.plank({ w: 1.1, h: 0.08, d: 0.3, seed: 11 + i }), -1.55, 0.05 + i * 0.1, 0.7).rotation.y = Math.PI / 2 + ry;
 			});
-			add(new BoxGeometry(0.3, 0.16, 0.16), mats.doorFrame, 1.5, 0.08, 0.6);
-			add(new CylinderGeometry(0.04, 0.04, 0.5, 6), mats.barricade, 1.5, 0.05, 0.95, Math.PI / 2, 0, 0);
+			piece(kit.mallet(), 1.5, 0, 0.6);
 			break;
 		}
 		case 'silted': {

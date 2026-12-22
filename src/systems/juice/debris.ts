@@ -1,9 +1,10 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { shardGeometries } from '@art/loot';
 import type { Rapier } from '@core/context';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { Vec3 } from '@core/types';
-import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
+import { Group, Mesh, MeshStandardMaterial, type BufferGeometry } from 'three';
 import type { DebrisMaterial } from './recipes';
 
 interface Piece {
@@ -30,7 +31,7 @@ const PALETTE: Record<DebrisMaterial, number[]> = {
 export class Debris {
 	readonly group = new Group();
 	private pieces: Piece[] = [];
-	private readonly geometries: BufferGeometry[] = [new BoxGeometry(1, 1, 1), new BoxGeometry(1, 0.45, 0.8), new BoxGeometry(0.6, 0.3, 1.2)];
+	private readonly geometries: Record<DebrisMaterial, BufferGeometry[]> = { pot: shardGeometries('pot'), crate: shardGeometries('crate'), stone: shardGeometries('stone'), bone: shardGeometries('bone') };
 	private readonly materials = new Map<number, MeshStandardMaterial>();
 
 	constructor(
@@ -45,7 +46,7 @@ export class Debris {
 
 	/** One mesh per material, for shader warm-up so the first smash doesn't hitch on a compile. */
 	warmupMeshes(): Mesh[] {
-		return [...this.materials.values()].map((m) => new Mesh(this.geometries[0], m));
+		return [...this.materials.values()].map((m) => new Mesh(this.geometries.pot[0], m));
 	}
 
 	get count(): number {
@@ -83,7 +84,7 @@ export class Debris {
 				.setDensity(0.6)
 				.setCollisionGroups(groups(Layer.debris, Layer.static));
 			this.world.createCollider(collider, body);
-			const mesh = new Mesh(rng.pick(this.geometries), this.material(rng.pick(colours)));
+			const mesh = new Mesh(rng.pick(this.geometries[material]), this.material(rng.pick(colours)));
 			mesh.castShadow = true;
 			mesh.scale.setScalar(size);
 			this.group.add(mesh);
@@ -116,7 +117,7 @@ export class Debris {
 
 	dispose(): void {
 		this.clear();
-		for (const g of this.geometries) g.dispose();
+		for (const g of Object.values(this.geometries).flat()) g.dispose();
 		for (const m of this.materials.values()) m.dispose();
 	}
 
@@ -130,7 +131,7 @@ export class Debris {
 	private material(colour: number): MeshStandardMaterial {
 		let m = this.materials.get(colour);
 		if (!m) {
-			m = new MeshStandardMaterial({ color: colour, roughness: 0.85 });
+			m = new MeshStandardMaterial({ color: colour, roughness: 0.85, flatShading: true });
 			this.materials.set(colour, m);
 		}
 		return m;

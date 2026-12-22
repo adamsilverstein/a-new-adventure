@@ -9,6 +9,9 @@
  * - 02-in-play-before.wav and 03-in-play-after.wav: the same 24 s over the
  *   forest music (pots, coins, a door, a fight, a hurt, a chest), code-built
  *   then recorded, through the game's mixer at the default settings.
+ * - 04-chime-before-after.wav: the heirloom chime in generation 1, code-built then on the santoor.
+ * - 05-chime-generations.wav: the santoor chime in each of the twelve generations' keys, in order.
+ * - 06-chest-chime-before.wav and 07-chest-chime-after.wav: opening the inherited chest over the village music.
  * - index.txt: what plays when, and the levels.
  *
  * And prints, per take, the loudness of both versions (RMS over the part
@@ -24,7 +27,7 @@ const outDir = process.argv[2];
 if (!outDir) throw new Error('usage: render-samples.mjs <out-dir>');
 const port = Number(process.env.AUDIO_RENDER_PORT ?? 5195);
 
-/** Each sampled cue and how many takes it has. */
+/** Each sampled cue, how many takes it has, and its render window in seconds if longer than the default. */
 const CUES = [
 	['swing', 3],
 	['hit', 3],
@@ -41,6 +44,7 @@ const CUES = [
 	['crunch', 3],
 	['boom', 1],
 	['thud', 1],
+	['heirloom-chime', 1, 4.2],
 ];
 
 /** A stretch of play: [cue, seconds after the previous, pan]. */
@@ -119,11 +123,11 @@ try {
 	const levels = await page.evaluate(async (cues) => {
 		const { r, DEFAULT_SETTINGS, level } = globalThis.__p;
 		const out = [];
-		for (const [cue, takes] of cues) {
+		for (const [cue, takes, seconds = 2] of cues) {
 			for (let take = 0; take < takes; take++) {
 				const hit = [{ cue, at: 0.25, take }];
-				const code = await r.renderHits(hit, 2, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, false);
-				const rec = await r.renderHits(hit, 2, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, true);
+				const code = await r.renderHits(hit, seconds, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, false);
+				const rec = await r.renderHits(hit, seconds, r.enginePlayer(DEFAULT_SETTINGS, 0, false), 44100, true);
 				out.push({ cue, take, code: level(code), recorded: level(rec) });
 			}
 		}
@@ -142,13 +146,13 @@ try {
 		const parts = [];
 		const index = [];
 		let t = 0;
-		for (const [cue, takes] of cues) {
+		for (const [cue, takes, seconds = 1.6] of cues) {
 			for (let take = 0; take < takes; take++) {
 				for (const samples of [false, true]) {
-					const buf = await r.renderHits([{ cue, at: 0.25, take }], 1.6, r.enginePlayer(), 44100, samples);
+					const buf = await r.renderHits([{ cue, at: 0.25, take }], seconds, r.enginePlayer(), 44100, samples);
 					parts.push(buf);
 					index.push(`${t.toFixed(1).padStart(5)} s  ${cue}${takes > 1 ? ` take ${take + 1}` : ''}, ${samples ? 'recorded' : 'code-built'}`);
-					t += 1.6 + 0.3;
+					t += seconds + 0.3;
 				}
 			}
 		}
@@ -180,6 +184,40 @@ try {
 		await writeFile(`${outDir}/${name}.wav`, Buffer.from(wav, 'base64'));
 	}
 	lines.push('', '02-in-play-before.wav and 03-in-play-after.wav, over the forest music (a fight from 8.5 s to 17.5 s):', ...hits.map((h) => `  ${h.at.toFixed(2).padStart(6)} s  ${h.cue}`));
+	// The heirloom chime (#474): before and after, every key, and in play at the chest.
+	const chime = await page.evaluate(async () => {
+		const { r, b64 } = globalThis.__p;
+		const { chimeKey } = await import('/src/systems/audio/cues/chime.ts');
+		const ab = [];
+		for (const samples of [false, true]) ab.push(await r.renderHits([{ cue: 'heirloom-chime', at: 0.25 }], 4.2, r.enginePlayer(), 44100, samples));
+		const gens = [];
+		const keys = [];
+		for (let gen = 1; gen <= 12; gen++) {
+			keys.push(chimeKey(gen));
+			gens.push(await r.renderHits([{ cue: 'heirloom-chime', at: 0.25, pitch: Math.pow(2, chimeKey(gen) / 12) }], 4.2, r.enginePlayer(), 44100, true));
+		}
+		const V = { area: 'village', enemies: 0, guardian: false, mourning: false };
+		const chest = [
+			{ cue: 'chest-open', at: 2, pan: 0.2 },
+			{ cue: 'heirloom-chime', at: 2.35, pan: 0.2 },
+		];
+		const play = [];
+		for (const samples of [false, true]) play.push(b64(r.toWav(await r.renderMix(V, chest, 8, 0, 44100, samples))));
+		return { ab: b64(r.toWav(r.concat(ab, 0.5))), gens: b64(r.toWav(r.concat(gens, 0.3))), keys, play };
+	});
+	await writeFile(`${outDir}/04-chime-before-after.wav`, Buffer.from(chime.ab, 'base64'));
+	await writeFile(`${outDir}/05-chime-generations.wav`, Buffer.from(chime.gens, 'base64'));
+	await writeFile(`${outDir}/06-chest-chime-before.wav`, Buffer.from(chime.play[0], 'base64'));
+	await writeFile(`${outDir}/07-chest-chime-after.wav`, Buffer.from(chime.play[1], 'base64'));
+	const NAMES = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
+	lines.push(
+		'',
+		'04-chime-before-after.wav: generation 1, code-built at 0.25 s, the santoor at 4.95 s.',
+		'05-chime-generations.wav, each 4.5 s apart, the chime starting 0.25 s in:',
+		...chime.keys.map((k, i) => `  ${(i * 4.5).toFixed(1).padStart(5)} s  generation ${i + 1}, ${NAMES[(k + 12) % 12]} (${k >= 0 ? '+' : ''}${k})`),
+		'',
+		'06-chest-chime-before.wav and 07-chest-chime-after.wav: the inherited chest opens at 2 s over the village music, the chime 0.35 s later.',
+	);
 	await writeFile(`${outDir}/index.txt`, lines.join('\n') + '\n');
 	console.log(lines.join('\n'));
 } finally {

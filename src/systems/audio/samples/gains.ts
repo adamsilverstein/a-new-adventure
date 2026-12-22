@@ -22,5 +22,6 @@ export const SAMPLE_GAIN = {
 	jingle: 0.8,
 	'chest-open': 0.53,
 	hurt: 0.36,
+	'heirloom-chime': 0.17,
 	door: 0.7,
 } as const;

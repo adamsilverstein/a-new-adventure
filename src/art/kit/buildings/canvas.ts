@@ -157,6 +157,8 @@ export function stall({ w, d, h, seed = 1 }: Footprint): Group {
 			if (i === 0) strip.quad(at(0, k, 0.05), at(0, k + 1, 0.05), at(0, k + 1), at(0, k));
 			if (i === n - 1) strip.quad(at(1, k + 1, 0.05), at(1, k, 0.05), at(1, k), at(1, k + 1));
 		}
+		// And the front lip, behind the valance.
+		strip.quad(at(0, rows, 0.05), at(1, rows, 0.05), at(1, rows), at(0, rows));
 		p.add(strip.geometry(), { color: c, tint: 0.05 });
 		// The valance: a rounded scallop along the front.
 		const y = Math.min(cloth(x, z0 + deep), cloth(x + wide, z0 + deep)) - 0.004;
@@ -220,8 +222,8 @@ function goods(p: Parts, kind: number, w: number, d: number, at: (x: number, y: 
 			p.add(seen(lumpy(new IcosahedronGeometry(0.105, 0), 0.05, i)), { color: PALETTE.leafLight, top: 0xc4dc84, at: at(x, 0.14, z) });
 			for (let k = 0; k < 4; k++) {
 				const a = (k / 4) * Math.PI * 2 + i;
-				// Its outer leaves, laid open round the heart.
-				p.add(seen(new CylinderGeometry(0.09, 0.03, 0.15, 3, 1, true, -Math.PI / 2, Math.PI).scale(1, 1, 0.55).rotateX(0.45).rotateY(a)), { color: PALETTE.leaf, top: 0x9cc85a, at: at(x + Math.sin(a) * 0.055, 0.13, z + Math.cos(a) * 0.055) });
+				// Its outer leaves, laid open round the heart. Mirrored, so they show their insides.
+				p.add(seen(new CylinderGeometry(0.09, 0.03, 0.15, 3, 1, true, -Math.PI / 2, Math.PI).scale(-1, 1, 0.55).rotateX(0.45).rotateY(a)), { color: PALETTE.leaf, top: 0x9cc85a, at: at(x + Math.sin(a) * 0.055, 0.13, z + Math.cos(a) * 0.055) });
 			}
 		});
 	} else {

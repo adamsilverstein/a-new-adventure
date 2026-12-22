@@ -27,8 +27,9 @@ export const RIVER = {
 	/** New boards in a mended bridge, paler still. */
 	newDeck: 0xd8b888,
 	weak: 0x7a5a3a,
-	thatch: 0xc8a050,
-	thatchDark: 0x8a6a30,
+	/** Split-oak shingles on the mill, weathered silver-brown. */
+	shingle: 0xb89468,
+	shingleDark: 0x6a4c34,
 	troll: 0x6e7e5c,
 	trollLight: 0x9aa47a,
 	trollBelly: 0xa8a080,

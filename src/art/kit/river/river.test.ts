@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { Box3, Color, Mesh, type Object3D } from 'three';
+import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
 import { animateWater, BRIDGE_WATER_DEPTH, FLOW_PERIOD, RIVER, riverKit, TROLL_POSES, WATER_LEVEL } from './index';
+import { blossom } from './joinery';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -123,14 +124,75 @@ describe('burnt variants', () => {
 	});
 });
 
+describe('repeated pieces', () => {
+	it('stay thrifty: rooms hold several', () => {
+		for (const seed of [1, 2, 3, 4, 5]) {
+			expect(tris(riverKit.willow({ seed }))).toBeLessThan(1300);
+			expect(tris(riverKit.cairn({ seed }))).toBeLessThan(900);
+			expect(tris(riverKit.reeds({ w: 2, d: 0.6, seed }))).toBeLessThan(900);
+			// The longest bed in a room, and one far past it.
+			expect(tris(riverKit.reeds({ w: 1.3, d: 7.3, seed }))).toBeLessThan(3500);
+			expect(tris(riverKit.reeds({ w: 8, d: 8, seed }))).toBeLessThan(8500);
+		}
+	});
+});
+
+describe('boat', () => {
+	it('keeps its lining above the ground it is drawn up on, and turns over when capsized', () => {
+		// The boards amidships, seen from above: nothing of the ground shows through.
+		expect(count(riverKit.boat(), (x, y, z) => Math.abs(x) < 0.3 && Math.abs(z) < 1 && y > 0.03 && y < 0.1)).toBeGreaterThan(0);
+		const up = new Box3().setFromObject(riverKit.boat());
+		const over = new Box3().setFromObject(riverKit.boat({ capsized: true }));
+		for (const box of [up, over]) {
+			expect(box.max.z - box.min.z).toBeCloseTo(3, 0);
+			expect(box.max.y).toBeLessThan(0.6);
+		}
+	});
+});
+
+describe('what the camera sees', () => {
+	const ray = new Raycaster();
+	const hit = (o: Object3D, x: number, z: number) => {
+		o.updateMatrixWorld(true);
+		ray.set(new Vector3(x, 5, z), new Vector3(0, -1, 0));
+		return ray.intersectObject(o, true)[0]?.point.y ?? null;
+	};
+
+	it('has the dark inside of the capsized boat behind its hole, not the ground', () => {
+		const wreck = riverKit.boat({ capsized: true });
+		for (let x = -0.44; x <= -0.1; x += 0.04) for (let z = 0.03; z < 0.57; z += 0.06) expect(hit(wreck, x, z) ?? -1, `at ${x}, ${z}`).toBeGreaterThan(0);
+	});
+
+	it('draws flowers from above', () => {
+		const flower = blossom(0.1);
+		flower.computeVertexNormals();
+		const n = flower.getAttribute('normal');
+		for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThan(0.5);
+	});
+});
+
 describe('bridge', () => {
 	const gaps = [[-2.5, -1.5]] as const;
-	const deckIn = (o: Object3D, z0: number, z1: number) => count(o, (x, y, z) => Math.abs(y) < 0.002 && Math.abs(x) < 1.6 && z > z0 && z < z1);
+	/** Vertices of the deck boards' tops, whose heights vary by a few centimetres. */
+	const deckIn = (o: Object3D, z0: number, z1: number) => count(o, (x, y, z) => y > -0.04 && y < 0.002 && Math.abs(x) < 1.6 && z > z0 && z < z1);
 
 	it('leaves its gaps open when broken and boards them when mended', () => {
 		expect(deckIn(riverKit.bridge({ gaps, condition: 'broken' }), -2.4, -1.6)).toBe(0);
 		expect(deckIn(riverKit.bridge({ gaps, condition: 'mended' }), -2.4, -1.6)).toBeGreaterThan(0);
 		expect(deckIn(riverKit.bridge({ gaps, condition: 'broken' }), 1, 2)).toBeGreaterThan(0);
+	});
+
+	it('never lays two neighbouring boards at one height, where a skewed pair would flicker', () => {
+		const deck = riverKit.deckPlank({ w: 3, d: 1.92, seed: 2 });
+		const tops = [0, 1, 2, 3, 4, 5].map((i) => {
+			const z = -0.96 + (i + 0.5) * 0.32;
+			// The board's own top: its outline corners, short of the nails and splits standing on it.
+			const p = meshes(deck)[0]!.geometry.getAttribute('position');
+			let top = -1;
+			for (let v = 0; v < p.count; v++) if (Math.abs(p.getZ(v) - z) < 0.16 && Math.abs(p.getX(v)) > 1.4) top = Math.max(top, p.getY(v));
+			return top;
+		});
+		for (let i = 1; i < tops.length; i++) expect(Math.abs(tops[i]! - tops[i - 1]!)).toBeGreaterThan(0.005);
 	});
 
 	it('keeps only the ends of the deck when fallen', () => {
@@ -157,6 +219,33 @@ describe('mill', () => {
 		const after = new Box3().setFromObject(m.wheel, true);
 		// A wheel spinning about its axle keeps its footprint.
 		expect(after.max.y - after.min.y).toBeCloseTo(before.max.y - before.min.y, 0);
+	});
+
+	it('keeps to the kit budget at the size the room builds it, whole or burnt', () => {
+		for (const burnt of [false, true]) {
+			const m = riverKit.mill({ w: 6, d: 6, h: 3.6, seed: 3, burnt });
+			const wheel = tris(m.wheel);
+			expect(wheel).toBeLessThan(1200);
+			expect(tris(m.group) - wheel).toBeLessThan(4000);
+		}
+	});
+
+	it('leaves the wheel room to turn', () => {
+		for (const [w, d, h] of [[5, 4, 3.6], [6, 6, 3.6]] as const) {
+			const m = riverKit.mill({ w, d, h });
+			const { y, z, x } = m.wheel.position;
+			m.wheel.updateMatrixWorld(true);
+			const swept = new Box3().setFromObject(m.wheel, true);
+			const r = (swept.max.y - swept.min.y) / 2;
+			// The axle alone reaches into its bearing.
+			const rim = 0.32;
+			m.group.remove(m.wheel);
+			expect(count(m.group, (vx, vy, vz) => Math.abs(vz - z) < rim && Math.hypot(vx - x, vy - y) < r)).toBe(0);
+		}
+	});
+
+	it('loses paddles in a fire', () => {
+		expect(tris(riverKit.mill({ burnt: true }).wheel)).toBeLessThan(tris(riverKit.mill().wheel));
 	});
 });
 

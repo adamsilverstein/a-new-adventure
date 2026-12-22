@@ -1,10 +1,9 @@
 import { BoxGeometry, CircleGeometry, Color, DodecahedronGeometry, Group, PlaneGeometry } from 'three';
-import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
 import { lumpy, Parts } from '../parts';
 import { parts, RIVER, wrap } from './common';
-import { Faces, pebble, type Point } from './joinery';
+import { Faces, limb, pebble, type Point } from './joinery';
 import { addClump } from './plants';
 
 /** Water surface heights below the floor (y = 0): open water and a wadeable ford. */
@@ -229,8 +228,8 @@ export function sandbar({ w, d, seed = 1 }: { w: number; d: number; seed?: numbe
 			// Driftwood: a bleached, crooked limb with a snapped side branch.
 			const l = (0.45 + p.rng.next() * 0.35) * small;
 			const rot: Point = [0, p.rng.next() * 3, 0];
-			p.add(tapered([[-l, 0.02, 0], [-l * 0.3, 0.07, 0.06], [l * 0.4, 0.05, -0.05], [l, 0.12, 0.03]], 0.075, 0.02, 5, 5), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
-			p.add(tapered([[-l * 0.2, 0.08, 0.04], [0.05, 0.16, 0.16], [l * 0.35, 0.3, 0.2]], 0.04, 0.012, 3, 4), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
+			p.add(limb([[-l, 0.02, 0], [-l * 0.3, 0.07, 0.06], [l * 0.4, 0.05, -0.05], [l, 0.12, 0.03]], 0.075, 0.02, 5, 5), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
+			p.add(limb([[-l * 0.2, 0.08, 0.04], [0.05, 0.16, 0.16], [l * 0.35, 0.3, 0.2]], 0.04, 0.012, 3, 4), { color: 0x8a7a68, top: 0xcabca4, at: [x, y, z], rot });
 		} else addClump(p, x, z, 0.75, false, 5, y);
 	}
 	for (let i = 0; i < 3 + n * 2; i++) {

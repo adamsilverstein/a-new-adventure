@@ -1,5 +1,6 @@
 import type { Rng } from '@core/rng';
 import { BoxGeometry, BufferGeometry, CylinderGeometry, Float32BufferAttribute, LatheGeometry, Vector2, Vector3 } from 'three';
+import { tapered } from '../../creatures/shapes';
 import type { Parts } from '../parts';
 
 export type Point = [number, number, number];
@@ -144,6 +145,30 @@ export function mounted(w: number, h: number, d: number): BufferGeometry {
 	const back = front.map((q): Point => [q[0], q[1], -z]);
 	const f = new Faces().quad(front[0]!, front[1]!, front[2]!, front[3]!);
 	for (let i = 0; i < 4; i++) f.quad(front[i]!, back[i]!, back[(i + 1) % 4]!, front[(i + 1) % 4]!);
+	return f.build();
+}
+
+/** A `tapered` limb with its two ends closed, for one whose ends show. */
+export function limb(points: Point[], from: number, to: number, segments = 3, sides = 5): BufferGeometry {
+	const tube = tapered(points, from, to, segments, sides);
+	const pos = tube.getAttribute('position');
+	const at = (i: number): Point => [pos.getX(i), pos.getY(i), pos.getZ(i)];
+	const f = new Faces();
+	const index = tube.index!;
+	for (let i = 0; i < index.count; i += 3) f.tri(at(index.getX(i)), at(index.getX(i + 1)), at(index.getX(i + 2)));
+	for (const [ring, inner] of [[0, 1], [segments, segments - 1]] as const) {
+		const start = ring * (sides + 1);
+		for (let i = 1; i < sides - 1; i++) f.point(at(start), at(start + i), at(start + i + 1), at(inner * (sides + 1)));
+	}
+	tube.dispose();
+	return f.build();
+}
+
+/** An open flower of five petals, cupped, facing up. Its underside is not drawn. */
+export function blossom(r: number): BufferGeometry {
+	const f = new Faces();
+	const at = (i: number): Point => [Math.sin((i / 5) * Math.PI * 2) * r, r * 0.3, Math.cos((i / 5) * Math.PI * 2) * r];
+	for (let i = 0; i < 5; i++) f.tri([0, 0, 0], at(i), at(i + 1));
 	return f.build();
 }
 

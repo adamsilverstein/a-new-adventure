@@ -4,7 +4,7 @@ import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import type { Parts } from '../parts';
 import { parts, RIVER, wrap } from './common';
-import { block, board, Faces, lashing, type Point } from './joinery';
+import { block, board, Faces, lashing, limb, type Point } from './joinery';
 
 const HALF = 1.45;
 const STRAKES = 5;
@@ -42,7 +42,7 @@ function addHull(p: Parts, hole = false): void {
 /** Stem and stern posts, curving up from the keel. */
 function addPosts(p: Parts, rise: number): void {
 	for (const s of [-1, 1]) {
-		p.add(tapered([[0, -0.1, s * 1.2], [0, 0.08, s * 1.46], [0, 0.46 + rise, s * 1.52]], 0.05, 0.045, 3, 4), { color: PALETTE.timberDark, top: PALETTE.timber });
+		p.add(limb([[0, -0.1, s * 1.2], [0, 0.08, s * 1.46], [0, 0.46 + rise, s * 1.52]], 0.05, 0.045, 3, 4), { color: PALETTE.timberDark, top: PALETTE.timber });
 	}
 	p.add(new BoxGeometry(0.08, 0.1, 2.5), { color: PALETTE.timberDark, at: [0, -0.1, 0] });
 }
@@ -67,12 +67,19 @@ export function boat({ capsized = false, seed = 1 }: { capsized?: boolean; seed?
 		addHull(p, true);
 		addPosts(p, 0);
 		// Ribs behind the hole, over the dark inside.
-		p.add(new BoxGeometry(0.5, 0.1, 0.9), { color: 0x14100c, at: [0.2, 0.22, 0.25] });
+		const dark = new Faces();
+		const deep = [[0, 0.07], [0.3, 0.07], [0.6, 0.02], [0.75, 0.01]] as const;
+		const within = (t: number, j: number): Point => {
+			const [x, y, z] = hullAt(t, deep[j]![0], 1);
+			return [x, y + deep[j]![1], z];
+		};
+		for (const [a, b] of [[-0.2, 0.2], [0.2, 0.6]] as const) for (let j = 0; j < 3; j++) dark.outward(within(a, j), within(b, j), within(b, j + 1), within(a, j + 1), [0, 1, 0.3]);
+		p.add(dark.build(), { color: 0x14100c });
 		for (const z of [0.12, 0.4]) p.add(tapered([[0.12, -0.02, z], [0.42, 0.04, z], [0.56, 0.24, z]], 0.035, 0.03, 3, 4), { color: PALETTE.timberDark });
 		p.add(board(p.rng, 0.42, 0.03, 0.1, 0.12), { color: 0x7a5030, top: 0xc8a878, at: [0.55, -0.03, 0.32], rot: [0.3, 1.1, 0.5] });
 		const g = wrap('kit:boat-capsized', p);
 		// Baked the right way up, so turn it over about its own length and settle it in the mud.
-		(g.children[0] as Mesh).geometry.rotateZ(Math.PI + 0.1).translate(0, 0.16, 0);
+		(g.children[0] as Mesh).geometry.rotateZ(Math.PI + 0.1).translate(0, 0.2, 0);
 		return g;
 	}
 	addHull(p);

@@ -4,7 +4,7 @@ import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import { lumpy, type Parts, PROUD } from '../parts';
 import { parts, RIVER, wrap } from './common';
-import { block, board, Faces, lashing, masonry, pebble, type Point, pole } from './joinery';
+import { block, blossom, board, Faces, lashing, masonry, pebble, type Point, pole } from './joinery';
 
 /** The ruined bridge's three states: `base` (broken), `mended` (spared or paid) and `fallen` (slain). */
 export type BridgeCondition = 'broken' | 'mended' | 'fallen';
@@ -365,9 +365,9 @@ function addFlowerBox(p: Parts, x: number, t: number): void {
 	p.add(new BoxGeometry(0.2, 0.18, 0.52), { color: PALETTE.timberDark, top: 0x9a663c, at: [x, 0.7, t] });
 	for (let i = 0; i < 4; i++) {
 		const z = t - 0.18 + i * 0.12;
-		const y = 0.9 + (i % 2) * 0.06;
-		p.add(new ConeGeometry(0.09, 0.2, 4, 1, true), { color: PALETTE.leafDark, top: PALETTE.meadow, at: [x + (i % 2 ? 0.03 : -0.03), 0.86, z] });
-		p.add(new ConeGeometry(0.075, 0.05, 5, 1, true), { color: [0xf0d050, 0xe87a8a, 0xf4f0e0, 0x9a8ae0][(i + Math.round(t)) & 3]!, at: [x, y, z], rot: [Math.PI + 0.25, i, 0] });
+		const y = 0.93 + (i % 2) * 0.05;
+		p.add(new ConeGeometry(0.09, 0.2, 4, 1, true), { color: PALETTE.leafDark, top: PALETTE.meadow, at: [x + (i % 2 ? 0.03 : -0.03), 0.84, z] });
+		p.add(blossom(0.09), { color: [0xf0d050, 0xe87a8a, 0xf4f0e0, 0x9a8ae0][(i + Math.round(t)) & 3]!, at: [x, y, z], rot: [0.25, i, 0] });
 		p.add(new OctahedronGeometry(0.024, 0), { color: 0xe0a030, at: [x, y + 0.02, z] });
 	}
 }

@@ -1,9 +1,10 @@
 import { readFileSync } from 'node:fs';
-import { Box3, Color, Mesh, type Object3D } from 'three';
+import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
 import { animateWater, BRIDGE_WATER_DEPTH, FLOW_PERIOD, RIVER, riverKit, TROLL_POSES, WATER_LEVEL } from './index';
+import { blossom } from './joinery';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -149,9 +150,31 @@ describe('boat', () => {
 	});
 });
 
+describe('what the camera sees', () => {
+	const ray = new Raycaster();
+	const hit = (o: Object3D, x: number, z: number) => {
+		o.updateMatrixWorld(true);
+		ray.set(new Vector3(x, 5, z), new Vector3(0, -1, 0));
+		return ray.intersectObject(o, true)[0]?.point.y ?? null;
+	};
+
+	it('has the dark inside of the capsized boat behind its hole, not the ground', () => {
+		const wreck = riverKit.boat({ capsized: true });
+		for (let x = -0.44; x <= -0.1; x += 0.04) for (let z = 0.03; z < 0.57; z += 0.06) expect(hit(wreck, x, z) ?? -1, `at ${x}, ${z}`).toBeGreaterThan(0);
+	});
+
+	it('draws flowers from above', () => {
+		const flower = blossom(0.1);
+		flower.computeVertexNormals();
+		const n = flower.getAttribute('normal');
+		for (let i = 0; i < n.count; i++) expect(n.getY(i)).toBeGreaterThan(0.5);
+	});
+});
+
 describe('bridge', () => {
 	const gaps = [[-2.5, -1.5]] as const;
-	const deckIn = (o: Object3D, z0: number, z1: number) => count(o, (x, y, z) => Math.abs(y) < 0.002 && Math.abs(x) < 1.6 && z > z0 && z < z1);
+	/** Vertices of the deck boards' tops, whose heights vary by a few centimetres. */
+	const deckIn = (o: Object3D, z0: number, z1: number) => count(o, (x, y, z) => y > -0.04 && y < 0.002 && Math.abs(x) < 1.6 && z > z0 && z < z1);
 
 	it('leaves its gaps open when broken and boards them when mended', () => {
 		expect(deckIn(riverKit.bridge({ gaps, condition: 'broken' }), -2.4, -1.6)).toBe(0);
@@ -204,6 +227,20 @@ describe('mill', () => {
 			const wheel = tris(m.wheel);
 			expect(wheel).toBeLessThan(1200);
 			expect(tris(m.group) - wheel).toBeLessThan(4000);
+		}
+	});
+
+	it('leaves the wheel room to turn', () => {
+		for (const [w, d, h] of [[5, 4, 3.6], [6, 6, 3.6]] as const) {
+			const m = riverKit.mill({ w, d, h });
+			const { y, z, x } = m.wheel.position;
+			m.wheel.updateMatrixWorld(true);
+			const swept = new Box3().setFromObject(m.wheel, true);
+			const r = (swept.max.y - swept.min.y) / 2;
+			// The axle alone reaches into its bearing.
+			const rim = 0.32;
+			m.group.remove(m.wheel);
+			expect(count(m.group, (vx, vy, vz) => Math.abs(vz - z) < rim && Math.hypot(vx - x, vy - y) < r)).toBe(0);
 		}
 	});
 

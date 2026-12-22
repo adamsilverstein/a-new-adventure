@@ -227,7 +227,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		p.add(f, { color: 0x6e665e, at: [mx, 0.55, mz], rot: [0, 0, lean] });
 	}
 	addSack(p, [doorX - 0.95, -0.02, dz + 0.42], 0.3, seed);
-	addSack(p, [doorX + 1.0, -0.02, dz + 0.4], 0.31, seed + 1);
+	addSack(p, [doorX + 0.86, -0.02, dz + 0.4], 0.31, seed + 1);
 
 	// The race side: a flume on a braced trestle from +x feeding the wheel from above, and the axle's bearing.
 	const r = Math.min(h * 0.5, w * 0.24);
@@ -253,10 +253,11 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		p.add(new BoxGeometry(0.08, Math.hypot(legs * 0.5, 0.75), 0.06), { color: PALETTE.timberDark, at: [tx + s * 0.09, legs * 0.42 - 0.3, wz], rot: [s * Math.atan2(0.75, legs * 0.5), 0, 0] });
 		p.add(new BoxGeometry(0.07, 0.6, 0.07), { color: PALETTE.timberDark, at: [tx - 0.22, flumeY - 0.24, wz + s * 0.34], rot: [0, 0, 0.75] });
 	}
-	p.add(block(p.rng, 0.62, 0.5, 0.36, 0.05), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [wx, wy - 0.62, d / 2 + 0.1] });
-	p.add(new BoxGeometry(0.44, 0.34, 0.24), { color: PALETTE.timberDark, top: PALETTE.timber, at: [wx, wy, d / 2 + 0.1] });
-	p.add(new BoxGeometry(0.5, 0.07, 0.26), { color: PALETTE.iron, at: [wx, wy + 0.19, d / 2 + 0.1] });
-	for (let i = 0; i < 3; i++) p.add(pebble(p.rng, 0.17 + p.rng.next() * 0.1, 0.24), { color: PALETTE.stoneDark, top: i % 2 ? PALETTE.stone : PALETTE.moss, at: [w / 2 - 0.2 - i * 0.42, -0.02, d / 2 + 0.2] });
+	// All of it kept within 0.11 m of the wall: the wheel's inner rim turns at 0.13.
+	p.add(block(p.rng, 0.62, 0.45, 0.18, 0.03), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [wx, wy - 0.62, d / 2 + 0.01] });
+	p.add(new BoxGeometry(0.44, 0.34, 0.15), { color: PALETTE.timberDark, top: PALETTE.timber, at: [wx, wy, d / 2 + 0.025] });
+	p.add(new BoxGeometry(0.5, 0.07, 0.17), { color: PALETTE.iron, at: [wx, wy + 0.19, d / 2 + 0.02] });
+	for (let i = 0; i < 3; i++) p.add(pebble(p.rng, 0.17 + p.rng.next() * 0.1, 0.24), { color: PALETTE.stoneDark, top: i % 2 ? PALETTE.stone : PALETTE.moss, at: [w / 2 + 0.15 + i * 0.4, -0.02, d / 2 + 0.2] });
 
 	const group = new Group();
 	group.name = 'kit:mill';

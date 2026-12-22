@@ -140,13 +140,14 @@ export function bridge({ w = 3, d = 12, condition = 'broken', gaps, along = 'z',
 		if (patched && condition === 'broken') continue;
 		const fresh = patched && condition === 'mended';
 		const ragged = condition === 'broken' && holes.some(([a, b]) => Math.abs(t1 - a) < pitch || Math.abs(t0 - b) < pitch);
-		const yaw = (p.rng.next() - 0.5) * (fresh ? 0.02 : 0.05);
+		// The boards at each end lie square, so no corner swings out over the bank.
+		const yaw = i % (n - 1) ? (p.rng.next() - 0.5) * (fresh ? 0.02 : 0.05) : 0;
 		if (ragged) {
 			// Broken off short: a long pale splintered end over the drop.
 			p.add(board(p.rng, w * (0.62 + p.rng.next() * 0.3), 0.08, pitch * 0.86, 0.45), { color: 0xb08a5c, top: deckTone(p), at: [(p.rng.next() - 0.5) * w * 0.3, -0.03, t], rot: [(p.rng.next() - 0.5) * 0.15, yaw, (p.rng.next() - 0.5) * 0.12] });
 			continue;
 		}
-		const y = fresh || p.rng.next() < 0.6 ? 0 : -0.012 - p.rng.next() * 0.018;
+		const y = boardTop(i);
 		p.add(board(p.rng, w * (0.95 + p.rng.next() * 0.05), 0.08, pitch * (0.84 + p.rng.next() * 0.08), fresh ? 0.02 : 0.1), {
 			color: fresh ? 0xb89868 : RIVER.deck,
 			top: fresh ? RIVER.newDeck : deckTone(p),
@@ -193,11 +194,14 @@ export function bridge({ w = 3, d = 12, condition = 'broken', gaps, along = 'z',
 			const s = p.rng.next() < 0.5 ? -1 : 1;
 			const t = (p.rng.next() - 0.5) * (L - 2);
 			if (inGap(t - 0.4, t + 0.4)) continue;
-			p.add(pebble(p.rng, 0.15 + p.rng.next() * 0.1, 0.035, 6), { color: PALETTE.leafDark, top: PALETTE.moss, at: [s * (w / 2 - 0.22), -0.005, t] });
+			p.add(pebble(p.rng, 0.15 + p.rng.next() * 0.1, 0.03 + (i % 4) * 0.008, 6), { color: PALETTE.leafDark, top: PALETTE.moss, at: [s * (w / 2 - 0.22), -0.005, t] });
 		}
 	}
 	return turned(wrap(`kit:bridge-${condition}`, p), along);
 }
+
+/** Neighbouring boards lie at different heights, so where a skewed pair overlap they don't share a plane (#442). */
+const boardTop = (i: number): number => -(i % 3) * 0.013;
 
 /** Weathered board colours, all light enough to stand clear of the water. */
 function deckTone(p: Parts): number {
@@ -211,7 +215,8 @@ function addGrain(p: Parts, w: number, y: number, t: number, pitch: number, fres
 	for (const sx of [-1, 1]) {
 		const x = sx * (w / 2 - 0.35);
 		const z = t + (p.rng.next() - 0.5) * pitch * 0.4;
-		f.quad([x - 0.03, up, z], [x, up, z + 0.03], [x + 0.03, up, z], [x, up, z - 0.03]);
+		const head = up + PROUD;
+		f.quad([x - 0.03, head, z], [x, head, z + 0.03], [x + 0.03, head, z], [x, head, z - 0.03]);
 	}
 	if (!fresh) {
 		const s = p.rng.next() < 0.5 ? -1 : 1;
@@ -279,7 +284,7 @@ export function deckPlank({ w = 3, d = 1, weak = false, seed = 1, burnt = false 
 	for (let i = 0; i < n; i++) {
 		const t = -d / 2 + (i + 0.5) * pitch;
 		if (!weak) {
-			const y = i % 3 === 1 ? -0.014 : 0;
+			const y = boardTop(i);
 			p.add(board(p.rng, w * 0.98, 0.08, pitch * 0.88, 0.04), { color: RIVER.deck, top: deckTone(p), at: [0, y, t], rot: [0, (p.rng.next() - 0.5) * 0.02, 0] });
 			addGrain(p, w, y, t, pitch, false);
 			continue;
@@ -292,7 +297,7 @@ export function deckPlank({ w = 3, d = 1, weak = false, seed = 1, burnt = false 
 				p.add(new ConeGeometry(0.075, l, 4), { color: 0xc8a070, top: 0xe8d0a0, at: [sx * (l / 2 + 0.03), -0.1 + l * 0.045, t + (k + sx * 0.05) * pitch], rot: [0, 0, -sx * (Math.PI / 2 - 0.09)], scale: [0.6, 1, 1] });
 			}
 		}
-		p.add(new BoxGeometry(0.1, 0.06, pitch * 0.9), { color: 0xe8d0a0, at: [0, -0.15, t] });
+		p.add(new BoxGeometry(0.1, 0.06, pitch * 0.9), { color: 0xe8d0a0, at: [0, -0.17, t] });
 	}
 	if (weak) for (const sx of [-1, 1]) p.add(new BoxGeometry(0.16, 0.2, d), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.35), -0.21, 0] });
 	return wrap(weak ? 'kit:deck-plank-weak' : 'kit:deck-plank', p);
@@ -349,8 +354,8 @@ function addDeck(p: Parts, w: number, a: number, b: number): void {
 	const pitch = (b - a) / n;
 	for (let i = 0; i < n; i++) {
 		const t = a + (i + 0.5) * pitch;
-		p.add(board(p.rng, w * 0.97, 0.08, pitch * 0.88, 0.1), { color: RIVER.deck, top: deckTone(p), at: [0, 0, t], rot: [0, (p.rng.next() - 0.5) * 0.04, 0] });
-		addGrain(p, w, 0, t, pitch, false);
+		p.add(board(p.rng, w * 0.97, 0.08, pitch * 0.88, 0.1), { color: RIVER.deck, top: deckTone(p), at: [0, boardTop(i), t], rot: [0, (p.rng.next() - 0.5) * 0.02, 0] });
+		addGrain(p, w, boardTop(i), t, pitch, false);
 	}
 	for (const sx of [-1, 1]) p.add(new BoxGeometry(0.18, 0.22, b - a), { color: PALETTE.timberDark, at: [sx * (w / 2 - 0.35), -0.2, (a + b) / 2] });
 }

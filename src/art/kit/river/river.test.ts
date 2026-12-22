@@ -159,6 +159,19 @@ describe('bridge', () => {
 		expect(deckIn(riverKit.bridge({ gaps, condition: 'broken' }), 1, 2)).toBeGreaterThan(0);
 	});
 
+	it('never lays two neighbouring boards at one height, where a skewed pair would flicker', () => {
+		const deck = riverKit.deckPlank({ w: 3, d: 1.92, seed: 2 });
+		const tops = [0, 1, 2, 3, 4, 5].map((i) => {
+			const z = -0.96 + (i + 0.5) * 0.32;
+			// The board's own top: its outline corners, short of the nails and splits standing on it.
+			const p = meshes(deck)[0]!.geometry.getAttribute('position');
+			let top = -1;
+			for (let v = 0; v < p.count; v++) if (Math.abs(p.getZ(v) - z) < 0.16 && Math.abs(p.getX(v)) > 1.4) top = Math.max(top, p.getY(v));
+			return top;
+		});
+		for (let i = 1; i < tops.length; i++) expect(Math.abs(tops[i]! - tops[i - 1]!)).toBeGreaterThan(0.005);
+	});
+
 	it('keeps only the ends of the deck when fallen', () => {
 		const fallen = riverKit.bridge({ condition: 'fallen', d: 12 });
 		expect(deckIn(fallen, -4, 4)).toBe(0);

@@ -13,7 +13,7 @@ The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/g
 flowchart LR
     core["@core"] --> art["@art"]
     three --> art
-    art --> player & world & story & generation & guardian
+    art --> player & world & story & generation & guardian & enemies
     art --> renderer["core/renderer.ts (lights)"]
 ```
 
@@ -48,6 +48,8 @@ heir.mixer.clipAction(heir.clips.walk).play();
 
 - **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
+- **Parts**: `head.ts`, `clothes.ts`, `limbs.ts` and `sword.ts` build onto a `Skin` (`skin.ts`), the kit's `Parts` with bone weights. A part follows one bone, blends into a second down its length, or takes a `weigh` function (the skirt follows the thighs). 6,900 to 7,700 triangles by age, hair and beard; the test holds every style under 8,000.
+- **Drawn back to front**: `Skin.build()` orders the faces from the heir's back to the front, because the grandfather's ghost writes no depth. Thin cloth that must keep its colour on him needs two layers, like the sash.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
 - **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
@@ -80,11 +82,55 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 | Group | Pieces |
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
-| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough` |
+| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
 | Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
-| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` |
+| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
+
+Stone and wood are built from two sets of parts, so new pieces should start there:
+
+- `kit/carve.ts`: `hewn` and `Stone.cut` slice a convex block the way rock breaks, `Stone.chip` wears its edges, and `addMoss`, `addCracks`, `addLichen` and `addTuft` dress it. `Stone.topAt` gives the surface to lay moss on.
+- `kit/timber.ts`: `addBark` (ridged trunks), `addGrain` (sawn ends with rings), `addSplinters`, `addStub`, `addBrackets` and `addToadstool`. `lie` says which way the grain runs.
 
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
+
+The village's structures live in `kit/buildings/`, built from a few shared parts:
+
+- `courses` lays staggered stones on a face, `gableRoof` lays tiles or thatch over a sagging deck, `ivy` and `foliage` hang leaves, `beam`, `batten`, `block` and `board` are hewn timbers and dressed stones. `on(parts, face, ...)` places a part on any side of a piece.
+- Stones, tiles and timbers are each a little out of true and never overlap flat, so none share a plane (#442). Keep it that way: `npm run art:coplanar` finds the ones that do.
+- Backs and undersides the camera never sees are left off (`pillow`, `batten`, a boundary wall's `bare` side). Something closed must stay behind them: three.js draws shadows from back faces, so an open sheet casts none.
+- A house stays under 4,000 triangles however wide its footprint.
+- A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
+- `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
+
+Everything leafy is built from `kit/foliage.ts`: `addClump` (a dark core shingled with folded leaves), `addTrunk` (ridged bark and roots), `limb`, `addPineBoughs`, `addBriar`, and the tufts and ferns of `scatter`. Its leaves are single-sided and face outwards, so a shape that will be seen from behind needs `materials.cloth`. A forest room has about 80 m of `treeLine` at up to 300 triangles a metre (tested), drawn twice with shadows, so spend detail on single trees (`rich`) before boundaries.
+
+Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. `pot`, `crate` and `barrel` each come in three kinds, picked by the seed. Budget: under 900 triangles for a thing the heir breaks, 3,000 for a chest (tested).
+
+### Loot (`loot.ts`)
+
+`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()` and `shardGeometries(kind)`: plain geometry for loot/, generation/ and juice/, built fresh on each call, so the caller disposes it. The sack and cairn are vertex-coloured; the others take one colour from the caller's material.
+
+### Creatures (`creatures/`)
+
+The enemies' models: `rusherModel(runt?)`, `casterModel()` and `critterModel()`. Each returns plain geometry in the vertex-coloured look, a `body` and an `outline` hull (the rusher adds two `legs`, the critter a `wing`). enemies/ adds the materials, tells and movement, and builds each model once for every body of its kind, so never dispose one.
+
+Build a new creature with `Creature` (`creatures/shapes.ts`):
+
+- `mass` for the big shapes, which also make the outline. `detail` for claws, fur, eyes and trim, which don't, so the outline stays one clean line. `silhouette` for a plain stand-in when the real shape is too ragged to outline (the caster's robe).
+- `tapered` makes horns, limbs and tails along a curve, `folded` makes hanging cloth, `hull` makes the outline.
+- Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested).
+
+### Villagers (`villagers/`)
+
+`villagerModel(role, second?)` returns one merged, vertex-coloured geometry per role, feet at the origin and facing +z, and `villagerMaterial()` the one material they share. story/ places them, sways them and owns their colliders. Each model is built once and kept, so never dispose one. `second` is the other look of a role two people share (the woodcutters).
+
+Build a new one with `Figure` (`villagers/figure.ts`), in `grownups.ts` or `children.ts`:
+
+- `head` draws the face, then calls `wear` to add hair, hat and beard measured in head radii. `arm`, `fist` (round a shaft), `hand` (open) and `shoe` are shared by all of them.
+- `turned` and `panel` make round clothes and ones open at the front, and `trim` and `fringe` follow the folds of `folded` cloth.
+- Children are about four heads tall with short legs, not small grown-ups. The game camera looks down on them, so put who they are in the hat, the shoulders and what they carry.
+- Keep red capes for the family, and leave villagers without an outline, which is for enemies.
+- Budget: 3,700 triangles (tested), one draw call.
 
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
@@ -99,14 +145,16 @@ const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
 | Piece | Notes |
 |---|---|
 | `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken froth at the banks; `flow` is the current's faint streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river; the current then runs between banked ends and never slides out past an open one. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
-| `sandbar` | Silt bar for a `silted` state: sand, driftwood, reeds |
-| `reeds`, `willow`, `willows` | Reed beds with cattails (an `overgrown` channel), a weeping willow, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
-| `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Stone and boards under thatch, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
+| `sandbar` | Silt bar for a `silted` state: rippled sand, driftwood, pebbles, reeds |
+| `reeds`, `willow`, `willows` | Reed beds with cattails and plumes (an `overgrown` channel), a weeping willow of arching fronds and leafy strands, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
+| `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
 | `bridge({ w, d, condition, gaps?, along?, burnt? })` | The troll's bridge, deck top at y = 0. `broken` (base): missing-board gaps at `gaps` (match the room's gap blocks), stringers snapped, rails broken. `mended`: the same gaps boarded with pale new wood, rope, flower boxes. `fallen`: abutments and a metre of deck each end, the span in the river. Pair with `water({ depth: BRIDGE_WATER_DEPTH })` |
 | `deckPlank({ w, d, weak? })` | A run of deck boards; `weak` is the marked board the slam breaks (dark, sagging, pale split), its own piece so world/ can remove it on `block:break` |
-| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's cairn with its club (`slain`), a boat or a capsized one (`died`), the lobbed boulder |
+| `tollPost`, `cairn({ troll? })`, `boat({ capsized? })`, `boulder` | The toll post (three coins on the sign), a cairn or the troll's cairn with its club (`slain`), a clinker boat or a capsized one, stove in (`died`), the lobbed boulder |
 | `troll()` | `{ group, rig, pose(name, t?), height, meshes }`: Old Tollan, about 2.9 m, seven meshes on a pivot rig. Poses `idle`, `heave` (club over head), `slam`, `stuck`, `lob`, `sweep`, `sit` (the yield, club dropped), `fall`; `t` eases from idle for wind-ups. guardian/ keeps the outline, tell ring and flash |
 | `reedCaster()` | `{ group, orb }`: the river caster in a reed cloak, one mesh; `orb` is where enemies/ grows its charging orb |
+
+Build new river pieces from `kit/river/joinery.ts`: `board`, `block`, `pebble`, `masonry` (a wall of separate stones), `frond` (a leaf that shows from both sides) and `Faces` for anything else.
 
 Open water (`RIVER.deep`) is under a third of the value of grass, path and every deck colour (tested), so a gap over water reads as a drop in greyscale, not by hue (#143). River colours live in `RIVER` (`kit/river/common.ts`) so they stay in the river chunk.
 
@@ -114,9 +162,14 @@ Open water (`RIVER.deep`) is under a third of the value of grass, path and every
 
 ```sh
 npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
+npm run art:heir        # the heir close up in every clip, at three ages, to check the skinning (SEED, GENERATION)
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
+KIT_SET=plants npm run art:kit -- <outDir>       # trees, bushes and scatter, burnt ones too
+KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, chests shut and open
+KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
+KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

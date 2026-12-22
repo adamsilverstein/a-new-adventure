@@ -127,7 +127,7 @@ try {
 			out.list = list.join('\n');
 
 			const chimes = [];
-			for (let gen = 1; gen <= 4; gen++) chimes.push(await seeded(13, () => r.renderHits([{ cue: 'heirloom-chime', at: 0.05, pitch: Math.pow(2, chimeKey(gen) / 12) }], 3.4, undefined, 32000)));
+			for (let gen = 1; gen <= 4; gen++) chimes.push(await seeded(13, () => r.renderHits([{ cue: 'heirloom-chime', at: 0.05, pitch: Math.pow(2, chimeKey(gen) / 12) }], CUES['heirloom-chime'].maxLength + 0.05, undefined, 32000)));
 			out.chime = b64(r.toWav(r.concat(chimes, 0.6), true));
 
 			if (withBefore) {

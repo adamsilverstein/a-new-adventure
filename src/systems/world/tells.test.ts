@@ -39,6 +39,13 @@ describe('door tells (#204)', () => {
 		}
 	});
 
+	it('lays silt low enough to walk over', () => {
+		// The banks reach the middle of the doorway; the pebbles lie at its sides.
+		const [bank] = pieces('silted').filter((b) => b.min.x < 0 && b.max.x > 0);
+		expect(bank!.max.y).toBeGreaterThan(0.04);
+		expect(bank!.max.y).toBeLessThan(0.1);
+	});
+
 	it('dress the threshold and name the change with an icon for every kind, the river\'s mended and silted too', () => {
 		for (const kind of KINDS) {
 			expect(pieces(kind).length, kind).toBeGreaterThan(0);

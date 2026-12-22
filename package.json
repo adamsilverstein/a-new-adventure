@@ -24,6 +24,7 @@
     "art:kit": "node art-spike/scripts/kit.mjs",
     "art:rooms": "node art-spike/scripts/rooms.mjs",
     "art:cost": "node art-spike/scripts/cost.mjs",
+    "art:heir": "node art-spike/scripts/heir.mjs",
     "art:family": "node art-spike/scripts/family.mjs",
     "art:capsule": "node art-spike/scripts/capsule.mjs",
     "art:setpiece": "node art-spike/scripts/setpiece.mjs",
@@ -42,7 +43,7 @@
     "globals": "^17.13.0",
     "typescript": "^5.9.3",
     "typescript-eslint": "^8.74.0",
-    "vite": "^8.3.5",
+    "vite": "^8.4.4",
     "vitest": "^4.1.12"
   }
 }

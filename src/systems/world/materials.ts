@@ -37,7 +37,8 @@ export function createMaterials() {
 		water: m(PALETTE.water, { transparent: true, opacity: 0.75, roughness: 0.2 }),
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
-		vine: m(PALETTE.leafDark),
+		// Vines are drawn in greys, so the colour-safe setting can still pick their colour.
+		vine: m(PALETTE.leafDark, { vertexColors: true, flatShading: true }),
 		leaf: m(PALETTE.leaf, { flatShading: true }),
 		bark: m(PALETTE.bark),
 		// Greybox forest colours, unused since the environment kit (#60); kept so open branches merge.
@@ -55,7 +56,7 @@ export function createMaterials() {
 		/** A waystone's carved rune: dull until the pair is lit (cloned per stone, since lighting animates it). */
 		waystoneRune: m(0x4a5560, { emissive: 0x8fd8ff, emissiveIntensity: 0 }),
 		/** Silt left on a threshold when the river fell back (the `silted` tell): pale sand, apart from grass by value. */
-		silt: m(0xd8c89a),
+		silt: m(0xd8c89a, { flatShading: true }),
 		/** Weak planks: a dark split across each, so a deck that can give way reads before it does. */
 		plankSplit: m(0x14100c),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),

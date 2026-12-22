@@ -1,8 +1,25 @@
+import type { Group } from 'three';
+import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
 import { cached } from './cache';
-import { banks, outcrop, planks, sealStone, shrine, stashChest, standingStone } from './forest';
+import { burntTent } from './burnt';
+import { fallenCrown, rootBall } from './fallen';
+import { toadstool } from './fungi';
 import { ground, pit, scatter } from './ground';
-import { bramble, campfire, grove, log, rock, rockPile, rottenLog, stones, stump, thicket, tree, treeLine, woodpile } from './nature';
-import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, platform, pot, shelf, slab, stall, stoneWall, tent, trough, well } from './village';
+import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
+import { type GlowPiece, sealStone, shrine } from './monuments';
+import { bramble, grove, thicket, tree, treeLine } from './nature';
+import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
+import { cinders, torch } from './thresholds';
+import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
+
+/** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
+function cachedGlow(name: string, build: (o?: { seed?: number }) => GlowPiece): (o?: { seed?: number }) => GlowPiece {
+	const group = cached(name, (o?: { seed?: number }) => build(o).group);
+	return (o = {}) => {
+		const g = group(o);
+		return { group: g, glow: g.getObjectByName('glow') as Group };
+	};
+}
 
 /**
  * The environment kit (#60): procedural village and forest pieces in the warm
@@ -13,8 +30,8 @@ import { bank, banner, barrel, chest, column, crate, door, fence, house, plank, 
  *
  * Pieces are cached by their arguments (see cache.ts): a repeat call clones the
  * first build and shares its geometry, so never dispose a kit geometry whose
- * `userData.shared` is set. `chest`, `door`, `shrine` and `sealStone` return
- * records of moving parts and are built fresh each time.
+ * `userData.shared` is set. `chest` and `door` return records of
+ * moving parts and are built fresh each time.
  *
  * Origin at the piece's footprint centre on the floor, +y up, +z towards the
  * camera. Every piece takes a `seed`, so a room looks the same every visit.
@@ -44,6 +61,17 @@ export const kit = {
 	slab: cached('slab', slab),
 	shelf: cached('shelf', shelf),
 	trough: cached('trough', trough),
+	signpost: cached('signpost', signpost),
+	signArm: cached('signArm', signArm),
+	forestGate: cached('forestGate', forestGate),
+	crackedWall: cached('crackedWall', crackedWall),
+	wallRemains: cached('wallRemains', wallRemains),
+	sealSlab: cached('sealSlab', sealSlab),
+	flagpole: cached('flagpole', flagpole),
+	billets: cached('billets', billets),
+	mallet: cached('mallet', mallet),
+	torch: cached('torch', torch),
+	cinders: cached('cinders', cinders),
 	// Nature, both areas.
 	tree: cached('tree', tree),
 	grove: cached('grove', grove),
@@ -55,6 +83,10 @@ export const kit = {
 	rottenLog: cached('rottenLog', rottenLog),
 	thicket: cached('thicket', thicket),
 	log: cached('log', log),
+	rootBall: cached('rootBall', rootBall),
+	fallenCrown: cached('fallenCrown', fallenCrown),
+	toadstool: cached('toadstool', toadstool),
+	burntTent: cached('burntTent', burntTent),
 	campfire: cached('campfire', campfire),
 	woodpile: cached('woodpile', woodpile),
 	stones: cached('stones', stones),
@@ -63,14 +95,19 @@ export const kit = {
 	outcrop: cached('outcrop', outcrop),
 	planks: cached('planks', planks),
 	banks: cached('banks', banks),
-	shrine,
+	shrine: cachedGlow('shrine', shrine),
 	stashChest: cached('stashChest', stashChest),
-	sealStone,
+	stashLid: cached('stashLid', stashLid),
+	sealStone: cachedGlow('sealStone', sealStone),
 };
 
 export type { Area, Footprint } from './nature';
 export type { FloorStyle, Rect } from './ground';
-export type { ChestPiece, DoorPiece } from './village';
-export type { GlowPiece } from './forest';
+export type { DoorPiece } from './buildings';
+export type { ChestPiece } from './props';
+export { wellWater } from './buildings';
+export { crackShape, runeShape } from './marks';
+export { pathStone, scorchMark, siltBanks, torchFlame, vines } from './thresholds';
+export type { GlowPiece } from './monuments';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

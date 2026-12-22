@@ -1,5 +1,5 @@
-import { BufferGeometry, Group, Mesh, type MeshStandardMaterial } from 'three';
-import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { Group, Mesh, type MeshStandardMaterial } from 'three';
+import { hull } from '@art/creatures/shapes';
 import type * as RiverKit from '@art/kit/river/index';
 import type { TrollState } from './troll';
 import { OUTLINE, ease, type TrollBody } from './troll-body';
@@ -8,24 +8,6 @@ import { OUTLINE, ease, type TrollBody } from './troll-body';
 // `loadTrollKit`), never imported statically, so none of it is in the first load.
 
 type Module = typeof RiverKit;
-
-/**
- * An outline hull for a merged, flat-shaded kit mesh: its vertices welded and
- * pushed out along smooth normals, so the rim is even on thin arms and thick
- * bellies alike (a scaled copy would thin out near each pivot).
- */
-export function hull(source: BufferGeometry, by: number): BufferGeometry {
-	const bare = new BufferGeometry();
-	bare.setAttribute('position', source.getAttribute('position').clone());
-	const welded = mergeVertices(bare, 1e-3);
-	bare.dispose();
-	welded.computeVertexNormals();
-	const p = welded.getAttribute('position');
-	const n = welded.getAttribute('normal');
-	for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * by, p.getY(i) + n.getY(i) * by, p.getZ(i) + n.getZ(i) * by);
-	welded.deleteAttribute('normal');
-	return welded;
-}
 
 /** Which kit pose a state holds, how far into it, and how fast it gets there. */
 export function kitPose(state: TrollState, tell: number | null): { name: RiverKit.TrollPose; t: number; rate: number } {

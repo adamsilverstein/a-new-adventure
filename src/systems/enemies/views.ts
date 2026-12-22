@@ -1,8 +1,6 @@
 import {
 	BackSide,
-	CapsuleGeometry,
 	CircleGeometry,
-	ConeGeometry,
 	DoubleSide,
 	Group,
 	Mesh,
@@ -12,12 +10,14 @@ import {
 	SphereGeometry,
 	type BufferGeometry,
 } from 'three';
+import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/creatures/index';
+import { materials } from '@art/materials';
 import type { EnemyKind } from './tuning';
 
 /**
- * Greybox enemy visuals. Readability rules from 05-feel-art-audio: cool
- * outline on every enemy, red tell before attacking. The tell is also a
- * closing ring and a squash, so it reads without colour.
+ * Enemy visuals on the models in src/art/creatures. Readability rules from
+ * 05-feel-art-audio: cool outline on every enemy, red tell before attacking.
+ * The tell is also a closing ring and a squash, so it reads without colour.
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
@@ -44,47 +44,93 @@ export interface EnemyView {
 	dispose(): void;
 }
 
-function outlined(geometry: BufferGeometry, material: MeshStandardMaterial, scale = 1.12): Group {
+/** Build on first use, then share: every body of a kind draws the same geometry, so views never dispose it. */
+function once<T>(make: () => T): () => T {
+	let made: T | undefined;
+	return () => (made ??= make());
+}
+
+const MODELS = { rusher: once(() => rusherModel()), 'weak-rusher': once(() => rusherModel(true)), caster: once(() => casterModel()) };
+const critter = once(() => critterModel());
+
+/** A model in its own material, inside its cool outline. */
+function outlined(model: { body: BufferGeometry; outline: BufferGeometry }, material: MeshStandardMaterial): Group {
 	const g = new Group();
-	const body = new Mesh(geometry, material);
+	const body = new Mesh(model.body, material);
 	body.castShadow = true;
-	const outline = new Mesh(geometry, OUTLINE);
-	outline.scale.setScalar(scale);
+	const outline = new Mesh(model.outline, OUTLINE);
+	// An enemy between the camera and the heir is the fight: camera/ must never fade it, or its tell with it.
+	for (const m of [body, outline]) m.userData.noCutaway = true;
 	g.add(outline, body);
 	return g;
 }
 
+/** Build every model up front, so the first room with a new enemy doesn't hitch. */
+export function prepareEnemyModels(): void {
+	for (const model of Object.values(MODELS)) model();
+	critter();
+}
+
+/** Radians of leg swing per metre walked, and the furthest a leg swings. */
+const STRIDE = 5.5;
+const SWING = 0.65;
+/** Fastest walk the legs keep up with, m/s: a lunge or a knockback shouldn't make them blur. */
+const TOP_WALK = 4.5;
+/** Seconds without moving before the legs settle. Longer than an ordinary hit-stop, or the gap between steps in slow motion. */
+const SETTLE = 0.12;
+
 export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: number): EnemyView {
 	const group = new Group();
 	group.name = `enemy:${kind}`;
-	const body = new MeshStandardMaterial({ color: kind === 'caster' ? 0x3f4a7e : kind === 'rusher' ? 0x4b4f6b : 0x6f7390, roughness: 0.7 });
+	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
+	const body = materials.vertex.clone();
 	const pose = new Group();
 	group.add(pose);
-	const geometries: BufferGeometry[] = [];
-	const track = <T extends BufferGeometry>(g: T): T => (geometries.push(g), g);
+	const legs: Mesh[] = [];
 
 	if (kind === 'caster') {
-		const robe = outlined(track(new ConeGeometry(radius, 1.4, 12)), body);
-		robe.position.y = 0.7;
-		const head = outlined(track(new SphereGeometry(0.22, 12, 8)), body);
-		head.position.y = 1.5;
-		pose.add(robe, head);
+		pose.add(outlined(MODELS.caster(), body));
 	} else {
-		const scale = kind === 'weak-rusher' ? 0.85 : 1;
-		const torso = outlined(track(new CapsuleGeometry(radius * 0.8, 0.5 * scale, 4, 10)), body);
-		torso.position.y = 0.65 * scale;
-		// Horn pointing along +z so facing reads from above.
-		const horn = outlined(track(new ConeGeometry(0.14, 0.45, 8)), body);
-		horn.rotation.x = Math.PI / 2;
-		horn.position.set(0, 0.8 * scale, radius * 0.85);
-		pose.add(torso, horn);
+		const model = MODELS[kind]();
+		const figure = outlined(model, body);
+		figure.scale.setScalar(kind === 'weak-rusher' ? 0.85 : 1);
+		model.legs.forEach((geometry, i) => {
+			const leg = new Mesh(geometry, body);
+			leg.castShadow = true;
+			leg.userData.noCutaway = true;
+			leg.position.set(i ? HIP[0] : -HIP[0], HIP[1], HIP[2]);
+			legs.push(leg);
+			figure.add(leg);
+		});
+		pose.add(figure);
 	}
+	let lastX: number | null = null;
+	let lastZ = 0;
+	let walked = 0;
+	/** Seconds since the last move. Positions change on simulation steps, not on every rendered frame. */
+	let still = SETTLE;
+	/** 0 standing to 1 in full stride. */
+	let gait = 0;
+	const walk = (dt: number) => {
+		const moved = lastX === null ? 0 : Math.hypot(group.position.x - lastX, group.position.z - lastZ);
+		lastX = group.position.x;
+		lastZ = group.position.z;
+		still += dt;
+		if (moved > 0.001) {
+			// Time spent standing (a wind-up) doesn't count, or the lunge after it would skip a stride.
+			walked += Math.min(moved, TOP_WALK * (still < SETTLE ? still : dt)) * STRIDE;
+			still = 0;
+		}
+		gait += ((still < SETTLE ? 1 : 0) - gait) * Math.min(1, dt * 12);
+		legs.forEach((leg, i) => (leg.rotation.x = Math.sin(walked + i * Math.PI) * SWING * gait));
+		pose.position.y = Math.abs(Math.sin(walked)) * 0.05 * gait;
+	};
 
 	// Caster's charging orb, held out in front.
 	const orb = new Mesh(shotGeometry, SHOT);
 	orb.visible = kind === 'caster';
 	orb.scale.setScalar(0.12);
-	orb.position.set(0, 1.1, radius + 0.25);
+	orb.position.set(...CASTER_ORB);
 	pose.add(orb);
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
@@ -139,6 +185,7 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		animate(realDt, spawnProgress) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyEmissive();
+			if (legs.length) walk(realDt);
 			if (dying >= 0) {
 				dying += realDt;
 				const t = dying / 0.18;
@@ -156,20 +203,16 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		},
 		dispose() {
 			body.dispose();
-			for (const g of geometries) g.dispose();
 		},
 	};
 }
 
-const critterBody = new SphereGeometry(1, 12, 8);
-const stingerGeometry = new ConeGeometry(0.07, 0.22, 6);
-const wingGeometry = new CircleGeometry(1, 10);
-const WING = new MeshBasicMaterial({ color: 0xe8f4ff, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
+const WING = new MeshBasicMaterial({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.6, side: DoubleSide, depthWrite: false });
 /** Hover height of a critter's body centre. */
 const CRITTER_Y = 0.75;
 
 /**
- * A swarm critter (#57): a round body, a stinger along +z and two blurred
+ * A swarm critter (#57): a banded hornet with its needle along +z and blurred
  * wings, hovering over its own shadow. Same cool outline as every enemy. The
  * tell is the group bunching, plus a buzz (jitter and faster wings) and the
  * red pulse, so it reads without colour.
@@ -177,26 +220,23 @@ const CRITTER_Y = 0.75;
 export function createCritterView(radius: number, phase = 0): EnemyView {
 	const group = new Group();
 	group.name = 'enemy:swarm';
-	const body = new MeshStandardMaterial({ color: 0x5b4a3a, roughness: 0.6 });
+	const body = materials.vertex.clone();
 	const pose = new Group();
 	pose.position.y = CRITTER_Y;
 	group.add(pose);
-	const shell = outlined(critterBody, body, 1.18);
-	shell.scale.set(radius, radius * 0.8, radius * 1.1);
-	const stinger = outlined(stingerGeometry, body, 1.3);
-	stinger.rotation.x = Math.PI / 2;
-	stinger.position.z = radius * 1.15;
+	const model = critter();
+	const shell = outlined(model, body);
+	shell.scale.setScalar(radius);
 	const wings = [-1, 1].map((side) => {
 		const pivot = new Group();
-		pivot.position.set(side * radius * 0.4, radius * 0.6, -radius * 0.1);
-		const wing = new Mesh(wingGeometry, WING);
-		wing.scale.set(radius * 0.9, radius * 0.45, 1);
-		wing.position.x = side * radius * 0.9;
-		wing.rotation.x = -Math.PI / 2;
+		pivot.position.set(side * radius * 0.25, radius * 0.6, radius * 0.1);
+		const wing = new Mesh(model.wing, WING);
+		// Mirrored for the left; the wing material draws both sides.
+		wing.scale.set(side * radius, radius, radius);
 		pivot.add(wing);
 		return { pivot, side };
 	});
-	pose.add(shell, stinger, ...wings.map((w) => w.pivot));
+	pose.add(shell, ...wings.map((w) => w.pivot));
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
 	shadow.rotation.x = -Math.PI / 2;

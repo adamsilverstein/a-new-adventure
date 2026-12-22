@@ -184,3 +184,56 @@ test('the right stick does nothing on the other tabs, or sideways on the map', a
 		await same(all);
 	}
 });
+
+/** Sets the right stick and leaves it there for over two of its repeats, in the menu's own frames. */
+const hold = async (page: Page, y: number) => {
+	await page.evaluate((to) => void ((window.__pads![0] as Pad).axes[3] = to), y);
+	await page.evaluate(() => new Promise<void>((done) => {
+		const from = performance.now();
+		let n = 0;
+		const tick = () => (++n > 30 && performance.now() - from > 1000 ? done() : requestAnimationFrame(tick));
+		requestAnimationFrame(tick);
+	}));
+};
+
+test('a right stick held through a change of tab or room waits for a new push', async ({ page }) => {
+	await openMap(page, 'map-pad-held', { width: 568, height: 320, textScale: 2 });
+	const top = async () => (await line(page, ROOM)).top;
+	await button(page, 4);
+	await button(page, 4);
+	await expect.poll(() => page.evaluate(() => (window.__game as unknown as { menuTab: string | null }).menuTab)).toBe('settings');
+	await hold(page, 1);
+	await button(page, 5);
+	await button(page, 5);
+	await expect(page.locator('#panel-map [aria-current]')).toBeFocused();
+	expect((await line(page, ROOM)).runsOn).toBe(true);
+	await hold(page, 1);
+	expect(await top(), 'after a tab change').toBe(0);
+
+	await hold(page, 0);
+	await hold(page, 1);
+	expect(await top(), 'after a new push').toBeGreaterThan(0);
+	const here = await focused(page);
+	await button(page, 12);
+	expect(await focused(page)).not.toBe(here);
+	// And back, to a room whose line is known to run on.
+	await button(page, 13);
+	expect(await focused(page)).toBe(here);
+	await hold(page, 1);
+	expect(await top(), 'after walking between rooms').toBe(0);
+	await hold(page, 0);
+	await flick(page, 1);
+	expect(await top(), 'after a new push there').toBeGreaterThan(0);
+});
+
+test('a raw pad whose fourth axis is a trigger resting at -1 leaves the lines and the hints alone', async ({ page }) => {
+	await openMap(page, 'map-pad-raw', { width: 568, height: 320, textScale: 2 });
+	await page.evaluate(() => void ((window.__pads![0] as { mapping: string }).mapping = ''));
+	await page.keyboard.press('Shift');
+	await page.locator(ROOM).evaluate((e) => (e.scrollTop = e.scrollHeight));
+	const { top } = await line(page, ROOM);
+	expect(top).toBeGreaterThan(0);
+	await hold(page, -1);
+	expect((await line(page, ROOM)).top).toBe(top);
+	await expect(page.locator('#pause-controls')).toHaveAttribute('data-device', 'keyboard');
+});

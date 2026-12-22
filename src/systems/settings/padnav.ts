@@ -15,6 +15,7 @@ const BUTTONS: [number, PadCommand][] = [
 ];
 
 const REPEATABLE = new Set<PadCommand>(['up', 'down', 'left', 'right', 'readOn', 'readBack']);
+const READS: readonly PadCommand[] = ['readOn', 'readBack'];
 const STICK = 0.5;
 const REPEAT_DELAY = 0.4;
 const REPEAT_RATE = 0.1;
@@ -37,6 +38,16 @@ export class PadNavigator {
 		for (const cmd of active(buttons, axes)) this.held.set(cmd, -Infinity);
 	}
 
+	/** A right stick held down reads no further until it is let go: the line under it has changed (#530). */
+	restReads(): void {
+		for (const cmd of READS) if (this.held.has(cmd)) this.held.set(cmd, -Infinity);
+	}
+
+	/** Held, but waiting to be let go before it sends again. */
+	resting(cmd: PadCommand): boolean {
+		return this.held.get(cmd) === -Infinity;
+	}
+
 	poll(buttons: readonly boolean[], axes: readonly number[], dt: number): PadCommand[] {
 		const now = active(buttons, axes);
 		const out: PadCommand[] = [];
@@ -48,7 +59,7 @@ export class PadNavigator {
 				out.push(cmd);
 			} else if (REPEATABLE.has(cmd) && t !== -Infinity) {
 				const next = t + Math.min(dt, MAX_DT);
-				const rate = cmd === 'readOn' || cmd === 'readBack' ? READ_RATE : REPEAT_RATE;
+				const rate = READS.includes(cmd) ? READ_RATE : REPEAT_RATE;
 				const before = Math.floor((t - REPEAT_DELAY) / rate);
 				const after = Math.floor((next - REPEAT_DELAY) / rate);
 				if (next >= REPEAT_DELAY && after > before) out.push(cmd);
@@ -57,6 +68,11 @@ export class PadNavigator {
 		}
 		return out;
 	}
+}
+
+/** The axes the menu reads. Off the standard mapping the fourth can be a trigger resting at -1, so only the left stick counts there. */
+export function padAxes(pad: Pick<Gamepad, 'axes' | 'mapping'>): readonly number[] {
+	return pad.mapping === 'standard' ? pad.axes : pad.axes.slice(0, 2);
 }
 
 function active(buttons: readonly boolean[], axes: readonly number[]): Set<PadCommand> {

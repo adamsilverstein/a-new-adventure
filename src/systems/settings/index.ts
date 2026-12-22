@@ -11,7 +11,7 @@ import { nextGoal } from './goal';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
-import { PadNavigator, type PadCommand } from './padnav';
+import { PadNavigator, padAxes, type PadCommand } from './padnav';
 import { readOn, runsOn } from './readon';
 import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
@@ -459,6 +459,7 @@ export function createSettingsSystem(): GameSystem {
 	function showTab(next: Tab, focus: 'tab' | 'content' = 'tab'): void {
 		const prev = tab;
 		tab = next;
+		nav.restReads();
 		// A New kingdom question left open would sit hidden on the Settings tab, and B would try to focus into it.
 		if (next !== 'settings') cancelReset(false);
 		for (const id of TABS) {
@@ -752,7 +753,7 @@ export function createSettingsSystem(): GameSystem {
 		quietFocus = false;
 		lastFocus = document.activeElement ? { el: document.activeElement, id: document.activeElement.id } : null;
 		const pad = firstPad();
-		nav.reset(pad ? pad.buttons.map((b) => b.pressed) : [], pad ? [...pad.axes] : []);
+		nav.reset(pad ? pad.buttons.map((b) => b.pressed) : [], pad ? padAxes(pad) : []);
 	}
 
 	function close(): void {
@@ -1023,6 +1024,8 @@ export function createSettingsSystem(): GameSystem {
 				const target = e.target as HTMLElement;
 				const same = lastFocus && (lastFocus.el === target || (target.id !== '' && lastFocus.id === target.id));
 				lastFocus = { el: target, id: target.id };
+				// Another room's line reads from its start, and stays there until the right stick is pushed again (#530).
+				if (!same && target.classList.contains('map-room')) nav.restReads();
 				if (!quietFocus && !same) ctx.bus.emit('fx:sound', { cue: 'ui-move' });
 			});
 			const notPad = (e: Event) => {
@@ -1148,7 +1151,7 @@ export function createSettingsSystem(): GameSystem {
 					if (index >= 0) {
 						endCapture(index);
 						const pad = firstPad();
-						nav.reset(now, pad ? [...pad.axes] : []);
+						nav.reset(now, pad ? padAxes(pad) : []);
 						return;
 					}
 				}
@@ -1157,9 +1160,10 @@ export function createSettingsSystem(): GameSystem {
 			}
 			const pad = firstPad();
 			if (!pad) return;
-			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), [...pad.axes], realDt)) {
+			for (const cmd of nav.poll(pad.buttons.map((b) => b.pressed), padAxes(pad), realDt)) {
 				// With nothing to read the right stick does nothing, not even take the hints from another device (#530).
-				if ((cmd === 'readOn' || cmd === 'readBack') && !mapLines().some(runsOn)) continue;
+				// Nor does one held while a command before it in this frame changed the tab or the room.
+				if ((cmd === 'readOn' || cmd === 'readBack') && (nav.resting(cmd) || !mapLines().some(runsOn))) continue;
 				// Programmatic focus after a mouse click may not match :focus-visible; this keeps the ring.
 				dialog.dataset.input = 'pad';
 				if (footDevice !== 'gamepad') renderFooter('gamepad');

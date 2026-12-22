@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadNavigator } from './padnav';
+import { PadNavigator, padAxes } from './padnav';
 
 const pad = (...pressed: number[]) => Array.from({ length: 17 }, (_, i) => pressed.includes(i));
 
@@ -78,5 +78,39 @@ describe('PadNavigator right stick', () => {
 		expect(steps).toBeLessThanOrEqual(6);
 		nav.reset(pad(), held);
 		expect(nav.poll(pad(), held, 0.1)).toEqual([]);
+	});
+});
+
+describe('PadNavigator held right stick', () => {
+	const held = [0, 0, 0, 0.9];
+	const repeats = (nav: PadNavigator, axes: readonly number[], buttons = pad()) => Array.from({ length: 60 }, () => nav.poll(buttons, axes, 1 / 60)).flat();
+
+	it('waits for a new push after a tab or room change, though the stick stays down', () => {
+		const nav = new PadNavigator();
+		expect(nav.poll(pad(), held, 0.016)).toEqual(['readOn']);
+		expect(nav.resting('readOn')).toBe(false);
+		nav.restReads();
+		expect(nav.resting('readOn')).toBe(true);
+		expect(repeats(nav, held)).toEqual([]);
+		expect(nav.poll(pad(), [0, 0, 0, 0], 0.016)).toEqual([]);
+		expect(nav.poll(pad(), held, 0.016)).toEqual(['readOn']);
+	});
+
+	it('leaves the d-pad and the left stick repeating', () => {
+		for (const [buttons, axes] of [[pad(13), []], [pad(), [0, 0.9]]] as const) {
+			const nav = new PadNavigator();
+			expect(nav.poll(buttons, axes, 0.016)).toEqual(['down']);
+			nav.restReads();
+			expect(repeats(nav, axes, buttons).length).toBeGreaterThanOrEqual(5);
+		}
+	});
+});
+
+describe('padAxes', () => {
+	it('reads the right stick only from a standard pad, so a raw trigger resting at -1 sends nothing', () => {
+		const axes = [0, 0.9, 0, -1];
+		const poll = (mapping: GamepadMappingType) => new PadNavigator().poll(pad(), padAxes({ axes, mapping }), 0.016);
+		expect(poll('standard')).toEqual(['down', 'readBack']);
+		expect(poll('')).toEqual(['down']);
 	});
 });

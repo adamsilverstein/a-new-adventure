@@ -917,7 +917,7 @@
  * the text. It takes no height, and sticks there as the line scrolls.
  */
 .ana-menu[data-compact] :is(.map-detail, .map-goal-text)[data-pad-cap] {
-	--pad-cap: 2.4em;
+	--pad-cap: 2.7em;
 	padding-inline-end: var(--pad-cap);
 }
 
@@ -934,10 +934,12 @@
 	inset-block-start: 0;
 	display: block;
 	box-sizing: border-box;
-	inline-size: 2.1em;
+	inline-size: 2em;
 	block-size: 1.15em;
 	margin-block-end: -1.15em;
-	margin-inline: auto calc(-1 * var(--pad-cap) + 0.1em);
+	margin-inline: auto 0;
+	/* Moved, not pulled out by a negative margin: Chrome lets a line with one scroll sideways. */
+	translate: calc(var(--pad-cap) - 0.4em) 0;
 	border: 0.08em solid var(--menu-muted);
 	border-radius: 1em;
 	color: var(--menu-fg);

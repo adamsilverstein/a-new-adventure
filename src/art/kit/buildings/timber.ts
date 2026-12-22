@@ -273,7 +273,8 @@ export function plank({ w, h = 0.22, d = 0.12, seed = 1 }: { w: number; h?: numb
 	const lift = (flat ? h : d) / 2;
 	const mark = (geo: BufferGeometry, color: number, x: number, y: number, sx = 1, sy = 1) => p.add(geo, { color, tint: 0.02, at: flat ? [x, lift, -y] : [x, y, lift], rot: flat ? [-Math.PI / 2, 0, 0] : [0, 0, 0], scale: [sx, sy, 1] });
 	for (const s of [-1, 1]) mark(cutout([[-0.5, 0], [-0.1, -0.5], [0.5, 0.1], [0, 0.5]], 0.008), 0x4e2f1c, s * w * (0.18 + rng.next() * 0.1), jig(rng, wide * 0.25), w * 0.26, 0.022);
-	mark(new CylinderGeometry(0.4, 0.5, 0.008, 6).rotateX(Math.PI / 2), 0x5a3620, jig(rng, w * 0.12), jig(rng, wide * 0.15), 0.09, 0.055);
+	// The knot stands a little prouder than the splits it may cross.
+	mark(new CylinderGeometry(0.4, 0.5, 0.013, 6).rotateX(Math.PI / 2), 0x5a3620, jig(rng, w * 0.12), jig(rng, wide * 0.15), 0.09, 0.055);
 	for (const s of [-1, 1]) p.add(stud(), { color: PALETTE.iron, at: [(s * w) / 2.4, 0, d / 2 - 0.002], scale: [0.03, 0.03, 0.03] });
 	return wrap('kit:plank', p);
 }

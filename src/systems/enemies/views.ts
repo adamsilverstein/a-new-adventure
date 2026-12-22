@@ -342,6 +342,8 @@ export function createShotView(radius: number): ShotView {
 	const group = new Group();
 	group.name = 'enemy:projectile';
 	const ball = new Mesh(shotGeometry, SHOT);
+	// Returned, it grows to the size the camera starts fading things at.
+	ball.userData.noCutaway = true;
 	ball.scale.setScalar(radius);
 	ball.position.y = 1;
 	const shadow = new Mesh(shadowGeometry, SHADOW);

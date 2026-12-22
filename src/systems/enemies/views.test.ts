@@ -44,6 +44,12 @@ describe('enemy views', () => {
 		expect(flames().x).toBeCloseTo(1);
 	});
 
+	it('is never faded as a bolt either, whatever its size', () => {
+		const shot = createShotView(0.5);
+		shot.setDeflected();
+		expect(meshes(shot.group)[0]!.userData.noCutaway).toBe(true);
+	});
+
 	it('is never faded by the camera cutaway', () => {
 		for (const view of [createEnemyView('rusher', 0.5, 0.7), createEnemyView('caster', 0.45, 0.65), createCritterView(0.28)]) {
 			const solid = meshes(view.group).filter((m) => !(m.material as MeshStandardMaterial).transparent && m.visible);

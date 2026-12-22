@@ -25,7 +25,11 @@ test('every exit is on screen or pinned to the edge from every arrival spot (exi
 			async ([room, via]) => {
 				const g = window.__game as Any;
 				g.do('enterRoom', room, via || undefined);
-				await new Promise((r) => setTimeout(r, 400));
+				// By hand, not by the clock: a cinematic (which hides pins) runs out, and the camera snaps to the heir.
+				// The pins follow two frames later.
+				g.step(20);
+				for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+				for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
 				const cam = g.ctx.camera;
 				cam.updateMatrixWorld();
 				const world = g.world as { doors: { id: string; to: string; blocked: boolean }[] };

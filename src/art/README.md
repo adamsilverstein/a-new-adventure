@@ -86,6 +86,8 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
 
+Everything leafy is built from `kit/foliage.ts`: `addClump` (a dark core shingled with folded leaves), `addTrunk` (ridged bark and roots), `limb`, `addPineBoughs`, `addBriar`, and the tufts and ferns of `scatter`. Its leaves are single-sided and face outwards, so a shape that will be seen from behind needs `materials.cloth`. A forest room has about 80 m of `treeLine` at up to 300 triangles a metre (tested), drawn twice with shadows, so spend detail on single trees (`rich`) before boundaries.
+
 ### Creatures (`creatures/`)
 
 The enemies' models: `rusherModel(runt?)`, `casterModel()` and `critterModel()`. Each returns plain geometry in the vertex-coloured look, a `body` and an `outline` hull (the rusher adds two `legs`, the critter a `wing`). enemies/ adds the materials, tells and movement, and builds each model once for every body of its kind, so never dispose one.
@@ -127,6 +129,7 @@ npm run art:capture     # contact sheet: young, adult, old at game distance (1:1
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
+KIT_SET=plants npm run art:kit -- <outDir>       # trees, bushes and scatter, burnt ones too
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe

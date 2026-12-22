@@ -29,6 +29,8 @@ export interface CueDef {
 	 * any other cue sounds.
 	 */
 	priority?: 'low';
+	/** Plays the music's recorded instruments once they have loaded (#474), so offline renders load them for it. */
+	band?: boolean;
 	/** Transposed to the current generation's key (the heirloom chime). */
 	keyed?: boolean;
 	/**

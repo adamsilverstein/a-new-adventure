@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from '@core/settings';
-import { CUES, cueTakes, type CueDef } from './cues';
+import { cueDef, CUES, cueTakes, type CueDef } from './cues';
 import { AudioEngine } from './engine';
 import { Mixer } from './mixer';
 import { Music, type MusicState } from './music';
@@ -30,6 +30,7 @@ export async function renderHits(hits: Hit[], seconds: number, player: Player = 
 	const ac = new OfflineAudioContext(2, Math.ceil(seconds * sampleRate), sampleRate);
 	// The recorded samples (#474), as the game plays them once loaded. Without them, the code-built sounds.
 	if (samples) await sampleBank(ac).load();
+	if (samples && hits.some((h) => cueDef(h.cue)?.band)) await sampleBank(ac).loadMusic();
 	let now = 0;
 	Object.defineProperty(ac, 'currentTime', { get: () => now });
 	Object.defineProperty(ac, 'state', { get: () => 'running' });

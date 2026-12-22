@@ -1,4 +1,4 @@
-import { BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
+import { BufferAttribute, BufferGeometry, Float32BufferAttribute, Vector3 } from 'three';
 
 export type Point = [number, number, number];
 
@@ -18,38 +18,70 @@ export interface Ring {
 }
 
 /** Turn every face outwards, whichever way the shape was built, so mirrored parts need no special care. */
-function outward(positions: number[], index: number[]): BufferGeometry {
-	const c = [0, 0, 0];
-	for (let i = 0; i < positions.length; i++) c[i % 3]! += positions[i]! / (positions.length / 3);
-	const at = (i: number) => [positions[i * 3]! - c[0]!, positions[i * 3 + 1]! - c[1]!, positions[i * 3 + 2]! - c[2]!] as const;
+function outward(p: Float32Array, index: Uint16Array): BufferGeometry {
+	let x = 0;
+	let y = 0;
+	let z = 0;
+	for (let i = 0; i < p.length; i += 3) {
+		x += p[i]!;
+		y += p[i + 1]!;
+		z += p[i + 2]!;
+	}
+	x /= p.length / 3;
+	y /= p.length / 3;
+	z /= p.length / 3;
 	let volume = 0;
 	for (let t = 0; t < index.length; t += 3) {
-		const [ax, ay, az] = at(index[t]!);
-		const [bx, by, bz] = at(index[t + 1]!);
-		const [cx, cy, cz] = at(index[t + 2]!);
-		volume += ax * (by * cz - bz * cy) + ay * (bz * cx - bx * cz) + az * (bx * cy - by * cx);
+		const a = index[t]! * 3;
+		const b = index[t + 1]! * 3;
+		const c = index[t + 2]! * 3;
+		const bx = p[b]! - x;
+		const by = p[b + 1]! - y;
+		const bz = p[b + 2]! - z;
+		const cx = p[c]! - x;
+		const cy = p[c + 1]! - y;
+		const cz = p[c + 2]! - z;
+		volume += (p[a]! - x) * (by * cz - bz * cy) + (p[a + 1]! - y) * (bz * cx - bx * cz) + (p[a + 2]! - z) * (bx * cy - by * cx);
 	}
 	const geo = new BufferGeometry();
-	geo.setAttribute('position', new Float32BufferAttribute(positions, 3));
-	geo.setIndex(volume < 0 ? index.reverse() : index);
+	geo.setAttribute('position', new BufferAttribute(p, 3));
+	geo.setIndex(new BufferAttribute(volume < 0 ? index.reverse() : index, 1));
 	return geo;
 }
 
 /** Join `rings` of `sides` points each into a tube, with a fan over each end when `caps`. */
 function skinRings(rings: Point[][], caps: boolean): BufferGeometry {
 	const sides = rings[0]!.length;
-	const positions = rings.flat(2);
-	const index: number[] = [];
+	const positions = new Float32Array(rings.length * sides * 3);
+	let n = 0;
+	for (const ring of rings) {
+		for (const point of ring) {
+			positions[n++] = point[0];
+			positions[n++] = point[1];
+			positions[n++] = point[2];
+		}
+	}
+	const index = new Uint16Array((rings.length - 1) * sides * 6 + (caps ? (sides - 2) * 6 : 0));
+	n = 0;
+	const face = (a: number, b: number, c: number) => {
+		index[n++] = a;
+		index[n++] = b;
+		index[n++] = c;
+	};
 	for (let r = 0; r < rings.length - 1; r++) {
 		for (let i = 0; i < sides; i++) {
 			const a = r * sides + i;
 			const b = r * sides + ((i + 1) % sides);
-			index.push(a, b, a + sides, b, b + sides, a + sides);
+			face(a, b, a + sides);
+			face(b, b + sides, a + sides);
 		}
 	}
 	if (caps) {
 		const last = (rings.length - 1) * sides;
-		for (let i = 1; i < sides - 1; i++) index.push(0, i + 1, i, last, last + i, last + i + 1);
+		for (let i = 1; i < sides - 1; i++) {
+			face(0, i + 1, i);
+			face(last, last + i, last + i + 1);
+		}
 	}
 	return outward(positions, index);
 }

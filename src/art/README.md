@@ -174,8 +174,11 @@ KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, che
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights
 KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir
+KIT_PIECES='troll club,chest' npm run art:kit -- <outDir>  # only the named pieces
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```
+
+`art:kit` draws on the GPU; `ART_SWIFTSHADER=1` uses software GL instead.
 
 Both write PNGs under `art-spike/screenshots/` (or to a directory passed as the first argument) and take a port from `ART_SPIKE_PORT` / `ART_GAME_PORT`.

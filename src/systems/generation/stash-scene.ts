@@ -88,6 +88,8 @@ export class StashScene {
 		// The marker chest's lid, hinged at the back.
 		this.lid.position.set(0, STASH_HINGE.y, STASH_HINGE.z);
 		this.lid.add(kit.stashLid());
+		// The chest under it casts the shadow; the lid's own would be one more draw call.
+		this.lid.traverse((o) => (o.castShadow = false));
 
 		this.crest = new Mesh(crestGeometry(), this.crestMat);
 		this.crest.position.set(0, CREST_Y, 0.1);

@@ -1,11 +1,11 @@
-import type { Group } from 'three';
-import { BoxGeometry, CylinderGeometry, OctahedronGeometry, TorusGeometry } from 'three';
+import { BoxGeometry, CylinderGeometry, Group, Mesh, OctahedronGeometry, TorusGeometry } from 'three';
+import { materials } from '../../materials';
 import { tapered } from '../../creatures/shapes';
 import { PALETTE } from '../../palette';
 import type { Parts } from '../parts';
-import { addClub } from './bridge';
 import { parts, RIVER, wrap } from './common';
 import { block, board, frond, lashing, pebble, turned } from './joinery';
+import { TROLL_CLUB_SEED, trollClub } from './troll-parts';
 
 /** A tuft of grass at the foot of something. */
 function addTuft(p: Parts, x: number, z: number, h: number): void {
@@ -60,7 +60,7 @@ export function tollPost({ seed = 1 }: { seed?: number } = {}): Group {
 	return wrap('kit:toll-post', p);
 }
 
-/** A cairn of flat river stones, balanced to a point. `troll` lays the troll's club across it among flowers (the `slain` bridge-foot). */
+/** A cairn of flat river stones, balanced to a point. `troll` is the larger one over the troll, ringed with flowers (the `slain` bridge-foot). */
 export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: number } = {}): Group {
 	const p = parts(seed);
 	const k = troll ? 1.4 : 1;
@@ -84,7 +84,6 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 		addTuft(p, Math.sin(a) * 0.47 * k, Math.cos(a) * 0.45 * k, 0.17 + p.rng.next() * 0.08);
 	}
 	if (troll) {
-		addClub(p, [0, 0.5, 0.75], [0, 0.4, Math.PI / 2 - 0.12], 1);
 		for (let i = 0; i < 9; i++) {
 			const a = i * 0.72 + p.rng.next() * 0.3;
 			const x = Math.sin(a) * (0.72 + p.rng.next() * 0.1);
@@ -96,4 +95,18 @@ export function cairn({ troll = false, seed = 1 }: { troll?: boolean; seed?: num
 		}
 	}
 	return wrap(troll ? 'kit:troll-cairn' : 'kit:cairn', p);
+}
+
+/** The troll's club on the ground, along z with its stone to the front: the very one `troll` holds, so its seed is that one's. */
+export function lyingClub(): Group {
+	const { body, outline } = trollClub(TROLL_CLUB_SEED).build('kit:troll-club', 0);
+	outline.dispose();
+	// Tipped so the butt and the wider stone both touch the ground, and centred on its length.
+	body.rotateX(Math.PI / 2 - 0.12).translate(0, 0.17, -0.86);
+	const mesh = new Mesh(body, materials.vertex);
+	mesh.name = 'kit:troll-club:mesh';
+	mesh.castShadow = mesh.receiveShadow = true;
+	const g = new Group();
+	g.name = 'kit:troll-club';
+	return g.add(mesh);
 }

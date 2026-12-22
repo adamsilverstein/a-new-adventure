@@ -1,4 +1,4 @@
-import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
+import { Box3, type BufferGeometry, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { riverKit } from './index';
 
@@ -39,6 +39,28 @@ describe('cairn', () => {
 			geometry.computeBoundingSphere();
 			expect(geometry.boundingSphere!.radius, `seed ${seed}`).toBeLessThan(0.75);
 		}
+	});
+});
+
+describe("the troll's club", () => {
+	it('lies by his cairn as the one he fights with, not a stand-in', () => {
+		const held = mesh(riverKit.troll().rig.club).geometry;
+		const lying = mesh(riverKit.trollClub()).geometry;
+		const edges = (g: BufferGeometry) => {
+			const p = g.getAttribute('position');
+			const v = (i: number) => new Vector3().fromBufferAttribute(p, i);
+			return Array.from({ length: p.count / 3 }, (_, i) => v(i * 3).distanceTo(v(i * 3 + 1)).toFixed(3));
+		};
+		expect(edges(lying)).toEqual(edges(held));
+	});
+
+	it('rests on the ground, centred on its block and near enough to it that the heir never stands in it', () => {
+		const box = new Box3().setFromObject(riverKit.trollClub());
+		expect(box.min.y).toBeGreaterThan(-0.06);
+		expect(box.min.y).toBeLessThan(0.02);
+		// bridge-foot's block is 0.4 by 1.8, and the heir's body (0.45) keeps that far off it.
+		expect(Math.max(box.max.x, -box.min.x)).toBeLessThan(0.2 + 0.45);
+		expect(Math.max(box.max.z, -box.min.z)).toBeLessThan(0.9 + 0.45);
 	});
 });
 

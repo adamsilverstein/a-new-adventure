@@ -3,7 +3,7 @@ import { boat } from './boat';
 import { bridge, deckPlank } from './bridge';
 import { reedCaster } from './caster';
 import { portcullis } from './gate';
-import { cairn, tollPost } from './markers';
+import { cairn, lyingClub, tollPost } from './markers';
 import { mill } from './mill';
 import { reeds, willow, willows } from './plants';
 import { boulder, troll } from './troll';
@@ -35,6 +35,7 @@ export const riverKit = {
 	deckPlank: cached('river:deckPlank', deckPlank),
 	tollPost: cached('river:tollPost', tollPost),
 	cairn: cached('river:cairn', cairn),
+	trollClub: cached('river:trollClub', lyingClub),
 	boat: cached('river:boat', boat),
 	portcullis: cached('river:portcullis', portcullis),
 	troll,

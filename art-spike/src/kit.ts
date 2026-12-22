@@ -164,6 +164,7 @@ const RIVER: Record<string, (area: Area) => Object3D> = {
 	'toll post': () => riverKit.tollPost({ seed: 2 }),
 	cairn: () => riverKit.cairn({ seed: 2 }),
 	'troll cairn': () => riverKit.cairn({ troll: true, seed: 3 }),
+	'troll club': () => riverKit.trollClub(),
 	boat: () => riverKit.boat({ seed: 2 }),
 	'capsized boat': () => riverKit.boat({ capsized: true, seed: 2 }),
 	'reed caster': () => withHeir(riverKit.reedCaster({ seed: 2 }).group),

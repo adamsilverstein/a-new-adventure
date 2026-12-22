@@ -33,6 +33,7 @@ describe('namedPiece', () => {
 		expect(drawnAs('burntTent')).toHaveLength(2);
 		expect(drawnAs('tent')).toHaveLength(2);
 		expect(riverPieceFor({ kind: 'wall', id: 'portcullis' })).toBe('portcullis');
+		expect(riverPieceFor({ kind: 'rubble', id: 'fallen-log-club' })).toBe('troll-club');
 	});
 
 	it('leaves blocks that only sound like one to their kind', () => {

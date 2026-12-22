@@ -228,7 +228,7 @@ export function boardsAlongZ(plank: Rect, water: readonly Rect[]): boolean {
 	return ns && !ew;
 }
 
-export type RiverPiece = 'reeds' | 'sandbar' | 'boat' | 'capsized-boat' | 'cairn' | 'troll-cairn' | 'campfire' | 'log' | 'post' | 'standing-stone' | 'willow' | 'portcullis';
+export type RiverPiece = 'reeds' | 'sandbar' | 'boat' | 'capsized-boat' | 'cairn' | 'troll-cairn' | 'troll-club' | 'campfire' | 'log' | 'post' | 'standing-stone' | 'willow' | 'portcullis';
 
 /**
  * Which river kit piece a solid block's id names, or null for the shared kit. Each rule
@@ -244,6 +244,7 @@ export function riverPieceFor(block: Pick<BlockDef, 'kind' | 'id'>): RiverPiece 
 	if (is('rubble', 'platform') && /(^|-)(sand|silt)/.test(id)) return 'sandbar';
 	if (is('rubble', 'platform', 'wall') && /(^|-)boat(-|$)/.test(id)) return /capsized|upturned|wreck/.test(id) ? 'capsized-boat' : 'boat';
 	if (is('rubble', 'pillar') && /(^|-)cairn(-|$)/.test(id)) return /troll/.test(id) ? 'troll-cairn' : 'cairn';
+	if (is('rubble') && /(^|-)club(-|$)/.test(id)) return 'troll-club';
 	if (is('rubble') && /(^|-)fire-ring(-|$)/.test(id)) return 'campfire';
 	if (is('rubble', 'tree') && /(^|-)fallen-(apple|tree)/.test(id)) return 'log';
 	if (is('pillar') && /(^|-)post(-|$)/.test(id)) return 'post';

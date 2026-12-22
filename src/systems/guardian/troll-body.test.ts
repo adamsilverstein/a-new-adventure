@@ -2,7 +2,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { BoxGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createTrollBody, loadTrollKit } from './troll-body';
-import { hull, kitPose } from './troll-kit-body';
+import { hull } from '@art/creatures/shapes';
+import { kitPose } from './troll-kit-body';
 
 describe("the troll's body", () => {
 	it('loads the river kit only lazily, so it stays out of the first load', () => {

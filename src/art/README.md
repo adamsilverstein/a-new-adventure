@@ -13,7 +13,7 @@ The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/g
 flowchart LR
     core["@core"] --> art["@art"]
     three --> art
-    art --> player & world & story & generation & guardian
+    art --> player & world & story & generation & guardian & enemies
     art --> renderer["core/renderer.ts (lights)"]
 ```
 
@@ -86,6 +86,16 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
 
+### Creatures (`creatures/`)
+
+The enemies' models: `rusherModel(runt?)`, `casterModel()` and `critterModel()`. Each returns plain geometry in the vertex-coloured look, a `body` and an `outline` hull (the rusher adds two `legs`, the critter a `wing`). enemies/ adds the materials, tells and movement, and builds each model once for every body of its kind, so never dispose one.
+
+Build a new creature with `Creature` (`creatures/shapes.ts`):
+
+- `mass` for the big shapes, which also make the outline. `detail` for claws, fur, eyes and trim, which don't, so the outline stays one clean line. `silhouette` for a plain stand-in when the real shape is too ragged to outline (the caster's robe).
+- `tapered` makes horns, limbs and tails along a curve, `folded` makes hanging cloth, `hull` makes the outline.
+- Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested).
+
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
 Same rules as the kit above, but **not** exported from `@art/index` or `kit/index`: the river loads after the title card (M3a definition of done), so world/ imports it on demand. A test fails if either index starts importing it.
@@ -117,6 +127,7 @@ npm run art:capture     # contact sheet: young, adult, old at game distance (1:1
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
+KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

@@ -1,5 +1,5 @@
 import { readFileSync, readdirSync } from 'node:fs';
-import { BoxGeometry, Vector3 } from 'three';
+import { BoxGeometry, Mesh, type MeshStandardMaterial, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createTrollBody, loadTrollKit } from './troll-body';
 import { hull } from '@art/creatures/shapes';
@@ -31,6 +31,19 @@ describe("the troll's body", () => {
 		body.root.traverse((o) => void names.push(o.name));
 		expect(names.filter((n) => n.startsWith('kit:troll:'))).toHaveLength(7);
 		expect(names.filter((n) => n === 'guardian:troll:outline')).toHaveLength(7);
+		// The outline comes and goes whole, and a tint clears.
+		const parts: Mesh[] = [];
+		body.root.traverse((o) => void (o instanceof Mesh && parts.push(o)));
+		const outlines = () => parts.filter((m) => m.name === 'guardian:troll:outline' && m.visible).length;
+		body.outline(true);
+		expect(outlines()).toBe(7);
+		body.outline(false);
+		expect(outlines()).toBe(0);
+		const skin = parts.find((m) => m.name === 'kit:troll:torso')!.material as MeshStandardMaterial;
+		body.tint(0xff2a1a, 0.5);
+		expect(skin.emissive.getHex()).toBe(0xff2a1a);
+		body.tint(0, 0);
+		expect(skin.emissive.getHex()).toBe(0);
 		// Every state poses without throwing, and the open hand ends up in front of it when it reaches.
 		for (const state of ['guard', 'stalk', 'slam-tell', 'slam', 'stuck', 'lob-tell', 'lob-recover', 'sweep-tell', 'sweep', 'stagger', 'kneel', 'friendly', 'fallen'] as const) {
 			body.pose({ realDt: 1 / 60, clock: 1, state, tell: 0.5, speed: 1, reach: 0 });

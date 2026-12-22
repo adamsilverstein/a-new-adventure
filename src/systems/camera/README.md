@@ -19,6 +19,8 @@ Notes
 Every frame, rays from the camera to the heir's waist and head find meshes in the way. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
 
 - Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
+- **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays a little more solid than a wall (35% against 22%) and writes depth, so its pose reads as one shape. Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
+- A cut copy follows its original's emissive, so a tell or a hit flash still shows.
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).

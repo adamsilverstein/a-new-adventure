@@ -1,4 +1,4 @@
-import { Color, Mesh, type Object3D } from 'three';
+import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { riverKit } from './index';
 
@@ -38,6 +38,33 @@ describe('cairn', () => {
 			const { geometry } = mesh(riverKit.cairn({ seed }));
 			geometry.computeBoundingSphere();
 			expect(geometry.boundingSphere!.radius, `seed ${seed}`).toBeLessThan(0.75);
+		}
+	});
+});
+
+describe('portcullis', () => {
+	const f = { w: 3.6, d: 0.4, h: 3.2, seed: 4 };
+
+	it('fills its block', () => {
+		const size = new Box3().setFromObject(riverKit.portcullis(f)).getSize(new Vector3());
+		for (const [got, want] of [[size.x, f.w], [size.y, f.h], [size.z, f.d]] as const) {
+			expect(got / want).toBeGreaterThan(0.92);
+			expect(got / want).toBeLessThan(1.2);
+		}
+	});
+
+	it('is shut: nothing shows through it anywhere, and its bars leave room for the light on them', () => {
+		const gate = riverKit.portcullis(f);
+		gate.updateMatrixWorld(true);
+		const ray = new Raycaster();
+		for (let x = -1.7; x <= 1.7; x += 0.1) {
+			for (let y = 0.1; y < 3.1; y += 0.1) {
+				ray.set(new Vector3(x, y, 2), new Vector3(0, 0, -1));
+				const [hit] = ray.intersectObject(gate, true);
+				expect(hit, `${x},${y}`).toBeDefined();
+				// guardian/ lights the bars in the front 7 cm once the seal breaks.
+				if (Math.abs(x) < 1.5 && y > 0.2 && y < 2.8) expect(hit!.point.z).toBeLessThan(f.d / 2 - 0.066);
+			}
 		}
 	});
 });

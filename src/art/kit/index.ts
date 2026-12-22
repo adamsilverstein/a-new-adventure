@@ -1,6 +1,7 @@
 import type { Group } from 'three';
 import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
 import { cached } from './cache';
+import { burntTent } from './burnt';
 import { fallenCrown, rootBall } from './fallen';
 import { toadstool } from './fungi';
 import { ground, pit, scatter } from './ground';
@@ -85,6 +86,7 @@ export const kit = {
 	rootBall: cached('rootBall', rootBall),
 	fallenCrown: cached('fallenCrown', fallenCrown),
 	toadstool: cached('toadstool', toadstool),
+	burntTent: cached('burntTent', burntTent),
 	campfire: cached('campfire', campfire),
 	woodpile: cached('woodpile', woodpile),
 	stones: cached('stones', stones),

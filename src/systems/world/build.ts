@@ -166,6 +166,12 @@ const CRATE_CRACK = [
 	[0.03, 0.36],
 	[0.12, 0.1],
 ] as const;
+const LID_CRACK = [
+	[-0.36, 0.2],
+	[-0.12, 0.05],
+	[0.08, 0.12],
+	[0.34, -0.22],
+] as const;
 const BARREL_CRACK = [
 	[-0.03, 0.75],
 	[0.04, 0.56],
@@ -780,11 +786,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			}
 			case 'crate': {
 				obj.add(kit.crate({ seed: seedOf(prop.id) }));
-				// Right through, front and back.
+				// Front and back, and across the lid, which is what the camera sees most of.
 				const split = new Group();
 				split.visible = false;
 				obj.add(split);
 				for (const face of [-1, 1]) crackPath(split, CRATE_CRACK, face * 0.465, 0.06, true, 0.012);
+				const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
+				lid.position.y = 0.866;
+				lid.rotation.x = -Math.PI / 2;
 				cracks.push(split);
 				c = collider(rapier.ColliderDesc.cuboid(0.425, 0.425, 0.425), Layer.breakable, prop.x, 0.425, prop.z, rot);
 				radius = 0.5;
@@ -1138,6 +1147,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'willow':
 				if (Math.max(f.w, f.d) > 2.6) return riverKit.willows(f);
 				return riverKit.willow({ height: 3.6 + (f.seed % 7) * 0.12, crown: Math.min(1.8, Math.max(1.1, Math.max(f.w, f.d))), seed: f.seed, burnt });
+			case 'portcullis':
+				return riverKit.portcullis(f);
 			default:
 				return null;
 		}

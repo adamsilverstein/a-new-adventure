@@ -5,7 +5,7 @@ import { LIGHTING } from '../lighting';
 import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
 import { addClump, addPineBoughs } from './foliage';
-import { kit, Parts, wellWater } from './index';
+import { kit, Parts, torchFlame, wellWater } from './index';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -73,10 +73,13 @@ const PIECES: Record<string, () => Object3D> = {
 	toadstool: () => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed: 4 }),
 	giantToadstool: () => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed: 5 }),
 	burntToadstool: () => kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed: 4, burnt: true }),
+	burntTent: () => kit.burntTent({ w: 2.2, d: 1.8, h: 0.3, seed: 4 }),
 	rootBall: () => kit.rootBall({ w: 1.8, d: 1.6, h: 1.2, seed: 4 }),
 	fallenCrown: () => kit.fallenCrown({ w: 1.4, d: 1.2, h: 0.7, seed: 4 }),
 	greatTrunk: () => kit.log({ w: 10, d: 1, h: 0.9, seed: 4 }),
 };
+
+const triangles = (o: Object3D) => meshes(o).reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
 
 describe('kit', () => {
 	it.each(Object.keys(PIECES))('%s is one mesh, deterministic per seed', (name) => {
@@ -126,6 +129,29 @@ describe('kit', () => {
 			expect.soft(box.min.y, `${name} bottom`).toBeGreaterThanOrEqual(-0.35);
 			expect.soft(box.max.y, `${name} top`).toBeLessThanOrEqual(fp.h * tall);
 		}
+	});
+
+	it('fills the block it stands for, neither short of it nor spilling over', () => {
+		// Solid blocks the heir walks round: what is drawn has to match what stops them.
+		const cases: [string, (seed: number) => Object3D, { w: number; d: number }][] = [
+			['toadstool', (seed) => kit.toadstool({ w: 0.7, d: 0.7, h: 0.5, seed }), { w: 0.7, d: 0.7 }],
+			['giant toadstool', (seed) => kit.toadstool({ w: 1.1, d: 1.1, h: 1.2, seed }), { w: 1.1, d: 1.1 }],
+			['burnt toadstool', (seed) => kit.toadstool({ w: 0.5, d: 0.5, h: 0.15, seed, burnt: true }), { w: 0.5, d: 0.5 }],
+			['burnt tent', (seed) => kit.burntTent({ w: 2.2, d: 1.8, h: 0.3, seed }), { w: 2.2, d: 1.8 }],
+		];
+		for (const [name, make, f] of cases) {
+			for (const seed of [1, 2, 3, 4, 5, 6]) {
+				const size = new Box3().setFromObject(make(seed)).getSize(new Vector3());
+				for (const [axis, got, want] of [['width', size.x, f.w], ['depth', size.z, f.d]] as const) {
+					expect.soft(got / want, `${name} ${seed} ${axis}`).toBeGreaterThan(0.88);
+					expect.soft(got / want, `${name} ${seed} ${axis}`).toBeLessThan(1.25);
+				}
+			}
+		}
+	});
+
+	it('keeps a torch cheap, since every indoor door has two', () => {
+		for (const seed of [1, 2, 3]) expect(triangles(kit.torch({ seed })) + torchFlame().getAttribute('position').count / 3).toBeLessThanOrEqual(700);
 	});
 
 	it('keeps the sun off the floor inside a house, which shows when the house fades', () => {
@@ -289,7 +315,6 @@ describe('kit', () => {
 });
 
 describe('plants', () => {
-	const triangles = (o: Object3D) => meshes(o).reduce((n, m) => n + m.geometry.getAttribute('position').count / 3, 0);
 	const seeds = [1, 2, 3, 4, 5, 6, 7, 8];
 
 	it.each([

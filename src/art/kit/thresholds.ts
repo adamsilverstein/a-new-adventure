@@ -1,55 +1,51 @@
 import { Rng } from '@core/rng';
-import { type BufferGeometry, type Group } from 'three';
+import { type BufferGeometry, type Group, OctahedronGeometry } from 'three';
 import { tapered } from '../creatures/shapes';
 import { PALETTE } from '../palette';
 import { leaf } from './buildings/shapes';
 import { addStone, hewn, soup } from './carve';
-import { hoop, stud, turned } from './joinery';
+import { hoop, turned } from './joinery';
 import { limb } from './foliage';
 import { Parts, shape } from './parts';
 import { piece } from './piece';
-import { addBark, lie } from './timber';
 
 /** What marks a doorway: indoor torches, path stones, and what a changed room spills over its threshold. */
 
 type V3 = [number, number, number];
 const TAU = Math.PI * 2;
 
-/** An iron-basket torch on a rough post wedged with stones, its coals at 1.5 m. The flame is `torchFlame`. */
+/** An iron-basket torch on a hewn post wedged with stones, its coals at 1.5 m. The flame is `torchFlame`. */
 export function torch({ seed = 1 }: { seed?: number } = {}): Group {
 	const p = new Parts(seed);
 	const { rng } = p;
-	addBark(p, lie([0, 0, 0]), { length: 0.5, from: 0.085, to: 0.072, plates: 7, rows: 2 });
-	p.add(tapered([[0, 0.48, 0], [0.012, 0.8, 0.008], [-0.008, 1.12, 0], [0, 1.44, 0]], 0.064, 0.054, 5, 7), { color: PALETTE.timberDark, top: 0x9a663c, tint: 0.12 });
-	// A leather grip, wound tight, and iron where the basket is fixed.
-	for (let i = 0; i < 4; i++) p.add(hoop(0.064, 0.86 + i * 0.044, 0.036, 0.008, 7), { color: 0x4a2a1c, top: 0x7a4a30 });
-	for (const y of [1.22, 1.4]) p.add(hoop(0.06, y, 0.045, 0.014, 7), { color: PALETTE.iron, tint: 0.1 });
-	p.add(stud(0.016), { color: 0xaca69c, at: [0, 1.22, 0.07] });
-	p.add(turned([[0.05, 1.42], [0.125, 1.47], [0.13, 1.5]], 8), { color: 0x2c2828, top: PALETTE.iron });
+	p.add(tapered([[0, 0, 0], [0.012, 0.5, 0.008], [-0.008, 1, 0], [0, 1.44, 0]], 0.082, 0.054, 3, 6), { color: PALETTE.timberDark, top: 0x9a663c, tint: 0.14 });
+	// A leather grip, and iron where the basket is fixed.
+	p.add(hoop(0.064, 0.92, 0.17, 0.01, 6), { color: 0x4a2a1c, top: 0x7a4a30 });
+	p.add(hoop(0.06, 1.36, 0.07, 0.014, 6), { color: PALETTE.iron, tint: 0.1 });
+	p.add(turned([[0.05, 1.42], [0.125, 1.47], [0.13, 1.5]], 6), { color: 0x2c2828, top: PALETTE.iron });
 	for (let i = 0; i < 6; i++) {
 		const a = (i / 6) * TAU;
 		const on = (r: number, y: number): V3 => [Math.sin(a) * r, y, Math.cos(a) * r];
-		p.add(tapered([on(0.055, 1.4), on(0.13, 1.48), on(0.155, 1.6), on(0.175, 1.72)], 0.014, 0.008, 4, 4), { color: 0x2c2828, top: 0x6a6466 });
+		p.add(tapered([on(0.12, 1.46), on(0.158, 1.6), on(0.185, 1.72)], 0.016, 0.009, 2, 3), { color: 0x2c2828, top: 0x6a6466 });
 	}
-	p.add(hoop(0.153, 1.6, 0.026, 0.008, 12), { color: PALETTE.iron, tint: 0.1 });
-	for (let i = 0; i < 5; i++) {
-		const a = i * 1.3;
-		const s = 0.07 + rng.next() * 0.02;
-		addStone(p, hewn(rng, { w: s * 1.3, d: s, h: s, sides: 5, shoulders: 2, chips: 0 }), { color: i % 2 ? 0x2a1c18 : PALETTE.ember, top: i % 2 ? 0x5a3426 : 0xffb850, at: [Math.sin(a) * 0.065, 1.48, Math.cos(a) * 0.065] });
+	p.add(hoop(0.16, 1.6, 0.028, 0.008, 8), { color: PALETTE.iron, tint: 0.1 });
+	for (let i = 0; i < 3; i++) {
+		const a = i * 2.1;
+		p.add(shape('torch:coal', () => new OctahedronGeometry(0.055, 0)), { color: PALETTE.ember, top: 0xffb850, at: [Math.sin(a) * 0.07, 1.5, Math.cos(a) * 0.07], rot: [a, a, 0] });
 	}
-	for (let i = 0; i < 5; i++) {
-		const a = ((i + rng.next() * 0.3) / 5) * TAU;
-		addStone(p, hewn(rng, { w: 0.15, d: 0.12, h: 0.1 + rng.next() * 0.05, sides: 5, shoulders: 2, chips: 0.3 }), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12], rot: [0, a, 0] });
+	for (let i = 0; i < 4; i++) {
+		const a = ((i + rng.next() * 0.3) / 4) * TAU;
+		addStone(p, hewn(rng, { w: 0.17, d: 0.13, h: 0.1 + rng.next() * 0.05, sides: 4, shoulders: 1, chips: 0 }), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [Math.sin(a) * 0.12, 0, Math.cos(a) * 0.12], rot: [0, a, 0] });
 	}
 	return piece('kit:torch', p);
 }
 
-/** The torch's flame, tongues of it round a tall one. Its colours are greys to multiply the caller's, so it can go colour-safe. */
+/** The torch's flame, tongues of it round a tall one. Near white, to multiply the caller's colour, so it can go colour-safe. */
 export function torchFlame(): BufferGeometry {
 	return shape('torch:flame', () => {
 		const p = new Parts(1);
-		for (const [x, z, tall, wide, bend] of [[0, 0, 0.47, 0.105, 0.04], [0.085, 0.04, 0.29, 0.06, 0.05], [-0.09, 0.03, 0.34, 0.065, -0.045], [0.01, -0.09, 0.3, 0.06, 0.03], [-0.02, 0.095, 0.23, 0.055, -0.04]] as const) {
-			p.add(tapered([[x * 0.6, 0, z * 0.6], [x + bend, tall * 0.3, z], [x - bend * 0.4, tall * 0.68, z], [x + bend * 0.7, tall, z]], wide, 0.004, 5, 6), { color: 0xffffff, top: 0xc8c8c8, tint: 0.07 });
+		for (const [x, z, tall, wide, bend] of [[0, 0, 0.52, 0.155, 0.035], [0.1, 0.05, 0.33, 0.085, 0.05], [-0.1, 0.05, 0.38, 0.09, -0.045], [0, -0.1, 0.32, 0.08, 0.03]] as const) {
+			p.add(tapered([[x * 0.7, 0, z * 0.7], [x + bend, tall * 0.35, z], [x - bend * 0.4, tall * 0.7, z], [x + bend * 0.7, tall, z]], wide, 0.004, 4, 6), { color: 0xffffff, top: 0xf0f0f0, tint: 0.03 });
 		}
 		return p.build('flame').geometry;
 	});

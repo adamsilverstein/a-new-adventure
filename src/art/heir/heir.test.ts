@@ -1,5 +1,5 @@
 import type { HeirLook } from '@core/types';
-import { SkinnedMesh, Vector3 } from 'three';
+import { type BufferAttribute, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { bodyFor, LOOK_PARAMS } from './body';
 import { buildHeir } from './build';
@@ -125,6 +125,41 @@ describe('buildHeir', () => {
 			}
 			// The cape flung out in a dash stretches most, about 0.11 m on the adult.
 			expect(worst).toBeLessThan(0.13);
+			heir.dispose();
+		}
+	});
+
+	it('draws its faces from back to front, so the see-through ghost shows his front', () => {
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			const pos = heir.mesh.geometry.getAttribute('position');
+			let last = -Infinity;
+			let backwards = 0;
+			for (let i = 0; i < pos.count; i += 3) {
+				const z = (pos.getZ(i) + pos.getZ(i + 1) + pos.getZ(i + 2)) / 3;
+				if (z < last - 1e-6) backwards++;
+				last = z;
+			}
+			expect(backwards).toBe(0);
+			heir.dispose();
+		}
+	});
+
+	it('holds the sword in the fist, its point 0.76 m down the tilted blade', () => {
+		const hand = BONES.findIndex(([name]) => name === 'Hand.R');
+		for (const age of ['young', 'adult', 'old'] as const) {
+			const heir = buildHeir(lookFor(5, 2, age));
+			const { position, skinIndex, skinWeight } = heir.mesh.geometry.attributes;
+			const toHand = heir.mesh.skeleton.boneInverses[hand]!;
+			const tip = new Vector3();
+			for (let i = 0; i < position!.count; i++) {
+				if (skinIndex!.getX(i) !== hand || skinWeight!.getX(i) !== 1) continue;
+				const v = new Vector3().fromBufferAttribute(position as BufferAttribute, i).applyMatrix4(toHand);
+				if (v.y < tip.y) tip.copy(v);
+			}
+			expect(tip.x).toBeCloseTo(0, 2);
+			expect(tip.y).toBeCloseTo(-0.756, 2);
+			expect(tip.z).toBeCloseTo(0.271, 2);
 			heir.dispose();
 		}
 	});

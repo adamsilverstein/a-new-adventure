@@ -136,8 +136,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 		const m = new Mesh(starGeometry, STAR);
 		const a = (i / 3) * Math.PI * 2;
 		m.position.set(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35);
-		// Facing out, and up at the camera.
-		m.rotation.set(-0.8, Math.PI / 2 - a, 0, 'YXZ');
+		// Flat, so the camera above sees each one whole all the way round.
+		m.rotation.x = -Math.PI / 2;
 		stars.add(m);
 	}
 	group.add(stars);

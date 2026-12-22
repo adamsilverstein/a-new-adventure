@@ -8,10 +8,8 @@ import {
 	AdditiveBlending,
 	BoxGeometry,
 	type BufferGeometry,
-	ConeGeometry,
 	CylinderGeometry,
 	Group,
-	IcosahedronGeometry,
 	type Material,
 	Mesh,
 	MeshBasicMaterial,
@@ -327,7 +325,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: v.w, d: v.d, h, seed });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -540,7 +538,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const stone = new Group();
 			stone.name = `door-seal:${door.id}`;
 			local.add(stone);
-			mesh(new BoxGeometry(w + 0.3, h, 0.4), mats.sealSlab, stone).position.set(0, h / 2, 0.05);
+			const slabStone = kit.sealSlab({ w: w + 0.3, h, seed: seedOf(`seal:${door.id}`) });
+			slabStone.position.z = 0.05;
+			stone.add(slabStone);
 			const ring = new Group();
 			ring.name = 'door-seal-rune';
 			ring.position.set(0, h * 0.55, 0.27);
@@ -660,29 +660,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return visual;
 	}
 
-	/** A timber arch with leaves on top, so the way into the forest reads from across the room. */
+	/** Two trunks grown together in leaf, so the way into the forest reads from across the room. */
 	function buildForestGate(local: Group, w: number, side: WallSide): void {
-		const gate = new Group();
+		const gate = kit.forestGate({ w, seed: seedOf('forest-gate') });
 		gate.name = 'forest-gate';
 		// Stood just inside the wall, so its top stays on screen behind a north door.
-		gate.position.z = 0.5;
+		gate.position.z = 0.5 - WALL_THICKNESS / 2;
+		gate.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side }));
 		local.add(gate);
-		const postH = 3.3;
-		for (const sx of [-1, 1]) {
-			const post = mesh(new BoxGeometry(0.4, postH, 0.4), mats.bark, gate);
-			post.position.set(sx * (w / 2 + 0.55), postH / 2, -WALL_THICKNESS / 2);
-			post.userData.cutaway = { side };
-			const tuft = mesh(new IcosahedronGeometry(0.7, 0), mats.leaf, gate);
-			tuft.position.set(sx * (w / 2 + 0.55), postH + 0.3, -WALL_THICKNESS / 2);
-			tuft.userData.cutaway = { side };
-		}
-		const beam = mesh(new BoxGeometry(w + 2, 0.35, 0.5), mats.bark, gate);
-		beam.position.set(0, postH - 0.2, -WALL_THICKNESS / 2);
-		beam.userData.cutaway = { side };
-		const crown = mesh(new IcosahedronGeometry(0.9, 0), mats.leaf, gate);
-		crown.position.set(0, postH + 0.4, -WALL_THICKNESS / 2);
-		crown.scale.set(1.6, 0.8, 0.8);
-		crown.userData.cutaway = { side };
 	}
 
 	/** Round stone well with a little roof and a bucket on its rope: a landmark the eye finds at once. */
@@ -707,7 +692,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		board.position.set(at.x, 0, at.z);
 		group.add(board);
 		const postH = 1.4 + arms.length * 0.5;
-		mesh(new CylinderGeometry(0.08, 0.1, postH, 8), mats.doorFrame, board).position.y = postH / 2;
+		board.add(kit.signpost({ h: postH, seed: seedOf('tell-board') }));
 		collider(rapier.ColliderDesc.cylinder(postH / 2, 0.12), Layer.static, at.x, postH / 2, at.z);
 		arms.forEach(({ door, tell }, i) => {
 			const target = doorPosition(def, door);
@@ -717,14 +702,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			arm.position.y = postH - 0.25 - i * 0.5;
 			arm.rotation.y = yaw;
 			board.add(arm);
-			// Plank pointing along +z (towards the door), with an arrow tip.
-			const plank = kit.plank({ w: 1.3, h: 0.28, d: 0.12, seed: seedOf(`arm:${door.id}`) });
-			plank.rotation.y = Math.PI / 2;
-			plank.position.z = 0.65;
-			arm.add(plank);
-			const tip = mesh(new ConeGeometry(0.22, 0.35, 3), mats.barricade, arm);
-			tip.rotation.x = Math.PI / 2;
-			tip.position.z = 1.45;
+			arm.add(kit.signArm({ seed: seedOf(`arm:${door.id}`) }));
 			const icon = tellIcon(tell.kind, mats);
 			icon.group.scale.setScalar(0.8);
 			icon.group.position.set(0, 0.45, 1.25);
@@ -853,44 +831,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			default: {
 				// Cracked wall: a section of masonry, lighter than the wall round it, split by a deep
 				// crack, with stones working loose from its face and top and grit at its foot.
-				const wallMat = mats.crackedWall.clone();
-				ownedMaterials.push(wallMat);
-				// A little lower than the wall either side, so the weak spot shows in silhouette.
-				const slabMesh = mesh(new BoxGeometry(3, 2.5, 0.6), wallMat, obj);
-				slabMesh.position.y = 1.25;
-				slabMesh.userData.cutaway = { side: 'interior' };
-				for (const face of [-1, 1]) {
-					const z = face * 0.31;
-					crackPath(obj, CRACK_MAIN, z, 0.13);
-					// A stone already fallen out leaves a dark hole; others jut proud of the face.
-					mesh(new BoxGeometry(0.42, 0.26, 0.04), mats.crack, obj).position.set(0.62, 2.05, z);
-					for (const [x, y, w, h, rz] of LOOSE_STONES) {
-						const stone = mesh(new BoxGeometry(w, h, 0.16), mats.wall, obj);
-						stone.position.set(x, y, face * 0.36);
-						stone.rotation.z = rz;
-					}
-				}
+				const wall = kit.crackedWall({ loose: LOOSE_STONES, seed: seedOf(prop.id) });
+				wall.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: 'interior' }));
+				obj.add(wall);
 				// The main crack is there from the start; each hit opens the next branch off it, on both faces.
-				for (const branch of CRACK_BRANCHES) for (const face of [-1, 1]) cracks.push(crackPath(obj, branch, face * 0.31, 0.09, false));
-				// Top course askew, so the outline is broken against the wall behind.
-				for (const [x, rz, s] of [
-					[-0.95, 0.25, 0.5],
-					[-0.2, -0.12, 0.42],
-					[0.9, 0.35, 0.36],
-				] as const) {
-					const top = mesh(new BoxGeometry(s, s * 0.55, 0.5), mats.crackedWall, obj);
-					top.position.set(x, 2.5 + s * 0.2, 0);
-					top.rotation.z = rz;
-				}
-				for (const [x, z] of [
-					[-0.9, 0.6],
-					[0.4, -0.65],
-					[1.1, 0.6],
-					[-0.2, 0.7],
-					[0.6, 0.85],
-				] as const) {
-					mesh(new BoxGeometry(0.35, 0.18, 0.3), mats.rubble, obj).position.set(x, 0.09, z);
-				}
+				// They stand clear of the stones' faces.
+				for (const face of [-1, 1]) crackPath(obj, CRACK_MAIN, face * 0.345, 0.13);
+				for (const branch of CRACK_BRANCHES) for (const face of [-1, 1]) cracks.push(crackPath(obj, branch, face * 0.345, 0.09, false));
 				c = collider(rapier.ColliderDesc.cuboid(1.5, 1.25, 0.3), Layer.breakable, prop.x, 1.25, prop.z, rot);
 				// Hit along the wall's face like the rotten log, not from 1.5 m in front of it.
 				radius = 0.5;
@@ -960,19 +907,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	/** What's left of a broken cracked wall: low rubble you can walk past. */
 	function wallRemains(prop: PropDef): void {
 		const rot = prop.rotation ?? 0;
-		const remains = new Group();
+		const remains = kit.wallRemains({ seed: seedOf(prop.id) });
 		remains.name = `remains:${prop.id}`;
 		remains.position.set(prop.x, 0, prop.z);
 		remains.rotation.y = rot;
 		group.add(remains);
-		for (const [x, z, s] of [
-			[-1.3, 0.2, 0.4],
-			[1.25, -0.1, 0.5],
-			[-0.4, 0.7, 0.25],
-			[0.6, -0.8, 0.3],
-		] as const) {
-			mesh(new BoxGeometry(s, s * 0.6, s), mats.rubble, remains).position.set(x, s * 0.3, z);
-		}
 	}
 
 	function buildChest(prop: PropDef): void {

@@ -21,6 +21,7 @@ container.appendChild(renderer.domElement);
 type Area = 'village' | 'forest';
 const PIECES: Record<string, (area: Area) => Object3D> = {
 	house: () => kit.house({ w: 7, d: 5, h: 3.5, seed: 3 }),
+	'thatched house': () => kit.house({ w: 10, d: 5, h: 3.5, seed: 33 }),
 	'stone wall': () => kit.stoneWall({ w: 6, d: 0.5, h: 3, seed: 2 }),
 	'low wall': () => kit.stoneWall({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
 	column: () => kit.column({ w: 0.8, d: 0.8, h: 2.4 }),
@@ -46,6 +47,23 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 		g.add(d.frame, d.leaf);
 		d.leaf.position.set(-1, 0, -0.25);
 		d.leaf.rotation.y = 0.6;
+		return g;
+	},
+	signpost: () => {
+		const g = new Group();
+		const arm = kit.signArm();
+		arm.position.y = 2.1;
+		arm.rotation.y = 1.2;
+		g.add(kit.signpost({ h: 2.4 }), arm);
+		return g;
+	},
+	'cracked wall': () => kit.crackedWall({ loose: [[-0.85, 1.95, 0.5, 0.3, 0.12], [0.85, 1.35, 0.45, 0.28, -0.18], [-0.55, 0.65, 0.5, 0.3, -0.08]] }),
+	'wall remains': () => kit.wallRemains(),
+	'seal slab': () => kit.sealSlab({ w: 2.3, h: 2.9 }),
+	'forest gate': () => kit.forestGate({ w: 2 }),
+	plank: () => {
+		const g = kit.plank({ w: 2.4 });
+		g.position.y = 0.5;
 		return g;
 	},
 	tent: () => kit.tent({ w: 2.6, d: 2.2, h: 2, seed: 1 }),

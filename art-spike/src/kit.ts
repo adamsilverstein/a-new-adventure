@@ -181,6 +181,24 @@ const ENEMIES: Record<string, () => Object3D> = {
 };
 Object.assign(PIECES, ENEMIES);
 
+/** Trees, bushes and ground scatter, burnt ones too, shot with `KIT_SET=plants`. */
+const PLANTS: Record<string, () => Object3D> = {
+	'plant leafy': () => withHeir(kit.tree({ height: 4.2, seed: 2 })),
+	'plant pine': () => withHeir(kit.tree({ height: 4.5, pine: true, seed: 5 })),
+	'plant dead': () => withHeir(kit.grove({ w: 1.2, d: 1.2, h: 3, seed: 5, burnt: true })),
+	'plant bramble': () => withHeir(kit.bramble({ seed: 3 })),
+	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, 'forest'),
+	'plant line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
+	'plant line burnt': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3, burnt: true }),
+	'plant hedge': () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
+	'plant thicket': () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2 }),
+	'plant thicket burnt': () => kit.thicket({ w: 5, d: 3, h: 1.6, seed: 2, burnt: true }),
+	'plant scatter village': () => kit.scatter({ w: 9, d: 9, area: 'village', seed: 3 }),
+	'plant scatter forest': () => kit.scatter({ w: 9, d: 9, area: 'forest', seed: 3 }),
+	'plant scatter burnt': () => kit.scatter({ w: 9, d: 9, seed: 3, burnt: true }),
+};
+Object.assign(PIECES, PLANTS);
+
 /** Villagers as story/ places them, front and back, shot with `KIT_SET=villagers`. */
 const VILLAGERS: Record<string, () => Object3D> = {};
 const ROLES = ['elder', 'child', 'shopkeeper', 'widow', 'woodcutter', 'ferryman', 'miller', 'miller-child', 'fisher-child'];
@@ -381,6 +399,7 @@ window.__kit = {
 	names: Object.keys(PIECES),
 	river: Object.keys(RIVER),
 	enemies: Object.keys(ENEMIES),
+	plants: Object.keys(PLANTS),
 	villagers: Object.keys(VILLAGERS),
 	props: Object.keys(PROPS),
 	show,

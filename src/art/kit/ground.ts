@@ -1,7 +1,8 @@
-import { BoxGeometry, Color, ConeGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, OctahedronGeometry, PlaneGeometry } from 'three';
+import { BoxGeometry, Color, ConeGeometry, CylinderGeometry, Float32BufferAttribute, Group, IcosahedronGeometry, Mesh, OctahedronGeometry, PlaneGeometry, SphereGeometry } from 'three';
 import { materials } from '../materials';
 import { PALETTE } from '../palette';
 import { addEarthWall } from './earth';
+import { fallenLeafShape, fernShape, limb, petalShape, tuftShape } from './foliage';
 import type { Area } from './nature';
 import { lumpy, Parts, patches, shape } from './parts';
 
@@ -77,12 +78,14 @@ export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = 
 	const p = new Parts(seed);
 	const count = Math.round(w * d * (area === 'forest' ? 0.12 : 0.09));
 	const blocked = (x: number, z: number) => avoid.some((r) => Math.abs(x - r.x) < r.w / 2 + 0.4 && Math.abs(z - r.z) < r.d / 2 + 0.4);
-	const blade = shape('scatter:blade', () => new ConeGeometry(0.05, 0.36, 3));
-	const stem = shape('scatter:stem', () => new ConeGeometry(0.015, 0.2, 3));
-	const bloom = shape('scatter:bloom', () => new OctahedronGeometry(0.06, 0));
-	const cap = shape('scatter:cap', () => new ConeGeometry(0.08, 0.06, 5));
-	const foot = shape('scatter:foot', () => new ConeGeometry(0.02, 0.09, 4));
-	const leaf = shape('scatter:leaf', () => new PlaneGeometry(0.18, 0.12).rotateX(-Math.PI / 2));
+	const tufts = [0, 1, 2].map((k) => shape(`scatter:tuft:${k}`, () => tuftShape(6 + k, 17 + k)));
+	const ferns = [0, 1].map((k) => shape(`scatter:fern:${k}`, () => fernShape(6, 23 + k)));
+	const stem = shape('scatter:stem', () => new ConeGeometry(0.014, 0.2, 3, 1, true));
+	const petals = shape('scatter:petals', () => petalShape(6));
+	const heart = shape('scatter:heart', () => new OctahedronGeometry(0.026, 0));
+	const cap = shape('scatter:cap', () => new SphereGeometry(0.08, 6, 3, 0, Math.PI * 2, 0, Math.PI / 2));
+	const foot = shape('scatter:foot', () => new CylinderGeometry(0.016, 0.026, 0.1, 4, 1, true));
+	const leaf = shape('scatter:leaf', fallenLeafShape);
 	const pebbles = [0, 1, 2].map((k) => shape(`scatter:pebble:${k}`, () => lumpy(new IcosahedronGeometry(0.1, 0), 0.25, 31 + k)));
 	for (let i = 0; i < count; i++) {
 		const x = (p.rng.next() - 0.5) * (w - 1);
@@ -90,31 +93,40 @@ export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = 
 		if (blocked(x, z)) continue;
 		const roll = p.rng.next();
 		if (roll < 0.55) {
-			// Tuft: three blades.
-			for (let k = 0; k < 3; k++) {
-				p.add(blade, {
-					color: area === 'forest' ? PALETTE.leafDark : PALETTE.grassDeep,
-					top: area === 'forest' ? PALETTE.moss : PALETTE.meadow,
-					at: [x + (k - 1) * 0.07, 0.15, z + (p.rng.next() - 0.5) * 0.08],
-					rot: [(p.rng.next() - 0.5) * 0.5, 0, (k - 1) * 0.35],
-					scale: [1, 0.85 + p.rng.next() * 0.4, 1],
-				});
-			}
+			const size = 0.85 + p.rng.next() * 0.45;
+			const turn: [number, number, number] = [0, p.rng.next() * 6, 0];
+			if (area === 'forest' && p.rng.next() < 0.4) p.add(ferns[i % 2]!, { color: PALETTE.leafDark, top: PALETTE.moss, tint: 0.14, at: [x, 0, z], rot: turn, scale: [size, size, size] });
+			else p.add(tufts[i % 3]!, { color: area === 'forest' ? PALETTE.leafDark : PALETTE.grassDeep, top: area === 'forest' ? PALETTE.moss : PALETTE.meadow, tint: 0.12, at: [x, 0, z], rot: turn, scale: [size, size, size] });
 		} else if (roll < 0.8) {
+			const a = p.rng.next() * 6;
 			if (area === 'forest') {
-				p.add(cap, { color: p.rng.next() < 0.5 ? PALETTE.mushroom : 0xd8b07a, at: [x, 0.11, z] });
-				p.add(foot, { color: 0xf0e4c8, at: [x, 0.045, z] });
+				// A mushroom, with a small one at its foot.
+				const colour = p.rng.next() < 0.5 ? PALETTE.mushroom : 0xd8b07a;
+				for (const [off, s] of [[0, 1], [0.12, 0.6]] as const) {
+					const at = [x + Math.sin(a) * off, z + Math.cos(a) * off] as const;
+					p.add(cap, { color: colour, top: colour === PALETTE.mushroom ? 0xe88a70 : 0xecca98, at: [at[0], 0.09 * s, at[1]], scale: [s, s * 0.8, s] });
+					p.add(foot, { color: 0xf0e4c8, at: [at[0], 0.045 * s, at[1]], scale: [s, s, s] });
+				}
 			} else {
+				// Two blooms on leaning stems, in a little grass.
 				const flower = [0xf4f0e0, 0xf0d050, 0xe87a8a, 0x9a8ae0][Math.floor(p.rng.next() * 4)] ?? 0xffffff;
-				p.add(stem, { color: PALETTE.grassDeep, at: [x, 0.1, z] });
-				p.add(bloom, { color: flower, at: [x, 0.22, z] });
+				for (const [off, h] of [[0, 1], [0.13, 0.72]] as const) {
+					const [fx, fz] = [x + Math.sin(a) * off, z + Math.cos(a) * off];
+					p.add(stem, { color: PALETTE.grassDeep, at: [fx, 0.1 * h, fz], scale: [1, h, 1] });
+					p.add(petals, { color: flower, at: [fx, 0.19 * h, fz], rot: [0.25, a + off, 0] });
+					p.add(heart, { color: flower === 0xf0d050 ? 0xb87a2a : 0xf0c040, at: [fx, 0.2 * h, fz] });
+				}
 			}
 		} else if (area === 'forest') {
-			// A fallen leaf.
-			p.add(leaf, { color: [0xc0703a, 0xd8a040, 0x8a5a2a][Math.floor(p.rng.next() * 3)] ?? 0xc0703a, at: [x, 0.012, z], rot: [0, p.rng.next() * 3, 0] });
+			// Fallen leaves, in twos.
+			for (let k = 0; k < 2; k++) {
+				p.add(leaf, { color: [0xc0703a, 0xd8a040, 0x8a5a2a][Math.floor(p.rng.next() * 3)] ?? 0xc0703a, at: [x + k * 0.2, 0, z + (p.rng.next() - 0.5) * 0.25], rot: [0, p.rng.next() * 6, 0] });
+			}
 		} else {
+			// A pebble and a chip off it.
 			const s = 0.7 + p.rng.next() * 0.6;
-			p.add(pebbles[i % 3]!, { color: PALETTE.stone, top: 0xc8bcae, at: [x, 0.03, z], scale: [1.3 * s, 0.5 * s, s] });
+			p.add(pebbles[i % 3]!, { color: PALETTE.stone, top: 0xc8bcae, tint: 0.1, at: [x, 0.03, z], rot: [0, s * 9, 0], scale: [1.3 * s, 0.6 * s, s] });
+			p.add(pebbles[(i + 1) % 3]!, { color: PALETTE.stoneDark, top: PALETTE.stone, tint: 0.1, at: [x + 0.15 * s, 0.015, z + 0.08], scale: [0.55 * s, 0.35 * s, 0.5 * s] });
 		}
 	}
 	// Double-sided: fallen leaves are single planes.
@@ -133,9 +145,10 @@ function ashScatter({ w, d, seed, avoid }: { w: number; d: number; seed: number;
 	const count = Math.round(w * d * 0.12);
 	const blocked = (x: number, z: number) => avoid.some((r) => Math.abs(x - r.x) < r.w / 2 + 0.4 && Math.abs(z - r.z) < r.d / 2 + 0.4);
 	const drift = shape('ash:drift', () => lumpy(new IcosahedronGeometry(0.3, 0), 0.3, 7));
-	const stick = shape('ash:stick', () => new BoxGeometry(0.5, 0.05, 0.06));
+	const stick = shape('ash:stick', () => limb([[-0.28, 0, 0], [0, 0.02, 0.03], [0.26, 0, -0.02]], 0.04, 0.014));
+	const twig = shape('ash:twig', () => limb([[0.02, 0.02, 0.03], [0.17, 0.03, 0.16]], 0.022, 0));
 	const ember = shape('ash:ember', () => new OctahedronGeometry(0.05, 0));
-	const blade = shape('scatter:blade', () => new ConeGeometry(0.05, 0.36, 3));
+	const tuft = shape('ash:tuft', () => tuftShape(5, 29));
 	for (let i = 0; i < count; i++) {
 		const x = (p.rng.next() - 0.5) * (w - 1);
 		const z = (p.rng.next() - 0.5) * (d - 1);
@@ -145,17 +158,19 @@ function ashScatter({ w, d, seed, avoid }: { w: number; d: number; seed: number;
 			const s = 0.35 + p.rng.next() * 0.5;
 			p.add(drift, { color: 0x5e5852, top: 0x8a847c, at: [x, 0.0, z], scale: [s * 1.4, 0.08, s], rot: [0, p.rng.next() * 3, 0] });
 		} else if (roll < 0.65) {
-			p.add(stick, { color: 0x1a1410, top: 0x3a302a, at: [x, 0.03, z], rot: [0, p.rng.next() * 3, (p.rng.next() - 0.5) * 0.3] });
+			// A charred branch and its fork.
+			const rot: [number, number, number] = [0, p.rng.next() * 6, 0];
+			p.add(stick, { color: 0x1a1410, top: 0x3a302a, at: [x, 0.03, z], rot });
+			p.add(twig, { color: 0x1a1410, top: 0x3a302a, at: [x, 0.03, z], rot });
 		} else if (roll < 0.85) {
 			p.add(ember, { color: PALETTE.ember, top: 0xffd080, at: [x, 0.03, z], scale: [1, 0.5, 1] });
 		} else {
 			// A dead tuft, scorched brown.
-			for (let k = 0; k < 3; k++) {
-				p.add(blade, { color: 0x3a2a1a, top: 0x8a6a3a, at: [x + (k - 1) * 0.07, 0.12, z], rot: [0, 0, (k - 1) * 0.5], scale: [1, 0.6, 1] });
-			}
+			p.add(tuft, { color: 0x3a2a1a, top: 0x8a6a3a, at: [x, 0, z], rot: [0, p.rng.next() * 6, 0], scale: [1.1, 0.7, 1.1] });
 		}
 	}
-	const mesh = p.build('kit:scatter');
+	// Double-sided, for the dead blades.
+	const mesh = p.build('kit:scatter', materials.cloth);
 	mesh.castShadow = false;
 	mesh.userData.noCutaway = true;
 	return mesh;

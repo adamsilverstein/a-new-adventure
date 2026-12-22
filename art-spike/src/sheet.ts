@@ -8,7 +8,7 @@ import { CircleGeometry, Mesh, NeutralToneMapping, PerspectiveCamera, Scene, Tim
  * game's lights, at the game's camera. Driven by scripts/sheet.mjs.
  * ?ages=young,adult,old&seed=1&area=village
  */
-type CameraMode = 'game' | 'close' | 'portrait';
+type CameraMode = 'game' | 'close' | 'portrait' | 'above' | 'face';
 
 const params = new URLSearchParams(location.search);
 const container = document.getElementById('view')!;
@@ -61,6 +61,16 @@ function setCamera(mode: CameraMode) {
 		camera.fov = 40;
 		camera.position.set(0, 16.5 * Math.sin(p), 16.5 * Math.cos(p));
 		camera.lookAt(0, 0, 0);
+	} else if (mode === 'above') {
+		// The game's pitch, close up.
+		const p = (52 * Math.PI) / 180;
+		camera.fov = 30;
+		camera.position.set(0, 0.8 + 5 * Math.sin(p), 5 * Math.cos(p));
+		camera.lookAt(0, 0.8, 0);
+	} else if (mode === 'face') {
+		camera.fov = 12;
+		camera.position.set(0, 2, 5);
+		camera.lookAt(0, 1.45, 0);
 	} else if (mode === 'close') {
 		camera.fov = 30;
 		camera.position.set(0, 1.9, 7);

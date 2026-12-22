@@ -5,7 +5,7 @@
  *
  *   node src/systems/audio/tools/render-river.mjs <out-dir>
  *
- * Prints each file's level (RMS after the first 3 s) and how far the blend
+ * Prints each file's level (RMS from 3 s to 44 s, so the guest's rest is left out) and how far the blend
  * sits from the code-built river, the figure `RECORDED_GAIN` is set from.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -50,7 +50,7 @@ try {
 				let peak = 0;
 				for (let c = 0; c < buf.numberOfChannels; c++) {
 					const d = buf.getChannelData(c);
-					for (let i = 3 * buf.sampleRate; i < d.length; i++) {
+					for (let i = 3 * buf.sampleRate; i < Math.min(d.length, 44 * buf.sampleRate); i++) {
 						sum += d[i] * d[i];
 						n++;
 						peak = Math.max(peak, Math.abs(d[i]));

@@ -8,7 +8,7 @@
  *
  * Each sample: its layers cut, trimmed of leading silence, pitched by
  * resampling and placed, then cut to its length with short fades, peaked at
- * -1 dBFS (or the recipe's `peak`) and encoded at 96 kbps.
+ * -1 dBFS (or the recipe's `peak`) and encoded at 96 kbps (or the recipe's `kbps`).
  */
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';

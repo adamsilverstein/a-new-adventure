@@ -63,8 +63,8 @@ export function trollTorso(seed: number): Creature {
 	c.detail(new CylinderGeometry(0.11, 0.05, 0.1, 6), { color: STRAP_TOP, at: [0.665, 0.15, 0.31] });
 	c.detail(new TorusGeometry(0.066, 0.022, 3, 7), { color: RIVER.rope, at: [0.665, 0.105, 0.31], rot: [Math.PI / 2, 0, 0] });
 
-	// Stones along his spine like a ruined wall, mossed at the joints. They and the reeds stay low
-	// enough to leave room over him for his speech bubble at the toll post.
+	// Stones along his spine like a ruined wall, mossed at the joints. All that grows on
+	// his back and head stays low and forward, or it reaches under his speech bubble at the toll post.
 	for (let i = 0; i < 6; i++) {
 		const y = 0.3 + i * 0.15;
 		const z = [-0.55, -0.63, -0.69, -0.71, -0.68, -0.6][i]!;
@@ -76,22 +76,22 @@ export function trollTorso(seed: number): Creature {
 	for (let i = 0; i < 7; i++) {
 		const x = -0.84 + i * 0.28;
 		const y = 1.4 - Math.abs(x) * 0.2;
-		c.detail(lumpy(new SphereGeometry(0.25, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, seed + 20 + i), { color: PALETTE.leafDark, top: i % 2 ? PALETTE.moss : 0x84ac44, at: [x, y - 0.03, -0.25], scale: [1.05, 0.62, 1.45] });
+		c.detail(lumpy(new SphereGeometry(0.25, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.18, seed + 20 + i), { color: PALETTE.leafDark, top: i % 2 ? PALETTE.moss : 0x84ac44, at: [x, y - 0.03, -0.22], scale: [1.05, 0.62, 1.34] });
 		for (let k = 0; k < 3; k++) {
 			const dx = (k - 1) * 0.09;
-			c.detail(...spike([x + dx, y - 0.07, -0.54], [x * 0.2, -1, -0.45], 0.26 + rng.next() * 0.16, 0.075, PALETTE.moss, PALETTE.leafDark, 0.5));
+			c.detail(...spike([x + dx, y - 0.07, -0.52], [x * 0.2, -1, -0.45], 0.26 + rng.next() * 0.16, 0.075, PALETTE.moss, PALETTE.leafDark, 0.5));
 			if (Math.abs(x) > 0.3) c.detail(...spike([x + dx, y - 0.02, 0.1], [x * 0.2, -1, 0.75], 0.2 + rng.next() * 0.12, 0.07, PALETTE.moss, PALETTE.leafDark, 0.5));
 		}
 	}
 	// The outline goes round the moss as one bolster, not round each clump.
-	c.silhouette(loft([[-1.06, 1.2, 0.12, 0.1, 0.06], [-0.86, 1.22, 0.27, 0.19, 0.08], [-0.4, 1.3, 0.36, 0.23, 0.2], [0, 1.36, 0.36, 0.22, 0.2], [0.4, 1.3, 0.36, 0.23, 0.2], [0.86, 1.22, 0.27, 0.19, 0.08], [1.06, 1.2, 0.12, 0.1, 0.06]], 8).rotateY(Math.PI / 2).translate(0, 0, -0.26));
-	for (const [x, z, yaw] of [[-0.72, -0.05, -1.3], [-0.45, -0.3, -2.4], [0.4, -0.3, 2.6]] as const) fern(c, [x, 1.36, z], yaw, 0.4);
+	c.silhouette(loft([[-1.06, 1.18, 0.12, 0.1, 0.06], [-0.86, 1.2, 0.25, 0.17, 0.08], [-0.4, 1.28, 0.31, 0.2, 0.2], [0, 1.34, 0.31, 0.19, 0.2], [0.4, 1.28, 0.31, 0.2, 0.2], [0.86, 1.2, 0.25, 0.17, 0.08], [1.06, 1.18, 0.12, 0.1, 0.06]], 8).rotateY(Math.PI / 2).translate(0, 0, -0.21));
+	for (const [x, z, yaw] of [[-0.72, -0.05, -1.3], [-0.45, -0.2, -2], [0.4, -0.3, 2.6]] as const) fern(c, [x, 1.36, z], yaw, 0.36);
 	for (const [x, z] of [[-0.55, 0.02], [-0.32, -0.12], [0.24, -0.1], [-0.86, -0.12]] as const) flower(c, [x, 1.5 - Math.abs(x) * 0.14, z]);
 	// Reeds and a cattail or two rooted in the hump.
-	for (let i = 0; i < 6; i++) c.detail(...spike([0.08 + i * 0.05, 1.32, -0.42], [(i - 2.5) * 0.12, 1, -0.25], 0.26 + (i % 3) * 0.06, 0.028, RIVER.reed, RIVER.reedTop, 0.5));
-	for (const [x, h] of [[0.14, 0.23], [0.3, 0.17]] as const) {
-		c.detail(tapered([[x, 1.3, -0.44], [x + 0.02, 1.3 + h, -0.52]], 0.013, 0.01, 1, 4), { color: RIVER.reed, top: RIVER.reedTop });
-		c.detail(new CylinderGeometry(0.035, 0.035, 0.16, 6), { color: RIVER.cattail, top: 0x8a5a34, at: [x + 0.02, 1.32 + h, -0.53] });
+	for (let i = 0; i < 6; i++) c.detail(...spike([0.08 + i * 0.05, 1.32, -0.37], [(i - 2.5) * 0.12, 1, -0.2], 0.24 + (i % 3) * 0.06, 0.028, RIVER.reed, RIVER.reedTop, 0.5));
+	for (const [x, h] of [[0.14, 0.16], [0.3, 0.11]] as const) {
+		c.detail(tapered([[x, 1.3, -0.38], [x + 0.02, 1.3 + h, -0.44]], 0.013, 0.01, 1, 4), { color: RIVER.reed, top: RIVER.reedTop });
+		c.detail(new CylinderGeometry(0.035, 0.035, 0.16, 6), { color: RIVER.cattail, top: 0x8a5a34, at: [x + 0.02, 1.32 + h, -0.45] });
 	}
 	// A bird has moved in on his left shoulder: a nest of twigs with three eggs.
 	c.detail(new CylinderGeometry(0.19, 0.12, 0.1, 8), { color: 0x4a3624, top: 0x8a6a40, at: [0.76, 1.55, 0.0], tint: 0.2 });
@@ -133,11 +133,11 @@ export function trollHead(seed: number): Creature {
 		if (s > 0) c.detail(new TorusGeometry(0.06, 0.018, 4, 8), { color: PALETTE.gold, top: 0xf4d070, at: [0.7, 0.07, -0.02], rot: [0, 0.4, 0] });
 	}
 	// Moss for hair, hanging in a fringe, and a wisp of it for a beard.
-	c.mass(lumpy(new SphereGeometry(0.27, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 4), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0, 0.48, -0.13], scale: [1.15, 0.55, 0.95] });
+	c.mass(lumpy(new SphereGeometry(0.27, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), 0.2, seed + 4), { color: PALETTE.leafDark, top: PALETTE.moss, at: [0, 0.465, -0.08], scale: [1.15, 0.55, 0.95] });
 	for (let i = 0; i < 16; i++) {
 		const a = (i / 16) * Math.PI * 2;
 		if (Math.cos(a) > 0.3) continue; // the brow stays bare, or he couldn't see out
-		c.detail(...spike([Math.sin(a) * 0.3, 0.52, -0.13 + Math.cos(a) * 0.25], [Math.sin(a) * 0.8, -1, Math.cos(a) * 0.8], 0.28 + c.rng.next() * 0.08, 0.07, PALETTE.moss, PALETTE.leafDark, 0.5));
+		c.detail(...spike([Math.sin(a) * 0.3, 0.505, -0.08 + Math.cos(a) * 0.23], [Math.sin(a) * 0.8, -1, Math.cos(a) * 0.8], 0.28 + c.rng.next() * 0.08, 0.07, PALETTE.moss, PALETTE.leafDark, 0.5));
 	}
 	for (let i = 0; i < 7; i++) c.detail(...spike([(i - 3) * 0.065, -0.04 - Math.abs(i - 3) * -0.012, 0.36 - Math.abs(i - 3) * 0.02], [(i - 3) * 0.06, -1, 0.2], 0.24 - Math.abs(i - 3) * 0.03, 0.045, PALETTE.leafDark, 0x84ac44, 0.6));
 	// One yellow flower he hasn't noticed.

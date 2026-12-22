@@ -66,9 +66,11 @@ export function addBark(p: Parts, where: Matrix4, { length, from, to, plates = 9
 			quad(gap, low.r, low.g, high.g, high.r);
 			quad(gap, low.g, nextLow.l, nextHigh.l, high.g);
 			if (torn && j === rows - 1) {
-				// Torn bark stands above the cut, so its inside shows.
-				quad(gap, low.r, low.l, high.l, high.r);
-				quad(gap, nextLow.l, low.r, high.r, nextHigh.l);
+				// Torn bark stands above the cut, so close it off down to the wood inside.
+				const wood = (v: V3): V3 => [v[0] * 0.8, length * 0.93, v[2] * 0.8];
+				quad(gap, high.l, high.r, wood(high.r), wood(high.l));
+				quad(gap, high.r, high.g, wood(nextHigh.l), wood(high.r));
+				gap.push(...high.g, ...nextHigh.l, ...wood(nextHigh.l));
 			}
 		}
 	}

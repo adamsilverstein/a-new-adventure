@@ -61,6 +61,26 @@ describe('buildRoom', () => {
 		vi.restoreAllMocks();
 	});
 
+	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
+	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
+	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));
+	it.each(everyState)('builds %s:%s with every mesh a real size, on the room\'s own floor plan', (roomId, stateId) => {
+		const { room } = build(roomId, stateId);
+		const { width, depth } = ROOMS[roomId]!.size;
+		const meshes = shown(room.group);
+		expect(meshes.length).toBeGreaterThan(0);
+		const broken = meshes.filter((m) => {
+			// A short stretch of water between open ends has no room for a streak, and draws none.
+			if (!m.geometry.getAttribute('position')?.count) return false;
+			m.geometry.computeBoundingSphere();
+			return !(m.geometry.boundingSphere!.radius > 0 && Number.isFinite(m.geometry.boundingSphere!.radius));
+		});
+		expect(broken.map((m) => `${m.parent?.name}/${m.name}`)).toEqual([]);
+		const at = room.group.children.map((c) => ({ name: c.name, x: c.position.x, z: c.position.z }));
+		expect(at.filter(({ x, z }) => !(Math.abs(x) <= width && Math.abs(z) <= depth))).toEqual([]);
+		room.dispose();
+	});
+
 	it('shows no crack on a crate until it is hit, then marks its front and its lid', () => {
 		const { room, ctx } = build('cellar');
 		const crates = ROOMS.cellar!.states.base.props.filter((p) => p.kind === 'crate');

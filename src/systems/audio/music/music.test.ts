@@ -412,6 +412,30 @@ describe('the fight layer (#256)', () => {
 		}
 	});
 
+	it('drops the rest of the marimba climb when the last instrument loads during the lift (#474)', () => {
+		const load = vi.spyOn(SampleBank.prototype, 'loadMusic').mockResolvedValue();
+		const ready = vi.spyOn(SampleBank.prototype, 'musicReady', 'get').mockReturnValue(false);
+		try {
+			const t = setup();
+			t.run(5);
+			const start = t.fake.currentTime;
+			t.music.setState({ ...forest, guardian: true }, start);
+			t.run(start + 0.8);
+			expect(t.combat(start).some((n) => !n.note.drum)).toBe(true);
+			ready.mockReturnValue(true);
+			const loaded = t.fake.currentTime;
+			t.run(start + 6);
+			// What was already handed out plays; after that only the climb's toms carry on, into the groove's drums.
+			const after = t.combat(loaded + LOOKAHEAD);
+			expect(after.filter((n) => !n.note.drum)).toEqual([]);
+			expect(after.some((n) => n.note.drum === 'tom' && !fromScore(n))).toBe(true);
+			expect(after.some(fromScore)).toBe(true);
+		} finally {
+			load.mockRestore();
+			ready.mockRestore();
+		}
+	});
+
 	it('just fades when the heir leaves mid-fight', () => {
 		const t = setup();
 		t.music.setState({ ...forest, enemies: 2 }, 0);

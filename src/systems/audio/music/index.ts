@@ -209,6 +209,8 @@ export class Music {
 		const lift = fighting(state) && !fighting(this.state);
 		const resolve = cleared && !fighting(state) && fighting(this.state);
 		if (fighting(state)) this.drumsOnly = next.guardianBed > 0;
+		// The guitar may take over during the code-built lift: the marimba left in its climb is in the other mode.
+		if (this.drumsOnly) this.extra = this.extra.filter(({ note }) => note.drum !== undefined || note.inst === 'guitar');
 		if (lift) this.lift(at);
 		if (resolve) this.resolve(at);
 		for (const id of STEMS) {

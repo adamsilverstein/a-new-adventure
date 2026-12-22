@@ -63,10 +63,11 @@ export function trollTorso(seed: number): Creature {
 	c.detail(new CylinderGeometry(0.11, 0.05, 0.1, 6), { color: STRAP_TOP, at: [0.665, 0.15, 0.31] });
 	c.detail(new TorusGeometry(0.066, 0.022, 3, 7), { color: RIVER.rope, at: [0.665, 0.105, 0.31], rot: [Math.PI / 2, 0, 0] });
 
-	// Stones along his spine like a ruined wall, mossed at the joints.
+	// Stones along his spine like a ruined wall, mossed at the joints. They and the reeds stay low
+	// enough to leave room over him for his speech bubble at the toll post.
 	for (let i = 0; i < 6; i++) {
-		const y = 0.34 + i * 0.19;
-		const z = [-0.55, -0.64, -0.72, -0.78, -0.77, -0.64][i]!;
+		const y = 0.3 + i * 0.15;
+		const z = [-0.55, -0.63, -0.69, -0.71, -0.68, -0.6][i]!;
 		const r = 0.13 + Math.sin(((i + 1) / 7) * Math.PI) * 0.1;
 		c.detail(lumpy(new DodecahedronGeometry(r, 0), 0.22, seed + 10 + i), { color: PALETTE.stoneDark, top: 0xb4a89a, tint: 0.12, at: [i % 2 ? 0.07 : -0.07, y, z], rot: [0.5, i, 0.2], scale: [1.15, 1.2, 0.85] });
 		if (i % 2) c.detail(lumpy(new DodecahedronGeometry(r * 0.6, 0), 0.25, seed + 30 + i), { color: PALETTE.stoneDark, top: PALETTE.stone, tint: 0.12, at: [(i % 2 ? -1 : 1) * 0.24, y + 0.04, z + 0.06], rot: [0.3, i * 2, 0] });
@@ -84,11 +85,11 @@ export function trollTorso(seed: number): Creature {
 	}
 	// The outline goes round the moss as one bolster, not round each clump.
 	c.silhouette(loft([[-1.06, 1.2, 0.12, 0.1, 0.06], [-0.86, 1.22, 0.27, 0.19, 0.08], [-0.4, 1.3, 0.36, 0.23, 0.2], [0, 1.36, 0.36, 0.22, 0.2], [0.4, 1.3, 0.36, 0.23, 0.2], [0.86, 1.22, 0.27, 0.19, 0.08], [1.06, 1.2, 0.12, 0.1, 0.06]], 8).rotateY(Math.PI / 2).translate(0, 0, -0.26));
-	for (const [x, z, yaw] of [[-0.72, -0.05, -1.3], [-0.45, -0.3, -2.4], [0.4, -0.3, 2.6]] as const) fern(c, [x, 1.38, z], yaw, 0.46);
+	for (const [x, z, yaw] of [[-0.72, -0.05, -1.3], [-0.45, -0.3, -2.4], [0.4, -0.3, 2.6]] as const) fern(c, [x, 1.36, z], yaw, 0.4);
 	for (const [x, z] of [[-0.55, 0.02], [-0.32, -0.12], [0.24, -0.1], [-0.86, -0.12]] as const) flower(c, [x, 1.5 - Math.abs(x) * 0.14, z]);
 	// Reeds and a cattail or two rooted in the hump.
-	for (let i = 0; i < 6; i++) c.detail(...spike([0.08 + i * 0.05, 1.32, -0.42], [(i - 2.5) * 0.12, 1, -0.25], 0.42 + (i % 3) * 0.12, 0.028, RIVER.reed, RIVER.reedTop, 0.5));
-	for (const [x, h] of [[0.14, 0.5], [0.3, 0.4]] as const) {
+	for (let i = 0; i < 6; i++) c.detail(...spike([0.08 + i * 0.05, 1.32, -0.42], [(i - 2.5) * 0.12, 1, -0.25], 0.26 + (i % 3) * 0.06, 0.028, RIVER.reed, RIVER.reedTop, 0.5));
+	for (const [x, h] of [[0.14, 0.23], [0.3, 0.17]] as const) {
 		c.detail(tapered([[x, 1.3, -0.44], [x + 0.02, 1.3 + h, -0.52]], 0.013, 0.01, 1, 4), { color: RIVER.reed, top: RIVER.reedTop });
 		c.detail(new CylinderGeometry(0.035, 0.035, 0.16, 6), { color: RIVER.cattail, top: 0x8a5a34, at: [x + 0.02, 1.32 + h, -0.53] });
 	}

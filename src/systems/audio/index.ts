@@ -46,8 +46,8 @@ export function createAudioSystem(options: EngineOptions = {}, pad = new PadPres
 	return {
 		id: 'audio',
 		init(c: GameContext) {
-			// The recordings the sound effects are cut from (#474), for the pause menu's credits.
-			registerStrings({ 'credits.sounds': 'The sound effects are made from these recordings. Thank you to everyone who shared them.' });
+			// The recordings the sound effects and some of the music are made from (#474), for the pause menu's credits.
+			registerStrings({ 'credits.sounds': 'The sound effects and some of the music are made from these recordings. Thank you to everyone who shared them.' });
 			registerCredits('credits.sounds', creditedSources());
 			const rng = c.rng.fork('audio');
 			engine = new AudioEngine(c.settings.get(), {

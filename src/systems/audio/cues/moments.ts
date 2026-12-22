@@ -3,12 +3,6 @@ import { musicSamplesReady, playSampled } from '../music/sampled';
 import type { Synth } from '../synth';
 import { C5, semis } from './notes';
 
-/**
- * The run's story beats (#219): the heir falling, the next heir's card, a
- * room won, a heart back. Since #262 they're played on the music's guitars,
- * in the generation's key and sent well into the hall, so they sound like
- * the band answering rather than a separate sound effect.
- */
 /** Level of the recorded `fallen` (#474), set so it is as loud as the code-built one (`render-guests.mjs`). */
 const FALLEN_GAIN = 0.185;
 
@@ -34,6 +28,12 @@ function recordedFallen(s: Synth, t: number, pitch: number, gain: number): boole
 	return true;
 }
 
+/**
+ * The run's story beats (#219): the heir falling, the next heir's card, a
+ * room won, a heart back. Since #262 they're played on the music's guitars,
+ * in the generation's key and sent well into the hall, so they sound like
+ * the band answering rather than a separate sound effect.
+ */
 export const MOMENT_CUES = {
 	/**
 	 * The heir falling, after the hurt sting: the heirloom motif slowed, an

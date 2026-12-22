@@ -1,8 +1,6 @@
 import {
 	AdditiveBlending,
-	CircleGeometry,
 	ConeGeometry,
-	CylinderGeometry,
 	DataTexture,
 	DoubleSide,
 	Group,
@@ -18,6 +16,7 @@ import {
 	Vector3,
 	type Camera,
 } from 'three';
+import { kit, pathStone, torchFlame } from '@art/kit/index';
 import { PALETTE } from '@art/palette';
 import { DOOR_TRIGGER_DEPTH } from './geometry';
 import { pinPoint, type PinAt, type TellPin } from './tell-pins';
@@ -67,15 +66,13 @@ export function createExitMaterials() {
 		/** Chevrons on the threshold, pointing out through the door. */
 		exitArrow: new MeshBasicMaterial({ color: EXIT_PIN.warm, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide }),
 		/** Path stones leading in from the doorway, lit from within. */
-		exitStone: new MeshStandardMaterial({ color: PALETTE.cobble, emissive: EXIT_GLOW.warm, emissiveIntensity: 0.35, roughness: 0.9 }),
+		exitStone: new MeshStandardMaterial({ color: PALETTE.cobble, emissive: EXIT_GLOW.warm, emissiveIntensity: 0.35, roughness: 0.9, flatShading: true }),
 		/** The cross on a barred door's threshold: rust red, and white when colour-safe; it reads by shape either way. */
 		exitBarred: new MeshBasicMaterial({ color: EXIT_BARRED.warm, transparent: true, opacity: 0.9, depthWrite: false, side: DoubleSide }),
 		/** A dark patch under the cross, so it reads on light floors too. */
 		exitBarredShade: new MeshBasicMaterial({ color: 0x1a1410, transparent: true, opacity: 0.45, depthWrite: false }),
-		/** Torch posts. */
-		exitPost: new MeshStandardMaterial({ color: PALETTE.timberDark, roughness: 0.9 }),
-		/** Torch flames. */
-		exitFlame: new MeshBasicMaterial({ color: EXIT_GLOW.warm }),
+		/** Torch flames, shaded in greys so they go white too. */
+		exitFlame: new MeshBasicMaterial({ color: EXIT_GLOW.warm, vertexColors: true }),
 		/** The off-screen arrow draws over walls and trees, like the door-tell pins. */
 		exitPin: new MeshBasicMaterial({ color: EXIT_PIN.warm, depthTest: false, transparent: true }),
 		/** A dark rim round the arrow, so it reads on grass, stone and sky alike. */
@@ -149,10 +146,9 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 		for (const side of [-1, 1]) {
 			const torch = new Group();
 			torch.position.set(side * (width / 2 + 0.35), 0, 0.3);
-			const post = new Mesh(new CylinderGeometry(0.06, 0.08, 1.5, 6), mats.exitPost);
-			post.position.y = 0.75;
-			const flame = new Mesh(new ConeGeometry(0.17, 0.45, 6), mats.exitFlame);
-			flame.position.y = 1.72;
+			const post = kit.torch({ seed: side + 2 });
+			const flame = new Mesh(torchFlame(), mats.exitFlame);
+			flame.position.y = 1.5;
 			const halo = new Mesh(new PlaneGeometry(1.1, 1.1), mats.exitGlow);
 			halo.position.y = 1.7;
 			halo.rotation.x = -0.9;
@@ -167,9 +163,9 @@ export function buildExitMarker(width: number, style: ExitStyle, mats: ExitMater
 		const rand = () => ((s = (s * 16807) % 2147483647) / 2147483647);
 		for (const side of [-1, 1]) {
 			const r = (style === 'forest' ? 0.24 : 0.27) + rand() * 0.05;
-			const stone = new Mesh(new CircleGeometry(r, 7), mats.exitStone);
-			stone.rotation.set(-Math.PI / 2, 0, rand() * Math.PI);
-			stone.position.set(side * (width / 2 - 0.4) + (rand() - 0.5) * 0.1, 0.035, 0.35 + rand() * 0.3);
+			const stone = new Mesh(pathStone(r, seed + side), mats.exitStone);
+			stone.rotation.y = rand() * Math.PI;
+			stone.position.set(side * (width / 2 - 0.4) + (rand() - 0.5) * 0.1, 0, 0.35 + rand() * 0.3);
 			stone.receiveShadow = true;
 			stone.name = 'exit-floor';
 			group.add(stone);

@@ -31,6 +31,9 @@ describe('things to break', () => {
 			const [half, tall] = solid[kind];
 			expect(box.max.x, `${seed}`).toBeLessThan(half + 0.06);
 			expect(box.min.x, `${seed}`).toBeGreaterThan(-half - 0.06);
+			// Front to back too: a tap or handle sticks out this way.
+			expect(box.max.z, `${seed} front`).toBeLessThan(half + 0.06);
+			expect(box.min.z, `${seed} back`).toBeGreaterThan(-half - 0.06);
 			expect(box.min.y).toBeGreaterThan(-0.01);
 			expect(box.max.y).toBeGreaterThan(tall - 0.05);
 			expect(box.max.y).toBeLessThan(tall + 0.15);

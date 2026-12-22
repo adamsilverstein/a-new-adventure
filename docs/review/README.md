@@ -13,7 +13,7 @@ One sheet per content batch (D34): what Adam reads to pass or return it against 
 | [system](system.md) | Barred and sealed door lines, and the screen reader's line for each kind of item pickup |
 | [notes](notes.md) | The inherited note's one-sentence lines for a river's turn (#359), and the Old Stag's and the fawn's deed lines (#360) |
 
-Times for each are in [m3a-open-items.md](../playtest/m3a-open-items.md).
+For M3a these stay blank: Adam gives one overall estimate of director time at the [M3a check](../playtest/m3a-check.md) instead (2026-12-22).
 
 ## Making a sheet
 

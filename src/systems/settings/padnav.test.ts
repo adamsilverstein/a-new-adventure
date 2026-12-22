@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PadNavigator } from './padnav';
+import { arrowCommand, PadNavigator, padAxes } from './padnav';
 
 const pad = (...pressed: number[]) => Array.from({ length: 17 }, (_, i) => pressed.includes(i));
 
@@ -56,5 +56,81 @@ describe('PadNavigator hitches', () => {
 		const down = Array.from({ length: 17 }, (_, i) => i === 13);
 		nav.poll(down, [], 0.016);
 		expect(nav.poll(down, [], 0.5)).toEqual([]);
+	});
+});
+
+describe('PadNavigator right stick', () => {
+	it('reads on or back with up and down, and is no direction', () => {
+		const nav = new PadNavigator();
+		expect(nav.poll(pad(), [0, 0, 0, 0.9], 0.016)).toEqual(['readOn']);
+		expect(nav.poll(pad(), [0, 0, 0, 0], 0.016)).toEqual([]);
+		expect(nav.poll(pad(), [0, 0, 0, -0.9], 0.016)).toEqual(['readBack']);
+		expect(nav.poll(pad(), [0, 0, 0.9, 0], 0.016)).toEqual([]);
+	});
+
+	it('repeats slowly enough to read, and not from a stick held as the menu opened', () => {
+		const nav = new PadNavigator();
+		const held = [0, 0, 0, 0.9];
+		let steps = 0;
+		for (let i = 0; i < 120; i++) steps += nav.poll(pad(), held, 1 / 60).length;
+		// 2 s held: one at once, one at 0.4 s, then one every 0.4 s.
+		expect(steps).toBeGreaterThanOrEqual(5);
+		expect(steps).toBeLessThanOrEqual(6);
+		nav.reset(pad(), held);
+		expect(nav.poll(pad(), held, 0.1)).toEqual([]);
+	});
+});
+
+describe('PadNavigator held right stick', () => {
+	const held = [0, 0, 0, 0.9];
+	const repeats = (nav: PadNavigator, axes: readonly number[], buttons = pad()) => Array.from({ length: 60 }, () => nav.poll(buttons, axes, 1 / 60)).flat();
+
+	it('waits for a new push after a tab or room change, though the stick stays down', () => {
+		const nav = new PadNavigator();
+		expect(nav.poll(pad(), held, 0.016)).toEqual(['readOn']);
+		expect(nav.resting('readOn')).toBe(false);
+		nav.restReads();
+		expect(nav.resting('readOn')).toBe(true);
+		expect(repeats(nav, held)).toEqual([]);
+		expect(nav.poll(pad(), [0, 0, 0, 0], 0.016)).toEqual([]);
+		expect(nav.poll(pad(), held, 0.016)).toEqual(['readOn']);
+	});
+
+	it('leaves the d-pad and the left stick repeating', () => {
+		for (const [buttons, axes] of [[pad(13), []], [pad(), [0, 0.9]]] as const) {
+			const nav = new PadNavigator();
+			expect(nav.poll(buttons, axes, 0.016)).toEqual(['down']);
+			nav.restReads();
+			expect(repeats(nav, axes, buttons).length).toBeGreaterThanOrEqual(5);
+		}
+	});
+});
+
+describe('padAxes', () => {
+	it('reads the right stick only from a standard pad, so a raw trigger resting at -1 sends nothing', () => {
+		const axes = [0, 0.9, 0, -1];
+		const poll = (mapping: GamepadMappingType) => new PadNavigator().poll(pad(), padAxes({ axes, mapping }), 0.016);
+		expect(poll('standard')).toEqual(['down', 'readBack']);
+		expect(poll('')).toEqual(['down']);
+	});
+});
+
+describe('arrowCommand', () => {
+	const all = (on: Parameters<typeof arrowCommand>[1]) => ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].map((key) => arrowCommand(key, on));
+
+	it('moves off a slider or a checkbox with up and down, and leaves left and right to it', () => {
+		expect(all('slider')).toEqual(['up', 'down', null, null]);
+		expect(all('checkbox')).toEqual(['up', 'down', null, null]);
+	});
+
+	it('leaves the map, the tab row and the room line their own arrows', () => {
+		expect(all('map')).toEqual([null, null, null, null]);
+		expect(all('tab')).toEqual(['up', 'down', null, null]);
+		expect(all('line')).toEqual([null, null, 'left', 'right']);
+	});
+
+	it('is the d-pad anywhere else, and nothing for any other key', () => {
+		expect(all('other')).toEqual(['up', 'down', 'left', 'right']);
+		for (const key of ['PageDown', 'Home', 'End', '2', 'Enter']) expect(arrowCommand(key, 'slider')).toBeNull();
 	});
 });

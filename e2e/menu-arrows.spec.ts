@@ -1,0 +1,103 @@
+import type { Page } from '@playwright/test';
+import { threeGenerations } from '../src/systems/settings/fixtures';
+import { bootGame, expect, gotoGame, test } from './game';
+
+/**
+ * The arrow keys walk the pause menu like the d-pad: up and down leave a slider or a checkbox as they found it, and
+ * left and right set a slider. Down used to lower the game speed, and save it.
+ */
+
+// Boots the game; slow on a busy machine.
+test.beforeEach(() => test.slow());
+
+const focus = (page: Page) =>
+	page.evaluate(() => {
+		const e = document.activeElement as HTMLElement;
+		return { id: e.id || e.textContent || '', type: e instanceof HTMLInputElement ? e.type : null };
+	});
+const settings = (page: Page) => page.evaluate(() => structuredClone(window.__game!.settings));
+const frames = (page: Page) => page.evaluate(() => new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+
+async function openMenu(page: Page): Promise<void> {
+	await page.keyboard.press('Escape');
+	await expect(page.locator('#menu-resume')).toBeFocused();
+}
+
+/** Presses `step` until focus is back on Resume, and returns what it passed. */
+async function walk(page: Page, step: () => Promise<void>): Promise<{ id: string; type: string | null }[]> {
+	const passed = [];
+	for (let i = 0; i < 100; i++) {
+		await step();
+		const at = await focus(page);
+		if (at.id === 'menu-resume') return passed;
+		passed.push(at);
+	}
+	throw new Error(`never came back to Resume; last on ${JSON.stringify(passed.at(-1))}`);
+}
+
+test('down and up walk past every slider and checkbox in Settings without changing one, as the d-pad does', async ({ page }) => {
+	await bootGame(page, 'menu-arrows-walk', 'renderer=none');
+	const before = await settings(page);
+	await openMenu(page);
+	const down = await walk(page, () => page.keyboard.press('ArrowDown'));
+	const inputs = await page.locator('#panel-settings input').evaluateAll((all) => all.filter((e) => !(e as HTMLInputElement).disabled && !e.closest('[hidden]')).map((e) => ({ id: e.id, type: (e as HTMLInputElement).type })));
+	expect(new Set(inputs.map((i) => i.type))).toEqual(new Set(['range', 'checkbox']));
+	expect(down.filter((e) => e.type)).toEqual(inputs);
+	const up = await walk(page, () => page.keyboard.press('ArrowUp'));
+	expect(up).toEqual([...down].reverse());
+	expect(await settings(page)).toEqual(before);
+
+	await page.evaluate(() => {
+		const buttons = Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 }));
+		window.__pads!.push({ id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons });
+	});
+	const pad = await walk(page, async () => {
+		for (const pressed of [true, false]) {
+			await page.evaluate((d) => void ((window.__pads![0] as { buttons: { pressed: boolean }[] }).buttons[13]!.pressed = d), pressed);
+			await frames(page);
+		}
+	});
+	expect(pad).toEqual(down);
+	expect(await settings(page)).toEqual(before);
+});
+
+test('left and right still set the game speed, and up and down leave it there through a reload', async ({ page }) => {
+	await bootGame(page, 'menu-arrows-speed', 'renderer=none');
+	await openMenu(page);
+	await page.keyboard.press('ArrowDown');
+	const speed = page.locator('#setting-gameSpeed');
+	await expect(speed).toBeFocused();
+	const saved = async () => (await settings(page)).gameSpeed;
+	expect(await saved()).toBe(1);
+	await page.keyboard.press('ArrowLeft');
+	await page.keyboard.press('ArrowLeft');
+	expect(await saved()).toBeCloseTo(0.9);
+	await page.keyboard.press('ArrowRight');
+	expect(await saved()).toBeCloseTo(0.95);
+	await expect(speed).toBeFocused();
+	for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown');
+	await expect(speed).not.toBeFocused();
+	expect(await saved()).toBeCloseTo(0.95);
+	await gotoGame(page, '/?seed=1&skipIntro=1&kingdom=menu-arrows-speed&renderer=none');
+	await page.waitForFunction(() => window.__game?.ready === true);
+	expect(await saved()).toBeCloseTo(0.95);
+});
+
+test('up and down walk the heirs on the Family tab and the rooms on the Map tab, and left and right switch tabs', async ({ page }) => {
+	const kingdom = 'menu-arrows-tabs';
+	await page.addInitScript(([k, save]) => localStorage.setItem(`ana:kingdom:${k}`, save!), [kingdom, JSON.stringify(threeGenerations(kingdom))] as const);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await openMenu(page);
+	const press = async (key: string, on: string) => {
+		await page.keyboard.press(key);
+		await expect(page.locator(on), `after ${key}`).toBeFocused();
+	};
+	await press('ArrowRight', '#family-1');
+	await press('ArrowDown', '#family-2');
+	await press('ArrowDown', '#family-3');
+	await press('ArrowUp', '#family-2');
+	await press('ArrowRight', '#map-village');
+	await press('ArrowUp', '#map-market-street');
+	await press('ArrowDown', '#map-village');
+});

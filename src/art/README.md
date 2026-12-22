@@ -48,6 +48,8 @@ heir.mixer.clipAction(heir.clips.walk).play();
 
 - **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
+- **Parts**: `head.ts`, `clothes.ts`, `limbs.ts` and `sword.ts` build onto a `Skin` (`skin.ts`), the kit's `Parts` with bone weights. A part follows one bone, blends into a second down its length, or takes a `weigh` function (the skirt follows the thighs). 6,900 to 7,700 triangles by age, hair and beard; the test holds every style under 8,000.
+- **Drawn back to front**: `Skin.build()` orders the faces from the heir's back to the front, because the grandfather's ghost writes no depth. Thin cloth that must keep its colour on him needs two layers, like the sash.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
 - **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
@@ -130,6 +132,7 @@ Open water (`RIVER.deep`) is under a third of the value of grass, path and every
 
 ```sh
 npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
+npm run art:heir        # the heir close up in every clip, at three ages, to check the skinning (SEED, GENERATION)
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only

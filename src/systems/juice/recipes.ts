@@ -86,9 +86,9 @@ export const RECIPES = {
 		sound: 'crunch',
 		rumble: { strong: 0.6, weak: 0.6, durationMs: 150 },
 		flash: 2,
-		scuff: { kind: 'scorch', r: 0.7 },
+		scuff: { kind: 'scuff', r: 0.7 },
 	},
-	/** A swarm critter popping: pot-sized, no scorch, so a dash through a swarm doesn't stack full deaths. */
+	/** A swarm critter popping: pot-sized, no scuff, so a dash through a swarm doesn't stack full deaths. */
 	swarmDied: {
 		hitStop: 2,
 		shake: 0.12,
@@ -111,7 +111,7 @@ export const RECIPES = {
 		sparks: { kind: 'blood', count: 18 },
 		sound: 'hurt',
 		rumble: { strong: 1, weak: 1, durationMs: 400 },
-		scuff: { kind: 'scorch', r: 1 },
+		scuff: { kind: 'scuff', r: 1 },
 	},
 	dash: {
 		shake: 0.06,

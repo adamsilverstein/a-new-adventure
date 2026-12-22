@@ -19,15 +19,15 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 | `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ (`wall-1`) and combat/ (`village:wall-1`) both report it |
 | `combat:hit` on a `neutral` target that survives | 2 | thud, dust, small shake, so a wall that takes three swings answers each one |
 | `enemy:hit` | 2 | hit, white sparks along the hit |
-| `enemy:died` | 4 | crunch, bone shards, scorch mark |
-| `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves a scorch |
+| `enemy:died` | 4 | crunch, bone shards, trampled ground |
+| `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves trampled ground |
 | `player:dash` | - | whoosh, dust kicked out behind |
 | `loot:dropped` / `loot:picked` | - | gold sparkle / jingle (audio/ climbs it a semitone per quick pickup), sparks homing on the heir |
 
 - Everything visual runs on real time in `frame()`, so sparks and shake keep moving through hit-stop. Debris bodies stay frozen with the rest of physics, which is the freeze-frame.
 - Shake: trauma (0-1), offset grows with trauma squared, max 0.35 m. Multiplied by `settings.screenShake` (0 = off) and by 0.4 under `prefers-reduced-motion`.
 - Rumble only when `settings.rumble` is on. Sound cues, their pitch variation and volume live in audio/ (see its README).
-- Scuffs are `{x, z, r, kind, generation}` in the save. They are drawn on room entry and fade with age, so grandad's marks look older. juice/ mutates the save but does not call `save()`; they persist at the next checkpoint (room enter, death, bank).
+- Scuffs are `{x, z, r, kind, generation}` in the save. They are drawn on room entry and fade with age, so grandad's marks look older. One mesh holds a room's marks ([`scuffs.ts`](scuffs.ts)), so they cost one draw call however many there are: worn earth with heel drags where something fell or smashed, char where Ember burst, cracks under a broken wall. Rims fade out by per-corner alpha, since a hard dark edge read as a pit. juice/ mutates the save but does not call `save()`; they persist at the next checkpoint (room enter, death, bank).
 - Shaders are compiled at init so the first smash doesn't hitch.
 
 ## Using it from other systems

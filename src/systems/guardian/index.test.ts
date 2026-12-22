@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { Scene, Vector3 } from 'three';
+import { Box3, Scene, Vector3 } from 'three';
+import { kit } from '@art/kit/index';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
@@ -52,7 +53,7 @@ function setup(storage = new MemoryStorage()) {
 	const events: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => events.push({ type, payload }));
 	const position = new Vector3(0, 0, 11);
-	entities.player = { position, facing: new Vector3(0, 0, -1), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
+	entities.player = { position, facing: new Vector3(0, 0, -1), velocity: new Vector3(), dashing: false, controllable: true, teleport: (p: { x: number; z: number }) => void position.set(p.x, 0, p.z) } as unknown as PlayerHandle;
 	const kingdom = new KingdomStore(storage, bus, 'k', 1);
 	/** The held move, as core's Input reports it. */
 	const move = { x: 0, y: 0 };
@@ -266,6 +267,28 @@ describe('guardian system', () => {
 		const reloaded = new KingdomStore(storage, new EventBus<GameEvents>(), 'k', 1);
 		expect(reloaded.get().seals['seal-stone']).toEqual({ broken: true, generation: 1, heirName: 'Aldric', outcome: 'spared' });
 		expect(reloaded.get().guardians['old-stag']?.disposition).toBe('friendly');
+	});
+
+	it('backs an heir off the stone\'s base as the seal breaks, and leaves one already clear where they are', () => {
+		const stone = new Box3().setFromObject(kit.sealStone({ seed: 1 }).group);
+		const base = Math.max(-stone.min.x, stone.max.x, -stone.min.z, stone.max.z);
+		for (const [x, z] of [[0, -1.25], [0.9, -1.8], [-0.7, -1.3], [0, -0.1]] as const) {
+			const s = setup();
+			s.enter('glade');
+			bringLow(s);
+			s.enter('seal');
+			const heir = s.entities.player!.position;
+			s.entities.player!.teleport({ x, y: 0, z });
+			const before = Math.hypot(x, z + 2);
+			s.entities.interactables.get('seal:seal-stone')!.interact();
+			// Clear before the first crack, by a kneeling heir's reach.
+			s.step(0.7);
+			const after = Math.hypot(heir.x, heir.z + 2);
+			expect(after, `from ${x},${z}`).toBeGreaterThan(base + 0.25);
+			if (before > base + 0.4) expect(after).toBeCloseTo(before, 5);
+			// Straight back from the stone, not round it.
+			expect(Math.atan2(heir.x, heir.z + 2)).toBeCloseTo(Math.atan2(x, z + 2), 5);
+		}
 	});
 
 	it('stages the seal break with a montage of the rooms the family changed, and clears on cinematic:ended', () => {

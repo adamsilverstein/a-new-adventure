@@ -12,11 +12,32 @@ export const SEAL_SHOT = {
 	id: 'seal-break:kneel',
 	/** Camera distance from the seal for the close-up. */
 	distance: 8.5,
+	/** Height the camera looks at: low enough that the heir in front of the stone clears the caption, with the dioramas still in frame. */
+	focusY: 2.1,
 	pushMs: 700,
 	holdMs: 6500,
 	/** Nothing skips it before this, so the break itself always lands. */
 	skipAfterMs: 2000,
 } as const;
+
+/**
+ * The heir backs off the stone's base as the shot begins: its steps are drawn wider than the stone
+ * they collide with, so an heir at the face knelt in them. `clear` is metres from the stone's middle:
+ * past the steps, and short of the low stones the forest seal's cleared state sets beside it.
+ */
+export const SEAL_STAND = { clear: 1.6, ms: 350 } as const;
+
+/** Where an heir at `from` has backed to, `ms` into the shot: straight out from the stone, or nowhere if already clear. */
+export function backOff(from: { x: number; z: number }, stone: { x: number; z: number }, ms: number): { x: number; z: number } {
+	const [dx, dz] = [from.x - stone.x, from.z - stone.z];
+	const d = Math.hypot(dx, dz);
+	if (d >= SEAL_STAND.clear) return { x: from.x, z: from.z };
+	const k = unit(ms / SEAL_STAND.ms);
+	const out = (SEAL_STAND.clear - d) * k * (2 - k);
+	// Dead centre has no way out of its own: the front.
+	const [ux, uz] = d > 1e-3 ? [dx / d, dz / d] : [0, 1];
+	return { x: from.x + ux * out, z: from.z + uz * out };
+}
 
 /** Beat starts, in ms from the request. */
 export const BEATS = {

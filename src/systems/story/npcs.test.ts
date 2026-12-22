@@ -1,6 +1,8 @@
+import { VILLAGER_ROLES, villagerModel } from '@art/villagers/index';
+import { Box3, type BufferAttribute, type Mesh, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
-import { buildNpcView, npcsFor } from './npcs';
+import { buildNpcView, npcHeight, npcsFor } from './npcs';
 import { WITNESS_NAMES } from './content/witnesses';
 
 /** Every room state's own witnesses, by room. */
@@ -42,11 +44,38 @@ describe('witness spots', () => {
 		}
 	});
 
-	it('builds and disposes a placeholder villager', () => {
-		const view = buildNpcView({ id: 'elder', role: 'elder', x: 1, z: 2 });
+	it('builds a villager as one mesh the cutaway leaves alone, and keeps the shared model when it goes', () => {
+		const view = buildNpcView({ id: 'elder', role: 'elder', x: 1, z: 2, facing: 0.5 });
 		expect(view.object.position.toArray()).toEqual([1, 0, 2]);
+		expect(view.object.rotation.y).toBe(0.5);
+		const meshes = view.object.children as Mesh[];
+		expect(meshes).toHaveLength(1);
+		expect(meshes[0]!.userData.noCutaway).toBe(true);
+		let freed = false;
+		meshes[0]!.geometry.addEventListener('dispose', () => (freed = true));
+		new Scene().add(view.object);
 		view.frame(1);
 		view.dispose();
 		expect(view.object.parent).toBeNull();
+		expect(freed).toBe(false);
+	});
+
+	it('has a model for every witness in the rooms, as tall as the barks expect', () => {
+		for (const { npcs } of Object.values(WITNESSES)) {
+			for (const { role } of npcs) {
+				expect(VILLAGER_ROLES).toContain(role);
+				const box = new Box3().setFromBufferAttribute(villagerModel(role).getAttribute('position') as BufferAttribute);
+				expect(box.min.y, role).toBeCloseTo(0, 1);
+				// A hat, stick or pole may stand above the head.
+				expect(box.max.y, role).toBeGreaterThan(npcHeight(role) - 0.03);
+				expect(box.max.y, role).toBeLessThan(npcHeight(role) * 1.25);
+			}
+		}
+	});
+
+	it('gives the two woodcutters different looks', () => {
+		const [a, b] = npcsFor('woodcutter-camp', 'cleared').map((n) => (buildNpcView(n).object.children[0] as Mesh).geometry);
+		expect(a).toBeDefined();
+		expect(b).not.toBe(a);
 	});
 });

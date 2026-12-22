@@ -48,6 +48,8 @@ heir.mixer.clipAction(heir.clips.walk).play();
 
 - **One draw call per heir**: one `SkinnedMesh`, vertex-coloured, with one material shared by every heir (`materials.heir`, with the rim). **Never change `mesh.material` in place**: setting its opacity, colour or emissive changes every heir on screen. For the ancestor flicker's translucency or a hit flash, call `heir.ownMaterial()`: it swaps in a copy for this heir with the rim put back (a plain `clone()` loses it) and `dispose()` frees it.
 - **19 bones** with fixed names (`BONES`); clips are baked per heir from shared deltas, so the old heir keeps his hunch through every clip.
+- **Parts**: `head.ts`, `clothes.ts`, `limbs.ts` and `sword.ts` build onto a `Skin` (`skin.ts`), the kit's `Parts` with bone weights. A part follows one bone, blends into a second down its length, or takes a `weigh` function (the skirt follows the thighs). 6,900 to 7,700 triangles by age, hair and beard; the test holds every style under 8,000.
+- **Drawn back to front**: `Skin.build()` orders the faces from the heir's back to the front, because the grandfather's ghost writes no depth. Thin cloth that must keep its colour on him needs two layers, like the sash.
 - **Gaits**: the walk is a different length per age (young 0.66 s, adult 0.8 s, old 0.96 s). Scale playback with `action.timeScale` to match ground speed rather than assuming one length.
 - **`kneel`** goes down over the first 40% and holds. Play it with `setLoop(LoopOnce, 1)` and `clampWhenFinished = true`, then cross-fade back to `idle`. `pose()` does this for stills.
 - **`height`** is the top of the head, for bubbles and name tags. Young about 1.48 m, adult 1.73 m, old 1.63 m (varies a few percent per heir).
@@ -80,9 +82,9 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 | Group | Pieces |
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
-| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough` |
+| Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door) |
 | Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
-| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` |
+| Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
 Stone and wood are built from two sets of parts, so new pieces should start there:
 
@@ -90,6 +92,12 @@ Stone and wood are built from two sets of parts, so new pieces should start ther
 - `kit/timber.ts`: `addBark` (ridged trunks), `addGrain` (sawn ends with rings), `addSplinters`, `addStub`, `addBrackets` and `addToadstool`. `lie` says which way the grain runs.
 
 world/ picks a piece from the block's kind and area, and from its id where the id names the thing (`tent-w`, `felled-log`, `campfire`, `stall`, `shelf`, `thicket`). A level team that wants a different piece for a block can name it that way.
+
+Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. `pot`, `crate` and `barrel` each come in three kinds, picked by the seed. Budget: under 900 triangles for a thing the heir breaks, 3,000 for a chest (tested).
+
+### Loot (`loot.ts`)
+
+`coinGeometry(r)`, `sackGeometry(r)`, `cairnGeometry()`, `bladeGeometry()` and `shardGeometries(kind)`: plain geometry for loot/, generation/ and juice/, built fresh on each call, so the caller disposes it. The sack and cairn are vertex-coloured; the others take one colour from the caller's material.
 
 ### Creatures (`creatures/`)
 
@@ -100,6 +108,18 @@ Build a new creature with `Creature` (`creatures/shapes.ts`):
 - `mass` for the big shapes, which also make the outline. `detail` for claws, fur, eyes and trim, which don't, so the outline stays one clean line. `silhouette` for a plain stand-in when the real shape is too ragged to outline (the caster's robe).
 - `tapered` makes horns, limbs and tails along a curve, `folded` makes hanging cloth, `hull` makes the outline.
 - Budget: 5,500 triangles for the whole creature, outline and legs included, 2,000 for anything that comes in packs (tested).
+
+### Villagers (`villagers/`)
+
+`villagerModel(role, second?)` returns one merged, vertex-coloured geometry per role, feet at the origin and facing +z, and `villagerMaterial()` the one material they share. story/ places them, sways them and owns their colliders. Each model is built once and kept, so never dispose one. `second` is the other look of a role two people share (the woodcutters).
+
+Build a new one with `Figure` (`villagers/figure.ts`), in `grownups.ts` or `children.ts`:
+
+- `head` draws the face, then calls `wear` to add hair, hat and beard measured in head radii. `arm`, `fist` (round a shaft), `hand` (open) and `shoe` are shared by all of them.
+- `turned` and `panel` make round clothes and ones open at the front, and `trim` and `fringe` follow the folds of `folded` cloth.
+- Children are about four heads tall with short legs, not small grown-ups. The game camera looks down on them, so put who they are in the hat, the shoulders and what they carry.
+- Keep red capes for the family, and leave villagers without an outline, which is for enemies.
+- Budget: 3,700 triangles (tested), one draw call.
 
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
@@ -129,10 +149,13 @@ Open water (`RIVER.deep`) is under a third of the value of grass, path and every
 
 ```sh
 npm run art:capture     # contact sheet: young, adult, old at game distance (1:1 pixels) and portrait
+npm run art:heir        # the heir close up in every clip, at three ages, to check the skinning (SEED, GENERATION)
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
+KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, chests shut and open
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
+KIT_SET=villagers KIT_ZOOM=1.7 npm run art:kit -- <outDir> # the villagers, front and back, and beside the heir
 npm run art:rooms -- <outDir> <prefix> [rooms]   # game-camera shots of rooms, draw calls and GPU frame time
 CHANGED=room:state,... COLOUR_SAFE=1 npm run art:rooms -- ...   # doors showing tells, colour-safe
 ```

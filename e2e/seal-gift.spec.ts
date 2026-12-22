@@ -232,6 +232,24 @@ test('a skipped gift is still given', async ({ page }) => {
 	expect(await said(page)).toEqual([GIFT_LINE]);
 });
 
+test('the heir kneels in front of the seal stone, not in its base', async ({ page }) => {
+	await atRiverSeal(page, 'seal-gift-stand');
+	const dist = await game(page, (g) => {
+		// As close as the stone lets them walk.
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -1.2 });
+		g.step(2);
+		g.press('interact');
+		g.step(2);
+		g.press('interact', false);
+		g.step(60);
+		const p = g.ctx.entities.player.position;
+		return { cinematic: g.player.cinematic, x: p.x, out: p.z + 2 };
+	});
+	expect(dist.cinematic).toBe('seal-break:kneel');
+	expect(dist.x).toBeCloseTo(0, 1);
+	expect(dist.out).toBeGreaterThan(1.6);
+});
+
 test('the river seal breaks with the montage, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));

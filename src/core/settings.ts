@@ -17,6 +17,8 @@ export interface Settings {
 	screenShake: number;
 	/** Keep the minimap up all the time, instead of a moment on entering each room (#193). */
 	minimap: boolean;
+	/** Point to the next goal when the player seems lost (#571). */
+	pointer: boolean;
 	/** Gamepad rumble on or off. */
 	rumble: boolean;
 	/** Master volume, 0-1. */
@@ -36,6 +38,7 @@ export const DEFAULT_SETTINGS: Settings = {
 	screenShake: 1,
 	rumble: true,
 	minimap: false,
+	pointer: true,
 	volume: 0.8,
 	musicVolume: 0.7,
 	sfxVolume: 0.9,
@@ -109,6 +112,7 @@ export function sanitizeSettings(saved: unknown): Settings {
 	if (typeof s.colourSafe === 'boolean') out.colourSafe = s.colourSafe;
 	if (typeof s.rumble === 'boolean') out.rumble = s.rumble;
 	if (typeof s.minimap === 'boolean') out.minimap = s.minimap;
+	if (typeof s.pointer === 'boolean') out.pointer = s.pointer;
 	const bindings = (s.bindings ?? {}) as Record<string, unknown>;
 	// M1 paused on pad Back (8) too; M2 moved Back to map. Drop it from an untouched M1 pause binding.
 	const pad = bindings.gamepad as Record<string, unknown> | undefined;

@@ -75,6 +75,8 @@ export interface GameEvents {
 	// Rooms (owner: world/)
 	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3 };
 	'room:exited': { roomId: RoomId };
+	/** Request (owner: settings/): lead the heir to this door or prop of the room they are in, or null to stop. world/ draws the star (#571). */
+	'goal:point': { target: { doorId: string } | { propId: string } | null };
 
 	// Loot, bank, relics (owner: loot/)
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };

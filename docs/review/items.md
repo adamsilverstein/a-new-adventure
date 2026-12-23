@@ -65,7 +65,7 @@ Clean: every line passes the mechanical rules.
 | Read | Key | Line | Words | Fires on |
 |---|---|---|---|---|
 | **read** | `item.bridge-iron` | Bridge iron | 2 |  |
-|  | `item.bridge-iron.desc` | Your finishing blow hits harder. | 5 |  |
+|  | `item.bridge-iron.desc` | Your third swing hits harder. | 5 |  |
 |  | `item.bridge-iron.tree` | Was given the bridge iron by the troll. | 8 |  |
 
 ## Other lines

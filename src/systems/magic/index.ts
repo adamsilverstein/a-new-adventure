@@ -17,7 +17,7 @@ const STRINGS: Record<string, string> = {
 	'item.heartwood-acorn': 'Heartwood acorn',
 	'item.ancestor-blade': 'Ancestor\'s blade',
 	// One line on what each does, under its name on hud/'s toast (#215).
-	'item.founders-gauntlets.desc': 'Your finishing blow and dash strike hit harder and wider.',
+	'item.founders-gauntlets.desc': 'Your third swing, and a swing out of a dash, hit harder.',
 	'item.ember-charm.desc': 'Cast to throw a bolt of fire.',
 	'item.fleet-feather.desc': 'Your dash carries further.',
 	'item.lodestone.desc': 'Coins fly to you from further away.',
@@ -50,7 +50,7 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 	'item.lantern-moth.desc': 'Hidden chests nearby glint through walls.',
 	'item.lantern-moth.tree': 'Found a lantern moth in the otter holt.',
 	'item.bridge-iron': 'Bridge iron',
-	'item.bridge-iron.desc': 'Your finishing blow hits harder.',
+	'item.bridge-iron.desc': 'Your third swing hits harder.',
 	'item.bridge-iron.tree': 'Was given the bridge iron by the troll.',
 };
 

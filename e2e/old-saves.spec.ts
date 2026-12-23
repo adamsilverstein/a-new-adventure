@@ -82,7 +82,12 @@ for (const { name, file } of SAVES) {
 				expect(now.magic).toMatchObject(then.magic);
 				expect(now.story.chronicle).toEqual(then.story.chronicle);
 				// Walking about tells more lines, so a count can grow, but none told before is forgotten.
-				for (const [line, told] of Object.entries(then.story.fired)) expect(now.story.fired[line]?.count ?? 0, line).toBeGreaterThanOrEqual(told.count);
+				for (const [line, told] of Object.entries(then.story.fired)) {
+					const rec = now.story.fired[line] ?? { count: 0, lastGeneration: 0 };
+					expect(rec.count, line).toBeGreaterThanOrEqual(told.count);
+					// Cooldowns count from it: only telling the line again may move it, to the living heir's generation.
+					expect(rec.lastGeneration, line).toBe(rec.count > told.count ? k.generation : told.lastGeneration);
+				}
 			};
 			check(await game(page, (g) => g.kingdom));
 			// The items still work, not only sit in the save.

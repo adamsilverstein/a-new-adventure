@@ -84,11 +84,10 @@ test.describe('ways not yet taken', () => {
 test.describe('the next goal', () => {
 	test('sits on the way towards the seal, then on its room, moves to the river seal and goes when both are broken', async ({ page }) => {
 		await boot(page, 'map-goal-next');
-		// Nothing known but the village: the way north is the shortest road to the forest.
-		await expect.poll(async () => (await minimap(page)).goal).toEqual({ seal: 'seal-stone', room: null, way: { room: 'village', side: 'north' }, edge: null });
-
-		await enter(page, 'market-street');
-		await expect.poll(async () => (await minimap(page)).goal.way).toEqual({ room: 'market-street', side: 'north' });
+		// Before the back alley has been seen there is no star here, only the ways (#572, e2e/newcomer.spec.ts).
+		await expect.poll(async () => (await minimap(page)).goal).toEqual({ seal: 'seal-stone', room: null, way: null, edge: null });
+		await enter(page, 'back-alley');
+		await expect.poll(async () => (await minimap(page)).goal.way).toEqual({ room: 'back-alley', side: 'north' });
 
 		// The whole forest known: the mark is on the seal's room, off the map from the village, so the box's edge points north.
 		await visit(page, FOREST);

@@ -133,6 +133,17 @@ export function wayToward(save: Readonly<KingdomSave>, rooms: Record<RoomId, Roo
 	return first;
 }
 
+/** Where the pot trail out of the village and the road north to the forest gate meet. */
+export const GOAL_FROM_ROOM: RoomId = 'back-alley';
+
+/**
+ * Whether play may point at the goal yet (#572). Before the family has seen the back alley, the way to the seal
+ * leads north past the teaching rooms, against the pots that lead east to them. The Map tab always has the star.
+ */
+export function goalShown(save: Readonly<KingdomSave>, currentRoom: RoomId | null): boolean {
+	return currentRoom === GOAL_FROM_ROOM || !!save.rooms[GOAL_FROM_ROOM]?.visited;
+}
+
 /** The next goal and where its mark goes: on the seal's room once known, else on the way towards it. */
 export interface Goal {
 	seal: Seal;

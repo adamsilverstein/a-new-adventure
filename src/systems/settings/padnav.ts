@@ -107,3 +107,15 @@ export function arrowCommand(key: string, on: ArrowTarget): ArrowCommand | null 
 	if (on === 'line' && !sideways) return null;
 	return cmd;
 }
+
+const PAGE_KEYS = ['PageUp', 'PageDown', 'Home', 'End'];
+
+/**
+ * What to do about a key a browser's slider would move by, beyond the plain arrows `arrowCommand` settles: `scroll` the
+ * list, as the key does from any other control, or just `hold` the value. Null leaves the key alone.
+ */
+export function sliderKey(key: string, mods: { altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean }): 'scroll' | 'hold' | null {
+	const modified = mods.altKey || mods.ctrlKey || mods.metaKey;
+	if (PAGE_KEYS.includes(key)) return modified || mods.shiftKey ? 'hold' : 'scroll';
+	return key in ARROWS && modified ? 'hold' : null;
+}

@@ -128,7 +128,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Generation (M2) | `room:changed`, `stash:opened` | generation |
 | Cast | `player:cast` | player |
 | Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
-| Guardian and seal | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
+| Guardian and seal | `guardian:encountered`, `guardian:fighting`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
 | Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |

@@ -143,6 +143,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** Slain guardians still falling over after the fight. */
 	const fallen: GuardianView[] = [];
 	let arena: Arena | null = null;
+	/** The guardian in a fight with the heir, as last told on `guardian:fighting`. */
+	let fighting: { guardianId: string; roomId: RoomId } | null = null;
 	/** A friendly guardian the heir just walked away from; passing counts if the next room holds its seal. */
 	let leftFriendly: { guardianId: string; roomId: RoomId } | null = null;
 	let heirDown = false;
@@ -176,6 +178,16 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		ctx.kingdom.save();
 		const sealId = Object.keys(SEAL_KEEPERS).find((id) => SEAL_KEEPERS[id] === guardianId);
 		ctx.bus.emit('guardian:resolved', { guardianId, roomId, outcome, generation: generation(), ...(sealId ? { seal: { id: sealId, broken: sealBroken(sealId) } } : {}) });
+	}
+
+	/** Tell when a fight starts and ends. A kneeling guardian is still one: the heir has yet to settle it. */
+	function tellFight(g: Guardian | null): void {
+		const state = g?.brain.state;
+		const on = !!g && g.disposition !== 'friendly' && state !== 'guard' && state !== 'friendly' && state !== 'fallen';
+		if (on === !!fighting) return;
+		const about = on ? { guardianId: g!.guardianId, roomId: g!.roomId } : fighting!;
+		fighting = on ? about : null;
+		ctx.bus.emit('guardian:fighting', { ...about, on });
 	}
 
 	function markFought(g: Guardian): void {
@@ -450,6 +462,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			guardian.view.dispose();
 		}
 		guardian = null;
+		tellFight(null);
 	}
 
 	/**
@@ -948,6 +961,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			const b = g.brain;
 			const heir = target();
 			watchFloor(g, heir);
+			tellFight(g);
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.

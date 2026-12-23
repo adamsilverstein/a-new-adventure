@@ -9,7 +9,7 @@ import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
-import type { RoomDef } from '../world/rooms';
+import { barringKeeper, type RoomDef } from '../world/rooms';
 import { createGuardianSystem } from '.';
 import { testDeck } from './fixtures';
 import { GIFT_BEATS } from './gift';
@@ -1059,6 +1059,49 @@ describe('guardian system, the bridge troll', () => {
 		enterDeck(s);
 		s.enter('river-seal');
 		expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(true);
+	});
+
+	it('tells the start and end of its fight, with no gaps between blows (#571)', () => {
+		const s = setup();
+		const told = () => payloads(s, 'guardian:fighting').map((p) => (p as { on: boolean }).on);
+		enterDeck(s);
+		s.step(5);
+		expect(told()).toEqual([]);
+		onDeck(s);
+		s.step(20);
+		expect(told()).toEqual([true]);
+		bringTrollLow(s);
+		s.step(1);
+		expect(told()).toEqual([true]);
+		offDeck(s);
+		s.step(0.1);
+		expect(told()).toEqual([true, false]);
+		// The stag fights from the start, and leaving ends it.
+		s.enter('glade');
+		s.step(1);
+		s.enter('village');
+		expect(told()).toEqual([true, false, true, false]);
+	});
+
+	it('the room data\'s barringKeeper agrees with the seal, heir after heir (#571)', () => {
+		const s = setup();
+		const agree = (bars: boolean) => {
+			s.enter('river-seal');
+			expect(barringKeeper(s.kingdom.get(), 'river-seal')).toBe(bars ? 'troll' : null);
+			expect(s.entities.interactables.get('seal:river-seal')!.enabled()).toBe(!bars);
+		};
+		agree(true);
+		enterDeck(s);
+		onDeck(s);
+		bringTrollLow(s);
+		offDeck(s);
+		s.step(0.1);
+		agree(false);
+		s.nextGeneration();
+		s.enter('village');
+		agree(true);
+		enterDeck(s);
+		agree(false);
 	});
 
 	it('the stag and the troll keep separate memories', () => {

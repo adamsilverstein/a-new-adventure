@@ -29,7 +29,7 @@ function setup(damageTaken = 1) {
 		maxHealth: 3,
 		health: 3,
 		position: () => ({ x: position.x, y: position.y, z: position.z }),
-		onHit: (h) => shoves.push(h.knockback),
+		onHit: (h) => void shoves.push(h.knockback),
 	};
 	entities.damageables.add(heir);
 	const debug = new Debug();
@@ -104,6 +104,19 @@ describe('combat', () => {
 		expect(s.heir.health).toBe(3);
 		expect(s.events.filter((t) => t === 'breakable:smashed')).toHaveLength(2);
 		expect(s.events).toContain('enemy:hit');
+	});
+
+	it('says when an enemy shrugged a hit off, which still costs it health', () => {
+		const s = setup();
+		const e = s.enemy('r:e1', 1, 3);
+		const hits: GameEvents['enemy:hit'][] = [];
+		s.bus.on('enemy:hit', (h) => hits.push(h));
+		const swing = () => s.bus.emit('player:attack', { origin: { x: 0.85, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 1, knockback: 6 });
+		swing();
+		e.onHit = () => 'shrugged';
+		swing();
+		expect(hits.map((h) => h.shrugged ?? false)).toEqual([false, true]);
+		expect(e.health).toBe(1);
 	});
 
 	it('leaves the ids a skipping bolt spares out of its burst', () => {

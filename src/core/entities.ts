@@ -34,8 +34,8 @@ export interface Damageable {
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
-	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. */
-	onHit?(hit: HitInfo): void;
+	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. An enemy the hit didn't stagger or shove answers 'shrugged'. */
+	onHit?(hit: HitInfo): 'shrugged' | void;
 	/** Called by combat/ when health reaches 0. Owner removes visuals and unregisters. */
 	onDeath?(hit: HitInfo): void;
 }

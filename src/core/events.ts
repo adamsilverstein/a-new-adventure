@@ -43,7 +43,8 @@ export interface GameEvents {
 	'enemy:telegraph': { id: string; position: Vec3; durationMs: number };
 	'enemy:attack': { id: string; origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
-	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3 };
+	/** `shrugged`: the hit cost health but didn't stagger it. */
+	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A timed swing sent a caster's bolt back. */
 	'projectile:deflected': { id: string; position: Vec3 };

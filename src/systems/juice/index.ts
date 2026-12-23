@@ -189,8 +189,9 @@ export function createJuiceSystem(): GameSystem {
 					play('chip', position);
 				}),
 				// Swarm critters have one hit point: their death is the whole answer, sharing the tick's budget like a row of pots.
-				bus.on('enemy:hit', ({ kind, position, direction }) => {
-					if (kind !== 'swarm') play('enemyHit', position, direction);
+				bus.on('enemy:hit', ({ kind, position, direction, shrugged }) => {
+					if (shrugged) play('shrugged', position, direction, kind === 'swarm' ? 0.5 : 1);
+					else if (kind !== 'swarm') play('enemyHit', position, direction);
 				}),
 				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
 				bus.on('spell:attack', ({ origin, direction, burns }) => {

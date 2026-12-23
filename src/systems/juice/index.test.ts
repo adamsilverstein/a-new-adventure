@@ -138,6 +138,16 @@ describe('juice system', () => {
 		expect(t.state().sfx.thud).toBe(1);
 	});
 
+	it('answers a shrugged-off hit with a dull thud and dust, not the clean hit', () => {
+		const hit = (shrugged?: boolean) =>
+			t.bus.emit('enemy:hit', { id: 'village:r', kind: 'rusher', amount: 1, remaining: 2, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, ...(shrugged ? { shrugged } : {}) });
+		hit(true);
+		expect(t.state().sfx).toMatchObject({ thud: 1 });
+		expect(t.state().sfx.hit ?? 0).toBe(0);
+		hit();
+		expect(t.state().sfx).toMatchObject({ thud: 1, hit: 1 });
+	});
+
 	it('shares one debris budget across smashes in the same tick', () => {
 		t.smash('pot-1');
 		const one = t.state().debris;

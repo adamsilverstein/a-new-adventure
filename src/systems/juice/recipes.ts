@@ -78,6 +78,14 @@ export const RECIPES = {
 		rumble: { strong: 0.35, weak: 0.5, durationMs: 80 },
 		flash: 1.2,
 	},
+	/** A hit an enemy shrugged off: dull and dusty where a hit that staggers is bright, so the two read apart. */
+	shrugged: {
+		hitStop: 2,
+		shake: 0.1,
+		sparks: { kind: 'dust', count: 7 },
+		sound: 'thud',
+		rumble: { strong: 0.2, weak: 0.4, durationMs: 60 },
+	},
 	enemyDied: {
 		hitStop: 4,
 		shake: 0.4,

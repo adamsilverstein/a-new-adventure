@@ -63,7 +63,7 @@ export function createCombatSystem(): GameSystem {
 	function applyHit(target: Damageable, hit: HitInfo): void {
 		const { bus } = ctx;
 		target.health = Math.max(0, target.health - hit.amount);
-		target.onHit?.(hit);
+		const shrugged = target.onHit?.(hit) === 'shrugged';
 		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: hit.amount, position: hit.position });
 		const dead = target.health <= 0;
 		if (target.kind === 'player') {
@@ -75,7 +75,7 @@ export function createCombatSystem(): GameSystem {
 				bus.emit('player:died', { position: hit.position, roomId: ctx.entities.currentRoomId ?? '', sourceId: hit.attackerId });
 			}
 		} else if (target.kind === 'enemy') {
-			bus.emit('enemy:hit', { id: target.id, kind: target.subkind, amount: hit.amount, remaining: target.health, position: hit.position, direction: hit.direction });
+			bus.emit('enemy:hit', { id: target.id, kind: target.subkind, amount: hit.amount, remaining: target.health, position: hit.position, direction: hit.direction, ...(shrugged ? { shrugged } : {}) });
 			if (dead) {
 				target.onDeath?.(hit);
 				bus.emit('enemy:died', { id: target.id, kind: target.subkind, roomId: target.roomId, position: hit.position });

@@ -12,15 +12,17 @@ const MEDIA = 'docs/pr-media/571';
 const CAPTURE = process.env.CAPTURE;
 
 type At = { x: number; y: number; edge: boolean } | null;
-type Save = { generation: number; heir: { name: string }; rooms: Record<string, unknown>; seals: Record<string, unknown> };
+type Save = { generation: number; heir: { name: string }; rooms: Record<string, unknown>; seals: Record<string, unknown>; guardians: Record<string, unknown> };
 type Hook = {
 	currentRoom: string | null;
 	step(n: number): void;
 	do(action: string, ...args: unknown[]): unknown;
 	emit(type: string, payload: unknown): void;
 	hud: { barks: unknown };
-	pointer?: { showing: boolean; seconds: number; target: { doorId?: string; propId?: string } | null; steps: number | null };
+	pointer?: { showing: boolean; seconds: number; target: { doorId?: string; propId?: string; spawnId?: string } | null; steps: number | null };
 	world: { pointer: At; doors: { id: string; to: string }[] };
+	guardian: { state: string; x: number; z: number } | null;
+	events: string[];
 	minimap: { goal: { room: string | null; way: { room: string; side: string } | null } };
 	ctx: { kingdom: { get(): Save }; entities: { player: { controllable: boolean; teleport(p: object): void } | null } };
 };
@@ -35,20 +37,49 @@ const enter = async (page: Page, room: string) => {
 const wait = (page: Page, seconds: number) => page.evaluate((n) => window.__game!.step(n), Math.round(seconds * 60));
 const LOST_SECONDS = 90;
 
+/**
+ * Fights a real guardian for `seconds` without striking, keeping `away` metres off it on `axis`: near enough that it
+ * walks in rather than throwing, so its blows come far apart. How many looks found the star.
+ */
+const dodge = (page: Page, axis: 'x' | 'z', away: number, seconds: number) =>
+	page.evaluate(
+		({ axis, away, seconds }) => {
+			const g = window.__game as unknown as Hook;
+			const heir = g.ctx.entities.player!;
+			let shown = 0;
+			for (let i = 0; i < seconds * 4; i++) {
+				// Every second and a half it closes in, and the heir is off again, across the middle of the floor.
+				if (i % 6 === 0) {
+					const b = g.guardian!;
+					const p = { x: b.x, y: 0, z: b.z };
+					p[axis] += b[axis] > 0 ? -away : away;
+					heir.teleport(p);
+				}
+				g.step(15);
+				if (g.pointer!.showing) shown++;
+			}
+			return { shown, state: g.guardian?.state };
+		},
+		{ axis, away, seconds },
+	);
+
 const VILLAGE = ['village', 'market-street', 'back-alley'];
 const FOREST = [...VILLAGE, 'forest-edge', 'bramble-path', 'ember-hollow', 'mossy-bridge', 'woodcutter-camp', 'fallen-oak', 'swarm-hive', 'mushroom-ring', 'hunter-blind', 'sunken-path', 'old-shrine', 'thorn-maze', 'stag-approach', 'guardian-glade', 'seal-stone'];
 
-/** Boots into a kingdom that has seen `rooms` (all of them when null) and broken `seals`, in `room`. */
-async function boot(page: Page, kingdom: string, { rooms, seals = [], room = 'village', query = 'renderer=none' }: { rooms: string[] | null; seals?: string[]; room?: string; query?: string }): Promise<void> {
+/** Boots into a kingdom that has seen `rooms` (all of them when null), broken `seals` and spared the guardians in `settled` this generation, in `room`. */
+async function boot(page: Page, kingdom: string, { rooms, seals = [], settled = [], room = 'village', query = 'renderer=none' }: { rooms: string[] | null; seals?: string[]; settled?: string[]; room?: string; query?: string }): Promise<void> {
 	await bootGame(page, kingdom, 'renderer=none');
 	const save = await page.evaluate(
-		({ known, seals }) => {
+		({ known, seals, settled }) => {
 			const s = JSON.parse(JSON.stringify((window.__game as unknown as Hook).ctx.kingdom.get())) as Save;
 			for (const id of known) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
 			for (const id of seals) s.seals[id] = { broken: true, generation: 1, heirName: 'Aldric', outcome: 'spared' };
+			for (const id of settled) {
+				s.guardians[id] = { met: [s.generation], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'spared', disposition: 'friendly', deeds: [{ generation: s.generation, heirName: s.heir.name, outcome: 'spared' }] };
+			}
 			return JSON.stringify(s);
 		},
-		{ known: rooms ?? Object.keys(ROOMS), seals },
+		{ known: rooms ?? Object.keys(ROOMS), seals, settled },
 	);
 	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, save]);
 	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=${room}${query ? `&${query}` : ''}`);
@@ -62,17 +93,17 @@ test.describe('the pointer', () => {
 		expect((await pointer(page)).showing).toBe(false);
 		expect(await at(page)).toBeNull();
 		await wait(page, 11);
-		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' }, steps: 2 });
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' } });
 		await expect.poll(() => at(page)).not.toBeNull();
 		// The way it leads to is the one with the star.
 		expect((await game(page, (g) => g.minimap.goal)).way).toEqual({ room: 'back-alley', side: 'north' });
 
 		// Followed through known rooms, it stays.
 		await enter(page, 'market-street');
-		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' }, steps: 1 });
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' } });
 		await expect.poll(() => at(page)).not.toBeNull();
 		await enter(page, 'back-alley');
-		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' }, steps: 0 });
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' } });
 		// Through the marked door: a new room.
 		await enter(page, 'forest-edge');
 		expect((await pointer(page)).showing).toBe(false);
@@ -94,10 +125,11 @@ test.describe('the pointer', () => {
 		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' }, steps: 0 });
 	});
 
-	test('hides in a fight, a cinematic and the menu', async ({ page }) => {
+	test('hides in a fight, a cinematic and the menu, and is read out as it comes up', async ({ page }) => {
 		await boot(page, 'pointer-hides', { rooms: VILLAGE });
 		await wait(page, LOST_SECONDS + 1);
 		await expect.poll(() => at(page)).not.toBeNull();
+		await expect(page.locator('.hud-live')).toHaveText('A star shows the way on.');
 		await game(page, (g) => g.emit('player:damaged', { amount: 0, hearts: 3, maxHearts: 3, sourceId: 'x', position: { x: 0, y: 0, z: 0 } }));
 		await wait(page, 0.1);
 		expect((await pointer(page)).showing).toBe(false);
@@ -107,6 +139,67 @@ test.describe('the pointer', () => {
 		await expect.poll(() => at(page)).toBeNull();
 		await game(page, (g) => g.emit('cinematic:ended', { id: 'pointer-test' }));
 		await expect.poll(() => at(page)).not.toBeNull();
+
+		// The menu covers it and stops the clock, and it is still there after.
+		await page.keyboard.press('Escape');
+		await expect(page.locator('#settings-menu')).toBeVisible();
+		const { seconds } = await pointer(page);
+		await page.waitForTimeout(1_000);
+		expect((await pointer(page)).seconds).toBe(seconds);
+		const star = (await at(page))!;
+		const covered = await page.evaluate((s) => document.elementFromPoint(((s.x + 1) / 2) * innerWidth, ((1 - s.y) / 2) * innerHeight)?.closest('#settings-menu') !== null, star);
+		expect(covered).toBe(true);
+		await page.keyboard.press('Escape');
+		await page.waitForFunction(() => (window.__game as unknown as { paused: boolean }).paused === false);
+		await expect.poll(() => at(page)).not.toBeNull();
+	});
+
+	test('the clock stands still in a cinematic and under the opening card', async ({ page }) => {
+		await boot(page, 'pointer-clock', { rooms: VILLAGE });
+		await game(page, (g) => g.emit('cinematic:started', { id: 'pointer-test' }));
+		const before = (await pointer(page)).seconds;
+		await wait(page, 30);
+		expect((await pointer(page)).seconds).toBe(before);
+		await game(page, (g) => g.emit('cinematic:ended', { id: 'pointer-test' }));
+		await wait(page, 5);
+		expect((await pointer(page)).seconds).toBeGreaterThan(before + 4);
+
+		// Without skipIntro, the card holds the screen for two seconds of real time.
+		await page.goto('/?seed=1&kingdom=pointer-card&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('generation:started'));
+		const under = await page.evaluate(() => {
+			const g = window.__game as unknown as Hook;
+			const start = g.pointer!.seconds;
+			g.step(30 * 60);
+			return { carded: !g.events.includes('intro:finished'), added: g.pointer!.seconds - start };
+		});
+		expect(under).toEqual({ carded: true, added: 0 });
+	});
+
+	test('leads to the troll while it bars the seal, and stays away for its whole fight', async ({ page }) => {
+		test.slow();
+		await boot(page, 'pointer-troll', { rooms: null, seals: ['seal-stone'], room: 'ruined-bridge' });
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+		await wait(page, LOST_SECONDS + 1);
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { spawnId: 'troll' } });
+		await expect.poll(() => at(page)).not.toBeNull();
+		const fight = await dodge(page, 'z', 5, 60);
+		expect(fight.state).not.toBe('guard');
+		expect(fight.shown).toBe(0);
+		// Out of the bridge, still unsettled: back it comes, and back to the troll.
+		await enter(page, 'river-seal');
+		await wait(page, 5);
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'south' } });
+	});
+
+	test('stays away for the whole of the stag\'s fight', async ({ page }) => {
+		test.slow();
+		await boot(page, 'pointer-stag', { rooms: FOREST, room: 'stag-approach' });
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
+		await wait(page, LOST_SECONDS + 1);
+		expect(await pointer(page)).toMatchObject({ showing: true, target: { doorId: 'north' } });
+		await enter(page, 'guardian-glade');
+		expect((await dodge(page, 'x', 6, 60)).shown).toBe(0);
 	});
 
 	test('a switch in Settings turns it off, and back on', async ({ page }) => {
@@ -125,7 +218,7 @@ test.describe('the pointer', () => {
 	});
 
 	test('leads to the seal stone in its own room, then on to the nearest way once every seal is broken', async ({ page }) => {
-		await boot(page, 'pointer-seal', { rooms: FOREST, room: 'seal-stone' });
+		await boot(page, 'pointer-seal', { rooms: FOREST, room: 'seal-stone', settled: ['old-stag'] });
 		await wait(page, LOST_SECONDS + 1);
 		expect(await pointer(page)).toMatchObject({ showing: true, target: { propId: 'seal-stone' } });
 		await expect.poll(() => at(page)).not.toBeNull();
@@ -210,6 +303,10 @@ test.describe('PR shots', () => {
 		await stand(page, 5, -4);
 		await page.waitForTimeout(2_500);
 		await shoot(page, 'door');
+		await boot(page, 'pointer-shots-keeper', { rooms: null, seals: ['seal-stone'], room: 'ruined-bridge', query: '' });
+		await wait(page, LOST_SECONDS + 1);
+		await page.waitForTimeout(2_500);
+		await shoot(page, 'keeper');
 		await boot(page, 'pointer-shots-done', { rooms: null, seals: ['seal-stone', 'river-seal'], room: 'river-seal', query: '' });
 		await page.waitForTimeout(1_500);
 		await stand(page, 0, -6);

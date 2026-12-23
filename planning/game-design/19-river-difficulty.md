@@ -65,7 +65,7 @@ One table, `AREA_TUNING.river`. It would need `telegraph` and `cooldown` added a
 | Caster cooldown | 2.4 s | 1.8 s |
 | Midges in a swarm | 7 | 8, the most `swarm.ts` allows |
 
-- **Expected effect:** a mean of about 0.6 to 0.7, mostly in rooms that already hit. The stagger lock holds (0.35 + 0.45 s is still longer than the 0.4 s between swings), so mill-race and toll-house gain only first strikes, and heron-island nothing.
+- **Expected effect:** a mean of about 0.6 to 0.7, mostly in rooms that already hit. When this was written the stagger lock held (0.35 + 0.45 s is longer than the 0.4 s between swings), so mill-race and toll-house gain only first strikes, and heron-island nothing.
 - **Risk:** medium to high. otter-holt and drowned-orchard could pass 2, and a shorter red tell is harder to read, for every player.
 
 ### Option C: casters aim ahead

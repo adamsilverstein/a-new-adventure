@@ -4,8 +4,8 @@ import { SPAWN_GRACE } from './tuning';
 /**
  * Swarm numbers (#57). Times in seconds, distances in metres, speeds in m/s.
  * Built for dash-smash: the group tell pulls the whole swarm into one tight
- * bunch beside the heir, so a dash through it during the tell pops most of it
- * and cancels the nip.
+ * bunch beside the heir, so a dash through it during the tell pops most of it.
+ * It cancels the nip too, unless the swarm is `steady`.
  */
 export const SWARM = {
 	/** Two swings each, so a swing into the cloud doesn't clear it; a dash still pops them outright (combat/). */

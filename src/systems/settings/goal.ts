@@ -1,6 +1,6 @@
 import type { KingdomSave } from '@core/kingdom';
 import type { RoomArea, RoomId } from '@core/types';
-import { doorBlocked, type DoorDef, type RoomDef, type WallSide } from '../world/rooms';
+import { barringKeeper, doorBlocked, type DoorDef, type RoomDef, type WallSide } from '../world/rooms';
 
 /**
  * Where to go next (#437): the ways out of the known kingdom nobody has
@@ -202,7 +202,7 @@ export function pointerGoal(save: Readonly<KingdomSave>, rooms: Record<RoomId, R
 
 /** What to point at in the heir's own room to lead to the goal's mark (#571), and how many doors away the mark is. */
 export interface Pointing {
-	target: { doorId: string } | { propId: string };
+	target: { doorId: string } | { propId: string } | { spawnId: string };
 	steps: number;
 }
 
@@ -213,6 +213,28 @@ export function pointTo(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomD
 	if (!steps) return null;
 	if (steps[0]) return { target: { doorId: steps[0].doorId }, steps: steps.length };
 	return { target: goal.way ? { doorId: goal.way.doorId } : { propId: goal.seal!.sealId }, steps: 0 };
+}
+
+/**
+ * What the pointer shows from `from` (#571). While its keeper bars the next seal, the stone answers nobody, so the
+ * pointer leads to the keeper by the shortest open way, and in its room to the keeper itself. A friendly one lets
+ * the heir by as they walk on, so there it leads on to the seal. The map's star stays on the seal.
+ */
+export function pointerTo(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, start: RoomId, from: RoomId): Pointing | null {
+	const goal = pointerGoal(save, rooms, start, from);
+	const keeper = goal?.seal ? barringKeeper(save, goal.seal.sealId) : null;
+	const lair = keeper && Object.values(rooms).find((r) => r.states.base.spawns.some((s) => s.id === keeper))?.id;
+	if (!keeper || !lair) return pointTo(save, rooms, goal, from);
+	const known = knownRooms(save, rooms, from);
+	const steps = route(save, rooms, known, from, lair);
+	if (steps?.[0]) return { target: { doorId: steps[0].doorId }, steps: steps.length };
+	if (steps) {
+		const past = save.guardians[keeper]?.disposition === 'friendly' ? route(save, rooms, known, from, goal!.seal!.roomId) : null;
+		return past?.[0] ? { target: { doorId: past[0].doorId }, steps: 0 } : { target: { spawnId: keeper }, steps: 0 };
+	}
+	// No way to the keeper is open: anywhere new.
+	const way = nearestWay(save, rooms, known, from);
+	return way && pointTo(save, rooms, { seal: null, known: false, way, nearest: true }, from);
 }
 
 /** Whether the family has seen every room there is. */

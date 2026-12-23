@@ -7,7 +7,7 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
 import { familyTree } from './family';
-import { goalShown, nextGoal, pointerGoal, pointTo, seenAll, type Pointing } from './goal';
+import { goalShown, nextGoal, pointerTo, seenAll, type Pointing } from './goal';
 import { LostTracker } from './lost';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
@@ -91,6 +91,9 @@ export function createSettingsSystem(): GameSystem {
 	/** What leads to the goal from the heir's room, worked out as they walk in. */
 	let pointing: Pointing | null = null;
 	let pointed = false;
+	/** A cinematic, or a generation's card, has the screen: the heir isn't being played, though `controllable` stays true. */
+	let watching = false;
+	let carded = false;
 	const layout = layoutRooms(ROOMS);
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
 	const panels = new Map<Tab, HTMLElement>();
@@ -594,11 +597,11 @@ export function createSettingsSystem(): GameSystem {
 		reserveHints();
 	}
 
-	/** Work out what leads on from here. Once the minimap has its star, it is the same goal, so the two agree. */
+	/** Work out what leads on from here. Once the minimap has its star, the two share a goal, but for a seal its keeper still bars. */
 	function aimPointer(): void {
 		const roomId = ctx.entities.currentRoomId;
 		const save = ctx.kingdom.get();
-		pointing = roomId ? pointTo(save, ROOMS, pointerGoal(save, ROOMS, START_ROOM, roomId), roomId) : null;
+		pointing = roomId ? pointerTo(save, ROOMS, START_ROOM, roomId) : null;
 	}
 
 	/** Ask world/ for the star, or to put it away. `fresh`: a new room was built, which starts without one. */
@@ -1032,6 +1035,13 @@ export function createSettingsSystem(): GameSystem {
 			for (const [id, room] of Object.entries(c.kingdom.get().rooms)) if (room.visited) seenRooms.add(id);
 			for (const type of ['run:started', 'seal:broken', 'item:granted', 'chest:opened', 'wall:broken', 'guardian:resolved', 'relic:recovered', 'waystone:lit'] as const) c.bus.on(type, () => lost.progress());
 			for (const type of ['enemy:telegraph', 'enemy:attack', 'enemy:hit', 'player:damaged'] as const) c.bus.on(type, () => lost.fought());
+			c.bus.on('guardian:fighting', ({ on }) => lost.guardianFight(on));
+			// Settled, it no longer bars its seal: point on to that.
+			c.bus.on('guardian:resolved', aimPointer);
+			c.bus.on('cinematic:started', () => (watching = true));
+			c.bus.on('cinematic:ended', () => (watching = false));
+			c.bus.on('generation:started', () => (carded = !c.options.skipIntro));
+			c.bus.on('intro:finished', () => (carded = false));
 			// Refit when the room for it changes: window size and text size (#245).
 			const refit = () => {
 				drawMinimap(c.entities.currentRoomId);
@@ -1182,7 +1192,7 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.expose('familyPortraits', () => portraits.stats());
 		},
 		update(dt) {
-			lost.update(dt, ctx.entities.player?.controllable ?? false);
+			lost.update(dt, !watching && !carded && (ctx.entities.player?.controllable ?? false));
 			drawPointer();
 		},
 		frame(_alpha, realDt) {

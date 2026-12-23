@@ -40,6 +40,19 @@ describe('LostTracker', () => {
 		expect(t.showing).toBe(true);
 	});
 
+	it('counts a guardian\'s fight from start to end, however long between blows', () => {
+		const t = new LostTracker();
+		wait(t, LOST.seconds + 1);
+		expect(t.showing).toBe(true);
+		t.guardianFight(true);
+		wait(t, LOST.calm * 5);
+		expect(t.showing).toBe(false);
+		t.guardianFight(false);
+		expect(t.showing).toBe(false);
+		wait(t, LOST.calm + 1);
+		expect(t.showing).toBe(true);
+	});
+
 	it('leaves an heir walking towards the goal alone, but not one going back and forth', () => {
 		const t = new LostTracker();
 		for (const steps of [5, 4, 3, 2, 1]) {

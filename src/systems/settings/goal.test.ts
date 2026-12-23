@@ -2,7 +2,7 @@ import { newKingdom, type KingdomSave } from '@core/kingdom';
 import { registerStrings } from '@core/strings';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, START_ROOM, type RoomDef } from '../world/rooms';
-import { GOAL_FROM_ROOM, goalShown, nearestWay, nextGoal, nextSeal, openWays, pointerGoal, pointTo, sealOrder, seenAll, wayToward, knownRooms } from './goal';
+import { GOAL_FROM_ROOM, goalShown, nearestWay, nextGoal, nextSeal, openWays, pointerGoal, pointerTo, pointTo, sealOrder, seenAll, wayToward, knownRooms } from './goal';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { minimapCells, missedGoal } from './minimap';
 import { describeRoom, goalLine } from './screens';
@@ -298,6 +298,59 @@ describe('pointerGoal', () => {
 			expect(goal(save, 'village')).toEqual(nextGoal(save, ROOMS, START_ROOM, 'village'));
 		}
 		expect(goal(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), 'village')).toBeNull();
+	});
+});
+
+describe('pointerTo, while a keeper bars its seal', () => {
+	const ALL = Object.keys(ROOMS);
+	const point = (save: KingdomSave, from: string) => pointerTo(save, ROOMS, START_ROOM, from);
+	/** The keeper as the family knows it: how it ended for some heir, this generation's or an earlier one's. */
+	const met = (save: KingdomSave, id: string, outcome: 'spared' | 'slain' | 'paid', generation: number) => {
+		save.generation = 2;
+		save.guardians[id] = { met: [generation], fought: 1, spared: +(outcome === 'spared'), slain: +(outcome === 'slain'), paid: +(outcome === 'paid'), gifted: false, lastOutcome: outcome, disposition: outcome === 'spared' ? 'friendly' : outcome === 'slain' ? 'hostile' : 'wary', deeds: [{ generation, heirName: 'Aldric', outcome }] };
+		return save;
+	};
+	const silted = () => kingdom(ALL, ['seal-stone'], { 'old-ford': 'silted' });
+
+	it('leads to the stag, and to the stone once it is settled', () => {
+		expect(point(kingdom(FOREST), 'stag-approach')).toMatchObject({ target: { doorId: 'north' } });
+		expect(point(kingdom(FOREST), 'guardian-glade')).toEqual({ target: { spawnId: 'old-stag' }, steps: 0 });
+		expect(point(kingdom(FOREST), 'seal-stone')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		for (const outcome of ['spared', 'slain'] as const) {
+			const save = met(kingdom(FOREST), 'old-stag', outcome, 2);
+			expect(point(save, 'guardian-glade')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+			expect(point(save, 'seal-stone')).toEqual({ target: { propId: 'seal-stone' }, steps: 0 });
+		}
+		// A later heir faces it, or the fawn, again.
+		expect(point(met(kingdom(FOREST), 'old-stag', 'slain', 1), 'seal-stone')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+	});
+
+	it('leads to the troll and not round it by the ford, and to the seal once it is settled', () => {
+		expect(point(silted(), 'toll-house')).toEqual({ target: { doorId: 'east' }, steps: 2 });
+		expect(point(silted(), 'bridge-foot')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+		expect(point(silted(), 'ruined-bridge')).toEqual({ target: { spawnId: 'troll' }, steps: 0 });
+		expect(point(silted(), 'river-seal')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		for (const outcome of ['spared', 'paid', 'slain'] as const) {
+			const save = met(silted(), 'troll', outcome, 2);
+			expect(point(save, 'toll-house')).toEqual({ target: { doorId: 'ford' }, steps: 2 });
+			expect(point(save, 'ruined-bridge')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+			expect(point(save, 'river-seal')).toEqual({ target: { propId: 'river-seal' }, steps: 0 });
+		}
+	});
+
+	it('goes on past a friendly keeper, which lets the heir by, but not round it', () => {
+		const save = met(silted(), 'troll', 'spared', 1);
+		expect(point(save, 'toll-house')).toEqual({ target: { doorId: 'east' }, steps: 2 });
+		expect(point(save, 'ruined-bridge')).toEqual({ target: { doorId: 'north' }, steps: 0 });
+		expect(point(save, 'river-seal')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		// Paid last time, it wants its toll again.
+		expect(point(met(silted(), 'troll', 'paid', 1), 'ruined-bridge')).toEqual({ target: { spawnId: 'troll' }, steps: 0 });
+	});
+
+	it('goes by the ford once an earlier heir slew the troll for good', () => {
+		const save = met(kingdom(ALL, ['seal-stone'], { 'ruined-bridge': 'fallen' }), 'troll', 'slain', 1);
+		expect(point(save, 'bridge-foot')).toMatchObject({ target: { doorId: 'west' } });
+		expect(point(save, 'river-seal')).toEqual({ target: { propId: 'river-seal' }, steps: 0 });
 	});
 });
 

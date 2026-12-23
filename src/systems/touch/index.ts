@@ -2,7 +2,7 @@ import { controlGlyph, controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Action } from '@core/input/bindings';
 import { t } from '@core/strings';
-import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, Stick, stickRadius, tapPasses, type PlayState } from './model';
+import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, restShown, Stick, stickRadius, tapPasses, type PlayState } from './model';
 import { registerTouchStrings } from './strings';
 import './touch.css';
 
@@ -38,13 +38,17 @@ export function createTouchSystem(): GameSystem {
 	stickEl.hidden = true;
 	stickEl.innerHTML = '<div class="touch-stick-knob"></div>';
 	const knobEl = stickEl.firstElementChild as HTMLElement;
+	// Where the stick can be (#572): it floats, so until a thumb lands nothing on screen says it is there.
+	const restEl = document.createElement('div');
+	restEl.className = 'touch-rest';
+	restEl.setAttribute('aria-hidden', 'true');
 	const buttonsEl = document.createElement('div');
 	buttonsEl.className = 'touch-buttons';
 	// hud/'s speech bubbles keep over the buttons, so the one a player needs to answer is never under one (#477).
 	buttonsEl.dataset.keepClear = 'above';
 	const menuEl = document.createElement('div');
 	menuEl.className = 'touch-menu';
-	root.append(stickEl, menuEl, buttonsEl);
+	root.append(restEl, stickEl, menuEl, buttonsEl);
 
 	const stick = new Stick();
 	const taps = new FieldTaps();
@@ -55,6 +59,8 @@ export function createTouchSystem(): GameSystem {
 	let card = false;
 	let cinematic = false;
 	let shown = false;
+	/** A thumb has steered since the page loaded. */
+	let moved = false;
 	let spellId: string | null = null;
 	/** Game time the cooldown ends at, and its length in seconds. */
 	let castEndsAt = 0;
@@ -66,6 +72,7 @@ export function createTouchSystem(): GameSystem {
 
 	function drawStick(): void {
 		stickEl.hidden = stick.id === null;
+		restEl.hidden = !restShown(shown, stick.id !== null, moved);
 		if (stick.id === null) return;
 		stickEl.style.setProperty('--touch-r', `${stick.radius}px`);
 		stickEl.style.translate = `${stick.base.x}px ${stick.base.y}px`;
@@ -187,10 +194,11 @@ export function createTouchSystem(): GameSystem {
 				if (!stick.begin(e.pointerId, { x: e.clientX, y: e.clientY }, stickRadius(window.innerWidth, window.innerHeight))) return;
 				drawStick();
 			};
-			const moved = (e: PointerEvent) => {
+			const slid = (e: PointerEvent) => {
 				const axis = stick.move(e.pointerId, e.clientX, e.clientY);
 				if (!axis) return;
 				c.input.touch.move(axis.x, axis.y);
+				if (axis.x !== 0 || axis.y !== 0) moved = true;
 				drawStick();
 			};
 			const lifted = (e: PointerEvent) => {
@@ -204,7 +212,7 @@ export function createTouchSystem(): GameSystem {
 			};
 			const seen = { capture: true, passive: true };
 			window.addEventListener('pointerdown', landed, seen);
-			window.addEventListener('pointermove', moved, seen);
+			window.addEventListener('pointermove', slid, seen);
 			window.addEventListener('pointerup', lifted, seen);
 			window.addEventListener('pointercancel', lifted, seen);
 			// Core lets go of every hold and the stick when the window loses focus; a hidden page may never send the
@@ -223,7 +231,7 @@ export function createTouchSystem(): GameSystem {
 				window.removeEventListener('blur', lost);
 				document.removeEventListener('visibilitychange', hidden);
 				window.removeEventListener('pointerdown', landed, seen);
-				window.removeEventListener('pointermove', moved, seen);
+				window.removeEventListener('pointermove', slid, seen);
 				window.removeEventListener('pointerup', lifted, seen);
 				window.removeEventListener('pointercancel', lifted, seen);
 			};
@@ -260,6 +268,7 @@ export function createTouchSystem(): GameSystem {
 				stick: { down: stick.id !== null, base: { ...stick.base }, axis: { ...stick.axis } },
 				held: BUTTONS.filter((action) => holds.held(action)),
 				menu: shown ? [...MENU] : [],
+				rest: shown && !restEl.hidden,
 				use: shown && !buttons.interact.hidden,
 				cast: { shown: shown && !buttons.cast.hidden, left: castLeft },
 			}));
@@ -275,6 +284,7 @@ export function createTouchSystem(): GameSystem {
 				shown = show;
 				root.hidden = !show;
 				if (!show) letGo();
+				drawStick();
 			}
 			if (!shown) return;
 			const player = ctx.entities.player;

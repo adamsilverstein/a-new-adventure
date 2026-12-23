@@ -29,6 +29,11 @@ export function knobOffset(dx: number, dy: number, radius: number): Point {
 	return length > radius ? { x: (dx / length) * radius, y: (dy / length) * radius } : { x: dx, y: dy };
 }
 
+/** The resting stick shows (#572): the controls are up, no thumb is on the stick, and none has moved it yet. */
+export function restShown(shown: boolean, thumbDown: boolean, moved: boolean): boolean {
+	return shown && !thumbDown && !moved;
+}
+
 /** True where a thumb starts the stick: the left half of the screen. */
 export function inStickZone(x: number, width: number): boolean {
 	return x < width / 2;

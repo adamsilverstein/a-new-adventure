@@ -1,4 +1,4 @@
-import { Mesh, type MeshStandardMaterial, type Object3D } from 'three';
+import { Mesh, type MeshStandardMaterial, type Object3D, Quaternion, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import type { BrainState } from './brain';
 import { createGuardianView } from './views';
@@ -83,5 +83,22 @@ describe('the stag and fawn views', () => {
 		expect(height[1]).toBeLessThan(height[0]! * 0.5);
 		expect(height[1]).toBeGreaterThan(0);
 		expect(meshes(view.group).some((m) => m.name === 'guardian:outline' && m.parent!.visible && m.visible)).toBe(false);
+	});
+});
+
+describe('the stars over a dazed head', () => {
+	it('stay broad to the camera above, all the way round', () => {
+		const view = createGuardianView('old-stag');
+		const toCamera = new Vector3(0, 1, 0.75).normalize();
+		const turn = new Quaternion();
+		for (let i = 0; i < 90; i++) {
+			view.animate(1 / 60, 'dazed', null, 0);
+			view.group.updateMatrixWorld(true);
+			const stars = view.group.children.find((c) => c.visible && c.children.length === 3 && c.position.y > 1)!;
+			for (const star of stars.children) {
+				const facing = new Vector3(0, 0, 1).applyQuaternion(star.getWorldQuaternion(turn));
+				expect(Math.abs(facing.dot(toCamera))).toBeGreaterThan(0.6);
+			}
+		}
 	});
 });

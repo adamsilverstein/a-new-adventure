@@ -1,9 +1,26 @@
 import { describe, expect, it } from 'vitest';
 import type { GenerationRecord } from '@core/kingdom';
-import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, WAY, beatAt, flickerState, montageRooms, wayAt } from './cinematic';
+import { ROOMS } from '../world/rooms';
+import { BEATS, FLICKER_SWAPS_MS, SEAL_SHOT, SEAL_STAND, WAY, beatAt, flickerState, montageRooms, wayAt } from './cinematic';
 
 const record = (generation: number, heirName: string, changes: GenerationRecord['changes']): GenerationRecord =>
 	({ generation, heirName, cause: 'died', roomId: 'forest-edge', coinsBanked: 0, coinsLost: 0, changes }) as GenerationRecord;
+
+describe('where the heir backs off to (#560)', () => {
+	/** The heir's collider (player/). */
+	const RADIUS = 0.4;
+
+	it('is clear of everything built round both seals, whichever way they back off, in every state of the room', () => {
+		for (const [roomId, sealId] of [['seal-stone', 'seal-stone'], ['river-seal', 'river-seal']] as const) {
+			for (const [stateId, state] of Object.entries(ROOMS[roomId]!.states)) {
+				const seal = state.props.find((p) => p.id === sealId)!;
+				const reach = (x: number, z: number, w: number, d: number) => Math.hypot(Math.max(0, Math.abs(x - seal.x) - w / 2), Math.max(0, Math.abs(z - seal.z) - d / 2));
+				for (const b of state.blocks) if (b.kind !== 'water' && b.kind !== 'plank') expect(reach(b.x, b.z, b.w, b.d), `${roomId}:${stateId} ${b.id}`).toBeGreaterThan(SEAL_STAND.clear + RADIUS);
+				for (const p of state.props) if (p !== seal) expect(reach(p.x, p.z, 1, 1), `${roomId}:${stateId} ${p.id}`).toBeGreaterThan(SEAL_STAND.clear + RADIUS);
+			}
+		}
+	});
+});
 
 describe('the way on after the break (#215)', () => {
 	it('sets off after the burst and reaches the gate before the dioramas fade', () => {

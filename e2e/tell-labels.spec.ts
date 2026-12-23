@@ -21,6 +21,13 @@ function look(page: Page, at: string, room: string, via: string | null, heir: [n
 		async ({ at, room, via, heir }) => {
 			const g = window.__game as Any;
 			g.do('enterRoom', room, via ?? undefined);
+			if (via) {
+				// The door they came in by keeps its label until they have walked off: go and come back to it.
+				const { x, z } = g.ctx.entities.player.position;
+				g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
+				await new Promise((r) => setTimeout(r, 200));
+				g.ctx.entities.player.teleport({ x, y: 0, z });
+			}
 			if (heir) g.ctx.entities.player.teleport({ x: heir[0], y: 0, z: heir[1] });
 			// Let the camera settle and the captions and pins update.
 			await new Promise((r) => setTimeout(r, 500));

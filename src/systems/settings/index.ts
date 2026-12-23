@@ -11,7 +11,7 @@ import { nextGoal } from './goal';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
-import { arrowCommand, type ArrowTarget, PadNavigator, padAxes, type PadCommand } from './padnav';
+import { arrowCommand, type ArrowTarget, PadNavigator, padAxes, type PadCommand, sliderKey } from './padnav';
 import { readOn, runsOn } from './readon';
 import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
@@ -926,6 +926,26 @@ export function createSettingsSystem(): GameSystem {
 		return true;
 	}
 
+	/** Only left and right, with or without Shift, set a focused slider: every other key a browser would move it by leaves it alone (#566). */
+	function guardSlider(e: KeyboardEvent): void {
+		const slider = document.activeElement;
+		if (!(slider instanceof HTMLInputElement) || slider.type !== 'range' || !dialog.contains(slider)) return;
+		const use = sliderKey(e.key, e);
+		if (!use) return;
+		e.preventDefault();
+		if (use === 'scroll') pageScroll(slider, e.key);
+	}
+
+	/** Scrolls the list a control sits in, as a browser does for these keys on anything but a slider. */
+	function pageScroll(from: HTMLElement, key: string): void {
+		const list = from.closest<HTMLElement>('.ana-menu-body');
+		if (!list) return;
+		// About a browser's page: seven eighths of the height, so a line or two stays in view.
+		const page = list.clientHeight * 0.875;
+		const top = { Home: 0, End: list.scrollHeight, PageUp: list.scrollTop - page, PageDown: list.scrollTop + page }[key];
+		list.scrollTo({ top });
+	}
+
 	function arrowTarget(e: HTMLElement): ArrowTarget {
 		// The menu's only inputs are sliders and checkboxes.
 		if (e instanceof HTMLInputElement) return e.type === 'range' ? 'slider' : 'checkbox';
@@ -1043,6 +1063,8 @@ export function createSettingsSystem(): GameSystem {
 			};
 			dialog.addEventListener('pointerdown', notPad);
 			dialog.addEventListener('keydown', notPad);
+			// After notPad: a first key after a tap brings the binding tables back, and the scroll measures the list with them in.
+			dialog.addEventListener('keydown', guardSlider);
 			// A tap or a click changes the layout once it has landed, so nothing moves from under it (#404).
 			// Not a tap in the binding rows: a finger on a laptop's screen rebinds too, and the rows would go from under it.
 			dialog.addEventListener('click', (e) => {

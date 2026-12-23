@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrowCommand, PadNavigator, padAxes } from './padnav';
+import { arrowCommand, PadNavigator, padAxes, sliderKey } from './padnav';
 
 const pad = (...pressed: number[]) => Array.from({ length: 17 }, (_, i) => pressed.includes(i));
 
@@ -132,5 +132,27 @@ describe('arrowCommand', () => {
 	it('is the d-pad anywhere else, and nothing for any other key', () => {
 		expect(all('other')).toEqual(['up', 'down', 'left', 'right']);
 		for (const key of ['PageDown', 'Home', 'End', '2', 'Enter']) expect(arrowCommand(key, 'slider')).toBeNull();
+	});
+});
+
+describe('sliderKey', () => {
+	const PAGE = ['PageUp', 'PageDown', 'Home', 'End'];
+	const ARROW = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'];
+
+	it('scrolls the list with the page keys, which a browser takes as big steps', () => {
+		for (const key of PAGE) expect(sliderKey(key, {}), key).toBe('scroll');
+	});
+
+	it('holds the value under any key it would move by that is not a plain arrow', () => {
+		for (const mod of [{ altKey: true }, { ctrlKey: true }, { metaKey: true }]) for (const key of [...PAGE, ...ARROW]) expect(sliderKey(key, mod), `${key} ${JSON.stringify(mod)}`).toBe('hold');
+		for (const key of PAGE) expect(sliderKey(key, { shiftKey: true }), `Shift ${key}`).toBe('hold');
+	});
+
+	it('leaves plain arrows and every other key alone', () => {
+		for (const key of [...ARROW, 'Tab', 'Escape', 'm', '2']) {
+			expect(sliderKey(key, {}), key).toBeNull();
+			expect(sliderKey(key, { shiftKey: true }), `Shift ${key}`).toBeNull();
+		}
+		expect(sliderKey('r', { metaKey: true })).toBeNull();
 	});
 });

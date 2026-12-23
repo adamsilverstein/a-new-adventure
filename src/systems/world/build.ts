@@ -64,6 +64,9 @@ const MILL_WHEEL_SPEED = 0.6;
 /** A plank's id: its block id, or its place for an unnamed one. */
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
+/** A door tell's caption shows while the heir is this close to the door, metres. */
+const TELL_CAPTION_RANGE = 6;
+
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
 	ctx: GameContext;
@@ -74,9 +77,9 @@ export interface BuildEnv {
 	markInheritedOpened(): void;
 	/** Origin of the attack combat/ is resolving this step, if any: long breakables measure from it. */
 	attackOrigin(): { x: number; z: number } | null;
-	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin: they've just been there. */
+	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin, and no label until they walk away from it: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs: exit markers and edge pins hide. */
+	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
@@ -600,16 +603,21 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const captionHome = caption?.position.clone();
 				const icon = shown.group.getObjectByName('tell-icon-anchor');
 				const iconHome = icon?.position.clone();
+				// An heir who just came from that room knows how it is: no label until they have walked away from the door.
+				let quiet = door.id === env.viaDoor;
 				let lastT: number | null = null;
 				animators.push((t) => {
 					const dt = lastT === null ? 0 : t - lastT;
 					lastT = t;
 					shown.animate(t);
+					if (nearDoor >= TELL_CAPTION_RANGE && nearDoor < Infinity) quiet = false;
+					const away = quiet || (env.inCinematic?.() ?? false);
+					if (icon) icon.visible = !away;
 					if (halo?.visible) halo.lookAt(ctx.camera.position);
 					// The icon steps off the heir too: at an east or west door it sat on an arriving heir's head (#241 review).
 					if (icon && iconHome) placeClearOfHeir(icon, iconHome, heirAt, ctx.camera, dt, TELL_ICON_SIZE);
 					if (!caption || !captionHome) return;
-					caption.visible = nearDoor < 6;
+					caption.visible = !away && nearDoor < TELL_CAPTION_RANGE;
 					if (caption.visible) placeClearOfHeir(caption, captionHome, heirAt, ctx.camera, dt);
 				});
 				// Off screen, the tell rides the screen edge, unless a signpost already points at it or the heir just came through it.
@@ -1136,6 +1144,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			case 'cairn':
 			case 'troll-cairn':
 				return riverKit.cairn({ troll: riverPieceFor(block) === 'troll-cairn', seed: f.seed });
+			case 'troll-club':
+				return riverKit.trollClub();
 			case 'campfire':
 				return kit.campfire(f);
 			case 'log':

@@ -159,7 +159,7 @@ export function createMagicSystem(): GameSystem {
 		const id = `${spell.id}#${++casts}`;
 		const bolt: Bolt = { id, spell: { ...spell }, x: origin.x + dir.x * BOLT.muzzle, z: origin.z + dir.z * BOLT.muzzle, dx: dir.x, dz: dir.z, travelled: 0, skips: spell.bounces ?? 0, struck: [] };
 		const view = new BoltView(BOLT.height);
-		view.place(bolt.x, bolt.z);
+		view.place(bolt.x, bolt.z, bolt.dx, bolt.dz);
 		ctx.scene.add(view.group, ...view.embers);
 		bolts.set(id, { bolt, view });
 		ctx.bus.emit('spell:cast', { spellId: spell.id, origin: { x: bolt.x, y: BOLT.height, z: bolt.z }, direction: dir, cooldownMs: spell.cooldownMs });
@@ -358,7 +358,7 @@ export function createMagicSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			for (const { bolt, view } of bolts.values()) {
-				view.place(bolt.x, bolt.z);
+				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz);
 				view.animate(realDt);
 			}
 			for (let i = bursts.length - 1; i >= 0; i--) {

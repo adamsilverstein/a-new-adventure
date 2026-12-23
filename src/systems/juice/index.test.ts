@@ -79,6 +79,12 @@ describe('juice system', () => {
 		expect(t.ctx.kingdom.room('village').scuffs[0]).toMatchObject({ x: 1, z: 0, kind: 'scuff', generation: 1 });
 	});
 
+	it('tramples the ground where an enemy or an heir falls, and leaves burns to fire', () => {
+		t.bus.emit('fx:impact', { position: { x: 2, y: 0, z: 1 }, strength: 1, kind: 'death' });
+		t.bus.emit('player:died', { position: { x: 4, y: 0, z: 1 }, roomId: 'village', sourceId: 'x' });
+		expect(t.ctx.kingdom.room('village').scuffs.map((s) => s.kind)).toEqual(['scuff', 'scuff']);
+	});
+
 	it('scorches the floor where an Ember bolt bursts, and not for a spell that does not burn', () => {
 		const attack = (burns: boolean, x: number) =>
 			t.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x, y: 0.5, z: 2 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns });

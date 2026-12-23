@@ -204,6 +204,9 @@ export function trollLeg(s: 1 | -1, seed: number): Creature {
 	return c;
 }
 
+/** What `troll` passes `trollClub` at its default seed. */
+export const TROLL_CLUB_SEED = 6;
+
 /** The club, along +y from its butt, gripped a little above it: a gnarled limb with a river stone lashed in its fork. */
 export function trollClub(seed: number): Creature {
 	const c = new Creature(seed);

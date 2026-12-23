@@ -29,7 +29,7 @@ import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER
 import { GIFT_BEATS, giftAt } from './gift';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
-import { BEATS, CARD_STAGGER_MS, SEAL_SHOT, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
+import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
 import { createGuardianView, createSealView, prepareGuardianModels, type GuardianView, type SealGate, type SealView } from './views';
 
@@ -84,6 +84,8 @@ interface Show {
 	ms: number;
 	cards: { room: MontageRoom; diorama: Diorama; caption: string }[];
 	fired: Set<string>;
+	/** Where an heir too close to the stone stood as it began, while they back off its base. */
+	from: { x: number; z: number } | null;
 }
 
 /** A guardian's toll post in the current room (the troll's): interact pays, through loot/'s pouch. */
@@ -519,8 +521,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			const caption = t('seal.montage', { room: t(def.name), state: to.label, heir: room.heirName, generation: room.generation });
 			return [{ room, diorama, caption }];
 		});
-		show = { ms: 0, cards, fired: new Set() };
-		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: 2.6, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
+		const heir = ctx.entities.player?.position;
+		show = { ms: 0, cards, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
+		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
 	/** Once per beat, as the show reaches it. */
@@ -915,6 +918,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			if (show) {
 				show.ms += dt * 1000;
 				if (seal && seal.breakMs !== null && seal.breakMs < SPENT) seal.breakMs = show.ms;
+				if (show.from && seal) {
+					ctx.entities.player?.teleport({ ...backOff(show.from, seal, show.ms), y: 0 });
+					if (show.ms >= SEAL_STAND.ms) show.from = null;
+				}
 				beat('crack', BEATS.crack, () => {
 					// The river seal cracks with the river rushing in (#283).
 					ctx.bus.emit('fx:sound', { cue: seal?.sealId === 'river-seal' ? 'river-seal-crack' : 'seal-crack' });

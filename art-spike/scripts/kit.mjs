@@ -10,6 +10,8 @@
  *   KIT_SET=plants npm run art:kit -- <outDir>  # only trees, bushes and scatter, burnt ones too
  *   KIT_SET=villagers npm run art:kit -- <outDir> # only the villagers, front and back
  *   KIT_SET=props npm run art:kit -- <outDir>   # props and loot, chests shut and open
+ *   KIT_PIECES='house,troll cairn' ...            # only these pieces
+ *   ART_SWIFTSHADER=1 ...                       # software GL, as CI draws; the GPU is far lighter
  *   KIT_ZOOM=3 ...                              # close up, to check the detail
  */
 import { mkdir, readFile } from 'node:fs/promises';
@@ -34,7 +36,7 @@ await mkdir(`${out}/tiles`, { recursive: true });
 
 const server = await createServer({ configFile: `${root}vite.config.ts`, server: { port, strictPort: true }, logLevel: 'warn' });
 await server.listen();
-const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output', '--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ headless: true, args: ['--mute-audio', '--disable-audio-output', ...(process.env.ART_SWIFTSHADER === '1' ? ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--ignore-gpu-blocklist'])] });
 const FOREST = new Set(['grove', 'tree line', 'hedge', 'bramble', 'rock', 'rock pile', 'stump', 'stump burnt', 'rotten log', 'standing stone', 'outcrop', 'planks', 'stream banks', 'shrine', 'stash chest', 'seal stone', 'pine', 'thicket', 'felled log', 'campfire', 'woodpile', 'tent']);
 
 try {
@@ -45,7 +47,8 @@ try {
 	const set = process.env.KIT_SET;
 	const zoom = Number(process.env.KIT_ZOOM || 1);
 	if (!(zoom > 0 && Number.isFinite(zoom))) throw new Error(`KIT_ZOOM must be a positive number, not "${process.env.KIT_ZOOM}"`);
-	const names = await page.evaluate((k) => window.__kit[k], SETS[set] ? set : 'names');
+	const pieces = process.env.KIT_PIECES?.split(',');
+	const names = pieces ?? (await page.evaluate((k) => window.__kit[k], SETS[set] ? set : 'names'));
 	const tiles = [];
 	for (const name of names) {
 		const area = FOREST.has(name) || (set === 'plants' && !name.includes('village')) ? 'forest' : 'village';
@@ -57,11 +60,14 @@ try {
 	}
 	const img = async (p) => `data:image/png;base64,${(await readFile(p)).toString('base64')}`;
 	const cells = await Promise.all(tiles.map(async (t) => `<figure><img src="${await img(t.path)}"><figcaption><b>${t.name}</b> <span>${t.meshes} mesh${t.meshes === 1 ? '' : 'es'}, ${Math.round(t.triangles)} tris</span></figcaption></figure>`));
-	const sheet = await browser.newPage({ viewport: { width: 1500, height: 400 }, deviceScaleFactor: 1 });
+	// Wider for a long list: Chromium can't shoot a page much over 8,000 px tall.
+	const columns = Math.max(4, Math.ceil(tiles.length / 22));
+	const width = columns * 370 + 20;
+	const sheet = await browser.newPage({ viewport: { width, height: 400 }, deviceScaleFactor: 1 });
 	await sheet.setContent(`<!doctype html><style>
-		body { margin: 0; padding: 16px; background: #241c24; color: #f2e6d0; font: 13px system-ui, sans-serif; width: 1468px; }
+		body { margin: 0; padding: 16px; background: #241c24; color: #f2e6d0; font: 13px system-ui, sans-serif; width: ${width - 32}px; }
 		h1 { font-size: 16px; margin: 0 0 12px; }
-		.grid { display: grid; grid-template-columns: repeat(4, 360px); gap: 10px; }
+		.grid { display: grid; grid-template-columns: repeat(${columns}, 360px); gap: 10px; }
 		figure { margin: 0; }
 		img { display: block; width: 360px; height: 300px; }
 		figcaption { padding: 4px 2px; } span { opacity: 0.7; }

@@ -71,20 +71,22 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 /**
  * A hit landed. The first one knocks back and interrupts, red tell included: aggression is rewarded.
  * Until the enemy has answered with an attack, or `steady` runs out, it shrugs the rest off, so
- * mashing can't hold it in place. Returns whether it shrugged this one off.
+ * mashing can't hold it in place. With no `steady` time (the village) every hit is a first one.
+ * Returns whether it shrugged this one off.
  */
 export function staggerBrain(b: Brain, direction: Vec2, knockback: number): boolean {
 	if (b.state === 'dead') return false;
 	b.calm = 0;
 	const reeling = b.state === 'stagger';
-	if (b.steady > 0 && !reeling) return true;
+	const shrugs = b.tuning.steady > 0;
+	if (shrugs && b.steady > 0 && !reeling) return true;
 	const len = Math.hypot(direction.x, direction.z) || 1;
 	b.kx = (direction.x / len) * knockback;
 	b.kz = (direction.z / len) * knockback;
-	if (reeling) return false;
+	if (shrugs && reeling) return false;
 	b.state = 'stagger';
 	b.timer = b.tuning.stagger;
-	b.steady = b.tuning.stagger + b.tuning.steady;
+	b.steady = shrugs ? b.tuning.stagger + b.tuning.steady : 0;
 	return false;
 }
 

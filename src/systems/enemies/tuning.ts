@@ -24,6 +24,7 @@ export interface EnemyTuning {
 	/**
 	 * After a stagger it shrugs hits off for this long: they cost it health, but don't cancel its
 	 * wind-up or shove it. The clock stops while it attacks, and a finished attack ends it early.
+	 * At 0 it never shrugs: every hit staggers it afresh.
 	 */
 	steady: number;
 	damage: number;
@@ -109,16 +110,21 @@ export interface AreaTuning {
 	health?: Partial<Record<EnemyKind, number>>;
 	/** Multiplies `recover`, per kind. */
 	recover?: Partial<Record<EnemyKind, number>>;
+	/** Replaces `steady` for every kind here; swarms keep `SWARM.steady`. */
+	steady?: number;
 	/** Swarm size when a spawn has no `count`. */
 	swarmCount?: number;
 }
 
 /**
+ * The village: nobody shrugs hits off. Nothing heals on the road north, and with the shrug its two rushers
+ * would cost a new heir who swings slowly and never dodges all three hearts.
+ *
  * The river: rushers take one more hit and recover 10% sooner, midge swarms are seven strong.
  * Casters get one more hit too, so a deflected bolt (2 damage) staggers a caster rather than killing it.
  */
 export const AREA_TUNING: Record<RoomArea, AreaTuning> = {
-	village: {},
+	village: { steady: 0 },
 	forest: {},
 	river: { health: { rusher: 1, caster: 1 }, recover: { rusher: 0.9 }, swarmCount: 7 },
 	castle: {},
@@ -129,7 +135,7 @@ export function tuningFor(kind: EnemyKind, area: RoomArea | undefined): EnemyTun
 	const base = TUNING[kind];
 	const a = area ? AREA_TUNING[area] : undefined;
 	if (!a) return base;
-	return { ...base, health: base.health + (a.health?.[kind] ?? 0), recover: base.recover * (a.recover?.[kind] ?? 1) };
+	return { ...base, health: base.health + (a.health?.[kind] ?? 0), recover: base.recover * (a.recover?.[kind] ?? 1), steady: a.steady ?? base.steady };
 }
 
 /** Swarm size for a spawn: its own `count`, else the area's, else swarm.ts's default. */

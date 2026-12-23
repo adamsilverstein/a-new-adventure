@@ -164,7 +164,15 @@ describe('mashing at a rusher', () => {
 		for (const feet of ['stand', 'chase'] as const) expect(meanHits({ feet, swingEvery: 0, dodgeAfter: 0.3, items: BARE, room }), feet).toBe(0);
 	});
 
-	it('leaves a slow new player who never dodges a heart to spare in the first rooms', () => {
-		for (const feet of ['stand', 'chase'] as const) expect(Math.max(...hitsTaken({ feet, swingEvery: 0.6, dodgeAfter: null, items: BARE, room: 'market-street' })), feet).toBeLessThanOrEqual(2);
+	it('leaves most slow new players who never dodge a heart to spare after the village\'s two rushers', () => {
+		// Nothing heals between market-street and back-alley, so their hits add up. The one swing speed that ever
+		// costs all three hearts (0.8 s, standing still, about one trip in seven) did so before enemies shrugged.
+		for (const feet of ['stand', 'chase'] as const)
+			for (const swingEvery of [0.6, 0.7, 0.8, 0.9, 1]) {
+				const [first, second] = ['market-street', 'back-alley'].map((room) => hitsTaken({ feet, swingEvery, dodgeAfter: null, items: BARE, room }));
+				const trips = first!.flatMap((a) => second!.map((b) => a + b));
+				const lost = trips.filter((hits) => hits >= 3).length / trips.length;
+				expect(lost, `${feet}, a swing every ${swingEvery} s`).toBeLessThanOrEqual(swingEvery === 0.8 && feet === 'stand' ? 0.2 : 0);
+			}
 	});
 });

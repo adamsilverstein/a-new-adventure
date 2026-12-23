@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { createBrain, staggerBrain, stepBrain, type Brain, type BrainAction } from './ai';
-import { HOME_EXIT_CALM, SPAWN_GRACE } from './tuning';
+import { HOME_EXIT_CALM, SPAWN_GRACE, tuningFor } from './tuning';
 
 const DT = 1 / 60;
 
@@ -149,6 +149,20 @@ describe('enemy AI', () => {
 			run(b, null, SPAWN_GRACE + 0.1);
 			staggerBrain(b, push, 6);
 			run(b, null, b.tuning.stagger + b.tuning.steady + 0.05);
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			expect(b.state).toBe('stagger');
+		});
+
+		it('never shrugs with no `steady` time: each hit staggers afresh, as in the village', () => {
+			const b = createBrain('rusher', 0, 0, 1, 0, { tuning: tuningFor('rusher', 'village') });
+			run(b, heir, 2, (brain) => brain.state === 'telegraph');
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			run(b, heir, b.tuning.stagger - 0.1);
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			expect(b.timer).toBe(b.tuning.stagger);
+			run(b, heir, 2, (brain) => brain.state === 'telegraph');
+			// From its usual range, not the longer one of an enemy answering back.
+			expect(Math.hypot(b.x - heir.x, b.z - heir.z)).toBeLessThanOrEqual(b.tuning.melee!.range);
 			expect(staggerBrain(b, push, 6)).toBe(false);
 			expect(b.state).toBe('stagger');
 		});

@@ -2,6 +2,7 @@ import { crackShape, isShared, kit, runeShape, wellWater } from '@art/kit/index'
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
+import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
 import {
@@ -68,7 +69,7 @@ export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 /** A door tell's caption shows while the heir is this close to the door, metres. */
 const TELL_CAPTION_RANGE = 6;
 
-export type GoalTarget = { doorId: string } | { propId: string };
+export type GoalTarget = NonNullable<GameEvents['goal:point']['target']>;
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -130,7 +131,7 @@ export interface BuiltRoom {
 	breakPlank(id: string): { x: number; y: number; z: number } | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
-	/** Lead the heir to a door or prop with the goal's star (#571), or put it away. */
+	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
 	pointer(): { x: number; y: number; edge: boolean } | null;
@@ -1383,9 +1384,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			if (!target) return;
 			const door = 'doorId' in target ? def.doors.find((d) => d.id === target.doorId) : undefined;
 			const prop = 'propId' in target ? state.props.find((p) => p.id === target.propId) : undefined;
-			const at = door ? doorPosition(def, door) : prop;
+			const spawn = 'spawnId' in target ? state.spawns.find((s) => s.id === target.spawnId) : undefined;
+			const at = door ? doorPosition(def, door) : (prop ?? spawn);
 			if (!at) return;
-			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : 2.8, z: at.z }), doorId: door?.id ?? null };
+			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null };
 			group.add(goal.pin.group);
 			goalBoxesAt = -Infinity;
 		},

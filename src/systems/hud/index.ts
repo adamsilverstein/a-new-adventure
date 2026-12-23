@@ -7,7 +7,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
 import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
-import { isPerchedCaster } from './rooms';
+import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
@@ -61,6 +61,13 @@ const TURN_ICONS: Record<string, string> = {
 
 const svg = (path: string, className: string) =>
 	`<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
+
+/** Persisted in `kingdom.systems.hud`. */
+interface HudSlice {
+	deflect: DeflectLessons;
+	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
+	dashedIn?: number;
+}
 
 /**
  * hud/ (#8): hearts, the carried pouch, the bank, generation and heir, the
@@ -520,7 +527,7 @@ export function createHudSystem(): GameSystem {
 	const device = (): TeachDevice => ctx.input.device;
 
 	/** What a hint calls a cap aloud: the key's or pad button's name, or the on-screen control's ("Use", "Attack"). */
-	function capName(cap: string | object, control: 'attack' | 'interact'): string {
+	function capName(cap: string | object, control: 'attack' | 'dash' | 'interact'): string {
 		return typeof cap === 'string' ? cap : t(`hud.teach.${control}`);
 	}
 
@@ -531,7 +538,11 @@ export function createHudSystem(): GameSystem {
 		announce(t('hud.announce.deflect', { key: keys[0] === undefined ? '' : capName(keys[0], 'attack') }));
 	}
 
-	const lessons = (): DeflectLessons => ctx.kingdom.slice<{ deflect: DeflectLessons }>('hud', () => ({ deflect: { shown: 0, deflected: false } })).deflect;
+	const slice = (): HudSlice => ctx.kingdom.slice<HudSlice>('hud', () => ({ deflect: { shown: 0, deflected: false } }));
+	const lessons = (): DeflectLessons => slice().deflect;
+
+	/** This heir has dashed, so a fall needs no word about it (#572). */
+	const hasDashed = (): boolean => slice().dashedIn === ctx.kingdom.get().generation;
 
 	/** The Cast line for the active device: its words, and on touch the Cast button's glyph where a key's name would be. */
 	function castLine(spellId: string): Parameters<TeachPanel['showCast']> {
@@ -603,6 +614,7 @@ export function createHudSystem(): GameSystem {
 		// A hint follows the device while it is up: a thumb, a key or a pad press mid-line changes its caps (#426).
 		if (teach.mode === 'cast' && castSpell && teach.device !== device()) teach.setCast(...castLine(castSpell));
 		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
+		if (teach.mode === 'dash') teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 			// Not under a card or the veil: the heir doesn't act there, so nothing is tried (#479).
@@ -681,6 +693,8 @@ export function createHudSystem(): GameSystem {
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				noteLeft = itemLeft = shortLeft = 0;
+				// The line was for the heir who fell in.
+				teach.dropDash();
 				pouchShort.hidden = true;
 				showTurn(null);
 				barks.clear();
@@ -804,6 +818,18 @@ export function createHudSystem(): GameSystem {
 				if (targetId === null || cardTime >= 0 || !veil.hidden || !ctx.entities.player?.controllable) return;
 				teach.mark('interact');
 			});
+			// The gap in the Broken lane is crossed only by a dash. The first-run panel may be long gone, so name the control then (#572).
+			c.bus.on('player:fell', ({ roomId }) => {
+				if (!teachesDash(roomId) || hasDashed() || teach.mode === 'dash') return;
+				const keys = teachKeys(c.settings.get().bindings, device());
+				teach.showDash(keys, device());
+				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }));
+			});
+			c.bus.on('player:dash', () => {
+				// Written with the next save: nothing is worth a write in the middle of a dash.
+				slice().dashedIn = c.kingdom.get().generation;
+				teach.dashed();
+			});
 			// magic/ answers player:cast first (it runs before hud/), so no spell:cast means it was refused.
 			c.bus.on('player:cast', () => {
 				if (!castAnswered) spell.refused();
@@ -877,7 +903,7 @@ export function createHudSystem(): GameSystem {
 				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
 				if (deflectUnseen) {
 					deflectUnseen = false;
-					teach.hide();
+					teach.lineOver();
 				} else {
 					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
 					holdTeach();

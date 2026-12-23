@@ -197,6 +197,7 @@ export function createWorldSystem(): GameSystem {
 		fade = Math.max(fade, 0.8);
 		ctx.bus.emit('fx:impact', { position: { x: result.to.x, y: 0, z: result.to.z }, strength: 0.3, kind: 'land' });
 		ctx.bus.emit('fx:shake', { strength: 0.15, durationMs: 120 });
+		if (room) ctx.bus.emit('player:fell', { position: { x: result.to.x, y: 0, z: result.to.z }, roomId: room.id });
 	}
 
 	return {

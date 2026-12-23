@@ -343,6 +343,12 @@ describe('magic system', () => {
 		}
 	});
 
+	it('says what the smash items do in words a first-time player has met (#572)', () => {
+		setup();
+		expect(t('item.founders-gauntlets.desc')).toBe('Your third swing, and a swing out of a dash, hit harder.');
+		expect(t('item.bridge-iron.desc')).toBe('Your third swing hits harder.');
+	});
+
 	it('gifts the ferryman\'s coin the first time an heir finds the ferry running', () => {
 		const s = setup();
 		s.start();

@@ -38,6 +38,7 @@ flowchart LR
 - It has no element to land on. A `pointerdown` from a finger in the left half of the window, not on something in the overlay that takes pointer events, starts it there. So the very first touch of a session can steer, on a machine that booted as the keyboard and has yet to make `touch` the device.
 - Reach is 13% of the screen's short side, held between 40 and 64 px (`stickRadius`).
 - The axis is the pad stick's: nothing inside `STICK_DEADZONE` (0.2), the raw tilt past it, length 1 at the rim and beyond (`stickVector`). Screen-up is negative y.
+- Until the first move, a faint resting stick (`.touch-rest`, a dashed ring and a knob) stands in the lower left (#572), since nothing else says a stick is there. It is a picture: the stick still starts wherever the thumb lands. It gives way to a thumb, comes back if that lifted without steering, and is gone for the rest of the page load once a thumb has steered.
 - One finger owns it until it lifts. A second finger in the left half does nothing.
 - It listens on the window, so it hears its finger lift wherever that happens.
 
@@ -97,4 +98,4 @@ Not handled here: Portrait is settings/'s turn card (#428), which pauses the gam
 - `prefers-reduced-motion` drops the transitions.
 - The stick is `aria-hidden`: it has nothing a screen reader can work.
 
-Debug: `__game.touch` (`shown`, `stick: { down, base, axis }`, `held`, `menu` (the Pause and Map buttons showing), `use`, `cast: { shown, left }`).
+Debug: `__game.touch` (`shown`, `stick: { down, base, axis }`, `rest` (the resting stick is up), `held`, `menu` (the Pause and Map buttons showing), `use`, `cast: { shown, left }`).

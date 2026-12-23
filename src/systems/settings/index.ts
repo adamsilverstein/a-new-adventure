@@ -7,7 +7,7 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
 import { familyTree } from './family';
-import { nextGoal } from './goal';
+import { goalShown, nextGoal } from './goal';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
@@ -594,7 +594,7 @@ export function createSettingsSystem(): GameSystem {
 	function drawMinimap(roomId: string | null): void {
 		if (!roomId) return;
 		const save = ctx.kingdom.get();
-		const known = mapRooms(save, ROOMS, roomId, layout, nextGoal(save, ROOMS, START_ROOM, roomId));
+		const known = mapRooms(save, ROOMS, roomId, layout, goalShown(save, roomId) ? nextGoal(save, ROOMS, START_ROOM, roomId) : null);
 		const box = ctx.overlay.getBoundingClientRect();
 		const em = parseFloat(getComputedStyle(ctx.overlay).fontSize) || 16;
 		// The box starts 4em down (under the generation) and has 0.5em of padding round the rooms. A south edge

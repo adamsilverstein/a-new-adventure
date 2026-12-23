@@ -3,7 +3,7 @@ import { EventBus } from '@core/bus';
 import type { GameEvents } from '@core/events';
 import { DEFAULT_BINDINGS, STICK_DEADZONE } from '@core/input/bindings';
 import { Input } from '@core/input/input';
-import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, knobOffset, Stick, stickRadius, stickVector, tapPasses, type PlayState } from './model';
+import { clickWithoutPointer, controlsShown, cooldownLeft, FieldTaps, Holds, inPlay, inReach, inStickZone, knobOffset, restShown, Stick, stickRadius, stickVector, tapPasses, type PlayState } from './model';
 
 describe('stickVector', () => {
 	it('gives nothing inside the dead zone, the pad stick\'s own', () => {
@@ -337,5 +337,14 @@ describe('clickWithoutPointer', () => {
 	it('leaves alone the click that follows a finger\'s pointerup', () => {
 		expect(clickWithoutPointer(5000, 4990)).toBe(false);
 		expect(clickWithoutPointer(5000, 5000)).toBe(false);
+	});
+});
+
+describe('restShown', () => {
+	it('is up with the controls until a thumb has steered, but not under one (#572)', () => {
+		expect(restShown(true, false, false)).toBe(true);
+		expect(restShown(true, true, false)).toBe(false);
+		expect(restShown(true, false, true)).toBe(false);
+		expect(restShown(false, false, false)).toBe(false);
 	});
 });

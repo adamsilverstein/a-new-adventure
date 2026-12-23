@@ -82,8 +82,9 @@ export const DEFLECT_SECONDS = 12;
  * First-run controls (#211): a small panel above the toasts listing move,
  * attack, dash and interact for the device in use. Each line ticks off once
  * it is tried, and the panel goes when all four are done or after
- * TEACH_SECONDS. The same panel later carries the one-line Cast hint and the
- * deflect hint at the first perched caster (#286).
+ * TEACH_SECONDS. The same panel later carries the Dash line after a fall into
+ * the gap (#572), the one-line Cast hint and the deflect hint at the first
+ * perched caster (#286).
  */
 export class TeachPanel {
 	readonly root = document.createElement('div');
@@ -92,9 +93,11 @@ export class TeachPanel {
 	private done = new Set<TeachStep>();
 	private left = 0;
 	private yielding = false;
+	/** A Cast or deflect line took the Dash line's place, and the heir has yet to dash: it comes back after. */
+	private dashWaits = false;
 	/** Held only for room, not for something to read first: steps still tick while it is out of sight (#538). */
 	countsWhileHeld = false;
-	mode: 'none' | 'controls' | 'cast' | 'deflect' = 'none';
+	mode: 'none' | 'controls' | 'dash' | 'cast' | 'deflect' = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
 		this.root.className = 'hud-teach';
@@ -120,12 +123,33 @@ export class TeachPanel {
 	/** Show the four controls for `device`. */
 	showControls(keys: Record<TeachStep, Cap[]>, device: TeachDevice): void {
 		this.mode = 'controls';
+		this.dashWaits = false;
 		this.done.clear();
 		this.left = TEACH_SECONDS;
 		this.root.dataset.mode = 'controls';
 		for (const row of this.rows.values()) delete row.dataset.done;
 		this.setKeys(keys, device);
 		this.root.hidden = this.yielding;
+	}
+
+	/** The Dash line alone, after a fall into the gap (#572). It has no time limit: it goes once the heir dashes, and a Cast or deflect line only borrows its place. */
+	showDash(keys: Record<TeachStep, Cap[]>, device: TeachDevice): void {
+		this.mode = 'dash';
+		this.dashWaits = false;
+		this.left = Infinity;
+		this.root.dataset.mode = 'dash';
+		delete this.rows.get('dash')!.dataset.done;
+		this.setKeys(keys, device);
+		this.root.hidden = this.yielding;
+	}
+
+	/** The heir dashed: tick the Dash line off and let it go, or drop it if it is out of sight. */
+	dashed(): void {
+		this.dashWaits = false;
+		if (this.mode !== 'dash') return;
+		if (this.yielding) return this.hide();
+		this.rows.get('dash')!.dataset.done = 'true';
+		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}
 
 	/** Redraw the key caps, e.g. after the player picks up a gamepad. */
@@ -179,6 +203,7 @@ export class TeachPanel {
 	 * `parts` is the line in reading order: its words, and on touch the Cast button's glyph among them, named `name`.
 	 */
 	showCast(parts: (string | Cap)[], device: TeachDevice, name: string): void {
+		this.lendDash();
 		this.mode = 'cast';
 		this.left = CAST_SECONDS;
 		this.root.dataset.mode = 'cast';
@@ -196,6 +221,7 @@ export class TeachPanel {
 
 	/** One line on sending a bolt back, behind the Attack caps (named `name` where they are glyphs). Replaces whatever is up. */
 	showDeflect(keys: Cap[], device: TeachDevice, text: string, name: string): void {
+		this.lendDash();
 		this.mode = 'deflect';
 		this.left = DEFLECT_SECONDS;
 		this.root.dataset.mode = 'deflect';
@@ -222,12 +248,35 @@ export class TeachPanel {
 	 */
 	deflected(): void {
 		if (this.mode !== 'deflect' || this.castRow.dataset.done) return;
-		if (this.yielding) return this.hide();
+		if (this.yielding) return this.lineOver();
 		this.castRow.dataset.done = 'true';
 		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}
 
+	/** The Dash line's place is wanted: it waits, unless it is already struck through. */
+	private lendDash(): void {
+		if (this.mode === 'dash' && !this.rows.get('dash')!.dataset.done) this.dashWaits = true;
+	}
+
+	/** The line up has had its time: the Dash line comes back if one waits, else the panel goes. */
+	lineOver(): void {
+		if (!this.dashWaits) return this.hide();
+		this.dashWaits = false;
+		this.mode = 'dash';
+		this.left = Infinity;
+		this.root.dataset.mode = 'dash';
+		this.root.hidden = this.yielding;
+	}
+
+	/** The Dash line was for an heir who is gone: it goes, or no longer waits. */
+	dropDash(): void {
+		this.dashWaits = false;
+		if (this.mode === 'dash') this.hide();
+	}
+
+	/** Put the panel away, with anything that waits: the heir fell, or a new one started. */
 	hide(): void {
+		this.dashWaits = false;
 		this.mode = 'none';
 		this.left = 0;
 		this.root.hidden = true;
@@ -237,7 +286,7 @@ export class TeachPanel {
 	update(realDt: number): void {
 		if (this.mode === 'none' || this.yielding) return;
 		this.left -= realDt;
-		if (this.left <= 0) this.hide();
+		if (this.left <= 0) this.lineOver();
 	}
 
 	/** Real seconds the panel has left, for tests. */
@@ -254,6 +303,7 @@ export class TeachPanel {
 		if (this.root.hidden) return null;
 		if (this.mode === 'cast') return [...this.castRow.childNodes].map((node) => (node instanceof Element ? capText(node) : node.textContent)).join('');
 		if (this.mode === 'deflect') return rowText(this.castRow);
+		if (this.mode === 'dash') return rowText(this.rows.get('dash')!);
 		return [...this.rows.values()].map(rowText).join(', ');
 	}
 }

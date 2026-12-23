@@ -290,6 +290,33 @@
 	background: color-mix(in srgb, var(--touch-panel) 35%, transparent);
 }
 
+/*
+ * The stick at rest (#572), in the lower left, as far in as Attack is on the right. Only a picture: the stick still
+ * starts wherever the thumb lands.
+ */
+.touch-rest {
+	--touch-r: clamp(40px, 13vmin, 64px);
+
+	position: absolute;
+	left: calc(var(--touch-b) * 0.3);
+	bottom: calc(var(--touch-b) * 0.3);
+	box-sizing: border-box;
+	inline-size: calc(var(--touch-r) * 2);
+	block-size: calc(var(--touch-r) * 2);
+	border: 2px dashed var(--touch-fg);
+	border-radius: 50%;
+	background: color-mix(in srgb, var(--touch-panel) 35%, transparent);
+	opacity: 0.45;
+}
+
+.touch-rest::after {
+	content: '';
+	position: absolute;
+	inset: 27.5%;
+	border-radius: 50%;
+	background: var(--touch-fg);
+}
+
 .touch-stick-knob {
 	position: absolute;
 	inset: calc(var(--touch-r) * -0.45);

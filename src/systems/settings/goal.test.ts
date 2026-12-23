@@ -2,7 +2,7 @@ import { newKingdom, type KingdomSave } from '@core/kingdom';
 import { registerStrings } from '@core/strings';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, START_ROOM, type RoomDef } from '../world/rooms';
-import { nextGoal, nextSeal, openWays, sealOrder, wayToward, knownRooms } from './goal';
+import { GOAL_FROM_ROOM, goalShown, nextGoal, nextSeal, openWays, sealOrder, wayToward, knownRooms } from './goal';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { minimapCells, missedGoal } from './minimap';
 import { describeRoom, goalLine } from './screens';
@@ -227,5 +227,18 @@ describe('the Map tab in words', () => {
 		const forest = kingdom(FOREST);
 		const seal = mapRooms(forest, ROOMS, 'village', layout, nextGoal(forest, ROOMS, START_ROOM, 'village')).find((r) => r.roomId === 'seal-stone')!;
 		expect(describeRoom(seal, ROOMS)).toBe('Seal stone, the forest. As it always was. The next seal is here.');
+	});
+});
+
+describe('goalShown', () => {
+	it('keeps the star off the minimap until the family has seen the back alley, where the pot trail and the north road meet (#572)', () => {
+		expect(goalShown(kingdom([]), 'village')).toBe(false);
+		expect(goalShown(kingdom(['village', 'pot-corridor', 'dash-gap', 'cracked-wall', 'market-street']), 'market-street')).toBe(false);
+		expect(goalShown(kingdom(['village', 'market-street']), 'back-alley')).toBe(true);
+		expect(goalShown(kingdom(['village', 'back-alley']), 'village')).toBe(true);
+	});
+
+	it('names a room that exists', () => {
+		expect(ROOMS[GOAL_FROM_ROOM]).toBeDefined();
 	});
 });

@@ -29,6 +29,8 @@ export interface GameEvents {
 	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
+	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */
+	'player:fell': { position: Vec3; roomId: RoomId };
 	'player:interact': { position: Vec3; targetId: string | null };
 	'player:damaged': { amount: number; hearts: number; maxHearts: number; sourceId: string; position: Vec3 };
 	'player:healed': { amount: number; hearts: number; maxHearts: number };

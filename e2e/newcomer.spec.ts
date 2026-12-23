@@ -27,10 +27,13 @@ const teach = (page: Page) => game(page, (g) => g.hud.teach);
 const inPlay = (page: Page) => expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
 const shoot = (page: Page, name: string) => page.screenshot({ path: `${MEDIA}/${CAPTURE}-${name}.png` });
 
-/** Walks into the gap by key, as a new player does, from just short of it. */
+/**
+ * Walks into the gap by key, as a new player does. From over 2.5 m off (`REARM_DISTANCE`): nearer than that, the edge
+ * holds an heir who has just fallen until a step sees no key down, and a new press can come before one does.
+ */
 async function fallIn(page: Page): Promise<void> {
 	const before = await game(page, (g) => g.world.falls);
-	await game(page, (g) => g.ctx.entities.player!.teleport({ x: -3, y: 0, z: 0 }));
+	await game(page, (g) => g.ctx.entities.player!.teleport({ x: -5, y: 0, z: 0 }));
 	await page.keyboard.down('KeyD');
 	await expect.poll(() => game(page, (g) => g.world.falls)).toBeGreaterThan(before);
 	await page.keyboard.up('KeyD');

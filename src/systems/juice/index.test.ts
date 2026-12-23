@@ -20,6 +20,7 @@ interface JuiceState {
 	sparks: number;
 	scuffs: number;
 	hitStops: number;
+	impacts: number;
 	rumbles: number;
 	sfx: Record<string, number>;
 	shakeOffset: { x: number; y: number; z: number };

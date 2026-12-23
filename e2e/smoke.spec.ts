@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { ROOMS } from '../src/systems/world/rooms';
 import { WAYSTONES } from '../src/systems/world/waystones';
-import { bootGame, expect, gotoGame, test } from './game';
+import { bootGame, expect, gotoGame, smallWindow, test } from './game';
 
 test('boots into the village and exposes window.__game', async ({ page }) => {
 	const errors: string[] = [];
@@ -141,6 +141,7 @@ test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ 
 	test.setTimeout(150_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
+	await smallWindow(page);
 	// No skipIntro: the generation card and the Continue prompt run as a player sees them.
 	await gotoGame(page, '/?seed=1&fresh=1&kingdom=m1-loop');
 	// Boot plus the card: about 4.7 s headless with #105's piece cache. hud/ caps each frame's share of the

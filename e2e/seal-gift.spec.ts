@@ -190,14 +190,15 @@ test('the south door\'s label is away while the troll gives its gift, and for an
 
 test('the troll says its gift line as the iron lands, and never again on a plain talk', async ({ page }) => {
 	await giftDue(page, 'seal-gift-line');
-	// The hand is out and nothing has landed: it has not spoken.
-	await game(page, (g) => {
+	// The hand is out and nothing has landed: it has not spoken. Read in the same call as the steps: the game
+	// runs on between calls, and on a slow runner the iron lands (2.5 s in) before a second call gets there.
+	const held = await game(page, (g) => {
 		const { x, z } = g.guardian!;
 		g.ctx.entities.player.teleport({ x: x + 2.4, y: 0, z: z + 2.4 });
 		g.step(120);
+		return { gifting: g.toll?.gifting, granted: g.ctx.bus.log.some((e) => e.type === 'item:granted'), said: g.story.shown.filter((l) => l.speaker === 'Old Tollan').length };
 	});
-	expect(await log(page, 'item:granted')).toEqual([]);
-	expect(await said(page)).toEqual([]);
+	expect(held).toEqual({ gifting: true, granted: false, said: 0 });
 	// The landing: the one line of the moment is the gift's.
 	await game(page, (g) => g.step(60));
 	expect(await log(page, 'item:granted')).toHaveLength(1);

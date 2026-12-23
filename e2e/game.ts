@@ -64,6 +64,12 @@ export async function gotoGame(page: Page, url: string): Promise<void> {
 	await page.goto(url);
 }
 
+/**
+ * A small window for a long test that must draw but doesn't check the picture's size. CI draws in software, where a
+ * frame at this size costs about half of one at 1280x720, and every call into the page waits for a frame.
+ */
+export const smallWindow = (page: Page): Promise<void> => page.setViewportSize({ width: 640, height: 360 });
+
 /** Open the game with a fresh, test-unique kingdom and wait until the first room is built. */
 export async function bootGame(page: Page, kingdom: string, query = ''): Promise<void> {
 	await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=${encodeURIComponent(kingdom)}${query ? `&${query}` : ''}`);

@@ -345,6 +345,13 @@ for (const [w, h, textScale] of [
 			}
 			const hits: string[] = [];
 			let pinned = 0;
+			// By hand, not by the clock: anything the heir was put down in pushes them clear, a cinematic (which
+			// hides pins) runs out, and the camera snaps to where they ended up. The pins follow two frames later.
+			const settle = async () => {
+				g.step(20);
+				for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+				for (let i = 0; i < 2; i++) await new Promise(requestAnimationFrame);
+			};
 			// Each arrival, then the middle of the room and partway towards its south wall, where the heir sits mid-screen.
 			const spots = arrivals.flatMap(([room, via]) => [[room, via, null], [room, via, [0, 0]], [room, via, [0, 3]]] as [string, string, [number, number] | null][]);
 			for (const [room, via, at] of spots) {
@@ -352,7 +359,7 @@ for (const [w, h, textScale] of [
 				if (at) g.ctx.entities.player.teleport({ x: at[0], y: 0, z: at[1] });
 				// A caption up along the bottom, as a room's place line shows on entry.
 				g.ctx.bus.emit('bark:show', { id: 'test-caption', text: 'The branches close overhead. Somewhere ahead, the seal is waiting.', speaker: null, position: null, durationMs: 60_000, channel: 'bark' });
-				await new Promise((r) => setTimeout(r, 300));
+				await settle();
 				const cam = g.ctx.camera;
 				cam.updateMatrixWorld();
 				const V = cam.position.clone();

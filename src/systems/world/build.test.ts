@@ -87,6 +87,34 @@ describe('buildRoom', () => {
 		vi.restoreAllMocks();
 	});
 
+	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
+	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
+	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));
+	it.each(everyState)('builds %s:%s with every mesh a real size and every piece inside its walls', (roomId, stateId) => {
+		const { room } = build(roomId, stateId);
+		const { width, depth } = ROOMS[roomId]!.size;
+		const meshes = shown(room.group);
+		expect(meshes.length).toBeGreaterThan(0);
+		const broken = meshes.filter((m) => {
+			// Only the current's streaks may be empty: a short stretch between open ends has no room for one.
+			if (m.name === 'kit:water:flow' && !m.geometry.getAttribute('position')?.count) return false;
+			m.geometry.computeBoundingSphere();
+			return !(m.geometry.boundingSphere!.radius > 0 && Number.isFinite(m.geometry.boundingSphere!.radius));
+		});
+		expect(broken.map((m) => `${m.parent?.name}/${m.name}`)).toEqual([]);
+		// Rooms are centred on the origin. Every piece stands inside the walls, whose own centres are half a wall
+		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them.
+		const past = (x: number, z: number) => Math.max(Math.abs(x) - width / 2, Math.abs(z) - depth / 2);
+		const strays = room.group.children.filter((c) => {
+			const box = new Box3().setFromObject(c);
+			const drawn = box.isEmpty() ? 0 : Math.max(past(box.min.x, box.min.z), past(box.max.x, box.max.z));
+			// Written as "not within", so a NaN counts as a stray.
+			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= 2);
+		});
+		expect(strays.map((c) => c.name)).toEqual([]);
+		room.dispose();
+	});
+
 	it('shows no crack on a crate until it is hit, then marks its front and its lid', () => {
 		const { room, ctx } = build('cellar');
 		const crates = ROOMS.cellar!.states.base.props.filter((p) => p.kind === 'crate');

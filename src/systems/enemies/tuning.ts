@@ -21,11 +21,19 @@ export interface EnemyTuning {
 	recover: number;
 	/** Stunned time after taking a hit; cancels a wind-up. */
 	stagger: number;
+	/**
+	 * After a stagger it shrugs hits off for this long: they cost it health, but don't cancel its
+	 * wind-up or shove it. The clock stops while it attacks, and a finished attack ends it early.
+	 * At 0 it never shrugs: every hit staggers it afresh.
+	 */
+	steady: number;
 	damage: number;
 	knockback: number;
 	melee?: {
 		/** Starts the wind-up inside this distance. */
 		range: number;
+		/** The same while it is steady: from just outside a swing's reach (2.35 m, a finisher's 2.65 m), still inside its lunge's. */
+		answerRange: number;
 		lungeSpeed: number;
 		lungeTime: number;
 		/** Hit circle radius, centred just ahead of the body. */
@@ -53,9 +61,10 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 		telegraph: 0.55,
 		recover: 0.8,
 		stagger: 0.35,
+		steady: 1.5,
 		damage: 1,
 		knockback: 9,
-		melee: { range: 2.4, lungeSpeed: 11, lungeTime: 0.22, hitRadius: 0.9 },
+		melee: { range: 2.4, answerRange: 2.9, lungeSpeed: 11, lungeTime: 0.22, hitRadius: 0.9 },
 	},
 	'weak-rusher': {
 		health: 1,
@@ -65,9 +74,10 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 		telegraph: 0.8,
 		recover: 1.2,
 		stagger: 0.5,
+		steady: 1.5,
 		damage: 1,
 		knockback: 6,
-		melee: { range: 2, lungeSpeed: 8, lungeTime: 0.22, hitRadius: 0.8 },
+		melee: { range: 2, answerRange: 2, lungeSpeed: 8, lungeTime: 0.22, hitRadius: 0.8 },
 	},
 	caster: {
 		health: 2,
@@ -77,6 +87,7 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 		telegraph: 0.6,
 		recover: 0.35,
 		stagger: 0.4,
+		steady: 1.5,
 		damage: 1,
 		knockback: 6,
 		ranged: { near: 5, far: 8, cooldown: 2.4, projectileSpeed: 6.5, projectileRadius: 0.3, projectileLife: 3 },
@@ -99,16 +110,21 @@ export interface AreaTuning {
 	health?: Partial<Record<EnemyKind, number>>;
 	/** Multiplies `recover`, per kind. */
 	recover?: Partial<Record<EnemyKind, number>>;
+	/** Replaces `steady` for every kind here; swarms keep `SWARM.steady`. */
+	steady?: number;
 	/** Swarm size when a spawn has no `count`. */
 	swarmCount?: number;
 }
 
 /**
+ * The village: nobody shrugs hits off. Nothing heals on the road north, and with the shrug its two rushers
+ * would cost a new heir who swings slowly and never dodges all three hearts.
+ *
  * The river: rushers take one more hit and recover 10% sooner, midge swarms are seven strong.
  * Casters get one more hit too, so a deflected bolt (2 damage) staggers a caster rather than killing it.
  */
 export const AREA_TUNING: Record<RoomArea, AreaTuning> = {
-	village: {},
+	village: { steady: 0 },
 	forest: {},
 	river: { health: { rusher: 1, caster: 1 }, recover: { rusher: 0.9 }, swarmCount: 7 },
 	castle: {},
@@ -119,7 +135,7 @@ export function tuningFor(kind: EnemyKind, area: RoomArea | undefined): EnemyTun
 	const base = TUNING[kind];
 	const a = area ? AREA_TUNING[area] : undefined;
 	if (!a) return base;
-	return { ...base, health: base.health + (a.health?.[kind] ?? 0), recover: base.recover * (a.recover?.[kind] ?? 1) };
+	return { ...base, health: base.health + (a.health?.[kind] ?? 0), recover: base.recover * (a.recover?.[kind] ?? 1), steady: a.steady ?? base.steady };
 }
 
 /** Swarm size for a spawn: its own `count`, else the area's, else swarm.ts's default. */

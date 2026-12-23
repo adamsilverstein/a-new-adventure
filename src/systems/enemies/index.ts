@@ -107,7 +107,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
 				onHit: (hit) => {
-					staggerBrain(brain, { x: hit.direction.x, z: hit.direction.z }, hit.knockback);
+					if (staggerBrain(brain, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
+						view.shrug();
+						return 'shrugged';
+					}
 					view.setTelegraph(null);
 					view.flash();
 				},
@@ -156,7 +159,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					health: SWARM.health,
 					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
 					onHit: (hit) => {
-						hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback);
+						if (hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
+							view.shrug();
+							return 'shrugged';
+						}
 						view.flash();
 					},
 					onDeath: () => {

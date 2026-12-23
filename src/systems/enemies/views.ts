@@ -38,6 +38,8 @@ export interface EnemyView {
 	setTelegraph(progress: number | null): void;
 	/** Brief white flash on a hit. */
 	flash(): void;
+	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
+	shrug(): void;
 	/** Real-time animation: flash fade, spawn fade-in, death pop. Returns false once a death pop has finished. */
 	animate(realDt: number, spawnProgress: number): boolean;
 	die(): void;
@@ -78,6 +80,15 @@ const SWING = 0.65;
 const TOP_WALK = 4.5;
 /** Seconds without moving before the legs settle. Longer than an ordinary hit-stop, or the gap between steps in slow motion. */
 const SETTLE = 0.12;
+
+/** Seconds a shrugged-off hit shakes the body for, and how far it leans, in radians. */
+const SHRUG = { time: 0.22, lean: 0.38 } as const;
+
+/** The lean of the shake with `left` seconds to go: twice across, dying away, and upright at the end. */
+function shrugLean(left: number): number {
+	const t = Math.max(0, left) / SHRUG.time;
+	return Math.sin((1 - t) * Math.PI * 4) * SHRUG.lean * t;
+}
 
 export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: number): EnemyView {
 	const group = new Group();
@@ -150,6 +161,7 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	group.add(ring);
 
 	let flashLeft = 0;
+	let shrugLeft = 0;
 	let telegraph: number | null = null;
 	let dying = -1;
 
@@ -186,9 +198,14 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		flash() {
 			flashLeft = 0.09;
 		},
+		shrug() {
+			shrugLeft = SHRUG.time;
+		},
 		animate(realDt, spawnProgress) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyEmissive();
+			shrugLeft = Math.max(0, shrugLeft - realDt);
+			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
 			if (dying >= 0) {
 				dying += realDt;
@@ -249,6 +266,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	group.add(shadow);
 
 	let flashLeft = 0;
+	let shrugLeft = 0;
 	let telegraph: number | null = null;
 	let dying = -1;
 	/** Offset per critter so a swarm's wings don't beat in lockstep. */
@@ -262,8 +280,13 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		flash() {
 			flashLeft = 0.09;
 		},
+		shrug() {
+			shrugLeft = SHRUG.time;
+		},
 		animate(realDt, spawnProgress) {
 			clock += realDt;
+			shrugLeft = Math.max(0, shrugLeft - realDt);
+			pose.rotation.z = shrugLean(shrugLeft);
 			if (flashLeft > 0) flashLeft -= realDt;
 			if (flashLeft > 0) {
 				body.emissive.setHex(FLASH_WHITE);

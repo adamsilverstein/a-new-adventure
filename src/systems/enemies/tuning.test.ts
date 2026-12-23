@@ -3,12 +3,12 @@ import { swarmSize } from './swarm';
 import { AREA_TUNING, TUNING, perchedFirstShot, swarmCountFor, tuningFor } from './tuning';
 
 describe('region tuning (D19)', () => {
-	it('leaves the village and forest at the base numbers', () => {
-		for (const area of ['village', 'forest'] as const) {
-			expect(tuningFor('rusher', area)).toEqual(TUNING.rusher);
-			expect(tuningFor('caster', area)).toEqual(TUNING.caster);
-			expect(swarmSize(swarmCountFor(undefined, area))).toBe(6);
+	it('leaves the forest at the base numbers, and the village too but for the shrug', () => {
+		for (const kind of ['rusher', 'weak-rusher', 'caster'] as const) {
+			expect(tuningFor(kind, 'forest')).toEqual(TUNING[kind]);
+			expect(tuningFor(kind, 'village')).toEqual({ ...TUNING[kind], steady: 0 });
 		}
+		for (const area of ['village', 'forest'] as const) expect(swarmSize(swarmCountFor(undefined, area))).toBe(6);
 		expect(tuningFor('rusher', undefined)).toBe(TUNING.rusher);
 	});
 

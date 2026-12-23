@@ -19,6 +19,7 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 | `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ (`wall-1`) and combat/ (`village:wall-1`) both report it |
 | `combat:hit` on a `neutral` target that survives | 2 | thud, dust, small shake, so a wall that takes three swings answers each one |
 | `enemy:hit` | 2 | hit, white sparks along the hit |
+| `enemy:hit` with `shrugged`, not a killing blow or a swarm critter | 2 | thud, dust, half the shake and no flash |
 | `enemy:died` | 4 | crunch, bone shards, trampled ground |
 | `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves trampled ground |
 | `player:dash` | - | whoosh, dust kicked out behind |

@@ -191,6 +191,25 @@ describe('swarm', () => {
 		expect(after.filter((x) => x.a.type === 'attack')).toEqual([]);
 	});
 
+	it('shrugs off hits in the bunch after one was broken up, so the next nip comes', () => {
+		const s = createSwarm(0, 0, 6);
+		// Group behaviour only: no lone stings.
+		s.sting = Infinity;
+		const target = { x: 4, z: 0 };
+		run(s, target, 6, (sw) => sw.state === 'bunch');
+		expect(hitSwarm(s, 0, { x: 1, z: 0 }, 6)).toBe(false);
+		run(s, target, 6, (sw) => sw.state === 'bunch');
+		const kx = s.members[1]!.kx;
+		expect(hitSwarm(s, 1, { x: 1, z: 0 }, 6)).toBe(true);
+		expect(s.state).toBe('bunch');
+		expect(s.members[1]!.kx).toBe(kx);
+		expect(run(s, target, 1).filter((x) => x.a.type === 'attack')).toHaveLength(SWARM.nippers);
+		// That nip was its answer: the bunch after it can be broken up again.
+		run(s, target, 6, (sw) => sw.state === 'bunch');
+		hitSwarm(s, 2, { x: 1, z: 0 }, 6);
+		expect(s.state).toBe('scatter');
+	});
+
 	it('dies when the last critter does', () => {
 		const s = createSwarm(0, 0, 3);
 		killSwarmMember(s, 0);

@@ -33,7 +33,7 @@ Mean hits per visit, new heir, Assist off, 8 visits a room, as in the integratio
 
 fishers-hut, bridge-foot and river-seal have no enemies. All fourteen add up to 7.0 hits, a mean of 0.50. **Reaching 0.8 takes about 11.2, so 4.2 more.** The export's `river-hits-first-visit` also counts the troll's bridge, which the script skips.
 
-- **Stagger lock.** A rusher needs 0.55 s of wind-up, and each hit staggers it for 0.35 s and cancels the wind-up. The new heir swings every 0.4 s, so a rusher that has been hit once never gets to strike. It dies on the third swing.
+- **Stagger lock.** A rusher needs 0.55 s of wind-up, and each hit staggers it for 0.35 s and cancels the wind-up. The new heir swings every 0.4 s, so a rusher that has been hit once never gets to strike. It dies on the third swing. *(Since the check: an enemy shrugs off hits after a stagger until it has answered, so the lock is gone. See [enemies/](../../src/systems/enemies/README.md).)*
 - **Bolts don't lead.** A caster fires at where the heir is, at 6.5 m/s, while the heir runs at up to 7 m/s. Only a heir who stops to fight gets hit, which is why the mixed rooms work and weir doesn't.
 
 ## If it's too easy
@@ -65,7 +65,7 @@ One table, `AREA_TUNING.river`. It would need `telegraph` and `cooldown` added a
 | Caster cooldown | 2.4 s | 1.8 s |
 | Midges in a swarm | 7 | 8, the most `swarm.ts` allows |
 
-- **Expected effect:** a mean of about 0.6 to 0.7, mostly in rooms that already hit. The stagger lock holds (0.35 + 0.45 s is still longer than the 0.4 s between swings), so mill-race and toll-house gain only first strikes, and heron-island nothing.
+- **Expected effect:** a mean of about 0.6 to 0.7, mostly in rooms that already hit. When this was written the stagger lock held (0.35 + 0.45 s is longer than the 0.4 s between swings), so mill-race and toll-house gain only first strikes, and heron-island nothing.
 - **Risk:** medium to high. otter-holt and drowned-orchard could pass 2, and a shorter red tell is harder to read, for every player.
 
 ### Option C: casters aim ahead

@@ -20,6 +20,7 @@ interface JuiceState {
 	sparks: number;
 	scuffs: number;
 	hitStops: number;
+	impacts: number;
 	rumbles: number;
 	sfx: Record<string, number>;
 	shakeOffset: { x: number; y: number; z: number };
@@ -136,6 +137,29 @@ describe('juice system', () => {
 		wall.health = 0;
 		hit();
 		expect(t.state().sfx.thud).toBe(1);
+	});
+
+	it('answers a shrugged-off hit with a dull thud and dust, not the clean hit', () => {
+		const hit = (shrugged?: boolean) =>
+			t.bus.emit('enemy:hit', { id: 'village:r', kind: 'rusher', amount: 1, remaining: 2, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, ...(shrugged ? { shrugged } : {}) });
+		hit(true);
+		expect(t.state().sfx).toMatchObject({ thud: 1 });
+		expect(t.state().sfx.hit ?? 0).toBe(0);
+		hit();
+		expect(t.state().sfx).toMatchObject({ thud: 1, hit: 1 });
+	});
+
+	it('answers a killing blow on a steady enemy with the clean hit', () => {
+		t.bus.emit('enemy:hit', { id: 'village:r', kind: 'rusher', amount: 1, remaining: 0, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, shrugged: true });
+		expect(t.state().sfx).toMatchObject({ hit: 1 });
+		expect(t.state().sfx.thud ?? 0).toBe(0);
+	});
+
+	it('leaves a swarm hit to the critter\'s own flash or shake, shrugged off or not', () => {
+		for (const shrugged of [undefined, true] as const)
+			t.bus.emit('enemy:hit', { id: 'village:s.0', kind: 'swarm', amount: 1, remaining: 1, position: { x: 0, y: 0.75, z: 0 }, direction: { x: 1, y: 0, z: 0 }, ...(shrugged ? { shrugged } : {}) });
+		expect(t.state().impacts).toBe(0);
+		expect(t.state().trauma).toBe(0);
 	});
 
 	it('shares one debris budget across smashes in the same tick', () => {

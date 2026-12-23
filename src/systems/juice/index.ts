@@ -188,9 +188,11 @@ export function createJuiceSystem(): GameSystem {
 					if (team !== 'neutral' || (ctx.entities.damageables.get(targetId)?.health ?? 0) <= 0) return;
 					play('chip', position);
 				}),
-				// Swarm critters have one hit point: their death is the whole answer, sharing the tick's budget like a row of pots.
-				bus.on('enemy:hit', ({ kind, position, direction }) => {
-					if (kind !== 'swarm') play('enemyHit', position, direction);
+				// A swarm critter's own flash or shake answers a hit, and its death shares the tick's budget like a row of
+				// pots, so a swing or dash through the cloud doesn't stack. A killing blow is never a shrug.
+				bus.on('enemy:hit', ({ kind, remaining, position, direction, shrugged }) => {
+					if (kind === 'swarm') return;
+					play(shrugged && remaining > 0 ? 'shrugged' : 'enemyHit', position, direction);
 				}),
 				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
 				bus.on('spell:attack', ({ origin, direction, burns }) => {

@@ -4,8 +4,8 @@ import { SPAWN_GRACE } from './tuning';
 /**
  * Swarm numbers (#57). Times in seconds, distances in metres, speeds in m/s.
  * Built for dash-smash: the group tell pulls the whole swarm into one tight
- * bunch beside the heir, so a dash through it during the tell pops most of it
- * and cancels the nip.
+ * bunch beside the heir, so a dash through it during the tell pops most of it.
+ * It cancels the nip too, unless the swarm is `steady`.
  */
 export const SWARM = {
 	/** Two swings each, so a swing into the cloud doesn't clear it; a dash still pops them outright (combat/). */
@@ -42,6 +42,8 @@ export const SWARM = {
 	recover: 0.6,
 	/** Scatter after a hit during the tell or nip, which cancels it. */
 	stagger: 0.45,
+	/** After a hit has scattered it, hits don't break up a bunch or nip for this long, as `EnemyTuning.steady`. Outlasts the longest `cooldown`. */
+	steady: 2.5,
 	/** A quarter heart. */
 	damage: 0.25,
 	knockback: 3,
@@ -101,6 +103,8 @@ export interface Swarm {
 	timer: number;
 	/** Seconds until the next bunch may start. */
 	cooldown: number;
+	/** Seconds left of shrugging hits off while bunched. The clock stops while it bunches and nips. */
+	steady: number;
 	/** Seconds until the next lone sting may start. */
 	sting: number;
 	/** Where it hovers when there is no heir to fly at. */
@@ -144,7 +148,7 @@ export function createSwarm(x: number, z: number, count: number | undefined, str
 		const s = slot(i, SWARM.spacing);
 		members.push({ x: x + s.x, z: z + s.z, vx: 0, vz: 0, kx: 0, kz: 0, fx: 0, fz: 1, alive: true, dart: null, tell: 0, hitAgo: Infinity });
 	}
-	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, sting: SWARM.firstSting, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members };
+	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, steady: 0, sting: SWARM.firstSting, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members };
 }
 
 export function aliveCount(s: Swarm): number {
@@ -166,21 +170,31 @@ function centroid(s: Swarm): Vec2 {
 	return n ? { x: x / n, z: z / n } : { x: s.homeX, z: s.homeZ };
 }
 
-/** A hit knocks the critter back; during the tell or a nip it scatters the whole swarm and cancels the nip. */
-export function hitSwarm(s: Swarm, member: number, direction: Vec2, knockback: number): void {
+/**
+ * A hit knocks the critter back; during the tell or a nip it scatters the whole swarm and cancels the nip.
+ * The next bunch then holds: hits on it are shrugged off until it has nipped. Returns whether this one was.
+ */
+export function hitSwarm(s: Swarm, member: number, direction: Vec2, knockback: number): boolean {
 	const m = s.members[member];
-	if (!m || s.state === 'dead') return;
+	if (!m || s.state === 'dead') return false;
+	const attacking = s.state === 'bunch' || s.state === 'nip';
+	if (attacking && s.steady > 0) {
+		m.hitAgo = 0;
+		return true;
+	}
 	const len = Math.hypot(direction.x, direction.z) || 1;
 	m.kx = (direction.x / len) * knockback;
 	m.kz = (direction.z / len) * knockback;
 	// A hit stops this critter's own sting.
 	m.hitAgo = 0;
 	m.tell = 0;
-	if (s.state === 'bunch' || s.state === 'nip') {
+	if (attacking) {
 		s.state = 'scatter';
 		s.timer = SWARM.stagger;
+		s.steady = SWARM.stagger + SWARM.steady;
 		for (const c of s.members) if (c.dart && !c.dart.lone) c.dart = null;
 	}
+	return false;
 }
 
 export function killSwarmMember(s: Swarm, member: number): void {
@@ -200,6 +214,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 	const out: SwarmAction[] = [];
 	if (s.state === 'dead') return out;
 	s.clock += dt;
+	if (s.steady > 0 && s.state !== 'bunch' && s.state !== 'nip') s.steady = Math.max(0, s.steady - dt);
 
 	const decay = Math.max(0, 1 - 10 * dt);
 	for (const m of s.members) {
@@ -382,6 +397,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 	if (s.state === 'nip' && s.timer <= 0) {
 		s.state = 'scatter';
 		s.timer = SWARM.recover;
+		s.steady = 0;
 		for (const m of s.members) {
 			if (!m.dart || m.dart.lone) continue;
 			// Carry the dart's speed into the drift back so it doesn't stop dead.

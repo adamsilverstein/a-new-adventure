@@ -24,6 +24,8 @@ export interface Brain {
 	strafe: 1 | -1;
 	/** Melee: the hit request for this lunge has been sent. */
 	swung: boolean;
+	/** Seconds left of shrugging hits off (`EnemyTuning.steady`), the stagger included. */
+	steady: number;
 	/** Seconds left before an idle enemy notices the heir beyond `HOME_EXIT_CALM.wake`. */
 	calm: number;
 	/** Ranged: the spot a perched caster holds. It never closes or circles, and walks back here after a knockback. */
@@ -60,20 +62,32 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		cooldown: opts.firstShot ?? (tuning.ranged?.cooldown ?? 0) / 2,
 		strafe,
 		swung: false,
+		steady: 0,
 		calm,
 		perch: opts.perch && tuning.ranged ? { x, z } : null,
 	};
 }
 
-/** Knock back and interrupt. A hit during the red tell cancels the attack: aggression is rewarded. */
-export function staggerBrain(b: Brain, direction: Vec2, knockback: number): void {
-	if (b.state === 'dead') return;
+/**
+ * A hit landed. The first one knocks back and interrupts, red tell included: aggression is rewarded.
+ * Until the enemy has answered with an attack, or `steady` runs out, it shrugs the rest off, so
+ * mashing can't hold it in place. With no `steady` time (the village) every hit is a first one.
+ * Returns whether it shrugged this one off.
+ */
+export function staggerBrain(b: Brain, direction: Vec2, knockback: number): boolean {
+	if (b.state === 'dead') return false;
 	b.calm = 0;
+	const reeling = b.state === 'stagger';
+	const shrugs = b.tuning.steady > 0;
+	if (shrugs && b.steady > 0 && !reeling) return true;
 	const len = Math.hypot(direction.x, direction.z) || 1;
 	b.kx = (direction.x / len) * knockback;
 	b.kz = (direction.z / len) * knockback;
+	if (shrugs && reeling) return false;
 	b.state = 'stagger';
 	b.timer = b.tuning.stagger;
+	b.steady = shrugs ? b.tuning.stagger + b.tuning.steady : 0;
+	return false;
 }
 
 /**
@@ -105,6 +119,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 		b.z += dirZ * speed * dt;
 	};
 	if (b.cooldown > 0 && b.state !== 'telegraph') b.cooldown -= dt;
+	if (b.steady > 0 && b.state !== 'telegraph' && b.state !== 'lunge') b.steady = Math.max(0, b.steady - dt);
 	if (b.calm > 0) b.calm = Math.max(0, b.calm - dt);
 
 	switch (b.state) {
@@ -130,7 +145,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			}
 			face();
 			if (t.melee) {
-				if (dist <= t.melee.range) {
+				if (dist <= (b.steady > 0 ? t.melee.answerRange : t.melee.range)) {
 					b.state = 'telegraph';
 					b.timer = t.telegraph;
 					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });
@@ -176,6 +191,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 				});
 				b.cooldown = r.cooldown;
 				b.state = 'recover';
+				b.steady = 0;
 				b.timer = t.recover;
 				b.strafe = b.strafe === 1 ? -1 : 1;
 			}
@@ -193,6 +209,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			}
 			if (b.timer <= 0) {
 				b.state = 'recover';
+				b.steady = 0;
 				b.timer = t.recover;
 			}
 			return out;

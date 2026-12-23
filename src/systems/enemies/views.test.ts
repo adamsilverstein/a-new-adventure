@@ -22,6 +22,24 @@ describe('enemy views', () => {
 		expect(skin(b.group).emissive.getHex()).toBe(0);
 	});
 
+	it('answers a shrugged-off hit by shaking its shoulders, its wind-up ring still closing', () => {
+		for (const view of [createEnemyView('rusher', 0.5, 0.7), createEnemyView('caster', 0.45, 0.65), createCritterView(0.28)]) {
+			const pose = lit(view.group).parent!.parent!;
+			view.setTelegraph(0.5);
+			const rings = () => meshes(view.group).filter((m) => m.visible).length;
+			const before = rings();
+			view.shrug();
+			let lean = 0;
+			for (let i = 0; i < 20; i++) {
+				view.animate(1 / 60, 1);
+				lean = Math.max(lean, Math.abs(pose.rotation.z));
+			}
+			expect(lean).toBeGreaterThan(0.15);
+			expect(pose.rotation.z).toBeCloseTo(0);
+			expect(rings()).toBe(before);
+		}
+	});
+
 	it('leaves the shared model alone when one enemy goes', () => {
 		for (const make of [() => createEnemyView('caster', 0.45, 0.65), () => createCritterView(0.28)]) {
 			const view = make();

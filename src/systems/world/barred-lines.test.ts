@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { barredLine, BARRED_LINES } from './barred-lines';
+import { atCastleGate, barredLine, BARRED_LINES } from './barred-lines';
 import { doorBlocked, ROOMS } from './rooms';
 
 const line = (roomId: string, doorId: string, states: Record<string, string> = {}) => barredLine(ROOMS, roomId, doorId, (id) => states[id] ?? 'base');
@@ -39,5 +39,23 @@ describe('barredLine: why a barred door is shut', () => {
 			expect(room?.doors.some((d) => d.id === doorId), key).toBe(true);
 			expect(Object.values(room!.states).some((s) => s?.blockedDoors?.includes(doorId)), key).toBe(true);
 		}
+	});
+});
+
+describe('atCastleGate', () => {
+	const broken = { 'river-seal': { broken: true } };
+	const north = { x: 0, y: -1 };
+
+	it('answers an heir who pushes at the gate once the river seal is broken (#571)', () => {
+		expect(atCastleGate(ROOMS['river-seal']!, broken, { x: 0, z: -6.9 }, north)?.id).toBe('portcullis');
+	});
+
+	it('says nothing before that, from afar, standing still, or in another room', () => {
+		const room = ROOMS['river-seal']!;
+		expect(atCastleGate(room, {}, { x: 0, z: -6.9 }, north)).toBeNull();
+		expect(atCastleGate(room, broken, { x: 0, z: -4 }, north)).toBeNull();
+		expect(atCastleGate(room, broken, { x: 4, z: -6.9 }, north)).toBeNull();
+		expect(atCastleGate(room, broken, { x: 0, z: -6.9 }, { x: 0, y: 0 })).toBeNull();
+		expect(atCastleGate(ROOMS['seal-stone']!, broken, { x: 0, z: -6.9 }, north)).toBeNull();
 	});
 });

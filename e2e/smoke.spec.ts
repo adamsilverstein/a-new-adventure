@@ -618,7 +618,7 @@ test('M3a river: the forest seal, the waystone, a deflected bolt, the toll paid 
 	await walkThrough(page, 'north');
 	expect(await breakSeal(page, 'river-seal')).toMatchObject({ outcome: 'paid' });
 	expect(await inGame(page, (g) => g.kingdom.seals['river-seal'])).toMatchObject({ broken: true, generation: 1 });
-	await expect(page.locator('.hud-captions')).toContainText('The castle gate stands ahead, still shut.');
+	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
 	expect(errors).toEqual([]);
 });
 

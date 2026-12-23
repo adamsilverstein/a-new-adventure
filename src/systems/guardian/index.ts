@@ -786,7 +786,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
-				'seal.after.river': 'The river seal is broken. The castle gate stands ahead, still shut.',
+				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
 			});
 			if (typeof document !== 'undefined') {
 				caption = document.createElement('div');

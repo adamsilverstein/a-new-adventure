@@ -93,6 +93,79 @@ describe('enemy AI', () => {
 		expect(b.x).toBeLessThan(x0 - 0.3);
 	});
 
+	describe('shrugging off repeat hits', () => {
+		const heir = { x: 2, z: 0 };
+		const push = { x: -1, z: 0 };
+		/** A rusher staggered once, back in its next wind-up. */
+		const answering = () => {
+			const b = createBrain('rusher', 0, 0);
+			run(b, heir, 2, (brain) => brain.state === 'telegraph');
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			expect(b.state).toBe('stagger');
+			run(b, heir, 2, (brain) => brain.state === 'telegraph');
+			return b;
+		};
+
+		it('a hit soon after a stagger does not cancel the next wind-up, restart it or shove the enemy off its aim', () => {
+			const b = answering();
+			run(b, heir, 0.2);
+			const { timer, x } = b;
+			expect(staggerBrain(b, push, 6)).toBe(true);
+			expect(b.state).toBe('telegraph');
+			expect(b.timer).toBe(timer);
+			const attack = run(b, heir, 1, (_b, out) => out.some((a) => a.type === 'attack'));
+			expect(attack.map((a) => a.type)).toEqual(['attack']);
+			expect(b.x).toBeGreaterThan(x);
+		});
+
+		it('hits during the stagger do not make it last longer', () => {
+			const b = createBrain('rusher', 0, 0);
+			run(b, heir, SPAWN_GRACE + 0.1);
+			staggerBrain(b, push, 6);
+			run(b, heir, b.tuning.stagger - 0.1);
+			// Still reeling, so nothing was shrugged off.
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			run(b, heir, 0.12);
+			expect(b.state).not.toBe('stagger');
+		});
+
+		it('holds through its whole answer, however long the way back to the heir took', () => {
+			const b = answering();
+			b.steady = 0.01;
+			run(b, heir, b.tuning.telegraph - 0.05);
+			expect(staggerBrain(b, push, 6)).toBe(true);
+			expect(b.state).toBe('telegraph');
+		});
+
+		it('staggers again once its answer is over, so a dodge earns an opening', () => {
+			const b = answering();
+			run(b, heir, 2, (brain) => brain.state === 'recover');
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			expect(b.state).toBe('stagger');
+		});
+
+		it('staggers again after a while without an attack', () => {
+			const b = createBrain('rusher', 0, 0);
+			run(b, null, SPAWN_GRACE + 0.1);
+			staggerBrain(b, push, 6);
+			run(b, null, b.tuning.stagger + b.tuning.steady + 0.05);
+			expect(staggerBrain(b, push, 6)).toBe(false);
+			expect(b.state).toBe('stagger');
+		});
+
+		it('is the same rule for every kind', () => {
+			for (const kind of ['rusher', 'weak-rusher', 'caster'] as const) {
+				const b = createBrain(kind, 0, 0);
+				const near = { x: b.tuning.ranged ? 6 : 1.5, z: 0 };
+				run(b, near, 4, (brain) => brain.state === 'telegraph');
+				staggerBrain(b, push, 1);
+				run(b, near, 4, (brain) => brain.state === 'telegraph');
+				expect(staggerBrain(b, push, 1), kind).toBe(true);
+				expect(b.state, kind).toBe('telegraph');
+			}
+		});
+	});
+
 	it('caster keeps its distance and fires a projectile at the heir after a tell', () => {
 		const b = createBrain('caster', 0, 0);
 		const target = { x: 3, z: 0 };

@@ -39,6 +39,9 @@ async function fallIn(page: Page): Promise<void> {
 	await page.keyboard.up('KeyD');
 }
 
+/** The heir's first spell, which brings up the Cast line. */
+const findSpell = (page: Page) => game(page, (g) => g.emit('chest:opened', { chestId: 'ember-chest', kind: 'normal', roomId: 'ember-hollow', position: { x: 0, y: 0, z: 0 } }));
+
 test.describe('after a fall into the gap', () => {
 	test('an heir who has not dashed sees Dash alone, until they dash', async ({ page }) => {
 		await bootGame(page, 'newcomer-gap', 'renderer=none&room=dash-gap');
@@ -83,6 +86,45 @@ test.describe('after a fall into the gap', () => {
 		await game(page, (g) => g.ctx.input.touch.move(0.5, 0));
 		await expect.poll(async () => (await teach(page)).text).toBe('Dash');
 		await expect(page.locator('#hud-teach li[data-step="dash"] kbd[data-control="dash"] svg')).toBeVisible();
+	});
+
+	test('a hint that takes its place gives it back, unless the heir dashed meanwhile', async ({ page }) => {
+		await bootGame(page, 'newcomer-back', 'renderer=none&room=dash-gap');
+		await inPlay(page);
+		await fallIn(page);
+		await expect.poll(async () => (await teach(page)).mode).toBe('dash');
+		// A first spell: its line has six seconds, then Dash is back.
+		await findSpell(page);
+		await expect.poll(async () => (await teach(page)).mode).toBe('cast');
+		await expect.poll(() => teach(page), { timeout: 15_000 }).toMatchObject({ mode: 'dash', text: 'Space Dash' });
+		// The deflect hint: ticked off by the first bolt sent back.
+		await game(page, (g) => g.do('enterRoom', 'reed-shallows'));
+		await expect.poll(async () => (await teach(page)).mode).toBe('deflect');
+		await game(page, (g) => g.emit('projectile:deflected', { projectileId: 'test', position: { x: 0, y: 1, z: 0 } }));
+		await expect.poll(() => teach(page), { timeout: 10_000 }).toMatchObject({ mode: 'dash', text: 'Space Dash' });
+		await page.keyboard.press('Space');
+		await expect.poll(async () => (await teach(page)).mode).toBe('none');
+	});
+
+	test('a dash while another hint is up means the line does not come back', async ({ page }) => {
+		await bootGame(page, 'newcomer-meanwhile', 'renderer=none&room=dash-gap');
+		await inPlay(page);
+		await fallIn(page);
+		await expect.poll(async () => (await teach(page)).mode).toBe('dash');
+		await findSpell(page);
+		await expect.poll(async () => (await teach(page)).mode).toBe('cast');
+		await page.keyboard.press('Space');
+		await expect.poll(async () => (await teach(page)).mode, { timeout: 15_000 }).toBe('none');
+	});
+
+	test('on touch it is read out as the on-screen button', async ({ page }) => {
+		await bootGame(page, 'newcomer-touch-words', 'renderer=none&room=dash-gap');
+		await inPlay(page);
+		await game(page, (g) => g.ctx.entities.player!.teleport({ x: -5, y: 0, z: 0 }));
+		await game(page, (g) => g.ctx.input.touch.move(1, 0));
+		await expect.poll(() => game(page, (g) => g.world.falls)).toBe(1);
+		await game(page, (g) => g.ctx.input.touch.move(0, 0));
+		await expect(page.locator('.hud-live')).toHaveText('Use the Dash button to cross.');
 	});
 
 	test('a new heir does not inherit the line', async ({ page }) => {

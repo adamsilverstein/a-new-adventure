@@ -694,7 +694,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('generation:started', ({ generation, heirName }) => {
 				noteLeft = itemLeft = shortLeft = 0;
 				// The line was for the heir who fell in.
-				if (teach.mode === 'dash') teach.hide();
+				teach.dropDash();
 				pouchShort.hidden = true;
 				showTurn(null);
 				barks.clear();
@@ -823,7 +823,7 @@ export function createHudSystem(): GameSystem {
 				if (!teachesDash(roomId) || hasDashed() || teach.mode === 'dash') return;
 				const keys = teachKeys(c.settings.get().bindings, device());
 				teach.showDash(keys, device());
-				announce(t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }));
+				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }));
 			});
 			c.bus.on('player:dash', () => {
 				// Written with the next save: nothing is worth a write in the middle of a dash.
@@ -903,7 +903,7 @@ export function createHudSystem(): GameSystem {
 				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
 				if (deflectUnseen) {
 					deflectUnseen = false;
-					teach.hide();
+					teach.lineOver();
 				} else {
 					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
 					holdTeach();

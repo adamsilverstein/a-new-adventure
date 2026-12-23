@@ -325,7 +325,8 @@
 }
 
 .hud-teach[data-mode='cast'] ul,
-.hud-teach[data-mode='controls'] .hud-teach-cast {
+.hud-teach[data-mode='dash'] li:not([data-step='dash']),
+.hud-teach:is([data-mode='controls'], [data-mode='dash']) .hud-teach-cast {
 	display: none;
 }
 

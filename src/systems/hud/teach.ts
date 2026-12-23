@@ -82,8 +82,9 @@ export const DEFLECT_SECONDS = 12;
  * First-run controls (#211): a small panel above the toasts listing move,
  * attack, dash and interact for the device in use. Each line ticks off once
  * it is tried, and the panel goes when all four are done or after
- * TEACH_SECONDS. The same panel later carries the one-line Cast hint and the
- * deflect hint at the first perched caster (#286).
+ * TEACH_SECONDS. The same panel later carries the Dash line after a fall into
+ * the gap (#572), the one-line Cast hint and the deflect hint at the first
+ * perched caster (#286).
  */
 export class TeachPanel {
 	readonly root = document.createElement('div');
@@ -94,7 +95,7 @@ export class TeachPanel {
 	private yielding = false;
 	/** Held only for room, not for something to read first: steps still tick while it is out of sight (#538). */
 	countsWhileHeld = false;
-	mode: 'none' | 'controls' | 'cast' | 'deflect' = 'none';
+	mode: 'none' | 'controls' | 'dash' | 'cast' | 'deflect' = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
 		this.root.className = 'hud-teach';
@@ -126,6 +127,24 @@ export class TeachPanel {
 		for (const row of this.rows.values()) delete row.dataset.done;
 		this.setKeys(keys, device);
 		this.root.hidden = this.yielding;
+	}
+
+	/** The Dash line alone, after a fall into the gap (#572). It has no time limit: it goes once the heir dashes. */
+	showDash(keys: Record<TeachStep, Cap[]>, device: TeachDevice): void {
+		this.mode = 'dash';
+		this.left = Infinity;
+		this.root.dataset.mode = 'dash';
+		delete this.rows.get('dash')!.dataset.done;
+		this.setKeys(keys, device);
+		this.root.hidden = this.yielding;
+	}
+
+	/** The heir dashed: tick the Dash line off and let it go, or drop it if it is out of sight. */
+	dashed(): void {
+		if (this.mode !== 'dash') return;
+		if (this.yielding) return this.hide();
+		this.rows.get('dash')!.dataset.done = 'true';
+		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
 	}
 
 	/** Redraw the key caps, e.g. after the player picks up a gamepad. */
@@ -254,6 +273,7 @@ export class TeachPanel {
 		if (this.root.hidden) return null;
 		if (this.mode === 'cast') return [...this.castRow.childNodes].map((node) => (node instanceof Element ? capText(node) : node.textContent)).join('');
 		if (this.mode === 'deflect') return rowText(this.castRow);
+		if (this.mode === 'dash') return rowText(this.rows.get('dash')!);
 		return [...this.rows.values()].map(rowText).join(', ');
 	}
 }

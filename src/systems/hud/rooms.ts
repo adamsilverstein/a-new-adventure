@@ -11,3 +11,8 @@ export function isPerchedCaster(enemyId: string, roomId: RoomId, rooms: Record<R
 	const spawnId = enemyId.slice(roomId.length + 1);
 	return Object.values(room.states).some((state) => state.spawns.some((s) => s.id === spawnId && s.kind === 'caster' && s.perch === true));
 }
+
+/** Whether `roomId` is the one that teaches Dash: a gap across it that only a dash clears. */
+export function teachesDash(roomId: RoomId, rooms: Record<RoomId, RoomDef> = ROOMS): boolean {
+	return rooms[roomId]?.onboarding === 'dash-gap';
+}

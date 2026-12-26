@@ -27,6 +27,7 @@ import {
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { GIFT_BEATS, giftAt } from './gift';
+import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
 import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
@@ -221,6 +222,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			subkind: g.brain.form,
 			roomId: g.roomId,
 			radius: t.radius,
+			aim: () => {
+				const at = isTroll(g.brain) ? landing(g.brain) : null;
+				return at && { ...at, r: at.r * LANDING_OPENS };
+			},
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),

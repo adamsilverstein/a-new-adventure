@@ -152,6 +152,17 @@ function start(b: TrollBrain, attack: TrollAttack, heir: Target): TrollAction {
 	return { type: 'telegraph', attack, durationMs: b.timer * 1000 };
 }
 
+/** Where its blow will land, and how wide: through a slam or lob wind-up, and under a boulder in the air. */
+export function landing(b: TrollBrain): { x: number; z: number; r: number } | null {
+	const { lob, slam } = b.tuning;
+	if (b.boulder) return { x: b.boulder.x, z: b.boulder.z, r: lob.hitRadius };
+	if (b.state === 'lob-tell') return { x: b.ringX, z: b.ringZ, r: lob.hitRadius };
+	return b.state === 'slam-tell' ? { x: b.ringX, z: b.ringZ, r: slam.hitRadius } : null;
+}
+
+/** The landing ring starts this many times its final size and closes. */
+export const LANDING_OPENS = 2.2;
+
 /** Crowded: sweep, with a slam between sweeps. At club length: slam. Far off: a boulder. */
 function choose(b: TrollBrain, heir: Target): TrollAttack {
 	const gap = Math.hypot(heir.x - b.x, heir.z - b.z) - heir.r;

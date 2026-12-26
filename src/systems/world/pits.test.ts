@@ -68,7 +68,7 @@ describe('PitTracker', () => {
 		expect(r!.to).toEqual({ x: 3, z: -1.4 });
 	});
 
-	it('lands clear of a gap touching the one the heir fell through (a broken plank beside a missing one)', () => {
+	it('lands on the nearest floor clear of both gaps (a broken plank beside a missing one)', () => {
 		// The troll deck: a missing plank and a broken one side by side across a 3 m deck.
 		const missing = { x: 0, z: 0, w: 3, d: 1.5 };
 		const plank = { x: 0, z: 2, w: 3, d: 1.5 };
@@ -80,7 +80,7 @@ describe('PitTracker', () => {
 		gaps.push(plank);
 		const r = pits.step({ x: 0, y: 0, z: 1.6 }, false);
 		expect(r?.kind).toBe('fall');
-		expect(r!.to.z).toBeCloseTo(-1.15);
+		expect(r!.to.z).toBeCloseTo(3.15);
 		for (const g of gaps) expect(inRect(r!.to, g), JSON.stringify(r!.to)).toBe(false);
 	});
 });

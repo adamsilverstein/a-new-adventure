@@ -380,11 +380,13 @@ export function installAtmosphere(): void {
 	ShaderChunk.fog_fragment = '';
 	ShaderChunk.opaque_fragment += MIST;
 	ShaderChunk.aomap_fragment = PAINT + ShaderChunk.aomap_fragment;
-	Material.prototype.onBeforeCompile = function (this: Material, shader: WebGLProgramParametersWithUniforms) {
+	const join = function (this: Material, shader: WebGLProgramParametersWithUniforms) {
 		joinAtmosphere(this, shader);
 	};
+	Material.prototype.onBeforeCompile = join;
 	Material.prototype.customProgramCacheKey = function (this: Material) {
-		return atmosphereKey(this);
+		// As three's own key does: a material with its own hook never shares a program with one that has none.
+		return this.onBeforeCompile === join ? atmosphereKey(this) : `${atmosphereKey(this)}:${this.onBeforeCompile.toString()}`;
 	};
 }
 

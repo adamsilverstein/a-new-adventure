@@ -82,6 +82,7 @@ export const mossyBridge: RoomDef = {
 	size: { width: 24, depth: 14 },
 	map: { x: 2, y: -2 },
 	spawn: { x: 0, z: 4 },
+	dangerDelay: 1,
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'ember-hollow', toDoor: 'north' },
 		{ id: 'west', side: 'west', offset: 0, to: 'woodcutter-camp', toDoor: 'east' },

@@ -51,11 +51,15 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			// Cell sizes go in halvings, so the pattern never slides from one size to the next.
 			const perMetre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360) * FOCUS);
 			u.atmCell.value = 0.05 * 2 ** Math.round(Math.log2(CELL_PIXELS / perMetre / 0.05));
+			// Count the whole frame, not only its last pass: `renderer.info` is what the perf spec reads.
+			renderer.info.autoReset = false;
+			renderer.info.reset();
 			if (p) p.render(scene, camera);
 			else {
 				renderer.setRenderTarget(null);
 				renderer.render(scene, camera);
 			}
+			renderer.info.autoReset = true;
 		},
 		setLevel(to) {
 			level = to;

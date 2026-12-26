@@ -4,7 +4,7 @@ import { beam, block, board, jig, pick } from './buildings/shapes';
 import { cuts, MORTAR, STONES } from './buildings/masonry';
 import { tapered } from '../creatures/shapes';
 import { addCracks, addLichen, addMossCap, addStone, addTuft, hewn, soup, Stone } from './carve';
-import { tuftShape } from './foliage';
+import { addClump, tuftShape } from './foliage';
 import type { Footprint } from './nature';
 import { charred, lumpy, Parts, shape } from './parts';
 import { piece } from './piece';
@@ -200,7 +200,7 @@ export function fallenStone({ w, d, h, seed = 1, burnt = false }: Footprint): Gr
 	return piece('kit:fallen-stone', p);
 }
 
-/** A low kerb stone beside a processional path: a cup of rain in its top, a ring cut round it, or a split. No two in a row sit alike. */
+/** A low kerb stone beside a processional path: moss in its worn top, a ring cut round it, or a split. No two in a row sit alike. */
 export function marker({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
 	const p = parts(seed, burnt);
 	const { rng } = p;
@@ -225,12 +225,12 @@ export function marker({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
 				p.add(block(rng, r * 0.62, 0.018, thick, 0.004), { color, tint: 0.05, at: [Math.sin(a) * r, y + lift, Math.cos(a) * r], rot: [0, a, 0] });
 			}
 		};
-		if (round) {
-			ring(w * 0.2, 0.05, 0x8d8172, -0.002);
-			p.add(new IcosahedronGeometry(w * 0.17, 1), { color: PALETTE.water, top: 0x9fd0d8, tint: 0.03, at: [0, y + 0.004, 0], scale: [1, 0.06, 1] });
-		} else {
+		if (!round) {
 			ring(w * 0.25, 0.03, 0x4a433d, -0.004);
 			ring(w * 0.12, 0.03, 0x4a433d, -0.004);
+		} else if (!burnt) {
+			// Moss in its worn hollow. Anything ringed or bright here looks like a button to step on.
+			addMossCap(p, s, { x: w * 0.08, z: d * 0.05, rx: w * 0.24, rz: d * 0.2, thick: 0.04, drop: h * 0.4, rot });
 		}
 		if (!burnt) addMossCap(p, s, { x: -w * 0.3, z: -d * 0.28, rx: w * 0.15, rz: d * 0.16, thick: 0.025, drop: h * 0.7, rot });
 	}
@@ -292,7 +292,7 @@ export function earthBank({ w, d, h, seed = 1, burnt = false }: Footprint): Grou
 		return [[t, -0.02, front], [t, top * 0.34, out(0.02)], [t, top * 0.68, out(0.14)], [t, top * 0.83, out(0.24)], [t, top * (0.76 + rng.next() * 0.06), out(0.02)], [t, top * 0.94, out(0)], [t, top, front - k * 0.36 - slump], [t, top * 1.01, 0], [t, top * 0.95, -front], [t, -0.02, -front]];
 	};
 	const slices = Array.from({ length: cols + 1 }, (_, i) => slice(i));
-	const bands = [[0x4a3222, 0x5c4029], [0x5c4029, 0x7a5836], [0x3a281a, 0x5a4029], [0x2c2014, 0x34401c], [0x33501f, 0x446628], [0x446628, 0x557a2e], [0x4c6f2b, 0x5b8032], [0x4c6f2b, 0x3f5e26], [0x4a3222, 0x5c4029]] as const;
+	const bands = [[0x4a3222, 0x5c4029], [0x5c4029, 0x7a5836], [0x3a281a, 0x5a4029], [0x2c2014, 0x34401c], [0x2c451c, 0x38541f], [0x33501f, 0x3c5a22], [0x33501f, 0x3c5a22], [0x33501f, 0x2c451c], [0x4a3222, 0x5c4029]] as const;
 	bands.forEach(([color, top], j) => {
 		const tris: number[] = [];
 		for (let i = 0; i < cols; i++) {
@@ -326,31 +326,56 @@ export function earthBank({ w, d, h, seed = 1, burnt = false }: Footprint): Grou
 		addTuft(p, t, d / 2 - k * (0.1 + rng.next() * 0.2), 0.2 + rng.next() * 0.12, 5, undefined, undefined, top * 0.95);
 		if (i % 3 === 0) addTuft(p, t, d / 2 + 0.05, 0.3, 4);
 	}
-	// Long grass over the top, thick enough that the turf under it never shows as a flat green sheet.
-	if (!burnt && d > 1) for (let i = 0; i < Math.round(w * d * 2.2); i++) {
-		const t = jig(rng, w * 0.48);
-		const tall = 1 + rng.next() ** 2 * 1.3;
-		const k = i % 4;
-		p.add(shape(`bank:tuft:${k}`, () => tuftShape(5, k)), { color: i % 3 ? PALETTE.leafDark : 0x5a6a26, top: i % 3 ? PALETTE.meadow : 0xa8a850, at: [t, roll(t) * 0.96, -d * 0.42 + rng.next() * d * 0.7], rot: [0, rng.next() * 6.28, 0], scale: [tall, tall, tall] });
+	// Scrub and long grass over the top: bare turf up there looks like more floor to walk on.
+	if (!burnt && d > 1) {
+		const bushes = Math.round(w * 1.3);
+		for (let i = 0; i < bushes; i++) {
+			const r = 0.4 + rng.next() * 0.28;
+			const t = Math.max(r - w / 2, Math.min(w / 2 - r, -w / 2 + ((i + 0.2 + rng.next() * 0.6) / bushes) * w));
+			const z = i % 2 ? -d * 0.3 : d * 0.02;
+			const tall = 0.42 + rng.next() * 0.3;
+			addClump(p, [t, roll(t) * 0.95 + tall * 0.42, z], { size: [r, tall * 0.6, r * 0.85], core: 0x234a22, low: PALETTE.leafDark, high: i % 3 ? 0x55772c : 0x6f7a30, leaves: 14 });
+		}
+		for (let i = 0; i < Math.round(w * d * 1.2); i++) {
+			const t = jig(rng, w * 0.48);
+			const tall = 1.1 + rng.next() * 1.2;
+			const k = i % 4;
+			p.add(shape(`bank:tuft:${k}`, () => tuftShape(5, k)), { color: i % 3 ? PALETTE.leafDark : 0x5a6a26, top: i % 3 ? 0x6a8a34 : 0x98984a, at: [t, roll(t) * 0.96, -d * 0.42 + rng.next() * d * 0.7], rot: [0, rng.next() * 6.28, 0], scale: [tall, tall, tall] });
+		}
 	}
 	return piece('kit:earth-bank', p);
 }
 
-/** The end of a bridge's parapet: squared blocks, a coping stone, one of them gone. */
+/**
+ * The stump of a bridge's parapet: broken stones still upright on a mossy footing, leaning apart, with one fallen at
+ * their foot. Nothing on it is flat or pale, since it can stand in shallows, where a flat top looks like a stepping stone.
+ */
 export function parapetStub({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
 	const p = parts(seed, burnt);
 	const { rng } = p;
 	const { long, short, put, box } = lay(w, d);
-	const whole = rng.next() < 0.5;
-	const foot = h * 0.6;
-	for (const [a, b] of cuts(rng, -long / 2, long, long / 2, false, 0.14)) {
-		const [bw, bd] = box(b - a - 0.02, short * 0.9);
-		p.add(block(rng, bw, foot, bd, 0.04), { color: pick(rng, STONES), top: 0xaa9e8c, at: put((a + b) / 2, 0, 0) });
-	}
-	const [cw, cd] = box(long * (whole ? 1.04 : 0.56), short);
+	const foot = hewn(rng, { w: w * 1.02, d: d * 1.02, h: h * 0.42, sides: 6, square: 0.9, taper: 0.12, shoulders: 5, shoulder: 0.9, slant: 0.08 });
+	addStone(p, foot, { color: 0x4a453c, top: 0x66684c });
 	const side = rng.next() < 0.5 ? -1 : 1;
-	p.add(block(rng, cw, h - foot + 0.01, cd, 0.06), { color: 0xa89c90, top: 0xc8bcae, at: put(whole ? 0 : side * long * 0.22, foot - 0.01, 0), rot: [0, jig(rng, 0.05), 0] });
-	if (!whole) p.add(block(rng, long * 0.42, h * 0.36, short * 0.5, 0.05), { color: 0xa89c90, top: 0xc8bcae, at: put(-side * long * 0.36, -0.01, short * 0.55), rot: [0.1, 0.5 * side, 0.08] });
+	// A tall stone and a shorter one, broken across at a steep slant.
+	for (const [t, wide, tall, lean] of [[side * 0.2, 0.52, 1.4, 0.1], [-side * 0.27, 0.4, 0.95, 0.26]] as const) {
+		const [sw, sd] = box(long * wide, short * 0.72);
+		const [bx, bz] = [sw / 2, sd / 2];
+		const high = h * tall;
+		const [cx, cz] = box(Math.sign(t) * -0.9, jig(rng, 0.5));
+		const [ex, ez] = box(Math.sign(t) * 0.8, jig(rng, 0.8));
+		const stone = new Stone([-bx, 0, -bz], [bx, high, bz])
+			.cut(new Vector3(cx, 1, cz), high * 0.66)
+			.cut(new Vector3(ex, 1, ez), high * 0.78)
+			.chip(rng, 0.03, 0.8);
+		// Leaning away from its neighbour, and a little off square.
+		const tilt = -Math.sign(t) * (lean + rng.next() * 0.08);
+		const o = { at: put(t * long, h * 0.1, jig(rng, short * 0.06)), rot: (w >= d ? [jig(rng, 0.08), jig(rng, 0.2), tilt] : [-tilt, jig(rng, 0.2), jig(rng, 0.08)]) as V3 };
+		addStone(p, stone, { color: 0x6a6055, top: 0x968b78, ...o });
+		if (!burnt) addMossCap(p, stone, { x: -cx * bx * 0.1, z: -cz * bz * 0.1, rx: bx * 0.8, rz: bz * 0.85, thick: 0.03, drop: h * 0.5, ...o });
+	}
+	const fallen = hewn(rng, { w: long * 0.36, d: short * 0.36, h: h * 0.5, sides: 6, square: 0.6, slant: 0.5 });
+	addStone(p, fallen, { color: 0x5e564b, top: 0x857b68, at: put(-side * long * 0.3, -0.01, short * 0.42), rot: [0.35, side * 0.7, 0.3] });
 	skirt(p, w, d, 5, !burnt);
 	return piece('kit:parapet-stub', p);
 }

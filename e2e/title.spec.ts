@@ -62,6 +62,43 @@ test('Tab and the arrows move between the buttons without starting, and Settings
 	expect(await waiting(page)).toBe(true);
 });
 
+test('Tab still finds the buttons after a click on the painting, and goes round past the last one', async ({ page }) => {
+	await reopen(page, 'title-tab');
+	await page.mouse.click(640, 200);
+	await expect(start(page)).not.toBeFocused();
+	expect(await waiting(page)).toBe(true);
+	await page.keyboard.press('Tab');
+	await expect(start(page)).toBeFocused();
+	for (const next of ['#title-settings', '#title-new']) {
+		await page.keyboard.press('Tab');
+		await expect(page.locator(next)).toBeFocused();
+	}
+	// Out of the page at the end, then back in at the first button.
+	await page.keyboard.press('Tab');
+	await expect(page.locator('#title-new')).not.toBeFocused();
+	for (let i = 0; i < 3 && !(await start(page).evaluate((b) => b === document.activeElement)); i++) await page.keyboard.press('Tab');
+	await expect(start(page)).toBeFocused();
+	expect(await waiting(page)).toBe(true);
+});
+
+test('a held Enter asks about a new kingdom once, and opens Settings once', async ({ page }) => {
+	await reopen(page, 'title-held');
+	const hold = async () => {
+		await page.keyboard.down('Enter');
+		for (let i = 0; i < 9; i++) await page.keyboard.down('Enter');
+		await page.keyboard.up('Enter');
+	};
+	await page.locator('#title-new').focus();
+	await hold();
+	await expect(page.locator('#title-keep')).toBeFocused();
+	expect(await game(page, (g) => g.title.asking)).toBe(true);
+	await page.keyboard.press('Escape');
+	await page.locator('#title-settings').focus();
+	await hold();
+	await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+	expect(await waiting(page)).toBe(true);
+});
+
 test('New kingdom asks in the page with Keep focused, and only Erase erases', async ({ page }) => {
 	await reopen(page, 'title-erase');
 	await expect(start(page)).toBeFocused();
@@ -145,6 +182,18 @@ for (const [name, width, height, textScale] of [
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
 }
+
+test('time spent on the title says nothing about how fast the game draws', async ({ page }) => {
+	test.slow();
+	await open(page, 'title-quality', 'fresh=1&quality=auto');
+	await expect.poll(() => game(page, (g) => g.title.painted), { timeout: 45_000 }).toBe(true);
+	const framesSeen = () => page.evaluate(() => (window.__game as unknown as { quality: { framesSeen: number } }).quality.framesSeen);
+	await page.waitForTimeout(500);
+	expect(await framesSeen()).toBe(0);
+	await start(page).click();
+	await began(page);
+	await expect.poll(framesSeen).toBeGreaterThan(0);
+});
 
 test('the painting comes up, and stands still under reduced motion', async ({ page }) => {
 	test.slow();

@@ -181,6 +181,8 @@ export function createTitleSystem(): GameSystem {
 	}
 
 	function onKey(e: KeyboardEvent): void {
+		// A held Enter presses its button once. The browser would click it again at every repeat, here and in the menu over the title.
+		if (e.repeat && (e.key === 'Enter' || e.key === ' ') && document.activeElement instanceof HTMLButtonElement) e.preventDefault();
 		if (covered || starting || !root) return;
 		delete root.dataset.input;
 		const on = document.activeElement;

@@ -663,7 +663,10 @@ export function playRoom(a: BotArgs): BotResult {
 			g.press('attack');
 			attackDown = true;
 		}
+		// A frozen step is one real frame at any game speed; a played one takes longer when the game is slowed.
+		const frames = g.ctx.time.inHitStop ? 1 : 1 / a.gameSpeed;
 		g.step(1);
+		g.do('refillPauses', frames);
 		steps++;
 
 		// Three seconds without going anywhere or fighting anything: give up.

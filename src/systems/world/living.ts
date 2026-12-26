@@ -152,10 +152,13 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 		const { root, tip } = plants.colourAt(x, z);
 		for (let i = 0; i < n; i++) clippings.throw(x, z, dir.x, dir.z, i % 3 ? tip.clone().multiplyScalar(1.5) : root.clone().lerp(tip, 0.6));
 	};
+	/** The frame that built the room has done enough, and the screen is still black. */
+	let fresh = true;
 	return {
 		group,
 		step(dt, gameDt, bodies) {
-			plants.grow(GROW_MS);
+			if (!fresh) plants.grow(GROW_MS);
+			fresh = false;
 			for (const b of bodies) {
 				const speed = Math.hypot(b.vx, b.vz);
 				const k = speed > 0.2 ? Math.min(1, speed / 5) / speed : 0;

@@ -1,3 +1,5 @@
+import { ICONS, pixelIcon } from '@art/ui/icons';
+import { weaveInterface } from '@art/ui/stitch';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable } from '@core/entities';
 import { Vector3 } from 'three';
@@ -48,19 +50,12 @@ const GUARDIAN_YIELD_SHARE = 0.2;
 /** Seconds the pouch says what a refused payment needed. */
 const SHORT_SECONDS = 3;
 
-const HEART_PATH = 'M12 21s-7.5-4.6-9.6-9.4C.9 8.2 3 4.5 6.6 4.5c2.2 0 3.6 1.3 5.4 3.3 1.8-2 3.2-3.3 5.4-3.3 3.6 0 5.7 3.7 4.2 7.1C19.5 16.4 12 21 12 21z';
-const BAG_PATH = 'M9 3h6l-1.6 3.2C18 7.6 21 11.6 21 15.6 21 19.4 17.4 21 12 21s-9-1.6-9-5.4c0-4 3-8 7.6-9.4z';
-const HOUSE_PATH = 'M3 11 12 3l9 8v10h-6v-6H9v6H3z';
-const CROWN_PATH = 'M3 18 2 7l5.5 4L12 4l4.5 7L22 7l-1 11z';
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
 const TURN_ICONS: Record<string, string> = {
 	flood: `<path d="M2 7${WAVE}M2 13${WAVE}M2 19${WAVE}"/>`,
 	silt: `<path d="M2 8${WAVE}"/><path d="M2 14h20M5 18h14M9 22h6" stroke-dasharray="3 2"/>`,
 };
-
-const svg = (path: string, className: string) =>
-	`<svg class="${className}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 
 /** Persisted in `kingdom.systems.hud`. */
 interface HudSlice {
@@ -88,24 +83,24 @@ export function createHudSystem(): GameSystem {
 		<div class="hud-tl">
 			<div class="hud-hearts" role="img"></div>
 			<div class="hud-coins">
-				<div class="hud-pouch" role="img" data-tier="0">${svg(BAG_PATH, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
-				<div class="hud-bank" role="img">${svg(HOUSE_PATH, 'hud-house')}<span class="hud-bank-count">0</span></div>
+				<div class="hud-pouch" role="img" data-tier="0">${pixelIcon(ICONS.bag, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
+				<div class="hud-bank" role="img">${pixelIcon(ICONS.house, 'hud-house')}<span class="hud-bank-count">0</span></div>
 			</div>
 			<p class="hud-pouch-short" hidden></p>
 		</div>
-		<div class="hud-tr" role="img">${svg(CROWN_PATH, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
+		<div class="hud-tr" role="img">${pixelIcon(ICONS.crown, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
-			<div class="hud-item" hidden>${svg('M12 2l2.9 6.9L22 9.6l-5.4 4.8L18.2 22 12 18.3 5.8 22l1.6-7.6L2 9.6l7.1-.7z', 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
+			<div class="hud-item" hidden>${pixelIcon(ICONS.star, 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
 			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption><span class="hud-note-page" hidden></span><span class="hud-note-author"></span></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
-			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></p></div>
+			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${pixelIcon(ICONS.bag, 'hud-bag')}<span></span></p></div>
 			<div class="hud-card" id="generation-card" hidden><p class="hud-card-gen"></p><p class="hud-card-heir"></p><p class="hud-card-sound" hidden></p></div>
 			<p class="hud-turn" hidden><svg class="hud-turn-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"></svg><span class="hud-turn-label"></span></p>
 			<p class="hud-chronicle" hidden></p>
 			<button type="button" class="hud-continue" id="hud-continue" hidden></button>
 		</div>
-		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span><span class="hud-interact-cost" hidden>${svg(BAG_PATH, 'hud-bag')}<span></span></span></div>
+		<div class="hud-interact" id="hud-interact" hidden><kbd class="hud-interact-key"></kbd><span class="hud-interact-verb"></span><span class="hud-interact-cost" hidden>${pixelIcon(ICONS.bag, 'hud-bag')}<span></span></span></div>
 		<p class="hud-live" aria-live="polite" aria-atomic="true"></p>`;
 	const $ = <T extends Element = HTMLElement>(sel: string) => root.querySelector(sel) as T;
 	const heartsEl = $('.hud-hearts');
@@ -237,7 +232,7 @@ export function createHudSystem(): GameSystem {
 		const prev = lastHearts ? (lastHearts.split('|')[0] ?? '').split(',').map(Number) : fills;
 		lastHearts = key;
 		if (heartsEl.children.length !== fills.length) {
-			heartsEl.innerHTML = fills.map(() => `<span class="hud-heart">${svg(HEART_PATH, 'hud-heart-empty')}${svg(HEART_PATH, 'hud-heart-full')}</span>`).join('');
+			heartsEl.innerHTML = fills.map(() => `<span class="hud-heart">${pixelIcon(ICONS.heartEmpty, 'hud-heart-empty')}${pixelIcon(ICONS.heart, 'hud-heart-full')}</span>`).join('');
 		}
 		fills.forEach((fill, i) => {
 			const heart = heartsEl.children[i] as HTMLElement;
@@ -681,6 +676,7 @@ export function createHudSystem(): GameSystem {
 		init(c) {
 			ctx = c;
 			registerHudStrings();
+			weaveInterface();
 			guardian = new GuardianBar(t('hud.guardian.slay'), GUARDIAN_YIELD_SHARE);
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
 			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
@@ -936,12 +932,14 @@ export function createHudSystem(): GameSystem {
 			};
 			continueBtn.addEventListener('keydown', noSpace);
 			continueBtn.addEventListener('keyup', noSpace);
-			c.bus.on('settings:changed', ({ changed }) => {
-				if (!changed.includes('textScale')) return;
+			const remeasure = () => {
 				barks.remeasure();
 				promptSize = null;
 				relayNote();
-			});
+			};
+			c.bus.on('settings:changed', ({ changed }) => changed.includes('textScale') && remeasure());
+			// The faces can land after the first words are up (#580), and what was measured in the fallback is then the wrong size.
+			void document.fonts?.ready.then(remeasure);
 			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
 			window.addEventListener('resize', relayNote);
 			c.bus.on('audio:waiting', ({ waiting }) => (soundWaiting = waiting));

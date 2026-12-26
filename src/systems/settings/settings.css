@@ -1190,8 +1190,8 @@
  * colour alone.
  */
 .minimap {
-	--mm-room: #f4efe6;
-	--mm-here: #f0c35a;
+	--mm-room: #ffeedd;
+	--mm-here: #ffcc55;
 	--mm-fresh: #ff8a3d;
 	--mm-goal: #8fe3ff;
 	--mm-gap: 0.55em;
@@ -1201,8 +1201,9 @@
 	inset-block-start: calc(4em + var(--safe-top));
 	inset-inline-end: calc(0.75em + var(--safe-right));
 	padding: 0.5em;
-	border-radius: 0.4em;
-	background: #15131acc;
+	/* Its edge takes no room: on the smallest phone at 200% text the Cast button is right under it. */
+	box-shadow: 0 0 0 2px var(--ui-night);
+	background: #1a1428e0;
 	opacity: 0;
 	transition: opacity 0.5s ease-out;
 }
@@ -1227,8 +1228,7 @@
 .minimap-room {
 	position: relative;
 	border: 0.15em solid var(--mm-room);
-	border-radius: 0.2em;
-	background: #f4efe633;
+	background: #ffeedd33;
 }
 
 .minimap-room[data-current='true'] {

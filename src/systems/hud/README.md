@@ -9,6 +9,16 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 | Writes | its own children of `ctx.overlay`; private slice `systems.hud` (`deflect: { shown, deflected, generation }`, `dashedIn`: the latest generation whose heir has dashed) |
 | Reads | `ctx.entities.player`, `ctx.entities.interactables`, `ctx.camera` (to place the interact prompt), `ctx.input.device`, `ctx.settings.bindings`, `ctx.run` (hearts, maxHearts, pouch), `ctx.kingdom` (bank, generation, heir), `ctx.settings.screenShake`, `ctx.input.held()` (skip the card), `ctx.options.skipIntro`, `ctx.time.elapsed` (spell cooldown), `ctx.entities.damageables` (the guardian's health), `ctx.entities.player.dashCharges`, `ctx.kingdom.seals`, `world/rooms` data (perched caster spawns) |
 
+
+## Look
+
+The family tapestry (#580), from [`@art/ui`](../../art/ui): Alegreya Sans for words, Grenze Gotisch for names, one set of colours, and pixel icons from `icons.ts`.
+
+- **Always on screen** (hearts, coins, generation, the guardian's name): no panel, a dark edge round each icon and letter. It hides the least of the field and holds on any ground.
+- **Special moments** (a find, an ancestor's note): the woven border, at half size on a short screen.
+- **Places and people**: linen, with a running stitch round a place line and a plain edge and a tail on a speech bubble.
+- A heart is 12 pixels across, so half a heart ends on a pixel. Spent, it is dark inside a pale edge. A part container drops every other pixel of that edge.
+
 ## What it shows
 
 | Element | Reads as |

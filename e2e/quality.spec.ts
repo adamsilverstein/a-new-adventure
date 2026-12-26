@@ -40,10 +40,16 @@ test.describe('on a 2x screen', () => {
 			{ ratio: 1, shadowMap: false, sun: false, buffer: 1 },
 			{ ratio: 2, shadowMap: true, sun: true, buffer: 2 },
 		];
-		for (const [i, level] of [1, 2, 3, 4, 5, 0].entries()) {
-			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
-			expect(await drawn(page), `level ${level}`).toEqual(expected[i]);
-		}
+		// In one call: between calls a machine without a GPU spends seconds on each frame.
+		const seen = await game(page, (g) =>
+			[1, 2, 3, 4, 5, 0].map((level) => {
+				g.do('setQuality', level);
+				const { renderer, scene } = g.ctx;
+				const canvas = renderer.domElement;
+				return { ratio: renderer.getPixelRatio(), shadowMap: renderer.shadowMap.enabled, sun: scene.getObjectByName('sun')!.castShadow, buffer: canvas.width / canvas.clientWidth };
+			}),
+		);
+		expect(seen).toEqual(expected);
 		const sent = await game(page, (g) => g.bus.log.filter((e) => e.type === 'quality:changed').map((e) => [e.payload.level, e.payload.pixelRatio, e.payload.shadows]));
 		expect(sent).toEqual([
 			[1, 1.5, true],

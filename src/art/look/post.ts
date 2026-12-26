@@ -169,11 +169,12 @@ vec3 toSrgb(vec3 c) {
 	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
 }
 void main() {
-	vec3 c = texture2D(tColor, vUv).rgb;
+	vec4 drawn = texture2D(tColor, vUv);
+	vec3 c = drawn.rgb;
 	if (useShade > 0.5) {
 		vec2 s = texture2D(tShade, vUv).rg;
-		c *= mix(shadeColor, vec3(1.0), s.r);
-		c += shaftColor * smoothstep(0.06, 0.75, s.g);
+		c *= mix(shadeColor, vec3(1.0), max(s.r, clamp(drawn.a, 0.0, 1.0)));
+		c += shaftColor * smoothstep(0.22, 0.8, s.g) * (1.0 - clamp(drawn.a, 0.0, 1.0));
 	}
 	if (bloom > 0.0) c += (texture2D(tBloomA, vUv).rgb * 0.5 + texture2D(tBloomB, vUv).rgb * 0.7 + texture2D(tBloomC, vUv).rgb * 0.8) * bloom;
 	c = atmMute(c, grade.x);

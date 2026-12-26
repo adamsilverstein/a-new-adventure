@@ -107,6 +107,8 @@ export const ATMOSPHERE = {
 	atmRim: { value: new Color() },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
+	/** 1 while drawing for the post passes, 0 straight to the screen. */
+	atmPost: { value: 0 },
 };
 
 /** The helpers shared by the materials and the post passes. */
@@ -209,6 +211,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	${ATMOSPHERE_GLSL}
 	uniform float atmOn;
 	uniform float atmSaturation;
+	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
 	uniform vec3 atmRamp[ 5 ];
@@ -312,6 +315,10 @@ const MIST = /* glsl */ `
 			#else
 				gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( atmMistLow, atmMistHigh, clamp( atmM * 1.1, 0.0, 1.0 ) ), atmM );
 			#endif
+		#endif
+		#ifdef OPAQUE
+			// Alpha counts what is laid over the scene (warnings, exits, pins), so contact shade never falls on them.
+			gl_FragColor.a = 1.0 - atmPost;
 		#endif
 		if ( atmSaturation >= 0.0 ) gl_FragColor.rgb = atmMute( gl_FragColor.rgb, atmSaturation );
 	} else {

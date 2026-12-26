@@ -28,7 +28,16 @@ try {
 			await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=atm&room=${room}${process.env.QUERY ?? ''}`);
 			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
 			if (process.env.SAFE) await page.evaluate(() => window.__game.ctx.settings.set({ colourSafe: true }));
-			await page.waitForTimeout(1800);
+			if (process.env.FIGHT) {
+				await page.evaluate(() => new Promise((done) => {
+					const { bus, time } = window.__game.ctx;
+					const off = bus.on('enemy:telegraph', ({ durationMs }) => {
+						off();
+						setTimeout(() => done((time.speed = 0)), durationMs * 0.6);
+					});
+					setTimeout(done, 20_000);
+				}));
+			} else await page.waitForTimeout(1800);
 			await page.evaluate(() => void (window.__game.ctx.time.speed = 0));
 			await page.waitForTimeout(400);
 			await page.screenshot({ path: `${outDir}/${room}-${tag}-${wh}.png` });

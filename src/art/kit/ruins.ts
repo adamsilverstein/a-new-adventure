@@ -426,16 +426,21 @@ export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
 		for (const x of [-1, 1]) s.cut(new Vector3(x, 0.03, 0), w * 0.46 + 0.02);
 		dress(rough(s, w * 0.52), { x: -side * w * 0.2, rx: w * 0.2, rz: d * 0.24 });
 	} else if (kind === 'cleft') {
+		// The tall half reaches past the middle, and dark rock closes the back of the split. The camera looks for things
+		// hiding the heir down a line through their middle, and a gap there would leave the stone solid in front of them.
+		const split = -side * w * 0.12;
 		for (const x of [-1, 1]) {
-			const tall = h * (x === side ? 1.04 : 0.76);
-			const s = new Stone([x < 0 ? -w * 0.48 : 0.03, -0.05, -d * 0.42], [x < 0 ? -0.03 : w * 0.48, tall, d * 0.42]);
-			// The halves lean apart, so the split widens upwards and the light comes through it.
-			s.cut(new Vector3(-x, 0.03, 0), -0.025);
+			const tall = h * (x === side ? 1.04 : 0.9);
+			const inner = split + x * 0.03;
+			const s = new Stone([x < 0 ? -w * 0.48 : inner, -0.05, -d * 0.42], [x < 0 ? inner : w * 0.48, tall, d * 0.42]);
+			// The halves lean apart, so the split widens upwards.
+			s.cut(new Vector3(-x, 0.03, 0), -x * split - 0.025);
 			s.cut(new Vector3(x, 0.015, 0.1), w * 0.49);
 			s.cut(new Vector3(x * 0.8, 1, 0.2), (tall + w * 0.08) / Math.hypot(0.8, 1, 0.2));
 			s.chip(rng, 0.035, 0.85);
-			dress(s, { x: x * w * 0.22, rx: w * 0.15, rz: d * 0.28 }, 1);
+			dress(s, { x: split + x * w * 0.2, rx: w * 0.14, rz: d * 0.28 }, 1);
 		}
+		addStone(p, new Stone([split - 0.09, -0.05, -d * 0.36], [split + 0.09, h * 0.84, -d * 0.02]), { color: 0x2e2924, top: 0x4a433b });
 	} else if (kind === 'capped') {
 		const neck = h * 0.7;
 		const s = new Stone([-w * 0.45, -0.05, -d * 0.43], [w * 0.45, neck, d * 0.43]);

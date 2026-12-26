@@ -1,5 +1,6 @@
 import { applyLighting } from '@art/lighting';
 import { Clippings } from '@art/kit/living/clippings';
+import type { Body } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
@@ -109,6 +110,7 @@ export function createWorldSystem(): GameSystem {
 		const authored = def.states[record.stateId] ?? def.states.base;
 		const extra = devPlanks.get(roomId);
 		const state = extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
+		clippings?.clear();
 		room = def;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
@@ -122,7 +124,7 @@ export function createWorldSystem(): GameSystem {
 				attackOrigin: () => attackOrigin,
 				viaDoor,
 				river,
-				clippings: reducedMotion ? null : clippings,
+				clippings,
 				inCinematic: () => cinematics.size > 0,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -380,6 +382,7 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
+				clippings?.setStill(reducedMotion);
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
 				lightWaystones(generation);
 				if (!room || !built || !RIVER_OPEN) return;

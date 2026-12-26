@@ -216,6 +216,19 @@ describe('stream', () => {
 		return { off: data[k]! / 255, turn: data[k + 1]! / 255 };
 	};
 
+	it('stop in the air when motion is reduced, and fly again after', () => {
+		const c = new Clippings(new Rng(1));
+		const toss = () => c.throw(0, 0, 1, 0, new Color(0x80a040));
+		toss();
+		c.setStill(true);
+		expect(c.count).toBe(0);
+		toss();
+		expect(c.count).toBe(0);
+		c.setStill(false);
+		toss();
+		expect(c.count).toBe(1);
+	});
+
 	it('measures from banks, posts and stones', () => {
 		expect(shoreDistance(river, -6, 1.2)).toBeCloseTo(0.3);
 		expect(shoreDistance(river, -4, 0.5)).toBeCloseTo(0.25);

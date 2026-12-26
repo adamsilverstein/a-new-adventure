@@ -24,6 +24,7 @@ export class Clippings {
 	readonly mesh: InstancedMesh;
 	private readonly live: Clipping[] = [];
 	private next = 0;
+	private still = false;
 	private readonly m = new Matrix4();
 	private readonly q = new Quaternion();
 	private readonly s = new Vector3();
@@ -49,8 +50,22 @@ export class Clippings {
 		return this.live.length;
 	}
 
+	/** With reduced motion on, nothing flies: what is in the air goes, and no more is thrown. */
+	setStill(still: boolean): void {
+		this.still = still;
+		if (still) this.clear();
+	}
+
+	/** Drop every blade, for a new room. */
+	clear(): void {
+		this.live.length = 0;
+		this.mesh.count = 0;
+		this.mesh.visible = false;
+	}
+
 	/** Throw one blade up at a point, along `dx`, `dz`. */
 	throw(x: number, z: number, dx: number, dz: number, colour: Color): void {
+		if (this.still) return;
 		const r = this.rng;
 		const c: Clipping = {
 			at: new Vector3(x + r.range(-0.12, 0.12), 0.12 + r.next() * 0.12, z + r.range(-0.12, 0.12)),

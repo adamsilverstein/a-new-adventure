@@ -70,6 +70,8 @@ export class Input {
 	private changes: { code: string; isDown: boolean }[] = [];
 	/** Presses not yet consumed by a step, oldest first; true when the press came from a mouse button. */
 	private presses = new Map<Action, boolean[]>();
+	/** Actions newly pressed between the last two polls. */
+	private fresh = new Set<Action>();
 	private releasedLatch = new Set<Action>();
 	private injected = new Set<Action>();
 	private injectedMove: Axis | null = null;
@@ -253,6 +255,7 @@ export class Input {
 		}
 		this.prevPadButtons = padButtons;
 
+		this.fresh.clear();
 		for (const action of ACTIONS) {
 			const codes = this.bindings.keyboard[action];
 			const touch = touchCode(action, '');
@@ -263,6 +266,7 @@ export class Input {
 			let pressed = false;
 			const press = (byMouse: boolean) => {
 				pressed = true;
+				this.fresh.add(action);
 				const queue = this.presses.get(action);
 				if (!queue) this.presses.set(action, [byMouse]);
 				else if (queue.length < MAX_WAITING_PRESSES) queue.push(byMouse);
@@ -323,6 +327,14 @@ export class Input {
 
 	pressed(action: Action): boolean {
 		return this.presses.has(action);
+	}
+
+	/**
+	 * True for the one frame that read a new press of `action`, whether or not a step has consumed it: for a
+	 * system's `frame`. Unlike a change in `held`, it sees a key let go and pressed again between two frames.
+	 */
+	pressedThisFrame(action: Action): boolean {
+		return this.fresh.has(action);
 	}
 
 	/** True when this step's press of `action` came from a mouse button, e.g. a click attack that should aim at the cursor. */

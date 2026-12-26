@@ -193,6 +193,17 @@ for (const [area, room, x, z] of [
 					g.do('clearEnemies');
 					f.place(x, z);
 				}
+				f.use('a rusher shows through a boat', () => {
+					foe('rusher', 2.4);
+					g.do('spawnEnemy', 'tank', x + 2.4, z + 1.3);
+					return f.until(() => {
+						let shows = false;
+						g.ctx.scene.traverseVisible((o) => (shows ||= o.name === 'enemy:hidden'));
+						return shows;
+					});
+				});
+				g.do('clearEnemies');
+				f.place(x, z);
 				f.use('a bolt is turned', () => {
 					g.do('spawnPerched', x + 5, z);
 					const near = f.until(() => {

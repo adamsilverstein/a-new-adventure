@@ -104,6 +104,7 @@ describe('a guardian brought low', () => {
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(false);
 		view.animate(1 / 60, 'kneel', null, 0);
 		expect(gold(view.group)).toHaveLength(12);
+		expect(gold(view.group).every((m) => m.userData.cutawayRim)).toBe(true);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(true);
 		const { r, b } = (gold(view.group)[0]!.material as MeshBasicMaterial).color;
 		expect(r).toBeGreaterThan(b);

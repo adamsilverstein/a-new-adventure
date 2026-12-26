@@ -217,6 +217,44 @@ describe('HeirVisual', () => {
 		expect(v.rig.getObjectByName('shield-over')).toBeUndefined();
 	});
 
+	it('draws the shield no sooner than the heir who carries it, so nothing shows through it alone (#610)', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		const shield = v.rig.getObjectByName('shield-over')!.parent!;
+		expect(shield.renderOrder).toBe(v.rig.getObjectByName('heir-over')!.parent!.renderOrder);
+		expect(shield.renderOrder).toBeGreaterThan(0.6);
+	});
+
+	it.each([1, 3] as const)('lifts the heir and a tier %i shield over a faded guardian without touching a material the room shares (#610)', (tier) => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.setShield({ tier, left: tier } as HeirGift);
+		frames(v, 0.5);
+		const over = v.rig.getObjectByName('heir-over') as SkinnedMesh;
+		const shieldOver = v.rig.getObjectByName('shield-over') as Mesh;
+		const offset = (m: Mesh) => {
+			const { polygonOffset, polygonOffsetFactor, polygonOffsetUnits, depthWrite } = m.material as MeshStandardMaterial;
+			return { polygonOffset, polygonOffsetFactor, polygonOffsetUnits, depthWrite };
+		};
+		const shared = [over.parent as Mesh, shieldOver.parent as Mesh];
+		const before = shared.map(offset);
+		const resting = offset(over);
+		v.behindFigure = true;
+		frames(v, 0.5);
+		for (const m of [over, shieldOver]) {
+			expect(m.visible).toBe(true);
+			expect(offset(m).polygonOffsetUnits).toBeLessThan(-10000);
+			expect(offset(m).depthWrite).toBe(true);
+			expect(shared.map((s) => s.material)).not.toContain(m.material);
+		}
+		expect(shared.map(offset)).toEqual(before);
+		v.behindFigure = false;
+		frames(v, DT);
+		expect(over.visible || shieldOver.visible).toBe(false);
+		expect(offset(over)).toEqual(resting);
+	});
+
 	it('staggers when hurt', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));

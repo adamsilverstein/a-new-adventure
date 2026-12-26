@@ -106,7 +106,8 @@ export function findCoplanar(root: Object3D, options: CoplanarOptions = {}): Cop
 		const mat = materialOf(o);
 		if (!mat || mat.visible === false || mat.colorWrite === false) return;
 		const pos = o.geometry.getAttribute('position');
-		if (!pos) return;
+		// Instanced geometry (the grass) is placed by its shader, so its faces aren't where its positions say.
+		if (!pos || (o.geometry as { isInstancedBufferGeometry?: boolean }).isInstancedBufferGeometry) return;
 		const index = o.geometry.index;
 		const count = index ? index.count : pos.count;
 		const id = meshes.length;

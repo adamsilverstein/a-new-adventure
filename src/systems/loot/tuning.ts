@@ -10,6 +10,14 @@ export const DEFAULT_BREAKABLE_LOOT = 1;
 /** Coins per enemy kind. A swarm critter pays 1, so a full swarm of 6-8 is about a rusher or two. The forest guardian drops none: sparing or slaying it is a choice, not a payout. */
 export const ENEMY_LOOT: Record<string, number> = { 'weak-rusher': 2, rusher: 4, caster: 5, tank: 12, swarm: 1, 'old-stag': 0, fawn: 0 };
 export const DEFAULT_ENEMY_LOOT = 3;
+/** Share of that an enemy rising danger added (#569) pays, rounded down, so a dangerous kingdom isn't also a rich one: a run brings home under 25% more. */
+export const ADDED_ENEMY_SHARE = 0.5;
+
+/** Coins an enemy drops. */
+export function enemyLoot(kind: string, added: boolean): number {
+	const full = ENEMY_LOOT[kind] ?? DEFAULT_ENEMY_LOOT;
+	return added ? Math.floor(full * ADDED_ENEMY_SHARE) : full;
+}
 /** Coins for a chest whose prop has no `loot` value. Inherited chests drop none (generation/ fills them). */
 export const CHEST_LOOT = { normal: 12, hidden: 25 } as const;
 

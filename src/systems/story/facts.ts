@@ -1,3 +1,4 @@
+import { dangerLevel } from '@core/danger';
 import type { RunState } from '@core/entities';
 import type { KingdomSave } from '@core/kingdom';
 import { t } from '@core/strings';
@@ -149,6 +150,7 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 		if (s.broken) sealsBroken++;
 	}
 	f.sealsBroken = sealsBroken;
+	f.danger = dangerLevel(save);
 	// Lit waystones (D35): world/ lights a pair when its seal breaks, or at the next run start for an older save.
 	for (const [id, w] of Object.entries(save.waystones)) if (w.lit) f[`waystone:${id}`] = true;
 

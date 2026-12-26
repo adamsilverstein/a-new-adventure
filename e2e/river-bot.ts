@@ -293,6 +293,25 @@ export const HEIRS: Heir[] = [
 	{ id: 'steady', look: [0, 0.4], reaction: [0.2, 0.3], swingEvery: 0.25, daze: 0, pace: 1, deflects: true },
 ];
 
+/** A slow beginner, for checking that rising danger (#569) doesn't fall on them: new, and slower still to answer and to swing. */
+export const SLOW_HEIR: Heir = { id: 'slow', look: [1, 2], reaction: [0.6, 1], swingEvery: 0.8, daze: 0.5, pace: 0.6, deflects: false };
+
+/** What a family has done and found by the time the scripted heir walks in. */
+export interface Family {
+	id: string;
+	seals: string[];
+	/** Every find, copies included. */
+	finds: string[];
+}
+
+/** Families along the way (#569): danger 0, 1, 2 and 3. `first-river` is the least a family can have on reaching the river. */
+export const FAMILIES: Family[] = [
+	{ id: 'fresh', seals: [], finds: [] },
+	{ id: 'first-river', seals: ['seal-stone'], finds: ['founders-gauntlets', 'ember-charm'] },
+	{ id: 'middle', seals: ['seal-stone'], finds: ['founders-gauntlets', 'ember-charm', 'ancestor-blade', 'heartwood-acorn', 'fleet-feather'] },
+	{ id: 'strong', seals: ['seal-stone', 'river-seal'], finds: ['founders-gauntlets', 'ember-charm', 'ember-charm', 'ancestor-blade', 'ancestor-blade', 'heartwood-acorn', 'fleet-feather', 'kingfisher-feather', 'bridge-iron', 'willow-band', 'reed-whistle'] },
+];
+
 export interface BotArgs {
 	room: string;
 	entry: string;
@@ -311,9 +330,15 @@ export interface BotArgs {
 	gameSpeed: number;
 	damageTaken: number;
 	heir: Heir;
+	/** The family it belongs to; none is a fresh one. */
+	family?: Family;
+	/** False hands the family's seals and finds over only once the room is built, so it meets the room as authored: the "before" of rising danger. */
+	grown?: boolean;
 }
 
 export interface BotResult {
+	/** Bodies in the room on walking in. */
+	foes: number;
 	hits: number;
 	heartsLost: number;
 	died: boolean;
@@ -396,7 +421,7 @@ export function playRoom(a: BotArgs): BotResult {
 		return true;
 	};
 
-	const out: BotResult = { hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
+	const out: BotResult = { foes: 0, hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
 	// Steps taken so far, for the first tell and hit; set before the listeners can fire.
 	let steps = 0;
 	g.do('setSettings', { gameSpeed: a.gameSpeed, damageTaken: a.damageTaken });
@@ -417,8 +442,18 @@ export function playRoom(a: BotArgs): BotResult {
 			if (out.firstTellAt === null && Math.hypot(p.position.x - at.x, p.position.z - at.z) <= 3) out.firstTellAt = Math.round(steps * dt * 100) / 100;
 		}),
 	];
+	const grow = () => {
+		if (!a.family) return;
+		for (const itemId of a.family.finds) bus.emit('item:granted', { itemId, source: 'chest' });
+		g.ctx.kingdom.update((s: { seals: Record<string, object> }) => {
+			for (const id of a.family!.seals) s.seals[id] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' };
+		});
+	};
+	if (a.grown !== false) grow();
 	g.do('enterRoom', a.from);
 	g.do('enterRoom', a.room, a.entry);
+	if (a.grown === false) grow();
+	out.foes = (g.enemies as { id: string }[]).length;
 	const fallsBefore: number = g.world.falls;
 
 	const h = a.heir;

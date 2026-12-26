@@ -292,10 +292,11 @@ export function createGuardianView(form: StagForm): GuardianView {
 			if (entering) antlerMat.emissiveIntensity = 0.35 + entering.flare * 2.4;
 			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen';
 			for (const o of outlines) o.visible = showOutline;
-			if (entering && entering.shade > 0) shade ??= raiseShade();
+			// From its first frame, unlit, so its shader is built before the shot is under way.
+			if (entering && form === 'fawn') shade ??= raiseShade();
 			if (shade) {
 				const up = entering?.shade ?? 0;
-				shade.root.visible = up > 0;
+				shade.root.visible = entering !== null;
 				shade.light.uniforms.uAmount!.value = up;
 				// It bows its head to the fawn as it goes.
 				shade.neck.rotation.x = 0.15 + 0.8 * (1 - up);

@@ -6,7 +6,8 @@ type Hook = GameHook & {
 	guardian: { form: string; state: string; x: number; z: number; entrance: { kind: string; ms: number } | null } | null;
 	cinematic: string | null;
 	ctx: {
-		kingdom: { update(f: (k: { generation: number }) => void): void };
+		kingdom: { update(f: (k: { generation: number; guardians: Record<string, unknown> }) => void): void };
+		renderer: { info: { programs: { cacheKey: string }[] } };
 		scene: { getObjectByName(name: string): object | undefined };
 		camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: object): { x: number; y: number } } } } };
 		entities: { player: { position: { x: number; z: number } } };
@@ -74,6 +75,45 @@ for (const [room, form, name] of [
 			window.__game!.do('enterRoom', 'village');
 		});
 		expect((await walkIn(page, room)).entrance.kind).toBe('short');
+	});
+}
+
+for (const [room, form] of [
+	['guardian-glade', 'old-stag'],
+	['guardian-glade', 'fawn'],
+	['ruined-bridge', 'troll'],
+] as const) {
+	test(`its shot builds no shader once it is under way: ${form}`, async ({ page }) => {
+		await page.setViewportSize({ width: 320, height: 180 });
+		await boot(page, `entrance-shaders-${form}`);
+		if (form === 'fawn') {
+			await page.evaluate(() =>
+				(window.__game as Hook).ctx.kingdom.update((k) => {
+					k.generation = 2;
+					k.guardians['old-stag'] = { met: [1], fought: 1, spared: 0, slain: 1, paid: 0, gifted: false, lastOutcome: 'slain', disposition: 'hostile', deeds: [{ generation: 1, heirName: 'A', outcome: 'slain' }] };
+				}),
+			);
+		}
+		expect((await walkIn(page, room)).form).toBe(form);
+		const built = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const frame = () => new Promise(requestAnimationFrame);
+			const programs = () => g.ctx.renderer.info.programs.map((p) => p.cacheKey);
+			for (let i = 0; i < 4; i++) await frame();
+			const had = new Set(programs());
+			const late: string[] = [];
+			while (g.guardian!.entrance && g.guardian!.entrance.ms < 2600) {
+				g.step(4);
+				await frame();
+				for (const key of programs()) {
+					if (had.has(key)) continue;
+					had.add(key);
+					late.push(`${g.guardian!.entrance?.ms}: ${key.slice(0, 80)}`);
+				}
+			}
+			return late;
+		});
+		expect(built).toEqual([]);
 	});
 }
 

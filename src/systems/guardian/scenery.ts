@@ -43,6 +43,8 @@ void main() {
 	float r = length(vAt);
 	float n = noise(vAt * 1.6 + vec2(vSeed * 40.0 + uTime * 0.25, vSeed * 17.0));
 	float a = smoothstep(1.0, 0.1, r + (n - 0.5) * 0.7) * (0.35 + 0.65 * n);
+	// The noise may not carry a bank out to the edge of its card.
+	a *= smoothstep(1.0, 0.65, r);
 	gl_FragColor = vec4(mix(uColor, uLit, clamp(vAt.y * 0.6 + n * 0.7, 0.0, 1.0)), a * uAmount * (1.0 - uPart) * vFade);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>

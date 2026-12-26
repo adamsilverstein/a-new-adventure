@@ -97,6 +97,8 @@ export function weaveInterface(): void {
 	]);
 	if (woven || typeof document === 'undefined') return;
 	woven = true;
+	// Asked for at boot, so the first bubble or card isn't drawn in the fallback and then reflowed.
+	for (const font of ["500 1em 'Family Text'", "700 1em 'Family Text'", "1em 'Family Names'"]) document.fonts?.load(font).catch(() => {});
 	const root = document.documentElement.style;
 	const url = (canvas: HTMLCanvasElement) => `url(${canvas.toDataURL()})`;
 	root.setProperty('--ui-woven', url(frame()));

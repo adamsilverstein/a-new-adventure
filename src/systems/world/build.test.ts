@@ -6,11 +6,14 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { finish } from '@art/kit/living/field';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
+import { floorPlan, groundInput } from './floor-plan';
+import { prepareGround } from './living';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
 import { LANDMARKS } from './wildness';
@@ -116,6 +119,19 @@ describe('buildRoom', () => {
 		const cellar = build('cellar').room;
 		expect(cellar.living).toBeNull();
 		cellar.dispose();
+	});
+
+	it('has the ground of a room ready once the room next door has worked it out', () => {
+		for (const [id, wet] of [['woodcutter-camp', false], ['reed-shallows', true], ['ruined-bridge', true]] as const) {
+			const def = ROOMS[id]!;
+			const input = groundInput(def, def.states.base, floorPlan(def, def.states.base, 'base', wet), wet)!;
+			const ahead = finish(prepareGround(input));
+			const { room } = build(id);
+			// The very same facets, so nothing was worked out twice and nothing can look different.
+			const floor = room.group.getObjectByName('living:ground') as Mesh;
+			expect(floor.geometry.getAttribute('position').array, id).toBe(ahead.laid.position);
+			room.dispose();
+		}
 	});
 
 	it('knows a river room\'s water from its banks', () => {

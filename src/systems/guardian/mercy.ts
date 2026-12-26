@@ -1,3 +1,4 @@
+import type { Vector3 } from 'three';
 import { AdditiveBlending, BackSide, type BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry, type Object3D } from 'three';
 
 /**
@@ -13,7 +14,7 @@ const PALE = new Color(0xfff2cc);
 /** Seconds for one breath in and out. */
 const BREATH = 3.6;
 const MOTES = 14;
-/** Frames the light is drawn at no size as the room opens, so the kneel itself builds no shader. */
+/** Frames the light and the outline are drawn at no size as the room opens and when the body changes, so the kneel itself builds no shader. */
 const WARM_FRAMES = 4;
 
 /** A disc of light, one across: brightest under the guardian, gone at the edge, with a thin bright rim just inside it. */
@@ -61,7 +62,7 @@ export function createMercy(): Mercy {
 	ground.frustumCulled = motes.frustumCulled = false;
 	light.add(ground, motes);
 	const edge = new MeshBasicMaterial({ color: GOLD, side: BackSide });
-	let hulls: Mesh[] = [];
+	let hulls: { gold: Mesh; size: Vector3 }[] = [];
 	let clock = 0;
 	let up = 0;
 	let warm = WARM_FRAMES;
@@ -80,8 +81,9 @@ export function createMercy(): Mercy {
 				gold.renderOrder = o.renderOrder;
 				gold.visible = false;
 				o.parent!.add(gold);
-				return gold;
+				return { gold, size: o.scale.clone() };
 			});
+			warm = WARM_FRAMES;
 		},
 		animate(realDt, on, radius) {
 			if (!MERCY_MOTION.still) clock += realDt;
@@ -90,7 +92,11 @@ export function createMercy(): Mercy {
 			if (warming) warm--;
 			light.visible = on || warming;
 			light.scale.setScalar(warming ? 1e-4 : 1);
-			for (const o of hulls) o.visible = on;
+			for (const { gold, size } of hulls) {
+				gold.visible = on || warming;
+				gold.frustumCulled = !warming;
+				gold.scale.copy(size).multiplyScalar(warming ? 1e-4 : 1);
+			}
 			if (!on) return;
 			const breath = 0.5 - 0.5 * Math.cos((clock / BREATH) * Math.PI * 2);
 			edge.color.copy(GOLD).lerp(PALE, breath);

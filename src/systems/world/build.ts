@@ -1473,8 +1473,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
 				aims.length = pins.length;
 				for (let i = 0; i < pins.length; i++) {
-					// The star stands in for the plain arrow to the same door.
-					const starred = goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
+					// The star stands in for the plain arrow to the same door, while there is a star.
+					const starred = !choosing && goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
 					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);

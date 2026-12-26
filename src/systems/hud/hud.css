@@ -856,6 +856,11 @@
 	font: 400 1.3em/1 var(--ui-names);
 }
 
+/* In a fight the name stands at the bar's end: the stag enters at the middle of the top edge, and the name hid it. */
+.hud-guardian:is([data-state='fight'], [data-state='yield']) .hud-guardian-name {
+	justify-self: end;
+}
+
 .hud-guardian-bar {
 	position: relative;
 	inline-size: 100%;
@@ -1159,7 +1164,7 @@
 	}
 
 	.hud-toasts > .hud-guardian .hud-guardian-bar {
-		flex: 1 1 7em;
+		flex: 1 1 5em;
 		inline-size: auto;
 	}
 
@@ -1213,6 +1218,29 @@
 	/* hud/'s own spell glyph is the one part of the HUD drawn over the veil, and here it lands on the line. */
 	.ana-hud:has(> .hud-veil:not([hidden])) .hud-spell {
 		visibility: hidden;
+	}
+}
+
+/* No width for a name beside the bar: it goes inside it, since a second row rose onto an heir at the foot of the room. */
+@container hud (max-height: 30em) and (max-width: 21em) {
+	.hud-toasts > .hud-guardian[data-state='fight']:not([hidden]) {
+		display: grid;
+		grid-template-columns: min(11em, 100%);
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] > :is(.hud-guardian-name, .hud-guardian-bar) {
+		grid-area: 1 / 1;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] .hud-guardian-name {
+		z-index: 1;
+		place-self: center;
+		font-size: 0.95em;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] .hud-guardian-bar {
+		inline-size: 100%;
+		block-size: 1.35em;
 	}
 }
 

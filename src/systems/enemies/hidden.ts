@@ -1,59 +1,93 @@
-import { FrontSide, GreaterDepth, Mesh, ShaderMaterial, Color, type BufferGeometry } from 'three';
+import { type BufferGeometry, Color, CustomBlending, GreaterDepth, Group, Mesh, ShaderMaterial, type Sphere } from 'three';
 
 /** Height of the keelback with its boat on, and how wide it stands: what can hide a smaller enemy. */
 const BOAT = { height: 2.3, halfWidth: 1.5 } as const;
-/** Over every ground ring. */
-const HIDDEN_ORDER = 3;
+/** After the boat and all else solid, and before the heir, who draws at 1 (player/): it shows through the boat, never through them. */
+const HIDDEN_ORDER = 0.5;
+/** How far in front of its middle the shape's depth lies, as a share of its radius: past its own near side, short of a boat against it. */
+const FRONT = 0.75;
 
-/** Draws a hull only where something stands in front of it: a strong rim, and a faint fill so the shape holds together. */
-function throughMaterial(colour: number, fill: number): ShaderMaterial {
+/**
+ * Draws a shape only where something stands in front of it, all at one depth: just in front of the
+ * enemy, so its own body never counts. It writes that depth, so each pixel is drawn once and the
+ * outline, drawn second, is left with the rim the body didn't cover.
+ */
+function throughMaterial(colour: number, opacity: number, { center, radius }: Sphere): ShaderMaterial {
 	return new ShaderMaterial({
-		uniforms: { colour: { value: new Color(colour) }, fill: { value: fill } },
+		uniforms: { colour: { value: new Color(colour) }, opacity: { value: opacity }, centre: { value: center }, front: { value: radius * FRONT } },
 		vertexShader: `
-			varying vec3 vNormal;
-			varying vec3 vToEye;
+			uniform vec3 centre;
+			uniform float front;
+			flat varying float depth;
 			void main() {
-				vec4 at = modelViewMatrix * vec4(position, 1.0);
-				vNormal = normalMatrix * normal;
-				vToEye = -at.xyz;
-				gl_Position = projectionMatrix * at;
+				gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+				vec4 middle = modelViewMatrix * vec4(centre, 1.0);
+				middle.z += front * length(modelViewMatrix[1].xyz);
+				vec4 plane = projectionMatrix * middle;
+				depth = plane.z / plane.w * 0.5 + 0.5;
 			}`,
 		fragmentShader: `
 			uniform vec3 colour;
-			uniform float fill;
-			varying vec3 vNormal;
-			varying vec3 vToEye;
+			uniform float opacity;
+			flat varying float depth;
 			void main() {
-				float facing = abs(dot(normalize(vNormal), normalize(vToEye)));
-				gl_FragColor = vec4(colour, mix(1.0, fill, smoothstep(0.45, 0.7, facing)));
+				// Exact, or rounding would let some pixels draw twice.
+				gl_FragDepth = depth;
+				gl_FragColor = vec4(colour, opacity);
 				#include <colorspace_fragment>
 			}`,
-		side: FrontSide,
-		transparent: true,
+		// Blended, but sorted with the solid things: `transparent` would put it after the heir.
+		blending: CustomBlending,
 		depthFunc: GreaterDepth,
-		depthWrite: false,
 		toneMapped: false,
 	});
 }
 
-const COOL = throughMaterial(0x7fd8ff, 0.12);
-const RED = throughMaterial(0xff2a1a, 0.45);
-
-/** The part of an enemy that shows through whatever hides it. `outline` is its shared hull. */
-export function hiddenShape(outline: BufferGeometry): Mesh {
-	// Hulls are built without normals: their own material doesn't need any.
-	if (!outline.getAttribute('normal')) outline.computeVertexNormals();
-	const mesh = new Mesh(outline, COOL);
-	mesh.name = 'enemy:hidden';
-	mesh.renderOrder = HIDDEN_ORDER;
-	mesh.visible = false;
-	mesh.userData.noCutaway = true;
-	return mesh;
+interface Look {
+	fill: ShaderMaterial;
+	rim: ShaderMaterial;
 }
 
-export function showHidden(shape: Mesh, on: boolean, winding: boolean): void {
-	shape.visible = on;
-	shape.material = winding ? RED : COOL;
+/** Shared per model, like its geometry. */
+const looks = new WeakMap<BufferGeometry, { cool: Look; red: Look }>();
+
+function looksFor(outline: BufferGeometry): { cool: Look; red: Look } {
+	let made = looks.get(outline);
+	if (!made) {
+		outline.computeBoundingSphere();
+		const at = outline.boundingSphere!;
+		const look = (colour: number, fill: number): Look => ({ fill: throughMaterial(colour, fill, at), rim: throughMaterial(colour, 1, at) });
+		looks.set(outline, (made = { cool: look(0x7fd8ff, 0.12), red: look(0xff2a1a, 0.5) }));
+	}
+	return made;
+}
+
+/** The part of an enemy that shows through whatever hides it. */
+export interface HiddenShape {
+	group: Group;
+	show(on: boolean, winding: boolean): void;
+}
+
+export function hiddenShape(model: { body: BufferGeometry; outline: BufferGeometry }): HiddenShape {
+	const { cool, red } = looksFor(model.outline);
+	const group = new Group();
+	group.name = 'enemy:hidden';
+	group.visible = false;
+	const fill = new Mesh(model.body, cool.fill);
+	const rim = new Mesh(model.outline, cool.rim);
+	fill.renderOrder = HIDDEN_ORDER;
+	rim.renderOrder = HIDDEN_ORDER + 0.1;
+	for (const m of [fill, rim]) m.userData.noCutaway = true;
+	group.add(fill, rim);
+	return {
+		group,
+		show(on, winding) {
+			group.visible = on;
+			const look = winding ? red : cool;
+			fill.material = look.fill;
+			rim.material = look.rim;
+		},
+	};
 }
 
 interface Spot {

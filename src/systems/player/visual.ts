@@ -132,6 +132,8 @@ export class HeirVisual {
 		// Own copy of the shared material for the hit flash.
 		this.material = model.ownMaterial();
 		model.group.scale.setScalar(HEIR_SCALE);
+		// After everything else solid, so an enemy's shape showing through a tank never covers them (enemies/hidden.ts).
+		model.mesh.renderOrder = 1;
 		this.upright.add(model.group);
 		this.model = model;
 		this.idle = model.mixer.clipAction(model.clips.idle).play();

@@ -107,6 +107,22 @@ test('a rusher winding up behind the keelback shows red through the boat', async
 	expect(sight.size).toBeGreaterThan(300);
 	expect(sight.shows).toBeGreaterThan(0.85);
 	expect(sight.red).toBeGreaterThan(0.5);
+
+	// The heir in front of both: the shape shows through the boat, never through the heir.
+	await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		const t = g.enemies.find((e) => e.kind === 'tank')!;
+		g.ctx.entities.player.teleport({ x: t.x, y: 0, z: t.z + 0.4 });
+	});
+	await page.waitForTimeout(600);
+	const { over, heir } = await page.evaluate(() => {
+		const { scene, entities } = (window.__game as unknown as Hook).ctx;
+		const look = (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight;
+		const rusher = scene.getObjectByName('enemy:rusher')!.children[0]!;
+		return { over: look(rusher, entities.player.object).size, heir: look(entities.player.object, rusher).same };
+	});
+	expect(over).toBeGreaterThan(300);
+	expect(heir).toBeGreaterThan(0.97);
 });
 
 test('the heir is drawn clear of the troll, whose outline stays strong', async ({ page }) => {

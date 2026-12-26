@@ -1,4 +1,4 @@
-import { GreaterDepth, type Mesh, type ShaderMaterial, type Color } from 'three';
+import { type Color, GreaterDepth, type Group, type Mesh, type ShaderMaterial } from 'three';
 import { describe, expect, it } from 'vitest';
 import { behindBoat } from './hidden';
 import { createCritterView, createEnemyView, type EnemyView } from './views';
@@ -32,9 +32,9 @@ describe('the hidden shape', () => {
 		['caster', () => createEnemyView('caster', 0.5, 0.7)],
 		['critter', () => createCritterView(0.3)],
 	];
-	const shape = (v: EnemyView) => v.group.getObjectByName('enemy:hidden') as Mesh;
-	const red = (m: Mesh) => {
-		const c = (m.material as ShaderMaterial).uniforms.colour!.value as Color;
+	const shape = (v: EnemyView) => v.group.getObjectByName('enemy:hidden') as Group;
+	const red = (m: Group) => {
+		const c = ((m.children[0] as Mesh).material as ShaderMaterial).uniforms.colour!.value as Color;
 		return c.r > c.b;
 	};
 
@@ -42,7 +42,13 @@ describe('the hidden shape', () => {
 		const view = make();
 		const m = shape(view);
 		expect(m.visible).toBe(false);
-		expect((m.material as ShaderMaterial).depthFunc).toBe(GreaterDepth);
+		// Both parts draw only behind something, and the body goes first, so the outline is left with the rim.
+		const [fill, rim] = m.children as Mesh[];
+		for (const part of [fill!, rim!]) expect((part.material as ShaderMaterial).depthFunc).toBe(GreaterDepth);
+		expect(fill!.renderOrder).toBeLessThan(rim!.renderOrder);
+		// Before the heir, who draws at 1.
+		expect(rim!.renderOrder).toBeLessThan(1);
+		expect((rim!.material as ShaderMaterial).transparent).toBe(false);
 		view.hidden!(true);
 		expect(m.visible).toBe(true);
 		expect(red(m)).toBe(false);

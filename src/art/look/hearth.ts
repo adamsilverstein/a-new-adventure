@@ -23,6 +23,7 @@ import {
 import { buildHeir, type HeirModel } from '../heir/build';
 import type { BoneName } from '../heir/rig';
 import { lumpy, Parts } from '../kit/parts';
+import { vertexColourMaterial } from '../materials';
 import { PALETTE } from '../palette';
 import { buildShield, strapToArm } from '../shield';
 
@@ -66,10 +67,12 @@ function turn(heir: HeirModel, bone: BoneName, x: number, y = 0, z = 0): void {
 
 /** Where things stand. The room's back wall is at z = -1.7 and the camera looks in from +z. */
 const FIRE = { x: -0.15, z: -1.45 };
-const CHAIR = { x: -1.12, z: -0.35, turn: 0.95 };
+const CHAIR = { x: -0.98, z: -0.3, turn: 0.95 };
 const HEIR_FROM = { x: 2.6, z: 0.35 };
-const HEIR_AT = { x: 0.34, z: 0.12 };
+const HEIR_AT = { x: 0.3, z: 0.12 };
 const SEAT_H = 0.44;
+/** The fire's brightness at rest. */
+const GLOW = 8;
 
 function room(): Mesh {
 	const p = new Parts(589);
@@ -107,8 +110,6 @@ function room(): Mesh {
 	p.add(new CylinderGeometry(0.17, 0.17, 0.02, 4), { color: PALETTE.familyGold, at: [2.08, 1.64, back + 0.055], rot: [Math.PI / 2, 0, 0] });
 	// A window on the left, the night in it.
 	p.add(new BoxGeometry(0.86, 1.02, 0.08), { color: 0x3c2414, top: 0x54331e, at: [-2.32, 1.6, back + 0.04] });
-	p.add(new PlaneGeometry(0.7, 0.86), { color: 0x4a5c8a, top: 0x1c2448, tint: 0, at: [-2.32, 1.6, back + 0.09] });
-	for (const [w, h] of [[0.05, 0.86], [0.7, 0.05]] as const) p.add(new BoxGeometry(w, h, 0.03), { color: 0x3c2414, at: [-2.32, 1.6, back + 0.1] });
 	// The chair, turned a little to the room.
 	const chair = (x: number, y: number, z: number, w: number, h: number, d: number, top = 0x7a4a2a) => {
 		const c = Math.cos(CHAIR.turn);
@@ -135,6 +136,16 @@ function room(): Mesh {
 	return p.build('hearth:room');
 }
 
+/** The night outside: moonlit sky over a dark hill, unlit, so it stays cool beside the fire. */
+function window(x: number, y: number, z: number): Mesh {
+	const p = new Parts(5);
+	p.add(new PlaneGeometry(0.7, 0.86), { color: 0x885566, top: 0x221a33, tint: 0, at: [x, y, z] });
+	p.add(new CylinderGeometry(0.075, 0.075, 0.004, 12), { color: 0xffeebb, tint: 0, at: [x + 0.17, y + 0.22, z + 0.004], rot: [Math.PI / 2, 0, 0] });
+	for (const [dx, w, h] of [[0, 0.7, 0.13], [-0.2, 0.3, 0.2], [0.05, 0.24, 0.17]] as const) p.add(new PlaneGeometry(w, h), { color: 0x0d0a08, top: 0x332844, tint: 0, at: [x + dx, y - 0.43 + h / 2, z + 0.006] });
+	for (const [w, h] of [[0.05, 0.86], [0.7, 0.05]] as const) p.add(new BoxGeometry(w, h, 0.03), { color: 0x33221a, tint: 0, at: [x, y, z + 0.02] });
+	return p.build('hearth:window', new MeshBasicMaterial({ vertexColors: true }));
+}
+
 /** Three nested tongues of flame that lean and stretch. */
 function flames(): { group: Group; flicker(t: number): void; dispose(): void } {
 	const group = new Group();
@@ -151,9 +162,9 @@ function flames(): { group: Group; flicker(t: number): void; dispose(): void } {
 	add(0xd8481a, -0.17, 0, 0.17, 0.5, 1);
 	add(0xd8481a, 0.18, 0, 0.16, 0.42, 2);
 	add(0xe8621e, 0, -0.02, 0.22, 0.68, 3);
-	add(0xffa030, -0.06, 0.05, 0.14, 0.46, 4);
-	add(0xffa030, 0.12, 0.05, 0.11, 0.33, 5);
-	add(0xffe08a, 0.01, 0.1, 0.085, 0.27, 6);
+	add(0xffb84a, -0.06, 0.05, 0.14, 0.46, 4);
+	add(0xffb84a, 0.12, 0.05, 0.11, 0.33, 5);
+	add(0xfff0b0, 0.01, 0.1, 0.1, 0.32, 6);
 	const bed = new Mesh(lumpy(new IcosahedronGeometry(0.3, 1), 0.12, 7), new MeshBasicMaterial({ color: 0xc8380e }));
 	bed.scale.set(1.25, 0.16, 0.5);
 	group.add(bed);
@@ -186,21 +197,26 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 	const old = buildHeir(giver, { sword: false });
 	const heir = buildHeir(young, { sword: false });
 	const shield = buildShield(tier);
-	scene.add(walls, fire.group, old.group, heir.group, shield);
+	// Plain cloth and skin here: the rim that finds the heir on a dark floor would draw round everyone by a fire.
+	for (const person of [old, heir]) person.mesh.material = vertexColourMaterial(false, true);
+	const night = window(-2.32, 1.6, -1.65);
+	scene.add(walls, night, fire.group, old.group, heir.group, shield);
 
 	// The fire does nearly all of it; the window gives the dark side of things a little blue.
-	const glow = new PointLight(0xff8a3a, 9, 0, 1.5);
-	glow.position.set(FIRE.x, 0.62, FIRE.z + 0.75);
-	const fill = new PointLight(0xffa860, 2.6, 0, 1.6);
-	fill.position.set(-0.2, 1.7, 2.2);
-	const moon = new DirectionalLight(0x6a80c8, 0.55);
+	const glow = new PointLight(0xffa35a, GLOW, 0, 1.35);
+	glow.position.set(FIRE.x, 0.62, FIRE.z + 0.8);
+	// Its light come back off the room, so the faces turned to us are not in the dark.
+	const fill = new PointLight(0xffc890, 7.5, 0, 1.3);
+	fill.position.set(0.1, 1.55, 2.7);
+	const moon = new DirectionalLight(0x7a8cd8, 0.9);
 	moon.position.set(-4, 3, 1.5);
-	scene.add(glow, fill, moon, new HemisphereLight(0x504468, 0x6a3018, 0.75));
+	scene.add(glow, fill, moon, new HemisphereLight(0x6a5c88, 0x7a4a30, 0.9));
 
 	const camera = new PerspectiveCamera(30, 16 / 9, 0.1, 40);
 	const target = new Vector3();
 	const inLap = new Vector3();
 	const between = new Vector3();
+	const reach = new Vector3();
 	const onArm = new Vector3();
 	const lapTurn = new Quaternion();
 	const giveTurn = new Quaternion();
@@ -248,8 +264,8 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 		turn(heir, 'Head', 0.24 * (1 - wear) + 0.18 * wear, 0.42 * wear, 0);
 		turn(heir, 'UpperArm.R', -0.78 * take * (1 - wear), 0, -0.06);
 		turn(heir, 'LowerArm.R', -0.5 * take * (1 - wear) - 0.12, 0.2 * take, 0);
-		turn(heir, 'UpperArm.L', -0.78 * take + 0.3 * wear, 0, 0.06 + 0.1 * wear);
-		turn(heir, 'LowerArm.L', -0.5 * take - 0.72 * wear - 0.12, -0.2 * take, 0);
+		turn(heir, 'UpperArm.L', -0.78 * take + 0.82 * wear, 0, 0.06 + 0.14 * wear);
+		turn(heir, 'LowerArm.L', -0.5 * take - 0.42 * wear - 0.12, -0.2 * take, 0);
 	};
 
 	return {
@@ -267,7 +283,9 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 			// On the old heir's knees, then held out between them, then on the young one's arm.
 			old.group.localToWorld(inLap.set(0, SEAT_H + 0.27, 0.36));
 			lapTurn.setFromEuler(E.set(-1.0, CHAIR.turn, 0, 'YXZ'));
-			between.set((CHAIR.x + HEIR_AT.x) / 2 + 0.04, 0.98, 0.2);
+			// Held between the four hands, wherever this pair's arms put them.
+			between.set(0, 0.02, 0.05);
+			for (const person of [old, heir]) for (const hand of ['Hand.L', 'Hand.R'] as const) between.addScaledVector(person.rig.bones[hand].getWorldPosition(reach), 0.25);
 			giveTurn.setFromEuler(E.set(-0.22, 0.24, 0, 'YXZ'));
 			strapped.getWorldPosition(onArm);
 			strapped.getWorldQuaternion(armTurn);
@@ -276,7 +294,7 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 
 			const seconds = still ? 0.6 : share * RUNS_S;
 			fire.flicker(seconds);
-			glow.intensity = still ? 9 : 9 * (1 + 0.09 * Math.sin(seconds * 8.3) + 0.06 * Math.sin(seconds * 13.1));
+			glow.intensity = still ? GLOW : GLOW * (1 + 0.09 * Math.sin(seconds * 8.3) + 0.06 * Math.sin(seconds * 13.1));
 
 			// A slow push in. A narrow screen stands further back, so both stay in the frame.
 			const push = still ? 0.6 : over(share, 0, 1);
@@ -292,6 +310,8 @@ export function buildHearth({ giver, heir: young, tier, still }: HearthPeople): 
 			old.dispose();
 			heir.dispose();
 			walls.geometry.dispose();
+			night.geometry.dispose();
+			(night.material as MeshBasicMaterial).dispose();
 			shield.geometry.dispose();
 			strapped.geometry.dispose();
 			fire.dispose();

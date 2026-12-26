@@ -31,6 +31,8 @@ interface Enemy {
 	view: EnemyView;
 	/** The same view, for a tank. */
 	tank: TankView | null;
+	/** `enemy:woke` has been sent. */
+	woken: boolean;
 	unregister: () => void;
 	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
@@ -108,6 +110,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			brain,
 			view,
 			tank,
+			woken: false,
 			solid: tank ? solidBody(x, z, tuning.radius) : null,
 			detour: null,
 			unregister: ctx.entities.damageables.add({
@@ -463,6 +466,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
 				const from = { x: b.x, z: b.z };
+				const asleep = b.state === 'idle';
 				for (const action of stepBrain(b, dt, heir)) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
@@ -483,6 +487,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							ctx.bus.emit('fx:sound', { cue: 'boom', position: at, strength: 0.7 });
 						}
 					} else fire(e, action.origin, action.velocity);
+				}
+				if (e.tank && asleep && b.state !== 'idle' && !e.woken) {
+					e.woken = true;
+					ctx.bus.emit('enemy:woke', { id: e.id, kind: b.kind, roomId: e.roomId, position: { x: b.x, y: BODY_Y, z: b.z } });
 				}
 				// Pushing through a bramble is slow going (#147); a lunge, once launched, isn't.
 				if (obstacles && b.state !== 'lunge' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {

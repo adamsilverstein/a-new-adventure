@@ -86,6 +86,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 		outline.name = 'guardian:outline';
 		// After every body, so on a faded guardian it stays a rim and doesn't show through.
 		outline.renderOrder = 1;
+		outline.userData.cutawayRim = true;
 		outlines.push(outline);
 		pivot.add(outline, body);
 		parent.add(pivot);

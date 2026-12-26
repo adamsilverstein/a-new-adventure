@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Cutaway } from './cutaway';
 
@@ -29,6 +29,42 @@ describe('Cutaway', () => {
 		expect((wall.material as MeshStandardMaterial).opacity).toBeLessThan(0.5);
 		expect(other.material).toBe(shared);
 		expect(shared.transparent).toBe(false);
+	});
+
+	it('keeps a figure outline at full strength and draws the heir over the figure (#612)', () => {
+		const { scene, camera, wall, heir, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		const line = new MeshBasicMaterial({ color: 0x7fd8ff });
+		const rim = new Mesh(new BoxGeometry(6.1, 4.1, 0.6), line);
+		rim.position.copy(wall.position);
+		rim.userData.cutawayRim = true;
+		figure.add(wall, rim);
+		scene.add(figure);
+		const skin = (heir.children[0] as Mesh).material as MeshStandardMaterial;
+		skin.polygonOffsetUnits = -1;
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect((rim.material as MeshBasicMaterial).opacity).toBe(1);
+		expect((wall.material as MeshStandardMaterial).opacity).toBeLessThan(0.7);
+		expect(skin.polygonOffset).toBe(true);
+		const lifted = skin.polygonOffsetUnits;
+		expect(lifted).toBeLessThan(-10000);
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect(skin.polygonOffsetUnits).toBe(lifted);
+		figure.position.x = 40;
+		cut.update(scene, camera, targets, heir, 0.3);
+		expect(rim.material).toBe(line);
+		expect(skin.polygonOffset).toBe(false);
+		expect(skin.polygonOffsetUnits).toBe(-1);
+	});
+
+	it('leaves the heir alone when only scenery is cut', () => {
+		const { scene, camera, heir, targets } = setup();
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect(cut.count).toBe(1);
+		expect(((heir.children[0] as Mesh).material as MeshStandardMaterial).polygonOffset).toBe(false);
 	});
 
 	it('restores the wall shortly after it stops occluding', () => {
@@ -79,7 +115,7 @@ describe('Cutaway', () => {
 		scene.add(figure);
 		new Cutaway().update(scene, camera, targets, heir, 1 / 60);
 		expect((wall.material as MeshStandardMaterial).opacity).toBe(0.22);
-		expect((body.material as MeshStandardMaterial).opacity).toBe(0.35);
+		expect((body.material as MeshStandardMaterial).opacity).toBe(0.6);
 	});
 
 	it('keeps a cut copy glowing as its original does', () => {

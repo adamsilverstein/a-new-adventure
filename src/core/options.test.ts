@@ -20,6 +20,8 @@ describe('parseOptions', () => {
 		expect(parseOptions('?quality=3', true, false).quality).toBe(3);
 		expect(parseOptions('?quality=9', true, false).quality).toBe('auto');
 		expect(parseOptions('?quality=', true, false).quality).toBe('auto');
+		expect(parseOptions('?air=1', true, true).air).toBe(true);
+		expect(parseOptions('?air=1', false, false).air).toBe(false);
 		// A release build ignores the flag and always steps.
 		expect(parseOptions('?quality=0', false, false).quality).toBe('auto');
 	});

@@ -22,7 +22,7 @@ export const MAX_PIXEL_RATIO = 2;
  * src/art (the warm storybook village preset); world/ may switch area with
  * `applyLighting()` or add room lights, but shouldn't remove these.
  */
-export function createRenderSetup(container: HTMLElement, enabled: boolean): RenderSetup {
+export function createRenderSetup(container: HTMLElement, enabled: boolean, forceAir = false): RenderSetup {
 	const scene = new Scene();
 
 	const camera = new PerspectiveCamera(40, 16 / 9, 0.1, 200);
@@ -41,7 +41,7 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean): Ren
 			// Neutral keeps the palette's saturation where ACES would wash the greens out.
 			renderer.toneMapping = NeutralToneMapping;
 			container.appendChild(renderer.domElement);
-			sky = createSky(renderer, scene, camera);
+			sky = createSky(renderer, scene, camera, forceAir);
 		} catch (err) {
 			console.warn('WebGL unavailable, running without a renderer', err);
 			renderer = null;

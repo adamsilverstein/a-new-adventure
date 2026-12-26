@@ -24,6 +24,8 @@ export interface GameOptions {
 	 * never changes what a test or a shot sees.
 	 */
 	quality: 'auto' | number;
+	/** ?air=1 - draw the light and air (#573) even without a GPU, where the game otherwise keeps the plain light. */
+	air: boolean;
 }
 
 /** Levels in quality.ts's ladder; a ?quality= past the last is ignored. */
@@ -45,6 +47,7 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',
 		room: p.get('room'),
 		debug: flag('debug'),
+		air: flag('air'),
 		quality: parseQuality(p.get('quality'), e2eBuild),
 	};
 }

@@ -17,7 +17,22 @@ const CELL_PIXELS = 2.6;
 /** Metres from the eye to the heir, where a cell is that size. */
 const FOCUS = 16.5;
 
-export function createSky(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): Sky {
+/** Drawn by the processor: SwiftShader, llvmpipe and Windows' basic driver. */
+export const drawsInSoftware = (gpu: string): boolean => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu);
+
+function gpuName(renderer: WebGLRenderer): string {
+	const gl = renderer.getContext();
+	const info = gl.getExtension('WEBGL_debug_renderer_info');
+	return String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER));
+}
+
+/** three's own light from `applyLighting`: the painted light would double or treble a frame a GPU isn't there to draw. */
+function plainSky(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): Sky {
+	return { draw: () => renderer.render(scene, camera), setLevel() {}, dispose() {} };
+}
+
+export function createSky(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, force = false): Sky {
+	if (!force && drawsInSoftware(gpuName(renderer))) return plainSky(renderer, scene, camera);
 	installAtmosphere();
 	const beyond = new Beyond();
 	scene.add(beyond.group);

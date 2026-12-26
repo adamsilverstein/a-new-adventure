@@ -174,14 +174,17 @@ float atmGate(vec3 w) {
 	vec2 dir = normalize(atmSun.xz + 1e-4);
 	vec2 q = vec2(dot(at, dir) * 0.42, dot(at, vec2(-dir.y, dir.x)));
 	vec2 drift = vec2(0.83, 0.56) * atmTime * atmGobo.w;
-	float n = texture2D(atmNoise, (q + drift) / (atmGobo.x * 8.0)).r * 0.8 + texture2D(atmNoise, (q.yx - drift * 0.7) / (atmGobo.x * 3.4) + 0.37).r * 0.2;
+	// The lowest quality steps go without the finer noise.
+	float n = texture2D(atmNoise, (q + drift) / (atmGobo.x * 8.0)).r * 0.8 + 0.1;
+	if (atmDither > 0.5) n += texture2D(atmNoise, (q.yx - drift * 0.7) / (atmGobo.x * 3.4) + 0.37).r * 0.2 - 0.1;
 	return smoothstep(atmGobo.y - atmGobo.z, atmGobo.y + atmGobo.z, n);
 }
 
 // How much mist lies over a point, 0..1. It pools low, thickens far off and closes in past the walls.
 float atmMistAt(vec3 w, float depth) {
 	vec2 drift = vec2(0.33, 0.22) * atmTime;
-	float n = texture2D(atmNoise, (w.xz + drift) / 46.0).r * 0.65 + texture2D(atmNoise, (w.xz * 1.3 - drift * 1.7) / 21.0).r * 0.35;
+	float n = texture2D(atmNoise, (w.xz + drift) / 46.0).r * 0.65 + 0.175;
+	if (atmDither > 0.5) n += texture2D(atmNoise, (w.xz * 1.3 - drift * 1.7) / 21.0).r * 0.35 - 0.175;
 	float low = 1.0 - smoothstep(0.0, atmMist.y, w.y);
 	float pooled = atmMist.x * low * smoothstep(0.32, 0.72, n) * (1.0 - 0.55 * atmCalm(w));
 	float far = atmMist.z * smoothstep(${(FOCUS - 2).toFixed(1)}, ${(FOCUS + 14).toFixed(1)}, depth);

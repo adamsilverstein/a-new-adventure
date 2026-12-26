@@ -40,7 +40,7 @@ export async function createGame(
 	if (options.fresh && TEST_FLAGS_ENABLED) kingdom.reset(options.seed);
 
 	const input = new Input(settings.get().bindings, bus);
-	const render = createRenderSetup(container, options.renderer === 'webgl');
+	const render = createRenderSetup(container, options.renderer === 'webgl', options.air);
 	input.attach(window, render.renderer?.domElement);
 	const physics = await createPhysics();
 

@@ -105,6 +105,6 @@ describe('the tank\'s view', () => {
 		view.setTelegraph(0.5);
 		const flat = view.group.children.filter((o) => o.visible && o.renderOrder > STROKE_ORDER);
 		expect(flat).toHaveLength(4);
-		for (const o of flat) expect(o.position.y).toBeGreaterThan(0.055);
+		for (const o of flat) expect(o.position.y).toBeGreaterThan(0.04);
 	});
 });

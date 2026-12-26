@@ -12,6 +12,7 @@ import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor } from '.
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { createSetPieces } from './setpiece';
+import { createStage } from '@art/look/stage';
 import { SettingsStore } from './settings';
 import { browserStorage } from './storage';
 
@@ -83,6 +84,8 @@ export async function createGame(
 	const stopStaleWatch = watchForNewerSave(kingdom, window);
 	kingdom.checkStale();
 	const setPieces = createSetPieces(ctx);
+	const stage = render.renderer ? createStage(render.renderer, render.scene, render.camera) : null;
+	(window as unknown as Record<string, unknown>).__stage = stage;
 
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
@@ -102,7 +105,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !setPieces?.render()) render.renderer?.render(render.scene, render.camera);
+			if (draw && !setPieces?.render() && !stage?.render(realDt)) render.renderer?.render(render.scene, render.camera);
 		},
 	});
 

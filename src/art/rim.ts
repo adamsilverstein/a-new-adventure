@@ -1,4 +1,5 @@
 import { Color, type MeshStandardMaterial } from 'three';
+import { atmosphereKey, joinAtmosphere } from './look/atmosphere';
 import { PALETTE } from './palette';
 
 /**
@@ -16,6 +17,7 @@ export const RIM = {
 /** Add the shared rim to a standard material. Returns the same material. */
 export function withRim<M extends MeshStandardMaterial>(material: M): M {
 	material.onBeforeCompile = (shader) => {
+		joinAtmosphere(material, shader);
 		Object.assign(shader.uniforms, RIM);
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', '#include <common>\nuniform vec3 rimColor;\nuniform float rimStrength;\nuniform float rimPower;')
@@ -35,6 +37,6 @@ export function withRim<M extends MeshStandardMaterial>(material: M): M {
 				].join('\n'),
 			);
 	};
-	material.customProgramCacheKey = () => 'ana-rim';
+	material.customProgramCacheKey = () => `ana-rim:${atmosphereKey(material)}`;
 	return material;
 }

@@ -303,7 +303,7 @@ export class FloatText {
 		Object.assign(el.style, {
 			position: 'absolute',
 			transform: 'translate(-50%, -50%)',
-			font: `bold ${big ? 2 : 1.4}em system-ui, sans-serif`,
+			font: `bold ${big ? 2 : 1.4}em var(--ui-text, system-ui, sans-serif)`,
 			color: '#fff3cf',
 			textShadow: '0 2px 0 #3a2400, 0 0 8px rgba(0,0,0,0.6)',
 			whiteSpace: 'nowrap',

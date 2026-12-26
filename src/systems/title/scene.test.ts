@@ -1,5 +1,5 @@
 import { lookFor } from '@art/heir/look';
-import { Box3, type SkinnedMesh, Vector3 } from 'three';
+import { Box3, type Mesh, type Object3D, type SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildTitleStage, MAX_WALKERS } from './scene';
 
@@ -49,6 +49,60 @@ describe('the family on the title', () => {
 			}
 		});
 	}
+
+	/** What a window of this size shows of the parts a tall one changes, in shares of the window from its middle. */
+	const framed = (width: number, height: number, covered: number, count = MAX_WALKERS) => {
+		const stage = buildTitleStage(family(count));
+		stage.fit(width, height, covered);
+		stage.scene.updateMatrixWorld(true);
+		stage.camera.updateMatrixWorld(true);
+		const keep = stage.scene.getObjectByName('title:keep')!;
+		const spire = new Vector3(0, 18.4, 0).applyMatrix4(keep.matrixWorld).project(stage.camera);
+		const found = { high: stage.scene.getObjectByName('title:high-sky')!.visible, rock: stage.scene.getObjectByName('title:crag')!.visible, castle: keep.position.y, scale: keep.scale.x, spire, offset: stage.camera.view!.offsetY };
+		stage.dispose();
+		return found;
+	};
+
+	it('climbs into a tall window, with the family still at its foot', () => {
+		for (const [width, height, covered] of [[800, 1100, 80], [500, 900, 140], [390, 844, 190]] as const) {
+			const { high, rock, spire } = framed(width, height, covered);
+			expect([high, rock]).toEqual([true, true]);
+			// The spire is well up the sky, and clear of the lettering in the top tenth.
+			expect(spire.y).toBeGreaterThan(0.35);
+			expect(spire.y).toBeLessThan(0.8);
+			const feet = Math.min(...onScreen(MAX_WALKERS, width, height, covered, 0).map((box) => box.min.y));
+			const band = -1 + (2 * covered) / height;
+			expect(feet - band, `bare earth under the feet at ${width}x${height}`).toBeLessThan(0.3);
+		}
+	});
+
+	it('steps the crag down beside the sun, and leaves most of the sun to be seen', () => {
+		for (const [width, height, covered] of [[800, 1100, 80], [820, 1180, 72]] as const) {
+			const stage = buildTitleStage(family(5));
+			stage.fit(width, height, covered);
+			stage.scene.updateMatrixWorld(true);
+			stage.camera.updateMatrixWorld(true);
+			const left = (o: Object3D) => {
+				const v = new Vector3();
+				const at = (o as Mesh).geometry.getAttribute('position');
+				return Math.min(...Array.from({ length: at.count }, (_, i) => v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(stage.camera).x));
+			};
+			const rock = left(stage.scene.getObjectByName('title:rock')!);
+			const ledges = stage.scene.getObjectsByProperty('name', 'title:ledge').map(left);
+			expect(ledges).toHaveLength(3);
+			expect(ledges[0]).toBeLessThan(rock);
+			expect(ledges[1]).toBeLessThan(ledges[0]!);
+			const sun = stage.scene.getObjectByName('title:sun')!.getWorldPosition(new Vector3()).project(stage.camera);
+			expect(sun.x, `the sun's middle at ${width}x${height}`).toBeLessThan(ledges[1]!);
+			stage.dispose();
+		}
+	});
+
+	it('leaves every wider window as it was', () => {
+		for (const [width, height, covered] of [[1280, 720, 130], [1920, 1080, 130], [1180, 820, 130], [844, 390, 100], [568, 320, 100], [800, 800, 160]] as const) {
+			expect(framed(width, height, covered)).toMatchObject({ high: false, rock: false, castle: expect.closeTo(0, 6), scale: 0.74, offset: expect.closeTo(0, 6) });
+		}
+	});
 
 	it('frees each walker\'s bones as well as its shape', () => {
 		const stage = buildTitleStage(family(2));

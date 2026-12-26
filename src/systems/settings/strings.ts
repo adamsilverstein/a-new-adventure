@@ -4,6 +4,10 @@ export function registerSettingsStrings(): void {
 	registerStrings({
 		'settings.title': 'Paused',
 		'settings.resume': 'Resume',
+		'settings.fromTitle.title': 'Menu',
+		'settings.fromTitle.resume': 'Back',
+		'settings.fromTitle.keysHint': 'Arrow keys move and switch tabs, Enter selects, Esc goes back.',
+		'settings.fromTitle.padHint': 'D-pad up and down move, left and right (or LB and RB) switch tabs, A selects, B or Start goes back.',
 		'settings.assist': 'Assist',
 		'settings.display': 'Display',
 		'settings.feel': 'Feel and sound',

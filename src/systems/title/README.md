@@ -19,6 +19,7 @@ sequenceDiagram
 | `index.ts` | The page, the keyboard and pad, and the start |
 | `model.ts` | Pure: who walks, what the buttons and lines say, what each key does |
 | `scene.ts` | The Three.js scene. Loaded with `@art/look` after the page is up, so neither is in the first load |
+| `tall.ts` | What only a window taller than it is wide shows: the castle's crag, cloud banks, stars, a moon and birds |
 | `title.css` | Layout. The colours, fonts and cloth are in `@art/ui` |
 
 - **Starting.** Any key starts, except Tab, the arrows, Escape, modifiers, shortcuts and function keys. So does any pad button but A (presses the focused button), B and the d-pad. The press is dropped before play starts, so the heir doesn't act on it.
@@ -27,5 +28,6 @@ sequenceDiagram
 - **Reloading on the title** loses nothing: generation/ keeps a handoff it hasn't told yet in the save.
 - **The quality step** (`@core/quality`) doesn't count the title's frames, so the first room still gets its time to settle.
 - **No picture yet, or no WebGL:** `title.css` paints a plain dusk sky, and every button works.
+- **A tall window** lowers the family to its foot, lifts the castle onto a crag and fills the sky above. Wider windows are untouched by it. A phone or tablet held upright never shows it: the turn-your-device card is over the title.
 - **Reduced motion:** one still frame.
 - The lettering is `src/art/ui/logo.png`, made by `node art-spike/scripts/logo.mjs`.

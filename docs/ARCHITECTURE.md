@@ -134,7 +134,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Cast | `player:cast` | player |
 | Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
 | Guardian and seal | `guardian:encountered`, `guardian:fighting`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
-| Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
+| Story | `storylet:fired`, `bark:show`, `bark:hide`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |
 | Sound state | `audio:waiting`, `audio:music-failed` | audio (hud/ shows a pad player the sound hint; telemetry/ records a music load that failed) |

@@ -11,7 +11,7 @@ import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { createTankView, prepareTankModel, slamAim, type TankView } from './tank-view';
-import { createCritterView, createEnemyView, createShotView, createSwarmTellView, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
+import { createCritterView, createEnemyView, createShotView, createSwarmTellView, enemyFirsts, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
@@ -379,6 +379,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		init(c) {
 			prepareEnemyModels();
 			prepareTankModel();
+			c.shaders?.add(...enemyFirsts());
 			ctx = c;
 			rng = c.rng.fork('enemies');
 

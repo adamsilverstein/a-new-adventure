@@ -54,6 +54,8 @@ const SPIRE_SHARE = 0.66;
 const TALL_CASTLE_SCALE = 0.82;
 const FIELD_Y = -1.2;
 const SUN_Z = -118;
+/** The most the sun moves clear of the crag, as a share of the half width. */
+const SUN_ASIDE = 0.17;
 /** How steeply up the painted sky has gone to night. */
 const DUSK_SLOPE = 0.215;
 
@@ -287,6 +289,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 	const scene = new Scene();
 	scene.background = new Color(0x2a2044);
 	const sun = new Mesh(new CircleGeometry(6.4, 28), new MeshBasicMaterial({ color: 0xffeebb, fog: false }));
+	sun.name = 'title:sun';
 	const drift = clouds();
 	const wind: Wind = { value: 0 };
 	const ground = path();
@@ -294,7 +297,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 	const { stone, windows, hillVertices } = castle();
 	const keep = new Group();
 	const rock = crag();
-	keep.add(stone, rock, ...windows);
+	keep.add(stone, rock.group, ...windows);
 	keep.name = 'title:keep';
 	const far = hills(3, -84, [[6, 26, 6.4], [34, 30, 7.6], [62, 24, 5.6]], 0, { color: 0x553344, top: 0xaa6655 });
 	const middle = hills(7, -52, [[10, 20, 4], [40, 24, 3.4], [70, 18, 4.4]], 10, { color: 0x33331a, top: 0x776633 });
@@ -387,7 +390,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 			leadX = at(LEAD, 0);
 			sun.position.set(at(LEAD, SUN_Z), 7.4, SUN_Z);
 			// A tall window has as much sky again above all this: the castle climbs into it, and the high sky fills the rest.
-			high.group.visible = rock.visible = tall;
+			high.group.visible = rock.group.visible = tall;
 			// On a crag there: lifted, the broad hill would cover the sun behind the living heir.
 			stone.geometry.setDrawRange(tall ? hillVertices : 0, Infinity);
 			const up = (z: number) => ((1 + down) * HALF * ((CAMERA_Z - z) / CAMERA_Z)) / camera.zoom;
@@ -398,6 +401,8 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 			keep.scale.setScalar(scale);
 			keep.position.set(Math.min(at(0.74, CASTLE_Z), at(1, CASTLE_Z) - 8 * scale), spire - SPIRE * scale, CASTLE_Z);
 			if (tall) {
+				// The sun steps out from behind the rock, and still stands at the living heir's shoulder.
+				sun.position.x = at(LEAD - SUN_ASIDE * rock.fit(keep.position.y / scale), SUN_Z);
 				high.fit(at(1, HIGH_Z), up(HIGH_Z), CAMERA_Y);
 				const further = (CAMERA_Z - HIGH_Z) / (CAMERA_Z - CASTLE_Z);
 				high.roost(keep.position.x * further, CAMERA_Y + (spire - CAMERA_Y) * further);

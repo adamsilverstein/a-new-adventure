@@ -102,25 +102,50 @@ function bird(material: MeshBasicMaterial): Mesh {
 	return new Mesh(geo, material);
 }
 
+/** How far the castle's foot stands above the valley, in its own metres, over a line of five: at 800x1100, and at 500x900. A longer line or a narrower window lifts it more. */
+const LOW_CRAG = 10.9;
+const HIGH_CRAG = 18.5;
+
+export interface Crag {
+	group: Group;
+	/** Sets the ledges down the part that shows above the hills. Returns how much of the sun the rock would cover there, 0 to 1. */
+	fit(rise: number): number;
+}
+
 /** The rock under the castle, in the castle's own metres: only a tall window lifts it high enough to show. */
-export function crag(): Mesh {
+export function crag(): Crag {
+	const pillar = (p: Parts, x: number, z: number, top: number, r: number, h: number) => {
+		p.add(lumpy(new CylinderGeometry(r, r * 1.08, h, 9, 5), 0.1, x + 3), { color: 0x221a2a, top: 0x886655, at: [x, top - h / 2, z] });
+		// Turf on every ledge.
+		p.add(lumpy(new CylinderGeometry(r * 0.96, r * 1.06, 0.7, 9), 0.08, x), { color: 0x1a2a11, top: 0x55762a, at: [x, top + 0.1, z] });
+	};
 	const p = new Parts(41);
 	for (const [x, z, top, r, h] of [
 		[0, 0, 3.6, 6.8, 26],
 		[-3.4, 3, 1.4, 3.7, 24],
 		[4.6, 2.5, 2.1, 4.2, 24],
 		[7.6, 0.5, -2.6, 4, 20],
-		// Down the side the sun is on, ledge below ledge, each further out: rock, and not a pillar.
-		[-5.6, 1.5, -5.5, 3.1, 40],
-		[-7.4, 2.5, -12, 3, 40],
-		[-9.2, 1, -19, 2.8, 40],
 		[1, 5.5, -1.4, 4, 20],
-	] as const) {
-		p.add(lumpy(new CylinderGeometry(r, r * 1.08, h, 9, 5), 0.1, x + 3), { color: 0x221a2a, top: 0x886655, at: [x, top - h / 2, z] });
-		// Turf on every ledge.
-		p.add(lumpy(new CylinderGeometry(r * 0.96, r * 1.06, 0.7, 9), 0.08, x), { color: 0x1a2a11, top: 0x55762a, at: [x, top + 0.1, z] });
-	}
-	return p.build('title:crag');
+	] as const) pillar(p, x, z, top, r, h);
+	const group = new Group();
+	group.name = 'title:crag';
+	// Down the side the sun is on, ledge below ledge, each further out: rock, and not a pillar.
+	const ledges = ([[-5.6, 1.5, 3.1, -2.8, -5.5, 0.4], [-7.4, 2.5, 3, -6.2, -12, 0.8], [-9.2, 1, 2.8, -19, -19, 0]] as const).map(([x, z, r, low, high, tuck], i) => {
+		const part = new Parts(42 + i);
+		pillar(part, x, z, 0, r, 40);
+		return { mesh: part.build('title:ledge'), low, high, tuck };
+	});
+	group.add(p.build('title:rock'), ...ledges.map((l) => l.mesh));
+	return {
+		group,
+		fit(rise) {
+			const t = Math.min(1, Math.max(0, (rise - LOW_CRAG) / (HIGH_CRAG - LOW_CRAG)));
+			// On a low crag they are level with the sun, so they keep in close and leave it to be seen.
+			const near = 1 - t * t;
+			for (const { mesh, low, high, tuck } of ledges) mesh.position.set(tuck * near, low + (high - low) * t, 0);
+			return Math.min(1, Math.max(0, rise / LOW_CRAG)) * near;
+		},
+	};
 }
 
 /** The dusk over a tall window: cloud banks, the first stars, a young moon, and birds going home to the castle. */

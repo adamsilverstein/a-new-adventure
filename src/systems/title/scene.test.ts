@@ -1,5 +1,5 @@
 import { lookFor } from '@art/heir/look';
-import { Box3, type SkinnedMesh, Vector3 } from 'three';
+import { Box3, type Mesh, type Object3D, type SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { buildTitleStage, MAX_WALKERS } from './scene';
 
@@ -73,6 +73,28 @@ describe('the family on the title', () => {
 			const feet = Math.min(...onScreen(MAX_WALKERS, width, height, covered, 0).map((box) => box.min.y));
 			const band = -1 + (2 * covered) / height;
 			expect(feet - band, `bare earth under the feet at ${width}x${height}`).toBeLessThan(0.3);
+		}
+	});
+
+	it('steps the crag down beside the sun, and leaves most of the sun to be seen', () => {
+		for (const [width, height, covered] of [[800, 1100, 80], [820, 1180, 72]] as const) {
+			const stage = buildTitleStage(family(5));
+			stage.fit(width, height, covered);
+			stage.scene.updateMatrixWorld(true);
+			stage.camera.updateMatrixWorld(true);
+			const left = (o: Object3D) => {
+				const v = new Vector3();
+				const at = (o as Mesh).geometry.getAttribute('position');
+				return Math.min(...Array.from({ length: at.count }, (_, i) => v.fromBufferAttribute(at, i).applyMatrix4(o.matrixWorld).project(stage.camera).x));
+			};
+			const rock = left(stage.scene.getObjectByName('title:rock')!);
+			const ledges = stage.scene.getObjectsByProperty('name', 'title:ledge').map(left);
+			expect(ledges).toHaveLength(3);
+			expect(ledges[0]).toBeLessThan(rock);
+			expect(ledges[1]).toBeLessThan(ledges[0]!);
+			const sun = stage.scene.getObjectByName('title:sun')!.getWorldPosition(new Vector3()).project(stage.camera);
+			expect(sun.x, `the sun's middle at ${width}x${height}`).toBeLessThan(ledges[1]!);
+			stage.dispose();
 		}
 	});
 

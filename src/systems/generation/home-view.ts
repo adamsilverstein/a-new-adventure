@@ -1,3 +1,4 @@
+import { weaveInterface } from '@art/ui/stitch';
 import type { GiftTier } from '@core/kingdom';
 import { t } from '@core/strings';
 import './home.css';
@@ -22,17 +23,18 @@ export interface HomeView {
 }
 
 export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => void): HomeView {
+	weaveInterface();
 	const now = () => performance.now();
 	const dialog = document.createElement('dialog');
 	dialog.id = 'home-ask';
-	dialog.className = 'home-ask';
+	dialog.className = 'home-ask ui-cloth';
 	dialog.setAttribute('aria-labelledby', 'home-ask-title');
 	dialog.setAttribute('aria-describedby', 'home-ask-body home-ask-gift');
 	const line = (tag: 'h2' | 'p', id: string) => Object.assign(document.createElement(tag), { id });
 	const title = line('h2', 'home-ask-title');
 	const body = line('p', 'home-ask-body');
 	const gift = line('p', 'home-ask-gift');
-	const button = (id: string) => Object.assign(document.createElement('button'), { id, type: 'button' });
+	const button = (id: string) => Object.assign(document.createElement('button'), { id, type: 'button', className: 'ui-button' });
 	const go = button('home-go');
 	const stay = button('home-stay');
 	const row = document.createElement('div');

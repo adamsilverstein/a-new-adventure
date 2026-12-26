@@ -5,14 +5,12 @@
 	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	box-sizing: border-box;
 	margin: auto;
-	padding: 1.4em 1.6em 1.5em;
+	padding: 1.2em 1.4em 1.3em;
 	overflow-y: auto;
-	border: 0.15em solid #8a5a3a;
-	border-radius: 0.4em;
-	background: #221a1d;
-	color: #f4efe6;
-	font-size: 1em;
-	line-height: 1.45;
+	border: calc(9 * var(--ui-stitch)) solid var(--ui-family);
+	border-image: var(--ui-woven) 9 / calc(9 * var(--ui-stitch)) round;
+	font: 500 1em/1.4 var(--ui-text);
+	font-variant-numeric: lining-nums;
 	text-align: center;
 	box-shadow: 0 0 5em #ff8a3a38;
 }
@@ -22,9 +20,8 @@
 }
 
 .home-ask h2 {
-	margin: 0 0 0.6em;
-	font-size: 1.45em;
-	line-height: 1.2;
+	margin: 0 0 0.45em;
+	font: 700 1.9em/1.1 var(--ui-names);
 	text-wrap: balance;
 }
 
@@ -34,7 +31,7 @@
 }
 
 #home-ask-gift {
-	color: #f0c98a;
+	color: var(--ui-gold);
 }
 
 .home-ask-row {
@@ -46,59 +43,11 @@
 
 .home-ask button {
 	flex: 1 1 10em;
-	min-block-size: 2.75em;
-	padding: 0.4em 0.9em;
-	border: 0.12em solid #8a5a3a;
-	border-radius: 0.35em;
-	background: #33262a;
-	color: inherit;
-	font: inherit;
-	font-weight: 700;
-	cursor: pointer;
 }
 
 .home-ask button:focus {
-	outline: 0.18em solid #ffffff;
-	outline-offset: 0.15em;
-}
-
-/* Where the words are longer than the window (large text on a phone), they scroll and both answers stay in view. */
-@media (max-height: 30em) {
-	.home-ask {
-		inline-size: min(34em, calc(100vw - 1em - var(--safe-left) - var(--safe-right)));
-		padding-block: 0.8em 0;
-	}
-
-	.home-ask h2 {
-		font-size: 1.2em;
-	}
-
-	.home-ask-row {
-		position: sticky;
-		inset-block-end: 0;
-		flex-wrap: nowrap;
-		margin-block-start: 0.8em;
-		padding-block: 0.6em 0.8em;
-		background: #221a1d;
-	}
-
-	.home-ask button {
-		flex-basis: 0;
-		padding-inline: 0.3em;
-		line-height: 1.2;
-	}
-
-	/* More to read below. */
-	.home-ask[data-more] .home-ask-row::before {
-		content: '';
-		position: absolute;
-		inset-block-end: 100%;
-		inset-inline: 0;
-		block-size: 1.1em;
-		background:
-			conic-gradient(from -45deg at 50% 100%, #f0c878 90deg, transparent 0) 50% 60% / 0.9em 0.45em no-repeat,
-			linear-gradient(transparent, #221a1d 60%);
-	}
+	outline: 4px solid #ffffff;
+	outline-offset: 2px;
 }
 
 /* Over the painted scene, or over the dark where it can't be drawn. */
@@ -135,13 +84,67 @@
 	position: relative;
 	max-inline-size: 34em;
 	margin: 0;
-	color: #f4efe6;
-	font-size: 1.35em;
-	line-height: 1.35;
+	color: var(--ui-linen);
+	font: 500 1.4em/1.3 var(--ui-text);
 	text-align: center;
 	text-wrap: balance;
 	text-shadow: 0.09em 0.09em 0 #110d11;
 	animation: home-line-in 0.7s ease-out backwards;
+}
+
+/* Where the words are longer than the window (large text on a phone), they scroll and both answers stay in view. */
+@media (max-height: 30em) {
+	.home-ask {
+		inline-size: min(34em, calc(100vw - 1em - var(--safe-left) - var(--safe-right)));
+		padding-block: 0.8em 0;
+	}
+
+	.home-ask h2 {
+		font-size: 1.5em;
+	}
+
+	.home-ask-row {
+		position: sticky;
+		inset-block-end: 0;
+		flex-wrap: nowrap;
+		margin-block-start: 0.8em;
+		padding-block: 0.6em 0.8em;
+		background: var(--ui-ground);
+	}
+
+	.home-ask button {
+		flex-basis: 0;
+		padding-inline: 0.3em;
+		line-height: 1.2;
+	}
+
+	/* One stitch to a pixel, to give the words the room. */
+	.home-ask {
+		--ui-stitch: 1px;
+	}
+
+	/* Large words leave the two heirs in sight. */
+	.home-fire {
+		padding-block-end: calc(3vh + var(--safe-bottom));
+	}
+
+	.home-fire-line {
+		max-inline-size: 40em;
+		font-size: 1.05em;
+		text-wrap: pretty;
+	}
+
+	/* More to read below. */
+	.home-ask[data-more] .home-ask-row::before {
+		content: '';
+		position: absolute;
+		inset-block-end: 100%;
+		inset-inline: 0;
+		block-size: 1.1em;
+		background:
+			conic-gradient(from -45deg at 50% 100%, var(--ui-gold) 90deg, transparent 0) 50% 60% / 0.9em 0.45em no-repeat,
+			linear-gradient(transparent, var(--ui-ground) 60%);
+	}
 }
 
 /* The scene has the screen to itself; a menu may still open over it. */

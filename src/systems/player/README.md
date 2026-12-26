@@ -30,6 +30,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 
 - **`PlayerHandle.position` is the feet** (y = 0). Event payload positions use the body centre (y = 0.85).
 - `PlayerHandle.dashing` is true for the dash's duration, including the step that ends it (when `player:dash-ended` is emitted), so combat/ sees the final step's contact. It goes false on the next step. combat/ uses it for dash contact and i-frames; world/ uses it to let a dash cross a gap (dash covers 3.4 m; onboarding gaps are 2 m). The heir has no gravity, so it never drops mid-dash.
+- `PlayerHandle.lift` draws the heir above or below the floor they stand on (ebb/: a dry river bed, a wave). Drawing only: `position.y` stays 0.
 - `PlayerHandle.facing` may be set by others (tests, cutscenes); the controller reads it each step.
 - Attacks are requests: `player:attack` carries a hit circle; combat/ decides what was hit. Combo hits and dash strikes are both `player:attack`; a dash strike carries `dashStrike: true`, which is what breaks a tank's armour (#570).
 - Collision: walking is blocked by `Layer.static`, `Layer.enemy` and `Layer.breakable` colliders; dashing only by `Layer.static`. `Layer.debris` never blocks the heir.

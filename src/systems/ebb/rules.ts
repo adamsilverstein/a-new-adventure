@@ -34,12 +34,12 @@ export const EBB = {
 	hush: 1.3,
 	draw: 2.6,
 	open: 9.5,
-	roar: 1.5,
+	roar: 1.05,
 	/** Opening the chest brings the roar this soon. */
-	spring: 0.7,
-	/** The wave: metres a second (the heir runs at 7), and how far beyond the bed it starts and ends. */
-	speed: 6.7,
-	before: 3.4,
+	spring: 0.3,
+	/** The wave: metres a second, a little faster than the heir runs (7), so the way out is the bank; and how far beyond the bed it starts and ends. */
+	speed: 7.4,
+	before: 2.6,
 	beyond: 7,
 	/** How far behind its middle the wave runs along the near bank, so the way out shuts last. */
 	lag: 4.2,
@@ -52,8 +52,9 @@ export const EBB = {
 	/** Seconds in the water, and how far down the river it carries them. */
 	carried: 0.75,
 	carry: 2.4,
-	/** Coins thrown down the bed as the chest opens, on top of its own, and lying there from the start. */
-	thrown: 22,
+	/** Coins thrown down the bed as the chest opens, on top of its own; two big ones that land on the wave's side of it, for the bold; and those lying there from the start. */
+	thrown: 14,
+	bold: 5,
 	strewn: 8,
 	/** Lives between one and the next. */
 	every: 2,

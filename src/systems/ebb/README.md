@@ -1,0 +1,29 @@
+# ebb/ - the river draws back (#588)
+
+An event that isn't on the map. The water runs out of the river and leaves its bed bare, with fish flapping on it and a wreck with a chest. A few seconds later the river comes back as a wave.
+
+It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's second visit, and never two lives in a row. It starts once the room is quiet: no enemies, no cutscene or card, the heir away from the doors and anything they could use, with the river in view.
+
+| Phase | Seconds | What happens |
+|---|---|---|
+| `hush` | 1.3 | "The river has gone quiet." |
+| `draw` | 2.6 | The water runs off to the east. The wreck comes clear. The bed can be walked at once |
+| `open` | up to 9.5 | Coins lie along the bed, a chest by the wreck. Opening it throws gold down the bed and brings the roar in 0.3 s |
+| `roar` | 1.05 | "It is coming back. Run." Shaking, and spray from the east |
+| `wave` | about 4 | The crest crosses the bed at 7.4 m/s (the heir runs at 7), last along the near bank |
+| `settle` | 3.6 | The river as it was |
+
+**Fairness.** The way out is the near bank, open all along and 4.5 m away at most. `rules.test.ts` holds the time to reach it from every spot. Being caught carries the heir to open ground on the bank and costs a heart, once, and never the last half. It is an `enemy:attack` from `ebb:wave`, so the shield, the assists and the spill of coins all work as they do in a fight. The hit lands on the bank, so spilled coins do too.
+
+**Cut short.** Leaving, dying or a new run puts the river back at once. The life it happened in is saved as it starts, so a reload doesn't bring a second one. It runs on game time, so pause and hit-stop hold it.
+
+| | |
+|---|---|
+| Emits | `surprise:warned`, `surprise:started`, `surprise:ended` (`won`: never caught), `river:drained` (world/ makes gaps floor), `loot:strew`, `loot:wash`, `chest:opened` (`ebb-wreck`), `enemy:attack`, `bark:show`, `fx:*` |
+| Consumes | `room:entered`, `room:exited`, `player:died`, `cinematic:*`, `quality:changed`, `chest:opened` and `item:granted` (time to read) |
+| Writes | `ctx.entities.ground` (the bed's height), `PlayerHandle.lift`, `controllable` while the heir is in the wave, `kingdom.systems.ebb` |
+| Debug | `__game.ebb`; `__game.do('armEbb')` readies it in this room, `__game.do('startEbb')` starts it |
+
+**Drawing** (`stage.ts`, `@art/kit/river/ebb`, loaded only when it may happen). `drawDown()` in the water shader lowers every surface in the room to one sloping plane, and `bedUnder()` tells it the bed's depth, so foam follows the true edge of the water as it falls. The wave is one sheet of under 1,200 points shaped on the CPU, so its shadow, its spray and the heir all follow one crest. The heir and coins stay on y 0 and are only drawn lower. The stage draws everything once, too small to see, when the room opens, so no shader is built during the event (`e2e/ebb.spec.ts`).
+
+Reduced motion: no shaking, spray or flapping, and a lower, smooth wave. Lower quality steps thin the spray and the fish.

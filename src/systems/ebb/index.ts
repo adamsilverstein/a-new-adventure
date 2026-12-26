@@ -60,7 +60,7 @@ export function createEbbSystem(): GameSystem {
 		const p = heir()?.position;
 		ctx.bus.emit('bark:show', { id, text: t(id), speaker: null, position: p ? { x: p.x, y: 2.2, z: p.z } : null, durationMs, channel: 'bark' });
 	}
-	const sound = (cue: string, x: number, z: number, strength = 1) => ctx.bus.emit('fx:sound', { cue, position: { x, y: 0, z }, strength });
+	const sounds = (x: number, z: number, strength: number) => ({ position: { x, y: 0, z }, strength });
 
 	/** Whether the river may go now: the room is quiet, and the heir near enough to see it, with nothing else to do. */
 	function ready({ roomId, stateId }: NonNullable<typeof armed>): boolean {
@@ -91,7 +91,7 @@ export function createEbbSystem(): GameSystem {
 			world.createCollider(
 				rapier.ColliderDesc.cuboid(hx, 0.6, hz).setTranslation(at.x, 0.6, at.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(Layer.static, 0xffff)),
 			);
-		bodies = [solid(2.6, 0.8, wreck, 0.14), solid(0.5, 0.35, chest, -0.25)];
+		bodies = [solid(2.6, 0.7, wreck, 0.14), solid(0.5, 0.35, chest, -0.25)];
 		ctx.entities.ground = stage!.ground;
 		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });
 		const at = { x: chest.x, y: 0, z: chest.z };
@@ -126,11 +126,13 @@ export function createEbbSystem(): GameSystem {
 		const { x0, z0 } = e.clock.reach;
 		const rng = new Rng(ctx.kingdom.get().seed + 589);
 		const n = EBB.thrown / 2;
-		return Array.from({ length: n }, (_, i) => ({
+		const away = Array.from({ length: n }, (_, i) => ({
 			position: { x: from.x, y: 0.9, z: from.z },
 			value: 2,
 			to: { x: from.x - 1.6 + ((x0 + 1.5 - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(0.9, 2.2) },
 		}));
+		const bold = [2.9, 4].map((ahead) => ({ position: { x: from.x, y: 0.9, z: from.z }, value: EBB.bold, to: { x: from.x + ahead, z: from.z + 0.5 } }));
+		return [...away, ...bold];
 	}
 
 	/** The river has its bed back: nothing walks on it any more. */
@@ -165,17 +167,17 @@ export function createEbbSystem(): GameSystem {
 		if (phase === 'draw') {
 			bare(e);
 			shake(0.2, 700);
-			sound('river-seal-crack', 0, mid, 0.8);
+			ctx.bus.emit('fx:sound', { cue: 'river-seal-crack', ...sounds(0, mid, 0.8) });
 		} else if (phase === 'roar') {
 			say('ebb.roar', 2200);
-			sound('boom', reach.x1, mid, 0.8);
+			ctx.bus.emit('fx:sound', { cue: 'boom', ...sounds(reach.x1, mid, 0.8) });
 			ctx.bus.emit('fx:rumble', { strong: 0.3, weak: 0.6, durationMs: EBB.roar * 1000 });
 		} else if (phase === 'wave') {
-			sound('troll-fall', reach.x1, mid, 1);
-			sound('river-seal-crack', reach.x1, mid, 1);
+			ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(reach.x1, mid, 1) });
+			ctx.bus.emit('fx:sound', { cue: 'river-seal-crack', ...sounds(reach.x1, mid, 1) });
 			shake(0.45, 900);
 		} else if (phase === 'settle') {
-			sound('troll-fall', reach.x0, mid, 0.6);
+			ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(reach.x0, mid, 0.6) });
 			cover();
 			if (!e.hurt) say(e.opened ? 'ebb.took' : 'ebb.back');
 		}
@@ -188,7 +190,7 @@ export function createEbbSystem(): GameSystem {
 		e.hurt = true;
 		p.controllable = false;
 		stage?.splash(from.x, 1, from.z, 1.6);
-		sound('troll-fall', from.x, from.z, 0.8);
+		ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(from.x, from.z, 0.8) });
 		if (!prefersReducedMotion()) ctx.bus.emit('fx:shake', { strength: 0.55, durationMs: 380 });
 	}
 

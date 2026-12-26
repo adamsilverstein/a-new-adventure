@@ -1,9 +1,9 @@
+import { buildGlint } from '@art/glint';
 import type * as EbbArt from '@art/kit/river/ebb/index';
 import type { GameContext } from '@core/context';
 import { Rng } from '@core/rng';
 import { Group, Mesh, Vector3 } from 'three';
-import { buildGlint } from '../world/glint';
-import { type BlockDef } from '../world/rooms';
+import type { BlockDef } from '../world/rooms';
 import { crestAt, EBB, type EbbRoom, type Phase, type Reach } from './rules';
 
 /** What a frame of it is drawn from. */
@@ -195,10 +195,10 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 	function drawRoar(view: View, dt: number): void {
 		if (view.still) return;
 		const { k } = view;
-		often(dt, 12 + 70 * k * k, () => {
+		often(dt, 40 + 160 * k, () => {
 			const z = rng.range(reach.z0, reach.z1);
 			at.set(reach.x1 + rng.range(-0.4, 1), rng.range(0, 1.6 + k), z);
-			if (rng.next() < 0.3) spray.puff(at, v.set(rng.range(-5, -2), rng.range(0.5, 2), rng.range(-0.5, 0.5)), rng.range(0.25, 0.5 + k * 0.3), rng.range(0.6, 1.1));
+			if (rng.next() < 0.3) spray.puff(at, v.set(rng.range(-5, -2), rng.range(0.5, 2), rng.range(-0.5, 0.5)), rng.range(0.14, 0.3 + k * 0.25), rng.range(0.5, 0.9));
 			else spray.drop(at, v.set(rng.range(-9, -4), rng.range(1, 4), rng.range(-1, 1)), rng.range(0.06, 0.13));
 		});
 	}

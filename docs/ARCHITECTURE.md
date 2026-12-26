@@ -55,6 +55,7 @@ The mobile plan (#367) adds:
 | [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
 | [#425](https://github.com/adamsilverstein/a-new-adventure/issues/425) | `src/systems/touch/` | The Pause and Map buttons, and a tap on the field to pass a card or skip a cinematic |
 | [#580](https://github.com/adamsilverstein/a-new-adventure/issues/580) | `src/systems/title/` (new), `src/art/ui/` (new) | The title screen; the interface's fonts, colours and cloth patterns |
+| [#588](https://github.com/adamsilverstein/a-new-adventure/issues/588) | `src/systems/ebb/` (new), `src/art/kit/river/ebb/` | The river draws back: a drained river, a wreck and a wave |
 
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 

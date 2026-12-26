@@ -1,0 +1,226 @@
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
+
+/** The river draws back (#588): the event from its first sign to the river's return, and every way it can be cut short. */
+
+type Hook = GameHook & {
+	ebb: { armed: string | null; phase: string | null; t: number; head: number | null; opened: boolean; hurt: boolean; carried: boolean; last: number | null; seen: Record<string, number>; stage: { warm: boolean; drops: number; fish: number; wave: boolean } | null };
+	world: { falls: number };
+	emit(type: string, payload: unknown): void;
+	ctx: {
+		renderer: { info: { programs: { cacheKey: string }[]; memory: { geometries: number } } };
+		bus: { emit(type: string, payload: unknown): void; on(type: string, f: (p: never) => void): void };
+		scene: { getObjectByName(name: string): unknown };
+		physics: { world: { colliders: { len(): number } } };
+		entities: { ground: unknown; player: { teleport(p: object): void; controllable: boolean; position: { x: number; y: number; z: number } } };
+	};
+};
+
+const game = <T>(page: Page, f: (g: Hook) => T): Promise<T> => page.evaluate(`(${f.toString()})(window.__game)`) as Promise<T>;
+
+/** In the room with the event armed, the heir on the bank, everything drawn once. */
+async function boot(page: Page, kingdom: string): Promise<void> {
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootGame(page, kingdom, 'room=willow-gate');
+	await game(page, (g) => {
+		g.do('clearEnemies');
+		g.do('armEbb');
+		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+}
+
+/** Start it and play on to a phase. */
+const playTo = (page: Page, phase: string) =>
+	page.evaluate((phase) => {
+		const g = window.__game as Hook;
+		if (!g.ebb.phase) g.do('startEbb');
+		for (let i = 0; i < 60 * 30 && g.ebb.phase !== phase; i++) g.step(1);
+		return g.ebb.phase;
+	}, phase);
+
+const put = (page: Page, x: number, z: number) => page.evaluate(([x, z]) => (window.__game as Hook).ctx.entities.player.teleport({ x, y: 0, z }), [x, z] as const);
+
+test('it comes on a second visit, by itself, and a reload in the middle of it is not another', async ({ page }) => {
+	test.slow();
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootGame(page, 'ebb-comes', 'room=willow-gate');
+	expect(await game(page, (g) => [g.ebb.seen['willow-gate'], g.ebb.armed])).toEqual([1, null]);
+	await game(page, (g) => {
+		g.do('enterRoom', 'stepping-stones');
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2 });
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.phase !== null);
+	expect(await game(page, (g) => g.events.includes('surprise:started'))).toBe(true);
+	// Without ?fresh, which would wipe the save.
+	await page.goto('/?seed=1&skipIntro=1&kingdom=ebb-comes&room=village');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	expect(await game(page, (g) => [g.ebb.last, g.ebb.phase, g.ctx.entities.ground])).toEqual([1, null, null]);
+	await game(page, (g) => {
+		g.do('enterRoom', 'willow-gate');
+		g.do('clearEnemies');
+	});
+	await page.waitForTimeout(500);
+	expect(await game(page, (g) => g.ebb.armed)).toBeNull();
+});
+
+test('the bed can be walked, the chest pays, and the bank is safe', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-loot');
+	expect(await playTo(page, 'open')).toBe('open');
+	const got = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const { player } = g.ctx.entities;
+		// Out over what was deep water, and to the chest.
+		player.teleport({ x: 3.2, y: 0, z: -4.9 });
+		g.step(30);
+		const stood = { x: player.position.x, z: player.position.z, falls: g.world.falls };
+		g.press('interact', true);
+		g.step(2);
+		g.press('interact', false);
+		const opened = g.ebb.opened;
+		g.step(12);
+		player.teleport({ x: 0.5, y: 0, z: -2.4 });
+		for (let i = 0; i < 60 * 12 && g.ebb.phase; i++) g.step(1);
+		return { stood, opened, hearts: g.hearts.hearts, pouch: g.pouch, phase: g.ebb.phase, ground: g.ctx.entities.ground };
+	});
+	expect(got.stood).toEqual({ x: expect.closeTo(3.2, 1), z: expect.closeTo(-4.9, 1), falls: 0 });
+	expect(got).toMatchObject({ opened: true, hearts: 3, phase: null, ground: null });
+	expect(got.pouch).toBeGreaterThan(0);
+	// The river is deep again.
+	await put(page, 3, -5.25);
+	await page.waitForFunction(() => (window.__game as Hook).world.falls === 1);
+});
+
+for (const [hearts, left] of [
+	[3, 2],
+	[1, 0.5],
+	[0.5, 0.5],
+] as const) {
+	test(`the wave costs one heart at most, and never the last: ${hearts}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `ebb-caught-${hearts}`);
+		await playTo(page, 'wave');
+		const got = await page.evaluate((hearts) => {
+			const g = window.__game as Hook;
+			const { player } = g.ctx.entities;
+			if (hearts < 3) g.do('damagePlayer', 3 - hearts);
+			g.step(1);
+			player.teleport({ x: 2, y: 0, z: -6 });
+			let carried = false;
+			for (let i = 0; i < 60 * 12 && g.ebb.phase; i++) {
+				g.step(1);
+				carried ||= g.ebb.carried;
+			}
+			return { carried, hearts: g.hearts.hearts, controllable: player.controllable, z: player.position.z };
+		}, hearts);
+		expect(got).toMatchObject({ carried: true, hearts: left, controllable: true });
+		expect(got.z).toBeGreaterThan(-3.5);
+	});
+}
+
+test('leaving, dying and pausing in the middle of it all leave a river that runs', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-cut-short');
+	await playTo(page, 'open');
+	const paused = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		g.press('pause', true);
+		await new Promise((r) => setTimeout(r, 300));
+		g.press('pause', false);
+		const was = g.ebb.t;
+		await new Promise((r) => setTimeout(r, 400));
+		const now = g.ebb.t;
+		g.press('pause', true);
+		await new Promise((r) => setTimeout(r, 200));
+		g.press('pause', false);
+		return now - was;
+	});
+	expect(paused).toBe(0);
+	const left = await game(page, (g) => {
+		g.do('enterRoom', 'stepping-stones');
+		g.step(5);
+		return { phase: g.ebb.phase, ground: g.ctx.entities.ground, stage: g.ctx.scene.getObjectByName('ebb') ?? null };
+	});
+	expect(left).toEqual({ phase: null, ground: null, stage: null });
+
+	await game(page, (g) => {
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		g.do('armEbb');
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	await playTo(page, 'open');
+	const died = await game(page, (g) => {
+		g.do('damagePlayer', 99);
+		g.step(2);
+		return { phase: g.ebb.phase, ground: g.ctx.entities.ground };
+	});
+	expect(died).toEqual({ phase: null, ground: null });
+});
+
+test('nothing in it is the first to need a shader, and it asks for no shaking under reduced motion', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-shaders');
+	/** Play it through with the heir caught, drawing every frame, and list what was built on the way. */
+	const play = () =>
+		page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const { renderer, entities } = g.ctx;
+			const frame = () => new Promise((r) => requestAnimationFrame(r));
+			let shakes = 0;
+			g.ctx.bus.on('fx:shake', () => shakes++);
+			const known = new Set(renderer.info.programs.map((p) => p.cacheKey));
+			const built: string[] = [];
+			const drew = new Set<string>();
+			const { geometries } = renderer.info.memory;
+			g.do('startEbb');
+			for (let i = 0; i < 3000 && g.ebb.phase; i++) {
+				g.step(3);
+				if (g.ebb.phase === 'open' && !g.ebb.opened) {
+					entities.player.teleport({ x: 3.4, y: 0, z: -5.2 });
+					g.press('interact', true);
+					g.step(2);
+					g.press('interact', false);
+				}
+				await frame();
+				if (g.ebb.phase) drew.add(g.ebb.phase);
+				for (const p of renderer.info.programs) {
+					if (known.has(p.cacheKey)) continue;
+					known.add(p.cacheKey);
+					built.push(`${g.ebb.phase}: ${p.cacheKey.slice(0, 80)}`);
+				}
+			}
+			return { built, drew: [...drew], hurt: g.hearts.hearts < 3, shakes, grew: renderer.info.memory.geometries - geometries };
+		});
+	const full = await play();
+	expect(full.built).toEqual([]);
+	expect(full).toMatchObject({ drew: ['hush', 'draw', 'open', 'roar', 'wave', 'settle'], hurt: true });
+	expect(full.shakes).toBeGreaterThan(3);
+
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await game(page, (g) => {
+		g.do('healPlayer', 9);
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		g.do('armEbb');
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	const drops = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		let most = 0;
+		let shakes = 0;
+		g.ctx.bus.on('fx:shake', () => shakes++);
+		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+		g.do('startEbb');
+		for (let i = 0; i < 3000 && g.ebb.phase; i++) {
+			g.step(3);
+			await new Promise((r) => requestAnimationFrame(r));
+			most = Math.max(most, g.ebb.stage?.drops ?? 0);
+		}
+		return { most, shakes, done: g.ebb.phase };
+	});
+	expect(drops).toEqual({ most: 0, shakes: 0, done: null });
+});

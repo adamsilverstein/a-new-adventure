@@ -1,7 +1,7 @@
 import type { Relic } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { describe, expect, it } from 'vitest';
-import { addRelic, canSpend, clampToRoom, inMagnetRange, pullStep, relicFromCarried, relicPayout, spillAmount, splitValue, sprayVelocity, uniqueRelicId } from './rules';
+import { addRelic, canSpend, clampToRoom, inMagnetRange, pullStep, relicFromCarried, relicPayout, spillAmount, splitValue, sprayVelocity, throwVelocity, uniqueRelicId } from './rules';
 import { MAGNET, MAX_COINS_PER_DROP } from './tuning';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -19,6 +19,22 @@ describe('splitValue', () => {
 			if (value <= 400) expect(coins.length).toBeLessThanOrEqual(MAX_COINS_PER_DROP);
 		}
 		expect(splitValue(14)).toEqual(Array(14).fill(1));
+	});
+});
+
+describe('throwVelocity', () => {
+	it('goes up, and carries further the further away it is meant to land', () => {
+		const rng = new Rng(3);
+		const from = { x: 4, y: 0.9, z: -5 };
+		const reach = (dx: number) => {
+			const v = throwVelocity(rng, from, { x: from.x + dx, z: from.z });
+			expect(v.y).toBeGreaterThan(4);
+			return (v.x * (v.y + Math.sqrt(v.y ** 2 + 40 * from.y))) / 20;
+		};
+		for (const dx of [-2, -6, -11, 4]) {
+			// Aimed a fifth long, give or take 0.3 m: the air takes that back.
+			expect(Math.abs(reach(dx) - dx * 1.2)).toBeLessThan(0.4);
+		}
 	});
 });
 

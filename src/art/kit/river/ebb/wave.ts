@@ -134,7 +134,9 @@ const PAINT = /* glsl */ `
 	water = mix(water, waveDeep * 0.8, face * waveCrisp(0.2 + waver - high) * 0.6);
 	vec2 onFace = vec2(waveAt.z + sin(high * 4.0 + waveTime) * 0.08, high * 2.6);
 	float streak = max(waveCrisp(drawnUp(onFace, 2.3, 1.5, 1.5)), 0.7 * waveCrisp(drawnUp(onFace + 5.0, 4.4, 0.9, 2.1)));
-	float foam = streak * face * 0.85;
+	float foam = streak * face * 0.7;
+	// Drawn thin over the face, it takes the water's colour.
+	float thin = face * (1.0 - waveCrisp(waveRow.z - 0.3));
 	// Ragged foam on the lip, down its back and boiling at the foot.
 	vec2 q = vec2(waveAt.x * 0.9 + waveTime * 1.5, waveAt.z * 1.5);
 	float torn = waveNoise(q * 1.7) * 0.6 + waveNoise(q * 4.1 + 9.0) * 0.4;
@@ -144,7 +146,7 @@ const PAINT = /* glsl */ `
 	float web = abs(waveNoise(q * 1.1 + 2.0) - 0.5) + abs(waveNoise(q * 2.3) - 0.5) * 0.35;
 	foam = max(foam, back * 0.85 * waveCrisp(0.03 + 0.09 * waveFoam * (0.4 + waveRow.z) - web));
 	foam *= waveFoam;
-	diffuseColor.rgb = mix(water, vec3(0.80, 0.95, 1.0), clamp(foam, 0.0, 1.0));
+	diffuseColor.rgb = mix(water, mix(vec3(0.80, 0.95, 1.0), vec3(0.42, 0.86, 0.84), thin), clamp(foam, 0.0, 1.0));
 	float through = face * smoothstep(0.35, 0.8, high) * (1.0 - foam);
 `;
 

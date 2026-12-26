@@ -18,6 +18,8 @@ const SKIP_AFTER_S = 0.8;
 /** Between the heir earning the fire at home and the line that says so, so it doesn't talk over the bank. */
 const OFFER_AFTER_S = 1.6;
 const OFFER_MS = 5000;
+/** After anyone's line has ended, before the offer's: news like a newly lit waystone comes first, and has its moment. */
+export const QUIET_S = 8;
 /** After "one more room" the heir is held this long, so the key or button that answered doesn't swing the sword. */
 const LET_GO_S = 0.2;
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -70,6 +72,8 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 	/** When the phase began, on the game's clock. */
 	let since = 0;
 	let offerAt: number | null = null;
+	let quietAt = 0;
+	const offBark = ctx.bus.on('bark:show', ({ durationMs }) => void (quietAt = Math.max(quietAt, ctx.time.elapsed + durationMs / 1000 + QUIET_S)));
 
 	const elapsed = (): number => ctx.time.elapsed - since;
 	const to = (next: typeof phase): void => {
@@ -113,7 +117,7 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 	function offer(): void {
 		if (hooks.offered() || !offDoor || !open()) return void (offerAt = null);
 		offerAt ??= ctx.time.elapsed + OFFER_AFTER_S;
-		if (ctx.time.elapsed < offerAt) return;
+		if (ctx.time.elapsed < Math.max(offerAt, quietAt)) return;
 		offerAt = null;
 		hooks.offer();
 		ctx.bus.emit('home:offered', { generation: ctx.kingdom.get().generation });
@@ -167,6 +171,7 @@ export function createHome(ctx: GameContext, hooks: HomeHooks) {
 			glow?.update(offDoor !== null && phase !== 'fire' && hooks.open(), realDt);
 		},
 		dispose(): void {
+			offBark();
 			offDoor?.();
 			view?.dispose();
 			glow?.dispose();

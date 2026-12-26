@@ -9,7 +9,7 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createGenerationSystem, HANDOFF_DELAY_S } from '.';
 import { HOME_COINS } from './gift';
-import { FIRE_S, HOME_ID } from './home';
+import { FIRE_S, HOME_ID, QUIET_S } from './home';
 import { PEACEFUL_CHANGES } from './rules';
 
 const DT = 1 / 60;
@@ -103,6 +103,18 @@ describe('the offer', () => {
 		again.step(5);
 		expect(again.door()!.enabled()).toBe(true);
 		expect([...s.of('home:offered'), ...again.of('home:offered')]).toHaveLength(1);
+	});
+
+	it('waits for a quiet spell after any other line, with the door open meanwhile', () => {
+		const s = setup();
+		s.start();
+		s.earn();
+		s.bus.emit('bark:show', { id: 'place.waystone', text: 'The waystone is lit.', speaker: null, position: null, durationMs: 6000, channel: 'bark' });
+		s.step(6 + QUIET_S - 0.5);
+		expect(s.door()!.enabled()).toBe(true);
+		expect(s.of('home:offered')).toEqual([]);
+		s.step(1);
+		expect(s.of('home:offered')).toHaveLength(1);
 	});
 
 	it('comes when this heir breaks a seal, but not for a seal an ancestor broke', () => {

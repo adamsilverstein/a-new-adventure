@@ -84,9 +84,9 @@ export function registerSettingsStrings(): void {
 		'family.change': 'Changed the {room}: {state}',
 		'family.change.time': 'In their time, the {room} changed: {state}',
 		'family.found': 'Found the {item}',
-		'family.gift.1': 'Made a plain shield for {heir}',
-		'family.gift.2': 'Made a sound shield for {heir}',
-		'family.gift.3': 'Made a fine shield for {heir}',
+		'family.gift.1': 'Made a plain shield for {heir}. Turns one heavy blow. Small bites slip past.',
+		'family.gift.2': 'Made a sound shield for {heir}. Turns two heavy blows. Small bites slip past.',
+		'family.gift.3': 'Made a fine shield for {heir}. Turns three heavy blows. Small bites slip past.',
 		'family.stashed': 'Hid the {item} for a grandchild',
 		// {guardian} is one of the family.guardian.name lines, by the guardian's region.
 		'family.guardian.met': 'Faced the {guardian}',

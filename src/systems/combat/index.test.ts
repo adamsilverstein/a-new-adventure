@@ -61,7 +61,7 @@ function setup(damageTaken = 1) {
 		entities.damageables.add(d);
 		return d;
 	};
-	const enemyAttack = (id = 'e1') => bus.emit('enemy:attack', { id, origin: { x: 0.5, y: 0.6, z: 0 }, direction: { x: -1, y: 0, z: 0 }, radius: 0.9, damage: 1, knockback: 9 });
+	const enemyAttack = (id = 'e1', damage = 1) => bus.emit('enemy:attack', { id, origin: { x: 0.5, y: 0.6, z: 0 }, direction: { x: -1, y: 0, z: 0 }, radius: 0.9, damage, knockback: 9 });
 	return { bus, kingdom, storage, entities, ctx, combat, heir, player, pot, enemy, events, shoves, enemyAttack };
 }
 
@@ -93,6 +93,31 @@ describe('the shield an heir was given (#589)', () => {
 		s.enemyAttack('a');
 		s.enemyAttack('b');
 		expect(s.kingdom.get().gift?.left).toBe(2);
+	});
+
+	const shielded = (damageTaken?: number) => {
+		const s = setup(damageTaken);
+		s.kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 3, left: 3, from: 'Bryn' }));
+		return s;
+	};
+
+	it('turns a blow of half a heart, even when the assist makes it cost less', () => {
+		for (const damageTaken of [1, 0.25]) {
+			const s = shielded(damageTaken);
+			s.enemyAttack('e1', 0.5);
+			expect([s.heir.health, s.kingdom.get().gift?.left]).toEqual([3, 2]);
+			expect(s.events).not.toContain('player:damaged');
+		}
+	});
+
+	it('lets a hit under half a heart past as an ordinary hurt, even when the assist makes it cost more', () => {
+		for (const damageTaken of [1, 2]) {
+			const s = shielded(damageTaken);
+			s.enemyAttack('e1', 0.25);
+			expect([s.heir.health, s.kingdom.get().gift?.left]).toEqual([3 - 0.25 * damageTaken, 3]);
+			expect(s.events).toContain('player:damaged');
+			for (const own of ['gift:blocked', 'fx:impact', 'fx:sound']) expect(s.events).not.toContain(own);
+		}
 	});
 });
 

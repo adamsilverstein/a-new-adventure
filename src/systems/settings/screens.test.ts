@@ -94,7 +94,7 @@ describe('an heir who came home (#589)', () => {
 		const last = familyTree(save, ROOMS).at(-1)!;
 		expect(last).toMatchObject({ generation, name: heir.name, fate: 'banked', roomId: null, gift: { tier: 2, to: 'Wren' } });
 		expect(t(`family.fate.${last.fate}`)).toBe('Came home, and grew old by the fire');
-		expect(t(`family.gift.${last.gift!.tier}`, { heir: last.gift!.to })).toBe('Made a sound shield for Wren');
+		expect(t(`family.gift.${last.gift!.tier}`, { heir: last.gift!.to })).toBe('Made a sound shield for Wren. Turns two heavy blows. Small bites slip past.');
 		expect(familyTree(save, ROOMS)[0]!.gift).toBeNull();
 	});
 });

@@ -75,7 +75,7 @@ test('forgets the question on a reload, and hands the shield on after one mid-sc
 	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: -7.35, y: 0, z: -3.3 }));
 	await page.waitForTimeout(200);
 	await ask(page);
-	await expect(page.locator('#home-ask-gift')).toContainText('two blows');
+	await expect(page.locator('#home-ask-gift')).toContainText('two heavy blows. Small bites slip past.');
 	await armed(page);
 	await page.keyboard.press('ArrowRight');
 	await expect(page.locator('#home-stay')).toBeFocused();
@@ -90,7 +90,7 @@ test('forgets the question on a reload, and hands the shield on after one mid-sc
 	await expect(page.locator('.hud-shield-pip')).toHaveCount(2);
 	await game(page, (g) => g.do('damagePlayer', 1));
 	expect(await game(page, (g) => g.hearts.hearts)).toBe(3);
-	await expect(page.locator('.hud-shield')).toHaveAttribute('aria-label', 'The shield can turn one more blow');
+	await expect(page.locator('.hud-shield')).toHaveAttribute('aria-label', 'The shield can turn one more heavy blow');
 	await reload(page, 'home-stay');
 	expect(await game(page, (g) => g.kingdom.gift?.left)).toBe(1);
 	expect(errors).toEqual([]);

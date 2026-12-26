@@ -731,7 +731,7 @@
 - **Area:** progression
 - **Date:** 2026-12-25
 
-**Decision:** At the family house an heir who has broken a seal, or brought home 200 coins in this life, may choose to stay by the fire. The next heir gets one plain shield that turns one, two or three whole blows (from 0, 300 and 400 coins brought home), then splits. It is replaced or lost at every handoff, so it never adds up. A quiet life changes two rooms where a fall can change three, and leaves no relic. A short painted scene shows the old heir handing the shield on. Claude made these choices for #589, from captures and a simulation, under the limits in D11 and D19; Adam has not reviewed them.
+**Decision:** At the family house an heir who has broken a seal, or brought home 200 coins in this life, may choose to stay by the fire. The next heir gets one plain shield that turns one, two or three whole blows (from 0, 300 and 400 coins brought home), then splits. Hits under half a heart slip past it, so small bites can't wear it away. It is replaced or lost at every handoff, so it never adds up. A quiet life changes two rooms where a fall can change three, and leaves no relic. A short painted scene shows the old heir handing the shield on. Claude made these choices for #589, from captures and a simulation, under the limits in D11 and D19; Adam has not reviewed them.
 
 **Rationale:** In scripted playtests, once everything new had been seen the only way on was to die on purpose, and coins had almost no use. A shield is earned and not magic, so D11 holds, and it turns blows rather than raising a number, so nothing grows. The coin marks come from the playtests: later lives brought home about 270 coins at the median, 17 of 32 reached 200, 10 reached 300 and 6 reached 400.
 

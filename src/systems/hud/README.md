@@ -16,7 +16,7 @@ DOM overlay: hearts (fractional, drawn to the quarter), the carried pouch, the b
 | Hearts | `ctx.run.maxHearts` is 3 plus `HeirMods.maxHearts` (combat/ applies it; refreshed every frame, so `player:healed` from a mid-run acorn shows at once). Filled to an outline, clipped from the right, so half a heart is half. Fractional max hearts (heartwood acorns) draw a last container clipped to its share with a dashed outline. Last heart pulses in size. A lost heart flashes. |
 | Pouch | A bag that grows with the coins (tiers at 1, 10, 30, 60). At 30+ coins, or any coins on one heart or less, it strains: dashed outline, wobble, dashed box round the count. `pouch:spent` pops the count; `pouch:refused` shakes the pouch and shows "30 needed" in a dashed tag under it for 3 s. Both are read out. |
 | Dash charges ([`dash.ts`](dash.ts)) | Under the coins once the heir can hold more than one dash (the kingfisher feather): a wing per dash from `PlayerHandle.dashCharges`, solid when ready, a smaller dashed outline when spent. Hidden for the plain single dash. `role="img"`, "1 of 2 dashes ready". |
-| Family shield ([`shield.ts`](shield.ts)) | Under the coins while `kingdom.gift` has blows left (#589): a round shield per blow. `gift:blocked` splits one. `role="img"`, "The shield can turn one more blow". |
+| Family shield ([`shield.ts`](shield.ts)) | Under the coins while `kingdom.gift` has blows left (#589): a round shield per blow. `gift:blocked` splits one. `role="img"`, "The shield can turn one more heavy blow". |
 | Bank | House icon and banked total; pops when it grows. |
 | Generation | Crown, `Gen N`, heir name, top right. |
 | Death veil | On `player:died`: "<heir> has fallen" plus the relic's coins from `relic:dropped`. Held until `generation:started`. |

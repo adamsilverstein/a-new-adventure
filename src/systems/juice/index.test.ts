@@ -227,6 +227,26 @@ describe('juice system', () => {
 		expect(stopped).toBeLessThan(60 * 0.75);
 	});
 
+	it('refills the pause budget for a test that steps by hand, whose frames pass no real time', () => {
+		const page: Record<string, unknown> = {};
+		t.ctx.debug.install(page, {});
+		const game = page.__game as { do(name: string, ...args: unknown[]): void };
+		const lastOf = (blows: number, eachStep: () => void) => {
+			for (let i = 0; i < blows; i++) {
+				t.time.tick++;
+				enemyHit({ amount: 2 });
+				for (let step = 0; step < 60; step++) {
+					t.time.consumeHitStop(1 / 60);
+					t.juice.frame!(0, 0);
+					eachStep();
+				}
+			}
+			return t.state().lastHitStop;
+		};
+		expect(lastOf(6, () => {})).toBe(1);
+		expect(lastOf(6, () => game.do('refillPauses', 1))).toBe(RECIPES.enemyHitHeavy.hitStop);
+	});
+
 	it('kicks the view along the blow and holds it for the pause', () => {
 		enemyHit();
 		t.juice.frame!(0, 1 / 60);

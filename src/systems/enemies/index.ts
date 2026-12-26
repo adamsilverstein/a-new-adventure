@@ -8,10 +8,11 @@ import type { RoomArea, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
 import { AlarmMarks, hopHeight } from './alarm-view';
-import { alarmBrain, closeIn, createBrain, rallyBrain, staggerBrain, stepBrain, type Brain } from './ai';
+import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
+import { SPRING, leapHeight, springWay } from './spring';
 import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { behindBoat } from './hidden';
@@ -28,6 +29,15 @@ const HEAD_Y = 2;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
 const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
 const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
+
+/** How far through its wind-up it is, 0 to 1, or null. A spring back is the first part of the counter's. */
+function telling(b: Brain): number | null {
+	const total = SPRING.time + SPRING.tell;
+	if (b.state === 'spring') return (SPRING.time - b.timer) / total;
+	if (b.state !== 'telegraph') return null;
+	return b.spring ? 1 - b.timer / total : 1 - b.timer / b.tuning.telegraph;
+}
+
 /** Frames the warm-up is drawn for in a new room. Three draws shadows with the lights of the frame before, so one is too few. */
 const WARM_FRAMES = 4;
 /** Swarm critters hover higher than they are wide. */
@@ -141,6 +151,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Simulated seconds, for the age of the last swing. */
 	let now = 0;
 	/** The heir's last swing, so a bolt arriving just after it is still met (the swing came early). */
+	/** Seconds between the heir's last two swings, landed or not. This handler runs before combat/ settles the swing. */
+	let swingGap = Infinity;
 	let lastSwing: { at: number; direction: { x: number; z: number } } | null = null;
 
 	function areaOf(roomId: RoomId): RoomArea | undefined {
@@ -180,6 +192,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					aim: () => slamAim(brain, tuning),
 				}),
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
+				evades: (hit) => hit.amount >= (ctx.entities.damageables.get(id)?.health ?? 0) && mashed(brain, hit) && springBack(enemy),
 				onHit: (hit) => {
 					cry(brain);
 					rally(enemy);
@@ -281,6 +294,26 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null && Math.hypot(s.homeX - heir.x, s.homeZ - heir.z) > SWARM.aggro) s.alarmed = Math.max(s.alarmed, 0.1);
 	}
 
+	/** A blow thrown on the heels of the swing before, at a rusher, in a family that has broken a seal. */
+	function mashed(b: Brain, hit: HitInfo): boolean {
+		if (b.kind !== 'rusher' || hit.attackerId !== 'player' || hit.dashStrike || swingGap > SPRING.quick) return false;
+		return Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
+	}
+
+	/** Out of the masher's reach, if there is floor for it and nobody else is at it: two at once couldn't be read. */
+	function springBack(e: Enemy): boolean {
+		const b = e.brain;
+		const heir = target();
+		if (!heir || b.sprung || b.state === 'lunge' || [...enemies.values()].some((o) => o.brain.spring)) return false;
+		const way = springWay(b, heir, (dir) => floorAlong(b, dir, b.tuning.radius, SPRING.distance));
+		if (!way) return false;
+		springBrain(b, way);
+		lastTell = now;
+		// The warning starts as it leaves the ground, so it is as long as any other.
+		ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: (SPRING.time + SPRING.tell) * 1000 });
+		return true;
+	}
+
 	/** What a walking heir stops at, as at a guardian (#518). Null without physics (unit tests). */
 	function solidBody(x: number, z: number, radius: number): Collider | null {
 		if (!ctx.physics) return null;
@@ -358,7 +391,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		group.bodies[i] = null;
 		body.unregister();
 		if (hit) {
-			body.view.die(blowOf(hit), roomToFall(body.view, hit, SWARM.radius, THROW.critter));
+			body.view.die(blowOf(hit), floorAlong(body.view.group.position, hit.direction, SWARM.radius, THROW.critter));
 			dying.push({ view: body.view, puffed: false, size: 0.5 });
 		} else {
 			body.view.group.removeFromParent();
@@ -373,13 +406,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		group.tell.group.removeFromParent();
 	}
 
-	/** How far along the blow a beaten body can be thrown before a wall, a block or a gap. */
-	function roomToFall(view: EnemyView, hit: HitInfo, radius: number, most: number): number {
+	/** Metres from `at` along `dir`, up to `most`, before a wall, a block or a gap. */
+	function floorAlong(at: { x: number; z: number }, dir: { x: number; z: number }, radius: number, most: number): number {
 		if (!obstacles) return most;
-		const { x, z } = view.group.position;
 		for (let d = 0; d < most; d += 0.2) {
-			const px = x + hit.direction.x * (d + 0.2);
-			const pz = z + hit.direction.z * (d + 0.2);
+			const px = at.x + dir.x * (d + 0.2);
+			const pz = at.z + dir.z * (d + 0.2);
 			const p = resolveCircle(obstacles, px, pz, radius);
 			if (Math.hypot(p.x - px, p.z - pz) > 1e-3) return d;
 		}
@@ -394,7 +426,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		enemy.solid = null;
 		if (hit) {
 			const heavy = hit.knockback > THROW.heavyFrom;
-			enemy.view.die(blowOf(hit), roomToFall(enemy.view, hit, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
+			enemy.view.die(blowOf(hit), floorAlong(enemy.view.group.position, hit.direction, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
 			dying.push({ view: enemy.view, puffed: false, size: 1 });
 		} else {
 			enemy.view.group.removeFromParent();
@@ -554,6 +586,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 			// A swing swats enemy shots out of the air, or, timed to a bolt about to land, sends it back.
 			c.bus.on('player:attack', (a) => {
+				swingGap = now - (lastSwing?.at ?? -Infinity);
 				lastSwing = { at: now, direction: { x: a.direction.x, z: a.direction.z } };
 				const heir = target();
 				for (const { p } of [...shots.values()]) {
@@ -658,8 +691,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					e.woken = true;
 					ctx.bus.emit('enemy:woke', { id: e.id, kind: b.kind, roomId: e.roomId, position: { x: b.x, y: BODY_Y, z: b.z } });
 				}
-				// Pushing through a bramble is slow going (#147); a lunge, once launched, isn't.
-				if (obstacles && b.state !== 'lunge' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {
+				// Pushing through a bramble is slow going (#147); a lunge or a leap, once launched, isn't.
+				if (obstacles && b.state !== 'lunge' && b.state !== 'spring' && inBramble(obstacles, b.x, b.z, b.tuning.radius)) {
 					b.x = from.x + (b.x - from.x) * BRAMBLE_SLOW;
 					b.z = from.z + (b.z - from.z) * BRAMBLE_SLOW;
 				}
@@ -807,8 +840,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.group.position.set(b.x, 0, b.z);
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
-				e.view.lift?.(hopHeight(marks!.since(e.id)));
-				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
+				e.view.lift?.(b.state === 'spring' ? leapHeight(1 - b.timer / SPRING.time) : hopHeight(marks!.since(e.id)));
+				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1, frozen);
 			}

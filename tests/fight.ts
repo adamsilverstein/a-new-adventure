@@ -44,6 +44,8 @@ export interface FightPlan {
 	room: string;
 	foes: { kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm' | 'tank'; x: number; z: number; count?: number; perch?: boolean }[];
 	seed: number;
+	/** The family has broken a seal, so rushers answer mashing (#645). */
+	sealBroken?: boolean;
 }
 
 export interface FightResult {
@@ -76,8 +78,10 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	};
 	entities.damageables.add(heir);
 	const debug = new Debug();
+	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 1);
+	if (plan.sealBroken) kingdom.update((s) => void (s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
 	const ctx = {
-		bus, entities, debug, kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene: new Scene(), run: newRunState(), rng: new Rng(plan.seed),
+		bus, entities, debug, kingdom, scene: new Scene(), run: newRunState(), rng: new Rng(plan.seed),
 		settings: { get: () => ({ damageTaken: 1 }) },
 	} as unknown as GameContext;
 	const enemies = createEnemiesSystem();

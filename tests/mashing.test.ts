@@ -3,7 +3,7 @@ import { fight, type FightPlan } from './fight';
 
 const BARE = {};
 const BLADE = { 'ancestor-blade': 1 };
-type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'items' | 'room'>;
+type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'items' | 'room' | 'sealBroken'>;
 
 /** Hits taken from one rusher, with the first press at 24 points over a second, so it arrives at every point of the combo. */
 function hitsTaken(style: Style): number[] {
@@ -46,5 +46,36 @@ describe('mashing at a rusher', () => {
 				const lost = trips.filter((hits) => hits >= 3).length / trips.length;
 				expect(lost, `${feet}, a swing every ${swingEvery} s`).toBeLessThanOrEqual(swingEvery === 0.8 && feet === 'stand' ? 0.2 : 0);
 			}
+	});
+});
+
+describe('a rusher answers mashing once a seal is broken (#645)', () => {
+	const runIn = { feet: 'chase', swingEvery: 0, dodgeAfter: null } as const;
+	const RUSHERS = [
+		['the forest, no items', 'forest-edge', BARE],
+		['the forest, the ancestor\'s blade', 'forest-edge', BLADE],
+		['the river, no items', 'willow-gate', BARE],
+		['the river, the ancestor\'s blade', 'willow-gate', BLADE],
+	] as const;
+
+	it.each(RUSHERS)('costs one who runs in mashing at least a hit in two fights of three, and only one: %s', (_name, room, items) => {
+		const hits = hitsTaken({ ...runIn, room, items, sealBroken: true });
+		expect(hits.filter((h) => h > 0).length / hits.length).toBeGreaterThanOrEqual(0.66);
+		expect(Math.max(...hits)).toBeLessThanOrEqual(1);
+	});
+
+	it.each(RUSHERS)('costs nothing to one who mashes but dodges the counter: %s', (_name, room, items) => {
+		expect(meanHits({ ...runIn, dodgeAfter: 0.3, room, items, sealBroken: true })).toBe(0);
+	});
+
+	it.each(RUSHERS)('changes nothing for one who paces their blows: %s', (_name, room, items) => {
+		for (const swingEvery of [0.25, 0.4, 0.8]) {
+			const style = { feet: 'chase', swingEvery, dodgeAfter: null, room, items } as const;
+			expect(hitsTaken({ ...style, sealBroken: true }), `a swing every ${swingEvery} s`).toEqual(hitsTaken(style));
+		}
+	});
+
+	it('leaves a family with no seal alone', () => {
+		expect(meanHits({ ...runIn, room: 'forest-edge', items: BARE })).toBeLessThanOrEqual(0.1);
 	});
 });

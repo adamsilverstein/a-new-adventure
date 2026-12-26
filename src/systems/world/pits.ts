@@ -11,6 +11,11 @@ const LIP = 0.4;
 /** The heir's body radius (player/), and how far a collider lets it lean into a wall. */
 const BODY = 0.4;
 const LEAN = 0.05;
+/**
+ * How far from the room an heir still counts as having slipped through its wall, metres. Checked every
+ * step, so a real one is caught at the wall. Further out is somewhere a test put them for open space.
+ */
+const OUTSIDE = 3;
 
 /** Where the heir can stand, gaps aside: the room's floor, less its solid blocks. */
 export interface Ground {
@@ -48,7 +53,7 @@ export class PitTracker {
 	/** `moving`: whether the heir is pushing a direction this step. */
 	step(pos: { x: number; y: number; z: number }, dashing: boolean, moving = true): PitResult {
 		const { room } = this.ground;
-		if (this.safe && !inRect(pos, room, -WALL_THICKNESS)) return { kind: 'back', to: { ...this.safe } };
+		if (this.safe && !inRect(pos, room, -WALL_THICKNESS) && inRect(pos, room, -OUTSIDE)) return { kind: 'back', to: { ...this.safe } };
 		const nearGap = this.gaps.some((g) => inRect(pos, g, -0.6));
 		if (!dashing && !nearGap && pos.y > FALL_Y && inRect(pos, room)) this.safe = { x: pos.x, z: pos.z };
 		if (this.held && (!moving || dashing || !this.gaps.some((g) => inRect(pos, g, -REARM_DISTANCE)))) this.held = false;

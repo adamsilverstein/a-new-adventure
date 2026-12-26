@@ -99,7 +99,8 @@ describe('an heir outside the room (#587)', () => {
 		expect(p.step({ x: -12.9, y: 0, z: 5.3 }, true)?.kind).toBe('back');
 	});
 
-	it('is left alone in a doorway', () => {
+	it('is left alone in a doorway, and far out where the browser tests go for open space', () => {
 		expect(pits().step({ x: 0, y: 0, z: 8.3 }, false)).toBeNull();
+		expect(pits().step({ x: 200, y: 0, z: 200 }, false)).toBeNull();
 	});
 });

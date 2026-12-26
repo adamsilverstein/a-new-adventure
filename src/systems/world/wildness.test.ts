@@ -20,10 +20,10 @@ describe('landmarks', () => {
 		for (const room of Object.values(ROOMS)) if (room.area !== 'village') expect(LANDMARKS[room.id], room.id).toBeDefined();
 	});
 
-	it('never puts the same first landmark in two rooms with a door between them', () => {
-		for (const room of Object.values(ROOMS)) {
-			const mine = LANDMARKS[room.id]?.[0];
-			if (mine) for (const door of room.doors) expect(LANDMARKS[door.to]?.[0], `${room.id} and ${door.to}`).not.toBe(mine);
-		}
+	it('never puts the same landmark in two rooms with a door between them', () => {
+		const shared = Object.values(ROOMS).flatMap((room) =>
+			room.doors.flatMap((door) => (LANDMARKS[room.id] ?? []).filter((mine) => mine && LANDMARKS[door.to]?.includes(mine)).map((mine) => `${room.id} and ${door.to}: ${mine}`)),
+		);
+		expect(shared).toEqual([]);
 	});
 });

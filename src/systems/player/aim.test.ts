@@ -60,6 +60,13 @@ describe('MouseAim (#211)', () => {
 		expect(aim.active(4.2, 'keyboard', false)).toBe(true);
 	});
 
+	it('rule 2 holds when the mouse moves in the very step the key is pressed (#606)', () => {
+		const aim = new MouseAim();
+		aim.observe({ x: 0, y: 0 }, 3, false);
+		aim.observe(parked, 3.1, true);
+		expect(aim.active(3.2, 'keyboard', false)).toBe(false);
+	});
+
 	it('rule 3: a click always aims at the cursor, however long the mouse has sat still', () => {
 		const aim = new MouseAim();
 		aim.observe(parked, 0, false);

@@ -38,7 +38,7 @@ try {
 	// The generation card: no skipIntro, so it shows on boot.
 	if (!only || only === 'card') {
 		const page = await newPage();
-		await page.goto(url(`kingdom=setpiece-card-${label}&room=village`));
+		await page.goto(url(`title=0&kingdom=setpiece-card-${label}&room=village`));
 		await page.waitForFunction(() => window.__game?.hud?.card, null, { timeout: 90_000 });
 		await settle(page);
 		await page.screenshot({ path: `${out}/card-${label}.png` });

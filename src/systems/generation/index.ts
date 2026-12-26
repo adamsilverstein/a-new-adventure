@@ -42,6 +42,17 @@ interface GenerationSlice {
 	 * the count again (#392). Emptied at the handoff. Absent in older saves.
 	 */
 	run?: RunSoFar;
+	/**
+	 * A handoff applied behind the title and not yet told, so a reload there still tells it when play starts (#580).
+	 * Absent the rest of the time.
+	 */
+	untold?: Applied;
+}
+
+/** What a handoff did, for `announceChanges`. */
+interface Applied {
+	changes: Required<RoomChange>[];
+	region: RegionEvent | null;
 }
 
 interface RunSoFar {
@@ -153,9 +164,10 @@ export function createGenerationSystem(): GameSystem {
 	}
 
 	/** Make the pending heir current: new generation, changed rooms, refilled chest. Returns the changes made, with `from` filled in. */
-	function applyHandoff(): { changes: Required<RoomChange>[]; region: RegionEvent | null } {
+	/** `later`: the title is up, so what it did is kept in the save until it can be told. */
+	function applyHandoff(later = false): Applied {
 		const next = slice.pending;
-		if (!next) return { changes: [], region: null };
+		if (!next) return slice.untold ?? { changes: [], region: null };
 		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
@@ -175,12 +187,14 @@ export function createGenerationSystem(): GameSystem {
 		// The fallen heir's deeds and run are spent; the next heir starts with none.
 		slice.deeds = {};
 		delete slice.run;
+		const applied: Applied = { changes: made, region: next.region?.event ?? null };
+		if (later) slice.untold = applied;
 		ctx.kingdom.save();
-		return { changes: made, region: next.region?.event ?? null };
+		return applied;
 	}
 
 	/** The river's turn, then one `room:changed` per change, after `generation:started` so listeners see the new generation. */
-	function announceChanges({ changes, region }: ReturnType<typeof applyHandoff>): void {
+	function announceChanges({ changes, region }: Applied): void {
 		const { generation } = ctx.kingdom.get();
 		if (region) ctx.bus.emit('region:event', region);
 		for (const { roomId, from, stateId, reason } of changes) ctx.bus.emit('room:changed', { roomId, from, to: stateId, generation, reason });
@@ -263,7 +277,7 @@ export function createGenerationSystem(): GameSystem {
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
-				const applied = applyHandoff();
+				const applied = applyHandoff(c.options.title);
 				const save = c.kingdom.get();
 				if (save.generation === 1 && !save.inheritedChest.itemId && !save.inheritedChest.opened) {
 					c.kingdom.update((s) => {
@@ -272,10 +286,19 @@ export function createGenerationSystem(): GameSystem {
 				}
 				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
 				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
-				announceGeneration();
-				announceChanges(applied);
-				stashes.resume();
-				startRun();
+				const begin = () => {
+					announceGeneration();
+					announceChanges(applied);
+					if (slice.untold) {
+						delete slice.untold;
+						c.kingdom.save();
+					}
+					stashes.resume();
+					startRun();
+				};
+				// The title (#580) reads the save this has just brought up to date, and play waits for it.
+				if (c.options.title) c.bus.on('title:closed', begin);
+				else begin();
 			});
 
 			// A cracked wall also reports wall:broken; count it once. Brambles weigh less (see BRAMBLES_PER_SMASH).

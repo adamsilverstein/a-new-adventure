@@ -165,7 +165,7 @@ test.describe('the pointer', () => {
 		expect((await pointer(page)).seconds).toBeGreaterThan(before + 4);
 
 		// Without skipIntro, the card holds the screen for two seconds of real time.
-		await page.goto('/?seed=1&kingdom=pointer-card&renderer=none');
+		await page.goto('/?seed=1&title=0&kingdom=pointer-card&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('generation:started'));
 		const under = await page.evaluate(() => {
 			const g = window.__game as unknown as Hook;

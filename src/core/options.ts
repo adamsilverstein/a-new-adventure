@@ -8,6 +8,8 @@ export interface GameOptions {
 	seed: number;
 	/** ?skipIntro=1 - skip the generation card and give control at once. */
 	skipIntro: boolean;
+	/** The title screen (#580) comes up before the first run, and play waits for its `title:closed`. Off with skipIntro, or ?title=0. */
+	title: boolean;
 	/** ?kingdom=name - which save slot to use. Default `default`. */
 	kingdom: string;
 	/** ?fresh=1 - wipe the kingdom save before booting (tests use this). */
@@ -42,6 +44,7 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 	return {
 		seed,
 		skipIntro: flag('skipIntro'),
+		title: !flag('skipIntro') && p.get('title') !== '0',
 		kingdom: p.get('kingdom') || 'default',
 		fresh: flag('fresh'),
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',

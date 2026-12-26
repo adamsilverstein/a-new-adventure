@@ -8,6 +8,13 @@ describe('parseOptions', () => {
 		expect(parseOptions('', true).skipIntro).toBe(false);
 	});
 
+	it('shows the title unless the intro is skipped or it is turned off, and always in a release build', () => {
+		expect(parseOptions('', true).title).toBe(true);
+		expect(parseOptions('?skipIntro=1', true).title).toBe(false);
+		expect(parseOptions('?title=0', true)).toMatchObject({ title: false, skipIntro: false });
+		expect(parseOptions('?skipIntro=1&title=0', false).title).toBe(true);
+	});
+
 	it('ignores every flag when test flags are disabled (release builds)', () => {
 		const o = parseOptions('?seed=123&skipIntro=1&kingdom=test&fresh=1&room=cellar', false);
 		expect(o).toMatchObject({ skipIntro: false, kingdom: 'default', fresh: false, room: null, renderer: 'webgl' });

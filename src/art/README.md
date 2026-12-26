@@ -103,7 +103,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
 | Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
-| Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
+| Nature | `tree`, `grove` (fills a block), `treeLine` (wooded boundary, with a landmark if asked), `woods` (what stands beyond a room's boundaries), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
 | Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
 Stone and wood are built from two sets of parts, so new pieces should start there:
@@ -122,9 +122,13 @@ The village's structures live in `kit/buildings/`, built from a few shared parts
 - A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
 - `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
 
+Trees and bushes come in kinds, in `kit/trees.ts`: `addSpecies` draws one of `SPECIES` (round, oak, birch, cedar, poplar, alder, apple, fir, spire, scots, snag) and `addShrub` one of `BUSHES`. `grove`, `treeLine` and `thicket` take a habitat, `{ region, wild }`, which picks the kinds that grow there; world/ passes `wildness(roomId)`, 0 at the village to 1 at the end of the river. The further out, the cooler the leaves and the more moss, ivy, lichen and dead wood. A block's id can name its kind (`oak-nw`, `apple-3`, `alder-s`). Tell a new kind apart by its outline from above, then by colour.
+
+`kit/landmarks.ts` has the big pieces a room is known by (a hollow oak, an arch, a crag, giant toadstools, a heron's nest, a boat's ribs). They stand in a tall boundary with a `side`, over the boundary's own collider and never further into the room (tested). `LANDMARKS` in `world/wildness.ts` says which room has which.
+
 Everything leafy is built from `kit/foliage.ts`: `addClump` (a dark core shingled with folded leaves), `addTrunk` (ridged bark and roots), `limb`, `addPineBoughs`, `addBriar`, and the tufts and ferns of `scatter`. Its leaves are single-sided and face outwards, so a shape that will be seen from behind needs `materials.cloth`. A forest room has about 80 m of `treeLine` at up to 300 triangles a metre (tested), drawn twice with shadows, so spend detail on single trees (`rich`) before boundaries.
 
-Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. `pot`, `crate` and `barrel` each come in three kinds, picked by the seed. Budget: under 900 triangles for a thing the heir breaks, 3,000 for a chest (tested).
+Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. The seed picks one of eight kinds of `pot`, six of `crate` and eight of `barrel`: three plain ones each, and the rest from `kit/vessels.ts`. Every kind fits the same collider, and the habitat picks its clay, its load and how weathered and overgrown it is. A crate with `userData.open` has no lid, so it cracks along its top rails. Budget: under 900 triangles for a plain thing the heir breaks near home, 1,500 for any kind anywhere, 3,000 for a chest (tested).
 
 ### Loot (`loot.ts`)
 
@@ -189,7 +193,7 @@ npm run art:heir        # the heir close up in every clip, at three ages, to che
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
-KIT_SET=plants npm run art:kit -- <outDir>       # trees, bushes and scatter, burnt ones too
+KIT_SET=plants npm run art:kit -- <outDir>       # every kind of tree and bush, landmarks, boundaries and scatter, burnt ones too
 KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, chests shut and open
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights

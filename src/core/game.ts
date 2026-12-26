@@ -87,14 +87,23 @@ export async function createGame(
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
 	let draw = true;
+	// Behind the title there is no run yet, so nothing is simulated until it goes.
+	let titled = options.title;
+	input.keepsTab = !titled;
+	bus.on('title:closed', () => {
+		titled = false;
+		input.keepsTab = true;
+	});
 	const quality = createQuality(ctx, render.setQuality);
 	const loop = new FixedLoop(time, {
 		beginFrame: (realDtMs) => {
 			input.poll();
-			// Hand-stepped test frames don't draw, so they say nothing about the frame rate.
-			if (draw) quality?.frame(realDtMs);
+			// Hand-stepped test frames don't draw, so they say nothing about the frame rate. Nor do the title's: it
+			// draws another scene, and would use up the frames the governor lets the first room settle in.
+			if (draw && !titled) quality?.frame(realDtMs);
 		},
 		step: (dt) => {
+			if (titled) return input.nextStep();
 			for (const system of systems) system.update?.(dt);
 			physics.world.timestep = dt;
 			physics.world.step();
@@ -102,7 +111,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !setPieces?.render()) render.draw(realDt);
+			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) render.draw(realDt);
 		},
 	});
 
@@ -158,7 +167,8 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 		apply(governor.pixelRatio(), shadows, air);
 		ctx.bus.emit('quality:changed', { level: governor.level, pixelRatio: governor.pixelRatio(), shadows, frameMs: governor.snapshot().frameMs });
 	};
-	ctx.debug.expose('quality', () => governor.snapshot());
+	let framesSeen = 0;
+	ctx.debug.expose('quality', () => ({ ...governor.snapshot(), framesSeen }));
 	ctx.debug.action('setQuality', ((level: number) => set(level)) as never);
 	const pinned = ctx.options.quality;
 	if (pinned !== 'auto') {
@@ -167,6 +177,7 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 	}
 	return {
 		frame(ms) {
+			framesSeen++;
 			if (governor.frame(ms)) set(governor.level);
 		},
 	};

@@ -35,7 +35,7 @@ export interface HouseLook {
 	/** Where the chimney stands, x and z, and its size. */
 	chimney: [number, number, number];
 	pots?: boolean;
-	/** Something stands against the +x end: its wall is left plain, since its timbers would only show once the house fades. */
+	/** Something stands against the -x end: its wall is left plain, since its timbers would only show once the house fades. */
 	joined?: boolean;
 }
 
@@ -62,11 +62,11 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 
 	// Footing and walls. Only the three sides the camera can see are dressed.
 	p.add(sleeve(w + 0.06, foot, d + 0.06), { color: MORTAR, at: [0, foot / 2, 0] });
-	p.add(sleeve(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03 });
+	p.add(sleeve(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03, solidOnly: !!look });
 	const footing = { y0: 0, y1: foot, course: 0.3, stone: 0.95, proud: 0.05 };
 	courses(p, { ...front, out: d / 2 + 0.03 }, { ...footing, t0: -w / 2 - 0.05, t1: w / 2 + 0.05 });
 	/** The ends with nothing against them. */
-	const open = look?.joined ? sides.slice(1) : sides;
+	const open = look?.joined ? sides.slice(0, 1) : sides;
 	for (const f of open) courses(p, { ...f, out: w / 2 + 0.03 }, { ...footing, t0: -d / 2 - 0.05, t1: d / 2 + 0.05 });
 
 	// The roof first, for the gable's shape.
@@ -77,7 +77,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	const len = (along ? w : d) + 0.75;
 	const rise = span * (look?.pitch ?? 0.42);
 	const eave = h - 0.1;
-	gableRoof(p, { len, span, eave, rise, sag: Math.min(0.22, len * 0.018), style: thatch ? 'thatch' : 'tile', colours: thatch ? STRAW : (look?.tiles ?? pick(rng, TILES)), turned: !along, ridge: look?.ridge, deck: look?.deck, mossy: look?.mossy, tile: thatch ? undefined : (look?.tile ?? [Math.max(0.56, len * 0.058), 0.58]) });
+	gableRoof(p, { len, span, eave, rise, sag: Math.min(0.22, len * 0.018), style: thatch ? 'thatch' : 'tile', colours: thatch ? STRAW : (look?.tiles ?? pick(rng, TILES)), turned: !along, ridge: look?.ridge, deck: look?.deck, mossy: look?.mossy, tilesOnlyFaded: !!look, tile: thatch ? undefined : (look?.tile ?? [Math.max(0.56, len * 0.058), 0.58]) });
 
 	// Gable ends, up to just under the roof.
 	const under = (off: number) => eave + rise * (1 - (2 * off) / span) - 0.1;
@@ -85,7 +85,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	for (const g of gables) {
 		const half = across / 2 - 0.02;
 		const wall = new Soup().quad([-half, h, 0], [half, h, 0], [half, under(half), 0], [-half, under(half), 0]).tri([-half, under(half), 0], [half, under(half), 0], [0, under(0), 0]);
-		on(p, g, wall.geometry(), { color: PALETTE.plasterShade, top: plaster, at: [0, 0, -0.012], tint: 0.03 });
+		on(p, g, wall.geometry(), { color: PALETTE.plasterShade, top: plaster, at: [0, 0, -0.012], tint: 0.03, solidOnly: !!look });
 	}
 
 	// Timber frame. Every beam is hewn a little out of true, so none lies flat on another.
@@ -148,7 +148,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	}
 
 	if (!look) chimney(p, along ? w * 0.28 : 0, along ? -d * 0.1 : -d * 0.28, h, eave + rise);
-	else chimney(p, look.chimney[0], look.chimney[1], h, eave + rise, look.chimney[2], look.pots ?? true, STONES[0]);
+	else chimney(p, look.chimney[0], look.chimney[1], h, eave + rise, look.chimney[2], look.pots ?? true, true);
 	// Ivy up the corner away from the door.
 	const side = doorBay < bays / 2 ? 1 : -1;
 	ivy(p, front, { t: side * (w / 2 - 0.32), y: h - 0.15, w: 0.85, h: (h - foot) * 0.95, n: 22 });
@@ -213,12 +213,12 @@ function window(p: Parts, f: Face, x: number, y: number, shutter: number, box: b
 	}
 }
 
-/** A fieldstone stack through the roof at (x, z), `size` times the usual width, with a slab round its top and two clay pots. Its `core` shows below the stones once the house fades, and a dark one hides the heir. */
-function chimney(p: Parts, x: number, z: number, from: number, ridge: number, size = 1, pots = true, core: number = MORTAR): void {
+/** A fieldstone stack through the roof at (x, z), `size` times the usual width, with a slab round its top and two clay pots. */
+function chimney(p: Parts, x: number, z: number, from: number, ridge: number, size = 1, pots = true, solidOnly = false): void {
 	const { rng } = p;
 	const s = 0.62 * size;
 	const top = ridge + 0.55;
-	p.add(sleeve(s, top - from, s), { color: core, at: [x, (from + top) / 2, z] });
+	p.add(sleeve(s, top - from, s), { color: MORTAR, at: [x, (from + top) / 2, z], solidOnly });
 	for (const yaw of [0, Math.PI / 2, -Math.PI / 2]) courses(p, { yaw, out: s / 2, cx: x, cz: z }, { t0: -s / 2, t1: s / 2, y0: ridge - 0.65, y1: top, course: 0.24, stone: 0.34, proud: 0.05 });
 	p.add(block(rng, s + 0.24, 0.13, s + 0.24, 0.035), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [x, top - 0.02, z] });
 	if (pots) for (const k of [-1, 1]) {

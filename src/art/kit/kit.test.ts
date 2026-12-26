@@ -1,3 +1,4 @@
+import { RIG, rigOffset } from '../../systems/camera/framing';
 import { Box3, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
@@ -296,6 +297,44 @@ describe('kit', () => {
 			}
 		}
 		expect(shapes.size).toBe(12);
+	});
+
+	it('leaves decks and cores out of a faded neighbour, and every other piece as it was', () => {
+		for (const kind of ['inn', 'cottage', 'smithy'] as const) {
+			const mesh = meshes(kit.neighbour({ kind, w: 11, d: 5, h: 3.5, seed: 4 }))[0]!;
+			const colour = mesh.geometry.getAttribute('color');
+			expect(colour.itemSize, kind).toBe(4);
+			expect(colour.count, kind).toBe(mesh.geometry.getAttribute('position').count);
+			const kept = new Set(Array.from({ length: colour.count }, (_, i) => colour.getW(i)));
+			expect([...kept].sort(), kind).toEqual([0, 1]);
+		}
+		// Opacity per vertex is a second shader, so only pieces that need it carry it.
+		for (const piece of [kit.house({ w: 9, d: 6, h: 3.2, seed: 4 }), kit.yardWall({ w: 14, d: 0.5, h: 3, seed: 4 })]) expect(meshes(piece)[0]!.geometry.getAttribute('color').itemSize).toBe(3);
+	});
+
+	it('dims the heir behind a neighbour less than behind the family\'s house', () => {
+		const { x, y, z } = rigOffset(RIG);
+		/** How much of the heir's contrast is left, for a heir standing just behind the block, averaged along it. */
+		const left = (piece: Object3D, w: number, d: number) => {
+			piece.updateMatrixWorld(true);
+			const ray = new Raycaster();
+			const seen: number[] = [];
+			for (let at = -w / 2 + 0.5; at <= w / 2 - 0.5; at += 0.5) for (let up = 0.2; up < 1.8; up += 0.3) {
+				const heir = new Vector3(at, up, -d / 2 - 1);
+				const eye = new Vector3(at + x, y, heir.z + z);
+				ray.set(eye, heir.clone().sub(eye).normalize());
+				ray.far = heir.distanceTo(eye);
+				seen.push(ray.intersectObject(piece).reduce((k, { object, face }) => {
+					const colour = (object as Mesh).geometry.getAttribute('color');
+					return k * (1 - 0.22 * (colour.itemSize === 4 ? colour.getW(face!.a) : 1));
+				}, 1));
+			}
+			return seen.reduce((a, b) => a + b, 0) / seen.length;
+		};
+		for (const [kind, w, d] of [['smithy', 12, 4], ['cottage', 10, 5], ['inn', 10, 5]] as const) for (const seed of [1, 2, 3]) {
+			const f = { w, d, h: 3.5, seed };
+			expect.soft(left(kit.neighbour({ kind, ...f }), w, d), `${kind} ${seed}`).toBeGreaterThan(left(kit.house(f), w, d));
+		}
 	});
 
 	it('keeps the neighbours within their blocks\' eaves', () => {

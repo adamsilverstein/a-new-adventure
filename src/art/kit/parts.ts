@@ -20,6 +20,11 @@ export interface PartOptions {
 	at?: V3;
 	rot?: V3;
 	scale?: V3;
+	/**
+	 * Gone while the piece is faded to show the heir behind it: roof decks and wall cores, which nobody sees
+	 * until then, and each of which would dim the heir once more. Drawn as usual otherwise.
+	 */
+	solidOnly?: boolean;
 	/** Skip `Parts.recolour` for this part (embers stay bright on a burnt piece). */
 	keep?: boolean;
 }
@@ -51,6 +56,8 @@ export class Parts {
 	origin: V3 = [0, 0, 0];
 	private positions: number[] = [];
 	private colours: number[] = [];
+	/** Opacity per vertex, which three.js applies to see-through materials only. Null until a part needs it. */
+	private alphas: number[] | null = null;
 	private parts = 0;
 
 	constructor(seed = 1) {
@@ -85,6 +92,8 @@ export class Parts {
 		const tint = o.tint ?? 0.06;
 		const count = index ? index.count : pos.count;
 		const out = this.positions;
+		if (o.solidOnly) this.alphas ??= new Array<number>(out.length / 3).fill(1);
+		if (this.alphas) for (let i = 0; i < count; i++) this.alphas.push(o.solidOnly ? 0 : 1);
 		const col = this.colours;
 		for (let t = 0; t < count; t += 3) {
 			const k = 1 + (this.rng.next() * 2 - 1) * tint;
@@ -108,13 +117,16 @@ export class Parts {
 		const geometry = new BufferGeometry();
 		if (this.positions.length) {
 			geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
-			geometry.setAttribute('color', new Float32BufferAttribute(this.colours, 3));
+			const { alphas, colours } = this;
+			if (alphas) geometry.setAttribute('color', new Float32BufferAttribute(alphas.flatMap((a, i) => [colours[i * 3]!, colours[i * 3 + 1]!, colours[i * 3 + 2]!, a]), 4));
+			else geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
 			// Flat normals per triangle: the material shades flat anyway; shadows' normal bias uses these.
 			geometry.computeVertexNormals();
 			geometry.computeBoundingSphere();
 		}
 		this.positions = [];
 		this.colours = [];
+		this.alphas = null;
 		this.parts = 0;
 		const mesh = new Mesh(geometry, material);
 		mesh.name = name;

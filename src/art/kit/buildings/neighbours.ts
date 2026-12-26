@@ -89,52 +89,52 @@ function inn(p: Parts, f: Footprint): void {
 
 /** Low thatch, and a stork that nests on the wide chimney at its end. */
 function cottage(p: Parts, f: Footprint): void {
-	const x = f.w * 0.36;
+	const x = f.w * 0.28;
+	const z = -f.d * 0.1;
 	const pitch = 0.45;
-	raiseHouse(p, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, 0, 1.35], pots: false });
+	raiseHouse(p, f, { style: 'thatch', pitch, shutter: 0x9a4f3c, chimney: [x, z, 1.25], pots: false });
 	const { rng } = p;
 	const top = f.h - 0.1 + (f.d + 0.9) * pitch + 0.66;
-	p.add(lumpy(new CylinderGeometry(0.62, 0.42, 0.26, 9), 0.12, 5), { color: 0x4a3826, top: 0x8a7048, at: [x, top + 0.12, 0] });
+	p.add(lumpy(new CylinderGeometry(0.62, 0.42, 0.26, 9), 0.12, 5), { color: 0x4a3826, top: 0x8a7048, at: [x, top + 0.12, z] });
 	for (let i = 0; i < 16; i++) {
 		const a = i * 2.4;
-		p.add(beam(rng, 0.62, 0.035, 0.035, 0.008), { color: pick(rng, [0x6a5236, 0x8a7048, 0x55402a]), at: [x + Math.cos(a) * 0.42, top + 0.12 + rng.next() * 0.15, Math.sin(a) * 0.42], rot: [0, -a + 1.3 + jig(rng, 0.3), jig(rng, 0.25)] });
+		p.add(beam(rng, 0.62, 0.035, 0.035, 0.008), { color: pick(rng, [0x6a5236, 0x8a7048, 0x55402a]), at: [x + Math.cos(a) * 0.42, top + 0.12 + rng.next() * 0.15, z + Math.sin(a) * 0.42], rot: [0, -a + 1.3 + jig(rng, 0.3), jig(rng, 0.25)] });
 	}
 	const y = top + 0.24;
 	const legs = { color: 0xc8503a, tint: 0.04 };
-	for (const s of [-1, 1]) p.add(beam(rng, 0.035, 0.42, 0.035, 0.004), { ...legs, at: [x + s * 0.06, y + 0.2, 0] });
-	p.add(lumpy(new SphereGeometry(0.2, 7, 5), 0.05, 4), { color: 0xd8d4c8, top: 0xf8f4ea, at: [x, y + 0.52, 0], scale: [1.35, 0.85, 0.85], rot: [0, 0, 0.25] });
-	p.add(beam(rng, 0.34, 0.1, 0.24, 0.02), { color: 0x24222a, at: [x + 0.24, y + 0.47, 0], rot: [0, 0, -0.25] });
-	p.add(beam(rng, 0.075, 0.38, 0.075, 0.008), { color: 0xf4f0e6, at: [x - 0.24, y + 0.76, 0], rot: [0, 0, 0.25] });
-	p.add(lumpy(new SphereGeometry(0.095, 6, 5), 0.04, 6), { color: 0xf8f4ea, at: [x - 0.3, y + 0.97, 0] });
-	p.add(new CylinderGeometry(0.004, 0.035, 0.36, 4), { ...legs, at: [x - 0.5, y + 0.92, 0], rot: [0, 0, 1.72] });
+	for (const s of [-1, 1]) p.add(beam(rng, 0.035, 0.42, 0.035, 0.004), { ...legs, at: [x + s * 0.06, y + 0.2, z] });
+	p.add(lumpy(new SphereGeometry(0.2, 7, 5), 0.05, 4), { color: 0xd8d4c8, top: 0xf8f4ea, at: [x, y + 0.52, z], scale: [1.35, 0.85, 0.85], rot: [0, 0, 0.25] });
+	p.add(beam(rng, 0.34, 0.1, 0.24, 0.02), { color: 0x24222a, at: [x + 0.24, y + 0.47, z], rot: [0, 0, -0.25] });
+	p.add(beam(rng, 0.075, 0.38, 0.075, 0.008), { color: 0xf4f0e6, at: [x - 0.24, y + 0.76, z], rot: [0, 0, 0.25] });
+	p.add(lumpy(new SphereGeometry(0.095, 6, 5), 0.04, 6), { color: 0xf8f4ea, at: [x - 0.3, y + 0.97, z] });
+	p.add(new CylinderGeometry(0.004, 0.035, 0.36, 4), { ...legs, at: [x - 0.5, y + 0.92, z], rot: [0, 0, 1.72] });
 }
 
-/** A tiled house with a low plank workshop against it, under silver shingles, and a big chimney at the other end. */
+/** A tiled house with a low plank workshop against it, under silver shingles, at its west end: the camera never
+ * looks at it from further west, so the tall roof doesn't lean over whoever is behind the low one. */
 function smithy(p: Parts, f: Footprint): void {
 	const { rng } = p;
 	const wing = f.w * 0.38;
 	const main = f.w - wing;
-	const joint = f.w / 2 - wing;
-	p.origin = [-wing / 2, 0, 0];
-	raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: [-main * 0.3, -0.3, 1.5], joined: true });
-	p.origin = [joint + wing / 2, 0, 0];
+	p.origin = [wing / 2, 0, 0];
+	raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: [f.w * 0.28 - wing / 2, -f.d * 0.1, 1.3], joined: true });
+	p.origin = [-main / 2, 0, 0];
 	const h = f.h * 0.68;
 	const foot = 0.4;
 	const front: Face = { yaw: 0, out: f.d / 2 - 0.12 };
-	const side: Face = { yaw: Math.PI / 2, out: wing / 2 - 0.04 };
+	const side: Face = { yaw: -Math.PI / 2, out: wing / 2 - 0.04 };
 	const deep = f.d - 0.24;
-	// Its core is as pale as its boards, and open to the house: once the roof fades, dark layers here would hide the heir.
-	p.add(sleeve(wing - 0.08, h, deep, false), { color: 0x75593e, top: 0x927656, at: [0, h / 2, 0] });
-	courses(p, front, { t0: -wing / 2, t1: wing / 2 - 0.04, y0: 0, y1: foot, course: 0.4, stone: 0.8 });
+	p.add(sleeve(wing - 0.08, h, deep), { color: 0x3a281a, top: 0x5c4230, at: [0, h / 2, 0], solidOnly: true });
+	courses(p, front, { t0: 0.04 - wing / 2, t1: wing / 2, y0: 0, y1: foot, course: 0.4, stone: 0.8 });
 	courses(p, side, { t0: -deep / 2, t1: deep / 2, y0: 0, y1: foot, course: 0.4, stone: 0.8 });
 	const boards = Math.round(wing / 0.36);
 	for (let i = 0; i < boards; i++) on(p, front, batten(rng, wing / boards - 0.02, h - foot, 0.04, 0.008), { color: pick(rng, [0x75593e, 0x674c34, 0x846848]), top: 0x927656, tint: 0.1, at: [-wing / 2 + ((i + 0.5) * wing) / boards, foot + (h - foot) / 2, 0] });
 	const span = f.d + 0.5;
 	// Steep enough that the far slope is turned from the camera: a second layer over the heir.
 	const rise = span * 0.44;
-	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tile: [0.62, 0.7], mossy: 0.22 });
+	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tilesOnlyFaded: true, tile: [0.62, 0.7], mossy: 0.22 });
 	const gable = new Soup().tri([-deep / 2, h, 0], [deep / 2, h, 0], [0, h + rise - 0.25, 0]).geometry();
-	on(p, side, gable, { color: 0x674c34, top: 0x846848, at: [0, 0, 0] });
+	on(p, side, gable, { color: 0x674c34, top: 0x846848, at: [0, 0, 0], solidOnly: true });
 	// The forge: its glow behind a wide hatch, propped open.
 	on(p, front, new BoxGeometry(1.5, 0.72, 0.05), { color: 0xb8401c, top: 0xffa03c, tint: 0.05, at: [0.1, foot + 0.72, 0.045] });
 	for (const s of [-1, 1]) on(p, front, batten(rng, 0.12, 0.9, 0.12), { color: PALETTE.timberDark, at: [0.1 + s * 0.8, foot + 0.72, 0.02] });

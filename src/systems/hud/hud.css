@@ -2,14 +2,20 @@
  * HUD overlay. Sized in em so --text-scale (on #overlay) scales everything.
  * Every state reads by shape, size or value as well as hue: hearts empty to an
  * outline, the pouch grows and strains, the low-heart warning pulses.
+ *
+ * The look is the family tapestry (#580, @art/ui). What is always on screen has
+ * no panel, only a dark edge, so it hides as little of the field as it can. The
+ * woven border is kept for finds and the ancestors' notes.
  */
 .ana-hud {
-	--hud-fg: #f4efe6;
-	--hud-heart: #e5484d;
-	--hud-heart-empty: #f4efe6;
-	--hud-gold: #f0c35a;
+	--hud-fg: var(--ui-linen);
+	--hud-heart: #dd3322;
+	/* The guardian's health: the pale blue of an enemy's outline in the room. Red is the heir's own hearts, and danger. */
+	--hud-foe: #7fd8ff;
+	--hud-gold: var(--ui-gold);
 	--hud-risk: #ff8a3d;
-	--hud-panel: #15131acc;
+	--hud-panel: #1a1428e0;
+	--hud-key: #3a3058;
 
 	/* Inside the notch and the home indicator (#429); the veil alone reaches the edges. */
 	position: absolute;
@@ -18,8 +24,20 @@
 	container: hud / size;
 	pointer-events: none;
 	color: var(--hud-fg);
+	font-family: var(--ui-text);
+	font-weight: 500;
 	text-shadow: 0 0.06em 0.12em #000;
-	font-variant-numeric: tabular-nums;
+	font-variant-numeric: lining-nums tabular-nums;
+}
+
+/* Words straight on the field: an edge of night all round, which holds on grass, stone and roof tiles alike. */
+.hud-tl,
+.hud-tr,
+.hud-guardian-name,
+.hud-guardian-outcome {
+	-webkit-text-stroke: 0.22em var(--ui-night);
+	paint-order: stroke fill;
+	text-shadow: none;
 }
 
 /* Colour-safe palette: blue-violet and amber, never a red/green pair. */
@@ -27,6 +45,9 @@
 	--hud-heart: #ffffff;
 	--hud-risk: #ffb000;
 	--hud-gold: #ffd166;
+	/* The heart is white, so its shine and shade go too. */
+	--i-l: #ffffff;
+	--i-r: #bbbbcc;
 }
 
 .ana-hud svg {
@@ -46,13 +67,17 @@
 
 .hud-hearts {
 	display: flex;
-	gap: 0.2em;
 }
 
+/* 12 by 10 pixels at 3 px each. Neighbours share a column of edge, so the row is no wider than it needs to be. */
 .hud-heart {
 	position: relative;
-	inline-size: 2em;
-	block-size: 2em;
+	inline-size: 2.25em;
+	block-size: 1.875em;
+}
+
+.hud-heart + .hud-heart {
+	margin-inline-start: -0.1875em;
 }
 
 .hud-heart svg {
@@ -60,35 +85,30 @@
 	inset: 0;
 	inline-size: 100%;
 	block-size: 100%;
-	filter: drop-shadow(0 0.06em 0.08em #000);
 }
 
+/* A part container (fractional max hearts) shows only its share of outline. */
 .hud-heart .hud-heart-empty {
-	fill: none;
-	stroke: var(--hud-heart-empty);
-	stroke-width: 1.6;
-	opacity: 0.75;
-	/* A part container (fractional max hearts) shows only its share of outline. */
 	clip-path: inset(0 calc((1 - var(--cap, 1)) * 100%) 0 0);
 }
 
 /* A part container is also dashed, so a short heart doesn't read as a lost one. */
 .hud-heart[data-cap='part'] .hud-heart-empty {
-	stroke-dasharray: 2 1.5;
+	--i-w: var(--ui-night);
+}
+
+/* Clipping leaves a part container without a right edge: a one-pixel shadow of what is left draws it, in the dark too. */
+.hud-heart[data-cap='part'] {
+	filter: drop-shadow(0.1875em 0 0 var(--ui-linen));
 }
 
 /* A part-filled heart is clipped from the right, so half a heart is literally half. */
 .hud-heart .hud-heart-full {
-	color: var(--hud-heart);
+	--i-R: var(--hud-heart);
+
 	clip-path: inset(0 calc((1 - var(--fill, 1)) * 100%) 0 0);
-	stroke: #0008;
-	stroke-width: 1;
 }
 
-:root[data-colour-safe='true'] .hud-heart-full {
-	stroke: #000;
-	stroke-width: 1.4;
-}
 
 .hud-heart.hud-lost {
 	animation: hud-lost 0.45s ease-out;
@@ -123,9 +143,8 @@
 }
 
 .hud-bag {
-	inline-size: 1.4em;
-	block-size: 1.4em;
-	color: var(--hud-gold);
+	inline-size: 1.375em;
+	block-size: 1.25em;
 	transform-origin: 50% 90%;
 	transition: scale 0.25s ease-out;
 }
@@ -156,19 +175,17 @@
 	margin-inline-start: 0.3em;
 }
 
-/* At risk: the bag strains (a thick dashed outline, so it reads in greyscale) and wobbles. */
+/* At risk: the bag's edge turns hot and it wobbles, and the count gets a dashed box, so it reads in greyscale. */
 .hud-pouch[data-risk='true'] .hud-bag {
-	stroke: var(--hud-risk);
-	stroke-width: 2.2;
-	stroke-dasharray: 2 1.5;
-	paint-order: stroke;
+	--i-k: var(--hud-risk);
+
 	animation: hud-strain 0.7s ease-in-out infinite;
 }
 
 .hud-pouch[data-risk='true'] .hud-pouch-count {
 	padding: 0 0.3em;
 	border: 0.12em dashed var(--hud-risk);
-	border-radius: 0.3em;
+	background: var(--hud-panel);
 }
 
 .hud-pouch.hud-gain .hud-pouch-count,
@@ -178,9 +195,8 @@
 }
 
 .hud-house {
-	inline-size: 1.2em;
-	block-size: 1.2em;
-	opacity: 0.85;
+	inline-size: 1.25em;
+	block-size: 1.125em;
 }
 
 .hud-tr {
@@ -195,9 +211,8 @@
 }
 
 .hud-crown {
-	inline-size: 1.4em;
-	block-size: 1.4em;
-	color: var(--hud-gold);
+	inline-size: 1.6875em;
+	block-size: 1.125em;
 }
 
 .hud-gen {
@@ -207,8 +222,7 @@
 
 .hud-heir {
 	grid-column: 1 / -1;
-	font-size: 0.9em;
-	opacity: 0.85;
+	font-weight: 700;
 }
 
 .hud-toasts {
@@ -222,16 +236,16 @@
 	padding-inline: 5.5em;
 }
 
+/* A find: one of the few things that earns the woven border. */
 .hud-item {
 	display: flex;
 	align-items: center;
-	gap: 0.5em;
-	padding: 0.4em 1em;
-	border: 0.12em solid var(--hud-gold);
-	border-radius: 2em;
-	background: var(--hud-panel);
-	font-size: 1.1em;
-	font-weight: 700;
+	gap: 0.6em;
+	padding: 0.3em 0.8em;
+	border: calc(9 * var(--ui-stitch)) solid var(--ui-family);
+	border-image: var(--ui-woven) 9 / calc(9 * var(--ui-stitch)) round;
+	background: var(--ui-cloth, none) 0 0 / calc(4 * var(--ui-stitch)) var(--ui-ground);
+	image-rendering: pixelated;
 }
 
 .hud-item-text {
@@ -239,20 +253,24 @@
 }
 
 .hud-item-desc {
-	font-size: 0.8em;
-	font-weight: 400;
+	font-size: 0.95em;
+}
+
+.hud-item-name {
+	color: var(--hud-gold);
+	font: 400 1.4em/1.1 var(--ui-names);
 }
 
 .hud-star {
-	inline-size: 1.3em;
-	block-size: 1.3em;
-	color: var(--hud-gold);
+	flex: none;
+	inline-size: 1.6875em;
+	block-size: 1.6875em;
 }
 
 /* First-run controls and the Cast line (#211): key caps over a short word, ticked off (struck and dimmed) once tried. */
 .hud-teach {
 	padding: 0.4em 0.9em;
-	border-radius: 0.5em;
+	border: 2px solid var(--ui-night);
 	background: var(--hud-panel);
 	font-weight: 700;
 	animation: hud-rise 0.4s ease-out;
@@ -296,8 +314,7 @@
 	padding: 0 0.3em;
 	border: 0.1em solid var(--hud-fg);
 	border-block-end-width: 0.22em;
-	border-radius: 0.3em;
-	background: #2f2a37;
+	background: var(--hud-key);
 	font: inherit;
 	font-size: 0.9em;
 }
@@ -334,24 +351,22 @@
 	margin: 0;
 }
 
-/* The ancestor's note: parchment, the one place the HUD uses many words. */
+/* The ancestor's note: linen in a woven border, the one place the HUD uses many words. */
 .hud-note {
 	max-inline-size: 28em;
 	margin: 0;
-	padding: 0.9em 1.2em;
-	border-radius: 0.3em;
-	background: #efe3c8;
-	color: #2b2219;
+	padding: 0.6em 1em;
+	border: calc(9 * var(--ui-stitch)) solid var(--ui-family);
+	border-image: var(--ui-woven) 9 / calc(9 * var(--ui-stitch)) round;
+	background: #f6e2cc;
+	color: var(--ui-ink);
 	text-shadow: none;
-	font-family: Georgia, 'Times New Roman', serif;
 	font-size: 1.1em;
-	box-shadow: 0 0.4em 1.2em #000a;
 	animation: hud-rise 0.4s ease-out;
 }
 
 .hud-note blockquote {
 	margin: 0;
-	font-style: italic;
 }
 
 .hud-note figcaption {
@@ -363,12 +378,13 @@
 
 .hud-note-author {
 	margin-inline-start: auto;
+	color: var(--ui-family);
+	font-weight: 700;
 }
 
 /* A long note turns its pages (#286): which one this is. */
 .hud-note-page {
 	font-size: 0.85em;
-	opacity: 0.75;
 }
 
 .hud-veil {
@@ -551,7 +567,6 @@
 	align-items: center;
 	gap: 0.35em;
 	padding: 0.25em;
-	border-radius: 0.5em;
 	background: var(--hud-panel);
 	font-weight: 700;
 	white-space: nowrap;
@@ -567,8 +582,7 @@
 	padding: 0 0.3em;
 	border: 0.12em solid var(--hud-fg);
 	border-block-end-width: 0.25em;
-	border-radius: 0.3em;
-	background: #2f2a37;
+	background: var(--hud-key);
 	font: inherit;
 	font-size: 0.95em;
 }
@@ -617,10 +631,9 @@
 .hud-bark {
 	max-inline-size: 18em;
 	padding: 0.45em 0.8em;
-	border: 0.12em solid #2b2219;
-	border-radius: 0.8em;
-	background: #f7f0e1;
-	color: #2b2219;
+	border: 2px solid var(--ui-ink);
+	background: var(--ui-linen);
+	color: var(--ui-ink);
 	text-shadow: none;
 	animation: hud-rise 0.25s ease-out;
 	transition: opacity 0.4s;
@@ -656,7 +669,7 @@
 	inset-block-start: 100%;
 	inset-inline-start: 50%;
 	border: 0.55em solid transparent;
-	border-block-start-color: #2b2219;
+	border-block-start-color: var(--ui-ink);
 	translate: -50% 0;
 }
 
@@ -681,12 +694,12 @@
 
 .hud-bark[data-anchor='world'][data-side='right']::after {
 	inset-inline: auto 100%;
-	border-inline-end-color: #2b2219;
+	border-inline-end-color: var(--ui-ink);
 }
 
 .hud-bark[data-anchor='world'][data-side='left']::after {
 	inset-inline-start: 100%;
-	border-inline-start-color: #2b2219;
+	border-inline-start-color: var(--ui-ink);
 }
 
 .hud-captions {
@@ -699,28 +712,24 @@
 	margin-block-end: 4em;
 }
 
-/* A place line: no speaker, so no tail; italic like the narrator. */
+/* A place line: no speaker, so no tail, and a running stitch for an edge. */
 .hud-bark[data-anchor='caption'] {
 	max-inline-size: 30em;
-	border-style: dashed;
-	background: #f7f0e1ee;
-	font-style: italic;
+	border: 2px dashed #992211;
+	background: #f6e2cc;
+	outline: 2px solid #f6e2cc;
 	text-align: center;
 }
 
 .hud-bark-speaker {
 	display: block;
-	font-size: 0.8em;
+	color: var(--ui-family);
 	font-weight: 700;
-	letter-spacing: 0.05em;
-	text-transform: uppercase;
-	opacity: 0.75;
 }
 
 .hud-bark-text {
 	margin: 0;
-	font-family: Georgia, 'Times New Roman', serif;
-	line-height: 1.3;
+	line-height: 1.25;
 }
 
 /* The chronicle line under the card and the Continue prompt. */
@@ -803,8 +812,7 @@
 	padding: 0 0.25em;
 	border: 0.1em solid var(--hud-fg);
 	border-block-end-width: 0.2em;
-	border-radius: 0.3em;
-	background: #2f2a37;
+	background: var(--hud-key);
 	font: inherit;
 	font-size: 0.75em;
 	font-weight: 700;
@@ -844,25 +852,30 @@
 
 .hud-guardian-name {
 	margin: 0;
-	font-size: 1.1em;
-	font-weight: 700;
-	letter-spacing: 0.06em;
+	color: var(--hud-gold);
+	font: 400 1.3em/1 var(--ui-names);
+}
+
+/* In a fight the name stands at the bar's end: the stag enters at the middle of the top edge, and the name hid it. */
+.hud-guardian:is([data-state='fight'], [data-state='yield']) .hud-guardian-name {
+	justify-self: end;
 }
 
 .hud-guardian-bar {
 	position: relative;
 	inline-size: 100%;
-	block-size: 0.9em;
-	border: 0.14em solid var(--hud-fg);
-	border-radius: 0.3em;
-	background: #0008;
-	overflow: hidden;
+	block-size: 1em;
+	box-sizing: border-box;
+	padding: 2px;
+	border: 2px solid var(--hud-fg);
+	outline: 2px solid var(--ui-night);
+	background: var(--ui-night);
 }
 
 .hud-guardian-fill {
 	block-size: 100%;
 	inline-size: calc(var(--share, 1) * 100%);
-	background: var(--hud-heart);
+	background: var(--hud-foe);
 	transition: inline-size 0.2s ease-out;
 }
 
@@ -870,8 +883,10 @@
 	position: absolute;
 	inset-block: 0;
 	inset-inline-start: calc(var(--notch) * 100%);
-	inline-size: 0.15em;
+	inline-size: 2px;
 	background: var(--hud-fg);
+	/* Dark on both sides, so it shows on the pale fill as well as past it. */
+	box-shadow: 0 0 0 2px var(--ui-night);
 }
 
 .hud-guardian-yield,
@@ -895,7 +910,6 @@
 	justify-content: center;
 	gap: 0.4em 1em;
 	padding: 0.3em 0.8em;
-	border-radius: 0.5em;
 	background: var(--hud-panel);
 	animation: hud-rise 0.3s ease-out;
 }
@@ -950,7 +964,7 @@
 	display: block;
 	margin: 0;
 	font-size: 1.2em;
-	font-style: italic;
+	font-weight: 700;
 	text-align: center;
 	text-wrap: balance;
 	animation: hud-rise 0.4s ease-out;
@@ -1007,7 +1021,6 @@
 	margin: -0.4em 0 0;
 	padding: 0 0.4em;
 	border: 0.12em dashed var(--hud-fg);
-	border-radius: 0.3em;
 	background: var(--hud-panel);
 	font-weight: 700;
 	white-space: nowrap;
@@ -1111,6 +1124,59 @@
  * Continue button. Taller screens keep the card as it was, with the line low and the mark high.
  */
 @container hud (max-height: 30em) {
+	/* Half the woven border on the note, and a plain gold edge on a find, as on the menus: the height is worth more to the field here. */
+	.hud-note {
+		--ui-stitch: 1px;
+	}
+
+	.hud-item {
+		padding: 0.2em 0.7em;
+		border: 2px solid var(--hud-gold);
+		border-image: none;
+		outline: 2px solid var(--ui-night);
+	}
+
+	.hud-item-name {
+		font: 700 1.1em/1.15 var(--ui-text);
+	}
+
+	.hud-item-desc {
+		font-size: 0.9em;
+		line-height: 1.15;
+	}
+
+	/*
+	 * A guardian's name and bar go under the toasts (hud/index.ts moves them): at the top they hid the guardian itself,
+	 * which stands at the head of its room as the heir comes in. One row where there is the width.
+	 */
+	.hud-toasts > .hud-guardian:not([hidden]) {
+		position: static;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.2em 0.6em;
+		inline-size: min(26em, 100%);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-name {
+		font: 700 1.1em/1 var(--ui-text);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-bar {
+		flex: 1 1 5em;
+		inline-size: auto;
+	}
+
+	/* The outcome says the name itself. */
+	.hud-toasts > .hud-guardian[data-state='resolved'] .hud-guardian-name {
+		display: none;
+	}
+
+	.hud-toasts:has(> .hud-guardian:not([hidden])) {
+		inset-block-end: 0.75em;
+	}
+
 	.hud-veil {
 		display: flex;
 		flex-direction: column;
@@ -1152,6 +1218,29 @@
 	/* hud/'s own spell glyph is the one part of the HUD drawn over the veil, and here it lands on the line. */
 	.ana-hud:has(> .hud-veil:not([hidden])) .hud-spell {
 		visibility: hidden;
+	}
+}
+
+/* No width for a name beside the bar: it goes inside it, since a second row rose onto an heir at the foot of the room. */
+@container hud (max-height: 30em) and (max-width: 21em) {
+	.hud-toasts > .hud-guardian[data-state='fight']:not([hidden]) {
+		display: grid;
+		grid-template-columns: min(11em, 100%);
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] > :is(.hud-guardian-name, .hud-guardian-bar) {
+		grid-area: 1 / 1;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] .hud-guardian-name {
+		z-index: 1;
+		place-self: center;
+		font-size: 0.95em;
+	}
+
+	.hud-toasts > .hud-guardian[data-state='fight'] .hud-guardian-bar {
+		inline-size: 100%;
+		block-size: 1.35em;
 	}
 }
 

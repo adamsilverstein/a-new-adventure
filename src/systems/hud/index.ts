@@ -8,10 +8,10 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
-import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
+import { fillCap, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
@@ -28,6 +28,8 @@ const NOTE_MAX_SHARE = 0.5;
 const ITEM_SECONDS = 5;
 /** Under this many em tall, with the on-screen controls, notes come one at a time (#472). touch.css draws the rest of that layout at the same height. */
 const ONE_NOTE_BELOW_EM = 16;
+/** Under this many em tall a guardian's name and bar go under the toasts. hud.css has the same 30em. */
+const DOCK_GUARDIAN_BELOW_EM = 30;
 /** Under this many em tall, with the on-screen controls, a place line has the toast column to itself (#532, #533): 568x320 at 100% text is 20em. */
 const CAPTION_ALONE_BELOW_EM = 21;
 /**
@@ -60,6 +62,8 @@ const TURN_ICONS: Record<string, string> = {
 /** Persisted in `kingdom.systems.hud`. */
 interface HudSlice {
 	deflect: DeflectLessons;
+	/** Optional: older saves lack it. */
+	armour?: ArmourLessons;
 	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
 	dashedIn?: number;
 }
@@ -111,6 +115,7 @@ export function createHudSystem(): GameSystem {
 	const genBox = $('.hud-tr');
 	const genEl = $('.hud-gen');
 	const heirEl = $('.hud-heir');
+	const toasts = $('.hud-toasts');
 	const itemEl = $('.hud-item');
 	const itemName = $('.hud-item-name');
 	const itemDesc = $('.hud-item-desc');
@@ -167,8 +172,11 @@ export function createHudSystem(): GameSystem {
 	let shortLeft = 0;
 	/** The note on screen, sentence by sentence, and the sentence each page starts at (`pages[i + 1]` ends page i). */
 	let noteParts: string[] = [];
+	let noteBy = '';
 	let notePages: number[] = [];
 	let notePageNow = 0;
+	/** The note is held back until the find over it has gone: the two don't both fit. */
+	let noteWaits = false;
 
 	let lastHearts = '';
 	let lastPouch = '';
@@ -280,15 +288,15 @@ export function createHudSystem(): GameSystem {
 		genBox.setAttribute('aria-label', t('hud.generation.label', { generation: k.generation, heir: k.heir.name }));
 	}
 
-	/** Where the note is laid out in the overlay's px, whatever its rise animation is doing. */
-	function noteBox(): ScreenRect {
+	/** Where `el` is laid out in the overlay's px, whatever its rise animation is doing. */
+	function laidOut(el: HTMLElement): ScreenRect {
 		let left = 0;
 		let top = 0;
-		for (let e: HTMLElement | null = noteEl; e && e !== ctx.overlay; e = e.offsetParent as HTMLElement | null) {
+		for (let e: HTMLElement | null = el; e && e !== ctx.overlay; e = e.offsetParent as HTMLElement | null) {
 			left += e.offsetLeft;
 			top += e.offsetTop;
 		}
-		return { left, top, right: left + noteEl.offsetWidth, bottom: top + noteEl.offsetHeight };
+		return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
 	}
 
 	/**
@@ -301,16 +309,37 @@ export function createHudSystem(): GameSystem {
 		const rect = ctx.overlay.getBoundingClientRect();
 		const budget = rect.height * NOTE_MAX_SHARE;
 		// The pieces of the top left one by one: the dash wings are narrower than the hearts, and the note may stand beside them.
-		const corners = cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
+		const corners = noteCorners(rect);
 		const fits = (page: string) => {
 			noteText.textContent = page;
 			if (noteEl.offsetHeight > budget) return false;
-			const box = noteBox();
+			const box = laidOut(noteEl);
 			return box.top >= clearBelow(box.left, box.right, corners, 0);
 		};
 		notePages = notePages.slice(0, notePageNow);
 		for (let at = from; at < noteParts.length; at = pageEnd(noteParts, at, fits)) notePages.push(at);
 		showNotePage(notePageNow);
+	}
+
+	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
+
+	/** Bring the note up from its first page, or hold it back while a find has the room. Said aloud when it comes up, so once. */
+	function openNote(): void {
+		noteEl.hidden = false;
+		// Before the pages are measured: the panel gives the note its room (#379).
+		teach.held = true;
+		notePageNow = 0;
+		layNote(0);
+		noteWaits = findCrowded();
+		noteEl.hidden = noteWaits;
+		if (!noteWaits) announce(t('hud.announce.note', { author: noteBy, text: noteParts.join('') }));
+	}
+
+	/** With the note under it, the find stands off the top of the screen or over the hearts, the coins or the generation. */
+	function findCrowded(): boolean {
+		if (itemEl.hidden) return false;
+		const box = laidOut(itemEl);
+		return box.top < clearBelow(box.left, box.right, noteCorners(ctx.overlay.getBoundingClientRect()), 0);
 	}
 
 	let relayDue = false;
@@ -495,7 +524,8 @@ export function createHudSystem(): GameSystem {
 		const span = [at.x - promptSize.width / 2, at.x + promptSize.width / 2] as const;
 		const y = Math.max(at.y, clearBelow(...span, cornerRects, 0, PROMPT_CLEAR) + promptSize.height);
 		// Under whatever the guardian has up at top centre that it would cross: its name, bar, choices and outcome.
-		const named = guardian.root.hidden ? [] : cornerBoxes(rect, '.hud-guardian > *');
+		const top = guardianAtTop();
+		const named = top ? cornerBoxes(rect, top) : [];
 		// Beside the guardian's name where it would cross it, not under it, where it sat on the troll (#515).
 		const beside = capBeside({ left: span[0], right: span[1], top: y - promptSize.height, bottom: y }, named, cornerRects, rect.width, PROMPT_CLEAR * 2, 8);
 		if (beside) {
@@ -526,15 +556,46 @@ export function createHudSystem(): GameSystem {
 		return typeof cap === 'string' ? cap : t(`hud.teach.${control}`);
 	}
 
-	/** The deflect hint, with the Attack caps for the active device. */
-	function showDeflectHint(): void {
-		const keys = teachKeys(ctx.settings.get().bindings, device()).attack;
-		teach.showDeflect(keys, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
-		announce(t('hud.announce.deflect', { key: keys[0] === undefined ? '' : capName(keys[0], 'attack') }));
+	/** A lesson's line for the active device: Attack's caps for the deflect, Dash then Attack for a tank. */
+	function lessonLine(lesson: Lesson): [Cap[], TeachDevice, string, string[]] {
+		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
+		if (lesson === 'deflect') return [attack, device(), t('hud.teach.deflect'), [t('hud.teach.attack')]];
+		return [[...dash.slice(0, 1), ...attack.slice(0, 1)], device(), t('hud.teach.armour'), [t('hud.teach.dash'), t('hud.teach.attack')]];
+	}
+
+	/**
+	 * Put a lesson's line up. The showing is counted once it is on screen (drawTeach), so one held out of sight
+	 * isn't spent unseen (#393).
+	 */
+	function showLesson(lesson: Lesson): void {
+		lessonUnseen = lesson;
+		teach.showLesson(lesson, ...lessonLine(lesson));
+		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
+		const name = (cap: Cap | undefined, control: 'attack' | 'dash') => (cap === undefined ? '' : capName(cap, control));
+		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }));
+	}
+
+	/** The heir did it: tick its line off, or drop one not yet on screen. */
+	function lessonLearned(lesson: Lesson): void {
+		ctx.kingdom.save();
+		if (teach.mode === lesson) {
+			// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
+			if (lessonUnseen) {
+				lessonUnseen = null;
+				teach.lineOver();
+			} else {
+				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+				holdTeach();
+				teach.learned(lesson);
+			}
+			// Read out either way: the hint was, when it came up.
+			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'));
+		}
 	}
 
 	const slice = (): HudSlice => ctx.kingdom.slice<HudSlice>('hud', () => ({ deflect: { shown: 0, deflected: false } }));
 	const lessons = (): DeflectLessons => slice().deflect;
+	const armourLessons = (): ArmourLessons => (slice().armour ??= { shown: 0, broken: false });
 
 	/** This heir has dashed, so a fall needs no word about it (#572). */
 	const hasDashed = (): boolean => slice().dashedIn === ctx.kingdom.get().generation;
@@ -559,13 +620,25 @@ export function createHudSystem(): GameSystem {
 	let teachHolding = false;
 	/** The pointer's star is up (#571). */
 	let starUp = false;
-	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
-	let deflectUnseen = false;
+	/** A lesson is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
+	let lessonUnseen: Lesson | null = null;
+
+	/** The HUD is under `em` of its text tall. */
+	const underEm = (em: number) => root.clientHeight < em * parseFloat(getComputedStyle(root).fontSize);
 
 	/** The on-screen controls are up and the HUD is under `em` of its text tall. */
-	function shorterThan(em: number): boolean {
-		return device() === 'touch' && root.clientHeight < em * parseFloat(getComputedStyle(root).fontSize);
+	const shorterThan = (em: number) => device() === 'touch' && underEm(em);
+
+	/** At top centre, the guardian's name and bar hid the guardian on a short screen: there they stand under the toasts. */
+	function dockGuardian(): void {
+		const docked = underEm(DOCK_GUARDIAN_BELOW_EM);
+		if (docked === (guardian.root.parentElement === toasts)) return;
+		if (docked) toasts.append(guardian.root);
+		else root.insertBefore(guardian.root, veil);
 	}
+
+	/** What a prompt and a bubble keep off at top centre: the guardian's name, bar, choices and outcome, or null with none there. */
+	const guardianAtTop = () => (guardian.root.hidden || guardian.root.parentElement === toasts ? null : '.hud-guardian > *');
 
 	/**
 	 * On the shortest screens a place line waits out of sight, its time untouched, while an item's toast is up:
@@ -583,7 +656,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const read = !noteEl.hidden || barks.speaking || crowded;
+		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded;
 		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
@@ -597,12 +670,12 @@ export function createHudSystem(): GameSystem {
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
 		teachHolding = hold;
-		if (teach.mode !== 'deflect') deflectUnseen = false;
+		if (teach.mode !== lessonUnseen) lessonUnseen = null;
 		if (teach.mode === 'none' || paused) return;
-		if (deflectUnseen && !hold) {
+		if (lessonUnseen && !hold) {
 			// On screen for the first time: this is the showing, not the caster's spawn.
-			deflectUnseen = false;
-			const known = lessons();
+			const known = lessonUnseen === 'deflect' ? lessons() : armourLessons();
+			lessonUnseen = null;
 			known.generation = ctx.kingdom.get().generation;
 			known.shown++;
 			ctx.kingdom.save();
@@ -610,7 +683,7 @@ export function createHudSystem(): GameSystem {
 		const { input } = ctx;
 		// A hint follows the device while it is up: a thumb, a key or a pad press mid-line changes its caps (#426).
 		if (teach.mode === 'cast' && castSpell && teach.device !== device()) teach.setCast(...castLine(castSpell));
-		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
+		if ((teach.mode === 'deflect' || teach.mode === 'armour') && teach.device !== device()) teach.setLesson(...lessonLine(teach.mode));
 		if (teach.mode === 'dash') teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
@@ -680,9 +753,9 @@ export function createHudSystem(): GameSystem {
 			guardian = new GuardianBar(t('hud.guardian.slay'), GUARDIAN_YIELD_SHARE);
 			root.insertBefore(barks.root, root.querySelector('.hud-veil'));
 			// Captions share the toast column, above the item and the note, so they never cover each other (#142).
-			root.querySelector('.hud-toasts')!.prepend(barks.captions);
+			toasts.prepend(barks.captions);
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
-			root.querySelector('.hud-toasts')!.append(teach.root);
+			toasts.append(teach.root);
 			root.querySelector('.hud-tl')!.append(dash.root);
 			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
 			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
@@ -699,6 +772,7 @@ export function createHudSystem(): GameSystem {
 				guardian.hide();
 				spell.reset();
 				noteEl.hidden = itemEl.hidden = true;
+				noteWaits = false;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
 				prompt = 'none';
@@ -755,13 +829,9 @@ export function createHudSystem(): GameSystem {
 			});
 			c.bus.on('note:shown', ({ text, author }) => {
 				noteAuthor.textContent = t('hud.note.author', { author });
-				noteEl.hidden = false;
-				// Before the pages are measured: the panel gives the note its room (#379).
-				teach.held = true;
+				noteBy = author;
 				noteParts = splitSentences(text);
-				notePageNow = 0;
-				layNote(0);
-				announce(t('hud.announce.note', { author, text }));
+				openNote();
 			});
 			c.bus.on('item:granted', ({ itemId, source, stack }) => {
 				// magic/ has already sent the new spell. Teach Cast when this find is what brought it (#417).
@@ -848,6 +918,7 @@ export function createHudSystem(): GameSystem {
 				parleyOpen = false;
 				// A guardian that talks first (the troll at its toll) shows only its name until the fight starts.
 				const parley = !!talkSpot(guardianId, roomId);
+				dockGuardian();
 				guardian.encounter(guardianId, guardianName(guardianId, roomId), { form: guardianForm, spare: byForm('hud.guardian.spare', guardianForm), parley });
 			});
 			// A blow or a wind-up is a fight, whatever the talk prompt says.
@@ -892,28 +963,26 @@ export function createHudSystem(): GameSystem {
 				const { generation } = c.kingdom.get();
 				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
 				// Already up and waiting behind a note or a bubble: one hint, however many casters.
-				if (deflectUnseen && teach.mode === 'deflect') return;
-				// The showing is counted once the hint is on screen (drawTeach), so one held out of sight isn't spent unseen (#393).
-				deflectUnseen = true;
-				showDeflectHint();
+				if (lessonUnseen === 'deflect' && teach.mode === 'deflect') return;
+				showLesson('deflect');
 			});
 			c.bus.on('projectile:deflected', () => {
 				const known = lessons();
 				if (known.deflected) return;
 				known.deflected = true;
-				c.kingdom.save();
-				if (teach.mode !== 'deflect') return;
-				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
-				if (deflectUnseen) {
-					deflectUnseen = false;
-					teach.lineOver();
-				} else {
-					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
-					holdTeach();
-					teach.deflected();
-				}
-				// Read out either way: the hint was, when the caster came.
-				announce(t('hud.announce.deflected'));
+				lessonLearned('deflect');
+			});
+			// A tank shrugs a sword off, so say what doesn't (#570). As it gets up, not as the room fills: asleep, it is only a wreck.
+			c.bus.on('enemy:woke', ({ kind }) => {
+				if (kind !== 'tank' || !wantsArmourHint(armourLessons(), c.kingdom.get().generation)) return;
+				if (lessonUnseen === 'armour' && teach.mode === 'armour') return;
+				showLesson('armour');
+			});
+			c.bus.on('enemy:armour-broken', () => {
+				const known = armourLessons();
+				if (known.broken) return;
+				known.broken = true;
+				lessonLearned('armour');
 			});
 
 			// The river's turn: generation/ sends it just after generation:started, while the card is up.
@@ -935,6 +1004,8 @@ export function createHudSystem(): GameSystem {
 			const remeasure = () => {
 				barks.remeasure();
 				promptSize = null;
+				// Next frame, once the new size has reached the overlay.
+				requestAnimationFrame(dockGuardian);
 				relayNote();
 			};
 			c.bus.on('settings:changed', ({ changed }) => changed.includes('textScale') && remeasure());
@@ -942,6 +1013,7 @@ export function createHudSystem(): GameSystem {
 			void document.fonts?.ready.then(remeasure);
 			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
 			window.addEventListener('resize', relayNote);
+			window.addEventListener('resize', dockGuardian);
 			c.bus.on('audio:waiting', ({ waiting }) => (soundWaiting = waiting));
 			c.bus.on('game:paused', () => (paused = true));
 			c.bus.on('game:resumed', () => (paused = false));
@@ -957,6 +1029,7 @@ export function createHudSystem(): GameSystem {
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
 				note: noteEl.hidden ? null : noteParts.join(''),
+				noteWaits,
 				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent, left: noteLeft },
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
@@ -1010,22 +1083,27 @@ export function createHudSystem(): GameSystem {
 				const hintAppeared = drawSoundHint();
 				if (!hintAppeared && (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER))) finishCard();
 			}
-			if (noteLeft > 0 && (noteLeft -= realDt) <= 0) {
+			if (!noteWaits && noteLeft > 0 && (noteLeft -= realDt) <= 0) {
 				if (notePageNow + 1 < notePages.length) showNotePage(notePageNow + 1);
 				else noteEl.hidden = true;
 			}
-			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) itemEl.hidden = true;
+			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
+				itemEl.hidden = true;
+				if (noteWaits) openNote();
+			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
-			const clear = guardian.root.hidden ? '.hud-tl, .hud-tr, [data-keep-clear="true"]' : '.hud-tl, .hud-tr, [data-keep-clear="true"], .hud-guardian > *';
-			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (guardian.root.hidden ? [] : cornerBoxes(rect, '.hud-guardian > *')));
+			const named = guardianAtTop();
+			const clear = `.hud-tl, .hud-tr, [data-keep-clear="true"]${named ? `, ${named}` : ''}`;
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"], .hud-item, .hud-toasts > .hud-guardian'), () => (named ? cornerBoxes(rect, named) : []));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
 			window.removeEventListener('resize', relayNote);
+			window.removeEventListener('resize', dockGuardian);
 			root.remove();
 		},
 	};

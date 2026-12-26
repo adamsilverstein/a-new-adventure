@@ -22,7 +22,7 @@ vi.mock('../world/rooms', async (importOriginal) => {
 const DT = 1 / 60;
 const at = { x: 0, y: 0, z: 0 };
 
-function setup(storage = new MemoryStorage()) {
+function setup(storage = new MemoryStorage(), title = false) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(storage, bus, 'test', 5);
 	const run = newRunState();
@@ -30,7 +30,7 @@ function setup(storage = new MemoryStorage()) {
 	const log: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	const debug = new Debug();
-	const ctx = { bus, kingdom, entities: new Entities(), run, time, debug, overlay: null, options: { title: false } } as unknown as GameContext;
+	const ctx = { bus, kingdom, entities: new Entities(), run, time, debug, overlay: null, options: { title } } as unknown as GameContext;
 	const system = createGenerationSystem();
 	system.init(ctx);
 	const step = (seconds: number) => {
@@ -114,6 +114,31 @@ describe('the river\'s turn in play', () => {
 		s.die('stepping-stones');
 		s.bus.emit('player:died', { position: at, roomId: 'weir', sourceId: 'rusher-1' });
 	};
+
+	it('is still told once when the page is reloaded on the title before play starts (#580)', () => {
+		const first = setup();
+		toFirstTurn(first);
+		first.step(DT);
+		// Two loads that never leave the title: the first applies the turn, and neither tells it.
+		for (let i = 0; i < 2; i++) {
+			const waiting = setup(first.storage, true);
+			waiting.bus.emit('game:ready', { seed: 5 });
+			expect(waiting.kingdom.get().generation).toBe(4);
+			expect(waiting.of('region:event')).toEqual([]);
+		}
+		const played = setup(first.storage, true);
+		played.bus.emit('game:ready', { seed: 5 });
+		played.bus.emit('title:closed', {});
+		expect(played.of('region:event')).toEqual(played.kingdom.get().regionEvents);
+		expect(played.of('region:event')).toHaveLength(1);
+		expect(played.of('room:changed').map((c) => c.roomId)).toEqual(expect.arrayContaining(played.of('region:event')[0]!.rooms));
+
+		const next = setup(first.storage, true);
+		next.bus.emit('game:ready', { seed: 5 });
+		next.bus.emit('title:closed', {});
+		expect(next.of('region:event')).toEqual([]);
+		expect(next.of('room:changed')).toEqual([]);
+	});
 
 	it('fires one region:event after generation:started and before the room:changed lines, and saves it', () => {
 		const s = setup();

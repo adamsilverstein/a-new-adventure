@@ -166,10 +166,10 @@
 	/*
 	 * The coins go up beside Pause and Map, out of the hearts' column (#515): under the hearts they reached down over
 	 * the inherited chest on the doorstep at 568x320 at every text size, and over a heir coming in by a west door at
-	 * 200%. Beside the hearts they ran over the item toast, which grows up the middle at 568x320. Not while a guardian's
-	 * name and bar hold the top middle, which at 200% on a small phone reaches across to the buttons.
+	 * 200%. Beside the hearts they ran over the item toast, which grows up the middle at 568x320. A guardian's
+	 * name and bar don't need the top middle: on a short screen they are under the toasts (#580).
 	 */
-	#overlay:has(> .ana-touch[data-device='touch']) .ana-hud:not(:has(> .hud-guardian:not([hidden]))) > .hud-tl > .hud-coins {
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-coins {
 		position: absolute;
 		inset-block-end: calc(100% + 0.6em);
 		inset-inline-start: calc(var(--touch-m) * 2.2 + 1.2em);

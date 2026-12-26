@@ -10,6 +10,8 @@
 .ana-hud {
 	--hud-fg: var(--ui-linen);
 	--hud-heart: #dd3322;
+	/* The guardian's health: the pale blue of an enemy's outline in the room. Red is the heir's own hearts, and danger. */
+	--hud-foe: #7fd8ff;
 	--hud-gold: var(--ui-gold);
 	--hud-risk: #ff8a3d;
 	--hud-panel: #1a1428e0;
@@ -95,6 +97,11 @@
 /* A part container is also dashed, so a short heart doesn't read as a lost one. */
 .hud-heart[data-cap='part'] .hud-heart-empty {
 	--i-w: var(--ui-night);
+}
+
+/* Clipping leaves a part container without a right edge: a one-pixel shadow of what is left draws it, in the dark too. */
+.hud-heart[data-cap='part'] {
+	filter: drop-shadow(0.1875em 0 0 var(--ui-linen));
 }
 
 /* A part-filled heart is clipped from the right, so half a heart is literally half. */
@@ -217,8 +224,7 @@
 
 .hud-heir {
 	grid-column: 1 / -1;
-	font: 400 1.25em/1.1 var(--ui-names);
-	-webkit-text-stroke-width: 0.16em;
+	font-weight: 700;
 }
 
 .hud-toasts {
@@ -375,7 +381,7 @@
 .hud-note-author {
 	margin-inline-start: auto;
 	color: var(--ui-family);
-	font: 400 1.15em/1.1 var(--ui-names);
+	font-weight: 700;
 }
 
 /* A long note turns its pages (#286): which one this is. */
@@ -719,7 +725,7 @@
 .hud-bark-speaker {
 	display: block;
 	color: var(--ui-family);
-	font: 400 1.1em/1.05 var(--ui-names);
+	font-weight: 700;
 }
 
 .hud-bark-text {
@@ -852,18 +858,18 @@
 .hud-guardian-bar {
 	position: relative;
 	inline-size: 100%;
-	block-size: 0.9em;
+	block-size: 1em;
 	box-sizing: border-box;
+	padding: 2px;
 	border: 2px solid var(--hud-fg);
 	outline: 2px solid var(--ui-night);
-	background: var(--ui-ground);
-	overflow: hidden;
+	background: var(--ui-night);
 }
 
 .hud-guardian-fill {
 	block-size: 100%;
 	inline-size: calc(var(--share, 1) * 100%);
-	background: var(--hud-heart);
+	background: var(--hud-foe);
 	transition: inline-size 0.2s ease-out;
 }
 
@@ -871,8 +877,10 @@
 	position: absolute;
 	inset-block: 0;
 	inset-inline-start: calc(var(--notch) * 100%);
-	inline-size: 0.15em;
+	inline-size: 2px;
 	background: var(--hud-fg);
+	/* Dark on both sides, so it shows on the pale fill as well as past it. */
+	box-shadow: 0 0 0 2px var(--ui-night);
 }
 
 .hud-guardian-yield,
@@ -1107,10 +1115,57 @@
  * Continue button. Taller screens keep the card as it was, with the line low and the mark high.
  */
 @container hud (max-height: 30em) {
-	/* Half the woven border: the height is worth more to the field here. */
-	.hud-item,
+	/* Half the woven border on the note, and a plain gold edge on a find, as on the menus: the height is worth more to the field here. */
 	.hud-note {
 		--ui-stitch: 1px;
+	}
+
+	.hud-item {
+		padding: 0.2em 0.7em;
+		border: 2px solid var(--hud-gold);
+		border-image: none;
+		outline: 2px solid var(--ui-night);
+	}
+
+	.hud-item-name {
+		font: 700 1.1em/1.15 var(--ui-text);
+	}
+
+	.hud-item-desc {
+		font-size: 0.9em;
+		line-height: 1.15;
+	}
+
+	/*
+	 * A guardian's name and bar go under the toasts (hud/index.ts moves them): at the top they hid the guardian itself,
+	 * which stands at the head of its room as the heir comes in. One row where there is the width.
+	 */
+	.hud-toasts > .hud-guardian:not([hidden]) {
+		position: static;
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: center;
+		gap: 0.2em 0.6em;
+		inline-size: min(26em, 100%);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-name {
+		font: 700 1.1em/1 var(--ui-text);
+	}
+
+	.hud-toasts > .hud-guardian .hud-guardian-bar {
+		flex: 1 1 7em;
+		inline-size: auto;
+	}
+
+	/* The outcome says the name itself. */
+	.hud-toasts > .hud-guardian[data-state='resolved'] .hud-guardian-name {
+		display: none;
+	}
+
+	.hud-toasts:has(> .hud-guardian:not([hidden])) {
+		inset-block-end: 0.75em;
 	}
 
 	.hud-veil {

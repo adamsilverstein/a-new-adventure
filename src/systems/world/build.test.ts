@@ -6,12 +6,14 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
+import { LANDMARKS } from './wildness';
 
 const physics = await createPhysics();
 const mats = createMaterials();
@@ -31,6 +33,13 @@ const shown = (o: Object3D): Mesh[] => {
 	const out: Mesh[] = [];
 	o.traverseVisible((c) => c instanceof Mesh && out.push(c));
 	return out;
+};
+
+/** The landmark standing in a boundary, if it has one. */
+const landmarkOf = (o: Object3D): unknown => {
+	let found: unknown;
+	o.traverse((c) => (found ??= c.userData.landmark));
+	return found;
 };
 
 describe('buildRoom', () => {
@@ -76,6 +85,17 @@ describe('buildRoom', () => {
 		make.mockRestore();
 	});
 
+	it('gives every landmark a room names a wall long enough for it', () => {
+		const missing: string[] = [];
+		for (const [roomId, named] of Object.entries(LANDMARKS)) {
+			const { room } = build(roomId);
+			const stood = room.group.children.map(landmarkOf);
+			room.dispose();
+			for (const landmark of named ?? []) if (landmark && !stood.includes(landmark)) missing.push(`${roomId} ${landmark}`);
+		}
+		expect(missing).toEqual([]);
+	});
+
 	it('draws a stump as wide as its block, and the castle gate as a portcullis', () => {
 		const stump = vi.spyOn(kit, 'stump');
 		build('woodcutter-camp', 'cleared').room.dispose();
@@ -103,13 +123,15 @@ describe('buildRoom', () => {
 		});
 		expect(broken.map((m) => `${m.parent?.name}/${m.name}`)).toEqual([]);
 		// Rooms are centred on the origin. Every piece stands inside the walls, whose own centres are half a wall
-		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them.
+		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them. A landmark
+		// leans out over its wall, and the woods beyond are all outside.
+		const reach = (o: Object3D) => (o.name === 'woods' ? WOODS_REACH + 1.5 : landmarkOf(o) ? 4.2 : 2);
 		const past = (x: number, z: number) => Math.max(Math.abs(x) - width / 2, Math.abs(z) - depth / 2);
 		const strays = room.group.children.filter((c) => {
 			const box = new Box3().setFromObject(c);
 			const drawn = box.isEmpty() ? 0 : Math.max(past(box.min.x, box.min.z), past(box.max.x, box.max.z));
 			// Written as "not within", so a NaN counts as a stray.
-			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= 2);
+			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= reach(c));
 		});
 		expect(strays.map((c) => c.name)).toEqual([]);
 		room.dispose();

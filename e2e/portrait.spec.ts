@@ -217,8 +217,8 @@ test.describe('loading the page upright', () => {
 	test.use({ viewport: PHONE_UPRIGHT });
 
 	test('the card comes first, and the first heir card plays after the turn', async ({ page }) => {
-		// With the generation card, which `skipIntro` leaves out.
-		await gotoGame(page, '/?seed=1&fresh=1&kingdom=portrait-load&renderer=none');
+		// With the generation card, which `skipIntro` leaves out. Without the title, which holds the card back (title.spec.ts).
+		await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=portrait-load&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('run:started'));
 		await expect(card(page)).toBeVisible();
 		expect(await game(page, (g) => ({ paused: g.paused, card: g.turnCard, heir: g.hud.card }))).toEqual({ paused: true, card: { shown: true, holds: true }, heir: true });

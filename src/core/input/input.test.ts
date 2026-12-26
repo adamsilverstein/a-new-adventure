@@ -29,6 +29,19 @@ describe('Input', () => {
 		expect(left.defaultPrevented).toBe(false);
 	});
 
+	it('leaves Tab alone behind the title, where it moves between the buttons', () => {
+		const { target, input } = setup();
+		const tab = () => {
+			const e = Object.assign(new Event('keydown', { cancelable: true }), { code: 'Tab', repeat: false });
+			target.dispatchEvent(e);
+			return e.defaultPrevented;
+		};
+		input.keepsTab = false;
+		expect(tab()).toBe(false);
+		input.keepsTab = true;
+		expect(tab()).toBe(true);
+	});
+
 	it('leaves Tab alone once it is unbound', () => {
 		const target = new EventTarget();
 		const bindings = structuredClone(DEFAULT_BINDINGS);

@@ -92,6 +92,8 @@ export function createMercy(): Mercy {
 			if (warming) warm--;
 			light.visible = on || warming;
 			light.scale.setScalar(warming ? 1e-4 : 1);
+			// The fighting outline's shader may not fit it. The troll's stand-in body has normals and its kit body's
+			// outlines have none, and three.js keeps a material on the shader its first mesh needed.
 			for (const { gold, size } of hulls) {
 				gold.visible = on || warming;
 				gold.frustumCulled = !warming;

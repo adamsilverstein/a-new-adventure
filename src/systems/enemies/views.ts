@@ -1,3 +1,4 @@
+import { withAir } from '@art/look/atmosphere';
 import {
 	BackSide,
 	CircleGeometry,
@@ -94,7 +95,7 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	const group = new Group();
 	group.name = `enemy:${kind}`;
 	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
-	const body = materials.vertex.clone();
+	const body = withAir(materials.vertex.clone(), 'figure');
 	const pose = new Group();
 	group.add(pose);
 	const legs: Mesh[] = [];
@@ -241,7 +242,7 @@ const CRITTER_Y = 0.75;
 export function createCritterView(radius: number, phase = 0): EnemyView {
 	const group = new Group();
 	group.name = 'enemy:swarm';
-	const body = materials.vertex.clone();
+	const body = withAir(materials.vertex.clone(), 'figure');
 	const pose = new Group();
 	pose.position.y = CRITTER_Y;
 	group.add(pose);

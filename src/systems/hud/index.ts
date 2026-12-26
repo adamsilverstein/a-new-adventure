@@ -6,10 +6,10 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsDeflectHint, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
-import { fillCap, TeachPanel, teachKeys, type TeachDevice } from './teach';
+import { fillCap, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
 
@@ -65,6 +65,8 @@ const svg = (path: string, className: string) =>
 /** Persisted in `kingdom.systems.hud`. */
 interface HudSlice {
 	deflect: DeflectLessons;
+	/** Optional: older saves lack it. */
+	armour?: ArmourLessons;
 	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
 	dashedIn?: number;
 }
@@ -531,15 +533,46 @@ export function createHudSystem(): GameSystem {
 		return typeof cap === 'string' ? cap : t(`hud.teach.${control}`);
 	}
 
-	/** The deflect hint, with the Attack caps for the active device. */
-	function showDeflectHint(): void {
-		const keys = teachKeys(ctx.settings.get().bindings, device()).attack;
-		teach.showDeflect(keys, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
-		announce(t('hud.announce.deflect', { key: keys[0] === undefined ? '' : capName(keys[0], 'attack') }));
+	/** A lesson's line for the active device: Attack's caps for the deflect, Dash then Attack for a tank. */
+	function lessonLine(lesson: Lesson): [Cap[], TeachDevice, string, string[]] {
+		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
+		if (lesson === 'deflect') return [attack, device(), t('hud.teach.deflect'), [t('hud.teach.attack')]];
+		return [[...dash.slice(0, 1), ...attack.slice(0, 1)], device(), t('hud.teach.armour'), [t('hud.teach.dash'), t('hud.teach.attack')]];
+	}
+
+	/**
+	 * Put a lesson's line up. The showing is counted once it is on screen (drawTeach), so one held out of sight
+	 * isn't spent unseen (#393).
+	 */
+	function showLesson(lesson: Lesson): void {
+		lessonUnseen = lesson;
+		teach.showLesson(lesson, ...lessonLine(lesson));
+		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
+		const name = (cap: Cap | undefined, control: 'attack' | 'dash') => (cap === undefined ? '' : capName(cap, control));
+		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }));
+	}
+
+	/** The heir did it: tick its line off, or drop one not yet on screen. */
+	function lessonLearned(lesson: Lesson): void {
+		ctx.kingdom.save();
+		if (teach.mode === lesson) {
+			// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
+			if (lessonUnseen) {
+				lessonUnseen = null;
+				teach.lineOver();
+			} else {
+				// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
+				holdTeach();
+				teach.learned(lesson);
+			}
+			// Read out either way: the hint was, when it came up.
+			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'));
+		}
 	}
 
 	const slice = (): HudSlice => ctx.kingdom.slice<HudSlice>('hud', () => ({ deflect: { shown: 0, deflected: false } }));
 	const lessons = (): DeflectLessons => slice().deflect;
+	const armourLessons = (): ArmourLessons => (slice().armour ??= { shown: 0, broken: false });
 
 	/** This heir has dashed, so a fall needs no word about it (#572). */
 	const hasDashed = (): boolean => slice().dashedIn === ctx.kingdom.get().generation;
@@ -562,8 +595,10 @@ export function createHudSystem(): GameSystem {
 	let castSpell: string | null = null;
 	/** The panel was held on the last frame drawn. */
 	let teachHolding = false;
-	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
-	let deflectUnseen = false;
+	/** The pointer's star is up (#571). */
+	let starUp = false;
+	/** A lesson is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
+	let lessonUnseen: Lesson | null = null;
 
 	/** The on-screen controls are up and the HUD is under `em` of its text tall. */
 	function shorterThan(em: number): boolean {
@@ -600,12 +635,12 @@ export function createHudSystem(): GameSystem {
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
 		teachHolding = hold;
-		if (teach.mode !== 'deflect') deflectUnseen = false;
+		if (teach.mode !== lessonUnseen) lessonUnseen = null;
 		if (teach.mode === 'none' || paused) return;
-		if (deflectUnseen && !hold) {
+		if (lessonUnseen && !hold) {
 			// On screen for the first time: this is the showing, not the caster's spawn.
-			deflectUnseen = false;
-			const known = lessons();
+			const known = lessonUnseen === 'deflect' ? lessons() : armourLessons();
+			lessonUnseen = null;
 			known.generation = ctx.kingdom.get().generation;
 			known.shown++;
 			ctx.kingdom.save();
@@ -613,7 +648,7 @@ export function createHudSystem(): GameSystem {
 		const { input } = ctx;
 		// A hint follows the device while it is up: a thumb, a key or a pad press mid-line changes its caps (#426).
 		if (teach.mode === 'cast' && castSpell && teach.device !== device()) teach.setCast(...castLine(castSpell));
-		if (teach.mode === 'deflect' && teach.device !== device()) teach.setDeflect(teachKeys(ctx.settings.get().bindings, device()).attack, device(), t('hud.teach.deflect'), t('hud.teach.attack'));
+		if ((teach.mode === 'deflect' || teach.mode === 'armour') && teach.device !== device()) teach.setLesson(...lessonLine(teach.mode));
 		if (teach.mode === 'dash') teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
 		if (teach.mode === 'controls') {
 			teach.setKeys(teachKeys(ctx.settings.get().bindings, device()), device());
@@ -818,6 +853,11 @@ export function createHudSystem(): GameSystem {
 				if (targetId === null || cardTime >= 0 || !veil.hidden || !ctx.entities.player?.controllable) return;
 				teach.mark('interact');
 			});
+			// Said once as the star comes up, not again in each room it leads through.
+			c.bus.on('goal:point', ({ target }) => {
+				if (target && !starUp) announce(t('hud.announce.pointer'));
+				starUp = target !== null;
+			});
 			// The gap in the Broken lane is crossed only by a dash. The first-run panel may be long gone, so name the control then (#572).
 			c.bus.on('player:fell', ({ roomId }) => {
 				if (!teachesDash(roomId) || hasDashed() || teach.mode === 'dash') return;
@@ -889,28 +929,26 @@ export function createHudSystem(): GameSystem {
 				const { generation } = c.kingdom.get();
 				if (kind !== 'caster' || !isPerchedCaster(id, roomId) || !wantsDeflectHint(lessons(), generation)) return;
 				// Already up and waiting behind a note or a bubble: one hint, however many casters.
-				if (deflectUnseen && teach.mode === 'deflect') return;
-				// The showing is counted once the hint is on screen (drawTeach), so one held out of sight isn't spent unseen (#393).
-				deflectUnseen = true;
-				showDeflectHint();
+				if (lessonUnseen === 'deflect' && teach.mode === 'deflect') return;
+				showLesson('deflect');
 			});
 			c.bus.on('projectile:deflected', () => {
 				const known = lessons();
 				if (known.deflected) return;
 				known.deflected = true;
-				c.kingdom.save();
-				if (teach.mode !== 'deflect') return;
-				// A hint not yet on screen is dropped, not ticked: the note may have gone this frame, before drawTeach has shown it.
-				if (deflectUnseen) {
-					deflectUnseen = false;
-					teach.lineOver();
-				} else {
-					// As things stand now, not as of the last frame drawn: a hint behind a note or a bubble is dropped, not ticked.
-					holdTeach();
-					teach.deflected();
-				}
-				// Read out either way: the hint was, when the caster came.
-				announce(t('hud.announce.deflected'));
+				lessonLearned('deflect');
+			});
+			// A tank shrugs a sword off, so say what doesn't (#570). As it gets up, not as the room fills: asleep, it is only a wreck.
+			c.bus.on('enemy:woke', ({ kind }) => {
+				if (kind !== 'tank' || !wantsArmourHint(armourLessons(), c.kingdom.get().generation)) return;
+				if (lessonUnseen === 'armour' && teach.mode === 'armour') return;
+				showLesson('armour');
+			});
+			c.bus.on('enemy:armour-broken', () => {
+				const known = armourLessons();
+				if (known.broken) return;
+				known.broken = true;
+				lessonLearned('armour');
 			});
 
 			// The river's turn: generation/ sends it just after generation:started, while the card is up.

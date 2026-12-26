@@ -44,7 +44,7 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `jingle` | sfx | *recorded:* a small clink of coins; climbs a semitone per pickup within 0.6 s, up to an octave (code-built until it loads: two pings a fifth apart) | juice/, coin picked |
 | `sparkle` | sfx | three high glints | juice/, coins dropped |
 | `swing` | sfx | *recorded:* a wooden stick swung through the air, three takes (code-built until they load: short swells of cut air) | audio/, `player:attack` |
-| `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher |
+| `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher or, until it has its own sound, a tank |
 | `caster-tell` | sfx | two beating sines rising | audio/, `enemy:telegraph` from a caster |
 | `caster-shot` | sfx | quick falling zap | audio/, `enemy:projectile` |
 | `swarm-buzz` | sfx | fast wing beats rising over 0.7 s; strength is the share of the swarm alive | enemies/, each swarm group tell |

@@ -9,13 +9,15 @@ import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoor
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
-import { barredLine } from './barred-lines';
+import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
+/** How long the castle gate's line stays, ms: two sentences. */
+const GATE_LINE_MS = 4500;
 
 /**
  * world/ (#4): builds the current room state from data and owns doors, room
@@ -32,6 +34,8 @@ export function createWorldSystem(): GameSystem {
 	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
+	/** When the castle gate last answered, game seconds. */
+	let gateAt = -Infinity;
 	/** Wall-clock ms the last room took to build (meshes, colliders, kit pieces), for art:rooms. */
 	let lastBuildMs = 0;
 	/** Set by player:attack and spell:attack (world/ hears them before combat/), cleared each step. */
@@ -184,6 +188,17 @@ export function createWorldSystem(): GameSystem {
 		}
 	}
 
+	/** The castle's gate answers a heir who pushes at it once its seal is broken: nothing past it is built yet (#571). */
+	function checkGate(): void {
+		const player = ctx.entities.player;
+		if (!room || !player?.controllable || ctx.time.elapsed - gateAt < GATE_LINE_MS / 1000) return;
+		const gate = atCastleGate(room, ctx.kingdom.get().seals, player.position, ctx.input.move());
+		if (!gate) return;
+		gateAt = ctx.time.elapsed;
+		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: gate.x, y: 1, z: gate.z } });
+		ctx.bus.emit('bark:show', { id: 'castle-gate', text: t('gate.castle'), speaker: null, position: { x: gate.x, y: 2.4, z: gate.z }, durationMs: GATE_LINE_MS, channel: 'bark' });
+	}
+
 	function checkPits(): void {
 		const player = ctx.entities.player;
 		if (!player || !player.controllable) return;
@@ -246,6 +261,7 @@ export function createWorldSystem(): GameSystem {
 				'tell.weir-boards': 'The boards came down',
 				'door.barred': 'Barred shut. Something on the other side has to change first.',
 				'door.barred.here': 'Barred shut. Something on this side has to change first.',
+				'gate.castle': 'The castle is still to come. For now, the road ends at this gate.',
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
@@ -287,6 +303,7 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
+			c.bus.on('goal:point', ({ target }) => built?.point(target));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
@@ -332,6 +349,7 @@ export function createWorldSystem(): GameSystem {
 							tellBoard: built.tellBoard,
 							gaps: built.gaps,
 							falls,
+							pointer: built.pointer(),
 							buildMs: lastBuildMs,
 							riverKit: builtWithRiverKit,
 						}
@@ -341,6 +359,7 @@ export function createWorldSystem(): GameSystem {
 		update() {
 			attackOrigin = null;
 			checkDoors();
+			checkGate();
 			checkPits();
 		},
 		frame(_alpha, realDt) {

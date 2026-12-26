@@ -26,7 +26,8 @@ export interface GameEvents {
 
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
-	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
+	/** `dashStrike`: an attack out of a dash, which breaks armour. */
+	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
 	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */
@@ -47,6 +48,10 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	/** `shrugged`: the hit cost health but didn't stagger it. */
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
+	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
+	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
+	'enemy:armour-broken': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A timed swing sent a caster's bolt back. */
 	'projectile:deflected': { id: string; position: Vec3 };
@@ -76,6 +81,8 @@ export interface GameEvents {
 	// Rooms (owner: world/)
 	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3 };
 	'room:exited': { roomId: RoomId };
+	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
+	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
 	// Loot, bank, relics (owner: loot/)
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
@@ -107,6 +114,8 @@ export interface GameEvents {
 
 	// Guardian and seal (owner: guardian/)
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
+	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
+	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */

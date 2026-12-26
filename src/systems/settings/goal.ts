@@ -1,6 +1,6 @@
 import type { KingdomSave } from '@core/kingdom';
 import type { RoomArea, RoomId } from '@core/types';
-import { doorBlocked, type DoorDef, type RoomDef, type WallSide } from '../world/rooms';
+import { barringKeeper, doorBlocked, type DoorDef, type RoomDef, type WallSide } from '../world/rooms';
 
 /**
  * Where to go next (#437): the ways out of the known kingdom nobody has
@@ -97,17 +97,22 @@ export function openWays(save: Readonly<KingdomSave>, rooms: Record<RoomId, Room
 	return ways;
 }
 
+/** One door on a route: go through `doorId` of `roomId`. */
+export interface Step {
+	roomId: RoomId;
+	doorId: string;
+}
+
 /**
- * The first door out of the known rooms on the shortest route from `from` to
- * `to`, through doors open now. Of two routes as short, the one through fewer
- * unvisited rooms wins, so the mark leads on from where the family has been.
- * Null when `to` is known, or no open route reaches it.
+ * The shortest route from `from` to `to` through doors open now, door by door; empty when already there,
+ * null when none leads there. Of two routes as short, the one through fewer unvisited rooms wins, so it
+ * leads on from where the family has been.
  */
-export function wayToward(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, known: ReadonlySet<RoomId>, from: RoomId, to: RoomId): { roomId: RoomId; doorId: string } | null {
-	if (known.has(to) || !rooms[from] || !rooms[to]) return null;
+export function route(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, known: ReadonlySet<RoomId>, from: RoomId, to: RoomId): Step[] | null {
+	if (!rooms[from] || !rooms[to]) return null;
 	// Steps first, unvisited rooms second: one number, since no route has a thousand rooms.
 	const cost = new Map<RoomId, number>([[from, 0]]);
-	const via = new Map<RoomId, { roomId: RoomId; doorId: string }>();
+	const via = new Map<RoomId, Step>();
 	const open = new Set<RoomId>([from]);
 	while (open.size) {
 		let id: RoomId | undefined;
@@ -123,14 +128,28 @@ export function wayToward(save: Readonly<KingdomSave>, rooms: Record<RoomId, Roo
 			open.add(door.to);
 		}
 	}
-	if (!via.has(to)) return null;
-	// Walk back from the goal; the step nearest the heir that leaves the known rooms is the one to mark.
-	let first: { roomId: RoomId; doorId: string } | null = null;
-	for (let id = to; id !== from; id = via.get(id)!.roomId) {
-		const step = via.get(id)!;
-		if (known.has(step.roomId) && !known.has(id)) first = step;
+	if (from !== to && !via.has(to)) return null;
+	const steps: Step[] = [];
+	for (let id = to; id !== from; id = via.get(id)!.roomId) steps.unshift(via.get(id)!);
+	return steps;
+}
+
+/** The first door out of the known rooms on the route to `to`. Null when `to` is known, or no open route reaches it. */
+export function wayToward(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, known: ReadonlySet<RoomId>, from: RoomId, to: RoomId): Step | null {
+	if (known.has(to)) return null;
+	const steps = route(save, rooms, known, from, to);
+	return steps?.find((step, i) => known.has(step.roomId) && !known.has(steps[i + 1]?.roomId ?? to)) ?? null;
+}
+
+/** The way not yet taken with the fewest doors between it and `from` (#571), or null when none can be reached. `into` limits it to ways into some rooms. */
+export function nearestWay(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, known: ReadonlySet<RoomId>, from: RoomId, into: (room: RoomDef) => boolean = () => true): Step | null {
+	let best: { way: Step; steps: number } | null = null;
+	for (const { roomId, doorId, to } of openWays(save, rooms, known)) {
+		if (!into(rooms[to]!)) continue;
+		const steps = route(save, rooms, known, from, roomId)?.length;
+		if (steps !== undefined && steps < (best?.steps ?? Infinity)) best = { way: { roomId, doorId }, steps };
 	}
-	return first;
+	return best?.way ?? null;
 }
 
 /** Where the pot trail out of the village and the road north to the forest gate meet. */
@@ -144,19 +163,81 @@ export function goalShown(save: Readonly<KingdomSave>, currentRoom: RoomId | nul
 	return currentRoom === GOAL_FROM_ROOM || !!save.rooms[GOAL_FROM_ROOM]?.visited;
 }
 
-/** The next goal and where its mark goes: on the seal's room once known, else on the way towards it. */
+/** The next goal and where its mark goes: on the seal's room once known, else on a way out of the known rooms. */
 export interface Goal {
-	seal: Seal;
+	/** Null once every seal is broken and only ways not yet taken are left. */
+	seal: Seal | null;
 	/** The seal's room is known, so the mark sits on it. */
 	known: boolean;
-	/** Else the way to take, when an open route leads there. */
-	way: { roomId: RoomId; doorId: string } | null;
+	/** Else the way to take: towards the seal when an open route leads there, or the nearest one not yet taken. */
+	way: Step | null;
+	/** `way` is only the nearest, not one towards a seal. */
+	nearest?: true;
 }
 
+/** Null when there is nothing left to point at. */
 export function nextGoal(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, start: RoomId, currentRoom: RoomId | null): Goal | null {
 	const seal = nextSeal(save, rooms, start);
-	if (!seal) return null;
 	const known = knownRooms(save, rooms, currentRoom);
-	if (known.has(seal.roomId)) return { seal, known: true, way: null };
-	return { seal, known: false, way: currentRoom ? wayToward(save, rooms, known, currentRoom, seal.roomId) : null };
+	if (seal && known.has(seal.roomId)) return { seal, known: true, way: null };
+	const toward = seal && currentRoom ? wayToward(save, rooms, known, currentRoom, seal.roomId) : null;
+	if (toward) return { seal, known: false, way: toward };
+	const way = currentRoom ? nearestWay(save, rooms, known, currentRoom) : null;
+	if (way) return { seal, known: false, way, nearest: true };
+	return seal ? { seal, known: false, way: null } : null;
+}
+
+/**
+ * What the pointer leads to (#571): the goal the map's star marks, once play may point at it (`goalShown`). Until
+ * then the seal is left out and it is the nearest way not yet taken. In the room where the pot trail starts, a way
+ * into a teaching room not yet seen comes before nearer ones, since that is where the pots lead.
+ */
+export function pointerGoal(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, start: RoomId, currentRoom: RoomId): Goal | null {
+	if (goalShown(save, currentRoom)) return nextGoal(save, rooms, start, currentRoom);
+	const known = knownRooms(save, rooms, currentRoom);
+	const trail = rooms[currentRoom]?.onboarding === 'pots' ? nearestWay(save, rooms, known, currentRoom, (room) => room.onboarding !== undefined) : null;
+	const way = trail ?? nearestWay(save, rooms, known, currentRoom);
+	return way && { seal: null, known: false, way, nearest: true };
+}
+
+/** What to point at in the heir's own room to lead to the goal's mark (#571), and how many doors away the mark is. */
+export interface Pointing {
+	target: { doorId: string } | { propId: string } | { spawnId: string };
+	steps: number;
+}
+
+export function pointTo(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, goal: Goal | null, from: RoomId): Pointing | null {
+	const mark = goal?.known ? goal.seal?.roomId : goal?.way?.roomId;
+	if (!goal || !mark) return null;
+	const steps = route(save, rooms, knownRooms(save, rooms, from), from, mark);
+	if (!steps) return null;
+	if (steps[0]) return { target: { doorId: steps[0].doorId }, steps: steps.length };
+	return { target: goal.way ? { doorId: goal.way.doorId } : { propId: goal.seal!.sealId }, steps: 0 };
+}
+
+/**
+ * What the pointer shows from `from` (#571). While its keeper bars the next seal, the stone answers nobody, so the
+ * pointer leads to the keeper by the shortest open way, and in its room to the keeper itself. A friendly one lets
+ * the heir by as they walk on, so there it leads on to the seal. The map's star stays on the seal.
+ */
+export function pointerTo(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>, start: RoomId, from: RoomId): Pointing | null {
+	const goal = pointerGoal(save, rooms, start, from);
+	const keeper = goal?.seal ? barringKeeper(save, goal.seal.sealId) : null;
+	const lair = keeper && Object.values(rooms).find((r) => r.states.base.spawns.some((s) => s.id === keeper))?.id;
+	if (!keeper || !lair) return pointTo(save, rooms, goal, from);
+	const known = knownRooms(save, rooms, from);
+	const steps = route(save, rooms, known, from, lair);
+	if (steps?.[0]) return { target: { doorId: steps[0].doorId }, steps: steps.length };
+	if (steps) {
+		const past = save.guardians[keeper]?.disposition === 'friendly' ? route(save, rooms, known, from, goal!.seal!.roomId) : null;
+		return past?.[0] ? { target: { doorId: past[0].doorId }, steps: 0 } : { target: { spawnId: keeper }, steps: 0 };
+	}
+	// No way to the keeper is open: anywhere new.
+	const way = nearestWay(save, rooms, known, from);
+	return way && pointTo(save, rooms, { seal: null, known: false, way, nearest: true }, from);
+}
+
+/** Whether the family has seen every room there is. */
+export function seenAll(save: Readonly<KingdomSave>, rooms: Record<RoomId, RoomDef>): boolean {
+	return Object.keys(rooms).every((id) => save.rooms[id]?.visited);
 }

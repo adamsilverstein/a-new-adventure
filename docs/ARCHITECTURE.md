@@ -122,13 +122,14 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Damage | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` | combat |
 | Enemies | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `player:fell` | world (and magic/ for `chest:opened` with `kind: 'shrine'`, generation/ for `kind: 'stash'`) |
+| Pointer | `goal:point` | settings (a request; world/ draws the star) |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |
 | Inheritance | `item:granted` | whichever system grants it: generation (inherited chest, stash), magic (chest, shrine); magic records every grant |
 | Inheritance | `note:shown` | generation |
 | Generation (M2) | `room:changed`, `stash:opened` | generation |
 | Cast | `player:cast` | player |
 | Magic | `magic:changed`, `spell:cast`, `spell:attack` | magic |
-| Guardian and seal | `guardian:encountered`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
+| Guardian and seal | `guardian:encountered`, `guardian:fighting`, `guardian:yielded`, `guardian:resolved`, `seal:broken` | guardian |
 | Story | `storylet:fired`, `bark:show`, `npc:talked` | story |
 | Cinematics | `cinematic:request` (anyone), `cinematic:started`, `cinematic:ended` | camera |
 | Sound requests | `fx:sound` | anyone; audio consumes |

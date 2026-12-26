@@ -123,11 +123,8 @@ export const KNEEL_GRACE = 0.8;
 /** Where a friendly guardian steps aside to (room-local), west of the north lane, so the way to the seal is clear. */
 export const REST_SPOT = { x: -5, z: -3 } as const;
 
-/** Which guardian keeps which seal: seal id (the seal-stone prop id) to guardian id (its spawn id). */
-export const SEAL_KEEPERS: Record<string, string> = {
-	'seal-stone': 'old-stag',
-	'river-seal': 'troll',
-};
+/** Which guardian keeps which seal. In the room data, since settings/'s pointer reads it too (#571). */
+export { SEAL_KEEPERS } from '../world/rooms/keepers';
 
 /**
  * After a seal breaks (#215): the caption that says where to go next and, for a

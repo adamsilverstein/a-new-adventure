@@ -1,0 +1,81 @@
+import { describe, expect, it } from 'vitest';
+import { DANGER } from '@core/danger';
+import { ROOMS, validateRooms, type RoomDef, type SpawnDef } from '.';
+import { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns } from './danger';
+
+const SEEDS = Array.from({ length: 12 }, (_, i) => i * 7919 + 1);
+const LEVELS = Array.from({ length: DANGER.max + 1 }, (_, i) => i);
+
+/** Every room state at every level, for a spread of seeds. */
+function* everywhere(): Generator<{ room: RoomDef; stateId: string; level: number; seed: number; extra: SpawnDef[]; at: string }> {
+	for (const room of Object.values(ROOMS))
+		for (const stateId of Object.keys(room.states))
+			for (const level of LEVELS)
+				for (const seed of SEEDS) yield { room, stateId, level, seed, extra: dangerSpawns(room, stateId, level, seed), at: `${room.id}/${stateId} level ${level} seed ${seed}` };
+}
+
+describe('dangerSpawns', () => {
+	it('adds nothing anywhere at level 0', () => {
+		for (const { level, extra, at } of everywhere()) if (level === 0) expect(extra, at).toEqual([]);
+	});
+
+	it('keeps the teaching rooms, willow-gate, the guardians and every quiet room as they are at every level', () => {
+		for (const id of ['village', 'pot-corridor', 'dash-gap', 'cracked-wall', 'willow-gate', 'guardian-glade', 'ruined-bridge', 'old-shrine', 'fishers-hut'])
+			for (const stateId of Object.keys(ROOMS[id]!.states)) expect(dangerSpawns(ROOMS[id]!, stateId, DANGER.max, 1), `${id}/${stateId}`).toEqual([]);
+		for (const { room, stateId, extra, at } of everywhere()) if (room.states[stateId]!.spawns.length === 0) expect(extra, at).toEqual([]);
+	});
+
+	it('is the same for the same seed, and moves for another', () => {
+		const camp = ROOMS['woodcutter-camp']!;
+		expect(dangerSpawns(camp, 'base', 3, 42)).toEqual(dangerSpawns(camp, 'base', 3, 42));
+		expect(new Set(SEEDS.map((s) => JSON.stringify(dangerSpawns(camp, 'base', 3, s)))).size).toBeGreaterThan(SEEDS.length / 2);
+	});
+
+	it('only ever adds to the level below', () => {
+		for (const { room, stateId, level, seed, extra, at } of everywhere()) if (level > 0) expect(extra.slice(0, dangerSpawns(room, stateId, level - 1, seed).length), at).toEqual(dangerSpawns(room, stateId, level - 1, seed));
+	});
+
+	it('passes the checks authored spawns do: clear of doors, blocks, props, people and each other', () => {
+		for (const { room, stateId, extra, at } of everywhere()) {
+			if (!extra.length) continue;
+			const state = room.states[stateId]!;
+			const { width, depth } = room.size;
+			const spawns = [...state.spawns, ...extra];
+			// Its own room with its doors, against the real map.
+			const problems = validateRooms({ ...ROOMS, [room.id]: { ...room, states: { ...room.states, [stateId]: { ...state, spawns } } } });
+			expect(problems, at).toEqual([]);
+			expect(new Set(spawns.map((s) => s.id)).size, at).toBe(spawns.length);
+			for (const s of extra) {
+				expect(Math.abs(s.x) <= width / 2 - 1 && Math.abs(s.z) <= depth / 2 - 1, `${at} ${s.id} inside`).toBe(true);
+				for (const b of state.blocks) if (b.kind !== 'water') expect(Math.max(Math.abs(s.x - b.x) - b.w / 2, Math.abs(s.z - b.z) - b.d / 2), `${at} ${s.id} off ${b.id ?? b.kind}`).toBeGreaterThanOrEqual(0.5);
+				for (const p of state.props) expect(Math.hypot(s.x - p.x, s.z - p.z), `${at} ${s.id} off ${p.id}`).toBeGreaterThanOrEqual(1);
+				for (const n of state.npcs ?? []) expect(Math.hypot(s.x - n.x, s.z - n.z), `${at} ${s.id} off ${n.id}`).toBeGreaterThanOrEqual(2);
+				for (const o of spawns) if (o !== s) expect(Math.hypot(s.x - o.x, s.z - o.z), `${at} ${s.id} off ${o.id}`).toBeGreaterThanOrEqual(1.5);
+			}
+		}
+	}, 60_000);
+
+	it('never fills a room past the busiest one authored', () => {
+		for (const { room, stateId, extra, at } of everywhere()) if (extra.length) expect(bodiesOf([...room.states[stateId]!.spawns, ...extra]), at).toBeLessThanOrEqual(DANGER_BODY_CAP);
+	});
+
+	it('mixes: a room of rushers gets a caster first, a room of casters a rusher', () => {
+		expect(dangerSpawns(ROOMS['toll-house']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['caster']);
+		expect(dangerSpawns(ROOMS['old-ford']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['rusher']);
+	});
+
+	it('grows every fight in the forest and on the river by the cap, most by two or more', () => {
+		for (const area of ['forest', 'river']) {
+			const fights = Object.values(ROOMS).filter((r) => r.area === area && !r.gentle && r.states.base.spawns.length > 0 && r.states.base.spawns.every((s) => s.kind !== 'guardian'));
+			const least = fights.map((r) => Math.min(...SEEDS.map((seed) => dangerSpawns(r, 'base', DANGER.max, seed).length)));
+			expect(Math.min(...least), area).toBeGreaterThanOrEqual(1);
+			// Stepping stones is all water: one spot, some seeds two.
+			expect(least.filter((n) => n < 2).length, area).toBeLessThanOrEqual(1);
+		}
+	});
+
+	it('takes a new enemy kind from the table alone', () => {
+		const slots = { ...DANGER_SLOTS, forest: [[], [{ kinds: ['weak-rusher' as const] }]] };
+		expect(dangerSpawns(ROOMS['woodcutter-camp']!, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['weak-rusher']);
+	});
+});

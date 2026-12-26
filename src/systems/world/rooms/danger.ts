@@ -1,0 +1,123 @@
+import { Rng } from '@core/rng';
+import type { RoomArea, RoomStateId } from '@core/types';
+import { NPC_CLEARANCE, SPAWN_CLEARANCE, arrival } from '.';
+import type { RoomDef, RoomStateDef, SpawnDef } from './types';
+
+/** Kinds danger may add. A new enemy kind joins by appearing in `DANGER_SLOTS`. */
+export type DangerKind = Exclude<SpawnDef['kind'], 'guardian'>;
+
+/**
+ * One extra enemy: the kind on the list the room has fewest of (the earlier one on a tie),
+ * so groups grow mixed. A kind with no fair spot in the room is passed over.
+ */
+export interface DangerSlot {
+	kinds: readonly DangerKind[];
+	/** Swarm size, when the slot lands on a swarm. */
+	count?: number;
+}
+
+/** What each danger level adds in a region, on top of the levels below. Index 0 is level 0: nothing. */
+export type DangerSlots = Record<RoomArea, readonly (readonly DangerSlot[])[]>;
+
+export const DANGER_SLOTS: DangerSlots = {
+	// Nothing heals on the road north, so the village grows last and least.
+	village: [[], [], [{ kinds: ['weak-rusher'] }], []],
+	forest: [[], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
+	river: [[], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
+	castle: [[]],
+};
+
+/** Most bodies danger fills a room to: swarm-hive overgrown's ten, the busiest authored room, so no frame costs more than one already shipped. */
+export const DANGER_BODY_CAP = 10;
+
+/** Bodies in a list of spawns. A swarm that leaves its size to the region counts as the biggest a swarm may be. */
+export function bodiesOf(spawns: readonly SpawnDef[]): number {
+	return spawns.reduce((n, s) => n + (s.kind === 'swarm' ? (s.count ?? 8) : 1), 0);
+}
+
+const CELL = 0.5;
+/** Metres kept from walls, props, block faces and other spawns. */
+const MARGIN = { wall: 1, prop: 1, block: 0.5, spawn: 1.5 } as const;
+/** A swarm hovers up to 2.2 m from its spawn point, so it starts further from doors than a rusher. */
+const SWARM_CLEARANCE = 8;
+/** Extras join the room's own fight: this close to one of its enemies. */
+const NEAR_FIGHT = 8;
+
+interface Spot {
+	x: number;
+	z: number;
+}
+
+/** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door. */
+function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
+	const hw = room.size.width / 2;
+	const hd = room.size.depth / 2;
+	const nx = Math.floor(room.size.width / CELL) + 1;
+	const nz = Math.floor(room.size.depth / CELL) + 1;
+	const at = (i: number): Spot => ({ x: -hw + (i % nx) * CELL, z: -hd + Math.floor(i / nx) * CELL });
+	const open = Array.from({ length: nx * nz }, (_, i) => {
+		const { x, z } = at(i);
+		if (Math.abs(x) > hw - MARGIN.block || Math.abs(z) > hd - MARGIN.block) return false;
+		return state.blocks.every((b) => b.kind === 'water' || Math.max(Math.abs(x - b.x) - b.w / 2, Math.abs(z - b.z) - b.d / 2) >= MARGIN.block);
+	});
+	// Flood from the doors. A plank may break and a gap needs a dash, so neither counts as a way.
+	const reached = new Set<number>();
+	const queue: number[] = [];
+	const visit = (i: number) => {
+		if (!open[i] || reached.has(i)) return;
+		reached.add(i);
+		queue.push(i);
+	};
+	for (const door of room.doors) {
+		if (state.blockedDoors?.includes(door.id)) continue;
+		const a = arrival(room, door);
+		visit(Math.round((a.z + hd) / CELL) * nx + Math.round((a.x + hw) / CELL));
+	}
+	for (let head = 0; head < queue.length; head++) {
+		const i = queue[head]!;
+		const col = i % nx;
+		if (col > 0) visit(i - 1);
+		if (col < nx - 1) visit(i + 1);
+		visit(i - nx);
+		visit(i + nx);
+	}
+	const off = (p: Spot, q: Spot, d: number) => Math.hypot(p.x - q.x, p.z - q.z) >= d;
+	return queue
+		.map(at)
+		.filter((p) => Math.abs(p.x) <= hw - MARGIN.wall && Math.abs(p.z) <= hd - MARGIN.wall && state.props.every((q) => off(p, q, MARGIN.prop)) && (state.npcs ?? []).every((q) => off(p, q, NPC_CLEARANCE)));
+}
+
+/**
+ * The enemies danger adds to a room (#569), by the rules authored spawns follow. The same for the
+ * same kingdom seed, and a level only ever adds to the one below. None where the room has no fight
+ * of its own, where a guardian stands, or in a teaching or `gentle` room.
+ */
+export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number, seed: number, slots: DangerSlots = DANGER_SLOTS): SpawnDef[] {
+	const state = room.states[stateId] ?? room.states.base;
+	if (level <= 0 || room.gentle || room.onboarding || !state.spawns.length || state.spawns.some((s) => s.kind === 'guardian')) return [];
+	const wanted = slots[room.area].slice(0, level + 1).flat();
+	if (!wanted.length) return [];
+
+	const floor = floorSpots(room, state);
+	const doors = room.doors.map((d) => arrival(room, d));
+	const rng = new Rng(seed).fork(`danger:${room.id}:${stateId}`);
+	const extra: SpawnDef[] = [];
+	for (const slot of wanted) {
+		const all = [...state.spawns, ...extra];
+		const has = (kind: DangerKind) => all.filter((s) => s.kind === kind).length;
+		for (const kind of [...slot.kinds].sort((a, b) => has(a) - has(b))) {
+			const id = `danger-${extra.length + 1}`;
+			const spawn: Omit<SpawnDef, 'x' | 'z'> = { id, kind, ...(kind === 'swarm' && slot.count ? { count: slot.count } : {}) };
+			if (bodiesOf([...all, { ...spawn, x: 0, z: 0 }]) > DANGER_BODY_CAP) continue;
+			const clearance = kind === 'caster' ? SPAWN_CLEARANCE.ranged : kind === 'swarm' ? SWARM_CLEARANCE : SPAWN_CLEARANCE.melee;
+			const spots = floor.filter((p) => {
+				const to = (q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
+				return doors.every((d) => to(d) >= clearance) && all.every((s) => to(s) >= MARGIN.spawn) && state.spawns.some((s) => to(s) <= NEAR_FIGHT);
+			});
+			if (!spots.length) continue;
+			extra.push({ ...spawn, ...rng.pick(spots) });
+			break;
+		}
+	}
+	return extra;
+}

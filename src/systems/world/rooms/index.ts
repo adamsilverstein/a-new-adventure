@@ -15,6 +15,7 @@ import { withPrizes } from './prizes';
 import { withVariants } from './variants';
 
 export type * from './types';
+export { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns, type DangerKind, type DangerSlot, type DangerSlots } from './danger';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
 export { PRIZES, withPrizes } from './prizes';
@@ -108,7 +109,7 @@ export function reachableRooms(start: RoomId = START_ROOM, rooms: Record<RoomId,
 export const NPC_CLEARANCE = 2;
 
 /** Where the heir arrives through `door`: 1.5 m inside it. Mirrors world/geometry's arrivalPoint. */
-function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
+export function arrival(room: RoomDef, door: RoomDef['doors'][number]): { x: number; z: number } {
 	const hw = room.size.width / 2 - 1.5;
 	const hd = room.size.depth / 2 - 1.5;
 	if (door.side === 'north') return { x: door.offset, z: -hd };

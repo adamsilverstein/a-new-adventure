@@ -151,7 +151,7 @@ const SIDES = ['north', 'east', 'south', 'west'] as const;
 
 const LIST = new Intl.ListFormat('en-GB', { style: 'long', type: 'conjunction' });
 
-/** "After they fell, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
+/** "After their time, the river rose over the mill race and the weir". With no visited room to name, just that it rose. */
 export function turnLine(turn: HeirEntry['turns'][number], rooms: Record<RoomId, RoomDef>): string {
 	if (!turn.rooms.length) return t(`family.turn.${turn.kind}.unseen`);
 	const names = turn.rooms.map((id) => t('family.turn.room', { room: inSentence(roomName(rooms, id)) }));
@@ -195,6 +195,7 @@ export function renderFamily(list: HTMLElement, heirs: HeirEntry[], rooms: Recor
 		for (const text of coinLines(heir, rooms)) fact('family-coins', text);
 		for (const c of heir.changes) fact('family-change', t(c.reason === 'time' ? 'family.change.time' : 'family.change', { room: inSentence(roomName(rooms, c.roomId)), state: inSentence(stateText(rooms, c.roomId, c.to)) }), rooms[c.roomId]?.states[c.to]?.tell ? tellIcon(rooms[c.roomId].states[c.to].tell!.kind) : undefined);
 		for (const find of heir.finds) fact('family-find', findLine(find));
+		if (heir.gift) fact('family-gift', t(`family.gift.${heir.gift.tier}`, { heir: heir.gift.to }));
 		if (heir.stashed) fact('family-stash', t('family.stashed', { item: inSentence(itemName(heir.stashed)) }), stashIcon());
 		for (const deed of heir.guardians) fact('family-guardian', guardianLine(deed));
 		for (const seal of heir.seals) fact('family-seal', sealLine(seal));

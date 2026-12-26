@@ -43,8 +43,9 @@ export function portcullis({ w, d, h, seed = 1 }: Footprint): Group {
 		// Iron shoe and spike, its point in the sill.
 		p.add(cutout([[-0.075, 0.42], [-0.075, 0.2], [0, 0.03], [0.075, 0.2], [0.075, 0.42]], 0.09), { ...IRON, at: [upX(i), 0, face - 0.05] });
 		for (let j = 0; j < rails; j++) {
-			p.add(cutout([[-0.085, 0], [0, -0.085], [0.085, 0], [0, 0.085]], 0.014), { ...IRON, at: [upX(i), railY(j), face - 0.012] });
-			p.add(stud(0.026), { color: 0xa8a298, at: [upX(i), railY(j), face - 0.011] });
+			// Just proud of the shoe, which the lowest plate laps.
+			p.add(cutout([[-0.085, 0], [0, -0.085], [0.085, 0], [0, 0.085]], 0.014), { ...IRON, at: [upX(i), railY(j), face - 0.009] });
+			p.add(stud(0.026), { color: 0xa8a298, at: [upX(i), railY(j), face - 0.008] });
 		}
 	}
 

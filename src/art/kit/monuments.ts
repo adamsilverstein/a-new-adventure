@@ -168,11 +168,12 @@ export function sealStone({ seed = 1 }: { seed?: number } = {}): GlowPiece {
 			const strokes = LETTERS[(row * 2 + c * 3 + Math.floor(rng.next() * 2)) % LETTERS.length]!;
 			const x = -0.35 + c * 0.144;
 			const y = 1.22 - row * 0.27;
-			for (const [ax, ay, bx, by] of strokes) {
+			for (const [k, [ax, ay, bx, by]] of strokes.entries()) {
 				const [x0, y0, x1, y1] = [x + ax * 0.115, y + ay * 0.17, x + bx * 0.115, y + by * 0.17];
 				const l = Math.hypot(x1 - x0, y1 - y0);
 				const [ox, oy] = [((y1 - y0) / l) * 0.011, (-(x1 - x0) / l) * 0.011];
-				const z = SEAL_FACE + 0.008;
+				// Strokes cross, so each lies a little over the last.
+				const z = SEAL_FACE + 0.008 + k * 0.002;
 				p.add(soup([x0 - ox, y0 - oy, z, x0 + ox, y0 + oy, z, x1 + ox, y1 + oy, z, x0 - ox, y0 - oy, z, x1 + ox, y1 + oy, z, x1 - ox, y1 - oy, z]), { color: 0x1e1a16, tint: 0 });
 			}
 		}

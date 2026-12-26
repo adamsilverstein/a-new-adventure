@@ -35,12 +35,13 @@ export class MouseAim {
 
 	/** Call once per step with the pointer, game time and whether a move key was freshly pressed. */
 	observe(pointer: { x: number; y: number }, now: number, movePressed: boolean): void {
-		if (movePressed) this.movedAt = -Infinity;
-		if (pointer.x === this.last.x && pointer.y === this.last.y) return;
 		// The first reading after a rebase is a baseline, not a move.
-		if (!Number.isNaN(this.last.x)) this.movedAt = now;
+		const moved = !Number.isNaN(this.last.x) && (pointer.x !== this.last.x || pointer.y !== this.last.y);
 		this.last.x = pointer.x;
 		this.last.y = pointer.y;
+		// The key wins a step they share (#606).
+		if (movePressed) this.movedAt = -Infinity;
+		else if (moved) this.movedAt = now;
 	}
 
 	/** True when this step's attack or cast should aim at the pointer. Never on a gamepad or touch: those aim along the stick or the facing. */

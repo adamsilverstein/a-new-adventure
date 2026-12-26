@@ -40,9 +40,10 @@ import { namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
+import { floorPlan, groundInput, INDOOR_ROOMS, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
+import { buildGoalPin, clearSpot, covers, type GoalPin } from './goal-pin';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -50,7 +51,7 @@ import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
 import { type Stream, stream, type StreamLayout } from '@art/kit/living/stream';
-import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, riverPieceFor, without } from './river';
+import { boardsAlongZ, meets, millPose, openBanks, overlaps, riverPieceFor } from './river';
 
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
@@ -92,6 +93,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
+	choosing?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
 	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
@@ -163,7 +166,6 @@ export interface BuiltRoom {
 
 type CutawaySide = WallSide | 'interior';
 
-const INDOOR_ROOMS = new Set<RoomId>(['cellar', 'chapel']);
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
@@ -292,12 +294,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const habitat: Habitat = { region: def.area === 'castle' ? 'village' : def.area, wild: wildness(roomId) };
 	/** Indoor rooms get flagstones instead of grass. */
 	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : burnt ? 'ash' : area;
-	/** Stable per-room, per-piece seed, so a room looks the same on every visit. */
-	const seedOf = (key: string): number => {
-		let h = 2166136261;
-		for (const ch of `${roomId}:${key}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-		return h >>> 0;
-	};
+	const seedOf = (key: string): number => seedFor(roomId, key);
 
 	/**
 	 * A kit piece standing on a solid footprint: the piece is the visual, the
@@ -320,25 +317,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	// The river kit for a river room (#284): water, the bridge, the mill, willows and reeds over the same colliders.
 	const river = def.area === 'river' ? (env.river ?? null) : null;
-	const bridge = river ? bridgeLayout(def.states.base, state, record.stateId) : null;
-	/** The river under the bridge: the bridge's own footprint and the water blocks either side of it. */
-	const bridgeRiver: Rect[] = bridge ? [bridge.rect, ...state.blocks.filter((b) => b.kind === 'water' && meets(b, bridge.rect))] : [];
+	const plan = floorPlan(def, state, record.stateId, river !== null);
+	const { bridge, holes, planks, deepWater, shallows, cut } = plan;
 
 	// Floor, with real holes where the state has gaps and under every plank (a plank is floor in its own rectangle).
 	const { width, depth } = def.size;
-	const holes: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
-	const planks = state.blocks.filter((b) => b.kind === 'plank');
-	/** River channels: open water in every gap and under every plank, joined into one river where they touch. */
-	const deepWater = river ? disjoint([...bridgeRiver, ...holes, ...planks]) : [];
-	/** Walkable shallows: water blocks, drawn just below the floor so the heir wades. */
-	const shallows = river ? without(disjoint(state.blocks.filter((b) => b.kind === 'water' && !bridgeRiver.includes(b))), deepWater) : [];
 	const slab = 0.5;
 	const room: Rect = { x: 0, z: 0, w: width, d: depth };
 	for (const r of subtractRects(room, [...holes, ...planks])) collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
-	// The ground is cut round river water too, though the heir still walks on the shallows and the bridge deck.
-	const cut = river ? [...deepWater, ...shallows] : [...holes, ...planks];
 	/** Outdoors the floor is alive (#578): worn, mossy and muddy where it should be. Flagstones stay the kit's. */
-	const living = floor === 'stone' ? null : buildLiving({ def, state, look: burnt ? 'ash' : def.area === 'forest' || def.area === 'river' ? def.area : 'village', seed: seedOf('ground'), cut, wet: river !== null, decks: bridge ? [bridge.rect] : [], stones: waystonesIn(roomId), sills: def.doors.map((door) => sillRect(def, door)) }, env.clippings ?? null);
+	const ground = groundInput(def, state, plan, river !== null);
+	const living = ground && buildLiving(ground, env.clippings ?? null);
 	if (living) group.add(living.group);
 	else for (const r of subtractRects(room, cut)) group.add(kit.ground(r, 'stone', seedOf('ground'), slab));
 	if (river) buildRiver(river);
@@ -1455,7 +1444,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
 
-	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it is up. */
+	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it or a guardian's choice is up. */
 	function readGoalBoxes(): void {
 		if (now - goalBoxesAt < 0.25) return;
 		goalBoxesAt = now;
@@ -1543,6 +1532,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
 			const hide = env.inCinematic?.() ?? false;
+			const choosing = env.choosing?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				readHudLayout();
@@ -1555,10 +1545,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
+				if (choosing) {
+					readGoalBoxes();
+					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
+				}
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);
-			drawGoal(hide, pins.length ? pinBottom : PIN_EDGE.bottom);
+			drawGoal(hide || choosing, pins.length ? pinBottom : PIN_EDGE.bottom);
 		},
 		dispose() {
 			resizes?.disconnect();

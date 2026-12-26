@@ -2,6 +2,7 @@ import { bridgeIronGeometry } from '@art/loot';
 import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import { createMercy } from './mercy';
+import type { EntrancePose } from './entrance';
 import type { GuardianView } from './views';
 import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
@@ -135,6 +136,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	let offer: TrollOffer | null = null;
 	const at = new Vector3();
 
+	let entering: EntrancePose | null = null;
 	let clock = 0;
 	let flashLeft = 0;
 
@@ -155,11 +157,11 @@ export function createTrollView(brain: TrollBrain): TrollView {
 		},
 		kitBody: () => body.kitBody,
 		animate(realDt, anyState, tell, speed) {
-			const state = anyState as TrollState;
+			const state = entering?.state ?? (anyState as TrollState);
 			clock += realDt;
 			if (flashLeft > 0) flashLeft -= realDt;
 
-			body.pose({ realDt, clock, state, tell, speed, reach: offer?.reach ?? 0 });
+			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0 });
 
 			ring.visible = tell !== null;
 			if (tell !== null) ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
@@ -186,7 +188,13 @@ export function createTrollView(brain: TrollBrain): TrollView {
 				flying.rotation.set(k * 6, k * 4, 0);
 			}
 
-			body.outline(state !== 'kneel' && state !== 'friendly' && state !== 'fallen');
+			// Up out of the river and over the rail to its spot.
+			if (entering) {
+				const { x, y, z } = entering.offset;
+				pose.position.set(x, y, z);
+				shadow.visible = y < 0.1 && Math.abs(x) < 0.1;
+			}
+			body.outline(entering ? entering.outline : state !== 'kneel' && state !== 'friendly' && state !== 'fallen');
 			mercy.animate(realDt, state === 'kneel', 2.8);
 
 			// The gift: in its open hand, then across to the heir in a low arc.
@@ -215,6 +223,13 @@ export function createTrollView(brain: TrollBrain): TrollView {
 		},
 		flash() {
 			flashLeft = 0.09;
+		},
+		enter(p) {
+			if (entering && !p) {
+				pose.position.set(0, 0, 0);
+				shadow.visible = true;
+			}
+			entering = p;
 		},
 		dispose() {
 			disposed = true;

@@ -1,0 +1,128 @@
+import type { Page } from '@playwright/test';
+import { expect, gotoGame, test, type GameHook } from './game';
+
+/** How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself. */
+type Hook = GameHook & {
+	guardian: { form: string; state: string; x: number; z: number; entrance: { kind: string; ms: number } | null } | null;
+	cinematic: string | null;
+	ctx: {
+		kingdom: { update(f: (k: { generation: number }) => void): void };
+		scene: { getObjectByName(name: string): object | undefined };
+		camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: object): { x: number; y: number } } } } };
+		entities: { player: { position: { x: number; z: number } } };
+	};
+};
+
+async function boot(page: Page, kingdom: string): Promise<void> {
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	// Past the generation's card.
+	await page.waitForFunction(() => {
+		const g = window.__game!;
+		if (g.events.includes('intro:finished')) return true;
+		g.press('interact', true);
+		g.step(2);
+		g.press('interact', false);
+		g.step(10);
+		return false;
+	});
+}
+
+/** In through a door, read in the same breath: no frame runs in between. */
+const walkIn = (page: Page, room: string) =>
+	page.evaluate((room) => {
+		const g = window.__game as Hook;
+		g.do('enterRoom', room);
+		return { form: g.guardian!.form, entrance: g.guardian!.entrance!, cinematic: g.cinematic };
+	}, room);
+
+const step = (page: Page, seconds: number) => page.evaluate((n) => window.__game!.step(n), Math.round(seconds * 60));
+
+for (const [room, form, name] of [
+	['guardian-glade', 'old-stag', 'The Old Stag'],
+	['ruined-bridge', 'troll', 'Old Tollan'],
+] as const) {
+	test(`${form} comes on once: its name, then the bars, and the whole of it in the picture`, async ({ page }) => {
+		await page.setViewportSize({ width: 844, height: 390 });
+		await boot(page, `entrance-${form}`);
+		const first = await walkIn(page, room);
+		expect(first).toMatchObject({ form, entrance: { kind: 'full' }, cinematic: 'guardian-entrance' });
+		await step(page, 2.2);
+		await expect(page.locator('.guardian-title p')).toHaveText(name);
+		await expect(page.locator('.hud-guardian-name')).toBeHidden();
+
+		await step(page, 1.5);
+		await expect(page.locator('.guardian-title')).toBeHidden();
+		await expect(page.locator('.hud-guardian-name')).toBeVisible();
+		const after = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+			const { x, z } = g.guardian!;
+			const p = g.ctx.entities.player.position;
+			const on = (x: number, y: number, z: number) => g.ctx.camera.position.clone().set(x, y, z).project(g.ctx.camera).y;
+			return { cinematic: g.cinematic, stage: g.ctx.scene.getObjectByName('guardian:entrance') !== undefined, top: on(x, 3.4, z), feet: on(p.x, 0, p.z) };
+		});
+		expect(after).toMatchObject({ cinematic: null, stage: false });
+		expect(after.top).toBeLessThan(0.95);
+		expect(after.feet).toBeGreaterThan(-0.95);
+
+		// Met already: out and in again, it is simply there. A later heir gets the end of it.
+		await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+		expect((await page.evaluate((room) => (window.__game!.do('enterRoom', room), (window.__game as Hook).guardian!.entrance), room))).toBeNull();
+		await page.evaluate(() => {
+			(window.__game as Hook).ctx.kingdom.update((k) => void k.generation++);
+			window.__game!.do('enterRoom', 'village');
+		});
+		expect((await walkIn(page, room)).entrance.kind).toBe('short');
+	});
+}
+
+test('a press skips it, and the fight starts as usual', async ({ page }) => {
+	await boot(page, 'entrance-skip');
+	await walkIn(page, 'guardian-glade');
+	const state = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.step(30);
+		g.press('attack', true);
+		g.step(2);
+		g.press('attack', false);
+		// The camera's way back, and no more.
+		g.step(48);
+		const back = g.cinematic;
+		g.step(200);
+		return { back, state: g.guardian!.state, told: g.events.includes('enemy:telegraph') };
+	});
+	expect(state.back).toBeNull();
+	expect(state.told).toBe(true);
+});
+
+test('leaving the room mid-shot takes the whole stage down', async ({ page }) => {
+	await boot(page, 'entrance-leave');
+	await walkIn(page, 'guardian-glade');
+	await step(page, 1);
+	const left = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.do('enterRoom', 'village');
+		return { cinematic: g.cinematic, stage: g.ctx.scene.getObjectByName('guardian:entrance') !== undefined };
+	});
+	expect(left).toEqual({ cinematic: null, stage: false });
+	await expect(page.locator('.guardian-title')).toBeHidden();
+});
+
+test.describe('with reduced motion', () => {
+	test.use({ contextOptions: { reducedMotion: 'reduce' } });
+	test('it is one still picture', async ({ page }) => {
+		await boot(page, 'entrance-calm');
+		expect((await walkIn(page, 'guardian-glade')).entrance.kind).toBe('still');
+		const seen = await page.evaluate(() => {
+			const g = window.__game as Hook & { camera: { position: object } };
+			const at: string[] = [];
+			for (let i = 0; i < 5; i++) {
+				g.step(15);
+				at.push(JSON.stringify(g.camera.position));
+			}
+			return new Set(at).size;
+		});
+		expect(seen).toBe(1);
+	});
+});

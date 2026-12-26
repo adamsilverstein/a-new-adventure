@@ -1,7 +1,9 @@
 import {
+	AdditiveBlending,
 	BackSide,
 	BoxGeometry,
 	CircleGeometry,
+	Color,
 	CylinderGeometry,
 	DoubleSide,
 	Group,
@@ -9,6 +11,7 @@ import {
 	MeshBasicMaterial,
 	MeshStandardMaterial,
 	RingGeometry,
+	ShaderMaterial,
 	TorusGeometry,
 	type Object3D,
 } from 'three';
@@ -17,6 +20,7 @@ import { dizzyStarGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
+import type { EntrancePose } from './entrance';
 import { createMercy } from './mercy';
 import type { TrollState } from './troll';
 import type { StagForm } from './tuning';
@@ -50,6 +54,8 @@ export interface GuardianView {
 	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
 	animate(realDt: number, state: BrainState | TrollState, tell: number | null, speed: number): void;
 	flash(): void;
+	/** The pose of its entrance (entrance.ts), over whatever its state would hold, or null once it is over. */
+	enter(pose: EntrancePose | null): void;
 	dispose(): void;
 }
 
@@ -147,6 +153,39 @@ export function createGuardianView(form: StagForm): GuardianView {
 	}
 	group.add(stars);
 
+	// The stag the family slew, standing in the mist behind its fawn: the same model in plain light, built on the first ask.
+	let shade: { root: Group; neck: Group; light: ShaderMaterial } | null = null;
+	function raiseShade(): NonNullable<typeof shade> {
+		const past = modelFor('old-stag');
+		// Bright only along its edges and lost towards the hooves, so it is a shape in the mist and not a lamp.
+		const light = new ShaderMaterial({
+			vertexShader: 'varying vec3 vNormal, vEye; varying float vHigh; void main() { vec4 v = modelViewMatrix * vec4(position, 1.0); vNormal = normalMatrix * normal; vEye = -v.xyz; vHigh = (modelMatrix * vec4(position, 1.0)).y; gl_Position = projectionMatrix * v; }',
+			fragmentShader: 'uniform vec3 uColor; uniform float uAmount; varying vec3 vNormal, vEye; varying float vHigh; void main() { float rim = 1.0 - abs(dot(normalize(vNormal), normalize(vEye))); gl_FragColor = vec4(uColor * (0.05 + 0.5 * rim * rim) * smoothstep(0.3, 2.2, vHigh) * uAmount, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+			uniforms: { uColor: { value: new Color(0x9cc8ff) }, uAmount: { value: 0 } },
+			transparent: true,
+			depthWrite: false,
+			blending: AdditiveBlending,
+		});
+		const part = (parent: Object3D, at: readonly [number, number, number], limb: Limb) => {
+			const pivot = new Group();
+			pivot.position.set(...at);
+			pivot.add(new Mesh(limb.body, light));
+			parent.add(pivot);
+			return pivot;
+		};
+		const root = new Group();
+		root.name = 'guardian:shade';
+		root.scale.setScalar(1.5);
+		root.position.set(0, 0, -1.7);
+		const body = part(root, [0, DEER.torso, 0], past.torso);
+		DEER.hips.forEach((at, i) => part(part(body, at, past.legs[i]!.upper), i < 2 ? DEER.foreKnee : DEER.hock, past.legs[i]!.lower));
+		const bow = part(body, DEER.neck, past.neck);
+		part(part(bow, DEER.head, past.head), [0, 0, 0], past.glow);
+		group.add(root);
+		return { root, neck: bow, light };
+	}
+
+	let entering: EntrancePose | null = null;
 	let clock = 0;
 	let flashLeft = 0;
 	let fallen = -1;
@@ -203,6 +242,13 @@ export function createGuardianView(form: StagForm): GuardianView {
 			kneel = ease(kneel, tKneel, 5, realDt);
 			warm = ease(warm, tWarm, 3, realDt);
 
+			if (entering) {
+				// Timed to the shot, so it is worn as it is and not eased into.
+				neckPitch = entering.pitch;
+				kneel = entering.kneel;
+				neckYaw = lean = 0;
+			}
+
 			neck.rotation.set(neckPitch, neckYaw, 0);
 			torso.rotation.x = lean + kneel * 0.08;
 			torso.position.y = DEER.torso - kneel * 0.72;
@@ -243,9 +289,17 @@ export function createGuardianView(form: StagForm): GuardianView {
 
 			antlerMat.emissive.setHex(warm > 0.5 ? ANTLER_WARM : ANTLER_COLD);
 			antlerMat.emissiveIntensity = 0.35 + warm * 0.6 + (state === 'kneel' ? Math.sin(clock * 2) * 0.15 : 0);
-			const showOutline = warm < 0.5 && state !== 'fallen';
+			if (entering) antlerMat.emissiveIntensity = 0.35 + entering.flare * 2.4;
+			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen';
 			for (const o of outlines) o.visible = showOutline;
-
+			if (entering && entering.shade > 0) shade ??= raiseShade();
+			if (shade) {
+				const up = entering?.shade ?? 0;
+				shade.root.visible = up > 0;
+				shade.light.uniforms.uAmount!.value = up;
+				// It bows its head to the fawn as it goes.
+				shade.neck.rotation.x = 0.15 + 0.8 * (1 - up);
+			}
 
 			stars.visible = state === 'dazed' || unseen > 0;
 			stars.scale.setScalar(state === 'dazed' ? 1 : 0);
@@ -263,10 +317,14 @@ export function createGuardianView(form: StagForm): GuardianView {
 		flash() {
 			flashLeft = 0.09;
 		},
+		enter(pose) {
+			entering = pose;
+		},
 		dispose() {
 			hide.dispose();
 			antlerMat.dispose();
 			mercy.dispose();
+			shade?.light.dispose();
 		},
 	};
 }

@@ -4,8 +4,9 @@ import { beam, block, board, jig, pick } from './buildings/shapes';
 import { cuts, MORTAR, STONES } from './buildings/masonry';
 import { tapered } from '../creatures/shapes';
 import { addCracks, addLichen, addMossCap, addStone, addTuft, hewn, soup, Stone } from './carve';
+import { tuftShape } from './foliage';
 import type { Footprint } from './nature';
-import { charred, lumpy, Parts } from './parts';
+import { charred, lumpy, Parts, shape } from './parts';
 import { piece } from './piece';
 
 type V3 = [number, number, number];
@@ -239,7 +240,7 @@ export function bankStones({ w, d, h, seed = 1, burnt = false }: Footprint): Gro
 		const [sw, sd] = box(l, s);
 		const stone = hewn(rng, { w: sw, d: sd, h: tall, sides: 9, square: 0, taper: 0.34, shoulders: 7, shoulder: 0.9, slant: 0.05, chips: 0 });
 		// One stone drawn as a dark wet foot and a dry top: the same shape, a hair larger, cut off low down.
-		addStone(p, stone, { color: 0x6e6f6c, top: colour, at, tint: 0.05 });
+		addStone(p, stone, { color: 0x5c5e5a, top: colour, at, tint: 0.05 });
 		const wet = hewn(rng, { w: sw * 1.03, d: sd * 1.03, h: tall * 0.3, sides: 9, square: 0, taper: 0.2, shoulders: 0, slant: 0, chips: 0 });
 		addStone(p, wet, { color: 0x3c4038, top: 0x565c4a, at, tint: 0.05 });
 		return stone;
@@ -251,7 +252,7 @@ export function bankStones({ w, d, h, seed = 1, burnt = false }: Footprint): Gro
 		const t = -long / 2 + (i + 0.5) * step;
 		const main = i === big;
 		const at = put(t, 0, main ? 0 : jig(rng, short * 0.08));
-		const s = smooth(step * (main ? 1.12 : 0.94), short * (main ? 0.98 : 0.8), h * (main ? 1 : 0.5 + rng.next() * 0.25), at, pick(rng, [0xc4bfb0, 0xb2b2aa, 0xcdbfa6]));
+		const s = smooth(step * (main ? 1.12 : 0.94), short * (main ? 0.98 : 0.8), h * (main ? 1 : 0.5 + rng.next() * 0.25), at, pick(rng, [0xaaa598, 0x9a9c96, 0xb0a48e]));
 		// A band of paler stone running through it.
 		if (main) addLichen(p, s, 3, 0.05, { at, color: 0xe6e0d0 });
 	}
@@ -278,11 +279,13 @@ export function earthBank({ w, d, h, seed = 1, burnt = false }: Footprint): Grou
 		const t = -w / 2 + ((i + (edge ? 0 : jig(rng, 0.25))) / cols) * w;
 		const top = roll(t);
 		const front = d / 2;
-		const out = (by: number) => front - k * (by + rng.next() * 0.1);
-		return [[t, -0.02, front], [t, top * 0.34, out(0.02)], [t, top * 0.68, out(0.14)], [t, top * 0.83, out(0.24)], [t, top * (0.76 + rng.next() * 0.06), out(0.02)], [t, top * 0.94, out(0)], [t, top, front - k * 0.36], [t, top * 1.01, 0], [t, top * 0.95, -front], [t, -0.02, -front]];
+		// The lip wanders back from the foot, where the bank slumped.
+		const slump = k * (0.2 + 0.2 * Math.sin(t * 1.3 + f2) + 0.1 * Math.sin(t * 3.1 + f1));
+		const out = (by: number) => front - k * (by + rng.next() * 0.1) - slump * Math.min(1, by * 4 + 0.35);
+		return [[t, -0.02, front], [t, top * 0.34, out(0.02)], [t, top * 0.68, out(0.14)], [t, top * 0.83, out(0.24)], [t, top * (0.76 + rng.next() * 0.06), out(0.02)], [t, top * 0.94, out(0)], [t, top, front - k * 0.36 - slump], [t, top * 1.01, 0], [t, top * 0.95, -front], [t, -0.02, -front]];
 	};
 	const slices = Array.from({ length: cols + 1 }, (_, i) => slice(i));
-	const bands = [[0x4a3222, 0x5c4029], [0x5c4029, 0x7a5836], [0x3a281a, 0x5a4029], [0x2c2014, 0x34401c], [0x3f6a2a, 0x5c8a34], [0x5c8a34, 0x7fa844], [0x6f9c3c, 0x86ac46], [0x6f9c3c, 0x5c8a34], [0x4a3222, 0x5c4029]] as const;
+	const bands = [[0x4a3222, 0x5c4029], [0x5c4029, 0x7a5836], [0x3a281a, 0x5a4029], [0x2c2014, 0x34401c], [0x33501f, 0x446628], [0x446628, 0x557a2e], [0x4c6f2b, 0x5b8032], [0x4c6f2b, 0x3f5e26], [0x4a3222, 0x5c4029]] as const;
 	bands.forEach(([color, top], j) => {
 		const tris: number[] = [];
 		for (let i = 0; i < cols; i++) {
@@ -314,8 +317,14 @@ export function earthBank({ w, d, h, seed = 1, burnt = false }: Footprint): Grou
 		}
 		if (burnt) continue;
 		addTuft(p, t, d / 2 - k * (0.1 + rng.next() * 0.2), 0.2 + rng.next() * 0.12, 5, undefined, undefined, top * 0.95);
-		if (d > 1) addTuft(p, t + 0.3, jig(rng, d * 0.36), 0.26, 4, undefined, undefined, top * 0.97);
 		if (i % 3 === 0) addTuft(p, t, d / 2 + 0.05, 0.3, 4);
+	}
+	// Long grass over the top, thick enough that the turf under it never shows as a flat green sheet.
+	if (!burnt && d > 1) for (let i = 0; i < Math.round(w * d * 2.2); i++) {
+		const t = jig(rng, w * 0.48);
+		const tall = 1 + rng.next() ** 2 * 1.3;
+		const k = i % 4;
+		p.add(shape(`bank:tuft:${k}`, () => tuftShape(5, k)), { color: i % 3 ? PALETTE.leafDark : 0x5a6a26, top: i % 3 ? PALETTE.meadow : 0xa8a850, at: [t, roll(t) * 0.96, -d * 0.42 + rng.next() * d * 0.7], rot: [0, rng.next() * 6.28, 0], scale: [tall, tall, tall] });
 	}
 	return piece('kit:earth-bank', p);
 }
@@ -348,11 +357,12 @@ export function brokenFlags({ w, d, h, seed = 1, burnt = false }: Footprint): Gr
 	addStone(p, s, { color: 0x4a3a2c, top: 0x6e5840 });
 	for (const [a, b] of cuts(rng, -long / 2, long, 0.46, false, 0.2)) {
 		const [bw, bd] = box(b - a - 0.02, short * (0.74 + rng.next() * 0.16));
-		const up = jig(rng, 0.2);
-		const over = 0.12 + rng.next() * 0.14;
-		p.add(block(rng, bw, 0.1, bd, 0.025), { color: pick(rng, STONES), top: pick(rng, [0xc8bcae, 0xbcae9c]), at: put((a + b) / 2, h * 0.42, 0), rot: w >= d ? [over, jig(rng, 0.12), up * 0.5] : [up * 0.5, jig(rng, 0.12), over] });
+		const up = jig(rng, 0.5);
+		const over = 0.08 + rng.next() * 0.22;
+		p.add(block(rng, bw, 0.1, bd, 0.025), { color: pick(rng, STONES), top: pick(rng, [0xa89c8a, 0x968a78, 0x9a8c74]), at: put((a + b) / 2, h * (0.26 + rng.next() * 0.16), 0), rot: w >= d ? [over, jig(rng, 0.25), up * 0.5] : [up * 0.5, jig(rng, 0.25), over] });
 	}
 	for (let i = 0; i < 4; i++) p.add(block(rng, 0.16, 0.09, 0.12, 0.025), { color: pick(rng, STONES), at: put(jig(rng, long * 0.46), 0, (i % 2 ? 1 : -1) * short * 0.5), rot: [0, rng.next() * 3, 0] });
+	if (!burnt) for (const t of [-0.4, 0.1, 0.46]) addTuft(p, ...ground(put(t * long, 0, short * 0.42)), 0.2, 4);
 	return piece('kit:broken-flags', p);
 }
 
@@ -380,24 +390,24 @@ export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
 	};
 	if (kind === 'blade') {
 		const s = new Stone([-w * 0.46, -0.05, -d * 0.27], [w * 0.46, h * 1.1, d * 0.27]);
-		s.cut(new Vector3(side * 1.1, 1, 0), h * 0.98 + side * 0 + w * 0.1);
-		for (const x of [-1, 1]) s.cut(new Vector3(x, 0.09, 0), w * 0.46 + 0.02);
+		s.cut(new Vector3(side * 1.1, 1, 0), (h * 0.95) / Math.hypot(1.1, 1));
+		for (const x of [-1, 1]) s.cut(new Vector3(x, 0.03, 0), w * 0.46 + 0.02);
 		dress(rough(s, w * 0.52), { x: -side * w * 0.2, rx: w * 0.2, rz: d * 0.24 });
 	} else if (kind === 'cleft') {
 		for (const x of [-1, 1]) {
 			const tall = h * (x === side ? 1.04 : 0.76);
 			const s = new Stone([x < 0 ? -w * 0.48 : 0.03, -0.05, -d * 0.42], [x < 0 ? -0.03 : w * 0.48, tall, d * 0.42]);
 			// The halves lean apart, so the split widens upwards and the light comes through it.
-			s.cut(new Vector3(-x, 0.045, 0), -0.03 + 0.045 * 0.3);
-			s.cut(new Vector3(x, 0.06, 0.1), w * 0.47);
-			s.cut(new Vector3(x * 0.8, 1, 0.2), tall * 0.98 + w * 0.1);
+			s.cut(new Vector3(-x, 0.03, 0), -0.025);
+			s.cut(new Vector3(x, 0.015, 0.1), w * 0.49);
+			s.cut(new Vector3(x * 0.8, 1, 0.2), (tall + w * 0.08) / Math.hypot(0.8, 1, 0.2));
 			s.chip(rng, 0.035, 0.85);
 			dress(s, { x: x * w * 0.22, rx: w * 0.15, rz: d * 0.28 }, 1);
 		}
 	} else if (kind === 'capped') {
 		const neck = h * 0.7;
 		const s = new Stone([-w * 0.45, -0.05, -d * 0.43], [w * 0.45, neck, d * 0.43]);
-		for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) s.cut(new Vector3(x, 0.12, z), (x ? w : d) * 0.43 + 0.03);
+		for (const [x, z] of [[1, 0], [-1, 0], [0, 1], [0, -1]] as const) s.cut(new Vector3(x, 0.045, z), (x ? w : d) * 0.44 + 0.02);
 		addStone(p, rough(s, w * 0.52), look);
 		addCracks(p, s, 2, { width: 0.032 });
 		addLichen(p, s, 6, 0.05);
@@ -408,7 +418,7 @@ export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
 		addMossCap(p, cap, { rx: w * 0.42, rz: d * 0.4, thick: 0.05, drop: h * 0.1, at, rot });
 	} else {
 		const s = new Stone([-w * 0.48, -0.05, -d * 0.36], [w * 0.48, h, d * 0.36]);
-		for (const x of [-1, 1]) s.cut(new Vector3(x * 0.75, 1, 0), h * 0.93 + (x === side ? w * 0.08 : w * 0.2));
+		for (const x of [-1, 1]) s.cut(new Vector3(x * 0.75, 1, 0), (h + (x === side ? 0 : w * 0.16)) / Math.hypot(0.75, 1));
 		dress(rough(s, w * 0.54), { rx: w * 0.34, rz: d * 0.3 });
 		// Rings within rings, pecked into the face the camera sees.
 		for (const [r, n] of [[0.1, 7], [0.19, 10], [0.28, 13]] as const) for (let i = 0; i < n; i++) {

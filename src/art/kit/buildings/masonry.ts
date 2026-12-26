@@ -152,7 +152,7 @@ const twisted: Shaft = (p, r, foot, top) => {
 	const steps = 12;
 	const ribs = 6;
 	const ring = (i: number): V3[] => Array.from({ length: ribs * 2 }, (_, j) => {
-		const a = (j / (ribs * 2) + i / steps) * Math.PI * 2;
+		const a = (j / (ribs * 2) + i / steps / 3) * Math.PI * 2;
 		const q = r * (0.8 - (0.08 * i) / steps) * (j % 2 ? 0.84 : 1) + jig(rng, 0.006);
 		return [Math.sin(a) * q, foot + ((top - foot) * i) / steps, Math.cos(a) * q];
 	});
@@ -207,7 +207,8 @@ export function column({ w, d, h, seed = 1 }: Footprint): Group {
 	const abacus = Math.min(0.2, h * 0.08);
 	const capital = Math.min(0.34, h * 0.14);
 	const top = h - abacus - capital;
-	SHAFTS[seed % SHAFTS.length]!(p, r, foot, top);
+	// The great ones stand in pairs either side of a gate, and match.
+	(w > 1.2 ? fluted : SHAFTS[seed % SHAFTS.length]!)(p, r, foot, top);
 
 	// Capital: a flared bell with a leaf curling out under each corner and side, under a square slab.
 	p.add(turned([[r * 0.74, top - 0.03], [r * 0.8, top + 0.02], [r * 0.7, top + 0.05], [r * 0.74, top + capital * 0.6], [r * 0.95, h - abacus + 0.01]], 12), { color: PALETTE.stoneDark, top: PALETTE.stone });

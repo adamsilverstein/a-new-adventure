@@ -147,6 +147,29 @@ describe('kit', () => {
 		}
 	});
 
+	it('keeps every standing stone as stout as its block, so nobody bumps into the air beside one', () => {
+		for (let seed = 1; seed <= 24; seed++) {
+			const pos = meshes(kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))[0]!.geometry.getAttribute('position');
+			// Where the stone's triangles cross chest height.
+			const xs: number[] = [];
+			for (let i = 0; i < pos.count; i++) {
+				const j = i % 3 === 2 ? i - 2 : i + 1;
+				const [y0, y1] = [pos.getY(i) - 1.2, pos.getY(j) - 1.2];
+				if (y0 * y1 < 0) xs.push(pos.getX(i) + ((pos.getX(j) - pos.getX(i)) * y0) / (y0 - y1));
+			}
+			expect.soft(Math.max(...xs) - Math.min(...xs), `seed ${seed}`).toBeGreaterThan(0.8 * 0.7);
+		}
+	});
+
+	it('gives neighbouring stones, markers and columns more than one shape', () => {
+		const shapes = (build: (seed: number) => Object3D) => new Set(Array.from({ length: 16 }, (_, seed) => triangles(build(seed + 1)))).size;
+		expect(shapes((seed) => kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))).toBeGreaterThan(3);
+		expect(shapes((seed) => kit.marker({ w: 0.6, d: 0.6, h: 0.3, seed }))).toBeGreaterThan(2);
+		expect(shapes((seed) => kit.column({ w: 1, d: 1, h: 3, seed }))).toBe(4);
+		// The pair at the river's gate match.
+		expect(shapes((seed) => kit.column({ w: 1.4, d: 1.3, h: 4, seed }))).toBe(1);
+	});
+
 	it('fills the block it stands for, neither short of it nor spilling over', () => {
 		// What is drawn has to match the block's own edges, whether it stops the heir or, burnt, is stepped over.
 		const cases: [string, (seed: number) => Object3D, { w: number; d: number }][] = [

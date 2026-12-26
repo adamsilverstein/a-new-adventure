@@ -10,6 +10,7 @@ const SPLIT = 'M10.6 2.6a9.5 9.5 0 0 0-1.2 18.5l2.2-6-2.6-3.4 2.6-3.2zM13.6 2.7a
 export class ShieldPips {
 	readonly root = document.createElement('div');
 	private left = 0;
+	private blocked = false;
 
 	constructor() {
 		this.root.className = 'hud-shield';
@@ -17,9 +18,15 @@ export class ShieldPips {
 		this.root.hidden = true;
 	}
 
+	/** A blow was just turned: the next change in the count is a split, and not another heir's shield. */
+	block(): void {
+		this.blocked = true;
+	}
+
 	update(left: number, label: (left: number) => string): void {
 		if (left === this.left) return;
-		const lost = left < this.left;
+		const lost = this.blocked;
+		this.blocked = false;
 		this.left = left;
 		const mark = (path: string, cls = '') => `<svg class="hud-shield-pip${cls}" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="${path}"/></svg>`;
 		this.root.innerHTML = mark(SHIELD).repeat(left) + (lost ? mark(SPLIT, ' hud-shield-split') : '');

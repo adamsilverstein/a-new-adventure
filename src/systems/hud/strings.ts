@@ -18,6 +18,9 @@ export function registerHudStrings(): void {
 		'hud.note.author': '- {author}',
 		'hud.item.granted': '{item}',
 		'hud.announce.damaged': 'Hit. {hearts} of {max} hearts.',
+		'hud.announce.shield.2': 'The shield turned a blow. Two left.',
+		'hud.announce.shield.1': 'The shield turned a blow. One left.',
+		'hud.announce.shield.0': 'The shield turned its last blow, and split.',
 		'hud.announce.healed': 'Healed. {hearts} of {max} hearts.',
 		'hud.announce.banked': 'Banked {amount}. {total} in the bank.',
 		// Says where the item came from (#340); a source without its own line falls back to 'Found'.
@@ -68,6 +71,7 @@ export function registerHudStrings(): void {
 		'hud.announce.armour': 'Press {dash}, then {key} as you dash, to knock its boat off.',
 		'hud.announce.armour-broken': 'Its boat is off. Strike now.',
 		'hud.shield': 'The shield can turn {left} more blows',
+		'hud.shield.none': 'The shield has split',
 		'hud.shield.one': 'The shield can turn one more blow',
 		'hud.dash.label': '{left} of {max} dashes ready',
 		'hud.turn.flood': 'A flood year',

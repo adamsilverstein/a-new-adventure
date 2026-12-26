@@ -74,7 +74,10 @@ export function createCombatSystem(): GameSystem {
 		// The blow still landed on something: a bolt is spent on it.
 		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: 0, position: hit.position });
 		bus.emit('gift:blocked', { left, position: hit.position });
-		bus.emit('fx:impact', { position: hit.position, strength: left > 0 ? 0.7 : 1.2, kind: 'smash' });
+		// A thud on boards, as on a hit an enemy shrugs off; breaking wood when it splits.
+		bus.emit('fx:impact', { position: hit.position, strength: 1.2, kind: 'land' });
+		bus.emit('fx:hitstop', { frames: 3 });
+		if (left === 0) bus.emit('fx:sound', { cue: 'smash-crate', position: hit.position });
 		return true;
 	}
 

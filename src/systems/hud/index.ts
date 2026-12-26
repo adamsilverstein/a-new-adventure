@@ -785,6 +785,10 @@ export function createHudSystem(): GameSystem {
 				if (shake) bump(heartsEl, 'hud-shake');
 				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
 			});
+			c.bus.on('gift:blocked', ({ left }) => {
+				shield.block();
+				announce(t(`hud.announce.shield.${left}`));
+			});
 			c.bus.on('player:healed', ({ hearts, maxHearts }) => {
 				bump(heartsEl, 'hud-heal');
 				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
@@ -1014,7 +1018,7 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);
-			shield.update(ctx.kingdom.get().gift?.left ?? 0, (left) => t(left === 1 ? 'hud.shield.one' : 'hud.shield', { left }));
+			shield.update(ctx.kingdom.get().gift?.left ?? 0, (left) => t(['hud.shield.none', 'hud.shield.one'][left] ?? 'hud.shield', { left }));
 			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
 			drawParley();
 			const rect = ctx.overlay.getBoundingClientRect();

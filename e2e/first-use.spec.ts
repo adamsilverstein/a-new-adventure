@@ -321,17 +321,17 @@ for (const [area, room, x, z] of [
 	});
 }
 
-for (const [name, room, heirZ, part] of [
-	['stag', 'guardian-glade', 4, 'attacks and end'],
-	['troll', 'ruined-bridge', 1.8, 'attacks'],
-	['troll', 'ruined-bridge', 1.8, 'end'],
+// Attacks and end in one go: what a fight has drawn by then decides which shaders are still there when it ends.
+for (const [name, room, heirZ] of [
+	['stag', 'guardian-glade', 4],
+	['troll', 'ruined-bridge', 1.8],
 ] as const) {
-	test(`a guardian's fight builds no shader once it has begun: ${name}, ${part}`, async ({ page }) => {
+	test(`a guardian's fight builds no shader once it has begun: ${name}`, async ({ page }) => {
 		test.slow();
-		await boot(page, `first-use-${name}-${part.replaceAll(' ', '-')}`, room);
+		await boot(page, `first-use-${name}`, room);
 		if (name === 'troll') await page.waitForFunction(() => (window.__game as Hook).guardian?.kitBody === true, null, { polling: 100 });
 		await page.evaluate(
-			([heirZ, part]) => {
+			([heirZ]) => {
 				const g = window.__game as Hook;
 				const f = window.__first;
 				f.tick(30);
@@ -340,11 +340,10 @@ for (const [name, room, heirZ, part] of [
 					return { origin: { x, y: 0.5, z: z - 1.5 }, direction: { x: 0, y: 0, z: 1 }, radius: 1.2, damage: 100, knockback: 6 };
 				};
 				g.ctx.entities.player.teleport({ x: 0, y: 0, z: heirZ });
-				if (part.includes('attacks')) f.use('its attacks', () => {
+				f.use('its attacks', () => {
 					f.tick(500);
 					return f.saw('enemy:telegraph');
 				});
-				if (!part.includes('end')) return;
 				f.use('it yields', () => {
 					for (let i = 0; i < 1000 && g.guardian!.state !== 'kneel'; i++) {
 						g.emit('player:attack', beside());
@@ -359,7 +358,7 @@ for (const [name, room, heirZ, part] of [
 					return f.saw('guardian:resolved');
 				});
 			},
-			[heirZ, part] as const,
+			[heirZ] as const,
 		);
 		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});

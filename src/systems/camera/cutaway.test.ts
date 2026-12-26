@@ -31,6 +31,43 @@ describe('Cutaway', () => {
 		expect(shared.transparent).toBe(false);
 	});
 
+	it('clears scenery off a kneeling guardian, and leaves the guardian itself solid', () => {
+		const { scene, camera, wall, other, heir, shared } = setup();
+		const guardian = new Group();
+		guardian.userData.cutawayWhole = true;
+		const body = new Mesh(new BoxGeometry(2, 2, 2), shared);
+		body.position.set(20, 1, -2);
+		guardian.add(body);
+		scene.add(guardian);
+		camera.position.set(20, 13, 10);
+		const cut = new Cutaway();
+		cut.update(scene, camera, [], heir, 1 / 60, [new Vector3(20, 0.6, -2)]);
+		expect((other.material as MeshStandardMaterial).opacity).toBeLessThan(0.1);
+		expect(body.material).toBe(shared);
+		expect(wall.material).toBe(shared);
+		cut.update(scene, camera, [], heir, 0.3);
+		expect(other.material).toBe(shared);
+	});
+
+	it('thins a kneeling guardian only when it hides the heir head to foot', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
+		scene.remove(wall);
+		const guardian = new Group();
+		guardian.userData.cutawayWhole = true;
+		const body = new Mesh(new BoxGeometry(2, 0.6, 2), shared);
+		guardian.add(body);
+		scene.add(guardian);
+		const beheld = [new Vector3(0, 0.3, 2)];
+		const cut = new Cutaway();
+		// Across the lower ray only, as an antler is.
+		body.position.set(0, 1.6, 0.4);
+		cut.update(scene, camera, [targets[0]!, new Vector3(0, 6, 0)], heir, 1 / 60, beheld);
+		expect(body.material).toBe(shared);
+		body.scale.y = 6;
+		cut.update(scene, camera, targets, heir, 1 / 60, beheld);
+		expect(body.material).not.toBe(shared);
+	});
+
 	it('restores the wall shortly after it stops occluding', () => {
 		const { scene, camera, wall, heir, shared, targets } = setup();
 		const cut = new Cutaway();

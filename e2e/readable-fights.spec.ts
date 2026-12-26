@@ -1,0 +1,149 @@
+import type { Page } from '@playwright/test';
+import type { Camera, Material, Mesh, Object3D, Scene, WebGLRenderer } from 'three';
+import { bootGame, expect, test, type GameHook } from './game';
+
+// #612: what a player has to see in a fight stays in sight. Each test draws one frozen moment
+// twice, with and without the thing in the way, and counts the pixels that survive it.
+
+type Hook = GameHook & {
+	enemies: { kind: string; state: string; x: number; z: number }[];
+	guardian: { state: string; kitBody: boolean; x: number; z: number } | null;
+	camera: { cut: string[] };
+	ctx: {
+		renderer: WebGLRenderer;
+		scene: Scene;
+		camera: Camera;
+		time: { speed: number };
+		entities: { player: { object: Object3D; teleport(p: object): void } };
+	};
+};
+
+/** Puts `window.__sight` in the page: a synchronous render read back as pixels, with some objects left out. */
+async function addSight(page: Page): Promise<void> {
+	await page.evaluate(() => {
+		const { renderer, scene, camera } = (window.__game as unknown as Hook).ctx;
+		const gl = renderer.getContext();
+		const draw = (without: Object3D[]): Uint8Array => {
+			const was = without.map((o) => o.visible);
+			for (const o of without) o.visible = false;
+			// The first render's shadows stay, so leaving something out changes only what it covered.
+			renderer.setRenderTarget(null);
+			renderer.render(scene, camera);
+			const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
+			gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
+			without.forEach((o, i) => (o.visible = was[i]!));
+			return px;
+		};
+		const off = (a: Uint8Array, b: Uint8Array, i: number) => Math.abs(a[i]! - b[i]!) + Math.abs(a[i + 1]! - b[i + 1]!) + Math.abs(a[i + 2]! - b[i + 2]!);
+		(window as unknown as { __sight: unknown }).__sight = (thing: Object3D, blocker: Object3D) => {
+			draw([]);
+			renderer.shadowMap.autoUpdate = false;
+			const clear = draw([blocker]);
+			const gone = draw([blocker, thing]);
+			const seen = draw([]);
+			const missing = draw([thing]);
+			renderer.shadowMap.autoUpdate = true;
+			let size = 0;
+			let shows = 0;
+			let same = 0;
+			let red = 0;
+			for (let i = 0; i < clear.length; i += 4) {
+				if (off(clear, gone, i) < 24) continue;
+				size++;
+				if (off(seen, missing, i) >= 24) shows++;
+				if (off(seen, clear, i) < 24) same++;
+				if (seen[i]! > 150 && seen[i]! > seen[i + 1]! * 2 && seen[i]! > seen[i + 2]! * 2) red++;
+			}
+			return { size, shows: shows / size, same: same / size, red: red / size };
+		};
+	});
+}
+
+interface Sight {
+	/** Pixels of the thing with nothing in the way. */
+	size: number;
+	/** Share of them it still changes with the blocker there. */
+	shows: number;
+	/** Share that look just as they do with no blocker. */
+	same: number;
+	/** Share that are a strong red. */
+	red: number;
+}
+
+test('a rusher winding up behind the keelback shows red through the boat', async ({ page }) => {
+	await bootGame(page, 'sight-boat', 'room=toll-house');
+	await addSight(page);
+	const placed = await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		g.ctx.time.speed = 0;
+		for (const [hx, tz] of [[0, 1.2], [0.5, 1.2], [-0.5, 1.4], [0.9, 1], [-0.9, 1], [0, 1.6]] as const) {
+			g.do('clearEnemies');
+			g.ctx.entities.player.teleport({ x: 1 + hx, y: 0, z: 1.1 });
+			g.do('spawnEnemy', 'rusher', 1, 3);
+			g.do('spawnEnemy', 'tank', 1, 3 + tz);
+			for (let i = 0; i < 260; i++) {
+				g.step(1);
+				g.do('healPlayer', 9);
+				const r = g.enemies.find((e) => e.kind === 'rusher');
+				const t = g.enemies.find((e) => e.kind === 'tank');
+				if (!r || !t) break;
+				if (r.state === 'telegraph' && Math.abs(r.x - t.x) < 0.45 && t.z - r.z > 0.7 && t.z - r.z < 1.7) {
+					g.step(14);
+					return true;
+				}
+			}
+		}
+		return false;
+	});
+	expect(placed).toBe(true);
+	// The camera and the views follow on rendered frames.
+	await page.waitForTimeout(600);
+	const sight = await page.evaluate(() => {
+		const { scene } = (window.__game as unknown as Hook).ctx;
+		const look = (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight;
+		// Its body and what shows of it, without its ring and shadow.
+		return look(scene.getObjectByName('enemy:rusher')!.children[0]!, scene.getObjectByName('enemy:tank')!);
+	});
+	expect(sight.size).toBeGreaterThan(300);
+	expect(sight.shows).toBeGreaterThan(0.85);
+	expect(sight.red).toBeGreaterThan(0.5);
+});
+
+test('the heir is drawn clear of the troll, whose outline stays strong', async ({ page }) => {
+	await bootGame(page, 'sight-troll', 'room=ruined-bridge');
+	await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		if (!g.guardian) g.do('spawnGuardian', 'troll', 0, 6);
+	});
+	await page.waitForFunction(() => (window.__game as unknown as Hook).guardian?.kitBody);
+	await addSight(page);
+	await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		g.ctx.time.speed = 0;
+		for (let i = 0, n = 0; i < 3000 && n < 20; i++) {
+			const t = g.guardian!;
+			if (t.state === 'sweep-tell') n++;
+			else g.ctx.entities.player.teleport({ x: t.x + 0.3, y: 0, z: t.z - 1.9 });
+			g.do('healPlayer', 9);
+			g.step(1);
+		}
+	});
+	await page.waitForFunction(() => (window.__game as unknown as Hook).camera.cut.some((n) => n.startsWith('kit:troll')));
+	await page.waitForTimeout(600);
+	const { sight, state, rims } = await page.evaluate(() => {
+		const g = window.__game as unknown as Hook;
+		const heir = g.ctx.entities.player.object;
+		const troll = g.ctx.scene.getObjectByName('guardian:troll')!;
+		const rims: number[] = [];
+		troll.traverse((o) => {
+			if (o.name === 'guardian:troll:outline') rims.push(((o as Mesh).material as Material).opacity);
+		});
+		return { sight: (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight(heir, troll), state: g.guardian!.state, rims };
+	});
+	expect(state).toBe('sweep-tell');
+	expect(sight.size).toBeGreaterThan(300);
+	// All but their soft edges, which blend with what is behind.
+	expect(sight.same).toBeGreaterThan(0.85);
+	expect(rims.length).toBeGreaterThan(4);
+	expect(rims.every((opacity) => opacity === 1)).toBe(true);
+});

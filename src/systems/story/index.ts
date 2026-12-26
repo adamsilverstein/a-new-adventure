@@ -67,6 +67,8 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	const shown: Shown[] = [];
 	let witnesses: Witness[] = [];
 	let clock = 0;
+	/** The line a kneeling guardian is asking its mercy with. */
+	let pleading: string | null = null;
 
 	const facts = (extra: Record<string, FactValue> = {}): Facts => ({ ...buildFacts(ctx.kingdom.get(), ROOMS, ctx.run), ...extra });
 
@@ -146,12 +148,14 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 	const said = new Set<string>();
 
 	/** A line for a moment in the troll's fight, from its fight lines only, so it never falls back to small talk mid-fight. */
-	function fightMoment(npcId: string, roomId: RoomId | null, moment: string, at: Vec3, fightBy?: 'swing' | 'step'): void {
+	function fightMoment(npcId: string, roomId: RoomId | null, moment: string, at: Vec3, fightBy?: 'swing' | 'step'): Storylet | null {
 		const key = `${npcId}:${moment}`;
-		if (!roomId || said.has(key)) return;
+		if (!roomId || said.has(key)) return null;
 		said.add(key);
 		const position = { x: at.x, y: TROLL_LINE_Y, z: at.z };
-		if (tell('bark', { npc: npcId, npcId, here: roomId, moment, ...(fightBy ? { fightBy } : {}) }, roomId, position, (s) => s.when.moment !== undefined)) ctx.kingdom.save();
+		const line = tell('bark', { npc: npcId, npcId, here: roomId, moment, ...(fightBy ? { fightBy } : {}) }, roomId, position, (s) => s.when.moment !== undefined);
+		if (line) ctx.kingdom.save();
+		return line;
 	}
 
 	function clearWitnesses(): void {
@@ -212,7 +216,12 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 				if (moment && position) fightMoment('troll', c.entities.currentRoomId, moment, position, moment === 'fight' ? 'step' : undefined);
 			});
 			c.bus.on('guardian:yielded', ({ guardianId, roomId, position }) => {
-				if (guardianId === 'troll') fightMoment(guardianId, roomId, 'yield', position);
+				if (guardianId === 'troll') pleading = fightMoment(guardianId, roomId, 'yield', position)?.id ?? null;
+			});
+			// The choice is made: its plea has nothing left to ask, least of all over its body.
+			c.bus.on('guardian:resolved', () => {
+				if (pleading) c.bus.emit('bark:hide', { id: pleading });
+				pleading = null;
 			});
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId, spawn }) => {
 				placeWitnesses(roomId, stateId);

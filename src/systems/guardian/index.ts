@@ -828,7 +828,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					borderRadius: '6px',
 					background: 'rgba(20, 16, 10, 0.72)',
 					color: '#fff1c9',
-					font: '600 18px/1.3 system-ui, sans-serif',
+					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
 					pointerEvents: 'none',
 					maxWidth: '90vw',
 					textAlign: 'center',

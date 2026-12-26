@@ -855,13 +855,14 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ text, speaker, position, durationMs, channel }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel }) => {
 				if (channel === 'chronicle') {
 					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
 					else pendingChronicle = text;
-				} else barks.show(text, speaker, position, durationMs);
+				} else barks.show(text, speaker, position, durationMs, id);
 				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
 			});
+			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.

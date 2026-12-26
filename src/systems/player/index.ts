@@ -319,6 +319,7 @@ export function createPlayerSystem(): GameSystem {
 			lift += ((handle.lift ?? 0) - lift) * (1 - Math.exp(-22 * realDt));
 			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
+			visual.behindFigure = handle.behindFigure ?? false;
 			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));

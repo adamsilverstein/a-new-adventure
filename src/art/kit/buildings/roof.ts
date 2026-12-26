@@ -16,6 +16,12 @@ export interface RoofOptions {
 	sag?: number;
 	style?: RoofStyle;
 	colours: readonly number[];
+	/** The lit top of a ridge tile. */
+	ridge?: number;
+	/** The boards under the tiles, which show in the joints. */
+	deck?: number;
+	/** The deck and barge boards are gone while the roof is faded, so the heir behind it is dimmed by the tiles alone. */
+	tilesOnlyFaded?: boolean;
 	/** A tile's width and the length of it that shows. */
 	tile?: [number, number];
 	/** The ridge runs along x; true turns the roof so it runs along z. */
@@ -45,7 +51,7 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 		const flare = Math.max(0, 0.35 - v) ** 2 * kick * 8;
 		return [u * s, eave + rise * v - drop + flare + n * cy, s * ((span / 2) * (1 - v) + n * sy)];
 	};
-	const add = (geo: BufferGeometry, color: number, top = color, tint = 0.07) => p.add(geo, { color, top, tint, rot: turned ? [0, Math.PI / 2, 0] : [0, 0, 0] });
+	const add = (geo: BufferGeometry, color: number, top = color, tint = 0.07, solidOnly = false) => p.add(geo, { color, top, tint, solidOnly, rot: turned ? [0, Math.PI / 2, 0] : [0, 0, 0] });
 
 	const thick = thatch ? 0.16 : 0.055;
 	const [tileW, tileL] = o.tile ?? (thatch ? [Math.max(0.5, len * 0.05), 1.2] : [0.52, 0.52]);
@@ -66,7 +72,7 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 			}
 			deck.quad(at(s, l, 0, -0.095), at(s, r, 0, -0.095), at(s, r, 0, -0.015), at(s, l, 0, -0.015));
 		}
-		add(deck.geometry(), thatch ? 0x6a4c22 : 0x4a2418, undefined, 0.03);
+		add(deck.geometry(), o.deck ?? (thatch ? 0x6a4c22 : 0x4a2418), undefined, 0.03, o.tilesOnlyFaded);
 
 		// The far slope is seen at a glancing angle: longer, wider pieces do.
 		const far = s < 0 ? 1.45 : 1;
@@ -134,7 +140,7 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 			const low = ring(mid, 1.35, 0.1);
 			g.tri(a[0]!, low[0]!, b[0]!).tri(b[3]!, low[3]!, a[3]!);
 		}
-		add(g.geometry(), thatch ? pick(rng, [0x967638, 0xa58444]) : pick(rng, colours), thatch ? 0xc0a05c : 0xd8784e);
+		add(g.geometry(), thatch ? pick(rng, [0x967638, 0xa58444]) : pick(rng, colours), thatch ? 0xc0a05c : (o.ridge ?? 0xd8784e));
 	}
 	if (thatch) {
 		// Hazel rods pin the ridge down, on the side the camera sees.
@@ -172,6 +178,6 @@ export function gableRoof(p: Parts, o: RoofOptions): void {
 			face(q[0], i[0], i[3], q[3]);
 			face(q[2], i[2], i[1], q[1]);
 		}
-		add(g.geometry(), PALETTE.timberDark, PALETTE.timber);
+		add(g.geometry(), PALETTE.timberDark, PALETTE.timber, undefined, o.tilesOnlyFaded);
 	}
 }

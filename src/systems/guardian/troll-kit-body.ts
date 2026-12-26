@@ -56,6 +56,7 @@ export function kitBody(module: Module): TrollBody {
 		o.name = 'guardian:troll:outline';
 		// After every body, so on a faded guardian it stays a rim and doesn't show through.
 		o.renderOrder = 1;
+		o.userData.cutawayRim = true;
 		piece.rig[joint as keyof typeof piece.rig].add(o);
 		hulls.push(o);
 	}

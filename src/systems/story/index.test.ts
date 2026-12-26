@@ -295,6 +295,11 @@ describe('village witnesses', () => {
 			expect(s.of('bark:show')[0]).toMatchObject({ speaker: 'Old Tollan', position: { x: 1, y: 3.5, z: 4 } });
 			// The heir has a choice to read as well as its last line.
 			expect(s.of('bark:show')[2]!.durationMs).toBeGreaterThanOrEqual(7000);
+			// Once it is slain or spared, the plea goes, and only the once.
+			expect(s.of('bark:hide')).toEqual([]);
+			s.bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'slain', generation: 1 });
+			s.bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'slain', generation: 1 });
+			expect(s.of('bark:hide')).toEqual([{ id: 'troll.yield' }]);
 		});
 
 		it('starts the fight on its first wind-up too, and says nothing when no moment line is left', () => {

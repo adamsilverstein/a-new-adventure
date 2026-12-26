@@ -16,6 +16,8 @@ export interface PlayerHandle {
 	dashCharges?: { left: number; max: number };
 	/** Metres the heir is drawn above the floor they stand on, or below it: down on a river bed, up on a wave. */
 	lift?: number;
+	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
+	behindFigure?: boolean;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */

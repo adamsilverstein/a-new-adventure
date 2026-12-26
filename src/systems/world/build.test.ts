@@ -72,6 +72,17 @@ describe('buildRoom', () => {
 	});
 
 	it.each([
+		['bridge-foot', 'abutment'],
+		['river-seal', 'gate-tower'],
+	])('gives the two pillars at %s\'s door the same shaft', (roomId, name) => {
+		const { room } = build(roomId);
+		const [west, east] = ['w', 'e'].map((side) => shown(room.group.getObjectByName(`block:${name}-${side}`)!)[0]!.geometry.getAttribute('position').count);
+		expect(west).toBeGreaterThan(0);
+		expect(east).toBe(west);
+		room.dispose();
+	});
+
+	it.each([
 		['mushroom-ring', 'base', 'cap-0', 'toadstool'],
 		['mushroom-ring', 'scorched', 'ash-cap-0', 'toadstool'],
 		['stag-approach', 'fallen', 'great-trunk', 'log'],

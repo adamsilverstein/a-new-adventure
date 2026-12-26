@@ -9,6 +9,7 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
 import { ROOMS, arrival } from '../world/rooms';
+import { DEFAULT_TUNING } from '../player/tuning';
 import { SURPRISE, roomsBefore } from './rules';
 
 
@@ -161,6 +162,43 @@ describe('an ambush', () => {
 		expect(h.log).toEqual(['warned']);
 		h.run(SURPRISE.quiet + SURPRISE.dread + SURPRISE.warning + 0.2);
 		expect(h.log).toEqual(['warned', 'warned', 'shut', 'wave 2']);
+	});
+
+	it('starts only far enough from a door that an heir who runs for one still sees the birds go up first', () => {
+		const g = setup();
+		walkTo(g);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		const inward = Math.sign(-door.z || -1);
+		const at = (gap: number) => g.entities.player!.position.set(door.x, 0, door.z + inward * gap);
+		at(SURPRISE.startGap - 0.1);
+		g.run(3);
+		expect(g.log).toEqual([]);
+		at(SURPRISE.startGap + 0.05);
+		g.run(SURPRISE.quiet + 0.05);
+		expect(g.log).toEqual(['warned']);
+		// Straight for the door, as fast as an heir runs.
+		let gap: number = SURPRISE.startGap;
+		let dread = 0;
+		while (!g.log.includes('shut') && dread < 3) {
+			at((gap -= DEFAULT_TUNING.runSpeed / 60));
+			g.run(1 / 60);
+			dread += 1 / 60;
+		}
+		expect(dread).toBeGreaterThan(SURPRISE.hush);
+	});
+
+	it('gives the whole dread before the first wave, even when the doors slam early', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.quiet + 0.1);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(SURPRISE.dread);
+		expect(g.log).toEqual(['warned', 'shut']);
+		g.run(SURPRISE.warning + 0.1);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2']);
 	});
 
 	const upTo = (g: ReturnType<typeof setup>, what: string) => {

@@ -5,16 +5,18 @@ import { ROOMS } from '../world/rooms';
 
 export const SURPRISE = {
 	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
-	rooms: [2, 5],
+	rooms: [1, 4],
 	/** Hearts the heir must have left: nobody close to death is ambushed. */
 	hearts: 2,
-	/** Metres from every door, so no planks fall on the heir and nobody is caught half out. */
-	doorGap: 2.8,
+	/** Metres from every door for it to start, so an heir who runs for one still sees the birds go up before the planks come down. */
+	startGap: 4.6,
+	/** Metres from a door at which the planks come down in front of the heir: near, but never on them. */
+	doorGap: 1.6,
 	/** Seconds of quiet in the cleared room, then of dread before the doors slam, then to the first wave, and between waves. */
 	quiet: 0.3,
 	dread: 1.5,
 	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
-	hush: 0.5,
+	hush: 0.3,
 	warning: 0.5,
 	between: 1,
 	/** Seconds left alone after a chest, a shrine or a gift, to read what it was. */

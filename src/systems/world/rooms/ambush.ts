@@ -33,7 +33,7 @@ const ENOUGH = 12;
 /** The hedge stands this far inside the room's edge. */
 const HEDGE = 0.6;
 /** What the camera shows round the heir, metres: to each side, up the screen and down it. The eyes have to be seen. */
-const VIEW = { side: 7.5, up: 9, down: 4 };
+const VIEW = { side: 6.5, up: 9, down: 4 };
 /** Blocks nobody leaps through. */
 const TALL = new Set(['wall', 'pillar', 'platform', 'rubble']);
 

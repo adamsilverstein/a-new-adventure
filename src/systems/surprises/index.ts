@@ -87,7 +87,8 @@ export function createSurprisesSystem(): GameSystem {
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
 		a.shut = true;
-		a.wait = SURPRISE.warning;
+		// The eyes and the birds get their full time, even when the doors slam early.
+		a.wait = Math.max(0, a.wait ?? 0) + SURPRISE.warning;
 		ctx.bus.emit('doors:shut', { roomId, shut: true });
 		ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 320 });
 		ctx.bus.emit('surprise:started', { event: 'ambush', roomId, generation: ctx.kingdom.get().generation });
@@ -111,10 +112,10 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.bus.emit('surprise:ended', { event: 'ambush', roomId, generation: ctx.kingdom.get().generation, won });
 	}
 
-	const byDoor = (roomId: RoomId, at: { x: number; z: number }) =>
+	const byDoor = (roomId: RoomId, at: { x: number; z: number }, gap: number) =>
 		ROOMS[roomId]!.doors.some((d) => {
 			const p = arrival(ROOMS[roomId]!, d);
-			return Math.hypot(p.x - at.x, p.z - at.z) < SURPRISE.doorGap;
+			return Math.hypot(p.x - at.x, p.z - at.z) < gap;
 		});
 
 	/** Whether the heir is at something they could use: a shrine, a chest, a waystone. */
@@ -125,7 +126,7 @@ export function createSurprisesSystem(): GameSystem {
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
 		if (!player || held() || reading > 0 || !fit() || !ROOMS[roomId] || foesLeft(roomId)) return false;
-		return !byDoor(roomId, player.position) && !busy(roomId, player.position);
+		return !byDoor(roomId, player.position, SURPRISE.startGap) && !busy(roomId, player.position);
 	}
 
 	/** Whether anyone in the room is near enough for a fight. */
@@ -152,7 +153,7 @@ export function createSurprisesSystem(): GameSystem {
 		const player = ctx.entities.player;
 		// Running for a way out brings the planks down in front of them.
 		if (!a.shut && !fit()) return end(false);
-		if (!a.shut && (a.wait <= 0 || (player && byDoor(a.roomId, player.position)))) return slam(a);
+		if (!a.shut && (a.wait <= 0 || (player && byDoor(a.roomId, player.position, SURPRISE.doorGap)))) return slam(a);
 		if (a.wait > 0) return;
 		// Hurt since, by a bolt still in the air, say: nobody close to death fights this.
 		if (!fit()) return end(false);

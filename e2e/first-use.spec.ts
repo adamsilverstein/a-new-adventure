@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, smallWindow, test, type GameHook } from './game';
+import { bootGame, expect, test, type GameHook } from './game';
 
 /**
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
@@ -29,9 +29,9 @@ type Hook = GameHook & {
 	};
 };
 interface Tools {
-	/** Draw `n` frames, 1/60 s each. */
+	/** Play `n` steps of 1/60 s, drawing every third: CI draws in software, and nothing in a fight shows for less. */
 	tick(n?: number): void;
-	/** Step, drawing every frame, until `done` or 600 frames; false if it never was. */
+	/** Play until `done`, for ten seconds of game time at most; false if it never was. */
 	until(done: () => boolean): boolean;
 	/** Play one case and record what it built. */
 	use(name: string, play: () => boolean | void): void;
@@ -52,7 +52,7 @@ declare global {
 	}
 }
 
-/** Frames come only when the test asks, so a slow machine draws the same ones. */
+/** Frames come only when the test asks, so a slow machine draws the same ones. A small window: the shaders are the same. */
 async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	await page.addInitScript(() => {
 		const real = window.requestAnimationFrame.bind(window);
@@ -69,13 +69,13 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 					});
 		window.__manual = () => (manual = true);
 		window.__frame = () => {
-			now += 1000 / 60;
+			now += 50;
 			const due = queue;
 			queue = [];
 			for (const cb of due) cb(now);
 		};
 	});
-	await smallWindow(page);
+	await page.setViewportSize({ width: 320, height: 180 });
 	await bootGame(page, kingdom, `room=${room}`);
 	// Let the frame in flight join the queue.
 	await page.evaluate(async () => {
@@ -103,14 +103,14 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			built: {},
 			missed: [],
 			tick(n = 1) {
-				for (let i = 0; i < n; i++) {
+				for (let i = 0; i < n; i += 3) {
 					g.do('healPlayer', 9);
 					g.ctx.scene.traverse((o) => (o.userData.noCutaway = true));
 					window.__frame();
 				}
 			},
 			until(done) {
-				for (let i = 0; i < 600; i++) {
+				for (let i = 0; i < 200; i++) {
 					if (done()) return true;
 					t.tick();
 				}
@@ -122,14 +122,14 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 				const fresh: string[] = [];
 				const tick = t.tick;
 				t.tick = (n = 1) => {
-					for (let i = 0; i < n; i++) {
+					for (let i = 0; i < n; i += 3) {
 						tick();
 						for (const p of g.ctx.renderer.info.programs) if (!had.has(p.cacheKey)) fresh.push(users(p));
 						had = known();
 					}
 				};
 				const happened = play();
-				t.tick(2);
+				t.tick(6);
 				t.tick = tick;
 				if (happened === false) t.missed.push(name);
 				if (fresh.length) t.built[name] = fresh;
@@ -158,9 +158,9 @@ for (const [area, room, x, z] of [
 	['forest', 'stag-approach', -2, 3.6],
 	['river', 'toll-house', -1, 2],
 ] as const) {
-	test(`the first of everything in a fight builds no shader: ${area}`, async ({ page }) => {
+	test(`an enemy's first arrival, warning and attack build no shader: ${area}`, async ({ page }) => {
 		test.slow();
-		await boot(page, `first-use-${area}`, room);
+		await boot(page, `first-warnings-${area}`, room);
 		await page.evaluate(
 			([x, z]) => {
 				const g = window.__game as Hook;
@@ -169,7 +169,6 @@ for (const [area, room, x, z] of [
 				const only = () => g.enemies[0];
 				const state = (want: string) => () => only()?.state === want;
 				const seen = f.saw;
-				const weaken = (health: number) => g.ctx.entities.damageables.all().forEach((d) => d.subkind && (d.health = health));
 				g.do('clearEnemies');
 				f.place(x, z);
 
@@ -198,6 +197,36 @@ for (const [area, room, x, z] of [
 				});
 				g.do('clearEnemies');
 				f.place(x, z);
+				f.use('a swarm bunches, stings and pops', () => {
+					foe('swarm', 2, 7);
+					const told = f.until(() => seen('enemy:telegraph'));
+					f.until(() => seen('player:damaged'));
+					g.do('healPlayer', 9);
+					f.tap('dash', 14);
+					f.tap('attack', 20);
+					return told;
+				});
+			},
+			[x, z] as const,
+		);
+		expect(await result(page)).toEqual({ built: {}, missed: [] });
+	});
+
+	test(`the first of every blow, kill, spell and setting builds no shader: ${area}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `first-blows-${area}`, room);
+		await page.evaluate(
+			([x, z]) => {
+				const g = window.__game as Hook;
+				const f = window.__first;
+				const foe = (kind: string, dx: number, count?: number) => g.do('spawnEnemy', kind, x + dx, z, count) as string;
+				const only = () => g.enemies[0];
+				const state = (want: string) => () => only()?.state === want;
+				const seen = f.saw;
+				const weaken = (health: number) => g.ctx.entities.damageables.all().forEach((d) => d.subkind && (d.health = health));
+				g.do('clearEnemies');
+				f.place(x, z);
+
 				f.use('a hit, a finisher and a kill', () => {
 					foe('rusher', 1.7);
 					f.tick(44);
@@ -211,17 +240,6 @@ for (const [area, room, x, z] of [
 					f.tick(20);
 					f.tap('attack', 60);
 					return seen('enemy:hit') && seen('enemy:died');
-				});
-				g.do('clearEnemies');
-				f.place(x, z);
-				f.use('a swarm bunches, stings and pops', () => {
-					foe('swarm', 2, 7);
-					const told = f.until(() => seen('enemy:telegraph'));
-					f.until(() => seen('player:damaged'));
-					g.do('healPlayer', 9);
-					f.tap('dash', 14);
-					f.tap('attack', 20);
-					return told;
 				});
 				g.do('clearEnemies');
 				f.place(x, z);
@@ -309,13 +327,13 @@ for (const [name, room, heirZ] of [
 				};
 				g.ctx.entities.player.teleport({ x: 0, y: 0, z: heirZ });
 				f.use('its attacks', () => {
-					for (let i = 0; i < 500; i++) {
+					for (let i = 0; i < 500; i += 3) {
 						f.tick();
 					}
 					return f.saw('enemy:telegraph');
 				});
 				f.use('it yields', () => {
-					for (let i = 0; i < 3000 && g.guardian!.state !== 'kneel'; i++) {
+					for (let i = 0; i < 1000 && g.guardian!.state !== 'kneel'; i++) {
 						g.emit('player:attack', beside());
 						f.tick();
 					}

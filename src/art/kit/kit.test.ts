@@ -152,12 +152,15 @@ describe('kit', () => {
 			const pos = meshes(kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))[0]!.geometry.getAttribute('position');
 			// Where the stone's triangles cross chest height.
 			const xs: number[] = [];
+			const zs: number[] = [];
 			for (let i = 0; i < pos.count; i++) {
 				const j = i % 3 === 2 ? i - 2 : i + 1;
 				const [y0, y1] = [pos.getY(i) - 1.2, pos.getY(j) - 1.2];
-				if (y0 * y1 < 0) xs.push(pos.getX(i) + ((pos.getX(j) - pos.getX(i)) * y0) / (y0 - y1));
+				if (y0 * y1 >= 0) continue;
+				xs.push(pos.getX(i) + ((pos.getX(j) - pos.getX(i)) * y0) / (y0 - y1));
+				zs.push(pos.getZ(i) + ((pos.getZ(j) - pos.getZ(i)) * y0) / (y0 - y1));
 			}
-			expect.soft(Math.max(...xs) - Math.min(...xs), `seed ${seed}`).toBeGreaterThan(0.8 * 0.7);
+			for (const [axis, all] of [['wide', xs], ['deep', zs]] as const) expect.soft((Math.max(...all) - Math.min(...all)) / 0.8, `seed ${seed}, ${axis}`).toBeGreaterThan(0.75);
 		}
 	});
 
@@ -166,8 +169,8 @@ describe('kit', () => {
 		expect(shapes((seed) => kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))).toBeGreaterThan(3);
 		expect(shapes((seed) => kit.marker({ w: 0.6, d: 0.6, h: 0.3, seed }))).toBeGreaterThan(2);
 		expect(shapes((seed) => kit.column({ w: 1, d: 1, h: 3, seed }))).toBe(4);
-		// The pair at the river's gate match.
-		expect(shapes((seed) => kit.column({ w: 1.4, d: 1.3, h: 4, seed }))).toBe(1);
+		// A pair either side of a door match.
+		expect(shapes((seed) => kit.column({ w: 0.6, d: 1.2, h: 1.2, seed, paired: true }))).toBe(1);
 	});
 
 	it('fills the block it stands for, neither short of it nor spilling over', () => {

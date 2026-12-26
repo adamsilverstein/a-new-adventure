@@ -401,7 +401,7 @@ export function brokenFlags({ w, d, h, seed = 1, burnt = false }: Footprint): Gr
 const MENHIRS = ['blade', 'cleft', 'capped', 'banded'] as const;
 
 /**
- * A standing stone of its own shape: a thin blade with a slanting tip, one split down the middle, a squat one with a
+ * A standing stone of its own shape: a blade with a slanting tip, one split down the middle, a squat one with a
  * boulder balanced on it, or a broad one with rings cut round it. `standingStone` is the plain one, which carries runes.
  */
 export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
@@ -421,10 +421,10 @@ export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
 		addMossCap(p, s, { thick: 0.045, drop: h * 0.12, ...moss });
 	};
 	if (kind === 'blade') {
-		const s = new Stone([-w * 0.46, -0.05, -d * 0.27], [w * 0.46, h * 1.1, d * 0.27]);
+		const s = new Stone([-w * 0.46, -0.05, -d * 0.45], [w * 0.46, h * 1.1, d * 0.45]);
 		s.cut(new Vector3(side * 1.1, 1, 0), (h * 0.95) / Math.hypot(1.1, 1));
 		for (const x of [-1, 1]) s.cut(new Vector3(x, 0.03, 0), w * 0.46 + 0.02);
-		dress(rough(s, w * 0.52), { x: -side * w * 0.2, rx: w * 0.2, rz: d * 0.24 });
+		dress(rough(s, w * 0.52), { x: -side * w * 0.2, rx: w * 0.2, rz: d * 0.3 });
 	} else if (kind === 'cleft') {
 		// The tall half reaches past the middle, and dark rock closes the back of the split. The camera looks for things
 		// hiding the heir down a line through their middle, and a gap there would leave the stone solid in front of them.
@@ -454,14 +454,14 @@ export function menhir({ w, d, h, seed = 1 }: Footprint): Group {
 		addStone(p, cap, { color: 0x625a54, top: 0xb0a48e, at, rot });
 		addMossCap(p, cap, { rx: w * 0.42, rz: d * 0.4, thick: 0.05, drop: h * 0.1, at, rot });
 	} else {
-		const s = new Stone([-w * 0.48, -0.05, -d * 0.36], [w * 0.48, h, d * 0.36]);
+		const s = new Stone([-w * 0.48, -0.05, -d * 0.44], [w * 0.48, h, d * 0.44]);
 		for (const x of [-1, 1]) s.cut(new Vector3(x * 0.75, 1, 0), (h + (x === side ? 0 : w * 0.16)) / Math.hypot(0.75, 1));
 		dress(rough(s, w * 0.54), { rx: w * 0.34, rz: d * 0.3 });
 		// Rings within rings, pecked into the face the camera sees.
 		for (const [r, n] of [[0.1, 7], [0.19, 10], [0.28, 13]] as const) for (let i = 0; i < n; i++) {
 			const a = (i / n) * Math.PI * 2;
 			if (r > 0.2 && Math.sin(a) * side > 0.8) continue;
-			p.add(new IcosahedronGeometry(0.03, 0), { color: 0x38322d, tint: 0.05, at: [Math.sin(a) * r * w * 1.1, h * 0.56 + Math.cos(a) * r * w * 1.1, d * 0.36], scale: [1.25, 1.25, 0.3], rot: [0, 0, -a] });
+			p.add(new IcosahedronGeometry(0.03, 0), { color: 0x38322d, tint: 0.05, at: [Math.sin(a) * r * w * 1.1, h * 0.56 + Math.cos(a) * r * w * 1.1, d * 0.44], scale: [1.25, 1.25, 0.3], rot: [0, 0, -a] });
 		}
 	}
 	for (let i = 0; i < 5; i++) {

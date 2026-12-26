@@ -407,8 +407,11 @@
 	display: none;
 }
 
-/* The painted card leaves its top half clear, so nothing of play's toast column may show through it (#407 L2). */
-.ana-hud:has(> .hud-veil:not([hidden]):is([data-mode='card'], [data-mode='prompt'])) > .hud-toasts {
+/*
+ * The painted card leaves its top half clear, so nothing of play's toast column may show through it (#407 L2). Nor
+ * under "<heir> has fallen", where a place line still up read as part of it (#580).
+ */
+.ana-hud:has(> .hud-veil:not([hidden])) > .hud-toasts {
 	visibility: hidden;
 }
 

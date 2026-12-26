@@ -201,6 +201,9 @@ test.describe('hud', () => {
 			window.__game!.do('damagePlayer', 10);
 		});
 		await expect(page.locator('.hud-death')).toBeVisible();
+		// A place line still up would read as part of the death (#580).
+		await page.evaluate(() => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('bark:show', { id: 'place', text: 'The market street.', speaker: null, position: null, durationMs: 1000, channel: 'bark' }));
+		await expect(page.locator('.hud-bark')).toBeHidden();
 		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
 		await expect(page.locator('.hud-death')).toContainText('has fallen');
 		await page.waitForFunction(() => window.__game!.generation === 2);

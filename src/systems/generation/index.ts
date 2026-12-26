@@ -1,5 +1,6 @@
 import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
+import { isAdded } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
@@ -366,7 +367,8 @@ export function createGenerationSystem(): GameSystem {
 			c.bus.on('wall:broken', ({ roomId }) => void (behindCard() || deedsIn(roomId).smashed++));
 			// A swarm is one fight, not one per critter: its ids are `<room>:<spawn>.<n>`.
 			c.bus.on('enemy:died', ({ id, kind, roomId }) => {
-				if (behindCard()) return;
+				// Danger adds enemies to every fight (#569); counting them would tip every room towards changing.
+				if (behindCard() || isAdded(id)) return;
 				if (kind === 'swarm') {
 					const group = id.replace(/\.\d+$/, '');
 					if (swarmsFought.has(group)) return;

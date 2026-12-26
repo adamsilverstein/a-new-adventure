@@ -136,6 +136,17 @@ describe('loot', () => {
 		expect(state().looseValue).toBe(8);
 	});
 
+	it('pays half for an enemy rising danger added (#569)', async () => {
+		const { bus, step, enter, state, position } = await setup();
+		enter('mill-race');
+		position.set(-30, 0, 0);
+		const at = { x: 0, y: 0.85, z: 0 };
+		bus.emit('enemy:died', { id: 'mill-race:danger-1', kind: 'rusher', roomId: 'mill-race', position: at });
+		bus.emit('enemy:died', { id: 'mill-race:danger-2.0', kind: 'swarm', roomId: 'mill-race', position: at });
+		step(60);
+		expect(state().looseValue).toBe(2);
+	});
+
 	it('drops no coins for a slain guardian', async () => {
 		const { bus, step, enter, state, of } = await setup();
 		enter('village');

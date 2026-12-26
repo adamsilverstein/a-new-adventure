@@ -9,9 +9,10 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
 import { ROOMS, arrival } from '../world/rooms';
-import { DEFAULT_TUNING } from '../player/tuning';
 import { SURPRISE, roomsBefore } from './rules';
 
+/** As in player/tuning.ts. */
+const RUN_SPEED = 7;
 
 function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
@@ -181,7 +182,7 @@ describe('an ambush', () => {
 		let gap: number = SURPRISE.startGap;
 		let dread = 0;
 		while (!g.log.includes('shut') && dread < 3) {
-			at((gap -= DEFAULT_TUNING.runSpeed / 60));
+			at((gap -= RUN_SPEED / 60));
 			g.run(1 / 60);
 			dread += 1 / 60;
 		}

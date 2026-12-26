@@ -66,7 +66,7 @@ export function createSurprisesSystem(): GameSystem {
 	function lurk(a: Ambush, wait: number): void {
 		const { seed, generation } = ctx.kingdom.get();
 		a.wait = wait;
-		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation);
+		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, stage?.sees);
 		stage?.eyes(a.next.map((s) => s.from));
 	}
 

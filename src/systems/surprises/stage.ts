@@ -13,6 +13,8 @@ export interface Stage {
 	dim(on: boolean): void;
 	/** Eyes light up in the hedge at these places, looking at the heir. An empty list puts them out. */
 	eyes(at: readonly Point[]): void;
+	/** Whether eyes in the hedge here would be well inside the picture. */
+	sees(at: Point): boolean;
 	/** Something breaks through the hedge `from` here towards `to`. */
 	burst(from: Point, to: Point): void;
 	/** A flock bursts out of the trees round the heir, low over the clearing and away, or comes back to them. */
@@ -37,6 +39,8 @@ const LEAF_LIFE = 1.1;
 const LEAF_COLOURS = [0x4d7a3a, 0x6f9a45, 0x33592f, 0x9aa84a].map((c) => new Color(c));
 const EYES = 8;
 const EYE_HEIGHT = 1.05;
+/** The part of the screen eyes may open in, from -1 to 1: off its edges, and above the controls and the captions. */
+const SHOWN = { x: 0.92, top: 0.88, bottom: -0.55 };
 /** Clear space round the heir on screen, metres: no wing covers them. Half a bird's span more, since it is its middle that is steered. */
 const CLEAR = 1.5 + 0.6;
 /** An eye's glow, metres across from its middle, and the share of that which is the eye itself. */
@@ -236,6 +240,10 @@ export function createStage(ctx: GameContext): Stage {
 			watching = spots.slice(0, EYES).map((p) => ({ at: p, blink: rng.range(0.45, 0.7) }));
 			watched = 0;
 			if (!watching.length) glow.count = 0;
+		},
+		sees(p) {
+			const { x, y } = at.set(p.x, EYE_HEIGHT, p.z).project(ctx.camera);
+			return Math.abs(x) <= SHOWN.x && y <= SHOWN.top && y >= SHOWN.bottom;
 		},
 		burst(from, to) {
 			if (stage.still) return;

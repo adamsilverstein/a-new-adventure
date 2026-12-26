@@ -60,6 +60,14 @@ describe('an ambush wave', () => {
 		}));
 	});
 
+	it('never breaks out of a door, and only where the screen shows it when it can', () => {
+		const room = ROOMS['mushroom-ring']!;
+		for (let seed = 1; seed <= 20; seed++) {
+			for (const s of ambushWave(room, 'base', 0, 0, { x: -2.5, z: -1.5 }, seed, (p) => p.z < -9)) expect(Math.hypot(s.from.x, s.from.z + 10)).toBeGreaterThanOrEqual(2.5);
+			for (const s of ambushWave(room, 'base', 0, 0, { x: -2.5, z: -1.5 }, seed, (p) => p.x < -8)) expect(s.from.x).toBeLessThan(-8);
+		}
+	});
+
 	/** Where some of a wave once stood across a gap from an heir and never came (#614). */
 	const CUT_OFF = [
 		['mossy-bridge', 'base', -8, 3.5],

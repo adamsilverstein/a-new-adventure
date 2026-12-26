@@ -33,12 +33,20 @@ const ENOUGH = 12;
 /** The hedge stands this far inside the room's edge. */
 const HEDGE = 0.6;
 /** What the camera shows round the heir, metres: to each side, up the screen and down it. The eyes have to be seen. */
-const VIEW = { side: 6.5, up: 9, down: 4 };
+const VIEW = { side: 7.5, up: 9, down: 4 };
+/** Nobody breaks out of the hedge this near a door's middle, metres: its planks are about to fall there. */
+const OFF_DOOR = 2.5;
 /** Blocks nobody leaps through. */
 const TALL = new Set(['wall', 'pillar', 'platform', 'rubble']);
 
 /** Someone in a wave, and the place in the hedge they break out of. */
 export type Ambusher = SpawnDef & { from: Spot };
+
+const byDoor = (room: RoomDef, p: Spot) =>
+	room.doors.some((d) => {
+		const [x, z] = { north: [d.offset, -room.size.depth / 2], south: [d.offset, room.size.depth / 2], east: [room.size.width / 2, d.offset], west: [-room.size.width / 2, d.offset] }[d.side] as [number, number];
+		return Math.hypot(p.x - x, p.z - z) < OFF_DOOR;
+	});
 
 /** The nearest hedge to a spot, with nothing tall between, and how far off it is. */
 function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: Spot): { from: Spot; gap: number } {
@@ -60,8 +68,9 @@ function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: 
  * Where a wave arrives, as near a hedge as there is: floor the heir can walk to, by the rules danger places enemies by (#569).
  * Only ground an enemy can walk to the heir from, unless there is too little: `fitsAmbush` says so beforehand.
  * Their ids carry `ADDED_ID`, so they pay half and don't make the room likelier to change.
+ * `sees` says whether a place in the hedge is on screen, so its eyes can be found; without it, a box round the heir.
  */
-export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, wave: number, heir: Spot, seed: number): Ambusher[] {
+export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, wave: number, heir: Spot, seed: number, sees: (p: Spot) => boolean = (p) => Math.abs(p.x - heir.x) <= VIEW.side && heir.z - p.z <= VIEW.up && p.z - heir.z <= VIEW.down): Ambusher[] {
 	const state = room.states[stateId] ?? room.states.base;
 	const kinds = AMBUSH_WAVES[Math.min(level, AMBUSH_WAVES.length - 1)]?.[wave] ?? [];
 	const rng = new Rng(seed).fork(`ambush:${room.id}:${wave}`);
@@ -76,11 +85,9 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 		// Hemmed in by water or walls, the nearest spot there is.
 		const seen = free.filter((p) => !far(p, heir, IN_SIGHT));
 		const nearest = () => free.reduce((a, b) => (Math.hypot(a.x - heir.x, a.z - heir.z) <= Math.hypot(b.x - heir.x, b.z - heir.z) ? a : b));
-		const watched = seen.filter((p) => {
-			const { from } = hedges.get(p)!;
-			return Math.abs(from.x - heir.x) <= VIEW.side && heir.z - from.z <= VIEW.up && from.z - heir.z <= VIEW.down;
-		});
-		const choice = watched.length ? watched : seen;
+		const clear = seen.filter((p) => !byDoor(room, hedges.get(p)!.from));
+		const watched = clear.filter((p) => sees(hedges.get(p)!.from));
+		const choice = [watched, clear, seen].find((l) => l.length) ?? [];
 		const closest = Math.min(...choice.map((p) => hedges.get(p)!.gap));
 		const spot = choice.length ? rng.pick(choice.filter((p) => hedges.get(p)!.gap <= closest + 0.6)) : nearest();
 		out.push({ id: `${ADDED_ID}wave-${wave + 1}-${out.length + 1}`, kind, ...spot, from: hedges.get(spot)!.from, ...(kind === 'swarm' && { count: SWARM_COUNT }) });

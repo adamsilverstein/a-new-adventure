@@ -86,6 +86,13 @@ test('the first tank to get up says what breaks it, once, until the family has d
 			g.do('enterRoom', 'toll-house');
 			g.ctx.entities.player.teleport({ x: -8, y: 0, z: 0 });
 		});
+	// Every line read out, as it is written: a village bark can take the live region's place a moment later.
+	await page.evaluate(() => {
+		const said: string[] = ((window as unknown as { said: string[] }).said = []);
+		new MutationObserver((changes) => {
+			for (const c of changes) for (const n of c.addedNodes) said.push(n.textContent ?? '');
+		}).observe(document.querySelector('.hud-live')!, { childList: true });
+	});
 	await wake();
 	await page.evaluate(() => window.__game!.step(60));
 	// Asleep across the room, it is a wreck like any other.
@@ -96,7 +103,7 @@ test('the first tank to get up says what breaks it, once, until the family has d
 		g.step(30);
 	});
 	await expect.poll(teach).toMatchObject({ mode: 'armour', text: 'Space J Strike out of a dash to knock its boat off.' });
-	await expect(page.locator('.hud-live')).toContainText('Press Space, then J as you dash, to knock its boat off.');
+	await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said)).toContain('Press Space, then J as you dash, to knock its boat off.');
 	await page.evaluate(() => {
 		const g = window.__game as Hook & { ctx: { bus: { emit(type: string, payload: unknown): void } } };
 		const tank = g.enemies.find((e) => e.kind === 'tank')!;

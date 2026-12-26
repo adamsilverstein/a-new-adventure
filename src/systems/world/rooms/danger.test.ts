@@ -103,7 +103,7 @@ describe('dangerSpawns', () => {
 
 	it('keeps the tank rules when a slot asks for one: 7 m from doors, one to a room (#570)', () => {
 		const slots = { ...DANGER_SLOTS, river: [[], [{ kinds: ['tank'] }, { kinds: ['tank'] }]] } as const;
-		const mill = ROOMS['mill-race']!;
+		const mill = { ...ROOMS['mill-race']!, dangerDelay: 0 };
 		for (let seed = 1; seed <= 20; seed++) {
 			const spawns = dangerSpawns(mill, 'base', 1, seed, slots);
 			expect(spawns.map((s) => s.kind), `seed ${seed}`).toEqual(['tank']);
@@ -120,10 +120,16 @@ describe('dangerSpawns', () => {
 		expect(dangerSpawns(bridge, 'base', bridge.dangerDelay! + 1, 1)).toEqual(dangerSpawns({ ...bridge, dangerDelay: 0 }, 'base', 1, 1));
 	});
 
+	it('adds nobody to the river\'s first fight until the kingdom is past its first seal (#611)', () => {
+		const mill = ROOMS['mill-race']!;
+		for (const stateId of Object.keys(mill.states)) for (const seed of SEEDS) expect(dangerSpawns(mill, stateId, 1, seed), stateId).toEqual([]);
+		expect(dangerSpawns(mill, 'base', 2, 1)).not.toEqual([]);
+	});
+
 	it('mixes: a slot takes the kind the room has fewest of', () => {
 		const slots = { ...DANGER_SLOTS, river: [[], [{ kinds: ['caster', 'rusher'] }]] } as const;
-		expect(dangerSpawns(ROOMS['mill-race']!, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['caster']);
-		const mill = ROOMS['mill-race']!;
+		const mill = { ...ROOMS['mill-race']!, dangerDelay: 0 };
+		expect(dangerSpawns(mill, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['caster']);
 		const casters = { ...mill, states: { base: { ...mill.states.base, spawns: mill.states.base.spawns.map((s) => ({ ...s, kind: 'caster' as const })) } } };
 		expect(dangerSpawns(casters, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['rusher']);
 	});

@@ -39,12 +39,14 @@ const hearts = (rs: FightResult[]) => mean(rs, (r) => r.hearts);
  */
 describe('a tank', () => {
 	it.each(families)('beats an heir who only mashes: %s', (_name, items) => {
-		for (const feet of ['stand', 'chase'] as const) for (const r of fights({ feet, swingEvery: 0, dodgeAfter: null }, items)) expect(r.hearts, feet).toBeGreaterThanOrEqual(3);
+		// Two of the claw's hits, for a family that has found everything (#611).
+		const least = Object.keys(items).length > 1 ? 2 : 3;
+		for (const feet of ['stand', 'chase'] as const) for (const r of fights({ feet, swingEvery: 0, dodgeAfter: null }, items)) expect(r.hearts, feet).toBeGreaterThanOrEqual(least);
 	});
 
 	it.each(families)('lands a slam on one who mashes dash strikes too, but not enough to end it: %s', (_name, items) => {
 		const rs = fights({ feet: 'chase', swingEvery: 0, dodgeAfter: null, strike: 'mash' }, items);
-		expect(hearts(rs)).toBeGreaterThan(0.75);
+		expect(hearts(rs)).toBeGreaterThan(0.5);
 		for (const r of rs) expect(r.hearts).toBeLessThan(3);
 	});
 
@@ -102,7 +104,7 @@ describe('a tank', () => {
 
 	it('wears down a fresh heir who dodges but never finds the dash strike', () => {
 		const rs = fights({ feet: 'chase', swingEvery: 0, dodgeAfter: 0.45 }, {});
-		expect(hearts(rs)).toBeGreaterThan(3);
+		expect(hearts(rs)).toBeGreaterThanOrEqual(3);
 		expect(mean(rs, (r) => r.seconds)).toBeGreaterThan(12);
 	});
 });

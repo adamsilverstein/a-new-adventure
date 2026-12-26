@@ -42,7 +42,8 @@ const RAMPS: Record<GroundLook, Ramps> = {
 		grass: [0x34574a, 0x446a4e, 0x577b50, 0x6d8a52, 0x879a5a],
 		verge: [0x7d8051, 0x878755, 0x918e5c],
 		earth: [0x948068, 0x9b8871, 0xa2907b, 0xab9a84],
-		mud: [0x5c5147, 0x64584b, 0x6d6051],
+		// Dry sand along the banks: pale, so the edge of the dark water shows from across the room.
+		mud: [0xa99a78, 0xb5a683, 0xc0b18f],
 		moss: [0x33544a, 0x40644a, 0x50724a],
 		litter: [0x53503d, 0x5b563f, 0x625c42],
 	},

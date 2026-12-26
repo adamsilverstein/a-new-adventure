@@ -21,7 +21,8 @@ type Hook = GameHook & {
 	ctx: {
 		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
-		scene: { traverse(f: (o: { userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
+		kingdom: { get(): { gift?: unknown } };
+		scene: { traverse(f: (o: { name: string; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
 		entities: {
 			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
 			damageables: { all(): { id: string; subkind?: string; health: number }[] };
@@ -147,6 +148,12 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			},
 		};
 		window.__first = t;
+		// An heir with the family shield: it is drawn over the marks too. An earlier heir's gift, so it is on their arm before the fight.
+		g.ctx.kingdom.get().gift = { tier: 2, left: 2, from: 'Bryn' };
+		g.ctx.bus.emit('gift:blocked', { left: 2, position: { x: 0, y: 0, z: 0 } });
+		let shield = false;
+		g.ctx.scene.traverse((o) => (shield ||= o.name === 'shield-over'));
+		if (!shield) t.missed.push('the shield');
 		// The room's own arrival: what a load hides.
 		t.tick(60);
 	});

@@ -1,3 +1,4 @@
+import type { HeirGift } from '@core/kingdom';
 import { lookFor, materials } from '@art/index';
 import { STROKE_ORDER, WARNING_ORDER } from '@art/strokes';
 import { Box3, type Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
@@ -199,6 +200,21 @@ describe('HeirVisual', () => {
 		expect(over.renderOrder).toBeLessThan(WARNING_ORDER);
 		frames(v, 0.5);
 		expect(over.visible).toBe(false);
+	});
+
+	it('draws the family shield over the marks with the heir who carries it', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		frames(v, 0.5);
+		const over = v.rig.getObjectByName('shield-over')!;
+		expect(over.visible).toBe(false);
+		v.drawOver();
+		frames(v, DT);
+		expect(over.visible).toBe(true);
+		expect(over.renderOrder).toBe(v.rig.getObjectByName('heir-over')!.renderOrder);
+		v.setShield(null);
+		expect(v.rig.getObjectByName('shield-over')).toBeUndefined();
 	});
 
 	it('staggers when hurt', () => {

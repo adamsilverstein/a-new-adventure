@@ -1,18 +1,14 @@
 import {
 	AdditiveBlending,
 	BackSide,
-	BoxGeometry,
 	CircleGeometry,
 	Color,
-	CylinderGeometry,
 	DoubleSide,
 	Group,
 	Mesh,
 	MeshBasicMaterial,
-	MeshStandardMaterial,
 	RingGeometry,
 	ShaderMaterial,
-	TorusGeometry,
 	type Object3D,
 } from 'three';
 import { DEER, type DeerModel, fawnModel, type Limb, stagModel } from '@art/creatures/index';
@@ -49,6 +45,26 @@ const ANTLER_COLD = 0x9fd8c0;
 const ANTLER_WARM = 0xffd27a;
 /** The pool's light on its hide while it kneels, so a brown body lifts off brown earth. */
 const MERCY_HIDE = 0xa89468;
+
+const unit = (v: number) => Math.min(1, Math.max(0, v));
+const smooth = (v: number) => unit(v) ** 2 * (3 - 2 * unit(v));
+
+/** Seconds into the fall: when its head is down, and flowers start from where it lies. */
+export const HEAD_DOWN = 1.7;
+
+/** How a deer goes down, `t` seconds in: its forelegs give, its head lifts once, it goes over, and the head follows last. */
+export function fallAt(t: number): { kneel: number; neckPitch: number; roll: number; droop: number; light: number } {
+	const over = unit((t - 0.55) / 0.6) ** 2;
+	const down = smooth((t - 1) / (HEAD_DOWN - 1));
+	return {
+		// Down on its knees, then the legs come loose as it lies.
+		kneel: smooth(t / 0.45) * (1 - 0.62 * smooth((t - 0.8) / 0.7)),
+		neckPitch: -0.3 * smooth(t / 0.4) * (1 - down) + 0.95 * down,
+		roll: over - Math.sin(unit((t - 1.15) / 0.25) * Math.PI) * 0.03,
+		droop: 0.5 * down,
+		light: 1 - smooth((t - 1.2) / 1.6),
+	};
+}
 
 export interface GuardianView {
 	group: Group;
@@ -197,6 +213,10 @@ export function createGuardianView(form: StagForm): GuardianView {
 	let lean = 0;
 	let kneel = 0;
 	let warm = 0;
+	/** The fall: over on its side, the neck down, and what is left of the light in its antlers. */
+	let roll = 0;
+	let droop = 0;
+	let light = 1;
 
 	const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
@@ -235,8 +255,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 			} else if (state === 'friendly') {
 				tWarm = 1;
 				tPitch = speed > 0.1 ? 0.15 : 0.35;
-			} else if (state === 'fallen') {
-				tKneel = 1;
 			}
 			neckPitch = ease(neckPitch, tPitch, state === 'sweep' ? 30 : 10, realDt);
 			neckYaw = ease(neckYaw, tYaw, state === 'sweep' ? 30 : 10, realDt);
@@ -251,7 +269,18 @@ export function createGuardianView(form: StagForm): GuardianView {
 				neckYaw = lean = 0;
 			}
 
-			neck.rotation.set(neckPitch, neckYaw, 0);
+			if (state === 'fallen') {
+				fallen = Math.max(0, fallen) + realDt;
+				const f = fallAt(fallen);
+				({ kneel, neckPitch } = f);
+				neckYaw = lean = 0;
+				roll = f.roll;
+				droop = f.droop;
+				light = f.light;
+			}
+
+			neck.rotation.set(neckPitch, neckYaw, droop);
+			head.rotation.x = droop * 0.8;
 			torso.rotation.x = lean + kneel * 0.08;
 			torso.position.y = DEER.torso - kneel * 0.72;
 
@@ -296,6 +325,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			antlerMat.emissive.setHex(warm > 0.5 ? ANTLER_WARM : ANTLER_COLD);
 			antlerMat.emissiveIntensity = 0.35 + warm * 0.6 + (state === 'kneel' ? Math.sin(clock * 2) * 0.15 : 0);
 			if (entering) antlerMat.emissiveIntensity = 0.35 + entering.flare * 2.4;
+			antlerMat.emissiveIntensity *= light;
 			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen';
 			for (const o of outlines) o.visible = showOutline;
 			// From its first frame, unlit, so its shader is built before the shot is under way.
@@ -313,13 +343,10 @@ export function createGuardianView(form: StagForm): GuardianView {
 			unseen = Math.max(0, unseen - 1);
 			stars.rotation.y = clock * 5;
 
-			if (state === 'fallen') {
-				if (fallen < 0) fallen = 0;
-				fallen += realDt;
-				pose.rotation.z = Math.min(1, fallen / 0.6) * (Math.PI / 2) * 0.92;
-				pose.position.y = Math.max(0, fallen - 2.5) * -0.4;
-				shadow.visible = fallen < 2.5;
-			}
+			// Over on its side, its flank on the grass and not its middle in it.
+			pose.rotation.z = roll * (Math.PI / 2) * 0.94;
+			pose.position.y = roll * 0.3 * s;
+			shadow.scale.x = (0.8 + 0.7 * roll) * s;
 		},
 		flash() {
 			flashLeft = 0.09;
@@ -332,184 +359,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 			antlerMat.dispose();
 			mercy.dispose();
 			shade?.light.dispose();
-		},
-	};
-}
-
-export interface SealView {
-	group: Group;
-	/**
-	 * `breakMs`: ms since the seal-break cinematic started (see cinematic.ts
-	 * BEATS), or null while the seal is whole. A seal broken before this room
-	 * was entered shows its final, spent look.
-	 */
-	animate(realDt: number, ready: boolean, breakMs: number | null, way?: { run: number; glow: number }): void;
-	dispose(): void;
-}
-
-/** The gate the light runs to once the seal breaks, relative to the seal: its face, width and height. */
-export interface SealGate {
-	dx: number;
-	dz: number;
-	w: number;
-	h: number;
-}
-
-/** world/'s stone is 1.2 x 2.6 x 0.7; its face towards the heir is at z +0.35. */
-const STONE_FACE_Z = 0.37;
-/** Crack segments on the stone's face: x, y (centre), length, angle. They grow out from the rune. */
-const CRACKS: [number, number, number, number][] = [
-	[0, 1.6, 0.5, 0],
-	[0.12, 2.0, 0.55, -0.5],
-	[-0.15, 1.15, 0.6, 0.45],
-	[0.28, 1.25, 0.45, -0.9],
-	[-0.25, 2.1, 0.5, 0.7],
-	[0.05, 0.7, 0.55, -0.2],
-	[-0.3, 1.7, 0.35, 1.4],
-	[0.32, 1.85, 0.3, -1.3],
-];
-
-/** The rails of light start this far from the seal's centre, clear of its ring. */
-const WAY_FROM = 1.2;
-const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
-
-/**
- * The seal's living part, laid over world/'s stone: a ring of light round it
- * that brightens once its guardian is resolved. When it breaks, cracks of
- * light run up its face, then the light bursts out: a column into the sky and
- * a wave across the ground.
- */
-export function createSealView(gate?: SealGate): SealView {
-	const group = new Group();
-	group.name = 'guardian:seal';
-	const glow = new MeshStandardMaterial({ color: 0xcfe9ff, emissive: 0x7fc8ff, emissiveIntensity: 0.6, roughness: 0.4, transparent: true, opacity: 0.9 });
-	const column = new MeshBasicMaterial({ color: 0xfff3d0, transparent: true, opacity: 0, depthWrite: false });
-	const waveMat = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0, side: DoubleSide, depthWrite: false });
-	const crackMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0 });
-	const torus = new TorusGeometry(1, 0.05, 6, 40);
-	const ring = new Mesh(torus, glow);
-	ring.rotation.x = Math.PI / 2;
-	ring.position.y = 0.9;
-	const shaftGeometry = new CylinderGeometry(0.6, 0.9, 12, 16, 1, true);
-	const shaft = new Mesh(shaftGeometry, column);
-	shaft.position.y = 6;
-	shaft.visible = false;
-	const waveGeometry = new RingGeometry(0.85, 1, 48);
-	const wave = new Mesh(waveGeometry, waveMat);
-	wave.rotation.x = -Math.PI / 2;
-	wave.position.y = 0.04;
-	wave.visible = false;
-	const crackGeometry = new BoxGeometry(0.035, 1, 0.02);
-	const cracks = new Group();
-	cracks.position.z = STONE_FACE_Z;
-	for (const [x, y, length, angle] of CRACKS) {
-		const m = new Mesh(crackGeometry, crackMat);
-		m.position.set(x, y, 0);
-		m.rotation.z = angle;
-		m.userData.length = length;
-		m.scale.y = 0.001;
-		cracks.add(m);
-	}
-	group.add(ring, shaft, wave, cracks);
-
-	// The way on (#215): two rails of light from the seal to the gate, and the gate's bars lit.
-	const wayMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false });
-	const wayGeometry = new BoxGeometry(1, 1, 1);
-	const way = new Group();
-	way.name = 'guardian:seal-way';
-	way.visible = false;
-	const rails: Mesh[] = [];
-	if (gate) {
-		const length = Math.hypot(gate.dx, gate.dz);
-		way.rotation.y = Math.atan2(gate.dx, gate.dz);
-		// Either side of the stone, so the kneel shot sees them past it.
-		for (const side of [-1, 1]) {
-			const rail = new Mesh(wayGeometry, wayMat);
-			rail.position.set(side * Math.min(1.1, gate.w / 2 - 0.3), 0.05, WAY_FROM);
-			rail.userData.length = length - WAY_FROM;
-			rails.push(rail);
-			way.add(rail);
-		}
-		const bars = Math.max(3, Math.round(gate.w / 0.6));
-		for (let i = 0; i < bars; i++) {
-			const bar = new Mesh(wayGeometry, wayMat);
-			bar.name = 'guardian:seal-way:bar';
-			bar.scale.set(0.08, gate.h - 0.3, 0.05);
-			bar.position.set(-gate.w / 2 + ((i + 0.5) * gate.w) / bars, (gate.h - 0.3) / 2, length - 0.04);
-			way.add(bar);
-		}
-		for (const y of [0.9, gate.h - 0.5]) {
-			const cross = new Mesh(wayGeometry, wayMat);
-			cross.name = 'guardian:seal-way:bar';
-			cross.scale.set(gate.w, 0.08, 0.05);
-			cross.position.set(0, y, length - 0.04);
-			way.add(cross);
-		}
-		group.add(way);
-	}
-
-	let clock = 0;
-	return {
-		group,
-		animate(realDt, ready, breakMs, lit) {
-			clock += realDt;
-			way.visible = !!lit && lit.glow > 0.01;
-			if (way.visible && lit) {
-				// A slow pulse, well under the flash limit.
-				wayMat.opacity = lit.glow * (0.6 + Math.sin(clock * 2.4) * 0.15);
-				for (const rail of rails) {
-					const len = Math.max(0.001, (rail.userData.length as number) * lit.run);
-					rail.scale.set(0.12, 0.03, len);
-					rail.position.z = WAY_FROM + len / 2;
-				}
-				for (const m of way.children) if (m.name === 'guardian:seal-way:bar') m.visible = lit.run >= 1;
-			}
-			if (breakMs === null) {
-				ring.visible = true;
-				ring.scale.setScalar(1);
-				glow.opacity = 0.9;
-				ring.position.y = 0.9 + Math.sin(clock * 1.5) * 0.08;
-				ring.rotation.z = clock * 0.4;
-				glow.emissiveIntensity = ready ? 1.2 + Math.sin(clock * 4) * 0.4 : 0.35;
-				return;
-			}
-			// Crack: the ring trembles and tightens, cracks run up the face.
-			const crack = clamp01((breakMs - 700) / 800);
-			cracks.children.forEach((m, i) => {
-				const grow = clamp01(crack * 1.6 - i * 0.08);
-				m.scale.y = Math.max(0.001, grow * (m.userData.length as number));
-			});
-			crackMat.opacity = breakMs > 4000 ? 0.55 : crack;
-
-			// Light: at 1.5 s the ring bursts outward, a column rises and a wave runs across the ground.
-			const light = (breakMs - 1500) / 1000;
-			if (light < 0) {
-				ring.visible = true;
-				ring.position.y = 0.9 + Math.sin(clock * 40) * 0.03 * crack;
-				ring.scale.setScalar(1 - 0.25 * crack);
-				glow.emissiveIntensity = 1.4 + crack * 1.5;
-			} else {
-				ring.visible = light < 0.6;
-				ring.scale.setScalar(0.75 + light * 4);
-				glow.opacity = Math.max(0, 0.9 - light * 1.5);
-			}
-			shaft.visible = light >= 0 && light < 3;
-			column.opacity = light < 0 ? 0 : light < 0.3 ? (light / 0.3) * 0.75 : Math.max(0, 0.75 * (1 - (light - 0.3) / 2.7));
-			wave.visible = light >= 0 && light < 1.4;
-			wave.scale.setScalar(0.6 + Math.max(0, light) * 6);
-			waveMat.opacity = Math.max(0, 0.7 * (1 - light / 1.4));
-		},
-		dispose() {
-			glow.dispose();
-			column.dispose();
-			waveMat.dispose();
-			crackMat.dispose();
-			wayMat.dispose();
-			wayGeometry.dispose();
-			torus.dispose();
-			shaftGeometry.dispose();
-			waveGeometry.dispose();
-			crackGeometry.dispose();
 		},
 	};
 }

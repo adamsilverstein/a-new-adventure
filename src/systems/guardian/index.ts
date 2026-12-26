@@ -1,4 +1,5 @@
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { Mesh } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, HitInfo } from '@core/entities';
 import type { GuardianMemory } from '@core/kingdom';
@@ -7,7 +8,7 @@ import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { GuardianDisposition, GuardianOutcome, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, type BlockDef, type PropDef, type RoomDef, type SpawnDef } from '../world/rooms';
-import { breakPlank, buildArena, clearProp, inRect, planksNear, type Arena, type Rect } from './arena';
+import { breakPlank, buildArena, clearProp, collide, inRect, planksNear, type Arena, type Rect } from './arena';
 import {
 	befriendFighter,
 	createFighter,
@@ -37,7 +38,9 @@ import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
 import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
 import { buildDiorama, type Diorama } from './montage';
-import { createGuardianView, createSealView, prepareGuardianModels, type GuardianView, type SealGate, type SealView } from './views';
+import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
+import { type Bloom, createBloom } from './bloom';
+import { createGuardianView, HEAD_DOWN, prepareGuardianModels, type GuardianView } from './views';
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
@@ -70,6 +73,9 @@ interface Guardian {
 	solid: RAPIER.Collider | null;
 	/** The entrance this heir is owed (#635), or null: they have met it, or it means them no harm. */
 	entrance: Entrance | null;
+	/** Flowers for where it lies if it is slain, and seconds since it fell. None for the troll, on its boards. */
+	bed: Bloom | null;
+	fallenFor: number;
 }
 
 interface Seal {
@@ -122,6 +128,9 @@ interface Hold {
 
 /** Where the gift lands: about the heir's hands. */
 const GIFT_HANDS_Y = 1;
+/** The flowers a slain stag or fawn lies among, and how fast they spread, metres a second. */
+const BED = { radius: 4.2, count: 120, clear: 0.5, colours: [0xfff6e6, 0xf2f2ff, 0xd8434a, 0xffd873] } as const;
+const BED_SPEED = 1.5;
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
 
@@ -312,7 +321,12 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()) };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1 };
+		if (!isTroll(brain)) {
+			// Here from the start, so its shader is built with the room. Where they may stand is settled as it falls.
+			g.bed = createBloom({ ...BED, allows: () => true });
+			ctx.scene.add(g.bed.group);
+		}
 		if (disposition !== 'friendly') {
 			g.body = makeBody(g);
 			register(g);
@@ -488,6 +502,21 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (g.brain.state === 'waiting') g.brain.timer = Math.min(g.brain.timer, 0.5);
 	}
 
+	/** Flowers spread from where a slain stag lies. */
+	function growBed(g: Guardian, realDt: number): void {
+		if (!g.bed) return;
+		if (g.brain.state === 'fallen') {
+			if (g.fallenFor < 0) {
+				g.fallenFor = 0;
+				const { x, z } = g.brain;
+				g.bed.plant((dx, dz) => !!arena && !collide(arena, x + dx, z + dz, 0.2).blocked);
+				g.bed.group.position.set(x, 0, z);
+			}
+			g.fallenFor += realDt;
+		}
+		g.bed.animate(Math.max(0, g.fallenFor - HEAD_DOWN) * BED_SPEED, MERCY_MOTION.still ? 0 : ctx.time.elapsed);
+	}
+
 	/** A cylinder the heir's walk stops at (their capsule collides with `Layer.enemy`); a dash still passes, as the dash drops that layer. */
 	function addSolid(b: Fighter): RAPIER.Collider | null {
 		if (!ctx.physics) return null;
@@ -511,6 +540,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		// Slain or not, its body belongs to this room: the next is built round the same origin (#635).
 		guardian.view.group.removeFromParent();
 		guardian.view.dispose();
+		guardian.bed?.group.removeFromParent();
+		guardian.bed?.dispose();
 		guardian = null;
 		tellFight(null);
 	}
@@ -616,7 +647,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	function placeSeal(roomId: RoomId, prop: Pick<PropDef, 'id' | 'x' | 'z'>, gate?: SealGate): Seal {
-		const view = createSealView(gate);
+		const stone = ctx.scene.getObjectByName(`seal-stone:${prop.id}`);
+		const mesh = stone?.getObjectByName('kit:seal-stone:mesh');
+		const view = createSealView(gate, {
+			stone: mesh instanceof Mesh ? mesh : null,
+			rune: stone?.getObjectByName('glow') ?? null,
+			allows: (x, z) => !!arena && !collide(arena, prop.x + x, prop.z + z, 0.2).blocked,
+		});
 		view.group.position.set(prop.x, 0, prop.z);
 		ctx.scene.add(view.group);
 		const s: Seal = {
@@ -1011,6 +1048,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					ctx.bus.emit('fx:shake', { strength: 0.7, durationMs: 600 });
 					ctx.bus.emit('fx:rumble', { strong: 0.8, weak: 0.5, durationMs: 500 });
 				});
+				beat('land', STONE_LANDS_MS, () => {
+					ctx.bus.emit('fx:shake', { strength: 0.25, durationMs: 220 });
+					if (seal) ctx.bus.emit('fx:puff', { position: { x: seal.x, y: 0, z: seal.z + 0.6 }, strength: 0.7 });
+				});
 				// Without camera/ (or if it never ends the shot), the stage still clears on time.
 				if (show.ms >= BEATS.end + 500) endShow(true);
 			}
@@ -1064,8 +1105,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				}
 				dressEntrance(realDt);
 				g.view.animate(realDt, b.state, tellProgress(b), speed);
+				growBed(g, realDt);
 			}
-			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal));
+			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
 			if (show) {
 				let line: string | null = null;
 				// Screen shake off is the nearest reduced-motion switch: no flicker then.

@@ -1024,7 +1024,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					const big = plan.form === 'troll';
 					ctx.bus.emit('fx:shake', { strength: big ? 0.7 : 0.3, durationMs: big ? 420 : 260 });
 					ctx.bus.emit('fx:rumble', { strong: big ? 0.8 : 0.4, weak: 0.4, durationMs: 260 });
-					ctx.bus.emit('fx:puff', { position: { x: entrance.g.brain.x, y: 0, z: entrance.g.brain.z + 0.6 }, strength: 1 });
+					if (big) ctx.bus.emit('fx:puff', { position: { x: entrance.g.brain.x, y: 0, z: entrance.g.brain.z + 0.6 }, strength: 1 });
 				}
 				// Without camera/ (or if it never ends the shot), the fight still starts.
 				if (entrance.ms >= beats.end + 2000) endEntrance();

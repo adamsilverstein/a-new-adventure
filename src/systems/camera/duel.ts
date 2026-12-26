@@ -23,10 +23,10 @@ const HEIR = 2;
 
 /** Share of the half-screen the pair may use: the bar and the hearts are at the top, thumbs and the spell at the bottom. */
 const TOP = 0.78;
-const BOTTOM = 0.8;
+const BOTTOM = 0.66;
 const SIDE = 0.85;
 /** Furthest the camera pulls out to fit both, as a share of its usual distance. */
-export const WIDEST = 1.3;
+export const WIDEST = 1.45;
 
 /** How far north and south of the focus the picture reaches at `distance`: north for something `height` tall, south for feet. */
 function reach(rig: CameraRig, distance: number, height: number): { north: number; south: number } {

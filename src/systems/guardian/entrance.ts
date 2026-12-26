@@ -133,7 +133,8 @@ export function entranceAt(form: GuardianForm, ms: number): { pose: EntrancePose
 	if (form === 'troll') {
 		const LEAP = 560;
 		const u = unit((ms - LEAP) / (strike - LEAP));
-		pose.offset = { x: 4.3 * (1 - u), y: -3.8 * (1 - u) + Math.sin(u * Math.PI) * 2.6, z: -0.6 * (1 - u) };
+		// Well under until then, or the club gives it away.
+		pose.offset = ms < LEAP ? { x: 4.3, y: -8, z: -0.6 } : { x: 4.3 * (1 - u), y: -3.8 * (1 - u) + Math.sin(u * Math.PI) * 2.6, z: -0.6 * (1 - u) };
 		// Club overhead all the way across, brought down on the boards as it lands, then it draws itself up.
 		pose.state = ms < strike ? 'slam-tell' : ms < strike + 420 ? 'slam' : 'guard';
 		set.splash = ms >= LEAP ? ms - LEAP : null;

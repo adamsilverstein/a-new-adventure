@@ -98,12 +98,12 @@ interface Tones {
 }
 const TONES: Record<GuardianForm, Tones> = {
 	'old-stag': { mist: 0x55705f, lit: 0xd8e6c0, halo: 0xffe3a0, spread: 5.5, height: 1.7, size: 3, amount: 0.95, haloY: 3.1, haloBack: 7, haloSize: 19 },
-	fawn: { mist: 0x4c5f78, lit: 0xb8d2e8, halo: 0x9cc8ff, spread: 5, height: 1, size: 2.4, amount: 0.8, haloY: 2.6, haloBack: 7, haloSize: 18 },
+	fawn: { mist: 0x4c5f78, lit: 0xb8d2e8, halo: 0x9cc8ff, spread: 5, height: 1, size: 2.4, amount: 0.8, haloY: 2.1, haloBack: 7, haloSize: 18 },
 	troll: { mist: 0x35586a, lit: 0xa9d6dc, halo: 0x8fd6e0, spread: 5, height: 0.2, size: 1.8, amount: 0.5, haloY: 2.8, haloBack: 9, haloSize: 19 },
 };
 const PUFFS = 26;
 const DROPS = 170;
-const FOAM = 16;
+const FOAM = 34;
 
 export interface Scenery {
 	group: Group;
@@ -208,9 +208,9 @@ export function createScenery(form: GuardianForm): Scenery {
 				// Heaped up round it and gone in half a second, faceted like every puff in the game.
 				const life = Math.min(1, Math.max(0, (s - scatter(i, 6) * 0.12) / (0.45 + 0.3 * scatter(i, 7))));
 				const a = (i / FOAM) * Math.PI * 2;
-				const size = Math.sin(Math.PI * Math.sqrt(life)) * (0.28 + 0.4 * scatter(i, 8));
-				const out = 0.6 + 1.1 * life;
-				at.makeScale(size, size, size).setPosition(4.3 + Math.cos(a) * out, 0.1 + Math.sin(Math.PI * life) * (0.5 + 1.3 * scatter(i, 9)), -0.6 + Math.sin(a) * out);
+				const size = Math.sin(Math.PI * Math.sqrt(life)) * (0.1 + 0.22 * scatter(i, 8));
+				const out = 0.5 + (0.6 + 1.2 * scatter(i, 10)) * life;
+				at.makeScale(size, size, size).setPosition(4.3 + Math.cos(a) * out, 0.1 + Math.sin(Math.PI * life) * (0.4 + 2 * scatter(i, 9)), -0.6 + Math.sin(a) * out);
 				foam!.setMatrixAt(i, at);
 			}
 			foam!.instanceMatrix.needsUpdate = true;

@@ -87,6 +87,24 @@ describe('buildRoom', () => {
 		vi.restoreAllMocks();
 	});
 
+	it('gives outdoor rooms living ground and leaves flagstones alone', () => {
+		const camp = build('woodcutter-camp').room;
+		expect(camp.living!.stats().plants).toBeGreaterThan(200);
+		expect(camp.stream).toBeNull();
+		camp.dispose();
+		const cellar = build('cellar').room;
+		expect(cellar.living).toBeNull();
+		cellar.dispose();
+	});
+
+	it('knows a river room\'s water from its banks', () => {
+		const { room } = build('reed-shallows');
+		const wet = ROOMS['reed-shallows']!.states.base.blocks.find((b) => b.kind === 'water')!;
+		expect(room.stream!.wet(wet.x, wet.z)).toBe(true);
+		expect(room.stream!.wet(ROOMS['reed-shallows']!.spawn.x, ROOMS['reed-shallows']!.spawn.z)).toBe(false);
+		room.dispose();
+	});
+
 	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
 	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
 	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));

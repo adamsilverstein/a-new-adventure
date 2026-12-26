@@ -184,6 +184,12 @@ export function createPlayerSystem(): GameSystem {
 				root.visible = true;
 				rebasePointer();
 			});
+			// Home for good (#589): as after a fall, nobody walks, collects or is hurt until the next heir sets out.
+			c.bus.on('home:answered', ({ stay }) => {
+				if (!stay) return;
+				handle.controllable = false;
+				handle.dashing = false;
+			});
 			c.bus.on('gift:blocked', () => visual.setShield(c.kingdom.get().gift ?? null));
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.

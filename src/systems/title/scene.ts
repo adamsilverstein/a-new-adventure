@@ -28,10 +28,16 @@ import {
 const RIDGE_PERIOD = 24;
 const HILL_PERIOD = 84;
 const WALK_SPEED = 0.62;
-/** Metres between one heir and the next. Uneven, so the line reads as people and not a pattern. */
+/** Metres between one heir and the next, where the window has the room. Uneven, so the line reads as people and not a pattern. */
 const GAPS = [1.02, 0.9, 1.08, 0.94, 1.04];
-/** The living heir and the five before them: more would leave the left edge. */
+/** The living heir and the five before them. `fit()` closes the line up until they all show whole; a longer one would be a crowd. */
 export const MAX_WALKERS = 6;
+/** Where the living heir stands, as a share of the half width: against the sun. */
+const LEAD = 0.36;
+/** Metres kept clear behind the last one, for a cape and a swinging arm. */
+const REAR = 0.55;
+/** The closest the line walks, as a share of GAPS. Where even that is too long, the view widens instead. */
+const CLOSEST = 0.62;
 
 const FOV = 24;
 const CAMERA_Z = 7.6;
@@ -313,6 +319,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 	let time = 0;
 	let walked = 0;
 	let leadX = 1;
+	let spacing = 1;
 	const slide = (mesh: Mesh, speed: number, period: number) => (mesh.position.x = -((walked * speed) % period));
 	const settle = () => {
 		slide(ground, 1, RIDGE_PERIOD);
@@ -323,7 +330,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 		slide(far, 0.12, HILL_PERIOD);
 		let x = leadX;
 		walkers.forEach((heir, i) => {
-			if (i > 0) x -= GAPS[i - 1]!;
+			if (i > 0) x -= GAPS[i - 1]! * spacing;
 			heir.group.position.set(x, ridge(x + walked), i % 2 ? -0.16 : 0.06);
 		});
 		wind.value = time;
@@ -353,11 +360,15 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 			const aspect = width / clear;
 			camera.setViewOffset(width, clear, 0, 0, width, height);
 			camera.aspect = aspect;
+			const line = GAPS.slice(0, walkers.length - 1).reduce((sum, gap) => sum + gap, 0);
+			// From the living heir to the left edge, at the plain view.
+			const behind = (1 + LEAD) * HALF * aspect;
+			camera.zoom = Math.min(1, behind / (line * CLOSEST + REAR));
+			spacing = line ? Math.min(1, (behind / camera.zoom - REAR) / line) : 1;
 			camera.updateProjectionMatrix();
-			const at = (share: number, z: number) => share * HALF * aspect * ((CAMERA_Z - z) / CAMERA_Z);
-			// Shares of the half width. Wide screens have the room to stand further apart.
-			leadX = at(0.36, 0);
-			sun.position.set(at(0.36, SUN_Z), 7.4, SUN_Z);
+			const at = (share: number, z: number) => (share * HALF * aspect * ((CAMERA_Z - z) / CAMERA_Z)) / camera.zoom;
+			leadX = at(LEAD, 0);
+			sun.position.set(at(LEAD, SUN_Z), 7.4, SUN_Z);
 			keep.position.set(Math.min(at(0.74, CASTLE_Z), at(1, CASTLE_Z) - 8 * CASTLE_SCALE), 0, CASTLE_Z);
 			settle();
 		},

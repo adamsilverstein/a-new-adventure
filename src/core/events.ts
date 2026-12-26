@@ -26,7 +26,8 @@ export interface GameEvents {
 
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
-	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number };
+	/** `dashStrike`: an attack out of a dash, which breaks armour. */
+	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
 	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */
@@ -47,6 +48,10 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	/** `shrugged`: the hit cost health but didn't stagger it. */
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
+	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
+	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
+	'enemy:armour-broken': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A timed swing sent a caster's bolt back. */
 	'projectile:deflected': { id: string; position: Vec3 };

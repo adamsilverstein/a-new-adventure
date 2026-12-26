@@ -7,7 +7,8 @@ import { prize, type RiverRoomContent } from './content';
  *
  * A high bank runs along the north wall with two holts dug into it, each walled off with a
  * cracked wall: break in for a hidden chest. The east holt is on the near side; the west one,
- * with the lantern moth's chest, is past a dash over the stream and the two rushers there.
+ * with the lantern moth's chest, is past a dash over the stream. A keelback sleeps on that side
+ * (#570): the heir sees it across water it can't cross, and picks where to land.
  * The east holt's `otter-chest` holds coins only, no item.
  */
 const base: RoomStateDef = {
@@ -29,15 +30,15 @@ const base: RoomStateDef = {
 		{ id: 'bank-pot-2', kind: 'pot', x: -8.4, z: 6.2, loot: 2 },
 	],
 	spawns: [
-		{ id: 'west-rusher', kind: 'rusher', x: -3, z: 4 },
+		{ id: 'west-keelback', kind: 'tank', x: -2.2, z: 4.5 },
 		{ id: 'west-weak', kind: 'weak-rusher', x: -3, z: -3 },
 	],
 };
 
 /**
  * High water (the river's turn): the stream splits round a new islet, so the far side is two
- * dashes away and the rushers are penned on the islet between them. The flood washed a chest
- * up on the near bank.
+ * dashes away. A rusher is penned on the islet between them, and the keelback has moved up the
+ * bank. The flood washed a chest up on the near bank.
  */
 const flooded = deriveState(base, {
 	label: 'The stream split round a new islet',
@@ -47,9 +48,9 @@ const flooded = deriveState(base, {
 		{ id: 'flood-stream', kind: 'gap', x: -3, z: 1.5, w: 1.5, d: 13 },
 		{ id: 'flood-shallows', kind: 'water', x: -4.1, z: 1.5, w: 0.7, d: 13 },
 	],
-	// On the islet: they can't cross the water either side.
+	// The weak rusher is on the islet: it can't cross the water either side.
 	spawns: [
-		{ id: 'west-rusher', kind: 'rusher', x: -1, z: 4 },
+		{ id: 'west-keelback', kind: 'tank', x: -4.9, z: 6.3 },
 		{ id: 'west-weak', kind: 'weak-rusher', x: -1, z: -2.5 },
 	],
 });

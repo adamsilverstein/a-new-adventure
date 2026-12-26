@@ -106,7 +106,7 @@ export interface PropDef {
 export interface SpawnDef {
 	id: string;
 	/** `guardian` spawns are built by guardian/, the rest by enemies/. */
-	kind: 'rusher' | 'caster' | 'weak-rusher' | 'swarm' | 'guardian';
+	kind: 'rusher' | 'caster' | 'weak-rusher' | 'swarm' | 'tank' | 'guardian';
 	x: number;
 	z: number;
 	/** Swarm size. Default 1. */

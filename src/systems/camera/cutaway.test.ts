@@ -31,7 +31,7 @@ describe('Cutaway', () => {
 		expect(shared.transparent).toBe(false);
 	});
 
-	it('keeps a figure outline at full strength and draws the heir over the figure (#612)', () => {
+	it('keeps a figure outline at full strength and draws the heir over the figure (#610)', () => {
 		const { scene, camera, wall, heir, targets } = setup();
 		const figure = new Group();
 		figure.userData.cutawayWhole = true;

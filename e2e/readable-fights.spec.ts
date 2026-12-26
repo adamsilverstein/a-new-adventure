@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import type { Camera, Material, Mesh, Object3D, Scene, WebGLRenderer } from 'three';
 import { bootGame, expect, test, type GameHook } from './game';
 
-// #612: what a player has to see in a fight stays in sight. Each test draws one frozen moment
+// #610: what a player has to see in a fight stays in sight. Each test draws one frozen moment
 // twice, with and without the thing in the way, and counts the pixels that survive it.
 
 type Hook = GameHook & {

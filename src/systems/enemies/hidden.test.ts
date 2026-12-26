@@ -5,7 +5,7 @@ import { createCritterView, createEnemyView, type EnemyView } from './views';
 
 const camera = { x: 0, y: 13, z: 10.2 };
 
-describe('behindBoat (#612)', () => {
+describe('behindBoat (#610)', () => {
 	const enemy = { x: 0, z: 0 };
 
 	it('is true for an enemy close behind a tank, as the camera sees it', () => {

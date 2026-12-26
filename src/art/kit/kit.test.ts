@@ -42,6 +42,13 @@ const PIECES: Record<string, () => Object3D> = {
 	sealSlab: () => kit.sealSlab({ w: 2.3, h: 2.9 }),
 	hurdle: () => kit.platform({ w: 0.6, d: 2.4, h: 1, seed: 4 }),
 	thatchedHouse: () => kit.house({ w: 12, d: 4, h: 3.5, seed: 32 }),
+	inn: () => kit.neighbour({ kind: 'inn', w: 10, d: 5, h: 3.5, seed: 4 }),
+	cottage: () => kit.neighbour({ kind: 'cottage', w: 10, d: 5, h: 3.5, seed: 4 }),
+	smithy: () => kit.neighbour({ kind: 'smithy', w: 12, d: 4, h: 3.5, seed: 4 }),
+	yardWall: () => kit.yardWall({ w: 14, d: 0.5, h: 3, seed: 4 }),
+	yardWallEast: () => kit.yardWall({ w: 0.5, d: 14, h: 3, seed: 5, bare: 'east' }),
+	lowYardWall: () => kit.yardWall({ w: 14, d: 0.5, h: 0.6, seed: 4 }),
+	cellarWall: () => kit.yardWall({ w: 14, d: 0.5, h: 3, seed: 6, indoor: true }),
 	tiledHouse: () => kit.house({ w: 12, d: 4, h: 3.5, seed: 1 }),
 	tent: () => kit.tent(footprint),
 	stall: () => kit.stall(footprint),
@@ -263,6 +270,39 @@ describe('kit', () => {
 			for (let i = 0; i < p.length; i += 3) if (p[i + 1]! < 1.2) front = Math.max(front, Math.abs(p[i + 2]!));
 			expect(front - thick / 2, `seed ${seed}`).toBeLessThanOrEqual(STONE_PROUD + 1e-6);
 			expect(findCoplanar(wall, { views }).filter((f) => f.cm2 > 1), `seed ${seed}`).toEqual([]);
+		}
+	});
+
+	it('gives the village walls their own tops and faces, none standing further into the room than ivy did', () => {
+		const shapes = new Set<string>();
+		for (let seed = 1; seed <= 12; seed++) {
+			for (const f of [{ w: 24, d: 0.5, h: 3 }, { w: 0.5, d: 12, h: 3, bare: 'east' as const }, { w: 0.5, d: 12, h: 3, bare: 'west' as const }, { w: 24, d: 0.5, h: 0.6 }]) {
+				const wall = kit.yardWall({ ...f, seed });
+				const { min, max } = new Box3().setFromObject(wall);
+				const across = f.w > f.d ? [min.z, max.z] : [min.x, max.x];
+				expect.soft(Math.max(...across.map(Math.abs)), `seed ${seed}`).toBeLessThan(0.25 + 0.42);
+				expect.soft(triangles(wall) / Math.max(f.w, f.d), `seed ${seed}: triangles a metre`).toBeLessThan(300);
+				if (f.w === 24 && f.h === 3) {
+					// The highest point over each half metre: the wall's outline against the sky.
+					const p = positions(wall)[0]!;
+					const top = new Array<number>(48).fill(0);
+					for (let i = 0; i < p.length; i += 3) {
+						const k = Math.min(47, Math.max(0, Math.floor((p[i]! + 12) * 2)));
+						top[k] = Math.max(top[k]!, p[i + 1]!);
+					}
+					expect.soft(Math.max(...top) - Math.min(...top.filter((y) => y > 0)), `seed ${seed}: outline`).toBeGreaterThan(0.6);
+					shapes.add(top.map((y) => y.toFixed(1)).join());
+				}
+			}
+		}
+		expect(shapes.size).toBe(12);
+	});
+
+	it('keeps the neighbours within their blocks\' eaves', () => {
+		for (const kind of ['inn', 'cottage', 'smithy'] as const) for (const seed of [1, 2, 3]) {
+			const f = { w: 11, d: 5, h: 3.5, seed };
+			const { min, max } = new Box3().setFromObject(kit.neighbour({ kind, ...f }));
+			for (const [got, size] of [[-min.x, f.w], [max.x, f.w], [-min.z, f.d], [max.z, f.d]] as const) expect.soft(got - size / 2, `${kind} ${seed}`).toBeLessThan(0.95);
 		}
 	});
 

@@ -47,6 +47,8 @@ export class Parts {
 	readonly rng: Rng;
 	/** Applied to every part's colours as it is added: `charred` for a burnt piece. */
 	recolour: ((hex: number) => number) | null = null;
+	/** Added to every part's place, to build one wing of a piece about its own middle. */
+	origin: V3 = [0, 0, 0];
 	private positions: number[] = [];
 	private colours: number[] = [];
 	private parts = 0;
@@ -76,6 +78,7 @@ export class Parts {
 			TMP_S.set(...(o.scale ?? ONE)),
 		);
 		const e = MATRIX.elements;
+		const [ox, oy, oz] = [e[12]! + this.origin[0], e[13]! + this.origin[1], e[14]! + this.origin[2]];
 		const recolour = o.keep ? null : this.recolour;
 		BASE.setHex(recolour ? recolour(o.color) : o.color);
 		TOP.setHex(recolour ? recolour(o.top ?? o.color) : (o.top ?? o.color));
@@ -90,7 +93,7 @@ export class Parts {
 				const x = pos.getX(i);
 				const y = pos.getY(i);
 				const z = pos.getZ(i);
-				out.push(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, e[1]! * x + e[5]! * y + e[9]! * z + e[13]!, e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+				out.push(e[0]! * x + e[4]! * y + e[8]! * z + ox, e[1]! * x + e[5]! * y + e[9]! * z + oy, e[2]! * x + e[6]! * y + e[10]! * z + oz);
 				const f = (y - minY) / span;
 				col.push((BASE.r + (TOP.r - BASE.r) * f) * k, (BASE.g + (TOP.g - BASE.g) * f) * k, (BASE.b + (TOP.b - BASE.b) * f) * k);
 			}

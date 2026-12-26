@@ -36,6 +36,8 @@ export interface Damageable {
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
+	/** Asked by combat/ before health is reduced: how much of the hit gets through its armour. Without it, all of it. */
+	soak?(hit: HitInfo): number;
 	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. An enemy the hit didn't stagger or shove answers 'shrugged'. */
 	onHit?(hit: HitInfo): 'shrugged' | void;
 	/** Called by combat/ when health reaches 0. Owner removes visuals and unregisters. */
@@ -43,6 +45,8 @@ export interface Damageable {
 }
 
 export interface HitInfo {
+	/** The heir's attack out of a dash, the one that breaks armour. */
+	dashStrike?: true;
 	attackerId: string;
 	amount: number;
 	direction: Vec3;

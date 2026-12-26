@@ -29,6 +29,19 @@ export interface EnemyTuning {
 	steady: number;
 	damage: number;
 	knockback: number;
+	/** Radians a second it can turn, so it can be got behind. Without it, it always faces the heir. */
+	turn?: number;
+	/** Wears armour until a dash strike knocks it off, then hauls it back on (see armour.ts). */
+	armour?: {
+		/** Share of a hit that gets through. */
+		chip: number;
+		/** Longest it stays off. */
+		open: number;
+		/** Damage taken while it is off that sends it back under early, so no heir finishes it in one opening. */
+		nerve: number;
+		/** Time to haul it back on once it has had enough. */
+		close: number;
+	};
 	melee?: {
 		/** Starts the wind-up inside this distance. */
 		range: number;
@@ -36,8 +49,9 @@ export interface EnemyTuning {
 		answerRange: number;
 		lungeSpeed: number;
 		lungeTime: number;
-		/** Hit circle radius, centred just ahead of the body. */
+		/** Hit circle radius, centred `ahead` of the body: 0.8 of its radius unless given. */
 		hitRadius: number;
+		ahead?: number;
 	};
 	ranged?: {
 		/** Tries to keep the heir between these distances. */
@@ -78,6 +92,26 @@ export const TUNING: Record<EnemyKind, EnemyTuning> = {
 		damage: 1,
 		knockback: 6,
 		melee: { range: 2, answerRange: 2, lungeSpeed: 8, lungeTime: 0.22, hitRadius: 0.8 },
+	},
+	/**
+	 * Set by simulated fights (tests/tank.test.ts): an heir who only mashes loses all three hearts first, one who
+	 * mashes dash strikes too pays for one slam, and one who dodges and strikes pays nothing.
+	 */
+	tank: {
+		health: 20,
+		radius: 0.85,
+		speed: 1.7,
+		// Short, so an heir at the door sees a wreck with a lamp on it before they see what it is.
+		aggro: 7,
+		telegraph: 0.95,
+		recover: 1.2,
+		stagger: 0,
+		steady: 2,
+		damage: 1.5,
+		knockback: 13,
+		turn: 3,
+		armour: { chip: 0.25, open: 2.4, nerve: 6, close: 0.25 },
+		melee: { range: 2.3, answerRange: 2.9, lungeSpeed: 3, lungeTime: 0.2, hitRadius: 1.5, ahead: 1 },
 	},
 	caster: {
 		health: 2,

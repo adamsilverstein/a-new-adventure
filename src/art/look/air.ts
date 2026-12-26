@@ -14,6 +14,8 @@ export interface Glow {
 	color: number;
 	strength: number;
 	flame?: boolean;
+	/** Throws embers: an open fire. One to a room. */
+	embers?: boolean;
 }
 
 /** What world/ says about a room as the heir walks in. */

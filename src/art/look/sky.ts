@@ -1,8 +1,9 @@
 import type { AirLevel } from '@core/quality';
 import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
-import { airMood, airRoom, holdAir, stepAir } from './air';
+import { airMood, airRoom, airStill, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
 import { Beyond } from './beyond';
+import { Motes } from './motes';
 import { AtmospherePost, canPost } from './post';
 
 /** Draws the game's frame with its light and air (#573). */
@@ -35,6 +36,9 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 	if (!force && drawsInSoftware(gpuName(renderer))) return plainSky(renderer, scene, camera);
 	installAtmosphere();
 	const beyond = new Beyond();
+	const motes = new Motes();
+	// In the same group, so the painted close-ups hide both.
+	beyond.group.add(motes.mesh);
 	scene.add(beyond.group);
 	const post = canPost(renderer) ? new AtmospherePost(renderer) : null;
 	let level: AirLevel = 'full';
@@ -66,6 +70,7 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			// Cell sizes go in halvings, so the pattern never slides from one size to the next.
 			const perMetre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360) * FOCUS);
 			u.atmCell.value = 0.05 * 2 ** Math.round(Math.log2(CELL_PIXELS / perMetre / 0.05));
+			if (room) motes.update(mood, room.halfWidth * room.halfDepth * 4, level, airStill(), 1 / (perMetre * FOCUS), room.glows.find((g) => g.embers) ?? null);
 			// Count the whole frame, not only its last pass: `renderer.info` is what the perf spec reads.
 			renderer.info.autoReset = false;
 			renderer.info.reset();

@@ -40,6 +40,10 @@ interface MoodSource {
 	contrast: number;
 	vignette: number;
 	bloom: number;
+	/** Life in the air, 0 to 1 of the most a room shows: dust in the light, falling leaves, fireflies. */
+	pollen: number;
+	leaves: number;
+	fireflies: number;
 }
 
 type ColourKey = 'veil' | 'mistLow' | 'mistHigh' | 'shaft' | 'deepLow' | 'deepHigh' | 'deepTree' | 'rim';
@@ -79,6 +83,9 @@ const VILLAGE = resolve({
 	contrast: 1.1,
 	vignette: 0.25,
 	bloom: 0.7,
+	pollen: 0.8,
+	leaves: 0.12,
+	fireflies: 0,
 });
 
 /** Forest edge: late, low light, colours starting to fade. */
@@ -109,6 +116,9 @@ const EDGE = resolve({
 	contrast: 1.12,
 	vignette: 0.36,
 	bloom: 0.85,
+	pollen: 0.7,
+	leaves: 0.6,
+	fireflies: 0.12,
 });
 
 /** Deep forest: dim and green-grey, long shadows, close mist. */
@@ -139,6 +149,9 @@ const DEEP = resolve({
 	contrast: 1.14,
 	vignette: 0.45,
 	bloom: 1,
+	pollen: 0.8,
+	leaves: 0.8,
+	fireflies: 0.9,
 });
 
 /** The river: cold and misty, muted blues and greys. */
@@ -169,6 +182,9 @@ const RIVER = resolve({
 	contrast: 1.12,
 	vignette: 0.42,
 	bloom: 1.1,
+	pollen: 0.4,
+	leaves: 0.15,
+	fireflies: 0.25,
 });
 
 /** The ruined bridge and the river seal: night, moonlight and a few warm lamps. */
@@ -199,6 +215,9 @@ const FAR = resolve({
 	contrast: 1.14,
 	vignette: 0.5,
 	bloom: 1.3,
+	pollen: 0.3,
+	leaves: 0,
+	fireflies: 0,
 });
 
 /** The cellar and the chapel: torchlit stone, no sky. */
@@ -229,6 +248,9 @@ const INDOORS = resolve({
 	contrast: 1.1,
 	vignette: 0.45,
 	bloom: 1,
+	pollen: 0.35,
+	leaves: 0,
+	fireflies: 0,
 });
 
 /** `a` to `b` by `t`, colours in linear light. */

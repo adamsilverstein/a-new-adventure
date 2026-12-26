@@ -44,7 +44,7 @@ vec3 viewAt(vec2 uv) {
 }
 `;
 
-/** Half-size pass: contact shade in r, sun shafts in g, view depth in b for the blur. */
+/** Half-size pass, a third at 2x: contact shade in r, sun shafts in g, view depth in b for the blur. */
 const OCCLUDE = /* glsl */ `
 precision highp float;
 ${SPACE}
@@ -63,15 +63,15 @@ void main() {
 	float radius = 0.75;
 	float reach = radius * aspectScale / -v.z;
 	float shade = 0.0;
-	for (int i = 0; i < 10; i++) {
-		float k = (float(i) + 0.5) / 10.0;
+	for (int i = 0; i < 7; i++) {
+		float k = (float(i) + 0.5) / 7.0;
 		float a = (k * 3.0 + turn) * 6.28318;
 		vec2 o = vec2(cos(a), sin(a)) * reach * (0.12 + 0.88 * k);
 		vec3 s = viewAt(vUv + o * vec2(px.x / px.y, 1.0)) - v;
 		float len2 = dot(s, s);
 		shade += max(dot(s, n) - 0.03, 0.0) / (len2 + 0.02) * smoothstep(radius * radius * 1.6, radius * radius * 0.3, len2);
 	}
-	shade = clamp(1.0 - shade * 0.17, 0.0, 1.0);
+	shade = clamp(1.0 - shade * 0.243, 0.0, 1.0);
 
 	// Sun through gaps in the canopy, summed along the view ray over the lowest metres.
 	vec3 w = (camWorld * vec4(v, 1.0)).xyz;
@@ -79,14 +79,14 @@ void main() {
 	float top = 6.0;
 	float span = clamp((top - w.y) / max(toEye.y, 0.2), 0.0, 9.0);
 	float beam = 0.0;
-	for (int i = 0; i < 8; i++) {
-		float t = (float(i) + turn) / 8.0;
+	for (int i = 0; i < 5; i++) {
+		float t = (float(i) + turn) / 5.0;
 		vec3 p = w + toEye * span * t;
 		float gate = atmGate(p);
 		// Only the clear gaps make a beam, and it fades towards the crowns.
 		beam += smoothstep(0.45, 1.0, gate) * (1.0 - t * 0.6);
 	}
-	beam *= span / 72.0 * (1.0 - 0.45 * atmCalm(w)) * step(0.001, atmGobo.y);
+	beam *= span / 45.0 * (1.0 - 0.45 * atmCalm(w)) * step(0.001, atmGobo.y);
 	gl_FragColor = vec4(shade, beam, clamp(-v.z / 60.0, 0.0, 1.0), 1.0);
 }
 `;
@@ -279,8 +279,10 @@ export class AtmospherePost {
 		renderer.render(scene, camera);
 
 		if (settings.shade) {
-			const sw = Math.ceil(w / 2);
-			const sh = Math.ceil(h / 2);
+			// Soft and blurred, so the finest screens lose nothing at a third.
+			const by = renderer.getPixelRatio() > 1.5 ? 3 : 2;
+			const sw = Math.ceil(w / by);
+			const sh = Math.ceil(h / by);
 			this.shade.setSize(sw, sh);
 			this.shadeB.setSize(sw, sh);
 			const u = passes.occlude.uniforms;

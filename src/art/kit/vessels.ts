@@ -205,7 +205,7 @@ export function addBarrelLoad(p: Parts, kind: (typeof MORE_BARRELS)[number], y: 
 			// Long handles leaning out over the rim: oars and a rod by the river, rakes and a broom elsewhere.
 			const pole = { color: 0x6a4a2c, top: aged(0xc89a5e, wild), tint: 0.08 };
 			const turn = (seed % 7) * 0.2 - 0.6;
-			const spots: [number, number, number][] = [[turn, 0.24, 0.72], [turn + 2.2, 0.2, 0.52], [turn + 4.1, 0.26, 0.62]];
+			const spots: [number, number, number][] = [[turn, 0.24, 0.62], [turn + 2.2, 0.2, 0.46], [turn + 4.1, 0.26, 0.54]];
 			for (const [i, [a, out, up]] of spots.entries()) {
 				const at = (k: number): V3 => [Math.sin(a) * out * k, y - 0.06 + up * k, Math.cos(a) * out * k];
 				const head = at(1);

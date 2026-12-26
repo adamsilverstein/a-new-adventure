@@ -132,7 +132,7 @@ describe('buildRoom', () => {
 		room.dispose();
 	});
 
-	it('shows no crack on a crate until it is hit, then marks its front and its lid', () => {
+	it('shows no crack on a crate until it is hit, then marks its front, and its lid if it has one', () => {
 		const { room, ctx } = build('cellar');
 		const crates = ROOMS.cellar!.states.base.props.filter((p) => p.kind === 'crate');
 		expect(crates.length).toBeGreaterThan(0);
@@ -146,7 +146,9 @@ describe('buildRoom', () => {
 			obj.updateWorldMatrix(true, true);
 			const boxes = cracks().map((m) => new Box3().setFromObject(m));
 			// The lid's boards lie at 0.84 m, its battens at 0.88.
-			expect(boxes.some((b) => b.min.y > 0.8 && b.max.y > 0.88), `${id} lid`).toBe(true);
+			let open = false;
+			obj.traverse((o) => (open ||= o.userData.open === true));
+			expect(boxes.some((b) => b.min.y > 0.8 && b.max.y > 0.88), `${id} lid`).toBe(!open);
 			expect(boxes.some((b) => b.max.y - b.min.y > 0.5), `${id} side`).toBe(true);
 		}
 		room.dispose();

@@ -120,15 +120,14 @@ export function createGuardianView(form: StagForm): GuardianView {
 	// Over the fight's drawn strokes: a warning is never hidden by an effect.
 	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
-	// Clear of river water, which bobs up to 0.055.
-	ring.position.y = 0.07;
+	ring.position.y = 0.03;
 	ring.visible = false;
 	group.add(ring);
 
 	// Soft pale ring while it kneels: the mercy cue (walk away to spare).
 	const mercy = new Mesh(ringGeometry, MERCY);
 	mercy.rotation.x = -Math.PI / 2;
-	mercy.position.y = 0.065;
+	mercy.position.y = 0.025;
 	mercy.visible = false;
 	group.add(mercy);
 

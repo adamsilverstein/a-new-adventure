@@ -106,14 +106,13 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	// Over the fight's drawn strokes: a warning is never hidden by an effect.
 	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
-	// Clear of river water, which bobs up to 0.055.
-	ring.position.y = 0.07;
+	ring.position.y = 0.03;
 	ring.visible = false;
 	group.add(ring);
 
 	const mercy = new Mesh(ringGeometry, MERCY);
 	mercy.rotation.x = -Math.PI / 2;
-	mercy.position.y = 0.065;
+	mercy.position.y = 0.025;
 	mercy.visible = false;
 	group.add(mercy);
 
@@ -123,12 +122,12 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	group.add(target);
 	const targetShadow = new Mesh(discGeometry, SHADOW);
 	targetShadow.rotation.x = -Math.PI / 2;
-	targetShadow.position.y = 0.06;
+	targetShadow.position.y = 0.02;
 	target.add(targetShadow);
 	const targetRing = new Mesh(ringGeometry, TELL);
 	targetRing.renderOrder = WARNING_ORDER;
 	targetRing.rotation.x = -Math.PI / 2;
-	targetRing.position.y = 0.075;
+	targetRing.position.y = 0.035;
 	target.add(targetRing);
 
 	const iron = createIron();

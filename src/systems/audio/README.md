@@ -44,7 +44,12 @@ Defined in [`cues/`](cues/), one file per family (`impacts`, `combat`, `guardian
 | `jingle` | sfx | *recorded:* a small clink of coins; climbs a semitone per pickup within 0.6 s, up to an octave (code-built until it loads: two pings a fifth apart) | juice/, coin picked |
 | `sparkle` | sfx | three high glints | juice/, coins dropped |
 | `swing` | sfx | *recorded:* a wooden stick swung through the air, three takes (code-built until they load: short swells of cut air) | audio/, `player:attack` |
-| `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher or, until it has its own sound, a tank |
+| `rusher-tell` | sfx | rising throbbing growl | audio/, `enemy:telegraph` from a rusher |
+| `tank-wake` | sfx | *recorded*: slow creak of timbers and a heavy step | audio/, `enemy:woke` |
+| `tank-tell` | sfx | *recorded*: a hull creaking for the length of the wind-up, two knocks hurrying | audio/, `enemy:telegraph` from a tank |
+| `tank-slam` | sfx | *recorded*: ground and timber struck together | enemies/, as the claw lands |
+| `tank-knock` | sfx | *recorded*: a dull knock on planks, over the `hit` | enemies/, a hit the boat shrugs off |
+| `tank-break` | sfx | *recorded*: planks let go, then the hull lands | enemies/, a dash strike breaks the armour |
 | `caster-tell` | sfx | two beating sines rising | audio/, `enemy:telegraph` from a caster |
 | `caster-shot` | sfx | quick falling zap | audio/, `enemy:projectile` |
 | `swarm-buzz` | sfx | fast wing beats rising over 0.7 s; strength is the share of the swarm alive | enemies/, each swarm group tell |
@@ -116,6 +121,7 @@ Sounds that are not a juice/ feel recipe are triggered in [`triggers.ts`](trigge
 
 Since #474 (D49) sixteen cues play recordings: fifteen from effects family A of the #434 listening pack (dry and woody), `swing`, `hit`, `smash-pot`, `whoosh`, `jingle`, `chest-open`, `hurt` and `door`, then the rest of the impacts (`smash-crate`, `smash-stone`, `smash-bramble`, `smash-log`, `crunch`, `boom`, `thud`), and the heirloom chime, which plays the santoor (see [The heirloom chime](#the-heirloom-chime)).
 
+- **The tank's cues (#570)** ([`cues/tank.ts`](cues/tank.ts)) add no files: each lays these same recordings over each other, slowed so they sound bigger.
 - **Sources and credits:** [`samples/sources.ts`](samples/sources.ts) lists every recording (title, author, page, licence, where to fetch it) and how each sample is cut from them. audio/ registers the list with `@core/credits` in init, and the pause menu's Credits section shows it. Only CC0 or free-for-any-use recordings, and nothing from an audio generation model. A recording ships only with an entry there: `samples/samples.test.ts` fails otherwise.
 - **Files:** [`samples/files/`](samples/files/), mono 96 kbps MP3s, 212 KB for the twenty-four. Each is built by `node scripts/run.mjs src/systems/audio/tools/build-samples.ts` (needs ffmpeg and unzip; it fetches the recordings once into `.cache/audio-sources/`): the layers cut, trimmed, pitched and placed, the sharpest peaks limited (6 dB; 10 for the coin and the door and 14 for the pot, whose spikes otherwise clip at the loudest settings), then faded out (0.7 s for the santoor notes, which still ring when cut) and peaked at -1 dBFS (the third swing at -3.4, so it sits with the other two).
 - **Loading:** the engine starts fetching the files when it is made and decodes them on the context after the first gesture ([`samples/bank.ts`](samples/bank.ts)), trimming any silence the encoder left in front. A cue whose sample hasn't decoded yet, or never will (no WebAudio decode, a failed fetch), plays its code-built sound, so nothing waits on the files. A file that fails to fetch or decode tries again on the next `room:entered`, on the music's loader and cap: up to 3 tries in all, never two at once (#525). The debug hook's `samples` counts the decoded ones.

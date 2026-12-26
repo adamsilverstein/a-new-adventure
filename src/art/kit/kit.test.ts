@@ -72,6 +72,18 @@ const PIECES: Record<string, () => Object3D> = {
 	woodpile: () => kit.woodpile(footprint),
 	standingStone: () => kit.standingStone(footprint),
 	outcrop: () => kit.outcrop(footprint),
+	ruinWall: () => kit.ruinWall({ w: 0.6, d: 5.5, h: 0.9, seed: 4 }),
+	debris: () => kit.debris({ w: 1, d: 1.2, h: 0.5, seed: 4 }),
+	spoil: () => kit.spoil({ w: 1.2, d: 0.9, h: 0.5, seed: 4 }),
+	fallenStone: () => kit.fallenStone({ w: 1, d: 0.7, h: 0.5, seed: 4 }),
+	stoneStub: () => kit.fallenStone({ w: 0.8, d: 0.8, h: 0.6, seed: 4 }),
+	stackedSlabs: () => kit.fallenStone({ w: 1.2, d: 0.8, h: 0.7, seed: 4 }),
+	marker: () => kit.marker({ w: 0.6, d: 0.6, h: 0.3, seed: 4 }),
+	bankStones: () => kit.bankStones({ w: 1.6, d: 1.2, h: 0.5, seed: 4 }),
+	earthBank: () => kit.earthBank({ w: 11, d: 3, h: 1.4, seed: 4 }),
+	parapetStub: () => kit.parapetStub({ w: 0.7, d: 0.6, h: 0.4, seed: 4 }),
+	brokenFlags: () => kit.brokenFlags({ w: 1.2, d: 0.5, h: 0.3, seed: 4 }),
+	menhir: () => kit.menhir({ w: 0.8, d: 0.8, h: 2.4, seed: 4 }),
 	planks: () => kit.planks(footprint),
 	banks: () => kit.banks(footprint),
 	stashChest: () => kit.stashChest(),
@@ -141,6 +153,32 @@ describe('kit', () => {
 			expect.soft(box.min.y, `${name} bottom`).toBeGreaterThanOrEqual(-0.35);
 			expect.soft(box.max.y, `${name} top`).toBeLessThanOrEqual(fp.h * tall);
 		}
+	});
+
+	it('keeps every standing stone as stout as its block, so nobody bumps into the air beside one', () => {
+		for (let seed = 1; seed <= 24; seed++) {
+			const pos = meshes(kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))[0]!.geometry.getAttribute('position');
+			// Where the stone's triangles cross chest height.
+			const xs: number[] = [];
+			const zs: number[] = [];
+			for (let i = 0; i < pos.count; i++) {
+				const j = i % 3 === 2 ? i - 2 : i + 1;
+				const [y0, y1] = [pos.getY(i) - 1.2, pos.getY(j) - 1.2];
+				if (y0 * y1 >= 0) continue;
+				xs.push(pos.getX(i) + ((pos.getX(j) - pos.getX(i)) * y0) / (y0 - y1));
+				zs.push(pos.getZ(i) + ((pos.getZ(j) - pos.getZ(i)) * y0) / (y0 - y1));
+			}
+			for (const [axis, all] of [['wide', xs], ['deep', zs]] as const) expect.soft((Math.max(...all) - Math.min(...all)) / 0.8, `seed ${seed}, ${axis}`).toBeGreaterThan(0.75);
+		}
+	});
+
+	it('gives neighbouring stones, markers and columns more than one shape', () => {
+		const shapes = (build: (seed: number) => Object3D) => new Set(Array.from({ length: 16 }, (_, seed) => triangles(build(seed + 1)))).size;
+		expect(shapes((seed) => kit.menhir({ w: 0.8, d: 0.8, h: 2.8, seed }))).toBeGreaterThan(3);
+		expect(shapes((seed) => kit.marker({ w: 0.6, d: 0.6, h: 0.3, seed }))).toBeGreaterThan(2);
+		expect(shapes((seed) => kit.column({ w: 1, d: 1, h: 3, seed }))).toBe(4);
+		// A pair either side of a door match.
+		expect(shapes((seed) => kit.column({ w: 0.6, d: 1.2, h: 1.2, seed, paired: true }))).toBe(1);
 	});
 
 	it('fills the block it stands for, neither short of it nor spilling over', () => {

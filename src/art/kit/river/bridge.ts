@@ -323,6 +323,11 @@ function defaultGaps(L: number, p: Parts): [number, number][] {
 	});
 }
 
+/** Where a bridge's piers stand in the water, from its centre: across is x and along is z, before any turn. */
+export function pierRects(w: number, L: number): { x: number; z: number; w: number; d: number }[] {
+	return pierPositions(L).map((z) => ({ x: 0, z, w: w * 0.7 + 0.5, d: 0.92 }));
+}
+
 function pierPositions(L: number): number[] {
 	const n = Math.max(1, Math.floor(L / 5));
 	return Array.from({ length: n }, (_, i) => -L / 2 + ((i + 1) * L) / (n + 1));

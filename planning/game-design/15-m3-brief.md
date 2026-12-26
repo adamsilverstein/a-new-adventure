@@ -199,7 +199,7 @@ The caster has existed since M1 but never had a place to shine. The river is bui
 
 - **Perched** (`SpawnDef.perch`): casters on islands, the weir and the far bank hold their spot and never close. Water and gaps keep the heir from them; their bolts already fly over gaps.
 - **Deflect:** a swing that meets a bolt within 0.18 s of contact (`mods.deflectWindowMs` adds to it) sends it back as `deflect:attack` (2 damage, staggers). A swing outside the window still swats the bolt, as in M1. This gives the dash-smash player an answer to range that isn't Ember.
-- **Crossfire pairs:** two perched casters at right angles, authored in reed-shallows, weir and old-ford.
+- **Crossfire pairs:** two perched casters at right angles, authored in reed-shallows and weir. Old-ford had one until the tank took its far bank (#570); a single caster covers its crossing now.
 - **River look:** the reed-caster, from the river kit. Same tells (red flash, growing orb), so it reads without colour.
 - **Region tuning (D19):** river rushers +1 health and 10% shorter recovery; midge swarms 7 critters. A per-area table in `enemies/tuning.ts`.
 

@@ -303,7 +303,8 @@ test.describe('the inherited chest (#580)', () => {
 				await expect(note).toBeVisible();
 				const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
 				const text = await page.evaluate(() => document.querySelector('.hud-note-author')!.textContent!.replace(/^\W+/, ''));
-				expect(said.filter((line) => line.includes(text) && line.length > 40), `the ${heir} heir's note, said aloud`).toHaveLength(1);
+				// The queue also says older lines that name the same heir, so count the note's own line only.
+				expect(said.filter((line) => line.startsWith(`A note from ${text}: `)), `the ${heir} heir's note, said aloud`).toHaveLength(1);
 			}
 		});
 	}

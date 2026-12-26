@@ -80,30 +80,44 @@ test('a tank stops a walking heir instead of being shoved along, and a dash goes
 test('the first tank to get up says what breaks it, once, until the family has done it', async ({ page }) => {
 	await bootGame(page, 'tank-hint', 'renderer=none');
 	const teach = () => page.evaluate(() => (window.__game as Hook).hud.teach);
-	const wake = () =>
-		page.evaluate(() => {
-			const g = window.__game as Hook;
-			g.do('enterRoom', 'toll-house');
-			g.ctx.entities.player.teleport({ x: -8, y: 0, z: 0 });
-		});
-	// Every line read out, as it is written: a village bark can take the live region's place a moment later.
+	/** Into the toll house with the clock stopped and only its tank there, the heir `x` metres along the room. */
+	const enter = (x: number, steps: number) =>
+		page.evaluate(
+			([at, n]) => {
+				const g = window.__game as Hook;
+				g.ctx.time.speed = 0;
+				g.do('enterRoom', 'toll-house');
+				g.do('clearEnemies');
+				g.do('spawnEnemy', 'tank', 1.2, 3.6);
+				g.ctx.entities.player.teleport({ x: at, y: 0, z: 0 });
+				g.step(n);
+			},
+			[x, steps] as const,
+		);
+	// Every line read out, and when it was written.
 	await page.evaluate(() => {
-		const said: string[] = ((window as unknown as { said: string[] }).said = []);
+		const said: { text: string; at: number }[] = ((window as unknown as { said: { text: string; at: number }[] }).said = []);
 		new MutationObserver((changes) => {
-			for (const c of changes) for (const n of c.addedNodes) said.push(n.textContent ?? '');
+			for (const c of changes) for (const n of c.addedNodes) said.push({ text: n.textContent ?? '', at: performance.now() });
 		}).observe(document.querySelector('.hud-live')!, { childList: true });
 	});
-	await wake();
-	await page.evaluate(() => window.__game!.step(60));
+	const said = () => page.evaluate(() => (window as unknown as { said: { text: string; at: number }[] }).said);
+	await enter(-8, 60);
 	// Asleep across the room, it is a wreck like any other.
 	expect((await teach()).mode).not.toBe('armour');
+	const HINT = 'Press Space, then J as you dash, to knock its boat off.';
+	// It gets up, and the heir is hit in the same frame: the hint is still read, and for long enough (#586).
 	await page.evaluate(() => {
 		const g = window.__game as Hook;
 		g.ctx.entities.player.teleport({ x: -4.5, y: 0, z: 2 });
-		g.step(30);
+		g.step(5);
+		g.do('damagePlayer', 1);
 	});
 	await expect.poll(teach).toMatchObject({ mode: 'armour', text: 'Space J Strike out of a dash to knock its boat off.' });
-	await expect.poll(() => page.evaluate(() => (window as unknown as { said: string[] }).said)).toContain('Press Space, then J as you dash, to knock its boat off.');
+	await expect.poll(async () => (await said()).map((s) => s.text).join(' | '), { timeout: 15_000 }).toMatch(/to knock its boat off\. \| .*2 of 3 hearts/);
+	const lines = await said();
+	const at = lines.findIndex((s) => s.text === HINT);
+	expect(lines[at + 1]!.at - lines[at]!.at).toBeGreaterThan(2000);
 	await page.evaluate(() => {
 		const g = window.__game as Hook & { ctx: { bus: { emit(type: string, payload: unknown): void } } };
 		const tank = g.enemies.find((e) => e.kind === 'tank')!;
@@ -111,14 +125,7 @@ test('the first tank to get up says what breaks it, once, until the family has d
 	});
 	await expect(page.locator('.hud-teach-cast')).toHaveAttribute('data-done', 'true');
 	await expect.poll(async () => (await teach()).mode, { timeout: 10_000 }).toBe('none');
-	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
-	await wake();
-	await page.evaluate(() => {
-		const g = window.__game as Hook;
-		g.do('healPlayer', 9);
-		g.ctx.entities.player.teleport({ x: -4.5, y: 0, z: 2 });
-		g.step(60);
-	});
+	await enter(-4.5, 60);
 	expect((await teach()).mode).toBe('none');
 });
 

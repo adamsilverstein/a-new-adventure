@@ -1,13 +1,16 @@
+import { RIM } from '@art/rim';
 import type * as EbbArt from '@art/kit/river/ebb/index';
 import type { GameContext, GameSystem } from '@core/context';
+import type { View } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
 import { groups, Layer } from '@core/physics';
 import { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
+import { type Group, Mesh } from 'three';
 import { arrival, ROOMS } from '../world/rooms';
-import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, toll, washedTo } from './rules';
+import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, strandedAt, toll, washedTo } from './rules';
 import { createStage, type Stage } from './stage';
 
 /** The river, out. */
@@ -22,6 +25,13 @@ interface Ebb {
 	carry: { from: { x: number; z: number }; to: { x: number; z: number }; t: number; hurts: boolean } | null;
 	/** Seconds to the next tremor. */
 	tremor: number;
+	/** Times the wave has thrown gold up ahead of it, and seconds to the next. */
+	flung: number;
+	fling: number;
+	/** On the bed a step ago. */
+	down: boolean;
+	/** Got out with the crest at their heels: steps of the slow moment left, or null before it. */
+	slow: number | null;
 }
 
 const WAVE_ID = 'ebb:wave';
@@ -50,6 +60,11 @@ export function createEbbSystem(): GameSystem {
 	let card = false;
 	let bodies: RAPIER.Collider[] = [];
 	let offChest: (() => void) | null = null;
+	/** What the wave left on the bank, for the rest of this life. */
+	let left: Group | null = null;
+	/** The heir's edge light as the room has it, while the event turns it up. */
+	let rim: { strength: number; power: number } | null = null;
+	let lit = 0;
 
 	const slice = () => ctx.kingdom.slice<EbbSlice>('ebb', () => ({ last: null, seen: {} }));
 	const heir = () => ctx.entities.player;
@@ -67,7 +82,7 @@ export function createEbbSystem(): GameSystem {
 		const p = heir()?.position;
 		if (!p || !stage?.warm || held() || reading > 0 || health() <= 0) return false;
 		const room = ROOMS[roomId]!;
-		if (p.z > EBB.view || room.doors.some((d) => Math.hypot(arrival(room, d).x - p.x, arrival(room, d).z - p.z) < EBB.doorGap)) return false;
+		if (p.z > EBB.from || room.doors.some((d) => Math.hypot(arrival(room, d).x - p.x, arrival(room, d).z - p.z) < EBB.doorGap)) return false;
 		if (ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0)) return false;
 		return !!reachOf(roomId, stateId) && !ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - p.x, i.position().z - p.z) <= i.radius);
 	}
@@ -75,7 +90,7 @@ export function createEbbSystem(): GameSystem {
 	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
 		armed = null;
 		const { generation } = ctx.kingdom.get();
-		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0 };
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0, flung: 0, fling: 0, down: false, slow: null };
 		slice().last = generation;
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -101,7 +116,7 @@ export function createEbbSystem(): GameSystem {
 			radius: 1.5,
 			prompt: 'prompt.open',
 			position: () => at,
-			enabled: () => !e.opened && (e.clock.phase === 'open' || e.clock.phase === 'roar'),
+			enabled: () => !e.opened && e.clock.phase === 'open',
 			interact: () => open(e),
 		});
 		// A trail of it down the bed, so the wreck is worth the run before it is reached.
@@ -121,18 +136,43 @@ export function createEbbSystem(): GameSystem {
 		e.clock.hurry();
 	}
 
-	/** The chest's gold flies down the bed, away from the wave: every coin of it is a step further from the bank. */
+	/** Some of the chest's gold flies down the bed, away from the wave: every coin of it is a step further from the bank. */
 	function scatter(e: Ebb, from: { x: number; z: number }) {
 		const { x0, z0 } = e.clock.reach;
 		const rng = new Rng(ctx.kingdom.get().seed + 589);
 		const n = EBB.thrown / 2;
-		const away = Array.from({ length: n }, (_, i) => ({
+		return Array.from({ length: n }, (_, i) => ({
 			position: { x: from.x, y: 0.9, z: from.z },
 			value: 2,
-			to: { x: from.x - 1.6 + ((x0 + 1.5 - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(0.9, 2.2) },
+			to: { x: from.x - 1.6 + ((x0 + EBB.shy - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(0.9, 2.2) },
 		}));
-		const bold = [2.9, 4].map((ahead) => ({ position: { x: from.x, y: 0.9, z: from.z }, value: EBB.bold, to: { x: from.x + ahead, z: from.z + 0.5 } }));
-		return [...away, ...bold];
+	}
+
+	/** The rest rides on the wave, which throws it up and out in front as it comes: the best of it goes to whoever runs just ahead. */
+	function fling(e: Ebb, dt: number): void {
+		if (!e.opened || e.flung >= EBB.flung) return;
+		e.fling -= dt;
+		if (e.fling > 0) return;
+		e.fling = EBB.flingEvery;
+		const { reach } = e.clock;
+		const rng = new Rng(ctx.kingdom.get().seed + 590 + e.flung++);
+		const z = reach.z0 + rng.range(1.2, 2.4);
+		const x = crestAt(e.clock.head(), z, reach);
+		const to = { x: Math.max(reach.x0 + EBB.shy, x - EBB.ahead), z };
+		if (to.x > x - 2) return;
+		ctx.bus.emit('loot:strew', { sourceId: WAVE_ID, piles: [{ position: { x: x - 0.4, y: 2.3, z }, value: EBB.bold, to }], settle: 0.45 });
+	}
+
+	/** What the camera frames: the bed from bank to bank, low and close as the wave rears up, then the heir, the crest and the way ahead. */
+	function frame(e: Ebb): View | null {
+		const { phase, reach } = e.clock;
+		if (phase === 'hush' || phase === 'settle') return null;
+		const z = (reach.z0 + reach.z1) / 2 + 0.9;
+		const view = (pitchDeg: number, distance: number, lead: number, beside: View['beside'] = null): View => ({ ...(prefersReducedMotion() ? { pitchDeg: 52, distance: 16.5 } : { pitchDeg, distance }), lead, z, beside });
+		if (phase === 'draw' || phase === 'open') return view(41, 13, 0);
+		const crest = Math.max(reach.x0, Math.min(reach.x1 - 0.5, e.clock.head() + EBB.lag / 2));
+		const first = phase === 'roar' || e.clock.t < EBB.rear;
+		return first ? view(33, 12.5, 2, { x: crest, z: reach.z0 + 1.5, height: 3, half: 2 }) : view(36, 12.5, -1.5, { x: crest, z: reach.z0 + 1.5, height: 3, half: 2 });
 	}
 
 	/** The river has its bed back: nothing walks on it any more. */
@@ -141,6 +181,8 @@ export function createEbbSystem(): GameSystem {
 		bodies = [];
 		offChest?.();
 		offChest = null;
+		ctx.entities.view = null;
+		ctx.entities.hurried = false;
 		if (ctx.entities.ground) {
 			ctx.entities.ground = null;
 			if (ebb) ctx.bus.emit('river:drained', { roomId: ebb.roomId, drained: false });
@@ -172,6 +214,7 @@ export function createEbbSystem(): GameSystem {
 			shake(0.2, 700);
 			ctx.bus.emit('fx:sound', { cue: 'river-seal-crack', ...sounds(0, mid, 0.8) });
 		} else if (phase === 'roar') {
+			ctx.entities.hurried = true;
 			say('ebb.roar', 2200);
 			ctx.bus.emit('fx:sound', { cue: 'boom', ...sounds(reach.x1, mid, 0.8) });
 			ctx.bus.emit('fx:rumble', { strong: 0.3, weak: 0.6, durationMs: EBB.roar * 1000 });
@@ -182,6 +225,7 @@ export function createEbbSystem(): GameSystem {
 		} else if (phase === 'settle') {
 			ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(reach.x0, mid, 0.6) });
 			cover();
+			if (left) left.visible = true;
 			if (!e.hurt) say(e.opened ? 'ebb.took' : 'ebb.back');
 		}
 	}
@@ -230,6 +274,7 @@ export function createEbbSystem(): GameSystem {
 		if (!p || !ctx.entities.ground) return;
 		const { clock } = e;
 		const head = clock.head();
+		ctx.entities.view = frame(e);
 		if (e.carry) return carried(e, dt);
 		p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 		if (clock.phase === 'roar' || clock.phase === 'wave') {
@@ -244,11 +289,61 @@ export function createEbbSystem(): GameSystem {
 		if (clock.phase !== 'wave') return;
 		const { x0, x1, z0, z1 } = clock.reach;
 		ctx.bus.emit('loot:wash', { x0: Math.max(x0, head + EBB.lag), x1, z0, z1: z1 - 0.2 });
-		if (caught(p.position, head, clock.reach)) seize(e);
+		fling(e, dt);
+		if (caught(p.position, head, clock.reach)) return seize(e);
+		escape(e);
+	}
+
+	/** Out of the bed as the crest goes by: it comes down over them, and time drags for a moment. */
+	function escape(e: Ebb): void {
+		const { position } = heir()!;
+		const { clock } = e;
+		const down = onBed(position, clock.reach);
+		const gap = crestAt(clock.head(), Math.min(position.z, clock.reach.z1), clock.reach) - position.x;
+		if (e.slow === null && e.down && !down && !e.hurt && gap > 0 && gap < EBB.close) {
+			e.slow = EBB.drag;
+			if (!prefersReducedMotion()) stage?.drench(position.x, position.z);
+			ctx.bus.emit('fx:rumble', { strong: 0.6, weak: 0.4, durationMs: 260 });
+		}
+		e.down = down;
+		if (!e.slow) return;
+		e.slow--;
+		ctx.bus.emit('fx:hitstop', { frames: 2 });
+	}
+
+	/** Turn up the heir's edge light while they are down on the mud. */
+	function light(dt: number): void {
+		const on = !!ebb && !!ctx.entities.ground;
+		if (!on && !rim) return;
+		rim ??= { strength: RIM.rimStrength.value, power: RIM.rimPower.value };
+		lit = Math.min(1, Math.max(0, lit + (on ? dt : -dt) / 0.8));
+		RIM.rimStrength.value = rim.strength * (1 + 1.2 * lit);
+		RIM.rimPower.value = rim.power * (1 - 0.35 * lit);
+		if (!on && lit === 0) rim = null;
+	}
+	/** Before the next room lights itself. */
+	function unlight(): void {
+		if (!rim) return;
+		RIM.rimStrength.value = rim.strength;
+		RIM.rimPower.value = rim.power;
+		rim = null;
+		lit = 0;
+	}
+
+	/** Planks and a fish on the bank, for the life the river came back in. */
+	function strew(kit: typeof EbbArt, roomId: RoomId, stateId: RoomStateId, shown: boolean): void {
+		left = kit.leavings(strandedAt(roomId, stateId), ctx.kingdom.get().seed + 591);
+		left.visible = shown;
+		ctx.scene.add(left);
+	}
+	function clearAway(): void {
+		left?.removeFromParent();
+		left?.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+		left = null;
 	}
 
 	/** Put the stage up in this room, out of sight, so that nothing is built when the river goes. */
-	function prepare(roomId: RoomId, stateId: RoomStateId): void {
+	function prepare(roomId: RoomId, stateId: RoomStateId, over = false): void {
 		const reach = reachOf(roomId, stateId);
 		if (!reach || !ctx.renderer) return;
 		const mine = visit;
@@ -259,6 +354,9 @@ export function createEbbSystem(): GameSystem {
 		);
 		void art.then((kit) => {
 			if (!kit || mine !== visit || stage) return;
+			clearAway();
+			strew(kit, roomId, stateId, over);
+			if (over) return;
 			const room = ROOMS[roomId]!;
 			const state = room.states[stateId] ?? room.states.base;
 			stage = createStage(ctx, kit, EBB_ROOMS[roomId]!, reach, state.blocks.filter((b) => b.kind === 'plank'), ctx.kingdom.get().seed);
@@ -280,15 +378,19 @@ export function createEbbSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				if (!EBB_ROOMS[roomId]) return;
 				const s = slice();
-				const now = due(s, roomId, c.kingdom.get().generation);
+				const { generation } = c.kingdom.get();
+				const now = due(s, roomId, generation);
 				s.seen[roomId] = (s.seen[roomId] ?? 0) + 1;
 				if (now) prepare(roomId, stateId);
+				else if (s.last === generation) prepare(roomId, stateId, true);
 			});
 			c.bus.on('room:exited', () => {
 				visit++;
 				armed = null;
 				quiet = 0;
 				end(false);
+				unlight();
+				clearAway();
 				stage?.dispose();
 				stage = null;
 			});
@@ -330,7 +432,8 @@ export function createEbbSystem(): GameSystem {
 			quiet = ready(armed) ? quiet + dt : 0;
 			if (quiet >= EBB.quiet) begin(armed);
 		},
-		frame(alpha) {
+		frame(alpha, realDt) {
+			light(realDt);
 			if (stage) {
 				// Drawn between steps, so the wave runs smoothly on a fast screen.
 				const on = ebb && !held() ? alpha * step : 0;
@@ -341,6 +444,8 @@ export function createEbbSystem(): GameSystem {
 		},
 		dispose() {
 			end(false);
+			unlight();
+			clearAway();
 			stage?.dispose();
 			stage = null;
 		},

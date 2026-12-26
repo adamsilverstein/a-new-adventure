@@ -117,6 +117,7 @@ export function createPlayerSystem(): GameSystem {
 	}
 
 	function nearestInteractable(): Interactable | null {
+		if (ctx.entities.hurried) return null;
 		const here = root.position;
 		let best: Interactable | null = null;
 		let bestD = Infinity;

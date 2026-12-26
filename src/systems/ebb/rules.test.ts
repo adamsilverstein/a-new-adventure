@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { ROOMS } from '../world/rooms';
-import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, onBed, type Phase, reachOf, toll, washedTo } from './rules';
+import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, onBed, type Phase, reachOf, run, strandedAt, toll, washedTo } from './rules';
 
 const places = Object.entries(EBB_ROOMS).flatMap(([id, room]) => Object.keys(room.bank).map((state) => [id, state] as const));
 const RUN = 7;
+/** Seconds for the wave to come this far from where it shows. */
+const comesIn = (metres: number) => {
+	let t = 0;
+	while (run(t) < metres) t += 1 / 60;
+	return t;
+};
 
 describe('the beats', () => {
 	const reach = reachOf('willow-gate', 'base')!;
@@ -55,7 +61,7 @@ describe.each(places)('%s, %s', (roomId, stateId) => {
 				const needs = out + 1.5 / RUN;
 				const front = reach.x1 + EBB.before;
 				// The crest is latest at the bank, so the spot they start from is the one that counts.
-				const comes = EBB.roar + (crestAt(front, z, reach) - x) / EBB.speed;
+				const comes = EBB.roar + comesIn(crestAt(front, z, reach) - x);
 				expect(comes - needs, `${x}, ${z}`).toBeGreaterThan(x > chest.x + 1 ? 0.4 : 0.9);
 			}
 		}
@@ -72,6 +78,34 @@ describe.each(places)('%s, %s', (roomId, stateId) => {
 				expect(Math.hypot(to.x - x, to.z - z)).toBeLessThan(9);
 			}
 		}
+	});
+});
+
+describe('the wave', () => {
+	it('gathers itself before it runs, and never slows or jumps', () => {
+		expect(run(0)).toBe(0);
+		let was = 0;
+		for (let t = 1 / 60; t < 3; t += 1 / 60) {
+			const step = run(t) - run(t - 1 / 60);
+			expect(step).toBeGreaterThanOrEqual(was - 1e-9);
+			expect(step).toBeLessThanOrEqual(EBB.speed / 60 + 1e-9);
+			was = step;
+		}
+		expect(run(EBB.rear)).toBeLessThan(EBB.speed * EBB.rear * 0.6);
+	});
+
+	it.each(places)('leaves its planks on open ground, apart from each other: %s, %s', (roomId, stateId) => {
+		const spots = strandedAt(roomId, stateId);
+		expect(spots.length).toBe(3);
+		for (const [i, a] of spots.entries()) {
+			expect(onBed(a, reachOf(roomId, stateId)!)).toBe(false);
+			for (const b of spots.slice(i + 1)) expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.5);
+		}
+	});
+
+	it('pays no more than a quarter of what it costs to open the way home, chest and all', () => {
+		// chest 12 (CHEST_LOOT.normal), what lies about, what is thrown and what the wave flings.
+		expect(12 + EBB.strewn + EBB.thrown + EBB.flung * EBB.bold).toBeLessThanOrEqual(50);
 	});
 });
 

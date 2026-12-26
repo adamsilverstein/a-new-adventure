@@ -6,7 +6,7 @@ import { Faces, type Point } from '../joinery';
 const TINTS = [0xffffff, 0xd8ecff, 0xf0ffe4, 0xffe2c4, 0xffd27a].map((c) => new Color(c));
 
 /** A river fish on its side in the mud, half a metre long, its nose to +z: silver flank up, dark back, a round eye. */
-function fishShape(): BufferGeometry {
+export function fishShape(): BufferGeometry {
 	const p = new Parts(9);
 	// [along, half height, half thickness]
 	const ribs: [number, number, number][] = [[0.3, 0.015, 0.02], [0.23, 0.065, 0.045], [0.1, 0.11, 0.065], [-0.05, 0.1, 0.055], [-0.18, 0.05, 0.03], [-0.25, 0.028, 0.015]];

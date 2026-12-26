@@ -27,7 +27,7 @@ export const EBB_ROOMS: Record<RoomId, EbbRoom> = {
 export const EBB = {
 	/** Seconds of quiet before it starts, and the furthest south the heir may stand: from there the whole river is in view. */
 	quiet: 1.1,
-	view: 2.5,
+	from: 2.5,
 	/** Metres from every door, so nobody is halfway out. */
 	doorGap: 2.4,
 	/** Seconds: the current stops, the water runs out, the bed lies open, the ground shakes before the wave is in sight. */
@@ -39,6 +39,9 @@ export const EBB = {
 	spring: 0.3,
 	/** The wave: metres a second, a little faster than the heir runs (7), so the way out is the bank; and how far beyond the bed it starts and ends. */
 	speed: 7.4,
+	/** It rears up at the end of the bed before it runs: seconds of that, and how fast it comes at first. */
+	rear: 0.8,
+	loom: 0.6,
 	before: 2.6,
 	beyond: 7,
 	/** How far behind its middle the wave runs along the near bank, so the way out shuts last. */
@@ -52,10 +55,20 @@ export const EBB = {
 	/** Seconds in the water, and how far down the river it carries them. */
 	carried: 0.75,
 	carry: 4.6,
-	/** Coins thrown down the bed as the chest opens, on top of its own; two big ones that land on the wave's side of it, for the bold; and those lying there from the start. */
-	thrown: 14,
-	bold: 5,
+	/** Coins thrown down the bed as the chest opens, on top of its own, and those lying there from the start. */
+	thrown: 8,
 	strewn: 8,
+	/** The richest of it rides on the wave: so many times it throws this much up ahead of its crest, this often, to land this many metres in front. For an heir who dares to run before it. */
+	flung: 5,
+	bold: 3,
+	flingEvery: 0.36,
+	ahead: 9,
+	/** The gold stops short of here, metres from the bed's west end: past it a willow leans over the bank, and the way out can't be seen. */
+	shy: 4.2,
+	/** Metres from the crest that make a close escape. */
+	close: 4.4,
+	/** Steps the moment after it drags for. */
+	drag: 5,
 	/** Lives between one and the next. */
 	every: 2,
 } as const;
@@ -69,7 +82,15 @@ export function reachOf(roomId: RoomId, stateId: RoomStateId): Reach | null {
 	return room && z1 !== undefined ? { ...room.bed, z1 } : null;
 }
 
-const lasts = (phase: Phase, r: Reach): number => (phase === 'wave' ? (r.x1 - r.x0 + EBB.before + EBB.beyond) / EBB.speed : EBB[phase]);
+/** Metres the wave has come `t` seconds after it shows: it gathers itself, then runs. */
+export function run(t: number): number {
+	const k = Math.min(t, EBB.rear);
+	return EBB.loom * k + ((EBB.speed - EBB.loom) * k * k) / (2 * EBB.rear) + Math.max(0, t - EBB.rear) * EBB.speed;
+}
+/** Seconds it takes to come `metres`, once it is running. */
+const takes = (metres: number): number => EBB.rear + (metres - run(EBB.rear)) / EBB.speed;
+
+const lasts = (phase: Phase, r: Reach): number => (phase === 'wave' ? takes(r.x1 - r.x0 + EBB.before + EBB.beyond) : EBB[phase]);
 
 /** Where it has got to: a phase and the seconds into it. */
 export class EbbClock {
@@ -104,7 +125,7 @@ export class EbbClock {
 	/** Where the wave's crest is, out in the middle, `ahead` seconds from now. Past the bed's end until it has come. */
 	head(ahead = 0): number {
 		const from = this.reach.x1 + EBB.before;
-		if (this.phase === 'wave') return from - (this.t + ahead) * EBB.speed;
+		if (this.phase === 'wave') return from - run(this.t + ahead);
 		return this.phase === 'settle' ? this.reach.x0 - EBB.beyond : from;
 	}
 }
@@ -140,7 +161,7 @@ export function washedTo(from: Spot, roomId: RoomId, stateId: RoomStateId): Spot
 			const a = arrival(room, d);
 			return Math.hypot(a.x - p.x, a.z - p.z) < 1.6;
 		});
-	const want = { x: from.x - EBB.carry, z: r.z1 + 0.9 };
+	const want = { x: Math.max(from.x - EBB.carry, r.x0 + EBB.shy), z: r.z1 + 0.9 };
 	let best = { x: 0, z: r.z1 + 1.2 };
 	let near = Infinity;
 	for (let x = r.x0 + 1; x <= r.x1 - 1; x += 0.25)
@@ -150,6 +171,9 @@ export function washedTo(from: Spot, roomId: RoomId, stateId: RoomStateId): Spot
 		}
 	return best;
 }
+
+/** Where the wave leaves planks and a fish: three spots on open ground along the near bank. */
+export const strandedAt = (roomId: RoomId, stateId: RoomStateId): Spot[] => [7.4, 3.6, 0].map((x) => washedTo({ x: x + EBB.carry - 4, z: 0 }, roomId, stateId));
 
 /** What the kingdom remembers of it, in `kingdom.systems.ebb`. */
 export interface EbbSlice {

@@ -1,5 +1,7 @@
+export { farBank, type FarBank } from './bank';
 export { type EbbReach, riverBed, type RiverBed } from './bed';
 export { createShoal, FISH, type Shoal } from './fish';
+export { leavings } from './leavings';
 export { createSpray, type Spray } from './spray';
 export { riverWave, type Wave } from './wave';
 export { wreck } from './wreck';

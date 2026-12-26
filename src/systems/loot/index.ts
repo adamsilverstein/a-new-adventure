@@ -327,7 +327,7 @@ export function createLootSystem(): GameSystem {
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
 				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
-				c.bus.on('player:damaged', ({ hearts, position }) => {
+				c.bus.on('player:damaged', ({ hearts, position, sourceId }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;
 					const n = spillAmount(ctx.run.pouch);
@@ -336,6 +336,8 @@ export function createLootSystem(): GameSystem {
 					const at = heirCentre() ?? position;
 					drop('pouch', n, at, { settle: SPILL.settle, speedScale: SPILL.speedScale });
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
+					// The river's wave throws them up beside the heir: no time to read, and nothing to look for.
+					if (sourceId.startsWith('ebb:')) return;
 					floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {

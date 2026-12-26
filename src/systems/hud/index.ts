@@ -472,7 +472,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function drawInteract(): void {
 		const player = ctx.entities.player;
-		const target = player?.controllable && veil.hidden ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
+		const target = player?.controllable && veil.hidden && !ctx.entities.hurried ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
 		if (!target) {
 			if (lastInteract) {
 				lastInteract = '';

@@ -31,6 +31,8 @@ export interface Stage {
 	setLevel(level: number): void;
 	/** Water thrown up round a spot. */
 	splash(x: number, y: number, z: number, strength: number): void;
+	/** The crest breaks on the bank beside an heir who has only just got there, and comes down over them. */
+	drench(x: number, z: number): void;
 	/** Once a frame, `dt` in game time. `view` is null while nothing is happening. */
 	frame(dt: number, view: View | null): void;
 	stats(): { warm: boolean; drops: number; fish: number; wave: boolean };
@@ -60,11 +62,13 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 	const shoal = art.createShoal(rng);
 	const hulk = art.wreck(3);
 	const box = art.chest({ family: false, seed: 41 });
-	const glint = buildGlint();
+	const bank = art.farBank(reach, bed.y, planks, seed % 89);
+	const glint = buildGlint(false, false);
+	glint.group.scale.setScalar(0.62);
 	const chest = new Group();
 	chest.name = 'ebb:chest';
 	chest.add(box.group);
-	const pieces = [bed.mesh, wave.mesh, spray.group, shoal.mesh, hulk, chest, glint.group];
+	const pieces = [bed.mesh, bank.group, wave.mesh, spray.group, shoal.mesh, hulk, chest, glint.group];
 	group.add(...pieces);
 	group.traverse((o) => (o.userData.noCutaway = true));
 	ctx.scene.add(group);
@@ -87,8 +91,9 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 	const v = new Vector3();
 
 	const ground = (x: number, z: number) => {
-		const y = bed.y(x, z);
-		if (y === 0) return 0;
+		const bare = bed.y(x, z);
+		if (bare === 0) return 0;
+		const y = Math.min(0, Math.max(bare, bank.y(x, z)));
 		// Up onto the boards of the jetty, over a short step.
 		for (const p of planks) {
 			const off = Math.max(Math.abs(x - p.x) - p.w / 2, Math.abs(z - p.z) - p.d / 2);
@@ -123,6 +128,14 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			spray.drop(at.set(x + Math.cos(a) * 0.3, y, z + Math.sin(a) * 0.3), v.set(Math.cos(a) * out, rng.range(2.5, 6.5) * Math.sqrt(strength), Math.sin(a) * out), rng.range(0.07, 0.17));
 		}
 		for (let i = 0; i < 9 * strength; i++) spray.puff(at.set(x + rng.range(-0.5, 0.5), y, z + rng.range(-0.5, 0.5)), v.set(rng.range(-1.5, 1.5), rng.range(1, 3), rng.range(-1.5, 1.5)), rng.range(0.25, 0.6), rng.range(0.5, 0.9));
+	}
+
+	function drench(x: number, z: number): void {
+		for (let i = 0; i < 90; i++) {
+			at.set(x + rng.range(0.4, 2.4), rng.range(0.6, 2.2), z - rng.range(0.6, 1.6));
+			spray.drop(at, v.set(rng.range(-5, -1.5), rng.range(2.5, 6), rng.range(1.2, 3.6)), rng.range(0.07, 0.17));
+		}
+		for (let i = 0; i < 16; i++) spray.puff(at.set(x + rng.range(0.3, 1.8), rng.range(0.3, 1.8), z - rng.range(0.7, 1.4)), v.set(rng.range(-3, -1), rng.range(1, 3), rng.range(0.6, 2)), rng.range(0.25, 0.55), rng.range(0.4, 0.8));
 	}
 
 	/** Do `each` about `rate` times a second. */
@@ -252,6 +265,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			spray.setShare(share());
 		},
 		splash,
+		drench,
 		frame(dt, view) {
 			clock += dt;
 			if (warming > 0) {
@@ -285,7 +299,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			if (view.phase !== was) enter((was = view.phase));
 			const { phase, still } = view;
 			dry(phase !== 'hush' && phase !== 'settle');
-			bed.mesh.visible = phase !== 'hush' && phase !== 'settle';
+			bed.mesh.visible = bank.group.visible = phase !== 'hush' && phase !== 'settle';
 			drawWater(view, dt);
 			drawWreck(view, dt);
 			drawWave(view, dt);
@@ -304,6 +318,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			art.drawDown(null);
 			group.removeFromParent();
 			bed.dispose();
+			bank.dispose();
 			wave.dispose();
 			spray.dispose();
 			shoal.dispose();

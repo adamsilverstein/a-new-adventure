@@ -142,7 +142,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
-				inCinematic: () => cinematics.size > 0,
+				inCinematic: () => cinematics.size > 0 || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),

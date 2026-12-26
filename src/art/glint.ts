@@ -19,8 +19,9 @@ beamBehindMat.depthFunc = GreaterDepth;
  * and a faint shaft of light under it, tall enough to read from the doorway.
  * Shape and motion, not only colour, so it reads colour-safe too.
  * `behindWalls`: the reveal's version, seen only through what hides it.
+ * `shaft`: the shaft of light, left out where it would hide what stands round the chest.
  */
-export function buildGlint(behindWalls = false): { group: Group; animate(t: number, on: boolean): void } {
+export function buildGlint(behindWalls = false, shaft = true): { group: Group; animate(t: number, on: boolean): void } {
 	const sparkM = behindWalls ? sparkBehindMat : sparkMat;
 	const beamM = behindWalls ? beamBehindMat : beamMat;
 	const group = new Group();
@@ -36,7 +37,8 @@ export function buildGlint(behindWalls = false): { group: Group; animate(t: numb
 	spark.add(core, ray(0.08, 1, 0), ray(0.08, 1, Math.PI / 2), ray(0.05, 0.55, Math.PI / 4), ray(0.05, 0.55, -Math.PI / 4));
 	const beam = new Mesh(new CylinderGeometry(0.25, 0.42, 3, 10, 1, true), beamM);
 	beam.position.y = 1.5;
-	group.add(spark, beam);
+	group.add(spark);
+	if (shaft) group.add(beam);
 	for (const m of [core, beam]) m.userData.noCutaway = true;
 	if (behindWalls) {
 		// After the walls it shows through, so their depth is already written.

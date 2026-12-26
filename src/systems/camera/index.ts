@@ -3,7 +3,8 @@ import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
-import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
+import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
+import { Viewing } from './view';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -20,8 +21,6 @@ const FOLLOW_RATE = 7;
  */
 export function createCameraSystem(): GameSystem {
 	let ctx: GameContext;
-	const { x: ox, y: oy, z: oz } = rigOffset(RIG);
-	const offset = new Vector3(ox, oy, oz);
 	/** Smoothed look-at point on the ground, before shake. */
 	const focus = new Vector3();
 	const desired = new Vector3();
@@ -32,6 +31,9 @@ export function createCameraSystem(): GameSystem {
 	let roomSize: { width: number; depth: number } | null = null;
 	let snap = true;
 	let cinematic: Cinematic | null = null;
+	const viewing = new Viewing();
+	/** Where the camera would be with no cinematic running. */
+	let follow = gamePose(focus);
 	const lookAt = new Vector3();
 
 	function desiredFocus(): Vector3 | null {
@@ -55,6 +57,7 @@ export function createCameraSystem(): GameSystem {
 				cutaway.restoreAll();
 				beheld = [];
 				snap = true;
+				viewing.clear();
 			});
 			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
 				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
@@ -63,7 +66,7 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('cinematic:request', (request) => {
 				// A new request cuts the running one short; it starts from wherever the camera is now.
 				if (cinematic) c.bus.emit('cinematic:ended', { id: cinematic.request.id });
-				const from = cinematic ? cinematic.pose(gamePose(focus)) : gamePose(focus);
+				const from = cinematic ? cinematic.pose(follow) : follow;
 				cinematic = new Cinematic(request, from);
 				c.bus.emit('cinematic:started', { id: request.id });
 			});
@@ -72,6 +75,7 @@ export function createCameraSystem(): GameSystem {
 			c.debug.expose('camera', () => ({
 				position: { x: c.camera.position.x, y: c.camera.position.y, z: c.camera.position.z },
 				focus: { x: focus.x, y: focus.y, z: focus.z },
+				follow,
 				cutaway: cutaway.count,
 				cut: cutaway.names(),
 			}));
@@ -97,17 +101,15 @@ export function createCameraSystem(): GameSystem {
 			} else {
 				focus.lerp(want, 1 - Math.exp(-FOLLOW_RATE * realDt));
 			}
-			if (cinematic) {
-				const pose = cinematic.pose(gamePose(focus));
-				const at = posePosition(pose);
-				ctx.camera.position.set(at.x, at.y, at.z);
-				ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
-			} else {
-				ctx.camera.position.copy(focus).add(offset);
-				ctx.camera.lookAt(focus);
-			}
-
 			const player = ctx.entities.player!;
+			follow = viewing.blend(gamePose(focus), ctx.entities.view, player.position, ctx.camera.aspect, realDt, roomSize?.width);
+			// For what is drawn to suit the usual picture: the arrows to the doors would loom in this one.
+			ctx.camera.userData.viewing = viewing.on;
+			const pose = cinematic ? cinematic.pose(follow) : follow;
+			const eye = posePosition(pose);
+			ctx.camera.position.set(eye.x, eye.y, eye.z);
+			ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
+
 			const p = player.object.getWorldPosition(targets[0]!);
 			targets[0]!.set(p.x, 0.6, p.z);
 			targets[1]!.set(p.x, 1.7, p.z);

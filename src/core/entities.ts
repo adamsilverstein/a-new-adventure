@@ -103,6 +103,18 @@ export class Registry<T extends { id: string }> {
 	}
 }
 
+/** A framing asked of the follow camera. It never turns, so the way the heir runs and aims stays true. */
+export interface View {
+	pitchDeg: number;
+	/** Metres from the camera to what it looks at. It pulls out by itself to fit `beside`. */
+	distance: number;
+	/** The ground it looks at: `x` is added to the heir's, `z` is the room's. */
+	lead: number;
+	z: number;
+	/** What has to be in the picture with the heir: where it stands, how tall it is, and half its width. */
+	beside: { x: number; z: number; height: number; half: number } | null;
+}
+
 /** Shared registry of live entities. The only cross-system handles besides events. */
 export class Entities {
 	player: PlayerHandle | null = null;
@@ -110,6 +122,10 @@ export class Entities {
 	currentRoomId: RoomId | null = null;
 	/** How high the ground is drawn at a spot where it isn't level, below 0: the bed of a river that has run out. Everything still stands on y 0. */
 	ground: ((x: number, z: number) => number) | null = null;
+	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
+	view: View | null = null;
+	/** Nothing can be used, and no prompt shows: there is something more pressing to do. */
+	hurried = false;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

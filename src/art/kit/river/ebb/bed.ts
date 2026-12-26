@@ -32,9 +32,9 @@ export interface RiverBed {
 	dispose(): void;
 }
 
-/** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count: it runs on past them. */
-function heights({ water, banks, stones }: StreamLayout, { x0, x1 }: EbbReach, seed: number): (x: number, z: number) => number {
-	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)));
+/** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count, since it runs on past them, nor its far side, where `farBank` stands. */
+function heights({ water, banks, stones }: StreamLayout, { x0, x1, z0 }: EbbReach, seed: number): (x: number, z: number) => number {
+	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)) && !(b.z0 === b.z1 && b.z0 <= z0 + 0.05));
 	return (along, z) => {
 		// Past the room's ends it runs on as it was.
 		const x = Math.min(x1, Math.max(x0, along));
@@ -50,7 +50,7 @@ function heights({ water, banks, stones }: StreamLayout, { x0, x1 }: EbbReach, s
 		const bars = (patches(x, z * 1.6, seed, 1.9) - 0.5) * 0.34 + Math.sin(x * 2.3 + z * 1.1 + seed) * 0.035;
 		let y = -(EDGE + (DEEP - EDGE) * k) + bars * k;
 		// Heaped up round the stones that stand in the shallows.
-		for (const s of stones) y = Math.max(y, -0.17 - Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) * 0.55);
+		for (const s of stones) y = Math.max(y, -0.17 - Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) * 1.15);
 		return y;
 	};
 }
@@ -79,8 +79,9 @@ float bedCrisp(float v) {
 const PAINT = /* glsl */ `
 	vec2 p = bedAt.xz;
 	float t = windTime * windStrength;
-	float bend = sin(p.y * 1.7 + 0.6) * 0.5 + sin(p.x * 0.7 + p.y * 1.1) * 0.7;
-	float rib = sin(p.x * 7.0 + bend * 3.0);
+	// In short curved runs: long straight ones look like floorboards.
+	float bend = (bedNoise(p * 0.9) - 0.5) * 6.0 + sin(p.y * 2.4 + p.x * 0.6) * 1.1;
+	float rib = sin(p.x * 6.0 + bend) - 1.6 * (1.0 - smoothstep(0.42, 0.62, bedNoise(p * vec2(0.6, 1.3) + 31.0)));
 	float broken = bedNoise(p * vec2(0.9, 2.2) + 4.0);
 	diffuseColor.rgb *= 1.0 - 0.26 * bedCrisp(rib - 0.35 - broken * 0.7);
 	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35, 0.6 * bedCrisp(-rib - 0.55 - broken * 0.6));
@@ -123,7 +124,7 @@ function bedMaterial(): MeshStandardMaterial {
 	return material;
 }
 
-/** The bed under a stretch of river, silt at its edges and mud in the middle. Hidden by the water until that falls. */
+/** The bed under a stretch of river, silt at its edges and grey mud in the middle, so that a warm figure stands out on it. Hidden by the water until that falls. */
 export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): RiverBed {
 	const height = heights(layout, reach, seed);
 	const [west, east] = [reach.x0 - BEYOND, reach.x1 + BEYOND];
@@ -132,7 +133,7 @@ export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): R
 	const ys = new Float32Array((nx + 1) * (nz + 1));
 	const pos: number[] = [];
 	const col: number[] = [];
-	const tones = [RIVER.silt, RIVER.siltDark, 0x6a563f, 0x4b3b2e].map((c) => new Color(c));
+	const tones = [RIVER.silt, 0x857b66, 0x565048, 0x3b3a3b].map((c) => new Color(c));
 	const colour = new Color();
 	const jitter = (i: number, j: number, k: number) => {
 		const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;

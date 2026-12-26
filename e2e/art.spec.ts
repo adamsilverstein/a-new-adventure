@@ -178,14 +178,18 @@ test('cut blades follow reduced motion at once, and stay behind in their room', 
 			g.emit('player:attack', { origin: { x: at + 1, y: 0.5, z: -1.5 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 0, knockback: 0 });
 			return g.world.living.clippings;
 		}, x);
+	/** Set reduced motion, and wait the frame or two it takes the browser to tell the page. */
+	const reduce = async (on: boolean) => {
+		await page.emulateMedia({ reducedMotion: on ? 'reduce' : 'no-preference' });
+		await page.waitForFunction((want) => matchMedia('(prefers-reduced-motion: reduce)').matches === want, on);
+		await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+	};
 	expect(await swing(3.5)).toBeGreaterThan(0);
-	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await expect.poll(async () => (await living(page))!.clippings).toBe(0);
+	await reduce(true);
+	// Not polled: blades settle and go by themselves in little over a second.
+	expect((await living(page))!.clippings).toBe(0);
 	expect(await swing(5.2)).toBe(0);
-	await page.emulateMedia({ reducedMotion: 'no-preference' });
-	await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false);
-	// The browser tells the page about it with the next frame.
-	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+	await reduce(false);
 	expect(await swing(6.9)).toBeGreaterThan(0);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
 	expect((await living(page))?.clippings ?? 0).toBe(0);

@@ -188,7 +188,6 @@ export function createHudSystem(): GameSystem {
 	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
 	let notePageSeconds = 0;
 	let itemLeft = 0;
-	let anyWasHeld = false;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
 	/** audio/ is waiting on a key, click or tap to start the sound (#418). */
@@ -202,7 +201,6 @@ export function createHudSystem(): GameSystem {
 	 * the heir that run:started makes controllable.
 	 */
 	let prompt: 'none' | 'shown' | 'confirmed' = 'none';
-	let confirmWasHeld = false;
 	let padConfirmWasHeld = false;
 	/** Real seconds the prompt has been up, for pad A's lockout. */
 	let promptTime = 0;
@@ -443,9 +441,6 @@ export function createHudSystem(): GameSystem {
 		veil.hidden = false;
 		veil.dataset.mode = 'prompt';
 		prompt = 'shown';
-		// Only a fresh press confirms, not one still held from skipping the card.
-		confirmWasHeld = true;
-		padConfirmWasHeld = true;
 		promptTime = 0;
 		continueBtn.focus({ focusVisible: true } as FocusOptions);
 	}
@@ -995,12 +990,13 @@ export function createHudSystem(): GameSystem {
 
 			continueBtn.style.pointerEvents = 'auto';
 			continueBtn.addEventListener('click', confirm);
-			// Space is Dash: stop the focused button turning it into a click.
-			const noSpace = (e: KeyboardEvent) => {
-				if (e.code === 'Space') e.preventDefault();
+			// Space is Dash: stop the focused button turning it into a click. Enter held from the card repeats, and each
+			// repeat would click it too (#600).
+			const notAPress = (e: KeyboardEvent) => {
+				if (e.code === 'Space' || e.repeat) e.preventDefault();
 			};
-			continueBtn.addEventListener('keydown', noSpace);
-			continueBtn.addEventListener('keyup', noSpace);
+			continueBtn.addEventListener('keydown', notAPress);
+			continueBtn.addEventListener('keyup', notAPress);
 			const remeasure = () => {
 				barks.remeasure();
 				promptSize = null;
@@ -1058,10 +1054,9 @@ export function createHudSystem(): GameSystem {
 			if (spell.update(ctx.time.elapsed)) announce(t('hud.spell.ready', { spell: spellLabel(spell.root.dataset.spell ?? '') }));
 			// Buttons only: holding a direction must not stop an Interact press from skipping the card.
 			const confirmHeld = CONFIRM_ACTIONS.some((a) => ctx.input.held(a));
-			const pressed = confirmHeld && !anyWasHeld;
-			anyWasHeld = confirmHeld;
-			const confirmPressed = confirmHeld && !confirmWasHeld;
-			confirmWasHeld = confirmHeld;
+			// A new press, never a key still held: one that skipped the card doesn't answer the prompt after it, and one made
+			// before the prompt's first frame does (#600).
+			const pressed = CONFIRM_ACTIONS.some((a) => ctx.input.pressedThisFrame(a));
 			const padHeld = padConfirmHeld();
 			const padPressed = padHeld && !padConfirmWasHeld;
 			padConfirmWasHeld = padHeld;
@@ -1074,7 +1069,7 @@ export function createHudSystem(): GameSystem {
 			}
 			if (prompt === 'shown') {
 				promptTime += realDt;
-				if (confirmPressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
+				if (pressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
 			}
 			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
 			if (cardTime >= 0) {

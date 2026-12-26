@@ -97,12 +97,14 @@ describe('a guardian brought low', () => {
 		// Drawn at no size for a few frames first, so its shaders are ready.
 		view.animate(1 / 60, 'circle', null, 0);
 		expect(view.group.getObjectByName('guardian:mercy')!.scale.x).toBeLessThan(0.001);
+		expect(gold(view.group).map((m) => m.scale.x < 0.001 && !m.frustumCulled)).toEqual(Array(12).fill(true));
 		for (let i = 0; i < 5; i++) view.animate(1 / 60, 'circle', null, 0);
 		expect(gold(view.group)).toHaveLength(0);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(false);
 		view.animate(1 / 60, 'kneel', null, 0);
 		expect(gold(view.group)).toHaveLength(12);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(true);
+		expect(gold(view.group).every((m) => m.scale.x >= 0.5)).toBe(true);
 		const { r, b } = (gold(view.group)[0]!.material as MeshBasicMaterial).color;
 		expect(r).toBeGreaterThan(b);
 		// Slain: the light goes out with it.
@@ -117,6 +119,21 @@ describe('a guardian brought low', () => {
 		expect(gold(view.group).length).toBeGreaterThan(5);
 		expect(meshes(view.group).some((m) => m.name === 'guardian:troll:outline' && m.visible)).toBe(false);
 		view.dispose();
+	});
+
+	it('prepares the gold again for a body that arrives late', () => {
+		const mercy = createMercy();
+		const body = () => new Group().add(new Mesh(new BoxGeometry(), new MeshBasicMaterial({ side: BackSide })));
+		mercy.dress(body());
+		for (let i = 0; i < 6; i++) mercy.animate(1 / 60, false, 3);
+		const late = body();
+		mercy.dress(late);
+		mercy.animate(1 / 60, false, 3);
+		expect(gold(late)).toHaveLength(1);
+		expect(gold(late)[0]!.scale.x).toBeLessThan(0.001);
+		for (let i = 0; i < 5; i++) mercy.animate(1 / 60, false, 3);
+		expect(gold(late)).toHaveLength(0);
+		mercy.dispose();
 	});
 
 	it('breathes, and holds still under reduced motion', () => {

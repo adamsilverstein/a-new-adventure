@@ -88,6 +88,14 @@ export interface TankView extends EnemyView {
 	breakOpen(direction: { x: number; z: number }, breaks: number): void;
 }
 
+/** The slam's ring: how far ahead it lies, where standing is safe, and how wide it opens before it closes on that. */
+export function slamRing(tuning: EnemyTuning): { reach: number; safe: number; opens: number } {
+	const melee = tuning.melee!;
+	const safe = melee.hitRadius + HEIR_RADIUS;
+	// The blow lands half way through the lunge, that much further on.
+	return { reach: (melee.ahead ?? 0) + (melee.lungeSpeed * melee.lungeTime) / 2, safe, opens: safe + 1.4 };
+}
+
 /**
  * The keelback on screen (#570). Its fight reads by shape: the claw goes up over the boat, comes down
  * and sticks, and the boat gapes until it has it back. The ring on the ground is where the slam lands.
@@ -140,10 +148,7 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	shadow.scale.set(0.95, 1.15, 1);
 	const pool = flat(new Mesh(poolGeometry(), POOL), 0.02);
 	pool.position.z = 1.1;
-	const melee = tuning.melee!;
-	// The blow lands half way through the lunge, that much further on.
-	const reach = (melee.ahead ?? 0) + (melee.lungeSpeed * melee.lungeTime) / 2;
-	const safe = melee.hitRadius + HEIR_RADIUS;
+	const { reach, safe, opens } = slamRing(tuning);
 	const zone = flat(new Mesh(shadowGeometry, ZONE), 0.025);
 	const rim = flat(new Mesh(ringGeometry, TELL), 0.03);
 	const lip = flat(new Mesh(lipGeometry, LIP), 0.032);
@@ -224,7 +229,7 @@ export function createTankView(tuning: EnemyTuning): TankView {
 			if (progress === null) return;
 			// The zone fills as the ring closes on its rim: full is when it lands.
 			zone.scale.setScalar(Math.max(0.01, safe * progress));
-			ring.scale.setScalar(safe + (1 - progress) * 1.4);
+			ring.scale.setScalar(safe + (1 - progress) * (opens - safe));
 		},
 		flash() {
 			flashLeft = 0.09;

@@ -74,6 +74,8 @@ export interface RecorderView {
 	perchedCasters(roomId: string, stateId: string): number;
 	/** The river's turn at `generation`'s handoff, from the save: the fallback when a reload skipped region:event. */
 	riverTurn(generation: number): { kind: string; rooms: string[] } | null;
+	/** The kingdom's danger level now. */
+	danger(): number;
 }
 
 export interface Clock {
@@ -184,6 +186,7 @@ export function guardianResults(run: RunRecord): Record<string, GuardianResult> 
  */
 export function normalizeRun(run: RunRecord): RunRecord {
 	const r = run as Partial<RunRecord> & RunRecord;
+	r.danger ??= null;
 	r.counts = { ...emptyCounts(), ...r.counts };
 	r.magic ??= emptyMagic();
 	r.prizeChests ??= [];
@@ -418,6 +421,7 @@ export class TelemetryRecorder {
 	private closeVisit(): void {
 		const visit = this.run?.rooms[this.run.rooms.length - 1];
 		if (visit && visit.durationMs === null) visit.durationMs = this.msIntoRun() - visit.enteredMs;
+		if (this.run?.danger) this.run.danger.end = this.view.danger();
 	}
 
 	/** The open fight with this guardian body, started now if there is none. Null once the guardian is resolved. */
@@ -557,11 +561,13 @@ export class TelemetryRecorder {
 				this.pendingTurn = null;
 				// A reload mid-generation skips generation:started; the save still says what changed.
 				const changedRooms = this.pendingChanged.length ? this.pendingChanged : this.view.changedRooms(generation);
+				const danger = this.view.danger();
 				const run: RunRecord = {
 					runId,
 					sessionRun: this.session.runs.length + 1,
 					generation,
 					heir: heirName,
+					danger: { start: danger, end: danger },
 					startedAt: this.clock.iso(),
 					endedAt: null,
 					activeMs: 0,

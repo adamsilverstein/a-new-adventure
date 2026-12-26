@@ -67,6 +67,7 @@ const ELDER = witness('elder', [
 	['spared', stagSpared, 'They say the Old Stag bowed its head to our family. Mercy is long remembered.'],
 	['slain', stagSlain, 'The Old Stag is gone, and its fawn keeps the glade now. Tread gently there.'],
 	['seal', { sealsBroken: { gte: 1 } }, 'The seal is broken. Your founder would have laughed out loud, I think.'],
+	['danger', { danger: { gte: 1 } }, 'The more your family finds, the more comes out to meet you. Never let them get behind you, {heir}.'],
 	['blade', { 'item:ancestor-blade': { gte: 1 } }, "That blade has come home. I'd know its glow anywhere."],
 	['acorn', { 'item:heartwood-acorn': { gte: 1 } }, 'Heartwood! Plant one by the house someday. Oaks remember too.'],
 	// The river (M3a).

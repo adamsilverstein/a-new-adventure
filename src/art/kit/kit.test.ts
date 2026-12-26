@@ -6,6 +6,8 @@ import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
 import { addClump, addPineBoughs } from './foliage';
 import { kit, Parts, torchFlame, wellWater } from './index';
+import { addLandmark, type Landmark, LANDMARK_SPAN } from './landmarks';
+import { addSpecies, SPECIES, speciesFor, speciesNamed } from './trees';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -384,6 +386,71 @@ describe('plants', () => {
 		for (const piece of [kit.tree(), kit.tree({ pine: true }), kit.treeLine({ w: 8, d: 0.5, h: 3 }), kit.thicket({ w: 3, d: 2, h: 1.6 }), kit.bramble()]) {
 			expect(new Box3().setFromObject(piece).min.y).toBeLessThanOrEqual(0.02);
 		}
+	});
+});
+
+describe('kinds of tree', () => {
+	const alone = (add: (p: Parts) => void) => {
+		const p = new Parts(5);
+		add(p);
+		return p.build('one');
+	};
+
+	it.each(SPECIES)('%s fits a boundary\'s budget and stands on the ground', (kind) => {
+		for (const wild of [0, 0.5, 1]) {
+			const mesh = alone((p) => addSpecies(p, kind, 0, 0, 3.6, 1.1, { rich: false, wild }));
+			expect(triangles(mesh), `wild ${wild}`).toBeLessThanOrEqual(460);
+			const box = new Box3().setFromObject(mesh);
+			expect(box.min.y).toBeLessThanOrEqual(0.02);
+			// None so short it reads as a bush, none so tall it hides the row behind.
+			expect(box.max.y).toBeGreaterThan(2.2);
+			expect(box.max.y).toBeLessThan(5.2);
+		}
+	});
+
+	it('picks every roll a kind, and dead wood more often far from home', () => {
+		const share = (wild: number) => Array.from({ length: 200 }, (_, i) => speciesFor('forest', wild, i / 200)).filter((k) => k === 'snag' || k === 'cedar').length;
+		expect(share(1)).toBeGreaterThan(share(0) * 2);
+	});
+
+	it('reads the kind a block is named for', () => {
+		expect(speciesNamed('oak-nw')).toBe('oak');
+		expect(speciesNamed('apple-3')).toBe('apple');
+		expect(speciesNamed('avenue-2e')).toBe('birch');
+		expect(speciesNamed('tree-nw')).toBeNull();
+	});
+});
+
+describe('landmarks', () => {
+	const kinds = Object.keys(LANDMARK_SPAN) as Landmark[];
+
+	it.each(kinds)('%s stays out of the room, over the boundary\'s own collider', (kind) => {
+		for (const seed of [1, 2, 3, 4]) {
+			const p = new Parts(seed);
+			addLandmark(p, kind, 0, 0, 0, 0.5);
+			const xyz = positions(p.build('one'))[0]!;
+			let front = -Infinity;
+			// Where the heir could walk into it: crowns higher up may lean over, as every tree's does.
+			for (let i = 0; i < xyz.length; i += 3) if (xyz[i + 1]! < 1.9) front = Math.max(front, xyz[i + 2]!);
+			// The origin is the wall's outer face, and the wall is 0.5 m thick.
+			expect(front, `seed ${seed}`).toBeLessThanOrEqual(0.5);
+		}
+	});
+
+	it('takes only a span with room for it', () => {
+		const line = (w: number, landmark?: Landmark) => triangles(kit.treeLine({ w, d: 0.5, h: 3, seed: 3, side: 'north', landmark }));
+		expect(line(4, 'arch')).toBe(line(4));
+		expect(line(12, 'arch')).not.toBe(line(12));
+	});
+
+	it.each(['north', 'south', 'east', 'west'] as const)('puts the woods beyond a %s boundary outside it', (side) => {
+		const along = side === 'north' || side === 'south';
+		const box = new Box3().setFromObject(kit.treeLine({ w: along ? 10 : 0.5, d: along ? 0.5 : 10, h: 3, seed: 3, side }));
+		const [low, high] = along ? [box.min.z, box.max.z] : [box.min.x, box.max.x];
+		const outwards = side === 'north' || side === 'west' ? -low : high;
+		const inwards = side === 'north' || side === 'west' ? high : -low;
+		expect(outwards).toBeGreaterThan(4);
+		expect(inwards).toBeLessThan(2.1);
 	});
 });
 

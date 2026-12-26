@@ -101,7 +101,9 @@ export const kit = {
 	sealStone: cachedGlow('sealStone', sealStone),
 };
 
-export type { Area, Footprint } from './nature';
+export type { Area, Footprint, Habitat, Side } from './nature';
+export type { Landmark } from './landmarks';
+export { type Region, type Species, speciesNamed } from './trees';
 export type { FloorStyle, Rect } from './ground';
 export type { DoorPiece } from './buildings';
 export type { ChestPiece } from './props';

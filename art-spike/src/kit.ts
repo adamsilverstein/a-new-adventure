@@ -4,6 +4,9 @@ import type { BrainState } from '../../src/systems/guardian/brain';
 import { kitBody } from '../../src/systems/guardian/troll-kit-body';
 import type { TrollState } from '../../src/systems/guardian/troll';
 import { createGuardianView } from '../../src/systems/guardian/views';
+import { addLandmark, LANDMARK_SPAN } from '@art/kit/landmarks';
+import { Parts } from '@art/kit/parts';
+import { addShrub, BUSHES, SPECIES } from '@art/kit/trees';
 import * as riverModule from '@art/kit/river/index';
 import { buildNpcView } from '../../src/systems/story/npcs';
 import { StashScene } from '../../src/systems/generation/stash-scene';
@@ -82,7 +85,7 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	trough: () => kit.trough({ w: 2, d: 0.7, h: 0.6 }),
 	tree: () => kit.tree({ height: 4.2, seed: 2 }),
 	pine: () => kit.tree({ height: 4.5, pine: true, seed: 5 }),
-	grove: (a) => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, a),
+	grove: (a) => kit.grove({ w: 6, d: 3, h: 3, seed: 7, region: a }),
 	'tree line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
 	hedge: () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
 	bramble: () => kit.bramble({ seed: 3 }),
@@ -246,10 +249,21 @@ function tollan(state: TrollState, tell: number | null = null): Object3D {
 /** Trees, bushes and ground scatter, burnt ones too, shot with `KIT_SET=plants`. */
 const PLANTS: Record<string, () => Object3D> = {
 	'plant leafy': () => withHeir(kit.tree({ height: 4.2, seed: 2 })),
-	'plant pine': () => withHeir(kit.tree({ height: 4.5, pine: true, seed: 5 })),
+	...Object.fromEntries(SPECIES.map((species) => [`tree ${species}`, () => withHeir(kit.tree({ height: 4.2, species, wild: 0.2, seed: 5 }))])),
+	...Object.fromEntries(BUSHES.map((kind, i) => [`bush ${kind}`, () => {
+		const p = new Parts(i + 3);
+		addShrub(p, kind, 0, 0, [0.7, 0.9, 0.65]);
+		return withHeir(new Group().add(p.build(kind)));
+	}])),
+	...Object.fromEntries((Object.keys(LANDMARK_SPAN) as (keyof typeof LANDMARK_SPAN)[]).map((kind, i) => [`landmark ${kind}`, () => {
+		const p = new Parts(i + 2);
+		addLandmark(p, kind, 0, 0, 0, 0.6);
+		return new Group().add(p.build(kind));
+	}])),
+	...Object.fromEntries((['forest', 'river'] as const).flatMap((region) => [0.2, 0.9].map((wild) => [`edge ${region} ${wild}`, () => kit.treeLine({ w: 14, d: 0.5, h: 3, seed: 7, region, wild, side: 'north' })]))),
 	'plant dead': () => withHeir(kit.grove({ w: 1.2, d: 1.2, h: 3, seed: 5, burnt: true })),
 	'plant bramble': () => withHeir(kit.bramble({ seed: 3 })),
-	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, 'forest'),
+	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }),
 	'plant line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
 	'plant line burnt': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3, burnt: true }),
 	'plant hedge': () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),

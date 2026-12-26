@@ -86,11 +86,13 @@ export class BarkLayer {
 	 * speaker has a bubble. It goes above its speaker, or beside them when
 	 * held that low it would cover them (#339, #356), and always whole on screen.
 	 * Beside its speaker it also keeps over the boxes `keepAbove` gives: a phone's on-screen buttons (#477).
+	 * It keeps over the boxes `toasts` gives too (a find, the guardian's row on a short screen), but those give way first.
 	 * With no room for that it may cross the boxes `clear` gives, but never those `keepOff` gives (the guardian's name and bar).
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => []): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => [], toasts: () => ScreenRect[] = () => []): void {
 		let boxes: ScreenRect[] | null = null;
 		let buttons: ScreenRect[] | null = null;
+		let notes: ScreenRect[] | null = null;
 		let key: ScreenRect | null | undefined;
 		for (let i = this.bubbles.length - 1; i >= 0; i--) {
 			const b = this.bubbles[i]!;
@@ -121,10 +123,14 @@ export class BarkLayer {
 			if (spot.side !== 'above') {
 				// Its side if it is whole on screen under the boxes there; failing that the other, if that keeps more of it on.
 				const keep = (buttons ??= keepAbove());
-				const mine = this.fitBeside(b, spot, at, feet, boxes, top, height, key, keep);
-				const otherSpot = mine.off > 0 ? bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em) : null;
-				const other = otherSpot && this.fitBeside(b, otherSpot, at, feet, boxes, top, height, key, keep);
-				let best = besideKeepingMore(mine, other);
+				const otherSpot = bubbleBeside(spot.side === 'right' ? 'left' : 'right', at, feet, b.size.width, GAP * em, width, EDGE, em);
+				const over = (above: ScreenRect[]) => {
+					const mine = this.fitBeside(b, spot, at, feet, boxes!, top, height, key ?? null, above);
+					return besideKeepingMore(mine, mine.off > 0 && otherSpot ? this.fitBeside(b, otherSpot, at, feet, boxes!, top, height, key ?? null, above) : null);
+				};
+				const low = (notes ??= toasts());
+				let best = over([...keep, ...low]);
+				if (best.off > 0 && low.length) best = over(keep);
 				if (best.off > 0 && keep.length) {
 					// Neither side has room under the hearts and the generation and over the buttons: a phone at 200% text (#477).
 					// Then over the hearts' corner, which can wait, rather than off the screen's foot or over a button the player needs.

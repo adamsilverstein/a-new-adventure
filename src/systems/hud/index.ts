@@ -1098,7 +1098,7 @@ export function createHudSystem(): GameSystem {
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();
 			const clear = `.hud-tl, .hud-tr, [data-keep-clear="true"]${named ? `, ${named}` : ''}`;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"], .hud-item, .hud-toasts > .hud-guardian'), () => (named ? cornerBoxes(rect, named) : []));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'));
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

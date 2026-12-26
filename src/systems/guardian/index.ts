@@ -27,6 +27,7 @@ import {
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { GIFT_BEATS, giftAt } from './gift';
+import { MERCY_MOTION } from './mercy';
 import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
@@ -272,10 +273,12 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			unregister(g);
 			ctx.bus.emit('fx:shake', { strength: 0.5, durationMs: 300 });
 			ctx.bus.emit('fx:sound', { cue: troll ? 'troll-sit' : 'guardian-kneel', position: body.position() });
-			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position() });
+			ctx.bus.emit('guardian:yielded', { guardianId: g.guardianId, roomId: g.roomId, position: body.position(), facing: { x: b.fx, y: 0, z: b.fz } });
 		}
 		return body;
 	}
+
+	let offMotion = () => {};
 
 	function spawnGuardian(roomId: RoomId, spawn: Pick<SpawnDef, 'id' | 'x' | 'z' | 'arena'>): Guardian | null {
 		const { id: guardianId, x, z } = spawn;
@@ -784,6 +787,11 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	return {
 		id: 'guardian',
 		init(c) {
+			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+			const settle = () => (MERCY_MOTION.still = still?.matches ?? false);
+			settle();
+			still?.addEventListener('change', settle);
+			offMotion = () => still?.removeEventListener('change', settle);
 			ctx = c;
 			rng = c.rng.fork('guardian');
 			registerStrings({
@@ -820,7 +828,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					borderRadius: '6px',
 					background: 'rgba(20, 16, 10, 0.72)',
 					color: '#fff1c9',
-					font: '600 18px/1.3 system-ui, sans-serif',
+					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
 					pointerEvents: 'none',
 					maxWidth: '90vw',
 					textAlign: 'center',
@@ -1023,6 +1031,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		},
 		dispose() {
 			clear();
+			offMotion();
 		},
 	};
 }

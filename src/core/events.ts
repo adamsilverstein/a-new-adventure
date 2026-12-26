@@ -29,8 +29,8 @@ export interface GameEvents {
 	'home:answered': { generation: number; stay: boolean };
 	/** The heir has come home for good: the fireside scene starts and lasts `seconds` of game time, until `cinematic:ended` with id `home-fire`. `still` holds it on one picture. */
 	'home:fire': { giver: HeirLook; heir: HeirLook; tier: GiftTier; seconds: number; still: boolean };
-	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. */
-	'gift:blocked': { left: number; position: Vec3 };
+	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. `direction`: the way the heir is pushed, so the blow came from the opposite side. */
+	'gift:blocked': { left: number; position: Vec3; direction?: Vec3 };
 	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
 	'stash:opened': { stashId: string; roomId: RoomId; itemId: string; position: Vec3; hiddenBy: { name: string; generation: number; look: HeirLook } };
 
@@ -128,8 +128,8 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
 	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
-	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
-	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
+	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). `facing`: the way its head lies, a unit vector. */
+	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3; facing?: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */
 	'guardian:resolved': { guardianId: string; roomId: RoomId; outcome: GuardianOutcome; generation: number; seal?: { id: string; broken: boolean } };
 	'seal:broken': { sealId: string; roomId: RoomId; generation: number; heirName: string; outcome: GuardianOutcome };
@@ -140,6 +140,8 @@ export interface GameEvents {
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
 	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. */
 	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle' };
+	/** The line `id` no longer fits what is on screen: hud/ fades it early. */
+	'bark:hide': { id: string };
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
@@ -153,6 +155,8 @@ export interface GameEvents {
 	'fx:shake': { strength: number; durationMs: number };
 	'fx:rumble': { strong: number; weak: number; durationMs: number };
 	'fx:hitstop': { frames: number };
+	/** A puff of dust, seen and not heard: where a beaten enemy comes down and goes. */
+	'fx:puff': { position: Vec3; strength: number };
 
 	// Sound requests any system may emit (owner: audio/)
 	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */

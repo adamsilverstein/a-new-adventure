@@ -1,4 +1,4 @@
-import { crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
+import { type Neighbour, crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
 import type { Habitat, Landmark } from '@art/kit/index';
 import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
@@ -43,7 +43,7 @@ import { buildGlint } from './glint';
 import { floorPlan, groundInput, INDOOR_ROOMS, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
+import { buildGoalPin, clearSpot, covers, type GoalPin } from './goal-pin';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -93,6 +93,8 @@ export interface BuildEnv {
 	viaDoor?: string | null;
 	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
+	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
+	choosing?(): boolean;
 	/** The heir pressed E at a barred door: world/ answers with a line and a knock (#209). */
 	onBarred?(doorId: string): void;
 	/** Whether a waystone is lit (KingdomSave.waystones). Without it the room builds no waystones. */
@@ -154,6 +156,9 @@ export interface BuiltRoom {
 }
 
 type CutawaySide = WallSide | 'interior';
+
+/** Who lives in each of the village's other houses. */
+const NEIGHBOURS: Record<string, Neighbour | undefined> = { 'house-northeast': 'inn', 'house-southwest': 'cottage', 'house-southeast': 'smithy' };
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
@@ -386,7 +391,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.yardWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined, indoor: INDOOR_ROOMS.has(roomId) });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -499,7 +504,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		switch (block.kind) {
 			case 'wall':
 				if (area === 'forest') return thin || f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.outcrop(f);
-				return thin ? kit.stoneWall(f) : kit.house(f);
+				if (thin) return kit.stoneWall(f);
+				return NEIGHBOURS[id] ? kit.neighbour({ ...f, kind: NEIGHBOURS[id] }) : kit.house(f);
 			case 'pillar':
 				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
 			case 'platform':
@@ -1378,7 +1384,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
 
-	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it is up. */
+	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it or a guardian's choice is up. */
 	function readGoalBoxes(): void {
 		if (now - goalBoxesAt < 0.25) return;
 		goalBoxesAt = now;
@@ -1463,6 +1469,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			for (const a of doorAnimators) a(player);
 			for (const a of animators) a(t);
 			const hide = env.inCinematic?.() ?? false;
+			const choosing = env.choosing?.() ?? false;
 			for (const m of exitMarkers) m.visible = !hide;
 			if (pins.length) {
 				readHudLayout();
@@ -1470,15 +1477,19 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
 				aims.length = pins.length;
 				for (let i = 0; i < pins.length; i++) {
-					// The star stands in for the plain arrow to the same door.
-					const starred = goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
+					// The star stands in for the plain arrow to the same door, while there is a star.
+					const starred = !choosing && goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
 					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
+				if (choosing) {
+					readGoalBoxes();
+					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
+				}
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);
-			drawGoal(hide, pins.length ? pinBottom : PIN_EDGE.bottom);
+			drawGoal(hide || choosing, pins.length ? pinBottom : PIN_EDGE.bottom);
 		},
 		dispose() {
 			resizes?.disconnect();

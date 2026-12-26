@@ -855,13 +855,14 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ text, speaker, position, durationMs, channel }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel }) => {
 				if (channel === 'chronicle') {
 					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
 					else pendingChronicle = text;
-				} else barks.show(text, speaker, position, durationMs);
+				} else barks.show(text, speaker, position, durationMs, id);
 				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
 			});
+			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
@@ -1057,7 +1058,7 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);
-			shield.update(ctx.kingdom.get().gift?.left ?? 0, (left) => t(['hud.shield.none', 'hud.shield.one'][left] ?? 'hud.shield', { left }));
+			shield.update(ctx.kingdom.get().gift, (left) => t(['hud.shield.none', 'hud.shield.one'][left] ?? 'hud.shield', { left }));
 			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
 			drawParley();
 			const rect = ctx.overlay.getBoundingClientRect();

@@ -1,3 +1,4 @@
+import type { Page } from '@playwright/test';
 import { bootGame, expect, test } from './game';
 
 test('the village boots under the art library lights', async ({ page }) => {
@@ -142,25 +143,33 @@ test('re-entering rooms and smashing props never grows GPU geometry', async ({ p
 	expect(counts[1]).toBeLessThanOrEqual(counts[0]! + 2);
 });
 
-test('grass stays off a warning while the game is slow or stopped, and cut blades follow reduced motion at once', async ({ page }) => {
-	await page.emulateMedia({ reducedMotion: 'no-preference' });
-	await bootGame(page, 'art-grass-rules');
-	const read = () => page.evaluate(() => (window.__game as unknown as { world: { living: { hidden: number; clippings: number } } }).world.living);
-	const setSpeed = (speed: number) => page.evaluate((s) => void ((window.__game as unknown as { ctx: { time: { speed: number } } }).ctx.time.speed = s), speed);
-	const emit = (type: string, payload: unknown) => page.evaluate(([t, p]) => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit(t as string, p), [type, payload] as const);
-
+type Living = { hidden: number; clippings: number };
+const living = (page: Page) => page.evaluate(() => (window.__game as unknown as { world: { living: Living | null } }).world.living);
+/** The village with its grass, in a window small enough for a runner that draws in software. */
+async function grassyVillage(page: Page, kingdom: string): Promise<void> {
+	await page.setViewportSize({ width: 480, height: 270 });
+	await bootGame(page, kingdom);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+}
+
+test('grass stays off a warning while the game is slow or stopped', async ({ page }) => {
+	await grassyVillage(page, 'art-grass-warning');
+	const setSpeed = (speed: number) => page.evaluate((s) => void ((window.__game as unknown as { ctx: { time: { speed: number } } }).ctx.time.speed = s), speed);
 	await setSpeed(0.25);
-	await emit('enemy:telegraph', { id: 'test-rusher', position: { x: 4.5, y: 0, z: -1.5 }, durationMs: 550 });
+	await page.evaluate(() => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('enemy:telegraph', { id: 'test-rusher', position: { x: 4.5, y: 0, z: -1.5 }, durationMs: 550 }));
 	// Past the 0.8 s it would last in real time, and short of the 2.2 s the wind-up takes.
 	await page.waitForTimeout(1300);
-	expect((await read()).hidden).toBeGreaterThan(0);
+	expect((await living(page))!.hidden).toBeGreaterThan(0);
 	await setSpeed(0);
 	await page.waitForTimeout(1200);
-	expect((await read()).hidden).toBeGreaterThan(0);
+	expect((await living(page))!.hidden).toBeGreaterThan(0);
 	await setSpeed(1);
-	await expect.poll(async () => (await read()).hidden).toBe(0);
+	await expect.poll(async () => (await living(page))!.hidden).toBe(0);
+});
 
+test('cut blades follow reduced motion at once, and stay behind in their room', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await grassyVillage(page, 'art-grass-motion');
 	// The swing is measured from the heir, so stand them in the long grass and never twice in the same place.
 	const swing = (x: number) =>
 		page.evaluate((at) => {
@@ -171,7 +180,7 @@ test('grass stays off a warning while the game is slow or stopped, and cut blade
 		}, x);
 	expect(await swing(3.5)).toBeGreaterThan(0);
 	await page.emulateMedia({ reducedMotion: 'reduce' });
-	await expect.poll(async () => (await read()).clippings).toBe(0);
+	await expect.poll(async () => (await living(page))!.clippings).toBe(0);
 	expect(await swing(5.2)).toBe(0);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false);
@@ -179,5 +188,5 @@ test('grass stays off a warning while the game is slow or stopped, and cut blade
 	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 	expect(await swing(6.9)).toBeGreaterThan(0);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
-	expect((await read())?.clippings ?? 0).toBe(0);
+	expect((await living(page))?.clippings ?? 0).toBe(0);
 });

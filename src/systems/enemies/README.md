@@ -1,6 +1,6 @@
 # enemies/ - owner #5
 
-Four enemy types, melee rusher, ranged caster, the swarm (#57) and the tank (#570), plus the onboarding `weak-rusher`. Cool outline; a red tell flash, a closing ground ring and a squash (or a growing orb) before attacking, so the tell reads without colour.
+Four enemy types, melee rusher, ranged caster, the swarm (#57) and the tank (#570), plus the onboarding `weak-rusher`. Cool outline; a red tell flash, a closing ground ring and a squash (or a growing orb) before attacking, so the tell reads without colour. A smaller enemy behind the tank's boat shows its shape through it, red through a wind-up (pale with the colour-safe setting) ([`hidden.ts`](hidden.ts), two more draw calls, only while it is there).
 
 | | |
 |---|---|

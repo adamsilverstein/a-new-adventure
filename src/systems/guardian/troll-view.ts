@@ -5,6 +5,7 @@ import { createMercy } from './mercy';
 import type { EntrancePose } from './entrance';
 import type { GuardianView } from './views';
 import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
+import { placeSweepRing } from './sweep-ring';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
 
 /** The gift as the view shows it this frame (see gift.ts `giftAt`), and where the heir stands. */
@@ -107,7 +108,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	shadow.scale.set(1.3, 1.1, 1);
 	group.add(shadow);
 
-	// Its own tell ring round its feet, as every enemy has.
+	// Its own tell ring round its feet, as every enemy has; a sweep's lies where the club lands.
 	const ring = new Mesh(ringGeometry, TELL);
 	// Over the fight's drawn strokes: a warning is never hidden by an effect.
 	ring.renderOrder = WARNING_ORDER;
@@ -164,7 +165,11 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0 });
 
 			ring.visible = tell !== null;
-			if (tell !== null) ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+			if (tell !== null) {
+				ring.position.z = 0;
+				ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+				if (state === 'sweep-tell') placeSweepRing(ring, brain.tuning.sweep, tell);
+			}
 			if (flashLeft > 0) body.tint(FLASH_WHITE, 1);
 			else if (tell !== null) body.tint(TELL_RED, 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18)));
 			else body.tint(0, 0);

@@ -129,11 +129,12 @@ test('a press skips it, and the fight starts as usual', async ({ page }) => {
 		// The camera's way back, and no more.
 		g.step(48);
 		const back = g.cinematic;
-		g.step(200);
-		return { back, state: g.guardian!.state, told: g.events.includes('enemy:telegraph') };
+		// Up to its first warning: its charge would knock an idle heir back out of the door.
+		for (let i = 0; i < 40 && !g.guardian!.state.endsWith('-tell'); i++) g.step(6);
+		return { back, state: g.guardian!.state };
 	});
 	expect(state.back).toBeNull();
-	expect(state.told).toBe(true);
+	expect(state.state).toMatch(/-tell$/);
 });
 
 test('leaving the room mid-shot takes the whole stage down', async ({ page }) => {

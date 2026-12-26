@@ -29,6 +29,28 @@ describe('Input', () => {
 		expect(left.defaultPrevented).toBe(false);
 	});
 
+	it('reports a new press for one frame, even one let go and pressed again between two polls (#600)', () => {
+		const { target, input } = setup();
+		key(target, 'keydown', 'KeyE');
+		input.poll();
+		expect(input.pressedThisFrame('interact')).toBe(true);
+		// A step consuming it leaves it for this frame; still held, it is not new again.
+		input.nextStep();
+		expect(input.pressedThisFrame('interact')).toBe(true);
+		input.poll();
+		expect(input.pressedThisFrame('interact')).toBe(false);
+		key(target, 'keyup', 'KeyE');
+		key(target, 'keydown', 'KeyE');
+		input.poll();
+		expect(input.pressedThisFrame('interact')).toBe(true);
+		key(target, 'keyup', 'KeyE');
+		input.poll();
+		key(target, 'keydown', 'KeyE');
+		key(target, 'keyup', 'KeyE');
+		input.poll();
+		expect(input.pressedThisFrame('interact')).toBe(true);
+	});
+
 	it('leaves Tab alone behind the title, where it moves between the buttons', () => {
 		const { target, input } = setup();
 		const tab = () => {

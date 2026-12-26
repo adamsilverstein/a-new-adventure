@@ -30,6 +30,8 @@ export interface Brain {
 	calm: number;
 	/** Ranged: the spot a perched caster holds. It never closes or circles, and walks back here after a knockback. */
 	perch: Vec2 | null;
+	/** Hit while it was fading in: up as soon as the fade is over, however far off the heir is. */
+	roused: boolean;
 	/** Its armour is on. Always false for a kind that wears none. */
 	armoured: boolean;
 	/** Times the armour has been knocked off. */
@@ -71,6 +73,7 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		steady: 0,
 		calm,
 		perch: opts.perch && tuning.ranged ? { x, z } : null,
+		roused: false,
 		armoured: tuning.armour !== undefined,
 		breaks: 0,
 		nerve: 0,
@@ -142,7 +145,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 	switch (b.state) {
 		case 'spawning':
 			b.timer -= dt;
-			if (b.timer <= 0) b.state = 'idle';
+			if (b.timer <= 0) b.state = b.roused ? 'chase' : 'idle';
 			return out;
 
 		case 'stagger':

@@ -512,7 +512,6 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
 				const from = { x: b.x, z: b.z };
-				const asleep = b.state === 'idle';
 				for (const action of stepBrain(b, dt, heir)) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
@@ -534,7 +533,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 						}
 					} else fire(e, action.origin, action.velocity);
 				}
-				if (e.tank && asleep && b.state !== 'idle' && !e.woken) {
+				// It may have seen the heir just now, or been hit since the last step.
+				if (e.tank && !e.woken && b.state !== 'idle' && b.state !== 'spawning') {
 					e.woken = true;
 					ctx.bus.emit('enemy:woke', { id: e.id, kind: b.kind, roomId: e.roomId, position: { x: b.x, y: BODY_Y, z: b.z } });
 				}

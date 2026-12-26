@@ -34,13 +34,15 @@ export interface FightPlan {
 	 */
 	strike?: 'mash' | 'timed';
 	strikeAfter?: number;
-	/** Having dodged a tank's slam, stay out until the claw is down. By default they walk straight back in. */
+	/** Dodge a tank's slam, then back off and stay out until the claw is down. By default they walk straight back in. */
 	waits?: boolean;
+	/** Each dodge and strike comes up to this many seconds early or late, and dodges go either way. */
+	wobble?: number;
 	/** Family items worn. */
 	items: Record<string, number>;
 	/** Any room of the area whose numbers the enemies get. */
 	room: string;
-	foes: { kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm' | 'tank'; x: number; z: number; count?: number }[];
+	foes: { kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm' | 'tank'; x: number; z: number; count?: number; perch?: boolean }[];
 	seed: number;
 }
 
@@ -87,8 +89,12 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown; enemies: { id: string; kind: string; state: string; x: number; z: number; braced?: boolean }[] };
 
 	const out: FightResult = { hits: 0, hearts: 0, breaks: 0, attacks: 0, tells: 0, kills: 0, seconds: limit };
+	const nerves = new Rng(plan.seed + 1000);
+	const late = () => (plan.wobble ? (nerves.next() * 2 - 1) * plan.wobble : 0);
 	let time = 0;
 	let dodgeAt = Infinity;
+	let side = 1;
+	let strikeLate = late();
 	let dodgeFrom = { x: 0, z: 0 };
 	bus.on('player:damaged', ({ amount }) => {
 		out.hits++;
@@ -100,10 +106,14 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	bus.on('enemy:telegraph', ({ position: p }) => {
 		out.tells++;
 		if (plan.dodgeAfter === null || Math.hypot(p.x - position.x, p.z - position.z) > 4) return;
-		dodgeAt = time + plan.dodgeAfter;
+		dodgeAt = time + Math.max(0, plan.dodgeAfter + late());
+		if (plan.wobble) side = nerves.next() < 0.5 ? 1 : -1;
 		dodgeFrom = { x: p.x, z: p.z };
 	});
-	for (const f of plan.foes) game.do('spawnEnemy', f.kind, f.x, f.z, f.count);
+	for (const f of plan.foes) {
+		if (f.perch) game.do('spawnPerched', f.x, f.z);
+		else game.do('spawnEnemy', f.kind, f.x, f.z, f.count);
+	}
 
 	let nextPress = plan.firstPress;
 	/** When the attack that turns a dash into a strike is pressed, a human moment after it. */
@@ -125,22 +135,26 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		const tank = near.kind === 'tank';
 		const winding = tank && (near.state === 'telegraph' || near.state === 'lunge');
 		if (plan.feet === 'chase' && d > (tank ? 1.6 : 1.3) && !(plan.waits && winding)) move = to;
-		let dash = time >= dodgeAt;
+		// Dodged already: out of the slam's reach, and stay there.
+		else if (plan.waits && winding && dodgeAt === Infinity && d < 3.6) move = { x: -to.x, z: -to.z };
+		// One who waits doesn't lose the dodge to a dash already under way.
+		let dash = time >= dodgeAt && !(plan.waits && motor.dashing);
 		if (dash) {
 			dodgeAt = Infinity;
 			const l = Math.hypot(position.x - dodgeFrom.x, position.z - dodgeFrom.z) || 1;
 			// Square to the lunge, which goes where the wind-up pointed.
-			move = { x: -(position.z - dodgeFrom.z) / l, z: (position.x - dodgeFrom.x) / l };
+			move = { x: (-side * (position.z - dodgeFrom.z)) / l, z: (side * (position.x - dodgeFrom.x)) / l };
 		}
 		const boatOn = tank && near.state !== 'open';
 		if (!boatOn || near.braced || near.state === 'spawning') shutSince = time;
 		const strike = time >= strikeAt;
 		if (strike) strikeAt = Infinity;
 		else if (plan.strike && !dash && !motor.dashing && boatOn && d < 4 && strikeAt === Infinity && time - lastStrike >= 0.6) {
-			if (plan.strike === 'mash' || (time - shutSince >= (plan.strikeAfter ?? 0) && dodgeAt === Infinity)) {
+			if (plan.strike === 'mash' || (time - shutSince >= (plan.strikeAfter ?? 0) + strikeLate && dodgeAt === Infinity && !(plan.waits && winding))) {
 				dash = true;
 				move = to;
 				lastStrike = time;
+				strikeLate = late();
 				strikeAt = time + 0.07;
 			}
 		}
@@ -161,4 +175,35 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 		enemies.update?.(DT);
 	}
 	return out;
+}
+
+/** What a tank asleep 9 m off says when two spells land on it, on the real combat/ and enemies/. */
+export function wokenBySpell(): string[] {
+	const bus = new EventBus<GameEvents>();
+	const entities = new Entities();
+	entities.currentRoomId = 'bridge-foot';
+	entities.player = { position: new Vector3(), facing: new Vector3(0, 0, 1), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
+	const debug = new Debug();
+	const ctx = {
+		bus, entities, debug, kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene: new Scene(), run: newRunState(), rng: new Rng(1),
+		settings: { get: () => ({ damageTaken: 1 }) },
+	} as unknown as GameContext;
+	const enemies = createEnemiesSystem();
+	const combat = createCombatSystem();
+	enemies.init(ctx);
+	combat.init(ctx);
+	const hook: Record<string, unknown> = {};
+	debug.install(hook, {});
+	(hook.__game as { do(name: string, ...args: unknown[]): unknown }).do('spawnEnemy', 'tank', 9, 0);
+	const said: string[] = [];
+	bus.on('enemy:woke', () => said.push('enemy:woke'));
+	const step = (seconds: number) => {
+		for (let t = 0; t < seconds; t += DT) enemies.update?.(DT);
+	};
+	step(1);
+	for (const id of ['a', 'b']) {
+		bus.emit('spell:attack', { id, spellId: 'ember', origin: { x: 9, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 1, knockback: 1, burns: false });
+		step(0.2);
+	}
+	return said;
 }

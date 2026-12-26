@@ -98,7 +98,8 @@ const INTO: Record<Side, number> = { north: 0, south: Math.PI, east: -Math.PI / 
 /**
  * A boundary of trees and undergrowth along a wall span (forest rooms):
  * mixed trees for the tall sides, a low hedgerow for the camera side. A tall
- * one that knows its `side` can have a `landmark` in the middle of the span.
+ * one that knows its `side` can have a `landmark` in the middle of the span,
+ * if the span is long enough; `userData.landmark` says it does.
  */
 export function treeLine({ w, d, h, seed = 1, burnt = false, region = 'forest', wild = 0, side, landmark }: Footprint & Habitat & { side?: Side; landmark?: Landmark }): Group {
 	const p = parts(seed, burnt);
@@ -148,7 +149,9 @@ export function treeLine({ w, d, h, seed = 1, burnt = false, region = 'forest', 
 		if (burnt) addBurntBrush(p, x, z, 0.5, 0.6, 5);
 		else addShrub(p, shrubFor(wild, p.rng.next()), x, z, [0.62 + p.rng.next() * 0.14, 0.7 + p.rng.next() * 0.5, 0.58], { region, wild, leaves: 8 });
 	}
-	return wrap('kit:tree-line', p);
+	const g = wrap('kit:tree-line', p);
+	if (clear) g.userData.landmark = landmark;
+	return g;
 }
 
 /** How far the woods beyond reach past a room's walls, metres, and past the low hedge on the camera's side. */

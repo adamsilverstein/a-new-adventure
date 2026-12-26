@@ -90,7 +90,8 @@ export function applyExitPalette(mats: ExitMaterials, colourSafe: boolean): void
 	mats.exitArrow.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
 	mats.exitBarred.color.setHex(colourSafe ? EXIT_BARRED.safe : EXIT_BARRED.warm);
 	mats.exitStone.emissive.setHex(c);
-	mats.exitFlame.color.setHex(c);
+	// Brighter than white, so it glows like the campfires and lanterns.
+	mats.exitFlame.color.setHex(c).multiplyScalar(2.4);
 	mats.exitPin.color.setHex(colourSafe ? EXIT_PIN.safe : EXIT_PIN.warm);
 }
 

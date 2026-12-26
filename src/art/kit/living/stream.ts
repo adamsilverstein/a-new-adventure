@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere, withAir } from '../../look/atmosphere';
 import { type Color, DataTexture, LinearFilter, MeshLambertMaterial, RGBAFormat, Vector4, type Texture } from 'three';
 import { WIND, WIND_GLSL } from '../../wind';
 
@@ -252,14 +253,16 @@ export function streamMaterial({ deep, rim, clear = false }: { deep: Color; rim:
 	const m = new MeshLambertMaterial({ transparent: clear, depthWrite: !clear });
 	m.color = deep;
 	m.name = 'art:water';
+	withAir(m, 'ground');
 	m.onBeforeCompile = (shader) => {
+		joinAtmosphere(m, shader);
 		Object.assign(shader.uniforms, WIND, ROOM, { rimColour: { value: rim }, seeThrough: { value: clear ? 1 : 0 } });
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterAt = (modelMatrix * vec4(position, 1.0)).xz;');
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(1.25, 1.2, 1.0) * min(1.0, glint);');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(2.4, 2.2, 1.8) * min(1.0, glint);');
 	};
-	m.customProgramCacheKey = () => 'ana-water';
+	m.customProgramCacheKey = () => `ana-water:${atmosphereKey(m)}`;
 	return m;
 }

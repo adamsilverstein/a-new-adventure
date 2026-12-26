@@ -1,3 +1,4 @@
+import { withAir } from '@art/look/atmosphere';
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type * as RiverKit from '@art/kit/river/index';
 import type { TrollState } from './troll';
@@ -48,7 +49,7 @@ export function kitBody(module: Module): TrollBody {
 	const meshes: Mesh[] = [];
 	piece.group.traverse((o) => void (o instanceof Mesh && meshes.push(o)));
 	// Its own copy of the shared vertex material, so the tell and the flash tint only the troll.
-	const skin = (meshes[0]!.material as MeshStandardMaterial).clone();
+	const skin = withAir((meshes[0]!.material as MeshStandardMaterial).clone(), 'figure');
 	const hulls: Mesh[] = [];
 	for (const m of meshes) m.material = skin;
 	for (const [joint, geometry] of Object.entries(piece.outlines)) {

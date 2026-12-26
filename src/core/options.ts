@@ -21,15 +21,17 @@ export interface GameOptions {
 	/** ?debug=1 - show debug helpers (physics wireframes, fps) where systems support it. */
 	debug: boolean;
 	/**
-	 * ?quality=auto or ?quality=0..3 - the quality step (#460): `auto` steps down while frames run long, a
+	 * ?quality=auto or ?quality=0..5 - the quality step (#460): `auto` steps down while frames run long, a
 	 * number holds that level. The Playwright build holds 0 unless asked, so software GL on a busy runner
 	 * never changes what a test or a shot sees.
 	 */
 	quality: 'auto' | number;
+	/** ?air=1 - draw the light and air (#573) even without a GPU, where the game otherwise keeps the plain light. */
+	air: boolean;
 }
 
 /** Levels in quality.ts's ladder; a ?quality= past the last is ignored. */
-const QUALITY_LEVEL_COUNT = 4;
+const QUALITY_LEVEL_COUNT = 6;
 
 /** URL flags are honoured in `vite dev` and in the Playwright build (VITE_E2E=1), never in a release build. */
 export const TEST_FLAGS_ENABLED: boolean = import.meta.env.DEV || import.meta.env.VITE_E2E === '1';
@@ -48,6 +50,7 @@ export function parseOptions(search: string, allowTestFlags = TEST_FLAGS_ENABLED
 		renderer: p.get('renderer') === 'none' ? 'none' : 'webgl',
 		room: p.get('room'),
 		debug: flag('debug'),
+		air: flag('air'),
 		quality: parseQuality(p.get('quality'), e2eBuild),
 	};
 }

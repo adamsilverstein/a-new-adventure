@@ -34,36 +34,40 @@ test.describe('on a 2x screen', () => {
 		await bootGame(page, 'quality-levels');
 		const expected = [
 			{ ratio: 1.5, shadowMap: true, sun: true, buffer: 1.5 },
+			{ ratio: 1.5, shadowMap: true, sun: true, buffer: 1.5 },
+			{ ratio: 1, shadowMap: true, sun: true, buffer: 1 },
 			{ ratio: 1, shadowMap: true, sun: true, buffer: 1 },
 			{ ratio: 1, shadowMap: false, sun: false, buffer: 1 },
 			{ ratio: 2, shadowMap: true, sun: true, buffer: 2 },
 		];
-		for (const [i, level] of [1, 2, 3, 0].entries()) {
+		for (const [i, level] of [1, 2, 3, 4, 5, 0].entries()) {
 			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
 			expect(await drawn(page), `level ${level}`).toEqual(expected[i]);
 		}
 		const sent = await game(page, (g) => g.bus.log.filter((e) => e.type === 'quality:changed').map((e) => [e.payload.level, e.payload.pixelRatio, e.payload.shadows]));
 		expect(sent).toEqual([
 			[1, 1.5, true],
-			[2, 1, true],
-			[3, 1, false],
+			[2, 1.5, true],
+			[3, 1, true],
+			[4, 1, true],
+			[5, 1, false],
 			[0, 2, true],
 		]);
 	});
 
 	test('telemetry records each change and where the session is left (#460)', async ({ page }) => {
 		await bootGame(page, 'quality-telemetry');
-		await page.evaluate(() => window.__game!.do('setQuality', 3));
+		await page.evaluate(() => window.__game!.do('setQuality', 5));
 		const quality = await page.evaluate(() => {
 			const t = (window.__game as unknown as { telemetry: { sessions: { quality?: unknown }[] } }).telemetry;
 			return t.sessions[t.sessions.length - 1]!.quality;
 		});
-		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 3, pixelRatio: 1, shadows: false, changes: [{ level: 3, pixelRatio: 1, shadows: false, frameMs: null, sessionRun: 1 }] });
+		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 5, pixelRatio: 1, shadows: false, changes: [{ level: 5, pixelRatio: 1, shadows: false, frameMs: null, sessionRun: 1 }] });
 	});
 
 	test('?quality= pins a level from the start', async ({ page }) => {
-		await bootGame(page, 'quality-pinned', 'quality=3');
-		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 3, shadows: false });
+		await bootGame(page, 'quality-pinned', 'quality=5');
+		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 5, shadows: false });
 		expect(await drawn(page)).toEqual({ ratio: 1, shadowMap: false, sun: false, buffer: 1 });
 	});
 });

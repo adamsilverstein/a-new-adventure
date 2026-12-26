@@ -1,3 +1,4 @@
+import { withAir } from '@art/look/atmosphere';
 import {
 	BackSide,
 	BoxGeometry,
@@ -71,8 +72,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 
 	// Its own copies of the shared vertex-coloured material: one the tell and the flash tint, and one
 	// for the antlers and eyes, whose glow says whether it will fight.
-	const hide = materials.vertex.clone();
-	const antlerMat = materials.vertex.clone();
+	const hide = withAir(materials.vertex.clone(), 'figure');
+	const antlerMat = withAir(materials.vertex.clone(), 'figure');
 	antlerMat.emissive.setHex(ANTLER_COLD);
 	antlerMat.emissiveIntensity = 0.35;
 

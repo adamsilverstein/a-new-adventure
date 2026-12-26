@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere } from '../../look/atmosphere';
 import { BufferGeometry, Color, DoubleSide, DynamicDrawUsage, Euler, Float32BufferAttribute, InstancedMesh, Matrix4, MeshLambertMaterial, Quaternion, Vector3 } from 'three';
 import type { Rng } from '@core/rng';
 import { litAsGround } from './grass';
@@ -35,7 +36,11 @@ export class Clippings {
 		g.setAttribute('position', new Float32BufferAttribute([-0.024, 0, 0, 0.024, 0, 0, 0.016, 0.012, 0.09, -0.024, 0, 0, 0.016, 0.012, 0.09, -0.016, 0.012, 0.09, -0.016, 0.012, 0.09, 0.016, 0.012, 0.09, 0, 0, 0.19], 3));
 		const material = new MeshLambertMaterial({ side: DoubleSide });
 		material.name = 'art:clippings';
-		material.onBeforeCompile = litAsGround;
+		material.onBeforeCompile = (shader) => {
+			joinAtmosphere(material, shader);
+			litAsGround(shader);
+		};
+		material.customProgramCacheKey = () => `ana-clippings:${atmosphereKey(material)}`;
 		this.mesh = new InstancedMesh(g, material, MAX);
 		this.mesh.instanceMatrix.setUsage(DynamicDrawUsage);
 		this.mesh.setColorAt(0, new Color(0xffffff));

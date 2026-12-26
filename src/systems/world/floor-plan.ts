@@ -1,12 +1,10 @@
+import { INDOOR_ROOMS } from './indoors';
 import type { RoomStateId } from '@core/types';
 import { type Rect, sillRect } from './geometry';
 import type { LivingInput } from './living';
 import { type BridgeLayout, bridgeLayout, disjoint, meets, without } from './river';
 import type { BlockDef, RoomDef, RoomStateDef } from './rooms';
 import { waystonesIn } from './waystones';
-
-/** Indoor rooms get flagstones instead of grass. */
-export const INDOOR_ROOMS: ReadonlySet<string> = new Set(['cellar', 'chapel']);
 
 /** Stable per-room, per-piece seed, so a room looks the same on every visit. */
 export function seedFor(roomId: string, key: string): number {

@@ -1,4 +1,5 @@
 import { bridgeIronGeometry } from '@art/loot';
+import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import { createMercy } from './mercy';
 import type { GuardianView } from './views';
@@ -32,7 +33,7 @@ export interface TrollView extends GuardianView {
  * also shows where it lands: a dark shadow ring on the deck and a red ring
  * closing on it. Sitting drops the club and the outline.
  */
-const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false });
+const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false, fog: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const ringGeometry = new RingGeometry(0.9, 1, 48);
 const discGeometry = new CircleGeometry(1, 32);
@@ -107,6 +108,8 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 	// Its own tell ring round its feet, as every enemy has.
 	const ring = new Mesh(ringGeometry, TELL);
+	// Over the fight's drawn strokes: a warning is never hidden by an effect.
+	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
 	ring.position.y = 0.03;
 	ring.visible = false;
@@ -122,6 +125,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	targetShadow.position.y = 0.02;
 	target.add(targetShadow);
 	const targetRing = new Mesh(ringGeometry, TELL);
+	targetRing.renderOrder = WARNING_ORDER;
 	targetRing.rotation.x = -Math.PI / 2;
 	targetRing.position.y = 0.035;
 	target.add(targetRing);

@@ -13,3 +13,4 @@ export { CLIP_NAMES, GAITS } from './heir/clips';
 export { BONES, type BoneName } from './heir/rig';
 export { buildShield, strapToArm } from './shield';
 export { kit } from './kit/index';
+export { cutFrames, dashLines, groundFrames, heavyFrames, MARKS, STROKE_ORDER, strokeMaterial, thrustFrames, WARNING_ORDER, type MarkKind } from './strokes';

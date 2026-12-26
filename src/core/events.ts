@@ -29,8 +29,8 @@ export interface GameEvents {
 	'home:answered': { generation: number; stay: boolean };
 	/** The heir has come home for good: the fireside scene starts and lasts `seconds` of game time, until `cinematic:ended` with id `home-fire`. `still` holds it on one picture. */
 	'home:fire': { giver: HeirLook; heir: HeirLook; tier: GiftTier; seconds: number; still: boolean };
-	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. */
-	'gift:blocked': { left: number; position: Vec3 };
+	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. `direction`: the way the heir is pushed, so the blow came from the opposite side. */
+	'gift:blocked': { left: number; position: Vec3; direction?: Vec3 };
 	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
 	'stash:opened': { stashId: string; roomId: RoomId; itemId: string; position: Vec3; hiddenBy: { name: string; generation: number; look: HeirLook } };
 
@@ -153,6 +153,8 @@ export interface GameEvents {
 	'fx:shake': { strength: number; durationMs: number };
 	'fx:rumble': { strong: number; weak: number; durationMs: number };
 	'fx:hitstop': { frames: number };
+	/** A puff of dust, seen and not heard: where a beaten enemy comes down and goes. */
+	'fx:puff': { position: Vec3; strength: number };
 
 	// Sound requests any system may emit (owner: audio/)
 	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */

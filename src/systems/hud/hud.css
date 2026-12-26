@@ -1264,24 +1264,28 @@
 	}
 }
 
-/* The shield an heir was given (#589): a mark for each blow it can still turn. */
+/* The shield an heir was given (#589): a mark for each blow it was made to turn, empty once it has. */
 .hud-shield {
 	display: flex;
-	gap: 0.25em;
-	color: #d9b27a;
+	gap: 0.1875em;
 }
 
 .hud-shield[hidden] {
 	display: none;
 }
 
+/* 9 by 10 pixels at the hearts' 3 px each. */
 .hud-shield-pip {
-	inline-size: 1.5em;
-	block-size: 1.5em;
-	fill-rule: evenodd;
-	stroke: #2a180e;
-	stroke-width: 1.2;
-	filter: drop-shadow(0 0.06em 0.08em #000);
+	position: relative;
+	inline-size: 1.6875em;
+	block-size: 1.875em;
+}
+
+.hud-shield-pip svg {
+	position: absolute;
+	inset: 0;
+	inline-size: 100%;
+	block-size: 100%;
 }
 
 .hud-shield-split {

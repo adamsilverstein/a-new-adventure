@@ -812,22 +812,25 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let along = 0;
 		switch (prop.kind) {
 			case 'pot': {
-				obj.add(kit.pot({ seed: seedOf(prop.id) }));
+				obj.add(kit.pot({ seed: seedOf(prop.id), ...habitat }));
 				c = collider(rapier.ColliderDesc.cylinder(0.37, 0.3), Layer.breakable, prop.x, 0.37, prop.z);
 				radius = 0.4;
 				height = 0.4;
 				break;
 			}
 			case 'crate': {
-				obj.add(kit.crate({ seed: seedOf(prop.id) }));
+				const crate = kit.crate({ seed: seedOf(prop.id), ...habitat });
+				obj.add(crate);
 				// Front and back, and across the lid, which is what the camera sees most of.
 				const split = new Group();
 				split.visible = false;
 				obj.add(split);
 				for (const face of [-1, 1]) crackPath(split, CRATE_CRACK, face * 0.465, 0.06, true, 0.012);
-				const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
-				lid.position.y = 0.866;
-				lid.rotation.x = -Math.PI / 2;
+				if (!crate.userData.open) {
+					const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
+					lid.position.y = 0.866;
+					lid.rotation.x = -Math.PI / 2;
+				}
 				cracks.push(split);
 				c = collider(rapier.ColliderDesc.cuboid(0.425, 0.425, 0.425), Layer.breakable, prop.x, 0.425, prop.z, rot);
 				radius = 0.5;
@@ -835,7 +838,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'barrel': {
-				obj.add(kit.barrel({ seed: seedOf(prop.id) }));
+				obj.add(kit.barrel({ seed: seedOf(prop.id), ...habitat }));
 				cracks.push(crackPath(obj, BARREL_CRACK, 0.39, 0.06, false, 0.05));
 				c = collider(rapier.ColliderDesc.cylinder(0.475, 0.36), Layer.breakable, prop.x, 0.475, prop.z);
 				radius = 0.45;

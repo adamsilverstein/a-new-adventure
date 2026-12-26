@@ -39,7 +39,7 @@ export const RUSSET: LeafRamp = { shade: 0x5a2a18, low: 0x8a3e20, leaf: 0xb85c28
 const ORCHARD: LeafRamp = { shade: 0x2e4a20, low: 0x44702c, leaf: 0x6c9a3a, sun: 0x98b848, top: 0xc0d060 };
 
 /** Mixes two colours. */
-function mix(a: number, b: number, t: number): number {
+export function mix(a: number, b: number, t: number): number {
 	const part = (s: number) => Math.round(((a >> s) & 255) + (((b >> s) & 255) - ((a >> s) & 255)) * t) << s;
 	return part(16) | part(8) | part(0);
 }

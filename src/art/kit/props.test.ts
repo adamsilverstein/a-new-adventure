@@ -2,7 +2,7 @@ import { Box3, Group, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { findCoplanar } from '../coplanar';
 import { kit } from './index';
-import { STASH_HINGE } from './props';
+import { BARREL_KINDS, CRATE_KINDS, POT_KINDS, STASH_HINGE } from './props';
 
 const triangles = (o: Object3D) => {
 	let n = 0;
@@ -23,25 +23,42 @@ describe('things to break', () => {
 	// Half-width and height of the solid each stands for (world/build.ts).
 	const solid = { pot: [0.33, 0.74], crate: [0.425, 0.85], barrel: [0.38, 0.95] } as const;
 
-	it.each(['pot', 'crate', 'barrel'] as const)('makes three kinds of %s, each inside its collider and budget', (kind) => {
-		const seen = new Set<string>();
-		for (const seed of [3, 1, 2]) {
-			const piece = builds[kind]({ seed });
-			const box = new Box3().setFromObject(piece);
-			const [half, tall] = solid[kind];
-			expect(box.max.x, `${seed}`).toBeLessThan(half + 0.06);
-			expect(box.min.x, `${seed}`).toBeGreaterThan(-half - 0.06);
-			// Front to back too: a tap or handle sticks out this way.
-			expect(box.max.z, `${seed} front`).toBeLessThan(half + 0.06);
-			expect(box.min.z, `${seed} back`).toBeGreaterThan(-half - 0.06);
-			expect(box.min.y).toBeGreaterThan(-0.01);
-			expect(box.max.y).toBeGreaterThan(tall - 0.05);
-			expect(box.max.y).toBeLessThan(tall + 0.15);
-			expect(triangles(piece)).toBeLessThan(900);
-			expect(fighting(piece)).toEqual([]);
-			seen.add(`${triangles(piece)} ${box.max.y.toFixed(3)}`);
+	const kinds = { pot: POT_KINDS, crate: CRATE_KINDS, barrel: BARREL_KINDS };
+	const every = (['pot', 'crate', 'barrel'] as const).flatMap((kind) => Array.from({ length: kinds[kind] }, (_, i) => [kind, i] as const));
+
+	// Every kind shares the plain one's collider, so none may stand outside it; what a kind holds may rise above.
+	it.each(every)('keeps %s kind %i inside its collider and budget, near home and far away', (kind, i) => {
+		const [half, tall] = solid[kind];
+		for (const habitat of [{ region: 'village', wild: 0 }, { region: 'forest', wild: 0.5 }, { region: 'river', wild: 1 }] as const) {
+			for (const seed of [i + kinds[kind], i + kinds[kind] * 6]) {
+				const at = `${habitat.region} ${seed}`;
+				const piece = builds[kind]({ seed, ...habitat });
+				const box = new Box3().setFromObject(piece);
+				// Grass at the foot may lean out a little further than the piece.
+				const slack = habitat.wild ? 0.16 : 0.07;
+				expect(Math.max(box.max.x, -box.min.x, box.max.z, -box.min.z), at).toBeLessThan(half + slack);
+				expect(box.min.y, at).toBeGreaterThan(-0.05);
+				expect(box.max.y, at).toBeGreaterThan(tall * 0.6);
+				expect(box.max.y, at).toBeLessThan(tall + 0.8);
+				expect(triangles(piece), at).toBeLessThan(1500);
+				expect(fighting(piece), at).toEqual([]);
+			}
 		}
-		expect(seen.size).toBe(3);
+	});
+
+	it('gives every kind its own outline', () => {
+		for (const kind of ['pot', 'crate', 'barrel'] as const) {
+			const seen = Array.from({ length: kinds[kind] }, (_, i) => {
+				const piece = builds[kind]({ seed: i + kinds[kind] });
+				return `${triangles(piece)} ${new Box3().setFromObject(piece).max.y.toFixed(2)}`;
+			});
+			expect(new Set(seen).size, kind).toBe(kinds[kind]);
+		}
+	});
+
+	it('makes the same piece from the same seed', () => {
+		const box = () => new Box3().setFromObject(kit.pot({ seed: 11, region: 'river', wild: 0.8 }));
+		expect(box()).toEqual(box());
 	});
 
 	it('keeps the crate and barrel inside the cracks world/ draws on them', () => {

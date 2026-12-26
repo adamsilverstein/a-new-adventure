@@ -129,6 +129,33 @@ describe('recorded samples (#474)', () => {
 		expect(made.some((s) => s.buffer === d4)).toBe(false);
 	});
 
+	it('plays the death sting on the music\'s instruments once every one has loaded, in every key, inside its length budget', () => {
+		const def = cueDef('fallen')!;
+		const ids = Object.keys(MUSIC_SAMPLE_URLS);
+		for (let generation = 1; generation <= CHIME_CYCLE; generation++) {
+			const fake = new FakeAudioContext();
+			const ac = fake.asContext();
+			const load = (id: string) => sampleBank(ac).set(id, ac.createBuffer(1, Math.round((SAMPLES as Record<string, SampleRecipe>)[id]!.length * 8000), 8000));
+			for (const id of ids.slice(1)) load(id);
+			let now = 0;
+			const e = new AudioEngine(DEFAULT_SETTINGS, { target: null, create: () => ac, random: () => 0.5, key: () => chimeKey(generation), clock: () => now });
+			e.play('ui-move', { gain: 0 });
+			const recorded = (from: number) => fake.sources.slice(from).filter((s) => ids.some((id) => sampleBank(ac).get(id) === s.buffer));
+			let from = fake.sources.length;
+			e.play('fallen');
+			expect(fake.sources.length, 'the code-built sting').toBeGreaterThan(from);
+			expect(recorded(from), 'one instrument note still missing').toHaveLength(0);
+			load(ids[0]!);
+			now = 10;
+			from = fake.sources.length;
+			e.play('fallen');
+			// Five clarinet notes, five on the guitar and the violin's one.
+			expect(recorded(from), `generation ${generation}`).toHaveLength(11);
+			expect(fake.sources.slice(from).filter((s) => s.kind === 'buffer')).toHaveLength(11);
+			expect(Math.max(...fake.sources.slice(from).map((s) => s.stopped!)), `generation ${generation} length`).toBeLessThanOrEqual(def.maxLength);
+		}
+	});
+
 	it('leaves a file that will not fetch or decode on the code-built sound', async () => {
 		const fake = new FakeAudioContext();
 		const bank = new SampleBank(fake.asContext(), { nothing: 'not a url' });

@@ -141,19 +141,33 @@ Build a new one with `Figure` (`villagers/figure.ts`), in `grownups.ts` or `chil
 - Keep red capes for the family, and leave villagers without an outline, which is for enemies.
 - Budget: 3,700 triangles (tested), one draw call.
 
+### The living ground (`kit/living/`, [#578](https://github.com/adamsilverstein/a-new-adventure/issues/578))
+
+Outdoor floors, what grows on them and the water. Built fresh for each room and disposed with it, unlike the cached kit pieces.
+
+| File | What |
+|---|---|
+| `field.ts` | `groundField(layout)`: wear, mud, shade, edge and growth on a 0.25 m grid. Paths are routed between the exits and round what blocks them. Same seed, same ground |
+| `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
+| `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
+| `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `clippings.ts` | The pool of cut blades |
+| `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
+
+`art/wind.ts` holds the one wind they share. world/ alone calls `advanceWind`; anything else that should move with it binds `WIND` and uses `windGust()` from `WIND_GLSL`. `windStrength` is 0 for reduced motion, which stills grass and water alike.
+
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
 Same rules as the kit above, but **not** exported from `@art/index` or `kit/index`: the river loads after the title card (M3a definition of done), so world/ imports it on demand. A test fails if either index starts importing it.
 
 ```ts
-const { riverKit, animateWater } = await import('@art/kit/river/index');
-const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
-// each frame: animateWater(stream, t)
+const { riverKit } = await import('@art/kit/river/index');
+const piece = riverKit.water({ w: 8, d: 3, seed });   // { group, along, stones }
 ```
 
 | Piece | Notes |
 |---|---|
-| `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken froth at the banks; `flow` is the current's faint streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river; the current then runs between banked ends and never slides out past an open one. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
+| `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, along, stones }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Drawn by `streamMaterial` (see The living ground), which needs `along` (the current's axis) and `stones` for its map. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
 | `sandbar` | Silt bar for a `silted` state: rippled sand, driftwood, pebbles, reeds |
 | `reeds`, `willow`, `willows` | Reed beds with cattails and plumes (an `overgrown` channel), a weeping willow of arching fronds and leafy strands, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |

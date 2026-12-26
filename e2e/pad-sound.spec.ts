@@ -45,7 +45,7 @@ async function addPad(page: Page): Promise<void> {
 async function bootQuietly(page: Page, kingdom: string): Promise<CDPSession> {
 	await addPad(page);
 	const cdp = await page.context().newCDPSession(page);
-	await page.goto(`/?seed=1&fresh=1&kingdom=${kingdom}&renderer=none`);
+	await page.goto(`/?seed=1&fresh=1&title=0&kingdom=${kingdom}&renderer=none`);
 	await expect.poll(() => quiet<boolean>(cdp, `window.__game?.ready === true && window.__game.events.includes('intro:finished')`), { timeout: 45_000 }).toBe(true);
 	return cdp;
 }
@@ -137,7 +137,7 @@ test('a stick tilt first spends nothing: the first button after it still tries t
 test('Y skipping the first card shows the hint instead of closing the card under it (#418)', async ({ page }) => {
 	await addPad(page);
 	const cdp = await page.context().newCDPSession(page);
-	await page.goto('/?seed=1&fresh=1&kingdom=pad-sound-y&renderer=none');
+	await page.goto('/?seed=1&fresh=1&title=0&kingdom=pad-sound-y&renderer=none');
 	await expect.poll(() => quiet<boolean>(cdp, 'window.__game?.ready === true && window.__game.hud.card === true'), { timeout: 45_000 }).toBe(true);
 	// Past the half second after which Interact skips the card.
 	await quiet(cdp, 'new Promise((r) => setTimeout(r, 700))');

@@ -59,9 +59,21 @@ export const test = base.extend({
 	},
 });
 
-/** `page.goto` for the game. Every page already has the gamepad stub; this stays as the one name for a game load. */
+/**
+ * `page.goto` for the game, past the title screen if the page opens on it (#580): neither ?skipIntro=1 nor ?title=0.
+ * Every page already has the gamepad stub.
+ */
 export async function gotoGame(page: Page, url: string): Promise<void> {
 	await page.goto(url);
+	const query = new URL(url, 'http://localhost').searchParams;
+	if (!query.has('skipIntro') && query.get('title') !== '0') await passTitle(page);
+}
+
+/** Press start on the title from the page itself, so no device, focus or user activation is set for the spec that follows. */
+export async function passTitle(page: Page): Promise<void> {
+	await page.waitForFunction(() => document.querySelector('#title-start') !== null);
+	await page.evaluate(() => document.querySelector<HTMLButtonElement>('#title-start')!.click());
+	await page.waitForFunction(() => document.querySelector('#title-screen') === null);
 }
 
 /**

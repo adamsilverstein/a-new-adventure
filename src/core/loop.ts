@@ -45,6 +45,12 @@ export class GameTime {
 		this.hitStopRemaining -= used;
 		return realSeconds - used;
 	}
+
+	/** Spend one whole step of hit-stop, for steps taken by hand. What rounding leaves of the last one is no pause, and would cost a step of its own. */
+	stepHitStop(): void {
+		const left = this.hitStopRemaining - this.fixedDt;
+		this.hitStopRemaining = left < 1e-9 ? 0 : left;
+	}
 }
 
 export class FixedLoop {
@@ -110,7 +116,7 @@ export class FixedLoop {
 		for (let i = 0; i < steps; i++) {
 			this.callbacks.beginFrame?.(this.time.fixedDt * 1000);
 			if (this.time.inHitStop) {
-				this.time.consumeHitStop(this.time.fixedDt);
+				this.time.stepHitStop();
 				continue;
 			}
 			this.callbacks.step(this.time.fixedDt);

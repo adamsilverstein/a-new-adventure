@@ -45,7 +45,7 @@ describe('the tank\'s view', () => {
 		view.setTelegraph(1);
 		// An heir whose middle is outside the rim is not touched.
 		const safe = T.melee!.hitRadius + 0.45;
-		expect(rings().map((m) => m.scale.x)).toEqual([safe, safe, safe]);
+		expect(rings().map((m) => m.scale.x)).toEqual([safe, safe, safe, safe]);
 		view.setTelegraph(null);
 		expect(rings()).toHaveLength(0);
 	});

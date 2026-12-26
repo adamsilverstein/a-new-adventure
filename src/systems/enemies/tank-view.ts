@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, CircleGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { AdditiveBlending, BufferAttribute, CircleGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
 import { type Inked, KEELBACK, type KeelbackModel, keelbackModel } from '@art/creatures/index';
 import { materials } from '@art/materials';
 import type { Brain } from './ai';
@@ -14,7 +14,10 @@ export function prepareTankModel(): void {
 /** The lamp's glass is drawn unlit, so it is the one thing on the river that no dark hides. */
 const GLASS = new MeshBasicMaterial({ vertexColors: true });
 const POOL = new MeshBasicMaterial({ color: 0xff9a3c, vertexColors: true, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false });
-const ZONE = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.3, depthWrite: false });
+// Pale, and a pale line inside the red rim: red on grass is one grey without colour, and these are lit in the darkest room.
+const ZONE = new MeshBasicMaterial({ color: 0xffb98a, transparent: true, opacity: 0.42, depthWrite: false });
+const LIP = new MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.95, depthWrite: false });
+const lipGeometry = new RingGeometry(0.93, 0.965, 48);
 /** Bright in the middle, nothing at the edge. */
 const poolGeometry = once(() => {
 	const g = new CircleGeometry(1, 28);
@@ -51,7 +54,7 @@ const POSE = {
 	walk: { lift: 0, pitch: 0, raise: -0.2, fold: 0, tilt: -0.05, rate: 7 },
 	/** Holding the boat down hard: a dash strike won't shift it. */
 	brace: { lift: -0.26, pitch: 0.05, raise: 0, fold: 0.85, tilt: 0.03, rate: 16 },
-	rear: { lift: 0.2, pitch: -0.26, raise: -1.85, fold: -0.1, tilt: -0.08, rate: 7 },
+	rear: { lift: 0.2, pitch: -0.26, raise: -1.95, fold: -0.6, tilt: -0.08, rate: 7 },
 	slam: { lift: -0.08, pitch: 0.2, raise: 0.3, fold: 0.15, tilt: -0.1, rate: 45 },
 	/** The claw stuck fast, and the boat gaping: strike now. */
 	stuck: { lift: -0.12, pitch: 0.12, raise: 0.28, fold: 0.15, tilt: -0.5, rate: 14 },
@@ -143,13 +146,15 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	const safe = melee.hitRadius + HEIR_RADIUS;
 	const zone = flat(new Mesh(shadowGeometry, ZONE), 0.025);
 	const rim = flat(new Mesh(ringGeometry, TELL), 0.03);
+	const lip = flat(new Mesh(lipGeometry, LIP), 0.032);
 	const ring = flat(new Mesh(ringGeometry, TELL), 0.035);
-	for (const part of [zone, rim, ring]) {
+	for (const part of [zone, rim, lip, ring]) {
 		part.position.z = reach;
 		part.visible = false;
 	}
 	rim.scale.setScalar(safe);
-	group.add(shadow, pool, zone, rim, ring);
+	lip.scale.setScalar(safe);
+	group.add(shadow, pool, zone, rim, lip, ring);
 
 	const splinters = new InstancedMesh(m.plank, materials.vertex, SPLINTERS);
 	splinters.name = 'enemy:splinters';
@@ -215,7 +220,7 @@ export function createTankView(tuning: EnemyTuning): TankView {
 		},
 		setTelegraph(progress) {
 			telegraph = progress;
-			zone.visible = rim.visible = ring.visible = progress !== null;
+			zone.visible = rim.visible = lip.visible = ring.visible = progress !== null;
 			if (progress === null) return;
 			// The zone fills as the ring closes on its rim: full is when it lands.
 			zone.scale.setScalar(Math.max(0.01, safe * progress));

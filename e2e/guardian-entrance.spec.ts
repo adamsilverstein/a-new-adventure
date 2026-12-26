@@ -48,9 +48,14 @@ for (const [room, form, name] of [
 		await boot(page, `entrance-${form}`);
 		const first = await walkIn(page, room);
 		expect(first).toMatchObject({ form, entrance: { kind: 'full' }, cinematic: 'guardian-entrance' });
-		await step(page, 2.2);
-		await expect(page.locator('.guardian-title p')).toHaveText(name);
-		await expect(page.locator('.hud-guardian-name')).toBeHidden();
+		// Read in the same breath as the step: on a slow machine the shot is over before a second look.
+		const during = await page.evaluate(() => {
+			window.__game!.step(Math.max(0, Math.round(((2200 - (window.__game as Hook).guardian!.entrance!.ms) * 60) / 1000)));
+			const title = document.querySelector('.guardian-title p')!;
+			const bar = document.querySelector('.hud-guardian-name');
+			return { title: title.textContent, titleShown: title.checkVisibility(), barShown: bar?.checkVisibility({ visibilityProperty: true }) ?? false };
+		});
+		expect(during).toEqual({ title: name, titleShown: true, barShown: false });
 
 		await step(page, 1.5);
 		await expect(page.locator('.guardian-title')).toBeHidden();
@@ -155,15 +160,21 @@ test.describe('with reduced motion', () => {
 	test('it is one still picture', async ({ page }) => {
 		await boot(page, 'entrance-calm');
 		expect((await walkIn(page, 'guardian-glade')).entrance.kind).toBe('still');
-		const seen = await page.evaluate(() => {
-			const g = window.__game as Hook & { camera: { position: object } };
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Hook;
 			const at: string[] = [];
-			for (let i = 0; i < 5; i++) {
-				g.step(15);
-				at.push(JSON.stringify(g.camera.position));
+			// The camera only moves as a frame is drawn; the first is still the room's own.
+			await new Promise(requestAnimationFrame);
+			while (g.cinematic) {
+				await new Promise(requestAnimationFrame);
+				if (g.cinematic) at.push(JSON.stringify(g.ctx.camera.position));
+				g.step(6);
 			}
-			return new Set(at).size;
+			await new Promise(requestAnimationFrame);
+			return { frames: at.length, places: new Set(at).size, after: at.includes(JSON.stringify(g.ctx.camera.position)) };
 		});
-		expect(seen).toBe(1);
+		expect(seen.frames).toBeGreaterThan(3);
+		// One place for all of it, and another once it is over.
+		expect(seen).toMatchObject({ places: 1, after: false });
 	});
 });

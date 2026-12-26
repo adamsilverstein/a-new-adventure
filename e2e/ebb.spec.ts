@@ -30,6 +30,24 @@ async function boot(page: Page, kingdom: string): Promise<void> {
 	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
 }
 
+test('a life that has met an ambush sees no river draw back', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootGame(page, 'ebb-other', 'room=willow-gate');
+	const armed = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		const visit = async () => {
+			g.do('enterRoom', 'stepping-stones');
+			g.do('enterRoom', 'willow-gate', 'east');
+			for (let i = 0; i < 20 && !g.ebb.armed; i++) await new Promise((r) => setTimeout(r, 250));
+			return g.ebb.armed;
+		};
+		const before = await visit();
+		g.emit('surprise:started', { event: 'ambush', roomId: 'willow-gate', generation: 1 });
+		return [before, g.ebb.armed, await visit()];
+	});
+	expect(armed).toEqual(['willow-gate', null, null]);
+});
+
 /** Start it and play on to a phase. */
 const playTo = (page: Page, phase: string) =>
 	page.evaluate((phase) => {

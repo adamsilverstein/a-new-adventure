@@ -36,6 +36,8 @@ interface Ebb {
 
 const WAVE_ID = 'ebb:wave';
 const CHEST_ID = 'ebb-wreck';
+/** The least edge light that parts the heir from the mud. A room whose light gives them more keeps its own. */
+const EDGE = { strength: 2.9, power: 1.8 };
 
 /**
  * ebb/ (#588): the river draws back. In a room whose river runs its whole length, the water drains
@@ -316,8 +318,8 @@ export function createEbbSystem(): GameSystem {
 		if (!on && !rim) return;
 		rim ??= { strength: RIM.rimStrength.value, power: RIM.rimPower.value };
 		lit = Math.min(1, Math.max(0, lit + (on ? dt : -dt) / 0.8));
-		RIM.rimStrength.value = rim.strength * (1 + 1.2 * lit);
-		RIM.rimPower.value = rim.power * (1 - 0.35 * lit);
+		RIM.rimStrength.value = rim.strength + Math.max(0, EDGE.strength - rim.strength) * lit;
+		RIM.rimPower.value = rim.power + Math.min(0, EDGE.power - rim.power) * lit;
 		if (!on && lit === 0) rim = null;
 	}
 	/** Before the next room lights itself. */
@@ -392,6 +394,13 @@ export function createEbbSystem(): GameSystem {
 				clearAway();
 				stage?.dispose();
 				stage = null;
+			});
+			// surprises/ does the same when the river draws back.
+			c.bus.on('surprise:started', ({ event, generation }) => {
+				if (event === 'ebb') return;
+				armed = null;
+				slice().other = generation;
+				c.kingdom.save();
 			});
 			c.bus.on('player:died', () => end(false));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));

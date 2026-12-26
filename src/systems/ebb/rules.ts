@@ -181,9 +181,11 @@ export const strandedAt = (roomId: RoomId, stateId: RoomStateId): Spot[] => [7.4
 export interface EbbSlice {
 	/** The last life it happened in, or null. */
 	last: number | null;
+	/** The last life that met another surprise (#588) instead: one big one in a life. */
+	other?: number;
 	/** Times an heir has walked into each room it can happen in. */
 	seen: Record<RoomId, number>;
 }
 
-/** Whether it may happen now: once the family has seen this river run, and never two lives in a row. */
-export const due = (s: EbbSlice, roomId: RoomId, generation: number): boolean => (s.seen[roomId] ?? 0) >= 1 && (s.last === null || generation - s.last >= EBB.every);
+/** Whether it may happen now: once the family has seen this river run, never two lives in a row, and not in a life that has had its surprise. */
+export const due = (s: EbbSlice, roomId: RoomId, generation: number): boolean => (s.seen[roomId] ?? 0) >= 1 && s.other !== generation && (s.last === null || generation - s.last >= EBB.every);

@@ -138,6 +138,9 @@ it('waits for a second visit, and never comes two lives in a row', () => {
 	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 3)).toBe(false);
 	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 4)).toBe(false);
 	expect(due({ last: 3, seen: { 'willow-gate': 4 } }, 'willow-gate', 5)).toBe(true);
+	// An ambush had this life; the next is free.
+	expect(due({ last: null, other: 2, seen: { 'willow-gate': 1 } }, 'willow-gate', 2)).toBe(false);
+	expect(due({ last: null, other: 2, seen: { 'willow-gate': 1 } }, 'willow-gate', 3)).toBe(true);
 	expect(reachOf('willow-gate', 'flooded')).toBeNull();
 	expect(reachOf('village', 'base')).toBeNull();
 });

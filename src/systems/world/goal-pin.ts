@@ -1,0 +1,143 @@
+import { ExtrudeGeometry, Group, Mesh, Plane, Quaternion, Raycaster, Shape, Vector2, Vector3, type Camera } from 'three';
+import type { WorldMaterials } from './materials';
+import { PIN_EDGE, pinPoint, type ScreenBox } from './tell-pins';
+
+/** Pins on the edge float at this height, like the door-tell pins. */
+const PIN_HEIGHT = 1.5;
+/** Half the star and its arrow on screen, normalised, for keeping off the HUD. */
+const HALF = { x: 0.07, y: 0.11 };
+/** How finely the edge is searched for a clear spot, normalised. */
+const SEARCH_STEP = 0.04;
+
+/** Where the star goes: over its target, or on the screen's edge with an arrow towards it. */
+export interface GoalAt {
+	x: number;
+	y: number;
+	edge: boolean;
+}
+
+const covers = (p: { x: number; y: number }, b: ScreenBox) => p.x + HALF.x > b.x0 && p.x - HALF.x < b.x1 && p.y + HALF.y > b.y0 && p.y - HALF.y < b.y1;
+
+/**
+ * The spot nearest `at` that no box covers: `at` itself, else the nearest clear spot along the edge the other
+ * pins ride. With every spot covered it stays at `at`. A target in view but under the HUD goes to the edge too.
+ */
+export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: number = PIN_EDGE.bottom): GoalAt {
+	const clear = (p: { x: number; y: number }) => !boxes.some((b) => covers(p, b));
+	if (at.edge) at = { ...at, y: Math.max(at.y, -bottom) };
+	if (clear(at)) return at;
+	let best: GoalAt = at;
+	let distance = Infinity;
+	const consider = (x: number, y: number) => {
+		const d = Math.hypot(x - at.x, y - at.y);
+		if (d < distance && clear({ x, y })) {
+			best = { x, y, edge: true };
+			distance = d;
+		}
+	};
+	for (let x = -PIN_EDGE.x; x <= PIN_EDGE.x; x += SEARCH_STEP) {
+		consider(x, PIN_EDGE.y);
+		consider(x, -bottom);
+	}
+	for (let y = -bottom; y <= PIN_EDGE.y; y += SEARCH_STEP) {
+		consider(-PIN_EDGE.x, y);
+		consider(PIN_EDGE.x, y);
+	}
+	return best;
+}
+
+export interface GoalPin {
+	group: Group;
+	/** Where the star wants to be this frame. */
+	aim(camera: Camera): GoalAt;
+	/** Draw it there, or hide it. */
+	place(at: GoalAt | null, camera: Camera): void;
+	animate(t: number): void;
+	dispose(): void;
+}
+
+function starShape(r: number): Shape {
+	const shape = new Shape();
+	for (let i = 0; i < 10; i++) {
+		const a = Math.PI / 2 + (i * Math.PI) / 5;
+		const d = i % 2 ? r * 0.45 : r;
+		if (i === 0) shape.moveTo(Math.cos(a) * d, Math.sin(a) * d);
+		else shape.lineTo(Math.cos(a) * d, Math.sin(a) * d);
+	}
+	return shape.closePath() as Shape;
+}
+
+/** An arrowhead just outside the star, pointing up; `grow` makes its rim. */
+function arrowShape(grow: number): Shape {
+	const shape = new Shape();
+	shape.moveTo(0, 1.2 + grow * 1.6);
+	shape.lineTo(-0.3 - grow * 1.5, 0.76 - grow);
+	shape.lineTo(0.3 + grow * 1.5, 0.76 - grow);
+	return shape.closePath() as Shape;
+}
+
+/**
+ * The goal's star (#571): the map's own mark, shown in play once the player seems lost. It stands over the
+ * door or prop that leads on, or rides the screen's edge with an arrow towards it, as a door tell's pin does.
+ * A star, where exits have a plain arrow and changed rooms their icon, so it reads by shape.
+ */
+export function buildGoalPin(mats: WorldMaterials, target: { x: number; y: number; z: number }): GoalPin {
+	const group = new Group();
+	group.name = 'goal-pin';
+	group.visible = false;
+	const flat = { depth: 0.02, bevelEnabled: false };
+	const star = new Group();
+	const face = new Mesh(new ExtrudeGeometry(starShape(0.42), flat), mats.goalStar);
+	const rim = new Mesh(new ExtrudeGeometry(starShape(0.6), flat), mats.goalRim);
+	rim.position.z = -0.03;
+	star.add(rim, face);
+	const holder = new Group();
+	const arrow = new Mesh(new ExtrudeGeometry(arrowShape(0), flat), mats.goalStar);
+	const arrowRim = new Mesh(new ExtrudeGeometry(arrowShape(0.1), flat), mats.goalRim);
+	arrowRim.position.z = -0.03;
+	holder.add(arrowRim, arrow);
+	group.add(holder, star);
+	// Over the other pins; each rim under its own face.
+	rim.renderOrder = arrowRim.renderOrder = 10;
+	face.renderOrder = arrow.renderOrder = 11;
+
+	const spot = new Vector3(target.x, target.y, target.z);
+	const ndc = new Vector3();
+	const ray = new Raycaster();
+	const plane = new Plane(new Vector3(0, 1, 0), -PIN_HEIGHT);
+	const hit = new Vector3();
+	const screen = new Vector2();
+	const toward = new Vector3();
+	const turn = new Quaternion();
+	const FACING = new Vector3(0, 0, 1);
+	return {
+		group,
+		animate: (t) => {
+			star.position.y = 0.08 * Math.sin(t * 3);
+		},
+		aim(camera) {
+			ndc.copy(spot).project(camera);
+			const pinned = pinPoint(ndc, ndc.z > 1);
+			return pinned ? { x: pinned.x, y: pinned.y, edge: true } : { x: ndc.x, y: ndc.y, edge: false };
+		},
+		place(at, camera) {
+			group.visible = false;
+			if (!at) return;
+			if (at.edge) {
+				ray.setFromCamera(screen.set(at.x, at.y), camera);
+				if (!ray.ray.intersectPlane(plane, hit)) return;
+				group.position.copy(hit);
+				// Flat to the screen like the star, turned the way the target lies as the camera sees it.
+				toward.subVectors(spot, hit).applyQuaternion(turn.copy(camera.quaternion).invert());
+				holder.quaternion.copy(camera.quaternion).multiply(turn.setFromAxisAngle(FACING, Math.atan2(-toward.x, toward.y)));
+			} else group.position.copy(spot);
+			holder.visible = at.edge;
+			star.quaternion.copy(camera.quaternion);
+			group.visible = true;
+		},
+		dispose() {
+			group.removeFromParent();
+			group.traverse((o) => o instanceof Mesh && o.geometry.dispose());
+		},
+	};
+}

@@ -103,8 +103,8 @@ test.describe('the next goal', () => {
 		await expect.poll(async () => (await minimap(page)).goal).toEqual({ seal: 'river-seal', room: null, way: { room: 'seal-stone', side: 'west' }, edge: null });
 
 		await breakSeal(page, 'river-seal');
-		await expect.poll(async () => (await minimap(page)).goal).toEqual({ seal: null, room: null, way: null, edge: null });
-		// The ways stay: there is still river to see.
+		// No seal left: the star is on the nearest way, since there is still river to see (#571).
+		await expect.poll(async () => (await minimap(page)).goal).toEqual({ seal: null, room: null, way: { room: 'seal-stone', side: 'west' }, edge: null });
 		expect(waysOf(await minimap(page), 'seal-stone')).toEqual(['west']);
 	});
 
@@ -142,10 +142,11 @@ test.describe('the next goal', () => {
 
 		await breakSeal(page, 'river-seal');
 		await openMap(page);
-		await expect(line).toHaveText('Every seal is broken. The road is yours to wander.');
-		// No star on the map, so none beside the line.
-		await expect(line.locator('svg')).toHaveCount(0);
-		await expect(page.locator('.map-grid [data-goal]')).toHaveCount(0);
+		await expect(line).toHaveText('Every seal is broken. A way not yet taken leads on from the village square.');
+		// The star goes to the nearest way (#571). With nothing left it goes too: e2e/pointer.spec.ts.
+		await expect(line.locator('svg')).toHaveCount(1);
+		await expect(village.locator('.map-way[data-goal]')).toHaveAttribute('data-side', 'east');
+		await expect(village).toHaveAccessibleName(/The nearest one leads east\./);
 	});
 });
 

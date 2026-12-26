@@ -15,6 +15,15 @@ describe('SettingsStore', () => {
 		expect(new SettingsStore(storage, bus).get().gameSpeed).toBe(0.5);
 	});
 
+	it('keeps the pointer choice across sessions, on by default, and ignores a bad value (#571)', () => {
+		const storage = new MemoryStorage();
+		expect(new SettingsStore(storage, new EventBus()).get().pointer).toBe(true);
+		new SettingsStore(storage, new EventBus()).set({ pointer: false });
+		expect(new SettingsStore(storage, new EventBus()).get().pointer).toBe(false);
+		storage.setItem('ana:settings', JSON.stringify({ pointer: 'no' }));
+		expect(new SettingsStore(storage, new EventBus()).get().pointer).toBe(true);
+	});
+
 	it('keeps the minimap choice across sessions, off by default, and ignores a bad value (#193)', () => {
 		const storage = new MemoryStorage();
 		expect(new SettingsStore(storage, new EventBus()).get().minimap).toBe(false);

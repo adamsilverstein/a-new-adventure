@@ -16,6 +16,8 @@ export function registerSettingsStrings(): void {
 		'settings.colourSafe.hint': 'Tells use shape, pattern and brightness as well as colour. On, they also avoid red and green.',
 		'settings.minimap': 'Always show the minimap',
 		'settings.minimap.hint': 'Off, the minimap shows for a moment on entering each room.',
+		'settings.pointer': 'Show the way when I seem lost',
+		'settings.pointer.hint': 'After a while with nothing new, a star points to the next goal.',
 		'settings.screenShake': 'Screen shake',
 		'settings.shakeStrength': 'Shake strength',
 		'settings.rumble': 'Controller rumble',
@@ -121,7 +123,10 @@ export function registerSettingsStrings(): void {
 		'map.goal': 'Next: break the seal.',
 		'map.goal.forest': 'Next: break the forest seal.',
 		'map.goal.river': 'Next: break the river seal.',
-		'map.goal.done': 'Every seal is broken. The road is yours to wander.',
+		'map.goal.seals': 'Every seal is broken.',
+		// Nothing left to find (#571), then the same with rooms unseen behind doors a later generation may open.
+		'map.goal.done': 'You have seen every room and broken every seal. The castle is still to come.',
+		'map.goal.shut': 'Every seal is broken. The rooms not yet seen are shut off for now.',
 		// The goal line with where the mark is. {goal} is one of the map.goal lines above.
 		'map.goal.known': '{goal} It waits in the {room}.',
 		'map.goal.way': '{goal} A way not yet taken leads on from the {room}.',
@@ -129,6 +134,7 @@ export function registerSettingsStrings(): void {
 		'map.way': 'A way not yet taken leads {sides}',
 		'map.goal.here': 'The next seal is here',
 		'map.goal.leads': 'The way to the next seal leads {side}',
+		'map.goal.leads.nearest': 'The nearest one leads {side}',
 		'map.side.north': 'north',
 		'map.side.south': 'south',
 		'map.side.east': 'east',

@@ -19,7 +19,8 @@ import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
 import { createMercy } from './mercy';
 import type { TrollState } from './troll';
-import type { StagForm } from './tuning';
+import { placeSweepRing } from './sweep-ring';
+import { FORMS, type StagForm } from './tuning';
 
 /**
  * The Old Stag and its fawn, on the models in src/art/creatures, posed on a rig
@@ -90,6 +91,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 		outline.name = 'guardian:outline';
 		// After every body, so on a faded guardian it stays a rim and doesn't show through.
 		outline.renderOrder = 1;
+		outline.userData.cutawayRim = true;
 		outlines.push(outline);
 		pivot.add(outline, body);
 		parent.add(pivot);
@@ -231,7 +233,11 @@ export function createGuardianView(form: StagForm): GuardianView {
 
 			// Telegraph: red pulse, a closing ring, all on top of the pose.
 			ring.visible = tell !== null;
-			if (tell !== null) ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
+			if (tell !== null) {
+				ring.position.z = 0;
+				ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
+				if (state === 'sweep-tell') placeSweepRing(ring, FORMS[form].sweep, tell);
+			}
 			if (flashLeft > 0) {
 				hide.emissive.setHex(FLASH_WHITE);
 				hide.emissiveIntensity = 1;

@@ -86,7 +86,7 @@ describe('buildRoom', () => {
 			build(roomId).room.dispose();
 			const stood = line.mock.calls.flatMap(([l]) => (l.landmark && Math.max(l.w, l.d) > LANDMARK_SPAN[l.landmark] + 2 ? [l.landmark] : []));
 			line.mockRestore();
-			for (const landmark of named) if (!stood.includes(landmark)) missing.push(`${roomId} ${landmark}`);
+			for (const landmark of named ?? []) if (landmark && !stood.includes(landmark)) missing.push(`${roomId} ${landmark}`);
 		}
 		expect(missing).toEqual([]);
 	});

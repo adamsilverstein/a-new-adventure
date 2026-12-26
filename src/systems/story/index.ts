@@ -28,6 +28,9 @@ const TROLL_LINE_Y = 3.5;
 /** Reading time for a bark: a base plus a little per character, within bounds. */
 export const barkMs = (text: string): number => Math.min(7000, Math.max(2500, 1500 + 60 * text.length));
 
+/** A guardian's line as it yields stays longer: the player has the choice to read at the same time (#609). */
+const YIELD_MS = 8000;
+
 export interface StorySlice {
 	fired: Record<string, FiredRecord>;
 	/** This generation's chronicle line, so a reload shows the same one instead of firing another. */
@@ -78,7 +81,7 @@ export function createStorySystem(storylets: readonly Storylet[] = STORYLETS): G
 			text,
 			speaker,
 			position,
-			durationMs: channel === 'chronicle' ? CHRONICLE_MS : barkMs(text),
+			durationMs: channel === 'chronicle' ? CHRONICLE_MS : s.when.moment === 'yield' ? YIELD_MS : barkMs(text),
 			channel,
 		});
 		shown.push({ id: s.id, channel: s.channel, speaker, text });

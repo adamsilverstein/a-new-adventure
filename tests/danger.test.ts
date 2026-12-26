@@ -1,3 +1,4 @@
+import type { HitInfo } from '@core/entities';
 import { Scene } from 'three';
 import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
@@ -39,6 +40,8 @@ function setup(seed = 7, storage = new MemoryStorage()) {
 	return { nextHeir, kingdom, run, enter, breakSeal, find, foes };
 }
 
+const BLOW: HitInfo = { attackerId: 'player', amount: 9, direction: { x: 1, y: 0, z: 0 }, knockback: 4, position: { x: 0, y: 0, z: 0 } };
+
 describe('rising danger (#569)', () => {
 	it('counts only items the catalogue has', () => {
 		for (const id of DANGER.majorItems) expect(itemDef(id), id).toBeDefined();
@@ -68,7 +71,7 @@ describe('rising danger (#569)', () => {
 	it('does not refill a room the heir already fought through when the danger rises mid-run', () => {
 		const s = setup();
 		s.enter('mushroom-ring');
-		for (const f of s.foes()) f.onDeath?.({} as never);
+		for (const f of s.foes()) f.onDeath?.(BLOW);
 		s.breakSeal('seal-stone');
 		s.find(...DANGER.majorItems);
 		expect(s.enter('woodcutter-camp').length).toBeGreaterThan(3);
@@ -108,7 +111,7 @@ describe('rising danger (#569)', () => {
 		const s = setup();
 		s.breakSeal('seal-stone');
 		s.enter('mushroom-ring');
-		s.foes().find((f) => f.id === 'mushroom-ring:danger-1')!.onDeath?.({} as never);
+		s.foes().find((f) => f.id === 'mushroom-ring:danger-1')!.onDeath?.(BLOW);
 		expect(s.enter('mushroom-ring')).toHaveLength(2);
 	});
 });

@@ -1,4 +1,5 @@
 import { EventBus } from './bus';
+import { watchCalm } from './calm';
 import type { GameContext, GameSystem } from './context';
 import { Debug } from './debug';
 import { Entities, newRunState } from './entities';
@@ -155,7 +156,7 @@ export async function createGame(
 
 /**
  * The quality step (#460): hold 60 fps on a phone by lowering the pixel ratio, the atmosphere, then the shadows, while frames
- * run long. A desktop steps only when frames are really long. Null without a renderer.
+ * run long. A desktop steps down only when frames are really long, and earns its sharpest step in a calm moment. Null without a renderer.
  */
 function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean, air: AirLevel) => void): { frame(ms: number): void } | null {
 	if (!ctx.renderer) return null;
@@ -168,7 +169,8 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 		ctx.bus.emit('quality:changed', { level: governor.level, pixelRatio: governor.pixelRatio(), shadows, frameMs: governor.snapshot().frameMs });
 	};
 	let framesSeen = 0;
-	ctx.debug.expose('quality', () => ({ ...governor.snapshot(), framesSeen }));
+	const calm = watchCalm(ctx.bus, ctx.entities, ctx.options.skipIntro);
+	ctx.debug.expose('quality', () => ({ ...governor.snapshot(), framesSeen, calm: calm() }));
 	ctx.debug.action('setQuality', ((level: number) => set(level)) as never);
 	const pinned = ctx.options.quality;
 	if (pinned !== 'auto') {
@@ -180,7 +182,7 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 	return {
 		frame(ms) {
 			framesSeen++;
-			if (governor.frame(ms)) set(governor.level);
+			if (governor.frame(ms, calm())) set(governor.level);
 		},
 	};
 }

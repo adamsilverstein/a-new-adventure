@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { bootGame, expect, test } from './game';
 
 /** #460: the quality step. The stepping itself is unit-tested (src/core/quality.test.ts); this checks it reaches the renderer. */
-type Snapshot = { level: number; pixelRatio: number; shadows: boolean; frameMs: number | null; phone: boolean };
+type Snapshot = { level: number; pixelRatio: number; shadows: boolean; frameMs: number | null; phone: boolean; calm: boolean };
 type Hook = {
 	quality: Snapshot;
 	do(action: string, ...args: unknown[]): unknown;
@@ -58,6 +58,24 @@ test.describe('on a 2x screen', () => {
 			[5, 1, false],
 			[0, 2, true],
 		]);
+	});
+
+	test('?quality=auto starts a desktop a step below the sharpest, and knows a fight from a calm room', async ({ page }) => {
+		await bootGame(page, 'quality-desktop', 'quality=auto&room=village');
+		const q = await game(page, (g) => g.quality);
+		// Software GL may already have stepped it down, never up.
+		expect(q.level).toBeGreaterThanOrEqual(1);
+		expect(q.pixelRatio).toBeLessThanOrEqual(1.5);
+		expect((await drawn(page)).ratio).toBe(q.pixelRatio);
+		const calm = await game(page, (g) => {
+			const now = () => g.quality.calm;
+			const before = now();
+			g.do('spawnEnemy', 'rusher', 4, 0);
+			const fight = now();
+			g.do('clearEnemies');
+			return { before, fight, after: now() };
+		});
+		expect(calm).toEqual({ before: true, fight: false, after: true });
 	});
 
 	test('telemetry records each change and where the session is left (#460)', async ({ page }) => {

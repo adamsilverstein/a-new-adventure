@@ -123,16 +123,16 @@ describe('QualityGovernor (#460)', () => {
 		const cost = [25, 18, 15.5, 10, 7.5, 6.5];
 		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
 		const levels: number[] = [];
-		let next = vsync(cost[0]!);
+		let next = vsync(cost[g.level]!);
 		// Ten minutes at 60 Hz.
 		for (let i = 0; i < 36_000; i++) {
 			if (!g.frame(next())) continue;
 			levels.push(g.level);
 			next = vsync(cost[g.level]!);
 		}
-		// Down to the rung that holds (nine frames in ten on time), up once to try again, back down, and never after.
-		expect(levels).toEqual([1, 0, 1]);
-		expect(g.snapshot().ceiling).toBe(1);
+		// It starts on the rung that holds, nine frames in ten on time: smooth enough to stay, not to earn the first.
+		expect(levels).toEqual([]);
+		expect(g.level).toBe(1);
 	});
 
 	it('takes about three seconds of long frames to step a desktop down, never one bad moment', () => {
@@ -146,7 +146,7 @@ describe('QualityGovernor (#460)', () => {
 	it('gives a desktop its look back when drawing less gains nothing, as on a 30 Hz screen', () => {
 		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
 		run(g, 33.3, 3000);
-		expect(g.snapshot()).toMatchObject({ level: 0, phone: false });
+		expect(g.snapshot()).toMatchObject({ level: 1, air: 'full', phone: false });
 		expect(run(g, 33.3, 5000)).toBe(0);
 	});
 
@@ -185,7 +185,7 @@ describe('QualityGovernor (#460)', () => {
 	it('steps down when a held screen gets slower still', () => {
 		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
 		run(g, 33.3, 3000);
-		expect(g.level).toBe(0);
+		expect(g.level).toBe(1);
 		walk(g, [[60, 70]]);
 		expect(g.level).toBeGreaterThan(2);
 	});
@@ -194,12 +194,12 @@ describe('QualityGovernor (#460)', () => {
 		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
 		let atTop = 0;
 		let shown = 0;
-		// Slow at every rung, but slower at the first.
+		// Slow at every rung, but slower at the one it started on.
 		while (shown < 600_000) {
 			const ms = 60 + 60 * RUNGS[g.level]!;
 			g.frame(ms);
 			shown += ms;
-			if (g.level === 0) atTop += ms;
+			if (g.level === DESKTOP_TUNING.start) atTop += ms;
 		}
 		expect(g.level).toBe(5);
 		expect(atTop).toBeLessThan(60_000);
@@ -207,6 +207,72 @@ describe('QualityGovernor (#460)', () => {
 
 	it('leaves a 50 Hz desktop alone', () => {
 		expect(run(new QualityGovernor(2, DESKTOP_TUNING, false), 20.4, 5000)).toBe(0);
+	});
+
+	describe('the sharpest rung, which a desktop has to earn (#573)', () => {
+		/** Frames until it changes level, or null after `limit` of them. */
+		const until = (g: QualityGovernor, ms: number, limit = 5000, calm = true): number | null => {
+			for (let i = 1; i <= limit; i++) if (g.frame(ms, calm)) return i;
+			return null;
+		};
+
+		it('starts at 1.5 pixels a point with the whole painted light, on any screen', () => {
+			expect(new QualityGovernor(2, DESKTOP_TUNING, false).snapshot()).toMatchObject({ pixelRatio: 1.5, air: 'full', shadows: true });
+			expect(new QualityGovernor(1, DESKTOP_TUNING, false).snapshot()).toMatchObject({ pixelRatio: 1, air: 'full', shadows: true });
+		});
+
+		it('comes after ten seconds and more of frames on time', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			expect(until(g, 16.7)).toBeGreaterThan(600);
+			expect(g.level).toBe(0);
+			expect(until(g, 16.7, 20_000)).toBeNull();
+		});
+
+		it('is not offered while one frame in ten is late', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			for (let i = 0; i < 20_000; i++) g.frame(i % 10 === 0 ? 33.3 : 16.7);
+			expect(g.level).toBe(1);
+		});
+
+		it('waits for a fight, a kneel or a cutscene to end, and two seconds more', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			expect(until(g, 16.7, 20_000, false)).toBeNull();
+			// A gap between two waves is no end.
+			expect(until(g, 16.7, 60)).toBeNull();
+			expect(until(g, 16.7, 600, false)).toBeNull();
+			expect(until(g, 16.7)).toBe(120);
+			expect(g.level).toBe(0);
+		});
+
+		it('still steps down in a fight', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			expect(until(g, 33.3, 1000, false)).not.toBeNull();
+			expect(g.level).toBe(2);
+		});
+
+		it('is lost for good the first time it is too slow, however late: no bouncing between rooms', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			until(g, 16.7);
+			run(g, 16.7, 10_000);
+			expect(g.level).toBe(0);
+			// The bridge: too dear at the first rung, on time at the second.
+			let changes = 0;
+			for (let round = 0; round < 10; round++) {
+				for (let i = 0; i < 3000; i++) if (g.frame(g.level === 0 ? 33.3 : 16.7)) changes++;
+				changes += run(g, 16.7, 3000);
+			}
+			expect(changes).toBe(1);
+			expect(g.snapshot()).toMatchObject({ level: 1, ceiling: 1 });
+		});
+
+		it('is given up if it costs a fast screen its frame rate', () => {
+			const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+			until(g, 8.3);
+			expect(g.level).toBe(0);
+			// On time for 60 Hz, but half of the 120 it had.
+			expect(until(g, 16.7)).toBeLessThan(200);
+			expect(g.snapshot()).toMatchObject({ level: 1, ceiling: 1 });
+		});
 	});
 
 	it('starts a phone below the dearest passes, and lets a fast one climb', () => {

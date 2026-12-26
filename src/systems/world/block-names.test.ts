@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { namedPiece } from './block-names';
+import { framesDoor, namedPiece } from './block-names';
 import { riverPieceFor } from './river';
 import { ROOMS } from './rooms';
 
@@ -53,5 +53,12 @@ describe('namedPiece', () => {
 
 	it('leaves blocks that only sound like one to their kind', () => {
 		for (const id of ['', 'capstone', 'cap-stone', 'crown-stone', 'trunks', 'rubble-1']) expect(namedPiece(id), id).toBeNull();
+	});
+});
+
+describe('framesDoor', () => {
+	it('names both pillars of each pair either side of a door, and no others', () => {
+		const pillars = Object.values(ROOMS).flatMap((room) => Object.values(room.states).flatMap((s) => s.blocks.filter((b) => b.kind === 'pillar' && framesDoor(b.id ?? '')).map((b) => `${room.id}:${b.id}`)));
+		expect([...new Set(pillars)].sort()).toEqual(['bridge-foot:abutment-e', 'bridge-foot:abutment-w', 'river-seal:gate-tower-e', 'river-seal:gate-tower-w']);
 	});
 });

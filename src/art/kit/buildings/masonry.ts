@@ -193,7 +193,7 @@ const banded: Shaft = (p, r, foot, top) => {
 const SHAFTS = [fluted, twisted, clustered, banded] as const;
 
 /** A stone column on a stepped base, with a leafy capital (village `pillar` blocks). Its shaft is one of four kinds. */
-export function column({ w, d, h, seed = 1 }: Footprint): Group {
+export function column({ w, d, h, seed = 1, paired = false }: Footprint & { paired?: boolean }): Group {
 	const p = new Parts(seed);
 	const { rng } = p;
 	const r = Math.min(w, d) / 2;
@@ -207,8 +207,8 @@ export function column({ w, d, h, seed = 1 }: Footprint): Group {
 	const abacus = Math.min(0.2, h * 0.08);
 	const capital = Math.min(0.34, h * 0.14);
 	const top = h - abacus - capital;
-	// The great ones stand in pairs either side of a gate, and match.
-	(w > 1.2 ? fluted : SHAFTS[seed % SHAFTS.length]!)(p, r, foot, top);
+	// Those either side of a way through match.
+	(paired ? fluted : SHAFTS[seed % SHAFTS.length]!)(p, r, foot, top);
 
 	// Capital: a flared bell with a leaf curling out under each corner and side, under a square slab.
 	p.add(turned([[r * 0.74, top - 0.03], [r * 0.8, top + 0.02], [r * 0.7, top + 0.05], [r * 0.74, top + capital * 0.6], [r * 0.95, h - abacus + 0.01]], 12), { color: PALETTE.stoneDark, top: PALETTE.stone });

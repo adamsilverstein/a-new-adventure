@@ -30,3 +30,6 @@ const NAMES: readonly (readonly [RegExp, NamedPiece])[] = [
 ];
 
 export const namedPiece = (id: string): NamedPiece | null => NAMES.find(([pattern]) => pattern.test(id))?.[1] ?? null;
+
+/** Whether a pillar is one of a pair either side of a door or a gate, which have to match. */
+export const framesDoor = (id: string): boolean => /^(gate-tower|abutment)-[we]$/.test(id);

@@ -1,4 +1,5 @@
 import { crackShape, isShared, kit, runeShape, wellWater } from '@art/kit/index';
+import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
@@ -37,7 +38,7 @@ import { namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
-import { buildLiving } from './living';
+import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
@@ -92,6 +93,8 @@ export interface BuildEnv {
 	onWaystone?(stone: WaystoneDef): void;
 	/** The river kit, once world/ has loaded it (after the title card). Without it a river room builds in the forest's kit. */
 	river?: typeof RiverKit | null;
+	/** Where cut grass flies, kept across rooms. Without it, grass is cut with no burst (reduced motion). */
+	clippings?: Clippings | null;
 }
 
 export interface DoorVisual {
@@ -128,6 +131,8 @@ export interface BuiltRoom {
 	waystones: string[];
 	/** Drop a plank for the rest of this visit: it becomes a gap. Its centre, or null if there's no such whole plank. */
 	breakPlank(id: string): { x: number; y: number; z: number } | null;
+	/** The outdoor floor and its grass, or null on flagstones. */
+	living: Living | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -295,7 +300,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// The ground is cut round river water too, though the heir still walks on the shallows and the bridge deck.
 	const cut = river ? [...deepWater, ...shallows] : [...holes, ...planks];
 	/** Outdoors the floor is alive (#578): worn, mossy and muddy where it should be. Flagstones stay the kit's. */
-	const living = floor === 'stone' ? null : buildLiving({ def, state, look: burnt ? 'ash' : def.area === 'forest' || def.area === 'river' ? def.area : 'village', seed: seedOf('ground'), cut, wet: river !== null, decks: bridge ? [bridge.rect] : [], stones: waystonesIn(roomId), sills: def.doors.map((door) => sillRect(def, door)) });
+	const living = floor === 'stone' ? null : buildLiving({ def, state, look: burnt ? 'ash' : def.area === 'forest' || def.area === 'river' ? def.area : 'village', seed: seedOf('ground'), cut, wet: river !== null, decks: bridge ? [bridge.rect] : [], stones: waystonesIn(roomId), sills: def.doors.map((door) => sillRect(def, door)) }, env.clippings ?? null);
 	if (living) group.add(living.group);
 	else for (const r of subtractRects(room, cut)) group.add(kit.ground(r, 'stone', seedOf('ground'), slab));
 	if (river) buildRiver(river);
@@ -418,7 +423,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// Waystones wait for the river (RIVER_OPEN), like the door they lead towards.
 	const stones = env.waystoneLit && RIVER_OPEN ? waystonesIn(roomId) : [];
 	for (const stone of stones) buildWaystone(stone, env.waystoneLit!);
-	// Grass, flowers, ferns and pebbles, kept off blocks, props, gaps and doorways.
+	// Mushrooms, fallen leaves and pebbles, kept off blocks, props, gaps and doorways.
 	const avoid = [
 		...state.blocks,
 		...state.props.map((p) => ({ x: p.x, z: p.z, w: 1.6, d: 1.6 })),
@@ -429,7 +434,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return { x: at.x, z: at.z, w: 3, d: 3 };
 		}),
 	];
-	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt }));
+	if (floor !== 'stone') {
+		const litter = kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt, grown: true });
+		// A room that is mostly water may leave nowhere for a pebble.
+		if (litter.geometry.getAttribute('position')) group.add(litter);
+	}
 	ctx.scene.add(group);
 
 	/**
@@ -1318,6 +1327,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		living,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
 		breakables: () => [...liveBreakables],
 		planks: () => [...live.keys()],
@@ -1383,6 +1393,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				}
 			});
 			for (const m of ownedMaterials) m.dispose();
+			living?.dispose();
 		},
 	};
 }

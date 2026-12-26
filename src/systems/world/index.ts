@@ -1,4 +1,6 @@
 import { applyLighting } from '@art/lighting';
+import { Clippings } from '@art/kit/living/clippings';
+import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
@@ -53,6 +55,16 @@ export function createWorldSystem(): GameSystem {
 	let riverLoading: Promise<void> | null = null;
 	/** Counts runs, so a start that waited on the river kit doesn't land in a run that has moved on. */
 	let runs = 0;
+	/** Cut grass in the air (#578), kept across rooms so its shader compiles once. */
+	let clippings: Clippings | null = null;
+	let reducedMotion = false;
+	let offMotion = () => {};
+	/** The quality step last heard (#460): grass thins with it. */
+	let quality = 0;
+	/** Where the heir was last frame, for the way it leans the grass. */
+	let heirWas: { x: number; z: number } | null = null;
+	/** Whether grass has been kept off this room's interactables yet. */
+	let cleared = false;
 	/** Whether the current room was built with the river kit, for specs. */
 	let builtWithRiverKit = false;
 
@@ -102,6 +114,7 @@ export function createWorldSystem(): GameSystem {
 				attackOrigin: () => attackOrigin,
 				viaDoor,
 				river,
+				clippings: reducedMotion ? null : clippings,
 				inCinematic: () => cinematics.size > 0,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -110,6 +123,9 @@ export function createWorldSystem(): GameSystem {
 			def,
 			state,
 		);
+		built.living?.setLevel(quality);
+		heirWas = null;
+		cleared = false;
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
@@ -125,6 +141,55 @@ export function createWorldSystem(): GameSystem {
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
 		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
+	}
+
+	/** Grass answers whoever is in it: the heir, then every enemy in the room (#578). Real time, so it moves through hit-stop. */
+	function stirGrass(dt: number): void {
+		advanceWind(dt);
+		clippings?.update(dt);
+		const living = built?.living;
+		if (!living || !room || dt <= 0) return;
+		if (!cleared) {
+			// Pouches, villagers and anything else to use: every system has set its own down by the first frame.
+			cleared = true;
+			for (const i of ctx.entities.interactables.all()) if (i.roomId === room.id) living.bare(i.position(), 0.8);
+		}
+		const bodies: { x: number; z: number; r: number; vx?: number; vz?: number }[] = [];
+		const heir = ctx.entities.player;
+		if (heir) {
+			const { x, z } = heir.position;
+			const was = heirWas ?? { x, z };
+			bodies.push({ x, z, r: 0.35, vx: (x - was.x) / dt, vz: (z - was.z) / dt });
+			if (heir.dashing) {
+				const len = Math.hypot(x - was.x, z - was.z);
+				if (len > 0.01) living.dash({ x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
+			}
+			heirWas = { x, z };
+		}
+		for (const e of ctx.entities.damageables.all()) {
+			if (e.kind !== 'enemy' || e.roomId !== room.id) continue;
+			const p = e.position();
+			bodies.push({ x: p.x, z: p.z, r: e.radius });
+		}
+		living.step(dt, bodies);
+	}
+
+	/** What the game's own events do to the grass. Nothing here changes combat or movement. */
+	function listenForGrass(c: GameContext): void {
+		c.bus.on('player:attack', ({ origin, direction, radius }) => built?.living?.slash(origin, radius, direction));
+		c.bus.on('spell:attack', ({ origin, radius, burns }) => (burns ? built?.living?.burn(origin, radius * 0.8) : built?.living?.blast(origin, radius + 0.6, 1)));
+		c.bus.on('enemy:attack', ({ origin, radius }) => built?.living?.blast(origin, radius + 0.5, 0.9));
+		c.bus.on('fx:impact', ({ position, strength, kind }) => kind !== 'dash' && built?.living?.blast(position, 0.8 + strength, Math.min(1, 0.4 + strength)));
+		c.bus.on('enemy:telegraph', ({ id, position, durationMs }) => {
+			const guardian = room?.id !== undefined && /guardian|stag|fawn|troll/.test(id);
+			built?.living?.warn(id, position, durationMs / 1000, guardian, () => c.entities.damageables.get(id)?.position() ?? null);
+		});
+		c.bus.on('loot:dropped', ({ position }) => built?.living?.bare(position, 0.6));
+		c.bus.on('relic:dropped', ({ position }) => built?.living?.bare(position, 1));
+		c.bus.on('quality:changed', ({ level }) => {
+			quality = level;
+			built?.living?.setLevel(level);
+		});
 	}
 
 	/** Light every waystone whose seal is broken (D35). `generation`: the heir who lit them. */
@@ -260,6 +325,17 @@ export function createWorldSystem(): GameSystem {
 			registerNoArticle(NO_ARTICLE_NAMES);
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
+			clippings = new Clippings(c.rng.fork('world:clippings'));
+			c.scene.add(clippings.mesh);
+			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+			const settle = () => {
+				reducedMotion = still?.matches ?? false;
+				WIND.windStrength.value = reducedMotion ? 0 : 1;
+			};
+			settle();
+			still?.addEventListener('change', settle);
+			offMotion = () => still?.removeEventListener('change', settle);
+			listenForGrass(c);
 			c.bus.on('magic:changed', ({ mods }) => (revealRadius = mods.revealRadius));
 			c.bus.on('settings:changed', ({ settings }) => applyPalette(mats, settings.colourSafe));
 			// world/ subscribes before combat/, so the origin is set while combat/ resolves the attack.
@@ -334,6 +410,7 @@ export function createWorldSystem(): GameSystem {
 							falls,
 							buildMs: lastBuildMs,
 							riverKit: builtWithRiverKit,
+							living: built.living?.stats() ?? null,
 						}
 					: null,
 			);
@@ -345,6 +422,7 @@ export function createWorldSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			clock += realDt;
+			stirGrass(realDt);
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
@@ -355,6 +433,9 @@ export function createWorldSystem(): GameSystem {
 			built?.dispose();
 			built = null;
 			reveal.dispose();
+			offMotion();
+			clippings?.mesh.removeFromParent();
+			clippings?.dispose();
 			fadeEl?.remove();
 		},
 	};

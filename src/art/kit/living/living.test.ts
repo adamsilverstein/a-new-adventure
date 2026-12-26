@@ -1,0 +1,146 @@
+import { Rng } from '@core/rng';
+import { Color, type InstancedBufferGeometry, type Mesh } from 'three';
+import { describe, expect, it } from 'vitest';
+import { Clippings } from './clippings';
+import { type FieldLayout, groundField, pathLines } from './field';
+import { grass, GRASS_SHARE } from './grass';
+import { livingGround } from './ground';
+import { Trample } from './trample';
+
+const exit = (x: number, z: number, side: number): FieldLayout['exits'][number] => ({ x, z, door: { x: x + side * 1.5, z }, use: 1 });
+const layout: FieldLayout = {
+	w: 20,
+	d: 16,
+	seed: 7,
+	exits: [exit(-8.5, 0, -1), exit(8.5, 0, 1)],
+	solids: [{ x: 0, z: 0, w: 3, d: 5 }],
+	trees: [{ x: -4, z: 5, w: 1.4, d: 1.4 }],
+	holes: [{ x: 5, z: -6, w: 4, d: 2 }],
+	clear: [{ x: 3, z: 5, r: 0.75 }],
+	wet: true,
+};
+
+const places = (m: Mesh): [number, number][] => {
+	const a = (m.geometry as InstancedBufferGeometry).getAttribute('place');
+	return Array.from({ length: a.count }, (_, i) => [a.getX(i), a.getY(i)]);
+};
+const meadow = (l: FieldLayout = layout) => {
+	const field = groundField(l);
+	const trample = new Trample(l.w, l.d);
+	return { field, trample, plants: grass({ field, look: 'river', trample }) };
+};
+
+describe('ground field', () => {
+	it('is the same every visit, and another seed is another ground', () => {
+		expect(groundField(layout).wear).toEqual(groundField(layout).wear);
+		expect(groundField({ ...layout, seed: 8 }).wear).not.toEqual(groundField(layout).wear);
+	});
+
+	it('wears a way from every exit out through its door', () => {
+		const f = groundField(layout);
+		for (const e of layout.exits) {
+			expect(f.at('wear', e.x, e.z)).toBeGreaterThan(0.6);
+			expect(f.at('wear', e.door.x, e.door.z)).toBeGreaterThan(0.6);
+		}
+	});
+
+	it('takes paths round what blocks them', () => {
+		for (const { points } of pathLines(layout)) for (const p of points) expect(Math.abs(p.x) < 1.4 && Math.abs(p.z) < 2.4).toBe(false);
+	});
+
+	it('wets the bank and shades the foot of a tree', () => {
+		const f = groundField(layout);
+		expect(f.at('mud', 5, -4.9)).toBeGreaterThan(0.6);
+		expect(f.at('mud', -8, -6)).toBe(0);
+		expect(f.at('shade', -4, 5)).toBeGreaterThan(0.6);
+	});
+});
+
+describe('living ground', () => {
+	const f = groundField(layout);
+	const mesh = livingGround({ field: f, look: 'river', holes: layout.holes!, sills: [{ x: 10.5, z: 0, w: 1, d: 2 }] });
+	const pos = mesh.geometry.getAttribute('position');
+
+	it('is flat at floor height, so rings and marks lie on it', () => {
+		for (let i = 0; i < pos.count; i++) if (pos.getY(i) !== 0) expect(pos.getY(i)).toBe(-0.5);
+	});
+
+	it('covers the room and its sills once, less the holes', () => {
+		let area = 0;
+		for (let i = 0; i < pos.count; i += 3) {
+			if ([0, 1, 2].some((k) => pos.getY(i + k) !== 0)) continue;
+			area += ((pos.getX(i + 1) - pos.getX(i)) * (pos.getZ(i + 2) - pos.getZ(i)) - (pos.getX(i + 2) - pos.getX(i)) * (pos.getZ(i + 1) - pos.getZ(i))) / -2;
+		}
+		expect(area).toBeCloseTo(20 * 16 - 8 + 2, 2);
+	});
+});
+
+describe('grass', () => {
+	it('stays off paths, holes, blocks, doorways and props', () => {
+		const { field, plants } = meadow();
+		expect(plants.count).toBeGreaterThan(300);
+		for (const m of plants.group.children as Mesh[]) {
+			if (m.name !== 'living:tuft') continue;
+			for (const [x, z] of places(m)) {
+				expect(field.at('wear', x, z)).toBeLessThan(0.6);
+				for (const r of [...layout.solids, ...layout.holes!]) expect(Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2).toBe(false);
+				expect(Math.hypot(x - 3, z - 5)).toBeGreaterThan(0.75);
+			}
+		}
+	});
+
+	it('thins with the quality step and comes back', () => {
+		const { plants } = meadow();
+		const drawn = () => (plants.group.children as Mesh[]).reduce((n, m) => n + (m.geometry as InstancedBufferGeometry).instanceCount, 0);
+		plants.setShare(GRASS_SHARE.at(-1)!);
+		expect(drawn()).toBeLessThan(plants.count * 0.4);
+		plants.setShare(1);
+		expect(drawn()).toBe(plants.count);
+	});
+});
+
+describe('trample', () => {
+	const run = (t: Trample, seconds: number) => {
+		for (let i = 0; i < seconds * 60; i++) t.update(1 / 60);
+	};
+
+	it('parts round a body and springs back', () => {
+		const t = new Trample(10, 10);
+		t.part(0, 0, 1, 1);
+		t.update(1 / 60);
+		expect(t.moving).toBeGreaterThan(0);
+		run(t, 4);
+		expect(t.moving).toBe(0);
+		const d = t.texture.image.data as Uint8Array;
+		for (let i = 0; i < d.length; i += 4) expect([d[i], d[i + 1], d[i + 2], d[i + 3]]).toEqual([127, 127, 0, 255]);
+	});
+
+	it('keeps cut grass cut, and reports each cell once', () => {
+		const t = new Trample(10, 10);
+		let first = 0;
+		t.cut(0, 0, 1, 0.25, () => first++);
+		expect(first).toBeGreaterThan(20);
+		t.cut(0, 0, 1, 0.25, () => expect.fail('cut twice'));
+		run(t, 4);
+		expect(t.standing(0, 0)).toBe(0.25);
+		expect(t.standing(3, 0)).toBe(1);
+	});
+
+	it('ignores what happens outside the room', () => {
+		const t = new Trample(10, 10);
+		t.part(40, 40, 2, 1);
+		expect(t.moving).toBe(0);
+		expect(t.standing(40, 0)).toBe(0);
+	});
+});
+
+describe('clippings', () => {
+	it('settle and go, and never outgrow their pool', () => {
+		const c = new Clippings(new Rng(1));
+		for (let i = 0; i < 500; i++) c.throw(0, 0, 1, 0, new Color(0x80a040));
+		expect(c.count).toBeLessThanOrEqual(c.mesh.instanceMatrix.count);
+		for (let i = 0; i < 120; i++) c.update(1 / 60);
+		expect(c.count).toBe(0);
+		expect(c.mesh.visible).toBe(false);
+	});
+});

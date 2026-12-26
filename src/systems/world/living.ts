@@ -1,5 +1,8 @@
 import { type FieldLayout, groundField } from '@art/kit/living/field';
+import type { Clippings } from '@art/kit/living/clippings';
+import { grass, GRASS_SHARE } from '@art/kit/living/grass';
 import { type GroundLook, livingGround } from '@art/kit/living/ground';
+import { Trample } from '@art/kit/living/trample';
 import { Group } from 'three';
 import { arrivalPoint, doorPosition, type Rect } from './geometry';
 import type { BlockDef, RoomDef, RoomStateDef } from './rooms';
@@ -61,14 +64,89 @@ export function livingLayout({ def, state, seed, wet, decks, stones }: LivingInp
 	};
 }
 
+/** Seconds of extra room a warning keeps after its attack lands. */
+const TELL_LINGER = 0.25;
+/** Radius cleared round a wind-up, metres: past the widest ring an enemy or a guardian draws. */
+const TELL_RADIUS = { enemy: 2.5, guardian: 3.6 } as const;
+/** Height left on cut grass, as a share. */
+const STUBBLE = 0.26;
+
+type Point = { x: number; z: number };
+
 export interface Living {
 	group: Group;
+	/** Once a frame: whoever is standing or moving in the grass now, the heir first. */
+	step(dt: number, bodies: readonly { x: number; z: number; r: number; vx?: number; vz?: number }[]): void;
+	/** A blade went through here: cut what stands and throw it along the swing. */
+	slash(at: Point, r: number, dir: Point): void;
+	/** The heir dashed: lay the grass down along the way. */
+	dash(at: Point, dir: Point): void;
+	/** A blow or a burst: everything leans away from it. */
+	blast(at: Point, r: number, strength: number): void;
+	/** Burnt off by a spell. */
+	burn(at: Point, r: number): void;
+	/** An enemy is winding up: keep the grass down round it so its ring shows whole. `follow` gives its place while it lives. */
+	warn(id: string, at: Point, seconds: number, guardian: boolean, follow: () => Point | null): void;
+	/** Something small lies here: coins, a pouch. Grass keeps off it from now on. */
+	bare(at: Point, r: number): void;
+	setLevel(level: number): void;
+	stats(): { plants: number; moving: number; clippings: number };
+	dispose(): void;
 }
 
-export function buildLiving(input: LivingInput): Living {
-	const field = groundField(livingLayout(input));
+export function buildLiving(input: LivingInput, clippings: Clippings | null): Living {
+	const layout = livingLayout(input);
+	const field = groundField(layout);
 	const group = new Group();
 	group.name = 'living';
-	group.add(livingGround({ field, look: input.look, holes: input.cut, sills: input.sills }));
-	return { group };
+	const floor = livingGround({ field, look: input.look, holes: input.cut, sills: input.sills });
+	const trample = new Trample(layout.w, layout.d);
+	const short = input.state.spawns.map((s) => ({ x: s.x, z: s.z, r: s.kind === 'guardian' ? 7 : 2.6 }));
+	const plants = grass({ field, look: input.look, trample, short });
+	group.add(floor, plants.group);
+	const warnings = new Map<string, { at: Point; left: number; r: number; follow: () => Point | null }>();
+	/** Throw up a few blades from a cell, coloured as the grass there is. */
+	const throwBlades = (x: number, z: number, dir: Point, n: number) => {
+		if (!clippings || field.at('grow', x, z) < 0.3) return;
+		const { root, tip } = plants.colourAt(x, z);
+		for (let i = 0; i < n; i++) clippings.throw(x, z, dir.x, dir.z, i % 2 ? tip : root.clone().lerp(tip, 0.5));
+	};
+	return {
+		group,
+		step(dt, bodies) {
+			for (const b of bodies) {
+				const speed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
+				const k = speed > 0.2 ? Math.min(1, speed / 5) / speed : 0;
+				trample.part(b.x, b.z, b.r + 0.45, 0.85, (b.vx ?? 0) * k, (b.vz ?? 0) * k);
+			}
+			for (const [id, w] of warnings) {
+				w.left -= dt;
+				const at = w.follow() ?? w.at;
+				if (w.left <= 0) warnings.delete(id);
+				else trample.press(at.x, at.z, w.r);
+			}
+			trample.update(dt);
+		},
+		slash(at, r, dir) {
+			trample.sweep(at.x, at.z, r + 0.5, dir.x, dir.z, 0.7);
+			trample.cut(at.x, at.z, r, STUBBLE, (x, z) => throwBlades(x, z, dir, 2));
+		},
+		dash(at, dir) {
+			trample.sweep(at.x, at.z, 0.7, dir.x, dir.z, 1);
+			if (trample.standing(at.x, at.z) > STUBBLE) throwBlades(at.x, at.z, { x: -dir.x * 0.4, z: -dir.z * 0.4 }, 1);
+		},
+		blast: (at, r, strength) => trample.part(at.x, at.z, r, strength),
+		burn: (at, r) => trample.cut(at.x, at.z, r, 0.08),
+		warn(id, at, seconds, guardian, follow) {
+			warnings.set(id, { at, left: seconds + TELL_LINGER, r: guardian ? TELL_RADIUS.guardian : TELL_RADIUS.enemy, follow });
+		},
+		bare: (at, r) => trample.cut(at.x, at.z, r, 0.06),
+		setLevel: (level) => plants.setShare(GRASS_SHARE[Math.min(level, GRASS_SHARE.length - 1)]!),
+		stats: () => ({ plants: plants.count, moving: trample.moving, clippings: clippings?.count ?? 0 }),
+		dispose() {
+			floor.geometry.dispose();
+			plants.dispose();
+			trample.dispose();
+		},
+	};
 }

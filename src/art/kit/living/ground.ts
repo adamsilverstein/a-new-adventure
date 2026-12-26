@@ -220,7 +220,7 @@ export function* layGround({ field: f, look, holes, sills = [] }: LivingGroundOp
 					facet(px[b]!, pz[b]!, px[c]!, pz[c]!, px[d]!, pz[d]!, id + 1);
 				}
 			}
-			if (j % 4 === 3) yield;
+			yield;
 		}
 	}
 	yield* slab({ x: 0, z: 0, w: f.w, d: f.d }, holes, 0);

@@ -190,7 +190,7 @@ function* findPaths(l: FieldLayout): Generator<void, { points: Point[]; use: num
 			else if (l.solids.some((r) => within(r, 0.9))) c += 1.5;
 			cost[j * cols + i] = c;
 		}
-		if (j % 8 === 7) yield;
+		if (j % 2) yield;
 	}
 	const goals = [...l.exits.map((e) => ({ x: e.x, z: e.z, use: e.use })), ...(l.stops ?? []).map((s) => ({ ...s, use: 0.7 }))].sort((a, b) => b.use - a.use);
 	if (goals.length === 0) return [];
@@ -209,7 +209,8 @@ function* findPaths(l: FieldLayout): Generator<void, { points: Point[]; use: num
 			heap.push(c);
 		}
 		const end = cellOf(goal);
-		while (heap.size) {
+		for (let n = 1; heap.size; n++) {
+			if (n % 128 === 0) yield;
 			const c = heap.pop();
 			if (c === end) break;
 			const i = c % cols;
@@ -324,8 +325,10 @@ export function* workField(l: FieldLayout): Generator<void, GroundField> {
 				const dist = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
 				if (dist < away[k]!) away[k] = dist;
 			});
+			if (i % 16 === 15) yield;
 		}
 		for (let k = 0; k < away.length; k++) {
+			if (k % 1024 === 0) yield;
 			if (away[k] === Infinity) continue;
 			const x = f.x0 + (k % f.cols) * FIELD_CELL;
 			const z = f.z0 + Math.floor(k / f.cols) * FIELD_CELL;
@@ -337,12 +340,14 @@ export function* workField(l: FieldLayout): Generator<void, GroundField> {
 		yield;
 	}
 	for (const s of l.worn ?? []) {
+		yield;
 		f.near({ x: s.x, z: s.z, w: 0, d: 0 }, s.r * 1.5, (k, dist, x, z) => {
 			const v = 0.9 * (1 - smooth(s.r * 0.5, s.r * 1.4, dist + (noise2(x, z, 0.8, seed + 13) - 0.5) * 0.7));
 			if (v > f.wear[k]!) f.wear[k] = v;
 		});
 	}
 	for (const r of l.trees ?? []) {
+		yield;
 		const reach = 1.5 + Math.min(1, Math.max(r.w, r.d) * 0.25);
 		f.near(r, reach, (k, dist, x, z) => {
 			const v = 1 - smooth(0.2, reach, dist + (noise2(x, z, 1.1, seed + 14) - 0.5) * 0.9);
@@ -359,10 +364,12 @@ export function* workField(l: FieldLayout): Generator<void, GroundField> {
 			const k = j * f.cols + i;
 			f.edge[k] = Math.max(f.edge[k]!, 1 - smooth(0.2, 1.7, rim));
 		}
+		if (j % 8 === 7) yield;
 	}
 	yield;
 	const wetness = l.wet ? 1 : 0.55;
 	for (const r of [...(l.holes ?? []), ...(l.shallows ?? [])]) {
+		yield;
 		f.near(r, 1, (k, dist, x, z) => {
 			const v = wetness * (1 - smooth(0.05, 0.95, dist + (noise2(x, z, 0.9, seed + 16) - 0.4) * 0.9));
 			if (v > f.mud[k]!) f.mud[k] = v;
@@ -376,6 +383,7 @@ export function* workField(l: FieldLayout): Generator<void, GroundField> {
 			f.grow[k] = Math.min(f.grow[k]!, smooth(c.r, c.r + 0.35, dist));
 		});
 	}
+	yield;
 	// Bare earth and mud grow little: the last of the grass gives out before the path does.
 	for (let k = 0; k < f.grow.length; k++) f.grow[k] = f.grow[k]! * (1 - smooth(0.22, 0.6, f.wear[k]!)) * (1 - 0.85 * smooth(0.35, 0.75, f.mud[k]!));
 	return f;

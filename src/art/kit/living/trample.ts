@@ -127,6 +127,8 @@ export class Trample {
 		this.each(x, z, r, (k, dist, ox, oz) => {
 			const side = ox * -dz + oz * dx;
 			const fall = Math.min(1, (1 - dist / r) * 2.5);
+			// The edge of the next step must not undo the middle of this one.
+			if (fall < this.flat[k]!) return;
 			const across = Math.max(-1, Math.min(1, (side / r) * 3)) * 0.8;
 			const lx = (dx * 0.55 - dz * across) * fall;
 			const lz = (dz * 0.55 + dx * across) * fall;

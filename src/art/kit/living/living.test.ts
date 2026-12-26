@@ -170,6 +170,17 @@ describe('trample', () => {
 		expect(t.moving).toBe(0);
 	});
 
+	it('keeps the whole length of a trail made step by step', () => {
+		const t = new Trample(10, 10);
+		for (let x = -2; x <= 2; x += 0.1) t.trail(x, 0, 0.75, 1, 0);
+		run(t, 0.5);
+		const d = t.texture.image.data as Uint8Array;
+		for (const x of [-1.5, 0, 1.5]) {
+			const k = (20 * t.cols + Math.round((x + 5) / 0.25)) * 4;
+			expect((d[k]! - 127) / 90, `lean at ${x}`).toBeGreaterThan(0.35);
+		}
+	});
+
 	it('ignores what happens outside the room', () => {
 		const t = new Trample(10, 10);
 		t.part(40, 40, 2, 1);

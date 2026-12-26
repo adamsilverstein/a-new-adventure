@@ -415,6 +415,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				clear();
 				lastSwing = null;
 			});
+			c.bus.on('enemy:reinforce', ({ roomId, spawns }) => {
+				if (roomId !== c.entities.currentRoomId) return;
+				for (const s of spawns) {
+					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
+					else spawn(s.kind, roomId, s.x, s.z, s.id);
+				}
+			});
 			// A broken bramble stops slowing anyone.
 			c.bus.on('breakable:smashed', ({ id, kind, roomId }) => {
 				if (kind !== 'bramble') return;

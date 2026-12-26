@@ -52,13 +52,13 @@ const SEALING: ReadonlySet<PropKind> = new Set(['cracked-wall', 'rotten-log']);
 /** Extras join the room's own fight: this close to one of its enemies. */
 const NEAR_FIGHT = 8;
 
-interface Spot {
+export interface Spot {
 	x: number;
 	z: number;
 }
 
 /** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door. */
-function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
+export function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
 	const hw = room.size.width / 2;
 	const hd = room.size.depth / 2;
 	const nx = Math.floor(room.size.width / CELL) + 1;

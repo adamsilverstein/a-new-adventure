@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { isAdded } from '@core/danger';
+import type { RoomStateId } from '@core/types';
+import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf } from '../world/rooms';
+import { SURPRISE, mayAmbush, roomsBefore } from './rules';
+
+const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
+
+describe('where an ambush may spring', () => {
+	it('is never the village, a teaching or gentle room, or one with a guardian, a tank or people in it', () => {
+		expect(new Set(places.map((p) => p.room.area))).toEqual(new Set(['forest', 'river']));
+		for (const { room, s } of places) {
+			expect(room.gentle || room.onboarding).toBeFalsy();
+			expect(room.states[s]!.npcs ?? []).toEqual([]);
+			expect(room.states[s]!.spawns.some((e) => e.kind === 'guardian' || e.kind === 'tank')).toBe(false);
+		}
+	});
+
+	it('is enough rooms in each region that every heir passes some', () => {
+		for (const area of ['forest', 'river']) expect(new Set(places.filter((p) => p.room.area === area).map((p) => p.room.id)).size).toBeGreaterThanOrEqual(5);
+	});
+});
+
+describe('the waves', () => {
+	it('fit whole in every such room, out of reach of the heir, wherever they stand by a door', () => {
+		for (const { room, s } of places) {
+			const heirs = [{ x: 0, z: 0 }, ...room.doors.map((d) => arrival(room, d))];
+			for (const heir of heirs) {
+				AMBUSH_WAVES.forEach((waves, level) =>
+					waves.forEach((kinds, wave) => {
+						const spawns = ambushWave(room, s, level, wave, heir, 7);
+						expect(spawns.map((e) => e.kind), `${room.id}/${s} level ${level} wave ${wave}`).toEqual(kinds);
+						expect(bodiesOf(spawns)).toBeLessThanOrEqual(DANGER_BODY_CAP);
+						for (const e of spawns) {
+							expect(Math.hypot(e.x - heir.x, e.z - heir.z)).toBeGreaterThanOrEqual(4.5);
+							expect(isAdded(`${room.id}:${e.id}`)).toBe(true);
+						}
+					}),
+				);
+			}
+		}
+	});
+
+	it('comes at the same moment for the same heir, and not at the same one for every heir', () => {
+		const waits = Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1));
+		expect(waits).toEqual(Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1)));
+		expect(new Set(waits).size).toBeGreaterThan(1);
+		for (const n of waits) expect(n >= SURPRISE.rooms[0] && n <= SURPRISE.rooms[1]).toBe(true);
+	});
+});

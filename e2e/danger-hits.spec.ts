@@ -3,7 +3,7 @@ import { DANGER, dangerLevel } from '../src/core/danger';
 import { newKingdom } from '../src/core/kingdom';
 import { ROOMS } from '../src/systems/world/rooms';
 import { gotoGame, test } from './game';
-import { arrival, FAMILIES, flowField, HEIRS, legs, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family } from './river-bot';
+import { arrival, DODGER, FAMILIES, flowField, HEIRS, legs, MASHER, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family } from './river-bot';
 
 /**
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
@@ -11,6 +11,7 @@ import { arrival, FAMILIES, flowField, HEIRS, legs, outward, playRoom, SLOW_HEIR
  * `DANGER_HITS=1 npx playwright test e2e/danger-hits.spec.ts --workers=1` writes one file per room.
  * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS and DANGER_HITS_FAMILIES narrow it, and DANGER_HITS_GROWN=1
  * skips the rooms as authored: seeded, they come out the same until a room or the combat changes.
+ * DANGER_HITS_STYLES=1 adds one who only mashes and one who dodges (#615).
  */
 test.skip(!process.env.DANGER_HITS, 'Set DANGER_HITS=1 to measure hits per room by family');
 
@@ -44,7 +45,7 @@ for (const leg of [...legs('forest'), ...legs('river')]) {
 			if (level === 0 && room.area === 'river') continue;
 			for (const grown of level === 0 || process.env.DANGER_HITS_GROWN ? [true] : [false, true])
 				// The slow beginner is measured where one can be: at the low levels.
-				for (const heir of level < 2 ? [...HEIRS, SLOW_HEIR] : HEIRS)
+				for (const heir of [...HEIRS, ...(level < 2 ? [SLOW_HEIR] : []), ...(process.env.DANGER_HITS_STYLES ? [MASHER, DODGER] : [])])
 					for (const seed of SEEDS) {
 						await gotoGame(page, `/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=danger-${leg.room}`);
 						await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);

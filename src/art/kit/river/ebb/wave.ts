@@ -11,29 +11,29 @@ import type { EbbReach } from './bed';
 
 /** The wave cut through along its way: metres ahead of the crest, height as a share of the crest's, and foam. From its back, over the lip and down the hollow face to its foot. */
 const CUT: readonly (readonly [ahead: number, high: number, foam: number])[] = [
-	[-6.4, 0.05, 0.25],
-	[-4.9, 0.12, 0.3],
-	[-3.6, 0.27, 0.22],
-	[-2.6, 0.47, 0.12],
-	[-1.8, 0.66, 0.1],
-	[-1.15, 0.82, 0.2],
-	[-0.55, 0.94, 0.45],
-	[0, 1, 0.75],
-	[0.55, 0.99, 0.95],
-	[1.02, 0.92, 1],
-	[1.36, 0.79, 1],
-	[1.5, 0.64, 1],
-	[1.3, 0.62, 0.8],
-	[0.98, 0.69, 0.25],
-	[0.62, 0.68, 0.02],
-	[0.32, 0.58, 0],
-	[0.14, 0.44, 0],
-	[0.1, 0.3, 0],
-	[0.24, 0.17, 0.05],
-	[0.55, 0.08, 0.3],
-	[1.0, 0.035, 0.8],
-	[1.7, 0.015, 1],
-	[2.3, 0, 0.9],
+	[-6.4, 0.05, 0.2],
+	[-4.9, 0.12, 0.22],
+	[-3.6, 0.27, 0.15],
+	[-2.6, 0.47, 0.06],
+	[-1.8, 0.66, 0.02],
+	[-1.15, 0.82, 0.05],
+	[-0.55, 0.94, 0.15],
+	[0, 1, 0.45],
+	[0.4, 0.985, 0.8],
+	[0.68, 0.93, 1],
+	[0.86, 0.85, 1],
+	[0.88, 0.77, 1],
+	[0.7, 0.74, 0.7],
+	[0.42, 0.74, 0.1],
+	[0.14, 0.67, 0],
+	[-0.06, 0.55, 0],
+	[-0.12, 0.42, 0],
+	[-0.02, 0.29, 0],
+	[0.22, 0.17, 0.02],
+	[0.6, 0.08, 0.35],
+	[1.1, 0.035, 0.85],
+	[1.8, 0.015, 1],
+	[2.4, 0, 0.8],
 ];
 /** Rows of level river drawn out behind it. */
 const TAIL = 12;
@@ -122,16 +122,19 @@ const PAINT = /* glsl */ `
 	float high = waveRow.y;
 	float face = smoothstep(1.12, 1.35, round_);
 	float back = 1.0 - smoothstep(0.8, 1.0, round_);
+	float open_ = 1.0 - smoothstep(0.0, 0.5, round_);
 	// Thick and dark at the foot, thin and lit through near the lip.
 	vec3 water = mix(waveDeep, waveMid, smoothstep(0.05, 0.55, high));
 	water = mix(water, waveGlow, smoothstep(0.42, 0.78, high) * (0.35 + 0.65 * face));
+	// Behind it, the river's own two blues.
+	water = mix(water, mix(waveMid, waveDeep * 1.3, waveCrisp(waveNoise(waveAt.xz * vec2(0.35, 0.8)) - 0.5)), open_ * 0.8);
 	// Three flat steps of it, their edges wavering.
 	float waver = waveNoise(vec2(waveAt.z * 1.3, waveTime * 0.9)) * 0.12;
 	water = mix(water, waveGlow * 1.25, face * waveCrisp(high - 0.56 - waver) * 0.55);
 	water = mix(water, waveDeep * 0.8, face * waveCrisp(0.2 + waver - high) * 0.6);
 	vec2 onFace = vec2(waveAt.z + sin(high * 4.0 + waveTime) * 0.08, high * 2.6);
 	float streak = max(waveCrisp(drawnUp(onFace, 2.3, 1.5, 1.5)), 0.7 * waveCrisp(drawnUp(onFace + 5.0, 4.4, 0.9, 2.1)));
-	float foam = streak * face * (0.55 + 0.3 * high);
+	float foam = streak * face * (0.3 + 0.35 * high);
 	// Ragged foam on the lip, down its back and boiling at the foot.
 	vec2 q = vec2(waveAt.x * 0.9 + waveTime * 1.5, waveAt.z * 1.5);
 	float torn = waveNoise(q * 1.7) * 0.6 + waveNoise(q * 4.1 + 9.0) * 0.4;
@@ -141,7 +144,7 @@ const PAINT = /* glsl */ `
 	float web = abs(waveNoise(q * 1.1 + 2.0) - 0.5) + abs(waveNoise(q * 2.3) - 0.5) * 0.35;
 	foam = max(foam, back * 0.85 * waveCrisp(0.03 + 0.09 * waveFoam * (0.4 + waveRow.z) - web));
 	foam *= waveFoam;
-	diffuseColor.rgb = mix(water, vec3(0.80, 0.90, 0.88), clamp(foam, 0.0, 1.0));
+	diffuseColor.rgb = mix(water, vec3(0.80, 0.95, 1.0), clamp(foam, 0.0, 1.0));
 	float through = face * smoothstep(0.35, 0.8, high) * (1.0 - foam);
 `;
 
@@ -171,9 +174,9 @@ export function riverWave(reach: EbbReach): Wave {
 	material.name = 'art:river-wave';
 	material.onBeforeCompile = (shader) => {
 		Object.assign(shader.uniforms, WIND, {
-			waveDeep: { value: new Color(RIVER.deep).multiplyScalar(1.15) },
-			waveMid: { value: new Color(0x1f6a78) },
-			waveGlow: { value: new Color(0x4fc0b4) },
+			waveDeep: { value: new Color(RIVER.deep).lerp(new Color(RIVER.shallow), 0.35) },
+			waveMid: { value: new Color(0x2a7f8a) },
+			waveGlow: { value: new Color(0x58d0c2) },
 			waveFoam: foaming,
 			waveTime: time,
 		});
@@ -184,7 +187,7 @@ export function riverWave(reach: EbbReach): Wave {
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += waveGlow * 0.38 * through;');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.55 * through + vec3(0.05, 0.11, 0.13) * foam);');
 	};
 	material.customProgramCacheKey = () => 'ana-river-wave';
 	const mesh = new Mesh(geometry, material);
@@ -204,6 +207,8 @@ export function riverWave(reach: EbbReach): Wave {
 	/** Full height out in the river, falling away as it runs up the near bank. */
 	const HEIGHT = 2.9;
 	const shape = (z: number) => 1 - smooth(reach.z1 - 1.5, z1, z) * 0.97;
+	/** 0 in the river, 1 on dry grass: a ragged line. */
+	const dryAt = (x: number, z: number) => smooth(reach.z1 - 0.3, reach.z1 + 0.45 + rough(x * 1.6, 2) * 0.45, z);
 	let last: WavePose | null = null;
 	const heightAt = (z: number) => {
 		const t = last?.t ?? 0;
@@ -229,8 +234,6 @@ export function riverWave(reach: EbbReach): Wave {
 				const crest = p.crestAt(Math.min(z, reach.z1 + 0.4)) + (p.still ? 0 : rough(z * 1.4 + 4, p.t * 1.1) * 0.22);
 				// The lip throws further and falls back, a stretch of the crest at a time.
 				const curl = p.still ? 0.7 : 0.85 + 0.35 * rough(z * 0.8, p.t * 2.3 + 2);
-				const dry = smooth(reach.z1 - 0.3, reach.z1 + 0.5, z);
-				const level = p.level - dry * 0.5;
 				for (let r = 0; r < ROWS; r++) {
 					const cut = CUT[Math.max(0, r - TAIL)]!;
 					let ahead = cut[0] * (0.5 + 0.5 * big);
@@ -240,10 +243,13 @@ export function riverWave(reach: EbbReach): Wave {
 					if (r < TAIL) {
 						const start = crest - CUT[0]![0] * (0.5 + 0.5 * big);
 						x = start + (Math.max(start + 0.5, end) - start) * (1 - r / TAIL);
+						const level = p.level - dryAt(x, z) * 0.5;
 						y = level + (p.still ? 0 : rough(x * 1.1 + p.t * 2.4, z * 1.5) * 0.1 * (0.3 + 0.7 * p.foam));
 					} else {
 						// Its back stands on the river behind it and its face on the bare bed.
 						const foot = smooth(CREST_ROW, ROWS - 3, r);
+						const dry = dryAt(x, z);
+						const level = p.level - dry * 0.5;
 						const base = level * (1 - foot) + (Math.min(-0.02, p.bedY(x, z)) * (1 - dry) + 0.04) * foot;
 						y = base + h * cut[1];
 						if (!p.still && r > TAIL + 1 && r < CREST_ROW + 3) y += rough(x * 1.9, z * 2.3 + p.t * 3) * 0.09 * big;

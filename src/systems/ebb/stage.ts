@@ -69,6 +69,10 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 	group.traverse((o) => (o.userData.noCutaway = true));
 	ctx.scene.add(group);
 
+	const trenches: Mesh[] = [];
+	ctx.scene.traverse((o) => o instanceof Mesh && o.userData.trench && trenches.push(o));
+	const dry = (on: boolean) => trenches.forEach((m) => (m.visible = !on));
+
 	const rest = { hulk: bed.y(room.wreck.x, room.wreck.z), chest: bed.y(room.chest.x, room.chest.z) };
 	/** Frames left of drawing everything once, too small to see. */
 	let warming = 3;
@@ -118,7 +122,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			const out = rng.range(0.5, 3.2) * strength;
 			spray.drop(at.set(x + Math.cos(a) * 0.3, y, z + Math.sin(a) * 0.3), v.set(Math.cos(a) * out, rng.range(2.5, 6.5) * Math.sqrt(strength), Math.sin(a) * out), rng.range(0.07, 0.17));
 		}
-		for (let i = 0; i < 5 * strength; i++) spray.puff(at.set(x + rng.range(-0.5, 0.5), y, z + rng.range(-0.5, 0.5)), v.set(rng.range(-1.5, 1.5), rng.range(1, 3), rng.range(-1.5, 1.5)), rng.range(0.5, 1.1), rng.range(0.5, 0.9));
+		for (let i = 0; i < 9 * strength; i++) spray.puff(at.set(x + rng.range(-0.5, 0.5), y, z + rng.range(-0.5, 0.5)), v.set(rng.range(-1.5, 1.5), rng.range(1, 3), rng.range(-1.5, 1.5)), rng.range(0.25, 0.6), rng.range(0.5, 0.9));
 	}
 
 	/** Do `each` about `rate` times a second. */
@@ -194,7 +198,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 		often(dt, 12 + 70 * k * k, () => {
 			const z = rng.range(reach.z0, reach.z1);
 			at.set(reach.x1 + rng.range(-0.4, 1), rng.range(0, 1.6 + k), z);
-			if (rng.next() < 0.3) spray.puff(at, v.set(rng.range(-5, -2), rng.range(0.5, 2), rng.range(-0.5, 0.5)), rng.range(0.5, 0.9 + k * 0.6), rng.range(0.6, 1.1));
+			if (rng.next() < 0.3) spray.puff(at, v.set(rng.range(-5, -2), rng.range(0.5, 2), rng.range(-0.5, 0.5)), rng.range(0.25, 0.5 + k * 0.3), rng.range(0.6, 1.1));
 			else spray.drop(at, v.set(rng.range(-9, -4), rng.range(1, 4), rng.range(-1, 1)), rng.range(0.06, 0.13));
 		});
 	}
@@ -219,7 +223,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 		if (phase !== 'wave' || still) return;
 		const shown = (x: number) => x < reach.x1 + 1.5 && x > reach.x0 - 1.5;
 		// Torn off the lip and flung ahead.
-		often(dt, 210, () => {
+		often(dt, 300, () => {
 			const k = rng.next();
 			const what = rng.next();
 			if (what < 0.62) {
@@ -227,12 +231,12 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 				if (shown(at.x)) spray.drop(at, v.set(-EBB.speed + rng.range(-2.5, 2.2), rng.range(0.5, 4.2), rng.range(-0.6, 1.4)), rng.range(0.06, 0.17));
 			} else if (what < 0.8) {
 				wave.lip(k, at);
-				if (shown(at.x)) spray.puff(at, v.set(-EBB.speed * 0.6, rng.range(0.6, 2.4), rng.range(-0.4, 0.8)), rng.range(0.35, 0.8), rng.range(0.35, 0.65));
+				if (shown(at.x)) spray.puff(at, v.set(-EBB.speed * 0.6, rng.range(0.6, 2.4), rng.range(-0.4, 0.8)), rng.range(0.2, 0.45), rng.range(0.35, 0.65));
 			} else {
 				// Boiling along the foot.
 				wave.foot(k, at);
 				at.y += 0.15;
-				if (shown(at.x)) spray.puff(at, v.set(-EBB.speed * 1.15, rng.range(0.4, 1.8), rng.range(-0.3, 1)), rng.range(0.35, 0.85), rng.range(0.3, 0.55));
+				if (shown(at.x)) spray.puff(at, v.set(-EBB.speed * 1.15, rng.range(0.4, 1.8), rng.range(-0.3, 1)), rng.range(0.2, 0.5), rng.range(0.3, 0.55));
 			}
 		});
 	}
@@ -269,6 +273,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			if (!view) {
 				if (was) {
 					was = null;
+					dry(false);
 					art.drawDown(null);
 					shoal.clear();
 					spray.clear();
@@ -279,6 +284,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			group.visible = true;
 			if (view.phase !== was) enter((was = view.phase));
 			const { phase, still } = view;
+			dry(phase !== 'hush' && phase !== 'settle');
 			bed.mesh.visible = phase !== 'hush' && phase !== 'settle';
 			drawWater(view, dt);
 			drawWreck(view, dt);

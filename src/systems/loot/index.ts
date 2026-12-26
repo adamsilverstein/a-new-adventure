@@ -307,7 +307,11 @@ export function createLootSystem(): GameSystem {
 				}),
 				c.bus.on('pouch:spend', spend),
 				c.bus.on('loot:strew', ({ sourceId, piles, speed, settle }) => {
-					for (const { position, value } of piles) drop(sourceId, value, position, { speedScale: speed, settle });
+					for (const { position, value } of piles) {
+						// Laid down, not dropped: nothing to see or hear.
+						if (speed === 0) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
+						else drop(sourceId, value, position, { speedScale: speed, settle });
+					}
 				}),
 				c.bus.on('loot:wash', (stretch) => coins.wash(stretch)),
 				c.bus.on('bank:request', bankAll),

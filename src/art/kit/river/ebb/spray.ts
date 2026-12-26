@@ -1,5 +1,6 @@
 import type { Rng } from '@core/rng';
-import { Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, OctahedronGeometry, Quaternion, Vector3 } from 'three';
+import { type BufferGeometry, Color, DynamicDrawUsage, Group, IcosahedronGeometry, InstancedMesh, Matrix4, MeshLambertMaterial, OctahedronGeometry, Quaternion, Vector3 } from 'three';
+import { lumpy } from '../../parts';
 
 /** Water thrown into the air: hard bright drops that fly and fall, and puffs of spume that swell and thin away. */
 export interface Spray {
@@ -18,7 +19,7 @@ export interface Spray {
 }
 
 const DROPS = 420;
-const PUFFS = 90;
+const PUFFS = 220;
 
 interface Bit {
 	at: Vector3;
@@ -34,8 +35,8 @@ export function createSpray(rng: Rng): Spray {
 	const group = new Group();
 	group.name = 'ebb:spray';
 	const dropMaterial = new MeshLambertMaterial({ color: 0xe4f6f4, emissive: 0x3c6a70, flatShading: true });
-	const puffMaterial = new MeshLambertMaterial({ color: 0xf2fbf8, emissive: 0x4a686c, flatShading: true });
-	const make = (g: OctahedronGeometry | IcosahedronGeometry, m: MeshLambertMaterial, n: number, name: string) => {
+	const puffMaterial = new MeshLambertMaterial({ color: 0xd6f2f6, emissive: 0x3e6670, flatShading: true });
+	const make = (g: BufferGeometry, m: MeshLambertMaterial, n: number, name: string) => {
 		const mesh = new InstancedMesh(g, m, n);
 		mesh.name = name;
 		mesh.instanceMatrix.setUsage(DynamicDrawUsage);
@@ -47,7 +48,7 @@ export function createSpray(rng: Rng): Spray {
 		return mesh;
 	};
 	const drops = { mesh: make(new OctahedronGeometry(0.5, 0), dropMaterial, DROPS, 'ebb:drops'), all: bits(DROPS), next: 0, live: 0 };
-	const puffs = { mesh: make(new IcosahedronGeometry(0.5, 1), puffMaterial, PUFFS, 'ebb:puffs'), all: bits(PUFFS), next: 0, live: 0 };
+	const puffs = { mesh: make(lumpy(new IcosahedronGeometry(0.5, 1), 0.28, 7), puffMaterial, PUFFS, 'ebb:puffs'), all: bits(PUFFS), next: 0, live: 0 };
 	let share = 1;
 	const m = new Matrix4();
 	const q = new Quaternion();
@@ -101,7 +102,7 @@ export function createSpray(rng: Rng): Spray {
 				const k = b.age / b.life;
 				// Up fast, then eaten away.
 				const s = b.size * Math.min(1, k * 6) * (1 - k * k);
-				puffs.mesh.setMatrixAt(n++, m.compose(b.at, q.setFromAxisAngle(axis, b.spin * b.age), scale.setScalar(s)));
+				puffs.mesh.setMatrixAt(n++, m.compose(b.at, q.setFromAxisAngle(axis, b.spin * b.age), scale.set(s * 1.25, s * 0.75, s)));
 			}
 			puffs.mesh.count = n;
 			puffs.live = n;

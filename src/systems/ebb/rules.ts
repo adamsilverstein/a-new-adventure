@@ -40,9 +40,9 @@ export const EBB = {
 	/** The wave: metres a second (the heir runs at 7), and how far beyond the bed it starts and ends. */
 	speed: 6.7,
 	before: 3.4,
-	beyond: 6,
+	beyond: 7,
 	/** How far behind its middle the wave runs along the near bank, so the way out shuts last. */
-	lag: 2.6,
+	lag: 4.2,
 	settle: 3.6,
 	/** Seconds left alone after a chest, a shrine or a gift, to read what it was. */
 	reading: 7,
@@ -111,7 +111,7 @@ export class EbbClock {
 /** The crest's place at `z`: it trails along the near bank. */
 export function crestAt(head: number, z: number, r: Reach): number {
 	const k = Math.max(0, Math.min(1.25, (z - r.z0) / (r.z1 - r.z0)));
-	return head + EBB.lag * k * k;
+	return head + EBB.lag * k ** 1.5;
 }
 
 export const onBed = (p: Spot, r: Reach, margin = 0): boolean => p.x > r.x0 - margin && p.x < r.x1 + margin && p.z > r.z0 - margin && p.z < r.z1 - 0.15 + margin;

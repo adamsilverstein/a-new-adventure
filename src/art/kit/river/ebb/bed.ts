@@ -31,7 +31,7 @@ export interface RiverBed {
 }
 
 /** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count: it runs on past them. */
-function heights({ water, banks }: StreamLayout, { x0, x1 }: EbbReach, seed: number): (x: number, z: number) => number {
+function heights({ water, banks, stones }: StreamLayout, { x0, x1 }: EbbReach, seed: number): (x: number, z: number) => number {
 	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)));
 	return (x, z) => {
 		if (!water.some((r) => Math.abs(x - r.x) <= r.w / 2 + 1e-3 && Math.abs(z - r.z) <= r.d / 2 + 1e-3)) return 0;
@@ -44,7 +44,10 @@ function heights({ water, banks }: StreamLayout, { x0, x1 }: EbbReach, seed: num
 		const k = smooth(Math.min(1, off / SHELVES));
 		// Bars and hollows, more of them out in the middle.
 		const bars = (patches(x, z * 1.6, seed, 1.9) - 0.5) * 0.34 + Math.sin(x * 2.3 + z * 1.1 + seed) * 0.035;
-		return -(EDGE + (DEEP - EDGE) * k) + bars * k;
+		let y = -(EDGE + (DEEP - EDGE) * k) + bars * k;
+		// Heaped up round the stones that stand in the shallows.
+		for (const s of stones) y = Math.max(y, -0.17 - Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) * 0.55);
+		return y;
 	};
 }
 

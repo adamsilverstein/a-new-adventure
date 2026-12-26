@@ -114,6 +114,8 @@ export const ATMOSPHERE = {
 	atmKeep: { value: 1 },
 	/** How much brighter an enemy's outline is drawn: more in the duller places, where it has to do more of the work. */
 	atmInk: { value: 1 },
+	/** Light on enemies' legs and feet, which have no outline: under 1 where the ground is pale, over 1 where it is dark. */
+	atmFooting: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -234,6 +236,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform float atmSaturation;
 	uniform float atmKeep;
 	uniform float atmInk;
+	uniform float atmFooting;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
@@ -295,6 +298,8 @@ if ( atmOn > 0.5 ) {
 		#ifdef ATM_HEIR
 			// The one everybody looks for: a step brighter than anything round them.
 			atmLight = mix( atmLight, vec3( atmL ), 0.4 ) * 1.2 + 0.16;
+		#else
+			atmLight *= mix( atmFooting, 1.0, smoothstep( 0.1, 0.75, vAtmWorld.y ) );
 		#endif
 	#endif
 	vec3 atmFire = vec3( 0.0 );
@@ -346,7 +351,12 @@ const MIST = /* glsl */ `
 		#endif
 		#ifdef OPAQUE
 			// Alpha counts what is laid over the scene (warnings, exits, pins), so contact shade never falls on them.
-			gl_FragColor.a = 1.0 - atmPost;
+			#ifdef ATM_FIGURE
+				// Most of a sunbeam passes a figure by, or a crossing of beams washes it out.
+				gl_FragColor.a = 1.0 - atmPost * 0.35;
+			#else
+				gl_FragColor.a = 1.0 - atmPost;
+			#endif
 		#endif
 		#ifdef ATM_INK
 			gl_FragColor.rgb = max( mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, atmKeep ), 0.0 ) * atmInk;

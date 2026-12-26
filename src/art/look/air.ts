@@ -115,6 +115,7 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmMist.value.set(m.mist, m.mistHeight, m.mistFar, 1);
 	u.atmRim.value.copy(m.rim).multiplyScalar(m.rimStrength);
 	u.atmKeep.value = 1 / m.saturation;
+	u.atmFooting.value = m.footing;
 	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
 	// The duller the place, the brighter and wider the heir's own edge.
 	RIM.rimStrength.value = 1.5 + (1 - m.saturation) * 4;

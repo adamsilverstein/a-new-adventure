@@ -34,6 +34,8 @@ interface MoodSource {
 	/** Edge light on enemies and villagers. */
 	rim: number;
 	rimStrength: number;
+	/** Light on enemies' legs: under 1 on pale ground, over 1 on dark. */
+	footing: number;
 	saturation: number;
 	contrast: number;
 	vignette: number;
@@ -72,6 +74,7 @@ const VILLAGE = resolve({
 	deepTree: 0x4c3868,
 	rim: 0xffd8a0,
 	rimStrength: 0.25,
+	footing: 1,
 	saturation: 0.95,
 	contrast: 1.1,
 	vignette: 0.25,
@@ -101,6 +104,7 @@ const EDGE = resolve({
 	deepTree: 0x26304c,
 	rim: 0xffd090,
 	rimStrength: 0.4,
+	footing: 1,
 	saturation: 0.86,
 	contrast: 1.12,
 	vignette: 0.36,
@@ -130,6 +134,7 @@ const DEEP = resolve({
 	deepTree: 0x0e242c,
 	rim: 0xa8e0c0,
 	rimStrength: 0.6,
+	footing: 1,
 	saturation: 0.78,
 	contrast: 1.14,
 	vignette: 0.45,
@@ -158,7 +163,8 @@ const RIVER = resolve({
 	deepHigh: 0xa8bccc,
 	deepTree: 0x222e4a,
 	rim: 0xa8d0f0,
-	rimStrength: 1.3,
+	rimStrength: 1.7,
+	footing: 2.6,
 	saturation: 0.74,
 	contrast: 1.12,
 	vignette: 0.42,
@@ -187,7 +193,8 @@ const FAR = resolve({
 	deepHigh: 0x57708e,
 	deepTree: 0x12172e,
 	rim: 0x9cc8ff,
-	rimStrength: 1.05,
+	rimStrength: 1.5,
+	footing: 2.6,
 	saturation: 0.7,
 	contrast: 1.14,
 	vignette: 0.5,
@@ -217,6 +224,7 @@ const INDOORS = resolve({
 	deepTree: 0x120e1c,
 	rim: 0xffd0a0,
 	rimStrength: 0.4,
+	footing: 1,
 	saturation: 0.92,
 	contrast: 1.1,
 	vignette: 0.45,

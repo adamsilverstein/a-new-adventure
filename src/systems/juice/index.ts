@@ -293,6 +293,8 @@ export function createJuiceSystem(): GameSystem {
 				fall: { on: fall.on, slow: fall.slow, drained: round2(fall.drained) },
 				...stats,
 			}));
+			// Hand-stepped frames pass no real time, so a test that plays a whole fight has to hand it over.
+			c.debug.action('refillPauses', (frames: number) => pauses.update(frames / 60));
 		},
 		frame(_alpha, realDt) {
 			// Real time, so all of this keeps moving through hit-stop.

@@ -200,6 +200,15 @@ function pier(p: Parts, place: Place, f: Face, t: number, u: number, h: number, 
 		const yaw = along ? (s * Math.PI) / 2 : 0;
 		courses(p, { yaw, out: PIER, cx: at[0], cz: at[2] }, { t0: -deep / 2, t1: deep / 2, y0: low, y1: h, course: 0.3, stone: 0.4, proud: 0.03 });
 	}
+	if (tall && !along) {
+		// Corner stones wrap the edge the camera sees down the side of a room: bare, it is a thin dark line like a stick against the wall.
+		const rows = Math.max(1, Math.round((h - 0.62) / 0.38));
+		const row = (h - 0.62) / rows;
+		const reach = PIER_PROUD + 0.05;
+		for (let i = 0; i < rows; i++) {
+			p.add(new BoxGeometry(reach, row - 0.03, 0.12), { color: pick(rng, STONES), tint: 0.05, at: place(u + PIER - 0.02, (i + 0.5) * row, Math.sin(f.yaw) * (thick / 2 + reach / 2 - 0.005)) });
+		}
+	}
 	const cap = (x: number, high: number, y: number) => p.add(block(rng, (along ? wide : deep) + x, high, (along ? deep : wide) + x, 0.045), { color: pick(rng, STONES), top: pick(rng, CAPS), at: place(u, y) });
 	cap(0.2, 0.15, h - 0.01);
 	if (!tall) {

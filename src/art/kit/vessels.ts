@@ -47,7 +47,8 @@ export function overgrow(p: Parts, reach: number, wild: number): void {
 /** A heap of round things filling a mouth `r` across at `y`: what the region grows. */
 function produce(p: Parts, region: Region, r: number, y: number, count: number, square = false): void {
 	const looks: Record<Region, readonly (readonly [number, number])[]> = {
-		village: [[0xc87a2a, 0xf0b44a], [0xa83a24, 0xe8603c]],
+		// Beets and cabbages: anything golden here reads as dropped coins.
+		village: [[0x7a2036, 0xc84a60], [0x4e7e30, 0xa4cc68]],
 		forest: [[0xb89468, 0xecd4a4], [0x9a5a34, 0xd8925a]],
 		river: [[0x9a2418, 0xf0583a], [0x7a8a2c, 0xc4cc58]],
 	};

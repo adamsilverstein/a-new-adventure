@@ -1,4 +1,4 @@
-import { crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
+import { type Neighbour, crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
 import type { Habitat, Landmark } from '@art/kit/index';
 import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
@@ -156,6 +156,9 @@ export interface BuiltRoom {
 }
 
 type CutawaySide = WallSide | 'interior';
+
+/** Who lives in each of the village's other houses. */
+const NEIGHBOURS: Record<string, Neighbour | undefined> = { 'house-northeast': 'inn', 'house-southwest': 'cottage', 'house-southeast': 'smithy' };
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
@@ -388,7 +391,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.yardWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined, indoor: INDOOR_ROOMS.has(roomId) });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -501,7 +504,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		switch (block.kind) {
 			case 'wall':
 				if (area === 'forest') return thin || f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.outcrop(f);
-				return thin ? kit.stoneWall(f) : kit.house(f);
+				if (thin) return kit.stoneWall(f);
+				return NEIGHBOURS[id] ? kit.neighbour({ ...f, kind: NEIGHBOURS[id] }) : kit.house(f);
 			case 'pillar':
 				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
 			case 'platform':

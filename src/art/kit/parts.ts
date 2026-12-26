@@ -20,6 +20,11 @@ export interface PartOptions {
 	at?: V3;
 	rot?: V3;
 	scale?: V3;
+	/**
+	 * Gone while the piece is faded to show the heir behind it: roof decks and wall cores, which nobody sees
+	 * until then, and each of which would dim the heir once more. Drawn as usual otherwise.
+	 */
+	solidOnly?: boolean;
 	/** Skip `Parts.recolour` for this part (embers stay bright on a burnt piece). */
 	keep?: boolean;
 }
@@ -47,8 +52,12 @@ export class Parts {
 	readonly rng: Rng;
 	/** Applied to every part's colours as it is added: `charred` for a burnt piece. */
 	recolour: ((hex: number) => number) | null = null;
+	/** Added to every part's place, to build one wing of a piece about its own middle. */
+	origin: V3 = [0, 0, 0];
 	private positions: number[] = [];
 	private colours: number[] = [];
+	/** Opacity per vertex, which three.js applies to see-through materials only. Null until a part needs it. */
+	private alphas: number[] | null = null;
 	private parts = 0;
 
 	constructor(seed = 1) {
@@ -76,12 +85,15 @@ export class Parts {
 			TMP_S.set(...(o.scale ?? ONE)),
 		);
 		const e = MATRIX.elements;
+		const [ox, oy, oz] = [e[12]! + this.origin[0], e[13]! + this.origin[1], e[14]! + this.origin[2]];
 		const recolour = o.keep ? null : this.recolour;
 		BASE.setHex(recolour ? recolour(o.color) : o.color);
 		TOP.setHex(recolour ? recolour(o.top ?? o.color) : (o.top ?? o.color));
 		const tint = o.tint ?? 0.06;
 		const count = index ? index.count : pos.count;
 		const out = this.positions;
+		if (o.solidOnly) this.alphas ??= new Array<number>(out.length / 3).fill(1);
+		if (this.alphas) for (let i = 0; i < count; i++) this.alphas.push(o.solidOnly ? 0 : 1);
 		const col = this.colours;
 		for (let t = 0; t < count; t += 3) {
 			const k = 1 + (this.rng.next() * 2 - 1) * tint;
@@ -90,7 +102,7 @@ export class Parts {
 				const x = pos.getX(i);
 				const y = pos.getY(i);
 				const z = pos.getZ(i);
-				out.push(e[0]! * x + e[4]! * y + e[8]! * z + e[12]!, e[1]! * x + e[5]! * y + e[9]! * z + e[13]!, e[2]! * x + e[6]! * y + e[10]! * z + e[14]!);
+				out.push(e[0]! * x + e[4]! * y + e[8]! * z + ox, e[1]! * x + e[5]! * y + e[9]! * z + oy, e[2]! * x + e[6]! * y + e[10]! * z + oz);
 				const f = (y - minY) / span;
 				col.push((BASE.r + (TOP.r - BASE.r) * f) * k, (BASE.g + (TOP.g - BASE.g) * f) * k, (BASE.b + (TOP.b - BASE.b) * f) * k);
 			}
@@ -105,13 +117,16 @@ export class Parts {
 		const geometry = new BufferGeometry();
 		if (this.positions.length) {
 			geometry.setAttribute('position', new Float32BufferAttribute(this.positions, 3));
-			geometry.setAttribute('color', new Float32BufferAttribute(this.colours, 3));
+			const { alphas, colours } = this;
+			if (alphas) geometry.setAttribute('color', new Float32BufferAttribute(alphas.flatMap((a, i) => [colours[i * 3]!, colours[i * 3 + 1]!, colours[i * 3 + 2]!, a]), 4));
+			else geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
 			// Flat normals per triangle: the material shades flat anyway; shadows' normal bias uses these.
 			geometry.computeVertexNormals();
 			geometry.computeBoundingSphere();
 		}
 		this.positions = [];
 		this.colours = [];
+		this.alphas = null;
 		this.parts = 0;
 		const mesh = new Mesh(geometry, material);
 		mesh.name = name;

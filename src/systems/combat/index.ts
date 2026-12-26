@@ -61,8 +61,26 @@ export function createCombatSystem(): GameSystem {
 		}
 	}
 
+	/** The shield an heir was given (#589) turns the whole blow. False when there is none, or it has split. */
+	function shieldTurns(target: Damageable, hit: HitInfo): boolean {
+		const { bus, kingdom } = ctx;
+		if (target.kind !== 'player' || hit.amount <= 0 || !((kingdom.get().gift?.left ?? 0) > 0)) return false;
+		let left = 0;
+		kingdom.update((s) => void (left = --s.gift!.left));
+		// Saved now, so a reload doesn't mend it.
+		kingdom.save();
+		iframes = HURT_IFRAMES;
+		target.onHit?.({ ...hit, amount: 0 });
+		// The blow still landed on something: a bolt is spent on it.
+		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: 0, position: hit.position });
+		bus.emit('gift:blocked', { left, position: hit.position });
+		bus.emit('fx:impact', { position: hit.position, strength: left > 0 ? 0.7 : 1.2, kind: 'smash' });
+		return true;
+	}
+
 	function applyHit(target: Damageable, swung: HitInfo): void {
 		const { bus } = ctx;
+		if (shieldTurns(target, swung)) return;
 		const hit = target.soak ? { ...swung, amount: target.soak(swung) } : swung;
 		target.health = Math.max(0, target.health - hit.amount);
 		const shrugged = target.onHit?.(hit) === 'shrugged';

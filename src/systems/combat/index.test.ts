@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
+import { KingdomStore } from '@core/kingdom';
+import { MemoryStorage } from '@core/storage';
 import { Entities, newRunState, type Damageable, type PlayerHandle } from '@core/entities';
 import { noMods } from '@core/types';
 import type { GameEvents } from '@core/events';
@@ -33,7 +35,9 @@ function setup(damageTaken = 1) {
 	};
 	entities.damageables.add(heir);
 	const debug = new Debug();
-	const ctx = { bus, entities, run: newRunState(), debug, settings: { get: () => ({ damageTaken }) } } as unknown as GameContext;
+	const storage = new MemoryStorage();
+	const kingdom = new KingdomStore(storage, bus, 'test', 1);
+	const ctx = { bus, kingdom, entities, run: newRunState(), debug, settings: { get: () => ({ damageTaken }) } } as unknown as GameContext;
 	const combat = createCombatSystem();
 	combat.init(ctx);
 	const pot = (id: string, x: number, health = 1): Damageable => {
@@ -58,8 +62,39 @@ function setup(damageTaken = 1) {
 		return d;
 	};
 	const enemyAttack = (id = 'e1') => bus.emit('enemy:attack', { id, origin: { x: 0.5, y: 0.6, z: 0 }, direction: { x: -1, y: 0, z: 0 }, radius: 0.9, damage: 1, knockback: 9 });
-	return { bus, entities, ctx, combat, heir, player, pot, enemy, events, shoves, enemyAttack };
+	return { bus, kingdom, storage, entities, ctx, combat, heir, player, pot, enemy, events, shoves, enemyAttack };
 }
+
+describe('the shield an heir was given (#589)', () => {
+	it('turns whole blows, one for each it has left, then lets the next through', () => {
+		const s = setup();
+		s.kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 2, left: 2, from: 'Bryn' }));
+		const blow = () => {
+			s.enemyAttack();
+			s.combat.update!(HURT_IFRAMES + 0.01);
+		};
+		blow();
+		blow();
+		expect(s.heir.health).toBe(3);
+		expect(s.events.filter((e) => e === 'gift:blocked')).toHaveLength(2);
+		expect(s.events).not.toContain('player:damaged');
+		// Pushed back all the same, and a bolt that landed is spent.
+		expect(s.shoves).toEqual([9, 9]);
+		expect(s.events.filter((e) => e === 'combat:hit')).toHaveLength(2);
+		expect(JSON.parse(s.storage.getItem('ana:kingdom:test')!).gift.left).toBe(0);
+		blow();
+		expect(s.heir.health).toBe(2);
+		expect(s.events.filter((e) => e === 'gift:blocked')).toHaveLength(2);
+	});
+
+	it('gives the usual moment of safety after a blow, so one crowd costs one', () => {
+		const s = setup();
+		s.kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 3, left: 3, from: 'Bryn' }));
+		s.enemyAttack('a');
+		s.enemyAttack('b');
+		expect(s.kingdom.get().gift?.left).toBe(2);
+	});
+});
 
 describe('combat', () => {
 	it('adds the acorn\'s max hearts at a run\'s start, and heals the new part mid-run', () => {

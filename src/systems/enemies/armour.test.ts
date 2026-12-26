@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { createBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
+import { slamAim } from './tank-view';
 import { SPAWN_GRACE, TUNING } from './tuning';
 
 const DT = 1 / 60;
@@ -127,6 +128,21 @@ describe('the tank on its feet', () => {
 		expect(b.state).toBe('telegraph');
 		const slam = run(b, T.telegraph + T.melee!.lungeTime, { x: 2, z: 2 }).find((a) => a.type === 'attack');
 		expect(slam && slam.type === 'attack' && slam.origin.z).toBeLessThan(-0.5);
+	});
+
+	it('says where the slam will land while it winds up, and only then', () => {
+		const b = awake();
+		expect(slamAim(b, T)).toBeNull();
+		run(b, 0.5, { x: 0, z: 2 });
+		expect(b.state).toBe('telegraph');
+		const aim = slamAim(b, T)!;
+		const blow = run(b, T.telegraph + T.melee!.lungeTime, { x: 0, z: 2 }).find((a) => a.type === 'attack');
+		if (blow?.type !== 'attack') throw new Error('no slam');
+		// The ring is centred on the blow, and holds all of it.
+		const apart = Math.hypot(blow.origin.x - aim.x, blow.origin.z - aim.z);
+		expect(apart).toBeLessThan(0.1);
+		expect(apart + T.melee!.hitRadius).toBeLessThan(aim.r);
+		expect(slamAim(b, T)).toBeNull();
 	});
 
 	it('reaches an heir swinging from as far as a sword can, but not one behind it', () => {

@@ -1,5 +1,6 @@
 import { Box3, type BufferGeometry, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
+import { findCoplanar } from '../../coplanar';
 import { riverKit } from './index';
 
 const mesh = (o: Object3D): Mesh => {
@@ -64,6 +65,11 @@ describe("the troll's club", () => {
 
 describe('portcullis', () => {
 	const f = { w: 3.6, d: 0.4, h: 3.2, seed: 4 };
+
+	it('has no plate on the same plane as the shoe it laps', () => {
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		expect(findCoplanar(riverKit.portcullis(f), { views, occlusion: true })).toEqual([]);
+	});
 
 	it('fills its block', () => {
 		const size = new Box3().setFromObject(riverKit.portcullis(f)).getSize(new Vector3());

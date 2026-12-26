@@ -411,6 +411,19 @@ export function wantsDeflectHint(lessons: DeflectLessons, generation: number): b
 	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
 }
 
+/** What the family knows about breaking a tank open, saved beside it. */
+export interface ArmourLessons {
+	shown: number;
+	/** A dash strike has knocked a tank's boat off at least once. */
+	broken: boolean;
+	generation?: number;
+}
+
+/** Whether a tank getting up should bring up the armour hint: once an heir, by the deflect hint's rule. */
+export function wantsArmourHint({ broken, ...seen }: ArmourLessons, generation: number): boolean {
+	return wantsDeflectHint({ ...seen, deflected: broken }, generation);
+}
+
 /** Finds an ancestor left: handed down, not found. */
 const HANDED_DOWN: ReadonlySet<ItemSource> = new Set(['inherited-chest', 'stash', 'relic']);
 

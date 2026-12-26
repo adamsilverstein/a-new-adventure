@@ -9,13 +9,14 @@ import { arrival, FAMILIES, flowField, HEIRS, legs, outward, playRoom, SLOW_HEIR
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
  * (#569), Assist off. A measurement, not a check:
  * `DANGER_HITS=1 npx playwright test e2e/danger-hits.spec.ts --workers=1` writes one file per room.
- * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS narrows it.
+ * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS and DANGER_HITS_FAMILIES narrow it.
  */
 test.skip(!process.env.DANGER_HITS, 'Set DANGER_HITS=1 to measure hits per room by family');
 
 const SEEDS = Array.from({ length: Number(process.env.DANGER_HITS_SEEDS ?? 8) }, (_, i) => i + 1);
 const OUT = process.env.DANGER_HITS_OUT ?? 'docs/pr-media/569/hits';
 const ONLY = process.env.DANGER_HITS_ROOMS?.split(',');
+const ONLY_FAMILIES = process.env.DANGER_HITS_FAMILIES?.split(',');
 
 const levelOf = (f: Family): number =>
 	dangerLevel({ ...newKingdom('k', 1), items: f.finds, seals: Object.fromEntries(f.seals.map((id) => [id, { broken: true, generation: 1, heirName: 'A', outcome: 'spared' as const }])) });
@@ -36,6 +37,7 @@ for (const leg of [...legs('forest'), ...legs('river')]) {
 			.filter((stop) => stop.field.next[cell]! >= 0);
 		const trials: (BotResult & { family: string; level: number; grown: boolean; heir: string; seed: number })[] = [];
 		for (const family of FAMILIES) {
+			if (ONLY_FAMILIES && !ONLY_FAMILIES.includes(family.id)) continue;
 			const level = levelOf(family);
 			// No river without the forest's seal; and a fresh family has nothing to grow.
 			if (level === 0 && room.area === 'river') continue;

@@ -286,7 +286,8 @@ export function createGenerationSystem(): GameSystem {
 				offered: () => runSoFar().offered === true,
 				offer: () => {
 					runSoFar().offered = true;
-					unsaved = true;
+					// Once a life: a tab killed after the line must not say it again.
+					c.kingdom.save();
 				},
 				stay: stayHome,
 				done: handoff,

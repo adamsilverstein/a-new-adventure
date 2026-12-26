@@ -117,6 +117,21 @@ describe('the offer', () => {
 		expect(s.of('home:offered')).toHaveLength(1);
 	});
 
+	it('is saved the moment it is made, so a crash or a killed tab never repeats it', () => {
+		const s = setup();
+		s.start();
+		s.earn();
+		// Any system's save, before the line is spoken.
+		s.kingdom.save();
+		s.step(5);
+		expect(s.of('home:offered')).toHaveLength(1);
+		const again = setup(s.storage);
+		again.start();
+		expect(again.door()!.enabled()).toBe(true);
+		again.step(20);
+		expect(again.of('home:offered')).toEqual([]);
+	});
+
 	it('comes when this heir breaks a seal, but not for a seal an ancestor broke', () => {
 		const s = setup();
 		s.start();

@@ -13,6 +13,8 @@ const PALE = new Color(0xfff2cc);
 /** Seconds for one breath in and out. */
 const BREATH = 3.6;
 const MOTES = 14;
+/** Frames the light is drawn at no size as the room opens, so the kneel itself builds no shader. */
+const WARM_FRAMES = 4;
 
 /** A disc of light, one across: brightest under the guardian, gone at the edge, with a thin bright rim just inside it. */
 function poolGeometry(): BufferGeometry {
@@ -56,12 +58,13 @@ export function createMercy(): Mercy {
 	ground.position.y = 0.12;
 	const moteMaterial = new MeshBasicMaterial({ color: 0xffeab0, transparent: true, opacity: 0.9, depthWrite: false });
 	const motes = new InstancedMesh(mote, moteMaterial, MOTES);
-	motes.frustumCulled = false;
+	ground.frustumCulled = motes.frustumCulled = false;
 	light.add(ground, motes);
 	const edge = new MeshBasicMaterial({ color: GOLD, side: BackSide });
 	let hulls: Mesh[] = [];
 	let clock = 0;
 	let up = 0;
+	let warm = WARM_FRAMES;
 	const at = new Matrix4();
 
 	return {
@@ -83,7 +86,10 @@ export function createMercy(): Mercy {
 		animate(realDt, on, radius) {
 			if (!MERCY_MOTION.still) clock += realDt;
 			up = on ? (MERCY_MOTION.still ? 1 : Math.min(1, up + realDt / 0.8)) : 0;
-			light.visible = on;
+			const warming = !on && warm > 0;
+			if (warming) warm--;
+			light.visible = on || warming;
+			light.scale.setScalar(warming ? 1e-4 : 1);
 			for (const o of hulls) o.visible = on;
 			if (!on) return;
 			const breath = 0.5 - 0.5 * Math.cos((clock / BREATH) * Math.PI * 2);

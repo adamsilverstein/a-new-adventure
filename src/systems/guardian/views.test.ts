@@ -94,7 +94,10 @@ describe('a guardian brought low', () => {
 
 	it.each(FORMS)('%s changes its fighting outline for a gold one on every limb, over a pool of light', (form) => {
 		const view = createGuardianView(form);
+		// Drawn at no size for a few frames first, so its shaders are ready.
 		view.animate(1 / 60, 'circle', null, 0);
+		expect(view.group.getObjectByName('guardian:mercy')!.scale.x).toBeLessThan(0.001);
+		for (let i = 0; i < 5; i++) view.animate(1 / 60, 'circle', null, 0);
 		expect(gold(view.group)).toHaveLength(0);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(false);
 		view.animate(1 / 60, 'kneel', null, 0);

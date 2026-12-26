@@ -18,7 +18,7 @@ import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
-import { wildness } from './wildness';
+import { KEY_LIGHTS, wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -153,7 +153,7 @@ export function createWorldSystem(): GameSystem {
 		lights = lightRoom(def, state);
 		built.group.add(lights.group);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
 		built.living?.setLevel(quality);

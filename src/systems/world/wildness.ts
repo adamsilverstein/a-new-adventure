@@ -52,3 +52,22 @@ export const LANDMARKS: Partial<Record<RoomId, readonly [Landmark, Landmark?]>> 
 	'ruined-bridge': ['arch', 'heron'],
 	'river-seal': ['watch-stone', 'crag'],
 };
+
+/** Each river room's one strong light (#639): a point it crosses, half its width in metres, and its strength. It lies the way the sun or moon stands. */
+export const KEY_LIGHTS: Partial<Record<RoomId, { x: number; z: number; w: number; strength?: number }>> = {
+	'willow-gate': { x: 1, z: -1, w: 3.2 },
+	'reed-shallows': { x: 1, z: 1, w: 3.2 },
+	'stepping-stones': { x: 0, z: 0, w: 3 },
+	'ferry-landing': { x: 3, z: 0, w: 3 },
+	'mill-race': { x: 0, z: 0.5, w: 3 },
+	'heron-island': { x: 0, z: 0, w: 3 },
+	'drowned-orchard': { x: -2, z: 0, w: 3.2 },
+	'fishers-hut': { x: 1, z: 0, w: 3 },
+	'toll-house': { x: 1, z: 0, w: 3 },
+	weir: { x: 1, z: -1, w: 3 },
+	'bridge-foot': { x: 0, z: -1, w: 3 },
+	'old-ford': { x: -3, z: 0.5, w: 3.4 },
+	'otter-holt': { x: 1, z: 0, w: 3 },
+	'ruined-bridge': { x: 0, z: 3, w: 2.8 },
+	'river-seal': { x: 0, z: -1, w: 2.6 },
+};

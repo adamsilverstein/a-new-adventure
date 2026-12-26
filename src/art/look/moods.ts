@@ -27,6 +27,9 @@ interface MoodSource {
 	mistFar: number;
 	shaft: number;
 	shaftStrength: number;
+	/** The colour of a room's one strong light, where it has one, and its strength. */
+	lane: number;
+	laneStrength: number;
 	/** The sea of mist past the walls and the treetops in it. */
 	deepLow: number;
 	deepHigh: number;
@@ -42,12 +45,12 @@ interface MoodSource {
 	bloom: number;
 }
 
-type ColourKey = 'veil' | 'mistLow' | 'mistHigh' | 'shaft' | 'deepLow' | 'deepHigh' | 'deepTree' | 'rim';
+type ColourKey = 'veil' | 'mistLow' | 'mistHigh' | 'shaft' | 'lane' | 'deepLow' | 'deepHigh' | 'deepTree' | 'rim';
 
 /** A mood with its colours in linear light, ready to blend. */
 export type Mood = { [K in keyof MoodSource]: K extends 'ramp' ? Color[] : K extends ColourKey ? Color : number };
 
-const COLOURS: ReadonlySet<string> = new Set<ColourKey>(['veil', 'mistLow', 'mistHigh', 'shaft', 'deepLow', 'deepHigh', 'deepTree', 'rim']);
+const COLOURS: ReadonlySet<string> = new Set<ColourKey>(['veil', 'mistLow', 'mistHigh', 'shaft', 'lane', 'deepLow', 'deepHigh', 'deepTree', 'rim']);
 
 const resolve = (m: MoodSource): Mood =>
 	Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? (v as number[]).map((h) => new Color(h).multiplyScalar(m.gain)) : COLOURS.has(k) ? new Color(v as number) : v])) as Mood;
@@ -69,6 +72,8 @@ const VILLAGE = resolve({
 	mistFar: 0.1,
 	shaft: 0xffc070,
 	shaftStrength: 0.05,
+	lane: 0xffe0b0,
+	laneStrength: 1.3,
 	deepLow: 0x5c3e80,
 	deepHigh: 0xf8b478,
 	deepTree: 0x4c3868,
@@ -99,6 +104,8 @@ const EDGE = resolve({
 	mistFar: 0.18,
 	shaft: 0xffe0a8,
 	shaftStrength: 0.22,
+	lane: 0xffe0b0,
+	laneStrength: 1.3,
 	deepLow: 0x363e60,
 	deepHigh: 0x9c98a0,
 	deepTree: 0x26304c,
@@ -129,6 +136,8 @@ const DEEP = resolve({
 	mistFar: 0.24,
 	shaft: 0xe4ecb4,
 	shaftStrength: 0.3,
+	lane: 0xffeab0,
+	laneStrength: 1.3,
 	deepLow: 0x102c36,
 	deepHigh: 0x5c8a88,
 	deepTree: 0x0e242c,
@@ -145,29 +154,31 @@ const DEEP = resolve({
 const RIVER = resolve({
 	azimuth: 2.3,
 	elevation: 0.8,
-	ramp: [0x2a3c62, 0x426080, 0x7290a0, 0xb8ccd0, 0xe8f0e8],
-	gain: 1.1,
-	veil: 0x12182e,
+	ramp: [0x1c3a74, 0x2a6690, 0x5298ac, 0x98d0d0, 0xd8f4ec],
+	gain: 1.15,
+	veil: 0x141a40,
 	goboSize: 5,
-	goboCover: 0.36,
+	goboCover: 0.4,
 	goboSoft: 0.2,
 	goboDrift: 0.3,
-	mistLow: 0x44587a,
-	mistHigh: 0xb4c6d0,
-	mist: 0.42,
-	mistHeight: 1.5,
-	mistFar: 0.4,
-	shaft: 0xc8dce8,
+	mistLow: 0x3c5488,
+	mistHigh: 0x9cc4d4,
+	mist: 0.2,
+	mistHeight: 1.4,
+	mistFar: 0.3,
+	shaft: 0xffc890,
 	shaftStrength: 0.12,
-	deepLow: 0x2a3a5c,
-	deepHigh: 0xa8bccc,
-	deepTree: 0x222e4a,
+	lane: 0xffecd0,
+	laneStrength: 1.25,
+	deepLow: 0x2c3c74,
+	deepHigh: 0xc8b0b8,
+	deepTree: 0x20305c,
 	rim: 0xa8d0f0,
-	rimStrength: 1.7,
-	footing: 2.6,
-	saturation: 0.74,
+	rimStrength: 1.5,
+	footing: 2.2,
+	saturation: 0.77,
 	contrast: 1.12,
-	vignette: 0.42,
+	vignette: 0.36,
 	bloom: 1.1,
 });
 
@@ -175,29 +186,31 @@ const RIVER = resolve({
 const FAR = resolve({
 	azimuth: 2.5,
 	elevation: 0.8,
-	ramp: [0x1a2048, 0x2c3a6a, 0x4a6288, 0x86a4ba, 0xc8e0e0],
-	gain: 1,
-	veil: 0x0c0c26,
+	ramp: [0x18225c, 0x25448a, 0x44749c, 0x8cc4c8, 0xd0f0ec],
+	gain: 1.05,
+	veil: 0x0e1038,
 	goboSize: 5,
-	goboCover: 0.42,
+	goboCover: 0.44,
 	goboSoft: 0.2,
 	goboDrift: 0.3,
-	mistLow: 0x2b3a66,
-	mistHigh: 0x8da6bc,
-	mist: 0.4,
+	mistLow: 0x2c4080,
+	mistHigh: 0x88b8c8,
+	mist: 0.24,
 	mistHeight: 1.3,
-	mistFar: 0.4,
-	shaft: 0xa8c8e0,
-	shaftStrength: 0.08,
-	deepLow: 0x141a3c,
-	deepHigh: 0x57708e,
-	deepTree: 0x12172e,
+	mistFar: 0.32,
+	shaft: 0xb0e8e0,
+	shaftStrength: 0.1,
+	lane: 0xd0f8ec,
+	laneStrength: 1.4,
+	deepLow: 0x141c48,
+	deepHigh: 0x5088a0,
+	deepTree: 0x101838,
 	rim: 0x9cc8ff,
 	rimStrength: 1.5,
-	footing: 2.6,
-	saturation: 0.7,
-	contrast: 1.14,
-	vignette: 0.5,
+	footing: 2.4,
+	saturation: 0.74,
+	contrast: 1.12,
+	vignette: 0.44,
 	bloom: 1.3,
 });
 
@@ -219,6 +232,8 @@ const INDOORS = resolve({
 	mistFar: 0.08,
 	shaft: 0xffd8a0,
 	shaftStrength: 0,
+	lane: 0xffe0b0,
+	laneStrength: 1.3,
 	deepLow: 0x120e1c,
 	deepHigh: 0x120e1c,
 	deepTree: 0x120e1c,

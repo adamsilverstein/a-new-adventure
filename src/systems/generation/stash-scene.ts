@@ -15,7 +15,7 @@ import { STASH_HINGE } from '@art/kit/props';
 import { bladeGeometry, crestBarGeometry, crestGeometry } from '@art/loot';
 import type { HeirLook } from '@core/types';
 import type { PropDef } from '../world/rooms';
-import { HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
+import { chestToRoom, HIDE_TIMING, STAGE, type StashStatus, openFrame, phase } from './stash';
 
 /** Crest height: above the interact prompt, so the "not yet" stays in view. */
 const CREST_Y = 2.6;
@@ -57,6 +57,14 @@ function buildBlade(): { group: Group; glow: MeshBasicMaterial; steel: MeshStand
 	return { group, glow, steel };
 }
 
+/** The stash's warm light, dark until a stash wants it. One for the whole game: a scene that gains or loses a light rebuilds every shader in it. */
+export function createStashLight(scene: Scene): PointLight {
+	const light = new PointLight(0xffcf7a, 0, 6, 1.5);
+	light.name = 'stash:light';
+	scene.add(light);
+	return light;
+}
+
 /**
  * The stash's set pieces on top of world/'s chest marker: a lid that opens,
  * the crest tell above it, the blade, the grandfather's flicker and a warm
@@ -70,7 +78,6 @@ export class StashScene {
 	private readonly bar: Mesh;
 	private readonly crestMat = new MeshStandardMaterial({ color: 0x6b5a3a, metalness: 0.4, roughness: 0.5, emissive: 0xffc35a, emissiveIntensity: 0 });
 	private readonly blade = buildBlade();
-	private readonly light = new PointLight(0xffcf7a, 0, 6, 1.5);
 	private ancestor: { group: Group; materials: MeshStandardMaterial[]; dispose(): void } | null = null;
 	private readonly owned: (Material | { dispose(): void })[] = [];
 	status: StashStatus = 'unclaimed';
@@ -80,6 +87,7 @@ export class StashScene {
 	constructor(
 		private readonly scene: Scene,
 		readonly prop: PropDef,
+		private readonly light: PointLight,
 	) {
 		this.root.name = `stash:${prop.id}`;
 		this.root.position.set(prop.x, 0, prop.z);
@@ -96,9 +104,10 @@ export class StashScene {
 		this.bar = new Mesh(crestBarGeometry(), this.crestMat);
 		this.bar.rotation.z = -Math.PI / 4;
 		this.crest.add(this.bar);
-		this.light.position.set(0, 1.1, 0.4);
+		const { x, y, z } = chestToRoom(prop, { x: 0, y: 1.1, z: 0.4 });
+		this.light.position.set(x, y, z);
 		this.blade.group.visible = false;
-		this.root.add(this.lid, this.crest, this.light, this.blade.group);
+		this.root.add(this.lid, this.crest, this.blade.group);
 		this.owned.push(this.crestMat, this.blade.glow, this.blade.steel);
 		scene.add(this.root);
 	}
@@ -189,6 +198,7 @@ export class StashScene {
 	}
 
 	dispose(): void {
+		this.light.intensity = 0;
 		this.scene.remove(this.root);
 		this.root.traverse((o) => {
 			if (o instanceof Mesh && !isShared(o.geometry)) o.geometry.dispose();

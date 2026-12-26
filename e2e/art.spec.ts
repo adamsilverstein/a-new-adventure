@@ -175,6 +175,8 @@ test('grass stays off a warning while the game is slow or stopped, and cut blade
 	expect(await swing(5.2)).toBe(0);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await expect.poll(() => page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches)).toBe(false);
+	// The browser tells the page about it with the next frame.
+	await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
 	expect(await swing(6.9)).toBeGreaterThan(0);
 	await page.evaluate(() => window.__game!.do('enterRoom', 'pot-corridor'));
 	expect((await read())?.clippings ?? 0).toBe(0);

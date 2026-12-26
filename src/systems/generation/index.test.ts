@@ -237,6 +237,10 @@ describe('generation lifecycle', () => {
 		s.bus.emit('enemy:died', { id: 'bramble-path:r1', kind: 'rusher', roomId: 'bramble-path', position: at });
 		s.bus.emit('enemy:died', { id: 'bramble-path:r2', kind: 'rusher', roomId: 'bramble-path', position: at });
 		expect(s.deeds()['swarm-hive']?.fought).toBe(1);
+		// Enemies danger added (#569) don't make a room likelier to change.
+		s.bus.emit('enemy:died', { id: 'swarm-hive:danger-1', kind: 'rusher', roomId: 'swarm-hive', position: at });
+		s.bus.emit('enemy:died', { id: 'swarm-hive:danger-2.0', kind: 'swarm', roomId: 'swarm-hive', position: at });
+		expect(s.deeds()['swarm-hive']?.fought).toBe(1);
 		s.bus.emit('player:died', died('pot-corridor'));
 		const changes = s.kingdom.get().history[0]!.changes!;
 		expect(changes[0]).toMatchObject({ roomId: 'pot-corridor', reason: 'died' });

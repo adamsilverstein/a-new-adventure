@@ -8,7 +8,7 @@
 
 ## Difficulty shape (P4-02)
 
-- Difficulty rises by region, not by heir count (D19).
+- Difficulty rises by region, not by heir count (D19), and with the family's broken seals and major items, up to a cap (#569): bigger, more mixed groups, in old rooms too.
 - Rest: home between runs.
 - **Hardest thing: the seal guardians.** Long-lived beings who remember the family. They can be fought, or passed peacefully if earlier heirs were kind (the troll, P1-10).
 - Fairness risk: dying to a change you could not have known about. Fix: every changed place shows a readable tell at the door before you commit (P4-07).

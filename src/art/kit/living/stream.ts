@@ -1,4 +1,4 @@
-import { type Color, DataTexture, LinearFilter, MeshLambertMaterial, RGBAFormat, Vector4, type Texture } from 'three';
+import { type Color, DataTexture, LinearFilter, MeshLambertMaterial, RGBAFormat, Vector3, Vector4, type Texture } from 'three';
 import { WIND, WIND_GLSL } from '../../wind';
 
 /**
@@ -131,6 +131,39 @@ const ROOM = {
 	/** x, z, seconds since it was touched (past `RING_LIFE` is spent), strength. */
 	rings: { value: Array.from({ length: RINGS }, () => new Vector4(0, 0, RING_LIFE, 0)) },
 };
+let shown: { layout: StreamLayout; map: DataTexture; nx: number; nz: number } | null = null;
+
+/** Metres of bed the map's third channel can hold. */
+const BED_DEPTH = 1.5;
+
+/**
+ * The river running out (#588): no water in the room stands higher than `ebbAt`'s x plus y times x
+ * plus z times z. Shared by every water material, and far above them all until something drains it.
+ */
+const EBB = {
+	ebbAt: { value: new Vector3(50, 0, 0) },
+	/** 1 while the bed below shapes the water's edge. */
+	ebbing: { value: 0 },
+};
+
+/** The water of the room now shown, or null in a dry one. */
+export const shownStream = (): StreamLayout | null => shown?.layout ?? null;
+
+/** Tell the water how far down its bed lies (`y` at x, z, negative), so that its edge and its foam follow the bed as it drops. */
+export function bedUnder(y: (x: number, z: number) => number): void {
+	if (!shown) return;
+	const { map, nx, nz, layout } = shown;
+	const data = map.image.data as Uint8Array;
+	for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) data[(j * nx + i) * 4 + 2] = Math.round(Math.min(1, Math.max(0, -y(cellAt(i, layout.w), cellAt(j, layout.d)) / BED_DEPTH)) * 255);
+	map.needsUpdate = true;
+}
+
+/** Hold all water at or under `level + alongX * x + alongZ * z`, or null to let it stand where it was. `edge`: how far the bed shapes its edge, 0 to 1. */
+export function drawDown(to: { level: number; alongX: number; alongZ: number; edge: number } | null): void {
+	EBB.ebbing.value = to?.edge ?? 0;
+	if (to) EBB.ebbAt.value.set(to.level, to.alongX, to.alongZ);
+	else EBB.ebbAt.value.set(50, 0, 0);
+}
 
 export interface Stream {
 	/** Whether (x, z) is water. */
@@ -147,6 +180,8 @@ export function stream(layout: StreamLayout): Stream {
 	const map = texture(data, nx, nz);
 	ROOM.streamMap.value = map;
 	ROOM.streamArea.value.set(-layout.w / 2, -layout.d / 2, 1 / (nx * CELL), 1 / (nz * CELL));
+	shown = { layout, map, nx, nz };
+	drawDown(null);
 	const rings = ROOM.rings.value;
 	for (const r of rings) r.set(0, 0, RING_LIFE, 0);
 	const wet = (x: number, z: number) => layout.water.some((r) => Math.abs(x - r.x) < r.w / 2 && Math.abs(z - r.z) < r.d / 2);
@@ -163,13 +198,18 @@ export function stream(layout: StreamLayout): Stream {
 		dispose() {
 			map.dispose();
 			// The next room may already be up.
-			if (ROOM.streamMap.value === map) ROOM.streamMap.value = OPEN;
+			if (ROOM.streamMap.value !== map) return;
+			ROOM.streamMap.value = OPEN;
+			shown = null;
+			drawDown(null);
 		},
 	};
 }
 
 const FRAGMENT = /* glsl */ `
 varying vec2 waterAt;
+varying float waterY;
+uniform float ebbing;
 uniform sampler2D streamMap;
 uniform vec4 streamArea;
 uniform vec4 rings[${RINGS}];
@@ -204,6 +244,8 @@ float ripplesAlong(vec2 p, float t) {
 const PAINT = /* glsl */ `
 	vec4 shore = texture2D(streamMap, (waterAt - streamArea.xy) * streamArea.zw);
 	float off = shore.r * ${REACH.toFixed(1)};
+	// Drained, its edge is wherever the bed comes up through it.
+	off = mix(off, min(off, max(0.0, waterY + shore.b * ${BED_DEPTH.toFixed(1)}) * 2.6), ebbing);
 	float turnZ = smoothstep(0.35, 0.65, shore.g);
 	float t = windTime * windStrength;
 	vec2 along = mix(vec2(waterAt.x, waterAt.y), vec2(waterAt.y, waterAt.x), step(0.5, turnZ));
@@ -253,8 +295,12 @@ export function streamMaterial({ deep, rim, clear = false }: { deep: Color; rim:
 	m.color = deep;
 	m.name = 'art:water';
 	m.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, WIND, ROOM, { rimColour: { value: rim }, seeThrough: { value: clear ? 1 : 0 } });
-		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nwaterAt = (modelMatrix * vec4(position, 1.0)).xz;');
+		Object.assign(shader.uniforms, WIND, ROOM, EBB, { rimColour: { value: rim }, seeThrough: { value: clear ? 1 : 0 } });
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 waterAt;\nvarying float waterY;\nuniform vec3 ebbAt;').replace('#include <begin_vertex>', `#include <begin_vertex>
+			vec4 waterHere = modelMatrix * vec4(position, 1.0);
+			waterAt = waterHere.xz;
+			waterY = min(waterHere.y, ebbAt.x + ebbAt.y * waterAt.x + ebbAt.z * waterAt.y);
+			transformed.y += waterY - waterHere.y;`);
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)

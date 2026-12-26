@@ -53,6 +53,13 @@ export class PitTracker {
 		this.held = false;
 	}
 
+	/** The heir got here some way this never saw, on foot over a dry river bed: this is their side of every gap now. */
+	settle(pos: { x: number; z: number }): void {
+		this.safe = { x: pos.x, z: pos.z };
+		this.footing = { x: pos.x, z: pos.z };
+		this.held = false;
+	}
+
 	/** `moving`: whether the heir is pushing a direction this step. */
 	step(pos: { x: number; y: number; z: number }, dashing: boolean, moving = true): PitResult {
 		const { room } = this.ground;

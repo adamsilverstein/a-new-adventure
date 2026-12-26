@@ -6,10 +6,12 @@ import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
+import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId } from '@core/types';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
@@ -54,6 +56,8 @@ export function createWorldSystem(): GameSystem {
 	let fade = 0;
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
+	/** The river here has run out (#588): a level floor over every gap, so coins lie on its bed. */
+	let bedFloor: RAPIER.Collider[] | null = null;
 	let fadeEl: HTMLDivElement | null = null;
 	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
 	const devPlanks = new Map<RoomId, BlockDef[]>();
@@ -115,7 +119,10 @@ export function createWorldSystem(): GameSystem {
 		if (!def) throw new Error(`Unknown room ${roomId}`);
 		const fromRoomId = newRun ? null : (room?.id ?? null);
 		const transition = built !== null;
-		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
+		if (room) {
+			ctx.bus.emit('room:exited', { roomId: room.id });
+			drain(room.id, false);
+		}
 		built?.dispose();
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
@@ -340,7 +347,23 @@ export function createWorldSystem(): GameSystem {
 		ctx.bus.emit('bark:show', { id: 'castle-gate', text: t('gate.castle'), speaker: null, position: { x: gate.x, y: 2.4, z: gate.z }, durationMs: GATE_LINE_MS, channel: 'bark' });
 	}
 
+	/** Let the heir walk the bed of a river that has run out, or give it its depth back. */
+	function drain(roomId: RoomId, drained: boolean): void {
+		if (!built || room?.id !== roomId || drained === (bedFloor !== null)) return;
+		const { rapier, world } = ctx.physics;
+		if (drained) {
+			bedFloor = built.gaps.map((g) => world.createCollider(rapier.ColliderDesc.cuboid(g.w / 2, 0.25, g.d / 2).setTranslation(g.x, -0.25, g.z).setCollisionGroups(groups(Layer.static, 0xffff))));
+			return;
+		}
+		for (const c of bedFloor!) world.removeCollider(c, false);
+		bedFloor = null;
+		// They crossed the gaps on foot, so the last safe spot is wherever they are now.
+		const p = ctx.entities.player?.position;
+		if (p && !built.gaps.some((g) => inRect(p, g, -0.4))) pits.settle(p);
+	}
+
 	function checkPits(): void {
+		if (bedFloor) return;
 		const player = ctx.entities.player;
 		if (!player || !player.controllable) return;
 		const move = ctx.input.move();
@@ -456,6 +479,7 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
+			c.bus.on('river:drained', ({ roomId, drained }) => drain(roomId, drained));
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
 			c.bus.on('guardian:yielded', () => (choosing = true));
 			c.bus.on('guardian:resolved', () => (choosing = false));

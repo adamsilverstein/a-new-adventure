@@ -14,6 +14,8 @@ export interface PlayerHandle {
 	controllable: boolean;
 	/** Dashes ready now and the most the heir can hold, for hud/. Absent on a handle that doesn't track them. */
 	dashCharges?: { left: number; max: number };
+	/** Metres the heir is drawn above the floor they stand on, or below it: down on a river bed, up on a wave. */
+	lift?: number;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */
@@ -106,6 +108,8 @@ export class Entities {
 	player: PlayerHandle | null = null;
 	/** Room the heir is in. Written by world/ on room:entered. */
 	currentRoomId: RoomId | null = null;
+	/** How high the ground is drawn at a spot where it isn't level, below 0: the bed of a river that has run out. Everything still stands on y 0. */
+	ground: ((x: number, z: number) => number) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

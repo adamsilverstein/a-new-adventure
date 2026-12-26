@@ -2,6 +2,7 @@ import type { GameSystem } from '@core/context';
 import { createAudioSystem } from './audio';
 import { createCameraSystem } from './camera';
 import { createCombatSystem } from './combat';
+import { createEbbSystem } from './ebb';
 import { createEnemiesSystem } from './enemies';
 import { createGenerationSystem } from './generation';
 import { createGuardianSystem } from './guardian';
@@ -32,6 +33,9 @@ import { createWorldSystem } from './world';
  * hearts. guardian sits with the enemies, story after loot (it reacts to
  * outcomes), audio after juice (juice turns feel into `fx:sound`).
  *
+ * ebb (#588) follows player and combat, so the wave meets the heir where this step
+ * left them, and comes before loot, which it asks to lay coins down.
+ *
  * touch (#424) sits just before hud for draw order only: its controls go
  * under the HUD in the overlay. No event depends on where it is.
  *
@@ -49,6 +53,7 @@ export function createSystems(): GameSystem[] {
 		createEnemiesSystem(),
 		createGuardianSystem(),
 		createCombatSystem(),
+		createEbbSystem(),
 		createLootSystem(),
 		createStorySystem(),
 		createJuiceSystem(),

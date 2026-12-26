@@ -1,0 +1,185 @@
+import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshStandardMaterial } from 'three';
+import { patches } from '../../parts';
+import type { StreamLayout } from '../../living/stream';
+import { WIND, WIND_GLSL } from '../../../wind';
+import { RIVER } from '../common';
+
+/** The stretch of river that drains, room-local: its near bank is `z1`. */
+export interface EbbReach {
+	x0: number;
+	x1: number;
+	z0: number;
+	z1: number;
+}
+
+const CELL = 0.25;
+/** How deep the bed lies out in the middle, and how far from a bank it takes to get there. */
+const DEEP = 0.72;
+const SHELVES = 1.9;
+/** Just under the shallows' water, so nothing of it shows until that falls. */
+const EDGE = 0.09;
+
+const smooth = (k: number) => k * k * (3 - 2 * k);
+
+/** The river's bed: `y` is its height at any spot, 0 on dry ground. */
+export interface RiverBed {
+	mesh: Mesh<BufferGeometry, MeshStandardMaterial>;
+	y(x: number, z: number): number;
+	/** 0 dull, 1 streaming wet. */
+	setWet(wet: number): void;
+	dispose(): void;
+}
+
+/** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count: it runs on past them. */
+function heights({ water, banks }: StreamLayout, { x0, x1 }: EbbReach, seed: number): (x: number, z: number) => number {
+	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)));
+	return (x, z) => {
+		if (!water.some((r) => Math.abs(x - r.x) <= r.w / 2 + 1e-3 && Math.abs(z - r.z) <= r.d / 2 + 1e-3)) return 0;
+		let off = Infinity;
+		for (const b of near) {
+			const dx = Math.max(Math.min(b.x0, b.x1) - x, 0, x - Math.max(b.x0, b.x1));
+			const dz = Math.max(Math.min(b.z0, b.z1) - z, 0, z - Math.max(b.z0, b.z1));
+			off = Math.min(off, Math.hypot(dx, dz));
+		}
+		const k = smooth(Math.min(1, off / SHELVES));
+		// Bars and hollows, more of them out in the middle.
+		const bars = (patches(x, z * 1.6, seed, 1.9) - 0.5) * 0.34 + Math.sin(x * 2.3 + z * 1.1 + seed) * 0.035;
+		return -(EDGE + (DEEP - EDGE) * k) + bars * k;
+	};
+}
+
+const FRAGMENT = /* glsl */ `
+varying vec3 bedAt;
+uniform float wet;
+${WIND_GLSL}
+float bedHash(vec2 p) {
+	vec3 q = fract(vec3(p.xyx) * 0.1031);
+	q += dot(q, q.yzx + 33.33);
+	return fract((q.x + q.y) * q.z);
+}
+float bedNoise(vec2 p) {
+	vec2 i = floor(p);
+	vec2 f = fract(p);
+	f = f * f * (3.0 - 2.0 * f);
+	return mix(mix(bedHash(i), bedHash(i + vec2(1, 0)), f.x), mix(bedHash(i + vec2(0, 1)), bedHash(i + vec2(1, 1)), f.x), f.y);
+}
+float bedCrisp(float v) {
+	return clamp(v / max(fwidth(v), 1e-4) + 0.5, 0.0, 1.0);
+}
+`;
+
+/** Ripples the current left in the silt, pools standing in the hollows with the sky in them, and a run of wet light down the bed. */
+const PAINT = /* glsl */ `
+	vec2 p = bedAt.xz;
+	float t = windTime * windStrength;
+	float bend = sin(p.y * 1.7 + 0.6) * 0.5 + sin(p.x * 0.7 + p.y * 1.1) * 0.7;
+	float rib = sin(p.x * 7.0 + bend * 3.0);
+	float broken = bedNoise(p * vec2(0.9, 2.2) + 4.0);
+	diffuseColor.rgb *= 1.0 - 0.26 * bedCrisp(rib - 0.35 - broken * 0.7);
+	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35, 0.6 * bedCrisp(-rib - 0.55 - broken * 0.6));
+	diffuseColor.rgb *= mix(1.0, 0.62, wet);
+	// Pools, shrinking as it dries.
+	float hollow = bedNoise(p * vec2(0.55, 1.0) + 17.0) * 0.6 + bedNoise(p * vec2(1.3, 2.4) + 3.0) * 0.25 + smoothstep(-0.35, -0.75, bedAt.y) * 0.32;
+	float level = mix(0.78, 0.56, wet);
+	float pool = bedCrisp(hollow - level);
+	float rim = bedCrisp(hollow - level + 0.035) - pool;
+	float shimmer = sin(p.x * 3.0 + p.y * 9.0 + t * 1.3) + sin(p.x * 5.3 - p.y * 4.0 - t * 0.9);
+	vec3 sky = mix(vec3(0.10, 0.24, 0.29), vec3(0.42, 0.62, 0.64), bedCrisp(shimmer - 0.7) * 0.75);
+	diffuseColor.rgb = mix(diffuseColor.rgb, sky, pool * 0.92);
+	diffuseColor.rgb *= 1.0 - 0.45 * rim;
+	// Trickles still finding their way down the middle.
+	float vein = abs(p.y + 6.1 + bend * 0.35 + sin(p.x * 2.1) * 0.12);
+	float run = bedCrisp(0.05 + 0.05 * bedNoise(vec2(p.x * 1.5 + t * 2.0, 3.0)) - vein) * wet;
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.68, 0.68), run * 0.8);
+	// Wet light: flecks that wink as the heir and the camera move past.
+	vec2 spot = p / vec2(0.34, 0.22);
+	float seedOf = bedHash(floor(spot) + 5.0);
+	vec2 g = abs(fract(spot) - 0.5);
+	float wink = pow(max(0.0, sin(seedOf * 60.0 + t * (0.8 + seedOf) + cameraPosition.x * 1.7)), 6.0);
+	float fleck = step(0.6, seedOf) * bedCrisp(0.42 * wink - g.x * 0.8 - g.y * 2.2) * wet * (1.0 - pool * 0.5);
+`;
+
+let material: MeshStandardMaterial | null = null;
+const WET = { wet: { value: 1 } };
+
+/** Shared by every bed, so its shader is built once. */
+function bedMaterial(): MeshStandardMaterial {
+	if (material) return material;
+	material = new MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.42, metalness: 0 });
+	material.name = 'art:river-bed';
+	material.onBeforeCompile = (shader) => {
+		Object.assign(shader.uniforms, WIND, WET);
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 bedAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nbedAt = (modelMatrix * vec4(position, 1.0)).xyz;');
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
+			.replace('#include <color_fragment>', `#include <color_fragment>\n${PAINT}`)
+			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.12, pool);')
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += vec3(0.95, 0.92, 0.78) * fleck;');
+	};
+	material.customProgramCacheKey = () => 'ana-river-bed';
+	return material;
+}
+
+/** The bed under a stretch of river, silt at its edges and mud in the middle. Hidden by the water until that falls. */
+export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): RiverBed {
+	const height = heights(layout, reach, seed);
+	const nx = Math.round((reach.x1 - reach.x0) / CELL);
+	const nz = Math.round((reach.z1 - reach.z0) / CELL);
+	const ys = new Float32Array((nx + 1) * (nz + 1));
+	const pos: number[] = [];
+	const col: number[] = [];
+	const tones = [RIVER.silt, RIVER.siltDark, 0x6a563f, 0x4b3b2e].map((c) => new Color(c));
+	const colour = new Color();
+	const jitter = (i: number, j: number, k: number) => {
+		const h = Math.sin(i * 127.1 + j * 311.7 + k * 74.7) * 43758.5453;
+		return (h - Math.floor(h) - 0.5) * CELL * 0.55;
+	};
+	for (let j = 0; j <= nz; j++) {
+		for (let i = 0; i <= nx; i++) {
+			const edge = i === 0 || j === 0 || i === nx || j === nz;
+			const x = reach.x0 + (i / nx) * (reach.x1 - reach.x0) + (edge ? 0 : jitter(i, j, 1));
+			const z = reach.z0 + (j / nz) * (reach.z1 - reach.z0) + (edge ? 0 : jitter(i, j, 2));
+			const y = height(x, z);
+			ys[j * (nx + 1) + i] = y;
+			pos.push(x, y, z);
+			const k = Math.min(0.999, Math.max(0, (-y - EDGE) / (DEEP - EDGE))) * (tones.length - 1);
+			const at = Math.floor(k);
+			colour.copy(tones[at]!).lerp(tones[at + 1]!, k - at).multiplyScalar(0.94 + jitter(i, j, 3) * 0.9);
+			col.push(colour.r, colour.g, colour.b);
+		}
+	}
+	const index: number[] = [];
+	for (let j = 0; j < nz; j++) {
+		for (let i = 0; i < nx; i++) {
+			const a = j * (nx + 1) + i;
+			const [b, c, d] = [a + 1, a + nx + 1, a + nx + 2];
+			if (ys[a] === 0 && ys[b] === 0 && ys[c] === 0 && ys[d] === 0) continue;
+			if ((i + j) % 2) index.push(a, c, b, b, c, d);
+			else index.push(a, c, d, a, d, b);
+		}
+	}
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
+	geometry.setAttribute('color', new Float32BufferAttribute(col, 3));
+	geometry.setIndex(index);
+	geometry.computeVertexNormals();
+	const mesh = new Mesh(geometry, bedMaterial());
+	mesh.name = 'ebb:bed';
+	mesh.receiveShadow = true;
+	mesh.userData.noCutaway = true;
+	return {
+		mesh,
+		y(x, z) {
+			if (x <= reach.x0 || x >= reach.x1 || z <= reach.z0 || z >= reach.z1) return 0;
+			const u = ((x - reach.x0) / (reach.x1 - reach.x0)) * nx;
+			const v = ((z - reach.z0) / (reach.z1 - reach.z0)) * nz;
+			const i = Math.min(nx - 1, Math.floor(u));
+			const j = Math.min(nz - 1, Math.floor(v));
+			const at = (di: number, dj: number) => ys[(j + dj) * (nx + 1) + i + di]!;
+			const [fu, fv] = [u - i, v - j];
+			return (at(0, 0) * (1 - fu) + at(1, 0) * fu) * (1 - fv) + (at(0, 1) * (1 - fu) + at(1, 1) * fu) * fv;
+		},
+		setWet: (wet) => void (WET.wet.value = wet),
+		dispose: () => geometry.dispose(),
+	};
+}

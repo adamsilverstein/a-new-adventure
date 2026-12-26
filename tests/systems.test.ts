@@ -6,6 +6,6 @@ describe('system order', () => {
 		// Read the list rather than call createSystems(): some systems build DOM on creation.
 		const source = readFileSync(new URL('../src/systems/index.ts', import.meta.url), 'utf8');
 		const order = [...source.matchAll(/^\t\tcreate(\w+)System\(\),$/gm)].map((m) => m[1]!.toLowerCase());
-		expect(order).toEqual(['settings', 'telemetry', 'generation', 'magic', 'world', 'player', 'enemies', 'guardian', 'combat', 'loot', 'story', 'juice', 'audio', 'camera', 'touch', 'hud', 'title']);
+		expect(order).toEqual(['settings', 'telemetry', 'generation', 'magic', 'world', 'player', 'enemies', 'guardian', 'combat', 'ebb', 'loot', 'story', 'juice', 'audio', 'camera', 'touch', 'hud', 'title']);
 	});
 });

@@ -41,6 +41,8 @@ export function createPlayerSystem(): GameSystem {
 	const upright = new Vector3();
 	const mouseAim = new MouseAim();
 	const rebasePointer = () => mouseAim.rebase();
+	/** `handle.lift` as drawn. */
+	let lift = 0;
 	let interactTarget: Interactable | null = null;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
@@ -312,6 +314,9 @@ export function createPlayerSystem(): GameSystem {
 		frame(alpha, realDt) {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
+			// Eased, so a step down onto uneven ground isn't a jolt.
+			lift += ((handle.lift ?? 0) - lift) * (1 - Math.exp(-22 * realDt));
+			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).

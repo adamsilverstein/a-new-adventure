@@ -125,8 +125,16 @@ export class CoinField {
 		for (const coin of this.coins) {
 			const p = coin.body ? coin.body.translation() : coin.pull!.position;
 			// Stand big coins on the floor: the ball is smaller than their rim.
-			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0), p.z);
+			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0) + (this.ctx.entities.ground?.(p.x, p.z) ?? 0), p.z);
 			coin.mesh.rotation.y += coin.spin * realDt * (coin.pull ? 2.5 : 1);
+		}
+	}
+
+	/** Lose every coin lying in this stretch of ground. Those already flying to the heir are theirs. */
+	wash({ x0, x1, z0, z1 }: { x0: number; x1: number; z0: number; z1: number }): void {
+		for (let i = this.coins.length - 1; i >= 0; i--) {
+			const p = this.coins[i]!.body?.translation();
+			if (p && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) this.remove(i);
 		}
 	}
 

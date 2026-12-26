@@ -1,0 +1,329 @@
+import type * as EbbArt from '@art/kit/river/ebb/index';
+import type { GameContext, GameSystem } from '@core/context';
+import { prefersReducedMotion } from '@core/motion';
+import { groups, Layer } from '@core/physics';
+import { Rng } from '@core/rng';
+import { registerStrings, t } from '@core/strings';
+import type { RoomId, RoomStateId } from '@core/types';
+import type RAPIER from '@dimforge/rapier3d-compat';
+import { arrival, ROOMS } from '../world/rooms';
+import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, toll, washedTo } from './rules';
+import { createStage, type Stage } from './stage';
+
+/** The river, out. */
+interface Ebb {
+	roomId: RoomId;
+	stateId: RoomStateId;
+	clock: EbbClock;
+	opened: boolean;
+	/** The wave has had the heir once: it hurts them, and it won't again. */
+	hurt: boolean;
+	/** The heir is in the water, on the way to the bank. */
+	carry: { from: { x: number; z: number }; to: { x: number; z: number }; t: number; hurts: boolean } | null;
+	/** Seconds to the next tremor. */
+	tremor: number;
+}
+
+const WAVE_ID = 'ebb:wave';
+const CHEST_ID = 'ebb-wreck';
+
+/**
+ * ebb/ (#588): the river draws back. In a room whose river runs its whole length, the water drains
+ * away and leaves the bed bare, with a wreck on it; a few seconds later it comes back as a wave.
+ */
+export function createEbbSystem(): GameSystem {
+	let ctx: GameContext;
+	let art: Promise<typeof EbbArt | null> | null = null;
+	let stage: Stage | null = null;
+	/** The room it may happen in, while the heir is there. */
+	let armed: { roomId: RoomId; stateId: RoomStateId } | null = null;
+	let ebb: Ebb | null = null;
+	/** Rises with every room, so art that lands late isn't put up in the next one. */
+	let visit = 0;
+	let level = 0;
+	let quiet = 0;
+	let reading = 0;
+	/** Game time since the last frame. */
+	let passed = 0;
+	let step = 0;
+	const cinematics = new Set<string>();
+	let card = false;
+	let bodies: RAPIER.Collider[] = [];
+	let offChest: (() => void) | null = null;
+
+	const slice = () => ctx.kingdom.slice<EbbSlice>('ebb', () => ({ last: null, seen: {} }));
+	const heir = () => ctx.entities.player;
+	const health = () => ctx.entities.damageables.get('player')?.health ?? 0;
+	const held = () => card || cinematics.size > 0 || (!heir()?.controllable && !ebb?.carry);
+
+	function say(id: string, durationMs = 2600): void {
+		const p = heir()?.position;
+		ctx.bus.emit('bark:show', { id, text: t(id), speaker: null, position: p ? { x: p.x, y: 2.2, z: p.z } : null, durationMs, channel: 'bark' });
+	}
+	const sound = (cue: string, x: number, z: number, strength = 1) => ctx.bus.emit('fx:sound', { cue, position: { x, y: 0, z }, strength });
+
+	/** Whether the river may go now: the room is quiet, and the heir near enough to see it, with nothing else to do. */
+	function ready({ roomId, stateId }: NonNullable<typeof armed>): boolean {
+		const p = heir()?.position;
+		if (!p || !stage?.warm || held() || reading > 0 || health() <= 0) return false;
+		const room = ROOMS[roomId]!;
+		if (p.z > EBB.view || room.doors.some((d) => Math.hypot(arrival(room, d).x - p.x, arrival(room, d).z - p.z) < EBB.doorGap)) return false;
+		if (ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0)) return false;
+		return !!reachOf(roomId, stateId) && !ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - p.x, i.position().z - p.z) <= i.radius);
+	}
+
+	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
+		armed = null;
+		const { generation } = ctx.kingdom.get();
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0 };
+		slice().last = generation;
+		// Saved now, so a reload in the middle of it isn't a second one.
+		ctx.kingdom.save();
+		ctx.bus.emit('surprise:warned', { event: 'ebb', roomId, seconds: EBB.hush });
+		ctx.bus.emit('surprise:started', { event: 'ebb', roomId, generation });
+		say('ebb.quiet');
+	}
+
+	function bare(e: Ebb): void {
+		const { wreck, chest } = EBB_ROOMS[e.roomId]!;
+		const { rapier, world } = ctx.physics;
+		const solid = (hx: number, hz: number, at: { x: number; z: number }, yaw: number) =>
+			world.createCollider(
+				rapier.ColliderDesc.cuboid(hx, 0.6, hz).setTranslation(at.x, 0.6, at.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(Layer.static, 0xffff)),
+			);
+		bodies = [solid(2.6, 0.8, wreck, 0.14), solid(0.5, 0.35, chest, -0.25)];
+		ctx.entities.ground = stage!.ground;
+		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });
+		const at = { x: chest.x, y: 0, z: chest.z };
+		offChest = ctx.entities.interactables.add({
+			id: `${e.roomId}:${CHEST_ID}`,
+			roomId: e.roomId,
+			radius: 1.5,
+			prompt: 'prompt.open',
+			position: () => at,
+			enabled: () => !e.opened && (e.clock.phase === 'open' || e.clock.phase === 'roar'),
+			interact: () => open(e),
+		});
+		// A trail of it down the bed, so the wreck is worth the run before it is reached.
+		const rng = new Rng(ctx.kingdom.get().seed + 588);
+		const { reach } = e.clock;
+		const piles = Array.from({ length: EBB.strewn }, (_, i) => ({ position: { x: chest.x - 1.3 - i * 1.05, y: 0, z: chest.z + rng.range(-0.8, 0.9) }, value: 1 })).filter((p) => onBed(p.position, reach, -0.3));
+		ctx.bus.emit('loot:strew', { sourceId: WAVE_ID, piles, speed: 0, settle: EBB.draw });
+	}
+
+	function open(e: Ebb): void {
+		if (e.opened) return;
+		e.opened = true;
+		const { chest } = EBB_ROOMS[e.roomId]!;
+		const position = { x: chest.x, y: 0, z: chest.z };
+		ctx.bus.emit('chest:opened', { chestId: CHEST_ID, kind: 'normal', roomId: e.roomId, position });
+		ctx.bus.emit('loot:strew', { sourceId: `${e.roomId}:${CHEST_ID}`, piles: Array.from({ length: EBB.thrown / 2 }, () => ({ position: { ...position, y: 0.9 }, value: 2 })), speed: 1.35, settle: 0.45 });
+		e.clock.hurry();
+	}
+
+	/** The river has its bed back: nothing walks on it any more. */
+	function cover(): void {
+		for (const b of bodies) ctx.physics.world.removeCollider(b, false);
+		bodies = [];
+		offChest?.();
+		offChest = null;
+		if (ctx.entities.ground) {
+			ctx.entities.ground = null;
+			if (ebb) ctx.bus.emit('river:drained', { roomId: ebb.roomId, drained: false });
+		}
+		const p = heir();
+		if (p) p.lift = 0;
+	}
+
+	function end(won: boolean): void {
+		if (!ebb) return;
+		const { roomId, carry } = ebb;
+		cover();
+		ebb = null;
+		const p = heir();
+		if (carry && p && health() > 0) p.controllable = true;
+		ctx.bus.emit('surprise:ended', { event: 'ebb', roomId, generation: ctx.kingdom.get().generation, won });
+	}
+
+	function enter(e: Ebb, phase: Phase): void {
+		const still = prefersReducedMotion();
+		const shake = (strength: number, durationMs: number) => still || ctx.bus.emit('fx:shake', { strength, durationMs });
+		const { reach } = e.clock;
+		const mid = (reach.z0 + reach.z1) / 2;
+		if (phase === 'draw') {
+			bare(e);
+			shake(0.2, 700);
+			sound('river-seal-crack', 0, mid, 0.8);
+		} else if (phase === 'roar') {
+			say('ebb.roar', 2200);
+			sound('boom', reach.x1, mid, 0.8);
+			ctx.bus.emit('fx:rumble', { strong: 0.3, weak: 0.6, durationMs: EBB.roar * 1000 });
+		} else if (phase === 'wave') {
+			sound('troll-fall', reach.x1, mid, 1);
+			sound('river-seal-crack', reach.x1, mid, 1);
+			shake(0.45, 900);
+		} else if (phase === 'settle') {
+			sound('troll-fall', reach.x0, mid, 0.6);
+			cover();
+			if (!e.hurt) say(e.opened ? 'ebb.took' : 'ebb.back');
+		}
+	}
+
+	function seize(e: Ebb): void {
+		const p = heir()!;
+		const from = { x: p.position.x, z: p.position.z };
+		e.carry = { from, to: washedTo(from, e.roomId, e.stateId), t: 0, hurts: !e.hurt };
+		e.hurt = true;
+		p.controllable = false;
+		stage?.splash(from.x, 1, from.z, 1.6);
+		sound('troll-fall', from.x, from.z, 0.8);
+		if (!prefersReducedMotion()) ctx.bus.emit('fx:shake', { strength: 0.55, durationMs: 380 });
+	}
+
+	/** Rolled over in the wave and thrown up on the bank. It hurts as they land, so what they spill lies where they can reach it. */
+	function carried(e: Ebb, dt: number): void {
+		const c = e.carry!;
+		const p = heir()!;
+		c.t = Math.min(1, c.t + dt / EBB.carried);
+		const k = c.t;
+		p.teleport({ x: c.from.x + (c.to.x - c.from.x) * k, y: 0, z: c.from.z + (c.to.z - c.from.z) * k * k });
+		p.lift = Math.sin(Math.PI * k ** 0.8) * 1.7;
+		if (!prefersReducedMotion()) p.facing.set(Math.sin(k * 11), 0, Math.cos(k * 11));
+		if (k < 1) return;
+		e.carry = null;
+		p.lift = 0;
+		p.facing.set(0, 0, 1);
+		p.controllable = true;
+		stage?.splash(c.to.x, 0.2, c.to.z, 0.8);
+		ctx.bus.emit('fx:impact', { position: { x: c.to.x, y: 0, z: c.to.z }, strength: 0.6, kind: 'land' });
+		const taken = ctx.settings.get().damageTaken;
+		const hearts = toll(health(), taken);
+		if (!c.hurts || hearts <= 0) return;
+		ctx.bus.emit('enemy:attack', { id: WAVE_ID, origin: { x: c.to.x, y: 0.5, z: c.to.z }, direction: { x: 0, y: 0, z: 1 }, radius: 0.6, damage: hearts / taken, knockback: 0 });
+	}
+
+	function run(e: Ebb, dt: number): void {
+		if (held()) return;
+		const entered = e.clock.step(dt);
+		if (!entered) return end(!e.hurt);
+		for (const phase of entered) enter(e, phase);
+		const p = heir();
+		if (!p || !ctx.entities.ground) return;
+		const { clock } = e;
+		const head = clock.head();
+		if (e.carry) return carried(e, dt);
+		p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
+		if (clock.phase === 'roar' || clock.phase === 'wave') {
+			// The ground shakes harder the nearer it is.
+			e.tremor -= dt;
+			if (e.tremor <= 0 && !prefersReducedMotion()) {
+				e.tremor = 0.22;
+				const far = Math.abs(crestAt(head, p.position.z, clock.reach) - p.position.x);
+				ctx.bus.emit('fx:shake', { strength: clock.phase === 'roar' ? 0.08 + 0.16 * clock.k : 0.16 + 0.3 * Math.max(0, 1 - far / 9), durationMs: 260 });
+			}
+		}
+		if (clock.phase !== 'wave') return;
+		const { x0, x1, z0, z1 } = clock.reach;
+		ctx.bus.emit('loot:wash', { x0: Math.max(x0, head + EBB.lag), x1, z0, z1: z1 - 0.2 });
+		if (caught(p.position, head, clock.reach)) seize(e);
+	}
+
+	/** Put the stage up in this room, out of sight, so that nothing is built when the river goes. */
+	function prepare(roomId: RoomId, stateId: RoomStateId): void {
+		const reach = reachOf(roomId, stateId);
+		if (!reach || !ctx.renderer) return;
+		const mine = visit;
+		art ??= import('@art/kit/river/ebb/index').then(
+			(m) => m,
+			// Offline: the river just runs.
+			() => ((art = null), null),
+		);
+		void art.then((kit) => {
+			if (!kit || mine !== visit || stage) return;
+			const room = ROOMS[roomId]!;
+			const state = room.states[stateId] ?? room.states.base;
+			stage = createStage(ctx, kit, EBB_ROOMS[roomId]!, reach, state.blocks.filter((b) => b.kind === 'plank'), ctx.kingdom.get().seed);
+			stage?.setLevel(level);
+			if (stage) armed = { roomId, stateId };
+		});
+	}
+
+	return {
+		id: 'ebb',
+		init(c) {
+			ctx = c;
+			registerStrings({
+				'ebb.quiet': 'The river has gone quiet.',
+				'ebb.roar': 'It is coming back. Run.',
+				'ebb.took': 'The river takes back its bed, but not its gold.',
+				'ebb.back': 'The river has come back.',
+			});
+			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				if (!EBB_ROOMS[roomId]) return;
+				const s = slice();
+				const now = due(s, roomId, c.kingdom.get().generation);
+				s.seen[roomId] = (s.seen[roomId] ?? 0) + 1;
+				if (now) prepare(roomId, stateId);
+			});
+			c.bus.on('room:exited', () => {
+				visit++;
+				armed = null;
+				quiet = 0;
+				end(false);
+				stage?.dispose();
+				stage = null;
+			});
+			c.bus.on('player:died', () => end(false));
+			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
+			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
+			// One cut short by a death never sends its end.
+			c.bus.on('run:started', () => cinematics.clear());
+			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
+			c.bus.on('intro:finished', () => (card = false));
+			c.bus.on('quality:changed', (q) => stage?.setLevel((level = q.level)));
+			const read = () => void (reading = EBB.reading);
+			c.bus.on('chest:opened', read);
+			c.bus.on('item:granted', read);
+			c.debug.expose('ebb', () => ({
+				armed: armed?.roomId ?? null,
+				phase: ebb?.clock.phase ?? null,
+				t: ebb?.clock.t ?? 0,
+				head: ebb?.clock.head() ?? null,
+				opened: ebb?.opened ?? false,
+				hurt: ebb?.hurt ?? false,
+				carried: !!ebb?.carry,
+				stage: stage?.stats() ?? null,
+				...slice(),
+			}));
+			/** Arm it in this room now, or with `now`, start it whatever the heir is doing. For specs and captures. */
+			c.debug.action('armEbb', (() => {
+				const roomId = c.entities.currentRoomId;
+				if (roomId && EBB_ROOMS[roomId] && !stage) prepare(roomId, c.kingdom.room(roomId).stateId);
+			}) as never);
+			c.debug.action('startEbb', (() => armed && begin(armed)) as never);
+		},
+		update(dt) {
+			passed += dt;
+			step = dt;
+			reading = Math.max(0, reading - dt);
+			if (ebb) return run(ebb, dt);
+			if (!armed) return;
+			quiet = ready(armed) ? quiet + dt : 0;
+			if (quiet >= EBB.quiet) begin(armed);
+		},
+		frame(alpha) {
+			if (stage) {
+				// Drawn between steps, so the wave runs smoothly on a fast screen.
+				const on = ebb && !held() ? alpha * step : 0;
+				const p = heir()?.position ?? null;
+				stage.frame(passed, ebb && { phase: ebb.clock.phase, t: ebb.clock.t + on, k: ebb.clock.k, head: ebb.clock.head(on), opened: ebb.opened, heir: p, still: prefersReducedMotion() });
+			}
+			passed = 0;
+		},
+		dispose() {
+			end(false);
+			stage?.dispose();
+			stage = null;
+		},
+	};
+}

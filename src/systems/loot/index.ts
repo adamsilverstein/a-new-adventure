@@ -306,6 +306,10 @@ export function createLootSystem(): GameSystem {
 					relicBonus = mods.relicBonus;
 				}),
 				c.bus.on('pouch:spend', spend),
+				c.bus.on('loot:strew', ({ sourceId, piles, speed, settle }) => {
+					for (const { position, value } of piles) drop(sourceId, value, position, { speedScale: speed, settle });
+				}),
+				c.bus.on('loot:wash', (stretch) => coins.wash(stretch)),
 				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));

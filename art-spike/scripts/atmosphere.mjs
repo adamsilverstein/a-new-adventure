@@ -2,7 +2,7 @@
  * Captures of the light and air (#573): one frozen frame of each room.
  *   node art-spike/scripts/atmosphere.mjs <outDir> [rooms] [WxH@dpr,...]
  * QUERY adds URL flags (`&quality=4`), REDUCED=1 asks for reduced motion, SAFE=1 for colour-safe,
- * FIGHT=1 lets the room run until an enemy shows its red warning.
+ * NOFLOAT=1 for a browser without 16-bit render targets, FIGHT=1 lets the room run until an enemy shows its red warning.
  */
 import { mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +25,14 @@ try {
 			const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: Number(dpr ?? 1), reducedMotion: process.env.REDUCED ? 'reduce' : 'no-preference' });
 			page.on('pageerror', (e) => console.error(room, 'pageerror', e.message));
 			page.on('console', (m) => ['error', 'warning'].includes(m.type()) && !/AudioContext/.test(m.text()) && console.error(room, m.text().slice(0, 1500)));
+			if (process.env.NOFLOAT) {
+				await page.addInitScript(() => {
+					const get = WebGL2RenderingContext.prototype.getExtension;
+					WebGL2RenderingContext.prototype.getExtension = function (name) {
+						return /color_buffer/.test(name) ? null : get.call(this, name);
+					};
+				});
+			}
 			await page.goto(`http://localhost:${port}/?seed=1&skipIntro=1&fresh=1&kingdom=atm&room=${room}${process.env.QUERY ?? ''}`);
 			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null, null, { timeout: 90_000 });
 			if (process.env.SAFE) await page.evaluate(() => window.__game.ctx.settings.set({ colourSafe: true }));

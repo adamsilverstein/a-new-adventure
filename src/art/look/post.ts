@@ -268,6 +268,12 @@ export class AtmospherePost {
 		const { renderer, passes, settings } = this;
 		renderer.getDrawingBufferSize(this.size);
 		const { x: w, y: h } = this.size;
+		// Small pixels need fewer samples for the same smooth edge.
+		const samples = renderer.getPixelRatio() > 1.5 ? 2 : 4;
+		if (this.color.samples !== samples) {
+			this.color.dispose();
+			this.color.samples = samples;
+		}
 		this.color.setSize(w, h);
 		renderer.setRenderTarget(this.color);
 		renderer.render(scene, camera);

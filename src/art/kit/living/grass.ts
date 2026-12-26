@@ -10,15 +10,13 @@ import {
 	Mesh,
 	MeshLambertMaterial,
 	Sphere,
-	type Texture,
 	Vector3,
-	Vector4,
 } from 'three';
 import { WIND, WIND_GLSL } from '../../wind';
 import { fernShape } from '../foliage';
 import { type GroundField, hash2, noise2 } from './field';
 import { groundColour, type GroundLook } from './ground';
-import type { Trample } from './trample';
+import { type Trample, TRAMPLED } from './trample';
 
 /**
  * Grass, flowers and ferns that move: tufts of a few broad blades, instanced,
@@ -39,9 +37,9 @@ interface Look {
 	/** Where blade tips lean to in colour: sunlit, and warmer than the root. */
 	tip: number;
 	/** Shortest and tallest blades, metres. */
-	/** No golds: a yellow flower reads as a dropped coin. */
 	low: number;
 	high: number;
+	/** No golds: a yellow flower reads as a dropped coin. */
 	flowers: readonly number[];
 	/** Share of open ground with flowers on it. */
 	bloom: number;
@@ -175,11 +173,17 @@ const BEND = /* glsl */ `
 	float s = sin(place.z);
 	vec3 grassAt = vec3(c * position.x + s * position.z, position.y * trampled.w, c * position.z - s * position.x);
 	// Shorn or pressed grass keeps its width, so a cut patch reads as stubble rather than bare ground.
-	grassAt.xz += place.xy + outward * stalk.y + bend * tall * grassUp * (0.35 + 0.65 * grassUp);
+	// Pushed over, a blade lies along the ground at its full length; pressed straight down, it only shortens.
+	float along = place.w * stalk.w * trampled.w * mix(1.0 - 0.9 * trampled.z, 1.0, min(1.0, length(pushed)));
+	float mown = 1.0 - trampled.w;
+	grassAt.xz += place.xy + outward * (stalk.y + 0.07 * mown * grassUp) + bend * along * grassUp * (0.35 + 0.65 * grassUp);
 	grassAt.y += tall * grassUp * (1.0 - 0.42 * bent * bent * grassUp);
 	vColor = vec4(mix(rootColour, tipColour, color.b * (0.35 + 0.65 * trampled.w)) * color.r, 1.0);
 	// The crest of a gust turns the blades' pale sides up.
 	vColor.rgb *= 1.0 + gust * 0.42 * grassUp;
+	// So does being laid over, and fresh-cut stubble is paler still: a trail and a mown arc both show from above.
+	vColor.rgb *= 1.0 + 0.75 * trampled.z * min(1.0, length(pushed)) * grassUp;
+	vColor.rgb = mix(vColor.rgb, vec3(0.62, 0.68, 0.24), 0.75 * smoothstep(0.35, 0.8, mown) * (0.4 + 0.6 * grassUp));
 `;
 
 /** Light a thing as the ground is lit, whichever way its faces turn, so a meadow shades as one surface and a blade never goes dark from behind. */
@@ -187,8 +191,6 @@ export function litAsGround(shader: { fragmentShader: string }): void {
 	shader.fragmentShader = shader.fragmentShader.replace('#include <normal_fragment_begin>', 'float faceDirection = 1.0;\nvec3 normal = normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);\nvec3 nonPerturbedNormal = normal;');
 }
 
-/** The room now shown. One room is loaded at a time, so one material serves them all and its shader compiles once. */
-const ROOM = { trampleMap: { value: null as Texture | null }, trampleArea: { value: new Vector4() } };
 let material: MeshLambertMaterial | null = null;
 
 function grassMaterial(): MeshLambertMaterial {
@@ -196,7 +198,7 @@ function grassMaterial(): MeshLambertMaterial {
 	const m = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
 	m.name = 'art:grass';
 	m.onBeforeCompile = (shader) => {
-		Object.assign(shader.uniforms, WIND, ROOM);
+		Object.assign(shader.uniforms, WIND, TRAMPLED);
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\n${VERTEX}`)
 			.replace('#include <color_vertex>', BEND)
@@ -221,8 +223,12 @@ export interface Grass {
 	group: Group;
 	/** Draw this share of the plants, 0 to 1, thinned evenly. */
 	setShare(share: number): void;
-	/** Plants standing in the room. */
-	count: number;
+	/** Plants standing in the room so far. */
+	readonly count: number;
+	/** Whether everything has come up. */
+	readonly grown: boolean;
+	/** Bring up more of the grass for about `ms`, or all of it. True once it is all there. The same meadow however it is split. */
+	grow(ms?: number): boolean;
 	/** The colours of the tuft nearest a point, for what a sword throws up. */
 	colourAt(x: number, z: number): { root: Color; tip: Color };
 	dispose(): void;
@@ -251,7 +257,7 @@ export function grass({ field: f, look, trample, short = [] }: GrassOptions): Gr
 		const root = groundColour(f, look, x, z, grain).clone();
 		return { root: root.clone().multiplyScalar(0.72), tip: root.lerp(warm, 0.4) };
 	};
-	for (let j = 0; j < rows; j++) {
+	const sow = (j: number) => {
 		for (let i = 0; i < cols; i++) {
 			const x = -f.w / 2 + (i + 0.15 + hash2(i, j, seed + 51) * 0.7) * SPACING;
 			const z = -f.d / 2 + (j + 0.15 + hash2(i, j, seed + 52) * 0.7) * SPACING;
@@ -280,35 +286,63 @@ export function grass({ field: f, look, trample, short = [] }: GrassOptions): Gr
 				patch.fern.push({ x: x - 0.1, z: z + 0.1, turn, height: 0.3 + chance * 0.12, root: colours.root.clone().lerp(FERN_DARK, 0.6), tip: colours.tip.clone().lerp(FERN_LIGHT, 0.55) });
 			}
 		}
-	}
-	ROOM.trampleMap.value = trample.texture;
-	ROOM.trampleArea.value.set(...trample.map);
+	};
+	trample.show();
 	const shared = grassMaterial();
 	const drawn: { geometry: InstancedBufferGeometry; total: number }[] = [];
 	const rng = new Rng(seed);
-	for (const patch of patches) {
-		for (const kind of ['tuft', 'blooms', 'fern'] as const) {
-			if (!patch[kind].length) continue;
-			// Shuffled, so drawing the first part of the list thins the whole patch.
-			const plants = rng.shuffle(patch[kind]);
-			const geometry = instanced(shapeOf(kind), plants);
-			const mesh = new Mesh(geometry, shared);
-			mesh.name = `living:${kind}`;
-			mesh.receiveShadow = true;
-			mesh.userData.noCutaway = true;
-			mesh.raycast = nothing;
-			group.add(mesh);
-			drawn.push({ geometry, total: plants.length });
+	let share = 1;
+	/** A row of plants, then a mesh, at a time: `grow` stops between them when its time is up. */
+	function* work(): Generator<void> {
+		for (let j = 0; j < rows; j++) {
+			sow(j);
+			yield;
+		}
+		for (const patch of patches) {
+			for (const kind of ['tuft', 'blooms', 'fern'] as const) {
+				if (!patch[kind].length) continue;
+				plant(patch, kind);
+				yield;
+			}
 		}
 	}
+	const plant = (patch: (typeof patches)[number], kind: 'tuft' | 'blooms' | 'fern') => {
+		// Shuffled, so drawing the first part of the list thins the whole patch.
+		const plants = rng.shuffle(patch[kind]);
+		const geometry = instanced(shapeOf(kind), plants);
+		const mesh = new Mesh(geometry, shared);
+		mesh.name = `living:${kind}`;
+		mesh.receiveShadow = true;
+		mesh.userData.noCutaway = true;
+		mesh.raycast = nothing;
+		group.add(mesh);
+		geometry.instanceCount = Math.ceil(plants.length * share);
+		drawn.push({ geometry, total: plants.length });
+	};
+	let left: Generator<void> | null = work();
 	return {
 		group,
-		count: drawn.reduce((n, d) => n + d.total, 0),
-		setShare(share) {
+		get count() {
+			return drawn.reduce((n, d) => n + d.total, 0);
+		},
+		get grown() {
+			return left === null;
+		},
+		grow(ms = Infinity) {
+			const until = performance.now() + ms;
+			while (left) {
+				if (left.next().done) left = null;
+				else if (performance.now() >= until) break;
+			}
+			return left === null;
+		},
+		setShare(to) {
+			share = to;
 			for (const d of drawn) d.geometry.instanceCount = Math.ceil(d.total * share);
 		},
 		colourAt: (x, z) => coloursAt(x, z, 0.5),
 		dispose() {
+			left = null;
 			for (const d of drawn) d.geometry.dispose();
 		},
 	};

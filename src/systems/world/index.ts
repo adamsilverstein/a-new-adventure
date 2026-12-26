@@ -172,7 +172,7 @@ export function createWorldSystem(): GameSystem {
 			bodies.push({ x, z, r: 0.35, vx: (x - was.x) / dt, vz: (z - was.z) / dt });
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
-				if (len > 0.01) living?.dash({ x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
+				if (len > 0.01) living?.dash(was, { x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
 			}
 			heirWas = { x, z };
 		}
@@ -192,7 +192,7 @@ export function createWorldSystem(): GameSystem {
 
 	/** What the game's own events do to the grass. Nothing here changes combat or movement. */
 	function listenForGrass(c: GameContext): void {
-		c.bus.on('player:attack', ({ origin, direction, radius }) => built?.living?.slash(origin, radius, direction));
+		c.bus.on('player:attack', ({ origin, direction, radius }) => built?.living?.slash(c.entities.player?.position ?? origin, radius, direction));
 		c.bus.on('spell:attack', ({ origin, radius, burns }) => (burns ? built?.living?.burn(origin, radius * 0.8) : built?.living?.blast(origin, radius + 0.6, 1)));
 		c.bus.on('enemy:attack', ({ origin, radius }) => built?.living?.blast(origin, radius + 0.5, 0.9));
 		c.bus.on('fx:impact', ({ position, strength, kind }) => kind !== 'dash' && built?.living?.blast(position, 0.8 + strength, Math.min(1, 0.4 + strength)));

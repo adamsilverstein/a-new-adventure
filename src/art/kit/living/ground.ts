@@ -2,6 +2,7 @@ import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMateria
 import type { Rect } from '../ground';
 import { patches } from '../parts';
 import { type GroundField, hash2, noise2 } from './field';
+import { TRAMPLED } from './trample';
 
 /**
  * The floor of an outdoor room as a mosaic of small crisp facets, each one flat
@@ -125,8 +126,32 @@ export interface LivingGroundOptions {
 }
 
 let material: MeshLambertMaterial | null = null;
+/** The floor pales where grass has been mown or laid over, so a swing's arc and a dash's trail show whole from above. Never on earth. */
+const MARKS = /* glsl */ `#include <color_fragment>
+	vec2 marked = (floorAt - trampleArea.xy) * trampleArea.zw;
+	vec4 lain = texture2D(trampleMap, marked);
+	float trail = smoothstep(0.3, 0.55, lain.b) * smoothstep(0.2, 0.4, length(lain.rg * 255.0 - 127.0) / 90.0);
+	float mown = smoothstep(0.35, 0.6, texture2D(mownMap, marked).r);
+	float grassy = smoothstep(1.0, 1.15, diffuseColor.g / max(diffuseColor.r, 1e-3));
+	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.36, 0.45, 0.13), grassy * max(mown * 0.62, trail * 0.7));
+`;
+
 /** Shared, and lit through its vertex normals: the facets are in the data, not in the geometry. */
-const groundMaterial = () => (material ??= Object.assign(new MeshLambertMaterial({ vertexColors: true }), { name: 'art:living-ground' }));
+function groundMaterial(): MeshLambertMaterial {
+	if (material) return material;
+	const m = new MeshLambertMaterial({ vertexColors: true });
+	m.name = 'art:living-ground';
+	m.onBeforeCompile = (shader) => {
+		Object.assign(shader.uniforms, TRAMPLED);
+		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 floorAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloorAt = position.xz;');
+		shader.fragmentShader = shader.fragmentShader
+			.replace('#include <common>', '#include <common>\nvarying vec2 floorAt;\nuniform sampler2D trampleMap;\nuniform sampler2D mownMap;\nuniform vec4 trampleArea;')
+			.replace('#include <color_fragment>', MARKS);
+	};
+	m.customProgramCacheKey = () => 'ana-ground';
+	material = m;
+	return m;
+}
 
 const nothing = () => {};
 

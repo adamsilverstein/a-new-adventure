@@ -1,13 +1,21 @@
-import { DataTexture, LinearFilter, RGBAFormat, UnsignedByteType } from 'three';
+import { DataTexture, LinearFilter, RedFormat, RGBAFormat, type Texture, UnsignedByteType, Vector4 } from 'three';
 import { FIELD_CELL } from './field';
 
 /** Spring back upright: stiff enough to feel alive, loose enough to swing past and settle. */
 const STIFF = 95;
 const DAMP = 6.5;
 /** Share of a flattening that lifts again each second. */
-const LIFT = 1.1;
+const LIFT = 0.45;
 /** Below this a cell is at rest and drops out of the update. */
 const REST = 0.004;
+
+const EMPTY = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
+EMPTY.needsUpdate = true;
+const UNCUT = new DataTexture(new Uint8Array(4), 1, 1);
+UNCUT.needsUpdate = true;
+
+/** The room now shown, for the grass and the floor under it. Shared, so a new room swaps values and never recompiles. */
+export const TRAMPLED = { trampleMap: { value: EMPTY as Texture }, mownMap: { value: UNCUT as Texture }, trampleArea: { value: new Vector4() } };
 
 /**
  * What has happened to the grass, on a coarse grid over the room: which way it
@@ -18,6 +26,9 @@ const REST = 0.004;
  */
 export class Trample {
 	readonly texture: DataTexture;
+	/** Where a blade has mown. Apart from what is merely short or bare, so only a swing leaves its mark on the floor. */
+	readonly mown: DataTexture;
+	private readonly mownData: Uint8Array<ArrayBuffer>;
 	readonly cols: number;
 	readonly rows: number;
 	private readonly x0: number;
@@ -28,6 +39,9 @@ export class Trample {
 	private readonly pz: Float32Array;
 	private readonly vx: Float32Array;
 	private readonly vz: Float32Array;
+	/** Lean it is held at while it lies flat, easing off as it lifts: what keeps a trail lying the way it was made. */
+	private readonly hx: Float32Array;
+	private readonly hz: Float32Array;
 	/** 0 upright to 1 pressed into the ground. */
 	private readonly flat: Float32Array;
 	/** Share of the blade left standing. */
@@ -45,6 +59,8 @@ export class Trample {
 		this.pz = new Float32Array(n);
 		this.vx = new Float32Array(n);
 		this.vz = new Float32Array(n);
+		this.hx = new Float32Array(n);
+		this.hz = new Float32Array(n);
 		this.flat = new Float32Array(n);
 		this.left = new Float32Array(n).fill(1);
 		this.isActive = new Uint8Array(n);
@@ -53,6 +69,19 @@ export class Trample {
 		this.texture = new DataTexture(this.data, this.cols, this.rows, RGBAFormat, UnsignedByteType);
 		this.texture.minFilter = this.texture.magFilter = LinearFilter;
 		this.texture.needsUpdate = true;
+		// Rows of a one-byte texture must be told they aren't padded to four.
+		this.mownData = new Uint8Array(n);
+		this.mown = new DataTexture(this.mownData, this.cols, this.rows, RedFormat, UnsignedByteType);
+		this.mown.minFilter = this.mown.magFilter = LinearFilter;
+		this.mown.unpackAlignment = 1;
+		this.mown.needsUpdate = true;
+	}
+
+	/** Point the shared materials at this room. */
+	show(): void {
+		TRAMPLED.trampleMap.value = this.texture;
+		TRAMPLED.mownMap.value = this.mown;
+		TRAMPLED.trampleArea.value.set(...this.map);
 	}
 
 	/** xy: the grid's corner, zw: one over its size, so `(p - xy) * zw` is a texture coordinate. */
@@ -93,6 +122,21 @@ export class Trample {
 		});
 	}
 
+	/** Open a trail along a direction: grass on each side is laid over away from the middle, and lifts again slowly. */
+	trail(x: number, z: number, r: number, dx: number, dz: number): void {
+		this.each(x, z, r, (k, dist, ox, oz) => {
+			const side = ox * -dz + oz * dx;
+			const fall = Math.min(1, (1 - dist / r) * 2.5);
+			const across = Math.max(-1, Math.min(1, (side / r) * 3)) * 0.8;
+			const lx = (dx * 0.55 - dz * across) * fall;
+			const lz = (dz * 0.55 + dx * across) * fall;
+			this.lean(k, lx, lz);
+			this.hx[k] = lx;
+			this.hz[k] = lz;
+			this.press1(k, fall);
+		});
+	}
+
 	/** Press the grass down out of the way, all but flat in the middle: under a warning or a pickup. */
 	press(x: number, z: number, r: number, amount = 0.95): void {
 		this.each(x, z, r, (k, dist) => this.press1(k, amount * Math.min(1, (1 - dist / r) * 5)));
@@ -100,10 +144,17 @@ export class Trample {
 
 	/**
 	 * Cut the grass to `to` of its height. Calls `each` for every cell that lost a
-	 * good part of its grass just now, and never for one already cut.
+	 * good part of its grass just now, and never for one already cut. `fan` is
+	 * a swing: it mows `half` radians either side of a unit direction.
 	 */
-	cut(x: number, z: number, r: number, to: number, each?: (x: number, z: number) => void): void {
-		this.each(x, z, r, (k, _dist, ox, oz) => {
+	cut(x: number, z: number, r: number, to: number, each?: (x: number, z: number) => void, fan?: { x: number; z: number; half: number }): void {
+		const edge = fan ? Math.cos(fan.half) : 0;
+		this.each(x, z, r, (k, dist, ox, oz) => {
+			if (fan) {
+				if (ox * fan.x + oz * fan.z < dist * edge) return;
+				this.mownData[k] = 255;
+				this.mown.needsUpdate = true;
+			}
 			const was = this.left[k]!;
 			if (was <= to) return;
 			this.left[k] = to;
@@ -118,14 +169,14 @@ export class Trample {
 		const step = Math.min(dt, 1 / 30);
 		let kept = 0;
 		for (const k of this.active) {
-			this.vx[k] = this.vx[k]! + (-STIFF * this.px[k]! - DAMP * this.vx[k]!) * step;
-			this.vz[k] = this.vz[k]! + (-STIFF * this.pz[k]! - DAMP * this.vz[k]!) * step;
+			this.vx[k] = this.vx[k]! + (STIFF * (this.hx[k]! * this.flat[k]! - this.px[k]!) - DAMP * this.vx[k]!) * step;
+			this.vz[k] = this.vz[k]! + (STIFF * (this.hz[k]! * this.flat[k]! - this.pz[k]!) - DAMP * this.vz[k]!) * step;
 			this.px[k] = this.px[k]! + this.vx[k]! * step;
 			this.pz[k] = this.pz[k]! + this.vz[k]! * step;
 			this.flat[k] = Math.max(0, this.flat[k]! - LIFT * step);
 			const rest = this.flat[k]! < REST && Math.abs(this.px[k]!) + Math.abs(this.pz[k]!) + (Math.abs(this.vx[k]!) + Math.abs(this.vz[k]!)) * 0.1 < REST;
 			if (rest) {
-				this.px[k] = this.pz[k] = this.vx[k] = this.vz[k] = this.flat[k] = 0;
+				this.hx[k] = this.hz[k] = this.px[k] = this.pz[k] = this.vx[k] = this.vz[k] = this.flat[k] = 0;
 				this.isActive[k] = 0;
 			} else this.active[kept++] = k;
 			this.write(k);
@@ -137,6 +188,11 @@ export class Trample {
 
 	dispose(): void {
 		this.texture.dispose();
+		this.mown.dispose();
+		// The next room may already be up.
+		if (TRAMPLED.trampleMap.value !== this.texture) return;
+		TRAMPLED.trampleMap.value = EMPTY;
+		TRAMPLED.mownMap.value = UNCUT;
 	}
 
 	private lean(k: number, x: number, z: number): void {

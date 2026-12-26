@@ -69,7 +69,11 @@ const TELL_LINGER = 0.25;
 /** Radius cleared round a wind-up, metres: past the widest ring an enemy or a guardian draws. */
 const TELL_RADIUS = { enemy: 2.5, guardian: 3.6 } as const;
 /** Height left on cut grass, as a share. */
-const STUBBLE = 0.26;
+const STUBBLE = 0.2;
+/** What a swing mows: this far either side of its direction, radians, and out to this many times its radius from the heir, as its crescent is drawn. */
+const SWING = { half: 1.3, reach: 1.5 } as const;
+/** Milliseconds a frame spends growing a new room's grass, so walking in costs no long frame. */
+const GROW_MS = 1.5;
 
 type Point = { x: number; z: number };
 
@@ -77,10 +81,10 @@ export interface Living {
 	group: Group;
 	/** Once a frame: whoever is standing or moving in the grass now, the heir first. */
 	step(dt: number, bodies: readonly { x: number; z: number; r: number; vx?: number; vz?: number }[]): void;
-	/** A blade went through here: cut what stands and throw it along the swing. */
-	slash(at: Point, r: number, dir: Point): void;
-	/** The heir dashed: lay the grass down along the way. */
-	dash(at: Point, dir: Point): void;
+	/** A blade went round in front of `from`: mow what stands there and throw it along the swing. */
+	slash(from: Point, r: number, dir: Point): void;
+	/** The heir dashed from `from` to `at` since the last frame: lay the grass down along the way. */
+	dash(from: Point, at: Point, dir: Point): void;
 	/** A blow or a burst: everything leans away from it. */
 	blast(at: Point, r: number, strength: number): void;
 	/** Burnt off by a spell. */
@@ -90,7 +94,7 @@ export interface Living {
 	/** Something small lies here: coins, a pouch. Grass keeps off it from now on. */
 	bare(at: Point, r: number): void;
 	setLevel(level: number): void;
-	stats(): { plants: number; moving: number; clippings: number };
+	stats(): { grown: boolean; plants: number; moving: number; clippings: number };
 	dispose(): void;
 }
 
@@ -109,11 +113,12 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 	const throwBlades = (x: number, z: number, dir: Point, n: number) => {
 		if (!clippings || field.at('grow', x, z) < 0.3) return;
 		const { root, tip } = plants.colourAt(x, z);
-		for (let i = 0; i < n; i++) clippings.throw(x, z, dir.x, dir.z, i % 2 ? tip : root.clone().lerp(tip, 0.5));
+		for (let i = 0; i < n; i++) clippings.throw(x, z, dir.x, dir.z, i % 3 ? tip.clone().multiplyScalar(1.5) : root.clone().lerp(tip, 0.6));
 	};
 	return {
 		group,
 		step(dt, bodies) {
+			plants.grow(GROW_MS);
 			for (const b of bodies) {
 				const speed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
 				const k = speed > 0.2 ? Math.min(1, speed / 5) / speed : 0;
@@ -127,12 +132,14 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 			}
 			trample.update(dt);
 		},
-		slash(at, r, dir) {
-			trample.sweep(at.x, at.z, r + 0.5, dir.x, dir.z, 0.7);
-			trample.cut(at.x, at.z, r, STUBBLE, (x, z) => throwBlades(x, z, dir, 2));
+		slash(from, r, dir) {
+			trample.sweep(from.x + dir.x * r, from.z + dir.z * r, r + 0.4, dir.x, dir.z, 0.7);
+			trample.cut(from.x, from.z, r * SWING.reach, STUBBLE, (x, z) => throwBlades(x, z, dir, 3), { x: dir.x, z: dir.z, half: SWING.half });
 		},
-		dash(at, dir) {
-			trample.sweep(at.x, at.z, 0.7, dir.x, dir.z, 1);
+		dash(from, at, dir) {
+			// Close enough together that a slow frame leaves one trail, not a row of prints.
+			const n = Math.max(1, Math.ceil(Math.hypot(at.x - from.x, at.z - from.z) / 0.25));
+			for (let i = 1; i <= n; i++) trample.trail(from.x + ((at.x - from.x) * i) / n, from.z + ((at.z - from.z) * i) / n, 0.75, dir.x, dir.z);
 			if (trample.standing(at.x, at.z) > STUBBLE) throwBlades(at.x, at.z, { x: -dir.x * 0.4, z: -dir.z * 0.4 }, 1);
 		},
 		blast: (at, r, strength) => trample.part(at.x, at.z, r, strength),
@@ -142,7 +149,7 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 		},
 		bare: (at, r) => trample.cut(at.x, at.z, r, 0.06),
 		setLevel: (level) => plants.setShare(GRASS_SHARE[Math.min(level, GRASS_SHARE.length - 1)]!),
-		stats: () => ({ plants: plants.count, moving: trample.moving, clippings: clippings?.count ?? 0 }),
+		stats: () => ({ grown: plants.grown, plants: plants.count, moving: trample.moving, clippings: clippings?.count ?? 0 }),
 		dispose() {
 			floor.geometry.dispose();
 			plants.dispose();

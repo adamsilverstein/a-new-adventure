@@ -3,9 +3,9 @@ import type { Rng } from '@core/rng';
 import { litAsGround } from './grass';
 
 /** Blades in the air at once. A burst past this takes the oldest ones back. */
-const MAX = 120;
+const MAX = 200;
 const GRAVITY = 7;
-const LIFE = 0.95;
+const LIFE = 1.25;
 
 interface Clipping {
 	at: Vector3;
@@ -54,10 +54,10 @@ export class Clippings {
 		const r = this.rng;
 		const c: Clipping = {
 			at: new Vector3(x + r.range(-0.12, 0.12), 0.12 + r.next() * 0.12, z + r.range(-0.12, 0.12)),
-			velocity: new Vector3(dx * r.range(0.8, 2.6) + r.range(-0.9, 0.9), r.range(1.5, 3.1), dz * r.range(0.8, 2.6) + r.range(-0.9, 0.9)),
+			velocity: new Vector3(dx * r.range(0.8, 2.6) + r.range(-0.9, 0.9), r.range(1.8, 3.8), dz * r.range(0.8, 2.6) + r.range(-0.9, 0.9)),
 			spin: new Vector3(r.range(-9, 9), r.range(-6, 6), r.range(-9, 9)),
 			turn: new Euler(r.next() * 6, r.next() * 6, r.next() * 6),
-			size: r.range(0.75, 1.3),
+			size: r.range(1, 1.7),
 			age: 0,
 		};
 		const i = this.live.length < MAX ? this.live.length : this.next++ % MAX;
@@ -99,7 +99,7 @@ export class Clippings {
 			this.live.pop();
 		}
 		this.live.forEach((c, i) => {
-			const k = c.size * Math.min(1, (LIFE - c.age) / 0.25);
+			const k = c.size * Math.min(1, (LIFE - c.age) / 0.35);
 			this.mesh.setMatrixAt(i, this.m.compose(c.at, this.q.setFromEuler(c.turn), this.s.setScalar(k)));
 		});
 		this.mesh.count = this.live.length;

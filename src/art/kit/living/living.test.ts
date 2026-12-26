@@ -28,7 +28,9 @@ const places = (m: Mesh): [number, number][] => {
 const meadow = (l: FieldLayout = layout) => {
 	const field = groundField(l);
 	const trample = new Trample(l.w, l.d);
-	return { field, trample, plants: grass({ field, look: 'river', trample }) };
+	const plants = grass({ field, look: 'river', trample });
+	plants.grow();
+	return { field, trample, plants };
 };
 
 describe('ground field', () => {
@@ -92,6 +94,20 @@ describe('grass', () => {
 		}
 	});
 
+	it('grows a little at a time into the same meadow', () => {
+		const { field, trample, plants } = meadow();
+		const slow = grass({ field, look: 'river', trample });
+		slow.setShare(0.5);
+		expect(slow.grow(0)).toBe(false);
+		expect(slow.count).toBe(0);
+		while (!slow.grow(0));
+		expect(slow.count).toBe(plants.count);
+		const drawn = (slow.group.children as Mesh[]).reduce((n, m) => n + (m.geometry as InstancedBufferGeometry).instanceCount, 0);
+		expect(drawn).toBeLessThan(slow.count * 0.55);
+		slow.setShare(1);
+		(slow.group.children as Mesh[]).forEach((m, i) => expect(places(m)).toEqual(places(plants.group.children[i] as Mesh)));
+	});
+
 	it('thins with the quality step and comes back', () => {
 		const { plants } = meadow();
 		const drawn = () => (plants.group.children as Mesh[]).reduce((n, m) => n + (m.geometry as InstancedBufferGeometry).instanceCount, 0);
@@ -127,6 +143,31 @@ describe('trample', () => {
 		run(t, 4);
 		expect(t.standing(0, 0)).toBe(0.25);
 		expect(t.standing(3, 0)).toBe(1);
+	});
+
+	it('mows only the fan a swing covers', () => {
+		const t = new Trample(10, 10);
+		t.cut(0, 0, 1.5, 0.2, undefined, { x: 1, z: 0, half: 1.3 });
+		expect(t.standing(1, 0)).toBeCloseTo(0.2);
+		expect(t.standing(0.5, 1)).toBeCloseTo(0.2);
+		expect(t.standing(-1, 0)).toBe(1);
+		// Clearing room for a pouch is not mowing, and leaves no mark on the floor.
+		const marked = () => (t.mown.image.data as Uint8Array).reduce((n, v) => n + (v ? 1 : 0), 0);
+		const before = marked();
+		expect(before).toBeGreaterThan(20);
+		t.cut(-3, 0, 1, 0.06);
+		expect(marked()).toBe(before);
+	});
+
+	it('keeps a dash trail open for a second or two, then closes it', () => {
+		const t = new Trample(10, 10);
+		t.trail(0, 0, 0.75, 1, 0);
+		const lean = (z: number) => t.texture.image.data![(Math.round((z + 5) / 0.25) * t.cols + 20) * 4 + 1]! - 127;
+		run(t, 0.8);
+		expect(lean(0.25)).toBeGreaterThan(8);
+		expect(lean(-0.25)).toBeLessThan(-8);
+		run(t, 2.5);
+		expect(t.moving).toBe(0);
 	});
 
 	it('ignores what happens outside the room', () => {

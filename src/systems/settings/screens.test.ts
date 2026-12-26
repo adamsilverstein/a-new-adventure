@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { newKingdom } from '@core/kingdom';
 import { describe, expect, it } from 'vitest';
 import { RIVER_NAMES, ROOMS, type RoomDef } from '../world/rooms';
-import { registerStrings } from '@core/strings';
+import { registerStrings, t } from '@core/strings';
 import { familyTree } from './family';
 import { GUARDIAN_LINES, TREE_LINES, coinLines, describeRoom, findLine, guardianLine, sealLine, turnLine } from './screens';
 import { registerSettingsStrings } from './strings';
@@ -82,6 +82,20 @@ describe('familyTree', () => {
 		expect(familyTree(save, ROOMS).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'living']]);
 		save.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'village', coinsBanked: 0, coinsLost: 3 });
 		expect(familyTree(save, ROOMS).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'died']]);
+	});
+});
+
+describe('an heir who came home (#589)', () => {
+	it('is told by the fire, with the shield they made, and is not taken for the living heir', () => {
+		registerSettingsStrings();
+		const save = threeGenerations();
+		const { generation, heir } = save;
+		save.history.push({ generation, heirName: heir.name, cause: 'banked', roomId: null, coinsBanked: 320, coinsLost: 0, gift: { tier: 2, to: 'Wren' } });
+		const last = familyTree(save, ROOMS).at(-1)!;
+		expect(last).toMatchObject({ generation, name: heir.name, fate: 'banked', roomId: null, gift: { tier: 2, to: 'Wren' } });
+		expect(t(`family.fate.${last.fate}`)).toBe('Came home, and grew old by the fire');
+		expect(t(`family.gift.${last.gift!.tier}`, { heir: last.gift!.to })).toBe('Made a sound shield for Wren');
+		expect(familyTree(save, ROOMS)[0]!.gift).toBeNull();
 	});
 });
 
@@ -190,16 +204,16 @@ describe('two regions (#287)', () => {
 		const save = twoRegions();
 		const tree = familyTree(save, ROOMS);
 		expect(tree.map((h) => h.turns.length)).toEqual([0, 0, 0, 1, 0]);
-		expect(turnLine(tree[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
-		expect(turnLine({ kind: 'silt', rooms: ['old-ford'] }, ROOMS)).toBe('After they fell, the river sank and left silt in the old ford');
+		expect(turnLine(tree[3]!.turns[0]!, ROOMS)).toBe('After their time, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
+		expect(turnLine({ kind: 'silt', rooms: ['old-ford'] }, ROOMS)).toBe('After their time, the river sank and left silt in the old ford');
 		// Unvisited rooms are never named (the map hides them too); with none visited the line names no room.
 		save.rooms['old-ford']!.visited = false;
 		save.regionEvents[0]!.rooms.push('heron-island');
-		expect(turnLine(familyTree(save, ROOMS)[3]!.turns[0]!, ROOMS)).toBe('After they fell, the river rose over the willow gate, the reed shallows and the toll house');
+		expect(turnLine(familyTree(save, ROOMS)[3]!.turns[0]!, ROOMS)).toBe('After their time, the river rose over the willow gate, the reed shallows and the toll house');
 		for (const id of save.regionEvents[0]!.rooms) if (save.rooms[id]) save.rooms[id]!.visited = false;
 		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([{ kind: 'flood', rooms: [] }]);
-		expect(turnLine({ kind: 'flood', rooms: [] }, ROOMS)).toBe('After they fell, the river rose');
-		expect(turnLine({ kind: 'silt', rooms: [] }, ROOMS)).toBe('After they fell, the river sank and left silt behind');
+		expect(turnLine({ kind: 'flood', rooms: [] }, ROOMS)).toBe('After their time, the river rose');
+		expect(turnLine({ kind: 'silt', rooms: [] }, ROOMS)).toBe('After their time, the river sank and left silt behind');
 		// An M2 save has no region events at all.
 		delete (save as Partial<typeof save>).regionEvents;
 		expect(familyTree(save, ROOMS)[3]!.turns).toEqual([]);

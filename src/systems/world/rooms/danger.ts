@@ -26,7 +26,7 @@ export const DANGER_SLOTS: DangerSlots = {
 	village: [[], [], [{ kinds: ['weak-rusher'] }], []],
 	// Level 1 can come from two finds alone, before the stag, so the forest starts small.
 	forest: [[], [{ kinds: ['weak-rusher'] }], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
-	river: [[], [{ kinds: ['weak-rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
+	river: [[], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
 	castle: [[]],
 };
 

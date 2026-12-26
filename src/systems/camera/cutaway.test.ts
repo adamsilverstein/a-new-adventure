@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Cutaway } from './cutaway';
 
@@ -31,6 +31,36 @@ describe('Cutaway', () => {
 		expect(shared.transparent).toBe(false);
 	});
 
+	it('keeps a figure outline at full strength, and says while the figure is faded (#610)', () => {
+		const { scene, camera, wall, heir, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		const line = new MeshBasicMaterial({ color: 0x7fd8ff });
+		const rim = new Mesh(new BoxGeometry(6.1, 4.1, 0.6), line);
+		rim.position.copy(wall.position);
+		rim.userData.cutawayRim = true;
+		figure.add(wall, rim);
+		scene.add(figure);
+		const cut = new Cutaway();
+		expect(cut.figureCut).toBe(false);
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect((rim.material as MeshBasicMaterial).opacity).toBe(1);
+		expect((wall.material as MeshStandardMaterial).opacity).toBeLessThan(0.7);
+		expect(cut.figureCut).toBe(true);
+		figure.position.x = 40;
+		cut.update(scene, camera, targets, heir, 0.3);
+		expect(rim.material).toBe(line);
+		expect(cut.figureCut).toBe(false);
+	});
+
+	it('has no figure faded when only scenery is cut', () => {
+		const { scene, camera, heir, targets } = setup();
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60);
+		expect(cut.count).toBe(1);
+		expect(cut.figureCut).toBe(false);
+	});
+
 	it('clears scenery off a kneeling guardian, and leaves the guardian itself solid', () => {
 		const { scene, camera, wall, other, heir, shared } = setup();
 		const guardian = new Group();
@@ -45,6 +75,7 @@ describe('Cutaway', () => {
 		expect((other.material as MeshStandardMaterial).opacity).toBeLessThan(0.1);
 		expect(body.material).toBe(shared);
 		expect(wall.material).toBe(shared);
+		expect(cut.figureCut).toBe(false);
 		// It stays clear while the camera holds still, without looking again, and one point is looked at a frame.
 		const looks = vi.spyOn(Raycaster.prototype, 'intersectObjects');
 		const beheld = [new Vector3(20, 0.6, -2), new Vector3(20, 1, -2), new Vector3(20, 1.4, -2)];
@@ -123,7 +154,7 @@ describe('Cutaway', () => {
 		scene.add(figure);
 		new Cutaway().update(scene, camera, targets, heir, 1 / 60);
 		expect((wall.material as MeshStandardMaterial).opacity).toBe(0.22);
-		expect((body.material as MeshStandardMaterial).opacity).toBe(0.35);
+		expect((body.material as MeshStandardMaterial).opacity).toBe(0.6);
 	});
 
 	it('keeps a cut copy glowing as its original does', () => {

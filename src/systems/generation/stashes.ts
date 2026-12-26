@@ -3,7 +3,7 @@ import type { Stash } from '@core/kingdom';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId, Vec3 } from '@core/types';
 import { ROOMS, type PropDef, type RoomDef } from '../world/rooms';
-import { StashScene } from './stash-scene';
+import { createStashLight, StashScene } from './stash-scene';
 import { HIDE_TIMING, OPEN_TIMING, STAGE, chestToRoom, findStash, kneelFacing, newStash, stashProps, stashStatus } from './stash';
 
 /** How close the first heir walks before kneeling to leave the blade. */
@@ -31,6 +31,7 @@ interface Playing {
 export function createStashes(ctx: GameContext, pendingGrants: () => string[], rooms: Record<RoomId, RoomDef> = ROOMS) {
 	let here: { roomId: RoomId; prop: PropDef; scene: StashScene | null; unregister: () => void } | null = null;
 	let playing: Playing | null = null;
+	const light = ctx.scene ? createStashLight(ctx.scene) : null;
 	let seconds = 0;
 
 	const stashes = () => ctx.kingdom.get().stashes;
@@ -52,7 +53,7 @@ export function createStashes(ctx: GameContext, pendingGrants: () => string[], r
 		leave();
 		const prop = stashProps(rooms[roomId]?.states[stateId])[0];
 		if (!prop) return;
-		const scene = ctx.scene ? new StashScene(ctx.scene, prop) : null;
+		const scene = light ? new StashScene(ctx.scene, prop, light) : null;
 		const unregister = ctx.entities.interactables.add({
 			id: `${roomId}:${prop.id}`,
 			roomId,

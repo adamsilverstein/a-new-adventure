@@ -294,7 +294,10 @@ class Heap {
 export function groundField(l: FieldLayout): GroundField {
 	const f = new GroundField(l.w, l.d, l.seed);
 	const { seed } = l;
+	// How far each cell is from a path first, so a cell many short segments pass is only roughened once.
+	const away = new Float64Array(f.wear.length);
 	for (const { points, use } of pathLines(l)) {
+		away.fill(Infinity);
 		for (let i = 0; i < points.length - 1; i++) {
 			const a = points[i]!;
 			const b = points[i + 1]!;
@@ -304,11 +307,17 @@ export function groundField(l: FieldLayout): GroundField {
 			f.near({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, w: Math.abs(dx), d: Math.abs(dz) }, 2.1, (k, _d, x, z) => {
 				const t = clamp01(((x - a.x) * dx + (z - a.z) * dz) / len);
 				const dist = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
-				// Wider here, narrower there, with ragged sides.
-				const half = PATH_HALF * (0.75 + noise2(x, z, 2.4, seed + 11) * 0.6);
-				const v = use * (1 - smooth(half * 0.55, half + 0.95, dist + (noise2(x, z, 0.8, seed + 12) - 0.5) * 0.5));
-				if (v > f.wear[k]!) f.wear[k] = v;
+				if (dist < away[k]!) away[k] = dist;
 			});
+		}
+		for (let k = 0; k < away.length; k++) {
+			if (away[k] === Infinity) continue;
+			const x = f.x0 + (k % f.cols) * FIELD_CELL;
+			const z = f.z0 + Math.floor(k / f.cols) * FIELD_CELL;
+			// Wider here, narrower there, with ragged sides.
+			const half = PATH_HALF * (0.75 + noise2(x, z, 2.4, seed + 11) * 0.6);
+			const v = use * (1 - smooth(half * 0.55, half + 0.95, away[k]! + (noise2(x, z, 0.8, seed + 12) - 0.5) * 0.5));
+			if (v > f.wear[k]!) f.wear[k] = v;
 		}
 	}
 	for (const s of l.worn ?? []) {

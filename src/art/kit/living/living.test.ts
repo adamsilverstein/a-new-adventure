@@ -2,9 +2,9 @@ import { Rng } from '@core/rng';
 import { Color, type InstancedBufferGeometry, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Clippings } from './clippings';
-import { type FieldLayout, groundField, pathLines } from './field';
+import { type FieldLayout, finish, groundField, pathLines } from './field';
 import { grass, GRASS_SHARE } from './grass';
-import { livingGround } from './ground';
+import { layGround, livingGround } from './ground';
 import { stream, streamMap, type StreamLayout } from './stream';
 import { Trample } from './trample';
 
@@ -61,7 +61,7 @@ describe('ground field', () => {
 
 describe('living ground', () => {
 	const f = groundField(layout);
-	const mesh = livingGround({ field: f, look: 'river', holes: layout.holes!, sills: [{ x: 10.5, z: 0, w: 1, d: 2 }] });
+	const mesh = livingGround(finish(layGround({ field: f, look: 'river', holes: layout.holes!, sills: [{ x: 10.5, z: 0, w: 1, d: 2 }] })));
 	const pos = mesh.geometry.getAttribute('position');
 
 	it('is flat at floor height, so rings and marks lie on it', () => {

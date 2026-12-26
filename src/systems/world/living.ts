@@ -1,7 +1,7 @@
-import { type FieldLayout, groundField } from '@art/kit/living/field';
+import { type FieldLayout, finish, type GroundField, workField } from '@art/kit/living/field';
 import type { Clippings } from '@art/kit/living/clippings';
 import { grass, GRASS_SHARE } from '@art/kit/living/grass';
-import { type GroundLook, livingGround } from '@art/kit/living/ground';
+import { type GroundLook, type LaidGround, layGround, livingGround } from '@art/kit/living/ground';
 import { Trample } from '@art/kit/living/trample';
 import { Group } from 'three';
 import { arrivalPoint, doorPosition, type Rect } from './geometry';
@@ -109,13 +109,39 @@ export interface Living {
 	dispose(): void;
 }
 
-export function buildLiving(input: LivingInput, clippings: Clippings | null): Living {
+/** A room's ground worked out: nothing in play changes it. */
+interface Groundwork {
+	field: GroundField;
+	laid: LaidGround;
+}
+
+/** Rooms whose ground is kept: the one the heir is in, those next door and the way they came. */
+const KEPT = 10;
+const kept = new Map<string, Groundwork>();
+
+/** Work out a room's ground a step at a time, before anyone walks into it. The slow half of building a floor, and the same however it is split. */
+export function* prepareGround(input: LivingInput): Generator<void, Groundwork> {
 	const layout = livingLayout(input);
-	const field = groundField(layout);
+	// Everything it is made from, so a room whose state has changed is worked out again.
+	const key = JSON.stringify([layout, input.look, input.cut, input.sills]);
+	let work = kept.get(key);
+	if (!work) {
+		const field = yield* workField(layout);
+		work = { field, laid: yield* layGround({ field, look: input.look, holes: input.cut, sills: input.sills }) };
+	}
+	// Last used goes to the back; the front is the one to forget.
+	kept.delete(key);
+	kept.set(key, work);
+	if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+	return work;
+}
+
+export function buildLiving(input: LivingInput, clippings: Clippings | null): Living {
+	const { field, laid } = finish(prepareGround(input));
 	const group = new Group();
 	group.name = 'living';
-	const floor = livingGround({ field, look: input.look, holes: input.cut, sills: input.sills });
-	const trample = new Trample(layout.w, layout.d);
+	const floor = livingGround(laid);
+	const trample = new Trample(field.w, field.d);
 	const short = input.state.spawns.map((s) => ({ x: s.x, z: s.z, r: s.kind === 'guardian' ? 7 : 2.6 }));
 	const plants = grass({ field, look: input.look, trample, short });
 	group.add(floor, plants.group);

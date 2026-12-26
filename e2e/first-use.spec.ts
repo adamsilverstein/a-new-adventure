@@ -29,7 +29,7 @@ type Hook = GameHook & {
 	};
 };
 interface Tools {
-	/** Play `n` steps of 1/60 s, drawing every third: CI draws in software, and nothing in a fight shows for less. */
+	/** Play `n` steps of 1/60 s, drawing every third: nothing in a fight shows for less. */
 	tick(n?: number): void;
 	/** Play until `done`, for ten seconds of game time at most; false if it never was. */
 	until(done: () => boolean): boolean;
@@ -52,9 +52,13 @@ declare global {
 	}
 }
 
-/** Frames come only when the test asks, so a slow machine draws the same ones. A small window: the shaders are the same. */
+/**
+ * Frames come only when the test asks, so a slow machine draws the same ones. The renderer does all its work but the
+ * last step: no pixels are filled, which took CI, drawing in software, over a minute a test. Shaders are built the same.
+ */
 async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	await page.addInitScript(() => {
+		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
 		const real = window.requestAnimationFrame.bind(window);
 		let queue: FrameRequestCallback[] = [];
 		let manual = false;
@@ -152,7 +156,9 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	});
 }
 
-const result = (page: Page) => page.evaluate(() => ({ built: window.__first.built, missed: window.__first.missed }));
+/** What was built in the fight, and proof that the renderer was at work: a room alone needs a couple of dozen shaders. */
+const result = (page: Page) =>
+	page.evaluate(() => ({ built: window.__first.built, missed: window.__first.missed, drew: (window.__game as Hook).ctx.renderer.info.programs.length > 10 }));
 
 for (const [area, room, x, z] of [
 	['forest', 'stag-approach', -2, 3.6],
@@ -209,7 +215,7 @@ for (const [area, room, x, z] of [
 			},
 			[x, z] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 
 	test(`the first of every blow, kill, spell and setting builds no shader: ${area}`, async ({ page }) => {
@@ -304,20 +310,21 @@ for (const [area, room, x, z] of [
 			},
 			[x, z] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }
 
-for (const [name, room, heirZ] of [
-	['stag', 'guardian-glade', 4],
-	['troll', 'ruined-bridge', 1.8],
+for (const [name, room, heirZ, part] of [
+	['stag', 'guardian-glade', 4, 'attacks and end'],
+	['troll', 'ruined-bridge', 1.8, 'attacks'],
+	['troll', 'ruined-bridge', 1.8, 'end'],
 ] as const) {
-	test(`a guardian's fight builds no shader once it has begun: ${name}`, async ({ page }) => {
+	test(`a guardian's fight builds no shader once it has begun: ${name}, ${part}`, async ({ page }) => {
 		test.slow();
-		await boot(page, `first-use-${name}`, room);
+		await boot(page, `first-use-${name}-${part.replaceAll(' ', '-')}`, room);
 		if (name === 'troll') await page.waitForFunction(() => (window.__game as Hook).guardian?.kitBody === true, null, { polling: 100 });
 		await page.evaluate(
-			([heirZ]) => {
+			([heirZ, part]) => {
 				const g = window.__game as Hook;
 				const f = window.__first;
 				f.tick(30);
@@ -326,12 +333,11 @@ for (const [name, room, heirZ] of [
 					return { origin: { x, y: 0.5, z: z - 1.5 }, direction: { x: 0, y: 0, z: 1 }, radius: 1.2, damage: 100, knockback: 6 };
 				};
 				g.ctx.entities.player.teleport({ x: 0, y: 0, z: heirZ });
-				f.use('its attacks', () => {
-					for (let i = 0; i < 500; i += 3) {
-						f.tick();
-					}
+				if (part.includes('attacks')) f.use('its attacks', () => {
+					f.tick(500);
 					return f.saw('enemy:telegraph');
 				});
+				if (!part.includes('end')) return;
 				f.use('it yields', () => {
 					for (let i = 0; i < 1000 && g.guardian!.state !== 'kneel'; i++) {
 						g.emit('player:attack', beside());
@@ -346,8 +352,8 @@ for (const [name, room, heirZ] of [
 					return f.saw('guardian:resolved');
 				});
 			},
-			[heirZ] as const,
+			[heirZ, part] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }

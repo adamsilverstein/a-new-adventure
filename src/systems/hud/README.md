@@ -57,7 +57,7 @@ Timers run on real time and stop while the menu is open. A lone long frame count
 
 - Everything is sized in `em`, so the text-scale setting scales the whole HUD.
 - State reads by shape, size and value, never hue alone. Colour-safe mode (`data-colour-safe="true"` on `<html>`) also swaps the heart and risk colours away from red and green.
-- Hearts, pouch, bank and generation carry `role="img"` labels; hits, deaths, banking, new heirs, items and notes are read through one polite live region (not every coin).
+- Hearts, pouch, bank and generation carry `role="img"` labels; hits, deaths, banking, new heirs, items and notes are read through one polite live region (not every coin). Lines take turns there ([`spoken.ts`](spoken.ts), #586): a lesson keeps its place for as long as it takes to read, only the newest hearts wait, and any other line that has waited 6 s is dropped.
 - `prefers-reduced-motion` stops the animations; the hearts' hit shake also follows the screen-shake setting.
 
 Debug: `__game.hud` (`hearts`, `pouch`, `card`, `cardsShown`, `prompt`, `interact`, `death`, `note`, `notePage`, `item`, `barks`, `chronicle`, `soundHint`, `spell`, `guardian`, `teach`, `dash`, `turn`, `pouchShort`).

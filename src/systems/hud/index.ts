@@ -9,6 +9,7 @@ import { GuardianBar } from './guardian';
 import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
+import { SpokenLines, type SpokenKind } from './spoken';
 import { fillCap, TeachPanel, teachKeys, type Lesson, type TeachDevice } from './teach';
 import { itemAnnouncement, registerHudStrings } from './strings';
 import './hud.css';
@@ -218,11 +219,8 @@ export function createHudSystem(): GameSystem {
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
 
-	function announce(text: string): void {
-		// Clear first so repeating the same sentence is still read.
-		live.textContent = '';
-		requestAnimationFrame(() => (live.textContent = text));
-	}
+	const spoken = new SpokenLines((text) => (live.textContent = text));
+	const announce = (text: string, kind?: SpokenKind): void => spoken.say(text, kind);
 
 	function bump(node: HTMLElement, className: string): void {
 		node.classList.remove(className);
@@ -549,7 +547,7 @@ export function createHudSystem(): GameSystem {
 		teach.showLesson(lesson, ...lessonLine(lesson));
 		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
 		const name = (cap: Cap | undefined, control: 'attack' | 'dash') => (cap === undefined ? '' : capName(cap, control));
-		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }));
+		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }), 'lesson');
 	}
 
 	/** The heir did it: tick its line off, or drop one not yet on screen. */
@@ -566,7 +564,8 @@ export function createHudSystem(): GameSystem {
 				teach.learned(lesson);
 			}
 			// Read out either way: the hint was, when it came up.
-			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'));
+			spoken.learned();
+			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'), 'lesson');
 		}
 	}
 
@@ -771,7 +770,7 @@ export function createHudSystem(): GameSystem {
 				death.hidden = false;
 				veil.hidden = false;
 				veil.dataset.mode = 'death';
-				announce(deathName.textContent);
+				spoken.now(deathName.textContent);
 			});
 			c.bus.on('relic:dropped', ({ coins }) => {
 				if (coins <= 0) return;
@@ -781,11 +780,11 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:damaged', ({ hearts, maxHearts }) => {
 				const shake = c.settings.get().screenShake > 0;
 				if (shake) bump(heartsEl, 'hud-shake');
-				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
+				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
 			});
 			c.bus.on('player:healed', ({ hearts, maxHearts }) => {
 				bump(heartsEl, 'hud-heal');
-				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }));
+				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
 			});
 			c.bus.on('loot:banked', ({ amount, bankTotal }) => {
 				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
@@ -863,7 +862,7 @@ export function createHudSystem(): GameSystem {
 				if (!teachesDash(roomId) || hasDashed() || teach.mode === 'dash') return;
 				const keys = teachKeys(c.settings.get().bindings, device());
 				teach.showDash(keys, device());
-				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }));
+				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }), 'lesson');
 			});
 			c.bus.on('player:dash', () => {
 				// Written with the next save: nothing is worth a write in the middle of a dash.
@@ -896,7 +895,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('guardian:yielded', ({ guardianId }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
-				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }));
+				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson');
 			});
 			c.bus.on('guardian:resolved', (resolved) => {
 				const { guardianId, outcome } = resolved;
@@ -1004,6 +1003,7 @@ export function createHudSystem(): GameSystem {
 			}));
 		},
 		frame(_alpha, realDt) {
+			spoken.update(realDt);
 			drawHearts();
 			drawPouch();
 			drawBank();

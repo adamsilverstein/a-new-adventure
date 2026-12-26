@@ -91,7 +91,14 @@ for (const calm of [false, true]) {
 			g.do('damagePlayer', 99);
 			const far = g.camera.position.y;
 			window.__run(57);
-			return { fall: g.juice.fall, words: Number(getComputedStyle(document.querySelector('.hud-death')!).opacity), closer: far - g.camera.position.y, name: Number(getComputedStyle(document.querySelector('.hud-tr')!).opacity), built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
+			const opacity = (of: string) => Number(getComputedStyle(document.querySelector(of)!).opacity);
+			return {
+				fall: g.juice.fall,
+				words: opacity('.hud-death'),
+				name: opacity('.hud-tr'),
+				closer: far - g.camera.position.y,
+				built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type),
+			};
 		});
 		expect(seen.built).toEqual([]);
 		expect(seen.fall).toMatchObject({ on: true, drained: 1 });
@@ -170,13 +177,18 @@ test('waits while the game is paused', async ({ page }) => {
 });
 
 test('the next heir brings the colour back', async ({ page }) => {
+	// Every frame here is drawn, and CI draws in software.
+	test.setTimeout(150_000);
 	await byHand(page);
 	await bootGame(page, 'fall-wake', 'room=stag-approach');
 	await takeOver(page);
 	await page.evaluate(() => {
 		const g = window.__game as Hook;
 		g.do('damagePlayer', 99);
-		for (let i = 0; i < 300 && g.generation === 1; i++) window.__run(1);
+		for (let i = 0; i < 300 && g.generation === 1; i++) {
+			if (i === 45 || i === 48) g.press('interact', i === 45);
+			window.__run(1);
+		}
 		window.__run(4);
 	});
 	expect((await colours(page)).coloured).toBeLessThan(0.1);

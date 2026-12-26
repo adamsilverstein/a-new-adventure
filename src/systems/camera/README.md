@@ -21,6 +21,7 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
 - **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: while a figure is cut, the heir's own materials are drawn as if 6 m nearer the camera (`LIFT_UNITS`), which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
 - A cut copy follows its original's emissive, so a tell or a hit flash still shows.
+- **A kneeling guardian** (`guardian:yielded` until `guardian:resolved`) is kept in sight like the heir: scenery in front of it nearly vanishes (6%). It stays solid itself, and thins only if it hides the heir head to foot.
 - **Opt out** with `mesh.userData.noCutaway = true` (e.g. a floor, a ceiling you want solid).
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).

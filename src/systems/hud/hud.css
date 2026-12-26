@@ -215,8 +215,7 @@
 
 .hud-heir {
 	grid-column: 1 / -1;
-	font: 400 1.25em/1.1 var(--ui-names);
-	-webkit-text-stroke-width: 0.16em;
+	font-weight: 700;
 }
 
 .hud-toasts {
@@ -373,7 +372,7 @@
 .hud-note-author {
 	margin-inline-start: auto;
 	color: var(--ui-family);
-	font: 400 1.15em/1.1 var(--ui-names);
+	font-weight: 700;
 }
 
 /* A long note turns its pages (#286): which one this is. */
@@ -718,7 +717,7 @@
 .hud-bark-speaker {
 	display: block;
 	color: var(--ui-family);
-	font: 400 1.1em/1.05 var(--ui-names);
+	font-weight: 700;
 }
 
 .hud-bark-text {

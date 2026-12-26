@@ -51,7 +51,7 @@ export const EBB = {
 	mercy: 0.5,
 	/** Seconds in the water, and how far down the river it carries them. */
 	carried: 0.75,
-	carry: 2.4,
+	carry: 4.6,
 	/** Coins thrown down the bed as the chest opens, on top of its own; two big ones that land on the wave's side of it, for the bold; and those lying there from the start. */
 	thrown: 14,
 	bold: 5,

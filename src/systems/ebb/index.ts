@@ -146,7 +146,10 @@ export function createEbbSystem(): GameSystem {
 			if (ebb) ctx.bus.emit('river:drained', { roomId: ebb.roomId, drained: false });
 		}
 		const p = heir();
-		if (p) p.lift = 0;
+		if (p) {
+			p.lift = 0;
+			p.object.rotation.z = 0;
+		}
 	}
 
 	function end(won: boolean): void {
@@ -201,11 +204,13 @@ export function createEbbSystem(): GameSystem {
 		c.t = Math.min(1, c.t + dt / EBB.carried);
 		const k = c.t;
 		p.teleport({ x: c.from.x + (c.to.x - c.from.x) * k, y: 0, z: c.from.z + (c.to.z - c.from.z) * k * k });
-		p.lift = Math.sin(Math.PI * k ** 0.8) * 1.7;
-		if (!prefersReducedMotion()) p.facing.set(Math.sin(k * 11), 0, Math.cos(k * 11));
+		// Up the face to just under the lip, head over heels, and down with it on the bank.
+		p.lift = (stage?.crest((e.clock.reach.z0 + e.clock.reach.z1) / 2) ?? 2) * 0.72 * Math.sin(Math.PI * k ** 0.7);
+		if (!prefersReducedMotion()) p.object.rotation.z = 2 * Math.PI * k;
 		if (k < 1) return;
 		e.carry = null;
 		p.lift = 0;
+		p.object.rotation.z = 0;
 		p.facing.set(0, 0, 1);
 		p.controllable = true;
 		stage?.splash(c.to.x, 0.2, c.to.z, 0.8);

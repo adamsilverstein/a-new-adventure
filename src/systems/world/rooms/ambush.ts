@@ -24,8 +24,9 @@ export const AMBUSH_WAVES: readonly (readonly (readonly WaveKind[])[])[] = [
 ];
 
 const SWARM_COUNT = 4;
-/** Metres from the heir and from each other. Past every lunge, so nobody arrives already in reach. */
+/** Metres from the heir: past every lunge, so nobody arrives already in reach, and near enough to be on screen. Then from each other. */
 const FROM_HEIR = 4.5;
+const IN_SIGHT = 7;
 const APART = 2;
 
 /**
@@ -42,7 +43,10 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 	for (const kind of kinds) {
 		const free = spots.filter((p) => out.every((s) => far(p, s, APART)));
 		if (!free.length) break;
-		out.push({ id: `${ADDED_ID}wave-${wave + 1}-${out.length + 1}`, kind, ...rng.pick(free), ...(kind === 'swarm' && { count: SWARM_COUNT }) });
+		// Hemmed in by water or walls, the nearest spot there is.
+		const seen = free.filter((p) => !far(p, heir, IN_SIGHT));
+		const nearest = () => free.reduce((a, b) => (Math.hypot(a.x - heir.x, a.z - heir.z) <= Math.hypot(b.x - heir.x, b.z - heir.z) ? a : b));
+		out.push({ id: `${ADDED_ID}wave-${wave + 1}-${out.length + 1}`, kind, ...(seen.length ? rng.pick(seen) : nearest()), ...(kind === 'swarm' && { count: SWARM_COUNT }) });
 	}
 	return out;
 }

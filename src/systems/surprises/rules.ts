@@ -11,7 +11,7 @@ export const SURPRISE = {
 	/** Metres from every door, so no planks fall on the heir and nobody is caught half out. */
 	doorGap: 2.8,
 	/** Seconds of quiet in the cleared room, then from the doors slamming to the first wave, and between waves. */
-	quiet: 0.6,
+	quiet: 0.3,
 	warning: 1.1,
 	between: 0.9,
 	/** The doors open after this long whatever happens, so nothing can lock an heir in. */

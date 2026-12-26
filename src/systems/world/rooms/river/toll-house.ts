@@ -25,7 +25,8 @@ const base: RoomStateDef = {
 		{ id: 'toll-pot-2', kind: 'pot', x: 3.4, z: 7, loot: 2 },
 	],
 	spawns: [
-		{ id: 'toll-rusher-1', kind: 'rusher', x: -2.5, z: 4 },
+		// By the west door, well off the tank: it comes at once and is met first, so the two warnings don't land together (#611).
+		{ id: 'toll-rusher-1', kind: 'rusher', x: -4.6, z: 4.8 },
 		{ id: 'toll-keelback', kind: 'tank', x: 1.2, z: 3.6 },
 	],
 };

@@ -89,13 +89,14 @@ export function flush(rng: Rng, w: number, h: number, d: number): BufferGeometry
 
 /**
  * An upright box, open above where something else always covers it: a faded piece shows every face turned to the camera, hidden or not.
- * Its underside never faces the camera, and keeps the sun off the floor inside.
+ * Its underside never faces the camera, and keeps the sun off the floor inside. `left` false leaves off the -x side, for a wing standing against another wall.
  */
-export function sleeve(w: number, h: number, d: number): BufferGeometry {
+export function sleeve(w: number, h: number, d: number, left = true): BufferGeometry {
 	const ring = (y: number): V3[] => [[-w / 2, y, d / 2], [w / 2, y, d / 2], [w / 2, y, -d / 2], [-w / 2, y, -d / 2]];
 	const s = new Soup();
 	const low = ring(-h / 2);
-	band(s, low, ring(h / 2));
+	const high = ring(h / 2);
+	for (let i = 0; i < (left ? 4 : 3); i++) s.quad(low[i]!, low[(i + 1) % 4]!, high[(i + 1) % 4]!, high[i]!);
 	s.quad(low[3]!, low[2]!, low[1]!, low[0]!);
 	return s.geometry();
 }

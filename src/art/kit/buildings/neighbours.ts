@@ -2,10 +2,10 @@ import { BoxGeometry, CylinderGeometry, type Group, SphereGeometry, TorusGeometr
 import { PALETTE } from '../../palette';
 import type { Footprint } from '../nature';
 import { lumpy, Parts } from '../parts';
-import { chimney, raiseHouse } from './house';
-import { courses, MORTAR, STONES } from './masonry';
+import { raiseHouse } from './house';
+import { courses } from './masonry';
 import { gableRoof } from './roof';
-import { batten, beam, block, cutout, type Face, jig, on, pick, sleeve, Soup, type V3, wrap } from './shapes';
+import { batten, beam, cutout, type Face, jig, on, pick, sleeve, Soup, type V3, wrap } from './shapes';
 
 /** The family's neighbours: an inn under slate, a thatched cottage, a smithy with a lean-to. */
 export type Neighbour = 'inn' | 'cottage' | 'smithy';
@@ -109,27 +109,29 @@ function cottage(p: Parts, f: Footprint): void {
 	p.add(new CylinderGeometry(0.004, 0.035, 0.36, 4), { ...legs, at: [x - 0.5, y + 0.92, 0], rot: [0, 0, 1.72] });
 }
 
-/** A tiled house with a low plank workshop against it, under silver shingles, and the forge's big chimney between them. */
+/** A tiled house with a low plank workshop against it, under silver shingles, and a big chimney at the other end. */
 function smithy(p: Parts, f: Footprint): void {
 	const { rng } = p;
 	const wing = f.w * 0.38;
 	const main = f.w - wing;
 	const joint = f.w / 2 - wing;
 	p.origin = [-wing / 2, 0, 0];
-	raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: null });
+	raiseHouse(p, { ...f, w: main }, { style: 'tile', tiles: [0xa8462e, 0x8f3a26, 0xb5563a], pitch: 0.5, shutter: 0x4f7a58, chimney: [-main * 0.3, -0.3, 1.5], joined: true });
 	p.origin = [joint + wing / 2, 0, 0];
 	const h = f.h * 0.68;
 	const foot = 0.4;
 	const front: Face = { yaw: 0, out: f.d / 2 - 0.12 };
 	const side: Face = { yaw: Math.PI / 2, out: wing / 2 - 0.04 };
 	const deep = f.d - 0.24;
-	p.add(sleeve(wing - 0.08, h, deep), { color: 0x3a281a, top: 0x5c4230, at: [0, h / 2, 0] });
+	// Its core is as pale as its boards, and open to the house: once the roof fades, dark layers here would hide the heir.
+	p.add(sleeve(wing - 0.08, h, deep, false), { color: 0x75593e, top: 0x927656, at: [0, h / 2, 0] });
 	courses(p, front, { t0: -wing / 2, t1: wing / 2 - 0.04, y0: 0, y1: foot, course: 0.4, stone: 0.8 });
 	courses(p, side, { t0: -deep / 2, t1: deep / 2, y0: 0, y1: foot, course: 0.4, stone: 0.8 });
 	const boards = Math.round(wing / 0.36);
 	for (let i = 0; i < boards; i++) on(p, front, batten(rng, wing / boards - 0.02, h - foot, 0.04, 0.008), { color: pick(rng, [0x75593e, 0x674c34, 0x846848]), top: 0x927656, tint: 0.1, at: [-wing / 2 + ((i + 0.5) * wing) / boards, foot + (h - foot) / 2, 0] });
 	const span = f.d + 0.5;
-	const rise = span * 0.34;
+	// Steep enough that the far slope is turned from the camera: a second layer over the heir.
+	const rise = span * 0.44;
 	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tile: [0.62, 0.7], mossy: 0.22 });
 	const gable = new Soup().tri([-deep / 2, h, 0], [deep / 2, h, 0], [0, h + rise - 0.25, 0]).geometry();
 	on(p, side, gable, { color: 0x674c34, top: 0x846848, at: [0, 0, 0] });
@@ -137,9 +139,5 @@ function smithy(p: Parts, f: Footprint): void {
 	on(p, front, new BoxGeometry(1.5, 0.72, 0.05), { color: 0xb8401c, top: 0xffa03c, tint: 0.05, at: [0.1, foot + 0.72, 0.045] });
 	for (const s of [-1, 1]) on(p, front, batten(rng, 0.12, 0.9, 0.12), { color: PALETTE.timberDark, at: [0.1 + s * 0.8, foot + 0.72, 0.02] });
 	on(p, front, batten(rng, 1.9, 0.13, 0.22), { color: PALETTE.timberDark, top: PALETTE.timber, at: [0.1, foot + 0.3, 0.02] });
-	p.origin = [joint, 0, 0];
-	const ridge = f.h - 0.1 + (f.d + 0.7) * 0.5;
-	chimney(p, 0.42, -0.35, h, ridge + 0.1, 1.75, true);
-	p.add(block(rng, 0.5, 0.1, 0.5, 0.03), { color: STONES[3]!, top: MORTAR, at: [0.42, ridge + 1.02, -0.35] });
 	p.origin = [0, 0, 0];
 }

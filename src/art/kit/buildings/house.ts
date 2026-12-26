@@ -32,9 +32,11 @@ export interface HouseLook {
 	shutter?: number;
 	/** The front in stone up to the sills. */
 	stone?: boolean;
-	/** Where the chimney stands, x and z, and its size; none if null. */
-	chimney?: [number, number, number] | null;
+	/** Where the chimney stands, x and z, and its size. */
+	chimney: [number, number, number];
 	pots?: boolean;
+	/** Something stands against the +x end: its wall is left plain, since its timbers would only show once the house fades. */
+	joined?: boolean;
 }
 
 /**
@@ -63,7 +65,9 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	p.add(sleeve(w, h - foot, d), { color: PALETTE.plasterShade, top: plaster, at: [0, foot + (h - foot) / 2, 0], tint: 0.03 });
 	const footing = { y0: 0, y1: foot, course: 0.3, stone: 0.95, proud: 0.05 };
 	courses(p, { ...front, out: d / 2 + 0.03 }, { ...footing, t0: -w / 2 - 0.05, t1: w / 2 + 0.05 });
-	for (const f of sides) courses(p, { ...f, out: w / 2 + 0.03 }, { ...footing, t0: -d / 2 - 0.05, t1: d / 2 + 0.05 });
+	/** The ends with nothing against them. */
+	const open = look?.joined ? sides.slice(1) : sides;
+	for (const f of open) courses(p, { ...f, out: w / 2 + 0.03 }, { ...footing, t0: -d / 2 - 0.05, t1: d / 2 + 0.05 });
 
 	// The roof first, for the gable's shape.
 	const along = w >= d;
@@ -122,7 +126,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 		if (i === 0) timber(front, [l + 0.05, plate - 0.75], [l + 0.4, plate], 0.12, 0.035);
 		if (i === bays - 1) timber(front, [l + bay - 0.05, plate - 0.75], [l + bay - 0.4, plate], 0.12, 0.035);
 	}
-	for (const f of sides) {
+	for (const f of open) {
 		timber(f, [-d / 2, sill], [d / 2, sill], 0.16, 0.07, PALETTE.timberDark);
 		timber(f, [-d / 2, plate], [d / 2, plate], 0.18, 0.09, PALETTE.timberDark);
 		timber(f, [-d / 2, rail], [d / 2, rail], 0.13, 0.045);
@@ -144,7 +148,7 @@ export function raiseHouse(p: Parts, { w, d, h, seed = 1 }: Footprint, look?: Ho
 	}
 
 	if (!look) chimney(p, along ? w * 0.28 : 0, along ? -d * 0.1 : -d * 0.28, h, eave + rise);
-	else if (look.chimney) chimney(p, look.chimney[0], look.chimney[1], h, eave + rise, look.chimney[2], look.pots ?? true);
+	else chimney(p, look.chimney[0], look.chimney[1], h, eave + rise, look.chimney[2], look.pots ?? true, STONES[0]);
 	// Ivy up the corner away from the door.
 	const side = doorBay < bays / 2 ? 1 : -1;
 	ivy(p, front, { t: side * (w / 2 - 0.32), y: h - 0.15, w: 0.85, h: (h - foot) * 0.95, n: 22 });
@@ -209,12 +213,12 @@ function window(p: Parts, f: Face, x: number, y: number, shutter: number, box: b
 	}
 }
 
-/** A fieldstone stack through the roof at (x, z), `size` times the usual width, with a slab round its top and two clay pots. */
-export function chimney(p: Parts, x: number, z: number, from: number, ridge: number, size = 1, pots = true): void {
+/** A fieldstone stack through the roof at (x, z), `size` times the usual width, with a slab round its top and two clay pots. Its `core` shows below the stones once the house fades, and a dark one hides the heir. */
+function chimney(p: Parts, x: number, z: number, from: number, ridge: number, size = 1, pots = true, core: number = MORTAR): void {
 	const { rng } = p;
 	const s = 0.62 * size;
 	const top = ridge + 0.55;
-	p.add(sleeve(s, top - from, s), { color: MORTAR, at: [x, (from + top) / 2, z] });
+	p.add(sleeve(s, top - from, s), { color: core, at: [x, (from + top) / 2, z] });
 	for (const yaw of [0, Math.PI / 2, -Math.PI / 2]) courses(p, { yaw, out: s / 2, cx: x, cz: z }, { t0: -s / 2, t1: s / 2, y0: ridge - 0.65, y1: top, course: 0.24, stone: 0.34, proud: 0.05 });
 	p.add(block(rng, s + 0.24, 0.13, s + 0.24, 0.035), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [x, top - 0.02, z] });
 	if (pots) for (const k of [-1, 1]) {

@@ -1,5 +1,6 @@
 import { lookFor, materials } from '@art/index';
-import { Box3, type Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { STROKE_ORDER, WARNING_ORDER } from '@art/strokes';
+import { Box3, type Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HeirVisual } from './visual';
 
@@ -13,7 +14,7 @@ function frames(v: HeirVisual, seconds: number, speed = 0, dashing = false, froz
 
 const skinned = (v: HeirVisual) => {
 	const found: SkinnedMesh[] = [];
-	v.rig.traverse((o) => void (o instanceof SkinnedMesh && o.name !== 'heir-ghost' && found.push(o)));
+	v.rig.traverse((o) => void (o instanceof SkinnedMesh && !/^heir-(ghost|over)$/.test(o.name) && found.push(o)));
 	return found;
 };
 
@@ -180,6 +181,24 @@ describe('HeirVisual', () => {
 		v.onSwing(0, { x: 1, z: 0 }, 1);
 		frames(v, DT, 0, false, true);
 		expect(v.clip).toBe('attack');
+	});
+
+	it('draws the heir over the marks while a blow lands, flash and all, and only then', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.5);
+		const over = v.rig.getObjectByName('heir-over') as SkinnedMesh;
+		expect(over.visible).toBe(false);
+		v.drawOver();
+		v.onHit();
+		frames(v, DT);
+		expect(over.visible).toBe(true);
+		expect((over.material as MeshStandardMaterial).emissive.r).toBeGreaterThan(0.5);
+		// After every stroke, before every red warning.
+		expect(over.renderOrder).toBeGreaterThan(STROKE_ORDER);
+		expect(over.renderOrder).toBeLessThan(WARNING_ORDER);
+		frames(v, 0.5);
+		expect(over.visible).toBe(false);
 	});
 
 	it('staggers when hurt', () => {

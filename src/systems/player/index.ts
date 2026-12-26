@@ -187,8 +187,14 @@ export function createPlayerSystem(): GameSystem {
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
 			// Pose only for casts magic/ actually fired, so a press inside the cooldown doesn't swing.
+			// Marks go up where these land (juice/), often between the heir and the camera.
+			c.bus.on('enemy:hit', () => visual.drawOver());
+			c.bus.on('enemy:died', () => visual.drawOver());
+			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
+				// Its shader is built for the room's lights here and not at the first blow.
+				visual.drawOver();
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});

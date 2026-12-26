@@ -1,8 +1,9 @@
 import { buildHeir, cutFrames, dashLines, groundFrames, heavyFrames, type HeirClip, type HeirModel, STROKE_ORDER, strokeMaterial, thrustFrames } from '@art/index';
 import { CONTACT } from '@art/heir/clips';
+import { HEIR_ORDER } from '@art/strokes';
 import { prefersReducedMotion } from '@core/motion';
 import type { HeirLook } from '@core/types';
-import { type AnimationAction, type BufferGeometry, Group, LoopOnce, Mesh, type MeshStandardMaterial, Quaternion, Vector3 } from 'three';
+import { type AnimationAction, type BufferGeometry, Group, LoopOnce, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { Ghosts } from './ghosts';
 
 /** Body half-height plus radius: the collider's centre sits this high above the feet. */
@@ -10,6 +11,8 @@ export const BODY_CENTRE = 0.85;
 
 /** Seconds each drawn frame of a swing holds: two screen frames at 60 Hz, as drawn animation is shot. */
 const STEP = 1 / 30;
+/** Longer than any mark stays up once its pause ends. */
+const OVER_TIME = 0.4;
 const FLASH_TIME = 0.05;
 /** Length of the speed lines at full stretch, metres, and how fast they catch up once the dash ends. */
 const LINES = { length: 2.8, catchUp: 26 } as const;
@@ -118,6 +121,9 @@ export class HeirVisual {
 	/** Metres into the dash. */
 	private dashed = 0;
 	private readonly here = new Vector3();
+	/** The heir's own mesh a second time, drawn after the marks. Shares its geometry, bones and flash. */
+	private over: SkinnedMesh | null = null;
+	private overLeft = 0;
 	private ghostsLeft = 0;
 	private lines = 0;
 	/** Drawn far too small to see on the first frame, so the first swing doesn't wait for a shader. */
@@ -184,6 +190,23 @@ export class HeirVisual {
 		this.upright.add(model.group);
 		this.model = model;
 		this.ghosts.setHeir(model.mesh);
+		const front = this.material.clone();
+		// clone() leaves these behind; without them the copy would be lit differently.
+		front.onBeforeCompile = this.material.onBeforeCompile;
+		front.customProgramCacheKey = this.material.customProgramCacheKey;
+		front.emissive = this.material.emissive;
+		// Sorted with the see-through things, at full strength. Only what the camera could see of the heir passes the depth test.
+		Object.assign(front, { transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
+		this.over = new SkinnedMesh(model.mesh.geometry, front);
+		this.over.name = 'heir-over';
+		this.over.bind(model.mesh.skeleton, model.mesh.bindMatrix);
+		this.over.renderOrder = HEIR_ORDER;
+		this.over.receiveShadow = model.mesh.receiveShadow;
+		this.over.frustumCulled = false;
+		this.over.userData.noCutaway = true;
+		this.over.visible = false;
+		model.mesh.add(this.over);
+		this.drawOver();
 		this.idle = model.mixer.clipAction(model.clips.idle).play();
 		this.walk = model.mixer.clipAction(model.clips.walk).play();
 		this.walk.setEffectiveWeight(0);
@@ -275,6 +298,11 @@ export class HeirVisual {
 			this.play('kneel');
 			if (this.oneShot) this.oneShot.left = Infinity;
 		} else if (this.oneShot?.clip === 'kneel') this.oneShot.left = 0;
+	}
+
+	/** Draw the heir over the fight's marks for a moment: a blow landed, and its star may lie between them and the camera. */
+	drawOver(seconds = OVER_TIME): void {
+		this.overLeft = seconds;
 	}
 
 	onHit(): void {
@@ -384,6 +412,8 @@ export class HeirVisual {
 		this.turn.scale.set(1 / Math.sqrt(stretch), stretch, dashing ? 1.18 : 1 / Math.sqrt(stretch));
 
 		this.drawSwing(dt, frozen);
+		this.overLeft = Math.max(0, this.overLeft - dt);
+		if (this.over) this.over.visible = this.overLeft > 0;
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
@@ -452,6 +482,9 @@ export class HeirVisual {
 		this.upright.remove(this.model.group);
 		// Also frees the material copy from ownMaterial().
 		this.ghosts.clearHeir();
+		(this.over?.material as MeshStandardMaterial | undefined)?.dispose();
+		this.over?.removeFromParent();
+		this.over = null;
 		this.model.dispose();
 		this.model = null;
 		this.shots = null;

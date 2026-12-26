@@ -27,6 +27,8 @@ const CRIMSON = PALETTE.family;
 
 /** Draw order of every stroke. Enemies' red warnings use the next one up, so a stroke never covers a ring. */
 export const STROKE_ORDER = 1;
+/** Between the two: the heir drawn again, so no stroke ever covers them. */
+export const HEIR_ORDER = 1.5;
 export const WARNING_ORDER = 2;
 
 /** One unlit material for every stroke. It writes no depth, so a warning drawn after it shows through. */
@@ -202,7 +204,7 @@ function rays(d: Drawing, n: number, r0: number, r1: number, width: number, colo
 	}
 }
 
-export type MarkKind = 'hit' | 'heavy' | 'shrug' | 'kill' | 'pop' | 'hurt';
+export type MarkKind = 'hit' | 'heavy' | 'shrug' | 'kill' | 'pop' | 'hurt' | 'break';
 
 /**
  * Marks at the point of contact, turned to the camera with +x along the blow. The first frame holds
@@ -261,6 +263,34 @@ export const MARKS: Record<MarkKind, () => BufferGeometry[]> = {
 		draw(SCREEN, (d) => rays(d, 12, 1.35, 2.05, 0.11, GOLD, 1.15)),
 		draw(SCREEN, (d) => rays(d, 12, 1.75, 2.1, 0.06, GOLD, 1.15)),
 	],
+	// Armour knocked off: the kill's star and more, then a ring of slabs flung wide with the middle left open, so what was under the armour is seen.
+	break: () => {
+		const slabs = (d: Drawing, r: number, size: number) => {
+			for (let i = 0; i < 9; i++) {
+				const a = ((i + 0.4) / 9) * Math.PI * 2;
+				const slab = (k: number): P[] => [[-0.5, -0.26], [0.42, -0.34], [0.55, 0.2], [-0.36, 0.32]].map(([x, y]) => {
+					const turn = a + i * 1.3;
+					return [Math.cos(a) * r * 1.15 + (x! * Math.cos(turn) - y! * Math.sin(turn)) * size * k, Math.sin(a) * r + (x! * Math.sin(turn) + y! * Math.cos(turn)) * size * k];
+				});
+				const mid: P = [Math.cos(a) * r * 1.15, Math.sin(a) * r];
+				d.fan(mid, slab(1.35), INK);
+				d.fan(mid, slab(1), i % 2 ? GOLD : CREAM);
+			}
+		};
+		return [
+			draw(SCREEN, (d) => star(d, 14, 1.35, 0.5, 1.25, GOLD)),
+			draw(SCREEN, (d) => {
+				rays(d, 14, 1.25, 2.3, 0.2, WHITE, 1.15, 0, true);
+				slabs(d, 1.25, 0.5);
+			}),
+			draw(SCREEN, (d) => {
+				rays(d, 14, 1.7, 2.6, 0.17, CREAM, 1.15, 0, true);
+				slabs(d, 1.75, 0.46);
+			}),
+			draw(SCREEN, (d) => slabs(d, 2.15, 0.38)),
+			draw(SCREEN, (d) => slabs(d, 2.4, 0.24)),
+		];
+	},
 	pop: () => [
 		draw(SCREEN, (d) => star(d, 7, 0.55, 0.45, 1.1, GOLD)),
 		draw(SCREEN, (d) => rays(d, 7, 0.32, 0.75, 0.09, CREAM, 1, 0, true)),

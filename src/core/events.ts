@@ -76,6 +76,8 @@ export interface GameEvents {
 	// Rooms (owner: world/)
 	'room:entered': { roomId: RoomId; stateId: RoomStateId; fromRoomId: RoomId | null; doorId: string | null; spawn: Vec3 };
 	'room:exited': { roomId: RoomId };
+	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
+	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
 	// Loot, bank, relics (owner: loot/)
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
@@ -107,6 +109,8 @@ export interface GameEvents {
 
 	// Guardian and seal (owner: guardian/)
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
+	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
+	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */

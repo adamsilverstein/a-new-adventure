@@ -1,5 +1,6 @@
 import type { GuardianMemory } from '@core/kingdom';
 import type { GuardianDisposition, GuardianOutcome } from '@core/types';
+import { LEAVES_NO_HEIR } from '../world/rooms/keepers';
 import { GIFTS, KNEEL_GRACE, TOLLS, YIELD_SHARE, type GuardianForm } from './tuning';
 
 /**
@@ -44,7 +45,8 @@ export function dispositionFor(m: Pick<GuardianMemory, 'lastOutcome'>): Guardian
  * A slain troll leaves the bridge empty for good.
  */
 export function formFor(m: Pick<GuardianMemory, 'slain'>, guardianId = 'old-stag'): GuardianForm | null {
-	if (guardianId === 'troll') return m.slain > 0 ? null : 'troll';
+	if (m.slain > 0 && LEAVES_NO_HEIR.has(guardianId)) return null;
+	if (guardianId === 'troll') return 'troll';
 	return m.slain > 0 ? 'fawn' : 'old-stag';
 }
 

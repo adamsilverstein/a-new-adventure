@@ -562,6 +562,8 @@ export function createHudSystem(): GameSystem {
 	let castSpell: string | null = null;
 	/** The panel was held on the last frame drawn. */
 	let teachHolding = false;
+	/** The pointer's star is up (#571). */
+	let starUp = false;
 	/** The deflect hint is up for this heir and has yet to be on screen, so it isn't one of the three showings yet (#393). */
 	let deflectUnseen = false;
 
@@ -817,6 +819,11 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:interact', ({ targetId }) => {
 				if (targetId === null || cardTime >= 0 || !veil.hidden || !ctx.entities.player?.controllable) return;
 				teach.mark('interact');
+			});
+			// Said once as the star comes up, not again in each room it leads through.
+			c.bus.on('goal:point', ({ target }) => {
+				if (target && !starUp) announce(t('hud.announce.pointer'));
+				starUp = target !== null;
 			});
 			// The gap in the Broken lane is crossed only by a dash. The first-run panel may be long gone, so name the control then (#572).
 			c.bus.on('player:fell', ({ roomId }) => {

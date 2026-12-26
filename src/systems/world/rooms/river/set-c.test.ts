@@ -201,17 +201,18 @@ describe('river set C', () => {
 			expect(reaches(room, 'north', arrival(room, 'south'), { dashing: true })).toBe(true);
 		});
 
-		it('has one perched caster firing along the sandbar, across the crossing lane, and a tank on the far bank, in every state', () => {
+		it('has one perched caster in sight of the crossing lane, and a tank on the far bank, in every state', () => {
+			/** How far a caster sees (enemies/ `TUNING.caster.aggro`; tests/tank.test.ts checks it with the real number). */
+			const SIGHT = 12;
 			for (const [id, state] of Object.entries(room.states)) {
 				expect(state.spawns.map((s) => s.kind).sort(), id).toEqual(['caster', 'tank']);
 				const caster = state.spawns.find((s) => s.kind === 'caster')!;
 				expect(caster.perch, id).toBe(true);
-				// The lane runs north and south at x -5; the caster is level with the sandbar.
-				expect(caster.z, id).toBe(0.5);
+				expect(Math.hypot(caster.x + 5, caster.z - 0.5), id).toBeLessThan(SIGHT);
 				const tank = state.spawns.find((s) => s.kind === 'tank')!;
 				expect(tank.z, id).toBeLessThan(-4);
-				// Off the lane, so the heir doesn't land on it.
-				expect(tank.x - -3.4, id).toBeGreaterThan(1.5);
+				// Off the lane, x -6.6 to -3.4, so the heir doesn't land on it.
+				expect(tank.x, id).toBeGreaterThan(-2);
 			}
 		});
 	});

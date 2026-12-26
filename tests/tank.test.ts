@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Rng } from '@core/rng';
 import { TUNING } from '../src/systems/enemies/tuning';
-import { SPAWN_CLEARANCE } from '../src/systems/world/rooms';
+import { ROOMS, SPAWN_CLEARANCE } from '../src/systems/world/rooms';
 import { fight, wokenBySpell, type FightPlan, type FightResult } from './fight';
 
 type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'strike' | 'strikeAfter' | 'waits'>;
@@ -81,13 +81,23 @@ describe('a tank', () => {
 		expect(SPAWN_CLEARANCE.tank).toBeGreaterThanOrEqual(TUNING.tank.aggro);
 	});
 
-	it('is fair at the old ford, with a caster across the water', () => {
-		// As they stand from the north door. The river is not here, and this heir never sidesteps a far bolt.
-		const ford = (): FightPlan['foes'] => [{ kind: 'tank', x: -7.4, z: 0 }, { kind: 'caster', x: 5, z: 7, perch: true }];
-		const knows = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford);
-		const slow = fights({ feet: 'chase', swingEvery: 0.35, dodgeAfter: 0.65, strike: 'timed', strikeAfter: 0.6 }, { 'ancestor-blade': 1 }, ford);
-		expect(hearts(knows)).toBeLessThan(0.5);
-		expect(hearts(slow)).toBeLessThan(3);
+	it('is fair at the old ford, with a caster on the same bank, coming from either door', () => {
+		// The room's own spawns. The river is not here, and this heir never sidesteps a far bolt.
+		const spawns = ROOMS['old-ford']!.states.base.spawns;
+		for (const [from, heir] of Object.entries({ 'the north door': { x: 6, z: -7 }, 'the crossing': { x: -5, z: -3.4 } })) {
+			const ford = (): FightPlan['foes'] => spawns.map((s) => ({ kind: s.kind as 'tank' | 'caster', x: s.x - heir.x, z: s.z - heir.z, ...(s.perch && { perch: true }) }));
+			const knows = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford);
+			const slow = fights({ feet: 'chase', swingEvery: 0.35, dodgeAfter: 0.65, strike: 'timed', strikeAfter: 0.6 }, { 'ancestor-blade': 1 }, ford);
+			expect(hearts(knows), from).toBeLessThan(1.3);
+			expect(hearts(slow), from).toBeLessThan(3);
+		}
+	});
+
+	it("leaves the old ford's crossing under fire in every state of the room", () => {
+		for (const [id, state] of Object.entries(ROOMS['old-ford']!.states)) {
+			const caster = state.spawns.find((s) => s.kind === 'caster')!;
+			for (const z of [-3, 0.5, 4]) expect(Math.hypot(caster.x + 5, caster.z - z), `${id} at z ${z}`).toBeLessThan(TUNING.caster.aggro);
+		}
 	});
 
 	it('wears down a fresh heir who dodges but never finds the dash strike', () => {

@@ -8,6 +8,7 @@ import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
+import { ROOMS, arrival } from '../world/rooms';
 import { SURPRISE, roomsBefore } from './rules';
 
 
@@ -21,6 +22,7 @@ function setup(storage = new MemoryStorage()) {
 	const system = createSurprisesSystem();
 	system.init({ bus, entities, kingdom, debug: new Debug() } as unknown as GameContext);
 	const log: string[] = [];
+	bus.on('surprise:warned', () => log.push('warned'));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
 	bus.on('surprise:ended', ({ won }) => log.push(won ? 'won' : 'over'));
 	bus.on('heal:request', () => log.push('heal'));
@@ -31,6 +33,7 @@ function setup(storage = new MemoryStorage()) {
 	});
 	return {
 		log,
+		bus,
 		heir,
 		kingdom,
 		entities,
@@ -59,16 +62,18 @@ describe('an ambush', () => {
 		const g = setup();
 		walkTo(g);
 		g.run(SURPRISE.quiet + 0.1);
-		expect(g.log).toEqual(['shut']);
+		expect(g.log).toEqual(['warned']);
+		g.run(SURPRISE.dread);
+		expect(g.log).toEqual(['warned', 'shut']);
 		g.run(SURPRISE.warning);
-		expect(g.log).toEqual(['shut', 'wave 2']);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2']);
 		g.run(3);
 		g.clear();
 		g.run(SURPRISE.between + 0.1);
-		expect(g.log).toEqual(['shut', 'wave 2', 'wave 1']);
+		expect(g.log).toEqual(['warned', 'shut', 'wave 2', 'wave 1']);
 		g.clear();
 		g.run(0.1);
-		expect(g.log.slice(3)).toEqual(['open', 'heal', 'won']);
+		expect(g.log.slice(4)).toEqual(['open', 'heal', 'won']);
 	});
 
 	it('comes once in a life, not again after a reload, and not twice running in one room', () => {
@@ -91,8 +96,8 @@ describe('an ambush', () => {
 		}
 		expect(again.log).toEqual([]);
 		again.enter('fallen-oak');
-		again.run(1);
-		expect(again.log).toEqual(['shut']);
+		again.run(1.6);
+		expect(again.log).toEqual(['warned', 'shut']);
 	});
 
 	it('waits for the room to be clear, the heir to be away from the doors, and two hearts', () => {
@@ -106,8 +111,8 @@ describe('an ambush', () => {
 		g.run(2);
 		expect(g.log).toEqual([]);
 		g.heir.health = 3;
-		g.run(1);
-		expect(g.log).toEqual(['shut']);
+		g.run(1.6);
+		expect(g.log).toEqual(['warned', 'shut']);
 	});
 
 	it('never locks an heir in: the doors open when time is up, or when they leave', () => {
@@ -117,8 +122,42 @@ describe('an ambush', () => {
 		expect(g.log.slice(-2)).toEqual(['open', 'over']);
 		const h = setup();
 		walkTo(h);
-		h.run(1);
+		h.run(1.6);
 		h.enter('fallen-oak');
-		expect(h.log).toEqual(['shut', 'open', 'over']);
+		expect(h.log).toEqual(['warned', 'shut', 'open', 'over']);
+	});
+
+	it('leaves an heir alone at a shrine or a chest, and while they read what it gave them', () => {
+		const g = setup();
+		walkTo(g);
+		let full = true;
+		g.entities.interactables.add({ id: 'mushroom-ring:chest', roomId: 'mushroom-ring', position: () => ({ x: 0.8, y: 0, z: 0 }), radius: 1.6, prompt: '', enabled: () => full, interact: () => {} });
+		g.run(4);
+		expect(g.log).toEqual([]);
+		full = false;
+		g.bus.emit('chest:opened', { chestId: 'chest', kind: 'shrine', roomId: 'mushroom-ring', position: { x: 0.8, y: 0, z: 0 } });
+		g.run(SURPRISE.reading - 0.5);
+		expect(g.log).toEqual([]);
+		g.run(1);
+		expect(g.log).toEqual(['warned']);
+	});
+
+	it('slams the doors early on an heir who runs for one, and lets go of one who got out before that', () => {
+		const g = setup();
+		walkTo(g);
+		g.run(SURPRISE.quiet + 0.1);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(0.05);
+		expect(g.log).toEqual(['warned', 'shut']);
+
+		const h = setup();
+		walkTo(h);
+		h.run(SURPRISE.quiet + 0.1);
+		h.enter('fallen-oak');
+		expect(h.log).toEqual(['warned']);
+		h.run(2);
+		expect(h.log).toEqual(['warned', 'warned', 'shut', 'wave 2']);
 	});
 });

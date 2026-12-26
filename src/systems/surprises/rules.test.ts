@@ -33,6 +33,8 @@ describe('the waves', () => {
 						expect(bodiesOf(spawns)).toBeLessThanOrEqual(DANGER_BODY_CAP);
 						for (const e of spawns) {
 							expect(Math.hypot(e.x - heir.x, e.z - heir.z)).toBeGreaterThanOrEqual(4.5);
+							const side = Math.max(Math.abs(e.from.x) - room.size.width / 2, Math.abs(e.from.z) - room.size.depth / 2);
+							expect(side, 'out of the hedge').toBeCloseTo(-0.6);
 							expect(isAdded(`${room.id}:${e.id}`)).toBe(true);
 						}
 					}),

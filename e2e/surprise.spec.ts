@@ -27,8 +27,12 @@ test('an ambush shuts the doors on a cleared room, and opens them when both wave
 		g.ctx.kingdom.update((s) => (s.systems.surprises = { generation: 1, rooms: 99, done: false, last: null }));
 		g.do('enterRoom', 'mushroom-ring');
 		g.do('clearEnemies');
+		// At the shrine: nothing springs on an heir who is making up their mind.
 		g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
+		g.step(240);
 	});
+	expect((await look(page)).shut).toBe(false);
+	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: 3.5, y: 0, z: 2.5 }));
 	await expect.poll(async () => (await look(page)).shut).toBe(true);
 	for (const wave of [0, 1]) {
 		await expect.poll(async () => (await look(page)).foes).toBeGreaterThan(0);

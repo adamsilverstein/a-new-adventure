@@ -10,10 +10,13 @@ export const SURPRISE = {
 	hearts: 2,
 	/** Metres from every door, so no planks fall on the heir and nobody is caught half out. */
 	doorGap: 2.8,
-	/** Seconds of quiet in the cleared room, then from the doors slamming to the first wave, and between waves. */
+	/** Seconds of quiet in the cleared room, then of dread before the doors slam, then to the first wave, and between waves. */
 	quiet: 0.3,
-	warning: 1.1,
-	between: 0.9,
+	dread: 1.1,
+	warning: 0.5,
+	between: 1,
+	/** Seconds left alone after a chest, a shrine or a gift, to read what it was. */
+	reading: 7,
 	/** The doors open after this long whatever happens, so nothing can lock an heir in. */
 	limit: 90,
 	/** Hearts back for seeing it through. */

@@ -117,6 +117,8 @@ export interface DoorVisual {
 /** Seconds an ambush's planks take to fall across a door, and how far, metres. */
 const SLAM_SECONDS = 0.16;
 const SLAM_DROP = 2.6;
+/** Seconds from its planks working loose to the last of them gone. */
+const PLANK_FALL = 1.5;
 
 /** A shut door's bar, lifted when the door opens. */
 interface Barrier {
@@ -149,7 +151,8 @@ export interface BuiltRoom {
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
 	/** Slam every open door behind dropped planks, or lift them again. */
-	shutDoors(shut: boolean): void;
+	/** `still`: lift the planks away with no fall (reduced motion). */
+	shutDoors(shut: boolean, still?: boolean): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
@@ -463,7 +466,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken });
 	/** Per sealed door: open it live when its seal breaks. */
 	const unsealers = new Map<string, () => boolean>();
-	const slammers: ((shut: boolean) => void)[] = [];
+	const slammers: ((shut: boolean, still: boolean) => void)[] = [];
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
@@ -751,12 +754,30 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 		/** The planks of an ambush: they drop across an open door, and lift out when it is over. */
 		let slam: { planks: Group; bars: Barrier } | null = null;
-		slammers.push((shutIt) => {
+		slammers.push((shutIt, still) => {
 			if (!shutIt) {
 				if (!slam) return;
 				slam.bars.open();
-				slam.planks.removeFromParent();
+				const { planks } = slam;
 				slam = null;
+				if (still) planks.removeFromParent();
+				else {
+					// Each works loose, topples into the room and is gone.
+					let from: number | null = null;
+					animators.push((t) => {
+						if (!planks.parent) return;
+						from ??= t;
+						const age = t - from;
+						if (age > PLANK_FALL) return void planks.removeFromParent();
+						planks.children.forEach((plank, i) => {
+							const k = Math.max(0, Math.min(1, (age - i * 0.16) / 0.42));
+							plank.position.y = 1.1 - 1.02 * k * k;
+							plank.position.z = 0.15 + 0.75 * k * (i + 0.6);
+							plank.rotation.x = (Math.PI / 2) * k * k;
+							plank.scale.setScalar(Math.max(0.001, Math.min(1, (PLANK_FALL - age) * 4)));
+						});
+					});
+				}
 				visual.blocked = false;
 				if (exitLight) exitLight.visible = true;
 				return;
@@ -776,7 +797,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			if (exitLight) exitLight.visible = false;
 			let from: number | null = null;
 			animators.push((t) => {
-				if (!planks.parent) return;
+				if (slam?.planks !== planks) return;
 				from ??= t;
 				const k = Math.min(1, (t - from) / SLAM_SECONDS);
 				planks.position.y = SLAM_DROP * (1 - k * k);
@@ -1494,8 +1515,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			});
 			return { x: block.x, y: 0, z: block.z };
 		},
-		shutDoors(shut) {
-			for (const slam of slammers) slam(shut);
+		shutDoors(shut, still = false) {
+			for (const slam of slammers) slam(shut, still);
 		},
 		unseal(sealId) {
 			return doors.filter((d) => d.seal === sealId && unsealers.get(d.def.id)?.()).map((d) => d.def.id);

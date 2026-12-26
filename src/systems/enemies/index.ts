@@ -30,6 +30,8 @@ interface Enemy {
 	roomId: RoomId;
 	brain: Brain;
 	view: EnemyView;
+	/** Where it leaps out from as it arrives: only its look moves, it stands where it lands. */
+	from: { x: number; z: number } | null;
 	/** The same view, for a tank. */
 	tank: TankView | null;
 	/** `enemy:woke` has been sent. */
@@ -63,7 +65,12 @@ interface SwarmGroup {
 	/** Indexed like `swarm.members`; null once that critter has gone. */
 	bodies: (CritterBody | null)[];
 	tell: SwarmTellView;
+	/** As an enemy's. */
+	from: { x: number; z: number } | null;
 }
+
+/** Height of the leap out of a hedge, metres. */
+const LEAP = 0.9;
 
 /**
  * enemies/ (#5): melee rusher and ranged caster AI, spawning from room data,
@@ -119,7 +126,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean } = {}): Enemy {
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean; from?: { x: number; z: number } } = {}): Enemy {
 		const usual = tuningFor(kind, areaOf(roomId));
 		// An ambusher knows where the heir is: the doors stay shut until it is beaten.
 		const tuning = opts.hunts ? { ...usual, aggro: Infinity } : usual;
@@ -135,6 +142,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			roomId,
 			brain,
 			view,
+			from: opts.from ?? null,
 			tank,
 			woken: false,
 			solid: tank ? solidBody(x, z, tuning.radius) : null,
@@ -205,6 +213,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
 	}
 
+	/** Put a body where it stands, or, arriving `from` a hedge, part way through its leap there. */
+	function standAt(body: { position: { set(x: number, y: number, z: number): unknown } }, x: number, z: number, from: { x: number; z: number } | null, arrived: number): void {
+		const left = from && arrived < 1 ? (1 - arrived) ** 2 : 0;
+		body.position.set(x + (from ? (from.x - x) * left : 0), left ? Math.sin(Math.PI * (1 - left)) * LEAP : 0, z + (from ? (from.z - z) * left : 0));
+	}
+
 	function spawnSwarm(roomId: RoomId, x: number, z: number, spawnId: string, count: number | undefined): SwarmGroup | null {
 		const id = `${roomId}:${spawnId}`;
 		const swarm = createSwarm(x, z, swarmCountFor(count, areaOf(roomId)), rng.next() < 0.5 ? 1 : -1);
@@ -214,7 +228,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		if (aliveCount(swarm) === 0) return null;
 		const tell = createSwarmTellView();
 		ctx.scene.add(tell.group);
-		const group: SwarmGroup = { id, roomId, swarm, bodies: [], tell };
+		const group: SwarmGroup = { id, roomId, swarm, bodies: [], tell, from: null };
 		swarm.members.forEach((m, i) => {
 			if (!m.alive) {
 				group.bodies.push(null);
@@ -420,10 +434,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.bus.on('enemy:reinforce', ({ roomId, spawns }) => {
 				if (roomId !== c.entities.currentRoomId) return;
 				for (const s of spawns) {
-					if (s.kind !== 'swarm') spawn(s.kind, roomId, s.x, s.z, s.id, 0, { hunts: true });
+					if (s.kind !== 'swarm') spawn(s.kind, roomId, s.x, s.z, s.id, 0, { hunts: true, from: s.from });
 					else {
 						const group = spawnSwarm(roomId, s.x, s.z, s.id, s.count);
-						if (group) group.swarm.hunts = true;
+						if (group) {
+							group.swarm.hunts = true;
+							group.from = s.from ?? null;
+						}
 					}
 				}
 			});
@@ -677,14 +694,16 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		frame(_alpha, realDt) {
 			for (const e of enemies.values()) {
 				const b = e.brain;
-				e.view.group.position.set(b.x, 0, b.z);
+				const arrived = b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1;
+				standAt(e.view.group, b.x, b.z, e.from, arrived);
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
-				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1);
+				e.view.animate(realDt, e.from ? Math.min(1, arrived * 4) : arrived);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;
+				const arrived = sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1;
 				const telling = sw.state === 'bunch' ? 1 - sw.timer / SWARM.telegraph : null;
 				let cx = 0;
 				let cz = 0;
@@ -692,11 +711,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				sw.members.forEach((m, i) => {
 					const view = g.bodies[i]?.view;
 					if (!view || !m.alive) return;
-					view.group.position.set(m.x, 0, m.z);
+					standAt(view.group, m.x, m.z, g.from, arrived);
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
 					// A stinging critter buzzes and pulses on its own, outside a bunch.
 					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
-					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
+					view.animate(realDt, g.from ? Math.min(1, arrived * 4) : arrived);
 					cx += m.x;
 					cz += m.z;
 					n++;

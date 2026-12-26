@@ -51,8 +51,8 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	/** `shrugged`: the hit cost health but didn't stagger it. */
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
-	/** Request: bring these enemies into the room the heir is in, now. Ids are spawn ids, as in room data. */
-	'enemy:reinforce': { roomId: RoomId; spawns: { id: string; kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm'; x: number; z: number; count?: number }[] };
+	/** Request: bring these enemies into the room the heir is in, now. Ids are spawn ids, as in room data. `from`: where they leap out of, as they arrive. */
+	'enemy:reinforce': { roomId: RoomId; spawns: { id: string; kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm'; x: number; z: number; count?: number; from?: { x: number; z: number } }[] };
 	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
 	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
@@ -93,6 +93,8 @@ export interface GameEvents {
 	'doors:shut': { roomId: RoomId; shut: boolean };
 
 	// Surprises (owner: surprises/)
+	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
+	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
 	/** The one event a life holds that isn't on the map (#588) has begun. */
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */

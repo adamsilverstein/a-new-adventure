@@ -32,6 +32,27 @@ describe('an ambush wave', () => {
 		}
 	});
 
+	it('leaps out of the hedge, harmless until it lands, and lands where it stands', () => {
+		const bus = new EventBus<GameEvents>();
+		const entities = new Entities();
+		entities.currentRoomId = 'mushroom-ring';
+		entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
+		const scene = new Scene();
+		const enemies = createEnemiesSystem();
+		enemies.init({ bus, entities, debug: new Debug(), kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene, run: newRunState(), rng: new Rng(1) } as unknown as GameContext);
+		bus.emit('enemy:reinforce', { roomId: 'mushroom-ring', spawns: [{ id: 'danger-wave-1-1', kind: 'rusher', x: 0, z: -5, from: { x: 0, z: -8 } }] });
+		const at = () => scene.children.at(-1)!.position;
+		enemies.frame!(0, 1 / 60);
+		expect(at().z).toBeCloseTo(-8);
+		for (let t = 0; t < 0.35; t += 1 / 60) enemies.update!(1 / 60);
+		enemies.frame!(0, 1 / 60);
+		expect(at().y).toBeGreaterThan(0.3);
+		expect(entities.damageables.get('mushroom-ring:danger-wave-1-1')!.position()).toMatchObject({ x: 0, z: -5 });
+		for (let t = 0; t < 0.4; t += 1 / 60) enemies.update!(1 / 60);
+		enemies.frame!(0, 1 / 60);
+		expect(at().y).toBe(0);
+	});
+
 	it('arrives in sight: no further from the heir than the screen shows', () => {
 		const room = ROOMS['mushroom-ring']!;
 		AMBUSH_WAVES.forEach((waves, level) => waves.forEach((_, wave) => {

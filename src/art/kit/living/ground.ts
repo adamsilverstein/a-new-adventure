@@ -3,7 +3,10 @@ import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, type
 import type { Rect } from '../ground';
 import { patches } from '../parts';
 import { type GroundField, hash2, noise2 } from './field';
+import { dressShore } from './dressing';
+import { bankSteps, FORD_LEVEL, layShore, type Shore, type ShoreLine } from './shore';
 import { TRAMPLED } from './trample';
+import { materials } from '../../materials';
 
 /**
  * The floor of an outdoor room as a mosaic of small crisp facets, each one flat
@@ -123,6 +126,10 @@ export interface LivingGroundOptions {
 	look: GroundLook;
 	/** Everything the floor is cut out for: pits, water, planks. */
 	holes: readonly Rect[];
+	/** How the ground gives out round them. A hole not named here is left with a plain straight edge. */
+	shores?: readonly Shore[];
+	/** Places along the shores to leave without stones or plants. */
+	bare?: readonly Rect[];
 	/** Extra slabs outside the room's own rectangle: door sills. */
 	sills?: readonly Rect[];
 }
@@ -159,16 +166,30 @@ function groundMaterial(): MeshLambertMaterial {
 
 const nothing = () => {};
 
+/** Loose triangles, each corner with its colour. */
+interface Painted {
+	position: Float32Array;
+	color: Float32Array;
+}
+
 /** A floor worked out but not yet drawn. */
 export interface LaidGround {
 	position: Float32Array;
 	normal: Float32Array;
 	color: Float32Array;
 	bounds: Sphere;
+	/** The banks: from the edge down to the water, or into the dark. */
+	banks: Painted;
+	/** Stones, reeds and turf along the edge. */
+	dressing: Painted;
+	/** Shallows reaching in over deep water, for the river kit's own water to draw. */
+	ford: Float32Array;
+	/** Where the ground is drawn to end. */
+	shore: ShoreLine[];
 }
 
 /** Lay the facets a row at a time, for a room not yet entered. */
-export function* layGround({ field: f, look, holes, sills = [] }: LivingGroundOptions): Generator<void, LaidGround> {
+export function* layGround({ field: f, look, holes, shores = [], bare = [], sills = [] }: LivingGroundOptions): Generator<void, LaidGround> {
 	const positions: number[] = [];
 	const colours: number[] = [];
 	const normals: number[] = [];
@@ -239,10 +260,93 @@ export function* layGround({ field: f, look, holes, sills = [] }: LivingGroundOp
 		}
 	}
 	yield;
+	const shore: ShoreLine[] = [];
+	const ford: number[] = [];
+	const bankAt: number[] = [];
+	const bankColour: number[] = [];
+	const dressAt: number[] = [];
+	const dressColour: number[] = [];
+	const [near, far, tone] = [new Color(), new Color(), new Color()];
+	for (const [n, s] of shores.entries()) {
+		const laid = layShore(s, f.w, f.d, f.seed + n * 101);
+		yield;
+		for (const [i, { at, over }] of laid.caps.entries()) {
+			if (over === 'ford') ford.push(at[0], FORD_LEVEL, at[1], at[2], FORD_LEVEL, at[3], at[4], FORD_LEVEL, at[5]);
+			else facet(...at, 500_009 * (n + 1) + i);
+		}
+		yield;
+		for (const [i, line] of laid.lines.entries()) {
+			shore.push(line);
+			const a = laid.into(line.x0, line.z0);
+			const b = laid.into(line.x1, line.z1);
+			const steps = bankSteps(line);
+			const [mx, mz] = [(line.x0 + line.x1) / 2, (line.z0 + line.z1) / 2];
+			const floor = -(s.depths?.[s.area.findIndex((r) => Math.abs(mx - r.x) <= r.w / 2 + 1e-3 && Math.abs(mz - r.z) <= r.d / 2 + 1e-3)] ?? Infinity);
+			for (let k = 0; k < steps.length - 1; k++) {
+				const [top, low] = [steps[k]!, steps[k + 1]!];
+				if (top.y <= floor) break;
+				const foot = Math.max(low.y, floor);
+				const p = [line.x0 + a.x * top.out, top.y, line.z0 + a.z * top.out] as const;
+				const q = [line.x1 + b.x * top.out, top.y, line.z1 + b.z * top.out] as const;
+				const r = [line.x0 + a.x * low.out, foot, line.z0 + a.z * low.out] as const;
+				const t = [line.x1 + b.x * low.out, foot, line.z1 + b.z * low.out] as const;
+				bankAt.push(...p, ...r, ...t, ...p, ...t, ...q);
+				near.setHex(top.colour);
+				far.setHex(low.colour);
+				// Each block of earth its own tone, as if set by hand.
+				const grain = 0.88 + hash2(i, k, f.seed + 35 + n) * 0.24;
+				for (const c of [near, far, far, near, far, near]) bankColour.push(...tone.copy(c).multiplyScalar(grain).toArray());
+			}
+			if (i % 64 === 63) yield;
+		}
+		// The bottom of a pit: as good as black.
+		near.setHex(0x04030a);
+		for (const [i, r] of s.area.entries()) {
+			const depth = s.depths?.[i];
+			if (depth === undefined) continue;
+			const [x0, x1, z0, z1] = [r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2];
+			bankAt.push(x0, -depth, z0, x0, -depth, z1, x1, -depth, z1, x0, -depth, z0, x1, -depth, z1, x1, -depth, z0);
+			for (let v = 0; v < 6; v++) bankColour.push(near.r, near.g, near.b);
+		}
+		yield;
+		const dressed = dressShore({ lines: laid.lines, seed: f.seed + n, burnt: look === 'ash', reeds: look === 'river', clear: [...bare, ...(s.decks ?? [])] }).build('');
+		if (dressed.geometry.getAttribute('position')) {
+			for (const v of dressed.geometry.getAttribute('position').array) dressAt.push(v);
+			for (const v of dressed.geometry.getAttribute('color').array) dressColour.push(v);
+		}
+		dressed.geometry.dispose();
+	}
+	yield;
 	const position = new Float32Array(positions);
 	const measured = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
 	measured.computeBoundingSphere();
-	return { position, normal: new Float32Array(normals), color: new Float32Array(colours), bounds: measured.boundingSphere! };
+	return { position, normal: new Float32Array(normals), color: new Float32Array(colours), bounds: measured.boundingSphere!, banks: { position: new Float32Array(bankAt), color: new Float32Array(bankColour) }, dressing: { position: new Float32Array(dressAt), color: new Float32Array(dressColour) }, ford: new Float32Array(ford), shore };
+}
+
+/** The banks of a room's water and pits, and what grows and lies along them, as a mesh each where there is any. The caller owns their geometry. */
+export function livingBanks({ banks, dressing }: LaidGround): Mesh[] {
+	const made: Mesh[] = [];
+	if (banks.position.length) {
+		const mesh = painted('living:banks', banks);
+		// The sides of the channel, for whatever drains the river and shows its bed.
+		mesh.userData.trench = true;
+		made.push(mesh);
+	}
+	if (dressing.position.length) made.push(painted('living:dressing', dressing));
+	return made;
+}
+
+function painted(name: string, { position, color }: Painted): Mesh {
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new BufferAttribute(position, 3));
+	geometry.setAttribute('color', new BufferAttribute(color, 3));
+	geometry.computeVertexNormals();
+	const mesh = new Mesh(geometry, materials.vertex);
+	mesh.name = name;
+	mesh.receiveShadow = true;
+	mesh.userData.noCutaway = true;
+	mesh.raycast = nothing;
+	return mesh;
 }
 
 /** One mesh for a room's whole floor. The caller owns its geometry. */

@@ -7,7 +7,7 @@ import { cairn, lyingClub, tollPost } from './markers';
 import { mill } from './mill';
 import { reeds, willow, willows } from './plants';
 import { boulder, troll } from './troll';
-import { sandbar, water } from './water';
+import { fordSurface, sandbar, water } from './water';
 
 /**
  * The river kit (M3a, #266): water, reeds, willows, the mill, the troll's
@@ -41,6 +41,7 @@ export const riverKit = {
 	troll,
 	boulder: cached('river:boulder', boulder),
 	reedCaster,
+	fordSurface,
 };
 
 export { WATER_LEVEL, type WaterBank, type WaterOptions, type WaterPiece } from './water';

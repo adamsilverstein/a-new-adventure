@@ -85,6 +85,8 @@ export const millRace: RoomDef = {
 	name: 'room.mill-race',
 	area: 'river',
 	size: { width: 20, depth: 16 },
+	// The river's first fight, met just after the first seal: at level 1 an extra enemy here killed every slow heir (#611).
+	dangerDelay: 1,
 	map: { x: -1, y: -10 },
 	spawn: { x: 5, z: 0 },
 	doors: [

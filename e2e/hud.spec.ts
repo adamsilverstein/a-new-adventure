@@ -201,9 +201,14 @@ test.describe('hud', () => {
 			window.__game!.do('damagePlayer', 10);
 		});
 		await expect(page.locator('.hud-death')).toBeVisible();
-		// A place line still up would read as part of the death (#580).
-		await page.evaluate(() => (window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('bark:show', { id: 'place', text: 'The market street.', speaker: null, position: null, durationMs: 1000, channel: 'bark' }));
-		await expect(page.locator('.hud-bark')).toBeHidden();
+		// A place line still up would read as part of the death (#580). Read while it is up: one that has run out is hidden too.
+		const line = await page.evaluate(async () => {
+			(window.__game as unknown as { emit(type: string, payload: unknown): void }).emit('bark:show', { id: 'place', text: 'The market street.', speaker: null, position: null, durationMs: 20_000, channel: 'bark' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			const bark = document.querySelector('.hud-captions .hud-bark');
+			return bark && { text: bark.textContent, visibility: getComputedStyle(bark).visibility, veil: document.querySelector<HTMLElement>('.hud-veil')!.dataset.mode };
+		});
+		expect(line).toEqual({ text: expect.stringContaining('The market street.'), visibility: 'hidden', veil: 'death' });
 		await expect(page.locator('.hud-death-relic')).toContainText('12 left where they fell');
 		await expect(page.locator('.hud-death')).toContainText('has fallen');
 		await page.waitForFunction(() => window.__game!.generation === 2);

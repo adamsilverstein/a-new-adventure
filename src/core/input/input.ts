@@ -125,12 +125,15 @@ export class Input {
 		return Object.values(this.bindings.keyboard).some((codes) => codes.includes(code));
 	}
 
+	/** Off behind the title, where Tab moves between its buttons wherever the focus is. */
+	keepsTab = true;
+
 	attach(target: Window, canvas?: HTMLElement): void {
 		// Before any system reads it, and with no `input:device`: nothing has changed yet.
 		if (typeof target.matchMedia === 'function') this.device = bootDevice((query) => target.matchMedia(query).matches);
 		const key = (e: KeyboardEvent, isDown: boolean) => {
 			// A bound Tab (map) must not move focus mid-game; with focus in a menu, Tab still moves through it.
-			if (e.code === 'Tab' && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
+			if (e.code === 'Tab' && this.keepsTab && this.boundKey('Tab') && inGame(canvas)) e.preventDefault();
 			if (e.repeat) return;
 			this.setDevice('keyboard');
 			this.changes.push({ code: e.code, isDown });

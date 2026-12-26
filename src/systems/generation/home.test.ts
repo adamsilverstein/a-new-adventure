@@ -14,7 +14,7 @@ import { PEACEFUL_CHANGES } from './rules';
 
 const DT = 1 / 60;
 
-function setup(storage = new MemoryStorage()) {
+function setup(storage = new MemoryStorage(), title = false) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(storage, bus, 'test', 5);
 	const entities = new Entities();
@@ -37,7 +37,7 @@ function setup(storage = new MemoryStorage()) {
 	const input = { pressed: (action: string) => pressed.delete(action) };
 	const debug = new Debug();
 	const system = createGenerationSystem();
-	system.init({ bus, kingdom, entities, run, time, debug, input, overlay: null } as unknown as GameContext);
+	system.init({ bus, kingdom, entities, run, time, debug, input, options: { title }, overlay: null } as unknown as GameContext);
 	const step = (seconds = DT) => {
 		for (let i = 0; i < Math.ceil(seconds / DT); i++) {
 			time.elapsed += DT;
@@ -208,6 +208,21 @@ describe('staying', () => {
 		third.start();
 		expect(third.kingdom.get()).toMatchObject({ generation: 2, gift: { left: 2 } });
 		expect(third.kingdom.get().history).toHaveLength(1);
+	});
+
+	it('hands the gift on behind the title after a reload mid-scene, and tells it when play starts', () => {
+		const s = asked(300);
+		s.answer(true);
+		s.step(2);
+		const again = setup(s.storage, true);
+		again.start();
+		expect(again.of('run:ended')).toMatchObject([{ cause: 'banked' }]);
+		expect(again.kingdom.get()).toMatchObject({ generation: 2, gift: { tier: 2, left: 2 } });
+		expect(again.of('room:changed')).toEqual([]);
+		again.bus.emit('title:closed', {});
+		expect(again.of('generation:started')).toHaveLength(1);
+		expect(again.of('room:changed')).toHaveLength(PEACEFUL_CHANGES);
+		expect(again.kingdom.get().gift).toMatchObject({ left: 2 });
 	});
 
 	it('changes fewer rooms than a fall', () => {

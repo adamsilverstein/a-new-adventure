@@ -36,7 +36,7 @@ export interface HeirModel {
 	 * change the shared one. Freed with the heir.
 	 */
 	ownMaterial(): MeshStandardMaterial;
-	/** Stop the mixer and free the geometry and any own material. The shared material stays. */
+	/** Stop the mixer and free the geometry, the bones and any own material. The shared material stays. */
 	dispose(): void;
 }
 
@@ -46,6 +46,8 @@ export interface HeirModel {
  * into a second one), then moved into the bind pose and merged into a single
  * skinned, vertex-coloured mesh: one draw call, one shared material for every
  * heir.
+ *
+ * `sword: false` leaves the hand empty, for an heir who has passed it on.
  */
 export function buildHeir(look: HeirLook, { sword = true }: { sword?: boolean } = {}): HeirModel {
 	const p = bodyFor(look);
@@ -94,6 +96,8 @@ export function buildHeir(look: HeirLook, { sword = true }: { sword?: boolean } 
 		mixer.stopAllAction();
 		mixer.uncacheRoot(group);
 		geometry.dispose();
+		// Frees the bone texture the renderer made for it.
+		rig.skeleton.dispose();
 		own?.dispose();
 	};
 	return { group, clips, mixer, pose, mesh, rig, body: p, triangles, height, ownMaterial, dispose };

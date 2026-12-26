@@ -1,0 +1,147 @@
+/*
+ * The title screen (#580). The painting is the game's canvas, behind; this is the lettering over it and the woven
+ * band along the foot that holds the buttons. The band's height is read by index.ts, which frames the walkers above it.
+ */
+.title {
+	position: absolute;
+	inset: 0;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	color: var(--ui-linen);
+	font: 500 1em/1.25 var(--ui-text);
+	font-variant-numeric: lining-nums;
+	container: title / size;
+	/* The scene's own sky, until its first frame is painted. */
+	background: linear-gradient(#2a2044, #664466 18%, #aa5555 30%, #ee8844 44%, #ffbb55 56%, #3a2a22 56%);
+}
+
+.title[data-painted] {
+	background: none;
+}
+
+.title [hidden] {
+	display: none;
+}
+
+/* Nothing of play shows over it: there is no heir out there yet. */
+:root[data-title] :is(.ana-hud, .minimap, #touch-controls) {
+	visibility: hidden;
+}
+
+.title h1 {
+	flex: 0 1 auto;
+	min-block-size: 0;
+	margin: 0;
+	padding: calc(var(--safe-top) + 2.2vmin) var(--safe-right) 0 calc(var(--safe-left) + 3vw);
+	font-size: 1em;
+}
+
+/* Whole stitches at the sizes it is drawn at: see the widths below. The lettering is 295 stitches wide. */
+.title h1 img {
+	display: block;
+	inline-size: calc(295px * var(--logo-stitch, 3));
+	max-inline-size: 100%;
+	max-block-size: 100%;
+	object-fit: contain;
+	object-position: left top;
+	image-rendering: pixelated;
+}
+
+.title-band {
+	flex: none;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6em 2em;
+	padding: 1em calc(3vw + var(--safe-right)) calc(1em + var(--safe-bottom)) calc(3vw + var(--safe-left));
+	border-block-start: calc(9 * var(--ui-stitch)) solid var(--ui-family);
+	border-image: var(--ui-woven) 9 / calc(9 * var(--ui-stitch)) 0 0 0 round;
+}
+
+.title-actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.7em;
+	font-size: 1.15em;
+}
+
+.title-facts {
+	margin: 0;
+	text-align: end;
+	text-wrap: balance;
+}
+
+.title-facts strong {
+	color: var(--ui-gold);
+}
+
+.title-question {
+	display: flex;
+	flex: 1;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 0.6em 2em;
+}
+
+.title-question p {
+	flex: 1 1 20em;
+	margin: 0;
+	max-inline-size: 38em;
+}
+
+.title-question strong {
+	color: var(--ui-gold);
+}
+
+/* Dashed as well as plain, as in the menu, so it doesn't read as the way on by colour alone. */
+.title .title-danger {
+	border: 2px dashed var(--ui-linen);
+	box-shadow: none;
+}
+
+@container title (min-width: 1500px) and (min-height: 800px) {
+	.title h1 {
+		--logo-stitch: 4;
+	}
+}
+
+@container title (max-width: 1000px) or (max-height: 560px) {
+	.title h1 {
+		--logo-stitch: 2;
+	}
+
+	.title-band {
+		padding-block: 0.6em calc(0.6em + var(--safe-bottom));
+	}
+
+	.title-actions {
+		font-size: 1em;
+	}
+}
+
+/* Little sky left: at two pixels a stitch the lettering would cover the family. */
+@container title (max-width: 640px) or (max-height: 20em) {
+	.title h1 {
+		--logo-stitch: 1;
+	}
+}
+
+/* Large text on a short screen: the buttons and the question need the room more than the tally does. */
+@container title (max-height: 20em) {
+	.title-facts {
+		display: none;
+	}
+
+	.title-band,
+	.title-question {
+		gap: 0.3em 1em;
+		line-height: 1.1;
+	}
+
+	.title .ui-button {
+		padding-block: 0.15em;
+		min-block-size: 44px;
+	}
+}

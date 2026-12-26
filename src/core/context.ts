@@ -50,5 +50,7 @@ export interface GameSystem {
 	update?(dt: number): void;
 	/** Once per rendered frame, after the fixed steps. `realDt` is unscaled seconds, still runs in hit-stop. */
 	frame?(alpha: number, realDt: number): void;
+	/** Draw this frame's whole picture in place of the game's, and return true. The first system that does wins. */
+	draw?(realDt: number): boolean;
 	dispose?(): void;
 }

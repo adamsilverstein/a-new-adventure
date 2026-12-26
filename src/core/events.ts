@@ -186,6 +186,12 @@ export interface GameEvents {
 	// Screens (owner: settings/)
 	'screen:opened': { screen: 'map' | 'family' };
 	'screen:closed': { screen: 'map' | 'family' };
+	/** Anyone asks for the pause menu on a tab, as the title's Settings button does. */
+	'menu:request': { tab: 'settings' | 'family' | 'map' };
+
+	// Title (owner: title/)
+	/** The player has pressed start on the title screen: the first run may begin. Never sent when `options.title` is off. */
+	'title:closed': Record<string, never>;
 }
 
 export type GameEventName = keyof GameEvents;

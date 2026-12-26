@@ -3,6 +3,7 @@ import { controlSvg } from '@art/glyphs';
 import type { GameContext, GameSystem } from '@core/context';
 import { ACTIONS, DEFAULT_BINDINGS, type Action } from '@core/input/bindings';
 import type { InputDevice } from '@core/input/input';
+import { KingdomReset } from '@core/reset';
 import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
@@ -18,7 +19,6 @@ import { heldUpright, onLevel, watchUpright } from './portrait';
 import { createFamilyPortraits } from './portraits';
 import { controlLines } from './controls';
 import { bind, labelFor, unbind, type Code, type Device } from './remap';
-import { KingdomReset } from './reset';
 import { goalIcon, goalLine, renderFamily, renderMap } from './screens';
 import { StaleNotice } from './stale';
 import { registerSettingsStrings } from './strings';
@@ -73,6 +73,8 @@ type Tab = (typeof TABS)[number];
 export function createSettingsSystem(): GameSystem {
 	let ctx: GameContext;
 	let paused = false;
+	/** The title screen is up (#580): its own keys, so the menu opens there only when the title asks. */
+	let titled = false;
 	/** The menu has closed but a button that closed it (Enter, A, B, Start) is still down. */
 	let resuming = false;
 	/** Buttons down on the first frame after the menu closed: the closing press. Only these hold the resume (#214). */
@@ -830,7 +832,8 @@ export function createSettingsSystem(): GameSystem {
 	function pauseHidden(): void {
 		// The turn card holds the game (#428): turning back lands on the menu, opened then, not under the card.
 		if (turnHolds) hidUpright = true;
-		if (turn.shown) return;
+		// Nothing is running behind the title, so there is nothing to come back to a menu for.
+		if (turn.shown || (titled && !paused)) return;
 		// close() has run but the dialog's close event has not: count the menu as closed now, or this hide is lost.
 		if (paused && !resuming && !dialog.open && !stale.shown) onClosed();
 		const action = onHide({ paused, resuming, stale: stale.shown });
@@ -864,8 +867,8 @@ export function createSettingsSystem(): GameSystem {
 		const action = onLevel({ holds: turnHolds, stale: stale.shown, hid: hidUpright });
 		turnHolds = false;
 		if (action === 'none') return;
-		// The page hid meanwhile: the card's pause becomes the menu's, with no resume between them.
-		if (action === 'menu') return open('settings', true);
+		// The page hid meanwhile: the card's pause becomes the menu's, with no resume between them. Back to the title if that was up.
+		if (action === 'menu' && !titled) return open('settings', true);
 		paused = false;
 		minimap.block('paused', false);
 		ctx.time.speed = ctx.settings.get().gameSpeed;
@@ -1022,6 +1025,9 @@ export function createSettingsSystem(): GameSystem {
 				else turn.hide();
 				cleanups.push(watchUpright(window, (up) => (up ? turnUpright() : turnLevel())));
 			});
+			titled = c.options.title;
+			c.bus.on('title:closed', () => (titled = false));
+			c.bus.on('menu:request', ({ tab }) => open(tab));
 			minimap.setAlways(c.settings.get().minimap);
 			// The minimap (#193): the Map tab's data, drawn small on entering each room.
 			c.bus.on('room:entered', ({ roomId }) => {
@@ -1143,7 +1149,7 @@ export function createSettingsSystem(): GameSystem {
 				const pauseKeys = ctx.settings.get().bindings.keyboard.pause;
 				// Esc always opens and closes the menu, even when remapped away from pause.
 				// Not over the question at the family's door, where it means "one more room" (#589).
-				if (!paused && !asking && e.code === 'Escape' && !pauseKeys.includes('Escape')) open();
+				if (!paused && !asking && !titled && e.code === 'Escape' && !pauseKeys.includes('Escape')) open();
 				else if (paused && e.code !== 'Escape' && pauseKeys.includes(e.code)) {
 					e.preventDefault();
 					close();
@@ -1212,6 +1218,7 @@ export function createSettingsSystem(): GameSystem {
 			mapWasHeld = mapHeld;
 			if (turn.shown) return;
 			if (!paused) {
+				if (titled) return;
 				if (rising) open();
 				else if (mapRising) open('map');
 				return;

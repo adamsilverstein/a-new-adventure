@@ -36,7 +36,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef): RoomLights {
 		post.add(glass);
 		group.add(post);
 		const turn = lamp.facing ?? 0;
-		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5.6, color: LAMP, strength: 2.3, flame: true });
+		glows.push({ x: lamp.x + Math.cos(turn) * at.x, y: (lamp.y ?? 0) + at.y, z: lamp.z - Math.sin(turn) * at.x, reach: 5, color: LAMP, strength: 1.6, flame: true });
 	}
 
 	// A camp that burnt down has nobody to feed its fire.

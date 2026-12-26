@@ -68,6 +68,8 @@ export function createWorldSystem(): GameSystem {
 	/** Cut grass in the air (#578), kept across rooms so its shader compiles once. */
 	let clippings: Clippings | null = null;
 	let reducedMotion = false;
+	/** A guardian kneels here, neither spared nor slain yet. */
+	let choosing = false;
 	/** Game time at the last frame. */
 	let gameWas = 0;
 	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
@@ -119,6 +121,7 @@ export function createWorldSystem(): GameSystem {
 		const record = ctx.kingdom.room(roomId);
 		const state = stateOf(def, record.stateId);
 		room = def;
+		choosing = false;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
@@ -133,6 +136,7 @@ export function createWorldSystem(): GameSystem {
 				river,
 				clippings,
 				inCinematic: () => cinematics.size > 0,
+				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
 				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
@@ -453,6 +457,8 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
+			c.bus.on('guardian:yielded', () => (choosing = true));
+			c.bus.on('guardian:resolved', () => (choosing = false));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.

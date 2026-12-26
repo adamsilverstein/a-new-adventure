@@ -47,3 +47,28 @@ for (const view of [
 		}).toBe(true);
 	});
 }
+
+test('at 1280x720 the map has the room: most of the panel, and no play controls under it', async ({ page }) => {
+	await page.setViewportSize({ width: 1280, height: 720 });
+	await gotoGame(page, '/?seed=1&skipIntro=1&fresh=1&kingdom=map-tab-room&renderer=none');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	const measure = () =>
+		page.evaluate(() => {
+			const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
+			return { menu: box('#settings-menu').width, map: box('#map-detail').top - box('#map-goal').bottom, controls: box('#pause-controls').height };
+		});
+	await page.evaluate(() => window.__game!.do('openMenu', 'settings'));
+	const settings = await measure();
+	expect(settings.controls).toBeGreaterThan(0);
+	await page.getByRole('tab', { name: 'Map' }).click();
+	// A kingdom with every row of the village and most of the forest known, by standing one tall block in for the rooms.
+	await page.addStyleTag({ content: '.map-grid { min-block-size: 60em; }' });
+	const map = await measure();
+	expect(map.controls).toBe(0);
+	expect(map.menu).toBeGreaterThan(settings.menu);
+	// Six rows of rooms, where four showed.
+	const row = await page.evaluate(() => document.querySelector('#panel-map .map-room')!.getBoundingClientRect().height);
+	expect(map.map / row).toBeGreaterThan(6);
+	await page.getByRole('tab', { name: 'Settings' }).click();
+	expect((await measure()).menu).toBe(settings.menu);
+});

@@ -12,6 +12,7 @@ import {
 import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/creatures/index';
 import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
+import { hiddenShape } from './hidden';
 import { WARNING_ORDER } from '@art/strokes';
 import { type Blow, Reaction } from './reaction';
 import type { EnemyKind } from './tuning';
@@ -48,6 +49,8 @@ export interface EnemyView {
 	flash(blow?: Blow): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
+	/** Show its shape through what stands in front of it, red through a wind-up, or pale if `colourSafe`. Call after `setTelegraph`. */
+	hidden?(on: boolean, colourSafe?: boolean): void;
 	/** Real-time animation: flash fade, spawn fade-in, recoil, death. `frozen` in a hit pause. Returns false once a death has finished. */
 	animate(realDt: number, spawnProgress: number, frozen?: boolean): boolean;
 	/** True once a beaten body has come down and is turning to dust. */
@@ -92,7 +95,7 @@ export function prepareEnemyModels(): void {
 export function createWarmUp(...more: Mesh[]): Group {
 	const group = new Group();
 	group.name = 'enemy:warm-up';
-	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...more);
+	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...hiddenShape(critter()).hulls, ...more);
 	for (const mesh of group.children) {
 		mesh.scale.setScalar(0);
 		mesh.frustumCulled = false;
@@ -149,12 +152,13 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	struck.add(pose);
 	const reaction = new Reaction(struck, group, MIDDLE);
 	const legs: Mesh[] = [];
+	const through = hiddenShape(MODELS[kind]());
 
 	if (kind === 'caster') {
-		pose.add(inked(MODELS.caster(), body));
+		pose.add(inked(MODELS.caster(), body).add(through.group));
 	} else {
 		const model = MODELS[kind]();
-		const figure = inked(model, body);
+		const figure = inked(model, body).add(through.group);
 		figure.scale.setScalar(kind === 'weak-rusher' ? 0.85 : 1);
 		model.legs.forEach((geometry, i) => {
 			const leg = new Mesh(geometry, body);
@@ -243,6 +247,9 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
+		hidden(on, colourSafe) {
+			through.show(on, telegraph !== null, colourSafe);
+		},
 		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
@@ -260,6 +267,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		},
 		die(blow = NO_BLOW, room = 0) {
 			telegraph = null;
+			through.show(false, false);
 			ring.visible = false;
 			orb.visible = false;
 			pose.scale.set(1, 1, 1);
@@ -295,7 +303,8 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	struck.add(pose);
 	const reaction = new Reaction(struck, group, CRITTER_Y);
 	const model = critter();
-	const shell = inked(model, body);
+	const through = hiddenShape(model);
+	const shell = inked(model, body).add(through.group);
 	shell.scale.setScalar(radius);
 	const wings = [-1, 1].map((side) => {
 		const pivot = new Group();
@@ -335,6 +344,9 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
+		hidden(on, colourSafe) {
+			through.show(on, telegraph !== null, colourSafe);
+		},
 		animate(realDt, spawnProgress, frozen = false) {
 			clock += realDt;
 			shrugLeft = Math.max(0, shrugLeft - realDt);
@@ -370,6 +382,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		},
 		die(blow = NO_BLOW, room = 0) {
 			telegraph = null;
+			through.show(false, false);
 			group.scale.setScalar(1);
 			shrugLeft = 0;
 			flashLeft = FLASH;

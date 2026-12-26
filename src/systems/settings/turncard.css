@@ -1,9 +1,9 @@
 /* The card that asks for landscape (#428). It covers the page; sized in em so --text-scale (on #overlay) scales it. */
 .ana-turn {
-	--turn-bg: #1d1b22;
-	--turn-fg: #f4efe6;
-	--turn-muted: #c9c1b4;
-	--turn-accent: #f0c35a;
+	--turn-bg: var(--ui-ground);
+	--turn-fg: var(--ui-linen);
+	--turn-muted: var(--ui-linen-dim);
+	--turn-accent: var(--ui-gold);
 
 	position: fixed;
 	inset: 0;
@@ -17,7 +17,8 @@
 	padding: calc(1.5em + var(--safe-top)) calc(1.5em + var(--safe-right)) calc(1.5em + var(--safe-bottom)) calc(1.5em + var(--safe-left));
 	border: 0;
 	outline: 0;
-	background: var(--turn-bg);
+	background: var(--ui-cloth, none) 0 0 / calc(4 * var(--ui-stitch)) var(--turn-bg);
+	image-rendering: pixelated;
 	color: var(--turn-fg);
 	font: inherit;
 	font-size: calc(16px * var(--text-scale, 1));
@@ -55,7 +56,7 @@
 }
 
 .ana-turn-to {
-	fill: #f0c35a2e;
+	fill: #ffcc552e;
 	stroke: var(--turn-accent);
 }
 

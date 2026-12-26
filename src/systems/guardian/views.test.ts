@@ -97,12 +97,16 @@ describe('a guardian brought low', () => {
 		// Drawn at no size for a few frames first, so its shaders are ready.
 		view.animate(1 / 60, 'circle', null, 0);
 		expect(view.group.getObjectByName('guardian:mercy')!.scale.x).toBeLessThan(0.001);
+		expect(gold(view.group)).toHaveLength(12);
+		for (const o of gold(view.group)) expect(o.scale.x).toBeLessThan(0.001);
 		for (let i = 0; i < 5; i++) view.animate(1 / 60, 'circle', null, 0);
 		expect(gold(view.group)).toHaveLength(0);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(false);
 		view.animate(1 / 60, 'kneel', null, 0);
 		expect(gold(view.group)).toHaveLength(12);
+		expect(gold(view.group).every((m) => m.userData.cutawayRim)).toBe(true);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(true);
+		for (const o of gold(view.group)) expect([o.scale.x >= 0.5, o.frustumCulled]).toEqual([true, true]);
 		const { r, b } = (gold(view.group)[0]!.material as MeshBasicMaterial).color;
 		expect(r).toBeGreaterThan(b);
 		// Slain: the light goes out with it.
@@ -117,6 +121,25 @@ describe('a guardian brought low', () => {
 		expect(gold(view.group).length).toBeGreaterThan(5);
 		expect(meshes(view.group).some((m) => m.name === 'guardian:troll:outline' && m.visible)).toBe(false);
 		view.dispose();
+	});
+
+	it('prepares the gold again for a body that arrives late, and gives it its full size if it kneels meanwhile', () => {
+		const mercy = createMercy();
+		const body = () => {
+			const hull = new Mesh(new BoxGeometry(), new MeshBasicMaterial({ side: BackSide }));
+			hull.scale.setScalar(1.08);
+			return new Group().add(hull);
+		};
+		mercy.dress(body());
+		for (let i = 0; i < 6; i++) mercy.animate(1 / 60, false, 3);
+		const late = body();
+		mercy.dress(late);
+		mercy.animate(1 / 60, false, 3);
+		expect(gold(late)).toHaveLength(1);
+		expect(gold(late)[0]!.scale.x).toBeLessThan(0.001);
+		mercy.animate(1 / 60, true, 3);
+		expect(gold(late)[0]!.scale.toArray()).toEqual([1.08, 1.08, 1.08]);
+		mercy.dispose();
 	});
 
 	it('breathes, and holds still under reduced motion', () => {

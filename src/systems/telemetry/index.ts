@@ -69,7 +69,7 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 				padding: '0.4em 0.8em',
 				background: 'rgba(0, 0, 0, 0.75)',
 				color: '#fff',
-				font: '0.9em/1.3 system-ui, sans-serif',
+				font: '0.9em/1.3 var(--ui-text, system-ui, sans-serif)',
 				borderRadius: '0.3em',
 				pointerEvents: 'none',
 			});

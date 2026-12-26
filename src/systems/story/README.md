@@ -4,7 +4,7 @@ Salience storylets (D21): small authored lines that fire when the world-state ma
 
 | | |
 |---|---|
-| Emits | `storylet:fired`, `bark:show`, `npc:talked` |
+| Emits | `storylet:fired`, `bark:show`, `bark:hide` (a yield line, once the guardian is slain or spared), `npc:talked` |
 | Consumes | `generation:started` (chronicle), `room:entered` (witnesses, place lines), `room:exited`, `kingdom:reset`, `npc:talked` (a talker another system owns: the troll) |
 | Writes | slice `systems.story`: `fired` (count and last generation per storylet) and `chronicle` (this generation's line) |
 | Reads | the whole `ctx.kingdom` and `ctx.run` as facts; room names, areas and `RoomStateDef.npcs` from `world/rooms` |

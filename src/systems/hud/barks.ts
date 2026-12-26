@@ -6,6 +6,8 @@ import { besideKeepingMore, bubbleBeside, bubbleOverCap, bubblePlacement, bubble
 
 /** Most bubbles on screen at once; the oldest goes first. */
 const MAX_BUBBLES = 3;
+/** The last of a line's time, in which it fades (hud.css). */
+const FADE_SECONDS = 0.4;
 /** Pixels a bubble keeps from the screen edge. */
 const EDGE = 24;
 /** Space between a bubble and its anchor, in em, matching hud.css; it is also what a bubble keeps from the key cap. */
@@ -16,6 +18,8 @@ const CLEAR_GAP = 0.3;
 type Beside = Exclude<BubbleSide, { side: 'above' }>;
 
 interface Bubble {
+	/** The line's `bark:show` id, for `hide()`. */
+	id: string | null;
 	el: HTMLElement;
 	/** World anchor, or null for a caption. */
 	position: Vec3 | null;
@@ -48,7 +52,7 @@ export class BarkLayer {
 		this.root.append(this.captions);
 	}
 
-	show(text: string, speaker: string | null, at: Vec3 | null, durationMs: number): void {
+	show(text: string, speaker: string | null, at: Vec3 | null, durationMs: number, id: string | null = null): void {
 		// Only a speaker gets a bubble over them. story/'s place lines carry the room spawn as their position
 		// but no speaker, so they are captions, not a nameless bubble at the heir's feet.
 		const position = speaker !== null ? at : null;
@@ -73,7 +77,7 @@ export class BarkLayer {
 		line.textContent = text;
 		el.append(line);
 		(position ? this.root : this.captions).append(el);
-		this.bubbles.push({ el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null, beside: {} });
+		this.bubbles.push({ id, el, position: position ? { ...position } : null, speaker, left: durationMs / 1000, size: null, beside: {} });
 	}
 
 	/**
@@ -101,7 +105,7 @@ export class BarkLayer {
 				this.drop(i);
 				continue;
 			}
-			b.el.dataset.ending = String(b.left < 0.4);
+			b.el.dataset.ending = String(b.left < FADE_SECONDS);
 			if (!b.position) continue;
 			this.projected.set(b.position.x, b.position.y, b.position.z).project(camera);
 			const at = bubblePlacement(this.projected, width, height, EDGE);
@@ -177,6 +181,11 @@ export class BarkLayer {
 		b.el.style.maxInlineSize = `${at.width}px`;
 		b.el.style.translate = `${at.spot.x}px ${at.y}px`;
 		b.el.style.visibility = '';
+	}
+
+	/** Fade line `id` now, if it is still up. */
+	hide(id: string): void {
+		for (const b of this.bubbles) if (b.id === id) b.left = Math.min(b.left, FADE_SECONDS);
 	}
 
 	/** Text scale changed: measure bubbles again on the next update. */

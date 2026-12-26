@@ -7,9 +7,9 @@ import { createHomeGlow, type HomeGlow } from './home-glow';
 import { createHomeView, type HomeView } from './home-view';
 
 export const HOME_ID = 'village:home';
-/** Before the family house's door, a step up from where the heir starts a run. */
-const DOOR = { x: -8.5, y: 0, z: -4.1 };
-const DOOR_RADIUS = 1.5;
+/** Before the family house's door, a few steps from where the heir starts a run, so a new run never opens on the prompt. */
+const DOOR = { x: -7.35, y: 0, z: -4 };
+const DOOR_RADIUS = 1.35;
 
 /** The fireside scene, in seconds of game time. */
 export const FIRE_S = 11;
@@ -27,7 +27,7 @@ const FIRE = 'home-fire';
 
 export const HOME_STRINGS: Record<string, string> = {
 	'home.prompt': 'Rest by the fire',
-	'home.offer': 'The fire is lit at home. You could rest there, if you have done enough.',
+	'home.offer': 'The fire is lit at home. You could rest there, if you like.',
 	'home.ask.title': 'One more room, or home now?',
 	'home.ask.body': 'You could hang up the sword and grow old by the fire. Your child would set out in your place.',
 	'home.ask.gift.1': 'You would have time to make them a plain shield. It should turn one blow.',

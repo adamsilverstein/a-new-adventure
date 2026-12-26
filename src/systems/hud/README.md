@@ -44,7 +44,7 @@ The family tapestry (#580), from [`@art/ui`](../../art/ui): Alegreya Sans for wo
 
 **Who gives way at the bridge (#419).** Three things can want the same spot over a speaker's head: the guardian's name and bar, the interact key cap, and a speech bubble. They give way in that order.
 
-- The guardian's name, bar, choices and outcome never move. On a short screen they are at the foot, out of this.
+- The guardian's name, bar, choices and outcome never move. On a short screen they are at the foot, out of this. In a fight the name stands at the bar's end, clear of a stag entering at the top; at the foot it is beside the bar, or inside it on a narrow phone at large text (#580).
 - The key cap hangs over its target. Where it would cross those (Old Tollan's cap hangs high enough to reach his name from the foot of the deck), it goes beside them, level with them, and only drops under them when neither side has room (#515: under his name it sat on his head and chest at 200% text on a phone).
 - A bubble goes by the cap's box on screen, wherever the cap is and whoever it belongs to: above its speaker it lifts until its foot clears the cap; when the top HUD holds it too low for that it goes beside its speaker; and beside, it moves under or over a cap it would cover, whichever is nearer and has the room. So a villager's line also keeps off the prompt for the next thing the heir turns to.
 

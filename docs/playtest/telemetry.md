@@ -85,6 +85,7 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 |---|---|
 | `runId`, `sessionRun` | Game's id; 1-based index in this session (2 = "run 2") |
 | `generation`, `heir` | Which heir played it |
+| `danger` | `start` and `end`: the kingdom's danger level (0 to 3, #569) as the run started and ended. Broken seals and major items raise it, and rooms hold more enemies. Compare hits per room only between runs at the same level. Null in runs recorded before it |
 | `startedAt`, `endedAt` | ISO wall times |
 | `activeMs`, `pausedMs` | Length played (to `run:ended`, so it includes the 2 s handoff after a death), time paused |
 | `gameMs` | Simulation time from the game (slower with the game-speed assist) |

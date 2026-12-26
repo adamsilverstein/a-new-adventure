@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { breakPlank, buildArena, collide, inRect, planksNear, type Arena } from './arena';
 import { testDeck } from './fixtures';
-import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollOpened, type TrollAction, type TrollBrain } from './troll';
+import { createTroll, hitTroll, landing, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollOpened, type TrollAction, type TrollBrain } from './troll';
 import { TROLL } from './tuning';
 
 const DT = 1 / 60;
@@ -72,6 +72,22 @@ describe('troll brain', () => {
 		const locked = { x: b.ringX, z: b.ringZ };
 		run(b, TROLL.slam.telegraph * 0.3, { x: 2, z: 3, r: 0.45 });
 		expect({ x: b.ringX, z: b.ringZ }).toEqual(locked);
+	});
+
+	it('says where a blow will land from the wind-up until the boulder is down', () => {
+		const b = ready(0, 0);
+		expect(landing(b)).toBeNull();
+		run(b, TROLL.slam.telegraph * 0.5, { x: 0, z: 5, r: 0.45 });
+		expect(landing(b)).toEqual({ x: b.ringX, z: b.ringZ, r: TROLL.slam.hitRadius });
+		const far = ready(0, 0);
+		const heir = { x: 0, z: TROLL.lob.range + 2, r: 0.45 };
+		run(far, 0.1, heir);
+		while (far.state !== 'lob-tell') run(far, 0.05, heir);
+		run(far, TROLL.lob.telegraph + 0.1, heir);
+		expect(far.boulder).not.toBeNull();
+		expect(landing(far)).toEqual({ x: heir.x, z: heir.z, r: TROLL.lob.hitRadius });
+		run(far, TROLL.lob.flight, heir);
+		expect(landing(far)).toBeNull();
 	});
 
 	it('a missed slam sticks the club for 1.8 s, an opening; a landed one recovers without one', () => {

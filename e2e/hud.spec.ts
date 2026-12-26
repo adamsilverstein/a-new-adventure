@@ -259,6 +259,90 @@ test.describe('hud', () => {
 		expect(await page.evaluate(() => window.__game!.events.slice(window.__game!.events.lastIndexOf('run:continue')))).not.toContain('chest:opened');
 	});
 
+	/** Runs `at` inside the frame that puts the prompt up, so what it presses is first read by the next frame (#600). */
+	const asPromptShows = (page: Page, at: string) =>
+		page.evaluate((body) => {
+			const hook = window.__game as unknown as { bus: { on(type: string, fn: () => void): void } };
+			let done = false;
+			hook.bus.on('intro:finished', () => {
+				if (done) return;
+				done = true;
+				new Function('g', body)(window.__game);
+			});
+		}, at);
+	const key = (type: string, code: string, repeat = false) => `window.dispatchEvent(new KeyboardEvent('${type}', { code: '${code}', key: '${code}', repeat: ${repeat} }));`;
+	const continued = (page: Page) => page.evaluate(() => window.__game!.events.includes('run:continue'));
+
+	for (const [name, press] of [
+		['a key tapped', key('keydown', 'KeyE') + key('keyup', 'KeyE')],
+		['a tap on the touch button', `g.ctx.input.touch.tap('interact');`],
+		['a pad button pressed', `const b = window.__pad.buttons; const i = g.settings.bindings.gamepad.interact[0]; b[i].pressed = true; setTimeout(() => (b[i].pressed = false), 200);`],
+	] as const) {
+		test(`${name} before the prompt's first frame answers it (#600)`, async ({ page }) => {
+			await page.addInitScript(() => {
+				const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+				(window as unknown as { __pad: typeof pad }).__pad = pad;
+				Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+			});
+			await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-first-frame&renderer=none');
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+			await asPromptShows(page, press);
+			await handoff(page);
+			await expect.poll(() => continued(page), { timeout: 10_000 }).toBe(true);
+		});
+	}
+
+	for (const [name, down, up] of [
+		['E', key('keydown', 'KeyE'), key('keyup', 'KeyE')],
+		['the touch button', `g.ctx.input.touch.press('interact');`, `g.ctx.input.touch.release('interact');`],
+		['a pad button', `window.__pad.buttons[g.settings.bindings.gamepad.interact[0]].pressed = true;`, `window.__pad.buttons[g.settings.bindings.gamepad.interact[0]].pressed = false;`],
+	] as const) {
+		test(`${name} held from the card does not answer the prompt, and a new press does (#600)`, async ({ page }) => {
+			await page.addInitScript(() => {
+				const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
+				(window as unknown as { __pad: typeof pad }).__pad = pad;
+				Object.defineProperty(navigator, 'getGamepads', { value: () => [pad] });
+			});
+			const run = (body: string) => page.evaluate((b) => new Function('g', b)(window.__game), body);
+			await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-held-card&renderer=none');
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+			await handoff(page);
+			await expect(page.locator('.hud-veil')).toHaveAttribute('data-mode', 'card');
+			await run(down);
+			const prompt = page.getByRole('button', { name: /^Continue as / });
+			await expect(prompt).toBeVisible({ timeout: 10_000 });
+			await page.waitForTimeout(500);
+			await expect(prompt).toBeVisible();
+			expect(await continued(page)).toBe(false);
+			// Let go and pressed again between two frames: `held` never changes, and it is still a new press. A pad is only read once a frame.
+			if (name !== 'a pad button') await run(up + down);
+			else {
+				await run(up);
+				await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+				await run(down);
+			}
+			await expect(prompt).toBeHidden();
+			await run(up);
+			await expect.poll(() => continued(page)).toBe(true);
+		});
+	}
+
+	test('Enter held from the card, repeating, does not click the prompt (#600)', async ({ page }) => {
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-held-enter&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await handoff(page);
+		await expect(page.locator('.hud-veil')).toHaveAttribute('data-mode', 'card');
+		await page.keyboard.down('Enter');
+		const prompt = page.getByRole('button', { name: /^Continue as / });
+		await expect(prompt).toBeFocused({ timeout: 10_000 });
+		// A second `down` of a held key is a repeat.
+		for (let i = 0; i < 5; i++) await page.keyboard.down('Enter');
+		await expect(prompt).toBeVisible();
+		await page.keyboard.up('Enter');
+		await page.keyboard.press('Enter');
+		await expect.poll(() => continued(page)).toBe(true);
+	});
+
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
 		test.setTimeout(60_000);
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');

@@ -285,7 +285,7 @@
 
 **Alternatives considered:** Items first (genre default); skill first (Hades)
 
-**Consequences:** Item stacking curve must flatten; guardians and regions scale by region, not by heir count. New-dynasty restart is the post-win mode.
+**Consequences:** Item stacking curve must flatten; guardians and regions scale by region, not by heir count. Amended 2026-12-23 (#569): ordinary rooms also grow more dangerous with broken seals and major items, old rooms included, up to a cap; still never with heir count. New-dynasty restart is the post-win mode.
 
 
 ## D20: Scope tier: medium, four regions  (accepted)

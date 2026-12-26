@@ -5,6 +5,10 @@ import type { Storylet } from '../storylets';
 export const PLACES: Storylet[] = [
 	// Says the river is open (#334), once: three conditions, so it outranks the doorstep's other lines.
 	{ id: 'place.waystone', channel: 'place', when: { here: 'village', 'seal:seal-stone': true, 'waystone:village-square': true }, line: 'story.place.waystone', once: true },
+	// Says the danger has grown (#569), once a level. The weight puts it ahead of the flowers, which come back for the next heir.
+	{ id: 'place.danger-1', channel: 'place', when: { here: 'village', danger: 1 }, line: 'story.place.danger-1', once: true, weight: 1000 },
+	{ id: 'place.danger-2', channel: 'place', when: { here: 'village', danger: 2 }, line: 'story.place.danger-2', once: true, weight: 1000 },
+	{ id: 'place.danger-3', channel: 'place', when: { here: 'village', danger: 3 }, line: 'story.place.danger-3', once: true, weight: 1000 },
 	{ id: 'place.home', channel: 'place', when: { here: 'village', lastCause: 'died' }, line: 'story.place.home', cooldown: 1 },
 	// Three ways to say it, drawn by seed, so each heir's death spot doesn't read the same (#212).
 	{ id: 'place.fell-here', channel: 'place', when: { hereIsLastRoom: true, lastCause: 'died' }, line: 'story.place.fell-here', cooldown: 1 },
@@ -28,6 +32,9 @@ export const PLACES: Storylet[] = [
 
 export const PLACE_STRINGS: Record<string, string> = {
 	'story.place.waystone': 'The waystone by the doorstep is lit. It leads to the seal, and the river lies beyond.',
+	'story.place.danger-1': 'Word of the family has spread past the gate. The wild things hunt in company now.',
+	'story.place.danger-2': 'Fresh tracks circle the forest gate, more than last season. The wilds are wary of the family now.',
+	'story.place.danger-3': 'The whole wild is awake. Whatever waits out there waits in numbers for {heir}.',
 	'story.place.home': 'Someone has left flowers on the doorstep for {lastHeir}.',
 	'story.place.fell-here': 'This is where {lastHeir} fell. The place feels quieter for it.',
 	'story.place.fell-here-2': 'The ground still remembers {lastHeir}. Step softly here.',

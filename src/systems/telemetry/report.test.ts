@@ -13,7 +13,7 @@ function twoRunSession({ dashSmash, look, play, cont = true }: { dashSmash: bool
 	let moving = false;
 	const rec = new TelemetryRecorder(
 		bus,
-		{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => moving, enemyKind: () => undefined, changedRooms: () => [], tells: () => [], doorCount: () => 2, hearts: () => ({ hearts: 3, max: 3 }), route: () => null, perchedCasters: () => 0, riverTurn: () => null },
+		{ pouch: () => 0, dashing: () => false, bankHere: () => false, moving: () => moving, enemyKind: () => undefined, changedRooms: () => [], tells: () => [], doorCount: () => 2, hearts: () => ({ hearts: 3, max: 3 }), route: () => null, perchedCasters: () => 0, riverTurn: () => null, danger: () => 0 },
 		{ now: () => now, iso: () => new Date(now).toISOString() },
 		{ sessionId: 's', kingdomId: 'k', seed: 1 },
 	);
@@ -117,6 +117,13 @@ describe('gateSummary prizes', () => {
 		const b = normalizeRun({ generation: 2, cause: 'died', changedRooms: ['fallen-oak'], changedRoomsEntered: [], rooms: [], counts: {}, loot: { banked: 0, bankVisits: 0, lostToRelic: 0, picked: 0 }, prizesInChangedRooms: 1 } as unknown as RunRecord);
 		const [heir] = heirRuns([{ sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [a, b] }]);
 		expect(heir!.prizesInChangedRooms).toBe(2);
+	});
+
+	it('joins a reloaded heir\'s danger levels', () => {
+		const half = (start: number, end: number, abandoned: boolean) =>
+			normalizeRun({ generation: 2, abandoned, danger: { start, end }, changedRooms: [], changedRoomsEntered: [], rooms: [], counts: {}, loot: { banked: 0, bankVisits: 0, lostToRelic: 0, picked: 0 } } as unknown as RunRecord);
+		const [heir] = heirRuns([{ sessionId: 's', startedAt: '', lastActiveAt: '', kingdomId: 'k', seed: 1, activeMs: 0, pausedMs: 0, runs: [half(0, 1, true), half(1, 2, false)] }]);
+		expect(heir!.danger).toEqual({ start: 0, end: 2 });
 	});
 });
 
@@ -274,6 +281,7 @@ describe('the M3a report', () => {
 				route: riverRoute,
 				perchedCasters: (roomId) => (roomId === 'reed-shallows' ? 2 : 0),
 				riverTurn: () => null,
+				danger: () => 0,
 			},
 			{ now: () => state.now, iso: () => new Date(state.now).toISOString() },
 			{ sessionId: kingdomId, kingdomId, seed: 1 },

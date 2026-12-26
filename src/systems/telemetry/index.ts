@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { dangerLevel } from '@core/danger';
 import { browserStorage, type KeyValueStorage } from '@core/storage';
 import { registerStrings, t } from '@core/strings';
 import { ROOMS } from '../world/rooms';
@@ -128,6 +129,7 @@ export function createTelemetrySystem(storage: KeyValueStorage = browserStorage(
 					route: riverRoute,
 					perchedCasters,
 					riverTurn: (generation) => c.kingdom.get().regionEvents.find((e) => e.area === 'river' && e.generation === generation) ?? null,
+					danger: () => dangerLevel(c.kingdom.get()),
 					tells: () => {
 						const def = ROOMS[c.entities.currentRoomId ?? ''];
 						return def ? tellSpots(def, ROOMS, (id) => c.kingdom.get().rooms[id]?.stateId ?? 'base') : [];

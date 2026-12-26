@@ -79,6 +79,7 @@ export const willowGate: RoomDef = {
 	size: { width: 20, depth: 16 },
 	map: { x: 1, y: -10 },
 	spawn: { x: 0, z: 3.5 },
+	gentle: true,
 	// The river's first room points at whatever has changed beyond it, as stag-approach does in the forest.
 	tellBoard: { x: 4, z: 3.6 },
 	doors: [

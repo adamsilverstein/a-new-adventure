@@ -98,6 +98,7 @@ export const hunterBlind: RoomDef = {
 	size: { width: 24, depth: 16 },
 	map: { x: 0, y: -3 },
 	spawn: { x: 0, z: 6.5 },
+	dangerDelay: 1,
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'woodcutter-camp', toDoor: 'north-west' },
 		{ id: 'north', side: 'north', offset: 0, to: 'sunken-path', toDoor: 'south' },

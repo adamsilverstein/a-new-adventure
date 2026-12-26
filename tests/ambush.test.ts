@@ -39,7 +39,7 @@ describe('an ambush wave', () => {
 		entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
 		const scene = new Scene();
 		const enemies = createEnemiesSystem();
-		enemies.init({ bus, entities, debug: new Debug(), kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene, run: newRunState(), rng: new Rng(1), time: { inHitStop: false } } as unknown as GameContext);
+		enemies.init({ bus, entities, debug: new Debug(), kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene, run: newRunState(), rng: new Rng(1), time: { inHitStop: false }, settings: { get: () => ({ colourSafe: false }) } } as unknown as GameContext);
 		bus.emit('enemy:reinforce', { roomId: 'mushroom-ring', spawns: [{ id: 'danger-wave-1-1', kind: 'rusher', x: 0, z: -5, from: { x: 0, z: -8 } }] });
 		const at = () => scene.children.at(-1)!.position;
 		enemies.frame!(0, 1 / 60);

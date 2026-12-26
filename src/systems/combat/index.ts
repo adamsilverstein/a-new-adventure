@@ -20,6 +20,7 @@ interface AttackRequest {
 	knockback: number;
 	/** Damageable ids this attack leaves alone. */
 	spare?: readonly string[];
+	dashStrike?: true;
 }
 
 /**
@@ -56,12 +57,13 @@ export function createCombatSystem(): GameSystem {
 			const amount = target.kind === 'player' ? a.damage * ctx.settings.get().damageTaken : a.damage;
 			// Damage-taken assist at 0: no hurt, no i-frames, no hurt fx.
 			if (amount <= 0) continue;
-			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p });
+			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p, ...(a.dashStrike && { dashStrike: true as const }) });
 		}
 	}
 
-	function applyHit(target: Damageable, hit: HitInfo): void {
+	function applyHit(target: Damageable, swung: HitInfo): void {
 		const { bus } = ctx;
+		const hit = target.soak ? { ...swung, amount: target.soak(swung) } : swung;
 		target.health = Math.max(0, target.health - hit.amount);
 		const shrugged = target.onHit?.(hit) === 'shrugged';
 		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: hit.amount, position: hit.position });

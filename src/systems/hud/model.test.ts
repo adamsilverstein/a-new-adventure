@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsArmourHint, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -253,6 +253,15 @@ describe('promptCost', () => {
 	it('reads the price out of a prompt', () => {
 		expect(promptCost('Pay 30')).toBe(30);
 		expect(promptCost('Open')).toBeNull();
+	});
+});
+
+describe('wantsArmourHint', () => {
+	it('shows once an heir until the family has knocked a boat off', () => {
+		expect(wantsArmourHint({ shown: 0, broken: false }, 6)).toBe(true);
+		expect(wantsArmourHint({ shown: 1, broken: false, generation: 6 }, 6)).toBe(false);
+		expect(wantsArmourHint({ shown: 1, broken: false, generation: 6 }, 7)).toBe(true);
+		expect(wantsArmourHint({ shown: 1, broken: true, generation: 6 }, 7)).toBe(false);
 	});
 });
 

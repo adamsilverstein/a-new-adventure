@@ -22,17 +22,17 @@ import type { EnemyKind } from './tuning';
  * The tell is also a closing ring and a squash, so it reads without colour.
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
-const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
-const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
+export const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
+export const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
 const SHOT_RETURNED = new MeshBasicMaterial({ color: 0xdcebff, vertexColors: true });
-const ringGeometry = new RingGeometry(0.92, 1, 40);
-const shadowGeometry = new CircleGeometry(1, 20);
+export const ringGeometry = new RingGeometry(0.92, 1, 40);
+export const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = flameGeometry();
 
 /** Clear of river water, which bobs up to 0.055 (world/build.ts) and would hide a lower ring. */
-const RING_Y = 0.07;
+export const RING_Y = 0.07;
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
 /** Seconds a struck body shows white: two or three frames, so the recoil it covers can be seen. */
@@ -58,7 +58,7 @@ export interface EnemyView {
 }
 
 /** Build on first use, then share: every body of a kind draws the same geometry, so views never dispose it. */
-function once<T>(make: () => T): () => T {
+export function once<T>(make: () => T): () => T {
 	let made: T | undefined;
 	return () => (made ??= make());
 }
@@ -67,7 +67,7 @@ const MODELS = { rusher: once(() => rusherModel()), 'weak-rusher': once(() => ru
 const critter = once(() => critterModel());
 
 /** A model in its own material, inside its cool outline. */
-function outlined(model: { body: BufferGeometry; outline: BufferGeometry }, material: MeshStandardMaterial): Group {
+export function inked(model: { body: BufferGeometry; outline: BufferGeometry }, material: MeshStandardMaterial): Group {
 	const g = new Group();
 	const body = new Mesh(model.body, material);
 	body.castShadow = true;
@@ -93,10 +93,10 @@ const TOP_WALK = 4.5;
 const SETTLE = 0.12;
 
 /** Seconds a shrugged-off hit shakes the body for, and how far it leans, in radians. */
-const SHRUG = { time: 0.22, lean: 0.38 } as const;
+export const SHRUG = { time: 0.22, lean: 0.38 } as const;
 
 /** The lean of the shake with `left` seconds to go: twice across, dying away, and upright at the end. */
-function shrugLean(left: number): number {
+export function shrugLean(left: number): number {
 	const t = Math.max(0, left) / SHRUG.time;
 	return Math.sin((1 - t) * Math.PI * 4) * SHRUG.lean * t;
 }
@@ -111,7 +111,16 @@ function spend(body: MeshStandardMaterial, shadow: Mesh): void {
 	shadow.visible = false;
 }
 
-export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: number): EnemyView {
+/** The two things that light a body from inside: the white of a hit, else the red of a wind-up, pulsing faster as the attack nears. */
+export function applyFlash(body: MeshStandardMaterial, flashing: boolean, telegraph: number | null): void {
+	body.emissive.setHex(flashing ? FLASH_WHITE : telegraph !== null ? TELL_RED : 0x000000);
+	body.emissiveIntensity = flashing || telegraph === null ? 1 : 0.5 + 0.5 * Math.abs(Math.sin(telegraph * telegraph * 18));
+}
+
+/** The kinds drawn here. The tank has a view of its own (tank-view.ts). */
+export type PlainKind = Exclude<EnemyKind, 'tank'>;
+
+export function createEnemyView(kind: PlainKind, radius: number, tellRadius: number): EnemyView {
 	const group = new Group();
 	group.name = `enemy:${kind}`;
 	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
@@ -124,10 +133,10 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	const legs: Mesh[] = [];
 
 	if (kind === 'caster') {
-		pose.add(outlined(MODELS.caster(), body));
+		pose.add(inked(MODELS.caster(), body));
 	} else {
 		const model = MODELS[kind]();
-		const figure = outlined(model, body);
+		const figure = inked(model, body);
 		figure.scale.setScalar(kind === 'weak-rusher' ? 0.85 : 1);
 		model.legs.forEach((geometry, i) => {
 			const leg = new Mesh(geometry, body);
@@ -190,20 +199,6 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 	let shrugLeft = 0;
 	let telegraph: number | null = null;
 
-	const applyEmissive = () => {
-		if (flashLeft > 0) {
-			body.emissive.setHex(FLASH_WHITE);
-			body.emissiveIntensity = 1;
-		} else if (telegraph !== null) {
-			// Pulses faster as the attack nears.
-			body.emissive.setHex(TELL_RED);
-			body.emissiveIntensity = 0.5 + 0.5 * Math.abs(Math.sin(telegraph * telegraph * 18));
-		} else {
-			body.emissive.setHex(0x000000);
-			body.emissiveIntensity = 1;
-		}
-	};
-
 	return {
 		group,
 		setTelegraph(progress) {
@@ -232,7 +227,7 @@ export function createEnemyView(kind: EnemyKind, radius: number, tellRadius: num
 		},
 		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
-			applyEmissive();
+			applyFlash(body, flashLeft > 0, telegraph);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
@@ -282,7 +277,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	struck.add(pose);
 	const reaction = new Reaction(struck, group, CRITTER_Y);
 	const model = critter();
-	const shell = outlined(model, body);
+	const shell = inked(model, body);
 	shell.scale.setScalar(radius);
 	const wings = [-1, 1].map((side) => {
 		const pivot = new Group();

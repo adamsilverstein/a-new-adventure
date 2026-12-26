@@ -3,8 +3,9 @@ import type { RoomDef, RoomStateDef } from '../types';
 import { prize, type RiverRoomContent } from './content';
 
 /**
- * The toll-keeper's house in the north-west corner, a road east towards the bridge, and the old ford's shallows under the north door. Two rushers on
- * the road. The ford door is barred from old-ford's side until the water falls or the bridge does.
+ * The toll-keeper's house in the north-west corner, a road east towards the bridge, and the old
+ * ford's shallows under the north door. A rusher on the road, by what looks like a wrecked ferry
+ * (#570). The ford door is barred from old-ford's side until the water falls or the bridge does.
  */
 const base: RoomStateDef = {
 	label: 'Toll house',
@@ -25,7 +26,7 @@ const base: RoomStateDef = {
 	],
 	spawns: [
 		{ id: 'toll-rusher-1', kind: 'rusher', x: -2.5, z: 4 },
-		{ id: 'toll-rusher-2', kind: 'rusher', x: 3.5, z: 3.5 },
+		{ id: 'toll-keelback', kind: 'tank', x: 1.2, z: 3.6 },
 	],
 };
 

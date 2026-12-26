@@ -4,6 +4,8 @@ import type { InputDevice } from '@core/input/input';
 import { bindingGlyph, capId, keyboardGlyph, type Cap } from './model';
 
 export type TeachDevice = InputDevice;
+/** A fighting lesson shown as one line until the heir has done it: sending a bolt back, breaking a tank open. */
+export type Lesson = 'deflect' | 'armour';
 export type TeachStep = 'move' | 'attack' | 'dash' | 'interact';
 
 export const TEACH_STEPS: readonly TeachStep[] = ['move', 'attack', 'dash', 'interact'];
@@ -97,7 +99,7 @@ export class TeachPanel {
 	private dashWaits = false;
 	/** Held only for room, not for something to read first: steps still tick while it is out of sight (#538). */
 	countsWhileHeld = false;
-	mode: 'none' | 'controls' | 'dash' | 'cast' | 'deflect' = 'none';
+	mode: 'none' | 'controls' | 'dash' | 'cast' | Lesson = 'none';
 
 	constructor(labels: Record<TeachStep, string>) {
 		this.root.className = 'hud-teach';
@@ -219,23 +221,24 @@ export class TeachPanel {
 		else this.castRow.replaceChildren(...parts.map((part) => (typeof part === 'string' ? part : capElement(part, name))));
 	}
 
-	/** One line on sending a bolt back, behind the Attack caps (named `name` where they are glyphs). Replaces whatever is up. */
-	showDeflect(keys: Cap[], device: TeachDevice, text: string, name: string): void {
+	/** One line on `lesson`, behind the caps that do it (each with its name, for where it is a glyph). Replaces whatever is up. */
+	showLesson(lesson: Lesson, keys: Cap[], device: TeachDevice, text: string, names: string[]): void {
 		this.lendDash();
-		this.mode = 'deflect';
+		this.mode = lesson;
 		this.left = DEFLECT_SECONDS;
+		// Drawn alike, so hud.css has one look for both.
 		this.root.dataset.mode = 'deflect';
 		delete this.castRow.dataset.done;
-		this.setDeflect(keys, device, text, name);
+		this.setLesson(keys, device, text, names);
 		this.root.hidden = this.yielding;
 	}
 
-	/** Redraw the deflect line for another device, with its time and its tick untouched. */
-	setDeflect(keys: Cap[], device: TeachDevice, text: string, name: string): void {
+	/** Redraw the lesson's line for another device, with its time and its tick untouched. */
+	setLesson(keys: Cap[], device: TeachDevice, text: string, names: string[]): void {
 		this.root.dataset.device = device;
 		const caps = document.createElement('span');
 		caps.className = 'hud-teach-keys';
-		caps.append(...keys.map((k) => capElement(k, name)));
+		caps.append(...keys.map((k, i) => capElement(k, names[i] ?? names[0])));
 		const label = document.createElement('span');
 		label.className = 'hud-teach-label';
 		label.textContent = text;
@@ -243,11 +246,11 @@ export class TeachPanel {
 	}
 
 	/**
-	 * The heir sent a bolt back: tick the deflect line off and let it go. Out of sight it is dropped instead,
+	 * The heir did what `lesson` says: tick its line off and let it go. Out of sight it is dropped instead,
 	 * so it doesn't come back already struck through (#393).
 	 */
-	deflected(): void {
-		if (this.mode !== 'deflect' || this.castRow.dataset.done) return;
+	learned(lesson: Lesson): void {
+		if (this.mode !== lesson || this.castRow.dataset.done) return;
 		if (this.yielding) return this.lineOver();
 		this.castRow.dataset.done = 'true';
 		this.left = Math.min(this.left, TEACH_DONE_SECONDS);
@@ -302,7 +305,7 @@ export class TeachPanel {
 	get text(): string | null {
 		if (this.root.hidden) return null;
 		if (this.mode === 'cast') return [...this.castRow.childNodes].map((node) => (node instanceof Element ? capText(node) : node.textContent)).join('');
-		if (this.mode === 'deflect') return rowText(this.castRow);
+		if (this.mode === 'deflect' || this.mode === 'armour') return rowText(this.castRow);
 		if (this.mode === 'dash') return rowText(this.rows.get('dash')!);
 		return [...this.rows.values()].map(rowText).join(', ');
 	}

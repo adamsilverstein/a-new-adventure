@@ -1,7 +1,7 @@
 import type { Vec2 } from '@core/types';
 import { HOME_EXIT_CALM, SPAWN_GRACE, TUNING, type EnemyKind, type EnemyTuning } from './tuning';
 
-export type BrainState = 'spawning' | 'idle' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'dead';
+export type BrainState = 'spawning' | 'idle' | 'chase' | 'telegraph' | 'lunge' | 'recover' | 'stagger' | 'open' | 'dead';
 
 /** One enemy's simulation state on the XZ plane. Pure data so the AI is unit-testable without Three. */
 export interface Brain {
@@ -30,6 +30,12 @@ export interface Brain {
 	calm: number;
 	/** Ranged: the spot a perched caster holds. It never closes or circles, and walks back here after a knockback. */
 	perch: Vec2 | null;
+	/** Its armour is on. Always false for a kind that wears none. */
+	armoured: boolean;
+	/** Times the armour has been knocked off. */
+	breaks: number;
+	/** While it is off: damage left before it goes back under early. */
+	nerve: number;
 }
 
 export interface BrainOptions {
@@ -65,6 +71,9 @@ export function createBrain(kind: EnemyKind, x: number, z: number, strafe: 1 | -
 		steady: 0,
 		calm,
 		perch: opts.perch && tuning.ranged ? { x, z } : null,
+		armoured: tuning.armour !== undefined,
+		breaks: 0,
+		nerve: 0,
 	};
 }
 
@@ -109,10 +118,18 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 	const dz = target ? target.z - b.z : 0;
 	const dist = Math.hypot(dx, dz);
 	const face = () => {
-		if (dist > 1e-6) {
+		if (dist <= 1e-6) return;
+		if (t.turn === undefined) {
 			b.fx = dx / dist;
 			b.fz = dz / dist;
+			return;
 		}
+		const from = Math.atan2(b.fx, b.fz);
+		const by = Math.atan2(dx, dz) - from;
+		const short = Math.atan2(Math.sin(by), Math.cos(by));
+		const to = from + Math.sign(short) * Math.min(t.turn * dt, Math.abs(short));
+		b.fx = Math.sin(to);
+		b.fz = Math.cos(to);
 	};
 	const move = (dirX: number, dirZ: number, speed: number) => {
 		b.x += dirX * speed * dt;
@@ -134,6 +151,15 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			if (b.timer <= 0) b.state = target ? 'chase' : 'idle';
 			return out;
 
+		case 'open':
+			b.timer -= dt;
+			if (b.timer > 0) return out;
+			// Back under, and held shut until it has slammed (armour.ts).
+			b.armoured = true;
+			b.steady = t.steady;
+			b.state = target ? 'chase' : 'idle';
+			return out;
+
 		case 'idle':
 			if (target && dist <= t.aggro && (b.calm <= 0 || dist <= HOME_EXIT_CALM.wake)) b.state = 'chase';
 			return out;
@@ -145,11 +171,15 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			}
 			face();
 			if (t.melee) {
-				if (dist <= (b.steady > 0 ? t.melee.answerRange : t.melee.range)) {
+				// A slow turner waits until the heir is in front of it.
+				const faced = t.turn === undefined || b.fx * dx + b.fz * dz >= dist * 0.8;
+				if (faced && dist <= (b.steady > 0 ? t.melee.answerRange : t.melee.range)) {
 					b.state = 'telegraph';
 					b.timer = t.telegraph;
 					out.push({ type: 'telegraph', durationMs: t.telegraph * 1000 });
-				} else move(b.fx, b.fz, t.speed);
+				} else if (t.turn === undefined) move(b.fx, b.fz, t.speed);
+				// It sidles straight at the heir, whichever way it has got round to facing.
+				else if (dist > t.melee.range * 0.7) move(dx / dist, dz / dist, t.speed);
 			} else if (t.ranged) {
 				const r = t.ranged;
 				if (b.perch) {
@@ -204,7 +234,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null): BrainActio
 			// One hit request per lunge, at its midpoint, so a dash away or sideways during the tell escapes.
 			if (!b.swung && b.timer <= m.lungeTime / 2) {
 				b.swung = true;
-				const ahead = t.radius * 0.8;
+				const ahead = m.ahead ?? t.radius * 0.8;
 				out.push({ type: 'attack', origin: { x: b.x + b.fx * ahead, z: b.z + b.fz * ahead }, direction: { x: b.fx, z: b.fz }, radius: m.hitRadius });
 			}
 			if (b.timer <= 0) {

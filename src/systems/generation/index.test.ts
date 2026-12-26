@@ -14,7 +14,7 @@ import type { RoomDeeds } from './rules';
 
 const DT = 1 / 60;
 
-function setup(storage = new MemoryStorage()) {
+function setup(storage = new MemoryStorage(), { title = false } = {}) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(storage, bus, 'test', 5);
 	const entities = new Entities();
@@ -24,7 +24,7 @@ function setup(storage = new MemoryStorage()) {
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	bus.on('run:started', ({ runId }) => Object.assign(run, newRunState(run.runsThisSession + 1), { runId }));
 	const debug = new Debug();
-	const ctx = { bus, kingdom, entities, run, time, debug, overlay: null } as unknown as GameContext;
+	const ctx = { bus, kingdom, entities, run, time, debug, overlay: null, options: { title } } as unknown as GameContext;
 	const system = createGenerationSystem();
 	system.init(ctx);
 	const step = (seconds: number) => {
@@ -57,6 +57,16 @@ describe('generation lifecycle', () => {
 		expect(s.types().filter((type) => type !== 'game:ready')).toEqual(['generation:started', 'run:started']);
 		expect(s.of('run:started')[0]).toMatchObject({ generation: 1, heirName: 'Aldric' });
 		expect(s.kingdom.get().inheritedChest).toMatchObject({ itemId: HEIRLOOM, opened: false });
+	});
+
+	it('waits for the title before the first run, with the save already brought up to date (#580)', () => {
+		const s = setup(undefined, { title: true });
+		s.bus.emit('game:ready', { seed: 5 });
+		expect(s.types()).not.toContain('generation:started');
+		expect(s.types()).not.toContain('run:started');
+		expect(s.kingdom.get().heir.look).toBeDefined();
+		s.bus.emit('title:closed', {});
+		expect(s.types().filter((type) => type.endsWith(':started'))).toEqual(['generation:started', 'run:started']);
 	});
 
 	it('gives each heir a look from the seed, aged by generation, and records it in the history', () => {

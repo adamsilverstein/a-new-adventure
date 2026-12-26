@@ -1,0 +1,29 @@
+# src/systems/title/ - owner #580
+
+The title screen: the game's name over a painted dusk, with the family walking a ridge towards the castle. The living heir leads, and up to five ancestors follow, newest first, fading towards silhouette. A new player sees one heir.
+
+It comes up on every normal load. `?skipIntro=1` skips it along with the generation card, and `?title=0` skips it alone.
+
+```mermaid
+sequenceDiagram
+    core->>generation: game:ready
+    generation->>generation: hand the save over, then wait
+    core->>title: game:ready
+    title->>title: read the save, show the title
+    title->>core: title:closed (simulation starts)
+    title->>generation: title:closed (card, first run)
+```
+
+| File | What |
+|---|---|
+| `index.ts` | The page, the keyboard and pad, and the start |
+| `model.ts` | Pure: who walks, what the buttons and lines say, what each key does |
+| `scene.ts` | The Three.js scene. Loaded with `@art/look` after the page is up, so neither is in the first load |
+| `title.css` | Layout. The colours, fonts and cloth are in `@art/ui` |
+
+- **Starting.** Any key starts, except Tab, the arrows, Escape, modifiers, shortcuts and function keys. So does any pad button but A (presses the focused button), B and the d-pad. The press is dropped before play starts, so the heir doesn't act on it.
+- **New kingdom** is only there for a family with something to lose. It asks in the band, with Keep focused, and uses `@core/reset` as the pause menu does, including its half second before Erase works.
+- **Settings** sends `menu:request`, and settings/ opens the pause menu over the title.
+- **No picture yet, or no WebGL:** `title.css` paints a plain dusk sky, and every button works.
+- **Reduced motion:** one still frame.
+- The lettering is `src/art/ui/logo.png`, made by `node art-spike/scripts/logo.mjs`.

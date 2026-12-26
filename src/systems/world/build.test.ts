@@ -6,6 +6,7 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
@@ -103,13 +104,15 @@ describe('buildRoom', () => {
 		});
 		expect(broken.map((m) => `${m.parent?.name}/${m.name}`)).toEqual([]);
 		// Rooms are centred on the origin. Every piece stands inside the walls, whose own centres are half a wall
-		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them.
+		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them. A landmark
+		// leans out over its wall, and the woods beyond are all outside.
+		const reach = (name: string) => (name === 'woods' ? WOODS_REACH + 1.5 : name.startsWith('wall:') ? 4.2 : 2);
 		const past = (x: number, z: number) => Math.max(Math.abs(x) - width / 2, Math.abs(z) - depth / 2);
 		const strays = room.group.children.filter((c) => {
 			const box = new Box3().setFromObject(c);
 			const drawn = box.isEmpty() ? 0 : Math.max(past(box.min.x, box.min.z), past(box.max.x, box.max.z));
 			// Written as "not within", so a NaN counts as a stray.
-			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= 2);
+			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= reach(c.name));
 		});
 		expect(strays.map((c) => c.name)).toEqual([]);
 		room.dispose();

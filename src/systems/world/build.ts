@@ -348,6 +348,17 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(mound);
 	}
 
+	if (def.area === 'forest' || def.area === 'river') {
+		const woods = kit.woods({ w: width, d: depth, h: WALL_HEIGHT.north, seed: seedOf('woods'), burnt, ...habitat });
+		woods.name = 'woods';
+		woods.traverse((o) => {
+			if (!(o instanceof Mesh)) return;
+			o.castShadow = false;
+			o.userData.noCutaway = true;
+		});
+		group.add(woods);
+	}
+
 	// Boundary walls with door openings cut out.
 	const landmarks = landmarkSpans();
 	for (const side of ['north', 'south', 'east', 'west'] as const) {

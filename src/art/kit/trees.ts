@@ -89,7 +89,7 @@ function addOvergrowth(p: Parts, x: number, z: number, r: number, h: number): vo
 	const turn = p.rng.next() * TAU;
 	const sleeve = shape('trees:sleeve', () => lumpy(new CylinderGeometry(0.86, 1.2, 1, 7, 1, true), 0.16, 9));
 	p.add(sleeve, { color: 0x3e6a30, top: 0x7ca048, tint: 0.16, at: [x, h * 0.16, z], rot: [0, turn, 0], scale: [r * 1.16, h * 0.32, r * 1.16] });
-	if (p.rng.next() < 0.5) addClump(p, [x + Math.sin(turn) * r * 0.5, h * 0.52, z + Math.cos(turn) * r * 0.5], { size: [r * 1.25, h * 0.26, r * 1.25], core: 0x1e4426, low: 0x2c6230, high: 0x5a9244, leaves: 14 });
+	if (p.rng.next() < 0.5) addClump(p, [x + Math.sin(turn) * r * 0.5, h * 0.52, z + Math.cos(turn) * r * 0.5], { size: [r * 1.25, h * 0.26, r * 1.25], core: 0x1e4426, low: 0x2c6230, high: 0x5a9244, leaves: 8 });
 }
 
 /** Grey beards of lichen hanging from a crown's edge. */
@@ -106,7 +106,7 @@ function addBeards(p: Parts, x: number, y: number, z: number, reach: number, cou
 function addOak(p: Parts, x: number, z: number, height: number, crown: number, ramp: LeafRamp, rich: boolean): void {
 	const trunkH = height * 0.42;
 	const r = 0.17 + crown * 0.13;
-	const leaves = rich ? 30 : 18;
+	const leaves = rich ? 30 : 15;
 	addTrunk(p, x, z, r, trunkH + crown * 0.2, { top: 0.74, roots: 1.15 });
 	const arms = rich ? 6 : 4;
 	const start = p.rng.next() * TAU;
@@ -234,13 +234,13 @@ export function addSpecies(p: Parts, kind: Species, x: number, z: number, height
 			addLeafyTree(p, x, z, height, crown, rich ? 7 : 4, rich ? 34 : 20, { ramp: p.rng.next() < 0.11 ? RUSSET : cool(SUMMER) });
 			break;
 		case 'oak':
-			addOak(p, x, z, height * 0.94, crown * 1.12, cool(OAK), rich);
+			addOak(p, x, z, height * 0.94, crown * (rich ? 1.12 : 0.95), cool(OAK), rich);
 			break;
 		case 'birch':
 			addBirch(p, x, z, height * 1.06, crown, cooled(BIRCH, wild * 0.5), rich);
 			break;
 		case 'cedar':
-			addCedar(p, x, z, height * 1.02, crown * 1.05, cool(CEDAR), rich);
+			addCedar(p, x, z, height * 1.02, crown * (rich ? 1.05 : 0.98), cool(CEDAR), rich);
 			break;
 		case 'poplar':
 			addPoplar(p, x, z, height * 1.05, crown, cool(SUMMER), rich);
@@ -249,7 +249,7 @@ export function addSpecies(p: Parts, kind: Species, x: number, z: number, height
 			addAlder(p, x, z, height, crown, cool(ALDER), rich);
 			break;
 		case 'apple':
-			addApple(p, x, z, height * 0.9, crown * 1.1, cooled(ORCHARD, wild * 0.5), { color: 0x4a4038, top: 0x8a7c6a }, rich);
+			addApple(p, x, z, height * 0.9, crown * (rich ? 1.1 : 0.98), cooled(ORCHARD, wild * 0.5), { color: 0x4a4038, top: 0x8a7c6a }, rich);
 			break;
 		case 'fir':
 			addTrunk(p, x, z, 0.12 + crown * 0.08, height * 0.4, { top: 0.6, roots: 1.1 });
@@ -277,7 +277,7 @@ export function addSpecies(p: Parts, kind: Species, x: number, z: number, height
 			break;
 	}
 	if (mossy) addOvergrowth(p, x, z, kind === 'birch' || kind === 'alder' ? 0.2 : 0.13 + crown * 0.1, height * 0.5);
-	if (wild > 0.35 && kind !== 'birch' && kind !== 'poplar' && kind !== 'apple' && p.rng.next() < wild * 0.7) addBeards(p, x, height * (kind === 'snag' ? 0.62 : 0.5), z, crown * 0.8, rich ? 6 : 4);
+	if (wild > 0.35 && kind !== 'birch' && kind !== 'poplar' && kind !== 'apple' && p.rng.next() < wild * 0.7) addBeards(p, x, height * (kind === 'snag' ? 0.62 : 0.5), z, crown * 0.8, rich ? 6 : 3);
 }
 
 /** Bushes, told apart by outline: a round one, a spiky holly, bracken, one in flower, a low creeper. */
@@ -312,7 +312,7 @@ export function addShrub(p: Parts, kind: Bush, x: number, z: number, [rx, h, rz]
 			// Long fronds arching out of a dark heart.
 			const ramp = cooled(BRACKEN, wild * 0.7);
 			p.add(shape('trees:heart', () => lumpy(new IcosahedronGeometry(0.8, 0), 0.14, 21)), { color: ramp.shade, top: ramp.low, at: [x, h * 0.28, z], scale: [rx * 0.7, h * 0.42, rz * 0.7] });
-			const n = 13;
+			const n = leaves < 14 ? 8 : 13;
 			const turn = p.rng.next() * TAU;
 			for (let i = 0; i < n; i++) {
 				const a = turn + ((i + p.rng.next() * 0.4) / n) * TAU;
@@ -329,7 +329,7 @@ export function addShrub(p: Parts, kind: Bush, x: number, z: number, [rx, h, rz]
 				const up = 0.35 + p.rng.next() * 0.55;
 				const flat = Math.sqrt(1 - up * up);
 				const color = bloom[i % 3 ? 0 : 1]!;
-				p.add(shape('trees:bloom', () => new IcosahedronGeometry(1, 0)), { color: scaled(color, 0.8), top: color, at: [x + Math.sin(a) * rx * flat, h * (0.42 + up * 0.58), z + Math.cos(a) * rz * flat], scale: [0.085, 0.06, 0.085] });
+				p.add(shape('trees:bloom', () => new OctahedronGeometry(1, 0)), { color: scaled(color, 0.8), top: color, at: [x + Math.sin(a) * rx * flat, h * (0.42 + up * 0.58), z + Math.cos(a) * rz * flat], scale: [0.085, 0.06, 0.085] });
 			}
 		}
 	}

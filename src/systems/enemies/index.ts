@@ -17,7 +17,7 @@ import { createCritterView, createEnemyView, createShotView, createSwarmTellView
 const BODY_Y = 0.6;
 const SHOT_Y = 1;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
-const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, heavyFrom: 7 } as const;
+const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
 const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
 /** Swarm critters hover higher than they are wide. */
 const CRITTER_Y = 0.75;
@@ -135,7 +135,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							view.shrug();
 							return 'shrugged';
 						}
-						view.flash();
+						view.flash(blowOf(hit));
 						if (answer === 'broke') breakArmour(enemy, hit.direction);
 						return;
 					}
@@ -166,13 +166,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return world.createCollider(rapier.ColliderDesc.cylinder(h, radius).setTranslation(x, h, z).setCollisionGroups(groups(Layer.enemy, Layer.player)));
 	}
 
-	/** A dash strike got through: the boat comes off in splinters. The biggest moment of the fight, so time stops for it. */
+	/** A dash strike got through: the boat comes off in splinters. juice/ makes it the biggest blow in the game. */
 	function breakArmour(e: Enemy, direction: { x: number; z: number }): void {
 		const position = { x: e.brain.x, y: BODY_Y, z: e.brain.z };
 		e.tank?.breakOpen(direction, e.brain.breaks);
 		ctx.bus.emit('enemy:armour-broken', { id: e.id, kind: e.brain.kind, roomId: e.roomId, position });
-		ctx.bus.emit('fx:hitstop', { frames: 6 });
-		ctx.bus.emit('fx:shake', { strength: 0.35, durationMs: 220 });
 		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
 	}
 
@@ -272,7 +270,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		enemy.solid = null;
 		if (hit) {
 			const heavy = hit.knockback > THROW.heavyFrom;
-			enemy.view.die(blowOf(hit), roomToFall(enemy.view, hit, enemy.brain.tuning.radius, heavy ? THROW.heavy : THROW.light));
+			enemy.view.die(blowOf(hit), roomToFall(enemy.view, hit, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
 			dying.push({ view: enemy.view, puffed: false, size: 1 });
 		} else {
 			enemy.view.group.removeFromParent();

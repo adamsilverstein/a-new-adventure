@@ -22,7 +22,7 @@ import type { EnemyKind } from './tuning';
  * The tell is also a closing ring and a squash, so it reads without colour.
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
-export const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
+export const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false, fog: false });
 export const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
@@ -36,7 +36,7 @@ export const RING_Y = 0.07;
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
 /** Seconds a struck body shows white: two or three frames, so the recoil it covers can be seen. */
-const FLASH = 0.045;
+export const FLASH = 0.045;
 /** A beaten body as it goes to dust. */
 const SPENT = 0x2a2334;
 
@@ -103,10 +103,10 @@ export function shrugLean(left: number): number {
 
 /** Height a walking enemy's body turns about when struck. */
 const MIDDLE = 0.6;
-const NO_BLOW: Blow = { x: 0, z: 1, knockback: 0 };
+export const NO_BLOW: Blow = { x: 0, z: 1, knockback: 0 };
 
 /** A beaten body's last drawings: a dark shape in the dust, with no shadow. */
-function spend(body: MeshStandardMaterial, shadow: Mesh): void {
+export function spend(body: MeshStandardMaterial, shadow: Mesh): void {
 	body.color.setHex(SPENT);
 	shadow.visible = false;
 }

@@ -3,8 +3,9 @@ import { type Inked, KEELBACK, type KeelbackModel, keelbackModel } from '@art/cr
 import { materials } from '@art/materials';
 import { WARNING_ORDER } from '@art/strokes';
 import type { Brain } from './ai';
+import { Reaction } from './reaction';
 import type { EnemyTuning } from './tuning';
-import { applyFlash, type EnemyView, inked, once, RING_Y, ringGeometry, SHADOW, shadowGeometry, shrugLean, SHRUG, TELL } from './views';
+import { applyFlash, type EnemyView, FLASH, inked, NO_BLOW, once, RING_Y, ringGeometry, SHADOW, shadowGeometry, shrugLean, spend, SHRUG, TELL } from './views';
 
 const model = once<KeelbackModel>(() => keelbackModel());
 
@@ -16,8 +17,8 @@ export function prepareTankModel(): void {
 const GLASS = new MeshBasicMaterial({ vertexColors: true });
 const POOL = new MeshBasicMaterial({ color: 0xff9a3c, vertexColors: true, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false });
 // Pale, and a pale line inside the red rim: red on grass is one grey without colour, and these are lit in the darkest room.
-const ZONE = new MeshBasicMaterial({ color: 0xffb98a, transparent: true, opacity: 0.42, depthWrite: false });
-const LIP = new MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.95, depthWrite: false });
+const ZONE = new MeshBasicMaterial({ color: 0xffb98a, transparent: true, opacity: 0.42, depthWrite: false, fog: false });
+const LIP = new MeshBasicMaterial({ color: 0xfff0d0, transparent: true, opacity: 0.95, depthWrite: false, fog: false });
 const lipGeometry = new RingGeometry(0.93, 0.965, 48);
 /** Bright in the middle, nothing at the edge. */
 const poolGeometry = once(() => {
@@ -28,6 +29,9 @@ const poolGeometry = once(() => {
 	return g;
 });
 
+/** Height the crab's body turns about when struck, and how hard it takes a blow: it is far heavier than a rusher. */
+const MIDDLE = 0.7;
+const HEFT = 0.15;
 const SPLINTERS = 11;
 const SPLINTER_LIFE = 0.95;
 /** The heir's body, which the slam only has to touch: the ring marks where standing is safe. */
@@ -99,8 +103,11 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	group.name = 'enemy:tank';
 	const flesh = materials.vertex.clone();
 	const wood = materials.vertex.clone();
+	const struck = new Group();
+	group.add(struck);
 	const figure = new Group();
-	group.add(figure);
+	struck.add(figure);
+	const reaction = new Reaction(struck, group, MIDDLE);
 
 	const piece = (p: Inked, material: MeshStandardMaterial): Group => inked(p, material);
 	const crab = piece(m.crab, flesh);
@@ -207,6 +214,7 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	let flashLeft = 0;
 	let shrugLeft = 0;
 	let dying = -1;
+	let fallen = false;
 	let clock = 0;
 	let walked = 0;
 	let gait = 0;
@@ -217,9 +225,8 @@ export function createTankView(tuning: EnemyTuning): TankView {
 
 	return {
 		group,
-		/** The crab has folded up, under the last of its boat. */
 		get dust() {
-			return dying >= SPLINTER_LIFE * 0.4;
+			return reaction.dust;
 		},
 		follow(b) {
 			name = poseFor(b);
@@ -233,8 +240,10 @@ export function createTankView(tuning: EnemyTuning): TankView {
 			zone.scale.setScalar(Math.max(0.01, safe * progress));
 			ring.scale.setScalar(safe + (1 - progress) * 1.4);
 		},
-		flash() {
-			flashLeft = 0.09;
+		/** Only a bare crab is ever flashed: its boat takes the rest (`shrug`). */
+		flash(blow) {
+			flashLeft = FLASH;
+			if (blow) reaction.hit({ ...blow, knockback: blow.knockback * HEFT });
 		},
 		shrug() {
 			shrugLeft = SHRUG.time;
@@ -245,7 +254,7 @@ export function createTankView(tuning: EnemyTuning): TankView {
 			hulls.forEach((h, i) => (h.visible = i === Math.min(breaks, hulls.length - 1)));
 			swing = 1.2;
 		},
-		animate(realDt, spawnProgress) {
+		animate(realDt, spawnProgress, frozen = false) {
 			clock += realDt;
 			flashLeft = Math.max(0, flashLeft - realDt);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
@@ -290,19 +299,24 @@ export function createTankView(tuning: EnemyTuning): TankView {
 
 			if (dying >= 0) {
 				dying += realDt;
-				const t = dying / SPLINTER_LIFE;
-				// The crab folds up while its boat is still coming down.
-				figure.scale.setScalar(Math.max(0, 1.08 - Math.max(0, t - 0.12) * 2.4));
-				shadow.visible = pool.visible = t < 0.4;
-				return t < 1;
+				// Thrown on its back and gone to dust while the last of its boat is still coming down.
+				fallen ||= !reaction.update(realDt, frozen);
+				if (reaction.dust) spend(flesh, shadow);
+				pool.visible = !reaction.dust;
+				figure.visible = !fallen;
+				return !fallen || dying < SPLINTER_LIFE;
 			}
+			reaction.update(realDt, frozen);
 			figure.scale.setScalar(0.3 + 0.7 * Math.min(1, spawnProgress));
 			return true;
 		},
-		die() {
+		die(blow = NO_BLOW, room = 0) {
 			dying = 0;
 			this.setTelegraph(null);
-			flashLeft = 0.09;
+			flashLeft = FLASH;
+			shrugLeft = 0;
+			figure.scale.setScalar(1);
+			reaction.kill(blow, room);
 			burst(0, 0);
 			hinge.visible = false;
 		},

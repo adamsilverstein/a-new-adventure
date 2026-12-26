@@ -48,6 +48,8 @@ export function createJuiceSystem(): GameSystem {
 	let warm = 0;
 	/** The way the last blow on an enemy went: `enemy:died` follows its `enemy:hit` and doesn't say. */
 	let lastBlow: Vec3 = UP;
+	/** The enemy whose armour just came off: the `enemy:hit` that did it comes next. */
+	let broken: string | null = null;
 	const shake = new Shake(MAX_SHAKE);
 	const scuffs = new ScuffLayer();
 	const lastSound = new Map<SoundId, number>();
@@ -68,14 +70,15 @@ export function createJuiceSystem(): GameSystem {
 		return ctx.settings.get().screenShake * (prefersReducedMotion() ? REDUCED_MOTION_SHAKE : 1);
 	}
 
-	function hitStop(frames: number): void {
+	function hitStop(frames: number, sure = false): void {
 		if (frames <= 0) return;
 		// Blows that land in one step share one pause, so only the longest is paid for.
 		if (pauseTick !== ctx.time.tick) {
 			pauseTick = ctx.time.tick;
 			pausedFor = 0;
 		}
-		const extra = pauses.take(frames - pausedFor);
+		const given = pauses.take(frames - pausedFor);
+		const extra = sure ? frames - pausedFor : given;
 		stats.hitStops++;
 		if (extra <= 0) return;
 		pausedFor += extra;
@@ -143,7 +146,7 @@ export function createJuiceSystem(): GameSystem {
 	function play(id: RecipeId, at: Vec3, direction: Vec3 = UP, scale = 1, o: Overrides = {}): void {
 		const r: Recipe = RECIPES[id];
 		stats.impacts++;
-		if (r.hitStop) hitStop(Math.round(r.hitStop * Math.min(1.5, Math.max(0.5, scale))));
+		if (r.hitStop) hitStop(Math.round(r.hitStop * Math.min(1.5, Math.max(0.5, scale))), r.sure);
 		if (r.shake) shake.add(r.shake * scale);
 		if (r.kick) shake.kick(direction, r.kick * Math.min(1.5, scale));
 		if (r.mark && o.mark !== false) marks.show(r.mark.kind, contact(at, direction), direction, r.mark.scale * Math.min(1.2, Math.max(0.7, scale)), ctx.camera);
@@ -217,12 +220,15 @@ export function createJuiceSystem(): GameSystem {
 				}),
 				// A swarm critter's own flash or shake answers a hit, and its death shares the tick's budget like a row of
 				// pots, so a swing or dash through the cloud doesn't stack. A killing blow is never a shrug.
-				bus.on('enemy:hit', ({ kind, amount, remaining, position, direction, shrugged }) => {
+				bus.on('enemy:armour-broken', ({ id }) => (broken = id)),
+				bus.on('enemy:hit', ({ id, kind, amount, remaining, position, direction, shrugged }) => {
 					lastBlow = direction;
 					if (kind === 'swarm') return;
-					const recipe = shrugged && remaining > 0 ? 'shrugged' : amount >= HEAVY_DAMAGE ? 'enemyHitHeavy' : 'enemyHit';
+					const broke = broken === id;
+					broken = null;
+					const recipe = broke ? 'armourBroken' : shrugged && remaining > 0 ? 'shrugged' : amount >= HEAVY_DAMAGE ? 'enemyHitHeavy' : 'enemyHit';
 					// A killing blow gets the kill's mark, which comes right after.
-					play(recipe, position, direction, 1, { mark: remaining > 0 });
+					play(recipe, position, direction, 1, { mark: broke || remaining > 0 });
 				}),
 				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
 				bus.on('spell:attack', ({ origin, direction, burns }) => {

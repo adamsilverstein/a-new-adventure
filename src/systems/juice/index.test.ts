@@ -13,6 +13,7 @@ import { PerspectiveCamera, Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createJuiceSystem } from '.';
 import { MAX_SCUFFS_PER_ROOM } from './recipes';
+import { RECIPES } from './recipes';
 
 interface JuiceState {
 	trauma: number;
@@ -182,6 +183,23 @@ describe('juice system', () => {
 		expect(shrug!).toBeLessThan(hit!);
 		expect(hit!).toBeLessThan(heavy!);
 		expect(heavy!).toBeLessThan(kill!);
+	});
+
+	it('makes armour coming off the biggest blow of all, even after a flurry', () => {
+		for (let i = 0; i < 6; i++) {
+			t.time.tick++;
+			enemyHit({ amount: 2 });
+		}
+		while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+		t.time.tick++;
+		t.bus.emit('enemy:armour-broken', { id: 'forest:t', kind: 'tank', roomId: 'village', position: { x: 0, y: 0.6, z: 0 } });
+		enemyHit({ id: 'forest:t', kind: 'tank', amount: 2 });
+		expect(t.state().marks).toContain('break');
+		expect(t.state().lastHitStop).toBeGreaterThan(RECIPES.enemyDied.hitStop);
+		// The next hit on it is an ordinary one.
+		t.time.tick++;
+		enemyHit({ id: 'forest:t', kind: 'tank' });
+		expect(t.state().marks.filter((m) => m === 'break')).toHaveLength(1);
 	});
 
 	it('shares one pause between blows in a step, and trims a flurry through a big group', () => {

@@ -26,6 +26,8 @@ export type DebrisMaterial = 'pot' | 'crate' | 'stone' | 'bone';
  */
 export interface Recipe {
 	hitStop?: number;
+	/** The pause is never trimmed by the budget. */
+	sure?: true;
 	/** Shake trauma added, 0-1. */
 	shake?: number;
 	/** Metres the view jolts along the blow. It holds through the hit-stop, then springs back. */
@@ -45,7 +47,7 @@ export type SparkKind = 'dust' | 'hit' | 'gold' | 'pickup' | 'blood';
 
 /**
  * Tuning lives here so feel passes touch one file. Hit-stop, kick and mark are one scale of weight, in
- * this order: shrugged, hit, heavy hit, kill, with the heir hurt as heavy as a kill. Hit-stop is in
+ * this order: shrugged, hit, heavy hit, kill, armour knocked off, with the heir hurt as heavy as a kill. Hit-stop is in
  * fixed frames before the pause budget (pause.ts) trims a flurry.
  */
 export const RECIPES = {
@@ -99,6 +101,19 @@ export const RECIPES = {
 		sound: 'hit',
 		rumble: { strong: 0.55, weak: 0.6, durationMs: 110 },
 		flash: 0.8,
+	},
+	/** A tank's armour knocked off: the biggest blow the heir lands. The splintering sound and the flying boat are enemies/'. */
+	armourBroken: {
+		hitStop: 9,
+		sure: true,
+		shake: 0.5,
+		kick: 0.32,
+		mark: { kind: 'break', scale: 1 },
+		debris: { count: 10, speed: 7, material: 'crate' },
+		sparks: { kind: 'hit', count: 26 },
+		sound: 'hit',
+		rumble: { strong: 0.9, weak: 0.8, durationMs: 240 },
+		flash: 1.2,
 	},
 	/** A hit an enemy shrugged off: dull and dusty where a hit that staggers is bright, so the two read apart. */
 	shrugged: {

@@ -12,6 +12,7 @@ import {
 import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/creatures/index';
 import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
+import { hiddenShape, showHidden } from './hidden';
 import type { EnemyKind } from './tuning';
 
 /**
@@ -40,6 +41,8 @@ export interface EnemyView {
 	flash(): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
+	/** Show its shape through what stands in front of it, red through a wind-up. Call after `setTelegraph`. */
+	hidden?(on: boolean): void;
 	/** Real-time animation: flash fade, spawn fade-in, death pop. Returns false once a death pop has finished. */
 	animate(realDt: number, spawnProgress: number): boolean;
 	die(): void;
@@ -107,12 +110,13 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	const pose = new Group();
 	group.add(pose);
 	const legs: Mesh[] = [];
+	const through = hiddenShape(MODELS[kind]().outline);
 
 	if (kind === 'caster') {
-		pose.add(inked(MODELS.caster(), body));
+		pose.add(inked(MODELS.caster(), body).add(through));
 	} else {
 		const model = MODELS[kind]();
-		const figure = inked(model, body);
+		const figure = inked(model, body).add(through);
 		figure.scale.setScalar(kind === 'weak-rusher' ? 0.85 : 1);
 		model.legs.forEach((geometry, i) => {
 			const leg = new Mesh(geometry, body);
@@ -196,6 +200,9 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
+		hidden(on) {
+			showHidden(through, on, telegraph !== null);
+		},
 		animate(realDt, spawnProgress) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
@@ -214,6 +221,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		},
 		die() {
 			dying = 0;
+			through.visible = false;
 			ring.visible = false;
 			flashLeft = 0.09;
 		},
@@ -241,7 +249,8 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	pose.position.y = CRITTER_Y;
 	group.add(pose);
 	const model = critter();
-	const shell = inked(model, body);
+	const through = hiddenShape(model.outline);
+	const shell = inked(model, body).add(through);
 	shell.scale.setScalar(radius);
 	const wings = [-1, 1].map((side) => {
 		const pivot = new Group();
@@ -277,6 +286,9 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		},
 		shrug() {
 			shrugLeft = SHRUG.time;
+		},
+		hidden(on) {
+			showHidden(through, on, telegraph !== null);
 		},
 		animate(realDt, spawnProgress) {
 			clock += realDt;
@@ -314,6 +326,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		},
 		die() {
 			dying = 0;
+			through.visible = false;
 			flashLeft = 0.09;
 		},
 		dispose() {

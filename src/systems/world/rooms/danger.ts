@@ -22,7 +22,8 @@ export type DangerSlots = Record<RoomArea, readonly (readonly DangerSlot[])[]>;
 export const DANGER_SLOTS: DangerSlots = {
 	// Nothing heals on the road north, so the village grows last and least.
 	village: [[], [], [{ kinds: ['weak-rusher'] }], []],
-	forest: [[], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
+	// Level 1 can come from two finds alone, before the stag, so the forest starts small.
+	forest: [[], [{ kinds: ['weak-rusher'] }], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
 	river: [[], [{ kinds: ['caster', 'rusher'] }], [{ kinds: ['rusher', 'caster'] }], [{ kinds: ['swarm', 'rusher', 'caster'], count: 4 }]],
 	castle: [[]],
 };
@@ -94,8 +95,9 @@ function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
  */
 export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number, seed: number, slots: DangerSlots = DANGER_SLOTS): SpawnDef[] {
 	const state = room.states[stateId] ?? room.states.base;
-	if (level <= 0 || room.gentle || room.onboarding || !state.spawns.length || state.spawns.some((s) => s.kind === 'guardian')) return [];
-	const wanted = slots[room.area].slice(0, level + 1).flat();
+	const grown = level - (room.dangerDelay ?? 0);
+	if (grown <= 0 || room.gentle || room.onboarding || !state.spawns.length || state.spawns.some((s) => s.kind === 'guardian')) return [];
+	const wanted = slots[room.area].slice(0, grown + 1).flat();
 	if (!wanted.length) return [];
 
 	const floor = floorSpots(room, state);

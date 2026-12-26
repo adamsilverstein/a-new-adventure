@@ -168,6 +168,8 @@ export interface RoomDef {
 	map?: { x: number; y: number };
 	/** Stays as authored however dangerous the kingdom grows (see danger.ts). Teaching rooms always do. */
 	gentle?: boolean;
+	/** Danger levels this room lags behind the kingdom, for a room that already costs a new heir about two hits as authored. */
+	dangerDelay?: number;
 	/** Wordless onboarding beat this room teaches, if any. */
 	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';
 }

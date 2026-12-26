@@ -3,7 +3,7 @@ import { DANGER, dangerLevel } from '../src/core/danger';
 import { newKingdom } from '../src/core/kingdom';
 import { ROOMS } from '../src/systems/world/rooms';
 import { gotoGame, test } from './game';
-import { arrival, DODGER, FAMILIES, flowField, HEIRS, legs, MASHER, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family } from './river-bot';
+import { arrival, DODGER, FAMILIES, flowField, HEIRS, learned, leaver, legs, MASHER, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family, type Heir } from './river-bot';
 
 /**
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
@@ -20,7 +20,11 @@ const OUT = process.env.DANGER_HITS_OUT ?? 'docs/pr-media/569/hits';
 const ONLY = process.env.DANGER_HITS_ROOMS?.split(',');
 /** `family:heir` pairs, comma separated, to measure just those. */
 const ONLY_PAIRS = process.env.DANGER_HITS_PAIRS?.split(',');
+const ONLY_HEIRS = process.env.DANGER_HITS_HEIRS?.split(',');
 const ONLY_FAMILIES = process.env.DANGER_HITS_FAMILIES?.split(',');
+
+/** A tank room is played by each heir three times: having missed the dash strike's hint, having read it, and having missed it but walking away in time (#611). DANGER_HITS_HEIRS narrows it. */
+const heirsFor = (heirs: Heir[], room: string): Heir[] => (ROOMS[room]!.states.base.spawns.some((s) => s.kind === 'tank') ? [...heirs, ...heirs.map(learned), ...heirs.map(leaver)] : heirs).filter((h) => !ONLY_HEIRS || ONLY_HEIRS.includes(h.id));
 
 const levelOf = (f: Family): number =>
 	dangerLevel({ ...newKingdom('k', 1), items: f.finds, seals: Object.fromEntries(f.seals.map((id) => [id, { broken: true, generation: 1, heirName: 'A', outcome: 'spared' as const }])) });
@@ -47,7 +51,7 @@ for (const leg of [...legs('forest'), ...legs('river')]) {
 			if (level === 0 && room.area === 'river') continue;
 			for (const grown of level === 0 || process.env.DANGER_HITS_GROWN ? [true] : [false, true])
 				// The slow beginner is measured where one can be: at the low levels.
-				for (const heir of [...HEIRS, ...(level < 2 ? [SLOW_HEIR] : []), ...(process.env.DANGER_HITS_STYLES ? [MASHER, DODGER] : [])]) {
+				for (const heir of heirsFor([...HEIRS, ...(level < 2 ? [SLOW_HEIR] : []), ...(process.env.DANGER_HITS_STYLES ? [MASHER, DODGER] : [])], leg.room)) {
 					if (ONLY_PAIRS && !ONLY_PAIRS.includes(`${family.id}:${heir.id}`)) continue;
 					for (const seed of SEEDS) {
 						await gotoGame(page, `/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=danger-${leg.room}`);

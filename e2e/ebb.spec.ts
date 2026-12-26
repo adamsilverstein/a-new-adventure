@@ -4,7 +4,7 @@ import { bootGame, expect, test, type GameHook } from './game';
 /** The river draws back (#588): the event from its first sign to the river's return, and every way it can be cut short. */
 
 type Hook = GameHook & {
-	ebb: { armed: string | null; phase: string | null; t: number; head: number | null; opened: boolean; hurt: boolean; carried: boolean; last: number | null; seen: Record<string, number>; stage: { warm: boolean; drops: number; fish: number; wave: boolean } | null };
+	ebb: { armed: string | null; phase: string | null; t: number; head: number | null; opened: boolean; hurt: boolean; close: boolean; carried: boolean; last: number | null; seen: Record<string, number>; stage: { warm: boolean; drops: number; fish: number; wave: boolean } | null };
 	world: { falls: number };
 	emit(type: string, payload: unknown): void;
 	ctx: {
@@ -121,6 +121,39 @@ for (const [hearts, left] of [
 	});
 }
 
+test('the chase: nothing else to use, gold ahead of the crest, and a close escape marked once out', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-chase');
+	await playTo(page, 'open');
+	const got = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const { player, interactables } = g.ctx.entities as never as { player: { teleport(p: object): void }; interactables: { add(i: object): () => void } };
+		player.teleport({ x: 3.2, y: 0, z: -4.9 });
+		g.step(5);
+		g.press('interact', true);
+		g.step(2);
+		g.press('interact', false);
+		let used = 0;
+		interactables.add({ id: 'spec:lure', roomId: 'willow-gate', radius: 3, prompt: 'prompt.open', position: () => ({ x: 0, y: 0, z: -4 }), enabled: () => true, interact: () => used++ });
+		const drops: number[] = [];
+		g.ctx.bus.on('loot:dropped', ((d: { sourceId: string; position: { x: number } }) => void (d.sourceId === 'ebb:wave' && drops.push(d.position.x - g.ebb.head!))) as never);
+		while (g.ebb.phase !== 'wave') g.step(1);
+		player.teleport({ x: 0, y: 0, z: -4 });
+		g.press('interact', true);
+		g.step(2);
+		g.press('interact', false);
+		while (g.ebb.head! > -2) g.step(1);
+		const before = g.ebb.close;
+		player.teleport({ x: 0, y: 0, z: -2.9 });
+		for (let i = 0; i < 40 && !g.ebb.close; i++) g.step(1);
+		const close = g.ebb.close;
+		while (g.ebb.phase === 'wave') g.step(1);
+		return { used, flung: drops.length, before, close, hurt: g.ebb.hurt, hearts: g.hearts.hearts };
+	});
+	expect(got).toEqual({ used: 0, flung: expect.any(Number), before: false, close: true, hurt: false, hearts: 3 });
+	expect(got.flung).toBeGreaterThanOrEqual(3);
+});
+
 test('leaving, dying and pausing in the middle of it all leave a river that runs', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-cut-short');
@@ -149,8 +182,10 @@ test('leaving, dying and pausing in the middle of it all leave a river that runs
 	await game(page, (g) => {
 		g.do('enterRoom', 'willow-gate', 'east');
 		g.do('clearEnemies');
-		g.do('armEbb');
 	});
+	// What it left lies there for the rest of this life.
+	await page.waitForFunction(() => (window.__game as Hook).ctx.scene.getObjectByName('ebb:leavings'));
+	await game(page, (g) => g.do('armEbb'));
 	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
 	await playTo(page, 'open');
 	const died = await game(page, (g) => {

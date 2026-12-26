@@ -65,8 +65,10 @@ export const EBB = {
 	ahead: 9,
 	/** The gold stops short of here, metres from the bed's west end: past it a willow leans over the bank, and the way out can't be seen. */
 	shy: 4.2,
-	/** Metres from the crest that make a close escape. */
-	close: 4.4,
+	/** A close escape: seconds since the heir got out as the crest comes this near them along the bank, metres, and how far up it they may be. */
+	justOut: 0.9,
+	close: 2.4,
+	reaches: 2,
 	/** Steps the moment after it drags for. */
 	drag: 5,
 	/** Lives between one and the next. */

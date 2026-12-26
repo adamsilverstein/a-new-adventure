@@ -28,8 +28,8 @@ interface Ebb {
 	/** Times the wave has thrown gold up ahead of it, and seconds to the next. */
 	flung: number;
 	fling: number;
-	/** On the bed a step ago. */
-	down: boolean;
+	/** Seconds since the heir was last on the bed. */
+	out: number;
 	/** Got out with the crest at their heels: steps of the slow moment left, or null before it. */
 	slow: number | null;
 }
@@ -90,7 +90,7 @@ export function createEbbSystem(): GameSystem {
 	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
 		armed = null;
 		const { generation } = ctx.kingdom.get();
-		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0, flung: 0, fling: 0, down: false, slow: null };
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
 		slice().last = generation;
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -291,21 +291,20 @@ export function createEbbSystem(): GameSystem {
 		ctx.bus.emit('loot:wash', { x0: Math.max(x0, head + EBB.lag), x1, z0, z1: z1 - 0.2 });
 		fling(e, dt);
 		if (caught(p.position, head, clock.reach)) return seize(e);
-		escape(e);
+		escape(e, dt);
 	}
 
-	/** Out of the bed as the crest goes by: it comes down over them, and time drags for a moment. */
-	function escape(e: Ebb): void {
+	/** Only just out as the crest goes by: it breaks over them, and time drags for a moment. */
+	function escape(e: Ebb, dt: number): void {
 		const { position } = heir()!;
-		const { clock } = e;
-		const down = onBed(position, clock.reach);
-		const gap = crestAt(clock.head(), Math.min(position.z, clock.reach.z1), clock.reach) - position.x;
-		if (e.slow === null && e.down && !down && !e.hurt && gap > 0 && gap < EBB.close) {
+		const { reach } = e.clock;
+		e.out = onBed(position, reach) ? 0 : e.out + dt;
+		const gap = crestAt(e.clock.head(), reach.z1, reach) - position.x;
+		if (e.slow === null && !e.hurt && e.out > 0 && e.out < EBB.justOut && gap > 0 && gap < EBB.close && position.z < reach.z1 + EBB.reaches) {
 			e.slow = EBB.drag;
 			if (!prefersReducedMotion()) stage?.drench(position.x, position.z);
 			ctx.bus.emit('fx:rumble', { strong: 0.6, weak: 0.4, durationMs: 260 });
 		}
-		e.down = down;
 		if (!e.slow) return;
 		e.slow--;
 		ctx.bus.emit('fx:hitstop', { frames: 2 });
@@ -412,6 +411,7 @@ export function createEbbSystem(): GameSystem {
 				head: ebb?.clock.head() ?? null,
 				opened: ebb?.opened ?? false,
 				hurt: ebb?.hurt ?? false,
+				close: ebb ? ebb.slow !== null : false,
 				carried: !!ebb?.carry,
 				stage: stage?.stats() ?? null,
 				...slice(),

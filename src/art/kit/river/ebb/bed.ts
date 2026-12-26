@@ -50,7 +50,7 @@ function heights({ water, banks, stones }: StreamLayout, { x0, x1, z0 }: EbbReac
 		const bars = (patches(x, z * 1.6, seed, 1.9) - 0.5) * 0.34 + Math.sin(x * 2.3 + z * 1.1 + seed) * 0.035;
 		let y = -(EDGE + (DEEP - EDGE) * k) + bars * k;
 		// Heaped up round the stones that stand in the shallows.
-		for (const s of stones) y = Math.max(y, -0.17 - Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) * 1.15);
+		for (const s of stones) y = Math.max(y, -0.17 - Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r) * 0.85);
 		return y;
 	};
 }

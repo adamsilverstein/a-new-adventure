@@ -31,7 +31,7 @@ export const ringGeometry = new RingGeometry(0.92, 1, 40);
 export const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = flameGeometry();
 
-/** Clear of river water, which bobs up to 0.055 (world/build.ts) and would hide a lower ring. */
+/** Clear of a stream's water, which bobs up to 0.055 (world/build.ts) and would hide a lower ring. */
 export const RING_Y = 0.07;
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;

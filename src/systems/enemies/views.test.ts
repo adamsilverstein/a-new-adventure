@@ -92,7 +92,7 @@ describe('enemy views', () => {
 		view.setTelegraph(0.5);
 		const ring = meshes(view.group).find((m) => m.geometry.type === 'RingGeometry')!;
 		expect(ring.renderOrder).toBeGreaterThan(STROKE_ORDER);
-		// And over the river, whose surface bobs up to 0.055.
+		// And over a stream, whose surface bobs up to 0.055.
 		expect(ring.position.y).toBeGreaterThan(0.055);
 	});
 

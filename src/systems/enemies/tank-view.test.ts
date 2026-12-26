@@ -1,4 +1,4 @@
-import { Box3, Mesh, type Object3D } from 'three';
+import { Box3, type InstancedMesh, Matrix4, Mesh, type Object3D } from 'three';
 import { STROKE_ORDER } from '@art/strokes';
 import { describe, expect, it } from 'vitest';
 import { createBrain, type Brain } from './ai';
@@ -95,12 +95,24 @@ describe('the tank\'s view', () => {
 		expect(dusty).toBe(true);
 	});
 
+	it('draws its splinters unseen while it fades in, so the first break builds no shader', () => {
+		const { view } = posed('spawning');
+		const splinters = meshes(view.group).find((m) => m.name === 'enemy:splinters') as InstancedMesh;
+		view.animate(1 / 60, 0.2);
+		expect(splinters.visible).toBe(true);
+		const first = new Matrix4();
+		splinters.getMatrixAt(0, first);
+		expect(first.getMaxScaleOnAxis()).toBe(0);
+		view.animate(1 / 60, 1);
+		expect(splinters.visible).toBe(false);
+	});
+
 	it('is never faded by the camera cutaway', () => {
 		const { view } = posed('telegraph');
 		for (const m of meshes(view.group)) if (!(m.material as { transparent?: boolean }).transparent) expect(m.userData.noCutaway, m.name).toBe(true);
 	});
 
-	it('draws its warnings over the fight\'s strokes and clear of river water', () => {
+	it('draws its warnings over the fight\'s strokes and clear of a stream\'s water', () => {
 		const view = createTankView(TUNING.tank);
 		view.setTelegraph(0.5);
 		const flat = view.group.children.filter((o) => o.visible && o.renderOrder > STROKE_ORDER);

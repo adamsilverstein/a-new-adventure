@@ -163,7 +163,9 @@ export function createPlayerSystem(): GameSystem {
 				position: pos,
 				onHit: (hit) => {
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
-					visual.onHit();
+					// Only the family shield brings a blow down to nothing.
+					if (hit.amount === 0) visual.onBlock(hit.direction);
+					else visual.onHit();
 				},
 				onDeath: () => {
 					handle.controllable = false;
@@ -190,7 +192,11 @@ export function createPlayerSystem(): GameSystem {
 				handle.controllable = false;
 				handle.dashing = false;
 			});
-			c.bus.on('gift:blocked', () => visual.setShield(c.kingdom.get().gift ?? null));
+			c.bus.on('gift:blocked', ({ left }) => {
+				if (left > 0) visual.setShield(c.kingdom.get().gift ?? null);
+				else visual.splitShield();
+				visual.drawOver();
+			});
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));

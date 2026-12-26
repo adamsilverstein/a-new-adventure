@@ -50,6 +50,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 | Switching | A one-shot that interrupts another (dash into a swing, the next combo hit) crossfades over 0.08 s, so poses don't pop |
 | Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`), a swing its contact pose with no fade in; the arc holds its full sweep; squash keeps running in real time |
 | Kneel | `visual.kneeling = true` holds the heir on one knee until set false (#70 sets it for a cinematic whose id ends `:kneel`); `visual.kneel()` kneels for about a second |
+| Blow turned by the family shield | No flash: the heir turns to the blow and braces behind the shield (`guard`). The last blow splits it, and it goes when the hit pause ends |
 | Hit / death | A short flash on the heir's own material copy and the `hurt` stagger; at death the body tips forward and lies still until `run:started` |
 
 `HeirVisual.onCast(dir)` plays the attack sweep without the arc, for magic/'s Cast (#64).

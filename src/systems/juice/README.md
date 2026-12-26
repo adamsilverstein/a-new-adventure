@@ -23,6 +23,7 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 | `enemy:hit` right after its `enemy:armour-broken` | 9, never trimmed | the biggest mark there is: a star, then slabs flung in a ring with the middle left open; the hardest kick |
 | `enemy:hit` with `shrugged`, not a killing blow or a swarm critter | 2 | thud, a dull bracket on the near side, a little dust, no flash |
 | `enemy:died` | 6 | crunch, the biggest star, bone shards, trampled ground. The body's fall is enemies/' |
+| `gift:blocked` | from combat/ | the shrug's dull mark where the blow met the shield, chips off the boards, three times as many when it splits |
 | `player:damaged` / `player:died` | 6 / 10 | hurt sting, a crimson and ink star, red streaks, big rumble; death leaves trampled ground |
 | `player:dash` | - | whoosh, dust kicked out behind |
 | `loot:dropped` / `loot:picked` | - | gold sparkle / jingle (audio/ climbs it a semitone per quick pickup), sparks homing on the heir |

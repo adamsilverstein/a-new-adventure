@@ -227,6 +227,20 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('idle');
 	});
 
+	it('stands behind the family shield when it turns a blow, facing it and with no flash', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.onBlock({ x: -1, z: 0 });
+		frames(v, 2 * DT);
+		expect(v.clip, 'no shield to hold up').toBe('hurt');
+		frames(v, 0.6);
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		v.onBlock({ x: -1, z: 0 });
+		frames(v, DT);
+		expect(v.clip).toBe('guard');
+		expect(((v.rig.getObjectByName('heir-over') as SkinnedMesh).material as MeshStandardMaterial).emissive.r).toBe(0);
+	});
+
 	it('kneels for about a second, then stands', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 1, 'young'));

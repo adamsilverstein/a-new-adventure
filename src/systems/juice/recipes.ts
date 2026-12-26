@@ -124,6 +124,13 @@ export const RECIPES = {
 		sound: 'thud',
 		rumble: { strong: 0.2, weak: 0.4, durationMs: 60 },
 	},
+	/** The family shield turned a blow (#589): the shrug's dull mark, and chips off the boards. combat/ adds the pause, the dust and the thud. */
+	blocked: {
+		kick: 0.05,
+		mark: { kind: 'shrug', scale: 1.15 },
+		debris: { count: 5, speed: 3, material: 'crate' },
+		rumble: { strong: 0.3, weak: 0.5, durationMs: 80 },
+	},
 	enemyDied: {
 		hitStop: 6,
 		shake: 0.28,

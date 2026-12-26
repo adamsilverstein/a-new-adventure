@@ -327,9 +327,9 @@ test.describe('with a mouse and keys at 1280x720', () => {
 		// A click keeps it so.
 		await page.locator('#tab-map').click();
 		await expect(menu(page)).not.toHaveAttribute('data-device', 'touch');
-		// 4.2 em of row. To the pixel, not the tenth: a font that wraps a name differently is not this test's business.
+		// 3.6 em of row, so more rows show (#580). To the pixel, not the tenth: a font that wraps a name differently is not this test's business.
 		const room = (await one('#map-village')).height;
-		expect(room).toBeCloseTo(67.2, 0);
+		expect(room).toBeCloseTo(57.6, 0);
 		expect(await one('#tab-map')).toMatchObject({ height: 36 });
 
 		// And so does a pad: d-pad down, then LB twice, back to Settings.

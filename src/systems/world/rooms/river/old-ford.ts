@@ -30,11 +30,10 @@ const base: RoomStateDef = {
 		{ id: 'bank-barrel', kind: 'barrel', x: 8.4, z: 6.4, loot: 4 },
 		{ id: 'bank-crate', kind: 'crate', x: -8.6, z: -6.8, loot: 3 },
 	],
-	// A crossfire pair at right angles over the crossing lane: one on the far bank fires south
-	// down the lane, one at the sandbar's east tip fires west along it. Fire order is spawn order.
+	// One caster on the far bank fires down the crossing lane, in reach once the heir is over. A second,
+	// across the water where they can't get at it, left an heir still learning the tank hardly any chance (#570).
 	spawns: [
 		{ id: 'caster-bank', kind: 'caster', x: -5, z: -6.5, perch: true },
-		{ id: 'caster-bar', kind: 'caster', x: 11, z: 0.5, perch: true },
 		// On the far bank, off the lane: the crossing first, then this (#570).
 		{ id: 'bank-keelback', kind: 'tank', x: -1.4, z: -6.5 },
 	],
@@ -81,8 +80,8 @@ const silted = deriveState(base, {
 
 /**
  * The long way round to the seal, the price of slaying the troll: two deep channels
- * to dash across under a crossfire of perched casters, then the far bank east to
- * river-seal. The south door is shut by high water in base; the fallen bridge
+ * to dash across under a perched caster's fire, then a tank on the far bank, then
+ * east to river-seal. The south door is shut by high water in base; the fallen bridge
  * opens it (toll-house's `openedBy`). The chest sits on the sandbar, a dash from
  * either bank. On the river's turns it floods, then silts to low water, which opens
  * the south door too.

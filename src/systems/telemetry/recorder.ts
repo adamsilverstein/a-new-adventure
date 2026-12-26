@@ -576,6 +576,7 @@ export class TelemetryRecorder {
 					sincePreviousDeathMs: this.lastDeathActive === null ? null : round(this.runStartActive - this.lastDeathActive),
 					sincePreviousDeathToInputMs: null,
 					death: null,
+					home: { offeredMs: null, asked: 0, wentOn: 0, stayed: null, blowsTurned: 0 },
 					loot: emptyLoot(),
 					counts: emptyCounts(),
 					rooms: [],
@@ -864,6 +865,25 @@ export class TelemetryRecorder {
 			run.continued = false;
 			this.closeVisit();
 			this.endFight('died');
+		});
+		on('home:offered', (_, run) => {
+			run.home!.offeredMs ??= this.msIntoRun();
+		});
+		on('home:asked', (_, run) => {
+			run.home!.asked++;
+		});
+		on('home:answered', ({ stay }, run) => {
+			if (!stay) return void run.home!.wentOn++;
+			run.continued = false;
+			this.lastDeathActive = this.activeNow();
+			this.closeVisit();
+		});
+		// After the pouch is banked, so the coins are the ones the shield was made from.
+		on('home:fire', ({ tier }, run) => {
+			run.home!.stayed = { msIntoRun: this.msIntoRun(), coins: run.loot.banked, tier };
+		});
+		on('gift:blocked', (_, run) => {
+			run.home!.blowsTurned++;
 		});
 		on('run:ended', ({ cause, durationMs }, run) => {
 			if (run.endedAt) return;

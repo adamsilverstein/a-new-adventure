@@ -91,7 +91,8 @@ All times are **active milliseconds**: wall clock minus time in the pause menu o
 | `cause`, `abandoned` | `died`, `banked` or `quit`. `abandoned: true` means the tab closed mid-run |
 | `introMs` | How long this heir's generation card was up, `generation:started` to `intro:finished`, in active ms. After a death the card shows before the Continue prompt, so the prompt wait is not in it (#214). Null with `skipIntro` or before hud/ reports it. Exports before #214 measured run start to the next `intro:finished`, so runs after the first carry the next heir's card plus the whole run |
 | `firstInputMs` | First move, dash, attack or interact. Null: the heir was never played |
-| `continued`, `deathToContinueMs` | For a run that ended in a death: whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
+| `home` | Coming home for good (#589): `offeredMs` (when the fire was lit for them, or `null`), `asked`, `wentOn` (chose one more room), `stayed` (`null`, or when, with how many coins and which shield, 1 to 3) and `blowsTurned` by the shield this heir was given. Absent in older files |
+| `continued`, `deathToContinueMs` | For a run that ended in a death, or by staying home (counted from that choice): whether "Continue as <heir>" was pressed (`false` = never pressed), and death to the press. `null` when the run didn't end in a death |
 | `sincePreviousDeathMs` | Previous heir's death to this run's start. Run 2 waits for Continue, so this is about `deathToContinueMs` |
 | `sincePreviousDeathToInputMs` | Previous heir's death to this run's first input |
 | `death` | `roomId`, `position` (x, y, z metres), `msIntoRun`, `sourceId`, `killer` (enemy kind such as `rusher`, or the raw id), `coinsCarried` |

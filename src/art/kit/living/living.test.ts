@@ -66,11 +66,13 @@ describe('living ground', () => {
 		for (let i = 0; i < pos.count; i++) if (pos.getY(i) !== 0) expect(pos.getY(i)).toBe(-0.5);
 	});
 
-	it('covers the room and its sills once, less the holes', () => {
+	it('covers the room and its sills once, less the holes, with no facet folded over', () => {
 		let area = 0;
 		for (let i = 0; i < pos.count; i += 3) {
 			if ([0, 1, 2].some((k) => pos.getY(i + k) !== 0)) continue;
-			area += ((pos.getX(i + 1) - pos.getX(i)) * (pos.getZ(i + 2) - pos.getZ(i)) - (pos.getX(i + 2) - pos.getX(i)) * (pos.getZ(i + 1) - pos.getZ(i))) / -2;
+			const one = ((pos.getX(i + 1) - pos.getX(i)) * (pos.getZ(i + 2) - pos.getZ(i)) - (pos.getX(i + 2) - pos.getX(i)) * (pos.getZ(i + 1) - pos.getZ(i))) / -2;
+			expect(one).toBeGreaterThan(0);
+			area += one;
 		}
 		expect(area).toBeCloseTo(20 * 16 - 8 + 2, 2);
 	});

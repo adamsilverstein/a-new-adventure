@@ -172,7 +172,10 @@ export function livingGround({ field: f, look, holes, sills = [] }: LivingGround
 				const a = j * n + i;
 				const [b, c, d] = [a + 1, a + n, a + n + 1];
 				const id = (salt * 7919 + a) * 2;
-				if (hash2(i, j, f.seed + salt + 2) < 0.5) {
+				// Cut along a diagonal that keeps both halves face up: a corner pushed far in would fold the other one over.
+				const up = (p: number, q: number, r: number) => (pz[q]! - pz[p]!) * (px[r]! - px[p]!) - (px[q]! - px[p]!) * (pz[r]! - pz[p]!) > 0;
+				const falling = up(a, c, d) && up(a, d, b);
+				if (falling && (hash2(i, j, f.seed + salt + 2) < 0.5 || !(up(a, c, b) && up(b, c, d)))) {
 					facet(px[a]!, pz[a]!, px[c]!, pz[c]!, px[d]!, pz[d]!, id);
 					facet(px[a]!, pz[a]!, px[d]!, pz[d]!, px[b]!, pz[b]!, id + 1);
 				} else {

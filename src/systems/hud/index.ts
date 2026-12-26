@@ -1057,7 +1057,7 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);
-			shield.update(ctx.kingdom.get().gift?.left ?? 0, (left) => t(['hud.shield.none', 'hud.shield.one'][left] ?? 'hud.shield', { left }));
+			shield.update(ctx.kingdom.get().gift, (left) => t(['hud.shield.none', 'hud.shield.one'][left] ?? 'hud.shield', { left }));
 			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
 			drawParley();
 			const rect = ctx.overlay.getBoundingClientRect();

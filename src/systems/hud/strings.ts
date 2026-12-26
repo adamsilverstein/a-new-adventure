@@ -36,6 +36,8 @@ export function registerHudStrings(): void {
 		'hud.teach.attack': 'Attack',
 		'hud.teach.dash': 'Dash',
 		'hud.teach.interact': 'Use',
+		// The pointer's star came up (#571), for those who can't see it.
+		'hud.announce.pointer': 'A star shows the way on.',
 		'hud.announce.dash': 'Press {key} to dash.',
 		'hud.announce.dash.touch': 'Use the Dash button to cross.',
 		// {key} is a key's or pad button's name. On touch it is the Cast button's glyph, read out as hud.touch.cast (#426).

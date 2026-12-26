@@ -151,7 +151,7 @@ test.describe('on a phone in landscape, 667x375', () => {
 		expectTappable(await sizes(page, '#menu-resume'), 'Resume', 1);
 		// Screen shake is on, so its strength slider shows too.
 		expectTappable(await sizes(page, 'input[type="range"]'), 'slider', 7);
-		expectTappable(await sizes(page, 'input[type="checkbox"]'), 'switch', 4);
+		expectTappable(await sizes(page, 'input[type="checkbox"]'), 'switch', 5);
 		// Reset all, Playtest and New kingdom. No binding chip is among them, nor Reset controls (#457).
 		expectTappable(await sizes(page, '#panel-settings button'), 'button', 4);
 

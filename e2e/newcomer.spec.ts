@@ -90,6 +90,8 @@ test.describe('after a fall into the gap', () => {
 
 	test('a hint that takes its place gives it back, unless the heir dashed meanwhile', async ({ page }) => {
 		await bootGame(page, 'newcomer-back', 'renderer=none&room=dash-gap');
+		// The perched caster shoots while the test waits, and a slow machine waits longer.
+		await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
 		await inPlay(page);
 		await fallIn(page);
 		await expect.poll(async () => (await teach(page)).mode).toBe('dash');

@@ -29,7 +29,7 @@ import type { StagForm } from './tuning';
  * outline and warm the antlers, so "this one won't fight" reads at a glance.
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
-const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
+const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false, fog: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const STAR = new MeshBasicMaterial({ color: 0xffe28a });
 const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
@@ -120,14 +120,15 @@ export function createGuardianView(form: StagForm): GuardianView {
 	// Over the fight's drawn strokes: a warning is never hidden by an effect.
 	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
-	ring.position.y = 0.03;
+	// Clear of river water, which bobs up to 0.055.
+	ring.position.y = 0.07;
 	ring.visible = false;
 	group.add(ring);
 
 	// Soft pale ring while it kneels: the mercy cue (walk away to spare).
 	const mercy = new Mesh(ringGeometry, MERCY);
 	mercy.rotation.x = -Math.PI / 2;
-	mercy.position.y = 0.025;
+	mercy.position.y = 0.065;
 	mercy.visible = false;
 	group.add(mercy);
 

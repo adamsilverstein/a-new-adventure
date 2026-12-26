@@ -81,9 +81,9 @@ export class Sparks {
 		private readonly rng: Rng,
 		private readonly max = 400,
 	) {
-		this.mesh = new InstancedMesh(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false }), max);
+		this.mesh = new InstancedMesh(new OctahedronGeometry(1, 0), new MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false }), max);
 		this.mesh.name = 'juice:sparks';
-		this.puffs = new InstancedMesh(puffGeometry(), new MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false }), max);
+		this.puffs = new InstancedMesh(puffGeometry(), new MeshBasicMaterial({ color: 0xffffff, vertexColors: true, toneMapped: false, fog: false }), max);
 		this.puffs.name = 'juice:puffs';
 		for (const mesh of [this.mesh, this.puffs]) {
 			mesh.count = 0;

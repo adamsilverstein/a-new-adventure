@@ -7,12 +7,34 @@ import { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns } from './danger'
 const SEEDS = Array.from({ length: 6 }, (_, i) => i * 7919 + 1);
 const LEVELS = Array.from({ length: DANGER.max + 1 }, (_, i) => i);
 
-/** Every room state at every level, for a spread of seeds. */
-function* everywhere(): Generator<{ room: RoomDef; stateId: string; level: number; seed: number; extra: SpawnDef[]; at: string }> {
+interface Grown {
+	room: RoomDef;
+	stateId: string;
+	level: number;
+	seed: number;
+	extra: SpawnDef[];
+	/** The same room and seed one level down; none at level 0. */
+	below: SpawnDef[] | null;
+	at: string;
+}
+
+let grown: Grown[] | null = null;
+
+/** Every room state at every level, for a spread of seeds. Worked out once, as it is most of this file's time. */
+function everywhere(): readonly Grown[] {
+	if (grown) return grown;
+	grown = [];
 	for (const room of Object.values(ROOMS))
 		for (const stateId of Object.keys(room.states))
-			for (const level of LEVELS)
-				for (const seed of SEEDS) yield { room, stateId, level, seed, extra: dangerSpawns(room, stateId, level, seed), at: `${room.id}/${stateId} level ${level} seed ${seed}` };
+			for (const seed of SEEDS) {
+				let below: SpawnDef[] | null = null;
+				for (const level of LEVELS) {
+					const extra = dangerSpawns(room, stateId, level, seed);
+					grown.push({ room, stateId, level, seed, extra, below, at: `${room.id}/${stateId} level ${level} seed ${seed}` });
+					below = extra;
+				}
+			}
+	return grown;
 }
 
 describe('dangerSpawns', () => {
@@ -33,7 +55,7 @@ describe('dangerSpawns', () => {
 	});
 
 	it('only ever adds to the level below', () => {
-		for (const { room, stateId, level, seed, extra, at } of everywhere()) if (level > 0) expect(extra.slice(0, dangerSpawns(room, stateId, level - 1, seed).length), at).toEqual(dangerSpawns(room, stateId, level - 1, seed));
+		for (const { extra, below, at } of everywhere()) if (below) expect(extra.slice(0, below.length), at).toEqual(below);
 	});
 
 	it('passes the checks authored spawns do: clear of doors, blocks, props, people and each other', () => {

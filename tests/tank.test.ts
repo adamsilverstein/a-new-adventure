@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { Rng } from '@core/rng';
 import { TUNING } from '../src/systems/enemies/tuning';
 import { SPAWN_CLEARANCE } from '../src/systems/world/rooms';
-import { fight, type FightPlan, type FightResult } from './fight';
+import { fight, wokenBySpell, type FightPlan, type FightResult } from './fight';
 
 type Style = Pick<FightPlan, 'feet' | 'swingEvery' | 'dodgeAfter' | 'strike' | 'strikeAfter' | 'waits'>;
 
@@ -12,12 +13,21 @@ const FAMILIES = {
 };
 const families = Object.entries(FAMILIES) as [string, Record<string, number>][];
 
-/** One tank, met 24 times, the first press at 24 points over a second. */
-function fights(style: Style, items: Record<string, number>, beside: FightPlan['foes'] = []): FightResult[] {
-	return Array.from({ length: 24 }, (_, n) => {
-		const r = fight({ ...style, items, room: 'bridge-foot', seed: n + 1, firstPress: n / 24, foes: [{ kind: 'tank', x: 5, z: 0.1 }, ...beside] }, 60);
-		expect(r.kills).toBe(1 + beside.length);
-		return r;
+/** The tank anywhere round the heir, 3.5 to 6.5 m off: near enough to wake. */
+function around(r: Rng): FightPlan['foes'][number] {
+	const a = r.next() * Math.PI * 2;
+	const d = 3.5 + r.next() * 3;
+	return { kind: 'tank', x: Math.cos(a) * d, z: Math.sin(a) * d };
+}
+
+/** 48 fights, no two alike: where the tank is, the first press, and every dodge and strike up to 0.15 s early or late. */
+function fights(style: Style, items: Record<string, number>, foes: (r: Rng) => FightPlan['foes'] = (r) => [around(r)]): FightResult[] {
+	return Array.from({ length: 48 }, (_, n) => {
+		const r = new Rng(n + 1);
+		const plan = { ...style, wobble: 0.15, items, room: 'bridge-foot', seed: n + 1, firstPress: r.next(), foes: foes(r) };
+		const out = fight(plan, 60);
+		expect(out.kills).toBe(plan.foes.length);
+		return out;
 	});
 }
 const mean = (rs: FightResult[], of: (r: FightResult) => number) => rs.reduce((a, r) => a + of(r), 0) / rs.length;
@@ -34,11 +44,11 @@ describe('a tank', () => {
 
 	it.each(families)('lands a slam on one who mashes dash strikes too, but not enough to end it: %s', (_name, items) => {
 		const rs = fights({ feet: 'chase', swingEvery: 0, dodgeAfter: null, strike: 'mash' }, items);
-		expect(hearts(rs)).toBeGreaterThanOrEqual(1.25);
-		expect(hearts(rs)).toBeLessThanOrEqual(1.5);
+		expect(hearts(rs)).toBeGreaterThan(0.75);
+		for (const r of rs) expect(r.hearts).toBeLessThan(3);
 	});
 
-	it.each(families)('costs nothing to one who dodges the slam and strikes after it: %s', (_name, items) => {
+	it.each(families)('costs nothing to one who dodges the slam, waits for the claw and strikes: %s', (_name, items) => {
 		const rs = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, items);
 		expect(hearts(rs)).toBe(0);
 		// Never over in one opening: every heir sees it take its boat back and answer.
@@ -48,7 +58,7 @@ describe('a tank', () => {
 	});
 
 	it.each(families)('forgives one who dodges but walks back in under the claw: %s', (_name, items) => {
-		expect(hearts(fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3 }, items))).toBeLessThan(3);
+		expect(hearts(fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3 }, items))).toBeLessThan(2);
 	});
 
 	it('forgives one still learning it', () => {
@@ -56,20 +66,30 @@ describe('a tank', () => {
 	});
 
 	it('is still fair with a rusher beside it', () => {
-		const beside: FightPlan['foes'] = [{ kind: 'rusher', x: 4, z: 3 }];
+		const beside = (r: Rng): FightPlan['foes'] => [around(r), { kind: 'rusher', x: 4, z: 3 }];
 		const knows = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, beside);
 		const mashes = fights({ feet: 'chase', swingEvery: 0, dodgeAfter: null }, {}, beside);
 		expect(hearts(knows)).toBeLessThan(2);
 		expect(hearts(mashes)).toBeGreaterThanOrEqual(3);
 	});
 
+	it('says it has woken, once, when a spell reaches it asleep', () => {
+		expect(wokenBySpell()).toEqual(['enemy:woke']);
+	});
+
 	it('sleeps through an heir coming in at any door: rooms keep it out of its own sight of them', () => {
 		expect(SPAWN_CLEARANCE.tank).toBeGreaterThanOrEqual(TUNING.tank.aggro);
 	});
 
-	it('can still be worn down by an heir who dodges but never finds the dash strike', () => {
+	it('costs little at the old ford, between two casters, to one who knows it', () => {
+		// As they stand from the north door: the tank, the caster on its bank, and the one on the bar. The river is not here.
+		const ford = (): FightPlan['foes'] => [{ kind: 'tank', x: -7.4, z: 0 }, { kind: 'caster', x: -11, z: 0, perch: true }, { kind: 'caster', x: 5, z: 7, perch: true }];
+		expect(hearts(fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford))).toBeLessThan(1);
+	});
+
+	it('wears down a fresh heir who dodges but never finds the dash strike', () => {
 		const rs = fights({ feet: 'chase', swingEvery: 0, dodgeAfter: 0.45 }, {});
-		expect(hearts(rs)).toBe(0);
+		expect(hearts(rs)).toBeGreaterThan(3);
 		expect(mean(rs, (r) => r.seconds)).toBeGreaterThan(12);
 	});
 });

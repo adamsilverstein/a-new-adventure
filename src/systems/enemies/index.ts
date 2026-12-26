@@ -1,17 +1,18 @@
 import type { Group } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
+import { dangerLevel } from '@core/danger';
 import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
-import { createTankView, prepareTankModel, tankWarmUp, type TankView } from './tank-view';
+import { createTankView, prepareTankModel, slamRing, tankWarmUp, type TankView } from './tank-view';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
@@ -45,6 +46,13 @@ interface Enemy {
 	detour: Detour | null;
 	/** Only a tank's: solid to the heir's walk, so it can't be shoved about. A dash still goes through. */
 	solid: Collider | null;
+}
+
+/** Saved per kingdom. Kept for one heir: another generation starts it again. */
+interface EnemiesSlice {
+	generation: number;
+	/** Danger level each room was met at. */
+	met: Record<RoomId, number>;
 }
 
 interface CritterBody {
@@ -91,6 +99,22 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	const smashedBrambles = new Set<string>();
 	let warmUp: Group | null = null;
 	let warm = 0;
+	/** Danger level this heir first met each room at (#569), so a seal or a find doesn't refill rooms already fought through. Saved, or a reload would. */
+	function metLevel(roomId: RoomId, record: boolean): number {
+		const save = ctx.kingdom.get();
+		const slice = ctx.kingdom.slice<Partial<EnemiesSlice>>('enemies', () => ({}));
+		if (slice.generation !== save.generation) {
+			slice.generation = save.generation;
+			slice.met = {};
+		}
+		const met = (slice.met ??= {});
+		const level = met[roomId] ?? dangerLevel(save);
+		if (record && met[roomId] === undefined) {
+			met[roomId] = level;
+			ctx.kingdom.save();
+		}
+		return level;
+	}
 	let shotSeq = 0;
 	let debugSeq = 0;
 	/** Deflect window in seconds: the base plus `HeirMods.deflectWindowMs`. */
@@ -132,6 +156,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				maxHealth: tuning.health,
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
+				...(tank && {
+					aim: () => {
+						if (brain.state !== 'telegraph') return null;
+						const { reach, opens } = slamRing(tuning);
+						return { x: brain.x + brain.fx * reach, z: brain.z + brain.fz * reach, r: opens };
+					},
+				}),
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
 				onHit: (hit) => {
 					if (tuning.armour) {
@@ -399,7 +430,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
-				for (const s of state?.spawns ?? []) {
+				const save = c.kingdom.get();
+				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
+				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
@@ -474,6 +507,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				}),
 			);
 			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, deflected: p.deflected === true })));
+			c.debug.expose('danger', () => ({ level: dangerLevel(c.kingdom.get()), here: (c.kingdom.get().systems.enemies as Partial<EnemiesSlice> | undefined)?.met?.[c.entities.currentRoomId ?? ''] ?? null }));
 			c.debug.expose('deflectWindowMs', () => Math.round(deflectWindow * 1000));
 			c.debug.action('spawnEnemy', ((kind: EnemyKind | 'swarm', x: number, z: number, count?: number) => {
 				const room = c.entities.currentRoomId;
@@ -496,7 +530,6 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
 				const from = { x: b.x, z: b.z };
-				const asleep = b.state === 'idle';
 				for (const action of stepBrain(b, dt, heir)) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
@@ -518,7 +551,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 						}
 					} else fire(e, action.origin, action.velocity);
 				}
-				if (e.tank && asleep && b.state !== 'idle' && !e.woken) {
+				// It may have seen the heir just now, or been hit since the last step.
+				if (e.tank && !e.woken && b.state !== 'idle' && b.state !== 'spawning') {
 					e.woken = true;
 					ctx.bus.emit('enemy:woke', { id: e.id, kind: b.kind, roomId: e.roomId, position: { x: b.x, y: BODY_Y, z: b.z } });
 				}

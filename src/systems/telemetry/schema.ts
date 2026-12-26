@@ -163,6 +163,8 @@ export interface RunRecord {
 	sessionRun: number;
 	generation: number;
 	heir: string;
+	/** The kingdom's danger level (#569, 0 to 3) as the run started and as it ended. Null in runs recorded before it. */
+	danger: { start: number; end: number } | null;
 	startedAt: string;
 	endedAt: string | null;
 	/** Active ms from run:started to run:ended (or the last activity). */

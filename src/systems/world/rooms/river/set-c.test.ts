@@ -187,7 +187,6 @@ describe('river set C', () => {
 
 	describe('old-ford', () => {
 		const room = ROOMS['old-ford']!;
-		const base = room.states.base;
 
 		it('is shut from the toll house until the bridge falls', () => {
 			const broken = { sealBroken: () => true };
@@ -202,15 +201,19 @@ describe('river set C', () => {
 			expect(reaches(room, 'north', arrival(room, 'south'), { dashing: true })).toBe(true);
 		});
 
-		it('has a perched crossfire pair at right angles over the crossing', () => {
-			const casters = base.spawns.filter((s) => s.kind === 'caster');
-			expect(casters).toHaveLength(2);
-			for (const c of casters) expect(c.perch, c.id).toBe(true);
-			// From the middle of the crossing lane on the sandbar, their lines of fire meet at about 90 degrees.
-			const at = { x: -5, z: 0.5 };
-			const [a, b] = casters.map((c) => ({ x: c.x - at.x, z: c.z - at.z }));
-			const cos = (a!.x * b!.x + a!.z * b!.z) / (Math.hypot(a!.x, a!.z) * Math.hypot(b!.x, b!.z));
-			expect(Math.abs(cos)).toBeLessThan(0.1);
+		it('has one perched caster in sight of the crossing lane, and a tank on the far bank, in every state', () => {
+			/** How far a caster sees (enemies/ `TUNING.caster.aggro`; tests/tank.test.ts checks it with the real number). */
+			const SIGHT = 12;
+			for (const [id, state] of Object.entries(room.states)) {
+				expect(state.spawns.map((s) => s.kind).sort(), id).toEqual(['caster', 'tank']);
+				const caster = state.spawns.find((s) => s.kind === 'caster')!;
+				expect(caster.perch, id).toBe(true);
+				expect(Math.hypot(caster.x + 5, caster.z - 0.5), id).toBeLessThan(SIGHT);
+				const tank = state.spawns.find((s) => s.kind === 'tank')!;
+				expect(tank.z, id).toBeLessThan(-4);
+				// Off the lane, x -6.6 to -3.4, so the heir doesn't land on it.
+				expect(tank.x, id).toBeGreaterThan(-2);
+			}
 		});
 	});
 

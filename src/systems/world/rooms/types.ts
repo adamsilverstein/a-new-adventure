@@ -166,6 +166,10 @@ export interface RoomDef {
 	tellBoard?: { x: number; z: number };
 	/** Grid cell on the map screen: x east, y south (the room axes), village around 0, forest at negative y, the river above it. */
 	map?: { x: number; y: number };
+	/** Stays as authored however dangerous the kingdom grows (see danger.ts). Teaching rooms always do. */
+	gentle?: boolean;
+	/** Danger levels this room lags behind the kingdom, for a room that already costs a new heir about two hits as authored. */
+	dangerDelay?: number;
 	/** Wordless onboarding beat this room teaches, if any. */
 	onboarding?: 'pots' | 'pot-corridor' | 'dash-gap' | 'cracked-wall';
 }

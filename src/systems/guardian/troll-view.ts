@@ -2,7 +2,7 @@ import { bridgeIronGeometry } from '@art/loot';
 import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import type { GuardianView } from './views';
-import type { TrollBrain, TrollState } from './troll';
+import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
 
 /** The gift as the view shows it this frame (see gift.ts `giftAt`), and where the heir stands. */
@@ -168,15 +168,14 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			else body.tint(0, 0);
 
 			// The landing ring: through a slam or lob wind-up, and under a boulder in the air.
-			const ringRadius = state === 'lob-tell' || brain.boulder ? brain.tuning.lob.hitRadius : brain.tuning.slam.hitRadius;
-			const lands = brain.boulder ?? (state === 'slam-tell' || state === 'lob-tell' ? { x: brain.ringX, z: brain.ringZ } : null);
+			const lands = landing(brain);
 			target.visible = lands !== null;
 			if (lands) {
 				const p = local(lands.x, lands.z);
 				target.position.set(p.x, 0, p.z);
-				targetShadow.scale.setScalar(ringRadius);
+				targetShadow.scale.setScalar(lands.r);
 				const closing = brain.boulder ? 1 - brain.boulder.t / brain.boulder.flight : (tell ?? 0);
-				targetRing.scale.setScalar(ringRadius * (1 + (1 - closing) * 1.2));
+				targetRing.scale.setScalar(lands.r * (1 + (1 - closing) * (LANDING_OPENS - 1)));
 			}
 			flying.visible = brain.boulder !== null;
 			if (brain.boulder) {

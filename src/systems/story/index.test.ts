@@ -125,6 +125,20 @@ describe('story system', () => {
 		expect(enter().filter((id) => id === 'place.waystone')).toHaveLength(1);
 	});
 
+	it('says the danger has grown, once a level, on the doorstep (#569)', () => {
+		const s = setup();
+		const enter = () => {
+			s.bus.emit('room:entered', { roomId: 'village', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			return s.of('storylet:fired').map((e) => e.storyletId).filter((id) => id.startsWith('place.danger'));
+		};
+		expect(enter()).toEqual([]);
+		s.kingdom.update((k) => void (k.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'Aldric', outcome: 'spared' }));
+		expect(enter()).toEqual(['place.danger-1']);
+		expect(enter()).toEqual(['place.danger-1']);
+		s.kingdom.update((k) => void k.items.push('ember-charm', 'ancestor-blade'));
+		expect(enter()).toEqual(['place.danger-1', 'place.danger-2']);
+	});
+
 	it("says a living heir's own pouch is theirs, and keeps the fallen heir's line for a pouch one left (#417)", () => {
 		const enter = (s: ReturnType<typeof setup>, roomId: string) => {
 			s.bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });

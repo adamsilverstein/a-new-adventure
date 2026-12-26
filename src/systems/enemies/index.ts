@@ -20,6 +20,8 @@ import { createCritterView, createEnemyView, createShotView, createSwarmTellView
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
 const SHOT_Y = 1;
+/** Not in the fight yet, or out of it. */
+const RESTING: ReadonlySet<Brain['state']> = new Set(['spawning', 'idle', 'alarmed', 'dead']);
 /** Foot of the alarm's mark: clear of the tallest head, mid-jump. */
 const HEAD_Y = 2;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
@@ -94,6 +96,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Hitting one wakes its neighbours, where `alarmOn` (#615). */
 	const alarm = new Alarm();
 	let alarmOn = false;
+	/** No seal broken yet: whoever hears watches from where it stands until the fight it heard is over. */
+	let watchful = false;
 	let marks: AlarmMarks | null = null;
 	/** Somebody here has heard: the group takes turns from now on. */
 	let raised = false;
@@ -237,7 +241,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** The rest of the group, already on its way when `hit` is struck, spreads out round the heir. Once each. */
 	function rally(hit: Enemy): void {
 		const heir = target();
-		if (!alarmOn || !heir) return;
+		if (!alarmOn || watchful || !heir) return;
 		for (const e of enemies.values()) {
 			const b = e.brain;
 			if (e === hit || e.rallied || !b.tuning.melee || b.kind === 'tank' || b.state !== 'chase') continue;
@@ -252,7 +256,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		const e = enemies.get(id);
 		const g = swarms.get(id);
 		if (e) {
-			if (!alarmBrain(e.brain, heir && e.brain.tuning.melee ? flankFor(e.brain, heir, sidesTaken(heir, e)) : null)) return;
+			if (!alarmBrain(e.brain, heir && !watchful && e.brain.tuning.melee ? flankFor(e.brain, heir, sidesTaken(heir, e)) : null)) return;
 			e.rallied = true;
 		} else if (!g || !alarmSwarm(g.swarm)) return;
 		raised = true;
@@ -261,6 +265,19 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		marks?.show(id);
 		ctx.bus.emit('enemy:alarmed', { id: who, kind: e?.brain.kind ?? 'swarm', roomId: (e ?? g)!.roomId, position: { x: at.x, y: BODY_Y, z: at.z } });
 		cry(at);
+	}
+
+	/** Somebody is up and after the heir. */
+	function fighting(): boolean {
+		for (const { brain: b } of enemies.values()) if (b.kind !== 'tank' && !RESTING.has(b.state)) return true;
+		for (const { swarm: s } of swarms.values()) if (s.alarmed === null && s.state !== 'idle' && s.state !== 'spawning') return true;
+		return false;
+	}
+
+	/** Those that heard hold still, unless the heir comes as near as would have woken them anyway. */
+	function watch(heir: { x: number; z: number }): void {
+		for (const { brain: b } of enemies.values()) if (b.state === 'alarmed' && Math.hypot(b.x - heir.x, b.z - heir.z) > b.tuning.aggro) b.timer = Math.max(b.timer, 0.1);
+		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null && Math.hypot(s.homeX - heir.x, s.homeZ - heir.z) > SWARM.aggro) s.alarmed = Math.max(s.alarmed, 0.1);
 	}
 
 	/** What a walking heir stops at, as at a guardian (#518). Null without physics (unit tests). */
@@ -506,7 +523,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
 				const save = c.kingdom.get();
-				alarmOn = hearsAlarm(roomId, room?.area, Object.values(save.seals).filter((s) => s.broken).length);
+				const seals = Object.values(save.seals).filter((s) => s.broken).length;
+				alarmOn = hearsAlarm(roomId, room?.area, seals);
+				watchful = seals === 0;
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
@@ -604,6 +623,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			now += dt;
 			const heir = target();
 			for (const id of alarm.step(dt)) hear(id, heir);
+			if (watchful && heir && fighting()) watch(heir);
 			// Round at their sides, they wait for the last of them, then go together.
 			const flankers = [...enemies.values()].map((e) => e.brain).filter((b) => b.flank && b.state === 'chase');
 			if (flankers.every((b) => b.flank!.there)) flankers.forEach(closeIn);

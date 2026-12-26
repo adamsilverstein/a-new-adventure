@@ -31,6 +31,14 @@ describe('hitting one enemy wakes its neighbours (#615)', () => {
 			expect(play(room, 'fresh', 'new').filter((f) => f.died).length, room).toBe(0);
 	});
 
+	it('costs a family with no seal nothing in the ring: the neighbour watches until the fight is over', () => {
+		for (const style of ['new', 'steady'] as const) {
+			const fights = play('mushroom-ring', 'fresh', style);
+			expect(mean(fights, (f) => f.alarms.length), style).toBeGreaterThan(0.8);
+			expect(mean(fights, (f) => f.hearts), style).toBeLessThan(0.3);
+		}
+	});
+
 	it('never starts two wind-ups on top of each other', () => {
 		for (const room of ['mushroom-ring', 'thorn-maze']) for (const f of play(room, 'first', 'new')) expect(f.closestTells, room).toBeGreaterThanOrEqual(0.4);
 	});

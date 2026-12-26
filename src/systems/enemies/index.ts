@@ -10,7 +10,7 @@ import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, reso
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
-import { createTankView, prepareTankModel, slamRing, type TankView } from './tank-view';
+import { createTankView, prepareTankModel, slamAim, type TankView } from './tank-view';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
@@ -148,11 +148,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
 				...(tank && {
-					aim: () => {
-						if (brain.state !== 'telegraph') return null;
-						const { reach, opens } = slamRing(tuning);
-						return { x: brain.x + brain.fx * reach, z: brain.z + brain.fz * reach, r: opens };
-					},
+					aim: () => slamAim(brain, tuning),
 				}),
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
 				onHit: (hit) => {

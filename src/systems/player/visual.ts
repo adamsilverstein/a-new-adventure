@@ -14,6 +14,11 @@ export const BODY_CENTRE = 0.85;
 const STEP = 1 / 30;
 /** Longer than any mark stays up once its pause ends. */
 const OVER_TIME = 0.4;
+/**
+ * How far the second drawing of the heir comes towards the camera while a guardian in front is faded, in depth
+ * steps: about 6 m from the game camera, past the top of a raised club. Only the depth moves, so nothing shifts on screen.
+ */
+const LIFT_UNITS = -60000;
 const FLASH_TIME = 0.05;
 /** Length of the speed lines at full stretch, metres, and how fast they catch up once the dash ends. */
 const LINES = { length: 2.8, catchUp: 26 } as const;
@@ -133,6 +138,8 @@ export class HeirVisual {
 	/** The heir's own mesh a second time, drawn after the marks. Shares its geometry, bones and flash. */
 	private over: SkinnedMesh | null = null;
 	private overLeft = 0;
+	/** A faded guardian stands in front (camera/): the heir is drawn over it, whole, for as long as it does. */
+	behindFigure = false;
 	private ghostsLeft = 0;
 	private lines = 0;
 	/** Drawn far too small to see on the first frame, so the first swing doesn't wait for a shader. */
@@ -471,8 +478,15 @@ export class HeirVisual {
 
 		this.drawSwing(dt, frozen);
 		this.overLeft = Math.max(0, this.overLeft - dt);
-		if (this.over) this.over.visible = this.overLeft > 0;
-		if (this.shieldOver) this.shieldOver.visible = this.overLeft > 0;
+		const over = this.behindFigure || this.overLeft > 0;
+		if (this.over) {
+			this.over.visible = over;
+			// Lifted clear of the heir's own depth, it has to sort its near side from its far side itself.
+			// Its material is its own: the shield's is the whole room's, and must never be lifted.
+			const lift = this.behindFigure ? { depthWrite: true, polygonOffsetFactor: 0, polygonOffsetUnits: LIFT_UNITS } : { depthWrite: false, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+			Object.assign(this.over.material, lift);
+		}
+		if (this.shieldOver) this.shieldOver.visible = over;
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 

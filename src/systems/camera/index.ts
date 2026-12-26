@@ -112,6 +112,7 @@ export function createCameraSystem(): GameSystem {
 			targets[0]!.set(p.x, 0.6, p.z);
 			targets[1]!.set(p.x, 1.7, p.z);
 			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
+			player.behindFigure = cutaway.figureCut;
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;

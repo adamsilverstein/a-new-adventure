@@ -14,6 +14,8 @@ type Hook = GameHook & {
 		scene: Scene;
 		camera: Camera;
 		time: { speed: number };
+		kingdom: { get(): { gift?: unknown } };
+		bus: { emit(type: string, payload: unknown): void };
 		entities: { player: { object: Object3D; teleport(p: object): void } };
 	};
 };
@@ -125,47 +127,63 @@ test('a rusher winding up behind the keelback shows red through the boat', async
 	expect(heir).toBeGreaterThan(0.97);
 });
 
-test('the heir is drawn clear of the troll, whose outline stays strong', async ({ page }) => {
-	await bootGame(page, 'sight-troll', 'room=ruined-bridge');
-	await page.evaluate(() => {
-		const g = window.__game as unknown as Hook;
-		if (!g.guardian) g.do('spawnGuardian', 'troll', 0, 6);
-	});
-	await page.waitForFunction(() => (window.__game as unknown as Hook).guardian?.kitBody);
-	await addSight(page);
-	await page.evaluate(() => {
-		const g = window.__game as unknown as Hook;
-		g.ctx.time.speed = 0;
-		for (let i = 0, n = 0; i < 3000 && n < 20; i++) {
-			const t = g.guardian!;
-			if (t.state === 'sweep-tell') n++;
-			else g.ctx.entities.player.teleport({ x: t.x + 0.3, y: 0, z: t.z - 1.9 });
-			g.do('healPlayer', 9);
-			g.step(1);
+for (const tier of [0, 1, 3]) {
+	test(`the heir is drawn clear of the troll, which stays in sight: ${tier ? `a tier ${tier} shield` : 'no shield'}`, async ({ page }) => {
+		await bootGame(page, `sight-troll-${tier}`, 'room=ruined-bridge');
+		if (tier) {
+			await page.evaluate((tier) => {
+				const { kingdom, bus } = (window.__game as unknown as Hook).ctx;
+				kingdom.get().gift = { tier, left: tier, from: 'Bryn' };
+				bus.emit('gift:blocked', { left: tier, position: { x: 0, y: 0, z: 0 } });
+			}, tier);
 		}
-	});
-	await page.waitForFunction(() => (window.__game as unknown as Hook).camera.cut.some((n) => n.startsWith('kit:troll')));
-	await page.waitForTimeout(600);
-	const { sight, state, rims, depths } = await page.evaluate(() => {
-		const g = window.__game as unknown as Hook;
-		const heir = g.ctx.entities.player.object;
-		const troll = g.ctx.scene.getObjectByName('guardian:troll')!;
-		const rims: number[] = [];
-		troll.traverse((o) => {
-			if (o.name === 'guardian:troll:outline') rims.push(((o as Mesh).material as Material).opacity);
+		await page.evaluate(() => {
+			const g = window.__game as unknown as Hook;
+			if (!g.guardian) g.do('spawnGuardian', 'troll', 0, 6);
 		});
-		// While a blow lands player/ draws the heir a second time, over its marks.
-		const over = heir.getObjectByName('heir-over') as Mesh;
-		const depths = [over, over.parent as Mesh].map((m) => (m.material as Material).polygonOffsetUnits);
-		return { sight: (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight(heir, troll), state: g.guardian!.state, rims, depths };
+		await page.waitForFunction(() => (window.__game as unknown as Hook).guardian?.kitBody);
+		await addSight(page);
+		await page.evaluate(() => {
+			const g = window.__game as unknown as Hook;
+			g.ctx.time.speed = 0;
+			for (let i = 0, n = 0; i < 3000 && n < 20; i++) {
+				const t = g.guardian!;
+				if (t.state === 'sweep-tell') n++;
+				else g.ctx.entities.player.teleport({ x: t.x + 0.3, y: 0, z: t.z - 1.9 });
+				g.do('healPlayer', 9);
+				g.step(1);
+			}
+		});
+		await page.waitForFunction(() => (window.__game as unknown as Hook).camera.cut.some((n) => n.startsWith('kit:troll')));
+		await page.waitForTimeout(600);
+		const { sight, troll, state, rims, moved, shield } = await page.evaluate(() => {
+			const g = window.__game as unknown as Hook;
+			const heir = g.ctx.entities.player.object;
+			const troll = g.ctx.scene.getObjectByName('guardian:troll')!;
+			const rims: number[] = [];
+			troll.traverse((o) => {
+				if (o.name === 'guardian:troll:outline') rims.push(((o as Mesh).material as Material).opacity);
+			});
+			// The deck, the woods and the walls keep their depth: only the heir's own copies come forward.
+			const own = new Set<Material>();
+			heir.traverse((o) => void (['heir-over', 'shield-over'].includes(o.name) && own.add((o as Mesh).material as Material)));
+			const moved: string[] = [];
+			g.ctx.scene.traverse((o) => {
+				for (const m of [(o as Mesh).material ?? []].flat() as Material[]) if (!own.has(m) && Math.abs(m.polygonOffsetUnits) > 100) moved.push(o.name || o.type);
+			});
+			const look = (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight;
+			// The troll with the heir in the scene, against the troll without them.
+			return { sight: look(heir, troll), troll: look(troll, heir), state: g.guardian!.state, rims, moved, shield: heir.getObjectByName('shield-over')?.visible ?? false };
+		});
+		expect(state).toBe('sweep-tell');
+		expect(sight.size).toBeGreaterThan(300);
+		// All but their soft edges, which blend with what is behind.
+		expect(sight.same).toBeGreaterThan(0.85);
+		expect(shield).toBe(tier > 0);
+		expect(moved).toEqual([]);
+		expect(troll.size).toBeGreaterThan(3000);
+		expect(troll.shows).toBeGreaterThan(0.85);
+		expect(rims.length).toBeGreaterThan(4);
+		expect(rims.every((opacity) => opacity === 1)).toBe(true);
 	});
-	expect(state).toBe('sweep-tell');
-	expect(sight.size).toBeGreaterThan(300);
-	// All but their soft edges, which blend with what is behind.
-	expect(sight.same).toBeGreaterThan(0.85);
-	// Both drawings of the heir come forward together, the second just over the first as it always is.
-	expect(depths[1]).toBeLessThan(-10000);
-	expect(depths[0]! - depths[1]!).toBe(-1);
-	expect(rims.length).toBeGreaterThan(4);
-	expect(rims.every((opacity) => opacity === 1)).toBe(true);
-});
+}

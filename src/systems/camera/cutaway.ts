@@ -4,11 +4,6 @@ import { InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, 
 const CUT_OPACITY = 0.22;
 /** A cut figure is a fighter, not scenery: with the heir drawn over it, it only has to show the ground behind. */
 const FIGURE_OPACITY = 0.6;
-/**
- * How far the heir is drawn towards the camera while a figure is cut, in depth steps: about 6 m
- * from the game camera, past the top of a raised club. Only the depth moves, so nothing shifts on screen.
- */
-const LIFT_UNITS = -60000;
 /** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
 const BEHELD_OPACITY = 0.06;
 /** Keep a mesh cut this long after it stops occluding, so walls don't flicker at edges. */
@@ -40,8 +35,8 @@ function figureOf(mesh: Mesh): Object3D | null {
  *
  * Set `userData.cutawayWhole = true` on the root of a figure made of several
  * meshes, and a hit on any of them fades every visible one, small ones too. An outline in
- * it with `userData.cutawayRim = true` keeps its full strength. While a figure is cut the
- * heir is drawn over it, not through it.
+ * it with `userData.cutawayRim = true` keeps its full strength. While a figure is cut
+ * (`figureCut`) player/ draws the heir over it, not through it.
  *
  * `beheld` is a second thing to keep in sight, a kneeling guardian: scenery in front of it fades. The
  * guardian itself then stays solid unless it hides the heir head to foot, not for an antler across them.
@@ -54,8 +49,6 @@ export class Cutaway {
 	private readonly dir = new Vector3();
 	private readonly sphere = new Sphere();
 	private readonly faded: Record<Kind, Map<Material, Material>> = { scenery: new Map(), figure: new Map(), rim: new Map(), beheld: new Map() };
-	/** The heir's materials while drawn over a cut figure, with the offset each had before. */
-	private readonly lifted = new Map<Material, { on: boolean; units: number }>();
 	/** Cut meshes, with their original material and seconds left to hold. */
 	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; kind: Kind }>();
 
@@ -66,6 +59,11 @@ export class Cutaway {
 
 	get count(): number {
 		return this.cut.size;
+	}
+
+	/** Whether a figure is faded now. player/ then draws the heir over it. */
+	get figureCut(): boolean {
+		return [...this.cut.values()].some((c) => ofFigure(c.kind));
 	}
 
 	names(): string[] {
@@ -126,8 +124,6 @@ export class Cutaway {
 			entry.hold -= dt;
 			if (entry.hold <= 0 || !mesh.parent) this.restore(mesh);
 		}
-		if ([...this.cut.values()].some((c) => ofFigure(c.kind))) this.lift(exclude);
-		else this.settle();
 	}
 
 	/**
@@ -161,7 +157,6 @@ export class Cutaway {
 
 	restoreAll(): void {
 		for (const mesh of [...this.cut.keys()]) this.restore(mesh);
-		this.settle();
 	}
 
 	dispose(): void {
@@ -181,25 +176,6 @@ export class Cutaway {
 		if (!(from instanceof MeshStandardMaterial && to instanceof MeshStandardMaterial)) return;
 		to.emissive.copy(from.emissive);
 		to.emissiveIntensity = figure ? from.emissiveIntensity / FIGURE_OPACITY : from.emissiveIntensity;
-	}
-
-	/** Bring the heir's depth forward, so a cut figure's body and outline are never drawn over them. */
-	private lift(heir: Object3D | null): void {
-		heir?.traverse((o) => {
-			if (!(o instanceof Mesh && o.material instanceof MeshStandardMaterial) || this.lifted.has(o.material)) return;
-			const m = o.material;
-			this.lifted.set(m, { on: m.polygonOffset, units: m.polygonOffsetUnits });
-			m.polygonOffset = true;
-			m.polygonOffsetUnits += LIFT_UNITS;
-		});
-	}
-
-	private settle(): void {
-		for (const [m, was] of this.lifted) {
-			m.polygonOffset = was.on;
-			m.polygonOffsetUnits = was.units;
-		}
-		this.lifted.clear();
 	}
 
 	/** The hit mesh, or all of the figure it belongs to. */

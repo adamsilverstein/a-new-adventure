@@ -31,7 +31,7 @@ describe('Cutaway', () => {
 		expect(shared.transparent).toBe(false);
 	});
 
-	it('keeps a figure outline at full strength and draws the heir over the figure (#610)', () => {
+	it('keeps a figure outline at full strength, and says while the figure is faded (#610)', () => {
 		const { scene, camera, wall, heir, targets } = setup();
 		const figure = new Group();
 		figure.userData.cutawayWhole = true;
@@ -41,30 +41,24 @@ describe('Cutaway', () => {
 		rim.userData.cutawayRim = true;
 		figure.add(wall, rim);
 		scene.add(figure);
-		const skin = (heir.children[0] as Mesh).material as MeshStandardMaterial;
-		skin.polygonOffsetUnits = -1;
 		const cut = new Cutaway();
+		expect(cut.figureCut).toBe(false);
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		expect((rim.material as MeshBasicMaterial).opacity).toBe(1);
 		expect((wall.material as MeshStandardMaterial).opacity).toBeLessThan(0.7);
-		expect(skin.polygonOffset).toBe(true);
-		const lifted = skin.polygonOffsetUnits;
-		expect(lifted).toBeLessThan(-10000);
-		cut.update(scene, camera, targets, heir, 1 / 60);
-		expect(skin.polygonOffsetUnits).toBe(lifted);
+		expect(cut.figureCut).toBe(true);
 		figure.position.x = 40;
 		cut.update(scene, camera, targets, heir, 0.3);
 		expect(rim.material).toBe(line);
-		expect(skin.polygonOffset).toBe(false);
-		expect(skin.polygonOffsetUnits).toBe(-1);
+		expect(cut.figureCut).toBe(false);
 	});
 
-	it('leaves the heir alone when only scenery is cut', () => {
+	it('has no figure faded when only scenery is cut', () => {
 		const { scene, camera, heir, targets } = setup();
 		const cut = new Cutaway();
 		cut.update(scene, camera, targets, heir, 1 / 60);
 		expect(cut.count).toBe(1);
-		expect(((heir.children[0] as Mesh).material as MeshStandardMaterial).polygonOffset).toBe(false);
+		expect(cut.figureCut).toBe(false);
 	});
 
 	it('clears scenery off a kneeling guardian, and leaves the guardian itself solid', () => {
@@ -81,8 +75,7 @@ describe('Cutaway', () => {
 		expect((other.material as MeshStandardMaterial).opacity).toBeLessThan(0.1);
 		expect(body.material).toBe(shared);
 		expect(wall.material).toBe(shared);
-		// No figure is faded, so the heir isn't drawn over anything.
-		expect(((heir.children[0] as Mesh).material as MeshStandardMaterial).polygonOffset).toBe(false);
+		expect(cut.figureCut).toBe(false);
 		// It stays clear while the camera holds still, without looking again, and one point is looked at a frame.
 		const looks = vi.spyOn(Raycaster.prototype, 'intersectObjects');
 		const beheld = [new Vector3(20, 0.6, -2), new Vector3(20, 1, -2), new Vector3(20, 1.4, -2)];

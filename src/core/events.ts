@@ -132,6 +132,8 @@ export interface GameEvents {
 	'fx:shake': { strength: number; durationMs: number };
 	'fx:rumble': { strong: number; weak: number; durationMs: number };
 	'fx:hitstop': { frames: number };
+	/** A puff of dust, seen and not heard: where a beaten enemy comes down and goes. */
+	'fx:puff': { position: Vec3; strength: number };
 
 	// Sound requests any system may emit (owner: audio/)
 	/** Play a cue from audio/'s catalogue (see systems/audio/README.md). juice/ maps its recipes to cues. */

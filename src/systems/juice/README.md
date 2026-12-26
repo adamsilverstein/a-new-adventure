@@ -1,35 +1,40 @@
 # juice/ - owner #3
 
-Hit-stop, screen shake, debris physics, sparks and coin sparkle, sound requests, pad rumble, persistent scuff marks. Sound itself is audio/'s: juice emits `fx:sound` with the recipe's cue and audio/ plays it.
+Hit-stop, screen shake, drawn hit marks, debris physics, sparks and coin sparkle, sound requests, pad rumble, persistent scuff marks. Sound itself is audio/'s: juice emits `fx:sound` with the recipe's cue and audio/ plays it.
 
 | | |
 |---|---|
 | Emits | `fx:sound` (one per recipe with a sound, same cue at most every 0.03 s) |
-| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, plus gameplay events: `combat:hit`, `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:died`, `spell:attack` (a scorch when `burns`), `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
-| Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects (`juice:debris`, `juice:sparks`, `juice:flash`, `juice:scuffs`), Rapier bodies on `Layer.debris`, `kingdom.room(id).scuffs` (last 30 per room) |
+| Consumes | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, `fx:puff` (dust, no sound: where a beaten enemy goes), plus gameplay events: `combat:hit`, `breakable:smashed`, `wall:broken`, `enemy:hit`, `enemy:died`, `spell:attack` (a scorch when `burns`), `player:dash`, `player:damaged`, `player:died`, `loot:dropped`, `loot:picked`, `room:entered`, `room:exited`, `kingdom:reset`, `settings:changed` |
+| Writes | `ctx.time.hitStop()`, `ctx.camera.userData.shake` (`{x,y,z}` offset; camera/ adds it), scene objects (`juice:marks`, `juice:debris`, `juice:sparks`, `juice:puffs`, `juice:flash`, `juice:scuffs`), Rapier bodies on `Layer.debris`, `kingdom.room(id).scuffs` (last 30 per room) |
 | Reads | `ctx.settings` (`screenShake`, `rumble`), `prefers-reduced-motion`, `ctx.entities.player` (pickup sparks home on the heir), `ctx.entities.currentRoomId` |
 
 ## How it works
 
-Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, shake trauma, debris, sparks, sound, rumble, flash and an optional persistent mark. Tune feel there. Gameplay events map to recipes in `index.ts`; `fx:impact` maps by `kind` (`hit`, `smash`, `dash`, `land`, `death`) and scales by `strength`.
+Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, shake trauma, kick, drawn mark, debris, sparks, sound, rumble, flash and an optional persistent mark. Tune feel there. Gameplay events map to recipes in `index.ts`; `fx:impact` maps by `kind` (`hit`, `smash`, `dash`, `land`, `death`) and scales by `strength`.
 
 | Event | Hit-stop | Feel |
 |---|---|---|
 | `breakable:smashed` | 3 | a smash cue by material (`smashSoundFor`: pot, crate, stone, bramble, log), shards in the hit direction, dust, flash, scuff mark. Smashes in one tick share a debris budget (1, 1/2, 1/3...) |
 | `wall:broken` (or a smashed `*wall*`) | 5 | boom, stone shards, crack mark. Played once even though world/ (`wall-1`) and combat/ (`village:wall-1`) both report it |
 | `combat:hit` on a `neutral` target that survives | 2 | thud, dust, small shake, so a wall that takes three swings answers each one |
-| `enemy:hit` | 2 | hit, white sparks along the hit |
-| `enemy:hit` with `shrugged`, not a killing blow or a swarm critter | 2 | thud, dust, half the shake and no flash |
-| `enemy:died` | 4 | crunch, bone shards, trampled ground |
-| `player:damaged` / `player:died` | 4 / 8 | hurt sting, red sparks, big rumble; death leaves trampled ground |
+| `enemy:hit` | 3 | hit, a gold inked star, streaks along the hit, a small kick |
+| `enemy:hit` with `amount` 2 or more | 5 | the same sound; a bigger star that breaks into inked rays, a harder kick |
+| `enemy:hit` with `shrugged`, not a killing blow or a swarm critter | 2 | thud, a dull bracket on the near side, a little dust, no flash |
+| `enemy:died` | 6 | crunch, the biggest star, bone shards, trampled ground. The body's fall is enemies/' |
+| `player:damaged` / `player:died` | 6 / 10 | hurt sting, a crimson and ink star, red streaks, big rumble; death leaves trampled ground |
 | `player:dash` | - | whoosh, dust kicked out behind |
 | `loot:dropped` / `loot:picked` | - | gold sparkle / jingle (audio/ climbs it a semitone per quick pickup), sparks homing on the heir |
 
 - Everything visual runs on real time in `frame()`, so sparks and shake keep moving through hit-stop. Debris bodies stay frozen with the rest of physics, which is the freeze-frame.
+- **One scale of weight:** pause, kick and mark grow together from shrugged to hit, heavy, kill. The kick jolts the view along the blow, holds through the pause and springs back, so the two read as one blow.
+- **Pauses are rationed** ([`pause.ts`](pause.ts)): blows in one step share the longest pause, and a flurry through a big group gets shorter and shorter ones. A press inside a pause is kept and acted on after it (`e2e/juice.spec.ts`).
+- **Marks** ([`marks.ts`](marks.ts)) are flat drawn shapes from `src/art/strokes.ts`, stepped at 30 a second. Marks that land together shrink after the first, so a swing through a crowd stays readable. They write no depth and draw at `STROKE_ORDER`, one under the enemies' red rings (`WARNING_ORDER`), so they never hide a ring. Give any new ground warning `WARNING_ORDER`.
+- **Nothing is made per hit:** marks, sparks, puffs and shards (bodies and meshes) are pooled at init.
 - Shake: trauma (0-1), offset grows with trauma squared, max 0.35 m. Multiplied by `settings.screenShake` (0 = off) and by 0.4 under `prefers-reduced-motion`.
 - Rumble only when `settings.rumble` is on. Sound cues, their pitch variation and volume live in audio/ (see its README).
 - Scuffs are `{x, z, r, kind, generation}` in the save. They are drawn on room entry and fade with age, so grandad's marks look older. One mesh holds a room's marks ([`scuffs.ts`](scuffs.ts)), so they cost one draw call however many there are: worn earth with heel drags where something fell or smashed, char where Ember burst, cracks under a broken wall. Rims fade out by per-corner alpha, since a hard dark edge read as a pit. juice/ mutates the save but does not call `save()`; they persist at the next checkpoint (room enter, death, bank).
-- Shaders are compiled at init so the first smash doesn't hitch.
+- One of each effect is drawn too small to see on the first frames, so the first smash doesn't wait for a shader.
 
 ## Using it from other systems
 
@@ -38,4 +43,4 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 
 ## Debug
 
-`__game.juice`: `{ trauma, shakeOffset, shakeMultiplier, reducedMotion, debris, sparks, flash, scuffs, sfx: {crunch, jingle, ...} (cues requested), hitStops, lastHitStop, rumbles, impacts }`.
+`__game.juice`: `{ trauma, shakeOffset, shakeMultiplier, reducedMotion, marks (kinds on screen), debris, sparks, flash, scuffs, sfx: {crunch, jingle, ...} (cues requested), hitStops, lastHitStop, rumbles, impacts }`.

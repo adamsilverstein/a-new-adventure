@@ -1,3 +1,4 @@
+import type { MarkKind } from '@art/strokes';
 import type { Scuff } from '@core/kingdom';
 
 /** Cues juice/ asks audio/ for (`fx:sound`). Each must exist in systems/audio/cues.ts. */
@@ -27,6 +28,10 @@ export interface Recipe {
 	hitStop?: number;
 	/** Shake trauma added, 0-1. */
 	shake?: number;
+	/** Metres the view jolts along the blow. It holds through the hit-stop, then springs back. */
+	kick?: number;
+	/** The drawn mark at the point of contact. */
+	mark?: { kind: MarkKind; scale: number };
 	debris?: { count: number; speed: number; material?: DebrisMaterial };
 	sparks?: { kind: SparkKind; count: number };
 	sound?: SoundId;
@@ -38,7 +43,11 @@ export interface Recipe {
 
 export type SparkKind = 'dust' | 'hit' | 'gold' | 'pickup' | 'blood';
 
-/** Tuning lives here so feel passes touch one file. Hit-stop in fixed frames, 2-4 for normal hits. */
+/**
+ * Tuning lives here so feel passes touch one file. Hit-stop, kick and mark are one scale of weight, in
+ * this order: shrugged, hit, heavy hit, kill, with the heir hurt as heavy as a kill. Hit-stop is in
+ * fixed frames before the pause budget (pause.ts) trims a flurry.
+ */
 export const RECIPES = {
 	smash: {
 		hitStop: 3,
@@ -71,59 +80,79 @@ export const RECIPES = {
 		flash: 0.8,
 	},
 	enemyHit: {
-		hitStop: 2,
-		shake: 0.2,
-		sparks: { kind: 'hit', count: 8 },
+		hitStop: 3,
+		shake: 0.1,
+		kick: 0.09,
+		mark: { kind: 'hit', scale: 1 },
+		sparks: { kind: 'hit', count: 9 },
 		sound: 'hit',
 		rumble: { strong: 0.35, weak: 0.5, durationMs: 80 },
-		flash: 1.2,
+		flash: 0.5,
+	},
+	/** A finisher or a dash strike: the same blow drawn bigger and held longer. */
+	enemyHitHeavy: {
+		hitStop: 5,
+		shake: 0.2,
+		kick: 0.18,
+		mark: { kind: 'heavy', scale: 1 },
+		sparks: { kind: 'hit', count: 16 },
+		sound: 'hit',
+		rumble: { strong: 0.55, weak: 0.6, durationMs: 110 },
+		flash: 0.8,
 	},
 	/** A hit an enemy shrugged off: dull and dusty where a hit that staggers is bright, so the two read apart. */
 	shrugged: {
 		hitStop: 2,
-		shake: 0.1,
-		sparks: { kind: 'dust', count: 7 },
+		kick: 0.03,
+		mark: { kind: 'shrug', scale: 1 },
+		sparks: { kind: 'dust', count: 3 },
 		sound: 'thud',
 		rumble: { strong: 0.2, weak: 0.4, durationMs: 60 },
 	},
 	enemyDied: {
-		hitStop: 4,
-		shake: 0.4,
-		debris: { count: 6, speed: 5, material: 'bone' },
-		sparks: { kind: 'dust', count: 14 },
+		hitStop: 6,
+		shake: 0.28,
+		kick: 0.22,
+		mark: { kind: 'kill', scale: 1 },
+		debris: { count: 7, speed: 5, material: 'bone' },
+		sparks: { kind: 'hit', count: 14 },
 		sound: 'crunch',
 		rumble: { strong: 0.6, weak: 0.6, durationMs: 150 },
-		flash: 2,
+		flash: 1,
 		scuff: { kind: 'scuff', r: 0.7 },
 	},
 	/** A swarm critter popping: pot-sized, no scuff, so a dash through a swarm doesn't stack full deaths. */
 	swarmDied: {
 		hitStop: 2,
 		shake: 0.12,
-		debris: { count: 4, speed: 5, material: 'bone' },
-		sparks: { kind: 'dust', count: 6 },
+		mark: { kind: 'pop', scale: 1 },
+		debris: { count: 3, speed: 5, material: 'bone' },
+		sparks: { kind: 'hit', count: 5 },
 		sound: 'crunch',
 		rumble: { strong: 0.25, weak: 0.4, durationMs: 70 },
-		flash: 0.9,
+		flash: 0.4,
 	},
 	playerDamaged: {
-		hitStop: 4,
-		shake: 0.5,
+		hitStop: 6,
+		shake: 0.36,
+		kick: 0.24,
+		mark: { kind: 'hurt', scale: 1 },
 		sparks: { kind: 'blood', count: 10 },
 		sound: 'hurt',
 		rumble: { strong: 0.9, weak: 0.7, durationMs: 220 },
 	},
 	playerDied: {
-		hitStop: 8,
-		shake: 0.7,
+		hitStop: 10,
+		shake: 0.6,
+		kick: 0.3,
+		mark: { kind: 'hurt', scale: 1.4 },
 		sparks: { kind: 'blood', count: 18 },
 		sound: 'hurt',
 		rumble: { strong: 1, weak: 1, durationMs: 400 },
 		scuff: { kind: 'scuff', r: 1 },
 	},
 	dash: {
-		shake: 0.06,
-		sparks: { kind: 'dust', count: 6 },
+		sparks: { kind: 'dust', count: 7 },
 		sound: 'whoosh',
 		rumble: { strong: 0, weak: 0.25, durationMs: 60 },
 	},
@@ -137,6 +166,8 @@ export const RECIPES = {
 		flash: 2,
 		scuff: { kind: 'scorch', r: 0.6 },
 	},
+	/** Where a beaten enemy goes: dust and nothing else, the blow has had its say. */
+	puff: { sparks: { kind: 'dust', count: 9 } },
 	land: { shake: 0.15, sparks: { kind: 'dust', count: 8 }, sound: 'thud' },
 	lootDropped: { sparks: { kind: 'gold', count: 10 }, sound: 'sparkle' },
 	lootPicked: { sparks: { kind: 'pickup', count: 6 }, sound: 'jingle', flash: 0.6 },
@@ -152,6 +183,9 @@ export const IMPACT_RECIPE: Record<'hit' | 'smash' | 'dash' | 'land' | 'death', 
 	land: 'land',
 	death: 'enemyDied',
 };
+
+/** Damage from which a hit counts as heavy: a finisher, a dash strike, a returned bolt. */
+export const HEAVY_DAMAGE = 2;
 
 /** Breakable subkind to debris palette. */
 export function debrisMaterialFor(kind: string): DebrisMaterial {

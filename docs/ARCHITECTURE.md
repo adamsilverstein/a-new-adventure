@@ -134,7 +134,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Sound state | `audio:waiting`, `audio:music-failed` | audio (hud/ shows a pad player the sound hint; telemetry/ records a music load that failed) |
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
-| Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
+| Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, `fx:puff` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
 Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.

@@ -46,3 +46,5 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 ## Debug
 
 `__game.juice`: `{ trauma, shakeOffset, shakeMultiplier, reducedMotion, marks (kinds on screen), debris, sparks, flash, scuffs, sfx: {crunch, jingle, ...} (cues requested), hitStops, lastHitStop, rumbles, impacts }`.
+
+`__game.do('refillPauses', frames)` gives the pause budget that many real frames. `step()` passes no real time, so a test that plays a fight by hand and measures it calls this after each step, or later pauses shrink to a frame.

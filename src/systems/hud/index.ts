@@ -6,7 +6,7 @@ import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -220,7 +220,7 @@ export function createHudSystem(): GameSystem {
 	let promptSize: { width: number; height: number } | null = null;
 
 	const spoken = new SpokenLines((text) => (live.textContent = text));
-	const announce = (text: string, kind?: SpokenKind): void => spoken.say(text, kind);
+	const announce = (text: string, kind?: SpokenKind, topic?: string): void => spoken.say(text, kind, topic);
 
 	function bump(node: HTMLElement, className: string): void {
 		node.classList.remove(className);
@@ -482,7 +482,7 @@ export function createHudSystem(): GameSystem {
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			interactEl.hidden = false;
 			const say = t('hud.interact', { key: capName(cap, 'interact'), verb: t(target.prompt).toLowerCase() });
-			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say);
+			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
@@ -547,7 +547,7 @@ export function createHudSystem(): GameSystem {
 		teach.showLesson(lesson, ...lessonLine(lesson));
 		const { attack, dash } = teachKeys(ctx.settings.get().bindings, device());
 		const name = (cap: Cap | undefined, control: 'attack' | 'dash') => (cap === undefined ? '' : capName(cap, control));
-		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }), 'lesson');
+		announce(t(`hud.announce.${lesson}`, { key: name(attack[0], 'attack'), dash: name(dash[0], 'dash') }), 'lesson', lesson);
 	}
 
 	/** The heir did it: tick its line off, or drop one not yet on screen. */
@@ -564,7 +564,7 @@ export function createHudSystem(): GameSystem {
 				teach.learned(lesson);
 			}
 			// Read out either way: the hint was, when it came up.
-			spoken.learned();
+			spoken.learned(lesson);
 			announce(t(lesson === 'deflect' ? 'hud.announce.deflected' : 'hud.announce.armour-broken'), 'lesson');
 		}
 	}
@@ -780,7 +780,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:damaged', ({ hearts, maxHearts }) => {
 				const shake = c.settings.get().screenShake > 0;
 				if (shake) bump(heartsEl, 'hud-shake');
-				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
+				announce(t('hud.announce.damaged', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), lowHealth(hearts) ? 'alarm' : 'health');
 			});
 			c.bus.on('player:healed', ({ hearts, maxHearts }) => {
 				bump(heartsEl, 'hud-heal');
@@ -817,7 +817,7 @@ export function createHudSystem(): GameSystem {
 				itemEl.hidden = false;
 				bump(itemEl, 'hud-gain');
 				itemLeft = ITEM_SECONDS;
-				announce(itemAnnouncement(source, itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name));
+				announce(itemAnnouncement(source, itemDesc.textContent ? `${name}. ${itemDesc.textContent}` : name), 'news');
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
@@ -862,12 +862,13 @@ export function createHudSystem(): GameSystem {
 				if (!teachesDash(roomId) || hasDashed() || teach.mode === 'dash') return;
 				const keys = teachKeys(c.settings.get().bindings, device());
 				teach.showDash(keys, device());
-				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }), 'lesson');
+				announce(device() === 'touch' ? t('hud.announce.dash.touch') : t('hud.announce.dash', { key: capName(keys.dash[0] ?? '', 'dash') }), 'lesson', 'dash');
 			});
 			c.bus.on('player:dash', () => {
 				// Written with the next save: nothing is worth a write in the middle of a dash.
 				slice().dashedIn = c.kingdom.get().generation;
 				teach.dashed();
+				spoken.learned('dash');
 			});
 			// magic/ answers player:cast first (it runs before hud/), so no spell:cast means it was refused.
 			c.bus.on('player:cast', () => {
@@ -895,7 +896,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('guardian:yielded', ({ guardianId }) => {
 				if (guardianId !== guardian.guardianId) return;
 				guardian.yielded();
-				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson');
+				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson', 'yielded');
 			});
 			c.bus.on('guardian:resolved', (resolved) => {
 				const { guardianId, outcome } = resolved;
@@ -905,7 +906,9 @@ export function createHudSystem(): GameSystem {
 				const { seal } = resolved as { seal?: { id: string; broken: boolean } };
 				if (outcome !== 'passed' && sealStands(seal, ctx.kingdom.get().seals)) text += ` ${t('hud.guardian.way-open')}`;
 				guardian.resolved(outcome, text);
-				announce(text);
+				// Slain or spared, there is nothing left to choose.
+				spoken.learned('yielded');
+				announce(text, 'news');
 			});
 
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.

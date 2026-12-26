@@ -96,12 +96,78 @@ describe('SpokenLines', () => {
 
 	it('stops teaching what the heir has just done', () => {
 		const { lines, run, said } = region();
-		lines.say(LESSON, 'lesson');
+		lines.say(LESSON, 'lesson', 'armour');
 		run(0.5);
-		lines.learned();
+		lines.learned('armour');
 		lines.say('Its boat is off. Strike now.', 'lesson');
 		run(0.1);
 		expect(said.map((s) => s.text)).toEqual([LESSON, 'Its boat is off. Strike now.']);
+	});
+
+	it('leaves other lessons alone when one is learned', () => {
+		const { lines, run, texts } = region();
+		lines.say('Press Space to dash across.', 'lesson', 'dash');
+		lines.say(LESSON, 'lesson', 'armour');
+		run(0.2);
+		lines.learned('dash');
+		run(0.1);
+		expect(texts()).toEqual(['Press Space to dash across.', LESSON]);
+	});
+
+	it('breaks into a hint to say the heir is near death, then says the hint again', () => {
+		const { lines, run, said, texts } = region();
+		lines.say(LESSON, 'lesson');
+		run(0.2);
+		const hit = said[0]!.at + 0.2;
+		lines.say('Hit. 1 of 3 hearts.', 'alarm');
+		run(8);
+		expect(texts()).toEqual([LESSON, 'Hit. 1 of 3 hearts.', LESSON]);
+		expect(said[1]!.at - hit).toBeLessThan(0.1);
+		// The hint comes back as soon as the warning has been said.
+		expect(said[2]!.at - said[1]!.at).toBeLessThan(1.1);
+	});
+
+	it('breaks in just as fast with a second hint waiting, and loses neither', () => {
+		const { lines, run, said, texts } = region();
+		lines.say(LESSON, 'lesson');
+		lines.say('Press Space to dash across.', 'lesson', 'dash');
+		run(0.2);
+		lines.say('Hit. 1 of 3 hearts.', 'alarm');
+		run(12);
+		expect(texts()).toEqual([LESSON, 'Hit. 1 of 3 hearts.', LESSON, 'Press Space to dash across.']);
+		expect(said[1]!.at).toBeLessThan(0.35);
+	});
+
+	it('brings back a hint cut off in the frame before it was written', () => {
+		const { lines, run, texts } = region();
+		lines.say(LESSON, 'lesson');
+		lines.update(FRAME);
+		lines.say('Hit. 1 of 3 hearts.', 'alarm');
+		run(8);
+		expect(texts()).toEqual(['Hit. 1 of 3 hearts.', LESSON]);
+	});
+
+	it('says how a guardian ended once the choice is made, and the gift, however long the wait', () => {
+		const { lines, run, texts } = region();
+		lines.say('It yields. Strike to slay it, or walk away to spare it.', 'lesson', 'yielded');
+		run(0.5);
+		lines.learned('yielded');
+		lines.say('The bear is spared.', 'news');
+		lines.say('Found: Bear Ward.', 'news');
+		run(0.1);
+		expect(texts()).toEqual(['It yields. Strike to slay it, or walk away to spare it.', 'The bear is spared.']);
+		lines.say(LESSON.repeat(3), 'lesson');
+		run(20);
+		expect(texts().slice(2)).toEqual([LESSON.repeat(3), 'Found: Bear Ward.']);
+	});
+
+	it('keeps only the newest interact prompt', () => {
+		const { lines, run, texts } = region();
+		lines.say(LESSON, 'lesson');
+		run(0.1);
+		for (const verb of ['open', 'talk', 'pay']) lines.say(`Press E to ${verb}.`, 'prompt');
+		run(6);
+		expect(texts()).toEqual([LESSON, 'Press E to pay.']);
 	});
 
 	it('says a fall at once and forgets the rest', () => {

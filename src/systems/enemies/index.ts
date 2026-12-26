@@ -1,12 +1,15 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, START_ROOM } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
+import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
+import { createTankView, prepareTankModel, type TankView } from './tank-view';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
@@ -14,6 +17,10 @@ const BODY_Y = 0.6;
 const SHOT_Y = 1;
 /** Swarm critters hover higher than they are wide. */
 const CRITTER_Y = 0.75;
+/** Height of a tank's collider: taller than the heir, who only walks into it. */
+const SOLID_HEIGHT = 2;
+
+type Collider = ReturnType<GameContext['physics']['world']['createCollider']>;
 
 interface Enemy {
 	id: string;
@@ -22,9 +29,13 @@ interface Enemy {
 	roomId: RoomId;
 	brain: Brain;
 	view: EnemyView;
+	/** The same view, for a tank. */
+	tank: TankView | null;
 	unregister: () => void;
 	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
+	/** Only a tank's: solid to the heir's walk, so it can't be shoved about. A dash still goes through. */
+	solid: Collider | null;
 }
 
 interface CritterBody {
@@ -86,7 +97,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		const tuning = tuningFor(kind, areaOf(roomId));
 		const id = `${roomId}:${spawnId}`;
 		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
-		const view = createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
+		const tank: TankView | null = kind === 'tank' ? createTankView(tuning) : null;
+		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
 		const enemy: Enemy = {
@@ -95,6 +107,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			roomId,
 			brain,
 			view,
+			tank,
+			solid: tank ? solidBody(x, z, tuning.radius) : null,
 			detour: null,
 			unregister: ctx.entities.damageables.add({
 				id,
@@ -106,7 +120,18 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				maxHealth: tuning.health,
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
+				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
 				onHit: (hit) => {
+					if (tuning.armour) {
+						const answer = strikeArmour(brain, hit.amount, hit.dashStrike === true);
+						if (answer === 'shrugged') {
+							view.shrug();
+							return 'shrugged';
+						}
+						view.flash();
+						if (answer === 'broke') breakArmour(enemy, hit.direction);
+						return;
+					}
 					if (staggerBrain(brain, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
 						view.shrug();
 						return 'shrugged';
@@ -124,6 +149,24 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		enemies.set(id, enemy);
 		ctx.bus.emit('enemy:spawned', { id, kind, roomId, position: { x, y: BODY_Y, z } });
 		return enemy;
+	}
+
+	/** What a walking heir stops at, as at a guardian (#518). Null without physics (unit tests). */
+	function solidBody(x: number, z: number, radius: number): Collider | null {
+		if (!ctx.physics) return null;
+		const { rapier, world } = ctx.physics;
+		const h = SOLID_HEIGHT / 2;
+		return world.createCollider(rapier.ColliderDesc.cylinder(h, radius).setTranslation(x, h, z).setCollisionGroups(groups(Layer.enemy, Layer.player)));
+	}
+
+	/** A dash strike got through: the boat comes off in splinters. The biggest moment of the fight, so time stops for it. */
+	function breakArmour(e: Enemy, direction: { x: number; z: number }): void {
+		const position = { x: e.brain.x, y: BODY_Y, z: e.brain.z };
+		e.tank?.breakOpen(direction, e.brain.breaks);
+		ctx.bus.emit('enemy:armour-broken', { id: e.id, kind: e.brain.kind, roomId: e.roomId, position });
+		ctx.bus.emit('fx:hitstop', { frames: 6 });
+		ctx.bus.emit('fx:shake', { strength: 0.35, durationMs: 220 });
+		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
 	}
 
 	function spawnSwarm(roomId: RoomId, x: number, z: number, spawnId: string, count: number | undefined): SwarmGroup | null {
@@ -203,6 +246,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	function remove(enemy: Enemy, pop: boolean): void {
 		enemy.unregister();
 		enemies.delete(enemy.id);
+		if (enemy.solid) ctx.physics.world.removeCollider(enemy.solid, false);
+		enemy.solid = null;
 		if (pop) {
 			enemy.view.die();
 			dying.push(enemy.view);
@@ -303,6 +348,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		id: 'enemies',
 		init(c) {
 			prepareEnemyModels();
+			prepareTankModel();
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
@@ -371,6 +417,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					x: e.brain.x,
 					z: e.brain.z,
 					perch: e.brain.perch !== null,
+					...(e.tank && { armoured: e.brain.armoured, braced: e.brain.steady > 0, breaks: e.brain.breaks }),
 				})),
 				...[...swarms.values()].flatMap((g) =>
 					g.swarm.members.flatMap((m, i) => {
@@ -428,6 +475,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							damage: b.tuning.damage,
 							knockback: b.tuning.knockback,
 						});
+						// The claw hits the ground whoever is under it.
+						if (e.tank) {
+							const at = { x: action.origin.x, y: 0.1, z: action.origin.z };
+							ctx.bus.emit('fx:impact', { position: at, strength: 1.6, kind: 'land' });
+							ctx.bus.emit('fx:shake', { strength: 0.3, durationMs: 260 });
+							ctx.bus.emit('fx:sound', { cue: 'boom', position: at, strength: 0.7 });
+						}
 					} else fire(e, action.origin, action.velocity);
 				}
 				// Pushing through a bramble is slow going (#147); a lunge, once launched, isn't.
@@ -436,7 +490,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					b.z = from.z + (b.z - from.z) * BRAMBLE_SLOW;
 				}
 				// Bodies stop at the heir rather than walking through; a lunge may pass through.
-				if (heir && b.state !== 'lunge') {
+				if (heir && b.state !== 'lunge' && !e.solid) {
 					const dx = b.x - heir.x;
 					const dz = b.z - heir.z;
 					const d = Math.hypot(dx, dz);
@@ -529,6 +583,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const p = list[k++]!;
 				e.brain.x = p.x;
 				e.brain.z = p.z;
+				e.solid?.setTranslation({ x: p.x, y: SOLID_HEIGHT / 2, z: p.z });
 			}
 			for (const g of swarms.values())
 				for (const m of g.swarm.members) {
@@ -570,6 +625,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const b = e.brain;
 				e.view.group.position.set(b.x, 0, b.z);
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
+				e.tank?.follow(b);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1);
 			}

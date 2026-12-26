@@ -316,7 +316,9 @@ if ( atmOn > 0.5 ) {
 		atmHeat += a;
 	}
 	#ifndef ATM_FIGURE
-		atmFire *= atmBand( atmHeat * 0.7, 5.0, atmP, atmFw ) / max( atmHeat * 0.7, 1e-3 );
+		// Bands near the flame, fading smoothly further out: the last band would end in a hard line across the grass.
+		float atmH = atmHeat * 0.7;
+		atmFire *= mix( 1.0, atmBand( atmH, 5.0, atmP, atmFw ) / max( atmH, 1e-3 ), smoothstep( 0.15, 0.45, atmH ) );
 	#endif
 	// Firelight on green would go olive, so half of it lands as its own colour.
 	vec3 atmWarm = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );

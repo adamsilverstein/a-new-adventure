@@ -1,6 +1,6 @@
 import { Box3, type BufferGeometry } from 'three';
 import { describe, expect, it } from 'vitest';
-import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from './index';
+import { CASTER_ORB, casterModel, critterModel, HIP, type Inked, KEELBACK, keelbackModel, rusherModel } from './index';
 
 const box = (g: BufferGeometry): Box3 => new Box3().setFromBufferAttribute(g.getAttribute('position') as never);
 const tris = (g: BufferGeometry): number => (g.index ? g.index.count : g.getAttribute('position').count) / 3;
@@ -46,5 +46,32 @@ describe('creature models', () => {
 		const b = box(casterModel().body);
 		expect(b.max.z).toBeGreaterThan(CASTER_ORB[2]);
 		expect(b.min.y).toBeGreaterThanOrEqual(0);
+	});
+
+	describe('the keelback', () => {
+		const m = keelbackModel();
+		const pieces: [string, Inked][] = [['crab', m.crab], ['claw', m.claw], ['whole hull', m.hulls[0]], ['holed hull', m.hulls[1]], ['ribs', m.hulls[2]]];
+
+		it('is within its budget, whichever boat it has on', () => {
+			// One to a room, and as big as three rushers.
+			const rest = [m.crab.body, m.crab.outline, m.claw.body, m.claw.outline, ...m.legs, m.lamp, m.glass];
+			for (const h of m.hulls) expect([...rest, h.body, h.outline].reduce((n, g) => n + tris(g), 0)).toBeLessThan(9000);
+		});
+
+		it.each(pieces)('has no broken vertices in its %s, and an outline round it', (_name, { body, outline }) => {
+			expect(Array.from(body.getAttribute('position').array).every(Number.isFinite)).toBe(true);
+			expect(box(outline).max.y).toBeGreaterThan(box(body).max.y - 0.08);
+		});
+
+		it('stands on the ground, soft parts and all under the whole boat', () => {
+			for (const legs of m.legs) expect(box(legs).min.y).toBeCloseTo(0, 1);
+			expect(box(m.hulls[0].body).max.y + KEELBACK.rest[1]).toBeGreaterThan(1.3);
+			const boat = box(m.hulls[0].body);
+			expect(boat.min.z + KEELBACK.rest[2]).toBeLessThan(box(m.crab.body).min.z);
+		});
+
+		it('raises a claw that stands well over the boat', () => {
+			expect(KEELBACK.shoulder[1] + box(m.claw.body).max.z).toBeGreaterThan(box(m.hulls[0].body).max.y + KEELBACK.rest[1] + 0.4);
+		});
 	});
 });

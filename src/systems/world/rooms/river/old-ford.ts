@@ -35,6 +35,8 @@ const base: RoomStateDef = {
 	spawns: [
 		{ id: 'caster-bank', kind: 'caster', x: -5, z: -6.5, perch: true },
 		{ id: 'caster-bar', kind: 'caster', x: 11, z: 0.5, perch: true },
+		// On the far bank, off the lane: the crossing first, then this (#570).
+		{ id: 'bank-keelback', kind: 'tank', x: -1.4, z: -6.5 },
 	],
 	blockedDoors: ['south'],
 };

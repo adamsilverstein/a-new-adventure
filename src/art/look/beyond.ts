@@ -1,11 +1,10 @@
-import { type BufferGeometry, Color, ConeGeometry, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from 'three';
+import { Rng } from '@core/rng';
 import { ATMOSPHERE, ATMOSPHERE_GLSL } from './atmosphere';
+import type { Mood } from './moods';
 
 const WORLD = /* glsl */ `
 varying vec3 vW;
-varying float vTip;
-attribute float tip;
 void main() {
 	vec4 p = vec4(position, 1.0);
 	#ifdef USE_INSTANCING
@@ -13,7 +12,6 @@ void main() {
 	#endif
 	p = modelMatrix * p;
 	vW = p.xyz;
-	vTip = tip;
 	gl_Position = projectionMatrix * viewMatrix * p;
 }
 `;
@@ -43,88 +41,127 @@ void main() {
 const TREES = /* glsl */ `
 precision highp float;
 varying vec3 vW;
-varying float vTip;
 ${ATMOSPHERE_GLSL}
 uniform vec3 low;
 uniform vec3 high;
 uniform vec3 tree;
 void main() {
 	vec3 n = normalize(cross(dFdx(vW), dFdy(vW)));
-	vec2 p = atmPlane(vW, n);
+	n *= sign(n.y + 1e-4);
+	vec2 p = vW.xz / atmCell;
 	vec2 fw = fwidth(p);
-	float drift = texture2D(atmNoise, (vW.xz + vec2(0.4, 0.1) * atmTime) / 40.0).r;
-	float rise = smoothstep(-9.0, -1.5, vW.y + (drift - 0.5) * 5.0);
+	float drift = texture2D(atmNoise, (vW.xz + vec2(0.4, 0.27) * atmTime) / 40.0).r;
+	// Each row stands deeper in the mist than the one before it.
+	float rise = smoothstep(-12.0, -2.0, vW.y + (drift - 0.5) * 3.0);
 	float away = clamp((length(vW - cameraPosition) - 18.0) / 34.0, 0.0, 1.0);
-	float lit = 0.5 + 0.5 * dot(n, atmSun);
-	vec3 body = tree * (0.55 + 0.9 * lit * lit);
-	float m = atmBand(clamp(1.0 - rise * (1.0 - away * 0.6), 0.0, 1.0), 8.0, p, fw);
-	gl_FragColor = vec4(mix(body, mix(low, high, 0.25 + away * 0.6), m), 1.0);
+	float lit = clamp(dot(n, atmSun), 0.0, 1.0);
+	vec3 body = tree * (0.7 + 0.8 * lit);
+	float m = atmBand(clamp(1.02 - rise * (1.0 - away * 0.5), 0.0, 1.0), 9.0, p, fw);
+	gl_FragColor = vec4(mix(body, mix(low, high, 0.3 + away * 0.5), m), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
 `;
 
+/** A tree seen from above: ragged skirts, each a narrower star than the one below. */
 function conifer(): BufferGeometry {
-	const tiers = [
-		[1, 1.5, 0],
-		[0.78, 1.4, 0.8],
-		[0.52, 1.3, 1.6],
-	].map(([r, h, y]) => new ConeGeometry(r, h, 7, 1, true).translate(0, y! + h! / 2, 0));
-	const geo = mergeGeometries(tiers)!;
-	const pos = geo.getAttribute('position');
-	geo.setAttribute('tip', new Float32BufferAttribute(Float32Array.from({ length: pos.count }, (_, i) => pos.getY(i) / 2.9), 1));
+	const out: number[] = [];
+	const tiers = 5;
+	const points = 9;
+	for (let t = 0; t < tiers; t++) {
+		const k = t / tiers;
+		const r = 1 - k * 0.82;
+		const y = k * 2.6;
+		const top = y + 1.05 - k * 0.3;
+		const at = (i: number, reach: number, drop: number) => {
+			const a = ((i + (t % 2) * 0.5) / points) * Math.PI * 2;
+			return [Math.sin(a) * r * reach, y - drop, Math.cos(a) * r * reach] as const;
+		};
+		for (let i = 0; i < points; i++) {
+			// Each bough: a tip between two hollows, folded down the middle.
+			const tip = at(i, 1, 0.12);
+			const left = at(i - 0.5, 0.62, 0);
+			const right = at(i + 0.5, 0.62, 0);
+			out.push(0, top, 0, ...left, ...tip, 0, top, 0, ...tip, ...right);
+		}
+	}
+	const geo = new BufferGeometry();
+	geo.setAttribute('position', new Float32BufferAttribute(out, 3));
 	return geo;
 }
 
-/** What lies past a room's walls: a drifting sea of mist far below, with treetops standing out of it. */
+const MOST = 900;
+/** How far below the floor the sea of mist lies. */
+const SEA_Y = -13;
+/** Rows of treetops from the room outwards: how far out they start, how high they stand and how much mist lies over them. */
+const ROWS = [
+	{ from: 4.5, to: 11, top: -2.2 },
+	{ from: 9, to: 20, top: -4.6 },
+	{ from: 17, to: 34, top: -7 },
+] as const;
+
+/** What lies past a room's walls: a drifting sea of mist far below, with rows of treetops fading into it. */
 export class Beyond {
 	readonly group = new Group();
 	private readonly colours = { low: { value: new Color() }, high: { value: new Color() }, tree: { value: new Color() } };
 	private readonly trees: InstancedMesh;
 	private readonly room = new Vector2();
+	private count = 0;
 
 	constructor() {
 		this.group.name = 'beyond';
-		const sea = new Mesh(
-			new PlaneGeometry(220, 220).rotateX(-Math.PI / 2),
-			new ShaderMaterial({ vertexShader: WORLD, fragmentShader: SEA, uniforms: { ...ATMOSPHERE, ...this.colours } }),
-		);
-		sea.position.y = -9;
-		this.trees = new InstancedMesh(conifer(), new ShaderMaterial({ vertexShader: WORLD, fragmentShader: TREES, uniforms: { ...ATMOSPHERE, ...this.colours } }), 420);
+		const material = (fragmentShader: string) => new ShaderMaterial({ vertexShader: WORLD, fragmentShader, side: DoubleSide, uniforms: { ...ATMOSPHERE, ...this.colours } });
+		const sea = new Mesh(new PlaneGeometry(220, 220).rotateX(-Math.PI / 2), material(SEA));
+		sea.position.y = SEA_Y;
+		this.trees = new InstancedMesh(conifer(), material(TREES), MOST);
 		for (const m of [sea, this.trees]) {
 			m.frustumCulled = false;
 			m.userData.noCutaway = true;
+			m.raycast = () => {};
 			this.group.add(m);
 		}
 	}
 
-	setColours(low: number, high: number, tree: number): void {
-		this.colours.low.value.setHex(low);
-		this.colours.high.value.setHex(high);
-		this.colours.tree.value.setHex(tree);
+	setMood(m: Mood): void {
+		this.colours.low.value.copy(m.deepLow);
+		this.colours.high.value.copy(m.deepHigh);
+		this.colours.tree.value.copy(m.deepTree);
 	}
 
-	/** Stand the treetops round a room of this half-size, thinning outwards. */
+	/** Stand the treetops round a room of this half-size. */
 	setRoom(halfWidth: number, halfDepth: number): void {
 		if (this.room.x === halfWidth && this.room.y === halfDepth) return;
 		this.room.set(halfWidth, halfDepth);
-		let seed = 11 + Math.round(halfWidth * 31 + halfDepth * 17);
-		const rand = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+		const rng = new Rng(Math.round(halfWidth * 310 + halfDepth * 17));
 		const m = new Matrix4();
-		let count = 0;
-		for (let tries = 0; tries < 4000 && count < 420; tries++) {
-			const x = (rand() * 2 - 1) * (halfWidth + 34);
-			const z = (rand() * 2 - 1) * (halfDepth + 34);
-			const out = Math.hypot(Math.max(Math.abs(x) - halfWidth, 0), Math.max(Math.abs(z) - halfDepth, 0));
-			if (out < 3.2 || rand() < out / 60) continue;
-			const s = 1.5 + rand() * 1.5;
-			const tall = s * (1.25 + rand() * 0.5);
-			// Near ones stay below the floor, so they never read as part of the room.
-			const top = -1.6 - Math.max(0, 6 - out) * 0.35 + rand() * 1.4;
-			m.makeScale(s, tall, s).setPosition(x, top - tall * 2.9, z);
-			this.trees.setMatrixAt(count++, m);
-		}
-		this.trees.count = count;
+		const turn = new Matrix4();
+		this.count = 0;
+		ROWS.forEach((row, i) => {
+			const share = Math.round((MOST * (i + 2)) / 9);
+			for (let placed = 0, tries = 0; tries < share * 6 && placed < share; tries++) {
+				const x = (rng.next() * 2 - 1) * (halfWidth + row.to);
+				const z = (rng.next() * 2 - 1) * (halfDepth + row.to);
+				const out = Math.hypot(Math.max(Math.abs(x) - halfWidth, 0), Math.max(Math.abs(z) - halfDepth, 0));
+				if (out < row.from || out > row.to) continue;
+				const s = 0.95 + rng.next() * 0.75 + i * 0.15;
+				const tall = s * (1.3 + rng.next() * 0.4);
+				m.makeScale(s, tall, s)
+					.premultiply(turn.makeRotationY(rng.next() * Math.PI))
+					.setPosition(x, row.top - rng.next() * 1.8 - tall * 3.1, z);
+				this.trees.setMatrixAt(this.count++, m);
+				placed++;
+			}
+		});
+		this.trees.count = this.count;
 		this.trees.instanceMatrix.needsUpdate = true;
+	}
+
+	dispose(): void {
+		this.trees.dispose();
+		for (const o of this.group.children) {
+			const mesh = o as Mesh;
+			mesh.geometry.dispose();
+			(mesh.material as ShaderMaterial).dispose();
+		}
 	}
 }

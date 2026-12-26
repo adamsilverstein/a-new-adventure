@@ -43,7 +43,8 @@ const LIGHT_DISTANCE = 30;
 /** Names of the lights `createLights` adds, so other code can find (never remove) them. */
 export const LIGHT_NAMES = { sun: 'sun', sky: 'sky' } as const;
 
-function place(light: DirectionalLight, azimuth: number, elevation: number): void {
+/** Point the sun: azimuth from the camera's side, and elevation, radians. */
+export function placeSun(light: DirectionalLight, azimuth: number, elevation: number): void {
 	const flat = Math.cos(elevation) * LIGHT_DISTANCE;
 	light.position.set(Math.sin(azimuth) * flat, Math.sin(elevation) * LIGHT_DISTANCE, Math.cos(azimuth) * flat);
 }
@@ -77,7 +78,7 @@ export function applyLighting(scene: Scene, area: LightingArea): void {
 	if (sun instanceof DirectionalLight) {
 		sun.color.setHex(p.sun.color);
 		sun.intensity = p.sun.intensity;
-		place(sun, p.sun.azimuth, p.sun.elevation);
+		placeSun(sun, p.sun.azimuth, p.sun.elevation);
 	}
 	const sky = scene.getObjectByName(LIGHT_NAMES.sky);
 	if (sky instanceof HemisphereLight) {

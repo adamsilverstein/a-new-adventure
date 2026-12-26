@@ -1,4 +1,5 @@
 import type { SetPiecePainter } from '@art/look/index';
+import { withPlainLight } from '@art/look/sky';
 import { lookFor } from '@art/index';
 import type { GameContext } from './context';
 
@@ -55,7 +56,7 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 			if (m === 'card') {
 				const save = ctx.kingdom.get();
 				painter.card(save.heir.look ?? lookFor(save.seed, save.generation, 'young'), save.generation, ctx.camera.aspect);
-			} else painter.scene(ctx.scene, ctx.camera);
+			} else withPlainLight(ctx.scene, () => painter!.scene(ctx.scene, ctx.camera));
 			return true;
 		},
 		dispose() {

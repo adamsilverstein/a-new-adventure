@@ -8,11 +8,10 @@ import { KingdomStore, watchForNewerSave } from './kingdom';
 import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
-import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor } from './quality';
+import { type AirLevel, DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor } from './quality';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { createSetPieces } from './setpiece';
-import { createStage } from '@art/look/stage';
 import { SettingsStore } from './settings';
 import { browserStorage } from './storage';
 
@@ -84,8 +83,6 @@ export async function createGame(
 	const stopStaleWatch = watchForNewerSave(kingdom, window);
 	kingdom.checkStale();
 	const setPieces = createSetPieces(ctx);
-	const stage = render.renderer ? createStage(render.renderer, render.scene, render.camera) : null;
-	(window as unknown as Record<string, unknown>).__stage = stage;
 
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
@@ -105,7 +102,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !setPieces?.render() && !stage?.render(realDt)) render.renderer?.render(render.scene, render.camera);
+			if (draw && !setPieces?.render()) render.draw(realDt);
 		},
 	});
 
@@ -148,17 +145,17 @@ export async function createGame(
 }
 
 /**
- * The quality step (#460): hold 60 fps on a phone by lowering the pixel ratio, then the shadows, while frames
+ * The quality step (#460): hold 60 fps on a phone by lowering the pixel ratio, the atmosphere, then the shadows, while frames
  * run long. A desktop steps only when frames are really long. Null without a renderer.
  */
-function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean) => void): { frame(ms: number): void } | null {
+function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean, air: AirLevel) => void): { frame(ms: number): void } | null {
 	if (!ctx.renderer) return null;
 	const phone = bootDevice((query) => window.matchMedia(query).matches) === 'touch';
 	const governor = new QualityGovernor(window.devicePixelRatio || 1, phone ? PHONE_TUNING : DESKTOP_TUNING, phone);
 	const set = (level: number) => {
 		governor.level = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, Math.round(level)));
-		const { shadows } = governor.current;
-		apply(governor.pixelRatio(), shadows);
+		const { shadows, air } = governor.current;
+		apply(governor.pixelRatio(), shadows, air);
 		ctx.bus.emit('quality:changed', { level: governor.level, pixelRatio: governor.pixelRatio(), shadows, frameMs: governor.snapshot().frameMs });
 	};
 	ctx.debug.expose('quality', () => governor.snapshot());

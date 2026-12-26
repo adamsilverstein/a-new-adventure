@@ -1,13 +1,13 @@
 import {
+	AdditiveBlending,
+	BackSide,
 	Color,
 	DataTexture,
-	Fog,
 	LinearFilter,
 	LinearMipmapLinearFilter,
 	Material,
 	RedFormat,
 	RepeatWrapping,
-	type Scene,
 	ShaderChunk,
 	Vector2,
 	Vector3,
@@ -17,6 +17,9 @@ import {
 
 /** Most warm lights (torches, campfires, lanterns) one room can show at once. */
 export const MAX_GLOWS = 8;
+
+/** Metres from the eye to the heir (camera/'s rig), where mist far off begins. */
+const FOCUS = 16.5;
 
 const NOISE_SIZE = 128;
 
@@ -68,84 +71,73 @@ function noiseTexture(): DataTexture {
 	return tex;
 }
 
-/** One place's light and air. Colours are sRGB hex; `ramp` runs from deepest shade to full sun and multiplies the surface colour. */
-export interface Mood {
-	/** Where the sun or moon stands: azimuth (0 = the camera's side) and elevation, radians. Behind the room, it draws shafts and long shadows towards the camera. */
-	sun: { azimuth: number; elevation: number };
-	ramp: readonly [number, number, number, number, number];
-	/** Brightness of the ramp. */
-	gain: number;
-	/** Light the air adds over shade, so dark greens lean violet instead of going brown. */
-	veil: number;
-	/** Broken light: scale in metres, share of the floor in shade 0..1, softness, and drift in m/s. */
-	gobo: { scale: number; cover: number; soft: number; drift: number };
-	mist: { color: number; high: number; amount: number; height: number; far: number; edge: number };
-	shaft: { color: number; strength: number };
-	deep: { low: number; high: number; tree: number };
-	grade: { saturation: number; contrast: number; vignette: number };
-	glow: number;
-}
-
+/**
+ * The shared uniforms behind the painted light and the mist, like `RIM`: one
+ * set for every material and the post passes. `air.ts` is their only writer.
+ */
 export const ATMOSPHERE = {
+	/** Seconds of drift so far; it stands still under reduced motion. */
 	atmTime: { value: 0 },
-	/** 0 smooth, 1 ordered dither fixed to the world, 2 to the pixel grid. */
-	atmDither: { value: 0 },
+	/** 0 leaves three's own lighting alone: the painted set pieces, and tools that draw the kit. */
+	atmOn: { value: 0 },
+	/** 1 breaks the edges of light and mist into an ordered dither fixed to the world, 0 keeps them smooth. */
+	atmDither: { value: 1 },
 	/** Dither cell in metres. */
 	atmCell: { value: 0.05 },
-	/** 0 leaves three's own lighting alone. */
-	atmOn: { value: 0 },
-	atmRamp: { value: Array.from({ length: 5 }, () => new Vector3()) },
+	/** Light on a surface from deepest shade to full sun; multiplies its colour. */
+	atmRamp: { value: Array.from({ length: 5 }, () => new Color()) },
+	/** Light the air itself adds over shade. */
 	atmVeil: { value: new Color() },
+	/** Unit vector towards the sun or moon, and its colour times intensity. */
 	atmSun: { value: new Vector3(0, 1, 0) },
-	atmSunColor: { value: new Vector3(1, 1, 1) },
-	atmGobo: { value: new Vector4(10, 0.5, 0.2, 0.2) },
+	atmSunColor: { value: new Color(1, 1, 1) },
+	/** Broken light: size of an opening in metres, share in shade, softness, drift in m/s. */
+	atmGobo: { value: new Vector4(10, 0, 0.2, 0.2) },
 	atmNoise: { value: null as DataTexture | null },
 	atmMistLow: { value: new Color() },
 	atmMistHigh: { value: new Color() },
-	/** amount, height, far, edge. */
+	/** Pooled amount, height in metres, far amount, amount past the walls. */
 	atmMist: { value: new Vector4() },
+	/** The room's half-size. */
 	atmRoom: { value: new Vector2(10, 10) },
-	atmGlowPos: { value: Array.from({ length: MAX_GLOWS }, () => new Vector4(0, -99, 0, 0)) },
-	atmGlowColor: { value: Array.from({ length: MAX_GLOWS }, () => new Vector3()) },
-	atmFocus: { value: 16.5 },
+	/** Warm lights: position and reach, colour times strength. A reach of 0 is off. */
+	atmGlowPos: { value: Array.from({ length: MAX_GLOWS }, () => new Vector4()) },
+	atmGlowColor: { value: Array.from({ length: MAX_GLOWS }, () => new Color()) },
+	/** Edge light on enemies and villagers, so dark fur parts from dark ground. */
+	atmRim: { value: new Color() },
+	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
+	atmSaturation: { value: -1 },
 };
 
-export type AtmosphereUniforms = typeof ATMOSPHERE;
-
-/** Dither, broken light and mist, shared by the materials and the post passes. */
+/** The helpers shared by the materials and the post passes. */
 export const ATMOSPHERE_GLSL = /* glsl */ `
 uniform float atmTime;
 uniform float atmDither;
 uniform float atmCell;
-uniform float atmOn;
 uniform vec3 atmSun;
 uniform vec4 atmGobo;
 uniform sampler2D atmNoise;
-uniform vec3 atmMistLow;
-uniform vec3 atmMistHigh;
 uniform vec4 atmMist;
 uniform vec2 atmRoom;
-uniform float atmFocus;
 
 // 4x4 Bayer threshold of a whole-numbered cell, 0..1, without a table.
 float atmBayer(vec2 c) {
 	vec2 a = mod(c, 2.0);
 	vec2 b = mod(floor(c * 0.5), 2.0);
-	return (4.0 * mod(3.0 * a.y + 2.0 * a.x * (1.0 - 2.0 * a.y) + 0.0, 4.0) + mod(3.0 * b.y + 2.0 * b.x * (1.0 - 2.0 * b.y), 4.0) + 0.5) / 16.0;
+	return (4.0 * mod(3.0 * a.y + 2.0 * a.x * (1.0 - 2.0 * a.y), 4.0) + mod(3.0 * b.y + 2.0 * b.x * (1.0 - 2.0 * b.y), 4.0) + 0.5) / 16.0;
 }
 
-// The cell under this fragment, in cells: across the surface's own plane, so it stays put when the camera moves.
+// Where a surface point falls on the dither grid, in cells: across the surface's own plane, so it stays put as the camera moves.
 vec2 atmPlane(vec3 w, vec3 n) {
 	vec3 a = abs(n);
 	return (a.y > 0.5 ? w.xz : a.x > a.z ? w.zy : w.xy) / atmCell;
 }
 
-// Turn a 0..1 fraction between two bands into a dither pattern, with each cell's edges filtered to a pixel.
+// A 0..1 fraction between two bands as flat colour with a dithered seam. Cell edges are filtered to a pixel, so nothing shimmers.
 float atmSplit(float f, vec2 p, vec2 fw) {
 	if (atmDither < 0.5) return f;
-	// Mostly flat bands with a dithered seam, as a painter would lay them.
-	f = clamp((f - 0.5) * 2.1 + 0.5, 0.0, 1.0);
-	if (atmDither > 1.5) return step(atmBayer(floor(gl_FragCoord.xy)), f);
+	f = (f - 0.5) * 2.8 + 0.5;
+	if (f <= 0.03 || f >= 0.97) return step(0.5, f);
 	vec2 q = p - 0.5;
 	vec2 i = floor(q);
 	vec2 k = clamp((q - i - 0.5) / max(fw, vec2(1e-3)) + 0.5, 0.0, 1.0);
@@ -155,7 +147,6 @@ float atmSplit(float f, vec2 p, vec2 fw) {
 	return mix(s, f, smoothstep(0.55, 1.0, max(fw.x, fw.y)));
 }
 
-// Resolve a 0..1 value into \`bands\` steps.
 float atmBand(float v, float bands, vec2 p, vec2 fw) {
 	if (atmDither < 0.5) return v;
 	float x = clamp(v, 0.0, 1.0) * bands;
@@ -163,24 +154,30 @@ float atmBand(float v, float bands, vec2 p, vec2 fw) {
 	return (i + atmSplit(x - i, p, fw)) / bands;
 }
 
-// Sun let through the leaves (or clouds) on its way to \`w\`: 0 shade, 1 open.
-float atmGoboAt(vec3 w) {
-	vec2 at = w.xz - atmSun.xz / max(atmSun.y, 0.2) * w.y;
-	vec2 drift = vec2(0.8, 0.45) * atmTime * atmGobo.w;
-	float a = texture2D(atmNoise, (at + drift) / (atmGobo.x * 8.0)).r;
-	float b = texture2D(atmNoise, (at.yx * 1.7 - drift * 0.6) / (atmGobo.x * 8.0) + 0.37).r;
-	// Wide openings, broken at their rims by smaller leaves.
-	float leaf = texture2D(atmNoise, (at + drift * 1.6) / (atmGobo.x * 2.6) + 0.71).r;
-	return smoothstep(atmGobo.y - atmGobo.z, atmGobo.y + atmGobo.z, a * 0.5 + b * 0.3 + leaf * 0.2);
+// 1 in the middle of the room, where the fighting is, 0 along its walls.
+float atmCalm(vec3 w) {
+	vec2 d = abs(w.xz) / atmRoom;
+	return 1.0 - smoothstep(0.35, 0.95, max(d.x, d.y));
 }
 
-// How much mist lies over \`w\`, 0..1. It pools low, thickens far off and closes in past the walls.
+// Sun let through the canopy (or the clouds) on its way to a point: 0 shade, 1 open. Openings are long pools lying along the light.
+float atmGate(vec3 w) {
+	if (atmGobo.y <= 0.0) return 1.0;
+	vec2 at = w.xz - atmSun.xz / max(atmSun.y, 0.2) * w.y;
+	vec2 dir = normalize(atmSun.xz + 1e-4);
+	vec2 q = vec2(dot(at, dir) * 0.42, dot(at, vec2(-dir.y, dir.x)));
+	vec2 drift = vec2(0.83, 0.56) * atmTime * atmGobo.w;
+	float n = texture2D(atmNoise, (q + drift) / (atmGobo.x * 8.0)).r * 0.8 + texture2D(atmNoise, (q.yx - drift * 0.7) / (atmGobo.x * 3.4) + 0.37).r * 0.2;
+	return smoothstep(atmGobo.y - atmGobo.z, atmGobo.y + atmGobo.z, n);
+}
+
+// How much mist lies over a point, 0..1. It pools low, thickens far off and closes in past the walls.
 float atmMistAt(vec3 w, float depth) {
-	vec2 drift = vec2(0.35, 0.12) * atmTime;
+	vec2 drift = vec2(0.33, 0.22) * atmTime;
 	float n = texture2D(atmNoise, (w.xz + drift) / 46.0).r * 0.65 + texture2D(atmNoise, (w.xz * 1.3 - drift * 1.7) / 21.0).r * 0.35;
 	float low = 1.0 - smoothstep(0.0, atmMist.y, w.y);
-	float pooled = atmMist.x * low * smoothstep(0.32, 0.72, n);
-	float far = atmMist.z * smoothstep(atmFocus - 2.0, atmFocus + 14.0, depth);
+	float pooled = atmMist.x * low * smoothstep(0.32, 0.72, n) * (1.0 - 0.55 * atmCalm(w));
+	float far = atmMist.z * smoothstep(${(FOCUS - 2).toFixed(1)}, ${(FOCUS + 14).toFixed(1)}, depth);
 	vec2 past = max(abs(w.xz) - atmRoom, 0.0);
 	float edge = atmMist.w * smoothstep(0.5, 9.0, length(past) - w.y * 0.5 + (n - 0.5) * 4.0);
 	return clamp(1.0 - (1.0 - pooled) * (1.0 - far) * (1.0 - edge), 0.0, 1.0);
@@ -207,95 +204,123 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	varying float vFogDepth;
 	varying vec3 vAtmWorld;
 	${ATMOSPHERE_GLSL}
+	uniform float atmOn;
+	uniform float atmSaturation;
+	uniform vec3 atmMistLow;
+	uniform vec3 atmMistHigh;
 	uniform vec3 atmRamp[ 5 ];
-	uniform vec3 atmSunColor;
 	uniform vec3 atmVeil;
+	uniform vec3 atmRim;
+	uniform vec3 atmSunColor;
 	uniform vec4 atmGlowPos[ ${MAX_GLOWS} ];
 	uniform vec3 atmGlowColor[ ${MAX_GLOWS} ];
 
-	vec3 atmRampAt( float v, vec2 p, vec2 fw ) {
-		float x = clamp( v, 0.0, 1.0 ) * 4.0;
-		int i = int( min( floor( x ), 3.0 ) );
-		float f = atmSplit( x - float( i ), p, fw );
-		return mix( atmRamp[ i ], atmRamp[ i + 1 ], f );
+	vec2 atmCells() {
+		#ifdef ATM_GROUND
+			return vAtmWorld.xz / atmCell;
+		#else
+			return atmPlane( vAtmWorld, cross( dFdx( vAtmWorld ), dFdy( vAtmWorld ) ) / max( length( cross( dFdx( vAtmWorld ), dFdy( vAtmWorld ) ) ), 1e-9 ) );
+		#endif
 	}
 #endif
 `;
 
-/** Replaces the plain diffuse light with the mood's ramp, then adds the warm lights. */
+/** Replaces the lit colour with the mood's ramp and adds the warm lights. Shared by the Standard and Lambert shaders. */
 const PAINT = /* glsl */ `
-#if defined( USE_FOG ) && defined( STANDARD )
+#if defined( USE_FOG ) && ( defined( STANDARD ) || defined( LAMBERT ) )
 if ( atmOn > 0.5 ) {
-	vec3 atmN = normalize( cross( dFdx( vAtmWorld ), dFdy( vAtmWorld ) ) );
-	vec2 atmP = atmPlane( vAtmWorld, atmN );
-	vec2 atmFw = fwidth( atmP );
 	vec3 atmBase = diffuseColor.rgb;
+	#ifdef STANDARD
+		float atmMatte = 1.0 - metalnessFactor * 0.96;
+	#else
+		float atmMatte = 1.0;
+	#endif
+	// The sun's share comes back off the surface's strongest channel, where the division is steadiest: angle and shadow, no colour.
+	vec3 atmIrr = reflectedLight.directDiffuse * PI / max( atmBase * atmMatte * atmSunColor, vec3( 1e-3 ) );
 	float atmTop = max( atmBase.r, max( atmBase.g, atmBase.b ) );
-	vec3 atmIrr = reflectedLight.directDiffuse * PI / max( atmBase * ( 1.0 - metalnessFactor * 0.96 ) * atmSunColor, vec3( 1e-3 ) );
-	// Read the light off the surface's strongest channel, where the division is steadiest.
-	float atmLit = atmTop == atmBase.r ? atmIrr.r : atmTop == atmBase.g ? atmIrr.g : atmIrr.b;
-	atmLit = clamp( atmLit, 0.0, 1.0 );
-	vec3 atmNw = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
-	float atmGate = atmGoboAt( vAtmWorld );
+	float atmLit = clamp( atmTop == atmBase.r ? atmIrr.r : atmTop == atmBase.g ? atmIrr.g : atmIrr.b, 0.0, 1.0 );
+	vec3 atmN = ( vec4( normal, 0.0 ) * viewMatrix ).xyz;
+	// Fighting ground gets a steady half light; the pools and the dark keep to the edges.
+	float atmOpen = mix( atmGate( vAtmWorld ), 0.62, 0.7 * atmCalm( vAtmWorld ) * step( 0.001, atmGobo.y ) );
 	#ifdef ATM_FIGURE
 		// Figures keep most of their light in any shade, and none of the pattern.
-		atmLit = mix( atmLit, 1.0, 0.18 ) * mix( 0.72, 1.0, atmGate );
-		float atmV = 0.3 + 0.12 * atmNw.y + atmLit * 0.62;
-		vec3 atmLight = mix( atmRamp[ 0 ], atmRamp[ 4 ], 0.0 );
-		float atmX = clamp( atmV, 0.0, 1.0 ) * 4.0;
-		int atmI = int( min( floor( atmX ), 3.0 ) );
-		atmLight = mix( atmRamp[ atmI ], atmRamp[ atmI + 1 ], atmX - float( atmI ) );
-		float atmL = dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
-		// Nearer white light, so the family's colours hold in every mood.
-		atmLight = mix( atmLight, vec3( atmL ), 0.35 ) + 0.16;
+		float atmV = 0.32 + 0.12 * atmN.y + mix( atmLit, 1.0, 0.18 ) * mix( 0.45, 0.62, atmOpen );
 	#else
-		float atmV = 0.17 + 0.13 * atmNw.y + atmLit * mix( 0.12, 0.86, atmGate );
-		// Broad brush strokes: the light is never quite even across a floor.
-		atmV += ( texture2D( atmNoise, vAtmWorld.xz / 19.0 + vAtmWorld.y * 0.11 ).r - 0.5 ) * 0.22;
-		vec3 atmLight = atmRampAt( atmV, atmP, atmFw );
+		float atmV = 0.17 + 0.13 * atmN.y + atmLit * mix( 0.12, 0.86, atmOpen );
+		vec2 atmP = atmCells();
+		vec2 atmFw = fwidth( atmP );
 	#endif
-	// Firelight on a green floor would go olive: half of it lands as its own colour.
-	vec3 atmWarmBase = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );
+	float atmX = clamp( atmV, 0.0, 1.0 ) * 4.0;
+	int atmI = int( min( floor( atmX ), 3.0 ) );
+	float atmF = atmX - float( atmI );
+	#ifndef ATM_FIGURE
+		atmF = atmSplit( atmF, atmP, atmFw );
+	#endif
+	vec3 atmLight = mix( atmRamp[ atmI ], atmRamp[ atmI + 1 ], atmF );
+	float atmL = dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
+	#ifdef ATM_FIGURE
+		// Nearer white light, so the family's colours and each enemy's own hold in every mood.
+		atmLight = mix( atmLight, vec3( atmL ), 0.35 ) + 0.14;
+	#endif
 	vec3 atmFire = vec3( 0.0 );
 	for ( int i = 0; i < ${MAX_GLOWS}; i ++ ) {
 		vec4 g = atmGlowPos[ i ];
-		if ( g.w <= 0.0 ) continue;
+		if ( g.w <= 0.0 ) break;
 		vec3 to = g.xyz - vAtmWorld;
 		float d = length( to );
 		float a = clamp( 1.0 - d / g.w, 0.0, 1.0 );
-		a = a * a * ( 0.45 + 0.55 * clamp( dot( atmNw, to / max( d, 1e-3 ) ), 0.0, 1.0 ) ) * 1.25;
+		if ( a <= 0.0 ) continue;
+		a = a * a * ( 0.45 + 0.55 * clamp( dot( atmN, to / max( d, 1e-3 ) ), 0.0, 1.0 ) ) * 1.25;
 		#ifndef ATM_FIGURE
 			a = atmBand( a, 5.0, atmP, atmFw );
 		#endif
 		atmFire += atmGlowColor[ i ] * a;
 	}
-	totalDiffuse = atmBase * atmLight + atmWarmBase * atmFire + atmVeil * ( 1.0 - clamp( dot( atmLight, vec3( 0.34 ) ) * 1.4, 0.0, 1.0 ) );
-	totalSpecular *= mix( 0.25, 0.8, atmGate );
+	// Firelight on green would go olive, so half of it lands as its own colour.
+	vec3 atmWarm = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );
+	reflectedLight.directDiffuse = atmBase * atmLight + atmWarm * atmFire + atmVeil * ( 1.0 - clamp( atmL * 1.4, 0.0, 1.0 ) );
+	reflectedLight.indirectDiffuse = vec3( 0.0 );
+	reflectedLight.directSpecular *= mix( 0.25, 0.8, atmOpen );
+	#ifdef ATM_RIM
+		float atmFace = 1.0 - clamp( dot( normal, normalize( vViewPosition ) ), 0.0, 1.0 );
+		reflectedLight.directDiffuse += atmRim * atmFace * atmFace * ( 0.35 + 0.65 * clamp( atmN.y + 0.35, 0.0, 1.0 ) );
+	#endif
 }
 #endif
 `;
 
-const FOG_FRAGMENT = /* glsl */ `
+/** The mist, laid on before tone mapping so it looks the same with and without the post passes. */
+const MIST = /* glsl */ `
 #ifdef USE_FOG
 	if ( atmOn > 0.5 ) {
-		vec3 atmFn = normalize( cross( dFdx( vAtmWorld ), dFdy( vAtmWorld ) ) );
-		vec2 atmFp = atmPlane( vAtmWorld, atmFn );
-		float atmM = atmMistAt( vAtmWorld, vFogDepth );
-		#ifdef ATM_FIGURE
-			atmM *= 0.45;
-		#else
-			atmM = atmBand( atmM, 7.0, atmFp + 0.5, fwidth( atmFp ) );
+		#ifndef ATM_CLEAR
+			float atmM = atmMistAt( vAtmWorld, vFogDepth );
+			#ifdef ATM_FIGURE
+				atmM *= 0.4;
+			#else
+				vec2 atmMp = atmCells();
+				atmM = atmBand( atmM, 7.0, atmMp + 0.5, fwidth( atmMp ) );
+			#endif
+			#ifdef ATM_ADDITIVE
+				gl_FragColor.rgb *= 1.0 - atmM * 0.5;
+			#else
+				gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( atmMistLow, atmMistHigh, clamp( atmM * 1.1, 0.0, 1.0 ) ), atmM );
+			#endif
 		#endif
-		vec3 atmMc = mix( atmMistLow, atmMistHigh, clamp( atmM * 1.1, 0.0, 1.0 ) );
-		#ifdef ATM_ADDITIVE
-			gl_FragColor.rgb *= 1.0 - atmM * 0.5;
-		#else
-			gl_FragColor.rgb = mix( gl_FragColor.rgb, atmMc, atmM );
-		#endif
+		if ( atmSaturation >= 0.0 ) gl_FragColor.rgb = atmMute( gl_FragColor.rgb, atmSaturation );
 	} else {
 		gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, smoothstep( fogNear, fogFar, vFogDepth ) );
 	}
 #endif
+`;
+
+/** Muted colour, but reds and golds keep theirs: warnings, coins and the family's cape. */
+export const MUTE_GLSL = /* glsl */ `
+vec3 atmMute(vec3 c, float saturation) {
+	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
+	float warm = smoothstep(0.25, 0.6, (c.r - max(c.g * 0.8, c.b)) / max(c.r, 1e-3));
+	return max(mix(vec3(l), c, mix(saturation, 1.05, warm)), 0.0);
+}
 `;
 
 let installed = false;
@@ -307,11 +332,10 @@ export function installAtmosphere(): void {
 	ATMOSPHERE.atmNoise.value = noiseTexture();
 	ShaderChunk.fog_pars_vertex = FOG_PARS_VERTEX;
 	ShaderChunk.fog_vertex = FOG_VERTEX;
-	ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT;
-	// The mist goes on before tone mapping, so it looks the same with and without the post passes.
+	ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT.replace('vec2 atmCells()', `${MUTE_GLSL}\n\tvec2 atmCells()`);
 	ShaderChunk.fog_fragment = '';
-	ShaderChunk.opaque_fragment += FOG_FRAGMENT;
-	ShaderChunk.transmission_fragment = PAINT + ShaderChunk.transmission_fragment;
+	ShaderChunk.opaque_fragment += MIST;
+	ShaderChunk.aomap_fragment = PAINT + ShaderChunk.aomap_fragment;
 	Material.prototype.onBeforeCompile = function (this: Material, shader: WebGLProgramParametersWithUniforms) {
 		joinAtmosphere(this, shader);
 	};
@@ -320,35 +344,39 @@ export function installAtmosphere(): void {
 	};
 }
 
-const isFigure = (m: Material) => m.userData.figure === true;
+/** What a material tells the atmosphere about itself, in `userData.air`. */
+export type AirRole =
+	/** An enemy, guardian or villager: steady light, no dither, and an edge light. */
+	| 'figure'
+	/** The heir: as a figure, with the edge from `withRim` instead. */
+	| 'heir'
+	/** Grass and other small things on the floor: dithered as part of it, not blade by blade. */
+	| 'ground';
 
-export function atmosphereKey(m: Material): string {
-	return `atm:${isFigure(m)}:${m.blending}`;
+/** Mark a material's part in the atmosphere. Call before it is first drawn. Returns the same material. */
+export function withAir<M extends Material>(material: M, role: AirRole): M {
+	material.userData.air = role;
+	return material;
 }
 
-/** Give a compiling material the shared uniforms. A material with its own `onBeforeCompile` calls this from it. */
+/** Unlit see-through things (warnings, lit exits, swing arcs, pins) and outlines are signs, not scenery: no mist on them. */
+const isSign = (m: Material): boolean => 'isMeshBasicMaterial' in m && (m.transparent || m.side === BackSide);
+
+/** For a material with its own `onBeforeCompile`: put this in its `customProgramCacheKey`. */
+export function atmosphereKey(m: Material): string {
+	return `atm:${String(m.userData.air ?? '')}:${isSign(m) ? 1 : 0}:${m.blending === AdditiveBlending ? 1 : 0}`;
+}
+
+/** For a material with its own `onBeforeCompile`: call this from it to join the shared uniforms. */
 export function joinAtmosphere(m: Material, shader: WebGLProgramParametersWithUniforms): void {
 	Object.assign(shader.uniforms, ATMOSPHERE);
-	let defines = '';
-	if (isFigure(m)) defines += '#define ATM_FIGURE\n';
-	if (m.blending === 2) defines += '#define ATM_ADDITIVE\n';
-	shader.fragmentShader = defines + shader.fragmentShader;
-}
-
-const colour = new Color();
-
-/** Set the light and air to a mood. */
-export function applyMood(scene: Scene, mood: Mood, sun: Vector3, sunColor: Color, sunIntensity: number): void {
-	mood.ramp.forEach((hex, i) => {
-		colour.setHex(hex).multiplyScalar(mood.gain);
-		ATMOSPHERE.atmRamp.value[i]!.set(colour.r, colour.g, colour.b);
-	});
-	ATMOSPHERE.atmVeil.value.setHex(mood.veil);
-	ATMOSPHERE.atmSun.value.copy(sun).normalize();
-	ATMOSPHERE.atmSunColor.value.set(sunColor.r, sunColor.g, sunColor.b).multiplyScalar(sunIntensity);
-	ATMOSPHERE.atmGobo.value.set(mood.gobo.scale, mood.gobo.cover, mood.gobo.soft, mood.gobo.drift);
-	ATMOSPHERE.atmMistLow.value.setHex(mood.mist.color);
-	ATMOSPHERE.atmMistHigh.value.setHex(mood.mist.high);
-	ATMOSPHERE.atmMist.value.set(mood.mist.amount, mood.mist.height, mood.mist.far, mood.mist.edge);
-	if (!scene.fog) scene.fog = new Fog(0x000000, 1000, 2000);
+	const role = m.userData.air as AirRole | undefined;
+	const defines = [
+		role === 'figure' || role === 'heir' ? 'ATM_FIGURE' : null,
+		role === 'figure' ? 'ATM_RIM' : null,
+		role === 'ground' ? 'ATM_GROUND' : null,
+		isSign(m) ? 'ATM_CLEAR' : null,
+		m.blending === AdditiveBlending ? 'ATM_ADDITIVE' : null,
+	];
+	shader.fragmentShader = defines.filter((d) => d !== null).map((d) => `#define ${d}\n`).join('') + shader.fragmentShader;
 }

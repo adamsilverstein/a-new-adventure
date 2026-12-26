@@ -1,5 +1,5 @@
 import { Color, type MeshStandardMaterial } from 'three';
-import { atmosphereKey, joinAtmosphere } from './look/atmosphere';
+import { atmosphereKey, joinAtmosphere, withAir } from './look/atmosphere';
 import { PALETTE } from './palette';
 
 /**
@@ -16,6 +16,7 @@ export const RIM = {
 
 /** Add the shared rim to a standard material. Returns the same material. */
 export function withRim<M extends MeshStandardMaterial>(material: M): M {
+	withAir(material, 'heir');
 	material.onBeforeCompile = (shader) => {
 		joinAtmosphere(material, shader);
 		Object.assign(shader.uniforms, RIM);

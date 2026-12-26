@@ -7,7 +7,6 @@ import {
 	Mesh,
 	NearestFilter,
 	NoBlending,
-	NoToneMapping,
 	OrthographicCamera,
 	type PerspectiveCamera,
 	PlaneGeometry,
@@ -20,7 +19,8 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget,
 } from 'three';
-import { ATMOSPHERE, ATMOSPHERE_GLSL } from './atmosphere';
+import { ATMOSPHERE, ATMOSPHERE_GLSL, MUTE_GLSL } from './atmosphere';
+import type { Mood } from './moods';
 
 const VERTEX = /* glsl */ `
 varying vec2 vUv;
@@ -82,11 +82,11 @@ void main() {
 	for (int i = 0; i < 8; i++) {
 		float t = (float(i) + turn) / 8.0;
 		vec3 p = w + toEye * span * t;
-		float gate = atmGoboAt(p);
+		float gate = atmGate(p);
 		// Only the clear gaps make a beam, and it fades towards the crowns.
-		beam += smoothstep(0.55, 1.0, gate) * (1.0 - t * 0.6);
+		beam += smoothstep(0.45, 1.0, gate) * (1.0 - t * 0.6);
 	}
-	beam = beam / 8.0 * span / 9.0;
+	beam *= span / 72.0 * (1.0 - 0.75 * atmCalm(w)) * step(0.001, atmGobo.y);
 	gl_FragColor = vec4(shade, beam, clamp(-v.z / 60.0, 0.0, 1.0), 1.0);
 }
 `;
@@ -137,21 +137,20 @@ void main() {
 
 const FINISH = /* glsl */ `
 precision highp float;
-${SPACE}
-${ATMOSPHERE_GLSL}
+varying vec2 vUv;
 uniform sampler2D tColor;
 uniform sampler2D tShade;
 uniform sampler2D tBloomA;
 uniform sampler2D tBloomB;
 uniform sampler2D tBloomC;
-uniform vec2 px;
 uniform vec3 shaftColor;
 uniform vec3 shadeColor;
 uniform float useShade;
 uniform float bloom;
+/** Saturation, contrast, vignette. */
 uniform vec3 grade;
-uniform vec2 grid;
-
+${MUTE_GLSL}
+// Khronos PBR Neutral, the renderer's own tone map (NeutralToneMapping).
 vec3 neutral(vec3 color) {
 	const float startCompression = 0.8 - 0.04;
 	const float desaturation = 0.15;
@@ -171,83 +170,53 @@ vec3 toSrgb(vec3 c) {
 }
 void main() {
 	vec3 c = texture2D(tColor, vUv).rgb;
-	vec2 uv = vUv;
 	if (useShade > 0.5) {
-		vec3 v = viewAt(uv);
-		vec3 w = (camWorld * vec4(v, 1.0)).xyz;
-		vec3 n = normalize(cross(dFdx(w), dFdy(w)));
-		vec2 p = atmPlane(w, n);
-		vec2 fw = fwidth(p);
-		vec4 s = texture2D(tShade, uv);
-		float shade = atmBand(s.r, 5.0, p + 0.5, fw);
-		c *= mix(shadeColor, vec3(1.0), shade);
-		float beam = atmBand(smoothstep(0.12, 0.7, s.g), 6.0, p, fw);
-		c += shaftColor * beam;
+		vec2 s = texture2D(tShade, vUv).rg;
+		c *= mix(shadeColor, vec3(1.0), s.r);
+		c += shaftColor * smoothstep(0.06, 0.75, s.g);
 	}
-	vec3 halo = texture2D(tBloomA, uv).rgb * 0.5 + texture2D(tBloomB, uv).rgb * 0.7 + texture2D(tBloomC, uv).rgb * 0.8;
-	c += halo * bloom;
-	// Muted colour, but reds and golds keep theirs: warnings, coins and the family's cape.
-	float l = dot(c, vec3(0.2126, 0.7152, 0.0722));
-	float warm = smoothstep(0.25, 0.6, (c.r - max(c.g * 0.8, c.b)) / max(c.r, 1e-3));
-	c = max(mix(vec3(l), c, mix(grade.x, 1.05, warm)), 0.0);
+	if (bloom > 0.0) c += (texture2D(tBloomA, vUv).rgb * 0.5 + texture2D(tBloomB, vUv).rgb * 0.7 + texture2D(tBloomC, vUv).rgb * 0.8) * bloom;
+	c = atmMute(c, grade.x);
 	vec2 e = vUv - 0.5;
 	c *= 1.0 - grade.z * smoothstep(0.22, 0.75, dot(e, e) * 1.6);
 	c = toSrgb(clamp(neutral(c), 0.0, 1.0));
 	c = clamp((c - 0.4) * grade.y + 0.4, 0.0, 1.0);
-	// Break up 8-bit steps in the smooth looks.
-	c += (atmBayer(floor(gl_FragCoord.xy)) - 0.5) / 255.0;
-	gl_FragColor = vec4(c, 1.0);
-}
-`;
-
-/** Lays the pixel-grid world into the full-size target, colour and depth. */
-const LAY = /* glsl */ `
-precision highp float;
-varying vec2 vUv;
-uniform sampler2D tColor;
-uniform sampler2D tDepth;
-void main() {
-	gl_FragColor = texture2D(tColor, vUv);
-	gl_FragDepth = texture2D(tDepth, vUv).x;
+	// Half a step of noise, so smooth mist never bands in 8 bits.
+	float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));
+	gl_FragColor = vec4(c + (n - 0.5) / 255.0, 1.0);
 }
 `;
 
 export interface PostSettings {
+	/** Contact shade and sun shafts: the dearest pass. */
 	shade: boolean;
+	/** Glow round flames, lamps and glints. */
 	bloom: boolean;
-	/** Width of the world's pixel grid, or 0 for full resolution. */
-	grid: number;
 }
 
-const FIGURES = 1;
+/** Whether this browser can draw into the 16-bit colour the passes need. Without it the game draws straight to the canvas. */
+export function canPost(renderer: WebGLRenderer): boolean {
+	return renderer.extensions.has('EXT_color_buffer_float') || renderer.extensions.has('EXT_color_buffer_half_float');
+}
 
 /** The atmosphere's screen passes: contact shade, sun shafts, glow and the grade. */
 export class AtmospherePost {
-	settings: PostSettings = { shade: true, bloom: true, grid: 0 };
-	readonly shaft = new Color();
-	readonly shadeTint = new Color(0.25, 0.2, 0.42);
-	readonly grade = new Vector3(1, 1, 0);
-	glow = 1;
+	settings: PostSettings = { shade: true, bloom: true };
 	private readonly quad = new Mesh(new PlaneGeometry(2, 2));
 	private readonly ortho = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 	private readonly size = new Vector2();
 	private readonly color: WebGLRenderTarget;
-	private readonly world: WebGLRenderTarget;
 	private readonly shade: WebGLRenderTarget;
 	private readonly shadeB: WebGLRenderTarget;
 	private readonly blooms: [WebGLRenderTarget, WebGLRenderTarget][];
 	private readonly passes;
 
 	constructor(private readonly renderer: WebGLRenderer) {
-		const depth = () => {
-			const t = new DepthTexture(1, 1, UnsignedIntType);
-			t.minFilter = t.magFilter = NearestFilter;
-			return t;
-		};
-		this.color = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth() });
-		this.world = new WebGLRenderTarget(1, 1, { type: HalfFloatType, minFilter: NearestFilter, magFilter: NearestFilter, depthTexture: depth() });
+		const depth = new DepthTexture(1, 1, UnsignedIntType);
+		depth.minFilter = depth.magFilter = NearestFilter;
+		this.color = new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples: 4, depthTexture: depth });
 		const flat = () => new WebGLRenderTarget(1, 1, { type: UnsignedByteType, depthBuffer: false, minFilter: LinearFilter, magFilter: LinearFilter });
-		const hdr = () => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
+		const hdr = (): WebGLRenderTarget => new WebGLRenderTarget(1, 1, { type: HalfFloatType, depthBuffer: false });
 		this.shade = flat();
 		this.shadeB = flat();
 		this.blooms = [
@@ -255,144 +224,106 @@ export class AtmospherePost {
 			[hdr(), hdr()],
 			[hdr(), hdr()],
 		];
-		const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>, extra = {}) =>
-			new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: NoBlending, ...extra });
-		const space = { tDepth: { value: null }, invProj: { value: new Matrix4() }, camWorld: { value: new Matrix4() } };
+		const pass = (fragmentShader: string, uniforms: Record<string, { value: unknown }>) =>
+			new ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, depthTest: false, depthWrite: false, toneMapped: false, blending: NoBlending });
 		this.passes = {
-			occlude: pass(OCCLUDE, { ...ATMOSPHERE, ...space, px: { value: new Vector2() }, aspectScale: { value: 1 } }),
-			smooth: pass(SMOOTH, { tSrc: { value: null }, px: { value: new Vector2() } }),
-			bright: pass(BRIGHT, { tSrc: { value: null }, px: { value: new Vector2() } }),
+			occlude: pass(OCCLUDE, { ...ATMOSPHERE, tDepth: { value: depth }, invProj: { value: new Matrix4() }, camWorld: { value: new Matrix4() }, px: { value: new Vector2() }, aspectScale: { value: 1 } }),
+			smooth: pass(SMOOTH, { tSrc: { value: this.shade.texture }, px: { value: new Vector2() } }),
+			bright: pass(BRIGHT, { tSrc: { value: this.color.texture }, px: { value: new Vector2() } }),
 			blur: pass(BLUR, { tSrc: { value: null }, along: { value: new Vector2() } }),
-			lay: pass(LAY, { tColor: { value: null }, tDepth: { value: null } }, { depthTest: true, depthWrite: true, depthFunc: 1 }),
 			finish: pass(FINISH, {
-				...ATMOSPHERE,
-				...space,
-				tColor: { value: null },
-				tShade: { value: null },
-				tBloomA: { value: null },
-				tBloomB: { value: null },
-				tBloomC: { value: null },
-				px: { value: new Vector2() },
-				shaftColor: { value: this.shaft },
-				shadeColor: { value: this.shadeTint },
+				tColor: { value: this.color.texture },
+				tShade: { value: this.shadeB.texture },
+				tBloomA: { value: this.blooms[0]![1].texture },
+				tBloomB: { value: this.blooms[1]![1].texture },
+				tBloomC: { value: this.blooms[2]![1].texture },
+				shaftColor: { value: new Color() },
+				shadeColor: { value: new Color() },
 				useShade: { value: 1 },
 				bloom: { value: 1 },
-				grade: { value: this.grade },
-				grid: { value: new Vector2() },
+				grade: { value: new Vector3() },
 			}),
 		};
 		this.quad.frustumCulled = false;
 	}
 
+	/** Take on a mood's shafts, glow and grade. */
+	setMood(m: Mood): void {
+		const u = this.passes.finish.uniforms;
+		(u.shaftColor!.value as Color).copy(m.shaft).multiplyScalar(m.shaftStrength);
+		(u.shadeColor!.value as Color).copy(m.ramp[0]!).multiplyScalar(0.7);
+		(u.grade!.value as Vector3).set(m.saturation, m.contrast, m.vignette);
+		this.bloom = m.bloom;
+	}
+	private bloom = 1;
+
 	private run(material: ShaderMaterial, target: WebGLRenderTarget | null): void {
 		this.quad.material = material;
 		this.renderer.setRenderTarget(target);
-		this.renderer.render(this.quad as unknown as Scene, this.ortho);
+		this.renderer.render(this.quad, this.ortho);
 	}
 
 	render(scene: Scene, camera: PerspectiveCamera): void {
 		const { renderer, passes, settings } = this;
-		const mapping = renderer.toneMapping;
-		const autoClear = renderer.autoClear;
-		renderer.toneMapping = NoToneMapping;
 		renderer.getDrawingBufferSize(this.size);
 		const { x: w, y: h } = this.size;
 		this.color.setSize(w, h);
+		renderer.setRenderTarget(this.color);
+		renderer.render(scene, camera);
 
-		if (settings.grid > 0) {
-			const gw = settings.grid;
-			const gh = Math.round((gw * h) / w);
-			this.world.setSize(gw, gh);
-			// Move the eye in whole grid pixels (true at the heir's distance only), or every step would crawl.
-			const step = (2 * Math.tan((camera.fov * Math.PI) / 360) * 16.5) / gh;
-			camera.position.x = Math.round(camera.position.x / step) * step;
-			camera.position.z = Math.round(camera.position.z / step) * step;
-			camera.updateMatrixWorld();
-			// Prototype only: one full draw first, so the shadow map holds the figures too.
-			renderer.setRenderTarget(this.color);
-			renderer.render(scene, camera);
-			renderer.shadowMap.autoUpdate = false;
-			camera.layers.set(0);
-			renderer.setRenderTarget(this.world);
-			renderer.render(scene, camera);
-			passes.lay.uniforms.tColor!.value = this.world.texture;
-			passes.lay.uniforms.tDepth!.value = this.world.depthTexture;
-			this.run(passes.lay, this.color);
-			camera.layers.set(FIGURES);
-			renderer.autoClear = false;
-			const { background } = scene;
-			scene.background = null;
-			const dither = ATMOSPHERE.atmDither.value;
-			renderer.render(scene, camera);
-			ATMOSPHERE.atmDither.value = dither;
-			renderer.shadowMap.autoUpdate = true;
-			scene.background = background;
-			renderer.autoClear = autoClear;
-			camera.layers.set(0);
-			camera.layers.enable(FIGURES);
-		} else {
-			renderer.setRenderTarget(this.color);
-			renderer.render(scene, camera);
-		}
-
-		const depth = this.color.depthTexture;
-		for (const m of [passes.occlude, passes.finish]) {
-			m.uniforms.tDepth!.value = depth;
-			(m.uniforms.invProj!.value as Matrix4).copy(camera.projectionMatrixInverse);
-			(m.uniforms.camWorld!.value as Matrix4).copy(camera.matrixWorld);
-		}
 		if (settings.shade) {
 			const sw = Math.ceil(w / 2);
 			const sh = Math.ceil(h / 2);
 			this.shade.setSize(sw, sh);
 			this.shadeB.setSize(sw, sh);
 			const u = passes.occlude.uniforms;
+			(u.invProj!.value as Matrix4).copy(camera.projectionMatrixInverse);
+			(u.camWorld!.value as Matrix4).copy(camera.matrixWorld);
 			(u.px!.value as Vector2).set(1 / sw, 1 / sh);
 			u.aspectScale!.value = camera.projectionMatrix.elements[5]! / 2;
-			// The pass draws with its own camera, so the eye comes from the matrix.
+			// The shader reads the eye from the camera it is drawn with.
 			this.ortho.position.setFromMatrixPosition(camera.matrixWorld);
 			this.ortho.updateMatrixWorld();
 			this.run(passes.occlude, this.shade);
-			passes.smooth.uniforms.tSrc!.value = this.shade.texture;
 			(passes.smooth.uniforms.px!.value as Vector2).set(1 / sw, 1 / sh);
 			this.run(passes.smooth, this.shadeB);
 		}
-		if (settings.bloom) {
-			let src = this.color.texture;
-			let bw = w;
-			let bh = h;
-			this.blooms.forEach(([a, b], i) => {
-				const from = i === 0 ? passes.bright : passes.smooth;
-				const pw = bw;
-				const ph = bh;
-				bw = Math.max(1, Math.round(w / 4 / 2 ** (i * 1.5)));
-				bh = Math.max(1, Math.round(h / 4 / 2 ** (i * 1.5)));
-				a.setSize(bw, bh);
-				b.setSize(bw, bh);
-				if (i === 0) {
-					from.uniforms.tSrc!.value = src;
-					(from.uniforms.px!.value as Vector2).set(1 / pw, 1 / ph);
-					this.run(from, b);
-				}
-				const blur = passes.blur.uniforms;
-				blur.tSrc!.value = i === 0 ? b.texture : src;
-				(blur.along!.value as Vector2).set(1 / bw, 0);
-				this.run(passes.blur, a);
-				blur.tSrc!.value = a.texture;
-				(blur.along!.value as Vector2).set(0, 1 / bh);
-				this.run(passes.blur, b);
-				src = b.texture;
-			});
-		}
+		if (settings.bloom) this.glow(w, h);
 		const f = passes.finish.uniforms;
-		f.tColor!.value = this.color.texture;
-		f.tShade!.value = this.shadeB.texture;
-		f.tBloomA!.value = this.blooms[0]![1].texture;
-		f.tBloomB!.value = this.blooms[1]![1].texture;
-		f.tBloomC!.value = this.blooms[2]![1].texture;
 		f.useShade!.value = settings.shade ? 1 : 0;
-		f.bloom!.value = settings.bloom ? this.glow : 0;
+		f.bloom!.value = settings.bloom ? this.bloom : 0;
 		this.run(passes.finish, null);
-		renderer.toneMapping = mapping;
+	}
+
+	/** Pick out what is brighter than white and blur it at a quarter, a tenth and a thirtieth of the size. */
+	private glow(w: number, h: number): void {
+		const { passes } = this;
+		let from: WebGLRenderTarget | null = null;
+		this.blooms.forEach(([a, b], i) => {
+			const bw = Math.max(1, Math.round(w / 4 / 2 ** (i * 1.5)));
+			const bh = Math.max(1, Math.round(h / 4 / 2 ** (i * 1.5)));
+			a.setSize(bw, bh);
+			b.setSize(bw, bh);
+			if (!from) {
+				(passes.bright.uniforms.px!.value as Vector2).set(1 / w, 1 / h);
+				this.run(passes.bright, b);
+				from = b;
+			}
+			const blur = passes.blur.uniforms;
+			blur.tSrc!.value = from.texture;
+			(blur.along!.value as Vector2).set(1 / bw, 0);
+			this.run(passes.blur, a);
+			blur.tSrc!.value = a.texture;
+			(blur.along!.value as Vector2).set(0, 1 / bh);
+			this.run(passes.blur, b);
+			from = b;
+		});
+	}
+
+	dispose(): void {
+		this.color.depthTexture?.dispose();
+		for (const t of [this.color, this.shade, this.shadeB, ...this.blooms.flat()]) t.dispose();
+		for (const m of Object.values(this.passes)) m.dispose();
+		this.quad.geometry.dispose();
 	}
 }

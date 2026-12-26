@@ -1,0 +1,81 @@
+import type { AirLevel } from '@core/quality';
+import type { PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { airMood, airRoom, holdAir, stepAir } from './air';
+import { ATMOSPHERE, installAtmosphere } from './atmosphere';
+import { Beyond } from './beyond';
+import { AtmospherePost, canPost } from './post';
+
+/** Draws the game's frame with its light and air (#573). */
+export interface Sky {
+	draw(realDt: number): void;
+	setLevel(level: AirLevel): void;
+	dispose(): void;
+}
+
+/** Device pixels across a dither cell. */
+const CELL_PIXELS = 2.6;
+/** Metres from the eye to the heir, where a cell is that size. */
+const FOCUS = 16.5;
+
+export function createSky(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera): Sky {
+	installAtmosphere();
+	const beyond = new Beyond();
+	scene.add(beyond.group);
+	const post = canPost(renderer) ? new AtmospherePost(renderer) : null;
+	let level: AirLevel = 'full';
+	const motion = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+	const onMotion = () => holdAir(motion?.matches ?? false);
+	onMotion();
+	motion?.addEventListener('change', onMotion);
+
+	/** Post passes run at this level, on this machine. */
+	const passes = () => (level === 'plain' ? null : post);
+
+	return {
+		draw(realDt) {
+			const u = ATMOSPHERE;
+			const changed = stepAir(scene, realDt);
+			const mood = airMood();
+			const room = airRoom();
+			if (changed) {
+				beyond.setMood(mood);
+				post?.setMood(mood);
+				if (room) beyond.setRoom(room.halfWidth, room.halfDepth);
+			}
+			const p = passes();
+			u.atmOn.value = 1;
+			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
+			u.atmDither.value = p ? 1 : 0;
+			u.atmSaturation.value = p ? -1 : mood.saturation;
+			// Cell sizes go in halvings, so the pattern never slides from one size to the next.
+			const perMetre = renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360) * FOCUS);
+			u.atmCell.value = 0.05 * 2 ** Math.round(Math.log2(CELL_PIXELS / perMetre / 0.05));
+			if (p) p.render(scene, camera);
+			else {
+				renderer.setRenderTarget(null);
+				renderer.render(scene, camera);
+			}
+		},
+		setLevel(to) {
+			level = to;
+			if (post) post.settings.shade = to === 'full';
+		},
+		dispose() {
+			motion?.removeEventListener('change', onMotion);
+			beyond.group.removeFromParent();
+			beyond.dispose();
+			post?.dispose();
+		},
+	};
+}
+
+/** Run `draw` with three's own light and no backdrop: the painted chest close-up keeps the family's colours (D42). */
+export function withPlainLight(scene: Scene, draw: () => void): void {
+	const beyond = scene.getObjectByName('beyond');
+	const on = ATMOSPHERE.atmOn.value;
+	ATMOSPHERE.atmOn.value = 0;
+	if (beyond) beyond.visible = false;
+	draw();
+	if (beyond) beyond.visible = true;
+	ATMOSPHERE.atmOn.value = on;
+}

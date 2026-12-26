@@ -10,14 +10,23 @@ export interface QualityLevel {
 	maxPixelRatio: number;
 	/** The sun casts shadows. */
 	shadows: boolean;
+	/**
+	 * How much of the atmosphere is drawn (#573): `full`; `glow`, without contact shade and sun shafts; or
+	 * `plain`, straight to the screen with smooth light. Every one keeps the room's mood, mist and lamps.
+	 */
+	air: AirLevel;
 }
 
-/** Pixel ratio first (2, 1.5, 1), then the shadows. */
+export type AirLevel = 'full' | 'glow' | 'plain';
+
+/** Pixel ratio and the atmosphere's dearest passes first, the shadows last. */
 export const QUALITY_LEVELS: readonly QualityLevel[] = [
-	{ maxPixelRatio: 2, shadows: true },
-	{ maxPixelRatio: 1.5, shadows: true },
-	{ maxPixelRatio: 1, shadows: true },
-	{ maxPixelRatio: 1, shadows: false },
+	{ maxPixelRatio: 2, shadows: true, air: 'full' },
+	{ maxPixelRatio: 1.5, shadows: true, air: 'full' },
+	{ maxPixelRatio: 1.5, shadows: true, air: 'glow' },
+	{ maxPixelRatio: 1, shadows: true, air: 'glow' },
+	{ maxPixelRatio: 1, shadows: true, air: 'plain' },
+	{ maxPixelRatio: 1, shadows: false, air: 'plain' },
 ];
 
 export interface QualityTuning {
@@ -56,6 +65,7 @@ export interface QualitySnapshot {
 	level: number;
 	maxPixelRatio: number;
 	shadows: boolean;
+	air: AirLevel;
 	/** Effective pixel ratio on this screen. */
 	pixelRatio: number;
 	/** The window's 75th percentile frame time in ms, null until the window fills. */
@@ -123,8 +133,8 @@ export class QualityGovernor {
 	}
 
 	snapshot(): QualitySnapshot {
-		const { maxPixelRatio, shadows } = this.current;
-		return { level: this.level, maxPixelRatio, shadows, pixelRatio: this.pixelRatio(), frameMs: this.lastP75, ceiling: this.ceiling, phone: this.phone };
+		const { maxPixelRatio, shadows, air } = this.current;
+		return { level: this.level, maxPixelRatio, shadows, air, pixelRatio: this.pixelRatio(), frameMs: this.lastP75, ceiling: this.ceiling, phone: this.phone };
 	}
 
 	private stepDown(): boolean {
@@ -151,7 +161,7 @@ export class QualityGovernor {
 		const here = this.current;
 		for (let i = this.level + dir; i >= 0 && i < QUALITY_LEVELS.length; i += dir) {
 			const there = QUALITY_LEVELS[i]!;
-			if (this.pixelRatio(i) !== this.pixelRatio() || there.shadows !== here.shadows) return i;
+			if (this.pixelRatio(i) !== this.pixelRatio() || there.shadows !== here.shadows || there.air !== here.air) return i;
 		}
 		return null;
 	}

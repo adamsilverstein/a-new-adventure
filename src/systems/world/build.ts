@@ -23,6 +23,8 @@ import {
 	inward,
 	nearestOnSegment,
 	type Rect,
+	SILL_DEPTH,
+	sillRect,
 	spanRect,
 	subtractRects,
 	WALL_HEIGHT,
@@ -35,6 +37,7 @@ import { namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
+import { buildLiving } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
@@ -290,7 +293,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const room: Rect = { x: 0, z: 0, w: width, d: depth };
 	for (const r of subtractRects(room, [...holes, ...planks])) collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
 	// The ground is cut round river water too, though the heir still walks on the shallows and the bridge deck.
-	for (const r of river ? subtractRects(room, [...deepWater, ...shallows]) : subtractRects(room, [...holes, ...planks])) group.add(kit.ground(r, floor, seedOf('ground'), slab));
+	const cut = river ? [...deepWater, ...shallows] : [...holes, ...planks];
+	/** Outdoors the floor is alive (#578): worn, mossy and muddy where it should be. Flagstones stay the kit's. */
+	const living = floor === 'stone' ? null : buildLiving({ def, state, look: burnt ? 'ash' : def.area === 'forest' || def.area === 'river' ? def.area : 'village', seed: seedOf('ground'), cut, wet: river !== null, decks: bridge ? [bridge.rect] : [], stones: waystonesIn(roomId), sills: def.doors.map((door) => sillRect(def, door)) });
+	if (living) group.add(living.group);
+	else for (const r of subtractRects(room, cut)) group.add(kit.ground(r, 'stone', seedOf('ground'), slab));
 	if (river) buildRiver(river);
 	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
 	const buildPit = (g: Rect): void => {
@@ -478,11 +485,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (def.area === 'village' && target?.area === 'forest') buildForestGate(local, w, door.side);
 
 		// Threshold floor and a backstop just outside, so the opening never leads into the void.
-		const out = WALL_THICKNESS + 0.6;
-		const sill = { x: p.x - (n.x * out) / 2, z: p.z - (n.z * out) / 2 };
+		const out = SILL_DEPTH;
+		const sill = sillRect(def, door);
 		const along = door.side === 'north' || door.side === 'south';
-		group.add(kit.ground({ x: sill.x, z: sill.z, w: along ? w : out, d: along ? out : w }, floor, seedOf('ground'), slab));
-		collider(rapier.ColliderDesc.cuboid((along ? w : out) / 2, slab / 2, (along ? out : w) / 2), Layer.static, sill.x, -slab / 2, sill.z);
+		// Outdoors the sill is part of the living floor.
+		if (!living) group.add(kit.ground(sill, 'stone', seedOf('ground'), slab));
+		collider(rapier.ColliderDesc.cuboid(sill.w / 2, slab / 2, sill.d / 2), Layer.static, sill.x, -slab / 2, sill.z);
 		const back = { x: p.x - n.x * (out + 0.25), z: p.z - n.z * (out + 0.25) };
 		collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.25, 1.5, along ? 0.25 : w / 2), Layer.static, back.x, 1.5, back.z);
 

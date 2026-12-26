@@ -48,6 +48,18 @@ export function inward(side: WallSide): { x: number; z: number } {
 	return { north: { x: 0, z: 1 }, south: { x: 0, z: -1 }, east: { x: -1, z: 0 }, west: { x: 1, z: 0 } }[side];
 }
 
+/** How far a door's floor runs out past the wall line: through the wall and a step beyond, so the opening never leads into the void. */
+export const SILL_DEPTH = WALL_THICKNESS + 0.6;
+
+/** The floor under a door's opening, outside the room's own rectangle. */
+export function sillRect(def: RoomDef, door: DoorDef): Rect {
+	const p = doorPosition(def, door);
+	const n = inward(door.side);
+	const w = doorWidth(door);
+	const along = isNorthSouth(door.side);
+	return { x: p.x - (n.x * SILL_DEPTH) / 2, z: p.z - (n.z * SILL_DEPTH) / 2, w: along ? w : SILL_DEPTH, d: along ? SILL_DEPTH : w };
+}
+
 /** Point just inside a door, where the heir arrives. */
 export function arrivalPoint(def: RoomDef, door: DoorDef): Vec3 {
 	const p = doorPosition(def, door);

@@ -50,8 +50,9 @@ test('Tab and the arrows move between the buttons without starting, and Settings
 	await page.keyboard.press('ArrowLeft');
 	await expect(start(page)).toBeFocused();
 	await page.locator('#title-settings').click();
-	const menu = page.getByRole('dialog', { name: 'Paused' });
+	const menu = page.getByRole('dialog', { name: 'Menu' });
 	await expect(menu).toBeVisible();
+	await expect(menu.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
 	expect(await waiting(page)).toBe(true);

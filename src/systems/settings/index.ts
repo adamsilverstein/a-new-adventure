@@ -771,6 +771,9 @@ export function createSettingsSystem(): GameSystem {
 		sync();
 		announce('');
 		fillCredits();
+		// Over the title screen no game is paused, so there is none to resume.
+		dialog.querySelector('#settings-title')!.textContent = t(titled ? 'settings.fromTitle.title' : 'settings.title');
+		dialog.querySelector('#menu-resume')!.textContent = t(titled ? 'settings.fromTitle.resume' : 'settings.resume');
 		tab = 'settings';
 		// audio/ plays ui-open itself; the focus that opening sets is not a move.
 		quietFocus = true;

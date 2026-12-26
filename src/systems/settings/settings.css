@@ -1,22 +1,28 @@
 /* Pause and accessibility menu, and the newer-save notice. Sized in em so --text-scale (on #overlay) scales them. */
 .ana-menu,
 .ana-notice {
-	--menu-bg: #221f29;
-	--menu-fg: #f4efe6;
-	--menu-muted: #c9c1b4;
-	--menu-line: #4a4454;
-	--menu-accent: #f0c35a;
+	--menu-bg: var(--ui-ground);
+	--menu-fg: var(--ui-linen);
+	--menu-muted: var(--ui-linen-dim);
+	--menu-line: #5a4a78;
+	--menu-accent: var(--ui-gold);
 	--menu-focus: #ffffff;
-	--menu-danger: #ef8f6d;
+	--menu-danger: #ff9977;
+	--menu-key: #3a3058;
+	/* 3:1 and more on the cloth, so a button's shape shows without its fill. */
+	--menu-edge: #8f7db5;
 
 	/* Inside the notch and the home indicator (#429), centred in what is left. */
 	inline-size: min(44em, calc(100vw - 2em - var(--safe-left) - var(--safe-right)));
 	max-block-size: calc(100dvh - 2em - var(--safe-top) - var(--safe-bottom));
 	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	padding: 0;
-	border: 0.15em solid var(--menu-line);
-	border-radius: 0.6em;
-	background: var(--menu-bg);
+	/* The family's woven border, all round (#580). A short screen gives its room back: see data-compact. */
+	box-sizing: border-box;
+	border: calc(9 * var(--ui-stitch)) solid var(--ui-family);
+	border-image: var(--ui-woven) 9 / calc(9 * var(--ui-stitch)) round;
+	background: var(--ui-cloth, none) 0 0 / calc(4 * var(--ui-stitch)) var(--menu-bg);
+	image-rendering: pixelated;
 	color: var(--menu-fg);
 	font: inherit;
 	font-size: calc(16px * var(--text-scale, 1));
@@ -65,7 +71,8 @@
 .ana-menu h2,
 .ana-notice h2 {
 	margin: 0;
-	font-size: 1.5em;
+	color: var(--menu-accent);
+	font: 400 1.75em/1.05 var(--ui-names);
 }
 
 .ana-menu-body {
@@ -79,12 +86,11 @@
 	margin: 0.75em 0 0;
 	padding: 0.5em 0.75em 0.75em;
 	border: 0.1em solid var(--menu-line);
-	border-radius: 0.4em;
 }
 
 .ana-section legend {
 	padding: 0 0.4em;
-	font-weight: 700;
+	font: 400 1.3em/1 var(--ui-names);
 	color: var(--menu-accent);
 }
 
@@ -98,7 +104,7 @@
 
 .ana-row output {
 	text-align: end;
-	font-variant-numeric: tabular-nums;
+	font-variant-numeric: lining-nums tabular-nums;
 }
 
 /*
@@ -186,9 +192,8 @@
 .ana-notice button {
 	min-block-size: 2.25em;
 	padding: 0.3em 0.9em;
-	border: 0.1em solid var(--menu-line);
-	border-radius: 0.35em;
-	background: #2f2a37;
+	border: 0.1em solid var(--menu-edge);
+	background: var(--menu-key);
 	color: var(--menu-fg);
 	font: inherit;
 	cursor: pointer;
@@ -209,7 +214,7 @@
 .ana-notice .ana-primary {
 	background: var(--menu-accent);
 	border-color: var(--menu-accent);
-	color: #1d1b22;
+	color: var(--ui-ink);
 	font-weight: 700;
 }
 
@@ -298,7 +303,7 @@
 @keyframes ana-blink {
 	50% {
 		background: var(--menu-accent);
-		color: #1d1b22;
+		color: var(--ui-ink);
 	}
 }
 
@@ -306,7 +311,7 @@
 	.ana-menu .ana-capturing {
 		animation: none;
 		background: var(--menu-accent);
-		color: #1d1b22;
+		color: var(--ui-ink);
 	}
 }
 
@@ -325,7 +330,6 @@
 	margin-block-start: 0.5em;
 	padding: 0.75em;
 	border: 0.15em dashed var(--menu-danger);
-	border-radius: 0.35em;
 }
 
 .ana-warning {
@@ -374,7 +378,6 @@
 	border-color: transparent;
 	background: transparent;
 	border-block-end: 0.2em solid transparent;
-	border-radius: 0.35em 0.35em 0 0;
 }
 
 .ana-menu .ana-tab[aria-selected='true'] {
@@ -399,8 +402,7 @@
 	gap: 0.9em;
 	padding: 0.75em;
 	border: 0.1em solid var(--menu-line);
-	border-radius: 0.5em;
-	background: #2a2632;
+	background: #2f2545;
 }
 
 .family-heir + .family-heir::before {
@@ -420,7 +422,6 @@
 .family-portrait {
 	inline-size: 4.5em;
 	block-size: 4.5em;
-	border-radius: 0.4em;
 }
 
 .family-text > * {
@@ -433,11 +434,8 @@
 }
 
 .family-name {
-	font-size: 1.2em;
-}
-
-.family-fate {
-	font-style: italic;
+	color: var(--menu-accent);
+	font: 400 1.4em/1.15 var(--ui-names);
 }
 
 .family-facts {
@@ -486,7 +484,6 @@
 .map-band {
 	grid-column: 1 / -1;
 	margin: -0.3em;
-	border-radius: 0.4em;
 	border-inline-start: 0.25em solid var(--band-line);
 	background: var(--band-fill);
 }
@@ -501,10 +498,9 @@
 	display: block;
 	inline-size: max-content;
 	margin: 0.5em 0.1em;
-	font-size: 0.75em;
-	line-height: 1.3;
-	letter-spacing: 0.08em;
-	text-transform: uppercase;
+	font-size: 0.85em;
+	font-weight: 700;
+	line-height: 1.15;
 	white-space: nowrap;
 	color: var(--menu-muted);
 	writing-mode: vertical-rl;
@@ -512,8 +508,8 @@
 }
 
 .map-grid [data-area='village'] {
-	--band-fill: #f4efe60d;
-	--band-line: #c9c1b4;
+	--band-fill: #ffeedd0d;
+	--band-line: #ddccbb;
 }
 
 .map-grid [data-area='forest'] {
@@ -533,8 +529,8 @@
 
 /* The colour-safe palette keeps off green: the forest goes amber, the river stays blue. The names carry it either way. */
 :root[data-colour-safe='true'] .map-grid [data-area='forest'] {
-	--band-fill: #f0c35a1f;
-	--band-line: #f0c35a;
+	--band-fill: #ffcc551f;
+	--band-line: #ffcc55;
 }
 
 .ana-menu .map-room {
@@ -558,7 +554,7 @@
 .ana-menu .map-room[aria-current] {
 	border-width: 0.2em;
 	border-color: var(--menu-fg);
-	background: #3d3647;
+	background: #4a3d6e;
 }
 
 .ana-menu .map-room[aria-current]::after {
@@ -968,6 +964,9 @@
 
 /* A short screen keeps its margin in px, not em: at 200% text 2em of it was 64 px of a phone's 375 (#458). */
 .ana-menu[data-compact] {
+	box-sizing: content-box;
+	border: 0.15em solid var(--ui-gold-deep);
+	border-image: none;
 	max-block-size: calc(100dvh - 16px - var(--safe-top, 0px) - var(--safe-bottom, 0px));
 }
 
@@ -1065,7 +1064,6 @@
 	padding: 0 0.35em;
 	border: 0.08em solid var(--menu-muted);
 	border-block-end-width: 0.18em;
-	border-radius: 0.25em;
 	font: inherit;
 	color: var(--menu-fg, inherit);
 }

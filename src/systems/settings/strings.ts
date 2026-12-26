@@ -4,6 +4,8 @@ export function registerSettingsStrings(): void {
 	registerStrings({
 		'settings.title': 'Paused',
 		'settings.resume': 'Resume',
+		'settings.fromTitle.title': 'Menu',
+		'settings.fromTitle.resume': 'Back',
 		'settings.assist': 'Assist',
 		'settings.display': 'Display',
 		'settings.feel': 'Feel and sound',

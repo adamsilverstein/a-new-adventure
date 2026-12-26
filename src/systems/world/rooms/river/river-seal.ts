@@ -67,6 +67,10 @@ const flooded = deriveState(base, {
 	deeds: ['flood'],
 	from: ['base', 'overgrown'],
 	removeBlocks: ['aisle-w1', 'aisle-e1'],
+	lamps: [
+		{ x: -2, y: 0.3, z: 1.2 },
+		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI },
+	],
 	addBlocks: [
 		{ id: 'flood-channel', kind: 'gap', x: 0, z: 4.6, w: 16, d: 1.2 },
 		{ id: 'flood-landing', kind: 'water', x: 0, z: 3.4, w: 16, d: 1.2 },

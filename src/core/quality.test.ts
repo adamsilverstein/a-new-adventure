@@ -24,14 +24,16 @@ describe('QualityGovernor (#460)', () => {
 		expect(g.snapshot()).toMatchObject({ level: 0, pixelRatio: 2, shadows: true });
 	});
 
-	it('steps down one rung per full window of long frames: pixel ratio 2, 1.5, 1, then shadows off', () => {
+	it('steps down one rung per full window of long frames: pixels and screen passes in turn, then shadows off', () => {
 		const g = new QualityGovernor(3, TUNING, true);
-		const seen: [number, boolean][] = [];
-		for (let i = 0; i < 200; i++) if (g.frame(33)) seen.push([g.pixelRatio(), g.current.shadows]);
+		const seen: [number, string, boolean][] = [];
+		for (let i = 0; i < 200; i++) if (g.frame(33)) seen.push([g.pixelRatio(), g.current.air, g.current.shadows]);
 		expect(seen).toEqual([
-			[1.5, true],
-			[1, true],
-			[1, false],
+			[1.5, 'full', true],
+			[1.5, 'glow', true],
+			[1, 'glow', true],
+			[1, 'plain', true],
+			[1, 'plain', false],
 		]);
 		// The window refills after each step (settle, then a full window): never two steps in one window.
 		expect(g.level).toBe(QUALITY_LEVELS.length - 1);
@@ -58,14 +60,16 @@ describe('QualityGovernor (#460)', () => {
 	});
 
 	it('skips rungs that change nothing on this screen', () => {
-		// A pixel ratio of 1 already: the only step is the shadows.
+		// A pixel ratio of 1 already: the first step is the atmosphere's dearest pass.
 		const g = new QualityGovernor(1, TUNING, true);
 		expect(run(g, 33, 12)).toBe(1);
-		expect(g.snapshot()).toMatchObject({ level: 3, pixelRatio: 1, shadows: false });
-		// A 1.5 screen goes straight from 1.5 to 1.
+		expect(g.snapshot()).toMatchObject({ level: 2, pixelRatio: 1, air: 'glow', shadows: true });
+		expect(run(g, 33, 12)).toBe(1);
+		expect(g.snapshot()).toMatchObject({ level: 4, pixelRatio: 1, air: 'plain', shadows: true });
+		// A 1.5 screen skips the rung that only takes it from 2.
 		const h = new QualityGovernor(1.5, TUNING, true);
 		run(h, 33, 12);
-		expect(h.snapshot()).toMatchObject({ level: 2, pixelRatio: 1, shadows: true });
+		expect(h.snapshot()).toMatchObject({ level: 2, pixelRatio: 1.5, air: 'glow', shadows: true });
 	});
 
 	it('steps back up only after a long run of frames on time', () => {

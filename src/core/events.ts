@@ -1,4 +1,5 @@
 import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, HeirMods, ItemSource, RoomArea, RoomId, RoomStateId, Team, Vec3 } from './types';
+import type { GiftTier } from './kingdom';
 import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
@@ -21,6 +22,13 @@ export interface GameEvents {
 	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
 	/** The river's turn at this handoff (D37). One event, after generation:started and before its room:changed lines. */
 	'region:event': { area: RoomArea; kind: 'flood' | 'silt'; generation: number; rooms: RoomId[] };
+	/** The heir at the family house is asked whether to stay for good (#589), and then what they chose. */
+	'home:asked': { generation: number; coins: number };
+	'home:answered': { generation: number; stay: boolean };
+	/** The heir has come home for good: the fireside scene starts and lasts `seconds` of game time, until `cinematic:ended` with id `home-fire`. `still` holds it on one picture. */
+	'home:fire': { giver: HeirLook; heir: HeirLook; tier: GiftTier; seconds: number; still: boolean };
+	/** The shield an heir was given turned a blow (combat/). `left`: how many more it can turn. */
+	'gift:blocked': { left: number; position: Vec3 };
 	/** A crest-locked ancestor chest was opened by the heir it was meant for. camera/ and audio/ react. */
 	'stash:opened': { stashId: string; roomId: RoomId; itemId: string; position: Vec3; hiddenBy: { name: string; generation: number; look: HeirLook } };
 
@@ -88,6 +96,8 @@ export interface GameEvents {
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
+	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
+	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
 	'relic:recovered': { relicId: string; roomId: RoomId; coins: number; fromGeneration: number };
 	/** Request: take coins from the pouch. loot/ answers with exactly one of pouch:spent or pouch:refused; a repeat of a requestId that already paid gets no answer. */

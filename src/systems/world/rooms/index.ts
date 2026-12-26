@@ -15,6 +15,7 @@ import { withPrizes } from './prizes';
 import { withVariants } from './variants';
 
 export type * from './types';
+export { barringKeeper, LEAVES_NO_HEIR, SEAL_KEEPERS } from './keepers';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';
 export { PRIZES, withPrizes } from './prizes';

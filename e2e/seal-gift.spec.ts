@@ -280,7 +280,7 @@ test('the river seal breaks with the montage, then light runs to the portcullis 
 	await game(page, (g) => g.step(300));
 	expect((await log(page, 'cinematic:ended')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
 	expect(await game(page, (g) => ({ player: g.player, way: g.seal!.way }))).toMatchObject({ player: { controllable: true, cinematic: null }, way: { run: 1, glow: 1 } });
-	await expect(page.locator('.hud-captions')).toContainText('The castle gate stands ahead, still shut.');
+	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
 	// It fades once the caption has gone.
 	await game(page, (g) => g.step(540));
 	expect(await game(page, (g) => g.seal!.way.glow)).toBe(0);

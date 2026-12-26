@@ -228,7 +228,7 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
 	const sides = SIDES.filter((side) => room.ways.some((w) => w.side === side)).map((side) => t(`map.side.${side}`));
 	if (sides.length) ways.push(t('map.way', { sides: LIST.format(sides) }));
 	const leads = room.ways.find((w) => w.goal);
-	if (leads) ways.push(t('map.goal.leads', { side: t(`map.side.${leads.side}`) }));
+	if (leads) ways.push(t(leads.nearest ? 'map.goal.leads.nearest' : 'map.goal.leads', { side: t(`map.side.${leads.side}`) }));
 	const here = room.current ? [t('map.here')] : [];
 	return (notesFirst ? [name, ...notes, ...here, change, ...ways] : [name, change, ...notes, ...ways, ...here]).join('. ') + '.';
 }
@@ -237,10 +237,10 @@ export function describeRoom(room: MapRoom, rooms: Record<RoomId, RoomDef>, note
  * The Map tab's goal line (#437): the next seal by its region, then where its mark is on the map.
  * With every seal broken it says so.
  */
-export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>): string {
-	if (!goal) return t('map.goal.done');
-	const next = byArea('map.goal', goal.seal.area);
-	if (goal.known) return t('map.goal.known', { goal: next, room: inSentence(roomName(rooms, goal.seal.roomId)) });
+export function goalLine(goal: Goal | null, rooms: Record<RoomId, RoomDef>, allSeen = false): string {
+	if (!goal) return t(allSeen ? 'map.goal.done' : 'map.goal.shut');
+	const next = goal.seal ? byArea('map.goal', goal.seal.area) : t('map.goal.seals');
+	if (goal.known && goal.seal) return t('map.goal.known', { goal: next, room: inSentence(roomName(rooms, goal.seal.roomId)) });
 	return goal.way ? t('map.goal.way', { goal: next, room: inSentence(roomName(rooms, goal.way.roomId)) }) : next;
 }
 

@@ -76,7 +76,11 @@ export interface MapRoom {
 	goal: boolean;
 }
 
-export type MapWay = Pick<Way, 'side' | 'shift'> & { goal: boolean };
+export type MapWay = Pick<Way, 'side' | 'shift'> & {
+	goal: boolean;
+	/** Marked as the nearest way not yet taken, not as one towards a seal (#571). */
+	nearest?: true;
+};
 
 /**
  * Known rooms only: visited ones, plus the room the heir is standing in. Unvisited rooms stay hidden;
@@ -113,8 +117,11 @@ export function mapRooms(
 			links: [...new Set(def.doors.filter((d) => known.has(d.to)).map((d) => d.side))],
 			ways: ways
 				.filter((w) => w.roomId === roomId)
-				.map((w) => ({ side: w.side, shift: w.shift, goal: goal?.way?.roomId === roomId && goal.way.doorId === w.doorId })),
-			goal: !!goal?.known && goal.seal.roomId === roomId,
+				.map((w) => {
+					const marked = goal?.way?.roomId === roomId && goal.way.doorId === w.doorId;
+					return { side: w.side, shift: w.shift, goal: marked, ...(marked && goal.nearest ? { nearest: true as const } : {}) };
+				}),
+			goal: !!goal?.known && goal.seal?.roomId === roomId,
 		};
 	});
 }

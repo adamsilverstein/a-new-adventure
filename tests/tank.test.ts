@@ -88,7 +88,7 @@ describe('a tank', () => {
 			const ford = (): FightPlan['foes'] => spawns.map((s) => ({ kind: s.kind as 'tank' | 'caster', x: s.x - heir.x, z: s.z - heir.z, ...(s.perch && { perch: true }) }));
 			const knows = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford);
 			const slow = fights({ feet: 'chase', swingEvery: 0.35, dodgeAfter: 0.65, strike: 'timed', strikeAfter: 0.6 }, { 'ancestor-blade': 1 }, ford);
-			expect(hearts(knows), from).toBeLessThan(1.3);
+			expect(hearts(knows), from).toBeLessThan(0.5);
 			expect(hearts(slow), from).toBeLessThan(3);
 		}
 	});

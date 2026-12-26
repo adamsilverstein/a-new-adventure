@@ -30,10 +30,10 @@ const base: RoomStateDef = {
 		{ id: 'bank-barrel', kind: 'barrel', x: 8.4, z: 6.4, loot: 4 },
 		{ id: 'bank-crate', kind: 'crate', x: -8.6, z: -6.8, loot: 3 },
 	],
-	// One caster, at the west end of the far bank, covers the crossing lane: a caster sees 12 m, and the
-	// lane is 7.5 m off. A second one beside the tank left an heir still learning it hardly any chance (#570).
+	// One caster on the far bank fires down the crossing lane, in reach once the heir is over. A second,
+	// across the water where they can't get at it, left an heir still learning the tank hardly any chance (#570).
 	spawns: [
-		{ id: 'caster-bank', kind: 'caster', x: -11, z: -4, perch: true },
+		{ id: 'caster-bank', kind: 'caster', x: -5, z: -6.5, perch: true },
 		// On the far bank, off the lane: the crossing first, then this (#570).
 		{ id: 'bank-keelback', kind: 'tank', x: -1.4, z: -6.5 },
 	],

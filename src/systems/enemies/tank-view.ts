@@ -96,6 +96,13 @@ export function slamRing(tuning: EnemyTuning): { reach: number; safe: number; op
 	return { reach: (melee.ahead ?? 0) + (melee.lungeSpeed * melee.lungeTime) / 2, safe, opens: safe + 1.4 };
 }
 
+/** Where a slam being wound up will land, and how wide its ring opens. Null when it isn't winding one up. */
+export function slamAim(brain: Pick<Brain, 'state' | 'x' | 'z' | 'fx' | 'fz'>, tuning: EnemyTuning): { x: number; z: number; r: number } | null {
+	if (brain.state !== 'telegraph') return null;
+	const { reach, opens } = slamRing(tuning);
+	return { x: brain.x + brain.fx * reach, z: brain.z + brain.fz * reach, r: opens };
+}
+
 /**
  * The keelback on screen (#570). Its fight reads by shape: the claw goes up over the boat, comes down
  * and sticks, and the boat gapes until it has it back. The ring on the ground is where the slam lands.

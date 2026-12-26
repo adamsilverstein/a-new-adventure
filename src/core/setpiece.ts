@@ -1,16 +1,17 @@
 import type { SetPiecePainter } from '@art/look/index';
 import { lookFor } from '@art/index';
 import type { GameContext } from './context';
+import type { GameEvents } from './events';
 
 /** Which set piece is on screen, if any. */
-export type SetPieceMode = 'card' | 'chest' | null;
+export type SetPieceMode = 'card' | 'chest' | 'hearth' | null;
 
 /** The chest close-ups: generation/'s stash cinematics (opening the grandfather's chest, hiding one). */
 const isChestShot = (id: string) => id.startsWith('stash-');
 
 /**
  * The painted set pieces (D41, option A): the generation card and the chest
- * close-up render through src/art/look's painted pixel look; play never does.
+ * close-up and the fireside scene render through src/art/look's painted pixel look; play never does.
  * The painter loads in its own chunk after boot, and until it arrives the
  * set pieces draw as before. Without a renderer this returns null.
  */
@@ -19,6 +20,7 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 	if (!renderer) return null;
 	let card = false;
 	const chest = new Set<string>();
+	let fire: (GameEvents['home:fire'] & { startedAt: number }) | null = null;
 	let painter: SetPiecePainter | null = null;
 	let disposed = false;
 	const root = document.documentElement;
@@ -36,11 +38,14 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 		ctx.bus.on('run:continue', () => (card = false)),
 		ctx.bus.on('cinematic:started', ({ id }) => void (isChestShot(id) && chest.add(id))),
 		ctx.bus.on('cinematic:ended', ({ id }) => void chest.delete(id)),
+		// The old heir's last evening (#589): generation/ says when, and ends it.
+		ctx.bus.on('home:fire', (scene) => void (fire = { ...scene, startedAt: ctx.time.elapsed })),
+		ctx.bus.on('cinematic:ended', ({ id }) => void (id === 'home-fire' && (fire = null))),
 		// A chest shot cut short by a death or reload never sends its end.
 		ctx.bus.on('run:started', () => chest.clear()),
 	];
 
-	const mode = (): SetPieceMode => (card ? 'card' : chest.size > 0 ? 'chest' : null);
+	const mode = (): SetPieceMode => (card ? 'card' : fire ? 'hearth' : chest.size > 0 ? 'chest' : null);
 	ctx.debug.expose('setPiece', () => ({ mode: mode(), loaded: painter !== null, painted: painter !== null && mode() !== null }));
 
 	return {
@@ -55,7 +60,8 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 			if (m === 'card') {
 				const save = ctx.kingdom.get();
 				painter.card(save.heir.look ?? lookFor(save.seed, save.generation, 'young'), save.generation, ctx.camera.aspect);
-			} else painter.scene(ctx.scene, ctx.camera);
+			} else if (m === 'hearth' && fire) painter.hearth(fire, (ctx.time.elapsed - fire.startedAt) / fire.seconds, ctx.camera.aspect);
+			else painter.scene(ctx.scene, ctx.camera);
 			return true;
 		},
 		dispose() {

@@ -52,7 +52,7 @@ export function lightRoom(def: RoomDef, state: RoomStateDef): RoomLights {
 				flames.push(flame);
 				group.add(flame);
 			}
-			glows.push({ x: b.x, y: 0.75, z: b.z, reach: 7.5, color: FLAME, strength: 2.6, flame: true });
+			glows.push({ x: b.x, y: 0.75, z: b.z, reach: 7.5, color: FLAME, strength: 2.6, flame: true, embers: true });
 		}
 	}
 

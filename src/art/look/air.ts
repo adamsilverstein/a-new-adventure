@@ -14,6 +14,8 @@ export interface Glow {
 	color: number;
 	strength: number;
 	flame?: boolean;
+	/** Throws embers: an open fire. One to a room. */
+	embers?: boolean;
 }
 
 /** What world/ says about a room as the heir walks in. */
@@ -66,6 +68,8 @@ export function holdAir(still: boolean): void {
 /** The mood on screen now. */
 export const airMood = (): Mood => state.now;
 export const airRoom = (): AirRoom | null => state.room;
+/** Whether reduced motion holds the air still. */
+export const airStill = (): boolean => state.still;
 
 /** Seconds of drift and flicker so far: it stands still under reduced motion. */
 export const airTime = (): number => ATMOSPHERE.atmTime.value;

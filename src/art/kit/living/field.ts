@@ -62,6 +62,14 @@ export function hash2(x: number, z: number, seed: number): number {
 	return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Run work that can stop part way right to its end. */
+export function finish<T>(work: Generator<void, T>): T {
+	for (;;) {
+		const step = work.next();
+		if (step.done) return step.value;
+	}
+}
+
 /** Value noise in [0, 1] with features about `scale` metres across. */
 export function noise2(x: number, z: number, scale: number, seed: number): number {
 	const fx = x / scale + 512;
@@ -153,7 +161,9 @@ type Point = { x: number; z: number };
  * the ways already there by the easiest route, so paths fork and merge as real
  * ones do instead of crossing at a hub.
  */
-export function pathLines(l: FieldLayout): { points: Point[]; use: number }[] {
+export const pathLines = (l: FieldLayout): { points: Point[]; use: number }[] => finish(findPaths(l));
+
+function* findPaths(l: FieldLayout): Generator<void, { points: Point[]; use: number }[]> {
 	const cols = Math.max(2, Math.round(l.w / ROUTE_CELL));
 	const rows = Math.max(2, Math.round(l.d / ROUTE_CELL));
 	const cx = (i: number) => -l.w / 2 + ((i + 0.5) * l.w) / cols;
@@ -180,6 +190,7 @@ export function pathLines(l: FieldLayout): { points: Point[]; use: number }[] {
 			else if (l.solids.some((r) => within(r, 0.9))) c += 1.5;
 			cost[j * cols + i] = c;
 		}
+		if (j % 2) yield;
 	}
 	const goals = [...l.exits.map((e) => ({ x: e.x, z: e.z, use: e.use })), ...(l.stops ?? []).map((s) => ({ ...s, use: 0.7 }))].sort((a, b) => b.use - a.use);
 	if (goals.length === 0) return [];
@@ -198,7 +209,8 @@ export function pathLines(l: FieldLayout): { points: Point[]; use: number }[] {
 			heap.push(c);
 		}
 		const end = cellOf(goal);
-		while (heap.size) {
+		for (let n = 1; heap.size; n++) {
+			if (n % 128 === 0) yield;
 			const c = heap.pop();
 			if (c === end) break;
 			const i = c % cols;
@@ -222,6 +234,7 @@ export function pathLines(l: FieldLayout): { points: Point[]; use: number }[] {
 			points.push({ x: cx(c % cols), z: cz(Math.floor(c / cols)) });
 		}
 		lines.push({ points: rounded(points), use: goal.use });
+		yield;
 	}
 	for (const e of l.exits) lines.push({ points: [{ x: e.x, z: e.z }, e.door], use: e.use });
 	return lines;
@@ -291,12 +304,15 @@ class Heap {
 	}
 }
 
-export function groundField(l: FieldLayout): GroundField {
+export const groundField = (l: FieldLayout): GroundField => finish(workField(l));
+
+/** The field a step at a time, for a room not yet entered. The same field however it is split. */
+export function* workField(l: FieldLayout): Generator<void, GroundField> {
 	const f = new GroundField(l.w, l.d, l.seed);
 	const { seed } = l;
 	// How far each cell is from a path first, so a cell many short segments pass is only roughened once.
 	const away = new Float64Array(f.wear.length);
-	for (const { points, use } of pathLines(l)) {
+	for (const { points, use } of yield* findPaths(l)) {
 		away.fill(Infinity);
 		for (let i = 0; i < points.length - 1; i++) {
 			const a = points[i]!;
@@ -309,8 +325,10 @@ export function groundField(l: FieldLayout): GroundField {
 				const dist = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
 				if (dist < away[k]!) away[k] = dist;
 			});
+			if (i % 16 === 15) yield;
 		}
 		for (let k = 0; k < away.length; k++) {
+			if (k % 1024 === 0) yield;
 			if (away[k] === Infinity) continue;
 			const x = f.x0 + (k % f.cols) * FIELD_CELL;
 			const z = f.z0 + Math.floor(k / f.cols) * FIELD_CELL;
@@ -319,14 +337,17 @@ export function groundField(l: FieldLayout): GroundField {
 			const v = use * (1 - smooth(half * 0.55, half + 0.95, away[k]! + (noise2(x, z, 0.8, seed + 12) - 0.5) * 0.5));
 			if (v > f.wear[k]!) f.wear[k] = v;
 		}
+		yield;
 	}
 	for (const s of l.worn ?? []) {
+		yield;
 		f.near({ x: s.x, z: s.z, w: 0, d: 0 }, s.r * 1.5, (k, dist, x, z) => {
 			const v = 0.9 * (1 - smooth(s.r * 0.5, s.r * 1.4, dist + (noise2(x, z, 0.8, seed + 13) - 0.5) * 0.7));
 			if (v > f.wear[k]!) f.wear[k] = v;
 		});
 	}
 	for (const r of l.trees ?? []) {
+		yield;
 		const reach = 1.5 + Math.min(1, Math.max(r.w, r.d) * 0.25);
 		f.near(r, reach, (k, dist, x, z) => {
 			const v = 1 - smooth(0.2, reach, dist + (noise2(x, z, 1.1, seed + 14) - 0.5) * 0.9);
@@ -334,6 +355,7 @@ export function groundField(l: FieldLayout): GroundField {
 		});
 	}
 	for (const r of l.solids) f.near(r, 0.9, (k, dist) => (f.edge[k] = Math.max(f.edge[k]!, 1 - dist / 0.9)));
+	yield;
 	for (let j = 0; j < f.rows; j++) {
 		for (let i = 0; i < f.cols; i++) {
 			const x = f.x0 + i * FIELD_CELL;
@@ -342,9 +364,12 @@ export function groundField(l: FieldLayout): GroundField {
 			const k = j * f.cols + i;
 			f.edge[k] = Math.max(f.edge[k]!, 1 - smooth(0.2, 1.7, rim));
 		}
+		if (j % 8 === 7) yield;
 	}
+	yield;
 	const wetness = l.wet ? 1 : 0.55;
 	for (const r of [...(l.holes ?? []), ...(l.shallows ?? [])]) {
+		yield;
 		f.near(r, 1, (k, dist, x, z) => {
 			const v = wetness * (1 - smooth(0.05, 0.95, dist + (noise2(x, z, 0.9, seed + 16) - 0.4) * 0.9));
 			if (v > f.mud[k]!) f.mud[k] = v;
@@ -358,6 +383,7 @@ export function groundField(l: FieldLayout): GroundField {
 			f.grow[k] = Math.min(f.grow[k]!, smooth(c.r, c.r + 0.35, dist));
 		});
 	}
+	yield;
 	// Bare earth and mud grow little: the last of the grass gives out before the path does.
 	for (let k = 0; k < f.grow.length; k++) f.grow[k] = f.grow[k]! * (1 - smooth(0.22, 0.6, f.wear[k]!)) * (1 - 0.85 * smooth(0.35, 0.75, f.mud[k]!));
 	return f;

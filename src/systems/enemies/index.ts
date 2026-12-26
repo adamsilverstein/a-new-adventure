@@ -1,7 +1,8 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { dangerLevel } from '@core/danger';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
 import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
@@ -69,6 +70,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	 * behind must not slow anyone on the way back.
 	 */
 	const smashedBrambles = new Set<string>();
+	/** Danger level each room was first entered at this run (#569), so a seal or a find doesn't refill rooms already fought through. */
+	const dangerMet = new Map<RoomId, number>();
 	let shotSeq = 0;
 	let debugSeq = 0;
 	/** Deflect window in seconds: the base plus `HeirMods.deflectWindowMs`. */
@@ -312,6 +315,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (c.run.runId !== killedRunId) {
 					killed.clear();
 					smashedBrambles.clear();
+					dangerMet.clear();
 					killedRunId = c.run.runId;
 				}
 				const room = ROOMS[roomId];
@@ -320,7 +324,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				obstacles = room && state ? buildObstacles(room, state, broken) : null;
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
-				for (const s of state?.spawns ?? []) {
+				const save = c.kingdom.get();
+				const danger = dangerMet.get(roomId) ?? dangerLevel(save);
+				dangerMet.set(roomId, danger);
+				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
@@ -394,6 +401,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				}),
 			);
 			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, deflected: p.deflected === true })));
+			c.debug.expose('danger', () => ({ level: dangerLevel(c.kingdom.get()), here: dangerMet.get(c.entities.currentRoomId ?? '') ?? null }));
 			c.debug.expose('deflectWindowMs', () => Math.round(deflectWindow * 1000));
 			c.debug.action('spawnEnemy', ((kind: EnemyKind | 'swarm', x: number, z: number, count?: number) => {
 				const room = c.entities.currentRoomId;

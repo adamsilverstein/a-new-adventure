@@ -52,6 +52,10 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 	overlay.append(dialog, scene);
 
 	let armedAt = Infinity;
+	/** The question is up and unanswered, whatever has become of its dialog. */
+	let unanswered = false;
+	/** Another dialog was on top: the pad press that closed it must be let go before the pad can answer here. */
+	let wasCovered = false;
 	let lines: readonly string[] = [];
 	/** Pad controls down at the last poll. All true at first, so what is held as the question appears doesn't count. */
 	let padWas = { a: true, b: true, side: true, up: true, down: true };
@@ -68,6 +72,10 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 	dialog.addEventListener('cancel', (e) => {
 		e.preventDefault();
 		choose(false);
+	});
+	// The browser may close a dialog on Esc without asking: on a second press, or on a page nothing has touched yet.
+	dialog.addEventListener('close', () => {
+		if (unanswered && !dialog.open) answer(false);
 	});
 	/** Another dialog (the pause menu, a notice) has opened over the question. */
 	const covered = () => document.querySelector('dialog[open]:not(#home-ask)') !== null;
@@ -99,6 +107,8 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			go.textContent = t('home.ask.go');
 			stay.textContent = t('home.ask.stay');
 			padWas = { a: true, b: true, side: true, up: true, down: true };
+			wasCovered = false;
+			unanswered = true;
 			dialog.showModal();
 			go.focus({ preventScroll: true });
 			dialog.scrollTop = 0;
@@ -122,6 +132,7 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 		},
 		close() {
 			armedAt = Infinity;
+			unanswered = false;
 			if (dialog.open) dialog.close();
 			scene.hidden = true;
 			delete overlay.dataset.scene;
@@ -136,8 +147,10 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			const is = { a: down(PAD.a), b: down(PAD.b), side: down(PAD.left) || down(PAD.right) || Math.abs(x) > STICK, up: down(PAD.up) || y < -STICK, down: down(PAD.down) || y > STICK };
 			const was = padWas;
 			padWas = is;
-			// Another dialog on top (the pause menu) has the pad: see it, but don't answer.
-			if (covered()) return;
+			// Another dialog on top (the pause menu) has the pad, and keeps it until the press that closed it is over.
+			if (covered()) return void (wasCovered = true);
+			if (wasCovered && Object.values(is).some(Boolean)) return;
+			wasCovered = false;
 			if (is.side && !was.side) swap();
 			else if (is.up && !was.up) turnOrRead(-1);
 			else if (is.down && !was.down) turnOrRead(1);

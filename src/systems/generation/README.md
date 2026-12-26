@@ -54,7 +54,7 @@ flowchart LR
 ```
 
 - **Offered** (`mayStay`) once this life has brought home `HOME_COINS` (200), or broken a seal. Said once a life, and not within 8 s (`QUIET_S`) of anyone else's line, so a newly lit waystone keeps its moment; the glow and the prompt don't wait.
-- **Never by accident.** The question opens on "One more room", takes no answer for its first 500 ms, ignores a key or button held since before it, and Esc and pad B always mean go on.
+- **Never by accident.** The question opens on "One more room", takes no answer for its first 500 ms, ignores a key or button held since before it, and Esc and pad B always mean go on, even when the browser closes the dialog by itself. A pad press that closes the pause menu over it must be let go before it can answer. From the stay until `run:started` the heir can't be moved or hurt (player/).
 - **The gift** is one plain shield. `giftTier` reads what this life banked: under 300 coins it turns one blow, from 300 two, from 400 three. It turns a whole blow whatever its size, then it is spent. The question says in words what it would be, never a price.
 - **It never adds up.** `kingdom.gift` is one object: every handoff replaces or deletes it, so an unused shield goes with its owner.
 - **A quiet life changes less.** The handoff changes 2 rooms (`PEACEFUL_CHANGES`) where a fall can change 3, none for a death there, and there is no relic.

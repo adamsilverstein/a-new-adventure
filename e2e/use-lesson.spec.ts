@@ -26,7 +26,7 @@ const interacts = (page: Page) => game(page, (g) => g.bus.log.filter((e) => e.ty
 
 /** Open a fresh kingdom on its first card, with the controls panel up under it. */
 async function bootOnCard(page: Page, kingdom: string): Promise<void> {
-	await page.goto(`/?seed=1&fresh=1&kingdom=${kingdom}&renderer=none`);
+	await page.goto(`/?seed=1&fresh=1&title=0&kingdom=${kingdom}&renderer=none`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null && (window.__game as unknown as Hook).hud.card);
 	await expect.poll(() => game(page, (g) => g.hud.teach.mode)).toBe('controls');
 	// The card takes a skip only after half a second, so a press held from the last life doesn't skip it.

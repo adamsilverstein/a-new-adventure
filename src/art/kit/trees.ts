@@ -79,6 +79,8 @@ const NAMED: readonly (readonly [RegExp, Species])[] = [
 	[/apple/, 'apple'],
 	[/alder/, 'alder'],
 	[/^avenue/, 'birch'],
+	// Beside the ember hollow's north door, which anything wider would cover.
+	[/^gate-w$/, 'spire'],
 ];
 
 /** The kind a block's id names (`oak-nw`, `apple-3`), or null. The stag's avenue is birches and its glade a ring of oaks. */

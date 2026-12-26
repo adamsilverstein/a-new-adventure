@@ -1,5 +1,6 @@
 import { type BufferGeometry, Mesh, type MeshStandardMaterial, type Object3D, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
+import { STROKE_ORDER } from '@art/strokes';
 import { createCritterView, createEnemyView, createShotView } from './views';
 
 const meshes = (o: Object3D): Mesh[] => {
@@ -38,6 +39,61 @@ describe('enemy views', () => {
 			expect(pose.rotation.z).toBeCloseTo(0);
 			expect(rings()).toBe(before);
 		}
+	});
+
+	const bodies = () => [createEnemyView('rusher', 0.5, 0.7), createEnemyView('caster', 0.45, 0.65), createCritterView(0.28)];
+	const east = { x: 1, z: 0, knockback: 6 };
+	/** Where the top of the body leans to, in the world: its pose group's up axis. */
+	const lean = (o: Object3D) => {
+		o.updateMatrixWorld(true);
+		return new Vector3(0, 1, 0).transformDirection(lit(o).parent!.parent!.matrixWorld);
+	};
+
+	it('rocks a struck body back along the blow whichever way it faces, holds it through a hit pause, then stands it up', () => {
+		for (const facing of [0, 1.2, -2.5]) {
+			for (const view of bodies()) {
+				view.group.rotation.y = facing;
+				view.flash(east);
+				for (let i = 0; i < 6; i++) view.animate(1 / 60, 1, true);
+				const up = lean(view.group);
+				expect(up.x).toBeGreaterThan(0.3);
+				expect(up.z).toBeCloseTo(0, 5);
+				// Where it stands is its brain's business.
+				expect(view.group.position.toArray()).toEqual([0, 0, 0]);
+				for (let i = 0; i < 60; i++) view.animate(1 / 60, 1);
+				expect(lean(view.group).x).toBeCloseTo(0, 5);
+			}
+		}
+	});
+
+	it('throws a beaten body along the killing blow, brings it down, and turns it to dust', () => {
+		for (const view of bodies()) {
+			view.setTelegraph(0.5);
+			view.die(east, 1.2);
+			expect(meshes(view.group).some((m) => m.name === 'enemy:orb' && m.visible)).toBe(false);
+			for (let i = 0; i < 5; i++) expect(view.animate(1 / 60, 1, true)).toBe(true);
+			expect(view.group.position.x).toBe(0);
+			let seconds = 0;
+			let dusty = false;
+			while (view.animate(1 / 60, 1)) {
+				dusty ||= view.dust;
+				seconds += 1 / 60;
+				// Beaten in its wind-up, it falls without its red.
+				if (seconds > 0.1) expect(skin(view.group).emissive.getHex()).toBe(0);
+			}
+			expect(view.group.position.x).toBeCloseTo(1.2);
+			expect(dusty).toBe(true);
+			expect(seconds).toBeLessThan(0.6);
+		}
+	});
+
+	it('draws its warning ring over the drawn effects of the fight', () => {
+		const view = createEnemyView('rusher', 0.5, 0.7);
+		view.setTelegraph(0.5);
+		const ring = meshes(view.group).find((m) => m.geometry.type === 'RingGeometry')!;
+		expect(ring.renderOrder).toBeGreaterThan(STROKE_ORDER);
+		// And over a forest stream, whose surface lies at 0.04.
+		expect(ring.position.y).toBeGreaterThan(0.04);
 	});
 
 	it('leaves the shared model alone when one enemy goes', () => {

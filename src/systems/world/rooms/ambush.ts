@@ -19,10 +19,10 @@ export const AMBUSH_WAVES: readonly (readonly (readonly WaveKind[])[])[] = [
 	],
 	[
 		['rusher', 'rusher'],
-		['caster', 'swarm', 'weak-rusher'],
+		['caster', 'swarm', 'rusher'],
 	],
 	[
-		['rusher', 'caster', 'weak-rusher'],
+		['rusher', 'rusher', 'caster'],
 		['swarm', 'rusher', 'rusher'],
 	],
 ];

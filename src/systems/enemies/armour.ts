@@ -22,7 +22,12 @@ export function strikeArmour(b: Brain, amount: number, dashStrike: boolean): 'sh
 		if (b.nerve <= 0) b.timer = Math.min(b.timer, a.close);
 		return 'open';
 	}
-	if (!breaks(b, dashStrike)) return 'shrugged';
+	if (!breaks(b, dashStrike)) {
+		// A spell from out of its sight gets it up, or it would be killed asleep.
+		if (b.state === 'idle') b.state = 'chase';
+		else if (b.state === 'spawning') b.roused = true;
+		return 'shrugged';
+	}
 	b.armoured = false;
 	b.breaks++;
 	b.nerve = a.nerve;

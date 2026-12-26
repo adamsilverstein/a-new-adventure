@@ -256,3 +256,87 @@ test.describe('PR shots', () => {
 		}
 	}
 });
+
+test.describe('the inherited chest (#580)', () => {
+	for (const [view, scale] of [SMALL, SE, { width: 844, height: 390 }].flatMap((view) => [1, 1.5, 2].map((scale) => [view, scale] as const))) {
+		test(`at ${view.width}x${view.height} and ${scale * 100}% text the find and the ancestor's note keep off the hearts, the coins and the edges, and both are read`, async ({ page }) => {
+			await page.setViewportSize(view);
+			await page.addInitScript((scale) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: scale })), scale);
+			await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&renderer=none&kingdom=phone-chest-${view.width}-${scale * 10}`);
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+			const playing = () => expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false), { timeout: 30_000 }).toBe(true);
+			await playing();
+			await firstTouch(page);
+			for (const heir of ['first', 'second']) {
+				if (heir === 'second') {
+					await game(page, (g) => g.do('nextGeneration'));
+					await page.waitForFunction(() => (window.__game as unknown as Hook).generation === 2);
+					await playing();
+				}
+				// Every line the screen reader is given, from here on.
+				await page.evaluate(() => {
+					const w = window as unknown as { __said: string[]; __watch?: MutationObserver };
+					w.__said = [];
+					w.__watch?.disconnect();
+					const live = document.querySelector('.hud-live')!;
+					w.__watch = new MutationObserver(() => live.textContent && w.__said.push(live.textContent));
+					w.__watch.observe(live, { childList: true });
+				});
+				await page.evaluate(() => (window.__game as unknown as Hook).emit('chest:opened', { chestId: 'x', kind: 'inherited', roomId: window.__game!.currentRoom, position: { x: 0, y: 0, z: 0 }, contents: [] }));
+				await expect(page.locator('.hud-item')).toBeVisible();
+				const check = async (when: string) => {
+					await settled(page);
+					const shown = await boxes(page, { find: '.hud-item', note: '.hud-note', hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr' });
+					for (const b of shown.filter((b) => b.name === 'find' || b.name === 'note')) {
+						expect.soft(b.top, `the ${heir} heir's ${b.name} under the top ${when}`).toBeGreaterThanOrEqual(0);
+						expect.soft(b.bottom, `the ${heir} heir's ${b.name} over the foot ${when}`).toBeLessThanOrEqual(view.height);
+						for (const corner of shown) if (corner !== b) expect.soft(overlaps(b, corner), `the ${heir} heir's ${b.name} over the ${corner.name} ${when}`).toBe(false);
+					}
+				};
+				await check('with the find up');
+				const note = page.locator('.hud-note');
+				await expect(note).toBeVisible({ timeout: 15_000 });
+				await check('with the note up');
+				// Said whole and once, whether it came up with the find or after it.
+				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 15_000 });
+				await settled(page);
+				await expect(note).toBeVisible();
+				const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+				const text = await page.evaluate(() => document.querySelector('.hud-note-author')!.textContent!.replace(/^\W+/, ''));
+				// The queue also says older lines that name the same heir, so count the note's own line only.
+				expect(said.filter((line) => line.startsWith(`A note from ${text}: `)), `the ${heir} heir's note, said aloud`).toHaveLength(1);
+			}
+		});
+	}
+});
+
+test.describe('a guardian on a phone (#580)', () => {
+	for (const view of [SMALL, SE, { width: 844, height: 390 }]) {
+		test(`at ${view.width}x${view.height} the stag's name and bar stand clear of the stag, the find and the corners`, async ({ page }) => {
+			await page.setViewportSize(view);
+			await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&renderer=none&room=village&kingdom=phone-stag-${view.width}`);
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+			await firstTouch(page);
+			await expect(page.locator('.hud-guardian'), 'no bar without a guardian').toBeHidden();
+			await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&renderer=none&room=guardian-glade&kingdom=phone-stag-${view.width}`);
+			await expect(page.locator('.hud-guardian-bar')).toBeVisible({ timeout: 30_000 });
+			await firstTouch(page);
+			await game(page, (g) => g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
+			const named = { name: '.hud-guardian-name', bar: '.hud-guardian-bar', outcome: '.hud-guardian-outcome', find: '.hud-item', hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr', 'touch button': '#touch-controls .touch-button:not([hidden])' };
+			const check = async (when: string) => {
+				await settled(page);
+				const shown = await boxes(page, named);
+				for (const b of shown) for (const other of shown) if (b !== other) expect.soft(overlaps(b, other), `${b.name} over ${other.name} ${when}`).toBe(false);
+				// The stag stands in the upper half of the screen as the heir comes in, and nothing of its own bar does.
+				for (const b of shown.filter((b) => ['name', 'bar', 'outcome'].includes(b.name))) {
+					expect.soft(b.top, `${b.name} in the lower half ${when}`).toBeGreaterThan(view.height / 2);
+					expect.soft(b.bottom, `${b.name} on screen ${when}`).toBeLessThanOrEqual(view.height);
+				}
+				return shown.map((b) => b.name);
+			};
+			expect(await check('in the fight')).toEqual(expect.arrayContaining(['name', 'bar', 'find']));
+			await game(page, (g) => g.emit('guardian:resolved', { guardianId: 'old-stag', roomId: 'guardian-glade', outcome: 'spared', generation: 1 }));
+			expect(await check('once it is over')).toEqual(expect.arrayContaining(['outcome', 'find']));
+		});
+	}
+});

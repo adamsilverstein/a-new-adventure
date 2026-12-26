@@ -211,7 +211,7 @@ describe('QualityGovernor (#460)', () => {
 
 	it('starts a phone below the dearest passes, and lets a fast one climb', () => {
 		const g = new QualityGovernor(3, PHONE_TUNING, true);
-		expect(g.snapshot()).toMatchObject({ level: 2, air: 'glow', shadows: true });
+		expect(g.snapshot()).toMatchObject({ level: 3, pixelRatio: 1, air: 'glow', shadows: true });
 		run(g, 16.7, 3000);
 		expect(g.level).toBe(0);
 	});

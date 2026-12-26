@@ -58,10 +58,10 @@ export interface QualityTuning {
 /**
  * A phone: two seconds of frames over 20 ms (a missed 60 Hz frame reads 33 ms,
  * so this means a quarter of them are missed). Back up after ten seconds of
- * frames on time. It starts two rungs down, without contact shade and shafts:
- * a slow phone is smooth from the first room, and a fast one soon climbs.
+ * frames on time. It starts three rungs down, at one pixel a point and without contact shade
+ * and shafts: a slow phone is smooth from the first room, and a fast one soon climbs.
  */
-export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, start: 2, giveUp: false, ignoreMs: 200 };
+export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, start: 3, giveUp: false, ignoreMs: 200 };
 
 /**
  * A desktop starts at its best and steps down after about three seconds with a

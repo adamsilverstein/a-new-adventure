@@ -143,6 +143,8 @@ test('re-entering rooms and smashing props never grows GPU geometry', async ({ p
 });
 
 test('grass stays off a warning while the game is slow or stopped, and cut blades follow reduced motion at once', async ({ page }) => {
+	// The village draws slowly on CI: a slow runner needs almost a minute.
+	test.setTimeout(120_000);
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await bootGame(page, 'art-grass-rules');
 	const read = () => page.evaluate(() => (window.__game as unknown as { world: { living: { hidden: number; clippings: number } } }).world.living);

@@ -99,6 +99,9 @@ export class ScuffLayer {
 	/** Draw one empty triangle, so the shader is built before a fight. */
 	warm(on: boolean): void {
 		if (this.corners > 0) return;
+		// The last room's marks are still in the arrays.
+		this.positions.fill(0, 0, 9);
+		this.geometry.getAttribute('position').needsUpdate = true;
 		this.geometry.setDrawRange(0, on ? 3 : 0);
 		this.mesh.visible = on;
 	}

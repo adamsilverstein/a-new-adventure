@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Vector3 } from 'three';
+import { type PointLight, Scene, Vector3 } from 'three';
 import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Entities } from '@core/entities';
@@ -37,7 +37,8 @@ function setup(storage = new MemoryStorage(), generation = 1) {
 	const log: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	const pending: string[] = [];
-	const ctx = { bus, kingdom, entities, time } as unknown as GameContext;
+	const scene = new Scene();
+	const ctx = { bus, kingdom, entities, time, scene } as unknown as GameContext;
 	const stashes = createStashes(ctx, () => pending, { 'old-shrine': shrine });
 	const of = <K extends keyof GameEvents>(type: K) => log.filter((e) => e.type === type).map((e) => e.payload as GameEvents[K]);
 	const step = (seconds: number) => {
@@ -48,7 +49,8 @@ function setup(storage = new MemoryStorage(), generation = 1) {
 	};
 	const chest = () => entities.interactables.all().find((i) => i.id === 'old-shrine:stash-chest')!;
 	stashes.enter('old-shrine', 'base');
-	return { bus, kingdom, player, stashes, of, step, chest, pending, storage };
+	const glow = () => (scene.getObjectByName('stash:light') as PointLight).intensity;
+	return { bus, kingdom, player, stashes, of, step, chest, pending, storage, glow };
 }
 
 describe('the grandfather\'s chest', () => {
@@ -145,5 +147,59 @@ describe('the grandfather\'s chest', () => {
 		s.stashes.leave();
 		expect(s.of('item:granted')).toEqual([{ itemId: 'ancestor-blade', source: 'stash' }]);
 		expect(s.pending).toEqual([]);
+	});
+
+	describe('its light, which stays in the scene for every room', () => {
+		/** The grandchild at the chest, partway through the opening with the light up. */
+		const midOpening = () => {
+			const first = setup();
+			first.player.position.set(0, 0, -1);
+			first.step(3);
+			const s = setup(first.storage, 3);
+			s.stashes.frame(1 / 60);
+			expect(s.glow()).toBeGreaterThan(0.5);
+			s.chest().interact();
+			s.step(2.2);
+			expect(s.glow()).toBeGreaterThan(0.1);
+			return s;
+		};
+		const goesDark = (s: ReturnType<typeof setup>) => {
+			expect(s.glow()).toBe(0);
+			s.step(1);
+			s.stashes.frame(1 / 60);
+			expect(s.glow()).toBe(0);
+		};
+
+		it('goes dark when the heir leaves a chest that is ready', () => {
+			const first = setup();
+			first.player.position.set(0, 0, -1);
+			first.step(3);
+			const s = setup(first.storage, 3);
+			s.stashes.frame(1 / 60);
+			expect(s.glow()).toBeGreaterThan(0.5);
+			s.stashes.enter('elsewhere', 'base');
+			goesDark(s);
+		});
+
+		it('goes dark when the heir leaves mid-opening', () => {
+			const s = midOpening();
+			s.stashes.leave();
+			goesDark(s);
+		});
+
+		it('goes dark when the opening is skipped, and when it plays out', () => {
+			const skipped = midOpening();
+			skipped.bus.emit('cinematic:ended', { id: 'stash-open:kneel' });
+			goesDark(skipped);
+			const whole = midOpening();
+			whole.step(OPEN_TIMING.end / 1000);
+			goesDark(whole);
+		});
+
+		it('is dark after a reload mid-opening', () => {
+			const reloaded = setup(midOpening().storage, 3);
+			reloaded.stashes.resume();
+			goesDark(reloaded);
+		});
 	});
 });

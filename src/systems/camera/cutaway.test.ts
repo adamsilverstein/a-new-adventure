@@ -211,3 +211,25 @@ describe('Cutaway', () => {
 		expect(cut.count).toBe(0);
 	});
 });
+
+describe('Cutaway through a shot of a fall (#637)', () => {
+	it('keeps scenery cut once it has been, and the fallen figure solid, until the shot is over', () => {
+		const { scene, camera, wall, heir, shared, targets } = setup();
+		const figure = new Group();
+		figure.userData.cutawayWhole = true;
+		const body = new Mesh(new BoxGeometry(3, 3, 1), shared);
+		body.position.set(0, 2, 1);
+		figure.add(body);
+		scene.add(figure);
+		const cut = new Cutaway();
+		cut.update(scene, camera, targets, heir, 1 / 60, [], true);
+		expect(wall.material).not.toBe(shared);
+		expect(body.material).toBe(shared);
+		wall.position.x = 40;
+		cut.update(scene, camera, targets, heir, 1, [], true);
+		expect(wall.material).not.toBe(shared);
+		figure.position.x = 40;
+		cut.update(scene, camera, targets, heir, 1);
+		expect(wall.material).toBe(shared);
+	});
+});

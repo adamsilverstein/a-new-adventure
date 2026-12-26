@@ -1,7 +1,8 @@
 import { bridgeIronGeometry } from '@art/loot';
 import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
-import { createMercy } from './mercy';
+import { trollFallAt } from './fall';
+import { createMercy, MERCY_MOTION } from './mercy';
 import type { EntrancePose } from './entrance';
 import type { GuardianView } from './views';
 import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
@@ -70,7 +71,6 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	const group = new Group();
 	group.name = 'guardian:troll';
 
-	// Tipped over and sunk as one when it is slain, whichever body it wears.
 	const pose = new Group();
 	group.add(pose);
 	let body: TrollBody & { kitBody: boolean } = createTrollBody();
@@ -162,7 +162,8 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			clock += realDt;
 			if (flashLeft > 0) flashLeft -= realDt;
 
-			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0 });
+			if (state === 'fallen') fallen = MERCY_MOTION.still ? 60 : Math.max(0, fallen) + realDt;
+			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0, ...(fallen < 0 ? {} : { fallen }) });
 
 			ring.visible = tell !== null;
 			if (tell !== null) {
@@ -220,10 +221,9 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			}
 
 			if (state === 'fallen') {
-				if (fallen < 0) fallen = 0;
-				fallen += realDt;
-				pose.position.y = Math.max(0, fallen - 2.5) * -0.4;
-				shadow.visible = fallen < 2.5;
+				const { over } = trollFallAt(fallen);
+				shadow.position.z = -1.35 * over;
+				shadow.scale.set(1.3 - 0.2 * over, 1.1 + 0.25 * over, 1);
 			}
 		},
 		flash() {

@@ -10,10 +10,10 @@ import type { ChangeReason, RoomId, RoomStateId } from '@core/types';
 export const SEAL_SHOT = {
 	// ':kneel' asks player/ to kneel the heir for the shot, which also clears the stone.
 	id: 'seal-break:kneel',
-	/** Camera distance from the seal for the close-up. */
-	distance: 8.5,
-	/** Height the camera looks at: low enough that the heir in front of the stone clears the caption, with the dioramas still in frame. */
-	focusY: 2.1,
+	/** Camera distance from the seal: far enough that the whole heir kneels in front of the light. */
+	distance: 10.8,
+	/** Height the camera looks at: low enough that the heir clears the caption and the band under it, with the dioramas still in frame. */
+	focusY: 1.75,
 	pushMs: 700,
 	holdMs: 6500,
 	/** Nothing skips it before this, so the break itself always lands. */

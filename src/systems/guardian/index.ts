@@ -28,6 +28,7 @@ import {
 import { dispositionFor, formFor, giftFor, judgeHit, normaliseMemory, recordMeeting, recordOutcome, tollFor } from './memory';
 import { barredSealLine, DECK_BAR, DEV_DECK, GIFT_SHOT, KNEEL_GRACE, SEAL_ANSWER, SEAL_KEEPERS, SEAL_NEXT, sealCaption, TALK, TOLLS } from './tuning';
 import { ENTRANCE_BEATS, ENTRANCE_ID, entranceAt, entranceFor, entranceShot, type Entrance } from './entrance';
+import { FALL_ID, fallBeats, fallKind, fallLasts, fallShot, lyingAt, underBody } from './fall';
 import { GIFT_BEATS, giftAt } from './gift';
 import { createScenery, type Scenery } from './scenery';
 import { createTitle, type Title } from './title';
@@ -40,7 +41,7 @@ import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRoo
 import { buildDiorama, type Diorama } from './montage';
 import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
 import { type Bloom, createBloom } from './bloom';
-import { createGuardianView, HEAD_DOWN, prepareGuardianModels, type GuardianView } from './views';
+import { createGuardianView, prepareGuardianModels, type GuardianView } from './views';
 
 /** Body centre height, for event positions. */
 const BODY_Y = 1;
@@ -76,6 +77,8 @@ interface Guardian {
 	/** Flowers for where it lies if it is slain, and seconds since it fell. None for the troll, on its boards. */
 	bed: Bloom | null;
 	fallenFor: number;
+	/** Its body has hit the ground. */
+	landed: boolean;
 }
 
 interface Seal {
@@ -129,8 +132,8 @@ interface Hold {
 /** Where the gift lands: about the heir's hands. */
 const GIFT_HANDS_Y = 1;
 /** The flowers a slain stag or fawn lies among, and how fast they spread, metres a second. */
-const BED = { radius: 4.2, count: 120, clear: 0.5, colours: [0xfff6e6, 0xf2f2ff, 0xd8434a, 0xffd873] } as const;
-const BED_SPEED = 1.5;
+const BED = { radius: 2.7, count: 130, clear: 0.3, size: 1.15, colours: [0xfff6e6, 0xf2f2ff, 0xd8434a, 0xffd873] } as const;
+const BED_SPEED = 2;
 /** breakMs for a seal broken in an earlier visit: past every beat. */
 const SPENT = 1e6;
 
@@ -160,6 +163,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** The guardian coming on, while its shot plays: `ms` into the full one. */
 	let entrance: { g: Guardian; plan: Entrance; ms: number; struck: boolean; scenery: Scenery | null } | null = null;
 	let title: Title | null = null;
+	/** The dark bands over a fall or a breaking seal, which put the hearts and the key hints away too. `end`: ms until the camera leaves. */
+	let bands: { id: string; ms: number; end: number } | null = null;
 	let arena: Arena | null = null;
 	/** The guardian in a fight with the heir, as last told on `guardian:fighting`. */
 	let fighting: { guardianId: string; roomId: RoomId } | null = null;
@@ -262,7 +267,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				removeSolid(g);
 				ctx.bus.emit('fx:shake', { strength: 0.8, durationMs: 450 });
 				ctx.bus.emit('fx:sound', { cue: troll ? 'troll-fall' : 'guardian-fall', position: body.position() });
+				const before = structuredClone(memory(g.guardianId));
 				resolve(g.guardianId, g.roomId, 'slain');
+				startFall(g, before);
 			},
 		};
 		/** What the hit means, once its damage is settled: hurt, kneel, or (kneeling) absorb or slay. */
@@ -321,7 +328,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const view = isTroll(brain) ? createTrollView(brain) : createGuardianView(brain.form);
 		view.group.position.set(brain.x, 0, brain.z);
 		ctx.scene.add(view.group);
-		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1 };
+		const g: Guardian = { id: `${roomId}:${guardianId}`, guardianId, roomId, disposition, brain, view, floor, heirOnFloor: false, body: null, unregister: null, unregisterTalk: null, px: brain.x, pz: brain.z, solid: addSolid(brain), entrance: disposition === 'friendly' ? null : entranceFor(form, m, generation(), prefersReducedMotion()), bed: null, fallenFor: -1, landed: false };
 		if (!isTroll(brain)) {
 			// Here from the start, so its shader is built with the room. Where they may stand is settled as it falls.
 			g.bed = createBloom({ ...BED, allows: () => true });
@@ -502,19 +509,47 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		if (g.brain.state === 'waiting') g.brain.timer = Math.min(g.brain.timer, 0.5);
 	}
 
+	/** One low shot of it going down (#637), with nothing on the screen but the fall. `memory` is from before it. */
+	function startFall(g: Guardian, before: GuardianMemory): void {
+		if (!arena || heirDown || ctx.options.skipIntro) return;
+		const b = g.brain;
+		const kind = fallKind(b.form, before, prefersReducedMotion());
+		bands = { id: FALL_ID, ms: 0, end: fallLasts(kind) };
+		ctx.bus.emit('cinematic:request', fallShot(b.form, kind, b, { x: b.fx, z: b.fz }, ctx.entities.player?.position ?? null, arena));
+	}
+
+	/** The blow of it hitting the ground. */
+	function landFall(g: Guardian): void {
+		g.landed = true;
+		const troll = isTroll(g.brain);
+		const { x, z } = lyingAt(g.brain.form, g.brain, { x: g.brain.fx, z: g.brain.fz });
+		ctx.bus.emit('fx:shake', { strength: troll ? 0.7 : 0.35, durationMs: troll ? 420 : 280 });
+		ctx.bus.emit('fx:puff', { position: { x, y: 0, z }, strength: troll ? 1 : 0.7 });
+	}
+
+	function dropBands(): void {
+		if (!bands) return;
+		bands = null;
+		title?.hide();
+	}
+
 	/** Flowers spread from where a slain stag lies. */
 	function growBed(g: Guardian, realDt: number): void {
-		if (!g.bed) return;
 		if (g.brain.state === 'fallen') {
-			if (g.fallenFor < 0) {
-				g.fallenFor = 0;
-				const { x, z } = g.brain;
-				g.bed.plant((dx, dz) => !!arena && !collide(arena, x + dx, z + dz, 0.2).blocked);
+			if (g.fallenFor < 0 && g.bed) {
+				const { form } = g.brain;
+				const f = { x: g.brain.fx, z: g.brain.fz };
+				const { x, z } = lyingAt(form, g.brain, f);
+				g.bed.plant((dx, dz) => !!arena && !underBody(form, f, dx, dz) && !collide(arena, x + dx, z + dz, 0.2).blocked);
 				g.bed.group.position.set(x, 0, z);
 			}
-			g.fallenFor += realDt;
+			g.fallenFor = Math.max(0, g.fallenFor) + realDt;
 		}
-		g.bed.animate(Math.max(0, g.fallenFor - HEAD_DOWN) * BED_SPEED, MERCY_MOTION.still ? 0 : ctx.time.elapsed);
+		if (!g.bed) return;
+		const { still } = MERCY_MOTION;
+		// The first open as its head goes down.
+		const reach = g.fallenFor < 0 ? 0 : still ? 99 : Math.max(0, g.fallenFor - fallBeats(g.brain.form).down + 0.7) * BED_SPEED;
+		g.bed.animate(reach, still ? 0 : ctx.time.elapsed);
 	}
 
 	/** A cylinder the heir's walk stops at (their capsule collides with `Layer.enemy`); a dash still passes, as the dash drops that layer. */
@@ -616,6 +651,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			return [{ room, diorama, caption }];
 		});
 		const heir = ctx.entities.player?.position;
+		bands = { id: SEAL_SHOT.id, ms: 0, end: SEAL_SHOT.pushMs + SEAL_SHOT.holdMs };
 		show = { ms: 0, cards, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
 		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
@@ -639,6 +675,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			c.diorama.dispose();
 		}
 		show = null;
+		dropBands();
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
 		if (caption) caption.hidden = true;
 		if (!played) return;
@@ -751,6 +788,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function clear(): void {
 		endEntrance();
+		dropBands();
 		releaseHold();
 		endShow();
 		endGift(false);
@@ -919,12 +957,14 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}
 			// The camera ended the shot: on time, or skipped. Either way the stage clears.
 			c.bus.on('cinematic:skipped', ({ id }) => {
+				if (bands?.id === id) bands.ms = Math.max(bands.ms, bands.end);
 				if (id !== ENTRANCE_ID || !entrance) return;
 				entrance.ms = Math.max(entrance.ms, ENTRANCE_BEATS[entrance.plan.form].end);
 				entrance.struck = true;
 			});
 			c.bus.on('cinematic:ended', ({ id }) => {
 				if (id === ENTRANCE_ID) endEntrance();
+				if (id === FALL_ID && bands?.id === FALL_ID) dropBands();
 				if (id === SEAL_SHOT.id) endShow(true);
 				if (id === GIFT_SHOT.id) endGift(true);
 			});
@@ -1076,10 +1116,16 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// Without camera/ (or if it never ends the shot), it still ends on time.
 				if (gift.ms >= GIFT_BEATS.end + 500) endGift(true);
 			}
+			if (bands) {
+				bands.ms += dt * 1000;
+				// Without camera/ (or if it never ends the shot), the screen is given back.
+				if (bands.ms >= bands.end + 2000) dropBands();
+			}
 			watchHold(dt);
 			const g = guardian;
 			if (!g || !arena) return;
 			const b = g.brain;
+			if (!g.landed && !MERCY_MOTION.still && g.fallenFor >= fallBeats(b.form).land) landFall(g);
 			const heir = target();
 			watchFloor(g, heir);
 			tellFight(g);
@@ -1107,6 +1153,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				g.view.animate(realDt, b.state, tellProgress(b), speed);
 				growBed(g, realDt);
 			}
+			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)));
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
 			if (show) {
 				let line: string | null = null;

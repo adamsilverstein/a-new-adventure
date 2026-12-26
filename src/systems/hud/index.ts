@@ -934,6 +934,8 @@ export function createHudSystem(): GameSystem {
 				guardian.yielded();
 				announce(byForm('hud.announce.yielded', guardianForm, { guardian: guardianName(guardianId, guardianRoom) }), 'lesson', 'yielded');
 			});
+			c.bus.on('cinematic:started', () => void (guardian.held = true));
+			c.bus.on('cinematic:ended', () => void (guardian.held = false));
 			c.bus.on('guardian:resolved', (resolved) => {
 				const { guardianId, outcome } = resolved;
 				if (guardianId !== guardian.guardianId) return;

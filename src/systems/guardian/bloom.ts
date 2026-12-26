@@ -20,6 +20,8 @@ export interface BloomOptions {
 	count: number;
 	/** Metres round the middle where none grow. */
 	clear: number;
+	/** Times their usual size. */
+	size?: number;
 	colours: readonly number[];
 	/** Whether one may stand here, relative to the middle. */
 	allows(x: number, z: number): boolean;
@@ -40,7 +42,7 @@ function flowerShape(): BufferGeometry {
 	const h = 0.3;
 	for (const [x, z] of [[0.012, 0], [0, 0.012]] as const) tri([-x, 0, -z, x, 0, z, 0, h, 0], stem);
 	for (const s of [-1, 1]) tri([0, 0.05, 0, s * 0.1, 0.13, 0.05, s * 0.02, 0.11, 0.02], tint(0x6c9a42));
-	const petals = petalShape(4);
+	const petals = petalShape(5);
 	const p = petals.getAttribute('position');
 	// White here, so each flower's own colour shows as it is.
 	for (let i = 0; i < p.count; i++) {
@@ -64,7 +66,7 @@ const scatter = (i: number, k: number) => {
 	return v - Math.floor(v);
 };
 
-export function createBloom({ radius, count, clear, colours, allows }: BloomOptions): Bloom {
+export function createBloom({ radius, count, clear, size: scale = 1, colours, allows }: BloomOptions): Bloom {
 	interface Spot {
 		x: number;
 		z: number;
@@ -97,7 +99,7 @@ export function createBloom({ radius, count, clear, colours, allows }: BloomOpti
 			const a = i * 2.39996 + (scatter(i, 2) - 0.5) * 0.5;
 			const [x, z] = [Math.sin(a) * r, Math.cos(a) * r];
 			if (r < clear || !may(x, z)) continue;
-			spots.push({ x, z, r, size: 0.8 + scatter(i, 3) * 0.7, turn: scatter(i, 4) * 6.28, lean: (scatter(i, 5) - 0.5) * 0.5 });
+			spots.push({ x, z, r, size: (0.8 + scatter(i, 3) * 0.7) * scale, turn: scatter(i, 4) * 6.28, lean: (scatter(i, 5) - 0.5) * 0.5 });
 		}
 		mesh.count = spots.length;
 	}

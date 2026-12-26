@@ -30,6 +30,8 @@ export interface TrollFrame {
 	speed: number;
 	/** 0..1: the left hand held out with the gift. */
 	reach: number;
+	/** Seconds since it was slain. */
+	fallen?: number;
 }
 
 /**

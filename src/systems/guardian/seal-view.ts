@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, type BufferGeometry, Color, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
+import { AdditiveBlending, BoxGeometry, type BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
 import { materials } from '@art/materials';
 import { type Bloom, createBloom } from './bloom';
 import { BEATS } from './cinematic';
@@ -121,6 +121,14 @@ const WAY_FROM = 1.2;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
 const smooth = (v: number) => clamp01(v) ** 2 * (3 - 2 * clamp01(v));
 
+/** The stone's own colour, for the faces a break opens: its skin's, all told, a little paler. */
+function insideOf(stone: BufferGeometry): [number, number, number] {
+	const c = stone.getAttribute('color');
+	const mean = [0, 0, 0];
+	for (let i = 0; i < c.count; i++) for (let k = 0; k < 3; k++) mean[k]! += c.getComponent(i, k) / c.count;
+	return mean.map((v) => v * 1.25) as [number, number, number];
+}
+
 interface Piece {
 	group: Group;
 	at: Vector3;
@@ -130,6 +138,9 @@ interface Piece {
 	turn: Quaternion;
 	rest: Vector3;
 	lie: Quaternion;
+	/** The way it turns over as it hangs. */
+	spin: Vector3;
+	hot: Mesh;
 }
 
 /**
@@ -181,7 +192,8 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	}
 
 	// The stone in pieces, cut from the very one world/ stands there. Its own is kept to put back.
-	const core = new MeshBasicMaterial({ vertexColors: true });
+	/** The light on the raw faces, over plain broken stone. */
+	const core = new MeshBasicMaterial({ vertexColors: true, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 });
 	const pieces: Piece[] = [];
 	const owned: BufferGeometry[] = [];
 	const whole = site?.stone?.geometry ?? null;
@@ -190,6 +202,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	if (whole && site) {
 		const broken = shatter(whole, FOOT, PIECES.map((p) => new Vector3(...p.seed)));
 		stump = broken.stump;
+		const inside = insideOf(whole);
 		owned.push(stump);
 		const euler = (v: readonly [number, number, number]) => {
 			const o = new Group();
@@ -204,10 +217,18 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			const skin = new Mesh(s.skin, materials.vertex);
 			skin.castShadow = skin.receiveShadow = true;
 			skin.userData.cutaway = { side: 'interior' };
-			g.add(skin, new Mesh(s.core, core));
+			const raw = s.core.clone();
+			const count = raw.getAttribute('position').count;
+			raw.setAttribute('color', new Float32BufferAttribute(Array.from({ length: count }, () => inside).flat(), 3));
+			owned.push(raw);
+			const faces = new Mesh(raw, materials.vertex);
+			faces.castShadow = faces.receiveShadow = true;
+			const hot = new Mesh(s.core, core);
+			hot.name = 'guardian:seal:hot';
+			g.add(skin, faces, hot);
 			g.visible = false;
 			group.add(g);
-			pieces.push({ group: g, at: s.at, far: s.at.distanceTo(RUNE), hang: new Vector3(...p.hang), turn: euler(p.turn), rest: new Vector3(...p.rest), lie: euler(p.lie) });
+			pieces.push({ group: g, at: s.at, far: s.at.distanceTo(RUNE), hang: new Vector3(...p.hang), turn: euler(p.turn), rest: new Vector3(...p.rest), lie: euler(p.lie), spin: new Vector3(Math.sin(i * 2.6) * 0.6, 1, Math.cos(i * 1.7) * 0.5).normalize(), hot });
 		});
 		bloom = createBloom({ radius: 8, count: 260, clear: 1.45, colours: FLOWERS, allows: site.allows });
 		group.add(bloom.group);
@@ -255,7 +276,6 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	const off = new Vector3();
 	const drift = new Quaternion();
 	const IDENTITY = new Quaternion();
-	const UP = new Vector3(0, 1, 0);
 
 	/** The pieces `ms` into the break. */
 	function pose(ms: number, still: boolean): void {
@@ -273,8 +293,13 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			p.group.quaternion.identity();
 			if (out <= 0) return;
 			p.group.position.addScaledVector(p.hang, out);
-			if (!still) p.group.position.y += Math.sin(clock * 1.1 + i * 1.7) * 0.05 * out;
-			drift.setFromAxisAngle(UP, still ? 0 : (i % 2 ? -1 : 1) * 0.06 * s);
+			if (!still) {
+				// Each on its own slow way: rising a little, sidling out and back, and turning over.
+				p.group.position.x += Math.sin(s * 0.9 + i * 2.3) * 0.13 * out;
+				p.group.position.y += (Math.sin(s * 1.2 + i * 1.7) * 0.12 + Math.min(1, s / 5) * 0.16) * out;
+				p.group.position.z += Math.cos(s * 0.8 + i * 1.9) * 0.1 * out;
+			}
+			drift.setFromAxisAngle(p.spin, still ? 0 : (i % 2 ? -1 : 1) * (0.2 + (i % 3) * 0.05) * s);
 			p.group.quaternion.slerpQuaternions(IDENTITY, p.turn, out).multiply(drift);
 			// Last out, first down.
 			const fall = clamp01((ms - DROP.from - ((pieces.length - 1 - i) / (pieces.length - 1)) * DROP.spread) / DROP.ms);
@@ -284,9 +309,11 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			from.set(from.x + (rest.x - from.x) * fall, from.y + (rest.y - from.y) * fall * fall, from.z + (rest.z - from.z) * fall);
 			p.group.quaternion.slerp(p.lie, fall);
 		});
-		// White-hot as it opens, cooling to bare stone once it is down.
+		// White-hot as it opens, cooling to the stone's own colour once it is down.
 		const heat = clamp01(crack * 1.5) * (1 - 0.35 * clamp01(s / 3)) * (1 - smooth((ms - DROP.from) / 1400));
-		core.color.setRGB(0.1 + 1.6 * heat, 0.11 + 1.55 * heat, 0.17 + 1.4 * heat);
+		core.color.setScalar(0.6 + heat);
+		core.opacity = Math.min(1, heat * 1.6);
+		for (const { hot } of pieces) hot.visible = heat > 0;
 	}
 
 	return {

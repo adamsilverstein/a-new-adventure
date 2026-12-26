@@ -5,10 +5,13 @@ import {
 	Color,
 	DoubleSide,
 	Group,
+	Matrix4,
 	Mesh,
 	MeshBasicMaterial,
+	Quaternion,
 	RingGeometry,
 	ShaderMaterial,
+	Vector3,
 	type Object3D,
 } from 'three';
 import { DEER, type DeerModel, fawnModel, type Limb, stagModel } from '@art/creatures/index';
@@ -17,7 +20,8 @@ import { materials } from '@art/materials';
 import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
 import type { EntrancePose } from './entrance';
-import { createMercy } from './mercy';
+import { fallAt } from './fall';
+import { createMercy, MERCY_MOTION } from './mercy';
 import type { TrollState } from './troll';
 import { placeSweepRing } from './sweep-ring';
 import { FORMS, type StagForm } from './tuning';
@@ -46,25 +50,19 @@ const ANTLER_WARM = 0xffd27a;
 /** The pool's light on its hide while it kneels, so a brown body lifts off brown earth. */
 const MERCY_HIDE = 0xa89468;
 
-const unit = (v: number) => Math.min(1, Math.max(0, v));
-const smooth = (v: number) => unit(v) ** 2 * (3 - 2 * unit(v));
 
-/** Seconds into the fall: when its head is down, and flowers start from where it lies. */
-export const HEAD_DOWN = 1.7;
-
-/** How a deer goes down, `t` seconds in: its forelegs give, its head lifts once, it goes over, and the head follows last. */
-export function fallAt(t: number): { kneel: number; neckPitch: number; roll: number; droop: number; light: number } {
-	const over = unit((t - 0.55) / 0.6) ** 2;
-	const down = smooth((t - 1) / (HEAD_DOWN - 1));
-	return {
-		// Down on its knees, then the legs come loose as it lies.
-		kneel: smooth(t / 0.45) * (1 - 0.62 * smooth((t - 0.8) / 0.7)),
-		neckPitch: -0.3 * smooth(t / 0.4) * (1 - down) + 0.95 * down,
-		roll: over - Math.sin(unit((t - 1.15) / 0.25) * Math.PI) * 0.03,
-		droop: 0.5 * down,
-		light: 1 - smooth((t - 1.2) / 1.6),
-	};
-}
+/** How the neck and head are held through a fall, in the group's frame: up while the body goes over, then along the ground with the chin on it and the antlers clear. */
+const aimed = (up: Vector3, ahead: Vector3): Quaternion => {
+	const y = up.normalize();
+	const z = ahead.addScaledVector(y, -ahead.dot(y)).normalize();
+	return new Quaternion().setFromRotationMatrix(new Matrix4().makeBasis(new Vector3().crossVectors(y, z), y, z));
+};
+const HELD = {
+	neckUp: aimed(new Vector3(-0.35, 1, 0.25), new Vector3(0, 0, 1)),
+	headUp: aimed(new Vector3(-0.2, 1, 0), new Vector3(0.25, -0.1, 1)),
+	neckDown: aimed(new Vector3(0.22, -0.2, 1), new Vector3(1, 0, 0)),
+	headDown: aimed(new Vector3(-0.55, 0.85, 0), new Vector3(0.6, 0, 0.8)),
+} as const;
 
 export interface GuardianView {
 	group: Group;
@@ -213,10 +211,13 @@ export function createGuardianView(form: StagForm): GuardianView {
 	let lean = 0;
 	let kneel = 0;
 	let warm = 0;
-	/** The fall: over on its side, the neck down, and what is left of the light in its antlers. */
+	/** The fall: over on its side, the breath gone out of it, and what is left of the light in its antlers. */
 	let roll = 0;
-	let droop = 0;
+	let breath = 0;
 	let light = 1;
+	const from = { neck: new Quaternion(), head: new Quaternion() };
+	const frame = new Quaternion();
+	const held = new Quaternion();
 
 	const ease = (from: number, to: number, rate: number, dt: number) => from + (to - from) * (1 - Math.exp(-rate * dt));
 
@@ -270,17 +271,18 @@ export function createGuardianView(form: StagForm): GuardianView {
 			}
 
 			if (state === 'fallen') {
-				fallen = Math.max(0, fallen) + realDt;
-				const f = fallAt(fallen);
-				({ kneel, neckPitch } = f);
-				neckYaw = lean = 0;
-				roll = f.roll;
-				droop = f.droop;
-				light = f.light;
+				if (fallen < 0) {
+					fallen = 0;
+					from.neck.copy(torso.quaternion).multiply(neck.quaternion);
+					from.head.copy(from.neck).multiply(head.quaternion);
+				}
+				// With reduced motion it is down at once.
+				fallen = MERCY_MOTION.still ? 60 : fallen + realDt;
+				({ kneel, roll, breath, light } = fallAt(fallen));
+				lean = 0;
 			}
 
-			neck.rotation.set(neckPitch, neckYaw, droop);
-			head.rotation.x = droop * 0.8;
+			neck.rotation.set(neckPitch, neckYaw, 0);
 			torso.rotation.x = lean + kneel * 0.08;
 			torso.position.y = DEER.torso - kneel * 0.72;
 
@@ -300,6 +302,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 				const pawing = state === 'charge-tell' && i === 0;
 				const bend = fore ? (pawing ? -a * 1.2 : lift * 1.3) : -lift * 0.8;
 				knees[i]!.rotation.x = bend * (1 - kneel) + (fore ? 2.55 : -0.5) * kneel;
+				// The legs on top hang down over the others.
+				hip.rotation.z = DEER.hips[i]![0] > 0 ? -0.42 * Math.max(0, roll) : 0;
 			});
 
 			mercy.animate(realDt, state === 'kneel', 2.5 * s);
@@ -346,7 +350,20 @@ export function createGuardianView(form: StagForm): GuardianView {
 			// Over on its side, its flank on the grass and not its middle in it.
 			pose.rotation.z = roll * (Math.PI / 2) * 0.94;
 			pose.position.y = roll * 0.3 * s;
-			shadow.scale.x = (0.8 + 0.7 * roll) * s;
+			// Under where it lies.
+			shadow.scale.x = 0.8 * s;
+			shadow.position.x = -0.92 * roll * s;
+			if (fallen >= 0) {
+				const { raise, down } = fallAt(fallen);
+				torso.scale.x = 1 - 0.09 * breath;
+				// Held against the roll of the body, so its head is still up as it lands.
+				frame.copy(pose.quaternion).multiply(torso.quaternion).invert();
+				held.slerpQuaternions(from.neck, HELD.neckUp, raise).slerp(HELD.neckDown, down);
+				neck.quaternion.multiplyQuaternions(frame, held);
+				frame.copy(held).invert();
+				held.slerpQuaternions(from.head, HELD.headUp, raise).slerp(HELD.headDown, down);
+				head.quaternion.multiplyQuaternions(frame, held);
+			}
 		},
 		flash() {
 			flashLeft = 0.09;

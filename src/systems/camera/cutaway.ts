@@ -70,8 +70,11 @@ export class Cutaway {
 		return [...this.cut.keys()].map((m) => m.name || m.uuid);
 	}
 
-	/** Cast from the camera to each target point; fade what's in the way. */
-	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = []): void {
+	/**
+	 * Cast from the camera to each target point; fade what's in the way. `steady`, for a shot of a figure going
+	 * down: that figure stays solid, and scenery once cut stays cut, or a post would come back across the lens.
+	 */
+	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = [], steady = false): void {
 		scene.updateMatrixWorld();
 		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
 		this.ray.camera = camera;
@@ -87,7 +90,8 @@ export class Cutaway {
 		for (const target of targets) {
 			const seen = new Set<Object3D>();
 			for (const mesh of this.between(camera, target, candidates)) {
-				const figure = beheld.length ? figureOf(mesh) : null;
+				const figure = beheld.length || steady ? figureOf(mesh) : null;
+				if (figure && steady) continue;
 				if (!figure) this.addWhole(mesh, hits);
 				else if (!seen.has(figure)) {
 					seen.add(figure);
@@ -120,7 +124,7 @@ export class Cutaway {
 		}
 		for (const [mesh, entry] of this.cut) {
 			this.followGlow(entry.original, mesh.material, entry.kind === 'figure');
-			if (hits.has(mesh)) continue;
+			if (hits.has(mesh) || (steady && !ofFigure(entry.kind) && mesh.parent)) continue;
 			entry.hold -= dt;
 			if (entry.hold <= 0 || !mesh.parent) this.restore(mesh);
 		}

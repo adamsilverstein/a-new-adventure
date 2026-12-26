@@ -4,7 +4,7 @@ import type { BrainState } from './brain';
 import { createMercy, MERCY_MOTION } from './mercy';
 import { createTrollView } from './troll-view';
 import { createTroll } from './troll';
-import { createGuardianView, fallAt, HEAD_DOWN } from './views';
+import { createGuardianView } from './views';
 
 const FORMS = ['old-stag', 'fawn'] as const;
 const meshes = (o: Object3D): Mesh[] => {
@@ -175,25 +175,5 @@ describe('the stars over a dazed head', () => {
 				expect(Math.abs(facing.dot(toCamera))).toBeGreaterThan(0.6);
 			}
 		}
-	});
-});
-
-describe('how a deer goes down (#637)', () => {
-	it('gives at the knees, goes over, and lays its head down last', () => {
-		expect(fallAt(0)).toMatchObject({ kneel: 0, roll: 0, droop: 0, light: 1 });
-		const onItsKnees = fallAt(0.5);
-		expect(onItsKnees.kneel).toBe(1);
-		expect(onItsKnees.roll).toBe(0);
-		// The head is up once more before it goes.
-		expect(onItsKnees.neckPitch).toBeLessThan(0);
-		const over = fallAt(1.15);
-		expect(over.roll).toBeCloseTo(1);
-		expect(over.droop).toBeLessThan(0.1);
-		expect(fallAt(HEAD_DOWN).droop).toBeCloseTo(0.5);
-	});
-
-	it('lies still from then on, its antlers dark', () => {
-		expect(fallAt(3)).toEqual(fallAt(60));
-		expect(fallAt(3).light).toBe(0);
 	});
 });

@@ -1,0 +1,63 @@
+import { describe, expect, it } from 'vitest';
+import type { GuardianMemory } from '@core/kingdom';
+import type { Arena } from './arena';
+import { FALL_BEATS, fallAt, fallKind, fallLasts, fallShot, fallYaw, lyingAt, trollFallAt, underBody } from './fall';
+
+const memory = (slain: number): GuardianMemory => ({
+	met: [1], fought: 1, spared: 0, slain, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile',
+	deeds: Array.from({ length: slain }, (_, i) => ({ generation: i + 1, heirName: 'A', outcome: 'slain' as const })),
+}) as GuardianMemory;
+const open: Arena = { halfWidth: 15, halfDepth: 13, boxes: [], planks: [] };
+const south = { x: 0, z: 1 };
+
+describe('how a guardian goes down (#637)', () => {
+	it('puts a deer on its side with its head still up, and lays the head down last', () => {
+		const { land, down } = FALL_BEATS.deer;
+		expect(fallAt(0)).toMatchObject({ kneel: 1, raise: 0, roll: 0, down: 0, light: 1 });
+		expect(fallAt(land)).toMatchObject({ raise: 1, down: 0 });
+		expect(fallAt(land).roll).toBeCloseTo(1);
+		expect(fallAt(down).down).toBe(1);
+		expect(fallAt(6)).toEqual(fallAt(60));
+	});
+
+	it('tips the troll on to its back, then its arms, then its head', () => {
+		const { land, down } = FALL_BEATS.troll;
+		expect(trollFallAt(0.4)).toMatchObject({ over: 0, arms: 0, head: 0 });
+		expect(trollFallAt(land).over).toBeCloseTo(1);
+		expect(trollFallAt(land).arms).toBeLessThan(0.5);
+		expect(trollFallAt(land + 0.35)).toMatchObject({ arms: 1 });
+		expect(trollFallAt(land + 0.35).head).toBeLessThan(0.2);
+		expect(trollFallAt(down)).toMatchObject({ over: 1, arms: 1, head: 1, slump: 0 });
+	});
+
+	it('is shown in full once a family, shorter after that, and as one picture with reduced motion', () => {
+		expect(fallKind('old-stag', memory(0), false)).toBe('full');
+		expect(fallKind('fawn', memory(1), false)).toBe('full');
+		expect(fallKind('fawn', memory(2), false)).toBe('short');
+		expect(fallKind('old-stag', memory(0), true)).toBe('still');
+		// Even the short one stays until the head is down.
+		expect(fallLasts('short')).toBeGreaterThan(FALL_BEATS.deer.down * 1000);
+		const still = fallShot('fawn', 'still', { x: 0, z: 0 }, south, null, open);
+		expect(still).toMatchObject({ pushMs: 0 });
+		expect(still.path).toHaveLength(1);
+	});
+
+	it('looks from its legs and face, past any tree and past the heir', () => {
+		const at = { x: 0, z: 0 };
+		const clear = fallYaw('old-stag', at, south, null, open, 7);
+		expect(clear).toBeGreaterThan(20);
+		const mid = lyingAt('old-stag', at, south);
+		const a = (clear * Math.PI) / 180;
+		const inTheWay = { x: mid.x + Math.sin(a) * 4, z: mid.z + Math.cos(a) * 4 };
+		const tree = { minX: inTheWay.x - 0.5, maxX: inTheWay.x + 0.5, minZ: inTheWay.z - 0.5, maxZ: inTheWay.z + 0.5 };
+		expect(fallYaw('old-stag', at, south, null, { ...open, boxes: [tree] }, 7)).not.toBe(clear);
+		expect(fallYaw('old-stag', at, south, inTheWay, open, 7)).not.toBe(clear);
+	});
+
+	it('knows the ground under the body, whichever way it faced', () => {
+		expect(underBody('old-stag', south, 0, 1.5)).toBe(true);
+		expect(underBody('old-stag', south, 1.5, 0)).toBe(false);
+		expect(underBody('old-stag', { x: 1, z: 0 }, 1.5, 0)).toBe(true);
+		expect(underBody('old-stag', { x: 1, z: 0 }, 0, 1.5)).toBe(false);
+	});
+});

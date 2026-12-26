@@ -83,7 +83,7 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
 | Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
-| Nature | `tree`, `grove` (fills a block), `treeLine` (wooded boundary, with the woods beyond it and a landmark), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
+| Nature | `tree`, `grove` (fills a block), `treeLine` (wooded boundary, with a landmark if asked), `woods` (what stands beyond a room's boundaries), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
 | Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
 Stone and wood are built from two sets of parts, so new pieces should start there:

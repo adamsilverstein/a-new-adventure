@@ -27,11 +27,12 @@ export class CompileAhead {
 		return this.queue.length;
 	}
 
+	/** Queue every mesh in `objects`. Don't dispose of their materials after: a shader goes with the last material that uses it. */
 	add(...objects: Object3D[]): void {
-		this.queue.push(...objects);
+		for (const object of objects) object.traverse((o) => void ('material' in o && this.queue.push(o)));
 	}
 
-	/** Start one object's shaders. Call it on a frame with time to spare. */
+	/** Start one mesh's shader. Call it on a frame with time to spare. */
 	step(): void {
 		if (this.target === undefined) return;
 		const next = this.queue.shift();

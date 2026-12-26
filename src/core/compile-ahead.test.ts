@@ -1,4 +1,4 @@
-import { Camera, Object3D, Scene, type WebGLRenderer, WebGLRenderTarget } from 'three';
+import { Camera, Group, Mesh, type Object3D, Scene, type WebGLRenderer, WebGLRenderTarget } from 'three';
 import { describe, expect, it } from 'vitest';
 import { CompileAhead } from './compile-ahead';
 
@@ -19,9 +19,9 @@ function rig() {
 describe('CompileAhead', () => {
 	it('builds one thing a step, for the buffer the scene is drawn into, and leaves the renderer as it was', () => {
 		const { ahead, scene, calls, draw, target } = rig();
-		const [a, b] = [new Object3D(), new Object3D()];
+		const [a, b] = [new Mesh(), new Mesh()];
 		const buffer = new WebGLRenderTarget(4, 4);
-		ahead.add(a, b);
+		ahead.add(new Group().add(a, new Group()), b);
 		draw(buffer);
 		ahead.step();
 		expect(calls).toEqual([{ object: a, target: buffer, scene }]);
@@ -36,7 +36,7 @@ describe('CompileAhead', () => {
 
 	it('waits for a first frame, before which the buffer isn\'t known', () => {
 		const { ahead, calls, draw } = rig();
-		ahead.add(new Object3D());
+		ahead.add(new Mesh());
 		ahead.step();
 		expect(calls).toEqual([]);
 		draw(null);

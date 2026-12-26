@@ -21,13 +21,15 @@ const entering = (page: Page, room: string) =>
 	}, room);
 
 // The painted light needs a GPU, so CI has to ask for it; machines without one play in the plain light.
-for (const [light, query] of [['plain', ''], ['painted', 'air=1']] as const) test(`the forest and the river need no new shaders on the way in, in the ${light} light`, async ({ page }) => {
+for (const [light, query] of [['plain', ''], ['painted', '&air=1']] as const) test(`the forest, the river and their enemies need no new shaders on the way in, in the ${light} light`, async ({ page }) => {
 	await page.setViewportSize({ width: 480, height: 270 });
-	await bootGame(page, `first-entry-${light}`, query);
+	await bootGame(page, `first-entry-${light}`, `quality=0${query}`);
 	await page.waitForFunction(() => {
 		const g = window.__game as unknown as Hook;
 		return g.riverKitLoaded && g.shadersWaiting === 0;
 	});
 	expect(await entering(page, 'forest-edge')).toEqual([]);
 	expect(await entering(page, 'willow-gate')).toEqual([]);
+	// The first caster, with its orb.
+	expect(await entering(page, 'reed-shallows')).toEqual([]);
 });

@@ -7,6 +7,7 @@ import {
 	Mesh,
 	MeshBasicMaterial,
 	type MeshStandardMaterial,
+	type Object3D,
 	RingGeometry,
 	type BufferGeometry,
 } from 'three';
@@ -72,6 +73,11 @@ export function inked(model: { body: BufferGeometry; outline: BufferGeometry }, 
 export function prepareEnemyModels(): void {
 	for (const model of Object.values(MODELS)) model();
 	critter();
+}
+
+/** One of each look, for its shaders to be built before the first is met. Never disposed, so they stay built. */
+export function enemyFirsts(): Object3D[] {
+	return [createEnemyView('caster', 0.5, 1), createEnemyView('rusher', 0.5, 1), createCritterView(0.3), createSwarmTellView(), createShotView(0.2)].map((v) => v.group);
 }
 
 /** Radians of leg swing per metre walked, and the furthest a leg swings. */

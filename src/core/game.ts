@@ -9,6 +9,7 @@ import { FixedLoop, GameTime } from './loop';
 import { TEST_FLAGS_ENABLED, type GameOptions } from './options';
 import { createPhysics } from './physics';
 import { type AirLevel, DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor } from './quality';
+import { CompileAhead } from './compile-ahead';
 import { createRenderSetup } from './renderer';
 import { Rng } from './rng';
 import { createSetPieces } from './setpiece';
@@ -48,6 +49,7 @@ export async function createGame(
 		scene: render.scene,
 		camera: render.camera,
 		renderer: render.renderer,
+		shaders: render.renderer && new CompileAhead(render.renderer, render.scene, render.camera),
 		physics,
 		bus,
 		kingdom,

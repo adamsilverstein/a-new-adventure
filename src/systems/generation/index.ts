@@ -425,6 +425,9 @@ export function createGenerationSystem(): GameSystem {
 				if (kind === 'inherited') openInheritedChest();
 			});
 
+			c.bus.on('heir:hurried', () => {
+				if (handoffAt !== null) handoffAt = c.time.elapsed;
+			});
 			c.bus.on('run:continue', ({ generation }) => continueRun(generation));
 			c.debug.action('continueRun', (() => c.bus.emit('run:continue', { generation: c.kingdom.get().generation })) as never);
 			c.debug.expose('awaitingContinue', () => awaitingContinue);

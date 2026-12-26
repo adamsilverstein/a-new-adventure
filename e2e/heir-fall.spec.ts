@@ -1,0 +1,152 @@
+import type { Page } from '@playwright/test';
+import { bootGame, expect, gotoGame, test, type GameHook } from './game';
+
+/** The heir's death (#637): the fall is seen, in slow motion and red on grey, and a press goes past it. */
+
+type Hook = GameHook & {
+	bus: { on(type: string, fn: () => void): void };
+	juice: { fall: { on: boolean; slow: number; drained: number } };
+	ctx: { renderer: { info: { programs: { cacheKey: string; type: string }[] } }; time: { slow: number } };
+};
+declare global {
+	interface Window {
+		__manual(): void;
+		__run(frames: number): void;
+	}
+}
+
+/** Frames come only when the test asks, so what is measured doesn't depend on how fast the machine draws. */
+async function byHand(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const real = window.requestAnimationFrame.bind(window);
+		let queue: FrameRequestCallback[] = [];
+		let manual = false;
+		let now = 0;
+		window.requestAnimationFrame = (cb) =>
+			manual
+				? queue.push(cb)
+				: real((t) => {
+						if (manual) return void queue.push(cb);
+						now = t;
+						cb(t);
+					});
+		window.__manual = () => (manual = true);
+		window.__run = (frames) => {
+			for (let i = 0; i < frames; i++) {
+				now += 1000 / 60;
+				const due = queue;
+				queue = [];
+				for (const cb of due) cb(now);
+			}
+		};
+	});
+	await page.setViewportSize({ width: 480, height: 270 });
+}
+
+const takeOver = (page: Page) =>
+	page.evaluate(async () => {
+		window.__manual();
+		await new Promise((r) => setTimeout(r, 100));
+		window.__run(30);
+	});
+
+/** Share of the picture that has colour in it, and how many pixels are the family's red. */
+async function colours(page: Page): Promise<{ coloured: number; red: number }> {
+	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	return page.evaluate(async (src) => {
+		const img = new Image();
+		img.src = `data:image/png;base64,${src}`;
+		await img.decode();
+		const c = document.createElement('canvas');
+		[c.width, c.height] = [img.width, img.height];
+		const g = c.getContext('2d')!;
+		g.drawImage(img, 0, 0);
+		// The middle of the picture: hud/ keeps its colours, and it sits along the edges.
+		const [w, h] = [img.width, Math.round(img.height * 0.7)];
+		const { data } = g.getImageData(0, Math.round(img.height * 0.25), w, h);
+		let coloured = 0;
+		let red = 0;
+		for (let i = 0; i < data.length; i += 4) {
+			const [r, gr, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+			if (Math.max(r, gr, b) - Math.min(r, gr, b) > 40) coloured++;
+			if (r > 90 && r > 3 * Math.max(gr, b)) red++;
+		}
+		return { coloured: coloured / (data.length / 4), red };
+	}, shot);
+}
+
+for (const calm of [false, true]) {
+	test(`the heir falls red on grey, and no shader is built for it${calm ? ', with less motion' : ''}`, async ({ page }) => {
+		test.setTimeout(90_000);
+		if (calm) await page.emulateMedia({ reducedMotion: 'reduce' });
+		await byHand(page);
+		await bootGame(page, `heir-fall-${calm}`, 'room=stag-approach');
+		await takeOver(page);
+		const before = await colours(page);
+		expect(before.coloured).toBeGreaterThan(0.3);
+		const seen = await page.evaluate(() => {
+			const g = window.__game as Hook;
+			const known = new Set(g.ctx.renderer.info.programs.map((p) => p.cacheKey));
+			g.do('damagePlayer', 99);
+			window.__run(66);
+			// Held where 1.1 s of the page's own clock would have it: the test's frames take no time.
+			for (const a of document.getAnimations()) {
+				a.pause();
+				a.currentTime = 1100;
+			}
+			return { fall: g.juice.fall, veil: Number(getComputedStyle(document.querySelector('.hud-veil')!).opacity), built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
+		});
+		expect(seen.built).toEqual([]);
+		expect(seen.fall).toMatchObject({ on: true, drained: 1 });
+		expect(seen.fall.slow).toBeLessThan(0.5);
+		expect(seen.veil).toBe(0);
+		const fallen = await colours(page);
+		expect(fallen.coloured).toBeLessThan(0.02);
+		expect(fallen.red).toBeGreaterThan(20);
+	});
+}
+
+/** Frames from the killing blow to the next heir's card, pressing Interact `at` frames in. */
+async function framesToCard(page: Page, kingdom: string, at: number | null): Promise<number> {
+	await byHand(page);
+	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}&renderer=none`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+	await takeOver(page);
+	return page.evaluate((press) => {
+		const g = window.__game as Hook;
+		let card = false;
+		g.bus.on('generation:started', () => (card = true));
+		g.do('damagePlayer', 99);
+		for (let i = 0; i < 400; i++) {
+			if (i === press) g.press('interact', true);
+			if (press !== null && i === press + 3) g.press('interact', false);
+			window.__run(1);
+			if (card) return g.ctx.time.slow === 1 ? i : -1;
+		}
+		return Infinity;
+	}, at);
+}
+
+test('left alone, the fall is watched and then the card comes', async ({ page }) => {
+	const frames = await framesToCard(page, 'fall-left', null);
+	expect(frames).toBeGreaterThan(150);
+	expect(frames).toBeLessThan(210);
+});
+
+test('a press goes past it, but not one from the fight that ended', async ({ page }) => {
+	expect(await framesToCard(page, 'fall-early', 5)).toBeGreaterThan(150);
+	expect(await framesToCard(page, 'fall-press', 45)).toBeLessThan(55);
+});
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });
+
+	test('a tap goes past it', async ({ page }) => {
+		await gotoGame(page, '/?seed=1&fresh=1&kingdom=fall-tap&renderer=none');
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+		await page.evaluate(() => window.__game!.do('damagePlayer', 99));
+		await page.waitForTimeout(700);
+		await page.touchscreen.tap(420, 200);
+		await page.waitForFunction(() => window.__game!.events.includes('heir:hurried') && window.__game!.generation === 2);
+	});
+});

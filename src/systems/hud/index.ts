@@ -187,6 +187,8 @@ export function createHudSystem(): GameSystem {
 	let lastGen = '';
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
+	/** Real seconds since the heir fell, or -1. A press after a moment goes straight to the next heir's card. */
+	let fallTime = -1;
 	let noteLeft = 0;
 	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
 	let notePageSeconds = 0;
@@ -769,6 +771,7 @@ export function createHudSystem(): GameSystem {
 				spell.reset();
 				noteEl.hidden = itemEl.hidden = true;
 				noteWaits = false;
+				fallTime = -1;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
 				prompt = 'none';
@@ -804,6 +807,7 @@ export function createHudSystem(): GameSystem {
 				death.hidden = false;
 				veil.hidden = false;
 				veil.dataset.mode = 'death';
+				fallTime = 0;
 				spoken.now(deathName.textContent);
 			});
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -1077,6 +1081,13 @@ export function createHudSystem(): GameSystem {
 			if (autoContinue) {
 				autoContinue = false;
 				emitContinue();
+			}
+			if (fallTime >= 0) {
+				fallTime += realDt;
+				if (fallTime >= CARD_SKIP_AFTER && (pressed || padPressed)) {
+					fallTime = -1;
+					ctx.bus.emit('heir:hurried', {});
+				}
 			}
 			if (prompt === 'shown') {
 				promptTime += realDt;

@@ -478,12 +478,14 @@ export class HeirVisual {
 
 		this.drawSwing(dt, frozen);
 		this.overLeft = Math.max(0, this.overLeft - dt);
-		const over = this.behindFigure || this.overLeft > 0;
+		// A fallen heir is never lost under what felled them.
+		const lifted = this.behindFigure || this.dead;
+		const over = lifted || this.overLeft > 0;
 		if (this.over) {
 			this.over.visible = over;
 			// Lifted clear of the heir's own depth, it has to sort its near side from its far side itself.
 			// Its material is its own: the shield's is the whole room's, and must never be lifted.
-			const lift = this.behindFigure ? { depthWrite: true, polygonOffsetFactor: 0, polygonOffsetUnits: LIFT_UNITS } : { depthWrite: false, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
+			const lift = lifted ? { depthWrite: true, polygonOffsetFactor: 0, polygonOffsetUnits: LIFT_UNITS } : { depthWrite: false, polygonOffsetFactor: -1, polygonOffsetUnits: -1 };
 			Object.assign(this.over.material, lift);
 		}
 		if (this.shieldOver) this.shieldOver.visible = over;
@@ -491,7 +493,8 @@ export class HeirVisual {
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
 		if (this.dead) this.fallen = Math.min(1, this.fallen + dt * 4);
-		this.turn.rotation.x = this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
+		// Slow to tip, then quick to the ground.
+		this.turn.rotation.x = this.fallen * this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
 
 		this.rig.position.copy(offset);
 		this.drawDash(dt, speed, dashing, frozen);

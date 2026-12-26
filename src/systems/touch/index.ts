@@ -249,6 +249,8 @@ export function createTouchSystem(): GameSystem {
 				card = !c.options.skipIntro;
 				castEndsAt = 0;
 			});
+			// The heir's fall can be tapped past too (#637), straight to that card.
+			c.bus.on('player:died', () => (card = true));
 			c.bus.on('intro:finished', () => (card = false));
 			c.bus.on('run:continue', () => (card = false));
 			c.bus.on('cinematic:started', () => (cinematic = true));

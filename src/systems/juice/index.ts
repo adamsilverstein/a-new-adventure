@@ -2,7 +2,9 @@ import type { GameContext, GameSystem } from '@core/context';
 import { prefersReducedMotion } from '@core/motion';
 import type { Rng } from '@core/rng';
 import type { RoomId, Vec3 } from '@core/types';
+import { Drain } from '@art/look/drain';
 import { Debris } from './debris';
+import { Fall } from './fall';
 import { Marks } from './marks';
 import { PauseBudget } from './pause';
 import {
@@ -44,6 +46,8 @@ export function createJuiceSystem(): GameSystem {
 	let sparks: Sparks;
 	const marks = new Marks();
 	const pauses = new PauseBudget();
+	const fall = new Fall();
+	let drain: Drain | null = null;
 	/** Frames left to draw an empty one of each effect for, so no shader is built mid-fight. */
 	let warm = 0;
 	/** The way the last blow on an enemy went: `enemy:died` follows its `enemy:hit` and doesn't say. */
@@ -173,6 +177,11 @@ export function createJuiceSystem(): GameSystem {
 		}
 	}
 
+	function endFall(): void {
+		fall.end();
+		ctx.time.slow = 1;
+	}
+
 	function showRoom(roomId: RoomId): void {
 		debris.clear();
 		sparks.clear();
@@ -190,6 +199,7 @@ export function createJuiceSystem(): GameSystem {
 			rng = c.rng.fork('juice');
 			debris = new Debris(c.physics.rapier, c.physics.world, rng.fork('debris'));
 			sparks = new Sparks(rng.fork('sparks'));
+			if (c.renderer) drain = new Drain(c.renderer);
 			c.scene.add(debris.group, sparks.mesh, sparks.puffs, sparks.light, marks.group, scuffs.group);
 			c.camera.userData.shake = shake.offset;
 			// Every effect is drawn too small to see on the first frames (`warm`): compiling ahead builds a variant the real draw doesn't use.
@@ -247,7 +257,13 @@ export function createJuiceSystem(): GameSystem {
 					// Set back by what `contact` brings forward, so the mark sits on the boards and not past whoever struck them.
 					play('blocked', { x: position.x + blow.x * 0.3, y: position.y, z: position.z + blow.z * 0.3 }, blow, 1, { debrisScale: left > 0 ? 1 : 3 });
 				}),
-				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),
+				bus.on('player:died', ({ roomId, position }) => {
+					play('playerDied', position, UP, 1, { roomId });
+					fall.start();
+				}),
+				bus.on('heir:hurried', () => fall.hurry()),
+				bus.on('run:started', endFall),
+				bus.on('kingdom:reset', endFall),
 				// Dust kicks out behind the heir.
 				bus.on('player:dash', ({ from, direction }) => play('dash', from, { x: -direction.x, y: 0, z: -direction.z })),
 				bus.on('loot:dropped', ({ position }) => play('lootDropped', position)),
@@ -274,6 +290,7 @@ export function createJuiceSystem(): GameSystem {
 				flash: sparks.flashIntensity,
 				scuffs: scuffs.count,
 				sfx: { ...sounds },
+				fall: { on: fall.on, slow: fall.slow, drained: round2(fall.drained) },
 				...stats,
 			}));
 		},
@@ -281,10 +298,14 @@ export function createJuiceSystem(): GameSystem {
 			// Real time, so all of this keeps moving through hit-stop.
 			const frozen = ctx.time.inHitStop;
 			pauses.update(realDt);
+			// Nothing falls while the game is paused.
+			if (fall.on && ctx.time.speed > 0) fall.update(realDt);
+			ctx.time.slow = fall.slow;
+			const slowed = realDt * fall.slow;
 			shake.update(realDt, shakeMultiplier(), frozen);
-			sparks.update(realDt);
-			marks.update(realDt, frozen);
-			debris.sync(realDt);
+			sparks.update(slowed);
+			marks.update(slowed, frozen);
+			debris.sync(slowed);
 			if (warm > 0) {
 				// Through the real draw, whatever passes that goes through, on the frames a load hides.
 				const on = --warm > 0;
@@ -294,8 +315,15 @@ export function createJuiceSystem(): GameSystem {
 				scuffs.warm(on);
 			}
 		},
+		overdraw() {
+			const heir = ctx.entities.player?.object;
+			if (!drain || !heir) return;
+			// Also at no strength on a room's first frames, so a death builds no shader.
+			if (fall.on || warm > 0) drain.render(ctx.camera, heir, fall.drained, prefersReducedMotion());
+		},
 		dispose() {
 			for (const off of offs) off();
+			drain?.dispose();
 			debris.dispose();
 			sparks.dispose();
 			marks.dispose();

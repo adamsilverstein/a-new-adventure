@@ -417,6 +417,8 @@
 
 .hud-veil[data-mode='death'] {
 	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
+	/* The heir is seen to fall first: juice/fall.ts, FALL_SECONDS. */
+	animation: hud-fade 0.45s 1.2s ease-out backwards;
 }
 
 .hud-death-name {
@@ -522,6 +524,11 @@
 		animation-duration: 0.01s !important;
 		animation-iteration-count: 1 !important;
 		transition: none !important;
+	}
+
+	/* A slow fade is the calm way in: at once, the whole screen would jump to black. */
+	.ana-hud .hud-veil[data-mode='death'] {
+		animation-duration: 0.45s !important;
 	}
 }
 

@@ -322,6 +322,24 @@ describe('an ambush', () => {
 		}
 	});
 
+	it('follows an heir who dashes over a gap in the dread: nobody is left waiting on the bank they came from', () => {
+		for (const wait of [0.4, SURPRISE.dread + 0.2]) {
+			const g = setup();
+			const came: number[] = [];
+			g.bus.on('enemy:reinforce', ({ spawns }) => came.push(...spawns.map((s) => s.x)));
+			walkTo(g, 'weir');
+			g.entities.player!.position.set(3, 0, 2);
+			g.run(SURPRISE.quiet + 0.1);
+			expect(g.log).toEqual(['warned']);
+			g.run(wait);
+			// Over the tailrace, to the west bank.
+			g.entities.player!.position.set(-8, 0, 1);
+			g.run(3);
+			expect(came.length, `after ${wait}`).toBeGreaterThan(0);
+			for (const x of came) expect(x, `after ${wait}`).toBeLessThan(-4.75);
+		}
+	});
+
 	it('stays away for good from an heir who has had another surprise', () => {
 		const g = setup();
 		g.bus.emit('surprise:started', { event: 'ebb', roomId: 'willow-gate', generation: g.kingdom.get().generation });

@@ -79,6 +79,12 @@ export function createSurprisesSystem(): GameSystem {
 		stage?.eyes(a.next.map((s) => s.from));
 	}
 
+	/** Whether the heir has crossed a gap since the next wave's places were picked, to ground a wave can reach. */
+	function strayed(a: Ambush): boolean {
+		const room = ROOMS[a.roomId]!;
+		return a.next.length > 0 && cutOff(room, stateOf(a.roomId), here(), a.next) && fitsAmbush(room, stateOf(a.roomId), here());
+	}
+
 	/** The dread: birds go up, the grass leans in, eyes open in the hedge and the edges darken. */
 	function spring(roomId: RoomId): void {
 		armed = null;
@@ -97,7 +103,9 @@ export function createSurprisesSystem(): GameSystem {
 		ctx.kingdom.save();
 		a.shut = true;
 		// The eyes and the birds get their full time, even when the doors slam early.
-		a.wait = Math.max(0, a.wait ?? 0) + SURPRISE.warning;
+		const wait = Math.max(0, a.wait ?? 0) + SURPRISE.warning;
+		if (strayed(a)) lurk(a, wait);
+		else a.wait = wait;
 		ctx.bus.emit('doors:shut', { roomId, shut: true });
 		ctx.bus.emit('fx:shake', { strength: 0.6, durationMs: 320 });
 		ctx.bus.emit('surprise:started', { event: 'ambush', roomId, generation: ctx.kingdom.get().generation });
@@ -172,6 +180,7 @@ export function createSurprisesSystem(): GameSystem {
 		if (a.wait > 0) return;
 		// Hurt since, by a bolt still in the air, say: nobody close to death fights this.
 		if (!fit()) return end(false);
+		if (strayed(a)) return lurk(a, SURPRISE.between);
 		a.wait = null;
 		const n = a.next.length || 1;
 		a.from = { x: a.next.reduce((sum, s) => sum + s.from.x, 0) / n, z: a.next.reduce((sum, s) => sum + s.from.z, 0) / n };

@@ -127,13 +127,21 @@ function trunkShape(seed: number, top: number, roots: number): BufferGeometry {
 	return t.build();
 }
 
+/** A bark's furrowed foot and the paler wood above it. */
+export interface BarkLook {
+	color: number;
+	top: number;
+}
+
+const BARK: BarkLook = { color: PALETTE.barkDark, top: PALETTE.bark };
+
 /** A trunk with roots, `r` across the waist and `h` tall. 60 triangles. */
-export function addTrunk(p: Parts, x: number, z: number, r: number, h: number, { top = 0.62, roots = 1.3 }: { top?: number; roots?: number } = {}): void {
+export function addTrunk(p: Parts, x: number, z: number, r: number, h: number, { top = 0.62, roots = 1.3, bark = BARK }: { top?: number; roots?: number; bark?: BarkLook } = {}): void {
 	const k = Math.floor(p.rng.next() * VARIANTS);
 	const turn = p.rng.next() * TAU;
 	p.add(
 		shape(`foliage:trunk:${k}:${top}:${roots}`, () => trunkShape(61 + k, top, roots)),
-		{ color: PALETTE.barkDark, top: PALETTE.bark, tint: 0.14, at: [x, 0, z], scale: [r, h, r], rot: [0, turn, 0] },
+		{ ...bark, tint: 0.14, at: [x, 0, z], scale: [r, h, r], rot: [0, turn, 0] },
 	);
 }
 
@@ -188,7 +196,7 @@ function pineTier(boughs: number, seed: number): BufferGeometry {
 }
 
 /** Layered boughs round a pine's trunk from `from` to `height`. About 32 triangles a tier. */
-export function addPineBoughs(p: Parts, x: number, z: number, radius: number, from: number, height: number, tiers: number): void {
+export function addPineBoughs(p: Parts, x: number, z: number, radius: number, from: number, height: number, tiers: number, { shade, bough, tip, top }: PineRamp = PINE): void {
 	const step = (height - from) / (tiers + 0.55);
 	for (let i = 0; i < tiers; i++) {
 		const up = i / Math.max(1, tiers - 1);
@@ -198,18 +206,24 @@ export function addPineBoughs(p: Parts, x: number, z: number, radius: number, fr
 		const at: P3 = [x, from + i * step, z];
 		const size: P3 = [r, step * 1.55, r];
 		const rot: P3 = [(p.rng.next() - 0.5) * 0.1, p.rng.next() * TAU, (p.rng.next() - 0.5) * 0.1];
-		p.add(shape(`foliage:pine:${boughs}:${k}`, () => pineTier(boughs, 83 + k)), { color: PINE_TIP, top: i === tiers - 1 ? PALETTE.leaf : PINE_BOUGH, tint: 0.14, at, scale: size, rot });
+		p.add(shape(`foliage:pine:${boughs}:${k}`, () => pineTier(boughs, 83 + k)), { color: tip, top: i === tiers - 1 ? top : bough, tint: 0.14, at, scale: size, rot });
 	}
 	// The dark inside, seen between boughs.
 	p.add(
 		shape('foliage:pine:core', () => limbCone(7)),
-		{ color: PINE_SHADE, top: PALETTE.leafDark, at: [x, from + step * 0.25, z], scale: [radius * 0.68, height - from - step * 0.3, radius * 0.68] },
+		{ color: shade, top: PALETTE.leafDark, at: [x, from + step * 0.25, z], scale: [radius * 0.68, height - from - step * 0.3, radius * 0.68] },
 	);
 }
 
-const PINE_BOUGH = 0x28522a;
-const PINE_TIP = 0x5a9242;
-const PINE_SHADE = 0x1a3a1e;
+/** A pine's colours: the dark inside, the boughs, their pale tips and the shoot on top. */
+export interface PineRamp {
+	shade: number;
+	bough: number;
+	tip: number;
+	top: number;
+}
+
+export const PINE: PineRamp = { shade: 0x1a3a1e, bough: 0x28522a, tip: 0x5a9242, top: PALETTE.leaf };
 
 /** An open cone, radius 1 and 1 tall, base at 0. */
 function limbCone(sides: number): BufferGeometry {
@@ -224,14 +238,14 @@ function limbCone(sides: number): BufferGeometry {
 }
 
 /** A bare tree: the ridged trunk snapped off at the top, and crooked forked boughs. About 180 triangles. */
-export function addBareTree(p: Parts, x: number, z: number, height: number, crown: number): void {
+export function addBareTree(p: Parts, x: number, z: number, height: number, crown: number, bark: BarkLook = BARK): void {
 	const h = height * 0.62;
 	const r = 0.1 + crown * 0.08;
-	addTrunk(p, x, z, r, h, { top: 0.38, roots: 1.3 });
+	addTrunk(p, x, z, r, h, { top: 0.38, roots: 1.3, bark });
 	// Splinters where the top broke away.
 	for (let i = 0; i < 3; i++) {
 		const a = (i / 3) * TAU + p.rng.next();
-		p.add(limb([[Math.sin(a) * r * 0.22, h - 0.12, Math.cos(a) * r * 0.22], [Math.sin(a) * r * 0.4, h + 0.18 + p.rng.next() * 0.3, Math.cos(a) * r * 0.4]], r * 0.34, 0), { color: PALETTE.barkDark, top: PALETTE.bark, at: [x, 0, z] });
+		p.add(limb([[Math.sin(a) * r * 0.22, h - 0.12, Math.cos(a) * r * 0.22], [Math.sin(a) * r * 0.4, h + 0.18 + p.rng.next() * 0.3, Math.cos(a) * r * 0.4]], r * 0.34, 0), { ...bark, at: [x, 0, z] });
 	}
 	const boughs = 4 + Math.floor(p.rng.next() * 2);
 	for (let i = 0; i < boughs; i++) {
@@ -240,8 +254,8 @@ export function addBareTree(p: Parts, x: number, z: number, height: number, crow
 		const y = h * (0.5 + (i / boughs) * 0.45);
 		const on = (k: number, up: number, turn = 0): P3 => [Math.sin(a + turn) * len * k, y + up * len, Math.cos(a + turn) * len * k];
 		const elbow = on(0.45, 0.22);
-		p.add(limb([on(0, 0), elbow, on(0.7, 0.62, 0.25), on(0.92, 0.95, 0.1)], r * 0.36, 0), { color: PALETTE.barkDark, top: PALETTE.bark, tint: 0.12, at: [x, 0, z] });
-		p.add(limb([elbow, on(0.85, 0.34, -0.35), on(1.0, 0.6, -0.5)], r * 0.2, 0), { color: PALETTE.barkDark, top: PALETTE.bark, tint: 0.12, at: [x, 0, z] });
+		p.add(limb([on(0, 0), elbow, on(0.7, 0.62, 0.25), on(0.92, 0.95, 0.1)], r * 0.36, 0), { ...bark, tint: 0.12, at: [x, 0, z] });
+		p.add(limb([elbow, on(0.85, 0.34, -0.35), on(1.0, 0.6, -0.5)], r * 0.2, 0), { ...bark, tint: 0.12, at: [x, 0, z] });
 	}
 }
 
@@ -250,13 +264,13 @@ export function addBareTree(p: Parts, x: number, z: number, height: number, crow
  * leaves dark underneath and sunlit on top. `clumps` round the crown's waist,
  * one over them.
  */
-export function addLeafyTree(p: Parts, x: number, z: number, height: number, crown: number, clumps: number, leaves: number): void {
+export function addLeafyTree(p: Parts, x: number, z: number, height: number, crown: number, clumps: number, leaves: number, { ramp = SUMMER, bark = BARK }: { ramp?: LeafRamp; bark?: BarkLook } = {}): void {
 	const trunkH = height * 0.5;
 	const r = 0.12 + crown * 0.1;
-	addTrunk(p, x, z, r, trunkH + crown * 0.3);
+	addTrunk(p, x, z, r, trunkH + crown * 0.3, { bark });
 	const cy = trunkH + crown * 0.5;
 	const start = p.rng.next() * TAU;
-	const look = (k: number, high: number): Omit<ClumpLook, 'size'> & { size: P3 } => ({ size: [k, k * 0.8, k], core: CROWN_SHADE, low: PALETTE.leafDark, high, leaves });
+	const look = (k: number, high: number): Omit<ClumpLook, 'size'> & { size: P3 } => ({ size: [k, k * 0.8, k], core: ramp.shade, low: ramp.low, high, leaves });
 	for (let i = 0; i < clumps; i++) {
 		const a = start + ((i + (p.rng.next() - 0.5) * 0.4) / clumps) * TAU;
 		const low = i % 2;
@@ -265,25 +279,28 @@ export function addLeafyTree(p: Parts, x: number, z: number, height: number, cro
 		const size = crown * (low ? 0.48 : 0.55) * (0.92 + p.rng.next() * 0.16);
 		const at: P3 = [x + Math.sin(a) * off, y, z + Math.cos(a) * off];
 		// Boughs show under the lower clumps; the rest are lost in the leaves.
-		if (low) p.add(limb([[x, trunkH * 0.72, z], [x + Math.sin(a) * off * 0.5, trunkH * 0.95, z + Math.cos(a) * off * 0.5], at], r * 0.42, r * 0.16), { color: PALETTE.barkDark, top: PALETTE.bark });
-		addClump(p, at, look(size, low ? PALETTE.leaf : LEAF_SUN));
+		if (low) p.add(limb([[x, trunkH * 0.72, z], [x + Math.sin(a) * off * 0.5, trunkH * 0.95, z + Math.cos(a) * off * 0.5], at], r * 0.42, r * 0.16), bark);
+		addClump(p, at, look(size, low ? ramp.leaf : ramp.sun));
 	}
-	addClump(p, [x + (p.rng.next() - 0.5) * crown * 0.3, cy + crown * 0.62, z + (p.rng.next() - 0.5) * crown * 0.3], { ...look(crown * 0.68, PALETTE.leafLight), leaves: Math.round(leaves * 1.3) });
+	addClump(p, [x + (p.rng.next() - 0.5) * crown * 0.3, cy + crown * 0.62, z + (p.rng.next() - 0.5) * crown * 0.3], { ...look(crown * 0.68, ramp.top), leaves: Math.round(leaves * 1.3) });
+}
+
+/** A crown's colours from its dark inside up to the leaves in full sun. */
+export interface LeafRamp {
+	shade: number;
+	low: number;
+	leaf: number;
+	sun: number;
+	top: number;
 }
 
 const CROWN_SHADE = 0x234a22;
-const LEAF_SUN = 0x74aa42;
-
-/** A pine: a short ridged trunk under layered boughs, a leading shoot on top. */
-export function addPineTree(p: Parts, x: number, z: number, height: number, crown: number, tiers: number): void {
-	const from = height * 0.2;
-	addTrunk(p, x, z, 0.12 + crown * 0.08, height * 0.5, { top: 0.6, roots: 1.1 });
-	addPineBoughs(p, x, z, crown, from, height, tiers);
-}
+/** The green most trees wear. */
+export const SUMMER: LeafRamp = { shade: CROWN_SHADE, low: PALETTE.leafDark, leaf: PALETTE.leaf, sun: 0x74aa42, top: PALETTE.leafLight };
 
 /** A bush filling a radius and a height from the ground: one leafy clump sunk a little into it. */
-export function addBush(p: Parts, x: number, z: number, [rx, h, rz]: P3, high: number, leaves = 18): void {
-	addClump(p, [x, h * 0.42, z], { size: [rx, h * 0.6, rz], core: CROWN_SHADE, low: PALETTE.leafDark, high, leaves });
+export function addBush(p: Parts, x: number, z: number, [rx, h, rz]: P3, high: number, leaves = 18, { shade, low }: Pick<LeafRamp, 'shade' | 'low'> = SUMMER): void {
+	addClump(p, [x, h * 0.42, z], { size: [rx, h * 0.6, rz], core: shade, low, high, leaves });
 }
 
 /** Burnt brush: black twigs forking out of a low heap of ash. */

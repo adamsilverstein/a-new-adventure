@@ -5,7 +5,7 @@ import { lumpy, Parts } from '../parts';
 import { raiseHouse } from './house';
 import { courses } from './masonry';
 import { gableRoof } from './roof';
-import { batten, beam, cutout, type Face, jig, on, pick, sleeve, Soup, type V3, wrap } from './shapes';
+import { batten, beam, cutout, type Face, flush, jig, on, pick, sleeve, Soup, type V3, wrap } from './shapes';
 
 /** The family's neighbours: an inn under slate, a thatched cottage, a smithy with a lean-to. */
 export type Neighbour = 'inn' | 'cottage' | 'smithy';
@@ -135,6 +135,16 @@ function smithy(p: Parts, f: Footprint): void {
 	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tilesOnlyFaded: true, tile: [0.62, 0.7], mossy: 0.22 });
 	const gable = new Soup().tri([-deep / 2, h, 0], [deep / 2, h, 0], [0, h + rise - 0.25, 0]).geometry();
 	on(p, side, gable, { color: 0x674c34, top: 0x846848, at: [0, 0, 0], solidOnly: true });
+	// The end wall faces the road: planks up into the gable, a tie beam, and a horseshoe over it for luck.
+	const planks = Math.round(deep / 0.42);
+	const wide = deep / planks;
+	for (let i = 0; i < planks; i++) {
+		const t = -deep / 2 + (i + 0.5) * wide;
+		const top = h + (rise - 0.3) * (1 - (Math.abs(t) + wide / 2) / (deep / 2));
+		on(p, side, flush(rng, wide - 0.03, top - foot, 0.03), { color: pick(rng, [0x75593e, 0x674c34, 0x846848]), top: 0xa08462, tint: 0.1, at: [t, (foot + top) / 2, 0] });
+	}
+	on(p, side, batten(rng, deep, 0.16, 0.07), { color: PALETTE.timberDark, top: PALETTE.timber, at: [0, h - 0.12, 0.03] });
+	on(p, side, new TorusGeometry(0.2, 0.05, 4, 9, Math.PI * 1.35), { color: 0x6a6668, top: 0x9a969a, at: [0, h + 0.38, 0.06], rz: Math.PI * 0.825 });
 	// The forge: its glow behind a wide hatch, propped open.
 	on(p, front, new BoxGeometry(1.5, 0.72, 0.05), { color: 0xb8401c, top: 0xffa03c, tint: 0.05, at: [0.1, foot + 0.72, 0.045] });
 	for (const s of [-1, 1]) on(p, front, batten(rng, 0.12, 0.9, 0.12), { color: PALETTE.timberDark, at: [0.1 + s * 0.8, foot + 0.72, 0.02] });

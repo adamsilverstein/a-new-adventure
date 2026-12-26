@@ -142,6 +142,19 @@ describe('room data', () => {
 		expect(validateRooms(bad).filter((p) => p.includes('spawn'))).toEqual([]);
 		bad[corridor.id]!.states.base.spawns = [{ id: 'r', kind: 'rusher', x: 6, z: 0 }];
 		expect(validateRooms(bad).some((p) => p.includes('spawn r is within 6 m of the east door'))).toBe(true);
+		// A tank sleeps until the heir is 7 m off, so it is never woken by the door.
+		bad[corridor.id]!.states.base.spawns = [{ id: 't', kind: 'tank', x: 3, z: 0 }];
+		expect(validateRooms(bad).some((p) => p.includes('spawn t is within 7 m of the east door'))).toBe(true);
+	});
+
+	it('flags two tanks in one room, and puts one on each way through the far river', () => {
+		const corridor = ROOMS['pot-corridor']!;
+		const spawns: SpawnDef[] = [{ id: 'a', kind: 'tank', x: 0, z: -2 }, { id: 'b', kind: 'tank', x: 0, z: 2 }];
+		expect(validateRooms({ [corridor.id]: { ...corridor, states: { base: { ...corridor.states.base, spawns } } } }).filter((p) => p.includes('more than one tank'))).toHaveLength(2);
+		// Both sides of bridge-foot, and the ford behind the slain troll (#570). In every state, or a flood would lose it.
+		const rooms = Object.values(ROOMS).filter((r) => Object.values(r.states).some((s) => s.spawns.some((x) => x.kind === 'tank')));
+		expect(rooms.map((r) => r.id).sort()).toEqual(['old-ford', 'otter-holt', 'toll-house']);
+		for (const r of rooms) for (const [id, s] of Object.entries(r.states)) expect(s.spawns.filter((x) => x.kind === 'tank'), `${r.id}/${id}`).toHaveLength(1);
 	});
 });
 

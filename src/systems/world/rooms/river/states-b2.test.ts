@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ROOMS } from '../index';
+import { ROOMS, SPAWN_CLEARANCE } from '../index';
 import { arrival, CHEST_REACH, dashesFrom, reaches } from './set-b-walk';
 
 /** What batch B2's states (#276) are for, on top of the checks every set B state gets in set-b.test.ts. */
@@ -59,10 +59,17 @@ describe('river states B2: weir and otter-holt (#276)', () => {
 		}
 	});
 
-	it('otter-holt/flooded: the far side is two dashes, with the rushers penned on the islet', () => {
+	it('otter-holt/flooded: the far side is two dashes, with the rusher penned on the islet and the keelback asleep off it', () => {
 		expect(dashesFrom(holt, 'flooded', 'east', arrival(holt, 'west'), { breaking: true })).toBe(2);
-		for (const s of holt.states.flooded!.spawns) {
+		for (const s of holt.states.flooded!.spawns.filter((x) => x.kind !== 'tank')) {
 			for (const door of ['east', 'west']) expect(reaches(holt, door, s, {}, 0.5, 'flooded'), `${door} -> ${s.id}`).toBe(false);
+		}
+		// Not on the islet (#570): it is 2.5 m wide and the slam's circle 3 m, so there'd be nowhere to stand.
+		const tank = holt.states.flooded!.spawns.find((s) => s.kind === 'tank')!;
+		expect(tank.x).toBeLessThan(-4.45);
+		for (const door of ['east', 'west']) {
+			const at = arrival(holt, door);
+			expect(Math.hypot(at.x - tank.x, at.z - tank.z), door).toBeGreaterThanOrEqual(SPAWN_CLEARANCE.tank);
 		}
 	});
 

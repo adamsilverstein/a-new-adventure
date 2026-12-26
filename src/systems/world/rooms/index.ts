@@ -58,8 +58,8 @@ export function changeableRooms(rooms: Record<RoomId, RoomDef> = ROOMS): RoomDef
 /** Widest gap the onboarding may ask the heir to dash over, in metres. The heir's dash covers about 3.4 m, so this leaves a generous run-up. */
 export const MAX_DASH_GAP = 1.8;
 
-/** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. */
-export const SPAWN_CLEARANCE = { melee: 6, ranged: 9 } as const;
+/** Closest a spawn may be to where the heir walks in, so arriving never costs a heart at once. Casters reach further. A tank keeps out of its own sight of the door, so it is met asleep. */
+export const SPAWN_CLEARANCE = { melee: 6, ranged: 9, tank: 7 } as const;
 
 /** What a door check may need to know beyond the two joined rooms. Leave out what doesn't apply; missing means base state, unbroken seals. */
 export interface DoorWorld {
@@ -200,13 +200,14 @@ export function validateRooms(rooms: Record<RoomId, RoomDef> = ROOMS): string[] 
 				if (block.kind === 'plank' && !block.id) problems.push(`${room.id}/${stateId}: plank needs an id`);
 			}
 			for (const spawn of state.spawns) {
+				if (spawn.kind === 'tank' && state.spawns.some((s) => s !== spawn && s.kind === 'tank')) problems.push(`${room.id}/${stateId}: more than one tank`);
 				if (spawn.perch && spawn.kind !== 'caster') problems.push(`${room.id}/${stateId}: spawn ${spawn.id} perches but isn't a caster`);
 				if (spawn.arena) {
 					const a = spawn.arena;
 					if (spawn.kind !== 'guardian') problems.push(`${room.id}/${stateId}: spawn ${spawn.id} has an arena but isn't a guardian`);
 					if (Math.abs(a.x) + a.w / 2 > width / 2 || Math.abs(a.z) + a.d / 2 > depth / 2) problems.push(`${room.id}/${stateId}: arena of ${spawn.id} runs outside the room`);
 				}
-				const clearance = spawn.kind === 'caster' ? SPAWN_CLEARANCE.ranged : SPAWN_CLEARANCE.melee;
+				const clearance = spawn.kind === 'caster' ? SPAWN_CLEARANCE.ranged : spawn.kind === 'tank' ? SPAWN_CLEARANCE.tank : SPAWN_CLEARANCE.melee;
 				for (const door of room.doors) {
 					const at = arrival(room, door);
 					if (Math.hypot(at.x - spawn.x, at.z - spawn.z) < clearance) {

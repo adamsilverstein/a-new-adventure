@@ -110,6 +110,7 @@ export function createPlayerSystem(): GameSystem {
 			radius: s.radius,
 			damage: s.damage,
 			knockback: s.knockback,
+			...(s.combo === -1 && { dashStrike: true as const }),
 		});
 	}
 

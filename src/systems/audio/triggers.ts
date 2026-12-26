@@ -31,7 +31,7 @@ export const STEP_MIN_SPEED = 2;
 const SURFACES: Record<RoomArea, string> = { village: 'step-earth', forest: 'step-leaf', river: 'step-gravel', castle: 'step-stone' };
 
 /** Which tell each enemy kind winds up with. Swarms send their own `swarm-buzz` per group. */
-const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell' };
+const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell', tank: 'rusher-tell' };
 
 /**
  * Moments audio/ hears for itself, for sounds that are not a juice/ feel

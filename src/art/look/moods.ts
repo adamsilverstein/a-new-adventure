@@ -158,7 +158,7 @@ const RIVER = resolve({
 	deepHigh: 0xa8bccc,
 	deepTree: 0x222e4a,
 	rim: 0xa8d0f0,
-	rimStrength: 0.85,
+	rimStrength: 1.3,
 	saturation: 0.74,
 	contrast: 1.12,
 	vignette: 0.42,

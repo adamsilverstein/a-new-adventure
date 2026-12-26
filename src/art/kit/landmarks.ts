@@ -42,32 +42,32 @@ export function addLandmark(p: Parts, kind: Landmark, x: number, z: number, into
 	switch (kind) {
 		case 'great-oak': {
 			// Older than the kingdom: a trunk as wide as a door, hollow at the foot.
-			const [tx, , tz] = at(0, 0, -0.95);
+			const [tx, , tz] = at(0, 0, -1.15);
 			addTrunk(p, tx, tz, 0.78, 3, { top: 0.72, roots: 0.7 });
-			p.add(shape('landmark:hollow', () => lumpy(new IcosahedronGeometry(1, 1), 0.1, 4)), { color: 0x0e0a08, top: 0x1e140e, tint: 0.02, at: at(0, 0.62, -0.3), rot: [0, into, 0], scale: [0.36, 0.7, 0.16] });
-			addBrackets(p, lie(at(0, 0, -0.95), [0, into, 0]), { angle: 0.75, radius: 0.72, y: 1.25, count: 4, size: 0.24 });
+			p.add(shape('landmark:hollow', () => lumpy(new IcosahedronGeometry(1, 1), 0.1, 4)), { color: 0x0e0a08, top: 0x1e140e, tint: 0.02, at: at(0, 0.62, -0.5), rot: [0, into, 0], scale: [0.36, 0.7, 0.16] });
+			addBrackets(p, lie(at(0, 0, -1.15), [0, into, 0]), { angle: 0.75, radius: 0.72, y: 1.25, count: 4, size: 0.24 });
 			const ramp = cooled({ shade: 0x263e1c, low: 0x3a5c24, leaf: 0x5c8430, sun: 0x86a03c, top: 0xb8bc54 }, wild);
 			for (let i = 0; i < 7; i++) {
 				const a = (i / 7) * Math.PI * 2 + rng.next() * 0.3;
 				const off = 1.5 + rng.next() * 0.25;
-				const spot = at(Math.sin(a) * off * 1.15, 3.3 + (i % 2) * 0.55, -1.2 + Math.cos(a) * off * 0.62);
+				const spot = at(Math.sin(a) * off * 1.15, 3.3 + (i % 2) * 0.55, -1.4 + Math.cos(a) * off * 0.62);
 				p.add(limb([[tx, 2.4, tz], [(tx + spot[0]) / 2, 3.1, (tz + spot[2]) / 2], spot], 0.3, 0.1), { color: PALETTE.barkDark, top: PALETTE.bark });
 				const k = 0.92 + rng.next() * 0.2;
 				addClump(p, spot, { size: [k, k * 0.62, k], core: ramp.shade, low: ramp.low, high: i % 2 ? ramp.sun : ramp.leaf, leaves: 26 });
 			}
-			addClump(p, at(0, 4.5, -1.2), { size: [1.35, 0.75, 1.2], core: ramp.shade, low: ramp.low, high: ramp.top, leaves: 34 });
+			addClump(p, at(0, 4.5, -1.4), { size: [1.35, 0.75, 1.2], core: ramp.shade, low: ramp.low, high: ramp.top, leaves: 34 });
 			return;
 		}
 		case 'golden': {
 			// One tree turned gold before the rest.
-			const [tx, , tz] = at(0, 0, -0.6);
+			const [tx, , tz] = at(0, 0, -0.85);
 			addTrunk(p, tx, tz, 0.34, 2.6, { roots: 1 });
 			for (let i = 0; i < 8; i++) {
 				const up = i / 7;
 				const a = i * 2.4 + rng.next() * 0.4;
 				const off = 1.05 * (1 - up * 0.75);
 				const k = 0.86 - up * 0.2;
-				addClump(p, at(Math.sin(a) * off, 2.3 + up * 2.1, -0.7 + Math.cos(a) * off * 0.7), { size: [k, k * 0.8, k], core: RUSSET.shade, low: RUSSET.low, high: up > 0.6 ? RUSSET.top : up > 0.25 ? RUSSET.sun : RUSSET.leaf, leaves: 26 });
+				addClump(p, at(Math.sin(a) * off, 2.65 + up * 1.85, -0.95 + Math.cos(a) * off * 0.7), { size: [k, k * 0.8, k], core: RUSSET.shade, low: RUSSET.low, high: up > 0.6 ? RUSSET.top : up > 0.25 ? RUSSET.sun : RUSSET.leaf, leaves: 26 });
 			}
 			return;
 		}
@@ -110,7 +110,7 @@ export function addLandmark(p: Parts, kind: Landmark, x: number, z: number, into
 			return;
 		case 'heron': {
 			// A drowned tree with a heron's nest in its fork, and the heron.
-			const [tx, , tz] = at(0, 0, -0.7);
+			const [tx, , tz] = at(0, 0, -0.95);
 			addBareTree(p, tx, tz, 4.3, 1.5, { color: 0x5e564c, top: 0xc0b69e });
 			const nest = 2.75;
 			p.add(shape('landmark:nest', () => lumpy(new CylinderGeometry(1, 0.62, 0.5, 9, 1), 0.16, 6)), { color: 0x4a3826, top: 0x94784e, tint: 0.2, at: [tx, nest, tz], scale: [0.66, 0.5, 0.66] });

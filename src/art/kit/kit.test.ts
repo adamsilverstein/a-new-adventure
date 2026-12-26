@@ -51,6 +51,8 @@ const PIECES: Record<string, () => Object3D> = {
 	tree: () => kit.tree(),
 	grove: () => kit.grove({ w: 6, d: 2, h: 3, seed: 4 }),
 	treeLine: () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 4 }),
+	woods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4 }),
+	burntWoods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4, burnt: true }),
 	bramble: () => kit.bramble(),
 	rock: () => kit.rock(footprint),
 	rockPile: () => kit.rockPile(footprint),
@@ -334,7 +336,9 @@ describe('plants', () => {
 		['bramble', 450, (seed: number) => kit.bramble({ seed })],
 		// A forest room has about 80 m of these.
 		['tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed })],
+		['wild tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed, wild: 0.6 })],
 		['hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed })],
+		['wild hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed, wild: 0.6 })],
 	] as const)('%s stays under %i triangles', (name, most, make) => {
 		for (const seed of seeds) expect(triangles(make(seed)) / (name.includes('per metre') ? 10 : 1), `seed ${seed}`).toBeLessThanOrEqual(most);
 	});
@@ -442,15 +446,26 @@ describe('landmarks', () => {
 		expect(line(4, 'arch')).toBe(line(4));
 		expect(line(12, 'arch')).not.toBe(line(12));
 	});
+});
 
-	it.each(['north', 'south', 'east', 'west'] as const)('puts the woods beyond a %s boundary outside it', (side) => {
-		const along = side === 'north' || side === 'south';
-		const box = new Box3().setFromObject(kit.treeLine({ w: along ? 10 : 0.5, d: along ? 0.5 : 10, h: 3, seed: 3, side }));
-		const [low, high] = along ? [box.min.z, box.max.z] : [box.min.x, box.max.x];
-		const outwards = side === 'north' || side === 'west' ? -low : high;
-		const inwards = side === 'north' || side === 'west' ? high : -low;
-		expect(outwards).toBeGreaterThan(4);
-		expect(inwards).toBeLessThan(2.1);
+describe('the woods beyond a room', () => {
+	it.each([[24, 16], [14, 26]])('stand all round a %i by %i room, and none of them in it', (w, d) => {
+		const xyz = positions(kit.woods({ w, d, h: 3, seed: 3 }))[0]!;
+		const past = { north: 0, south: 0, east: 0, west: 0 };
+		for (let i = 0; i < xyz.length; i += 3) {
+			const [x, y, z] = [xyz[i]!, xyz[i + 1]!, xyz[i + 2]!];
+			past.north = Math.max(past.north, -d / 2 - z);
+			past.south = Math.max(past.south, z - d / 2);
+			past.east = Math.max(past.east, x - w / 2);
+			past.west = Math.max(past.west, -w / 2 - x);
+			// The ground laps under the floor; nothing above it comes inside the walls.
+			if (y > 0) expect(Math.max(Math.abs(x) - w / 2, Math.abs(z) - d / 2)).toBeGreaterThan(0);
+		}
+		for (const [side, reach] of Object.entries(past)) expect(reach, side).toBeGreaterThan(3);
+	});
+
+	it('costs under 6,000 triangles for the largest room', () => {
+		for (const seed of [1, 2, 3]) expect(triangles(kit.woods({ w: 30, d: 26, h: 3, seed }))).toBeLessThan(6000);
 	});
 });
 

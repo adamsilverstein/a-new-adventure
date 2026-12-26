@@ -72,3 +72,48 @@ test('at 1280x720 the map has the room: most of the panel, and no play controls 
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	expect((await measure()).menu).toBe(settings.menu);
 });
+
+test.describe('with a mouse', () => {
+	// On a touch screen the first click changes the size of the buttons, and the header with them.
+	test.use({ hasTouch: false });
+
+	for (const view of [
+		{ width: 1280, height: 720, textScale: 1 },
+		{ width: 1024, height: 768, textScale: 1 },
+		{ width: 1920, height: 1080, textScale: 1 },
+		{ width: 1280, height: 720, textScale: 1.5 },
+	]) {
+		test(`at ${view.width}x${view.height} and ${view.textScale * 100}% text the tabs, the title and Resume keep their place on every tab`, async ({ page }) => {
+			await page.setViewportSize(view);
+			await gotoGame(page, `/?seed=1&skipIntro=1&fresh=1&kingdom=map-tab-still-${view.width}-${view.textScale}&renderer=none`);
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+			await page.evaluate((textScale) => window.__game!.do('setSettings', { textScale }), view.textScale);
+			await page.evaluate(() => window.__game!.do('openMenu', 'settings'));
+			const places = () =>
+				page.evaluate(() =>
+					[...document.querySelectorAll('#settings-menu .ana-menu-head h2, #settings-menu .ana-menu-head > .ana-primary, #settings-menu [role="tab"]')].map((e) => {
+						const { left, top } = e.getBoundingClientRect();
+						return { what: e.textContent, left, top };
+					}),
+				);
+			// Lettering that is still loading would change the heights when it arrives.
+			await page.evaluate(() => Promise.all([...document.fonts].map((f) => f.load())).then(() => undefined));
+			const settings = await places();
+			expect(settings).toHaveLength(5);
+			for (const name of ['Family', 'Map', 'Settings']) {
+				const tab = page.getByRole('tab', { name });
+				await tab.click();
+				await expect(tab).toHaveAttribute('aria-selected', 'true');
+				// The open tab is bold, which moves the ones after it a pixel or two, more in larger text.
+				for (const [i, now] of (await places()).entries()) {
+					expect(Math.abs(now.left - settings[i]!.left), `${now.what} sideways on ${name}`).toBeLessThan(2 * view.textScale);
+					expect(Math.abs(now.top - settings[i]!.top), `${now.what} down on ${name}`).toBeLessThan(0.5);
+				}
+				// All of the panel is still on the screen.
+				const menu = (await page.locator('#settings-menu').boundingBox())!;
+				expect(menu.y).toBeGreaterThanOrEqual(0);
+				expect(menu.y + menu.height).toBeLessThanOrEqual(view.height);
+			}
+		});
+	}
+});

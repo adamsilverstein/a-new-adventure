@@ -6,6 +6,7 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { LANDMARK_SPAN } from '@art/kit/landmarks';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
@@ -13,6 +14,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
+import { LANDMARKS } from './wildness';
 
 const physics = await createPhysics();
 const mats = createMaterials();
@@ -75,6 +77,18 @@ describe('buildRoom', () => {
 		build(roomId, stateId).room.dispose();
 		expect(make).toHaveBeenCalledWith(expect.objectContaining({ w: block.w, d: block.d, h: block.h }));
 		make.mockRestore();
+	});
+
+	it('gives every landmark a room names a wall long enough for it', () => {
+		const missing: string[] = [];
+		for (const [roomId, named] of Object.entries(LANDMARKS)) {
+			const line = vi.spyOn(kit, 'treeLine');
+			build(roomId).room.dispose();
+			const stood = line.mock.calls.flatMap(([l]) => (l.landmark && Math.max(l.w, l.d) > LANDMARK_SPAN[l.landmark] + 2 ? [l.landmark] : []));
+			line.mockRestore();
+			for (const landmark of named) if (!stood.includes(landmark)) missing.push(`${roomId} ${landmark}`);
+		}
+		expect(missing).toEqual([]);
 	});
 
 	it('draws a stump as wide as its block, and the castle gate as a portcullis', () => {

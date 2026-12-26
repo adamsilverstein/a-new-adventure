@@ -22,6 +22,8 @@ export interface GameEvents {
 	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
 	/** The river's turn at this handoff (D37). One event, after generation:started and before its room:changed lines. */
 	'region:event': { area: RoomArea; kind: 'flood' | 'silt'; generation: number; rooms: RoomId[] };
+	/** There is a reason to stop now: the fire at home is lit for this heir. Once per heir. */
+	'home:offered': { generation: number };
 	/** The heir at the family house is asked whether to stay for good (#589), and then what they chose. */
 	'home:asked': { generation: number; coins: number };
 	'home:answered': { generation: number; stay: boolean };
@@ -140,7 +142,7 @@ export interface GameEvents {
 	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle' };
 	'npc:talked': { npcId: string; roomId: RoomId };
 
-	// Camera (requests: anyone; started and ended owner: camera/)
+	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
 	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. */
 	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number };
 	'cinematic:started': { id: string };

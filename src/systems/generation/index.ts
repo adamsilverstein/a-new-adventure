@@ -1,9 +1,11 @@
-import { lookFor } from '@art/index';
+import { atAge, lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerStrings, t } from '@core/strings';
-import type { RegionEvent } from '@core/kingdom';
-import type { RoomId } from '@core/types';
+import type { HeirGift, RegionEvent } from '@core/kingdom';
+import type { HeirLook, RoomId } from '@core/types';
 import { ROOMS, changeableRooms } from '../world/rooms';
+import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
+import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
 import { planHandoff } from './region';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
@@ -22,6 +24,8 @@ interface Handoff {
 	ended: { runId: string; durationMs: number };
 	/** The river's turn at this handoff, decided with the heir. Absent in handoffs saved before M3a. */
 	region?: { event: RegionEvent; changes: RoomChange[] } | null;
+	/** What an heir who grew old at home leaves this one (#589). Absent after a fall. */
+	gift?: HeirGift;
 }
 
 interface GenerationSlice {
@@ -49,13 +53,15 @@ interface RunSoFar {
 	banked: number;
 	/** Seconds of game time played. The game clock starts at zero on every load, so the start time itself can't be kept. */
 	playedS: number;
+	/** This heir has been told the fire is lit at home (#589). */
+	offered?: boolean;
 }
 
 /** A saved run as far as it makes sense: a hand-edited save can hold anything, and a bad count is a run just begun. */
 function readRun(raw: unknown): RunSoFar {
-	const { banked, playedS } = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
+	const { banked, playedS, offered } = (raw !== null && typeof raw === 'object' ? raw : {}) as Record<string, unknown>;
 	const count = (n: unknown): number => (typeof n === 'number' && Number.isFinite(n) && n > 0 ? n : 0);
-	return { banked: count(banked), playedS: count(playedS) };
+	return { banked: count(banked), playedS: count(playedS), ...(offered === true && { offered }) };
 }
 
 /**
@@ -81,6 +87,7 @@ export function createGenerationSystem(): GameSystem {
 	let awaitingContinue: number | null = null;
 	let saveNextStep = false;
 	let stashes: ReturnType<typeof createStashes>;
+	let home: ReturnType<typeof createHome>;
 
 	const deeds = (): Record<RoomId, RoomDeeds> => (slice.deeds ??= {});
 	/** The room's deeds, to add to. */
@@ -89,8 +96,8 @@ export function createGenerationSystem(): GameSystem {
 		return (deeds()[roomId] ??= emptyDeeds());
 	};
 	const runSoFar = (): RunSoFar => (slice.run ??= { banked: 0, playedS: 0 });
-	/** An heir is out in the kingdom: not fallen, and not waiting behind the Continue card. */
-	const running = (): boolean => started && handoffAt === null && awaitingContinue === null;
+	/** An heir is out in the kingdom: not fallen, not home for good, and not waiting behind the Continue card. */
+	const running = (): boolean => started && handoffAt === null && awaitingContinue === null && !home.staying;
 	/** Between the handoff and the player's Continue nothing counts: the fallen heir is told and the next has not set out (#390). */
 	const behindCard = (): boolean => awaitingContinue !== null;
 
@@ -110,10 +117,35 @@ export function createGenerationSystem(): GameSystem {
 		ctx.bus.emit('run:started', { runId: `g${save.generation}-r${++runSeq}`, generation: save.generation, heirName: save.heir.name });
 	}
 
+	/** Coins this heir has brought home, with those in the pouch, and the seals they broke. */
+	const life = () => ({ coins: runSoFar().banked + ctx.run.pouch, sealsBroken: sealsBrokenBy(ctx.kingdom.get()).length });
+
+	/** The heir stays home for good (#589). Saved at once, so a reload mid-scene still hands the gift on. */
+	function stayHome(): { giver: HeirLook; heir: HeirLook; heirName: string; gift: HeirGift } {
+		ctx.bus.emit('bank:request', {});
+		const save = ctx.kingdom.get();
+		const giver = atAge(save.heir.look ?? lookFor(save.seed, save.generation, ageFor(save.generation)), 'old');
+		const gift = giftFrom(save.heir.name, runSoFar().banked);
+		endLife(null, { giver, gift });
+		ctx.kingdom.save();
+		return { giver, heir: nextLook(save.seed, save.generation + 1, true), heirName: slice.pending!.heirName, gift };
+	}
+
+	/** An heir raised by the fire sets out young; after a fall, whoever is next takes up the sword. */
+	const nextLook = (seed: number, generation: number, raisedAtHome: boolean): HeirLook => lookFor(seed, generation, raisedAtHome ? 'young' : ageFor(generation));
+
 	/** The heir died: write history and decide the next heir now, apply it at the handoff. */
 	function recordDeath(roomId: RoomId | null): void {
-		const save = ctx.kingdom.get();
 		if (roomId) deedsIn(roomId).died = true;
+		endLife(roomId);
+		// Save after loot/ has moved the pouch into a relic on this same event.
+		saveNextStep = true;
+		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
+	}
+
+	/** Write this heir's history and decide the next one, the rooms that change and the note. `home`: they grew old by the fire. */
+	function endLife(roomId: RoomId | null, home?: { giver: HeirLook; gift: HeirGift }): void {
+		const save = ctx.kingdom.get();
 		for (const id of ctx.run.roomsVisited) deedsIn(id).visited = true;
 		const generation = save.generation + 1;
 		const { changes, region } = planHandoff({
@@ -124,42 +156,45 @@ export function createGenerationSystem(): GameSystem {
 			generation,
 			regionEvents: save.regionEvents,
 			riverReachedIn: slice.riverReachedIn ?? null,
+			peaceful: home !== undefined,
 		});
 		slice.pending = {
 			generation,
 			region,
 			heirName: heirNameFor(save.seed, generation),
+			...(home && { gift: home.gift }),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
 			// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save)), author: save.heir.name },
+			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined), author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({
 				generation: s.generation,
 				heirName: s.heir.name,
-				cause: 'died',
+				cause: home ? 'banked' : 'died',
 				roomId,
 				coinsBanked: runSoFar().banked,
-				coinsLost: ctx.run.pouch,
+				coinsLost: home ? 0 : ctx.run.pouch,
 				// What this heir's deeds changed for the next one, for the family tree.
-				look: s.heir.look,
+				look: home?.giver ?? s.heir.look,
+				...(home && { gift: { tier: home.gift.tier, to: heirNameFor(s.seed, generation) } }),
 				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
 			});
 		});
-		// Save after loot/ has moved the pouch into a relic on this same event.
-		saveNextStep = true;
-		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
 	/** Make the pending heir current: new generation, changed rooms, refilled chest. Returns the changes made, with `from` filled in. */
 	function applyHandoff(): { changes: Required<RoomChange>[]; region: RegionEvent | null } {
 		const next = slice.pending;
 		if (!next) return { changes: [], region: null };
-		ctx.bus.emit('run:ended', { ...next.ended, cause: 'died' });
+		ctx.bus.emit('run:ended', { ...next.ended, cause: next.gift ? 'banked' : 'died' });
 		ctx.kingdom.update((s) => {
 			s.generation = next.generation;
-			s.heir = { name: next.heirName, generation: next.generation, look: lookFor(s.seed, next.generation, ageFor(next.generation)) };
+			s.heir = { name: next.heirName, generation: next.generation, look: nextLook(s.seed, next.generation, next.gift !== undefined) };
+			// One life only: what is left of an older gift goes with the heir who carried it.
+			if (next.gift) s.gift = next.gift;
+			else delete s.gift;
 			s.inheritedChest = { itemId: HEIRLOOM, note: next.note, opened: false };
 			if (next.region) s.regionEvents.push(next.region.event);
 		});
@@ -226,9 +261,22 @@ export function createGenerationSystem(): GameSystem {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings({ ...STRINGS, ...STASH_STRINGS });
+			registerStrings({ ...STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
 			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
+			if (c.kingdom.get().gift !== undefined) c.kingdom.update((s) => void (s.gift = readGift(s.gift)));
+			home = createHome(c, {
+				open: () => running() && mayStay(life()),
+				coins: () => life().coins,
+				gift: () => ({ tier: giftTier(life().coins), nearly: nearlyBetter(life().coins) }),
+				offered: () => runSoFar().offered === true,
+				offer: () => {
+					runSoFar().offered = true;
+					unsaved = true;
+				},
+				stay: stayHome,
+				done: handoff,
+			});
 			// A deed saved before a field was added still reads whole.
 			for (const [roomId, d] of Object.entries(deeds())) deeds()[roomId] = { ...emptyDeeds(), ...d };
 			if (slice.run !== undefined) slice.run = readRun(slice.run);
@@ -252,14 +300,21 @@ export function createGenerationSystem(): GameSystem {
 				slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 				handoffAt = null;
 				awaitingContinue = null;
+				home.reset();
 				swarmsFought.clear();
 				runStartS = c.time.elapsed;
 				// The player asked for this kingdom, so it is saved on the way out and a reload keeps it, seed and all (#391).
 				unsaved = true;
 				stashes.leave();
 			});
-			c.bus.on('room:entered', ({ roomId, stateId }) => stashes.enter(roomId, stateId));
-			c.bus.on('room:exited', () => stashes.leave());
+			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				stashes.enter(roomId, stateId);
+				home.enter(roomId);
+			});
+			c.bus.on('room:exited', () => {
+				stashes.leave();
+				home.leave();
+			});
 
 			c.bus.on('game:ready', () => {
 				// A heir who died just before a reload still hands over; nothing rerolls.
@@ -320,6 +375,8 @@ export function createGenerationSystem(): GameSystem {
 				unsaved = true;
 			});
 			c.bus.on('player:died', ({ roomId }) => {
+				if (home.staying) return;
+				home.reset();
 				if (handoffAt === null && awaitingContinue === null) recordDeath(roomId || c.entities.currentRoomId);
 			});
 			// loot/ turns the pouch and any loose coins into the relic after recordDeath, so its count is the true one (#212).
@@ -346,7 +403,7 @@ export function createGenerationSystem(): GameSystem {
 			c.debug.action('continueRun', (() => c.bus.emit('run:continue', { generation: c.kingdom.get().generation })) as never);
 			c.debug.expose('awaitingContinue', () => awaitingContinue);
 			c.debug.action('nextGeneration', (() => {
-				if (awaitingContinue !== null) return;
+				if (awaitingContinue !== null || home.staying) return;
 				if (handoffAt === null) recordDeath(c.entities.currentRoomId);
 				handoff();
 			}) as never);
@@ -370,13 +427,16 @@ export function createGenerationSystem(): GameSystem {
 				unsaved = true;
 			}
 			if (handoffAt !== null && ctx.time.elapsed >= handoffAt) handoff();
-			stashes.update(handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
+			home.update();
+			stashes.update(!home.staying && handoffAt === null && awaitingContinue === null && (ctx.entities.player?.controllable ?? false));
 		},
 		frame(_alpha, realDt) {
 			stashes.frame(realDt);
+			home.frame(realDt);
 		},
 		dispose() {
 			for (const off of offs) off();
+			home?.dispose();
 		},
 	};
 }

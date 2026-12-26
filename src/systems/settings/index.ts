@@ -91,6 +91,8 @@ export function createSettingsSystem(): GameSystem {
 	/** What leads to the goal from the heir's room, worked out as they walk in. */
 	let pointing: Pointing | null = null;
 	let pointed = false;
+	/** generation/ is asking whether the heir stays home for good. */
+	let asking = false;
 	/** A cinematic, or a generation's card, has the screen: the heir isn't being played, though `controllable` stays true. */
 	let watching = false;
 	let carded = false;
@@ -1038,6 +1040,8 @@ export function createSettingsSystem(): GameSystem {
 			c.bus.on('guardian:fighting', ({ on }) => lost.guardianFight(on));
 			// Settled, it no longer bars its seal: point on to that.
 			c.bus.on('guardian:resolved', aimPointer);
+			c.bus.on('home:asked', () => (asking = true));
+			c.bus.on('cinematic:ended', ({ id }) => void (id === 'home-ask' && (asking = false)));
 			c.bus.on('cinematic:started', () => (watching = true));
 			c.bus.on('cinematic:ended', () => (watching = false));
 			c.bus.on('generation:started', () => (carded = !c.options.skipIntro));
@@ -1138,7 +1142,8 @@ export function createSettingsSystem(): GameSystem {
 				if (e.repeat) return;
 				const pauseKeys = ctx.settings.get().bindings.keyboard.pause;
 				// Esc always opens and closes the menu, even when remapped away from pause.
-				if (!paused && e.code === 'Escape' && !pauseKeys.includes('Escape')) open();
+				// Not over the question at the family's door, where it means "one more room" (#589).
+				if (!paused && !asking && e.code === 'Escape' && !pauseKeys.includes('Escape')) open();
 				else if (paused && e.code !== 'Escape' && pauseKeys.includes(e.code)) {
 					e.preventDefault();
 					close();

@@ -4,8 +4,12 @@ import { InstancedMesh, Mesh, MeshStandardMaterial, Raycaster, Sphere, Vector3, 
 const CUT_OPACITY = 0.22;
 /** A cut figure is a fighter, not scenery: enough of it stays to read its pose and its tell. */
 const FIGURE_OPACITY = 0.35;
+/** Scenery over a kneeling guardian nearly goes: a tree's ghost still fogs a brown body on brown earth. */
+const BEHELD_OPACITY = 0.06;
 /** Keep a mesh cut this long after it stops occluding, so walls don't flicker at edges. */
 const HOLD_SECONDS = 0.2;
+/** How far the camera moves before a beheld point is looked at again. */
+const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
 
@@ -26,6 +30,9 @@ function figureOf(mesh: Mesh): Object3D | null {
  * Set `userData.cutawayWhole = true` on the root of a figure made of several
  * meshes, and a hit on any of them fades every visible one, small ones too.
  *
+ * `beheld` is a second thing to keep in sight, a kneeling guardian: scenery in front of it fades. The
+ * guardian itself then stays solid unless it hides the heir head to foot, not for an antler across them.
+ *
  * Opt out with `mesh.userData.noCutaway = true`. Instanced meshes (particles) and
  * small meshes (debris, pots, coins) are never raycast.
  */
@@ -35,8 +42,14 @@ export class Cutaway {
 	private readonly sphere = new Sphere();
 	private readonly faded = new Map<Material, Material>();
 	private readonly fadedFigures = new Map<Material, Material>();
+	private readonly fadedOver = new Map<Material, Material>();
 	/** Cut meshes, with their original material and seconds left to hold. */
-	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; figure: boolean }>();
+	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; figure: boolean; over: boolean }>();
+
+	/** The beheld points last cast at; for each, where the camera was and what stood in the way. */
+	private beheld: readonly Vector3[] = [];
+	private views: { from: Vector3 | null; found: Mesh[] }[] = [];
+	private next = 0;
 
 	get count(): number {
 		return this.cut.size;
@@ -47,7 +60,7 @@ export class Cutaway {
 	}
 
 	/** Cast from the camera to each target point; fade what's in the way. */
-	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number): void {
+	update(scene: Object3D, camera: Camera, targets: Vector3[], exclude: Object3D | null, dt: number, beheld: readonly Vector3[] = []): void {
 		scene.updateMatrixWorld();
 		// Sprite.raycast reads the camera; without it any sprite in the scene throws.
 		this.ray.camera = camera;
@@ -57,21 +70,42 @@ export class Cutaway {
 			if (o instanceof Mesh && this.eligible(o, exclude)) candidates.push(o);
 		});
 		const hits = new Set<Mesh>();
+		/** Those in front of what is beheld. */
+		const over = new Set<Mesh>();
+		const across = new Map<Object3D, number>();
 		for (const target of targets) {
-			this.dir.subVectors(target, camera.position);
-			const far = this.dir.length();
-			this.ray.set(camera.position, this.dir.normalize());
-			this.ray.far = far - 0.3;
-			for (const hit of this.ray.intersectObjects(candidates, false)) this.addWhole(hit.object as Mesh, hits);
+			const seen = new Set<Object3D>();
+			for (const mesh of this.between(camera, target, candidates)) {
+				const figure = beheld.length ? figureOf(mesh) : null;
+				if (!figure) this.addWhole(mesh, hits);
+				else if (!seen.has(figure)) {
+					seen.add(figure);
+					across.set(figure, (across.get(figure) ?? 0) + 1);
+					if (across.get(figure) === targets.length) this.addWhole(mesh, hits);
+				}
+			}
+		}
+		if (beheld.length) {
+			this.behold(camera, beheld, candidates);
+			for (const { found } of this.views) {
+				for (const mesh of found) {
+					if (!mesh.parent) continue;
+					hits.add(mesh);
+					over.add(mesh);
+				}
+			}
 		}
 
 		for (const mesh of hits) {
 			const entry = this.cut.get(mesh);
-			if (entry) entry.hold = HOLD_SECONDS;
-			else {
+			// Already cut for the heir, and now in front of the guardian too: start again, fainter.
+			if (entry && over.has(mesh) && !entry.over) this.restore(mesh);
+			else if (entry) entry.hold = HOLD_SECONDS;
+			if (!this.cut.has(mesh)) {
 				const figure = figureOf(mesh) !== null;
-				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, figure });
-				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, figure)) : this.fade(mesh.material, figure);
+				const cache = figure ? this.fadedFigures : over.has(mesh) ? this.fadedOver : this.faded;
+				this.cut.set(mesh, { original: mesh.material as Material | Material[], hold: HOLD_SECONDS, figure, over: over.has(mesh) });
+				mesh.material = Array.isArray(mesh.material) ? mesh.material.map((m) => this.fade(m, cache)) : this.fade(mesh.material, cache);
 			}
 		}
 		for (const [mesh, entry] of this.cut) {
@@ -82,13 +116,42 @@ export class Cutaway {
 		}
 	}
 
+	/**
+	 * What is in front of each beheld point. A ray through a whole room is slow (over 1 ms in the river's) and a
+	 * kneeling guardian keeps still, so this casts one a frame at most, and none once the camera has settled.
+	 */
+	private behold(camera: Camera, beheld: readonly Vector3[], candidates: Mesh[]): void {
+		if (this.beheld !== beheld) {
+			this.beheld = beheld;
+			this.views = beheld.map(() => ({ from: null, found: [] }));
+			this.next = 0;
+		}
+		for (let n = 0; n < beheld.length; n++) {
+			const i = (this.next + n) % beheld.length;
+			const view = this.views[i]!;
+			if (view.from && view.from.distanceTo(camera.position) < RECAST_METRES) continue;
+			view.from = camera.position.clone();
+			view.found = this.between(camera, beheld[i]!, candidates.filter((m) => !figureOf(m)));
+			this.next = i + 1;
+			return;
+		}
+	}
+
+	private between(camera: Camera, target: Vector3, candidates: Mesh[]): Mesh[] {
+		this.dir.subVectors(target, camera.position);
+		const far = this.dir.length();
+		this.ray.set(camera.position, this.dir.normalize());
+		this.ray.far = far - 0.3;
+		return this.ray.intersectObjects(candidates, false).map((hit) => hit.object as Mesh);
+	}
+
 	restoreAll(): void {
 		for (const mesh of [...this.cut.keys()]) this.restore(mesh);
 	}
 
 	dispose(): void {
 		this.restoreAll();
-		for (const cache of [this.faded, this.fadedFigures]) {
+		for (const cache of [this.faded, this.fadedFigures, this.fadedOver]) {
 			for (const m of cache.values()) m.dispose();
 			cache.clear();
 		}
@@ -133,13 +196,13 @@ export class Cutaway {
 		return true;
 	}
 
-	private fade(material: Material, figure: boolean): Material {
-		const cache = figure ? this.fadedFigures : this.faded;
+	private fade(material: Material, cache: Map<Material, Material>): Material {
+		const figure = cache === this.fadedFigures;
 		let f = cache.get(material);
 		if (!f) {
 			f = material.clone();
 			f.transparent = true;
-			f.opacity = figure ? FIGURE_OPACITY : CUT_OPACITY;
+			f.opacity = figure ? FIGURE_OPACITY : cache === this.fadedOver ? BEHELD_OPACITY : CUT_OPACITY;
 			// A figure's near side hides its far side, so it stays one clean shape inside its outline.
 			f.depthWrite = figure;
 			cache.set(material, f);

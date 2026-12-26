@@ -1,3 +1,4 @@
+import type { HeirGift } from '@core/kingdom';
 import { lookFor, materials } from '@art/index';
 import { STROKE_ORDER, WARNING_ORDER } from '@art/strokes';
 import { Box3, type Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
@@ -201,6 +202,21 @@ describe('HeirVisual', () => {
 		expect(over.visible).toBe(false);
 	});
 
+	it('draws the family shield over the marks with the heir who carries it', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		frames(v, 0.5);
+		const over = v.rig.getObjectByName('shield-over')!;
+		expect(over.visible).toBe(false);
+		v.drawOver();
+		frames(v, DT);
+		expect(over.visible).toBe(true);
+		expect(over.renderOrder).toBe(v.rig.getObjectByName('heir-over')!.renderOrder);
+		v.setShield(null);
+		expect(v.rig.getObjectByName('shield-over')).toBeUndefined();
+	});
+
 	it('staggers when hurt', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));
@@ -209,6 +225,20 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('hurt');
 		frames(v, 0.6);
 		expect(v.clip).toBe('idle');
+	});
+
+	it('stands behind the family shield when it turns a blow, facing it and with no flash', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.onBlock({ x: -1, z: 0 });
+		frames(v, 2 * DT);
+		expect(v.clip, 'no shield to hold up').toBe('hurt');
+		frames(v, 0.6);
+		v.setShield({ tier: 2, left: 2 } as HeirGift);
+		v.onBlock({ x: -1, z: 0 });
+		frames(v, DT);
+		expect(v.clip).toBe('guard');
+		expect(((v.rig.getObjectByName('heir-over') as SkinnedMesh).material as MeshStandardMaterial).emissive.r).toBe(0);
 	});
 
 	it('kneels for about a second, then stands', () => {

@@ -17,6 +17,7 @@ import { dizzyStarGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
+import { createMercy } from './mercy';
 import type { TrollState } from './troll';
 import type { StagForm } from './tuning';
 
@@ -26,13 +27,13 @@ import type { StagForm } from './tuning';
  * fights, a red pulse and a closing ring before every attack, and every tell
  * also reads as a pose (head down and pawing for a charge, head wound back for
  * a sweep), so nothing depends on colour alone. Kneeling and friendly drop the
- * outline and warm the antlers, so "this one won't fight" reads at a glance.
+ * outline and warm the antlers, so "this one won't fight" reads at a glance;
+ * kneeling also puts on the gold light every guardian shares (mercy.ts).
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false, fog: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const STAR = new MeshBasicMaterial({ color: 0xffe28a });
-const MERCY = new MeshBasicMaterial({ color: 0xfff1c9, transparent: true, opacity: 0.55, side: DoubleSide, depthWrite: false });
 const ringGeometry = new RingGeometry(0.92, 1, 48);
 const shadowGeometry = new CircleGeometry(1, 24);
 const starGeometry = dizzyStarGeometry();
@@ -41,6 +42,8 @@ const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
 const ANTLER_COLD = 0x9fd8c0;
 const ANTLER_WARM = 0xffd27a;
+/** The pool's light on its hide while it kneels, so a brown body lifts off brown earth. */
+const MERCY_HIDE = 0xa89468;
 
 export interface GuardianView {
 	group: Group;
@@ -124,12 +127,9 @@ export function createGuardianView(form: StagForm): GuardianView {
 	ring.visible = false;
 	group.add(ring);
 
-	// Soft pale ring while it kneels: the mercy cue (walk away to spare).
-	const mercy = new Mesh(ringGeometry, MERCY);
-	mercy.rotation.x = -Math.PI / 2;
-	mercy.position.y = 0.025;
-	mercy.visible = false;
-	group.add(mercy);
+	const mercy = createMercy();
+	mercy.dress(figure);
+	group.add(mercy.light);
 
 	// Dazed: stars circling the head.
 	const stars = new Group();
@@ -227,6 +227,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 				knees[i]!.rotation.x = bend * (1 - kneel) + (fore ? 2.55 : -0.5) * kneel;
 			});
 
+			mercy.animate(realDt, state === 'kneel', 2.5 * s);
+
 			// Telegraph: red pulse, a closing ring, all on top of the pose.
 			ring.visible = tell !== null;
 			if (tell !== null) ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
@@ -237,7 +239,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 				hide.emissive.setHex(TELL_RED);
 				hide.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
 			} else {
-				hide.emissive.setHex(0x000000);
+				hide.emissive.setHex(state === 'kneel' ? MERCY_HIDE : 0x000000);
+				hide.emissiveIntensity = 0.32 * mercy.glow();
 			}
 
 			antlerMat.emissive.setHex(warm > 0.5 ? ANTLER_WARM : ANTLER_COLD);
@@ -245,8 +248,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 			const showOutline = warm < 0.5 && state !== 'fallen';
 			for (const o of outlines) o.visible = showOutline;
 
-			mercy.visible = state === 'kneel';
-			if (mercy.visible) mercy.scale.setScalar(2.2 * s + Math.sin(clock * 2) * 0.12);
 
 			stars.visible = state === 'dazed' || unseen > 0;
 			stars.scale.setScalar(state === 'dazed' ? 1 : 0);
@@ -270,6 +271,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 		dispose() {
 			hide.dispose();
 			antlerMat.dispose();
+			mercy.dispose();
 		},
 	};
 }

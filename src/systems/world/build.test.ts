@@ -6,11 +6,14 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { finish } from '@art/kit/living/field';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
+import { floorPlan, groundInput } from './floor-plan';
+import { prepareGround } from './living';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
 import { LANDMARKS } from './wildness';
@@ -22,7 +25,7 @@ const mats = createMaterials();
 function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'build-test', 1);
-	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null } } as unknown as GameContext;
+	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
 	for (const [id, state] of Object.entries(opts.changed ?? {})) kingdom.room(id).stateId = state;
 	const def = ROOMS[roomId]!;
 	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit, ...opts.env }, def, def.states[stateId]!);
@@ -118,6 +121,19 @@ describe('buildRoom', () => {
 		cellar.dispose();
 	});
 
+	it('has the ground of a room ready once the room next door has worked it out', () => {
+		for (const [id, wet] of [['woodcutter-camp', false], ['reed-shallows', true], ['ruined-bridge', true]] as const) {
+			const def = ROOMS[id]!;
+			const input = groundInput(def, def.states.base, floorPlan(def, def.states.base, 'base', wet), wet)!;
+			const ahead = finish(prepareGround(input));
+			const { room } = build(id);
+			// The very same facets, so nothing was worked out twice and nothing can look different.
+			const floor = room.group.getObjectByName('living:ground') as Mesh;
+			expect(floor.geometry.getAttribute('position').array, id).toBe(ahead.laid.position);
+			room.dispose();
+		}
+	});
+
 	it('knows a river room\'s water from its banks', () => {
 		const { room } = build('reed-shallows');
 		const wet = ROOMS['reed-shallows']!.states.base.blocks.find((b) => b.kind === 'water')!;
@@ -186,6 +202,21 @@ describe('buildRoom', () => {
 			expect(size.max.y - size.min.y, roomId).toBeGreaterThan(0.5);
 			room.dispose();
 		}
+	});
+
+	it('takes the goal star away while a guardian waits to be spared or slain', () => {
+		let choosing = false;
+		const { room } = build('guardian-glade', 'base', { env: { choosing: () => choosing } });
+		room.point({ doorId: 'north' });
+		room.animate(0, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		choosing = true;
+		room.animate(0.1, { x: 0, z: 0 });
+		expect(room.pointer()).toBeNull();
+		choosing = false;
+		room.animate(0.2, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		room.dispose();
 	});
 
 	describe('a changed room\'s label at its door', () => {

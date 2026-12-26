@@ -58,7 +58,8 @@ test.describe('hud M2', () => {
 		await expect(spell.locator('.hud-spell-key')).toHaveText('Q');
 		await g(page, (h) => h.emit('spell:cast', { spellId: 'ember', origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, cooldownMs: 3000 }));
 		await expect(spell).toHaveAttribute('data-state', 'cooling');
-		expect((await g(page, (h) => h.hud.spell)).left).toBeGreaterThan(0);
+		// The state changes with the cast, the time left on the next frame.
+		await expect.poll(async () => (await g(page, (h) => h.hud.spell)).left).toBeGreaterThan(0);
 		await expect(spell).toHaveAttribute('data-state', 'ready', { timeout: 20_000 });
 	});
 

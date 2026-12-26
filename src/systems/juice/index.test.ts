@@ -156,6 +156,11 @@ describe('juice system', () => {
 		t.bus.emit('enemy:hit', { id: 'forest:r', kind: 'rusher', amount: 1, remaining: 2, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, ...over });
 	const enemyDies = (id = 'forest:r', kind = 'rusher') => t.bus.emit('enemy:died', { id, kind, roomId: 'village', position: { x: 0, y: 0.6, z: 0 } });
 
+	it('marks a blow the family shield turns as shrugged off, not as one that hurt', () => {
+		t.bus.emit('gift:blocked', { left: 1, position: { x: 0, y: 0.85, z: 0 }, direction: { x: -1, y: 0, z: 0 } });
+		expect(t.state().marks).toEqual(['shrug']);
+	});
+
 	it('draws each kind of hit its own mark, a killing blow the kill\'s alone', () => {
 		enemyHit();
 		enemyHit({ amount: 2 });

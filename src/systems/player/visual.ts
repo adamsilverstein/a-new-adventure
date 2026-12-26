@@ -1,7 +1,8 @@
-import { buildHeir, cutFrames, dashLines, groundFrames, heavyFrames, type HeirClip, type HeirModel, STROKE_ORDER, strokeMaterial, thrustFrames } from '@art/index';
+import { buildHeir, buildShield, cutFrames, dashLines, groundFrames, heavyFrames, type HeirClip, type HeirModel, STROKE_ORDER, strapToArm, strokeMaterial, thrustFrames } from '@art/index';
 import { CONTACT } from '@art/heir/clips';
 import { HEIR_ORDER } from '@art/strokes';
 import { prefersReducedMotion } from '@core/motion';
+import type { HeirGift } from '@core/kingdom';
 import type { HeirLook } from '@core/types';
 import { type AnimationAction, type BufferGeometry, Group, LoopOnce, Mesh, type MeshStandardMaterial, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { Ghosts } from './ghosts';
@@ -50,6 +51,7 @@ const ONE_SHOTS: Record<OneShotClip, { start: number; rate: number; length: numb
 	slam: { start: 0.6 * CONTACT - 0.016, rate: 1.1, length: 0.34, fadeIn: 0.02, fadeOut: 0.14 },
 	thrust: { start: 0.5 * CONTACT - 0.016, rate: 1, length: 0.27, fadeIn: 0.02, fadeOut: 0.13 },
 	hurt: { start: 0, rate: 1, length: 0.3, fadeIn: 0.016, fadeOut: 0.12 },
+	guard: { start: 0, rate: 1, length: 0.3, fadeIn: 0.016, fadeOut: 0.12 },
 	// Down over 0.48 s, held, then up.
 	kneel: { start: 0, rate: 1, length: 1.2, fadeIn: 0.08, fadeOut: 0.3 },
 };
@@ -88,6 +90,13 @@ export class HeirVisual {
 	private model: HeirModel | null = null;
 	private material: MeshStandardMaterial | null = null;
 	private key = '';
+	/** The shield on the heir's arm (#589), and what it was drawn from. */
+	private shield: Mesh | null = null;
+	private shieldKey = '';
+	/** Split by the blow now held in the hit pause. */
+	private splitting = false;
+	/** The shield's part of `over`. */
+	private shieldOver: Mesh | null = null;
 	private idle: AnimationAction | null = null;
 	private walk: AnimationAction | null = null;
 	/** Walk playback rate per metre per second, for this heir's legs and gait. */
@@ -212,9 +221,44 @@ export class HeirVisual {
 		this.walk.setEffectiveWeight(0);
 		this.walkRate = model.clips.walk.duration / (model.body.legLen * STRIDE_LEGS);
 		const pair = (clip: OneShotClip): [AnimationAction, AnimationAction] => [model.mixer.clipAction(model.clips[clip]), model.mixer.clipAction(model.clips[clip].clone())];
-		this.shots = { dash: pair('dash'), attack: pair('attack'), backhand: pair('backhand'), slam: pair('slam'), thrust: pair('thrust'), hurt: pair('hurt'), kneel: pair('kneel') };
+		this.shots = { dash: pair('dash'), attack: pair('attack'), backhand: pair('backhand'), slam: pair('slam'), thrust: pair('thrust'), hurt: pair('hurt'), guard: pair('guard'), kneel: pair('kneel') };
 		this.oneShot = null;
 		this.fading = [];
+	}
+
+	/** The shield this heir was given, as worn as it is now. None once it has split. Call after `setLook()`. */
+	setShield(gift: HeirGift | null): void {
+		const key = gift && gift.left > 0 ? `${gift.tier}:${gift.left}` : '';
+		if (key === this.shieldKey) return;
+		this.dropShield();
+		if (!key || !gift || !this.model) return;
+		this.shieldKey = key;
+		this.shield = strapToArm(buildShield(gift.tier, gift.tier - gift.left));
+		this.model.rig.bones['LowerArm.L'].add(this.shield);
+		if (!this.over) return;
+		this.shieldOver = new Mesh(this.shield.geometry, this.over.material);
+		this.shieldOver.name = 'shield-over';
+		this.shieldOver.renderOrder = HEIR_ORDER;
+		this.shieldOver.receiveShadow = this.shield.receiveShadow;
+		this.shieldOver.userData.noCutaway = true;
+		this.shieldOver.visible = false;
+		this.shield.add(this.shieldOver);
+		// Drawn now, so its shader isn't built on the first blow.
+		this.drawOver();
+	}
+
+	/** The last blow it could take: still held up through the hit pause, then gone. */
+	splitShield(): void {
+		this.splitting = this.shield !== null;
+	}
+
+	private dropShield(): void {
+		this.splitting = false;
+		this.shield?.removeFromParent();
+		this.shield?.geometry.dispose();
+		this.shield = null;
+		this.shieldOver = null;
+		this.shieldKey = '';
 	}
 
 	private play(clip: OneShotClip): void {
@@ -311,6 +355,14 @@ export class HeirVisual {
 		this.kick(0.8);
 	}
 
+	/** The shield took a blow travelling along `dir`: turned to it, board up, with no flash, as nothing landed. */
+	onBlock(dir: { x: number; z: number }): void {
+		if (!this.shield) return this.onHit();
+		if (dir.x || dir.z) this.snapTo({ x: -dir.x, z: -dir.z });
+		this.play('guard');
+		this.kick(0.92);
+	}
+
 	reset(): void {
 		this.dead = false;
 		this.fallen = 0;
@@ -397,6 +449,9 @@ export class HeirVisual {
 		const targetYaw = Math.atan2(facing.x, facing.z);
 		let dy = targetYaw - this.yaw;
 		dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+		// Braced behind the shield, the body stays turned to the blow; a swing or a dash ends it.
+		if (this.oneShot?.clip === 'guard' && this.oneShot.left > 0) dy = 0;
+		if (this.splitting && !frozen) this.dropShield();
 		this.yaw += dy * (1 - Math.exp(-35 * dt));
 		this.turn.rotation.y = this.yaw;
 
@@ -414,6 +469,7 @@ export class HeirVisual {
 		this.drawSwing(dt, frozen);
 		this.overLeft = Math.max(0, this.overLeft - dt);
 		if (this.over) this.over.visible = this.overLeft > 0;
+		if (this.shieldOver) this.shieldOver.visible = this.overLeft > 0;
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
@@ -479,6 +535,7 @@ export class HeirVisual {
 	private disposeModel(): void {
 		if (!this.model) return;
 		this.stopOneShots();
+		this.dropShield();
 		this.upright.remove(this.model.group);
 		// Also frees the material copy from ownMaterial().
 		this.ghosts.clearHeir();

@@ -9,7 +9,7 @@ import type { BoneName, Rig } from './rig';
  * hunch survives the walk. A gait scales the walk per age: the young bounce,
  * the old plod. `retarget()` bakes them onto one rig.
  */
-export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'backhand' | 'slam' | 'thrust' | 'hurt' | 'kneel';
+export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'backhand' | 'slam' | 'thrust' | 'hurt' | 'guard' | 'kneel';
 
 type Pose = { rot: Partial<Record<BoneName, [number, number, number]>>; hips?: [number, number, number] };
 
@@ -196,6 +196,16 @@ export const CLIP_DEFS: Record<ClipName, ClipDef> = {
 			keyed(u, [
 				[0, { rot: { Spine: [-0.45, 0.2, 0.1], Chest: [-0.35, 0.15, 0], Neck: [0.2, 0, 0], Head: [0.45, 0.3, 0], 'UpperArm.L': [-0.7, 0, 1.1], 'LowerArm.L': [-0.5, 0, 0], 'UpperArm.R': [-0.7, 0, -1.1], 'LowerArm.R': [-0.5, 0, 0], 'UpperLeg.L': [-0.75, 0, 0], 'LowerLeg.L': [0.8, 0, 0], 'UpperLeg.R': [-0.15, 0, 0], 'LowerLeg.R': [0.7, 0, 0], Cape: [-0.1, 0, 0] }, hips: [0, -0.08, -0.08] }],
 				[0.45, { rot: { Spine: [0.4, 0.1, 0.05], Chest: [0.25, 0.1, 0], Head: [0.2, 0.1, 0], 'UpperArm.L': [-0.6, 0, 0.5], 'LowerArm.L': [-0.9, 0, 0], 'UpperArm.R': [-0.3, 0, -0.5], 'LowerArm.R': [-0.6, 0, 0], 'UpperLeg.L': [-0.5, 0, 0], 'LowerLeg.L': [0.8, 0, 0], 'UpperLeg.R': [0.3, 0, 0], 'LowerLeg.R': [0.6, 0, 0], Cape: [0.4, 0, 0] }, hips: [0, -0.14, 0] }],
+				[1, REST],
+			]),
+	},
+	guard: {
+		// A blow taken on the shield: the board across the chest, weight low behind it, then pushed back out.
+		duration: () => 0.42,
+		sample: (u) =>
+			keyed(u, [
+				[0, { rot: { Spine: [0.12, -0.2, 0], Chest: [0.1, -0.15, 0], Head: [0.1, 0.3, 0], 'UpperArm.L': [-0.75, -1.35, 0], 'LowerArm.L': [-1.75, 0, 0], 'UpperArm.R': [0.5, 0, -0.35], 'LowerArm.R': [-0.5, 0, 0], 'UpperLeg.L': [-0.8, 0, 0], 'LowerLeg.L': [0.85, 0, 0], 'UpperLeg.R': [0.5, 0, 0], 'LowerLeg.R': [0.35, 0, 0], Cape: [0.35, 0, 0] }, hips: [0, -0.13, -0.05] }],
+				[0.45, { rot: { Spine: [0.2, -0.1, 0], Chest: [0.12, -0.05, 0], Head: [0, 0.15, 0], 'UpperArm.L': [-1, -1.3, 0], 'LowerArm.L': [-1.5, 0, 0], 'UpperArm.R': [0.25, 0, -0.25], 'LowerArm.R': [-0.5, 0, 0], 'UpperLeg.L': [-0.6, 0, 0], 'LowerLeg.L': [0.65, 0, 0], 'UpperLeg.R': [0.35, 0, 0], 'LowerLeg.R': [0.3, 0, 0], Cape: [0.15, 0, 0] }, hips: [0, -0.09, 0.03] }],
 				[1, REST],
 			]),
 	},

@@ -242,6 +242,11 @@ export function createJuiceSystem(): GameSystem {
 					const from = ctx.entities.damageables.get(sourceId)?.position();
 					play('playerDamaged', position, from ? away(from, position) : UP);
 				}),
+				// The last blow the shield can take splits it.
+				bus.on('gift:blocked', ({ left, position, direction: blow = UP }) => {
+					// Set back by what `contact` brings forward, so the mark sits on the boards and not past whoever struck them.
+					play('blocked', { x: position.x + blow.x * 0.3, y: position.y, z: position.z + blow.z * 0.3 }, blow, 1, { debrisScale: left > 0 ? 1 : 3 });
+				}),
 				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),
 				// Dust kicks out behind the heir.
 				bus.on('player:dash', ({ from, direction }) => play('dash', from, { x: -direction.x, y: 0, z: -direction.z })),

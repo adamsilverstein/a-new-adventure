@@ -44,16 +44,28 @@ const RINGS = 8;
 /** Seconds a ring spreads for. */
 const RING_LIFE = 1.3;
 
-/** How far (x, z) is from the nearest bank, post or stone, metres, up to `REACH`. */
-export function shoreDistance(layout: Pick<StreamLayout, 'banks' | 'posts' | 'stones'>, x: number, z: number): number {
-	let near = REACH;
-	for (const b of layout.banks) {
-		const dx = Math.max(Math.min(b.x0, b.x1) - x, x - Math.max(b.x0, b.x1), 0);
-		const dz = Math.max(Math.min(b.z0, b.z1) - z, z - Math.max(b.z0, b.z1), 0);
-		near = Math.min(near, Math.hypot(dx, dz));
-	}
-	for (const p of layout.posts) near = Math.min(near, Math.hypot(Math.max(Math.abs(x - p.x) - p.w / 2, 0), Math.max(Math.abs(z - p.z) - p.d / 2, 0)));
-	for (const s of layout.stones) near = Math.min(near, Math.max(0, Math.hypot(x - s.x, z - s.z) - s.r));
+const cellAt = (i: number, size: number): number => (i + 0.5) * CELL - size / 2;
+
+/** How far each cell is from the nearest bank, post or stone, metres, up to `REACH`. Each edge visits only the cells it can reach, not each cell every edge. */
+function shoreCells({ w, d, banks, posts, stones }: StreamLayout, nx: number, nz: number): Float64Array {
+	const near = new Float64Array(nx * nz).fill(REACH);
+	const first = (v: number, size: number) => Math.max(0, Math.floor((v - REACH + size / 2) / CELL) - 1);
+	const last = (v: number, size: number, n: number) => Math.min(n - 1, Math.ceil((v + REACH + size / 2) / CELL) + 1);
+	const mark = (x: number, z: number, hw: number, hd: number, r = 0) => {
+		const [i0, i1] = [first(x - hw - r, w), last(x + hw + r, w, nx)];
+		const j1 = last(z + hd + r, d, nz);
+		for (let j = first(z - hd - r, d); j <= j1; j++) {
+			const dz = Math.max(Math.abs(cellAt(j, d) - z) - hd, 0);
+			for (let i = i0; i <= i1; i++) {
+				const dx = Math.max(Math.abs(cellAt(i, w) - x) - hw, 0);
+				const off = Math.max(0, Math.sqrt(dx * dx + dz * dz) - r);
+				if (off < near[j * nx + i]!) near[j * nx + i] = off;
+			}
+		}
+	};
+	for (const b of banks) mark((b.x0 + b.x1) / 2, (b.z0 + b.z1) / 2, Math.abs(b.x1 - b.x0) / 2, Math.abs(b.z1 - b.z0) / 2);
+	for (const p of posts) mark(p.x, p.z, p.w / 2, p.d / 2);
+	for (const s of stones) mark(s.x, s.z, 0, 0, s.r);
 	return near;
 }
 
@@ -63,6 +75,7 @@ export function streamMap(layout: StreamLayout): { data: Uint8Array<ArrayBuffer>
 	const nz = Math.ceil(layout.d / CELL);
 	const data = new Uint8Array(nx * nz * 4).fill(255);
 	const turn = new Float32Array(nx * nz).fill(-1);
+	const near = shoreCells(layout, nx, nz);
 	for (const r of layout.water) {
 		const i0 = Math.max(0, Math.floor((r.x - r.w / 2 + layout.w / 2) / CELL) - SKIRT);
 		const i1 = Math.min(nx - 1, Math.ceil((r.x + r.w / 2 + layout.w / 2) / CELL) + SKIRT);
@@ -71,10 +84,10 @@ export function streamMap(layout: StreamLayout): { data: Uint8Array<ArrayBuffer>
 		for (let j = j0; j <= j1; j++) {
 			for (let i = i0; i <= i1; i++) {
 				const k = j * nx + i;
-				const x = (i + 0.5) * CELL - layout.w / 2;
-				const z = (j + 0.5) * CELL - layout.d / 2;
+				const x = cellAt(i, layout.w);
+				const z = cellAt(j, layout.d);
 				const inside = Math.abs(x - r.x) <= r.w / 2 && Math.abs(z - r.z) <= r.d / 2;
-				if (turn[k]! < 0) data[k * 4] = Math.round((shoreDistance(layout, x, z) / REACH) * 255);
+				if (turn[k]! < 0) data[k * 4] = Math.round((near[k]! / REACH) * 255);
 				if (turn[k]! < 0 || inside) turn[k] = r.along === 'z' ? 1 : 0;
 			}
 		}

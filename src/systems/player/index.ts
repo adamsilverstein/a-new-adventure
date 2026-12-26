@@ -163,7 +163,9 @@ export function createPlayerSystem(): GameSystem {
 				position: pos,
 				onHit: (hit) => {
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
-					visual.onHit();
+					// Only the family shield brings a blow down to nothing.
+					if (hit.amount === 0) visual.onBlock(hit.direction);
+					else visual.onHit();
 				},
 				onDeath: () => {
 					handle.controllable = false;
@@ -179,16 +181,34 @@ export function createPlayerSystem(): GameSystem {
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
+				visual.setShield(save.gift ?? null);
 				handle.controllable = true;
 				root.visible = true;
 				rebasePointer();
+			});
+			// Home for good (#589): as after a fall, nobody walks, collects or is hurt until the next heir sets out.
+			c.bus.on('home:answered', ({ stay }) => {
+				if (!stay) return;
+				handle.controllable = false;
+				handle.dashing = false;
+			});
+			c.bus.on('gift:blocked', ({ left }) => {
+				if (left > 0) visual.setShield(c.kingdom.get().gift ?? null);
+				else visual.splitShield();
+				visual.drawOver();
 			});
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
 			// Pose only for casts magic/ actually fired, so a press inside the cooldown doesn't swing.
+			// Marks go up where these land (juice/), often between the heir and the camera.
+			c.bus.on('enemy:hit', () => visual.drawOver());
+			c.bus.on('enemy:died', () => visual.drawOver());
+			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
+				// Its shader is built for the room's lights here and not at the first blow.
+				visual.drawOver();
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
@@ -230,7 +250,7 @@ export function createPlayerSystem(): GameSystem {
 			}));
 			c.debug.expose('heirVisual', () => {
 				const heir = visual.heir;
-				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null };
+				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null, shield: c.kingdom.get().gift?.left ?? 0 };
 			});
 			c.debug.action('heirKneel', (() => visual.kneel()) as never);
 			c.debug.expose('playerTuning', () => ({ ...tuning }));

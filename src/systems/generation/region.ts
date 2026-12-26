@@ -83,9 +83,11 @@ export function planHandoff(opts: {
 	generation: number;
 	regionEvents: readonly RegionEvent[];
 	riverReachedIn: number | null;
+	/** The heir grew old at home instead of falling (#589). */
+	peaceful?: boolean;
 }): { changes: Required<RoomChange>[]; region: RiverTurn | null } {
-	const { rooms, records, deeds, seed, generation, regionEvents, riverReachedIn } = opts;
-	const changes = chooseChanges({ rooms, records, deeds, generation, rng: new Rng(seed).fork(`generation:${generation}`) });
+	const { rooms, records, deeds, seed, generation, regionEvents, riverReachedIn, peaceful } = opts;
+	const changes = chooseChanges({ rooms, records, deeds, generation, peaceful, rng: new Rng(seed).fork(`generation:${generation}`) });
 	const region = riverTurnDue(riverReachedIn, generation)
 		? chooseRiverTurn({ rooms, records, generation, previous: regionEvents, exclude: changes.map((c) => c.roomId), rng: new Rng(seed).fork(`region:${generation}`) })
 		: null;

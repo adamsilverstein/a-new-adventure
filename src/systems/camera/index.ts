@@ -8,6 +8,9 @@ import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './fra
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
+/** Points on a kneeling guardian to keep in sight: metres to its side, up, and ahead. Its middle low and high, each side, its tail, its neck and a stag's lowered antlers. */
+const KNEELING = [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]] as const;
+
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;
 
@@ -24,6 +27,8 @@ export function createCameraSystem(): GameSystem {
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
 	const targets = [new Vector3(), new Vector3()];
+	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
+	let beheld: Vector3[] = [];
 	let roomSize: { width: number; depth: number } | null = null;
 	let snap = true;
 	let cinematic: Cinematic | null = null;
@@ -48,8 +53,13 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;
 				cutaway.restoreAll();
+				beheld = [];
 				snap = true;
 			});
+			c.bus.on('guardian:yielded', ({ position, facing: f = { x: 0, y: 0, z: 1 } }) => {
+				beheld = KNEELING.map(([side, up, ahead]) => new Vector3(position.x + f.z * side + f.x * ahead, up, position.z - f.x * side + f.z * ahead));
+			});
+			c.bus.on('guardian:resolved', () => (beheld = []));
 			c.bus.on('cinematic:request', (request) => {
 				// A new request cuts the running one short; it starts from wherever the camera is now.
 				if (cinematic) c.bus.emit('cinematic:ended', { id: cinematic.request.id });
@@ -101,7 +111,7 @@ export function createCameraSystem(): GameSystem {
 			const p = player.object.getWorldPosition(targets[0]!);
 			targets[0]!.set(p.x, 0.6, p.z);
 			targets[1]!.set(p.x, 1.7, p.z);
-			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt);
+			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
 
 			// juice/ writes a shake offset here each frame, before this runs.
 			const shake = ctx.camera.userData.shake as { x: number; y: number; z: number } | undefined;

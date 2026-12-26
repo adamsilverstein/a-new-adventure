@@ -36,6 +36,8 @@ export function witness(role: string, lines: Line[]): { storylets: Storylet[]; s
 }
 
 const died = { lastCause: 'died' } as const;
+/** The last heir grew old at home (#589). */
+const cameHome = { lastCause: 'banked' } as const;
 /** The last heir fell somewhere on the river. */
 const diedRiver = { lastCause: 'died', lastArea: 'river' } as const;
 // The Old Stag's own memory: since M3a, guardiansSpared and guardiansSlain count the troll too.
@@ -62,6 +64,7 @@ const ELDER = witness('elder', [
 	['fell-forest', { ...died, lastArea: 'forest' }, '{lastHeir} fell in the {lastPlace}. The forest keeps what it takes, for a while.'],
 	['changed', { ...died, changedElsewhere: true }, 'Since {lastHeir} fell in the {lastPlace}, the {changedPlace} has not been the same.'],
 	['elders', { ...died, generation: { gte: 3 } }, 'I bounced {heirLine} on my knee. Now here you are, {heir}.'],
+	['home', cameHome, '{lastHeir} and I grew old across the square from each other. I had someone to wave to.'],
 	['many', { deaths: { gte: 3 } }, '{deaths} heirs now. I remember every one of their faces.'],
 	['stash', { stashesWaiting: { gte: 1 } }, '{stashHider} hid something in the {stashPlace}, just for you. I promised to tell you.'],
 	['spared', stagSpared, 'They say the Old Stag bowed its head to our family. Mercy is long remembered.'],
@@ -83,6 +86,7 @@ const CHILD = witness('child', [
 	['hello-2', {}, "When I grow up I'm going into the forest too!"],
 	['first', { generation: 1 }, 'Are you really going to find the treasure? Can I hold it after?'],
 	['fell', died, 'Did {lastHeir} really fall in the {lastPlace}? I bet they were brave.'],
+	['home', cameHome, 'Did {lastHeir} make that shield? With only a knife? Can I hit it with a stick?'],
 	['fell-well', { ...died, lastRoom: 'well-yard' }, '{lastHeir} fell in the {lastPlace}. I put flowers by the well for them.'],
 	['relic', { lastRelicWaiting: true }, "There's a shiny pouch in the {lastPlace}. I didn't touch it. Much."],
 	['flood', { 'room:well-yard': 'flooded' }, 'The well flooded and now there are frogs! Hundreds! Well, six.'],
@@ -103,6 +107,7 @@ const SHOPKEEPER = witness('shopkeeper', [
 	['hello-2', {}, 'Come back with coin, {heir}. Your family always does.'],
 	['first', { generation: 1 }, 'Off to find the treasure? Take a loaf. Heroes forget to eat.'],
 	['fell', died, 'Poor {lastHeir}. They always paid a coin over the price and said I had earned it.'],
+	['home', cameHome, '{lastHeir} bought a loaf from me every morning for years. Good trade, an old hero.'],
 	['coins', { ...died, lastCoinsLost: { gte: 10 } }, "{lastCoinsLost} coins left in the {lastPlace}! That's a month of trade, that is."],
 	['shop', { 'room:market-street': 'opened-wall' }, 'My shop front fell in! There was a chest in the back. Help yourself, I owe the family.'],
 	['flood', { 'room:well-yard': 'flooded' }, "The well flooded, so I'm selling buckets. Don't look at me like that."],
@@ -123,6 +128,7 @@ const WIDOW = witness('widow', [
 	['first', { generation: 1 }, "Going into the forest? Keep to the paths my husband cut. They'll bring you home."],
 	['gauntlets', { generation: 1, 'item:founders-gauntlets': { gte: 1 } }, "The founder's gauntlets! My husband swore they could split an oak in one blow."],
 	['fell', died, "I lit a lamp in the window for {lastHeir}. I'll light one for you too, {heir}."],
+	['home', cameHome, 'No lamp for {lastHeir}. They walked home on their own two feet. I was so glad, {heir}.'],
 	['fell-forest', { ...died, lastArea: 'forest' }, 'The {lastPlace} kept {lastHeir}, as the woods once kept my husband. Go carefully.'],
 	['elders', { ...died, generation: { gte: 3 } }, '{heirLine}, and now {heir}. The family tree grows a new branch.'],
 	['many', { deaths: { gte: 3 } }, '{deaths} lamps burn in my window now. They make the alley warm at night.'],

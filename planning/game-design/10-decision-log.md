@@ -724,3 +724,17 @@
 **Alternatives considered:** Ethereal guitar alone (sketch 01); the klezmer doina throughout (02); a slow ambient bed (04); today's waltz (05); effects families B (soft and rounded) and C (weighty, with a low thump); the guitar, vibraphone, piano or clarinet for the chime
 
 **Consequences:** Supersedes D47's "everything is code-built" for audio; its "no image or audio models" part stands. The D43 statements on the itch and Steam pages now say some sound is cut from free-use recordings, credited in the game. Recordings are listed with their source, author and licence in `src/systems/audio/samples/sources.ts`, which the pause menu's credits read. Work is tracked in #474, in slices: the sample pipeline with credits and effects family A first, then the cimbalom chime, the blend score, the klezmer guest moments and the remaining cues.
+
+
+## D50: An heir can come home, grow old, and leave one shield  (proposed)
+
+- **Area:** progression
+- **Date:** 2026-12-25
+
+**Decision:** At the family house an heir who has broken a seal, or brought home 200 coins in this life, may choose to stay by the fire. The next heir gets one plain shield that turns one, two or three whole blows (from 0, 300 and 400 coins brought home), then splits. Hits under half a heart slip past it, so small bites can't wear it away. It is replaced or lost at every handoff, so it never adds up. A quiet life changes two rooms where a fall can change three, and leaves no relic. A short painted scene shows the old heir handing the shield on. Claude made these choices for #589, from captures and a simulation, under the limits in D11 and D19; Adam has not reviewed them.
+
+**Rationale:** In scripted playtests, once everything new had been seen the only way on was to die on purpose, and coins had almost no use. A shield is earned and not magic, so D11 holds, and it turns blows rather than raising a number, so nothing grows. The coin marks come from the playtests: later lives brought home about 270 coins at the median, 17 of 32 reached 200, 10 reached 300 and 6 reached 400.
+
+**Alternatives considered:** Extra hearts or a better sword (power that persists); coins handed on (a second bank); marks of 100, 250 and 500 (the first came too early, and later lives almost never reached the last); as many changed rooms as a fall (staying early would then move the kingdom on faster than living)
+
+**Consequences:** Over ten generations in the simulation (300 families), always falling gives 30.0 changed rooms and no blows turned; staying as soon as offered gives 21.2 and 7.7; staying only for the best shield gives 26.2 and 10.2. No heir is more than three blows tougher than one whose family always falls. The simulation is a sketch of a life, a check on stacking and not on difficulty, so the marks need a look once people have played with them.

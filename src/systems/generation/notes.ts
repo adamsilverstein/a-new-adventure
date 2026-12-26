@@ -15,6 +15,7 @@ export const STRINGS: Record<string, string> = {
 	'note.founder.author': 'the founder',
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',
+	'note.home': 'I came home, and grew old by the fire. The shield is for you.',
 	'note.keep': 'The gauntlets are yours now.',
 	'note.seal.seal-stone': 'I broke the forest seal. The waystone in the village square takes you there now.',
 	'note.seal.river-seal': 'I broke the river seal. The castle gate beyond it is still shut.',
@@ -138,6 +139,7 @@ export function sealsBrokenBy(save: Pick<KingdomSave, 'seals' | 'generation'>): 
  * `deeds` lets a guardian deed its room's change doesn't tell still be told (`note.deed.<room>.<deed>`),
  * and `forms` says which guardian it was when not the first (`note.deed.<room>.<deed>.<form>`).
  * `seals` are the seals this heir broke, told after their own changes (`note.seal.<seal>`, #517).
+ * `home`: they did not fall but grew old by the fire (#589).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -149,8 +151,9 @@ export function heirNote(
 	deeds: Readonly<Record<RoomId, RoomDeeds>> = {},
 	forms: Readonly<Record<RoomId, string>> = {},
 	seals: readonly string[] = [],
+	home = false,
 ): string {
-	const lines = diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
+	const lines = home ? [t('note.home')] : diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
 	// A deed the room's own change doesn't tell still gets its line: sparing a troll whose bridge was
 	// already mended (#340), or the Old Stag, whose glade has no state for it (#360).
 	for (const [roomId, d] of Object.entries(deeds)) {

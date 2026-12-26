@@ -67,6 +67,8 @@ export interface RoomChange {
 
 export const MIN_CHANGES = 2;
 export const MAX_CHANGES = 3;
+/** Most rooms a peaceful ending changes (#589): the kingdom answers a fall more loudly, so falling keeps its own reward. */
+export const PEACEFUL_CHANGES = 2;
 /** Ember hits in one room that count as one fight, so heavy Ember use favours a scorched state. */
 export const EMBER_PER_FIGHT = 3;
 /** Brambles that count as one smash: they are 1 hp and everywhere in the forest. */
@@ -145,8 +147,10 @@ export function chooseChanges(opts: {
 	deeds: Record<RoomId, RoomDeeds | undefined>;
 	generation: number;
 	rng: Rng;
+	/** The heir grew old at home instead of falling. */
+	peaceful?: boolean;
 }): Required<RoomChange>[] {
-	const { rooms, records, deeds, generation, rng } = opts;
+	const { rooms, records, deeds, generation, rng, peaceful = false } = opts;
 	const diedIn = Object.keys(deeds).find((id) => deeds[id]?.died);
 	const deathArea: RoomArea | undefined = diedIn ? rooms[diedIn]?.area : undefined;
 	const candidates = Object.values(rooms)
@@ -168,7 +172,7 @@ export function chooseChanges(opts: {
 	// Shuffle first so equal ranks break by seed, then a stable sort by score and area.
 	const ranked = rng.shuffle(candidates).sort((a, b) => b.score - a.score || b.affinity - a.affinity);
 	const withDeeds = ranked.filter((c) => c.score > 0).length;
-	const count = Math.min(ranked.length, Math.max(MIN_CHANGES, Math.min(MAX_CHANGES, withDeeds)));
+	const count = Math.min(ranked.length, Math.max(MIN_CHANGES, Math.min(peaceful ? PEACEFUL_CHANGES : MAX_CHANGES, withDeeds)));
 	return ranked.slice(0, count).map((c) => ({
 		roomId: c.room.id,
 		from: c.current,

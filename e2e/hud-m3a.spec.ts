@@ -517,7 +517,8 @@ test.describe('hud M3a', () => {
 	});
 
 	test('at 200% text a five-room flood note and the new pieces stay on screen', async ({ page }) => {
-		await bootGame(page, 'hud-m3a-200');
+		// Only the layout is checked. Drawn in software, the room behind it cost 3 to 7 s for every call into the page.
+		await bootGame(page, 'hud-m3a-200', process.env.PR_MEDIA ? '' : 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
 		await page.evaluate(
 			({ mods, text }) => {
@@ -525,6 +526,8 @@ test.describe('hud M3a', () => {
 				g.do('setSettings', { textScale: 2 });
 				g.emit('magic:changed', { items: ['kingfisher-feather'], stacks: { 'kingfisher-feather': 1 }, mods: { ...mods, dashCharges: 1 } });
 				g.emit('note:shown', { text, author: 'Bryn' });
+				// Where it is laid out, not where its rise has it.
+				for (const a of document.querySelector('.hud-note')!.getAnimations()) a.finish();
 			},
 			{ mods: MODS, text: FLOOD_NOTE },
 		);
@@ -551,7 +554,7 @@ test.describe('hud M3a', () => {
 			expect(overlap, `note over ${sel}`).toBe(false);
 		}
 		// Each page waits to be read, then the next comes. With the controls panel out of its way (#379) page 1 holds
-		// more words, each worth 0.35 s of reading, and software GL runs the clock slow: the wait follows the page.
+		// more words, each worth 0.35 s of reading: the wait follows the page.
 		const reading = state.notePage!.text.split(/\s+/).length * 350;
 		test.setTimeout(60_000 + reading);
 		await expect(page.locator('.hud-note-page')).toHaveText(`2 / ${state.notePage!.pages}`, { timeout: 20_000 + reading });
@@ -562,7 +565,7 @@ test.describe('hud M3a', () => {
 	// A shorter window does the same with any font: a page is only as tall as the room it has (#376), and the panel waits for the note (#379).
 	test('at 200% text in a shorter window every page of the note keeps under the top corners, and the controls panel waits', async ({ page }) => {
 		await page.setViewportSize({ width: 1280, height: 660 });
-		await bootGame(page, 'hud-m3a-200-short');
+		await bootGame(page, 'hud-m3a-200-short', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
 		await page.evaluate((mods) => {
 			const g = window.__game as Hook;

@@ -2,10 +2,10 @@ import { Rng } from '@core/rng';
 import { Color, type InstancedBufferGeometry, type Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { Clippings } from './clippings';
-import { type FieldLayout, groundField, pathLines } from './field';
+import { type FieldLayout, finish, groundField, pathLines } from './field';
 import { grass, GRASS_SHARE } from './grass';
-import { livingGround } from './ground';
-import { shoreDistance, stream, streamMap, type StreamLayout } from './stream';
+import { layGround, livingGround } from './ground';
+import { stream, streamMap, type StreamLayout } from './stream';
 import { Trample } from './trample';
 
 const exit = (x: number, z: number, side: number): FieldLayout['exits'][number] => ({ x, z, door: { x: x + side * 1.5, z }, use: 1 });
@@ -61,7 +61,7 @@ describe('ground field', () => {
 
 describe('living ground', () => {
 	const f = groundField(layout);
-	const mesh = livingGround({ field: f, look: 'river', holes: layout.holes!, sills: [{ x: 10.5, z: 0, w: 1, d: 2 }] });
+	const mesh = livingGround(finish(layGround({ field: f, look: 'river', holes: layout.holes!, sills: [{ x: 10.5, z: 0, w: 1, d: 2 }] })));
 	const pos = mesh.geometry.getAttribute('position');
 
 	it('is flat at floor height, so rings and marks lie on it', () => {
@@ -216,6 +216,16 @@ describe('clippings', () => {
 		expect(c.mesh.visible).toBe(false);
 	});
 
+	it('draw one blade at no size as a room opens, so the first cut builds no shader', () => {
+		const c = new Clippings(new Rng(1));
+		c.clear();
+		c.update(1 / 60);
+		expect([c.mesh.visible, c.mesh.count, c.count]).toEqual([true, 1, 0]);
+		expect(Math.max(...c.mesh.instanceMatrix.array.slice(0, 12).map(Math.abs))).toBe(0);
+		for (let i = 0; i < 10; i++) c.update(1 / 60);
+		expect([c.mesh.visible, c.mesh.count]).toEqual([false, 0]);
+	});
+
 	it('stop in the air when motion is reduced, and fly again after', () => {
 		const c = new Clippings(new Rng(1));
 		const toss = () => c.throw(0, 0, 1, 0, new Color(0x80a040));
@@ -247,9 +257,11 @@ describe('stream', () => {
 	};
 
 	it('measures from banks, posts and stones', () => {
-		expect(shoreDistance(river, -6, 1.2)).toBeCloseTo(0.3);
-		expect(shoreDistance(river, -4, 0.5)).toBeCloseTo(0.25);
-		expect(shoreDistance(river, 0, 0.6)).toBeCloseTo(0.4);
+		const metres = (x: number, z: number) => at(x, z).off * 1.5;
+		expect(metres(-6.1, 1.1)).toBeCloseTo(0.4, 1);
+		expect(metres(-4.1, 0.5)).toBeCloseTo(0.25, 1);
+		expect(metres(0.1, 0.5)).toBeCloseTo(0.31, 1);
+		expect(metres(-1.9, 0.1)).toBeCloseTo(1.4, 1);
 		expect(at(5.5, 5).off).toBe(1);
 	});
 

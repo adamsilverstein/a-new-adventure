@@ -36,7 +36,7 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 - **Family items** arrive as `HeirMods` on `magic:changed` (magic/ emits it on `run:started` and after every grant). `attackDamage` adds to every swing; `smashRadius` and `smashDamage` scale the combo finisher and dash strike, with a matching bigger swing arc (the founder's gauntlets: 1.5x radius, +1 damage); `dashDistance` lengthens the dash at the same speed. Each point of `smashDamage` also adds 15% knockback to those two (`smashKnockback`), so the bridge iron hits heavier. `dashCharges` (the kingfisher feather) gives a second dash: `dashChargeCount(mods)` from core says how many, and a spare one skips the cooldown, so two dashes chain with no gap (wider dash gaps). The cooldown then recharges every dash at once, shortened by `dashRechargeScale(mods)`. `PlayerHandle.dashCharges` and `__game.player.dashCharges` are `{ left, max }`; hud/ draws the handle's (#286).
 - **Cast** (Q, V, middle click, LB): with `mods.spell` set, emits `player:cast` aimed like an attack (mouse, then stick, then facing). It's a request; magic/ owns the cooldown and the bolt.
 - `PlayerHandle.controllable` is false while dead; combat/ calls the player damageable's `onDeath`. The body tips over; `run:started` restores it.
-- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation; `heir-turn` carries facing, squash, lean and the fall, and holds `heir-upright`, the swing arc (`heir-swing`) and the dash streak (`heir-streak`). `heir-upright` rolls the art heir (`heir-young`, `heir-adult` or `heir-old`, one skinned mesh) so it stands upright on screen at the sides of the view (`upright.ts`, #208); the arc and streak stay flat. juice/ can attach to `heir` or `heir-rig`.
+- Visual nodes: the root `heir` group sits at the simulated position; `heir-rig` beneath it carries interpolation; `heir-over` is the heir drawn again after juice/'s marks while blows land, so a star never hides them; `heir-turn` carries facing, squash, lean and the fall, and holds `heir-upright`, the swing arc (`heir-swing`) and the dash's speed lines (`heir-streak`). `heir-rig` also holds the finisher's ground marks (`heir-slam`) and the dash's silhouettes (`heir-ghosts`, [`ghosts.ts`](ghosts.ts)). `heir-upright` rolls the art heir (`heir-young`, `heir-adult` or `heir-old`, one skinned mesh) so it stands upright on screen at the sides of the view (`upright.ts`, #208); the arc and streak stay flat. juice/ can attach to `heir` or `heir-rig`.
 
 ## The heir on screen (#59)
 
@@ -46,11 +46,12 @@ Dash and attack presses are buffered for 0.2 s, so a press slightly early still 
 |---|---|
 | Still / moving | `idle` and `walk` blended by ground speed; the walk's rate follows speed over the heir's stride (leg length), so each age keeps its gait. A small forward lean at run speed |
 | Dash | `dash`, starting past its wind-up so the lunge shows on the first frame; recovers when the dash ends |
-| Combo swing | `attack` from just before the sweep, so the blade crosses with the swing arc. The second swing plays it backwards (a backhand), so the combo reads as three distinct swings. Finisher and dash strike add the bigger squash |
+| Combo swing | `attack`, `backhand`, then `slam`; a dash strike is `thrust`. A swing hits on the step it is pressed, so each starts at contact and the weight is in the follow-through. The arcs (`src/art/strokes.ts`) step through drawn frames at 30 a second and end before the next swing can start |
 | Switching | A one-shot that interrupts another (dash into a swing, the next combo hit) crossfades over 0.08 s, so poses don't pop |
-| Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`); squash and the arc keep running in real time |
+| Hit-stop | Every clip holds its pose (`ctx.time.inHitStop`), a swing its contact pose with no fade in; the arc holds its full sweep; squash keeps running in real time |
 | Kneel | `visual.kneeling = true` holds the heir on one knee until set false (#70 sets it for a cinematic whose id ends `:kneel`); `visual.kneel()` kneels for about a second |
-| Hit / death | Flash on the heir's own material copy; the body tips forward and lies still until `run:started` |
+| Blow turned by the family shield | No flash: the heir turns to the blow and braces behind the shield (`guard`). The last blow splits it, and it goes when the hit pause ends |
+| Hit / death | A short flash on the heir's own material copy and the `hurt` stagger; at death the body tips forward and lies still until `run:started` |
 
 `HeirVisual.onCast(dir)` plays the attack sweep without the arc, for magic/'s Cast (#64).
 

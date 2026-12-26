@@ -16,7 +16,8 @@ export interface GoalAt {
 	edge: boolean;
 }
 
-const covers = (p: { x: number; y: number }, b: ScreenBox) => p.x + HALF.x > b.x0 && p.x - HALF.x < b.x1 && p.y + HALF.y > b.y0 && p.y - HALF.y < b.y1;
+/** Whether a pin at `p` would sit on `b`. */
+export const covers = (p: { x: number; y: number }, b: ScreenBox) => p.x + HALF.x > b.x0 && p.x - HALF.x < b.x1 && p.y + HALF.y > b.y0 && p.y - HALF.y < b.y1;
 
 /**
  * The spot nearest `at` that no box covers: `at` itself, else the nearest clear spot along the edge the other

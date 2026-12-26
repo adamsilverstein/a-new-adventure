@@ -209,7 +209,7 @@ test('two regions: the map bands the river above the forest, and the family tree
 	await expect(heirs.nth(2)).not.toContainText('seal');
 	await expect(heirs.nth(3)).toContainText('Passed the bridge troll');
 	await expect(heirs.nth(3)).toContainText('Broke the river seal');
-	await expect(heirs.nth(3).locator('.family-turn')).toHaveText('After they fell, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
+	await expect(heirs.nth(3).locator('.family-turn')).toHaveText('After their time, the river rose over the willow gate, the reed shallows, the toll house and the old ford');
 	await expect(heirs.nth(3).locator('.family-turn svg.map-tell-flooded')).toHaveCount(1);
 	await expect(heirs.nth(4)).toContainText('On the road now');
 	// No raw string keys anywhere on either tab.

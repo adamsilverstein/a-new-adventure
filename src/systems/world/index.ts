@@ -1,11 +1,12 @@
 import { applyLighting } from '@art/lighting';
 import { Clippings } from '@art/kit/living/clippings';
-import type { Body } from './living';
+import { floorPlan, groundInput } from './floor-plan';
+import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
-import type { RoomId } from '@core/types';
+import type { RoomId, RoomStateId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
@@ -14,13 +15,15 @@ import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
-import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
+import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
 const WADE_EVERY = 0.4;
+/** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
+const AHEAD_MS = 1;
 /** How long the castle gate's line stays, ms: two sentences. */
 const GATE_LINE_MS = 4500;
 
@@ -65,6 +68,8 @@ export function createWorldSystem(): GameSystem {
 	/** Cut grass in the air (#578), kept across rooms so its shader compiles once. */
 	let clippings: Clippings | null = null;
 	let reducedMotion = false;
+	/** A guardian kneels here, neither spared nor slain yet. */
+	let choosing = false;
 	/** Game time at the last frame. */
 	let gameWas = 0;
 	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
@@ -76,6 +81,8 @@ export function createWorldSystem(): GameSystem {
 	let heirWas: { x: number; z: number } | null = null;
 	/** Seconds until waders leave their next rings. */
 	let wading = 0;
+	/** The ground of the rooms next door, being worked out. */
+	let ahead: Generator<void> | null = null;
 	/** Whether grass has been kept off this room's interactables yet. */
 	let cleared = false;
 	/** Whether the current room was built with the river kit, for specs. */
@@ -112,10 +119,9 @@ export function createWorldSystem(): GameSystem {
 		built?.dispose();
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
-		const authored = def.states[record.stateId] ?? def.states.base;
-		const extra = devPlanks.get(roomId);
-		const state = extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
+		const state = stateOf(def, record.stateId);
 		room = def;
+		choosing = false;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
@@ -130,6 +136,7 @@ export function createWorldSystem(): GameSystem {
 				river,
 				clippings,
 				inCinematic: () => cinematics.size > 0,
+				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
 				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
@@ -140,6 +147,7 @@ export function createWorldSystem(): GameSystem {
 		built.living?.setLevel(quality);
 		heirWas = null;
 		cleared = false;
+		ahead = nextDoor(def);
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
@@ -158,6 +166,36 @@ export function createWorldSystem(): GameSystem {
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
 		for (const d of built.doors) if (d.seal && !d.sealed && !d.blocked) ctx.bus.emit('door:unsealed', { roomId, doorId: d.def.id, sealId: d.seal });
 		ctx.kingdom.save();
+	}
+
+	function stateOf(def: RoomDef, stateId: RoomStateId): RoomStateDef {
+		const authored = def.states[stateId] ?? def.states.base;
+		const extra = devPlanks.get(def.id);
+		return extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
+	}
+
+	/** Work out the ground behind every door, so walking through one doesn't wait for it. */
+	function* nextDoor(from: RoomDef): Generator<void> {
+		for (const door of from.doors) {
+			const def = ROOMS[door.to];
+			// Without its kit a river room would be built another way.
+			if (!def || (def.area === 'river' && !river)) continue;
+			const wet = def.area === 'river';
+			const stateId = ctx.kingdom.get().rooms[def.id]?.stateId ?? 'base';
+			const state = stateOf(def, stateId);
+			const input = groundInput(def, state, floorPlan(def, state, stateId, wet), wet);
+			if (input) yield* prepareGround(input);
+			yield;
+		}
+	}
+
+	/** This room's own grass comes first, and nothing while the screen is still fading. */
+	function lookAhead(): void {
+		if (!ahead || fade > 0 || built?.living?.stats().grown === false) return;
+		const until = performance.now() + AHEAD_MS;
+		do {
+			if (ahead.next().done) ahead = null;
+		} while (ahead && performance.now() < until);
 	}
 
 	/** Grass answers whoever is in it: the heir, then every enemy in the room (#578). Real time, so it moves through hit-stop. */
@@ -419,6 +457,8 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
+			c.bus.on('guardian:yielded', () => (choosing = true));
+			c.bus.on('guardian:resolved', () => (choosing = false));
 			c.bus.on('waystone:travel', ({ from, to }) => travel(from, to));
 			c.bus.on('run:started', () => {
 				// A cinematic cut short by a death or reload never sends its end; don't let it hide pins all run.
@@ -481,6 +521,7 @@ export function createWorldSystem(): GameSystem {
 		frame(_alpha, realDt) {
 			clock += realDt;
 			stirGrass(realDt);
+			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);

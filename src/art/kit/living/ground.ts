@@ -1,4 +1,4 @@
-import { BufferGeometry, Color, Float32BufferAttribute, Mesh, MeshLambertMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, type Sphere } from 'three';
 import type { Rect } from '../ground';
 import { patches } from '../parts';
 import { type GroundField, hash2, noise2 } from './field';
@@ -156,8 +156,16 @@ function groundMaterial(): MeshLambertMaterial {
 
 const nothing = () => {};
 
-/** One mesh for a room's whole floor. The caller owns its geometry. */
-export function livingGround({ field: f, look, holes, sills = [] }: LivingGroundOptions): Mesh {
+/** A floor worked out but not yet drawn. */
+export interface LaidGround {
+	position: Float32Array;
+	normal: Float32Array;
+	color: Float32Array;
+	bounds: Sphere;
+}
+
+/** Lay the facets a row at a time, for a room not yet entered. */
+export function* layGround({ field: f, look, holes, sills = [] }: LivingGroundOptions): Generator<void, LaidGround> {
 	const positions: number[] = [];
 	const colours: number[] = [];
 	const normals: number[] = [];
@@ -178,7 +186,7 @@ export function livingGround({ field: f, look, holes, sills = [] }: LivingGround
 			normals.push(nx * n, n, nz * n);
 		}
 	};
-	const slab = (r: Rect, cutRects: readonly Rect[], salt: number) => {
+	function* slab(r: Rect, cutRects: readonly Rect[], salt: number): Generator<void> {
 		const xs = lines(r.x - r.w / 2, r.x + r.w / 2, cutRects.flatMap((h) => [h.x - h.w / 2, h.x + h.w / 2]));
 		const zs = lines(r.z - r.d / 2, r.z + r.d / 2, cutRects.flatMap((h) => [h.z - h.d / 2, h.z + h.d / 2]));
 		const px: number[] = [];
@@ -213,11 +221,12 @@ export function livingGround({ field: f, look, holes, sills = [] }: LivingGround
 					facet(px[b]!, pz[b]!, px[c]!, pz[c]!, px[d]!, pz[d]!, id + 1);
 				}
 			}
+			yield;
 		}
-	};
-	slab({ x: 0, z: 0, w: f.w, d: f.d }, holes, 0);
-	sills.forEach((s, i) => {
-		slab(s, [], 40 + i * 3);
+	}
+	yield* slab({ x: 0, z: 0, w: f.w, d: f.d }, holes, 0);
+	for (const [i, s] of sills.entries()) {
+		yield* slab(s, [], 40 + i * 3);
 		// A sill ends in the open, so it gets a dark side facing the camera.
 		const [x0, x1, z] = [s.x - s.w / 2, s.x + s.w / 2, s.z + s.d / 2];
 		for (const [x, y] of [[x0, 0], [x0, -0.5], [x1, -0.5], [x0, 0], [x1, -0.5], [x1, 0]] as const) {
@@ -225,11 +234,19 @@ export function livingGround({ field: f, look, holes, sills = [] }: LivingGround
 			normals.push(0, 0, 1);
 			colours.push(edge.r, edge.g, edge.b);
 		}
-	});
+	}
+	yield;
+	const position = new Float32Array(positions);
+	const measured = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
+	measured.computeBoundingSphere();
+	return { position, normal: new Float32Array(normals), color: new Float32Array(colours), bounds: measured.boundingSphere! };
+}
+
+/** One mesh for a room's whole floor. The caller owns its geometry. */
+export function livingGround(laid: LaidGround): Mesh {
 	const geometry = new BufferGeometry();
-	geometry.setAttribute('position', new Float32BufferAttribute(positions, 3));
-	geometry.setAttribute('normal', new Float32BufferAttribute(normals, 3));
-	geometry.setAttribute('color', new Float32BufferAttribute(colours, 3));
+	for (const name of ['position', 'normal', 'color'] as const) geometry.setAttribute(name, new BufferAttribute(laid[name], 3));
+	geometry.boundingSphere = laid.bounds.clone();
 	geometry.computeBoundingSphere();
 	const mesh = new Mesh(geometry, groundMaterial());
 	mesh.name = 'living:ground';

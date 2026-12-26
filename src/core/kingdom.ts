@@ -38,6 +38,8 @@ export interface KingdomSave {
 	waystones: Record<string, { lit: boolean; generation: number | null }>;
 	/** The river's turns, in order. Written by generation/. Feeds the chronicle and the family tree. */
 	regionEvents: RegionEvent[];
+	/** What the last heir left this one by growing old at home (#589). Written by generation/. Absent after a death and in older saves. */
+	gift?: HeirGift | null;
 	/** Namespaced per-system data, so systems can persist without editing this schema. Use `slice()`. */
 	systems: Record<string, unknown>;
 	/** Write count, so a tab can tell another one stored a newer save. Written by core. Absent in older saves: 0. */
@@ -105,6 +107,20 @@ export interface GenerationRecord {
 	finds?: string[];
 	/** Coins from this heir's relics that a later heir picked up, and who. */
 	recovered?: { coins: number; by: string }[];
+	/** The shield this heir made for the next one, when they came home (`cause: 'banked'`). */
+	gift?: { tier: GiftTier; to: string };
+}
+
+/** How well a gift is made, from the coins its giver brought home. */
+export type GiftTier = 1 | 2 | 3;
+
+/** A plain shield from an heir who came home (#589): it turns a few blows in one life, then it is gone. */
+export interface HeirGift {
+	kind: 'shield';
+	tier: GiftTier;
+	/** Blows it can still turn. 0 once it has split. */
+	left: number;
+	from: string;
 }
 
 export interface ItemFind {

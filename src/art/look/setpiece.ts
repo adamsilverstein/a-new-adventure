@@ -1,5 +1,6 @@
 import type { HeirLook } from '@core/types';
 import type { Camera, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { buildHearth, type HearthPeople, type HearthStage } from './hearth';
 import { LOOKS, PixelLook } from './pixel-look';
 import { buildPortrait, type PortraitStage } from './portrait';
 
@@ -23,6 +24,8 @@ const CARD_CSS = `
 export interface SetPiecePainter {
 	/** The new heir's painted portrait, at `aspect`. Rebuilt when `key` (the generation) changes. */
 	card(look: HeirLook, key: number, aspect: number): void;
+	/** The old heir's last evening by the fire (#589), `share` of the way through, 0 to 1. Rebuilt when `people` is another object. */
+	hearth(people: HearthPeople, share: number, aspect: number): void;
 	/** The game's own frame through the painted palette. */
 	scene(scene: Scene, camera: Camera): void;
 	dispose(): void;
@@ -31,6 +34,8 @@ export interface SetPiecePainter {
 export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter {
 	const pixel = new PixelLook(renderer, LOOKS.painted);
 	let portrait: PortraitStage | null = null;
+	let hearth: HearthStage | null = null;
+	let hearthPeople: HearthPeople | null = null;
 	let portraitKey = Number.NaN;
 	const style = document.createElement('style');
 	style.textContent = CARD_CSS;
@@ -53,6 +58,16 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 			fit(portrait.camera, aspect);
 			pixel.render(portrait.scene, portrait.camera);
 		},
+		hearth(people, share, aspect) {
+			pixel.settings = LOOKS.painted;
+			if (!hearth || hearthPeople !== people) {
+				hearth?.dispose();
+				hearth = buildHearth(people);
+				hearthPeople = people;
+			}
+			hearth.pose(share, aspect);
+			pixel.render(hearth.scene, hearth.camera);
+		},
 		scene(scene, camera) {
 			pixel.settings = LOOKS.chest;
 			pixel.render(scene, camera);
@@ -60,6 +75,7 @@ export function createSetPiecePainter(renderer: WebGLRenderer): SetPiecePainter 
 		dispose() {
 			pixel.dispose();
 			portrait?.dispose();
+			hearth?.dispose();
 			style.remove();
 		},
 	};

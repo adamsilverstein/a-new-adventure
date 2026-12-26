@@ -1,9 +1,13 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { prefersReducedMotion } from '@core/motion';
 import type { Rng } from '@core/rng';
 import type { RoomId, Vec3 } from '@core/types';
 import { Debris } from './debris';
+import { Marks } from './marks';
+import { PauseBudget } from './pause';
 import {
 	debrisMaterialFor,
+	HEAVY_DAMAGE,
 	IMPACT_RECIPE,
 	MAX_SCUFFS_PER_ROOM,
 	MAX_SHAKE,
@@ -24,6 +28,9 @@ const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Same sound requested again within this many game seconds is dropped, so a coin spray isn't a wall of noise. */
 const SOUND_GAP = 0.03;
 
+/** Frames to draw the warm-up for, and one to take it away. Three draws shadows with the lights of the frame before, so one is too few in a new room. */
+const WARM_FRAMES = 4;
+
 /**
  * juice/ (#3): the feel layer. Turns gameplay events and `fx:*` requests into
  * hit-stop, screen shake, debris, sparks, sound requests (`fx:sound`, which
@@ -35,6 +42,14 @@ export function createJuiceSystem(): GameSystem {
 	let rng: Rng;
 	let debris: Debris;
 	let sparks: Sparks;
+	const marks = new Marks();
+	const pauses = new PauseBudget();
+	/** Frames left to draw an empty one of each effect for, so no shader is built mid-fight. */
+	let warm = 0;
+	/** The way the last blow on an enemy went: `enemy:died` follows its `enemy:hit` and doesn't say. */
+	let lastBlow: Vec3 = UP;
+	/** The enemy whose armour just came off: the `enemy:hit` that did it comes next. */
+	let broken: string | null = null;
 	const shake = new Shake(MAX_SHAKE);
 	const scuffs = new ScuffLayer();
 	const lastSound = new Map<SoundId, number>();
@@ -45,19 +60,30 @@ export function createJuiceSystem(): GameSystem {
 	/** Smashes this tick, so a dash through a row of pots shares one debris budget. */
 	let smashTick = -1;
 	let smashesThisTick = 0;
+	/** The pause already given this tick. */
+	let pauseTick = -1;
+	let pausedFor = 0;
 	const offs: (() => void)[] = [];
-	let reducedMotion = false;
 	const stats = { hitStops: 0, lastHitStop: 0, rumbles: 0, impacts: 0 };
 
 	function shakeMultiplier(): number {
-		return ctx.settings.get().screenShake * (reducedMotion ? REDUCED_MOTION_SHAKE : 1);
+		return ctx.settings.get().screenShake * (prefersReducedMotion() ? REDUCED_MOTION_SHAKE : 1);
 	}
 
-	function hitStop(frames: number): void {
+	function hitStop(frames: number, sure = false): void {
 		if (frames <= 0) return;
-		ctx.time.hitStop(frames);
+		// Blows that land in one step share one pause, so only the longest is paid for.
+		if (pauseTick !== ctx.time.tick) {
+			pauseTick = ctx.time.tick;
+			pausedFor = 0;
+		}
+		const given = pauses.take(frames - pausedFor);
+		const extra = sure ? frames - pausedFor : given;
 		stats.hitStops++;
-		stats.lastHitStop = frames;
+		if (extra <= 0) return;
+		pausedFor += extra;
+		ctx.time.hitStop(pausedFor);
+		stats.lastHitStop = pausedFor;
 	}
 
 	function rumble(strong: number, weak: number, durationMs: number): void {
@@ -103,14 +129,27 @@ export function createJuiceSystem(): GameSystem {
 		debrisScale?: number;
 		roomId?: RoomId | null;
 		sound?: SoundId;
+		/** False leaves the drawn mark out. */
+		mark?: boolean;
+	}
+
+	const contactAt = { x: 0, y: 0, z: 0 };
+	/** Where a blow along `direction` meets a body at `at`: its near side, at chest height. */
+	function contact(at: Vec3, direction: Vec3): Vec3 {
+		contactAt.x = at.x - direction.x * 0.3;
+		contactAt.y = Math.max(at.y, 0.7);
+		contactAt.z = at.z - direction.z * 0.3;
+		return contactAt;
 	}
 
 	/** Play a recipe at `at`. `scale` (fx:impact strength) scales shake, debris, sparks and loudness. */
 	function play(id: RecipeId, at: Vec3, direction: Vec3 = UP, scale = 1, o: Overrides = {}): void {
 		const r: Recipe = RECIPES[id];
 		stats.impacts++;
-		if (r.hitStop) hitStop(Math.round(r.hitStop * Math.min(1.5, Math.max(0.5, scale))));
+		if (r.hitStop) hitStop(Math.round(r.hitStop * Math.min(1.5, Math.max(0.5, scale))), r.sure);
 		if (r.shake) shake.add(r.shake * scale);
+		if (r.kick) shake.kick(direction, r.kick * Math.min(1.5, scale));
+		if (r.mark && o.mark !== false) marks.show(r.mark.kind, contact(at, direction), direction, r.mark.scale * Math.min(1.2, Math.max(0.7, scale)), ctx.camera);
 		if (r.debris) debris.burst(at, direction, Math.max(1, Math.round(r.debris.count * scale * (o.debrisScale ?? 1))), r.debris.speed, o.material ?? r.debris.material ?? 'pot');
 		if (r.sparks) sparks.burst(r.sparks.kind, at, Math.round(r.sparks.count * scale), direction === UP ? null : direction);
 		if (r.flash) sparks.pop(at, r.flash * Math.min(1.5, scale));
@@ -137,8 +176,11 @@ export function createJuiceSystem(): GameSystem {
 	function showRoom(roomId: RoomId): void {
 		debris.clear();
 		sparks.clear();
+		marks.clear();
 		shake.reset();
 		scuffs.rebuild(ctx.kingdom.room(roomId).scuffs, ctx.kingdom.get().generation);
+		// Again with the room's own lights: a shard's shadow has a shader too, and no light casts one before a room is in.
+		warm = WARM_FRAMES;
 	}
 
 	return {
@@ -148,23 +190,10 @@ export function createJuiceSystem(): GameSystem {
 			rng = c.rng.fork('juice');
 			debris = new Debris(c.physics.rapier, c.physics.world, rng.fork('debris'));
 			sparks = new Sparks(rng.fork('sparks'));
-			c.scene.add(debris.group, sparks.mesh, sparks.light, scuffs.group);
+			c.scene.add(debris.group, sparks.mesh, sparks.puffs, sparks.light, marks.group, scuffs.group);
 			c.camera.userData.shake = shake.offset;
-			if (c.renderer) {
-				const warm = debris.warmupMeshes();
-				warm.forEach((m) => m.position.set(0, -50, 0));
-				scuffs.add({ x: 0, z: 0, r: 0.1, kind: 'scuff', generation: 1 }, 1);
-				c.scene.add(...warm);
-				c.renderer.compile(c.scene, c.camera);
-				c.scene.remove(...warm);
-				scuffs.clear();
-			}
-
-			const mq = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
-			reducedMotion = mq?.matches ?? false;
-			const onMotion = (e: MediaQueryListEvent) => (reducedMotion = e.matches);
-			mq?.addEventListener('change', onMotion);
-			offs.push(() => mq?.removeEventListener('change', onMotion));
+			// Every effect is drawn too small to see on the first frames (`warm`): compiling ahead builds a variant the real draw doesn't use.
+			warm = WARM_FRAMES;
 
 			const { bus } = c;
 			offs.push(
@@ -172,6 +201,7 @@ export function createJuiceSystem(): GameSystem {
 				bus.on('fx:hitstop', ({ frames }) => hitStop(frames)),
 				bus.on('fx:shake', ({ strength, durationMs }) => shake.add(strength, durationMs / 1000)),
 				bus.on('fx:rumble', ({ strong, weak, durationMs }) => rumble(strong, weak, durationMs)),
+				bus.on('fx:puff', ({ position, strength }) => play('puff', position, UP, strength)),
 				bus.on('fx:impact', ({ position, strength, kind }) => play(IMPACT_RECIPE[kind], position, UP, strength)),
 
 				// Gameplay outcomes.
@@ -190,19 +220,33 @@ export function createJuiceSystem(): GameSystem {
 				}),
 				// A swarm critter's own flash or shake answers a hit, and its death shares the tick's budget like a row of
 				// pots, so a swing or dash through the cloud doesn't stack. A killing blow is never a shrug.
-				bus.on('enemy:hit', ({ kind, remaining, position, direction, shrugged }) => {
+				bus.on('enemy:armour-broken', ({ id }) => (broken = id)),
+				bus.on('enemy:hit', ({ id, kind, amount, remaining, position, direction, shrugged }) => {
+					lastBlow = direction;
 					if (kind === 'swarm') return;
-					play(shrugged && remaining > 0 ? 'shrugged' : 'enemyHit', position, direction);
+					const broke = broken === id;
+					broken = null;
+					const recipe = broke ? 'armourBroken' : shrugged && remaining > 0 ? 'shrugged' : amount >= HEAVY_DAMAGE ? 'enemyHitHeavy' : 'enemyHit';
+					// A killing blow gets the kill's mark, which comes right after.
+					play(recipe, position, direction, 1, { mark: broke || remaining > 0 });
 				}),
 				// magic/'s Ember: burns leave a scorch, which generation/ and the next heir see.
 				bus.on('spell:attack', ({ origin, direction, burns }) => {
 					if (burns) play('ember', origin, direction);
 				}),
 				bus.on('enemy:died', ({ kind, roomId, position }) => {
-					if (kind === 'swarm') play('swarmDied', position, UP, smashShare(), { roomId });
-					else play('enemyDied', position, UP, 1, { roomId });
+					if (kind === 'swarm') play('swarmDied', position, lastBlow, smashShare(), { roomId });
+					else play('enemyDied', position, lastBlow, 1, { roomId });
 				}),
-				bus.on('player:damaged', ({ position }) => play('playerDamaged', position)),
+				bus.on('player:damaged', ({ position, sourceId }) => {
+					const from = ctx.entities.damageables.get(sourceId)?.position();
+					play('playerDamaged', position, from ? away(from, position) : UP);
+				}),
+				// The last blow the shield can take splits it.
+				bus.on('gift:blocked', ({ left, position, direction: blow = UP }) => {
+					// Set back by what `contact` brings forward, so the mark sits on the boards and not past whoever struck them.
+					play('blocked', { x: position.x + blow.x * 0.3, y: position.y, z: position.z + blow.z * 0.3 }, blow, 1, { debrisScale: left > 0 ? 1 : 3 });
+				}),
 				bus.on('player:died', ({ roomId, position }) => play('playerDied', position, UP, 1, { roomId })),
 				// Dust kicks out behind the heir.
 				bus.on('player:dash', ({ from, direction }) => play('dash', from, { x: -direction.x, y: 0, z: -direction.z })),
@@ -223,7 +267,8 @@ export function createJuiceSystem(): GameSystem {
 				trauma: shake.trauma,
 				shakeOffset: { ...shake.offset },
 				shakeMultiplier: shakeMultiplier(),
-				reducedMotion,
+				reducedMotion: prefersReducedMotion(),
+				marks: marks.showing,
 				debris: debris.count,
 				sparks: sparks.count,
 				flash: sparks.flashIntensity,
@@ -234,18 +279,38 @@ export function createJuiceSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			// Real time, so all of this keeps moving through hit-stop.
-			shake.update(realDt, shakeMultiplier());
+			const frozen = ctx.time.inHitStop;
+			pauses.update(realDt);
+			shake.update(realDt, shakeMultiplier(), frozen);
 			sparks.update(realDt);
+			marks.update(realDt, frozen);
 			debris.sync(realDt);
+			if (warm > 0) {
+				// Through the real draw, whatever passes that goes through, on the frames a load hides.
+				const on = --warm > 0;
+				marks.warm(on);
+				debris.warm(on);
+				sparks.warm(on);
+				scuffs.warm(on);
+			}
 		},
 		dispose() {
 			for (const off of offs) off();
 			debris.dispose();
 			sparks.dispose();
+			marks.dispose();
 			scuffs.dispose();
-			ctx.scene.remove(debris.group, sparks.mesh, sparks.light, scuffs.group);
+			ctx.scene.remove(debris.group, sparks.mesh, sparks.puffs, sparks.light, marks.group, scuffs.group);
 		},
 	};
+}
+
+/** Unit XZ from `from` to `to`; straight up when they share a spot. */
+function away(from: Vec3, to: Vec3): Vec3 {
+	const x = to.x - from.x;
+	const z = to.z - from.z;
+	const l = Math.hypot(x, z);
+	return l < 1e-4 ? UP : { x: x / l, y: 0, z: z / l };
 }
 
 const round2 = (n: number) => Math.round(n * 100) / 100;

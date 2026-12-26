@@ -43,6 +43,34 @@ function setup(devicePixelRatio?: number) {
 	return { bus, rec, state, advance, startRun, die, run: (i: number) => rec.session.runs[i]! };
 }
 
+describe('coming home for good (#589)', () => {
+	it('records the offer, each answer, the shield, the wait at Continue and the blows it turned', () => {
+		const { bus, advance, startRun, run } = setup();
+		const look = { seed: 1, age: 'old', params: {} } as unknown as GameEvents['home:fire']['giver'];
+		startRun(1);
+		advance(4000);
+		bus.emit('loot:banked', { amount: 260, bankTotal: 260 });
+		bus.emit('home:offered', { generation: 1 });
+		bus.emit('home:asked', { generation: 1, coins: 260 });
+		bus.emit('home:answered', { generation: 1, stay: false });
+		advance(1000);
+		bus.emit('home:asked', { generation: 1, coins: 300 });
+		bus.emit('loot:banked', { amount: 40, bankTotal: 300 });
+		bus.emit('home:answered', { generation: 1, stay: true });
+		bus.emit('home:fire', { giver: look, heir: look, tier: 2, seconds: 11, still: false });
+		expect(run(0).continued).toBe(false);
+		advance(11_000);
+		bus.emit('run:ended', { runId: 'x', cause: 'banked', durationMs: 5000 });
+		advance(3000);
+		bus.emit('run:continue', { generation: 2 });
+		expect(run(0)).toMatchObject({ cause: 'banked', death: null, continued: true, deathToContinueMs: 14_000 });
+		expect(run(0).home).toEqual({ offeredMs: 4000, asked: 2, wentOn: 1, stayed: { msIntoRun: 5000, coins: 300, tier: 2 }, blowsTurned: 0 });
+		startRun(2);
+		bus.emit('gift:blocked', { left: 1, position: vec3() });
+		expect(run(1).home).toMatchObject({ asked: 0, stayed: null, blowsTurned: 1 });
+	});
+});
+
 describe('TelemetryRecorder', () => {
 	it('records a run: rooms with time in each, death spot, loot carried vs banked', () => {
 		const { bus, state, advance, startRun, die, run } = setup();

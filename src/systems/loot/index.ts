@@ -109,6 +109,12 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
 	}
 
+	/** Everything carried goes home with an heir who stays there for good (#589), loose coins too. */
+	function bankAll(): void {
+		ctx.run.pouch += coins.drain();
+		if (ctx.run.pouch > 0) bank();
+	}
+
 	function registerBank(id: RoomId, stateId: string): void {
 		const room = ROOMS[id];
 		const state = room?.states[stateId] ?? room?.states.base;
@@ -300,6 +306,7 @@ export function createLootSystem(): GameSystem {
 					relicBonus = mods.relicBonus;
 				}),
 				c.bus.on('pouch:spend', spend),
+				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });

@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { newRunState, type Damageable, type HitInfo } from '@core/entities';
 import type { Team, Vec3 } from '@core/types';
 import { ROOMS, START_ROOM } from '../world/rooms';
-import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, canHit, dashDamage, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
+import { DASH_REACH, DASH_SMASH, HURT_IFRAMES, SHIELD_MIN, canHit, dashDamage, dashSmashes, directionXZ, heirInvulnerable, knockbackDirection, overlaps } from './rules';
 
 /** The village and the rooms through its doors: a walk home from one of these is a door-hop, not a trip (#239). */
 const NEAR_HOME = new Set([START_ROOM, ...(ROOMS[START_ROOM]?.doors.map((d) => d.to) ?? [])]);
@@ -57,12 +57,34 @@ export function createCombatSystem(): GameSystem {
 			const amount = target.kind === 'player' ? a.damage * ctx.settings.get().damageTaken : a.damage;
 			// Damage-taken assist at 0: no hurt, no i-frames, no hurt fx.
 			if (amount <= 0) continue;
-			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p, ...(a.dashStrike && { dashStrike: true as const }) });
+			applyHit(target, { attackerId: a.attackerId, amount, direction, knockback: a.knockback, position: p, ...(a.dashStrike && { dashStrike: true as const }) }, a.damage);
 		}
 	}
 
-	function applyHit(target: Damageable, swung: HitInfo): void {
+	/** The shield an heir was given (#589) turns the whole blow. False when there is none, it has split, or the hit is too small for it. */
+	function shieldTurns(target: Damageable, hit: HitInfo, force: number): boolean {
+		const { bus, kingdom } = ctx;
+		if (target.kind !== 'player' || force < SHIELD_MIN || !((kingdom.get().gift?.left ?? 0) > 0)) return false;
+		let left = 0;
+		kingdom.update((s) => void (left = --s.gift!.left));
+		// Saved now, so a reload doesn't mend it.
+		kingdom.save();
+		iframes = HURT_IFRAMES;
+		target.onHit?.({ ...hit, amount: 0 });
+		// The blow still landed on something: a bolt is spent on it.
+		bus.emit('combat:hit', { attackerId: hit.attackerId, targetId: target.id, team: target.team, amount: 0, position: hit.position });
+		bus.emit('gift:blocked', { left, position: hit.position, direction: hit.direction });
+		// A thud on boards, as on a hit an enemy shrugs off; breaking wood when it splits.
+		bus.emit('fx:impact', { position: hit.position, strength: 1.2, kind: 'land' });
+		bus.emit('fx:hitstop', { frames: 3 });
+		if (left === 0) bus.emit('fx:sound', { cue: 'smash-crate', position: hit.position });
+		return true;
+	}
+
+	/** `force`: the attack's own damage, before the damage-taken assist. */
+	function applyHit(target: Damageable, swung: HitInfo, force = swung.amount): void {
 		const { bus } = ctx;
+		if (shieldTurns(target, swung, force)) return;
 		const hit = target.soak ? { ...swung, amount: target.soak(swung) } : swung;
 		target.health = Math.max(0, target.health - hit.amount);
 		const shrugged = target.onHit?.(hit) === 'shrugged';

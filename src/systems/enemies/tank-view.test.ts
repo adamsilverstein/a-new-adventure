@@ -1,4 +1,5 @@
 import { Box3, Mesh, type Object3D } from 'three';
+import { STROKE_ORDER } from '@art/strokes';
 import { describe, expect, it } from 'vitest';
 import { createBrain, type Brain } from './ai';
 import { createTankView, poseFor, type TankView } from './tank-view';
@@ -40,7 +41,7 @@ describe('the tank\'s view', () => {
 
 	it('fills the ground where the slam lands, and is full as it does', () => {
 		const { view } = posed('telegraph');
-		const rings = () => meshes(view.group).filter((m) => shown(m) && m.position.z > 1.2 && m.position.y < 0.05);
+		const rings = () => meshes(view.group).filter((m) => shown(m) && m.position.z > 1.2 && m.position.y < 0.1);
 		expect(rings()).toHaveLength(0);
 		view.setTelegraph(1);
 		// An heir whose middle is outside the rim is not touched.
@@ -53,7 +54,7 @@ describe('the tank\'s view', () => {
 	it('wears its boat in worse repair after each break, down to the ribs', () => {
 		const { view, brain } = posed('open');
 		// The hull has the only bodies over a hundred triangles hanging off the hinge, one of three shown.
-		const hulls = () => view.group.children[0]!.children.at(-1)!.children[0]!.children.slice(0, 3).map((h) => h.visible);
+		const hulls = () => view.group.children[0]!.children[0]!.children.at(-1)!.children[0]!.children.slice(0, 3).map((h) => h.visible);
 		expect(hulls()).toEqual([true, false, false]);
 		for (const [breaks, want] of [[1, [false, true, false]], [2, [false, false, true]], [5, [false, false, true]]] as const) {
 			view.breakOpen({ x: 1, z: 0 }, breaks);
@@ -76,8 +77,34 @@ describe('the tank\'s view', () => {
 		expect(frames).toBeLessThan(60);
 	});
 
+	it('rocks when struck bare, stands firm when its boat takes the hit, and is thrown by the last one', () => {
+		const lean = (hit: (v: TankView) => void) => {
+			const { view } = posed('open');
+			hit(view);
+			view.animate(1 / 60, 1, true);
+			return Math.abs(view.group.children[0]!.rotation.x) + Math.abs(view.group.children[0]!.rotation.z);
+		};
+		const blow = { x: 1, z: 0, knockback: 6 };
+		expect(lean((v) => v.flash(blow))).toBeGreaterThan(0.2);
+		expect(lean((v) => v.shrug())).toBe(0);
+		const { view } = posed('open');
+		view.die(blow, 0.8);
+		let dusty = false;
+		while (view.animate(1 / 60, 1)) dusty ||= view.dust;
+		expect(view.group.position.x).toBeCloseTo(0.8);
+		expect(dusty).toBe(true);
+	});
+
 	it('is never faded by the camera cutaway', () => {
 		const { view } = posed('telegraph');
 		for (const m of meshes(view.group)) if (!(m.material as { transparent?: boolean }).transparent) expect(m.userData.noCutaway, m.name).toBe(true);
+	});
+
+	it('draws its warnings over the fight\'s strokes and clear of a stream\'s water', () => {
+		const view = createTankView(TUNING.tank);
+		view.setTelegraph(0.5);
+		const flat = view.group.children.filter((o) => o.visible && o.renderOrder > STROKE_ORDER);
+		expect(flat).toHaveLength(4);
+		for (const o of flat) expect(o.position.y).toBeGreaterThan(0.04);
 	});
 });

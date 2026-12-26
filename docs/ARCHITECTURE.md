@@ -118,6 +118,9 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Group | Events | Emitted by |
 |---|---|---|
 | Run | `run:started`, `run:ended`, `generation:started` | generation |
+| Coming home | `home:offered`, `home:asked`, `home:answered`, `home:fire` | generation |
+| The family shield | `gift:blocked` | combat |
+| Bank requests | `bank:request` | anyone; loot consumes |
 | Intro | `intro:finished` | hud |
 | Player | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` | player |
 | Damage | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` | combat |
@@ -141,7 +144,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
-Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
+Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`. An heir who stays home (#589) goes `home:asked` -> `home:answered` -> `bank:request` -> `home:fire` -> `run:ended` (cause `banked`), then on as after a death.
 
 Requests, as in M1: `player:cast` is a request magic/ may refuse (cooldown); `spell:attack` is resolved by combat/ like `player:attack`; `cinematic:request` is played by camera/, and player/ drops control between `cinematic:started` and `cinematic:ended`; with the optional `skipAfterMs`, an attack, interact or dash press after that time skips to the camera's return (pause never skips).
 
@@ -157,13 +160,14 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
   rooms: { [roomId]: { stateId, changedInGeneration, visited, cleared: propId[], scuffs: Scuff[] } },
   bank,                                // banked coins
   inheritedChest: { itemId, note: { text, author } | null, opened },
+  gift?: { kind: 'shield', tier, left, from },   // from an heir who came home; replaced or removed at every handoff (generation/, combat/)
   relics: [{ id, roomId, position, coins, generation, heirName }],
   items: string[],                     // distinct item ids the family owns; copies are counted from finds (magic/)
   finds: [{ itemId, generation, heirName, roomId, source }],          // every find, in order (magic/)
   stashes: [{ id, roomId, propId, itemId, position, hiddenBy: { name, generation, look }, opensFrom, opened }],  // ancestor chests (generation/)
   guardians: { [guardianId]: { met: number[], fought, spared, slain, lastOutcome, disposition } },  // (guardian/)
   seals: { [sealId]: { broken, generation, heirName, outcome } },    // (guardian/)
-  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost, look?, changes?: [{ roomId, from, to, reason }], finds?: itemId[] }],
+  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost, look?, changes?: [{ roomId, from, to, reason }], finds?: itemId[], gift?: { tier, to } }],
   systems: { [systemId]: unknown },    // private per-system slices
 }
 ```

@@ -1263,3 +1263,39 @@
 		font-size: 1em;
 	}
 }
+
+/* The shield an heir was given (#589): a mark for each blow it can still turn. */
+.hud-shield {
+	display: flex;
+	gap: 0.25em;
+	color: #d9b27a;
+}
+
+.hud-shield[hidden] {
+	display: none;
+}
+
+.hud-shield-pip {
+	inline-size: 1.5em;
+	block-size: 1.5em;
+	fill-rule: evenodd;
+	stroke: #2a180e;
+	stroke-width: 1.2;
+	filter: drop-shadow(0 0.06em 0.08em #000);
+}
+
+.hud-shield-split {
+	animation: hud-shield-split 0.7s ease-in forwards;
+}
+
+@keyframes hud-shield-split {
+	30% {
+		scale: 1.25;
+		opacity: 1;
+	}
+
+	to {
+		translate: 0 0.5em;
+		opacity: 0;
+	}
+}

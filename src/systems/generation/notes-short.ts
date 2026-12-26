@@ -128,7 +128,7 @@ const LINES: Record<RoomId, Record<string, readonly [Rank, string]>> = {
 	},
 	weir: {
 		flooded: ['danger', 'The pond spilled over and cut the landing in two.'],
-		collapsed: ['open', 'The boards broke and jammed. Walk over to the west bank.'],
+		collapsed: ['open', 'The boards jammed. Walk over to the west bank.'],
 	},
 	'otter-holt': {
 		flooded: ['danger', 'The stream has split. Two dashes to the far side.'],

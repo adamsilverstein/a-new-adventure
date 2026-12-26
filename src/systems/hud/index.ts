@@ -187,7 +187,7 @@ export function createHudSystem(): GameSystem {
 	let lastGen = '';
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
-	/** Real seconds since the heir fell, or -1. A press after a moment goes straight to the next heir's card. */
+	/** Real seconds since the heir fell, or -1. */
 	let fallTime = -1;
 	let noteLeft = 0;
 	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
@@ -432,6 +432,15 @@ export function createHudSystem(): GameSystem {
 			showChronicle(null);
 			showTurn(null);
 		}
+	}
+
+	/** "<heir> has fallen", then the dark behind it, on whichever half of the screen the heir isn't. */
+	function drawFall(): void {
+		const { words, dark } = ctx.time.fall;
+		const at = ctx.entities.player?.position;
+		if (words === 0 && at) death.dataset.side = projected.set(at.x, 0, at.z).project(ctx.camera).y < -0.1 ? 'top' : 'bottom';
+		veil.style.setProperty('--words', words.toFixed(3));
+		veil.style.setProperty('--dark', dark.toFixed(3));
 	}
 
 	function showPrompt(): void {
@@ -808,6 +817,7 @@ export function createHudSystem(): GameSystem {
 				veil.hidden = false;
 				veil.dataset.mode = 'death';
 				fallTime = 0;
+				drawFall();
 				spoken.now(deathName.textContent);
 			});
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -1084,6 +1094,7 @@ export function createHudSystem(): GameSystem {
 			}
 			if (fallTime >= 0) {
 				fallTime += realDt;
+				drawFall();
 				if (fallTime >= CARD_SKIP_AFTER && (pressed || padPressed)) {
 					fallTime = -1;
 					ctx.bus.emit('heir:hurried', {});

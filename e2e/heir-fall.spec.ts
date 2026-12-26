@@ -5,6 +5,7 @@ import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 type Hook = GameHook & {
 	bus: { on(type: string, fn: () => void): void };
+	camera: { position: { y: number } };
 	juice: { fall: { on: boolean; slow: number; drained: number } };
 	ctx: { renderer: { info: { programs: { cacheKey: string; type: string }[] } }; time: { slow: number } };
 };
@@ -88,18 +89,17 @@ for (const calm of [false, true]) {
 			const g = window.__game as Hook;
 			const known = new Set(g.ctx.renderer.info.programs.map((p) => p.cacheKey));
 			g.do('damagePlayer', 99);
-			window.__run(66);
-			// Held where 1.1 s of the page's own clock would have it: the test's frames take no time.
-			for (const a of document.getAnimations()) {
-				a.pause();
-				a.currentTime = 1100;
-			}
-			return { fall: g.juice.fall, veil: Number(getComputedStyle(document.querySelector('.hud-veil')!).opacity), built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
+			const far = g.camera.position.y;
+			window.__run(57);
+			return { fall: g.juice.fall, words: Number(getComputedStyle(document.querySelector('.hud-death')!).opacity), closer: far - g.camera.position.y, built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
 		});
 		expect(seen.built).toEqual([]);
 		expect(seen.fall).toMatchObject({ on: true, drained: 1 });
 		expect(seen.fall.slow).toBeLessThan(0.5);
-		expect(seen.veil).toBe(0);
+		expect(seen.words).toBe(0);
+		// With less motion the camera stays where it is.
+		if (calm) expect(Math.abs(seen.closer)).toBeLessThan(0.5);
+		else expect(seen.closer).toBeGreaterThan(6);
 		const fallen = await colours(page);
 		expect(fallen.coloured).toBeLessThan(0.02);
 		expect(fallen.red).toBeGreaterThan(20);
@@ -129,13 +129,54 @@ async function framesToCard(page: Page, kingdom: string, at: number | null): Pro
 
 test('left alone, the fall is watched and then the card comes', async ({ page }) => {
 	const frames = await framesToCard(page, 'fall-left', null);
-	expect(frames).toBeGreaterThan(150);
-	expect(frames).toBeLessThan(210);
+	// Two seconds and the blow's pause, as long as the black screen it replaced.
+	expect(frames).toBeGreaterThan(110);
+	expect(frames).toBeLessThanOrEqual(132);
 });
 
 test('a press goes past it, but not one from the fight that ended', async ({ page }) => {
-	expect(await framesToCard(page, 'fall-early', 5)).toBeGreaterThan(150);
+	expect(await framesToCard(page, 'fall-early', 5)).toBeGreaterThan(110);
 	expect(await framesToCard(page, 'fall-press', 45)).toBeLessThan(55);
+});
+
+test('waits while the game is paused', async ({ page }) => {
+	await byHand(page);
+	await gotoGame(page, '/?seed=1&fresh=1&kingdom=fall-pause&renderer=none');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+	await takeOver(page);
+	const seen = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const words = () => Number(getComputedStyle(document.querySelector('.hud-death')!).opacity);
+		const now = () => ({ drained: g.juice.fall.drained, words: words(), generation: g.generation });
+		g.do('damagePlayer', 99);
+		window.__run(30);
+		g.do('openMenu');
+		window.__run(2);
+		const paused = now();
+		window.__run(400);
+		const later = now();
+		g.do('closeMenu');
+		window.__run(60);
+		return { paused, later, resumed: now() };
+	});
+	expect(seen.paused.drained).toBeGreaterThan(0.1);
+	expect(seen.later).toEqual(seen.paused);
+	expect(seen.resumed).toMatchObject({ drained: 1, words: 1, generation: 1 });
+});
+
+test('the next heir brings the colour back', async ({ page }) => {
+	await byHand(page);
+	await bootGame(page, 'fall-wake', 'room=stag-approach');
+	await takeOver(page);
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.do('damagePlayer', 99);
+		for (let i = 0; i < 300 && g.generation === 1; i++) window.__run(1);
+		window.__run(4);
+	});
+	expect((await colours(page)).coloured).toBeLessThan(0.1);
+	await page.evaluate(() => window.__run(80));
+	expect((await colours(page)).coloured).toBeGreaterThan(0.3);
 });
 
 test.describe('on a phone', () => {

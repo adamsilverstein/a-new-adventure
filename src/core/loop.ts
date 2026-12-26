@@ -1,3 +1,5 @@
+import { Fall } from './fall';
+
 /**
  * Fixed-timestep loop. Simulation runs at `stepHz` in scaled game time; render
  * runs once per animation frame with an interpolation alpha.
@@ -19,8 +21,8 @@ export class GameTime {
 	readonly fixedDt: number;
 	/** Game-speed multiplier from settings (0.25-1.5). */
 	speed = 1;
-	/** Slow motion on top of `speed`, 0-1 (juice/'s, for the heir's fall). Steps taken by hand ignore it, as they do `speed`. */
-	slow = 1;
+	/** The heir's death, which slows time on top of `speed`. juice/ starts and ends it. */
+	readonly fall = new Fall();
 	/** Simulation time elapsed, scaled, in seconds. */
 	elapsed = 0;
 	/** Fixed steps simulated so far. */
@@ -34,6 +36,11 @@ export class GameTime {
 	/** Freeze simulation for `frames` fixed steps (2-4 for a hit). Overlapping calls take the longest. */
 	hitStop(frames: number): void {
 		this.hitStopRemaining = Math.max(this.hitStopRemaining, frames * this.fixedDt);
+	}
+
+	/** Slow motion on top of `speed`, 0-1. Steps taken by hand ignore it, as they do `speed`. */
+	get slow(): number {
+		return this.fall.slow;
 	}
 
 	get inHitStop(): boolean {
@@ -90,6 +97,7 @@ export class FixedLoop {
 		this.lastMs = nowMs;
 		this.callbacks.beginFrame?.(realDt * 1000);
 
+		this.time.fall.update(realDt * this.time.speed);
 		const simReal = this.time.consumeHitStop(realDt);
 		this.accumulator += simReal * this.time.speed * this.time.slow;
 		const dt = this.time.fixedDt;

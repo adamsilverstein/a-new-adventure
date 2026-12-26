@@ -1,7 +1,9 @@
 import type { GameContext, GameSystem } from '@core/context';
+import type { PlayerHandle } from '@core/entities';
+import { prefersReducedMotion } from '@core/motion';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
-import { Cinematic, gamePose, posePosition } from './cinematic';
+import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
 import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
 
@@ -10,6 +12,11 @@ const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
 
 /** Points on a kneeling guardian to keep in sight: metres to its side, up, and ahead. Its middle low and high, each side, its tail, its neck and a stag's lowered antlers. */
 const KNEELING = [[0, 0.6, 0], [0, 2, 0], [1.2, 0.7, 0], [-1.2, 0.7, 0], [0, 0.7, -1.4], [0, 0.6, 1.7], [0.8, 0.5, 2.8], [-0.8, 0.5, 2.8]] as const;
+
+/** The heir's death (#637): how close the camera comes, and how far below the body it looks, so there is room for the words. */
+const FALL_VIEW = { distance: 6, below: 0.6, pitchDeg: 52 } as const;
+/** From a fallen heir's feet to the middle of them and to their head, metres. */
+const FALLEN_AT = [0.8, 1.5] as const;
 
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;
@@ -42,6 +49,11 @@ export function createCameraSystem(): GameSystem {
 		let z = player.position.z + lead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		return desired.set(x, 0, z);
+	}
+
+	function fallenPose({ position: p, facing: f }: PlayerHandle): CameraPose {
+		const { distance, below, pitchDeg } = FALL_VIEW;
+		return { focus: { x: p.x + f.x * FALLEN_AT[0], y: 0, z: p.z + f.z * FALLEN_AT[0] + below }, pitchDeg, distance };
 	}
 
 	return {
@@ -97,8 +109,12 @@ export function createCameraSystem(): GameSystem {
 			} else {
 				focus.lerp(want, 1 - Math.exp(-FOLLOW_RATE * realDt));
 			}
-			if (cinematic) {
-				const pose = cinematic.pose(gamePose(focus));
+			const { on, near } = ctx.time.fall;
+			const player = ctx.entities.player!;
+			if (cinematic || near > 0) {
+				let pose: CameraPose = gamePose(focus);
+				if (cinematic) pose = cinematic.pose(pose);
+				if (near > 0 && !prefersReducedMotion()) pose = blendPose(pose, fallenPose(player), near);
 				const at = posePosition(pose);
 				ctx.camera.position.set(at.x, at.y, at.z);
 				ctx.camera.lookAt(lookAt.set(pose.focus.x, pose.focus.y, pose.focus.z));
@@ -107,10 +123,12 @@ export function createCameraSystem(): GameSystem {
 				ctx.camera.lookAt(focus);
 			}
 
-			const player = ctx.entities.player!;
 			const p = player.object.getWorldPosition(targets[0]!);
-			targets[0]!.set(p.x, 0.6, p.z);
+			const { facing: f } = player;
 			targets[1]!.set(p.x, 1.7, p.z);
+			targets[0]!.set(p.x, 0.6, p.z);
+			// Lying down, it is their length along the ground that has to be seen.
+			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
 			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld);
 			player.behindFigure = cutaway.figureCut;
 

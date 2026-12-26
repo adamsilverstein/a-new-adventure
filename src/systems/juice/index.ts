@@ -4,7 +4,6 @@ import type { Rng } from '@core/rng';
 import type { RoomId, Vec3 } from '@core/types';
 import { Drain } from '@art/look/drain';
 import { Debris } from './debris';
-import { Fall } from './fall';
 import { Marks } from './marks';
 import { PauseBudget } from './pause';
 import {
@@ -46,7 +45,6 @@ export function createJuiceSystem(): GameSystem {
 	let sparks: Sparks;
 	const marks = new Marks();
 	const pauses = new PauseBudget();
-	const fall = new Fall();
 	let drain: Drain | null = null;
 	/** Frames left to draw an empty one of each effect for, so no shader is built mid-fight. */
 	let warm = 0;
@@ -177,11 +175,6 @@ export function createJuiceSystem(): GameSystem {
 		}
 	}
 
-	function endFall(): void {
-		fall.end();
-		ctx.time.slow = 1;
-	}
-
 	function showRoom(roomId: RoomId): void {
 		debris.clear();
 		sparks.clear();
@@ -259,11 +252,11 @@ export function createJuiceSystem(): GameSystem {
 				}),
 				bus.on('player:died', ({ roomId, position }) => {
 					play('playerDied', position, UP, 1, { roomId });
-					fall.start();
+					c.time.fall.start();
 				}),
-				bus.on('heir:hurried', () => fall.hurry()),
-				bus.on('run:started', endFall),
-				bus.on('kingdom:reset', endFall),
+				bus.on('generation:started', () => c.time.fall.handOver()),
+				bus.on('run:started', () => c.time.fall.wake()),
+				bus.on('kingdom:reset', () => c.time.fall.clear()),
 				// Dust kicks out behind the heir.
 				bus.on('player:dash', ({ from, direction }) => play('dash', from, { x: -direction.x, y: 0, z: -direction.z })),
 				bus.on('loot:dropped', ({ position }) => play('lootDropped', position)),
@@ -290,7 +283,7 @@ export function createJuiceSystem(): GameSystem {
 				flash: sparks.flashIntensity,
 				scuffs: scuffs.count,
 				sfx: { ...sounds },
-				fall: { on: fall.on, slow: fall.slow, drained: round2(fall.drained) },
+				fall: { on: c.time.fall.on, slow: c.time.slow, drained: round2(c.time.fall.drained) },
 				...stats,
 			}));
 			// Hand-stepped frames pass no real time, so a test that plays a whole fight has to hand it over.
@@ -300,10 +293,7 @@ export function createJuiceSystem(): GameSystem {
 			// Real time, so all of this keeps moving through hit-stop.
 			const frozen = ctx.time.inHitStop;
 			pauses.update(realDt);
-			// Nothing falls while the game is paused.
-			if (fall.on && ctx.time.speed > 0) fall.update(realDt);
-			ctx.time.slow = fall.slow;
-			const slowed = realDt * fall.slow;
+			const slowed = realDt * ctx.time.slow;
 			shake.update(realDt, shakeMultiplier(), frozen);
 			sparks.update(slowed);
 			marks.update(slowed, frozen);
@@ -321,7 +311,8 @@ export function createJuiceSystem(): GameSystem {
 			const heir = ctx.entities.player?.object;
 			if (!drain || !heir) return;
 			// Also at no strength on a room's first frames, so a death builds no shader.
-			if (fall.on || warm > 0) drain.render(ctx.camera, heir, fall.drained, prefersReducedMotion());
+			const { drained } = ctx.time.fall;
+			if (drained > 0 || warm > 0) drain.render(ctx.camera, heir, drained, prefersReducedMotion());
 		},
 		dispose() {
 			for (const off of offs) off();

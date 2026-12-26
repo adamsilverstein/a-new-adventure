@@ -94,7 +94,7 @@ describe('generation lifecycle', () => {
 		s.step(0.1);
 		expect(s.kingdom.get().generation).toBe(1);
 		s.bus.emit('player:died', died());
-		s.step(0.5);
+		s.step(HANDOFF_DELAY_S / 2);
 		expect(s.kingdom.get().generation).toBe(1);
 		s.bus.emit('heir:hurried', {});
 		s.step(0.1);
@@ -504,7 +504,7 @@ describe('the run across a reload (#392)', () => {
 		first.bus.emit('game:ready', { seed: 5 });
 		first.step(3);
 		first.bus.emit('player:died', died());
-		first.step(1);
+		first.step(HANDOFF_DELAY_S / 2);
 		first.kingdom.save();
 		const s = setup(first.storage);
 		s.bus.emit('game:ready', { seed: 5 });

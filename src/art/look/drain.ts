@@ -30,9 +30,10 @@ void main() {
 	float d = length((vUv - at) * vec2(aspect, 1.0));
 	float drained = even >= 0.0 ? even : step(front + bayer4(p) * edge, d);
 	float light = dot(c, vec3(0.3, 0.59, 0.11));
-	vec3 ink = mix(vec3(0.035, 0.035, 0.07), vec3(0.8, 0.8, 0.84), light);
-	// The cape and sash, told by the colour they were made in: a red roof or a warning ring goes grey with the rest.
 	vec4 heir = texture2D(tHeir, vUv);
+	// The world goes dim as well as grey, its bright doorways too, and the heir stays light on it.
+	vec3 ink = mix(vec3(0.035, 0.035, 0.07), vec3(0.8, 0.8, 0.84), min(light * mix(0.5, 1.2, heir.a), 1.0));
+	// The cape and sash, told by the colour they were made in: a red roof or a warning ring goes grey with the rest.
 	// By how little green and blue is in it, as auburn hair is nearly as red.
 	float red = heir.a * step(0.15, heir.r) * (1.0 - smoothstep(0.085, 0.12, max(heir.g, heir.b) / max(heir.r, 0.01)));
 	vec3 kept = vec3(1.0, 0.16, 0.15) * min(c.r * 1.15, 1.0);

@@ -26,6 +26,10 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
 
+## The heir's death (#637)
+
+Over the first second of `ctx.time.fall` the camera comes in from wherever it is to 6 m from the body, which player/ has dropped clear of walls and foes (`fall-way.ts`). It looks a little below them, so hud/'s words fit under. It runs on real time, not steps: at a quarter speed a step comes only every fourth frame. With `prefers-reduced-motion` it stays put.
+
 ## Cinematics
 
 Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch (`cinematic.ts`) over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.

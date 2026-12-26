@@ -19,6 +19,11 @@ const OVER_TIME = 0.4;
  * steps: about 6 m from the game camera, past the top of a raised club. Only the depth moves, so nothing shifts on screen.
  */
 const LIFT_UNITS = -60000;
+/** Game seconds a dying heir takes to reach the ground, and then the cape. Both are seen at a quarter of the speed. */
+const FALLS_IN = 0.18;
+const CAPE_SETTLES = 0.24;
+/** How far the cape billows, radians. */
+const CAPE_LIFT = 0.9;
 const FLASH_TIME = 0.05;
 /** Length of the speed lines at full stretch, metres, and how fast they catch up once the dash ends. */
 const LINES = { length: 2.8, catchUp: 26 } as const;
@@ -36,6 +41,7 @@ const CROSSFADE = 0.08;
 export const HEIR_SCALE = 1.15;
 
 const ROLL = new Quaternion();
+const X_AXIS = new Vector3(1, 0, 0);
 const Z_AXIS = new Vector3(0, 0, 1);
 
 /** One-shot clips layered over the idle and walk blend. */
@@ -152,6 +158,8 @@ export class HeirVisual {
 	private flashLeft = 0;
 	private fallen = 0;
 	dead = false;
+	/** Seconds since the body came to rest. */
+	private lain = 0;
 
 	constructor() {
 		this.rig.name = 'heir-rig';
@@ -446,6 +454,16 @@ export class HeirVisual {
 		this.idle.setEffectiveWeight((1 - this.moving) * (1 - over));
 		this.walk.setEffectiveWeight(this.moving * (1 - over));
 		this.model.mixer.update(dt);
+		if (this.dead) this.drawCape(dt);
+	}
+
+	/** The cape goes up as the heir goes down, and comes to rest last, after one slow flutter. */
+	private drawCape(dt: number): void {
+		this.lain = this.fallen < 1 ? 0 : this.lain + dt;
+		const u = Math.min(1, this.lain / CAPE_SETTLES);
+		const lift = this.fallen < 1 ? CAPE_LIFT * this.fallen : CAPE_LIFT * (1 - u) ** 2 * (0.55 + 0.45 * Math.cos(u * Math.PI * 3));
+		const { rest, bones } = this.model!.rig;
+		bones.Cape.quaternion.copy(rest.Cape.quaternion).multiply(ROLL.setFromAxisAngle(X_AXIS, lift));
 	}
 
 	/**
@@ -492,7 +510,7 @@ export class HeirVisual {
 		this.flashLeft = Math.max(0, this.flashLeft - dt);
 		this.material?.emissive.setScalar(this.flashLeft > 0 ? 0.9 : 0);
 
-		if (this.dead) this.fallen = Math.min(1, this.fallen + dt * 4);
+		if (this.dead) this.fallen = Math.min(1, this.fallen + dt / FALLS_IN);
 		// Slow to tip, then quick to the ground.
 		this.turn.rotation.x = this.fallen * this.fallen * (Math.PI / 2) * 0.95 + RUN_LEAN * this.moving * Math.min(1, speed / 7) * (1 - this.fallen);
 

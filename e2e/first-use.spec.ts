@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test, type GameHook } from './game';
+import { newKingdom } from '../src/core/kingdom';
+import { expect, gotoGame, test, type GameHook } from './game';
 
 /**
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
@@ -21,7 +22,6 @@ type Hook = GameHook & {
 	ctx: {
 		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
-		kingdom: { get(): { gift?: unknown } };
 		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
 		entities: {
 			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
@@ -30,7 +30,7 @@ type Hook = GameHook & {
 	};
 };
 interface Tools {
-	/** Play `n` steps of 1/60 s, drawing every third: CI draws in software, and nothing in a fight shows for less. */
+	/** Play `n` steps of 1/60 s, drawing every third: nothing in a fight shows for less. */
 	tick(n?: number): void;
 	/** Play until `done`, for ten seconds of game time at most; false if it never was. */
 	until(done: () => boolean): boolean;
@@ -53,9 +53,13 @@ declare global {
 	}
 }
 
-/** Frames come only when the test asks, so a slow machine draws the same ones. A small window: the shaders are the same. */
+/**
+ * Frames come only when the test asks, so a slow machine draws the same ones. The renderer does all its work but the
+ * last step: no pixels are filled, which took CI, drawing in software, over a minute a test. Shaders are built the same.
+ */
 async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	await page.addInitScript(() => {
+		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
 		const real = window.requestAnimationFrame.bind(window);
 		let queue: FrameRequestCallback[] = [];
 		let manual = false;
@@ -77,7 +81,11 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 		};
 	});
 	await page.setViewportSize({ width: 320, height: 180 });
-	await bootGame(page, kingdom, `room=${room}`);
+	// The last heir left this one a shield. It comes with the save: a blow on it here would build what the test should see built.
+	const save = { ...newKingdom(kingdom, 1), generation: 2, heir: { name: 'Aldric', generation: 2 }, gift: { kind: 'shield', tier: 2, left: 2, from: 'Bryn' } };
+	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=${room}`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	// Let the frame in flight join the queue.
 	await page.evaluate(async () => {
 		window.__manual();
@@ -148,9 +156,7 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			},
 		};
 		window.__first = t;
-		// An heir with the family shield: it is drawn over the marks too. An earlier heir's gift, so it is on their arm before the fight.
-		g.ctx.kingdom.get().gift = { tier: 2, left: 2, from: 'Bryn' };
-		g.ctx.bus.emit('gift:blocked', { left: 2, position: { x: 0, y: 0, z: 0 } });
+		// The shield is drawn over the marks too.
 		let shield = false;
 		g.ctx.scene.traverse((o) => (shield ||= o.name === 'shield-over'));
 		if (!shield) t.missed.push('the shield');
@@ -159,7 +165,9 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 	});
 }
 
-const result = (page: Page) => page.evaluate(() => ({ built: window.__first.built, missed: window.__first.missed }));
+/** What was built in the fight, and proof that the renderer was at work: a room alone needs a couple of dozen shaders. */
+const result = (page: Page) =>
+	page.evaluate(() => ({ built: window.__first.built, missed: window.__first.missed, drew: (window.__game as Hook).ctx.renderer.info.programs.length > 10 }));
 
 for (const [area, room, x, z] of [
 	['forest', 'stag-approach', -2, 3.6],
@@ -216,7 +224,7 @@ for (const [area, room, x, z] of [
 			},
 			[x, z] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 
 	test(`the first of every blow, kill, spell and setting builds no shader: ${area}`, async ({ page }) => {
@@ -311,10 +319,11 @@ for (const [area, room, x, z] of [
 			},
 			[x, z] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }
 
+// Attacks and end in one go: what a fight has drawn by then decides which shaders are still there when it ends.
 for (const [name, room, heirZ] of [
 	['stag', 'guardian-glade', 4],
 	['troll', 'ruined-bridge', 1.8],
@@ -334,9 +343,7 @@ for (const [name, room, heirZ] of [
 				};
 				g.ctx.entities.player.teleport({ x: 0, y: 0, z: heirZ });
 				f.use('its attacks', () => {
-					for (let i = 0; i < 500; i += 3) {
-						f.tick();
-					}
+					f.tick(500);
 					return f.saw('enemy:telegraph');
 				});
 				f.use('it yields', () => {
@@ -358,6 +365,6 @@ for (const [name, room, heirZ] of [
 			},
 			[heirZ] as const,
 		);
-		expect(await result(page)).toEqual({ built: {}, missed: [] });
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }

@@ -81,6 +81,18 @@ const TELL_CAPTION_RANGE = 6;
 export type GoalTarget = NonNullable<GameEvents['goal:point']['target']>;
 
 /** What the system needs from the shared world while building a room. */
+/** The glowing ring on a sealed door `h` high. */
+function doorRune(h: number, mats: WorldMaterials): Mesh {
+	const rune = new Mesh(runeShape(Math.min(0.55, h * 0.3), 0.07, Math.min(0.9, h * 0.5)), mats.sealRune);
+	rune.receiveShadow = true;
+	return rune;
+}
+
+/** What the river shows first, for its shaders to be built before the heir gets there. */
+export function riverFirsts({ riverKit }: typeof RiverKit, mats: WorldMaterials): Object3D[] {
+	return [riverKit.water({ w: 2, d: 2 }).group, doorRune(2.9, mats)];
+}
+
 export interface BuildEnv {
 	ctx: GameContext;
 	mats: WorldMaterials;
@@ -618,7 +630,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			ring.name = 'door-seal-rune';
 			ring.position.set(0, h * 0.55, 0.27);
 			stone.add(ring);
-			mesh(runeShape(Math.min(0.55, h * 0.3), 0.07, Math.min(0.9, h * 0.5)), mats.sealRune, ring).castShadow = false;
+			ring.add(doorRune(h, mats));
 			if (!low) stone.traverse((o) => o instanceof Mesh && (o.userData.cutaway = { side: door.side }));
 			const bars = shut();
 			let opened = false;

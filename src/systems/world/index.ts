@@ -8,7 +8,8 @@ import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
-import { buildRoom, type BuiltRoom } from './build';
+import { CompileAhead } from '@core/compile-ahead';
+import { buildRoom, type BuiltRoom, riverFirsts } from './build';
 import { createReveal, revealSpots } from './glint';
 import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
@@ -86,6 +87,8 @@ export function createWorldSystem(): GameSystem {
 	let wading = 0;
 	/** The ground of the rooms next door, being worked out. */
 	let ahead: Generator<void> | null = null;
+	/** Shaders the heir hasn't met yet. */
+	let shaders: CompileAhead | null = null;
 	/** Whether grass has been kept off this room's interactables yet. */
 	let cleared = false;
 	/** Whether the current room was built with the river kit, for specs. */
@@ -93,7 +96,10 @@ export function createWorldSystem(): GameSystem {
 
 	function loadRiver(): Promise<void> {
 		riverLoading ??= import('@art/kit/river/index').then(
-			(m) => void (river = m),
+			(m) => {
+				river = m;
+				shaders?.add(...riverFirsts(m, mats));
+			},
 			// Offline or a failed chunk: the river rooms build with the forest's kit instead.
 			() => undefined,
 		);
@@ -199,7 +205,10 @@ export function createWorldSystem(): GameSystem {
 
 	/** This room's own grass comes first, and nothing while the screen is still fading. */
 	function lookAhead(): void {
-		if (!ahead || fade > 0 || built?.living?.stats().grown === false) return;
+		if (fade > 0 || built?.living?.stats().grown === false) return;
+		// Never in a fight. One thing a frame, and that is enough for the frame.
+		if (shaders?.waiting && !ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === room?.id)) return shaders.step();
+		if (!ahead) return;
 		const until = performance.now() + AHEAD_MS;
 		do {
 			if (ahead.next().done) ahead = null;
@@ -426,6 +435,7 @@ export function createWorldSystem(): GameSystem {
 			applyPalette(mats, c.settings.get().colourSafe);
 			c.scene.add(reveal.group);
 			clippings = new Clippings(c.rng.fork('world:clippings'));
+			if (c.renderer) shaders = new CompileAhead(c.renderer, c.scene, c.camera);
 			c.scene.add(clippings.mesh);
 			const still = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
 			const settle = () => {
@@ -499,6 +509,7 @@ export function createWorldSystem(): GameSystem {
 			}) as never);
 			c.debug.expose('reveal', () => ({ radius: revealRadius, lit: reveal.lit() }));
 			c.debug.expose('riverKitLoaded', () => river !== null);
+			c.debug.expose('shadersWaiting', () => shaders?.waiting ?? 0);
 			c.debug.expose('roomState', () => (room ? c.kingdom.room(room.id).stateId : null));
 			c.debug.expose('world', () =>
 				built && room

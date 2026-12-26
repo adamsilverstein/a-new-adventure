@@ -25,7 +25,7 @@ const mats = createMaterials();
 function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'build-test', 1);
-	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null } } as unknown as GameContext;
+	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
 	for (const [id, state] of Object.entries(opts.changed ?? {})) kingdom.room(id).stateId = state;
 	const def = ROOMS[roomId]!;
 	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit, ...opts.env }, def, def.states[stateId]!);
@@ -213,6 +213,21 @@ describe('buildRoom', () => {
 			expect(size.max.y - size.min.y, roomId).toBeGreaterThan(0.5);
 			room.dispose();
 		}
+	});
+
+	it('takes the goal star away while a guardian waits to be spared or slain', () => {
+		let choosing = false;
+		const { room } = build('guardian-glade', 'base', { env: { choosing: () => choosing } });
+		room.point({ doorId: 'north' });
+		room.animate(0, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		choosing = true;
+		room.animate(0.1, { x: 0, z: 0 });
+		expect(room.pointer()).toBeNull();
+		choosing = false;
+		room.animate(0.2, { x: 0, z: 0 });
+		expect(room.pointer()).not.toBeNull();
+		room.dispose();
 	});
 
 	describe('a changed room\'s label at its door', () => {

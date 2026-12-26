@@ -15,6 +15,7 @@ import {
 import { DEER, type DeerModel, fawnModel, type Limb, stagModel } from '@art/creatures/index';
 import { dizzyStarGeometry } from '@art/loot';
 import { materials } from '@art/materials';
+import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
 import type { TrollState } from './troll';
 import type { StagForm } from './tuning';
@@ -116,6 +117,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 	group.add(shadow);
 
 	const ring = new Mesh(ringGeometry, TELL);
+	// Over the fight's drawn strokes: a warning is never hidden by an effect.
+	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
 	ring.position.y = 0.03;
 	ring.visible = false;

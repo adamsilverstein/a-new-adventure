@@ -1,4 +1,5 @@
 import { bridgeIronGeometry } from '@art/loot';
+import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import type { GuardianView } from './views';
 import type { TrollBrain, TrollState } from './troll';
@@ -102,6 +103,8 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 	// Its own tell ring round its feet, as every enemy has.
 	const ring = new Mesh(ringGeometry, TELL);
+	// Over the fight's drawn strokes: a warning is never hidden by an effect.
+	ring.renderOrder = WARNING_ORDER;
 	ring.rotation.x = -Math.PI / 2;
 	ring.position.y = 0.03;
 	ring.visible = false;
@@ -122,6 +125,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	targetShadow.position.y = 0.02;
 	target.add(targetShadow);
 	const targetRing = new Mesh(ringGeometry, TELL);
+	targetRing.renderOrder = WARNING_ORDER;
 	targetRing.rotation.x = -Math.PI / 2;
 	targetRing.position.y = 0.035;
 	target.add(targetRing);

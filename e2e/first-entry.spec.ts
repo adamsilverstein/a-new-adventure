@@ -20,9 +20,10 @@ const entering = (page: Page, room: string) =>
 		return programs().filter((p) => !had.has(p.cacheKey)).map((p) => `${p.name || 'unnamed'}: ${p.cacheKey.slice(-90)}`);
 	}, room);
 
-test('the forest and the river need no new shaders on the way in', async ({ page }) => {
+// The painted light needs a GPU, so CI has to ask for it; machines without one play in the plain light.
+for (const [light, query] of [['plain', ''], ['painted', 'air=1']] as const) test(`the forest and the river need no new shaders on the way in, in the ${light} light`, async ({ page }) => {
 	await page.setViewportSize({ width: 480, height: 270 });
-	await bootGame(page, 'first-entry');
+	await bootGame(page, `first-entry-${light}`, query);
 	await page.waitForFunction(() => {
 		const g = window.__game as unknown as Hook;
 		return g.riverKitLoaded && g.shadersWaiting === 0;

@@ -135,12 +135,16 @@ export function createGuardianView(form: StagForm): GuardianView {
 	const stars = new Group();
 	stars.position.set(0, 2.3 * s, 0.9 * s);
 	stars.visible = false;
+	/** Frames left to draw them at no size, so the first daze builds no shader. */
+	let unseen = 4;
 	for (let i = 0; i < 3; i++) {
 		const m = new Mesh(starGeometry, STAR);
 		const a = (i / 3) * Math.PI * 2;
 		m.position.set(Math.cos(a) * 0.35, 0, Math.sin(a) * 0.35);
 		// Flat, so the camera above sees each one whole all the way round.
 		m.rotation.x = -Math.PI / 2;
+		// Drawn even with the stag out of sight, as it is when the heir comes in.
+		m.frustumCulled = false;
 		stars.add(m);
 	}
 	group.add(stars);
@@ -244,7 +248,9 @@ export function createGuardianView(form: StagForm): GuardianView {
 			mercy.visible = state === 'kneel';
 			if (mercy.visible) mercy.scale.setScalar(2.2 * s + Math.sin(clock * 2) * 0.12);
 
-			stars.visible = state === 'dazed';
+			stars.visible = state === 'dazed' || unseen > 0;
+			stars.scale.setScalar(state === 'dazed' ? 1 : 0);
+			unseen = Math.max(0, unseen - 1);
 			stars.rotation.y = clock * 5;
 
 			if (state === 'fallen') {

@@ -1,3 +1,4 @@
+import type { Group } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
@@ -10,8 +11,8 @@ import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, reso
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
-import { createTankView, prepareTankModel, type TankView } from './tank-view';
-import { createCritterView, createEnemyView, createShotView, createSwarmTellView, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
+import { createTankView, prepareTankModel, tankWarmUp, type TankView } from './tank-view';
+import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
@@ -19,6 +20,8 @@ const SHOT_Y = 1;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
 const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
 const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
+/** Frames the warm-up is drawn for in a new room. Three draws shadows with the lights of the frame before, so one is too few. */
+const WARM_FRAMES = 4;
 /** Swarm critters hover higher than they are wide. */
 const CRITTER_Y = 0.75;
 /** Height of a tank's collider: taller than the heir, who only walks into it. */
@@ -86,6 +89,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	 * behind must not slow anyone on the way back.
 	 */
 	const smashedBrambles = new Set<string>();
+	let warmUp: Group | null = null;
+	let warm = 0;
 	let shotSeq = 0;
 	let debugSeq = 0;
 	/** Deflect window in seconds: the base plus `HeirMods.deflectWindowMs`. */
@@ -374,11 +379,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		init(c) {
 			prepareEnemyModels();
 			prepareTankModel();
+			warmUp = createWarmUp(...tankWarmUp());
+			c.scene.add(warmUp);
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId }) => {
 				clear();
+				warm = WARM_FRAMES;
 				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
 				if (c.run.runId !== killedRunId) {
 					killed.clear();
@@ -652,6 +660,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		},
 		frame(_alpha, realDt) {
 			const frozen = ctx.time.inHitStop;
+			if (warmUp) warmUp.visible = warm > 0;
+			warm = Math.max(0, warm - 1);
 			for (const e of enemies.values()) {
 				const b = e.brain;
 				e.view.group.position.set(b.x, 0, b.z);
@@ -697,6 +707,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const { p, view } of shots.values()) view.group.position.set(p.x, 0, p.z);
 		},
 		dispose() {
+			warmUp?.removeFromParent();
 			clear();
 		},
 	};

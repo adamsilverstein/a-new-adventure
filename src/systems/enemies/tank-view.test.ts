@@ -1,4 +1,4 @@
-import { Box3, type InstancedMesh, Matrix4, Mesh, type Object3D } from 'three';
+import { Box3, Mesh, type Object3D } from 'three';
 import { STROKE_ORDER } from '@art/strokes';
 import { describe, expect, it } from 'vitest';
 import { createBrain, type Brain } from './ai';
@@ -93,18 +93,6 @@ describe('the tank\'s view', () => {
 		while (view.animate(1 / 60, 1)) dusty ||= view.dust;
 		expect(view.group.position.x).toBeCloseTo(0.8);
 		expect(dusty).toBe(true);
-	});
-
-	it('draws its splinters unseen while it fades in, so the first break builds no shader', () => {
-		const { view } = posed('spawning');
-		const splinters = meshes(view.group).find((m) => m.name === 'enemy:splinters') as InstancedMesh;
-		view.animate(1 / 60, 0.2);
-		expect(splinters.visible).toBe(true);
-		const first = new Matrix4();
-		splinters.getMatrixAt(0, first);
-		expect(first.getMaxScaleOnAxis()).toBe(0);
-		view.animate(1 / 60, 1);
-		expect(splinters.visible).toBe(false);
 	});
 
 	it('is never faded by the camera cutaway', () => {

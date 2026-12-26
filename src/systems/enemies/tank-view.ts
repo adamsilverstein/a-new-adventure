@@ -13,6 +13,11 @@ export function prepareTankModel(): void {
 	model();
 }
 
+/** What a tank first shows mid-fight, for `createWarmUp`: its zone, and the splinters of its boat. */
+export function tankWarmUp(): Mesh[] {
+	return [new Mesh(lipGeometry, ZONE), new Mesh(lipGeometry, LIP), new Mesh(poolGeometry(), POOL), new Mesh(model().glass, GLASS), new InstancedMesh(model().plank, materials.vertex, 1)];
+}
+
 /** The lamp's glass is drawn unlit, so it is the one thing on the river that no dark hides. */
 const GLASS = new MeshBasicMaterial({ vertexColors: true });
 const POOL = new MeshBasicMaterial({ color: 0xff9a3c, vertexColors: true, transparent: true, opacity: 0.16, blending: AdditiveBlending, depthWrite: false });
@@ -169,8 +174,6 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	const splinters = new InstancedMesh(m.plank, materials.vertex, SPLINTERS);
 	splinters.name = 'enemy:splinters';
 	splinters.visible = false;
-	// No size until the boat breaks.
-	for (let i = 0; i < SPLINTERS; i++) splinters.setMatrixAt(i, new Matrix4().makeScale(0, 0, 0));
 	splinters.frustumCulled = false;
 	splinters.userData.noCutaway = true;
 	group.add(splinters);
@@ -262,8 +265,6 @@ export function createTankView(tuning: EnemyTuning): TankView {
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			applyFlash(flesh, flashLeft > 0, telegraph);
 			fly(realDt);
-			// Drawn at no size while it fades in: their shader took 12-20 ms to build on the frame the boat broke.
-			if (splinterLeft <= 0) splinters.visible = spawnProgress < 1;
 
 			const k = 1 - Math.exp(-want.rate * realDt);
 			for (const key of ['lift', 'pitch', 'raise', 'fold', 'tilt'] as const) now[key] += (want[key] - now[key]) * k;

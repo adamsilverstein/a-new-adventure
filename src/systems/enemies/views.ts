@@ -84,6 +84,24 @@ export function prepareEnemyModels(): void {
 	critter();
 }
 
+/**
+ * One of each material an enemy first shows in the middle of a fight, at no size. Drawn for real on a room's first
+ * frames, so no shader is built on a warning or a hit: building one there held the frame up for 10-20 ms.
+ * guardian/'s rings match `TELL`, so they are ready too.
+ */
+export function createWarmUp(...more: Mesh[]): Group {
+	const group = new Group();
+	group.name = 'enemy:warm-up';
+	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...more);
+	for (const mesh of group.children) {
+		mesh.scale.setScalar(0);
+		mesh.frustumCulled = false;
+		mesh.userData.noCutaway = true;
+	}
+	group.visible = false;
+	return group;
+}
+
 /** Radians of leg swing per metre walked, and the furthest a leg swings. */
 const STRIDE = 5.5;
 const SWING = 0.65;

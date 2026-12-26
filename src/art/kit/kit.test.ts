@@ -287,6 +287,13 @@ describe('kit', () => {
 		expect(found.filter((f) => f.cm2 > 20)).toEqual([]);
 	});
 
+	it('cuts the seal\'s letters, and lays loose stones by a rock, on planes of their own', () => {
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		for (const seed of [1, 2, 3, 4]) expect(findCoplanar(kit.sealStone({ seed }).group, { views, occlusion: true }), `seal ${seed}`).toEqual([]);
+		// A stone beside the river seal's aisle, where a pebble's side lay along the rock's.
+		expect(findCoplanar(kit.rockPile({ w: 0.6, d: 0.6, h: 0.3, seed: 3784781714 }, 'village'), { views, occlusion: true })).toEqual([]);
+	});
+
 	it('keeps long stone walls\' proud stones set into the wall, none on another\'s plane (#442 review)', () => {
 		const thick = 0.5;
 		const views = [new Vector3(0, -1, -1), new Vector3(0, -1, 1)];

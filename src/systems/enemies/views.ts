@@ -28,6 +28,8 @@ export const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true
 const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
 const SHOT_RETURNED = new MeshBasicMaterial({ color: 0xdcebff, vertexColors: true });
+/** Stands for every enemy's body, each its own copy: figures are lit apart from the scenery, so with their own shader (#573). */
+const FIGURE = withAir(materials.vertex.clone(), 'figure');
 export const ringGeometry = new RingGeometry(0.92, 1, 40);
 export const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = flameGeometry();
@@ -93,7 +95,7 @@ export function prepareEnemyModels(): void {
 export function createWarmUp(...more: Mesh[]): Group {
 	const group = new Group();
 	group.name = 'enemy:warm-up';
-	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...more);
+	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), new Mesh(critter().body, FIGURE), ...more);
 	for (const mesh of group.children) {
 		mesh.scale.setScalar(0);
 		mesh.frustumCulled = false;

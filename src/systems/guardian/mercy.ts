@@ -1,4 +1,4 @@
-import { AdditiveBlending, BackSide, type BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, RingGeometry, type Object3D } from 'three';
+import { AdditiveBlending, BackSide, type BufferGeometry, Color, Float32BufferAttribute, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type Object3D, OctahedronGeometry, RingGeometry, type Vector3 } from 'three';
 
 /**
  * How a guardian brought low is shown, whichever guardian it is: a pale gold outline that breathes,
@@ -76,12 +76,14 @@ export function createMercy(): Mercy {
 			hulls = found.map((o) => {
 				const gold = new Mesh(o.geometry, edge);
 				gold.name = 'guardian:mercy-outline';
-				gold.scale.copy(o.scale);
+				gold.userData.full = o.scale.clone();
 				gold.renderOrder = o.renderOrder;
 				gold.visible = false;
 				o.parent!.add(gold);
 				return gold;
 			});
+			// A body that loads late brings outlines of another make.
+			warm = WARM_FRAMES;
 		},
 		animate(realDt, on, radius) {
 			if (!MERCY_MOTION.still) clock += realDt;
@@ -90,7 +92,11 @@ export function createMercy(): Mercy {
 			if (warming) warm--;
 			light.visible = on || warming;
 			light.scale.setScalar(warming ? 1e-4 : 1);
-			for (const o of hulls) o.visible = on;
+			for (const o of hulls) {
+				o.visible = on || warming;
+				const { x, y, z } = o.userData.full as Vector3;
+				o.scale.set(x, y, z).multiplyScalar(warming ? 1e-4 : 1);
+			}
 			if (!on) return;
 			const breath = 0.5 - 0.5 * Math.cos((clock / BREATH) * Math.PI * 2);
 			edge.color.copy(GOLD).lerp(PALE, breath);

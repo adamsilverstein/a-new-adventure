@@ -1,0 +1,116 @@
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test, type GameHook } from './game';
+
+// The tank (#570), with the heir's own dash, sword and collider: what the unit tests stand in for.
+
+type Hook = GameHook & {
+	enemies: { id: string; kind: string; state: string; health: number; x: number; z: number; armoured?: boolean; breaks?: number }[];
+	hud: { teach: { mode: string; text: string | null } };
+	ctx: { time: { speed: number }; entities: { player: { teleport(to: { x: number; y: number; z: number }): void; facing: { set(x: number, y: number, z: number): void } } } };
+};
+
+/** Stop the clock in the toll house, the heir `off` metres west of its tank, which is up and has turned to them. */
+async function meet(page: Page, kingdom: string, off: number): Promise<void> {
+	await bootGame(page, kingdom, 'renderer=none');
+	await page.evaluate((d) => {
+		const g = window.__game as Hook;
+		g.ctx.time.speed = 0;
+		g.do('enterRoom', 'toll-house');
+		g.do('clearEnemies');
+		g.do('spawnEnemy', 'tank', 1, 2);
+		g.ctx.entities.player.teleport({ x: 1 - d, y: 0, z: 2 });
+		g.ctx.entities.player.facing.set(1, 0, 0);
+		g.step(50);
+	}, off);
+}
+
+test('a sword barely marks a tank, and the heir\'s dash strike knocks its boat off', async ({ page }) => {
+	await meet(page, 'tank-break', 4);
+	const out = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const tank = () => ({ ...g.enemies.find((e) => e.kind === 'tank')! });
+		const tap = (action: string, steps: number) => {
+			g.press(action, true);
+			g.step(1);
+			g.press(action, false);
+			g.step(steps);
+		};
+		const heir = g.playerPosition!;
+		g.ctx.entities.player.teleport({ x: tank().x - 2, y: 0, z: tank().z });
+		g.ctx.entities.player.facing.set(1, 0, 0);
+		g.step(1);
+		const full = tank().health;
+		tap('attack', 2);
+		const swung = tank();
+		g.ctx.entities.player.teleport({ x: tank().x - 3.5, y: 0, z: tank().z });
+		g.ctx.entities.player.facing.set(1, 0, 0);
+		g.step(20);
+		tap('dash', 3);
+		tap('attack', 2);
+		return { full, swung, struck: tank(), events: g.events, heir };
+	});
+	expect(out.swung).toMatchObject({ health: out.full - 0.25, armoured: true });
+	expect(out.struck).toMatchObject({ health: out.swung.health - 2, armoured: false, breaks: 1, state: 'open' });
+	expect(out.events).toContain('enemy:armour-broken');
+});
+
+test('a tank stops a walking heir instead of being shoved along, and a dash goes through it', async ({ page }) => {
+	await meet(page, 'tank-solid', 3);
+	const out = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const tank = () => g.enemies.find((e) => e.kind === 'tank')!;
+		g.do('healPlayer', 9);
+		const from = tank().x;
+		g.move(1, 0);
+		g.step(40);
+		const walked = { gap: tank().x - g.playerPosition!.x, moved: Math.abs(tank().x - from) };
+		g.press('dash', true);
+		g.step(1);
+		g.press('dash', false);
+		g.step(12);
+		g.move(0, 0);
+		return { walked, passed: g.playerPosition!.x - tank().x };
+	});
+	expect(out.walked.gap).toBeGreaterThan(1.1);
+	// Its own steps towards the heir only: a shove would be metres.
+	expect(out.walked.moved).toBeLessThan(1.3);
+	expect(out.passed).toBeGreaterThan(0.8);
+});
+
+test('the first tank to get up says what breaks it, once, until the family has done it', async ({ page }) => {
+	await bootGame(page, 'tank-hint', 'renderer=none');
+	const teach = () => page.evaluate(() => (window.__game as Hook).hud.teach);
+	const wake = () =>
+		page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.do('enterRoom', 'toll-house');
+			g.ctx.entities.player.teleport({ x: -8, y: 0, z: 0 });
+		});
+	await wake();
+	await page.evaluate(() => window.__game!.step(60));
+	// Asleep across the room, it is a wreck like any other.
+	expect((await teach()).mode).not.toBe('armour');
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.ctx.entities.player.teleport({ x: -4.5, y: 0, z: 2 });
+		g.step(30);
+	});
+	await expect.poll(teach).toMatchObject({ mode: 'armour', text: 'Space J Strike out of a dash to knock its boat off.' });
+	await expect(page.locator('.hud-live')).toContainText('Press Space, then J as you dash, to knock its boat off.');
+	await page.evaluate(() => {
+		const g = window.__game as Hook & { ctx: { bus: { emit(type: string, payload: unknown): void } } };
+		const tank = g.enemies.find((e) => e.kind === 'tank')!;
+		g.ctx.bus.emit('player:attack', { origin: { x: tank.x, y: 0.5, z: tank.z }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 2, knockback: 5, dashStrike: true });
+	});
+	await expect(page.locator('.hud-teach-cast')).toHaveAttribute('data-done', 'true');
+	await expect.poll(async () => (await teach()).mode, { timeout: 10_000 }).toBe('none');
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	await wake();
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		g.do('healPlayer', 9);
+		g.ctx.entities.player.teleport({ x: -4.5, y: 0, z: 2 });
+		g.step(60);
+	});
+	expect((await teach()).mode).toBe('none');
+});

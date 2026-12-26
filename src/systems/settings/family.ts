@@ -1,4 +1,4 @@
-import type { GenerationRecord, KingdomSave, RegionEvent } from '@core/kingdom';
+import type { GenerationRecord, GiftTier, KingdomSave, RegionEvent } from '@core/kingdom';
 import type { ChangeReason, GuardianOutcome, HeirLook, ItemSource, RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
 
@@ -30,7 +30,7 @@ export interface HeirEntry {
 	look: HeirLook | null;
 	/** `living` for the current heir, still on their run. */
 	fate: GenerationRecord['cause'] | 'living';
-	/** Where they fell (or banked). */
+	/** Where they fell. Null for an heir who came home. */
 	roomId: RoomId | null;
 	coinsBanked: number;
 	coinsLost: number;
@@ -48,6 +48,8 @@ export interface HeirEntry {
 	seals: { sealId: string; area: RoomArea | null }[];
 	/** The river's turns that followed this heir, met by the next one. `rooms` holds only rooms the family has visited. */
 	turns: { kind: RegionEvent['kind']; rooms: RoomId[] }[];
+	/** The shield they made for the next heir, if they grew old at home (#589). */
+	gift: { tier: GiftTier; to: string } | null;
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
 }
@@ -65,7 +67,7 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 		list.push(record);
 		byGeneration.set(record.generation, list);
 	}
-	const living = !save.history.some((r) => r.generation === save.generation && r.cause === 'died');
+	const living = !save.history.some((r) => r.generation === save.generation && r.cause !== 'quit');
 	const generations = [...byGeneration.keys()];
 	if (living) generations.push(save.heir.generation);
 	const entries: HeirEntry[] = [];
@@ -92,6 +94,7 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 				.sort((a, b) => places.rank(a.sealId, 'seals') - places.rank(b.sealId, 'seals')),
 			// A turn dated generation N + 1 came at this heir's handoff, like the changes above.
 			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: e.rooms.filter((id) => save.rooms[id]?.visited) })),
+			gift: records.find((r) => r.gift)?.gift ?? null,
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
 		});
 	}

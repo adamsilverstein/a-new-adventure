@@ -74,7 +74,10 @@ export class Trample {
 		this.hide = new Float32Array(n);
 		this.isActive = new Uint8Array(n);
 		this.data = new Uint8Array(n * 4);
-		for (let k = 0; k < n; k++) this.write(k);
+		// Every cell starts at rest, so work one out and copy it.
+		this.write(0);
+		const cells = new Uint32Array(this.data.buffer);
+		cells.fill(cells[0]!);
 		this.texture = new DataTexture(this.data, this.cols, this.rows, RGBAFormat, UnsignedByteType);
 		this.texture.minFilter = this.texture.magFilter = LinearFilter;
 		this.texture.needsUpdate = true;

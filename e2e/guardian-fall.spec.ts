@@ -1,0 +1,156 @@
+import type { Page } from '@playwright/test';
+import { expect, test, type GameHook } from './game';
+import { bootHeld } from './held-clock';
+
+// How a slain guardian goes down, and how a seal breaks (#637). The clock is held, as in guardian-entrance.spec.ts.
+
+type Hook = GameHook & {
+	guardian: { state: string; x: number; z: number; hittable: boolean } | null;
+	seal: { broken: boolean } | null;
+	sealShow: { ms: number } | null;
+	cinematic: string | null;
+	emit(type: string, payload: unknown): void;
+	ctx: {
+		kingdom: { update(f: (k: { guardians: Record<string, unknown> }) => void): void };
+		renderer: { info: { programs: { cacheKey: string }[] } };
+		camera: { position: object };
+		entities: { player: { object: { visible: boolean }; teleport(p: object): void } };
+	};
+};
+
+/** Fights it down to its knees, then lands the last strike. The shot has begun by the time this returns. */
+async function slay(page: Page): Promise<void> {
+	await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		const frame = () => new Promise(requestAnimationFrame);
+		g.do('enterRoom', 'guardian-glade');
+		// Its entrance, whole.
+		for (let i = 0; i < 60 && g.cinematic; i++) g.step(6);
+		const swing = (damage: number) => {
+			const { x, z } = g.guardian!;
+			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage, knockback: 6 });
+		};
+		for (let i = 0; i < 2400 && g.guardian!.state !== 'kneel'; i++) {
+			if (['recover', 'dazed'].includes(g.guardian!.state)) swing(100);
+			else {
+				g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
+				g.do('healPlayer', 3);
+				g.step(1);
+			}
+		}
+		g.ctx.entities.player.teleport({ x: g.guardian!.x - 1.6, y: 0, z: g.guardian!.z + 2.4 });
+		for (let i = 0; i < 60 && !g.guardian!.hittable; i++) g.step(2);
+		for (let i = 0; i < 4; i++) await frame();
+		swing(1);
+	});
+	expect(await page.evaluate(() => (window.__game as Hook).guardian!.state)).toBe('fallen');
+}
+
+const state = (page: Page) =>
+	page.evaluate(async () => {
+		const g = window.__game as Hook;
+		await new Promise(requestAnimationFrame);
+		const shown = (s: string) => document.querySelector(s)?.checkVisibility({ visibilityProperty: true }) ?? false;
+		return { cinematic: g.cinematic, heir: g.ctx.entities.player.object.visible, words: shown('.hud-guardian-outcome'), hearts: shown('.hud-tl'), bands: shown('.guardian-title') };
+	});
+
+/** Shaders built while `on` says the shot runs, stepping it through. */
+const lateShaders = (page: Page) =>
+	page.evaluate(async () => {
+		const g = window.__game as Hook;
+		const had = new Set(g.ctx.renderer.info.programs.map((p) => p.cacheKey));
+		const late: string[] = [];
+		window.__frameMs = 66;
+		for (let i = 0; i < 400 && g.cinematic; i++) {
+			await new Promise(requestAnimationFrame);
+			for (const { cacheKey } of g.ctx.renderer.info.programs) {
+				if (had.has(cacheKey)) continue;
+				had.add(cacheKey);
+				late.push(cacheKey.slice(0, 80));
+			}
+		}
+		window.__frameMs = 0;
+		return late;
+	});
+
+test('the stag goes down with nothing said until it lies still, and no shader is built', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootHeld(page, 'fall-stag');
+	await slay(page);
+	expect(await state(page)).toEqual({ cinematic: 'guardian-fall', heir: true, words: false, hearts: false, bands: true });
+	expect(await lateShaders(page)).toEqual([]);
+	expect(await state(page)).toEqual({ cinematic: null, heir: true, words: true, hearts: true, bands: false });
+});
+
+test('a press skips the fall, and leaving the room ends it', async ({ page }) => {
+	await bootHeld(page, 'fall-skip');
+	await slay(page);
+	await page.evaluate(() => {
+		const g = window.__game!;
+		g.step(30);
+		g.press('attack', true);
+		g.step(2);
+		g.press('attack', false);
+		g.step(48);
+	});
+	expect(await state(page)).toMatchObject({ cinematic: null, words: true, bands: false });
+	await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
+	expect(await state(page)).toMatchObject({ cinematic: null, hearts: true, bands: false });
+});
+
+test('leaving mid-fall gives the screen back', async ({ page }) => {
+	await bootHeld(page, 'fall-leave');
+	await slay(page);
+	await page.evaluate(() => {
+		window.__game!.step(60);
+		window.__game!.do('enterRoom', 'village');
+	});
+	expect(await state(page)).toMatchObject({ cinematic: null, heir: true, hearts: true, bands: false });
+});
+
+test('the seal breaks without building a shader, and the hearts wait for it', async ({ page }) => {
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootHeld(page, 'fall-seal');
+	await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		g.ctx.kingdom.update((k) => {
+			k.guardians['old-stag'] = { met: [1], fought: 1, spared: 1, slain: 0, paid: 0, gifted: false, lastOutcome: 'spared', disposition: 'friendly', deeds: [] };
+		});
+		g.do('enterRoom', 'guardian-glade');
+		g.step(5);
+		g.do('enterRoom', 'seal-stone');
+		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.2 });
+		for (let i = 0; i < 12; i++) {
+			g.step(2);
+			await new Promise(requestAnimationFrame);
+		}
+		g.press('interact', true);
+		g.step(2);
+		g.press('interact', false);
+	});
+	expect(await state(page)).toMatchObject({ cinematic: 'seal-break:kneel', hearts: false, bands: true });
+	expect(await lateShaders(page)).toEqual([]);
+	expect(await state(page)).toMatchObject({ cinematic: null, hearts: true, bands: false });
+});
+
+test.describe('with reduced motion', () => {
+	test.use({ contextOptions: { reducedMotion: 'reduce' } });
+	test('the fall is one still picture', async ({ page }) => {
+		await bootHeld(page, 'fall-calm');
+		await slay(page);
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			await new Promise(requestAnimationFrame);
+			const at: string[] = [];
+			window.__frameMs = 100;
+			while (g.cinematic) {
+				await new Promise(requestAnimationFrame);
+				if (g.cinematic) at.push(JSON.stringify(g.ctx.camera.position));
+			}
+			window.__frameMs = 0;
+			return { frames: at.length, places: new Set(at).size };
+		});
+		expect(seen.frames).toBeGreaterThan(3);
+		expect(seen.places).toBe(1);
+	});
+});

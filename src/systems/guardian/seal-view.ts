@@ -2,6 +2,7 @@ import { AdditiveBlending, BoxGeometry, type BufferGeometry, Color, Float32Buffe
 import { materials } from '@art/materials';
 import { type Bloom, createBloom } from './bloom';
 import { BEATS } from './cinematic';
+import { createFlock } from './flock';
 import { NOISE } from './scenery';
 import { shatter } from './shards';
 
@@ -234,6 +235,9 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 		group.add(bloom.group);
 	}
 
+	const flock = createFlock(WAVE.speed);
+	group.add(flock.mesh);
+
 	// The way on (#215): two rails of light from the seal to the gate, and the gate's bars lit.
 	const wayMat = new MeshBasicMaterial({ color: 0xfff0b0, transparent: true, opacity: 0, depthWrite: false });
 	const wayGeometry = new BoxGeometry(1, 1, 1);
@@ -345,6 +349,8 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			const s = breakMs === null ? -1 : (breakMs - BEATS.light) / 1000;
 			const spent = breakMs !== null && breakMs >= BEATS.end;
 			bloom?.animate(s <= 0 ? 0 : spent ? 99 : still ? 99 * smooth(s / 3) : s * WAVE.speed, still ? 0 : clock);
+			flock.mesh.visible = warming || (s > 0 && !spent && !still);
+			if (flock.mesh.visible) flock.animate(s > 0 ? s : null);
 			wave.visible = warming || (s > 0 && s < 3.4 && !still);
 			front.uniforms.uReach!.value = s * WAVE.speed;
 			front.uniforms.uAmount!.value = s > 0 ? 0.75 * (1 - smooth((s - 1) / 2.2)) : 0;
@@ -378,6 +384,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			if (site?.stone && whole) site.stone.geometry = whole;
 			for (const g of owned) g.dispose();
 			bloom?.dispose();
+			flock.dispose();
 			glow.dispose();
 			light.dispose();
 			front.dispose();

@@ -7,7 +7,7 @@ import { toadstool } from './fungi';
 import { ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
 import { type GlowPiece, sealStone, shrine } from './monuments';
-import { bramble, grove, thicket, tree, treeLine } from './nature';
+import { bramble, grove, thicket, tree, treeLine, woods } from './nature';
 import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { cinders, torch } from './thresholds';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
@@ -76,6 +76,7 @@ export const kit = {
 	tree: cached('tree', tree),
 	grove: cached('grove', grove),
 	treeLine: cached('treeLine', treeLine),
+	woods: cached('woods', woods),
 	bramble: cached('bramble', bramble),
 	rock: cached('rock', rock),
 	rockPile: cached('rockPile', rockPile),
@@ -101,7 +102,9 @@ export const kit = {
 	sealStone: cachedGlow('sealStone', sealStone),
 };
 
-export type { Area, Footprint } from './nature';
+export type { Area, Footprint, Habitat, Side } from './nature';
+export type { Landmark } from './landmarks';
+export { type Region, type Species, speciesNamed } from './trees';
 export type { FloorStyle, Rect } from './ground';
 export type { DoorPiece } from './buildings';
 export type { ChestPiece } from './props';

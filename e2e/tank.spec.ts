@@ -114,3 +114,47 @@ test('the first tank to get up says what breaks it, once, until the family has d
 	});
 	expect((await teach()).mode).toBe('none');
 });
+
+test('a tank can be beaten with the dash and the sword, takes more than one opening, and leaves its coins and nothing else', async ({ page }) => {
+	await meet(page, 'tank-beaten', 4);
+	const out = await page.evaluate(() => {
+		const g = window.__game as Hook;
+		const tank = () => g.enemies.find((e) => e.kind === 'tank');
+		const tap = (action: string, steps: number) => {
+			g.press(action, true);
+			g.step(1);
+			g.press(action, false);
+			g.step(steps);
+		};
+		const face = (off: number) => {
+			const t = tank()!;
+			g.ctx.entities.player.teleport({ x: t.x - off, y: 0, z: t.z });
+			g.ctx.entities.player.facing.set(1, 0, 0);
+		};
+		let steps = 0;
+		let breaks = 0;
+		// Wait out each slam from a distance, then dash in and swing until it shuts.
+		while (tank() && steps++ < 400) {
+			g.do('healPlayer', 9);
+			if (tank()!.state === 'recover' && tank()!.armoured) {
+				face(3.5);
+				g.step(20);
+				tap('dash', 3);
+				tap('attack', 2);
+			} else if (tank()!.state === 'open') {
+				breaks = Math.max(breaks, tank()!.breaks!);
+				face(1.7);
+				tap('attack', 12);
+			} else {
+				if (tank()!.state === 'chase') face(2);
+				g.step(5);
+			}
+		}
+		g.step(90);
+		return { left: g.enemies.length, breaks, events: g.events };
+	});
+	expect(out.left).toBe(0);
+	expect(out.breaks).toBeGreaterThanOrEqual(2);
+	expect(out.events).toContain('enemy:died');
+	expect(out.events).toContain('loot:dropped');
+});

@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere, withAir } from '../../look/atmosphere';
 import { Rng } from '@core/rng';
 import {
 	BufferGeometry,
@@ -31,7 +32,7 @@ const SPACING = 0.31;
 const PATCH = 9;
 
 /** Share of the grass drawn at each quality level, best first; the last holds for any further down. */
-export const GRASS_SHARE: readonly number[] = [1, 0.72, 0.5, 0.32];
+export const GRASS_SHARE: readonly number[] = [1, 0.85, 0.72, 0.5, 0.42, 0.32];
 
 interface Look {
 	/** Where blade tips lean to in colour: sunlit, and warmer than the root. */
@@ -201,7 +202,9 @@ function grassMaterial(): MeshLambertMaterial {
 	if (material) return material;
 	const m = new MeshLambertMaterial({ vertexColors: true, side: DoubleSide });
 	m.name = 'art:grass';
+	withAir(m, 'ground');
 	m.onBeforeCompile = (shader) => {
+		joinAtmosphere(m, shader);
 		Object.assign(shader.uniforms, WIND, TRAMPLED);
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\n${VERTEX}`)
@@ -209,7 +212,7 @@ function grassMaterial(): MeshLambertMaterial {
 			.replace('#include <begin_vertex>', 'vec3 transformed = grassAt;');
 		litAsGround(shader);
 	};
-	m.customProgramCacheKey = () => 'ana-grass';
+	m.customProgramCacheKey = () => `ana-grass:${atmosphereKey(m)}`;
 	material = m;
 	return m;
 }

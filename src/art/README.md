@@ -2,7 +2,7 @@
 
 The shared procedural art library: palette, materials, lighting presets, the parametric heir builder and its clips, and (from [#60](https://github.com/adamsilverstein/a-new-adventure/issues/60)) the village and forest kit pieces. No AI-generated meshes and no downloaded assets; everything is built in code with Three.js.
 
-The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/game-design/14-m2-brief.md): flat-shaded medium-poly, soft gradients, a warm low sun, saturated greens and terracotta, and a warm rim on the heir. Keep look choices in `PALETTE`, `materials` and `LIGHTING` so a different answer is a data change.
+The look is the warm storybook answer to Q2 in [14-m2-brief.md](../../planning/game-design/14-m2-brief.md): flat-shaded medium-poly, soft gradients, a warm low sun, saturated greens and terracotta, and a warm rim on the heir. That holds for the village and fades with distance from it: the forest is dimmer and greener, the river cold and misty, the ruined bridge dark with a few warm lamps, always short of gritty (#573, [Light and air](#light-and-air)). Keep look choices in `PALETTE`, `materials` and `LIGHTING` so a different answer is a data change.
 
 ## Import rules
 
@@ -74,6 +74,27 @@ Family markers never vary: the crimson cape with a gold hem, collar, sash and go
 ### Lighting
 
 `core/renderer.ts` calls `createLights(scene)` at boot, which applies `village`. Switch with `applyLighting(scene, 'forest')` when the heir enters a forest room (world/ owns that call). Presets set the sun, sky fill, background, fog and the rim uniforms together. Two lights, fewer than the greybox had, so the village frame time does not grow. The renderer uses `NeutralToneMapping`, which keeps the palette saturated.
+
+### Light and air
+
+Retro in the light, modern in the geometry (#573): colours shift from violet and teal shade to gold light, and the edges of light break into an ordered dither, over full-resolution 3D. `look/` holds it:
+
+| File | What it does |
+|---|---|
+| `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
+| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion |
+| `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
+| `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
+| `beyond.ts` | The sea of mist and rows of treetops past the walls |
+| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade or shafts) or `plain` (no passes, smooth light) |
+
+- **Figures stay clear.** `withAir(material, 'figure')` gives enemies, guardians and villagers steady light, no dither and an edge light. Unlit see-through materials (warnings, exits, pins) get no mist and no contact shade.
+- **A material with its own `onBeforeCompile`** has to call `joinAtmosphere(material, shader)` in it and put `atmosphereKey(material)` in its cache key.
+- **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
+- **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
+- **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
+- **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
+- The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 
 ### The environment kit (`kit/`)
 

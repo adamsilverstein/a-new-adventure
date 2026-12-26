@@ -1,4 +1,5 @@
 import { applyLighting } from '@art/lighting';
+import { airMood, airStill, airTime, enterAir } from '@art/look/air';
 import { Clippings } from '@art/kit/living/clippings';
 import { floorPlan, groundInput } from './floor-plan';
 import { type Body, prepareGround } from './living';
@@ -15,6 +16,9 @@ import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
+import { INDOOR_ROOMS } from './indoors';
+import { lightRoom, type RoomLights } from './lamps';
+import { wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef, type RoomStateDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -39,6 +43,7 @@ export function createWorldSystem(): GameSystem {
 	let inheritedOpenedThisRun = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
+	let lights: RoomLights | null = null;
 	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
@@ -139,6 +144,13 @@ export function createWorldSystem(): GameSystem {
 			},
 			def,
 			state,
+		);
+		// Its own group in the room's, so the lights go when the room does.
+		lights = lightRoom(def, state);
+		built.group.add(lights.group);
+		enterAir(
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
+			newRun,
 		);
 		built.living?.setLevel(quality);
 		heirWas = null;
@@ -476,6 +488,7 @@ export function createWorldSystem(): GameSystem {
 			}
 
 			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
+			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill() }));
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.
@@ -518,6 +531,7 @@ export function createWorldSystem(): GameSystem {
 			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
+			lights?.animate();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);
 			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);

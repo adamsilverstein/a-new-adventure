@@ -31,6 +31,15 @@ const base: RoomStateDef = {
 		{ id: 'bank-pot-n-2', kind: 'pot', x: 4.4, z: -12, loot: 2 },
 		{ id: 'bank-barrel-s', kind: 'barrel', x: 5, z: 11.9, loot: 3 },
 	],
+	// On the rails, their arms over the deck: the only warm light out here (#573).
+	lamps: [
+		{ x: -2.65, y: 1, z: 10.6 },
+		{ x: 2.65, y: 1, z: 10.6, facing: Math.PI },
+		{ x: -2.65, y: 1, z: -1.4 },
+		{ x: 2.65, y: 1, z: -1.4, facing: Math.PI },
+		{ x: -2.65, y: 1, z: -10.6 },
+		{ x: 2.65, y: 1, z: -10.6, facing: Math.PI },
+	],
 	// The south end of the deck, as near the south door as spawn clearance allows.
 	spawns: [{ id: 'troll', kind: 'guardian', x: 0, z: 5.4, arena: { ...BRIDGE_DECK } }],
 };
@@ -79,6 +88,12 @@ const fallen = deriveState(base, {
 		{ id: 'stub-pot-2', kind: 'pot', x: -1.6, z: 4, loot: 2 },
 	],
 	spawns: [],
+	lamps: [
+		{ x: -2.65, y: 1, z: 10.6 },
+		{ x: 2.65, y: 1, z: 10.6, facing: Math.PI },
+		{ x: 2.65, y: 1, z: 3, facing: Math.PI },
+		{ x: -2.65, y: 1, z: -10.6 },
+	],
 	blockedDoors: ['north'],
 });
 

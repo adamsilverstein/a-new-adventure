@@ -1,3 +1,4 @@
+import { withAir } from '../look/atmosphere';
 import { BackSide, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import { vertexColourMaterial } from '../materials';
 import { child, fisherChild, millerChild } from './children';
@@ -40,7 +41,7 @@ let shared: MeshStandardMaterial | null = null;
  */
 export function villagerMaterial(): MeshStandardMaterial {
 	if (!shared) {
-		shared = vertexColourMaterial(false, true).clone();
+		shared = withAir(vertexColourMaterial(false, true).clone(), 'figure');
 		shared.name = 'art:villager';
 		shared.shadowSide = BackSide;
 	}

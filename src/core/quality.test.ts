@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor, type QualityTuning } from './quality';
 
 /** Small numbers so a test runs a handful of windows, with the phone's thresholds. */
-const TUNING: QualityTuning = { ...PHONE_TUNING, window: 10, settle: 2, warmup: 0, upFrames: 20, probeFrames: 40 };
+const TUNING: QualityTuning = { ...PHONE_TUNING, start: 0, window: 10, settle: 2, warmup: 0, upFrames: 20, probeFrames: 40 };
 
 /** Feed `n` frames of `ms`; returns how many changed the level. */
 function run(g: QualityGovernor, ms: number, n: number): number {
@@ -24,14 +24,16 @@ describe('QualityGovernor (#460)', () => {
 		expect(g.snapshot()).toMatchObject({ level: 0, pixelRatio: 2, shadows: true });
 	});
 
-	it('steps down one rung per full window of long frames: pixel ratio 2, 1.5, 1, then shadows off', () => {
+	it('steps down one rung per full window of long frames: pixels and screen passes in turn, then shadows off', () => {
 		const g = new QualityGovernor(3, TUNING, true);
-		const seen: [number, boolean][] = [];
-		for (let i = 0; i < 200; i++) if (g.frame(33)) seen.push([g.pixelRatio(), g.current.shadows]);
+		const seen: [number, string, boolean][] = [];
+		for (let i = 0; i < 200; i++) if (g.frame(33)) seen.push([g.pixelRatio(), g.current.air, g.current.shadows]);
 		expect(seen).toEqual([
-			[1.5, true],
-			[1, true],
-			[1, false],
+			[1.5, 'full', true],
+			[1.5, 'glow', true],
+			[1, 'glow', true],
+			[1, 'plain', true],
+			[1, 'plain', false],
 		]);
 		// The window refills after each step (settle, then a full window): never two steps in one window.
 		expect(g.level).toBe(QUALITY_LEVELS.length - 1);
@@ -58,14 +60,16 @@ describe('QualityGovernor (#460)', () => {
 	});
 
 	it('skips rungs that change nothing on this screen', () => {
-		// A pixel ratio of 1 already: the only step is the shadows.
+		// A pixel ratio of 1 already: the first step is the atmosphere's dearest pass.
 		const g = new QualityGovernor(1, TUNING, true);
 		expect(run(g, 33, 12)).toBe(1);
-		expect(g.snapshot()).toMatchObject({ level: 3, pixelRatio: 1, shadows: false });
-		// A 1.5 screen goes straight from 1.5 to 1.
+		expect(g.snapshot()).toMatchObject({ level: 2, pixelRatio: 1, air: 'glow', shadows: true });
+		expect(run(g, 33, 12)).toBe(1);
+		expect(g.snapshot()).toMatchObject({ level: 4, pixelRatio: 1, air: 'plain', shadows: true });
+		// A 1.5 screen skips the rung that only takes it from 2.
 		const h = new QualityGovernor(1.5, TUNING, true);
 		run(h, 33, 12);
-		expect(h.snapshot()).toMatchObject({ level: 2, pixelRatio: 1, shadows: true });
+		expect(h.snapshot()).toMatchObject({ level: 2, pixelRatio: 1.5, air: 'glow', shadows: true });
 	});
 
 	it('steps back up only after a long run of frames on time', () => {
@@ -101,16 +105,65 @@ describe('QualityGovernor (#460)', () => {
 		expect(g.snapshot()).toMatchObject({ level: 1, ceiling: 0 });
 	});
 
-	it('never steps down a desktop at 30 fps, only when frames are really long', () => {
-		const g = new QualityGovernor(2, { ...DESKTOP_TUNING, window: 10, settle: 2, warmup: 0 }, false);
-		expect(run(g, 33.3, 500)).toBe(0);
-		expect(run(g, 50, 12)).toBe(1);
-		expect(g.snapshot()).toMatchObject({ level: 1, phone: false });
+	/** A 60 Hz screen fed by a GPU that needs `ms` a frame: each frame waits for the next refresh. */
+	const vsync = (ms: number) => {
+		let due = 0;
+		let shown = 0;
+		return () => {
+			due = Math.max(due + ms, shown);
+			const at = Math.ceil(due / 16.7) * 16.7;
+			const took = at - shown;
+			shown = at;
+			return took || 16.7;
+		};
+	};
+
+	it('steps a desktop down when it needs a steady 25 ms, stops where frames are on time, and stays there', () => {
+		// What each rung costs a laptop that needs 25 ms for the first, by the ratios measured for #573.
+		const cost = [25, 18, 15.5, 10, 7.5, 6.5];
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		const levels: number[] = [];
+		let next = vsync(cost[0]!);
+		// Ten minutes at 60 Hz.
+		for (let i = 0; i < 36_000; i++) {
+			if (!g.frame(next())) continue;
+			levels.push(g.level);
+			next = vsync(cost[g.level]!);
+		}
+		// Down to the rung that holds (nine frames in ten on time), up once to try again, back down, and never after.
+		expect(levels).toEqual([1, 0, 1]);
+		expect(g.snapshot().ceiling).toBe(1);
+	});
+
+	it('takes about three seconds of long frames to step a desktop down, never one bad moment', () => {
+		const g = new QualityGovernor(2, { ...DESKTOP_TUNING, warmup: 0 }, false);
+		run(g, 16.7, 300);
+		expect(run(g, 33.3, 25)).toBe(0);
+		expect(run(g, 16.7, 300)).toBe(0);
+		expect(run(g, 25, 120)).toBe(1);
+	});
+
+	it('gives a desktop its look back when drawing less gains nothing, as on a 30 Hz screen', () => {
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		run(g, 33.3, 3000);
+		expect(g.snapshot()).toMatchObject({ level: 0, phone: false });
+		expect(run(g, 33.3, 5000)).toBe(0);
+	});
+
+	it('leaves a 50 Hz desktop alone', () => {
+		expect(run(new QualityGovernor(2, DESKTOP_TUNING, false), 20.4, 5000)).toBe(0);
+	});
+
+	it('starts a phone below the dearest passes, and lets a fast one climb', () => {
+		const g = new QualityGovernor(3, PHONE_TUNING, true);
+		expect(g.snapshot()).toMatchObject({ level: 2, air: 'glow', shadows: true });
+		run(g, 16.7, 3000);
+		expect(g.level).toBe(0);
 	});
 
 	it('keeps the phone and desktop thresholds apart', () => {
 		expect(PHONE_TUNING.slowMs).toBeLessThan(1000 / 30);
-		expect(DESKTOP_TUNING.slowMs).toBeGreaterThan(1000 / 30);
+		expect(DESKTOP_TUNING.slowMs).toBeGreaterThan(1000 / 50);
 		// Stepping up needs frames on time at 60 Hz, below the step-down line: the gap is the hysteresis.
 		expect(PHONE_TUNING.fastMs).toBeLessThan(PHONE_TUNING.slowMs);
 		expect(PHONE_TUNING.upFrames).toBeGreaterThan(PHONE_TUNING.window * 4);

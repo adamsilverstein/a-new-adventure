@@ -55,6 +55,10 @@ describe('the hidden shape', () => {
 		view.setTelegraph(0.4);
 		view.hidden!(true);
 		expect(red(m)).toBe(true);
+		// Colour-safe: told apart by brightness instead.
+		view.hidden!(true, true);
+		const c = ((m.children[1] as Mesh).material as ShaderMaterial).uniforms.colour!.value as Color;
+		expect(Math.min(c.r, c.g, c.b)).toBeGreaterThan(0.5);
 		view.die();
 		expect(m.visible).toBe(false);
 	});

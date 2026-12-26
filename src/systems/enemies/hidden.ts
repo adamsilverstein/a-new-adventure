@@ -48,16 +48,23 @@ interface Look {
 	rim: ShaderMaterial;
 }
 
-/** Shared per model, like its geometry. */
-const looks = new WeakMap<BufferGeometry, { cool: Look; red: Look }>();
+/** Quiet, winding up, and winding up in the colour-safe setting: red on a brown boat is one grey without its hue. */
+interface Looks {
+	cool: Look;
+	red: Look;
+	pale: Look;
+}
 
-function looksFor(outline: BufferGeometry): { cool: Look; red: Look } {
+/** Shared per model, like its geometry. */
+const looks = new WeakMap<BufferGeometry, Looks>();
+
+function looksFor(outline: BufferGeometry): Looks {
 	let made = looks.get(outline);
 	if (!made) {
 		outline.computeBoundingSphere();
 		const at = outline.boundingSphere!;
-		const look = (colour: number, fill: number): Look => ({ fill: throughMaterial(colour, fill, at), rim: throughMaterial(colour, 1, at) });
-		looks.set(outline, (made = { cool: look(0x7fd8ff, 0.12), red: look(0xff2a1a, 0.5) }));
+		const look = (colour: number, fill: number, rim = colour): Look => ({ fill: throughMaterial(colour, fill, at), rim: throughMaterial(rim, 1, at) });
+		looks.set(outline, (made = { cool: look(0x7fd8ff, 0.12), red: look(0xff2a1a, 0.5), pale: look(0xffb98a, 0.6, 0xfff0d0) }));
 	}
 	return made;
 }
@@ -65,11 +72,11 @@ function looksFor(outline: BufferGeometry): { cool: Look; red: Look } {
 /** The part of an enemy that shows through whatever hides it. */
 export interface HiddenShape {
 	group: Group;
-	show(on: boolean, winding: boolean): void;
+	show(on: boolean, winding: boolean, colourSafe?: boolean): void;
 }
 
 export function hiddenShape(model: { body: BufferGeometry; outline: BufferGeometry }): HiddenShape {
-	const { cool, red } = looksFor(model.outline);
+	const { cool, red, pale } = looksFor(model.outline);
 	const group = new Group();
 	group.name = 'enemy:hidden';
 	group.visible = false;
@@ -81,9 +88,9 @@ export function hiddenShape(model: { body: BufferGeometry; outline: BufferGeomet
 	group.add(fill, rim);
 	return {
 		group,
-		show(on, winding) {
+		show(on, winding, colourSafe = false) {
 			group.visible = on;
-			const look = winding ? red : cool;
+			const look = !winding ? cool : colourSafe ? pale : red;
 			fill.material = look.fill;
 			rim.material = look.rim;
 		},

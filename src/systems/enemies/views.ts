@@ -41,8 +41,8 @@ export interface EnemyView {
 	flash(): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
-	/** Show its shape through what stands in front of it, red through a wind-up. Call after `setTelegraph`. */
-	hidden?(on: boolean): void;
+	/** Show its shape through what stands in front of it, red through a wind-up, or pale if `colourSafe`. Call after `setTelegraph`. */
+	hidden?(on: boolean, colourSafe?: boolean): void;
 	/** Real-time animation: flash fade, spawn fade-in, death pop. Returns false once a death pop has finished. */
 	animate(realDt: number, spawnProgress: number): boolean;
 	die(): void;
@@ -200,8 +200,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
-		hidden(on) {
-			through.show(on, telegraph !== null);
+		hidden(on, colourSafe) {
+			through.show(on, telegraph !== null, colourSafe);
 		},
 		animate(realDt, spawnProgress) {
 			if (flashLeft > 0) flashLeft -= realDt;
@@ -287,8 +287,8 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
-		hidden(on) {
-			through.show(on, telegraph !== null);
+		hidden(on, colourSafe) {
+			through.show(on, telegraph !== null, colourSafe);
 		},
 		animate(realDt, spawnProgress) {
 			clock += realDt;

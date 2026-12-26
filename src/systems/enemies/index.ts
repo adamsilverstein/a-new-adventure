@@ -665,6 +665,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		},
 		frame(_alpha, realDt) {
 			const boats = [...enemies.values()].filter((e) => e.tank).map((e) => e.brain);
+			const { colourSafe } = ctx.settings.get();
 			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));
 			for (const e of enemies.values()) {
 				const b = e.brain;
@@ -672,7 +673,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
-				e.view.hidden?.(behind(b));
+				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1);
 			}
 			for (const g of swarms.values()) {
@@ -688,7 +689,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
 					// A stinging critter buzzes and pulses on its own, outside a bunch.
 					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
-					view.hidden?.(behind(m));
+					view.hidden?.(behind(m), colourSafe);
 					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
 					cx += m.x;
 					cz += m.z;

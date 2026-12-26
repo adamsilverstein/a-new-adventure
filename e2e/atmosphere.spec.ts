@@ -70,6 +70,20 @@ for (const room of ['village', 'old-shrine', 'ruined-bridge']) {
 	});
 }
 
+test('stepping quality down and back up builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');
+	await frames(page, 3);
+	const built = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: unknown[] } } }).renderer.info.programs.length);
+	const before = await built();
+	for (const level of [1, 2, 3, 4, 5, 0]) {
+		await page.evaluate((l) => window.__game!.do('setQuality', l), level);
+		await frames(page);
+	}
+	expect(await built()).toBe(before);
+	expect(errors).toEqual([]);
+});
+
 test('the light eases from one mood to the next through a door', async ({ page }) => {
 	const errors = complaints(page);
 	await bootGame(page, 'air-door', 'air=1&quality=4');

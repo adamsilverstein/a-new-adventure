@@ -1,7 +1,7 @@
 import { createLights, LIGHT_NAMES } from '@art/lighting';
 import { createSky, type Sky } from '@art/look/sky';
 import type { AirLevel } from './quality';
-import { NeutralToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { DirectionalLight, NeutralToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 
 export interface RenderSetup {
 	scene: Scene;
@@ -63,11 +63,13 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean, forc
 		sky?.setLevel(air);
 		// Keeps the drawing-buffer size in step with the CSS size.
 		renderer.setPixelRatio(pixelRatio);
-		renderer.shadowMap.enabled = shadows;
-		// The sun's flag is part of the lights' state, so three rebuilds every material's shader without the
-		// shadow lookup; turning only the shadow map off would leave them sampling a stale map.
+		// By value, never by turning the shadow map or the sun's `castShadow` off: three would rebuild every
+		// material's shader at once, a long stop on just the machines that are already slow.
 		const sun = scene.getObjectByName(LIGHT_NAMES.sun);
-		if (sun) sun.castShadow = shadows;
+		if (sun instanceof DirectionalLight) {
+			sun.shadow.intensity = shadows ? 1 : 0;
+			sun.shadow.autoUpdate = shadows;
+		}
 	};
 
 	return { scene, camera, renderer, resize, setQuality, draw: (realDt) => sky?.draw(realDt) };

@@ -43,9 +43,6 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 	onMotion();
 	motion?.addEventListener('change', onMotion);
 
-	/** Post passes run at this level, on this machine. */
-	const passes = () => (level === 'plain' ? null : post);
-
 	return {
 		draw(realDt) {
 			const u = ATMOSPHERE;
@@ -57,10 +54,11 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 				post?.setMood(mood);
 				if (room) beyond.setRoom(room.halfWidth, room.halfDepth);
 			}
-			const p = passes();
+			// At every level: drawing straight to the screen would need every material's shader built again.
+			const p = post;
 			u.atmOn.value = 1;
 			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
-			u.atmDither.value = p ? 1 : 0;
+			u.atmDither.value = p && level !== 'plain' ? 1 : 0;
 			u.atmPost.value = p ? 1 : 0;
 			u.atmSaturation.value = p ? -1 : mood.saturation;
 			// Cell sizes go in halvings, so the pattern never slides from one size to the next.
@@ -78,7 +76,9 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 		},
 		setLevel(to) {
 			level = to;
-			if (post) post.settings.shade = to === 'full';
+			if (!post) return;
+			post.settings.shade = to === 'full';
+			post.settings.bloom = to !== 'plain';
 		},
 		dispose() {
 			motion?.removeEventListener('change', onMotion);

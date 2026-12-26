@@ -8,16 +8,15 @@ type Hook = {
 	do(action: string, ...args: unknown[]): unknown;
 	bus: { log: { type: string; payload: Record<string, unknown> }[] };
 	ctx: {
-		renderer: { getPixelRatio(): number; shadowMap: { enabled: boolean }; domElement: HTMLCanvasElement };
-		scene: { getObjectByName(name: string): { castShadow: boolean } | undefined };
+		renderer: { getPixelRatio(): number; domElement: HTMLCanvasElement };
+		scene: { getObjectByName(name: string): { shadow: { intensity: number; autoUpdate: boolean } } | undefined };
 	};
 };
 const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 const drawn = (page: Page) =>
 	game(page, (g) => ({
 		ratio: g.ctx.renderer.getPixelRatio(),
-		shadowMap: g.ctx.renderer.shadowMap.enabled,
-		sun: g.ctx.scene.getObjectByName('sun')!.castShadow,
+		sun: g.ctx.scene.getObjectByName('sun')!.shadow.intensity > 0,
 		buffer: g.ctx.renderer.domElement.width / g.ctx.renderer.domElement.clientWidth,
 	}));
 
@@ -27,18 +26,18 @@ test.describe('on a 2x screen', () => {
 	test('the Playwright build holds full quality: pixel ratio 2 and the sun casting shadows', async ({ page }) => {
 		await bootGame(page, 'quality-full');
 		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 0, pixelRatio: 2, shadows: true, phone: false });
-		expect(await drawn(page)).toEqual({ ratio: 2, shadowMap: true, sun: true, buffer: 2 });
+		expect(await drawn(page)).toEqual({ ratio: 2, sun: true, buffer: 2 });
 	});
 
 	test('each level reaches the renderer, and says so with quality:changed', async ({ page }) => {
 		await bootGame(page, 'quality-levels');
 		const expected = [
-			{ ratio: 1.5, shadowMap: true, sun: true, buffer: 1.5 },
-			{ ratio: 1.5, shadowMap: true, sun: true, buffer: 1.5 },
-			{ ratio: 1, shadowMap: true, sun: true, buffer: 1 },
-			{ ratio: 1, shadowMap: true, sun: true, buffer: 1 },
-			{ ratio: 1, shadowMap: false, sun: false, buffer: 1 },
-			{ ratio: 2, shadowMap: true, sun: true, buffer: 2 },
+			{ ratio: 1.5, sun: true, buffer: 1.5 },
+			{ ratio: 1.5, sun: true, buffer: 1.5 },
+			{ ratio: 1, sun: true, buffer: 1 },
+			{ ratio: 1, sun: true, buffer: 1 },
+			{ ratio: 1, sun: false, buffer: 1 },
+			{ ratio: 2, sun: true, buffer: 2 },
 		];
 		// In one call: between calls a machine without a GPU spends seconds on each frame.
 		const seen = await game(page, (g) =>
@@ -46,7 +45,7 @@ test.describe('on a 2x screen', () => {
 				g.do('setQuality', level);
 				const { renderer, scene } = g.ctx;
 				const canvas = renderer.domElement;
-				return { ratio: renderer.getPixelRatio(), shadowMap: renderer.shadowMap.enabled, sun: scene.getObjectByName('sun')!.castShadow, buffer: canvas.width / canvas.clientWidth };
+				return { ratio: renderer.getPixelRatio(), sun: scene.getObjectByName('sun')!.shadow.intensity > 0, buffer: canvas.width / canvas.clientWidth };
 			}),
 		);
 		expect(seen).toEqual(expected);
@@ -74,7 +73,7 @@ test.describe('on a 2x screen', () => {
 	test('?quality= pins a level from the start', async ({ page }) => {
 		await bootGame(page, 'quality-pinned', 'quality=5');
 		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 5, shadows: false });
-		expect(await drawn(page)).toEqual({ ratio: 1, shadowMap: false, sun: false, buffer: 1 });
+		expect(await drawn(page)).toEqual({ ratio: 1, sun: false, buffer: 1 });
 	});
 });
 
@@ -88,6 +87,6 @@ test.describe('on a phone', () => {
 		// Software GL may already have stepped it down; whatever the level, the renderer draws what it says.
 		const d = await drawn(page);
 		expect(d.ratio).toBe(q.pixelRatio);
-		expect(d.shadowMap).toBe(q.shadows);
+		expect(d.sun).toBe(q.shadows);
 	});
 });

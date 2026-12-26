@@ -12,7 +12,7 @@ export interface QualityLevel {
 	shadows: boolean;
 	/**
 	 * How much of the atmosphere is drawn (#573): `full`; `glow`, without contact shade and sun shafts; or
-	 * `plain`, straight to the screen with smooth light. Every one keeps the room's mood, mist and lamps.
+	 * `plain`, without the glow round lamps either, and with smooth light. Every one keeps the room's mood, mist and lamps.
 	 */
 	air: AirLevel;
 }

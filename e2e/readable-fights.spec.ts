@@ -20,17 +20,17 @@ type Hook = GameHook & {
 	};
 };
 
-/** Puts `window.__sight` in the page: a synchronous render read back as pixels, with some objects left out. */
+/** Puts `window.__sight` in the page: the game's own frame, drawn at once and read back as pixels, with some objects left out. */
 async function addSight(page: Page): Promise<void> {
 	await page.evaluate(() => {
-		const { renderer, scene, camera } = (window.__game as unknown as Hook).ctx;
+		const { renderer } = (window.__game as unknown as Hook).ctx;
 		const gl = renderer.getContext();
 		const draw = (without: Object3D[]): Uint8Array => {
 			const was = without.map((o) => o.visible);
 			for (const o of without) o.visible = false;
 			// The first render's shadows stay, so leaving something out changes only what it covered.
+			window.__game!.do('drawFrame');
 			renderer.setRenderTarget(null);
-			renderer.render(scene, camera);
 			const px = new Uint8Array(gl.drawingBufferWidth * gl.drawingBufferHeight * 4);
 			gl.readPixels(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight, gl.RGBA, gl.UNSIGNED_BYTE, px);
 			without.forEach((o, i) => (o.visible = was[i]!));
@@ -49,14 +49,23 @@ async function addSight(page: Page): Promise<void> {
 			let shows = 0;
 			let same = 0;
 			let red = 0;
+			let behind = 0;
+			let inner = 0;
+			const row = gl.drawingBufferWidth * 4;
+			const inside = (i: number) => [4, -4, 8, -8, row, -row, 2 * row, -2 * row].every((d) => off(clear, gone, i + d) >= 24);
 			for (let i = 0; i < clear.length; i += 4) {
 				if (off(clear, gone, i) < 24) continue;
 				size++;
 				if (off(seen, missing, i) >= 24) shows++;
-				if (off(seen, clear, i) < 24) same++;
+				if (inside(i)) {
+					inner++;
+					if (off(seen, clear, i) < 24) same++;
+				}
+				if (off(missing, gone, i) < 24) continue;
+				behind++;
 				if (seen[i]! > 150 && seen[i]! > seen[i + 1]! * 2 && seen[i]! > seen[i + 2]! * 2) red++;
 			}
-			return { size, shows: shows / size, same: same / size, red: red / size };
+			return { size, shows: shows / size, same: same / inner, red: red / behind };
 		};
 	});
 }
@@ -66,9 +75,9 @@ interface Sight {
 	size: number;
 	/** Share of them it still changes with the blocker there. */
 	shows: number;
-	/** Share that look just as they do with no blocker. */
+	/** Share that look just as they do with no blocker, two pixels in from the edge: the edge blends with what is behind. */
 	same: number;
-	/** Share that are a strong red. */
+	/** Share of those the blocker covers that are a strong red. */
 	red: number;
 }
 
@@ -177,7 +186,6 @@ for (const tier of [0, 1, 3]) {
 		});
 		expect(state).toBe('sweep-tell');
 		expect(sight.size).toBeGreaterThan(300);
-		// All but their soft edges, which blend with what is behind.
 		expect(sight.same).toBeGreaterThan(0.85);
 		expect(shield).toBe(tier > 0);
 		expect(moved).toEqual([]);

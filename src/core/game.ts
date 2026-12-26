@@ -117,6 +117,8 @@ export async function createGame(
 	});
 
 	installCoreDebug(ctx, loop);
+	// The picture a player sees, light and screen passes included, drawn at once: for specs that read pixels.
+	ctx.debug.action('drawFrame', (() => render.draw(0)) as never);
 	ctx.debug.install(window as unknown as Record<string, unknown>, {
 		ctx,
 		bus,

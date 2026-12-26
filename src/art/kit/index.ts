@@ -1,5 +1,5 @@
 import type { Group } from 'three';
-import { banner, column, crackedWall, door, fence, forestGate, house, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well } from './buildings';
+import { banner, column, crackedWall, door, fence, forestGate, house, neighbour, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well, yardWall } from './buildings';
 import { cached } from './cache';
 import { burntTent } from './burnt';
 import { fallenCrown, rootBall } from './fallen';
@@ -44,6 +44,8 @@ export const kit = {
 	// Village.
 	house: cached('house', house),
 	stoneWall: cached('stoneWall', stoneWall),
+	yardWall: cached('yardWall', yardWall),
+	neighbour: cached('neighbour', neighbour),
 	column: cached('column', column),
 	platform: cached('platform', platform),
 	fence: cached('fence', fence),
@@ -106,7 +108,7 @@ export type { Area, Footprint, Habitat, Side } from './nature';
 export type { Landmark } from './landmarks';
 export { type Region, type Species, speciesNamed } from './trees';
 export type { FloorStyle, Rect } from './ground';
-export type { DoorPiece } from './buildings';
+export type { DoorPiece, Neighbour } from './buildings';
 export type { ChestPiece } from './props';
 export { wellWater } from './buildings';
 export { crackShape, runeShape } from './marks';

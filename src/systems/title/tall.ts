@@ -23,7 +23,7 @@ export interface HighSky {
 
 const flat = () => new MeshBasicMaterial({ vertexColors: true, fog: false, side: DoubleSide });
 
-/** A piled cloud, one wide: a level foot the low sun has set alight, and heads that have gone to dusk. */
+/** A piled cloud, one wide: a ragged foot the low sun has set alight, and heads that have gone to dusk. */
 function bank(seed: number, foot: number, body: number, head: number): Mesh {
 	const pos: number[] = [];
 	const col: number[] = [];
@@ -41,10 +41,12 @@ function bank(seed: number, foot: number, body: number, head: number): Mesh {
 		const y = back ? 0.24 + 0.1 * Math.cos(along * 2.4 + seed) : 0.05;
 		const rim = 11;
 		for (let k = 0; k < rim; k++) {
+			// Each front puff hangs to its own depth, so the lit foot is ragged and not one ruled line.
+			const floor = back ? -0.04 : -0.05 - 0.075 * (0.5 + 0.5 * Math.sin(i * 2.9 + seed * 1.7)) * (1 - Math.abs(along) * 0.7);
 			for (const [a, reach] of [[0, 0], [k, 1], [k + 1, 1]] as const) {
 				const angle = (a / rim) * Math.PI * 2 + i;
 				const px = x + Math.cos(angle) * r * reach;
-				const py = Math.max(-0.04, y + Math.sin(angle) * r * reach);
+				const py = Math.max(floor, y + Math.sin(angle) * r * reach);
 				pos.push(px, py, back ? -0.02 : 0);
 				const t = Math.min(1, Math.max(0, (py + 0.04) / 0.46));
 				if (t < 0.35) c.copy(low).lerp(mid, t / 0.35);
@@ -108,6 +110,10 @@ export function crag(): Mesh {
 		[-3.4, 3, 1.4, 3.7, 24],
 		[4.6, 2.5, 2.1, 4.2, 24],
 		[7.6, 0.5, -2.6, 4, 20],
+		// Down the side the sun is on, ledge below ledge, each further out: rock, and not a pillar.
+		[-5.6, 1.5, -5.5, 3.1, 40],
+		[-7.4, 2.5, -12, 3, 40],
+		[-9.2, 1, -19, 2.8, 40],
 		[1, 5.5, -1.4, 4, 20],
 	] as const) {
 		p.add(lumpy(new CylinderGeometry(r, r * 1.08, h, 9, 5), 0.1, x + 3), { color: 0x221a2a, top: 0x886655, at: [x, top - h / 2, z] });

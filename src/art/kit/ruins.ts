@@ -120,17 +120,24 @@ export function debris({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
 export function spoil({ w, d, h, seed = 1, burnt = false }: Footprint): Group {
 	const p = parts(seed, burnt);
 	const { rng } = p;
-	const lean = jig(rng, 0.14);
-	for (const [x, z, k, tall] of [[lean, 0, 1, 1], [-lean * 2.2, 0.12, 0.66, 0.66], [lean * 2.6, -0.1, 0.6, 0.56]] as const) {
-		const s = hewn(rng, { w: w * k, d: d * k, h: h * tall, sides: 9, square: 0.1, taper: 0.62, shoulders: 5, shoulder: 0.84, slant: 0.1, chips: 0 });
-		addStone(p, s, { color: 0x4a3222, top: 0x8a6442, at: [x * w, 0, z * d], tint: 0.14 });
+	// Clods heaped up: big ones in the middle, small ones that rolled down to the edge.
+	const heap = (r: number) => h * 0.92 * Math.max(0, 1 - r) ** 0.8;
+	const n = 34;
+	for (let i = 0; i < n; i++) {
+		const r = Math.sqrt((i + 0.5) / n) * 0.96;
+		const a = i * 2.39996 + jig(rng, 0.4);
+		const size = Math.min(w, d) * (0.25 - r * 0.15) * (0.8 + rng.next() * 0.4);
+		const stone = i % 9 === 5;
+		p.add(lumpy(new IcosahedronGeometry(size, 0), 0.3, seed + i), {
+			color: stone ? PALETTE.stoneDark : pick(rng, [0x3c281a, 0x4a3222, 0x54391f]),
+			top: stone ? 0xa89c8a : pick(rng, [0x7a5636, 0x8a6442, 0x6a4a2e]),
+			tint: 0.16,
+			at: [Math.sin(a) * r * w * 0.46, Math.max(size * 0.25, heap(r) - size * 0.55), Math.cos(a) * r * d * 0.46],
+			rot: [rng.next() * 3, rng.next() * 3, 0],
+			scale: [1.15, 0.85, 1],
+		});
 	}
-	for (let i = 0; i < 9; i++) {
-		const a = i * 0.7 + rng.next() * 0.4;
-		const r = 0.36 + rng.next() * 0.14;
-		const s = 0.09 + rng.next() * 0.07;
-		p.add(lumpy(new IcosahedronGeometry(s, 0), 0.25, seed + i), { color: i % 3 ? 0x5e4129 : PALETTE.stoneDark, top: i % 3 ? 0x94704a : 0xa89c8a, at: [Math.sin(a) * w * r, s * 0.4, Math.cos(a) * d * r], rot: [0, a, 0] });
-	}
+	if (!burnt) for (const a of [0.6, 2.9, 4.8]) addTuft(p, Math.sin(a) * w * 0.48, Math.cos(a) * d * 0.48, 0.2, 4);
 	return piece('kit:spoil', p);
 }
 

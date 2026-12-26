@@ -33,7 +33,8 @@ function sweepOf(form: 'troll' | 'old-stag' | 'fawn'): { blow: Blow; at: Vector3
 		view.animate(DT, 'sweep-tell', 1, 0);
 		view.group.updateMatrixWorld(true);
 		const rings: Mesh[] = [];
-		view.group.traverseVisible((o) => o instanceof Mesh && o.geometry instanceof RingGeometry && rings.push(o));
+		// The light a guardian kneels in is a ring too, drawn at no size as the room opens.
+		view.group.traverseVisible((o) => o instanceof Mesh && o.geometry instanceof RingGeometry && o.parent?.name !== 'guardian:mercy' && rings.push(o));
 		expect(rings).toHaveLength(1);
 		return { blow: hit, at: rings[0]!.getWorldPosition(new Vector3()), closed: rings[0]!.getWorldScale(new Vector3()).x };
 	}

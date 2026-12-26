@@ -1,4 +1,5 @@
-import { crackShape, isShared, kit, runeShape, wellWater } from '@art/kit/index';
+import { crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
+import type { Habitat, Landmark } from '@art/kit/index';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
@@ -42,6 +43,7 @@ import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, 
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
+import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
 import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, riverPieceFor, without } from './river';
 
@@ -252,6 +254,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const area = def.area === 'forest' ? 'forest' : 'village';
 	/** A scorched state burns the whole room: ash floor, bare black trees, charred brush and stumps (QA P5). */
 	const burnt = state.tell?.kind === 'scorched';
+	/** What grows here, and how overgrown it is this far from the village. */
+	const habitat: Habitat = { region: def.area === 'castle' ? 'village' : def.area, wild: wildness(roomId) };
 	/** Indoor rooms get flagstones instead of grass. */
 	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : burnt ? 'ash' : area;
 	/** Stable per-room, per-piece seed, so a room looks the same on every visit. */
@@ -345,6 +349,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	}
 
 	// Boundary walls with door openings cut out.
+	const landmarks = landmarkSpans();
 	for (const side of ['north', 'south', 'east', 'west'] as const) {
 		for (const span of wallSpans(def, side)) {
 			const r = spanRect(def, side, span);
@@ -354,7 +359,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -433,6 +438,18 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt }));
 	ctx.scene.add(group);
 
+	/** Where this room's landmarks go, by side and span: the longest stretch of the north wall, then of the side walls. */
+	function landmarkSpans(): Map<string, Landmark> {
+		const out = new Map<string, Landmark>();
+		const [first, second] = LANDMARKS[roomId] ?? [];
+		for (const [landmark, sides] of [[first, ['north']], [second, ['west', 'east']]] as const) {
+			const spans = sides.flatMap((side) => wallSpans(def, side).map((span) => ({ key: `${side}:${span.join()}`, length: span[1] - span[0] })));
+			const longest = spans.sort((a, b) => b.length - a.length)[0];
+			if (landmark && longest) out.set(longest.key, landmark);
+		}
+		return out;
+	}
+
 	/**
 	 * The kit piece for a static block. Level teams name blocks for what they
 	 * are (`tent-w`, `felled-log`, `campfire`), so the id picks the piece where
@@ -446,10 +463,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (fromRiver) return fromRiver;
 		const named = namedPiece(id);
 		if (named === 'stump') return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
+		if (named === 'thicket') return kit.thicket({ ...f, ...habitat });
 		if (named) return kit[named](f);
 		switch (block.kind) {
 			case 'wall':
-				if (area === 'forest') return thin || f.h < 2 ? kit.thicket(f) : kit.outcrop(f);
+				if (area === 'forest') return thin || f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.outcrop(f);
 				return thin ? kit.stoneWall(f) : kit.house(f);
 			case 'pillar':
 				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
@@ -457,7 +475,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				if (/step|plinth|altar/.test(id)) return kit.slab(f);
 				return area === 'forest' && f.h <= 0.3 ? kit.planks(f) : kit.platform(f);
 			case 'tree':
-				return f.h < 2 ? kit.thicket(f) : kit.grove(f, area);
+				return f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.grove({ ...f, ...habitat, species: speciesNamed(id) ?? undefined });
 			default:
 				return kit.rockPile(f, area);
 		}

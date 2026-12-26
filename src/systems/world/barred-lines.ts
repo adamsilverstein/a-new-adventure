@@ -1,5 +1,5 @@
 import type { RoomId, RoomStateId } from '@core/types';
-import type { RoomDef } from './rooms';
+import type { BlockDef, RoomDef } from './rooms';
 
 /**
  * The line for a door a room's state bars, where the general one ("something on the other
@@ -29,4 +29,16 @@ export function barredLine(rooms: Record<RoomId, RoomDef>, roomId: RoomId, doorI
 	// Only the heir's own room can open it (the ferry from the landing, the shortcut from the camp).
 	if (opensDoor(rooms[roomId], doorId) && !opensDoor(rooms[door.to], door.toDoor)) return 'door.barred.here';
 	return 'door.barred';
+}
+
+/** The shut gate to the castle, which M3b builds, and the seal in front of it. */
+const CASTLE_GATE = { roomId: 'river-seal', blockId: 'portcullis', sealId: 'river-seal' };
+/** How near its face a heir pushing north must be for the gate to answer, metres. */
+const GATE_REACH = 0.9;
+
+/** The castle gate, when the heir at `at` steers into it with its seal broken; else null. `move` is the stick, north negative y. */
+export function atCastleGate(room: RoomDef, seals: Readonly<Record<string, { broken: boolean } | undefined>>, at: { x: number; z: number }, move: { x: number; y: number }): BlockDef | null {
+	if (room.id !== CASTLE_GATE.roomId || !seals[CASTLE_GATE.sealId]?.broken || move.y > -0.5) return null;
+	const gate = room.states.base?.blocks.find((b) => b.id === CASTLE_GATE.blockId);
+	return gate && Math.abs(at.x - gate.x) < gate.w / 2 && at.z - (gate.z + gate.d / 2) < GATE_REACH ? gate : null;
 }

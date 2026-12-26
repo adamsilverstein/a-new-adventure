@@ -7,7 +7,8 @@ import type { Settings } from '@core/settings';
 import { t } from '@core/strings';
 import { ROOMS, START_ROOM } from '../world/rooms';
 import { familyTree } from './family';
-import { goalShown, nextGoal } from './goal';
+import { goalShown, nextGoal, pointerTo, seenAll, type Pointing } from './goal';
+import { LostTracker } from './lost';
 import { onHide, watchHidden } from './hide';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { Minimap, MINIMAP_REACH, minimapCells, minimapFloor, minimapRoom, minimapScale, MINIMAP_UNREADABLE_SCALE, missedFresh, missedGoal } from './minimap';
@@ -84,6 +85,15 @@ export function createSettingsSystem(): GameSystem {
 	/** Writes the Map tab's line again for the layout it is in; set each time the map is drawn. */
 	let relineMap: (opts?: { here?: boolean }) => void = () => {};
 	const minimap = new Minimap();
+	const lost = new LostTracker();
+	/** Rooms the family had seen before the heir walked in: `visited` is already set by room:entered. */
+	const seenRooms = new Set<string>();
+	/** What leads to the goal from the heir's room, worked out as they walk in. */
+	let pointing: Pointing | null = null;
+	let pointed = false;
+	/** A cinematic, or a generation's card, has the screen: the heir isn't being played, though `controllable` stays true. */
+	let watching = false;
+	let carded = false;
 	const layout = layoutRooms(ROOMS);
 	const tabButtons = new Map<Tab, HTMLButtonElement>();
 	const panels = new Map<Tab, HTMLElement>();
@@ -108,7 +118,7 @@ export function createSettingsSystem(): GameSystem {
 	dialog.className = 'ana-menu';
 	dialog.setAttribute('aria-labelledby', 'settings-title');
 	const sliders = new Map<SliderKey, { input: HTMLInputElement; output: HTMLOutputElement }>();
-	const toggles = new Map<'colourSafe' | 'rumble' | 'shake' | 'minimap', HTMLInputElement>();
+	const toggles = new Map<'colourSafe' | 'rumble' | 'shake' | 'minimap' | 'pointer', HTMLInputElement>();
 	let status: HTMLElement;
 	let controls: HTMLElement;
 	/** Footer controls and menu keys, drawn for the last device used (#211). */
@@ -221,7 +231,7 @@ export function createSettingsSystem(): GameSystem {
 		return () => !!down?.touch;
 	}
 
-	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap', label: string, hint?: string): HTMLElement {
+	function toggleRow(key: 'colourSafe' | 'rumble' | 'shake' | 'minimap' | 'pointer', label: string, hint?: string): HTMLElement {
 		const id = `setting-${key}`;
 		const input = el('input', { type: 'checkbox', id });
 		input.setAttribute('role', 'switch');
@@ -310,6 +320,7 @@ export function createSettingsSystem(): GameSystem {
 					sliderRow(SLIDERS.textScale),
 					toggleRow('colourSafe', t('settings.colourSafe'), t('settings.colourSafe.hint')),
 					toggleRow('minimap', t('settings.minimap'), t('settings.minimap.hint')),
+					toggleRow('pointer', t('settings.pointer'), t('settings.pointer.hint')),
 				),
 				section(
 					t('settings.feel'),
@@ -478,10 +489,10 @@ export function createSettingsSystem(): GameSystem {
 		if (next === 'map') {
 			const goal = nextGoal(ctx.kingdom.get(), ROOMS, START_ROOM, ctx.entities.currentRoomId);
 			// The star stands beside the line only while one is on the map.
-			for (const line of [mapGoal, mapGoalFoot]) line.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS)));
+			for (const line of [mapGoal, mapGoalFoot]) line.replaceChildren(...(goal ? [goalIcon()] : []), el('span', { className: 'map-goal-text' }, goalLine(goal, ROOMS, seenAll(ctx.kingdom.get(), ROOMS))));
 			// The foot copy scrolls on a short screen, and Chrome lets Tab reach a scroller; this one is aria-hidden (#516).
 			mapGoalFoot.querySelector('.map-goal-text')!.setAttribute('tabindex', '-1');
-			mapGoal.dataset.goal = goal?.seal.sealId ?? 'none';
+			mapGoal.dataset.goal = goal?.seal?.sealId ?? 'none';
 			relineMap = renderMap(mapGrid, mapDetail, mapRooms(ctx.kingdom.get(), ROOMS, ctx.entities.currentRoomId, layout, goal), ROOMS, syncReads);
 		}
 		fitFooter();
@@ -576,6 +587,7 @@ export function createSettingsSystem(): GameSystem {
 		toggles.get('colourSafe')!.checked = s.colourSafe;
 		toggles.get('rumble')!.checked = s.rumble;
 		toggles.get('minimap')!.checked = s.minimap;
+		toggles.get('pointer')!.checked = s.pointer;
 		toggles.get('shake')!.checked = s.screenShake > 0;
 		shakeRow.hidden = s.screenShake === 0;
 		syncKingdom();
@@ -583,6 +595,21 @@ export function createSettingsSystem(): GameSystem {
 		renderFooter(footDevice);
 		// New bindings can change either device's lines.
 		reserveHints();
+	}
+
+	/** Work out what leads on from here. Once the minimap has its star, the two share a goal, but for a seal its keeper still bars. */
+	function aimPointer(): void {
+		const roomId = ctx.entities.currentRoomId;
+		const save = ctx.kingdom.get();
+		pointing = roomId ? pointerTo(save, ROOMS, START_ROOM, roomId) : null;
+	}
+
+	/** Ask world/ for the star, or to put it away. `fresh`: a new room was built, which starts without one. */
+	function drawPointer(fresh = false): void {
+		const show = lost.showing && ctx.settings.get().pointer && pointing !== null;
+		if (show === pointed && !(fresh && show)) return;
+		pointed = show;
+		ctx.bus.emit('goal:point', { target: show ? pointing!.target : null });
 	}
 
 	/**
@@ -998,7 +1025,23 @@ export function createSettingsSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId }) => {
 				drawMinimap(roomId);
 				minimap.flash();
+				aimPointer();
+				if (seenRooms.has(roomId)) lost.entered(pointing?.steps ?? null);
+				else lost.progress();
+				seenRooms.add(roomId);
+				drawPointer(true);
 			});
+			// The pointer (#571): shown once the player seems lost, away at the next thing found.
+			for (const [id, room] of Object.entries(c.kingdom.get().rooms)) if (room.visited) seenRooms.add(id);
+			for (const type of ['run:started', 'seal:broken', 'item:granted', 'chest:opened', 'wall:broken', 'guardian:resolved', 'relic:recovered', 'waystone:lit'] as const) c.bus.on(type, () => lost.progress());
+			for (const type of ['enemy:telegraph', 'enemy:attack', 'enemy:hit', 'player:damaged'] as const) c.bus.on(type, () => lost.fought());
+			c.bus.on('guardian:fighting', ({ on }) => lost.guardianFight(on));
+			// Settled, it no longer bars its seal: point on to that.
+			c.bus.on('guardian:resolved', aimPointer);
+			c.bus.on('cinematic:started', () => (watching = true));
+			c.bus.on('cinematic:ended', () => (watching = false));
+			c.bus.on('generation:started', () => (carded = !c.options.skipIntro));
+			c.bus.on('intro:finished', () => (carded = false));
 			// Refit when the room for it changes: window size and text size (#245).
 			const refit = () => {
 				drawMinimap(c.entities.currentRoomId);
@@ -1007,7 +1050,11 @@ export function createSettingsSystem(): GameSystem {
 			window.addEventListener('resize', refit);
 			cleanups.push(() => window.removeEventListener('resize', refit));
 			// A broken seal moves the goal on, and opens the way its door kept shut (#437).
-			c.bus.on('seal:broken', () => drawMinimap(c.entities.currentRoomId));
+			c.bus.on('seal:broken', () => {
+				drawMinimap(c.entities.currentRoomId);
+				aimPointer();
+			});
+			c.debug.expose('pointer', () => ({ showing: pointed, seconds: lost.seconds, target: pointing?.target ?? null, steps: pointing?.steps ?? null }));
 			c.bus.on('cinematic:started', () => minimap.block('cinematic', true));
 			c.bus.on('cinematic:ended', () => minimap.block('cinematic', false));
 			// Not on a generation card (#478): the room under it is entered there, and its glance waits for the card to go.
@@ -1026,7 +1073,7 @@ export function createSettingsSystem(): GameSystem {
 				// #437: the ways not yet taken as drawn, and where the goal's mark is: on a room, on a way, or on the box's edge.
 				ways: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-way')].map((e) => ({ room: e.parentElement?.dataset.room, side: e.dataset.side })),
 				goal: {
-					seal: nextGoal(c.kingdom.get(), ROOMS, START_ROOM, c.entities.currentRoomId)?.seal.sealId ?? null,
+					seal: nextGoal(c.kingdom.get(), ROOMS, START_ROOM, c.entities.currentRoomId)?.seal?.sealId ?? null,
 					room: minimap.root.querySelector<HTMLElement>('.minimap-room[data-goal]')?.dataset.room ?? null,
 					way: [...minimap.root.querySelectorAll<HTMLElement>('.minimap-way[data-goal]')].map((e) => ({ room: e.parentElement?.dataset.room, side: e.dataset.side }))[0] ?? null,
 					edge: minimap.root.querySelector<HTMLElement>('.minimap-goal-edge:not([hidden])')?.dataset.side ?? null,
@@ -1143,6 +1190,10 @@ export function createSettingsSystem(): GameSystem {
 			c.debug.expose('menuTab', () => (paused ? tab : null));
 			c.debug.expose('turnCard', () => ({ shown: turn.shown, holds: turnHolds }));
 			c.debug.expose('familyPortraits', () => portraits.stats());
+		},
+		update(dt) {
+			lost.update(dt, !watching && !carded && (ctx.entities.player?.controllable ?? false));
+			drawPointer();
 		},
 		frame(_alpha, realDt) {
 			minimap.update(realDt);

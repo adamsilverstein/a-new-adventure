@@ -2,7 +2,7 @@ import { newKingdom, type KingdomSave } from '@core/kingdom';
 import { registerStrings } from '@core/strings';
 import { describe, expect, it } from 'vitest';
 import { ROOMS, START_ROOM, type RoomDef } from '../world/rooms';
-import { GOAL_FROM_ROOM, goalShown, nextGoal, nextSeal, openWays, sealOrder, wayToward, knownRooms } from './goal';
+import { GOAL_FROM_ROOM, goalShown, nearestWay, nextGoal, nextSeal, openWays, pointerGoal, pointerTo, pointTo, sealOrder, seenAll, wayToward, knownRooms } from './goal';
 import { layoutRooms, mapRooms } from './mapgrid';
 import { minimapCells, missedGoal } from './minimap';
 import { describeRoom, goalLine } from './screens';
@@ -134,9 +134,12 @@ describe('nextGoal', () => {
 		expect(nextGoal(kingdom(FOREST), ROOMS, START_ROOM, 'village')).toMatchObject({ seal: { sealId: 'seal-stone' }, known: true, way: null });
 	});
 
-	it('moves on to the river seal when the forest seal breaks, and ends when both are broken', () => {
+	it('moves on to the river seal, then to the nearest way not yet taken, and ends when nothing is left (#571)', () => {
 		expect(nextGoal(kingdom(FOREST, ['seal-stone']), ROOMS, START_ROOM, 'village')).toMatchObject({ seal: { sealId: 'river-seal', area: 'river' }, known: false, way: { roomId: 'seal-stone', doorId: 'river' } });
-		expect(nextGoal(kingdom(FOREST, ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'village')).toBeNull();
+		// The village's own other rooms are nearer than the river.
+		expect(nextGoal(kingdom(FOREST, ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'village')).toEqual({ seal: null, known: false, way: { roomId: 'village', doorId: 'east' }, nearest: true });
+		expect(nextGoal(kingdom(FOREST, ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'seal-stone')?.way).toEqual({ roomId: 'seal-stone', doorId: 'river' });
+		expect(nextGoal(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'village')).toBeNull();
 	});
 });
 
@@ -156,10 +159,12 @@ describe('the map with ways and the goal', () => {
 		expect(rooms.flatMap((r) => r.ways).filter((w) => w.goal)).toEqual([]);
 	});
 
-	it('marks nothing when every seal is broken, and still shows the ways', () => {
-		const rooms = map(kingdom(FOREST, ['seal-stone', 'river-seal']), 'village');
-		expect(rooms.some((r) => r.goal || r.ways.some((w) => w.goal))).toBe(false);
-		expect(rooms.find((r) => r.roomId === 'seal-stone')!.ways).toEqual([{ side: 'west', shift: 0, goal: false }]);
+	it('marks the nearest way once every seal is broken, and nothing once every room is seen', () => {
+		const rooms = map(kingdom(FOREST, ['seal-stone', 'river-seal']), 'seal-stone');
+		expect(rooms.some((r) => r.goal)).toBe(false);
+		expect(rooms.find((r) => r.roomId === 'seal-stone')!.ways).toEqual([{ side: 'west', shift: 0, goal: true, nearest: true }]);
+		const done = map(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), 'village');
+		expect(done.some((r) => r.goal || r.ways.length > 0)).toBe(false);
 	});
 
 	it('carries both on to the minimap cells', () => {
@@ -187,7 +192,7 @@ describe('the map with ways and the goal', () => {
 		const row = minimapCells(corridor, 1, 0, 'none').filter((c) => c.roomId !== 'village');
 		expect(missedGoal(corridor, row)).toBe('west');
 		// No goal, no mark.
-		const done = map(kingdom(FOREST, ['seal-stone', 'river-seal']), 'village');
+		const done = map(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), 'village');
 		expect(missedGoal(done, minimapCells(done, 1))).toBeNull();
 	});
 });
@@ -205,7 +210,16 @@ describe('the Map tab in words', () => {
 		expect(goalLine(nextGoal(fresh, ROOMS, START_ROOM, 'village'), ROOMS)).toBe('Next: break the forest seal. A way not yet taken leads on from the market street.');
 		expect(goalLine(nextGoal(kingdom(FOREST), ROOMS, START_ROOM, 'village'), ROOMS)).toBe('Next: break the forest seal. It waits in the seal stone.');
 		expect(goalLine(nextGoal(kingdom(FOREST, ['seal-stone']), ROOMS, START_ROOM, 'village'), ROOMS)).toBe('Next: break the river seal. A way not yet taken leads on from the seal stone.');
-		expect(goalLine(nextGoal(kingdom(FOREST, ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'village'), ROOMS)).toBe('Every seal is broken. The road is yours to wander.');
+		expect(goalLine(nextGoal(kingdom(FOREST, ['seal-stone', 'river-seal']), ROOMS, START_ROOM, 'village'), ROOMS)).toBe('Every seal is broken. A way not yet taken leads on from the village.');
+	});
+
+	it('says the castle is still to come only when every room is seen too (#571)', () => {
+		setup();
+		const all = kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']);
+		expect(seenAll(all, ROOMS)).toBe(true);
+		expect(goalLine(null, ROOMS, true)).toBe('You have seen every room and broken every seal. The castle is still to come.');
+		expect(seenAll(kingdom(Object.keys(ROOMS).slice(1)), ROOMS)).toBe(false);
+		expect(goalLine(null, ROOMS, false)).toBe('Every seal is broken. The rooms not yet seen are shut off for now.');
 	});
 
 	it('names only the goal when no open way leads to it', () => {
@@ -227,6 +241,125 @@ describe('the Map tab in words', () => {
 		const forest = kingdom(FOREST);
 		const seal = mapRooms(forest, ROOMS, 'village', layout, nextGoal(forest, ROOMS, START_ROOM, 'village')).find((r) => r.roomId === 'seal-stone')!;
 		expect(describeRoom(seal, ROOMS)).toBe('Seal stone, the forest. As it always was. The next seal is here.');
+	});
+});
+
+describe('pointTo', () => {
+	const point = (save: KingdomSave, from: string) => pointTo(save, ROOMS, nextGoal(save, ROOMS, START_ROOM, from), from);
+
+	it('leads door by door to the mark on the map, then through it', () => {
+		const save = kingdom(['village', 'market-street', 'back-alley']);
+		expect(point(save, 'village')).toEqual({ target: { doorId: 'north' }, steps: 2 });
+		expect(point(save, 'market-street')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+		expect(point(save, 'back-alley')).toEqual({ target: { doorId: 'north' }, steps: 0 });
+	});
+
+	it('leads to the seal stone itself in its room', () => {
+		expect(point(kingdom(FOREST), 'guardian-glade')).toMatchObject({ target: { doorId: 'north' }, steps: 1 });
+		expect(point(kingdom(FOREST), 'seal-stone')).toEqual({ target: { propId: 'seal-stone' }, steps: 0 });
+	});
+
+	it('has nowhere to lead once everything is seen', () => {
+		expect(point(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), 'river-seal')).toBeNull();
+	});
+
+	it('names a door of the heir\'s own room from every room, whatever is left to find', () => {
+		const all = Object.keys(ROOMS);
+		for (const missing of all) {
+			const save = kingdom(all.filter((id) => id !== missing), ['seal-stone', 'river-seal']);
+			for (const from of all.filter((id) => id !== missing)) {
+				const at = point(save, from);
+				if (at) expect(ROOMS[from]!.doors.map((d) => ({ doorId: d.id })), `${missing} from ${from}`).toContainEqual(at.target);
+			}
+		}
+	});
+});
+
+describe('pointerGoal', () => {
+	const goal = (save: KingdomSave, from: string) => pointerGoal(save, ROOMS, START_ROOM, from);
+	const point = (save: KingdomSave, from: string) => pointTo(save, ROOMS, goal(save, from), from);
+
+	it('follows the pots before the back alley, though the village has other ways untaken (#571)', () => {
+		expect(goal(kingdom([]), 'village')).toEqual({ seal: null, known: false, way: { roomId: 'village', doorId: 'east' }, nearest: true });
+		expect(point(kingdom(['village', 'pot-corridor']), 'village')).toEqual({ target: { doorId: 'east' }, steps: 1 });
+		expect(point(kingdom(['village', 'pot-corridor', 'dash-gap']), 'dash-gap')).toEqual({ target: { doorId: 'north' }, steps: 0 });
+	});
+
+	it('leads an heir who went north first on to the back alley, not back to the pots', () => {
+		expect(point(kingdom(['village', 'market-street']), 'market-street')).toEqual({ target: { doorId: 'north' }, steps: 0 });
+	});
+
+	it('takes the nearest way once the teaching rooms are seen', () => {
+		expect(point(kingdom(['village', 'pot-corridor', 'dash-gap', 'cracked-wall']), 'cracked-wall')).toEqual({ target: { doorId: 'west' }, steps: 0 });
+	});
+
+	it("is the map star's goal from the back alley on, to the end", () => {
+		for (const save of [kingdom(['village', 'market-street', 'back-alley']), kingdom(FOREST), kingdom(FOREST, ['seal-stone', 'river-seal']), kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal'])]) {
+			expect(goal(save, 'village')).toEqual(nextGoal(save, ROOMS, START_ROOM, 'village'));
+		}
+		expect(goal(kingdom(Object.keys(ROOMS), ['seal-stone', 'river-seal']), 'village')).toBeNull();
+	});
+});
+
+describe('pointerTo, while a keeper bars its seal', () => {
+	const ALL = Object.keys(ROOMS);
+	const point = (save: KingdomSave, from: string) => pointerTo(save, ROOMS, START_ROOM, from);
+	/** The keeper as the family knows it: how it ended for some heir, this generation's or an earlier one's. */
+	const met = (save: KingdomSave, id: string, outcome: 'spared' | 'slain' | 'paid', generation: number) => {
+		save.generation = 2;
+		save.guardians[id] = { met: [generation], fought: 1, spared: +(outcome === 'spared'), slain: +(outcome === 'slain'), paid: +(outcome === 'paid'), gifted: false, lastOutcome: outcome, disposition: outcome === 'spared' ? 'friendly' : outcome === 'slain' ? 'hostile' : 'wary', deeds: [{ generation, heirName: 'Aldric', outcome }] };
+		return save;
+	};
+	const silted = () => kingdom(ALL, ['seal-stone'], { 'old-ford': 'silted' });
+
+	it('leads to the stag, and to the stone once it is settled', () => {
+		expect(point(kingdom(FOREST), 'stag-approach')).toMatchObject({ target: { doorId: 'north' } });
+		expect(point(kingdom(FOREST), 'guardian-glade')).toEqual({ target: { spawnId: 'old-stag' }, steps: 0 });
+		expect(point(kingdom(FOREST), 'seal-stone')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		for (const outcome of ['spared', 'slain'] as const) {
+			const save = met(kingdom(FOREST), 'old-stag', outcome, 2);
+			expect(point(save, 'guardian-glade')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+			expect(point(save, 'seal-stone')).toEqual({ target: { propId: 'seal-stone' }, steps: 0 });
+		}
+		// A later heir faces it, or the fawn, again.
+		expect(point(met(kingdom(FOREST), 'old-stag', 'slain', 1), 'seal-stone')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+	});
+
+	it('leads to the troll and not round it by the ford, and to the seal once it is settled', () => {
+		expect(point(silted(), 'toll-house')).toEqual({ target: { doorId: 'east' }, steps: 2 });
+		expect(point(silted(), 'bridge-foot')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+		expect(point(silted(), 'ruined-bridge')).toEqual({ target: { spawnId: 'troll' }, steps: 0 });
+		expect(point(silted(), 'river-seal')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		for (const outcome of ['spared', 'paid', 'slain'] as const) {
+			const save = met(silted(), 'troll', outcome, 2);
+			expect(point(save, 'toll-house')).toEqual({ target: { doorId: 'ford' }, steps: 2 });
+			expect(point(save, 'ruined-bridge')).toEqual({ target: { doorId: 'north' }, steps: 1 });
+			expect(point(save, 'river-seal')).toEqual({ target: { propId: 'river-seal' }, steps: 0 });
+		}
+	});
+
+	it('goes on past a friendly keeper, which lets the heir by, but not round it', () => {
+		const save = met(silted(), 'troll', 'spared', 1);
+		expect(point(save, 'toll-house')).toEqual({ target: { doorId: 'east' }, steps: 2 });
+		expect(point(save, 'ruined-bridge')).toEqual({ target: { doorId: 'north' }, steps: 0 });
+		expect(point(save, 'river-seal')).toEqual({ target: { doorId: 'south' }, steps: 1 });
+		// Paid last time, it wants its toll again.
+		expect(point(met(silted(), 'troll', 'paid', 1), 'ruined-bridge')).toEqual({ target: { spawnId: 'troll' }, steps: 0 });
+	});
+
+	it('goes by the ford once an earlier heir slew the troll for good', () => {
+		const save = met(kingdom(ALL, ['seal-stone'], { 'ruined-bridge': 'fallen' }), 'troll', 'slain', 1);
+		expect(point(save, 'bridge-foot')).toMatchObject({ target: { doorId: 'west' } });
+		expect(point(save, 'river-seal')).toEqual({ target: { propId: 'river-seal' }, steps: 0 });
+	});
+});
+
+describe('nearestWay', () => {
+	it('is the open way with the fewest doors to it', () => {
+		const save = kingdom(['village', 'market-street', 'back-alley', 'forest-edge'], ['seal-stone', 'river-seal']);
+		const from = (id: string) => nearestWay(save, ROOMS, known(save, id), id);
+		expect(from('forest-edge')).toEqual({ roomId: 'forest-edge', doorId: 'east' });
+		expect(from('village')).toEqual({ roomId: 'village', doorId: 'east' });
 	});
 });
 

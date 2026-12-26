@@ -3,6 +3,7 @@ import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
+import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
 import {
@@ -40,6 +41,7 @@ import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type Doo
 import { buildGlint } from './glint';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
+import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -71,6 +73,8 @@ export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
 /** A door tell's caption shows while the heir is this close to the door, metres. */
 const TELL_CAPTION_RANGE = 6;
+
+export type GoalTarget = NonNullable<GameEvents['goal:point']['target']>;
 
 /** What the system needs from the shared world while building a room. */
 export interface BuildEnv {
@@ -138,6 +142,10 @@ export interface BuiltRoom {
 	stream: Stream | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
+	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
+	point(target: GoalTarget | null): void;
+	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
+	pointer(): { x: number; y: number; edge: boolean } | null;
 	animate(t: number, player: { x: number; z: number } | null): void;
 	dispose(): void;
 }
@@ -1315,11 +1323,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return bottomBand(top, frame.height);
 	}
 
-	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
-	function minimapBox(map: HTMLElement | null): ScreenBox | null {
-		// It fades out with opacity but stays laid out, so its box is only in the way while shown.
-		if (!map || map.dataset.visible !== 'true') return null;
-		const b = map.getBoundingClientRect();
+	/** `el`'s box on screen, normalised, or null when it isn't drawn. */
+	function screenBox(el: Element): ScreenBox | null {
+		const b = el.getBoundingClientRect();
 		if (b.width === 0 || b.height === 0) return null;
 		const f = ctx.overlay.getBoundingClientRect();
 		const nx = (px: number) => (2 * (px - f.left)) / f.width - 1;
@@ -1337,6 +1343,37 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// Reeds and willows stand in it on stems too thin to part it.
 	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
+	let goal: { pin: GoalPin; doorId: string | null } | null = null;
+	let goalAt: { x: number; y: number; edge: boolean } | null = null;
+	let goalBoxes: ScreenBox[] = [];
+	let goalBoxesAt = -Infinity;
+
+	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it is up. */
+	function readGoalBoxes(): void {
+		if (now - goalBoxesAt < 0.25) return;
+		goalBoxesAt = now;
+		goalBoxes = [...ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .hud-guardian > *, .hud-toasts > *, .minimap[data-visible="true"], .touch-menu-button, .touch-button, .touch-rest')].map(screenBox).filter((b) => b !== null);
+	}
+
+	/** Drawn last, so it steps round the other pins rather than moving them. */
+	function drawGoal(hide: boolean, bottom: number): void {
+		goalAt = null;
+		if (!goal) return;
+		if (!hide) {
+			readGoalBoxes();
+			const boxes = [...goalBoxes];
+			for (const at of aims) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
+			goalAt = clearSpot(goal.pin.aim(ctx.camera), boxes, bottom);
+		}
+		goal.pin.place(goalAt, ctx.camera);
+	}
+
+	/** The minimap's box on screen, normalised, while settings/ shows it, so the top-right pins keep clear (#249 review). */
+	function minimapBox(map: HTMLElement | null): ScreenBox | null {
+		// It fades out with opacity but stays laid out, so its box is only in the way while shown.
+		if (!map || map.dataset.visible !== 'true') return null;
+		return screenBox(map);
+	}
 
 	return {
 		group,
@@ -1374,6 +1411,20 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		unseal(sealId) {
 			return doors.filter((d) => d.seal === sealId && unsealers.get(d.def.id)?.()).map((d) => d.def.id);
 		},
+		point(target) {
+			goal?.pin.dispose();
+			goal = null;
+			if (!target) return;
+			const door = 'doorId' in target ? def.doors.find((d) => d.id === target.doorId) : undefined;
+			const prop = 'propId' in target ? state.props.find((p) => p.id === target.propId) : undefined;
+			const spawn = 'spawnId' in target ? state.spawns.find((s) => s.id === target.spawnId) : undefined;
+			const at = door ? doorPosition(def, door) : (prop ?? spawn);
+			if (!at) return;
+			goal = { pin: buildGoalPin(mats, { x: at.x, y: door ? 1.8 : spawn ? 4.2 : 2.8, z: at.z }), doorId: door?.id ?? null };
+			group.add(goal.pin.group);
+			goalBoxesAt = -Infinity;
+		},
+		pointer: () => goalAt,
 		animate(t, player) {
 			now = t;
 			heirAt = player;
@@ -1388,10 +1439,16 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const bottom = pinBottom;
 				// Each pin's point is its own and rewritten every frame, so spread them in place (#200).
 				aims.length = pins.length;
-				for (let i = 0; i < pins.length; i++) aims[i] = hide ? null : pins[i]!.aim(ctx.camera, bottom);
+				for (let i = 0; i < pins.length; i++) {
+					// The star stands in for the plain arrow to the same door.
+					const starred = goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
+					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
+				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
+			goal?.pin.animate(t);
+			drawGoal(hide, pins.length ? pinBottom : PIN_EDGE.bottom);
 		},
 		dispose() {
 			resizes?.disconnect();

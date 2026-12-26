@@ -1,7 +1,7 @@
 import { vertexColourMaterial } from '@art/materials';
 import { PALETTE, paletteColour } from '@art/palette';
 import { streamMaterial } from '@art/kit/living/stream';
-import { Color, DoubleSide, MeshStandardMaterial } from 'three';
+import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { applyExitPalette, createExitMaterials } from './exit-markers';
 
 /** Pool water's paler edge, by palette. */
@@ -70,6 +70,9 @@ export function createMaterials() {
 		/** Weak planks: a dark split across each, so a deck that can give way reads before it does. */
 		plankSplit: m(0x14100c),
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
+		/** The goal's star (#571): the map star's colour with a dark rim, over walls and trees like the other pins. */
+		goalStar: new MeshBasicMaterial({ color: 0x8fe3ff, depthTest: false, transparent: true }),
+		goalRim: new MeshBasicMaterial({ color: 0x15202a, depthTest: false, transparent: true }),
 		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
 		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),
 		...createExitMaterials(),

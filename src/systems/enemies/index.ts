@@ -6,11 +6,12 @@ import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
-import { createBrain, staggerBrain, stepBrain, type Brain } from './ai';
+import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
+import { alarmBrain, closeIn, createBrain, rallyBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
-import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
+import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { createTankView, prepareTankModel, slamAim, tankWarmUp, type TankView } from './tank-view';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
@@ -41,6 +42,8 @@ interface Enemy {
 	tank: TankView | null;
 	/** `enemy:woke` has been sent. */
 	woken: boolean;
+	/** It has gone round to a side of its own once (#615). */
+	rallied: boolean;
 	unregister: () => void;
 	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
@@ -85,6 +88,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let obstacles: Obstacles | null = null;
 	const enemies = new Map<string, Enemy>();
 	const swarms = new Map<string, SwarmGroup>();
+	/** Hitting one wakes its neighbours, where `alarmOn` (#615). */
+	const alarm = new Alarm();
+	let alarmOn = false;
+	/** Somebody here has heard: the group takes turns from now on. */
+	let raised = false;
+	/** `now` when any enemy last started a wind-up. */
+	let lastTell = -Infinity;
 	/** Beaten bodies still falling after the enemy left the simulation. */
 	const dying: { view: EnemyView; puffed: boolean; size: number }[] = [];
 	const shots = new Map<string, { p: Projectile; view: ShotView }>();
@@ -144,6 +154,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			view,
 			tank,
 			woken: false,
+			rallied: false,
 			solid: tank ? solidBody(x, z, tuning.radius) : null,
 			detour: null,
 			unregister: ctx.entities.damageables.add({
@@ -161,6 +172,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				}),
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
 				onHit: (hit) => {
+					cry(brain);
+					rally(enemy);
 					if (tuning.armour) {
 						const answer = strikeArmour(brain, hit.amount, hit.dashStrike === true);
 						if (answer === 'shrugged') {
@@ -188,6 +201,61 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		enemies.set(id, enemy);
 		ctx.bus.emit('enemy:spawned', { id, kind, roomId, position: { x, y: BODY_Y, z } });
 		return enemy;
+	}
+
+	/** Everyone idle, with where they are. A tank sleeps through it: waking one is the heir's choice. */
+	function sleepers(): { id: string; x: number; z: number }[] {
+		const out: { id: string; x: number; z: number }[] = [];
+		for (const { id, brain: b } of enemies.values()) if (b.kind !== 'tank' && !b.roused && (b.state === 'idle' || b.state === 'spawning')) out.push({ id, x: b.x, z: b.z });
+		for (const g of swarms.values()) if (g.swarm.alarmed === null && (g.swarm.state === 'idle' || g.swarm.state === 'spawning')) out.push({ id: g.id, x: g.swarm.homeX, z: g.swarm.homeZ });
+		return out;
+	}
+
+	/** One was hit, or has just heard: whoever is idle nearby will hear it next. */
+	function cry(from: { x: number; z: number }): void {
+		if (alarmOn) alarm.cry(from, sleepers());
+	}
+
+	/** In a group that is up, no more than `ALARM.together` wind up at once, and never two on the same beat. */
+	function myTurn(): boolean {
+		let winding = 0;
+		for (const e of enemies.values()) if (e.brain.state === 'telegraph') winding++;
+		return winding < ALARM.together && now - lastTell >= ALARM.turn;
+	}
+
+	/** Which side of the heir each of the others is on, or is making for. */
+	function sidesTaken(heir: { x: number; z: number }, but: Enemy): number[] {
+		return [...enemies.values()]
+			.filter((o) => o !== but && o.brain.tuning.melee && o.brain.state !== 'idle' && o.brain.state !== 'spawning')
+			.map((o) => o.brain.flank?.angle ?? Math.atan2(o.brain.z - heir.z, o.brain.x - heir.x));
+	}
+
+	/** The rest of the group, already on its way when `hit` is struck, spreads out round the heir. Once each. */
+	function rally(hit: Enemy): void {
+		const heir = target();
+		if (!alarmOn || !heir) return;
+		for (const e of enemies.values()) {
+			const b = e.brain;
+			if (e === hit || e.rallied || !b.tuning.melee || b.kind === 'tank' || b.state !== 'chase') continue;
+			if (Math.hypot(b.x - heir.x, b.z - heir.z) <= ALARM.flankRadius) continue;
+			e.rallied = raised = true;
+			rallyBrain(b, flankFor(b, heir, sidesTaken(heir, e)));
+		}
+	}
+
+	/** An idle enemy or swarm hears its neighbour. */
+	function hear(id: string, heir: { x: number; z: number } | null): void {
+		const e = enemies.get(id);
+		const g = swarms.get(id);
+		if (e) {
+			if (!alarmBrain(e.brain, heir && e.brain.tuning.melee ? flankFor(e.brain, heir, sidesTaken(heir, e)) : null)) return;
+			e.rallied = true;
+		} else if (!g || !alarmSwarm(g.swarm)) return;
+		raised = true;
+		const at = e ? e.brain : { x: g!.swarm.homeX, z: g!.swarm.homeZ };
+		const who = e?.id ?? g!.bodies.find((b) => b !== null)!.id;
+		ctx.bus.emit('enemy:alarmed', { id: who, kind: e?.brain.kind ?? 'swarm', roomId: (e ?? g)!.roomId, position: { x: at.x, y: BODY_Y, z: at.z } });
+		cry(at);
 	}
 
 	/** What a walking heir stops at, as at a guardian (#518). Null without physics (unit tests). */
@@ -239,6 +307,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					health: SWARM.health,
 					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
 					onHit: (hit) => {
+						cry(m);
 						if (hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
 							view.shrug();
 							return 'shrugged';
@@ -325,6 +394,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const e of [...enemies.values()]) remove(e, null);
 		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
+		alarm.clear();
+		raised = false;
 	}
 
 	function fire(owner: Enemy, origin: { x: number; z: number }, velocity: { x: number; z: number }): void {
@@ -427,6 +498,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
 				const save = c.kingdom.get();
+				alarmOn = hearsAlarm(roomId, room?.area, Object.values(save.seals).filter((s) => s.broken).length);
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
@@ -523,11 +595,16 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		update(dt) {
 			now += dt;
 			const heir = target();
+			for (const id of alarm.step(dt)) hear(id, heir);
+			// Round at their sides, they wait for the last of them, then go together.
+			const flankers = [...enemies.values()].map((e) => e.brain).filter((b) => b.flank && b.state === 'chase');
+			if (flankers.every((b) => b.flank!.there)) flankers.forEach(closeIn);
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
 				const from = { x: b.x, z: b.z };
-				for (const action of stepBrain(b, dt, heir)) {
+				for (const action of stepBrain(b, dt, heir, !raised || myTurn())) {
 					if (action.type === 'telegraph') {
+						lastTell = now;
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
 					} else if (action.type === 'attack') {
 						ctx.bus.emit('enemy:attack', {
@@ -571,7 +648,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (obstacles) {
 					// Chasing, a blocked step slides round the block; anything else (a lunge, knockback) just stops at it.
 					if (b.state === 'chase' && heir) {
-						const p = stepAround(obstacles, from, b, heir, b.tuning.radius, e.detour);
+						const p = stepAround(obstacles, from, b, b.via ?? heir, b.tuning.radius, e.detour);
 						e.detour = p.detour;
 						b.x = p.x;
 						b.z = p.z;
@@ -588,6 +665,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const g of [...swarms.values()]) {
 				for (const action of stepSwarm(g.swarm, dt, heir, rand)) {
 					if (action.type === 'telegraph') {
+						lastTell = now;
 						// A sting is one critter's tell; a bunch is the group's, under a live critter's id.
 						const teller = action.member !== undefined ? g.bodies[action.member] : g.bodies.find((b) => b !== null);
 						const position = { x: action.position.x, y: CRITTER_Y, z: action.position.z };

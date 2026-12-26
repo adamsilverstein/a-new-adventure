@@ -60,6 +60,8 @@ export interface GameEvents {
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
 	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
 	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** An idle enemy heard a neighbour being hit (#615) and is about to join the fight. For a swarm, the id of one live critter. */
+	'enemy:alarmed': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
 	'enemy:armour-broken': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };

@@ -57,28 +57,28 @@ describe('rising danger (#569)', () => {
 
 	it('adds its enemies once a seal breaks, where danger.ts puts them for the seed', () => {
 		const s = setup(42);
-		expect(s.enter('mill-race')).toHaveLength(2);
+		expect(s.enter('mushroom-ring')).toHaveLength(2);
 		s.nextHeir();
 		s.breakSeal('seal-stone');
 		expect(dangerLevel(s.kingdom.get())).toBe(1);
-		const [extra] = dangerSpawns(ROOMS['mill-race']!, 'base', 1, 42);
-		s.enter('mill-race');
-		const foe = s.foes().find((f) => f.id === `mill-race:${extra!.id}`)!;
+		const [extra] = dangerSpawns(ROOMS['mushroom-ring']!, 'base', 1, 42);
+		s.enter('mushroom-ring');
+		const foe = s.foes().find((f) => f.id === `mushroom-ring:${extra!.id}`)!;
 		expect(foe.subkind).toBe(extra!.kind);
 		expect(foe.position()).toMatchObject({ x: extra!.x, z: extra!.z });
 	});
 
 	it('does not refill a room the heir already fought through when the danger rises mid-run', () => {
 		const s = setup();
-		s.enter('mill-race');
+		s.enter('mushroom-ring');
 		for (const f of s.foes()) f.onDeath?.(BLOW);
 		s.breakSeal('seal-stone');
 		s.find(...DANGER.majorItems);
 		expect(s.enter('woodcutter-camp').length).toBeGreaterThan(3);
-		expect(s.enter('mill-race')).toEqual([]);
+		expect(s.enter('mushroom-ring')).toEqual([]);
 		// The next heir meets it grown.
 		s.nextHeir();
-		expect(s.enter('mill-race').length).toBeGreaterThan(2);
+		expect(s.enter('mushroom-ring').length).toBeGreaterThan(2);
 	});
 
 	it('keeps a room at the level this heir met it at through a reload, until the next heir', () => {
@@ -110,8 +110,8 @@ describe('rising danger (#569)', () => {
 	it('keeps an extra enemy down for the rest of the run, like any other', () => {
 		const s = setup();
 		s.breakSeal('seal-stone');
-		s.enter('mill-race');
-		s.foes().find((f) => f.id === 'mill-race:danger-1')!.onDeath?.(BLOW);
-		expect(s.enter('mill-race')).toHaveLength(2);
+		s.enter('mushroom-ring');
+		s.foes().find((f) => f.id === 'mushroom-ring:danger-1')!.onDeath?.(BLOW);
+		expect(s.enter('mushroom-ring')).toHaveLength(2);
 	});
 });

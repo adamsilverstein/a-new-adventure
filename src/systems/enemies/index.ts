@@ -129,6 +129,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 						const answer = strikeArmour(brain, hit.amount, hit.dashStrike === true);
 						if (answer === 'shrugged') {
 							view.shrug();
+							ctx.bus.emit('fx:sound', { cue: 'tank-knock', position: { x: brain.x, y: BODY_Y, z: brain.z }, strength: 1 });
 							return 'shrugged';
 						}
 						view.flash();
@@ -169,7 +170,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		ctx.bus.emit('enemy:armour-broken', { id: e.id, kind: e.brain.kind, roomId: e.roomId, position });
 		ctx.bus.emit('fx:hitstop', { frames: 6 });
 		ctx.bus.emit('fx:shake', { strength: 0.35, durationMs: 220 });
-		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
+		ctx.bus.emit('fx:sound', { cue: 'tank-break', position, strength: 1 });
 	}
 
 	function spawnSwarm(roomId: RoomId, x: number, z: number, spawnId: string, count: number | undefined): SwarmGroup | null {
@@ -484,7 +485,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							const at = { x: action.origin.x, y: 0.1, z: action.origin.z };
 							ctx.bus.emit('fx:impact', { position: at, strength: 1.6, kind: 'land' });
 							ctx.bus.emit('fx:shake', { strength: 0.3, durationMs: 260 });
-							ctx.bus.emit('fx:sound', { cue: 'boom', position: at, strength: 0.7 });
+							ctx.bus.emit('fx:sound', { cue: 'tank-slam', position: at, strength: 1 });
 						}
 					} else fire(e, action.origin, action.velocity);
 				}

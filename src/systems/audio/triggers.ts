@@ -31,7 +31,7 @@ export const STEP_MIN_SPEED = 2;
 const SURFACES: Record<RoomArea, string> = { village: 'step-earth', forest: 'step-leaf', river: 'step-gravel', castle: 'step-stone' };
 
 /** Which tell each enemy kind winds up with. Swarms send their own `swarm-buzz` per group. */
-const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell', tank: 'rusher-tell' };
+const TELLS: Record<string, string> = { rusher: 'rusher-tell', caster: 'caster-tell', tank: 'tank-tell' };
 
 /**
  * Moments audio/ hears for itself, for sounds that are not a juice/ feel
@@ -67,6 +67,8 @@ export function listenForCues(c: GameContext, play: (cue: string, o?: PlayOption
 			const cue = TELLS[kinds.get(id) ?? ''];
 			if (cue) play(cue, at(position));
 		}),
+		// Only a tank says it has woken.
+		bus.on('enemy:woke', ({ position }) => play('tank-wake', at(position))),
 		bus.on('enemy:projectile', ({ origin }) => play('caster-shot', at(origin))),
 
 		bus.on('door:opened', () => play('door')),

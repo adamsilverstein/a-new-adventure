@@ -1,6 +1,12 @@
 import type { Page } from '@playwright/test';
 import { expect, gotoGame, test } from './game';
 
+type Save = { rooms: Record<string, unknown> };
+type Hook = { ctx: { kingdom: { update(fn: (s: Save) => void): void } } };
+
+/** Rooms on twelve rows of the map: the village and the forest's way north. */
+const TWELVE_ROWS = ['village', 'market-street', 'back-alley', 'forest-edge', 'woodcutter-camp', 'hunter-blind', 'sunken-path', 'old-shrine', 'thorn-maze', 'stag-approach', 'guardian-glade', 'seal-stone'];
+
 /**
  * #503: the Map tab reached from the tab row, on a short screen at 200% text. Focus stays on the tab there, so
  * nothing brought the heir's room into view, and the unseen goal line's band left it under the room's line.
@@ -52,23 +58,41 @@ test('at 1280x720 the map has the room: most of the panel, and no play controls 
 	await page.setViewportSize({ width: 1280, height: 720 });
 	await gotoGame(page, '/?seed=1&skipIntro=1&fresh=1&kingdom=map-tab-room&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.evaluate((rooms) => {
+		(window.__game as unknown as Hook).ctx.kingdom.update((s) => {
+			for (const id of rooms) s.rooms[id] = { stateId: 'base', changedInGeneration: 0, visited: true, cleared: [], scuffs: [] };
+		});
+	}, TWELVE_ROWS);
 	const measure = () =>
 		page.evaluate(() => {
 			const box = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
-			return { menu: box('#settings-menu').width, map: box('#map-detail').top - box('#map-goal').bottom, controls: box('#pause-controls').height };
+			return { menu: box('#settings-menu').width, controls: box('#pause-controls').height };
 		});
 	await page.evaluate(() => window.__game!.do('openMenu', 'settings'));
 	const settings = await measure();
 	expect(settings.controls).toBeGreaterThan(0);
 	await page.getByRole('tab', { name: 'Map' }).click();
-	// A kingdom with every row of the village and most of the forest known, by standing one tall block in for the rooms.
-	await page.addStyleTag({ content: '.map-grid { min-block-size: 60em; }' });
 	const map = await measure();
 	expect(map.controls).toBe(0);
 	expect(map.menu).toBeGreaterThan(settings.menu);
-	// Six rows of rooms, where four showed.
-	const row = await page.evaluate(() => document.querySelector('#panel-map .map-room')!.getBoundingClientRect().height);
-	expect(map.map / row).toBeGreaterThan(6);
+	// Rows seen whole at once, between the panel's top and the line pinned to its foot, at the best place to scroll to.
+	const rows = await page.evaluate(() => {
+		const panel = document.querySelector<HTMLElement>('#panel-map')!;
+		const whole = () => {
+			const top = panel.getBoundingClientRect().top + panel.clientTop;
+			const line = document.querySelector('#map-detail')!.getBoundingClientRect().top;
+			const boxes = [...panel.querySelectorAll('.map-room')].map((e) => e.getBoundingClientRect());
+			return new Set(boxes.filter((r) => r.top >= top - 0.5 && r.bottom <= line + 0.5).map((r) => Math.round(r.top))).size;
+		};
+		const seen: number[] = [];
+		for (let at = 0; at <= panel.scrollHeight - panel.clientHeight; at += 4) {
+			panel.scrollTop = at;
+			seen.push(whole());
+		}
+		return { most: Math.max(...seen), all: new Set([...panel.querySelectorAll('.map-room')].map((e) => Math.round(e.getBoundingClientRect().top))).size };
+	});
+	expect(rows.all).toBe(12);
+	expect(rows.most).toBeGreaterThan(6);
 	await page.getByRole('tab', { name: 'Settings' }).click();
 	expect((await measure()).menu).toBe(settings.menu);
 });

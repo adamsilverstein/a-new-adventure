@@ -2,7 +2,7 @@
  * Fixed-timestep loop. Simulation runs at `stepHz` in scaled game time; render
  * runs once per animation frame with an interpolation alpha.
  *
- * Time scale = settings game speed x hit-stop. Hit-stop freezes the simulation
+ * Time scale = settings game speed x slow motion x hit-stop. Hit-stop freezes the simulation
  * for N fixed steps of real time while rendering (and juice) keep going.
  */
 export interface LoopCallbacks {
@@ -19,6 +19,8 @@ export class GameTime {
 	readonly fixedDt: number;
 	/** Game-speed multiplier from settings (0.25-1.5). */
 	speed = 1;
+	/** Slow motion on top of `speed`, 0-1 (juice/'s, for the heir's fall). Steps taken by hand ignore it, as they do `speed`. */
+	slow = 1;
 	/** Simulation time elapsed, scaled, in seconds. */
 	elapsed = 0;
 	/** Fixed steps simulated so far. */
@@ -89,7 +91,7 @@ export class FixedLoop {
 		this.callbacks.beginFrame?.(realDt * 1000);
 
 		const simReal = this.time.consumeHitStop(realDt);
-		this.accumulator += simReal * this.time.speed;
+		this.accumulator += simReal * this.time.speed * this.time.slow;
 		const dt = this.time.fixedDt;
 		while (this.accumulator >= dt) {
 			this.callbacks.step(dt);

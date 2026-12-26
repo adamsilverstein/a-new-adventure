@@ -24,6 +24,15 @@ describe('FixedLoop', () => {
 		expect(steps.length).toBe(3);
 	});
 
+	it('slows down for slow motion, on top of game speed', () => {
+		const { time, steps, loop } = makeLoop();
+		time.speed = 0.5;
+		time.slow = 1 / 3;
+		loop.advance(0);
+		loop.advance(200);
+		expect(steps.length).toBe(2);
+	});
+
 	it('freezes simulation during hit-stop', () => {
 		const { time, steps, loop } = makeLoop();
 		loop.advance(0);

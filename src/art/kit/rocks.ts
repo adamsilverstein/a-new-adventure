@@ -45,7 +45,8 @@ function addLitter(p: Parts, w: number, d: number, count: number, size: number, 
 		const s = size * (0.6 + p.rng.next() * 0.7);
 		const x = Math.sin(a) * (w / 2 + s * 0.1);
 		const z = Math.cos(a) * (d / 2 + s * 0.1);
-		addStone(p, hewn(p.rng, { w: s * 1.2, d: s, h: s * 0.65, sides: 5, shoulders: 2, chips: 0 }), { color: PALETTE.stoneDark, top: area === 'forest' ? FOREST_TOP : PALETTE.stone, at: [x, 0, z] });
+		// Turned, so its flat sides never lie along the big stone's.
+		addStone(p, hewn(p.rng, { w: s * 1.2, d: s, h: s * 0.65, sides: 5, shoulders: 2, chips: 0 }), { color: PALETTE.stoneDark, top: area === 'forest' ? FOREST_TOP : PALETTE.stone, at: [x, 0, z], rot: [0, a + 0.4, 0] });
 		if (p.rng.next() < grass) addTuft(p, x + Math.cos(a) * s, z - Math.sin(a) * s, Math.min(0.24, size * 1.3), 3);
 	}
 }

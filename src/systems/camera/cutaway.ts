@@ -8,6 +8,8 @@ const FIGURE_OPACITY = 0.35;
 const BEHELD_OPACITY = 0.06;
 /** Keep a mesh cut this long after it stops occluding, so walls don't flicker at edges. */
 const HOLD_SECONDS = 0.2;
+/** How far the camera moves before a beheld point is looked at again. */
+const RECAST_METRES = 0.25;
 /** Ignore small things (debris, coins, pots): they never hide the heir for long. */
 const MIN_RADIUS = 0.75;
 
@@ -44,6 +46,11 @@ export class Cutaway {
 	/** Cut meshes, with their original material and seconds left to hold. */
 	private readonly cut = new Map<Mesh, { original: Material | Material[]; hold: number; figure: boolean; over: boolean }>();
 
+	/** The beheld points last cast at; for each, where the camera was and what stood in the way. */
+	private beheld: readonly Vector3[] = [];
+	private views: { from: Vector3 | null; found: Mesh[] }[] = [];
+	private next = 0;
+
 	get count(): number {
 		return this.cut.size;
 	}
@@ -79,9 +86,10 @@ export class Cutaway {
 			}
 		}
 		if (beheld.length) {
-			const scenery = candidates.filter((m) => !figureOf(m));
-			for (const target of beheld) {
-				for (const mesh of this.between(camera, target, scenery)) {
+			this.behold(camera, beheld, candidates);
+			for (const { found } of this.views) {
+				for (const mesh of found) {
+					if (!mesh.parent) continue;
 					hits.add(mesh);
 					over.add(mesh);
 				}
@@ -105,6 +113,27 @@ export class Cutaway {
 			if (hits.has(mesh)) continue;
 			entry.hold -= dt;
 			if (entry.hold <= 0 || !mesh.parent) this.restore(mesh);
+		}
+	}
+
+	/**
+	 * What is in front of each beheld point. A ray through a whole room is slow (over 1 ms in the river's) and a
+	 * kneeling guardian keeps still, so this casts one a frame at most, and none once the camera has settled.
+	 */
+	private behold(camera: Camera, beheld: readonly Vector3[], candidates: Mesh[]): void {
+		if (this.beheld !== beheld) {
+			this.beheld = beheld;
+			this.views = beheld.map(() => ({ from: null, found: [] }));
+			this.next = 0;
+		}
+		for (let n = 0; n < beheld.length; n++) {
+			const i = (this.next + n) % beheld.length;
+			const view = this.views[i]!;
+			if (view.from && view.from.distanceTo(camera.position) < RECAST_METRES) continue;
+			view.from = camera.position.clone();
+			view.found = this.between(camera, beheld[i]!, candidates.filter((m) => !figureOf(m)));
+			this.next = i + 1;
+			return;
 		}
 	}
 

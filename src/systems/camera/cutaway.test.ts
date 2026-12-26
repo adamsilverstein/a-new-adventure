@@ -1,5 +1,5 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Scene, Sprite, Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
+import { BoxGeometry, Group, InstancedMesh, Mesh, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
+import { describe, expect, it, vi } from 'vitest';
 import { Cutaway } from './cutaway';
 
 function setup() {
@@ -45,6 +45,13 @@ describe('Cutaway', () => {
 		expect((other.material as MeshStandardMaterial).opacity).toBeLessThan(0.1);
 		expect(body.material).toBe(shared);
 		expect(wall.material).toBe(shared);
+		// It stays clear while the camera holds still, without looking again, and one point is looked at a frame.
+		const looks = vi.spyOn(Raycaster.prototype, 'intersectObjects');
+		const beheld = [new Vector3(20, 0.6, -2), new Vector3(20, 1, -2), new Vector3(20, 1.4, -2)];
+		for (let i = 0; i < 30; i++) cut.update(scene, camera, [], heir, 1 / 60, beheld);
+		expect(looks).toHaveBeenCalledTimes(3);
+		looks.mockRestore();
+		expect(other.material).not.toBe(shared);
 		cut.update(scene, camera, [], heir, 0.3);
 		expect(other.material).toBe(shared);
 	});

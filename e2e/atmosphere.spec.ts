@@ -1,23 +1,63 @@
+import type { Page } from '@playwright/test';
 import { bootGame, expect, test } from './game';
 
 /**
  * #573: the light and air. CI draws without a GPU, where the game keeps the plain light, so the other
- * specs never compile these shaders there. This one forces them on, in a small window to keep it quick.
+ * specs never compile these shaders there. These force them on, in a small window to keep them quick.
  */
 test.use({ viewport: { width: 320, height: 180 } });
+// Software GL draws this light two to three times slower than the plain one: its own limit, so no other spec's has to grow.
+test.describe.configure({ timeout: 90_000 });
 
-for (const room of ['village', 'ruined-bridge']) {
+/** Everything the page or WebGL complains of from here on. */
+function complaints(page: Page): string[] {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	page.on('console', (m) => {
+		if (/THREE\.|WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600));
+	});
+	return errors;
+}
+
+/** Wait for `n` drawn frames. */
+const frames = (page: Page, n = 2) =>
+	page.evaluate(
+		(left) =>
+			new Promise<void>((done) => {
+				const next = () => (left-- > 0 ? void requestAnimationFrame(next) : done());
+				next();
+			}),
+		n,
+	);
+
+type Air = { mood: { saturation: number; mist: number }; time: number; still: boolean };
+const air = (page: Page) => page.evaluate(() => (window.__game as unknown as { air: unknown }).air) as Promise<Air>;
+
+/** How bright and how varied the canvas is: a lost picture is flat black. */
+const picture = async (page: Page) => {
+	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	return page.evaluate(async (png) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${png}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = 32;
+		canvas.height = 18;
+		const g = canvas.getContext('2d')!;
+		g.drawImage(image, 0, 0, 32, 18);
+		const { data } = g.getImageData(0, 0, 32, 18);
+		const light = Array.from({ length: 32 * 18 }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3);
+		return { mean: light.reduce((a, b) => a + b, 0) / light.length, spread: Math.max(...light) - Math.min(...light) };
+	}, shot);
+};
+
+for (const room of ['village', 'old-shrine', 'ruined-bridge']) {
 	test(`the painted light draws in ${room} at every quality step, without a shader error`, async ({ page }) => {
-		const errors: string[] = [];
-		page.on('pageerror', (e) => errors.push(e.message));
-		page.on('console', (m) => {
-			if (/THREE\.|WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600));
-		});
+		const errors = complaints(page);
 		await bootGame(page, `air-${room}`, `air=1&room=${room}`);
 		for (const level of [0, 2, 4, 5]) {
 			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
-			// Two frames: one to compile, one drawn with everything in place.
-			await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+			await frames(page);
 		}
 		const drawn = await page.evaluate(() => {
 			const { scene, renderer } = window.__game!.ctx as unknown as { scene: { getObjectByName(n: string): unknown }; renderer: { info: { render: { calls: number } }; getContext(): WebGLRenderingContext } };
@@ -26,5 +66,55 @@ for (const room of ['village', 'ruined-bridge']) {
 		expect(errors).toEqual([]);
 		expect(drawn).toMatchObject({ beyond: true, glError: 0 });
 		expect(drawn.calls).toBeGreaterThan(10);
+		expect((await picture(page)).spread).toBeGreaterThan(40);
 	});
 }
+
+test('the light eases from one mood to the next through a door', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-door', 'air=1&quality=4');
+	await frames(page);
+	const home = (await air(page)).mood;
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge'));
+	await expect.poll(async () => (await air(page)).mood.saturation, { timeout: 30_000 }).toBeLessThan(home.saturation - 0.15);
+	expect((await air(page)).mood.mist).toBeGreaterThan(home.mist);
+	expect(errors).toEqual([]);
+});
+
+test('turning reduced motion on during play holds the air still, and off lets it go', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await bootGame(page, 'air-motion', 'air=1&quality=4');
+	const start = (await air(page)).time;
+	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(start);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await expect.poll(async () => (await air(page)).still).toBe(true);
+	const held = (await air(page)).time;
+	await frames(page, 5);
+	expect((await air(page)).time).toBe(held);
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(held);
+});
+
+test('the light comes back after the browser drops the WebGL context', async ({ page }) => {
+	await bootGame(page, 'air-context', 'air=1&room=ruined-bridge');
+	await frames(page);
+	const before = await picture(page);
+	expect(before.spread).toBeGreaterThan(40);
+	await page.evaluate(async () => {
+		const { renderer } = window.__game!.ctx as unknown as { renderer: { domElement: HTMLCanvasElement; getContext(): WebGLRenderingContext } };
+		const lose = renderer.getContext().getExtension('WEBGL_lose_context')!;
+		const said = (type: string) => new Promise((done) => renderer.domElement.addEventListener(type, done, { once: true }));
+		const lost = said('webglcontextlost');
+		lose.loseContext();
+		await lost;
+		const back = said('webglcontextrestored');
+		lose.restoreContext();
+		await back;
+	});
+	const errors = complaints(page);
+	await frames(page, 4);
+	const after = await picture(page);
+	expect(errors).toEqual([]);
+	expect(Math.abs(after.mean - before.mean)).toBeLessThan(12);
+	expect(after.spread).toBeGreaterThan(before.spread * 0.7);
+});

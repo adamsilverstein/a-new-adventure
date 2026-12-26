@@ -48,4 +48,24 @@ describe('air (#573)', () => {
 		expect(airTime()).toBe(at);
 		expect(ATMOSPHERE.atmGlowColor.value[0]!.getHex()).toBe(flame);
 	});
+
+	it('keeps mist off the doorways of the room the heir is in, and forgets the last room\'s', () => {
+		const scene = new Scene();
+		createLights(scene);
+		enterAir({ ...bridge, doors: [{ x: 3, z: -8 }, { x: -9, z: 0 }] }, true);
+		expect(ATMOSPHERE.atmDoors.value.slice(0, 3).map((d) => d.x)).toEqual([3, -9, 1e4]);
+		enterAir(room(), true);
+		expect(ATMOSPHERE.atmDoors.value.every((d) => d.x === 1e4)).toBe(true);
+	});
+
+	it('draws enemy outlines brighter the duller the place', () => {
+		const scene = new Scene();
+		createLights(scene);
+		enterAir(room(), true);
+		stepAir(scene, 0.016);
+		const home = ATMOSPHERE.atmInk.value;
+		enterAir(bridge, true);
+		stepAir(scene, 0.016);
+		expect(ATMOSPHERE.atmInk.value).toBeGreaterThan(home + 0.2);
+	});
 });

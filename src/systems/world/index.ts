@@ -1,5 +1,5 @@
 import { applyLighting } from '@art/lighting';
-import { enterAir } from '@art/look/air';
+import { airMood, airStill, airTime, enterAir } from '@art/look/air';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
@@ -123,7 +123,7 @@ export function createWorldSystem(): GameSystem {
 		lights = lightRoom(def, state);
 		built.group.add(lights.group);
 		enterAir(
-			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows },
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, doors: def.doors.map((d) => doorPosition(def, d)) },
 			newRun,
 		);
 		lastBuildMs = performance.now() - buildStart;
@@ -339,6 +339,7 @@ export function createWorldSystem(): GameSystem {
 			}
 
 			// Synchronous, so a spec can read the new room straight after: a river room entered before the kit lands builds without it.
+			c.debug.expose('air', () => ({ mood: airMood(), time: airTime(), still: airStill() }));
 			c.debug.action('enterRoom', ((id: string, door?: string) => enterRoom(id, door ?? null)) as never);
 			c.debug.action('reloadRoom', (() => room && enterRoom(room.id, null)) as never);
 			// Lay a weak plank in this room and rebuild it, like guardian/'s placeSeal, for specs that need one before room data has any.

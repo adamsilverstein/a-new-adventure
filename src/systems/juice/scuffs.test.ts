@@ -82,3 +82,19 @@ describe('scuffs', () => {
 		layer.dispose();
 	});
 });
+
+describe('the warm-up', () => {
+	it('draws an empty triangle, not a corner of the last room\'s marks', () => {
+		const layer = new ScuffLayer();
+		layer.add({ x: 3, z: 4, r: 1, kind: 'scuff', generation: 0 }, 0);
+		layer.clear();
+		layer.warm(true);
+		const { geometry, visible } = layer.group.children[0] as Mesh;
+		expect(visible).toBe(true);
+		expect(geometry.drawRange.count).toBe(3);
+		expect([...geometry.getAttribute('position').array.slice(0, 9)]).toEqual(Array(9).fill(0));
+		layer.warm(false);
+		expect(layer.group.children[0]!.visible).toBe(false);
+		layer.dispose();
+	});
+});

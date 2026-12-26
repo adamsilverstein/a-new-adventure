@@ -245,10 +245,11 @@ test.describe('camera', () => {
 
 	test('cuts away a mesh between the camera and the heir', async ({ page }) => {
 		await bootGame(page, 'camera-cutaway');
-		// Put a big opaque box halfway along the camera's line of sight. The heir is skinned now, so its own
-		// mesh can't be cloned as a stand-in (a clone still follows the heir's bones); the dash streak's box can.
+		// Put a big opaque sheet halfway along the camera's line of sight. The heir is skinned now, so its own
+		// mesh can't be cloned as a stand-in (a clone still follows the heir's bones); the dash streak's can,
+		// given a plain shape: two level triangles, seen from above.
 		await page.evaluate(() => {
-			type O = { name: string; visible: boolean; clone(): O; position: { set(x: number, y: number, z: number): void }; scale: { setScalar(s: number): void }; material: { clone(): { transparent: boolean; opacity: number } } & object };
+			type O = { name: string; visible: boolean; clone(): O; position: { set(x: number, y: number, z: number): void }; scale: { setScalar(s: number): void }; material: { clone(): { transparent: boolean; opacity: number } } & object; geometry: { clone(): { setAttribute(n: string, a: object): void; attributes: { position: { constructor: new (a: Float32Array, n: number) => object } } } } };
 			const g = window.__game as unknown as PlayerHook & { ctx: { scene: O & { add(o: O): void; getObjectByName(n: string): O } } };
 			const heir = g.playerPosition!;
 			const cam = g.camera.position;
@@ -257,7 +258,13 @@ test.describe('camera', () => {
 			mat.transparent = false;
 			mat.opacity = 1;
 			Object.assign(block, { material: mat, name: 'test-occluder', visible: true });
-			block.scale.setScalar(3);
+			const sheet = block.geometry.clone();
+			const position = new sheet.attributes.position.constructor(new Float32Array([-1, 0, -1, -1, 0, 1, 1, 0, 1, -1, 0, -1, 1, 0, 1, 1, 0, -1]), 3);
+			sheet.setAttribute('position', position);
+			sheet.setAttribute('color', position);
+			Object.assign(sheet, { boundingBox: null, boundingSphere: null });
+			Object.assign(block, { geometry: sheet });
+			block.scale.setScalar(1.5);
 			block.position.set((heir.x + cam.x) / 2, (1 + cam.y) / 2, (heir.z + cam.z) / 2);
 			g.ctx.scene.add(block);
 			(window as unknown as { occluder: O }).occluder = block;

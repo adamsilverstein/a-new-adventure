@@ -238,18 +238,27 @@ test('the shield marks split only for a blow, and are read out', async ({ page }
 	await bootGame(page, 'home-marks', 'renderer=none');
 	const gift = (left: number) => page.evaluate((n) => (window.__game as unknown as Hook).ctx.kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 3, left: n, from: 'Aldric' })), left);
 	const split = page.locator('.hud-shield-split');
+	const whole = page.locator('.hud-shield-pip[data-left="true"]');
+	const spent = page.locator('.hud-shield-pip[data-left="false"]');
+	await expect(page.locator('.hud-shield')).toBeHidden();
 	await gift(3);
-	await expect(page.locator('.hud-shield-pip')).toHaveCount(3);
+	await expect(whole).toHaveCount(3);
 	await gift(2);
-	await expect(page.locator('.hud-shield-pip')).toHaveCount(2);
+	await expect(whole).toHaveCount(2);
+	await expect(spent).toHaveCount(1);
 	expect(await split.count()).toBe(0);
 	await game(page, (g) => g.do('damagePlayer', 1));
 	await expect(split).toHaveCount(1);
 	await expect(page.locator('.hud-live')).toHaveText('The shield turned a blow. One left.');
 	await expect(split).toHaveCount(0);
+	await expect(spent).toHaveCount(2);
 	await game(page, (g) => g.do('damagePlayer', 1));
 	await expect(page.locator('.hud-live')).toHaveText('The shield turned its last blow, and split.');
 	await expect(page.locator('.hud-shield')).toHaveAttribute('aria-label', 'The shield has split');
+	// What was lost stays in view for the rest of this life, and goes with it.
+	await expect(split).toHaveCount(0);
+	await expect(spent).toHaveCount(3);
+	await page.evaluate(() => (window.__game as unknown as Hook).ctx.kingdom.update((k) => void delete k.gift));
 	await expect(page.locator('.hud-shield')).toBeHidden();
 });
 

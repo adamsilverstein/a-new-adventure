@@ -17,6 +17,11 @@ const THREAD: Record<string, string> = {
 	w: '#ffeedd',
 	W: '#ffeedd',
 	s: '#aa9988',
+	/* The family shield: boards, their shaded side, iron, its shaded side. */
+	b: '#8a6a55',
+	B: '#5d4538',
+	i: '#c3ccd6',
+	I: '#7c8896',
 };
 
 /** Twelve across, so half a heart ends on a pixel. */
@@ -33,10 +38,30 @@ const HEART: Chart = [
 	'.....kk.....',
 ];
 
+/** Boards in an iron rim, with an iron boss. */
+const SHIELD: Chart = [
+	'kkkkkkkkk',
+	'kiiiiiiIk',
+	'kibbBbBIk',
+	'kibiiIBIk',
+	'kibiiIBIk',
+	'kibIIIBIk',
+	'.kibBbIk.',
+	'..kiBIk..',
+	'...kIk...',
+	'....k....',
+];
+
+/** The same outline, dark inside a pale edge, as an empty heart is. */
+const hollow = (chart: Chart, edge: (x: number) => string): Chart => chart.map((row) => [...row].map((c, x) => (c === '.' ? c : c !== 'k' ? 'd' : edge(x))).join(''));
+
 export const ICONS = {
 	heart: HEART,
 	/** The same heart spent: dark inside a pale edge. The edge is two threads by turns, so a part container can drop one and read as dashed. */
-	heartEmpty: HEART.map((row) => [...row].map((c, x) => (c === '.' ? c : c !== 'k' ? 'd' : x % 2 ? 'w' : 'W')).join('')),
+	heartEmpty: hollow(HEART, (x) => (x % 2 ? 'w' : 'W')),
+	/** One blow the family shield can turn (#589), and one it has turned. */
+	shield: SHIELD,
+	shieldSpent: hollow(SHIELD, () => 's'),
 	bag: [
 		'...kkkkk...',
 		'..kttttk...',

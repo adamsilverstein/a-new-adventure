@@ -7,6 +7,8 @@ import { litAsGround } from './grass';
 const MAX = 200;
 const GRAVITY = 7;
 const LIFE = 1.25;
+/** Frames a new room draws one blade at no size, so the first swing through grass builds no shader. Three draws shadows with the lights of the frame before, so one is too few. */
+const WARM_FRAMES = 4;
 
 interface Clipping {
 	at: Vector3;
@@ -26,6 +28,7 @@ export class Clippings {
 	private readonly live: Clipping[] = [];
 	private next = 0;
 	private still = false;
+	private warm = WARM_FRAMES;
 	private readonly m = new Matrix4();
 	private readonly q = new Quaternion();
 	private readonly s = new Vector3();
@@ -64,6 +67,7 @@ export class Clippings {
 	/** Drop every blade, for a new room. */
 	clear(): void {
 		this.live.length = 0;
+		this.warm = WARM_FRAMES;
 		this.mesh.count = 0;
 		this.mesh.visible = false;
 	}
@@ -87,7 +91,17 @@ export class Clippings {
 	}
 
 	update(dt: number): void {
-		if (!this.live.length) return;
+		const warm = this.warm > 0;
+		if (warm) this.warm--;
+		if (!this.live.length) {
+			if (warm) {
+				this.mesh.setMatrixAt(0, this.m.makeScale(0, 0, 0));
+				this.mesh.instanceMatrix.needsUpdate = true;
+			}
+			this.mesh.count = warm ? 1 : 0;
+			this.mesh.visible = warm;
+			return;
+		}
 		for (const c of this.live) {
 			c.age += dt;
 			if (c.at.y <= 0.02 && c.velocity.y < 0) {

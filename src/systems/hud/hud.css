@@ -435,7 +435,8 @@
 .hud-card-heir {
 	margin: 0.05em 0 0;
 	color: var(--hud-gold);
-	font: 400 3.6em/1 var(--ui-names);
+	/* A whole number of px tall at 100% text: it stands right on the chronicle line. */
+	font: 400 3.5em/1 var(--ui-names);
 }
 
 .hud-card-sound {

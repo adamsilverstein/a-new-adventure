@@ -14,7 +14,8 @@
 
 	/* Inside the notch and the home indicator (#429), centred in what is left. */
 	inline-size: min(44em, calc(100vw - 2em - var(--safe-left) - var(--safe-right)));
-	max-block-size: calc(100dvh - 2em - var(--safe-top) - var(--safe-bottom));
+	/* The border takes its room from the margin round the menu, which grows on a tall screen, and not from the panel. */
+	max-block-size: calc(100dvh - max(8px, 12dvh - 78px) - var(--safe-top) - var(--safe-bottom));
 	inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--safe-left);
 	padding: 0;
 	/* The family's woven border, all round (#580). A short screen gives its room back: see data-compact. */

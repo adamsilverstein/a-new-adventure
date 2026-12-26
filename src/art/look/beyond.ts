@@ -57,7 +57,7 @@ void main() {
 	float lit = clamp(dot(n, atmSun), 0.0, 1.0);
 	vec3 body = tree * (0.7 + 0.8 * lit);
 	float m = atmBand(clamp(1.02 - rise * (1.0 - away * 0.5), 0.0, 1.0), 9.0, p, fw);
-	gl_FragColor = vec4(mix(body, mix(low, high, 0.3 + away * 0.5), m), 1.0);
+	gl_FragColor = vec4(mix(body, mix(low, high, 0.1 + away * 0.7), m), 1.0);
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }

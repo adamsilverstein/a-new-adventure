@@ -134,9 +134,11 @@ vec2 atmPlane(vec3 w, vec3 n) {
 }
 
 // A 0..1 fraction between two bands as flat colour with a dithered seam. Cell edges are filtered to a pixel, so nothing shimmers.
-float atmSplit(float f, vec2 p, vec2 fw) {
+// "per" is how far f moves in a pixel: where light changes slowly the seam is drawn in, so dither edges the light and never covers a floor.
+float atmSplit(float f, float per, vec2 p, vec2 fw) {
 	if (atmDither < 0.5) return f;
-	f = (f - 0.5) * 2.8 + 0.5;
+	float across = per / max(max(fw.x, fw.y), 1e-3);
+	f = (f - 0.5) * clamp(1.0 / max(across * 11.0, 1e-3), 2.8, 60.0) + 0.5;
 	if (f <= 0.03 || f >= 0.97) return step(0.5, f);
 	vec2 q = p - 0.5;
 	vec2 i = floor(q);
@@ -150,8 +152,9 @@ float atmSplit(float f, vec2 p, vec2 fw) {
 float atmBand(float v, float bands, vec2 p, vec2 fw) {
 	if (atmDither < 0.5) return v;
 	float x = clamp(v, 0.0, 1.0) * bands;
+	float per = fwidth(x);
 	float i = floor(x);
-	return (i + atmSplit(x - i, p, fw)) / bands;
+	return (i + atmSplit(x - i, per, p, fw)) / bands;
 }
 
 // 1 in the middle of the room, where the fighting is, 0 along its walls.
@@ -251,10 +254,11 @@ if ( atmOn > 0.5 ) {
 		vec2 atmFw = fwidth( atmP );
 	#endif
 	float atmX = clamp( atmV, 0.0, 1.0 ) * 4.0;
+	float atmPer = fwidth( atmX );
 	int atmI = int( min( floor( atmX ), 3.0 ) );
 	float atmF = atmX - float( atmI );
 	#ifndef ATM_FIGURE
-		atmF = atmSplit( atmF, atmP, atmFw );
+		atmF = atmSplit( atmF, atmPer, atmP, atmFw );
 	#endif
 	vec3 atmLight = mix( atmRamp[ atmI ], atmRamp[ atmI + 1 ], atmF );
 	float atmL = dot( atmLight, vec3( 0.3, 0.59, 0.11 ) );
@@ -263,6 +267,7 @@ if ( atmOn > 0.5 ) {
 		atmLight = mix( atmLight, vec3( atmL ), 0.35 ) + 0.14;
 	#endif
 	vec3 atmFire = vec3( 0.0 );
+	float atmHeat = 0.0;
 	for ( int i = 0; i < ${MAX_GLOWS}; i ++ ) {
 		vec4 g = atmGlowPos[ i ];
 		if ( g.w <= 0.0 ) break;
@@ -271,11 +276,12 @@ if ( atmOn > 0.5 ) {
 		float a = clamp( 1.0 - d / g.w, 0.0, 1.0 );
 		if ( a <= 0.0 ) continue;
 		a = a * a * ( 0.45 + 0.55 * clamp( dot( atmN, to / max( d, 1e-3 ) ), 0.0, 1.0 ) ) * 1.25;
-		#ifndef ATM_FIGURE
-			a = atmBand( a, 5.0, atmP, atmFw );
-		#endif
 		atmFire += atmGlowColor[ i ] * a;
+		atmHeat += a;
 	}
+	#ifndef ATM_FIGURE
+		atmFire *= atmBand( atmHeat * 0.7, 5.0, atmP, atmFw ) / max( atmHeat * 0.7, 1e-3 );
+	#endif
 	// Firelight on green would go olive, so half of it lands as its own colour.
 	vec3 atmWarm = mix( atmBase, vec3( dot( atmBase, vec3( 0.3, 0.59, 0.11 ) ) + 0.04 ), 0.6 );
 	reflectedLight.directDiffuse = atmBase * atmLight + atmWarm * atmFire + atmVeil * ( 1.0 - clamp( atmL * 1.4, 0.0, 1.0 ) );

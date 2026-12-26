@@ -86,7 +86,7 @@ void main() {
 		// Only the clear gaps make a beam, and it fades towards the crowns.
 		beam += smoothstep(0.45, 1.0, gate) * (1.0 - t * 0.6);
 	}
-	beam *= span / 72.0 * (1.0 - 0.75 * atmCalm(w)) * step(0.001, atmGobo.y);
+	beam *= span / 72.0 * (1.0 - 0.45 * atmCalm(w)) * step(0.001, atmGobo.y);
 	gl_FragColor = vec4(shade, beam, clamp(-v.z / 60.0, 0.0, 1.0), 1.0);
 }
 `;

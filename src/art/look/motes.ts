@@ -77,7 +77,7 @@ void main() {
 		lie = across * position.x * 0.16 + along * position.y * 0.25;
 		show = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.93, 1.0, k));
 		// Rust and dull olive: anything nearer gold reads as a coin.
-		vLight = mix(vec3(0.21, 0.07, 0.03), vec3(0.12, 0.14, 0.05), step(0.55, seed.x));
+		vLight = mix(vec3(0.105, 0.05, 0.034), vec3(0.09, 0.105, 0.045), step(0.55, seed.x));
 		vSolid = 1.0;
 		size = 0.0;
 	} else if (kind < 2.5) {

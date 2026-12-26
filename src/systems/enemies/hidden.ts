@@ -72,6 +72,8 @@ function looksFor(outline: BufferGeometry): Looks {
 /** The part of an enemy that shows through whatever hides it. */
 export interface HiddenShape {
 	group: Group;
+	/** Fill and rim. The rim's geometry has no normals, so three builds its shader apart from the fill's. */
+	hulls: Mesh[];
 	show(on: boolean, winding: boolean, colourSafe?: boolean): void;
 }
 
@@ -88,6 +90,7 @@ export function hiddenShape(model: { body: BufferGeometry; outline: BufferGeomet
 	group.add(fill, rim);
 	return {
 		group,
+		hulls: [fill, rim],
 		show(on, winding, colourSafe = false) {
 			group.visible = on;
 			const look = !winding ? cool : colourSafe ? pale : red;

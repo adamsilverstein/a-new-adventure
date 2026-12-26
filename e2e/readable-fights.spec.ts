@@ -146,7 +146,7 @@ test('the heir is drawn clear of the troll, whose outline stays strong', async (
 	});
 	await page.waitForFunction(() => (window.__game as unknown as Hook).camera.cut.some((n) => n.startsWith('kit:troll')));
 	await page.waitForTimeout(600);
-	const { sight, state, rims } = await page.evaluate(() => {
+	const { sight, state, rims, depths } = await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
 		const heir = g.ctx.entities.player.object;
 		const troll = g.ctx.scene.getObjectByName('guardian:troll')!;
@@ -154,12 +154,18 @@ test('the heir is drawn clear of the troll, whose outline stays strong', async (
 		troll.traverse((o) => {
 			if (o.name === 'guardian:troll:outline') rims.push(((o as Mesh).material as Material).opacity);
 		});
-		return { sight: (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight(heir, troll), state: g.guardian!.state, rims };
+		// While a blow lands player/ draws the heir a second time, over its marks.
+		const over = heir.getObjectByName('heir-over') as Mesh;
+		const depths = [over, over.parent as Mesh].map((m) => (m.material as Material).polygonOffsetUnits);
+		return { sight: (window as unknown as { __sight(a: Object3D, b: Object3D): Sight }).__sight(heir, troll), state: g.guardian!.state, rims, depths };
 	});
 	expect(state).toBe('sweep-tell');
 	expect(sight.size).toBeGreaterThan(300);
 	// All but their soft edges, which blend with what is behind.
 	expect(sight.same).toBeGreaterThan(0.85);
+	// Both drawings of the heir come forward together, the second just over the first as it always is.
+	expect(depths[1]).toBeLessThan(-10000);
+	expect(depths[0]! - depths[1]!).toBe(-1);
 	expect(rims.length).toBeGreaterThan(4);
 	expect(rims.every((opacity) => opacity === 1)).toBe(true);
 });

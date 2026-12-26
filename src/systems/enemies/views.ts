@@ -13,6 +13,8 @@ import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/cr
 import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import { hiddenShape } from './hidden';
+import { WARNING_ORDER } from '@art/strokes';
+import { type Blow, Reaction } from './reaction';
 import type { EnemyKind } from './tuning';
 
 /**
@@ -21,7 +23,7 @@ import type { EnemyKind } from './tuning';
  * The tell is also a closing ring and a squash, so it reads without colour.
  */
 const OUTLINE = new MeshBasicMaterial({ color: 0x7fd8ff, side: BackSide });
-export const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false });
+export const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.8, side: DoubleSide, depthWrite: false, fog: false });
 export const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
 const SHOT = new MeshBasicMaterial({ color: 0xffa468, vertexColors: true });
 /** A bolt the heir sent back: pale and bigger, so it reads as turned without colour. */
@@ -30,22 +32,31 @@ export const ringGeometry = new RingGeometry(0.92, 1, 40);
 export const shadowGeometry = new CircleGeometry(1, 20);
 const shotGeometry = flameGeometry();
 
+/** Clear of a forest stream's water, which lies at 0.04 (world/build.ts) and would hide a lower ring. */
+export const RING_Y = 0.07;
 const TELL_RED = 0xff2a1a;
 const FLASH_WHITE = 0xffffff;
+/** Seconds a struck body shows white: two or three frames, so the recoil it covers can be seen. */
+export const FLASH = 0.045;
+/** A beaten body as it goes to dust. */
+const SPENT = 0x2a2334;
 
 export interface EnemyView {
 	group: Group;
 	/** 0..1 through the wind-up, or null when not winding up. */
 	setTelegraph(progress: number | null): void;
-	/** Brief white flash on a hit. */
-	flash(): void;
+	/** A hit that staggers it: a brief white flash, and rocked back along the blow. */
+	flash(blow?: Blow): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
 	/** Show its shape through what stands in front of it, red through a wind-up, or pale if `colourSafe`. Call after `setTelegraph`. */
 	hidden?(on: boolean, colourSafe?: boolean): void;
-	/** Real-time animation: flash fade, spawn fade-in, death pop. Returns false once a death pop has finished. */
-	animate(realDt: number, spawnProgress: number): boolean;
-	die(): void;
+	/** Real-time animation: flash fade, spawn fade-in, recoil, death. `frozen` in a hit pause. Returns false once a death has finished. */
+	animate(realDt: number, spawnProgress: number, frozen?: boolean): boolean;
+	/** True once a beaten body has come down and is turning to dust. */
+	readonly dust: boolean;
+	/** Thrown along the killing blow, at most `room` metres. */
+	die(blow?: Blow, room?: number): void;
 	dispose(): void;
 }
 
@@ -76,6 +87,24 @@ export function prepareEnemyModels(): void {
 	critter();
 }
 
+/**
+ * One of each material an enemy first shows in the middle of a fight, at no size. Drawn for real on a room's first
+ * frames, so no shader is built on a warning or a hit: building one there held the frame up for 10-20 ms.
+ * guardian/'s rings match `TELL`, so they are ready too.
+ */
+export function createWarmUp(...more: Mesh[]): Group {
+	const group = new Group();
+	group.name = 'enemy:warm-up';
+	group.add(...[TELL, SHADOW, OUTLINE].map((m) => new Mesh(ringGeometry, m)), ...[SHOT, SHOT_RETURNED].map((m) => new Mesh(shotGeometry, m)), new Mesh(critter().wing, WING), ...hiddenShape(critter()).hulls, ...more);
+	for (const mesh of group.children) {
+		mesh.scale.setScalar(0);
+		mesh.frustumCulled = false;
+		mesh.userData.noCutaway = true;
+	}
+	group.visible = false;
+	return group;
+}
+
 /** Radians of leg swing per metre walked, and the furthest a leg swings. */
 const STRIDE = 5.5;
 const SWING = 0.65;
@@ -93,6 +122,16 @@ export function shrugLean(left: number): number {
 	return Math.sin((1 - t) * Math.PI * 4) * SHRUG.lean * t;
 }
 
+/** Height a walking enemy's body turns about when struck. */
+const MIDDLE = 0.6;
+export const NO_BLOW: Blow = { x: 0, z: 1, knockback: 0 };
+
+/** A beaten body's last drawings: a dark shape in the dust, with no shadow. */
+export function spend(body: MeshStandardMaterial, shadow: Mesh): void {
+	body.color.setHex(SPENT);
+	shadow.visible = false;
+}
+
 /** The two things that light a body from inside: the white of a hit, else the red of a wind-up, pulsing faster as the attack nears. */
 export function applyFlash(body: MeshStandardMaterial, flashing: boolean, telegraph: number | null): void {
 	body.emissive.setHex(flashing ? FLASH_WHITE : telegraph !== null ? TELL_RED : 0x000000);
@@ -107,8 +146,11 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	group.name = `enemy:${kind}`;
 	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
 	const body = materials.vertex.clone();
+	const struck = new Group();
+	group.add(struck);
 	const pose = new Group();
-	group.add(pose);
+	struck.add(pose);
+	const reaction = new Reaction(struck, group, MIDDLE);
 	const legs: Mesh[] = [];
 	const through = hiddenShape(MODELS[kind]());
 
@@ -169,14 +211,15 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 
 	const ring = new Mesh(ringGeometry, TELL);
 	ring.rotation.x = -Math.PI / 2;
-	ring.position.y = 0.03;
+	ring.position.y = RING_Y;
 	ring.visible = false;
+	// Over the fight's drawn strokes: a warning is never hidden by an effect.
+	ring.renderOrder = WARNING_ORDER;
 	group.add(ring);
 
 	let flashLeft = 0;
 	let shrugLeft = 0;
 	let telegraph: number | null = null;
-	let dying = -1;
 
 	return {
 		group,
@@ -194,8 +237,12 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 			if (kind === 'caster') orb.scale.setScalar(0.12 + 0.18 * progress);
 			else pose.scale.set(1 + 0.15 * progress, 1 - 0.2 * progress, 1 + 0.15 * progress);
 		},
-		flash() {
-			flashLeft = 0.09;
+		get dust() {
+			return reaction.dust;
+		},
+		flash(blow) {
+			flashLeft = FLASH;
+			if (blow) reaction.hit(blow);
 		},
 		shrug() {
 			shrugLeft = SHRUG.time;
@@ -203,27 +250,31 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		hidden(on, colourSafe) {
 			through.show(on, telegraph !== null, colourSafe);
 		},
-		animate(realDt, spawnProgress) {
+		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
-			if (dying >= 0) {
-				dying += realDt;
-				const t = dying / 0.18;
-				group.scale.setScalar(t < 0.35 ? 1 + t * 0.6 : Math.max(0, 1.2 * (1 - (t - 0.35) / 0.65)));
-				return t < 1;
+			const lasts = reaction.update(realDt, frozen);
+			if (reaction.falling) {
+				if (reaction.dust) spend(body, shadow);
+				return lasts;
 			}
 			const s = Math.min(1, spawnProgress);
 			group.scale.setScalar(0.3 + 0.7 * s);
 			return true;
 		},
-		die() {
-			dying = 0;
+		die(blow = NO_BLOW, room = 0) {
+			telegraph = null;
 			through.show(false, false);
 			ring.visible = false;
-			flashLeft = 0.09;
+			orb.visible = false;
+			pose.scale.set(1, 1, 1);
+			group.scale.setScalar(1);
+			shrugLeft = 0;
+			flashLeft = FLASH;
+			reaction.kill(blow, room);
 		},
 		dispose() {
 			body.dispose();
@@ -247,7 +298,10 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	const body = materials.vertex.clone();
 	const pose = new Group();
 	pose.position.y = CRITTER_Y;
-	group.add(pose);
+	const struck = new Group();
+	group.add(struck);
+	struck.add(pose);
+	const reaction = new Reaction(struck, group, CRITTER_Y);
 	const model = critter();
 	const through = hiddenShape(model);
 	const shell = inked(model, body).add(through.group);
@@ -272,7 +326,6 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	let flashLeft = 0;
 	let shrugLeft = 0;
 	let telegraph: number | null = null;
-	let dying = -1;
 	/** Offset per critter so a swarm's wings don't beat in lockstep. */
 	let clock = phase;
 
@@ -281,8 +334,12 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		setTelegraph(progress) {
 			telegraph = progress;
 		},
-		flash() {
-			flashLeft = 0.09;
+		get dust() {
+			return reaction.dust;
+		},
+		flash(blow) {
+			flashLeft = FLASH;
+			if (blow) reaction.hit(blow);
 		},
 		shrug() {
 			shrugLeft = SHRUG.time;
@@ -290,7 +347,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 		hidden(on, colourSafe) {
 			through.show(on, telegraph !== null, colourSafe);
 		},
-		animate(realDt, spawnProgress) {
+		animate(realDt, spawnProgress, frozen = false) {
 			clock += realDt;
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
@@ -315,19 +372,21 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 				CRITTER_Y + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
 				jitter * Math.cos(clock * 83),
 			);
-			if (dying >= 0) {
-				dying += realDt;
-				const t = dying / 0.14;
-				group.scale.setScalar(t < 0.35 ? 1 + t * 0.9 : Math.max(0, 1.3 * (1 - (t - 0.35) / 0.65)));
-				return t < 1;
+			const lasts = reaction.update(realDt, frozen);
+			if (reaction.falling) {
+				if (reaction.dust) spend(body, shadow);
+				return lasts;
 			}
 			group.scale.setScalar(0.3 + 0.7 * Math.min(1, spawnProgress));
 			return true;
 		},
-		die() {
-			dying = 0;
+		die(blow = NO_BLOW, room = 0) {
+			telegraph = null;
 			through.show(false, false);
-			flashLeft = 0.09;
+			group.scale.setScalar(1);
+			shrugLeft = 0;
+			flashLeft = FLASH;
+			reaction.kill(blow, room);
 		},
 		dispose() {
 			body.dispose();
@@ -347,7 +406,8 @@ export function createSwarmTellView(): SwarmTellView {
 	group.name = 'enemy:swarm-tell';
 	const ring = new Mesh(ringGeometry, TELL);
 	ring.rotation.x = -Math.PI / 2;
-	ring.position.y = 0.03;
+	ring.position.y = RING_Y;
+	ring.renderOrder = WARNING_ORDER;
 	group.add(ring);
 	group.visible = false;
 	return {

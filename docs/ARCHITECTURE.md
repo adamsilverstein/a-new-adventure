@@ -141,7 +141,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
 | Title | `title:closed` (play may begin), `menu:request` (open the pause menu on a tab) | title (core/ and generation/ wait for the first, settings/ answers the second) |
-| Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
+| Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop`, `fx:puff` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
 Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`. An heir who stays home (#589) goes `home:asked` -> `home:answered` -> `bank:request` -> `home:fire` -> `run:ended` (cause `banked`), then on as after a death.

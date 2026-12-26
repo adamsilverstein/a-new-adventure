@@ -13,6 +13,7 @@ import { PerspectiveCamera, Scene } from 'three';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createJuiceSystem } from '.';
 import { MAX_SCUFFS_PER_ROOM } from './recipes';
+import { RECIPES } from './recipes';
 
 interface JuiceState {
 	trauma: number;
@@ -24,6 +25,8 @@ interface JuiceState {
 	rumbles: number;
 	sfx: Record<string, number>;
 	shakeOffset: { x: number; y: number; z: number };
+	marks: string[];
+	lastHitStop: number;
 }
 
 async function setup() {
@@ -149,6 +152,119 @@ describe('juice system', () => {
 		expect(t.state().sfx).toMatchObject({ thud: 1, hit: 1 });
 	});
 
+	const enemyHit = (over: object = {}) =>
+		t.bus.emit('enemy:hit', { id: 'forest:r', kind: 'rusher', amount: 1, remaining: 2, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, ...over });
+	const enemyDies = (id = 'forest:r', kind = 'rusher') => t.bus.emit('enemy:died', { id, kind, roomId: 'village', position: { x: 0, y: 0.6, z: 0 } });
+
+	it('marks a blow the family shield turns as shrugged off, not as one that hurt', () => {
+		t.bus.emit('gift:blocked', { left: 1, position: { x: 0, y: 0.85, z: 0 }, direction: { x: -1, y: 0, z: 0 } });
+		expect(t.state().marks).toEqual(['shrug']);
+	});
+
+	it('draws each kind of hit its own mark, a killing blow the kill\'s alone', () => {
+		enemyHit();
+		enemyHit({ amount: 2 });
+		enemyHit({ shrugged: true });
+		t.bus.emit('player:damaged', { amount: 1, hearts: 2, maxHearts: 3, sourceId: 'forest:r', position: { x: 0, y: 0.85, z: 0 } });
+		expect(t.state().marks.sort()).toEqual(['heavy', 'hit', 'hurt', 'shrug']);
+		enemyHit({ remaining: 0 });
+		enemyDies();
+		expect(t.state().marks.sort()).toEqual(['heavy', 'hit', 'hurt', 'kill', 'shrug']);
+		for (let i = 0; i < 30; i++) t.juice.frame!(0, 1 / 60);
+		while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+		for (let i = 0; i < 30; i++) t.juice.frame!(0, 1 / 60);
+		expect(t.state().marks).toEqual([]);
+	});
+
+	it('pauses longer for a heavier blow', () => {
+		const pause = (blow: () => void) => {
+			t.time.tick++;
+			blow();
+			while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+			for (let i = 0; i < 60; i++) t.juice.frame!(0, 1 / 60);
+			return t.state().lastHitStop;
+		};
+		const [shrug, hit, heavy, kill] = [() => enemyHit({ shrugged: true }), () => enemyHit(), () => enemyHit({ amount: 2 }), () => (enemyHit({ remaining: 0 }), enemyDies())].map(pause);
+		expect(shrug!).toBeLessThan(hit!);
+		expect(hit!).toBeLessThan(heavy!);
+		expect(heavy!).toBeLessThan(kill!);
+	});
+
+	it('makes armour coming off the biggest blow of all, even after a flurry', () => {
+		for (let i = 0; i < 6; i++) {
+			t.time.tick++;
+			enemyHit({ amount: 2 });
+		}
+		while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+		t.time.tick++;
+		t.bus.emit('enemy:armour-broken', { id: 'forest:t', kind: 'tank', roomId: 'village', position: { x: 0, y: 0.6, z: 0 } });
+		enemyHit({ id: 'forest:t', kind: 'tank', amount: 2 });
+		expect(t.state().marks).toContain('break');
+		expect(t.state().lastHitStop).toBeGreaterThan(RECIPES.enemyDied.hitStop);
+		// The next hit on it is an ordinary one.
+		t.time.tick++;
+		enemyHit({ id: 'forest:t', kind: 'tank' });
+		expect(t.state().marks.filter((m) => m === 'break')).toHaveLength(1);
+	});
+
+	it('shares one pause between blows in a step, and trims a flurry through a big group', () => {
+		for (let i = 0; i < 9; i++) enemyHit({ id: `forest:r${i}` });
+		expect(t.state().lastHitStop).toBe(3);
+		while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+
+		// A kill on every sixth step for a second: at full length the pauses would double it.
+		let stopped = 0;
+		for (let i = 0; i < 60; i++) {
+			t.time.tick++;
+			if (i % 6 === 0) enemyDies(`forest:k${i}`);
+			while (t.time.inHitStop) {
+				t.time.consumeHitStop(1 / 60);
+				t.juice.frame!(0, 1 / 60);
+				stopped++;
+			}
+			t.juice.frame!(0, 1 / 60);
+		}
+		expect(stopped).toBeLessThan(60 * 0.75);
+	});
+
+	it('kicks the view along the blow and holds it for the pause', () => {
+		enemyHit();
+		t.juice.frame!(0, 1 / 60);
+		t.juice.frame!(0, 1 / 60);
+		// The camera moves against the blow, so the picture moves with it.
+		expect(t.state().shakeOffset.x).toBeLessThan(-0.05);
+		while (t.time.inHitStop) t.time.consumeHitStop(1 / 60);
+		for (let i = 0; i < 40; i++) t.juice.frame!(0, 1 / 60);
+		expect(Math.abs(t.state().shakeOffset.x)).toBeLessThan(0.005);
+	});
+
+	it('makes nothing new in the scene while a big group is cut down', () => {
+		const count = () => {
+			let n = 0;
+			t.ctx.scene.traverse(() => void n++);
+			return n;
+		};
+		const before = count();
+		const bodies = t.ctx.physics.world.bodies.len();
+		for (let i = 0; i < 40; i++) {
+			t.time.tick++;
+			enemyHit({ id: `forest:r${i}`, remaining: 0 });
+			enemyDies(`forest:r${i}`);
+			t.bus.emit('fx:puff', { position: { x: 0, y: 0, z: 0 }, strength: 1 });
+			t.juice.frame!(0, 1 / 60);
+		}
+		// One mesh of scuffs may join the first time a mark lands.
+		expect(count() - before).toBeLessThanOrEqual(1);
+		expect(t.ctx.physics.world.bodies.len()).toBe(bodies);
+	});
+
+	it('puffs dust without a sound, a shake or a pause', () => {
+		t.bus.emit('fx:puff', { position: { x: 0, y: 0, z: 0 }, strength: 1 });
+		const s = t.state();
+		expect(s.sparks).toBeGreaterThan(0);
+		expect([s.sfx, s.trauma, s.hitStops]).toEqual([{}, 0, 0]);
+	});
+
 	it('answers a killing blow on a steady enemy with the clean hit', () => {
 		t.bus.emit('enemy:hit', { id: 'village:r', kind: 'rusher', amount: 1, remaining: 0, position: { x: 0, y: 0.6, z: 0 }, direction: { x: 1, y: 0, z: 0 }, shrugged: true });
 		expect(t.state().sfx).toMatchObject({ hit: 1 });
@@ -202,10 +318,19 @@ describe('juice system', () => {
 	it('debris bodies fall and expire', () => {
 		t.smash('pot-1');
 		const world = t.ctx.physics.world;
-		expect(world.bodies.len()).toBeGreaterThan(0);
+		const awake = () => {
+			let n = 0;
+			world.bodies.forEach((b) => void (b.isEnabled() && n++));
+			return n;
+		};
+		const made = world.bodies.len();
+		expect(awake()).toBeGreaterThan(0);
 		for (let i = 0; i < 200; i++) t.juice.frame!(0, 1 / 60);
 		expect(t.state().debris).toBe(0);
-		expect(world.bodies.len()).toBe(0);
+		expect(awake()).toBe(0);
+		// Made once and reused: a burst adds no body to the world.
+		t.smash('pot-2');
+		expect(world.bodies.len()).toBe(made);
 	});
 
 	it('jingles and sparkles on loot', () => {

@@ -1,5 +1,7 @@
+import type { Group } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel } from '@core/danger';
+import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
@@ -11,12 +13,17 @@ import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
 import { behindBoat } from './hidden';
-import { createTankView, prepareTankModel, slamAim, type TankView } from './tank-view';
-import { createCritterView, createEnemyView, createShotView, createSwarmTellView, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
+import { createTankView, prepareTankModel, slamAim, tankWarmUp, type TankView } from './tank-view';
+import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
 const SHOT_Y = 1;
+/** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
+const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
+const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
+/** Frames the warm-up is drawn for in a new room. Three draws shadows with the lights of the frame before, so one is too few. */
+const WARM_FRAMES = 4;
 /** Swarm critters hover higher than they are wide. */
 const CRITTER_Y = 0.75;
 /** Height of a tank's collider: taller than the heir, who only walks into it. */
@@ -79,8 +86,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let obstacles: Obstacles | null = null;
 	const enemies = new Map<string, Enemy>();
 	const swarms = new Map<string, SwarmGroup>();
-	/** Death pops still animating after the enemy left the simulation. */
-	const dying: EnemyView[] = [];
+	/** Beaten bodies still falling after the enemy left the simulation. */
+	const dying: { view: EnemyView; puffed: boolean; size: number }[] = [];
 	const shots = new Map<string, { p: Projectile; view: ShotView }>();
 	/** Spawn points killed this run, so walking back into a room doesn't refill it. */
 	const killed = new Set<string>();
@@ -91,6 +98,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	 * behind must not slow anyone on the way back.
 	 */
 	const smashedBrambles = new Set<string>();
+	let warmUp: Group | null = null;
+	let warm = 0;
 	/** Danger level this heir first met each room at (#569), so a seal or a find doesn't refill rooms already fought through. Saved, or a reload would. */
 	function metLevel(roomId: RoomId, record: boolean): number {
 		const save = ctx.kingdom.get();
@@ -159,7 +168,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							view.shrug();
 							return 'shrugged';
 						}
-						view.flash();
+						view.flash(blowOf(hit));
 						if (answer === 'broke') breakArmour(enemy, hit.direction);
 						return;
 					}
@@ -168,12 +177,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 						return 'shrugged';
 					}
 					view.setTelegraph(null);
-					view.flash();
+					view.flash(blowOf(hit));
 				},
-				onDeath: () => {
+				onDeath: (hit) => {
 					brain.state = 'dead';
 					killed.add(enemy.spawnKey);
-					remove(enemy, true);
+					remove(enemy, hit);
 				},
 			}),
 		};
@@ -190,13 +199,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return world.createCollider(rapier.ColliderDesc.cylinder(h, radius).setTranslation(x, h, z).setCollisionGroups(groups(Layer.enemy, Layer.player)));
 	}
 
-	/** A dash strike got through: the boat comes off in splinters. The biggest moment of the fight, so time stops for it. */
+	/** A dash strike got through: the boat comes off in splinters. juice/ makes it the biggest blow in the game. */
 	function breakArmour(e: Enemy, direction: { x: number; z: number }): void {
 		const position = { x: e.brain.x, y: BODY_Y, z: e.brain.z };
 		e.tank?.breakOpen(direction, e.brain.breaks);
 		ctx.bus.emit('enemy:armour-broken', { id: e.id, kind: e.brain.kind, roomId: e.roomId, position });
-		ctx.bus.emit('fx:hitstop', { frames: 6 });
-		ctx.bus.emit('fx:shake', { strength: 0.35, durationMs: 220 });
 		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
 	}
 
@@ -237,12 +244,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 							view.shrug();
 							return 'shrugged';
 						}
-						view.flash();
+						view.flash(blowOf(hit));
 					},
-					onDeath: () => {
+					onDeath: (hit) => {
 						killSwarmMember(swarm, i);
 						killed.add(memberId);
-						removeCritter(group, i, true);
+						removeCritter(group, i, hit);
 					},
 				}),
 			};
@@ -253,14 +260,15 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return group;
 	}
 
-	function removeCritter(group: SwarmGroup, i: number, pop: boolean): void {
+	/** @param hit The killing blow, or null to take it away at once. */
+	function removeCritter(group: SwarmGroup, i: number, hit: HitInfo | null): void {
 		const body = group.bodies[i];
 		if (!body) return;
 		group.bodies[i] = null;
 		body.unregister();
-		if (pop) {
-			body.view.die();
-			dying.push(body.view);
+		if (hit) {
+			body.view.die(blowOf(hit), roomToFall(body.view, hit, SWARM.radius, THROW.critter));
+			dying.push({ view: body.view, puffed: false, size: 0.5 });
 		} else {
 			body.view.group.removeFromParent();
 			body.view.dispose();
@@ -270,18 +278,33 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	function removeSwarm(group: SwarmGroup): void {
 		swarms.delete(group.id);
-		for (let i = 0; i < group.bodies.length; i++) removeCritter(group, i, false);
+		for (let i = 0; i < group.bodies.length; i++) removeCritter(group, i, null);
 		group.tell.group.removeFromParent();
 	}
 
-	function remove(enemy: Enemy, pop: boolean): void {
+	/** How far along the blow a beaten body can be thrown before a wall, a block or a gap. */
+	function roomToFall(view: EnemyView, hit: HitInfo, radius: number, most: number): number {
+		if (!obstacles) return most;
+		const { x, z } = view.group.position;
+		for (let d = 0; d < most; d += 0.2) {
+			const px = x + hit.direction.x * (d + 0.2);
+			const pz = z + hit.direction.z * (d + 0.2);
+			const p = resolveCircle(obstacles, px, pz, radius);
+			if (Math.hypot(p.x - px, p.z - pz) > 1e-3) return d;
+		}
+		return most;
+	}
+
+	/** @param hit The killing blow, or null to take it away at once. */
+	function remove(enemy: Enemy, hit: HitInfo | null): void {
 		enemy.unregister();
 		enemies.delete(enemy.id);
 		if (enemy.solid) ctx.physics.world.removeCollider(enemy.solid, false);
 		enemy.solid = null;
-		if (pop) {
-			enemy.view.die();
-			dying.push(enemy.view);
+		if (hit) {
+			const heavy = hit.knockback > THROW.heavyFrom;
+			enemy.view.die(blowOf(hit), roomToFall(enemy.view, hit, enemy.brain.tuning.radius, enemy.tank ? THROW.tank : heavy ? THROW.heavy : THROW.light));
+			dying.push({ view: enemy.view, puffed: false, size: 1 });
 		} else {
 			enemy.view.group.removeFromParent();
 			enemy.view.dispose();
@@ -296,7 +319,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	}
 
 	function clear(): void {
-		for (const e of [...enemies.values()]) remove(e, false);
+		for (const { view } of dying.splice(0)) {
+			view.group.removeFromParent();
+			view.dispose();
+		}
+		for (const e of [...enemies.values()]) remove(e, null);
 		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
 	}
@@ -380,11 +407,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		init(c) {
 			prepareEnemyModels();
 			prepareTankModel();
+			warmUp = createWarmUp(...tankWarmUp());
+			c.scene.add(warmUp);
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
 			c.bus.on('room:entered', ({ roomId, stateId, fromRoomId }) => {
 				clear();
+				warm = WARM_FRAMES;
 				// Per-run memory resets here, not on run:started: world/ enters the first room inside its own run:started handler, before ours.
 				if (c.run.runId !== killedRunId) {
 					killed.clear();
@@ -663,6 +693,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			const boats = [...enemies.values()].filter((e) => e.tank).map((e) => e.brain);
 			const { colourSafe } = ctx.settings.get();
 			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));
+			const frozen = ctx.time.inHitStop;
+			if (warmUp) warmUp.visible = warm > 0;
+			warm = Math.max(0, warm - 1);
 			for (const e of enemies.values()) {
 				const b = e.brain;
 				e.view.group.position.set(b.x, 0, b.z);
@@ -670,7 +703,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.tank?.follow(b);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
 				e.view.hidden?.(behind(b), colourSafe);
-				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1);
+				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1, frozen);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;
@@ -686,7 +719,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					// A stinging critter buzzes and pulses on its own, outside a bunch.
 					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
 					view.hidden?.(behind(m), colourSafe);
-					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1);
+					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1, frozen);
 					cx += m.x;
 					cz += m.z;
 					n++;
@@ -694,8 +727,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				g.tell.set(n ? telling : null, cx / (n || 1), cz / (n || 1));
 			}
 			for (let i = dying.length - 1; i >= 0; i--) {
-				const view = dying[i]!;
-				if (!view.animate(realDt, 1)) {
+				const body = dying[i]!;
+				const { view } = body;
+				const lasts = view.animate(realDt, 1, frozen);
+				if (view.dust && !body.puffed) {
+					body.puffed = true;
+					ctx.bus.emit('fx:puff', { position: { x: view.group.position.x, y: 0.2, z: view.group.position.z }, strength: body.size });
+				}
+				if (!lasts) {
 					view.group.removeFromParent();
 					view.dispose();
 					dying.splice(i, 1);
@@ -704,6 +743,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			for (const { p, view } of shots.values()) view.group.position.set(p.x, 0, p.z);
 		},
 		dispose() {
+			warmUp?.removeFromParent();
 			clear();
 		},
 	};

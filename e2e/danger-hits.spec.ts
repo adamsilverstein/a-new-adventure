@@ -9,7 +9,8 @@ import { arrival, FAMILIES, flowField, HEIRS, legs, outward, playRoom, SLOW_HEIR
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
  * (#569), Assist off. A measurement, not a check:
  * `DANGER_HITS=1 npx playwright test e2e/danger-hits.spec.ts --workers=1` writes one file per room.
- * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS and DANGER_HITS_FAMILIES narrow it.
+ * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS and DANGER_HITS_FAMILIES narrow it, and DANGER_HITS_GROWN=1
+ * skips the rooms as authored: seeded, they come out the same until a room or the combat changes.
  */
 test.skip(!process.env.DANGER_HITS, 'Set DANGER_HITS=1 to measure hits per room by family');
 
@@ -41,7 +42,7 @@ for (const leg of [...legs('forest'), ...legs('river')]) {
 			const level = levelOf(family);
 			// No river without the forest's seal; and a fresh family has nothing to grow.
 			if (level === 0 && room.area === 'river') continue;
-			for (const grown of level === 0 ? [true] : [false, true])
+			for (const grown of level === 0 || process.env.DANGER_HITS_GROWN ? [true] : [false, true])
 				// The slow beginner is measured where one can be: at the low levels.
 				for (const heir of level < 2 ? [...HEIRS, SLOW_HEIR] : HEIRS)
 					for (const seed of SEEDS) {

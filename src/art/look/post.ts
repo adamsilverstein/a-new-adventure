@@ -44,7 +44,7 @@ vec3 viewAt(vec2 uv) {
 }
 `;
 
-/** Half-size pass, a third at 2x: contact shade in r, sun shafts in g, view depth in b for the blur. */
+/** Half-size pass, a third from 1.5x up: contact shade in r, sun shafts in g, view depth in b for the blur. */
 const OCCLUDE = /* glsl */ `
 precision highp float;
 ${SPACE}
@@ -279,8 +279,8 @@ export class AtmospherePost {
 		renderer.render(scene, camera);
 
 		if (settings.shade) {
-			// Soft and blurred, so the finest screens lose nothing at a third.
-			const by = renderer.getPixelRatio() > 1.5 ? 3 : 2;
+			// Soft and blurred, so a sharp screen loses nothing at a third.
+			const by = renderer.getPixelRatio() >= 1.5 ? 3 : 2;
 			const sw = Math.ceil(w / by);
 			const sh = Math.ceil(h / by);
 			this.shade.setSize(sw, sh);

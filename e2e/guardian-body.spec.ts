@@ -143,6 +143,19 @@ test('the troll sits down beside the heir who brought it low, not on them', asyn
 	});
 	expect(sat.state).toBe('kneel');
 	expect(sat.closest).toBeGreaterThan(HEIR + 1.3 - SLACK);
+	// Slain in the middle of its plea, it does not go on asking.
+	const plea = page.locator('.hud-bark', { hasText: 'Tollan' });
+	await expect(plea).toHaveCount(1);
+	await page.evaluate(() => {
+		const g = window.__game as Hook;
+		for (let i = 0; i < 300 && g.guardian?.state === 'kneel'; i++) {
+			const b = g.guardian;
+			g.emit('player:attack', { origin: { x: b.x, y: 0.5, z: b.z + 1.5 }, direction: { x: 0, y: 0, z: -1 }, radius: 1.5, damage: 1, knockback: 6, attackerId: 'player' });
+			g.step(1);
+		}
+	});
+	expect(await page.evaluate(() => (window.__game as Hook).guardian?.state)).not.toBe('kneel');
+	await expect(plea).toHaveCount(0, { timeout: 2500 });
 });
 
 /** PR media: `PR_MEDIA=1 npx playwright test e2e/guardian-body.spec.ts -g media` shoots the heir against the troll, its sit, and the stag's yield chip. */

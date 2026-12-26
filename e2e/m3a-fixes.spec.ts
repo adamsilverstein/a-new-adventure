@@ -106,7 +106,9 @@ for (const tab of ['settings', 'family', 'map'] as const) {
 			expect(await hints.evaluate((e) => e.parentElement!.className), `hints at ${textScale}`).toBe(compact ? 'ana-menu-body' : 'ana-menu-foot');
 			if (compact) expect(await hints.evaluate((e) => e.parentElement!.id)).toBe(`panel-${tab}`);
 			expect(await page.locator('.ana-menu').evaluate((e) => e.hasAttribute('data-compact'))).toBe(compact);
-			for (const id of ['#pause-controls', '#pause-nav']) {
+			// The map gives the play controls' room to its rows on a full-size panel (#580); Settings and Family have them.
+			const rows = tab === 'map' && !compact ? ['#pause-nav'] : ['#pause-controls', '#pause-nav'];
+			for (const id of rows) {
 				const r = await page.locator(id).evaluate((e) => {
 					e.scrollIntoView({ block: 'end' });
 					const { top, bottom, height } = e.getBoundingClientRect();

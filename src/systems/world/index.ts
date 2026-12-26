@@ -65,6 +65,10 @@ export function createWorldSystem(): GameSystem {
 	/** Cut grass in the air (#578), kept across rooms so its shader compiles once. */
 	let clippings: Clippings | null = null;
 	let reducedMotion = false;
+	/** Game time at the last frame. */
+	let gameWas = 0;
+	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
+	const bodies: Body[] = [];
 	let offMotion = () => {};
 	/** The quality step last heard (#460): grass thins with it. */
 	let quality = 0;
@@ -106,11 +110,11 @@ export function createWorldSystem(): GameSystem {
 		const transition = built !== null;
 		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
 		built?.dispose();
+		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
 		const authored = def.states[record.stateId] ?? def.states.base;
 		const extra = devPlanks.get(roomId);
 		const state = extra ? { ...authored, blocks: [...authored.blocks, ...extra] } : authored;
-		clippings?.clear();
 		room = def;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
@@ -155,6 +159,8 @@ export function createWorldSystem(): GameSystem {
 
 	/** Grass answers whoever is in it: the heir, then every enemy in the room (#578). Real time, so it moves through hit-stop. */
 	function stirGrass(dt: number): void {
+		const gameDt = Math.max(0, ctx.time.elapsed - gameWas);
+		gameWas = ctx.time.elapsed;
 		advanceWind(dt);
 		clippings?.update(dt);
 		if (!built || !room || dt <= 0) return;
@@ -165,15 +171,24 @@ export function createWorldSystem(): GameSystem {
 			// Pouches, villagers and anything else to use: every system has set its own down by the first frame.
 			cleared = true;
 			for (const i of ctx.entities.interactables.all()) if (i.roomId === room.id) living.bare(i.position(), 0.8);
+			// A fallen heir's pouch is walked over, not used, so it isn't among them.
+			for (const relic of ctx.kingdom.get().relics) if (relic.roomId === room.id) living.bare(relic.position, 1);
 		}
-		const bodies: { x: number; z: number; r: number; vx?: number; vz?: number }[] = [];
+		let n = 0;
+		const stand = (x: number, z: number, r: number, vx: number, vz: number, aim: Body['aim']) => {
+			const b = (bodies[n++] ??= { x, z, r, vx, vz, aim });
+			b.x = x;
+			b.z = z;
+			b.r = r;
+			b.vx = vx;
+			b.vz = vz;
+			b.aim = aim;
+		};
 		const heir = ctx.entities.player;
 		if (heir) {
 			const { x, z } = heir.position;
 			const was = heirWas ?? { x, z };
-			// A fallen heir's pouch is walked over, not used, so it isn't among them.
-			for (const relic of ctx.kingdom.get().relics) if (relic.roomId === room.id) living.bare(relic.position, 1);
-			bodies.push({ x, z, r: 0.35, vx: (x - was.x) / dt, vz: (z - was.z) / dt });
+			stand(x, z, 0.35, (x - was.x) / dt, (z - was.z) / dt, null);
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
 				if (len > 0.01) living?.dash(was, { x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
@@ -183,9 +198,10 @@ export function createWorldSystem(): GameSystem {
 		for (const e of ctx.entities.damageables.all()) {
 			if (e.kind !== 'enemy' || e.roomId !== room.id) continue;
 			const p = e.position();
-			bodies.push({ x: p.x, z: p.z, r: e.radius });
+			stand(p.x, p.z, e.radius, 0, 0, e.aim?.() ?? null);
 		}
-		living?.step(dt, bodies);
+		bodies.length = n;
+		living?.step(dt, gameDt, bodies);
 		// Whoever wades leaves rings behind them. Held still for reduced motion.
 		wading -= dt;
 		if (stream && !reducedMotion && wading <= 0) {
@@ -366,6 +382,7 @@ export function createWorldSystem(): GameSystem {
 			const settle = () => {
 				reducedMotion = still?.matches ?? false;
 				WIND.windStrength.value = reducedMotion ? 0 : 1;
+				clippings?.setStill(reducedMotion);
 			};
 			settle();
 			still?.addEventListener('change', settle);
@@ -384,7 +401,6 @@ export function createWorldSystem(): GameSystem {
 			// Door-tell edge pins are play UI: they hide while any cinematic runs.
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
-				clippings?.setStill(reducedMotion);
 			c.bus.on('seal:broken', ({ sealId, generation }) => {
 				lightWaystones(generation);
 				if (!room || !built || !RIVER_OPEN) return;

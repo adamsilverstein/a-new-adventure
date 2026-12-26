@@ -89,7 +89,7 @@ describe('buildRoom', () => {
 
 	it('gives outdoor rooms living ground and leaves flagstones alone', () => {
 		const camp = build('woodcutter-camp').room;
-		for (let i = 0; i < 1000 && !camp.living!.stats().grown; i++) camp.living!.step(1 / 60, []);
+		for (let i = 0; i < 1000 && !camp.living!.stats().grown; i++) camp.living!.step(1 / 60, 1 / 60, []);
 		expect(camp.living!.stats().plants).toBeGreaterThan(200);
 		expect(camp.stream).toBeNull();
 		camp.dispose();

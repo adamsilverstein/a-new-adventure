@@ -181,6 +181,23 @@ describe('trample', () => {
 		}
 	});
 
+	it('takes grass from under a warning however hard it is pushed about, and gives it back', () => {
+		const t = new Trample(10, 10);
+		for (let i = 0; i < 30; i++) {
+			t.clear(0, 0, 2);
+			t.part(0, 0, 1, 1, 1, 0);
+			t.update(1 / 60);
+		}
+		expect(t.cleared(0, 0)).toBe(1);
+		expect(t.cleared(1.5, 0)).toBe(1);
+		expect(t.cleared(3, 0)).toBe(0);
+		// It was only hidden: nothing is cut.
+		expect(t.standing(0, 0)).toBe(1);
+		run(t, 1);
+		expect(t.cleared(0, 0)).toBe(0);
+		expect(t.hiddenCells).toBe(0);
+	});
+
 	it('ignores what happens outside the room', () => {
 		const t = new Trample(10, 10);
 		t.part(40, 40, 2, 1);
@@ -197,6 +214,19 @@ describe('clippings', () => {
 		for (let i = 0; i < 120; i++) c.update(1 / 60);
 		expect(c.count).toBe(0);
 		expect(c.mesh.visible).toBe(false);
+	});
+
+	it('stop in the air when motion is reduced, and fly again after', () => {
+		const c = new Clippings(new Rng(1));
+		const toss = () => c.throw(0, 0, 1, 0, new Color(0x80a040));
+		toss();
+		c.setStill(true);
+		expect(c.count).toBe(0);
+		toss();
+		expect(c.count).toBe(0);
+		c.setStill(false);
+		toss();
+		expect(c.count).toBe(1);
 	});
 });
 
@@ -215,19 +245,6 @@ describe('stream', () => {
 		const k = (Math.floor((z + 8) / 0.2) * nx + Math.floor((x + 10) / 0.2)) * 4;
 		return { off: data[k]! / 255, turn: data[k + 1]! / 255 };
 	};
-
-	it('stop in the air when motion is reduced, and fly again after', () => {
-		const c = new Clippings(new Rng(1));
-		const toss = () => c.throw(0, 0, 1, 0, new Color(0x80a040));
-		toss();
-		c.setStill(true);
-		expect(c.count).toBe(0);
-		toss();
-		expect(c.count).toBe(0);
-		c.setStill(false);
-		toss();
-		expect(c.count).toBe(1);
-	});
 
 	it('measures from banks, posts and stones', () => {
 		expect(shoreDistance(river, -6, 1.2)).toBeCloseTo(0.3);

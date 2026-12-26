@@ -1,4 +1,4 @@
-import { DataTexture, LinearFilter, RedFormat, RGBAFormat, type Texture, UnsignedByteType, Vector4 } from 'three';
+import { DataTexture, LinearFilter, RGBAFormat, RGFormat, type Texture, UnsignedByteType, Vector4 } from 'three';
 import { FIELD_CELL } from './field';
 
 /** Spring back upright: stiff enough to feel alive, loose enough to swing past and settle. */
@@ -6,12 +6,15 @@ const STIFF = 95;
 const DAMP = 6.5;
 /** Share of a flattening that lifts again each second. */
 const LIFT = 0.45;
+/** How fast grass goes from under a warning, and comes back after it, as shares a second. */
+const HIDE = 12;
+const SHOW = 2.5;
 /** Below this a cell is at rest and drops out of the update. */
 const REST = 0.004;
 
 const EMPTY = new DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 EMPTY.needsUpdate = true;
-const UNCUT = new DataTexture(new Uint8Array(4), 1, 1);
+const UNCUT = new DataTexture(new Uint8Array(4), 1, 1, RGFormat);
 UNCUT.needsUpdate = true;
 
 /** The room now shown, for the grass and the floor under it. Shared, so a new room swaps values and never recompiles. */
@@ -26,7 +29,7 @@ export const TRAMPLED = { trampleMap: { value: EMPTY as Texture }, mownMap: { va
  */
 export class Trample {
 	readonly texture: DataTexture;
-	/** Where a blade has mown. Apart from what is merely short or bare, so only a swing leaves its mark on the floor. */
+	/** R: where a blade has mown, apart from what is merely short or bare, so only a swing leaves its mark on the floor. G: grass hidden from a warning. */
 	readonly mown: DataTexture;
 	private readonly mownData: Uint8Array<ArrayBuffer>;
 	readonly cols: number;
@@ -46,6 +49,10 @@ export class Trample {
 	private readonly flat: Float32Array;
 	/** Share of the blade left standing. */
 	private readonly left: Float32Array;
+	/** Share hidden under a warning now, and the share asked for this frame. */
+	private readonly hidden: Float32Array;
+	private readonly hide: Float32Array;
+	private readonly hiding: number[] = [];
 	private readonly active: number[] = [];
 	private readonly isActive: Uint8Array;
 
@@ -63,15 +70,17 @@ export class Trample {
 		this.hz = new Float32Array(n);
 		this.flat = new Float32Array(n);
 		this.left = new Float32Array(n).fill(1);
+		this.hidden = new Float32Array(n);
+		this.hide = new Float32Array(n);
 		this.isActive = new Uint8Array(n);
 		this.data = new Uint8Array(n * 4);
 		for (let k = 0; k < n; k++) this.write(k);
 		this.texture = new DataTexture(this.data, this.cols, this.rows, RGBAFormat, UnsignedByteType);
 		this.texture.minFilter = this.texture.magFilter = LinearFilter;
 		this.texture.needsUpdate = true;
-		// Rows of a one-byte texture must be told they aren't padded to four.
-		this.mownData = new Uint8Array(n);
-		this.mown = new DataTexture(this.mownData, this.cols, this.rows, RedFormat, UnsignedByteType);
+		// Rows of a two-byte texture must be told they aren't padded to four.
+		this.mownData = new Uint8Array(n * 2);
+		this.mown = new DataTexture(this.mownData, this.cols, this.rows, RGFormat, UnsignedByteType);
 		this.mown.minFilter = this.mown.magFilter = LinearFilter;
 		this.mown.unpackAlignment = 1;
 		this.mown.needsUpdate = true;
@@ -95,11 +104,25 @@ export class Trample {
 		return this.active.length;
 	}
 
-	/** How much grass stands at a point, 0 to 1. */
+	/** Cells out of a warning's way, for the same. */
+	get hiddenCells(): number {
+		return this.hiding.length;
+	}
+
+	/** How much grass is left at a point, 0 to 1. */
 	standing(x: number, z: number): number {
+		return this.read(this.left, x, z);
+	}
+
+	/** How much of the grass at a point is out of a warning's way, 0 to 1. */
+	cleared(x: number, z: number): number {
+		return this.read(this.hidden, x, z);
+	}
+
+	private read(from: Float32Array, x: number, z: number): number {
 		const i = Math.round((x - this.x0) / FIELD_CELL);
 		const j = Math.round((z - this.z0) / FIELD_CELL);
-		return i < 0 || j < 0 || i >= this.cols || j >= this.rows ? 0 : this.left[j * this.cols + i]!;
+		return i < 0 || j < 0 || i >= this.cols || j >= this.rows ? 0 : from[j * this.cols + i]!;
 	}
 
 	/** Part the grass round a body. `dx`, `dz` add a lean along its way, at most 1 long. */
@@ -139,9 +162,16 @@ export class Trample {
 		});
 	}
 
-	/** Press the grass down out of the way, all but flat in the middle: under a warning or a pickup. */
-	press(x: number, z: number, r: number, amount = 0.95): void {
-		this.each(x, z, r, (k, dist) => this.press1(k, amount * Math.min(1, (1 - dist / r) * 5)));
+	/**
+	 * Take the grass away from under a warning, whatever else pushes it about: a
+	 * blade laid flat still covers a ring. Ask every frame; it comes back once nobody does.
+	 */
+	clear(x: number, z: number, r: number): void {
+		this.each(x, z, r, (k, dist) => {
+			const want = Math.min(1, (1 - dist / r) * 6);
+			if (this.hidden[k] === 0 && this.hide[k] === 0) this.hiding.push(k);
+			this.hide[k] = Math.max(this.hide[k]!, want);
+		});
 	}
 
 	/**
@@ -154,7 +184,7 @@ export class Trample {
 		this.each(x, z, r, (k, dist, ox, oz) => {
 			if (fan) {
 				if (ox * fan.x + oz * fan.z < dist * edge) return;
-				this.mownData[k] = 255;
+				this.mownData[k * 2] = 255;
 				this.mown.needsUpdate = true;
 			}
 			const was = this.left[k]!;
@@ -167,6 +197,7 @@ export class Trample {
 
 	/** Step the disturbed cells. True when the texture changed. */
 	update(dt: number): boolean {
+		this.stepHidden(dt);
 		if (!this.active.length) return false;
 		const step = Math.min(dt, 1 / 30);
 		let kept = 0;
@@ -186,6 +217,21 @@ export class Trample {
 		this.active.length = kept;
 		this.texture.needsUpdate = true;
 		return true;
+	}
+
+	private stepHidden(dt: number): void {
+		if (!this.hiding.length) return;
+		let kept = 0;
+		for (const k of this.hiding) {
+			const want = this.hide[k]!;
+			const now = this.hidden[k]!;
+			this.hidden[k] = now < want ? Math.min(want, now + HIDE * dt) : Math.max(want, now - SHOW * dt);
+			this.hide[k] = 0;
+			this.mownData[k * 2 + 1] = Math.round(this.hidden[k]! * 255);
+			if (this.hidden[k]! > 0) this.hiding[kept++] = k;
+		}
+		this.hiding.length = kept;
+		this.mown.needsUpdate = true;
 	}
 
 	dispose(): void {

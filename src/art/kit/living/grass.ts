@@ -149,6 +149,7 @@ attribute vec4 place;
 attribute vec3 rootColour;
 attribute vec3 tipColour;
 uniform sampler2D trampleMap;
+uniform sampler2D mownMap;
 uniform vec4 trampleArea;
 ${WIND_GLSL}
 `;
@@ -157,6 +158,8 @@ ${WIND_GLSL}
 const BEND = /* glsl */ `
 	float grassUp = color.g;
 	vec4 trampled = texture2D(trampleMap, (place.xy - trampleArea.xy) * trampleArea.zw);
+	// Under a warning a blade shrinks away to nothing.
+	float shown = 1.0 - texture2D(mownMap, (place.xy - trampleArea.xy) * trampleArea.zw).g;
 	vec2 pushed = (trampled.xy * 255.0 - 127.0) / 90.0;
 	float standing = (1.0 - 0.9 * trampled.z) * trampled.w;
 	float gust = windGust(place.xy) * windStrength;
@@ -178,6 +181,7 @@ const BEND = /* glsl */ `
 	float mown = 1.0 - trampled.w;
 	grassAt.xz += place.xy + outward * (stalk.y + 0.07 * mown * grassUp) + bend * along * grassUp * (0.35 + 0.65 * grassUp);
 	grassAt.y += tall * grassUp * (1.0 - 0.42 * bent * bent * grassUp);
+	grassAt = mix(vec3(place.x, 0.0, place.y), grassAt, shown);
 	vColor = vec4(mix(rootColour, tipColour, color.b * (0.35 + 0.65 * trampled.w)) * color.r, 1.0);
 	// The crest of a gust turns the blades' pale sides up.
 	vColor.rgb *= 1.0 + gust * 0.42 * grassUp;

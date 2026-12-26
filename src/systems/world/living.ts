@@ -66,8 +66,10 @@ export function livingLayout({ def, state, seed, wet, decks, stones }: LivingInp
 
 /** Seconds of extra room a warning keeps after its attack lands. */
 const TELL_LINGER = 0.25;
-/** Radius cleared round a wind-up, metres: past the widest ring an enemy or a guardian draws. */
-const TELL_RADIUS = { enemy: 2.5, guardian: 3.6 } as const;
+/** Radius cleared round a wind-up, metres: past the widest ring an enemy or a guardian draws, and past the blades in front that would stand over it. */
+const TELL_RADIUS = { enemy: 3.1, guardian: 4.2 } as const;
+/** Cleared past the ring where a blow is about to land. */
+const LANDING_MARGIN = 0.6;
 /** Height left on cut grass, as a share. */
 const STUBBLE = 0.2;
 /** What a swing mows: this far either side of its direction, radians, and out to this many times its radius from the heir, as its crescent is drawn. */
@@ -77,10 +79,18 @@ const GROW_MS = 1.5;
 
 type Point = { x: number; z: number };
 
+/** Someone in the grass. `aim`: the ring where their blow will land, when that isn't round themselves. */
+export interface Body extends Point {
+	r: number;
+	vx: number;
+	vz: number;
+	aim: (Point & { r: number }) | null;
+}
+
 export interface Living {
 	group: Group;
-	/** Once a frame: whoever is standing or moving in the grass now, the heir first. */
-	step(dt: number, bodies: readonly { x: number; z: number; r: number; vx?: number; vz?: number }[]): void;
+	/** Once a frame: whoever is standing or moving in the grass now, the heir first. `gameDt` is game time, which slows and stops while `dt` runs on: warnings last as long as the wind-ups they are for. */
+	step(dt: number, gameDt: number, bodies: readonly Body[]): void;
 	/** A blade went round in front of `from`: mow what stands there and throw it along the swing. */
 	slash(from: Point, r: number, dir: Point): void;
 	/** The heir dashed from `from` to `at` since the last frame: lay the grass down along the way. */
@@ -89,12 +99,13 @@ export interface Living {
 	blast(at: Point, r: number, strength: number): void;
 	/** Burnt off by a spell. */
 	burn(at: Point, r: number): void;
-	/** An enemy is winding up: keep the grass down round it so its ring shows whole. `follow` gives its place while it lives. */
+	/** An enemy is winding up for `seconds` of game time: keep grass away round it so its ring shows whole. `follow` gives its place while it lives. */
 	warn(id: string, at: Point, seconds: number, guardian: boolean, follow: () => Point | null): void;
 	/** Something small lies here: coins, a pouch. Grass keeps off it from now on. */
 	bare(at: Point, r: number): void;
 	setLevel(level: number): void;
-	stats(): { grown: boolean; plants: number; moving: number; clippings: number };
+	/** `hidden`: cells of grass now out of a warning's way. */
+	stats(): { grown: boolean; plants: number; moving: number; hidden: number; clippings: number };
 	dispose(): void;
 }
 
@@ -117,18 +128,19 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 	};
 	return {
 		group,
-		step(dt, bodies) {
+		step(dt, gameDt, bodies) {
 			plants.grow(GROW_MS);
 			for (const b of bodies) {
-				const speed = Math.hypot(b.vx ?? 0, b.vz ?? 0);
+				const speed = Math.hypot(b.vx, b.vz);
 				const k = speed > 0.2 ? Math.min(1, speed / 5) / speed : 0;
-				trample.part(b.x, b.z, b.r + 0.45, 0.85, (b.vx ?? 0) * k, (b.vz ?? 0) * k);
+				trample.part(b.x, b.z, b.r + 0.45, 0.85, b.vx * k, b.vz * k);
+				if (b.aim) trample.clear(b.aim.x, b.aim.z, b.aim.r + LANDING_MARGIN);
 			}
 			for (const [id, w] of warnings) {
-				w.left -= dt;
+				w.left -= gameDt;
 				const at = w.follow() ?? w.at;
 				if (w.left <= 0) warnings.delete(id);
-				else trample.press(at.x, at.z, w.r);
+				else trample.clear(at.x, at.z, w.r);
 			}
 			trample.update(dt);
 		},
@@ -149,7 +161,7 @@ export function buildLiving(input: LivingInput, clippings: Clippings | null): Li
 		},
 		bare: (at, r) => trample.cut(at.x, at.z, r, 0.06),
 		setLevel: (level) => plants.setShare(GRASS_SHARE[Math.min(level, GRASS_SHARE.length - 1)]!),
-		stats: () => ({ grown: plants.grown, plants: plants.count, moving: trample.moving, clippings: clippings?.count ?? 0 }),
+		stats: () => ({ grown: plants.grown, plants: plants.count, moving: trample.moving, hidden: trample.hiddenCells, clippings: clippings?.count ?? 0 }),
 		dispose() {
 			floor.geometry.dispose();
 			plants.dispose();

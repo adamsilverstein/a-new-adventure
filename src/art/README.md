@@ -144,7 +144,7 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `field.ts` | `groundField(layout)`: wear, mud, shade, edge and growth on a 0.25 m grid. Paths are routed between the exits and round what blocks them. Same seed, same ground |
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
-| `trample.ts` | What presses, parts and cuts the grass, and where a swing has mown: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
 

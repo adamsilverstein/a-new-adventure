@@ -28,6 +28,9 @@ const UP: Vec3 = { x: 0, y: 1, z: 0 };
 /** Same sound requested again within this many game seconds is dropped, so a coin spray isn't a wall of noise. */
 const SOUND_GAP = 0.03;
 
+/** Frames to draw the warm-up for, and one to take it away. Three draws shadows with the lights of the frame before, so one is too few in a new room. */
+const WARM_FRAMES = 4;
+
 /**
  * juice/ (#3): the feel layer. Turns gameplay events and `fx:*` requests into
  * hit-stop, screen shake, debris, sparks, sound requests (`fx:sound`, which
@@ -173,6 +176,8 @@ export function createJuiceSystem(): GameSystem {
 		marks.clear();
 		shake.reset();
 		scuffs.rebuild(ctx.kingdom.room(roomId).scuffs, ctx.kingdom.get().generation);
+		// Again with the room's own lights: a shard's shadow has a shader too, and no light casts one before a room is in.
+		warm = WARM_FRAMES;
 	}
 
 	return {
@@ -184,13 +189,8 @@ export function createJuiceSystem(): GameSystem {
 			sparks = new Sparks(rng.fork('sparks'));
 			c.scene.add(debris.group, sparks.mesh, sparks.puffs, sparks.light, marks.group, scuffs.group);
 			c.camera.userData.shake = shake.offset;
-			// The scuffs' shader now; the rest are drawn too small to see on the first frames (`warm`).
-			if (c.renderer) {
-				scuffs.add({ x: 0, z: 0, r: 0.1, kind: 'scuff', generation: 1 }, 1);
-				c.renderer.compile(c.scene, c.camera);
-				scuffs.clear();
-			}
-			warm = 2;
+			// Every effect is drawn too small to see on the first frames (`warm`): compiling ahead builds a variant the real draw doesn't use.
+			warm = WARM_FRAMES;
 
 			const { bus } = c;
 			offs.push(
@@ -280,6 +280,7 @@ export function createJuiceSystem(): GameSystem {
 				marks.warm(on);
 				debris.warm(on);
 				sparks.warm(on);
+				scuffs.warm(on);
 			}
 		},
 		dispose() {

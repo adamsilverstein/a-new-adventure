@@ -34,7 +34,7 @@ Every reaction is a **recipe** in [`recipes.ts`](recipes.ts): hit-stop frames, s
 - Shake: trauma (0-1), offset grows with trauma squared, max 0.35 m. Multiplied by `settings.screenShake` (0 = off) and by 0.4 under `prefers-reduced-motion`.
 - Rumble only when `settings.rumble` is on. Sound cues, their pitch variation and volume live in audio/ (see its README).
 - Scuffs are `{x, z, r, kind, generation}` in the save. They are drawn on room entry and fade with age, so grandad's marks look older. One mesh holds a room's marks ([`scuffs.ts`](scuffs.ts)), so they cost one draw call however many there are: worn earth with heel drags where something fell or smashed, char where Ember burst, cracks under a broken wall. Rims fade out by per-corner alpha, since a hard dark edge read as a pit. juice/ mutates the save but does not call `save()`; they persist at the next checkpoint (room enter, death, bank).
-- One of each effect is drawn too small to see on the first frames, so the first smash doesn't wait for a shader.
+- One of each effect is drawn too small to see on the first frames of each room, so the first smash doesn't wait for a shader.
 
 ## Using it from other systems
 

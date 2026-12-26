@@ -23,6 +23,7 @@ import {
 	SphereGeometry,
 	type WebGLProgramParametersWithUniforms,
 } from 'three';
+import { crag, HIGH_Z, highSky } from './tall';
 
 /** The ridge, and each band of hills, repeats after this many metres, so the walk never ends. */
 const RIDGE_PERIOD = 24;
@@ -46,8 +47,15 @@ const CAMERA_Y = 1.3;
 const HALF = CAMERA_Z * Math.tan(((FOV / 2) * Math.PI) / 180);
 const CASTLE_Z = -62;
 const CASTLE_SCALE = 0.74;
+/** The top of the highest spire, in the castle's own metres. */
+const SPIRE = 18.4;
+/** How far up a tall window's sky that spire reaches, and the most the castle grows to get there: any larger and it hides the sun. The rest is rock. */
+const SPIRE_SHARE = 0.66;
+const TALL_CASTLE_SCALE = 0.82;
 const FIELD_Y = -1.2;
 const SUN_Z = -118;
+/** How steeply up the painted sky has gone to night. */
+const DUSK_SLOPE = 0.215;
 
 /** Height of the ridge at `x`. Periodic over RIDGE_PERIOD. */
 export function ridge(x: number): number {
@@ -164,10 +172,13 @@ function field(): Mesh {
 }
 
 /** The castle the family walks towards, on its own hill. Built around x = 0. */
-function castle(): { stone: Mesh; windows: Mesh[] } {
+function castle(): { stone: Mesh; windows: Mesh[]; hillVertices: number } {
 	const p = new Parts(23);
 	const base = 3.4;
-	p.add(lumpy(new SphereGeometry(17, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.03, 3), { color: 0x1a2a11, top: 0x3a5a22, at: [0, -1.5, 0], scale: [1, 0.33, 0.6] });
+	const hill = lumpy(new SphereGeometry(17, 16, 6, 0, Math.PI * 2, 0, Math.PI / 2), 0.03, 3);
+	// Added first, so `fit()` can leave it out by where drawing starts.
+	const hillVertices = hill.index!.count;
+	p.add(hill, { color: 0x1a2a11, top: 0x3a5a22, at: [0, -1.5, 0], scale: [1, 0.33, 0.6] });
 	const stone = { color: 0x443344, top: 0xaa8877 };
 	const roof = { color: 0x661111, top: 0xcc3322 };
 	p.add(new CylinderGeometry(6, 6.6, 3.4, 12, 1, true), { ...stone, at: [0, base + 1.2, 0] });
@@ -207,7 +218,7 @@ function castle(): { stone: Mesh; windows: Mesh[] } {
 		for (const [x, y, z] of set as [number, number, number][]) w.add(new BoxGeometry(0.42, 0.78, 0.2), { color: 0xffffff, at: [x, base + y, z], tint: 0 });
 		return w.build('title:windows', new MeshBasicMaterial({ color: 0xffdd88, fog: false }));
 	});
-	return { stone: p.build('title:castle'), windows };
+	return { stone: p.build('title:castle'), windows, hillVertices };
 }
 
 /** The path the family walks: two periods long, sliding under them. */
@@ -280,15 +291,18 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 	const wind: Wind = { value: 0 };
 	const ground = path();
 	const blades = grass(wind);
-	const { stone, windows } = castle();
+	const { stone, windows, hillVertices } = castle();
 	const keep = new Group();
-	keep.add(stone, ...windows);
-	keep.scale.setScalar(CASTLE_SCALE);
+	const rock = crag();
+	keep.add(stone, rock, ...windows);
+	keep.name = 'title:keep';
 	const far = hills(3, -84, [[6, 26, 6.4], [34, 30, 7.6], [62, 24, 5.6]], 0, { color: 0x553344, top: 0xaa6655 });
 	const middle = hills(7, -52, [[10, 20, 4], [40, 24, 3.4], [70, 18, 4.4]], 10, { color: 0x33331a, top: 0x776633 });
 	const near = hills(11, -30, [[4, 15, 1.9], [26, 17, 2.3], [50, 15, 1.7], [70, 14, 2.4]], 5, { color: 0x1a2211, top: 0x3a5a22 });
 	const hedges = hills(13, -17, [[8, 7, 0.5], [30, 9, 0.7], [52, 6, 0.45], [71, 8, 0.6]], 0, { color: 0x1a2211, top: 0x55662a });
-	scene.add(sky(), sun, drift, keep, far, middle, near, field(), hedges, ground, blades);
+	const high = highSky();
+	const dome = sky();
+	scene.add(dome, sun, drift, high.group, keep, far, middle, near, field(), hedges, ground, blades);
 	const key = new DirectionalLight(0xffcc88, 2);
 	key.position.set(3, 2.6, 5);
 	const rim = new DirectionalLight(0xff9955, 5);
@@ -322,6 +336,7 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 	let spacing = 1;
 	const slide = (mesh: Mesh, speed: number, period: number) => (mesh.position.x = -((walked * speed) % period));
 	const settle = () => {
+		if (high.group.visible) high.update(time);
 		slide(ground, 1, RIDGE_PERIOD);
 		slide(blades, 1, RIDGE_PERIOD);
 		slide(hedges, 0.72, HILL_PERIOD);
@@ -358,18 +373,35 @@ export function buildTitleStage(family: readonly HeirLook[]): TitleStage {
 			// The fov spans the part above the band; the view then runs on below it, under the cloth.
 			const clear = Math.max(1, height - Math.min(covered, height * 0.6));
 			const aspect = width / clear;
-			camera.setViewOffset(width, clear, 0, 0, width, height);
 			camera.aspect = aspect;
 			const line = GAPS.slice(0, walkers.length - 1).reduce((sum, gap) => sum + gap, 0);
 			// From the living heir to the left edge, at the plain view.
 			const behind = (1 + LEAD) * HALF * aspect;
 			camera.zoom = Math.min(1, behind / (line * CLOSEST + REAR));
 			spacing = line ? Math.min(1, (behind / camera.zoom - REAR) / line) : 1;
-			camera.updateProjectionMatrix();
+			// Widening the view lifts the walkers off the foot of a tall window, over bare earth: set them back down.
+			const tall = width < clear;
+			const down = tall ? (CAMERA_Y / HALF) * (1 - camera.zoom) : 0;
+			camera.setViewOffset(width, clear, 0, (-down * clear) / 2, width, height);
 			const at = (share: number, z: number) => (share * HALF * aspect * ((CAMERA_Z - z) / CAMERA_Z)) / camera.zoom;
 			leadX = at(LEAD, 0);
 			sun.position.set(at(LEAD, SUN_Z), 7.4, SUN_Z);
-			keep.position.set(Math.min(at(0.74, CASTLE_Z), at(1, CASTLE_Z) - 8 * CASTLE_SCALE), 0, CASTLE_Z);
+			// A tall window has as much sky again above all this: the castle climbs into it, and the high sky fills the rest.
+			high.group.visible = rock.visible = tall;
+			// On a crag there: lifted, the broad hill would cover the sun behind the living heir.
+			stone.geometry.setDrawRange(tall ? hillVertices : 0, Infinity);
+			const up = (z: number) => ((1 + down) * HALF * ((CAMERA_Z - z) / CAMERA_Z)) / camera.zoom;
+			// The dusk stretches with the sky, so night starts near the top and not half way up.
+			dome.scale.y = tall ? Math.max(1, (up(0) / CAMERA_Z / DUSK_SLOPE) * 0.95) : 1;
+			const spire = tall ? CAMERA_Y + up(CASTLE_Z) * SPIRE_SHARE : SPIRE * CASTLE_SCALE;
+			const scale = tall ? Math.min(TALL_CASTLE_SCALE, spire / SPIRE) : CASTLE_SCALE;
+			keep.scale.setScalar(scale);
+			keep.position.set(Math.min(at(0.74, CASTLE_Z), at(1, CASTLE_Z) - 8 * scale), spire - SPIRE * scale, CASTLE_Z);
+			if (tall) {
+				high.fit(at(1, HIGH_Z), up(HIGH_Z), CAMERA_Y);
+				const further = (CAMERA_Z - HIGH_Z) / (CAMERA_Z - CASTLE_Z);
+				high.roost(keep.position.x * further, CAMERA_Y + (spire - CAMERA_Y) * further);
+			}
 			settle();
 		},
 		update(dt) {

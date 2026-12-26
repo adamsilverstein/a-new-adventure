@@ -6,12 +6,14 @@ import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 /** An heir comes home, grows old, and leaves the next one a gift (#589). */
 type Hook = GameHook & {
 	kingdom: KingdomSave;
-	player: { interactTarget: string | null };
+	player: { interactTarget: string | null; controllable: boolean; card: boolean; cinematic: string | null };
+	playerPosition: { x: number; z: number };
+	press(action: string, down?: boolean): void;
 	home: { phase: string; open: boolean; seconds: number };
 	paused: boolean;
 	setPiece?: { mode: string | null; painted: boolean; loaded: boolean };
 	bus: { log: { type: string; payload: Record<string, unknown> }[] };
-	ctx: { run: { pouch: number }; bus: { emit(type: string, payload: object): void }; entities: { player: { teleport(p: object): void } } };
+	ctx: { run: { pouch: number }; kingdom: { update(fn: (k: KingdomSave) => void): void }; bus: { emit(type: string, payload: object): void }; entities: { player: { teleport(p: object): void } } };
 };
 
 const game = <T>(page: Page, fn: (g: Hook) => T): Promise<T> => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
@@ -141,6 +143,114 @@ test('a pad can answer, and a button held as it appears does not', async ({ page
 	await pad(2);
 	await expect.poll(() => game(page, (g) => [g.home.phase, g.generation])).toEqual(['away', 2]);
 	expect(await game(page, (g) => g.bus.log.filter((e) => e.type === 'run:ended').map((e) => e.payload.cause))).toEqual(['banked']);
+});
+
+test('Esc before the question will take an answer still only means one more room, however often', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'home-esc', 'renderer=none');
+	// One Esc on a page no key or click has touched, as after opening it by pad: the browser closes the dialog itself.
+	await atTheDoor(page, 200);
+	await game(page, (g) => g.press('interact'));
+	await expect(dialog(page)).toBeVisible();
+	await game(page, (g) => g.press('interact', false));
+	await page.keyboard.press('Escape');
+	await armed(page);
+	if (await dialog(page).isVisible()) await page.keyboard.press('Escape');
+	await expect.poll(() => phase(page)).toBe('away');
+	for (const times of [2, 3]) {
+		await ask(page);
+		for (let i = 0; i < times; i++) await page.keyboard.press('Escape');
+		await armed(page);
+		if (await dialog(page).isVisible()) await page.keyboard.press('Escape');
+		await expect(dialog(page)).toBeHidden();
+		// Two close it, so a third is an Esc in play: the pause menu, which one more closes.
+		await expect(page.locator('#settings-menu')).toBeVisible({ visible: times === 3 });
+		if (times === 3) await page.keyboard.press('Escape');
+		await expect.poll(() => phase(page)).toBe('away');
+		expect(await game(page, (g) => [g.player.cinematic, g.paused])).toEqual([null, false]);
+	}
+	expect(await game(page, (g) => g.kingdom.history.length)).toBe(0);
+	expect(errors).toEqual([]);
+});
+
+for (const [name, button] of [['A', 0], ['B', 1]] as const) {
+	test(`closing the pause menu with pad ${name} leaves the question unanswered`, async ({ page }) => {
+		await bootGame(page, `home-pause-${name}`, 'renderer=none');
+		await atTheDoor(page, 200);
+		await ask(page);
+		const pad = async (...down: number[]) => {
+			await page.evaluate((held) => {
+				(navigator as unknown as { getGamepads: () => unknown[] }).getGamepads = () => [{ connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), touched: false, value: held.includes(i) ? 1 : 0 })) }];
+			}, down);
+			await page.waitForTimeout(150);
+		};
+		await pad();
+		await armed(page);
+		await pad(15);
+		await pad();
+		await expect(page.locator('#home-stay')).toBeFocused();
+		await pad(9);
+		await pad();
+		await expect.poll(() => game(page, (g) => g.paused)).toBe(true);
+		await pad(button);
+		await expect(page.locator('dialog[open]:not(#home-ask)')).toHaveCount(0);
+		await page.waitForTimeout(300);
+		await expect(dialog(page)).toBeVisible();
+		await pad();
+		await expect.poll(() => game(page, (g) => g.paused)).toBe(false);
+		expect(await phase(page)).toBe('asking');
+		// Let go and pressed afresh, it answers.
+		await pad(1);
+		await expect.poll(() => phase(page)).toBe('away');
+		expect(await game(page, (g) => g.kingdom.history.length)).toBe(0);
+	});
+}
+
+test('after a stay nobody walks, collects or is hurt until Continue is pressed', async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&renderer=none&kingdom=home-prompt');
+	await page.waitForFunction(() => {
+		const g = window.__game as unknown as Hook | undefined;
+		return g?.currentRoom && g.player.controllable && !g.player.card;
+	}, undefined, { timeout: 30_000 });
+	await atTheDoor(page, 400);
+	await ask(page);
+	await armed(page);
+	await page.locator('#home-stay').click();
+	await page.waitForTimeout(1200);
+	await page.keyboard.press('KeyJ');
+	await expect(page.locator('.hud-veil')).toHaveAttribute('data-mode', 'prompt', { timeout: 30_000 });
+	const at = () => game(page, (g) => ({ x: g.playerPosition.x, z: g.playerPosition.z }));
+	const before = await at();
+	await page.keyboard.down('KeyS');
+	await page.waitForTimeout(800);
+	await page.keyboard.up('KeyS');
+	expect(await at()).toEqual(before);
+	await game(page, (g) => g.ctx.bus.emit('enemy:attack', { id: 'x', origin: { x: g.playerPosition.x, y: 1, z: g.playerPosition.z }, direction: { x: 0, y: 0, z: 1 }, radius: 2, damage: 1, knockback: 0 }));
+	expect(await game(page, (g) => [g.kingdom.gift?.left, g.player.controllable])).toEqual([3, false]);
+	await page.locator('.hud-continue').click();
+	await expect.poll(() => game(page, (g) => g.player.controllable)).toBe(true);
+	expect(await game(page, (g) => [g.generation, g.hearts.hearts, g.kingdom.gift?.left])).toEqual([2, 3, 3]);
+});
+
+test('the shield marks split only for a blow, and are read out', async ({ page }) => {
+	await bootGame(page, 'home-marks', 'renderer=none');
+	const gift = (left: number) => page.evaluate((n) => (window.__game as unknown as Hook).ctx.kingdom.update((k) => void (k.gift = { kind: 'shield', tier: 3, left: n, from: 'Aldric' })), left);
+	const split = page.locator('.hud-shield-split');
+	await gift(3);
+	await expect(page.locator('.hud-shield-pip')).toHaveCount(3);
+	await gift(2);
+	await expect(page.locator('.hud-shield-pip')).toHaveCount(2);
+	expect(await split.count()).toBe(0);
+	await game(page, (g) => g.do('damagePlayer', 1));
+	await expect(split).toHaveCount(1);
+	await expect(page.locator('.hud-live')).toHaveText('The shield turned a blow. One left.');
+	await expect(split).toHaveCount(0);
+	await game(page, (g) => g.do('damagePlayer', 1));
+	await expect(page.locator('.hud-live')).toHaveText('The shield turned its last blow, and split.');
+	await expect(page.locator('.hud-shield')).toHaveAttribute('aria-label', 'The shield has split');
+	await expect(page.locator('.hud-shield')).toBeHidden();
 });
 
 test('paints the fireside, as one still under reduced motion, and leaves it for the card', async ({ page }) => {

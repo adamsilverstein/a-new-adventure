@@ -79,6 +79,7 @@ export function createMercy(): Mercy {
 				gold.name = 'guardian:mercy-outline';
 				gold.scale.copy(o.scale);
 				gold.renderOrder = o.renderOrder;
+				gold.userData.cutawayRim = true;
 				gold.visible = false;
 				o.parent!.add(gold);
 				return { gold, size: o.scale.clone() };

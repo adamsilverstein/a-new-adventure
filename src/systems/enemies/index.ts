@@ -12,6 +12,7 @@ import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, reso
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
 import { SWARM, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
+import { behindBoat } from './hidden';
 import { createTankView, prepareTankModel, slamAim, tankWarmUp, type TankView } from './tank-view';
 import { createCritterView, createEnemyView, createShotView, createSwarmTellView, createWarmUp, prepareEnemyModels, type EnemyView, type ShotView, type SwarmTellView } from './views';
 
@@ -718,6 +719,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			}
 		},
 		frame(_alpha, realDt) {
+			const boats = [...enemies.values()].filter((e) => e.tank).map((e) => e.brain);
+			const { colourSafe } = ctx.settings.get();
+			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));
 			const frozen = ctx.time.inHitStop;
 			if (warmUp) warmUp.visible = warm > 0;
 			warm = Math.max(0, warm - 1);
@@ -728,6 +732,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
+				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, e.from ? Math.min(1, arrived * 4) : arrived, frozen);
 			}
 			for (const g of swarms.values()) {
@@ -744,6 +749,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
 					// A stinging critter buzzes and pulses on its own, outside a bunch.
 					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
+					view.hidden?.(behind(m), colourSafe);
 					view.animate(realDt, g.from ? Math.min(1, arrived * 4) : arrived, frozen);
 					cx += m.x;
 					cz += m.z;

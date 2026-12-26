@@ -142,8 +142,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let tollRequests = 0;
 	/** The gift shot while it plays: the troll is handing its gift over. */
 	let gift: { g: Guardian; itemId: string; ms: number; granted: boolean } | null = null;
-	/** Slain guardians still falling over after the fight. */
-	const fallen: GuardianView[] = [];
 	let arena: Arena | null = null;
 	/** The guardian in a fight with the heir, as last told on `guardian:fighting`. */
 	let fighting: { guardianId: string; roomId: RoomId } | null = null;
@@ -464,11 +462,9 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		guardian.unregisterTalk = null;
 		unregister(guardian);
 		removeSolid(guardian);
-		if (guardian.brain.state === 'fallen') fallen.push(guardian.view);
-		else {
-			guardian.view.group.removeFromParent();
-			guardian.view.dispose();
-		}
+		// Slain or not, its body belongs to this room: the next is built round the same origin (#635).
+		guardian.view.group.removeFromParent();
+		guardian.view.dispose();
 		guardian = null;
 		tellFight(null);
 	}
@@ -996,15 +992,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					(g.view as TrollView).offer(gift?.g === g && heir ? { ...giftAt(gift.ms), to: { x: heir.x, y: GIFT_HANDS_Y, z: heir.z } } : null);
 				}
 				g.view.animate(realDt, b.state, tellProgress(b), speed);
-			}
-			for (let i = fallen.length - 1; i >= 0; i--) {
-				const view = fallen[i]!;
-				view.animate(realDt, 'fallen', null, 0);
-				if (view.gone()) {
-					view.group.removeFromParent();
-					view.dispose();
-					fallen.splice(i, 1);
-				}
 			}
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal));
 			if (show) {

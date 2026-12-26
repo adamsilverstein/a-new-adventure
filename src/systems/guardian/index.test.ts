@@ -235,6 +235,32 @@ describe('guardian system', () => {
 		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
 	});
 
+	it.each([
+		{ form: 'stag', room: 'glade', id: 'glade:old-stag', view: 'guardian:old-stag' },
+		{ form: 'troll', room: 'test-deck', id: 'test-deck:troll', view: 'guardian:troll' },
+	])('a slain $form lies in its own room and never follows the heir into the next (#635)', ({ room, id, view }) => {
+		const s = setup();
+		s.enter(room);
+		const strike = (amount: number) => {
+			const d = s.entities.damageables.get(id);
+			if (!d) return;
+			const blow = { attackerId: 'player', amount, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() };
+			d.health = Math.max(0, d.health - amount);
+			d.onHit?.(blow);
+			if (d.health <= 0) d.onDeath?.(blow);
+		};
+		for (let i = 0; i < 9000 && s.state()?.state !== 'kneel'; i++) {
+			strike(2);
+			s.step(1 / 60);
+		}
+		s.step(KNEEL_GRACE + 0.1);
+		strike(1);
+		expect(s.state()?.state).toBe('fallen');
+		expect(s.scene.getObjectByName(view) !== undefined).toBe(true);
+		s.enter('village');
+		expect(s.scene.getObjectByName(view) !== undefined).toBe(false);
+	});
+
 	it('dying beside a kneeling guardian does not spare it', () => {
 		const s = setup();
 		s.enter('glade');

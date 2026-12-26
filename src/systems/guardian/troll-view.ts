@@ -216,9 +216,6 @@ export function createTrollView(brain: TrollBrain): TrollView {
 		flash() {
 			flashLeft = 0.09;
 		},
-		gone() {
-			return fallen > 4.5;
-		},
 		dispose() {
 			disposed = true;
 			mercy.dispose();

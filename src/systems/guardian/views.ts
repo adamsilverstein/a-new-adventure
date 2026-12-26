@@ -50,8 +50,6 @@ export interface GuardianView {
 	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
 	animate(realDt: number, state: BrainState | TrollState, tell: number | null, speed: number): void;
 	flash(): void;
-	/** After a slay: whether the fall and fade have finished. */
-	gone(): boolean;
 	dispose(): void;
 }
 
@@ -264,9 +262,6 @@ export function createGuardianView(form: StagForm): GuardianView {
 		},
 		flash() {
 			flashLeft = 0.09;
-		},
-		gone() {
-			return fallen > 4.5;
 		},
 		dispose() {
 			hide.dispose();

@@ -52,6 +52,8 @@ test('Tab and the arrows move between the buttons without starting, and Settings
 	await page.locator('#title-settings').click();
 	const menu = page.getByRole('dialog', { name: 'Menu' });
 	await expect(menu).toBeVisible();
+	await expect(menu).toContainText('Esc goes back');
+	await expect(menu).not.toContainText('resumes');
 	await expect(menu.getByRole('button', { name: 'Back', exact: true })).toBeVisible();
 	await page.keyboard.press('Escape');
 	await expect(menu).toBeHidden();
@@ -96,7 +98,7 @@ test('a held Enter asks about a new kingdom once, and opens Settings once', asyn
 	await page.keyboard.press('Escape');
 	await page.locator('#title-settings').focus();
 	await hold();
-	await expect(page.getByRole('dialog', { name: 'Paused' })).toBeVisible();
+	await expect(page.getByRole('dialog', { name: 'Menu' })).toBeVisible();
 	expect(await waiting(page)).toBe(true);
 });
 

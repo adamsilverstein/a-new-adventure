@@ -467,6 +467,26 @@
 	flex: none;
 }
 
+/*
+ * The map wants the room more than any other tab: a wider panel, and the footer's down to its menu keys. The play
+ * controls are on the Settings tab, and nothing here writes the status line. A short screen has its own way, below.
+ */
+.ana-menu[data-tab='map']:not([data-compact]) {
+	inline-size: min(60em, calc(100vw - 2em - var(--safe-left) - var(--safe-right)));
+}
+
+.ana-menu[data-tab='map']:not([data-compact]) :is(.ana-foot-controls, .ana-status:empty) {
+	display: none;
+}
+
+.ana-menu[data-tab='map']:not([data-compact]) .ana-menu-foot {
+	padding-block: 0.5em;
+}
+
+.ana-menu[data-tab='map']:not([data-compact]) .map-grid {
+	--map-row: 3.6em;
+}
+
 /* Map: known rooms on their grid cells, north at the top. */
 .map-grid {
 	--map-col: minmax(6em, 9em);

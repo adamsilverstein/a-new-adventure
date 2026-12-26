@@ -472,6 +472,7 @@ export function createSettingsSystem(): GameSystem {
 	function showTab(next: Tab, focus: 'tab' | 'content' = 'tab'): void {
 		const prev = tab;
 		tab = next;
+		dialog.dataset.tab = next;
 		nav.restReads();
 		// A New kingdom question left open would sit hidden on the Settings tab, and B would try to focus into it.
 		if (next !== 'settings') cancelReset(false);
@@ -694,12 +695,13 @@ export function createSettingsSystem(): GameSystem {
 		}
 		// Touch has no menu keys: everything in the menu is tapped.
 		footNav.hidden = device === 'touch';
-		footNav.textContent = device === 'touch' ? '' : device === 'gamepad' ? padHint(false) : t('settings.keysHint');
+		footNav.textContent = device === 'touch' ? '' : device === 'gamepad' ? padHint(false) : t(titled ? 'settings.fromTitle.keysHint' : 'settings.keysHint');
 		syncReads();
 	}
 
 	function padHint(reads: boolean): string {
-		return reads ? `${t('settings.padHint')} ${t('settings.padRead')}` : t('settings.padHint');
+		const hint = t(titled ? 'settings.fromTitle.padHint' : 'settings.padHint');
+		return reads ? `${hint} ${t('settings.padRead')}` : hint;
 	}
 
 	/** The Map tab's lines that scroll on a short screen, in reading order: the room's, then the goal's (#516). */

@@ -33,6 +33,9 @@ export function splitValue(value: number, maxCoins = MAX_COINS_PER_DROP): number
 	return DENOMINATIONS.flatMap((d, i) => Array<number>(counts[i]).fill(d));
 }
 
+/** The physics world's, metres a second squared. */
+const GRAVITY = 20;
+
 /** Launch velocity for one sprayed coin: a fountain biased along `direction` (XZ). */
 export function sprayVelocity(rng: Rng, direction: Vec3 | null, speedScale = 1): Vec3 {
 	const angle = rng.range(0, Math.PI * 2);
@@ -48,6 +51,16 @@ export function sprayVelocity(rng: Rng, direction: Vec3 | null, speedScale = 1):
 	}
 	const speed = rng.range(SPRAY.horizontal[0], SPRAY.horizontal[1]) * speedScale;
 	return { x: x * speed, y: rng.range(SPRAY.up[0], SPRAY.up[1]), z: z * speed };
+}
+
+/** Launch velocity for a coin thrown high from `from` to land about `to`. A long throw goes higher. */
+export function throwVelocity(rng: Rng, from: Vec3, to: { x: number; z: number }): Vec3 {
+	const dx = to.x - from.x + rng.range(-0.3, 0.3);
+	const dz = to.z - from.z + rng.range(-0.3, 0.3);
+	const up = SPRAY.up[0] + Math.min(5, Math.hypot(dx, dz) * 0.6) + rng.range(0, 0.8);
+	const seconds = (up + Math.sqrt(up * up + 2 * GRAVITY * from.y)) / GRAVITY;
+	// A little hard, for the drag on the way.
+	return { x: (dx / seconds) * 1.2, y: up, z: (dz / seconds) * 1.2 };
 }
 
 export interface Pull {

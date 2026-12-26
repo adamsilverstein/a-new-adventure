@@ -112,7 +112,7 @@ float drawnUp(vec2 p, float lanes, float reach, float pace) {
 	float own = waveHash(vec2(lane, cell + 3.0));
 	float along = (fract(u) - 0.5) * 2.0;
 	float across = (fract(p.x * lanes) - 0.5) * 2.0;
-	return step(0.35, own) * ((0.32 + 0.3 * own) * (1.0 - along * along) - abs(across));
+	return step(0.35, own) * ((0.1 + 0.22 * own) * (1.0 - along * along) - abs(across + sin(p.y * 3.0 + h * 6.0) * 0.25));
 }
 `;
 
@@ -134,7 +134,7 @@ const PAINT = /* glsl */ `
 	water = mix(water, waveDeep * 0.8, face * waveCrisp(0.2 + waver - high) * 0.6);
 	vec2 onFace = vec2(waveAt.z + sin(high * 4.0 + waveTime) * 0.08, high * 2.6);
 	float streak = max(waveCrisp(drawnUp(onFace, 2.3, 1.5, 1.5)), 0.7 * waveCrisp(drawnUp(onFace + 5.0, 4.4, 0.9, 2.1)));
-	float foam = streak * face * (0.3 + 0.35 * high);
+	float foam = streak * face * 0.85;
 	// Ragged foam on the lip, down its back and boiling at the foot.
 	vec2 q = vec2(waveAt.x * 0.9 + waveTime * 1.5, waveAt.z * 1.5);
 	float torn = waveNoise(q * 1.7) * 0.6 + waveNoise(q * 4.1 + 9.0) * 0.4;
@@ -187,7 +187,7 @@ export function riverWave(reach: EbbReach): Wave {
 			.replace('#include <common>', `#include <common>\n${FRAGMENT}`)
 			.replace('#include <color_fragment>', PAINT)
 			.replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.85, clamp(foam, 0.0, 1.0));')
-			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.55 * through + vec3(0.05, 0.11, 0.13) * foam);');
+			.replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance += (waveGlow * 0.6 * through + waveMid * 0.35 * face * (1.0 - foam) + vec3(0.05, 0.11, 0.13) * foam);');
 	};
 	material.customProgramCacheKey = () => 'ana-river-wave';
 	const mesh = new Mesh(geometry, material);

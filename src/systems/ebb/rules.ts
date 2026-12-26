@@ -53,8 +53,8 @@ export const EBB = {
 	carried: 0.75,
 	carry: 2.4,
 	/** Coins thrown down the bed as the chest opens, on top of its own, and lying there from the start. */
-	thrown: 18,
-	strewn: 10,
+	thrown: 22,
+	strewn: 8,
 	/** Lives between one and the next. */
 	every: 2,
 } as const;

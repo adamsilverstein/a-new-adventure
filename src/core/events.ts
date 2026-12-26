@@ -108,8 +108,8 @@ export interface GameEvents {
 	'river:drained': { roomId: RoomId; drained: boolean };
 
 	// Loot, bank, relics (owner: loot/)
-	/** Request: lay or throw coins, each pile from its own spot. `speed` scales the usual spray, 0 to lay them down; `settle`: seconds before they fly to the heir. */
-	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number }[]; speed: number; settle: number };
+	/** Request: lay coins down, each pile where it is, or throw it to land about `to`. `settle`: seconds before they fly to the heir. */
+	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number; to?: { x: number; z: number } }[]; settle: number };
 	/** Request: whatever coins lie in here are gone for good. */
 	'loot:wash': { x0: number; x1: number; z0: number; z1: number };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };

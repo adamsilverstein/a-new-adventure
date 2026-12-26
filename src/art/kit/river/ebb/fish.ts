@@ -101,7 +101,7 @@ export function createShoal(rng: Rng): Shoal {
 	return {
 		mesh,
 		strand(spots) {
-			all = spots.slice(0, FISH).map(({ x, z }) => ({ at: new Vector3(x, -2, z), v: new Vector3(), yaw: rng.range(0, 6.3), roll: 0, spin: 0, wait: rng.range(0.1, 1), size: rng.range(1.35, 2), up: false, gone: false }));
+			all = spots.slice(0, FISH).map(({ x, z }) => ({ at: new Vector3(x, -2, z), v: new Vector3(), yaw: rng.range(0, 6.3), roll: 0, spin: 0, wait: rng.range(0.1, 1), size: rng.range(1.15, 1.65), up: false, gone: false }));
 		},
 		update(dt, floor, shown, heir, still) {
 			time.value += dt;

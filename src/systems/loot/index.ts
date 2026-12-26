@@ -306,11 +306,11 @@ export function createLootSystem(): GameSystem {
 					relicBonus = mods.relicBonus;
 				}),
 				c.bus.on('pouch:spend', spend),
-				c.bus.on('loot:strew', ({ sourceId, piles, speed, settle }) => {
-					for (const { position, value } of piles) {
+				c.bus.on('loot:strew', ({ sourceId, piles, settle }) => {
+					for (const { position, value, to } of piles) {
 						// Laid down, not dropped: nothing to see or hear.
-						if (speed === 0) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
-						else drop(sourceId, value, position, { speedScale: speed, settle });
+						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
+						else drop(sourceId, value, position, { to, settle });
 					}
 				}),
 				c.bus.on('loot:wash', (stretch) => coins.wash(stretch)),

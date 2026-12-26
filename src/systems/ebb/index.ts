@@ -108,7 +108,7 @@ export function createEbbSystem(): GameSystem {
 		const rng = new Rng(ctx.kingdom.get().seed + 588);
 		const { reach } = e.clock;
 		const piles = Array.from({ length: EBB.strewn }, (_, i) => ({ position: { x: chest.x - 1.3 - i * 1.05, y: 0, z: chest.z + rng.range(-0.8, 0.9) }, value: 1 })).filter((p) => onBed(p.position, reach, -0.3));
-		ctx.bus.emit('loot:strew', { sourceId: WAVE_ID, piles, speed: 0, settle: EBB.draw });
+		ctx.bus.emit('loot:strew', { sourceId: WAVE_ID, piles, settle: EBB.draw });
 	}
 
 	function open(e: Ebb): void {
@@ -117,8 +117,20 @@ export function createEbbSystem(): GameSystem {
 		const { chest } = EBB_ROOMS[e.roomId]!;
 		const position = { x: chest.x, y: 0, z: chest.z };
 		ctx.bus.emit('chest:opened', { chestId: CHEST_ID, kind: 'normal', roomId: e.roomId, position });
-		ctx.bus.emit('loot:strew', { sourceId: `${e.roomId}:${CHEST_ID}`, piles: Array.from({ length: EBB.thrown / 2 }, () => ({ position: { ...position, y: 0.9 }, value: 2 })), speed: 1.35, settle: 0.45 });
+		ctx.bus.emit('loot:strew', { sourceId: `${e.roomId}:${CHEST_ID}`, piles: scatter(e, position), settle: 1 });
 		e.clock.hurry();
+	}
+
+	/** The chest's gold flies down the bed, away from the wave: every coin of it is a step further from the bank. */
+	function scatter(e: Ebb, from: { x: number; z: number }) {
+		const { x0, z0 } = e.clock.reach;
+		const rng = new Rng(ctx.kingdom.get().seed + 589);
+		const n = EBB.thrown / 2;
+		return Array.from({ length: n }, (_, i) => ({
+			position: { x: from.x, y: 0.9, z: from.z },
+			value: 2,
+			to: { x: from.x - 1.6 + ((x0 + 1.5 - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(0.9, 2.2) },
+		}));
 	}
 
 	/** The river has its bed back: nothing walks on it any more. */

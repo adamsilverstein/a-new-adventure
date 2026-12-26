@@ -6,7 +6,7 @@ import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { Vec3 } from '@core/types';
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import { inMagnetRange, pullStep, sprayVelocity, type Pull } from './rules';
+import { inMagnetRange, pullStep, sprayVelocity, throwVelocity, type Pull } from './rules';
 import { LOST_BELOW_Y, MAGNET, SPRAY } from './tuning';
 
 interface Coin {
@@ -26,6 +26,8 @@ export interface SpawnOptions {
 	/** Seconds before the magnet may take these coins. */
 	settle?: number;
 	speedScale?: number;
+	/** Throw them to land about here, instead of the usual spray. */
+	to?: { x: number; z: number };
 }
 
 /** Coin radius by denomination: bigger coins read as worth more without relying on hue. */
@@ -67,7 +69,7 @@ export class CoinField {
 		const out: Vec3[] = [];
 		for (const value of values) {
 			const p = { x: origin.x, y: Math.max(origin.y, SPRAY.spawnHeight), z: origin.z };
-			const v = sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
+			const v = opts.to ? throwVelocity(this.rng, p, opts.to) : sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
 			const body = world.createRigidBody(
 				rapier.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setLinvel(v.x, v.y, v.z).lockRotations().setLinearDamping(0.6).setCcdEnabled(true),
 			);

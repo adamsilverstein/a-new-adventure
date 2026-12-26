@@ -13,6 +13,8 @@ export interface EbbReach {
 }
 
 const CELL = 0.25;
+/** Metres it is drawn past the room's ends, under the hedges, so nobody sees it stop. */
+const BEYOND = 2.5;
 /** How deep the bed lies out in the middle, and how far from a bank it takes to get there. */
 const DEEP = 0.72;
 const SHELVES = 1.9;
@@ -33,7 +35,9 @@ export interface RiverBed {
 /** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count: it runs on past them. */
 function heights({ water, banks, stones }: StreamLayout, { x0, x1 }: EbbReach, seed: number): (x: number, z: number) => number {
 	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)));
-	return (x, z) => {
+	return (along, z) => {
+		// Past the room's ends it runs on as it was.
+		const x = Math.min(x1, Math.max(x0, along));
 		if (!water.some((r) => Math.abs(x - r.x) <= r.w / 2 + 1e-3 && Math.abs(z - r.z) <= r.d / 2 + 1e-3)) return 0;
 		let off = Infinity;
 		for (const b of near) {
@@ -71,7 +75,7 @@ float bedCrisp(float v) {
 }
 `;
 
-/** Ripples the current left in the silt, pools standing in the hollows with the sky in them, and a run of wet light down the bed. */
+/** Ripples the current left in the silt, pools standing in the hollows with the sky in them, and flecks of wet light. */
 const PAINT = /* glsl */ `
 	vec2 p = bedAt.xz;
 	float t = windTime * windStrength;
@@ -90,10 +94,6 @@ const PAINT = /* glsl */ `
 	vec3 sky = mix(vec3(0.10, 0.24, 0.29), vec3(0.42, 0.62, 0.64), bedCrisp(shimmer - 0.7) * 0.75);
 	diffuseColor.rgb = mix(diffuseColor.rgb, sky, pool * 0.92);
 	diffuseColor.rgb *= 1.0 - 0.45 * rim;
-	// Trickles still finding their way down the middle.
-	float vein = abs(p.y + 6.1 + bend * 0.35 + sin(p.x * 2.1) * 0.12);
-	float run = bedCrisp(0.05 + 0.05 * bedNoise(vec2(p.x * 1.5 + t * 2.0, 3.0)) - vein) * wet;
-	diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.50, 0.68, 0.68), run * 0.8);
 	// Wet light: flecks that wink as the heir and the camera move past.
 	vec2 spot = p / vec2(0.34, 0.22);
 	float seedOf = bedHash(floor(spot) + 5.0);
@@ -126,7 +126,8 @@ function bedMaterial(): MeshStandardMaterial {
 /** The bed under a stretch of river, silt at its edges and mud in the middle. Hidden by the water until that falls. */
 export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): RiverBed {
 	const height = heights(layout, reach, seed);
-	const nx = Math.round((reach.x1 - reach.x0) / CELL);
+	const [west, east] = [reach.x0 - BEYOND, reach.x1 + BEYOND];
+	const nx = Math.round((east - west) / CELL);
 	const nz = Math.round((reach.z1 - reach.z0) / CELL);
 	const ys = new Float32Array((nx + 1) * (nz + 1));
 	const pos: number[] = [];
@@ -140,7 +141,7 @@ export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): R
 	for (let j = 0; j <= nz; j++) {
 		for (let i = 0; i <= nx; i++) {
 			const edge = i === 0 || j === 0 || i === nx || j === nz;
-			const x = reach.x0 + (i / nx) * (reach.x1 - reach.x0) + (edge ? 0 : jitter(i, j, 1));
+			const x = west + (i / nx) * (east - west) + (edge ? 0 : jitter(i, j, 1));
 			const z = reach.z0 + (j / nz) * (reach.z1 - reach.z0) + (edge ? 0 : jitter(i, j, 2));
 			const y = height(x, z);
 			ys[j * (nx + 1) + i] = y;
@@ -174,7 +175,7 @@ export function riverBed(layout: StreamLayout, reach: EbbReach, seed: number): R
 		mesh,
 		y(x, z) {
 			if (x <= reach.x0 || x >= reach.x1 || z <= reach.z0 || z >= reach.z1) return 0;
-			const u = ((x - reach.x0) / (reach.x1 - reach.x0)) * nx;
+			const u = ((x - west) / (east - west)) * nx;
 			const v = ((z - reach.z0) / (reach.z1 - reach.z0)) * nz;
 			const i = Math.min(nx - 1, Math.floor(u));
 			const j = Math.min(nz - 1, Math.floor(v));

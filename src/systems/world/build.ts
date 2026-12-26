@@ -36,7 +36,7 @@ import {
 	wallSpans,
 	yRotation,
 } from './geometry';
-import { namedPiece } from './block-names';
+import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
@@ -507,7 +507,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				if (thin) return kit.stoneWall(f);
 				return NEIGHBOURS[id] ? kit.neighbour({ ...f, kind: NEIGHBOURS[id] }) : kit.house(f);
 			case 'pillar':
-				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
+				return area === 'forest' ? kit.standingStone(f) : kit.column({ ...f, paired: framesDoor(id) });
 			case 'platform':
 				if (/step|plinth|altar/.test(id)) return kit.slab(f);
 				return area === 'forest' && f.h <= 0.3 ? kit.planks(f) : kit.platform(f);

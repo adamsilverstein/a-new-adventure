@@ -11,6 +11,7 @@ import { bramble, grove, thicket, tree, treeLine, woods } from './nature';
 import { bank, barrel, billets, chest, crate, flagpole, mallet, pot, shelf, stashChest, stashLid, trough } from './props';
 import { cinders, torch } from './thresholds';
 import { banks, outcrop, rock, rockPile, standingStone, stones } from './rocks';
+import { bankStones, brokenFlags, debris, earthBank, fallenStone, marker, menhir, parapetStub, ruinWall, spoil } from './ruins';
 
 /** Caches a piece with a glowing part: each call gets its own clones, so one can pulse without the rest. */
 function cachedGlow(name: string, build: (o?: { seed?: number }) => GlowPiece): (o?: { seed?: number }) => GlowPiece {
@@ -96,6 +97,16 @@ export const kit = {
 	// Forest set pieces.
 	standingStone: cached('standingStone', standingStone),
 	outcrop: cached('outcrop', outcrop),
+	ruinWall: cached('ruinWall', ruinWall),
+	debris: cached('debris', debris),
+	spoil: cached('spoil', spoil),
+	fallenStone: cached('fallenStone', fallenStone),
+	marker: cached('marker', marker),
+	bankStones: cached('bankStones', bankStones),
+	earthBank: cached('earthBank', earthBank),
+	parapetStub: cached('parapetStub', parapetStub),
+	brokenFlags: cached('brokenFlags', brokenFlags),
+	menhir: cached('menhir', menhir),
 	planks: cached('planks', planks),
 	banks: cached('banks', banks),
 	shrine: cachedGlow('shrine', shrine),

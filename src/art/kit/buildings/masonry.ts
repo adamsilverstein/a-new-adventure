@@ -117,21 +117,13 @@ export function stoneWall({ w, d, h, seed = 1, bare }: Footprint & { bare?: 'eas
 	return wrap('kit:stone-wall', p);
 }
 
-/** A fluted stone column on a stepped base, with a leafy capital (village `pillar` blocks). */
-export function column({ w, d, h, seed = 1 }: Footprint): Group {
-	const p = new Parts(seed);
-	const { rng } = p;
-	const r = Math.min(w, d) / 2;
-	const plinth = Math.min(0.24, h * 0.1);
-	p.add(block(rng, w, plinth, d, 0.045), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [0, 0, 0] });
-	const turned = (pts: [number, number][], seg: number) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), seg);
-	const foot = plinth + 0.2;
-	p.add(turned([[r * 0.96, plinth - 0.01], [r * 0.99, plinth + 0.06], [r * 0.9, plinth + 0.12], [r * 0.82, plinth + 0.13], [r * 0.84, foot], [0, foot]], 14), { color: PALETTE.stone, top: CAP_TOP });
+type Shaft = (p: Parts, r: number, foot: number, top: number) => void;
 
-	// Drums of fluted stone: grooves run up each, and the joints between them don't quite line up.
-	const abacus = Math.min(0.2, h * 0.08);
-	const capital = Math.min(0.34, h * 0.14);
-	const top = h - abacus - capital;
+const DRUMS = [PALETTE.stone, 0xa89c90, 0xa3988c];
+
+/** Drums of fluted stone: grooves run up each, and the joints between them don't quite line up. */
+const fluted: Shaft = (p, r, foot, top) => {
+	const { rng } = p;
 	const drums = Math.max(2, Math.round((top - foot) / 0.75));
 	const flutes = 10;
 	p.add(new CylinderGeometry(r * 0.64, r * 0.7, top - foot, 10, 1, true), { color: MORTAR, at: [0, (foot + top) / 2, 0] });
@@ -150,8 +142,73 @@ export function column({ w, d, h, seed = 1 }: Footprint): Group {
 			const n = (j + 1) % (flutes * 2);
 			s.quad(rings[k]![j]!, rings[k]![n]!, rings[k + 1]![n]!, rings[k + 1]![j]!);
 		}
-		p.add(s.geometry(), { color: pick(rng, [PALETTE.stone, 0xa89c90, 0xa3988c]), top: 0xb8ac9e, tint: 0.07, at: [jig(rng, 0.012), 0, jig(rng, 0.012)], rot: [0, jig(rng, 0.12), 0] });
+		p.add(s.geometry(), { color: pick(rng, DRUMS), top: 0xb8ac9e, tint: 0.07, at: [jig(rng, 0.012), 0, jig(rng, 0.012)], rot: [0, jig(rng, 0.12), 0] });
 	}
+};
+
+/** Ribs winding round it once on the way up. */
+const twisted: Shaft = (p, r, foot, top) => {
+	const { rng } = p;
+	const steps = 12;
+	const ribs = 6;
+	const ring = (i: number): V3[] => Array.from({ length: ribs * 2 }, (_, j) => {
+		const a = (j / (ribs * 2) + i / steps / 3) * Math.PI * 2;
+		const q = r * (0.8 - (0.08 * i) / steps) * (j % 2 ? 0.84 : 1) + jig(rng, 0.006);
+		return [Math.sin(a) * q, foot + ((top - foot) * i) / steps, Math.cos(a) * q];
+	});
+	const rings = Array.from({ length: steps + 1 }, (_, i) => ring(i));
+	for (let j = 0; j < ribs * 2; j++) {
+		const s = new Soup();
+		const n = (j + 1) % (ribs * 2);
+		for (let i = 0; i < steps; i++) s.quad(rings[i]![j]!, rings[i]![n]!, rings[i + 1]![n]!, rings[i + 1]![j]!);
+		p.add(s.geometry(), { color: PALETTE.stone, top: 0xb8ac9e, tint: 0.08 });
+	}
+};
+
+/** Four slim shafts round a core, held by two rings. */
+const clustered: Shaft = (p, r, foot, top) => {
+	const { rng } = p;
+	const tall = top - foot;
+	p.add(new CylinderGeometry(r * 0.5, r * 0.54, tall, 8, 1, true), { color: 0x7a7068, at: [0, foot + tall / 2, 0] });
+	for (let i = 0; i < 4; i++) {
+		const a = (i / 4 + 0.125) * Math.PI * 2;
+		const at = (y: number): V3 => [Math.sin(a) * r * 0.56, y, Math.cos(a) * r * 0.56];
+		for (const [y0, y1] of [[0, 0.36], [0.36, 0.7], [0.7, 1]] as const) p.add(new CylinderGeometry(r * 0.27, r * 0.29, tall * (y1 - y0), 8, 1, true), { color: pick(rng, DRUMS), top: 0xb8ac9e, tint: 0.07, at: at(foot + (tall * (y0 + y1)) / 2), rot: [0, jig(rng, 0.3), 0] });
+	}
+	for (const y of [0.36, 0.7]) p.add(new CylinderGeometry(r * 0.88, r * 0.9, 0.1, 12), { color: PALETTE.stoneDark, top: CAP_TOP, at: [0, foot + tall * y, 0] });
+};
+
+/** Plain drums, pale and dark by turns, every other one standing proud, with ivy up one side. */
+const banded: Shaft = (p, r, foot, top) => {
+	const { rng } = p;
+	const n = 7;
+	const step = (top - foot) / n;
+	for (let i = 0; i < n; i++) {
+		const q = r * ((i % 2 ? 0.74 : 0.84) - 0.008 * i);
+		p.add(new CylinderGeometry(q * 0.985, q, step + 0.004, 12), { color: i % 2 ? PALETTE.stoneDark : pick(rng, DRUMS), top: i % 2 ? 0x8a8078 : CAP_TOP, tint: 0.07, at: [jig(rng, 0.01), foot + (i + 0.5) * step, jig(rng, 0.01)], rot: [0, jig(rng, 0.25), 0] });
+	}
+	ivy(p, { yaw: jig(rng, 0.7), out: r * 0.8 }, { t: 0, y: foot + (top - foot) * 0.62, w: r * 1.1, h: (top - foot) * 0.6, n: 26 });
+};
+
+const SHAFTS = [fluted, twisted, clustered, banded] as const;
+
+/** A stone column on a stepped base, with a leafy capital (village `pillar` blocks). Its shaft is one of four kinds. */
+export function column({ w, d, h, seed = 1, paired = false }: Footprint & { paired?: boolean }): Group {
+	const p = new Parts(seed);
+	const { rng } = p;
+	const r = Math.min(w, d) / 2;
+	const plinth = Math.min(0.24, h * 0.1);
+	p.add(block(rng, w, plinth, d, 0.045), { color: PALETTE.stoneDark, top: PALETTE.stone, at: [0, 0, 0] });
+	const turned = (pts: [number, number][], seg: number) => new LatheGeometry(pts.map(([x, y]) => new Vector2(x, y)), seg);
+	const foot = plinth + 0.2;
+	p.add(turned([[r * 0.96, plinth - 0.01], [r * 0.99, plinth + 0.06], [r * 0.9, plinth + 0.12], [r * 0.82, plinth + 0.13], [r * 0.84, foot], [0, foot]], 14), { color: PALETTE.stone, top: CAP_TOP });
+
+	// Drums of fluted stone: grooves run up each, and the joints between them don't quite line up.
+	const abacus = Math.min(0.2, h * 0.08);
+	const capital = Math.min(0.34, h * 0.14);
+	const top = h - abacus - capital;
+	// Those either side of a way through match.
+	(paired ? fluted : SHAFTS[seed % SHAFTS.length]!)(p, r, foot, top);
 
 	// Capital: a flared bell with a leaf curling out under each corner and side, under a square slab.
 	p.add(turned([[r * 0.74, top - 0.03], [r * 0.8, top + 0.02], [r * 0.7, top + 0.05], [r * 0.74, top + capital * 0.6], [r * 0.95, h - abacus + 0.01]], 12), { color: PALETTE.stoneDark, top: PALETTE.stone });

@@ -62,6 +62,45 @@
 	outline-offset: 0.15em;
 }
 
+/* Where the words are longer than the window (large text on a phone), they scroll and both answers stay in view. */
+@media (max-height: 30em) {
+	.home-ask {
+		inline-size: min(34em, calc(100vw - 1em - var(--safe-left) - var(--safe-right)));
+		padding-block: 0.8em 0;
+	}
+
+	.home-ask h2 {
+		font-size: 1.2em;
+	}
+
+	.home-ask-row {
+		position: sticky;
+		inset-block-end: 0;
+		flex-wrap: nowrap;
+		margin-block-start: 0.8em;
+		padding-block: 0.6em 0.8em;
+		background: #221a1d;
+	}
+
+	.home-ask button {
+		flex-basis: 0;
+		padding-inline: 0.3em;
+		line-height: 1.2;
+	}
+
+	/* More to read below. */
+	.home-ask[data-more] .home-ask-row::before {
+		content: '';
+		position: absolute;
+		inset-block-end: 100%;
+		inset-inline: 0;
+		block-size: 1.1em;
+		background:
+			conic-gradient(from -45deg at 50% 100%, #f0c878 90deg, transparent 0) 50% 60% / 0.9em 0.45em no-repeat,
+			linear-gradient(transparent, #221a1d 60%);
+	}
+}
+
 /* Over the painted scene, or over the dark where it can't be drawn. */
 .home-fire {
 	position: absolute;

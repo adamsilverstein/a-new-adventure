@@ -52,12 +52,14 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 	let armedAt = Infinity;
 	let lines: readonly string[] = [];
 	/** Pad controls down at the last poll. All true at first, so what is held as the question appears doesn't count. */
-	let padWas = { a: true, b: true, turn: true };
+	let padWas = { a: true, b: true, side: true, up: true, down: true };
 
 	const choose = (staying: boolean) => {
 		if (!dialog.open || now() < armedAt) return;
 		answer(staying);
 	};
+	const markMore = () => dialog.toggleAttribute('data-more', dialog.scrollTop + dialog.clientHeight < dialog.scrollHeight - 4);
+	dialog.addEventListener('scroll', markMore);
 	go.addEventListener('click', () => choose(false));
 	stay.addEventListener('click', () => choose(true));
 	// Esc is "one more room": leaving the question is never the ending.
@@ -73,13 +75,19 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 		e.stopPropagation();
 		if (['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
 			e.preventDefault();
-			swap();
+			if (e.key === 'ArrowUp' || e.key === 'ArrowDown') turnOrRead(e.key === 'ArrowUp' ? -1 : 1);
+			else swap();
 		}
 		// A held key repeats: only a fresh press may answer.
 		if (e.repeat && (e.key === 'Enter' || e.key === ' ')) e.preventDefault();
 	};
 	window.addEventListener('keydown', onKey, true);
-	const swap = () => (document.activeElement === go ? stay : go).focus();
+	const swap = () => (document.activeElement === go ? stay : go).focus({ preventScroll: true });
+	/** At large text on a small screen the words are longer than the window: up and down read them. Else they change the answer. */
+	const turnOrRead = (way: 1 | -1) => {
+		if (dialog.scrollHeight > dialog.clientHeight + 1) dialog.scrollBy({ top: way * dialog.clientHeight * 0.3 });
+		else swap();
+	};
 
 	return {
 		ask({ tier, nearly }) {
@@ -88,9 +96,11 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			gift.textContent = [t(`home.ask.gift.${tier}`), ...(nearly ? [t('home.ask.nearly')] : [])].join(' ');
 			go.textContent = t('home.ask.go');
 			stay.textContent = t('home.ask.stay');
-			padWas = { a: true, b: true, turn: true };
+			padWas = { a: true, b: true, side: true, up: true, down: true };
 			dialog.showModal();
-			go.focus();
+			go.focus({ preventScroll: true });
+			dialog.scrollTop = 0;
+			markMore();
 			armedAt = now() + HOME_ARM_MS;
 		},
 		fire(next) {
@@ -120,12 +130,15 @@ export function createHomeView(overlay: HTMLElement, answer: (stay: boolean) => 
 			const pad = [...pads].find((p) => p?.connected);
 			if (!pad) return;
 			const down = (i: number) => pad.buttons[i]?.pressed ?? false;
-			const is = { a: down(PAD.a), b: down(PAD.b), turn: down(PAD.up) || down(PAD.down) || down(PAD.left) || down(PAD.right) || Math.abs(pad.axes[0] ?? 0) > STICK || Math.abs(pad.axes[1] ?? 0) > STICK };
+			const [x = 0, y = 0] = pad.axes;
+			const is = { a: down(PAD.a), b: down(PAD.b), side: down(PAD.left) || down(PAD.right) || Math.abs(x) > STICK, up: down(PAD.up) || y < -STICK, down: down(PAD.down) || y > STICK };
 			const was = padWas;
 			padWas = is;
 			// Another dialog on top (the pause menu) has the pad: see it, but don't answer.
 			if (covered()) return;
-			if (is.turn && !was.turn) swap();
+			if (is.side && !was.side) swap();
+			else if (is.up && !was.up) turnOrRead(-1);
+			else if (is.down && !was.down) turnOrRead(1);
 			else if (is.b && !was.b) choose(false);
 			else if (is.a && !was.a) choose(document.activeElement === stay);
 		},

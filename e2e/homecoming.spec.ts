@@ -6,6 +6,7 @@ import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 /** An heir comes home, grows old, and leaves the next one a gift (#589). */
 type Hook = GameHook & {
 	kingdom: KingdomSave;
+	player: { interactTarget: string | null };
 	home: { phase: string; open: boolean; seconds: number };
 	paused: boolean;
 	setPiece?: { mode: string | null; painted: boolean; loaded: boolean };
@@ -25,7 +26,7 @@ async function atTheDoor(page: Page, coins: number): Promise<void> {
 		g.ctx.bus.emit('bank:request', {});
 		g.ctx.entities.player.teleport({ x: -7.35, y: 0, z: -3.3 });
 	}, coins);
-	await expect.poll(() => game(page, (g) => g.home.open)).toBe(true);
+	await expect.poll(() => game(page, (g) => [g.home.open, g.player.interactTarget])).toEqual([true, 'village:home']);
 }
 
 async function ask(page: Page): Promise<void> {
@@ -93,14 +94,33 @@ test('forgets the question on a reload, and hands the shield on after one mid-sc
 	expect(errors).toEqual([]);
 });
 
+test('at 200% text on a phone it opens on the question, with both answers in view, and up and down read the rest', async ({ page }) => {
+	await page.setViewportSize({ width: 844, height: 390 });
+	await bootGame(page, 'home-large', 'renderer=none');
+	await game(page, (g) => g.do('setSettings', { textScale: 2 }));
+	await atTheDoor(page, 370);
+	await ask(page);
+	for (const part of ['#home-ask-title', '#home-go', '#home-stay']) await expect(page.locator(part)).toBeInViewport({ ratio: 1 });
+	await expect(page.locator('#home-go')).toBeFocused();
+	await expect(dialog(page)).toHaveAttribute('data-more');
+	for (let i = 0; i < 8; i++) await page.keyboard.press('ArrowDown');
+	await expect(dialog(page)).not.toHaveAttribute('data-more');
+	await expect.poll(() => page.evaluate(() => {
+		const row = document.querySelector('.home-ask-row')!.getBoundingClientRect();
+		return document.querySelector('#home-ask-gift')!.getBoundingClientRect().bottom <= row.top + 1;
+	})).toBe(true);
+	await expect(page.locator('#home-go')).toBeFocused();
+});
+
 test('a pad can answer, and a button held as it appears does not', async ({ page }) => {
 	await bootGame(page, 'home-pad', 'renderer=none');
 	await atTheDoor(page, 200);
+	// Buttons count as down only once the question is up: in play, A would dash the heir off the doorstep.
 	const pad = (...down: number[]) =>
 		page.evaluate((held) => {
-			const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), touched: held.includes(i), value: held.includes(i) ? 1 : 0 }));
-			window.__pads = [];
-			(navigator as unknown as { getGamepads: () => unknown[] }).getGamepads = () => [{ connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons }];
+			const asking = () => document.querySelector<HTMLDialogElement>('#home-ask')!.open || (window.__game as unknown as Hook).home.phase !== 'away';
+			const buttons = () => Array.from({ length: 17 }, (_, i) => ({ pressed: asking() && held.includes(i), touched: false, value: asking() && held.includes(i) ? 1 : 0 }));
+			(navigator as unknown as { getGamepads: () => unknown[] }).getGamepads = () => [{ connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: buttons() }];
 		}, down);
 	await pad(0);
 	await page.keyboard.press('KeyE');

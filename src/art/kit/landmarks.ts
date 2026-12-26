@@ -73,11 +73,11 @@ export function addLandmark(p: Parts, kind: Landmark, x: number, z: number, into
 		}
 		case 'arch':
 			// What is left of a gate: both sides stand, and the arch between them has slipped but not fallen.
-			for (const side of [-1, 1]) for (const [y, w] of [[0, 0.98], [0.76, 0.82], [1.46, 0.86]] as const) block(side * 1.3, -0.5, y, w, 0.82, 0.8, { moss: false });
-			block(-1.12, -0.5, 2.18, 1, 0.86, 0.72, { lean: -0.3 });
-			block(-0.42, -0.5, 2.7, 0.95, 0.8, 0.62, { lean: -0.12 });
-			block(0.44, -0.5, 2.62, 0.95, 0.84, 0.62, { lean: 0.22 });
-			block(1.14, -0.5, 2.14, 0.98, 0.86, 0.68, { lean: 0.34, moss: false });
+			for (const side of [-1, 1]) for (const [y, w, front] of [[0, 0.98, -0.5], [0.76, 0.82, -0.54], [1.46, 0.86, -0.47]] as const) block(side * 1.3, front, y, w, 0.82, 0.8, { moss: false });
+			block(-1.12, -0.52, 2.18, 1, 0.86, 0.72, { lean: -0.3 });
+			block(-0.42, -0.45, 2.7, 0.95, 0.8, 0.62, { lean: -0.12 });
+			block(0.44, -0.49, 2.62, 0.95, 0.84, 0.62, { lean: 0.22 });
+			block(1.14, -0.55, 2.14, 0.98, 0.86, 0.68, { lean: 0.34, moss: false });
 			block(0.45, -0.1, 0, 0.66, 0.5, 0.4, { lean: 0.14 });
 			foliage(at(-1.72, 1.7, -0.2), [0.36, 0.8, 0.34]);
 			foliage(at(-0.9, 3.15, -0.6), [0.62, 0.28, 0.42]);
@@ -158,8 +158,9 @@ export function addLandmark(p: Parts, kind: Landmark, x: number, z: number, into
 				for (let k = 0; k <= cells; k++) {
 					const t = k / cells;
 					p.add(limb([hang(t, 0), hang(Math.min(1, t + 0.16), 0.55), hang(t, 1.15)], 0.018, 0.014), { color: 0x8a7a52, top: 0xd0bc88 });
-					p.add(limb([hang(t, 0), hang(Math.max(0, t - 0.16), 0.55), hang(t, 1.15)], 0.018, 0.014), { color: 0x8a7a52, top: 0xd0bc88 });
-					if (k % 2 === 0) p.add(shape('landmark:float', () => new IcosahedronGeometry(0.11, 0)), { color: 0xb8452f, top: 0xf08a5a, at: hang(t, 0) });
+					// The second net hangs from the first one's last strand.
+					if (i === 0 || k > 0) p.add(limb([hang(t, 0), hang(Math.max(0, t - 0.16), 0.55), hang(t, 1.15)], 0.018, 0.014), { color: 0x8a7a52, top: 0xd0bc88 });
+					if (k % 2 === 0 && (i === 0 || k > 0)) p.add(shape('landmark:float', () => new IcosahedronGeometry(0.11, 0)), { color: 0xb8452f, top: 0xf08a5a, at: hang(t, 0) });
 				}
 			}
 			return;

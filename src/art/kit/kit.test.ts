@@ -441,6 +441,15 @@ describe('landmarks', () => {
 		}
 	});
 
+	it.each(kinds)('%s has no faces fighting, whichever wall it stands on', (kind) => {
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		for (const into of [0, Math.PI / 2, -Math.PI / 2]) {
+			const p = new Parts(3);
+			addLandmark(p, kind, 0, 0, into, 0.7);
+			expect(findCoplanar(p.build('one'), { views, occlusion: true }).filter((f) => f.cm2 > 10), `${into}`).toEqual([]);
+		}
+	});
+
 	it('takes only a span with room for it', () => {
 		const line = (w: number, landmark?: Landmark) => triangles(kit.treeLine({ w, d: 0.5, h: 3, seed: 3, side: 'north', landmark }));
 		expect(line(4, 'arch')).toBe(line(4));

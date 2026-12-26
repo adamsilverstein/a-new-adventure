@@ -102,7 +102,7 @@ describe('the shield an heir was given (#589)', () => {
 	};
 
 	it('turns a blow of half a heart, even when the assist makes it cost less', () => {
-		for (const damageTaken of [1, 0.25]) {
+		for (const damageTaken of [1, 0.5, 0.25]) {
 			const s = shielded(damageTaken);
 			s.enemyAttack('e1', 0.5);
 			expect([s.heir.health, s.kingdom.get().gift?.left]).toEqual([3, 2]);
@@ -110,8 +110,8 @@ describe('the shield an heir was given (#589)', () => {
 		}
 	});
 
-	it('lets a hit under half a heart past as an ordinary hurt, even when the assist makes it cost more', () => {
-		for (const damageTaken of [1, 2]) {
+	it('lets a hit under half a heart past as an ordinary hurt, whatever the assist makes it cost', () => {
+		for (const damageTaken of [1, 0.5, 2]) {
 			const s = shielded(damageTaken);
 			s.enemyAttack('e1', 0.25);
 			expect([s.heir.health, s.kingdom.get().gift?.left]).toEqual([3 - 0.25 * damageTaken, 3]);

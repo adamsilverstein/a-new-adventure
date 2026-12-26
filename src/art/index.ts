@@ -11,4 +11,5 @@ export { atAge, lookFor } from './heir/look';
 export { bodyFor, FAMILY, LOOK_PARAMS, type Body, type LookParam } from './heir/body';
 export { CLIP_NAMES, GAITS } from './heir/clips';
 export { BONES, type BoneName } from './heir/rig';
+export { buildShield, strapToArm } from './shield';
 export { kit } from './kit/index';

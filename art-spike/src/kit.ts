@@ -4,6 +4,9 @@ import type { BrainState } from '../../src/systems/guardian/brain';
 import { kitBody } from '../../src/systems/guardian/troll-kit-body';
 import type { TrollState } from '../../src/systems/guardian/troll';
 import { createGuardianView } from '../../src/systems/guardian/views';
+import { addLandmark, LANDMARK_SPAN } from '@art/kit/landmarks';
+import { Parts } from '@art/kit/parts';
+import { addShrub, BUSHES, SPECIES } from '@art/kit/trees';
 import * as riverModule from '@art/kit/river/index';
 import { buildNpcView } from '../../src/systems/story/npcs';
 import { StashScene } from '../../src/systems/generation/stash-scene';
@@ -82,7 +85,7 @@ const PIECES: Record<string, (area: Area) => Object3D> = {
 	trough: () => kit.trough({ w: 2, d: 0.7, h: 0.6 }),
 	tree: () => kit.tree({ height: 4.2, seed: 2 }),
 	pine: () => kit.tree({ height: 4.5, pine: true, seed: 5 }),
-	grove: (a) => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, a),
+	grove: (a) => kit.grove({ w: 6, d: 3, h: 3, seed: 7, region: a }),
 	'tree line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
 	hedge: () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
 	bramble: () => kit.bramble({ seed: 3 }),
@@ -246,10 +249,21 @@ function tollan(state: TrollState, tell: number | null = null): Object3D {
 /** Trees, bushes and ground scatter, burnt ones too, shot with `KIT_SET=plants`. */
 const PLANTS: Record<string, () => Object3D> = {
 	'plant leafy': () => withHeir(kit.tree({ height: 4.2, seed: 2 })),
-	'plant pine': () => withHeir(kit.tree({ height: 4.5, pine: true, seed: 5 })),
+	...Object.fromEntries(SPECIES.map((species) => [`tree ${species}`, () => withHeir(kit.tree({ height: 4.2, species, wild: 0.2, seed: 5 }))])),
+	...Object.fromEntries(BUSHES.map((kind, i) => [`bush ${kind}`, () => {
+		const p = new Parts(i + 3);
+		addShrub(p, kind, 0, 0, [0.7, 0.9, 0.65]);
+		return withHeir(new Group().add(p.build(kind)));
+	}])),
+	...Object.fromEntries((Object.keys(LANDMARK_SPAN) as (keyof typeof LANDMARK_SPAN)[]).map((kind, i) => [`landmark ${kind}`, () => {
+		const p = new Parts(i + 2);
+		addLandmark(p, kind, 0, 0, 0, 0.6);
+		return new Group().add(p.build(kind));
+	}])),
+	...Object.fromEntries((['forest', 'river'] as const).flatMap((region) => [0.2, 0.9].map((wild) => [`edge ${region} ${wild}`, () => kit.treeLine({ w: 14, d: 0.5, h: 3, seed: 7, region, wild, side: 'north' })]))),
 	'plant dead': () => withHeir(kit.grove({ w: 1.2, d: 1.2, h: 3, seed: 5, burnt: true })),
 	'plant bramble': () => withHeir(kit.bramble({ seed: 3 })),
-	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }, 'forest'),
+	'plant grove': () => kit.grove({ w: 6, d: 3, h: 3, seed: 7 }),
 	'plant line': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3 }),
 	'plant line burnt': () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 3, burnt: true }),
 	'plant hedge': () => kit.treeLine({ w: 6, d: 0.5, h: 0.6, seed: 4 }),
@@ -287,9 +301,17 @@ function villager(role: string, x: number, facing: number, id = role): Object3D 
 
 /** Props and loot, chests shut and open, shot with `KIT_SET=props`. */
 const PROPS: Record<string, (area: Area) => Object3D> = {
-	'three pots': () => row(0.95, kit.pot({ seed: 3 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
-	'three crates': () => row(1.15, kit.crate({ seed: 3 }), kit.crate({ seed: 1 }), kit.crate({ seed: 2 })),
-	'three barrels': () => row(1.1, kit.barrel({ seed: 3 }), kit.barrel({ seed: 1 }), kit.barrel({ seed: 2 })),
+	'three pots': () => row(0.95, kit.pot({ seed: 8 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
+	'three crates': () => row(1.15, kit.crate({ seed: 6 }), kit.crate({ seed: 1 }), kit.crate({ seed: 2 })),
+	...Object.fromEntries((['village', 'forest', 'river'] as const).flatMap((region, i) => {
+		const h = { region, wild: i * 0.45 };
+		return [
+			[`pots ${region}`, () => row(0.95, ...[3, 4, 5, 6, 7].map((k) => kit.pot({ seed: k + i * 8, ...h })))],
+			[`crates ${region}`, () => row(1.15, ...[0, 3, 4, 5].map((k) => kit.crate({ seed: k + i * 6, ...h })))],
+			[`barrels ${region}`, () => row(1.1, ...[3, 4, 5, 6, 7].map((k) => kit.barrel({ seed: k + i * 8, ...h })))],
+		];
+	})),
+	'three barrels': () => row(1.1, kit.barrel({ seed: 8 }), kit.barrel({ seed: 1 }), kit.barrel({ seed: 2 })),
 	'chest shut': () => turned(openChest(false, 0), 0.35),
 	'chest open': () => turned(openChest(false, 1.9), 0.35),
 	'family chest shut': () => turned(openChest(true, 0), 0.35),

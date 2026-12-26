@@ -6,6 +6,8 @@ import { DOOR_POST_INSET, STONE_PROUD } from './buildings';
 import { HOLE_WALL_INSET } from './ground';
 import { addClump, addPineBoughs } from './foliage';
 import { kit, Parts, torchFlame, wellWater } from './index';
+import { addLandmark, type Landmark, LANDMARK_SPAN } from './landmarks';
+import { addSpecies, SPECIES, speciesFor, speciesNamed } from './trees';
 
 const meshes = (o: Object3D) => {
 	const out: Mesh[] = [];
@@ -49,6 +51,8 @@ const PIECES: Record<string, () => Object3D> = {
 	tree: () => kit.tree(),
 	grove: () => kit.grove({ w: 6, d: 2, h: 3, seed: 4 }),
 	treeLine: () => kit.treeLine({ w: 8, d: 0.5, h: 3, seed: 4 }),
+	woods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4 }),
+	burntWoods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4, burnt: true }),
 	bramble: () => kit.bramble(),
 	rock: () => kit.rock(footprint),
 	rockPile: () => kit.rockPile(footprint),
@@ -248,6 +252,13 @@ describe('kit', () => {
 		expect(found.filter((f) => f.cm2 > 20)).toEqual([]);
 	});
 
+	it('cuts the seal\'s letters, and lays loose stones by a rock, on planes of their own', () => {
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		for (const seed of [1, 2, 3, 4]) expect(findCoplanar(kit.sealStone({ seed }).group, { views, occlusion: true }), `seal ${seed}`).toEqual([]);
+		// A stone beside the river seal's aisle, where a pebble's side lay along the rock's.
+		expect(findCoplanar(kit.rockPile({ w: 0.6, d: 0.6, h: 0.3, seed: 3784781714 }, 'village'), { views, occlusion: true })).toEqual([]);
+	});
+
 	it('keeps long stone walls\' proud stones set into the wall, none on another\'s plane (#442 review)', () => {
 		const thick = 0.5;
 		const views = [new Vector3(0, -1, -1), new Vector3(0, -1, 1)];
@@ -332,7 +343,9 @@ describe('plants', () => {
 		['bramble', 450, (seed: number) => kit.bramble({ seed })],
 		// A forest room has about 80 m of these.
 		['tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed })],
+		['wild tree line, per metre', 300, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 3, seed, wild: 0.6 })],
 		['hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed })],
+		['wild hedge, per metre', 90, (seed: number) => kit.treeLine({ w: 10, d: 0.5, h: 0.6, seed, wild: 0.6 })],
 	] as const)('%s stays under %i triangles', (name, most, make) => {
 		for (const seed of seeds) expect(triangles(make(seed)) / (name.includes('per metre') ? 10 : 1), `seed ${seed}`).toBeLessThanOrEqual(most);
 	});
@@ -384,6 +397,91 @@ describe('plants', () => {
 		for (const piece of [kit.tree(), kit.tree({ pine: true }), kit.treeLine({ w: 8, d: 0.5, h: 3 }), kit.thicket({ w: 3, d: 2, h: 1.6 }), kit.bramble()]) {
 			expect(new Box3().setFromObject(piece).min.y).toBeLessThanOrEqual(0.02);
 		}
+	});
+});
+
+describe('kinds of tree', () => {
+	const alone = (add: (p: Parts) => void) => {
+		const p = new Parts(5);
+		add(p);
+		return p.build('one');
+	};
+
+	it.each(SPECIES)('%s fits a boundary\'s budget and stands on the ground', (kind) => {
+		for (const wild of [0, 0.5, 1]) {
+			const mesh = alone((p) => addSpecies(p, kind, 0, 0, 3.6, 1.1, { rich: false, wild }));
+			expect(triangles(mesh), `wild ${wild}`).toBeLessThanOrEqual(460);
+			const box = new Box3().setFromObject(mesh);
+			expect(box.min.y).toBeLessThanOrEqual(0.02);
+			// None so short it reads as a bush, none so tall it hides the row behind.
+			expect(box.max.y).toBeGreaterThan(2.2);
+			expect(box.max.y).toBeLessThan(5.2);
+		}
+	});
+
+	it('picks every roll a kind, and dead wood more often far from home', () => {
+		const share = (wild: number) => Array.from({ length: 200 }, (_, i) => speciesFor('forest', wild, i / 200)).filter((k) => k === 'snag' || k === 'cedar').length;
+		expect(share(1)).toBeGreaterThan(share(0) * 2);
+	});
+
+	it('reads the kind a block is named for', () => {
+		expect(speciesNamed('oak-nw')).toBe('oak');
+		expect(speciesNamed('apple-3')).toBe('apple');
+		expect(speciesNamed('avenue-2e')).toBe('birch');
+		expect(speciesNamed('tree-nw')).toBeNull();
+	});
+});
+
+describe('landmarks', () => {
+	const kinds = Object.keys(LANDMARK_SPAN) as Landmark[];
+
+	it.each(kinds)('%s stays out of the room, over the boundary\'s own collider', (kind) => {
+		for (const seed of [1, 2, 3, 4]) {
+			const p = new Parts(seed);
+			addLandmark(p, kind, 0, 0, 0, 0.5);
+			const xyz = positions(p.build('one'))[0]!;
+			let front = -Infinity;
+			// Where the heir could walk into it: crowns higher up may lean over, as every tree's does.
+			for (let i = 0; i < xyz.length; i += 3) if (xyz[i + 1]! < 1.9) front = Math.max(front, xyz[i + 2]!);
+			// The origin is the wall's outer face, and the wall is 0.5 m thick.
+			expect(front, `seed ${seed}`).toBeLessThanOrEqual(0.5);
+		}
+	});
+
+	it.each(kinds)('%s has no faces fighting, whichever wall it stands on', (kind) => {
+		const views = [new Vector3(0, -1, -1), new Vector3(0.6, -1, -1), new Vector3(-0.6, -1, -1)];
+		for (const into of [0, Math.PI / 2, -Math.PI / 2]) {
+			const p = new Parts(3);
+			addLandmark(p, kind, 0, 0, into, 0.7);
+			expect(findCoplanar(p.build('one'), { views, occlusion: true }).filter((f) => f.cm2 > 10), `${into}`).toEqual([]);
+		}
+	});
+
+	it('takes only a span with room for it', () => {
+		const line = (w: number, landmark?: Landmark) => triangles(kit.treeLine({ w, d: 0.5, h: 3, seed: 3, side: 'north', landmark }));
+		expect(line(4, 'arch')).toBe(line(4));
+		expect(line(12, 'arch')).not.toBe(line(12));
+	});
+});
+
+describe('the woods beyond a room', () => {
+	it.each([[24, 16], [14, 26]])('stand all round a %i by %i room, and none of them in it', (w, d) => {
+		const xyz = positions(kit.woods({ w, d, h: 3, seed: 3 }))[0]!;
+		const past = { north: 0, south: 0, east: 0, west: 0 };
+		for (let i = 0; i < xyz.length; i += 3) {
+			const [x, y, z] = [xyz[i]!, xyz[i + 1]!, xyz[i + 2]!];
+			past.north = Math.max(past.north, -d / 2 - z);
+			past.south = Math.max(past.south, z - d / 2);
+			past.east = Math.max(past.east, x - w / 2);
+			past.west = Math.max(past.west, -w / 2 - x);
+			// The ground laps under the floor; nothing above it comes inside the walls.
+			if (y > 0) expect(Math.max(Math.abs(x) - w / 2, Math.abs(z) - d / 2)).toBeGreaterThan(0);
+		}
+		for (const [side, reach] of Object.entries(past)) expect(reach, side).toBeGreaterThan(3);
+	});
+
+	it('costs under 6,000 triangles for the largest room', () => {
+		for (const seed of [1, 2, 3]) expect(triangles(kit.woods({ w: 30, d: 26, h: 3, seed }))).toBeLessThan(6000);
 	});
 });
 

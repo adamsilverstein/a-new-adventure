@@ -8,7 +8,7 @@ import type { RunRecord } from './schema';
 function setup(devicePixelRatio?: number) {
 	const bus = new EventBus<GameEvents>();
 	let now = 1000;
-	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[], hearts: 3, savedTurn: null as { kind: string; rooms: string[] } | null };
+	const state = { pouch: 0, dashing: false, bank: false, moving: false, saved: [] as string[], tells: [] as TellSpot[], hearts: 3, danger: 0, savedTurn: null as { kind: string; rooms: string[] } | null };
 	const view: RecorderView = {
 		pouch: () => state.pouch,
 		dashing: () => state.dashing,
@@ -22,6 +22,7 @@ function setup(devicePixelRatio?: number) {
 		route: (roomId) => (({ 'reed-shallows': 'south-bank', 'mill-race': 'south-bank', 'heron-island': 'islands', 'old-ford': 'ford' }) as const)[roomId] ?? null,
 		perchedCasters: (roomId, stateId) => (roomId === 'reed-shallows' && stateId === 'base' ? 2 : roomId === 'weir' ? 1 : 0),
 		riverTurn: () => state.savedTurn,
+		danger: () => state.danger,
 	};
 	const rec = new TelemetryRecorder(bus, view, { now: () => now, iso: () => new Date(now).toISOString() }, { sessionId: 's1', kingdomId: 'k', seed: 1, devicePixelRatio });
 	const advance = (ms: number) => {
@@ -41,6 +42,34 @@ function setup(devicePixelRatio?: number) {
 	};
 	return { bus, rec, state, advance, startRun, die, run: (i: number) => rec.session.runs[i]! };
 }
+
+describe('coming home for good (#589)', () => {
+	it('records the offer, each answer, the shield, the wait at Continue and the blows it turned', () => {
+		const { bus, advance, startRun, run } = setup();
+		const look = { seed: 1, age: 'old', params: {} } as unknown as GameEvents['home:fire']['giver'];
+		startRun(1);
+		advance(4000);
+		bus.emit('loot:banked', { amount: 260, bankTotal: 260 });
+		bus.emit('home:offered', { generation: 1 });
+		bus.emit('home:asked', { generation: 1, coins: 260 });
+		bus.emit('home:answered', { generation: 1, stay: false });
+		advance(1000);
+		bus.emit('home:asked', { generation: 1, coins: 300 });
+		bus.emit('loot:banked', { amount: 40, bankTotal: 300 });
+		bus.emit('home:answered', { generation: 1, stay: true });
+		bus.emit('home:fire', { giver: look, heir: look, tier: 2, seconds: 11, still: false });
+		expect(run(0).continued).toBe(false);
+		advance(11_000);
+		bus.emit('run:ended', { runId: 'x', cause: 'banked', durationMs: 5000 });
+		advance(3000);
+		bus.emit('run:continue', { generation: 2 });
+		expect(run(0)).toMatchObject({ cause: 'banked', death: null, continued: true, deathToContinueMs: 14_000 });
+		expect(run(0).home).toEqual({ offeredMs: 4000, asked: 2, wentOn: 1, stayed: { msIntoRun: 5000, coins: 300, tier: 2 }, blowsTurned: 0 });
+		startRun(2);
+		bus.emit('gift:blocked', { left: 1, position: vec3() });
+		expect(run(1).home).toMatchObject({ asked: 0, stayed: null, blowsTurned: 1 });
+	});
+});
 
 describe('TelemetryRecorder', () => {
 	it('records a run: rooms with time in each, death spot, loot carried vs banked', () => {
@@ -504,6 +533,24 @@ describe('TelemetryRecorder', () => {
 		bus.emit('room:entered', { roomId: 'pot-corridor', stateId: 'collapsed', fromRoomId: null, doorId: null, spawn: vec3() });
 		expect(run(0).changedRooms).toEqual(['pot-corridor']);
 		expect(run(0).changedRoomsEntered).toHaveLength(1);
+	});
+
+	it('records the danger level a run started at and rose to (#569)', () => {
+		const { bus, state, run, startRun } = setup();
+		state.danger = 1;
+		startRun(2);
+		expect(run(0).danger).toEqual({ start: 1, end: 1 });
+		state.danger = 2;
+		bus.emit('room:entered', { roomId: 'forest-edge', stateId: 'base', fromRoomId: null, doorId: null, spawn: vec3() });
+		expect(run(0).danger).toEqual({ start: 1, end: 2 });
+		// A seal broken in the run's last room still counts.
+		state.danger = 3;
+		bus.emit('run:ended', { cause: 'died', generation: 2, durationMs: 1000 } as never);
+		expect(run(0).danger).toEqual({ start: 1, end: 3 });
+	});
+
+	it('leaves the danger level unknown on a run recorded before it', () => {
+		expect(normalizeRun({ counts: {}, rooms: [] } as unknown as RunRecord).danger).toBeNull();
 	});
 
 	it('fills the M2 fields on a run recorded before them', () => {

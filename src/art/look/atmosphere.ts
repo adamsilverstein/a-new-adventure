@@ -18,6 +18,9 @@ import {
 /** Most warm lights (torches, campfires, lanterns) one room can show at once. */
 export const MAX_GLOWS = 8;
 
+/** Most doorways one room keeps clear of mist. */
+export const MAX_DOORS = 5;
+
 /** Metres from the eye to the heir (camera/'s rig), where mist far off begins. */
 const FOCUS = 16.5;
 
@@ -100,6 +103,8 @@ export const ATMOSPHERE = {
 	atmMist: { value: new Vector4() },
 	/** The room's half-size. */
 	atmRoom: { value: new Vector2(10, 10) },
+	/** Doorways, where the mist parts so an exit is never lost in it. Far away when unused. */
+	atmDoors: { value: Array.from({ length: MAX_DOORS }, () => new Vector2(1e4, 1e4)) },
 	/** Warm lights: position and reach, colour times strength. A reach of 0 is off. */
 	atmGlowPos: { value: Array.from({ length: MAX_GLOWS }, () => new Vector4()) },
 	atmGlowColor: { value: Array.from({ length: MAX_GLOWS }, () => new Color()) },
@@ -107,6 +112,10 @@ export const ATMOSPHERE = {
 	atmRim: { value: new Color() },
 	/** Undoes the mood's muting on figures before the grade lays it on, so the heir and enemies keep their colours. */
 	atmKeep: { value: 1 },
+	/** How much brighter an enemy's outline is drawn: more in the duller places, where it has to do more of the work. */
+	atmInk: { value: 1 },
+	/** Light on enemies' legs and feet, which have no outline: under 1 where the ground is pale, over 1 where it is dark. */
+	atmFooting: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -123,6 +132,7 @@ uniform vec4 atmGobo;
 uniform sampler2D atmNoise;
 uniform vec4 atmMist;
 uniform vec2 atmRoom;
+uniform vec2 atmDoors[${MAX_DOORS}];
 
 // 4x4 Bayer threshold of a whole-numbered cell, 0..1, without a table.
 float atmBayer(vec2 c) {
@@ -187,8 +197,16 @@ float atmMistAt(vec3 w, float depth) {
 	if (atmDither > 0.5) n += texture2D(atmNoise, (w.xz * 1.3 - drift * 1.7) / 21.0).r * 0.35 - 0.175;
 	float low = 1.0 - smoothstep(0.0, atmMist.y, w.y);
 	float pooled = atmMist.x * low * smoothstep(0.32, 0.72, n) * (1.0 - 0.55 * atmCalm(w));
-	float far = atmMist.z * smoothstep(${(FOCUS - 2).toFixed(1)}, ${(FOCUS + 14).toFixed(1)}, depth);
+	float door = 1e4;
+	for (int i = 0; i < ${MAX_DOORS}; i++) {
+		vec2 to = w.xz - atmDoors[i];
+		door = min(door, dot(to, to));
+	}
+	float open = smoothstep(2.0, 16.0, door);
+	pooled *= open;
 	vec2 past = max(abs(w.xz) - atmRoom, 0.0);
+	// Thin over the room itself, where things have to be found, and thick behind it.
+	float far = atmMist.z * smoothstep(${(FOCUS - 2).toFixed(1)}, ${(FOCUS + 14).toFixed(1)}, depth) * mix(0.45 * open, 1.0, smoothstep(0.0, 2.5, length(past)));
 	float edge = atmMist.w * smoothstep(0.5, 9.0, length(past) - w.y * 0.5 + (n - 0.5) * 4.0);
 	return clamp(1.0 - (1.0 - pooled) * (1.0 - far) * (1.0 - edge), 0.0, 1.0);
 }
@@ -217,6 +235,8 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	uniform float atmOn;
 	uniform float atmSaturation;
 	uniform float atmKeep;
+	uniform float atmInk;
+	uniform float atmFooting;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
@@ -278,6 +298,8 @@ if ( atmOn > 0.5 ) {
 		#ifdef ATM_HEIR
 			// The one everybody looks for: a step brighter than anything round them.
 			atmLight = mix( atmLight, vec3( atmL ), 0.4 ) * 1.2 + 0.16;
+		#else
+			atmLight *= mix( atmFooting, 1.0, smoothstep( 0.1, 0.75, vAtmWorld.y ) );
 		#endif
 	#endif
 	vec3 atmFire = vec3( 0.0 );
@@ -316,7 +338,7 @@ const MIST = /* glsl */ `
 		#ifndef ATM_CLEAR
 			float atmM = atmMistAt( vAtmWorld, vFogDepth );
 			#ifdef ATM_FIGURE
-				atmM *= 0.4;
+				atmM *= 0.12;
 			#else
 				vec2 atmMp = atmCells();
 				atmM = atmBand( atmM, 7.0, atmMp + 0.5, fwidth( atmMp ) );
@@ -329,7 +351,15 @@ const MIST = /* glsl */ `
 		#endif
 		#ifdef OPAQUE
 			// Alpha counts what is laid over the scene (warnings, exits, pins), so contact shade never falls on them.
-			gl_FragColor.a = 1.0 - atmPost;
+			#ifdef ATM_FIGURE
+				// Most of a sunbeam passes a figure by, or a crossing of beams washes it out.
+				gl_FragColor.a = 1.0 - atmPost * 0.35;
+			#else
+				gl_FragColor.a = 1.0 - atmPost;
+			#endif
+		#endif
+		#ifdef ATM_INK
+			gl_FragColor.rgb = max( mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, atmKeep ), 0.0 ) * atmInk;
 		#endif
 		if ( atmSaturation >= 0.0 ) gl_FragColor.rgb = atmMute( gl_FragColor.rgb, atmSaturation );
 	} else {
@@ -360,11 +390,13 @@ export function installAtmosphere(): void {
 	ShaderChunk.fog_fragment = '';
 	ShaderChunk.opaque_fragment += MIST;
 	ShaderChunk.aomap_fragment = PAINT + ShaderChunk.aomap_fragment;
-	Material.prototype.onBeforeCompile = function (this: Material, shader: WebGLProgramParametersWithUniforms) {
+	const join = function (this: Material, shader: WebGLProgramParametersWithUniforms) {
 		joinAtmosphere(this, shader);
 	};
+	Material.prototype.onBeforeCompile = join;
 	Material.prototype.customProgramCacheKey = function (this: Material) {
-		return atmosphereKey(this);
+		// As three's own key does: a material with its own hook never shares a program with one that has none.
+		return this.onBeforeCompile === join ? atmosphereKey(this) : `${atmosphereKey(this)}:${this.onBeforeCompile.toString()}`;
 	};
 }
 
@@ -388,7 +420,7 @@ const isSign = (m: Material): boolean => 'isMeshBasicMaterial' in m && (m.transp
 
 /** For a material with its own `onBeforeCompile`: put this in its `customProgramCacheKey`. */
 export function atmosphereKey(m: Material): string {
-	return `atm:${String(m.userData.air ?? '')}:${isSign(m) ? 1 : 0}:${m.blending === AdditiveBlending ? 1 : 0}`;
+	return `atm:${String(m.userData.air ?? '')}:${isSign(m) ? (m.side === BackSide ? 2 : 1) : 0}:${m.blending === AdditiveBlending ? 1 : 0}`;
 }
 
 /** For a material with its own `onBeforeCompile`: call this from it to join the shared uniforms. */
@@ -401,6 +433,7 @@ export function joinAtmosphere(m: Material, shader: WebGLProgramParametersWithUn
 		role === 'heir' ? 'ATM_HEIR' : null,
 		role === 'ground' ? 'ATM_GROUND' : null,
 		isSign(m) ? 'ATM_CLEAR' : null,
+		isSign(m) && m.side === BackSide ? 'ATM_INK' : null,
 		m.blending === AdditiveBlending ? 'ATM_ADDITIVE' : null,
 	];
 	shader.fragmentShader = defines.filter((d) => d !== null).map((d) => `#define ${d}\n`).join('') + shader.fragmentShader;

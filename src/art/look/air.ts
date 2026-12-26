@@ -1,7 +1,7 @@
 import { Color, DirectionalLight, Fog, type Scene, Vector3 } from 'three';
 import { LIGHT_NAMES, placeSun } from '../lighting';
 import { RIM } from '../rim';
-import { ATMOSPHERE, MAX_GLOWS } from './atmosphere';
+import { ATMOSPHERE, MAX_DOORS, MAX_GLOWS } from './atmosphere';
 import { blendMood, type Mood, type MoodPlace, moodFor } from './moods';
 
 /** A warm (or runelit) light in a room: it lights what's round it and flickers if it's a flame. */
@@ -26,6 +26,8 @@ export interface AirRoom {
 	halfWidth: number;
 	halfDepth: number;
 	glows: readonly Glow[];
+	/** Where its doorways stand. */
+	doors?: readonly { x: number; z: number }[];
 }
 
 /** Seconds a new room's mood takes to settle, so a door never jumps from one light to the next. */
@@ -56,6 +58,7 @@ export function enterAir(room: AirRoom, atOnce = false): void {
 	state.to = moodFor(room.place, room.distance);
 	state.t = atOnce || state.still || !state.room ? 1 : 0;
 	state.room = room;
+	for (let i = 0; i < MAX_DOORS; i++) ATMOSPHERE.atmDoors.value[i]!.set(room.doors?.[i]?.x ?? 1e4, room.doors?.[i]?.z ?? 1e4);
 	state.lit = room.glows.slice(0, MAX_GLOWS).map((g) => ({ x: g.x, y: g.y, z: g.z, reach: g.reach, color: new Color(g.color).multiplyScalar(g.strength), flame: g.flame !== false }));
 	moved = true;
 }
@@ -114,6 +117,8 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmMist.value.set(m.mist, m.mistHeight, m.mistFar, 1);
 	u.atmRim.value.copy(m.rim).multiplyScalar(m.rimStrength);
 	u.atmKeep.value = 1 / m.saturation;
+	u.atmFooting.value = m.footing;
+	u.atmInk.value = 1 + (1 - m.saturation) * 1.4;
 	// The duller the place, the brighter and wider the heir's own edge.
 	RIM.rimStrength.value = 1.5 + (1 - m.saturation) * 4;
 	RIM.rimPower.value = 2.1;

@@ -1,4 +1,6 @@
-import { crackShape, isShared, kit, runeShape, wellWater } from '@art/kit/index';
+import { crackShape, isShared, kit, runeShape, speciesNamed, wellWater } from '@art/kit/index';
+import type { Habitat, Landmark } from '@art/kit/index';
+import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
@@ -24,6 +26,8 @@ import {
 	inward,
 	nearestOnSegment,
 	type Rect,
+	SILL_DEPTH,
+	sillRect,
 	spanRect,
 	subtractRects,
 	WALL_HEIGHT,
@@ -36,6 +40,8 @@ import { namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
 import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type DoorDef, type DoorTell, type PropDef, type RoomDef, type RoomStateDef, type WallSide } from './rooms';
 import { buildGlint } from './glint';
+import { floorPlan, groundInput, seedFor } from './floor-plan';
+import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
@@ -43,8 +49,10 @@ import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, 
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
+import { LANDMARKS, wildness } from './wildness';
 import { waystonesIn, type WaystoneDef } from './waystones';
-import { boardsAlongZ, bridgeLayout, disjoint, meets, millPose, openBanks, overlaps, riverPieceFor, without } from './river';
+import { type Stream, stream, type StreamLayout } from '@art/kit/living/stream';
+import { boardsAlongZ, meets, millPose, openBanks, overlaps, riverPieceFor } from './river';
 
 /** A door tell's icon with its halo, on screen, metres. */
 const TELL_ICON_SIZE = { w: 1.2, h: 1.2 };
@@ -94,6 +102,8 @@ export interface BuildEnv {
 	onWaystone?(stone: WaystoneDef): void;
 	/** The river kit, once world/ has loaded it (after the title card). Without it a river room builds in the forest's kit. */
 	river?: typeof RiverKit | null;
+	/** Where cut grass flies, kept across rooms. Without it, grass is cut with no burst (reduced motion). */
+	clippings?: Clippings | null;
 }
 
 export interface DoorVisual {
@@ -130,6 +140,10 @@ export interface BuiltRoom {
 	waystones: string[];
 	/** Drop a plank for the rest of this visit: it becomes a gap. Its centre, or null if there's no such whole plank. */
 	breakPlank(id: string): { x: number; y: number; z: number } | null;
+	/** The outdoor floor and its grass, or null on flagstones. */
+	living: Living | null;
+	/** The room's water, or null in a dry one. */
+	stream: Stream | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
@@ -183,6 +197,17 @@ const LID_CRACK = [
 	[0.08, 0.12],
 	[0.34, -0.22],
 ] as const;
+/** Splits along the top rail of a crate with no lid: short ones, which grow no splinters to stick out past it. */
+const RAIL_CRACKS = [
+	[
+		[-0.35, 0.012],
+		[-0.02, -0.012],
+	],
+	[
+		[0, 0.012],
+		[0.33, -0.012],
+	],
+] as const;
 const BARREL_CRACK = [
 	[-0.03, 0.75],
 	[0.04, 0.56],
@@ -214,6 +239,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const ownedMaterials: Material[] = [];
 	const unregister: (() => void)[] = [];
 	const animators: Animator[] = [];
+	/** Every stretch of water drawn, and what stands in it: for the stream's map. */
+	const currents: StreamLayout['water'][number][] = [];
+	const inWater: { posts: Rect[]; stones: StreamLayout['stones'][number][] } = { posts: [], stones: [] };
 	const doorAnimators: ((player: { x: number; z: number } | null) => void)[] = [];
 	const liveBreakables = new Set<string>();
 	let now = 0;
@@ -252,14 +280,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const area = def.area === 'forest' ? 'forest' : 'village';
 	/** A scorched state burns the whole room: ash floor, bare black trees, charred brush and stumps (QA P5). */
 	const burnt = state.tell?.kind === 'scorched';
+	/** What grows here, and how overgrown it is this far from the village. */
+	const habitat: Habitat = { region: def.area === 'castle' ? 'village' : def.area, wild: wildness(roomId) };
 	/** Indoor rooms get flagstones instead of grass. */
 	const floor = INDOOR_ROOMS.has(roomId) ? 'stone' : burnt ? 'ash' : area;
-	/** Stable per-room, per-piece seed, so a room looks the same on every visit. */
-	const seedOf = (key: string): number => {
-		let h = 2166136261;
-		for (const ch of `${roomId}:${key}`) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-		return h >>> 0;
-	};
+	const seedOf = (key: string): number => seedFor(roomId, key);
 
 	/**
 	 * A kit piece standing on a solid footprint: the piece is the visual, the
@@ -282,23 +307,19 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	// The river kit for a river room (#284): water, the bridge, the mill, willows and reeds over the same colliders.
 	const river = def.area === 'river' ? (env.river ?? null) : null;
-	const bridge = river ? bridgeLayout(def.states.base, state, record.stateId) : null;
-	/** The river under the bridge: the bridge's own footprint and the water blocks either side of it. */
-	const bridgeRiver: Rect[] = bridge ? [bridge.rect, ...state.blocks.filter((b) => b.kind === 'water' && meets(b, bridge.rect))] : [];
+	const plan = floorPlan(def, state, record.stateId, river !== null);
+	const { bridge, holes, planks, deepWater, shallows, cut } = plan;
 
 	// Floor, with real holes where the state has gaps and under every plank (a plank is floor in its own rectangle).
 	const { width, depth } = def.size;
-	const holes: Rect[] = state.blocks.filter((b) => b.kind === 'gap');
-	const planks = state.blocks.filter((b) => b.kind === 'plank');
-	/** River channels: open water in every gap and under every plank, joined into one river where they touch. */
-	const deepWater = river ? disjoint([...bridgeRiver, ...holes, ...planks]) : [];
-	/** Walkable shallows: water blocks, drawn just below the floor so the heir wades. */
-	const shallows = river ? without(disjoint(state.blocks.filter((b) => b.kind === 'water' && !bridgeRiver.includes(b))), deepWater) : [];
 	const slab = 0.5;
 	const room: Rect = { x: 0, z: 0, w: width, d: depth };
 	for (const r of subtractRects(room, [...holes, ...planks])) collider(rapier.ColliderDesc.cuboid(r.w / 2, slab / 2, r.d / 2), Layer.static, r.x, -slab / 2, r.z);
-	// The ground is cut round river water too, though the heir still walks on the shallows and the bridge deck.
-	for (const r of river ? subtractRects(room, [...deepWater, ...shallows]) : subtractRects(room, [...holes, ...planks])) group.add(kit.ground(r, floor, seedOf('ground'), slab));
+	/** Outdoors the floor is alive (#578): worn, mossy and muddy where it should be. Flagstones stay the kit's. */
+	const ground = groundInput(def, state, plan, river !== null);
+	const living = ground && buildLiving(ground, env.clippings ?? null);
+	if (living) group.add(living.group);
+	else for (const r of subtractRects(room, cut)) group.add(kit.ground(r, 'stone', seedOf('ground'), slab));
 	if (river) buildRiver(river);
 	/** Pits: earth walls dropping to black, faces inward only. Shallower near the camera side, so none shows under the low south wall (QA P3). */
 	const buildPit = (g: Rect): void => {
@@ -344,7 +365,19 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(mound);
 	}
 
+	if (def.area === 'forest' || def.area === 'river') {
+		const woods = kit.woods({ w: width, d: depth, h: WALL_HEIGHT.north, seed: seedOf('woods'), burnt, ...habitat });
+		woods.name = 'woods';
+		woods.traverse((o) => {
+			if (!(o instanceof Mesh)) return;
+			o.castShadow = false;
+			o.userData.noCutaway = true;
+		});
+		group.add(woods);
+	}
+
 	// Boundary walls with door openings cut out.
+	const landmarks = landmarkSpans();
 	for (const side of ['north', 'south', 'east', 'west'] as const) {
 		for (const span of wallSpans(def, side)) {
 			const r = spanRect(def, side, span);
@@ -354,7 +387,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const wooded = area === 'forest' || river;
 			// A stone wall's piece stops short of the south wall's outer face (#442); the collider doesn't.
 			const v = wooded ? r : wallPieceRect(def, side, span);
-			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
+			const piece = wooded ? kit.treeLine({ w: r.w, d: r.d, h, seed, burnt, ...habitat, side, landmark: landmarks.get(`${side}:${span.join()}`) }) : kit.stoneWall({ w: v.w, d: v.d, h, seed, bare: side === 'east' || side === 'west' ? side : undefined });
 			solidPiece(r, h, piece, side, `wall:${side}`).position.z = v.z;
 		}
 	}
@@ -372,13 +405,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				const banks = kit.banks({ w: block.w, d: block.d, seed: seedOf(`water:${block.id ?? block.x}`) });
 				banks.position.set(block.x, 0, block.z);
 				group.add(banks);
-				const water = mesh(new PlaneGeometry(block.w, block.d), mats.water);
+				const water = mesh(new PlaneGeometry(block.w, block.d), mats.pool);
 				water.rotation.x = -Math.PI / 2;
 				water.position.set(block.x, 0.04, block.z);
 				water.castShadow = false;
 				water.name = 'water';
 				water.userData.noCutaway = true;
-				animators.push((t) => (water.position.y = 0.04 + Math.sin(t * 1.5) * 0.015));
+				currents.push({ x: block.x, z: block.z, w: block.w, d: block.d, along: block.w >= block.d ? 'x' : 'z' });
 				break;
 			}
 			case 'wall':
@@ -419,7 +452,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// Waystones wait for the river (RIVER_OPEN), like the door they lead towards.
 	const stones = env.waystoneLit && RIVER_OPEN ? waystonesIn(roomId) : [];
 	for (const stone of stones) buildWaystone(stone, env.waystoneLit!);
-	// Grass, flowers, ferns and pebbles, kept off blocks, props, gaps and doorways.
+	// Mushrooms, fallen leaves and pebbles, kept off blocks, props, gaps and doorways.
 	const avoid = [
 		...state.blocks,
 		...state.props.map((p) => ({ x: p.x, z: p.z, w: 1.6, d: 1.6 })),
@@ -430,8 +463,24 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			return { x: at.x, z: at.z, w: 3, d: 3 };
 		}),
 	];
-	if (floor !== 'stone') group.add(kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt }));
+	if (floor !== 'stone') {
+		const litter = kit.scatter({ w: width, d: depth, area, seed: seedOf('scatter'), avoid, burnt, grown: true });
+		// A room that is mostly water may leave nowhere for a pebble.
+		if (litter.geometry.getAttribute('position')) group.add(litter);
+	}
 	ctx.scene.add(group);
+
+	/** Where this room's landmarks go, by side and span: the longest stretch of the north wall, then of the side walls. */
+	function landmarkSpans(): Map<string, Landmark> {
+		const out = new Map<string, Landmark>();
+		const [first, second] = LANDMARKS[roomId] ?? [];
+		for (const [landmark, sides] of [[first, ['north']], [second, ['west', 'east']]] as const) {
+			const spans = sides.flatMap((side) => wallSpans(def, side).map((span) => ({ key: `${side}:${span.join()}`, length: span[1] - span[0] })));
+			const longest = spans.sort((a, b) => b.length - a.length)[0];
+			if (landmark && longest) out.set(longest.key, landmark);
+		}
+		return out;
+	}
 
 	/**
 	 * The kit piece for a static block. Level teams name blocks for what they
@@ -446,10 +495,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (fromRiver) return fromRiver;
 		const named = namedPiece(id);
 		if (named === 'stump') return kit.stump({ seed: f.seed, burnt, w: Math.min(f.w, f.d), h: f.h });
+		if (named === 'thicket') return kit.thicket({ ...f, ...habitat });
 		if (named) return kit[named](f);
 		switch (block.kind) {
 			case 'wall':
-				if (area === 'forest') return thin || f.h < 2 ? kit.thicket(f) : kit.outcrop(f);
+				if (area === 'forest') return thin || f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.outcrop(f);
 				return thin ? kit.stoneWall(f) : kit.house(f);
 			case 'pillar':
 				return area === 'forest' ? kit.standingStone(f) : kit.column(f);
@@ -457,7 +507,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				if (/step|plinth|altar/.test(id)) return kit.slab(f);
 				return area === 'forest' && f.h <= 0.3 ? kit.planks(f) : kit.platform(f);
 			case 'tree':
-				return f.h < 2 ? kit.thicket(f) : kit.grove(f, area);
+				return f.h < 2 ? kit.thicket({ ...f, ...habitat }) : kit.grove({ ...f, ...habitat, species: speciesNamed(id) ?? undefined });
 			default:
 				return kit.rockPile(f, area);
 		}
@@ -486,11 +536,12 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (def.area === 'village' && target?.area === 'forest') buildForestGate(local, w, door.side);
 
 		// Threshold floor and a backstop just outside, so the opening never leads into the void.
-		const out = WALL_THICKNESS + 0.6;
-		const sill = { x: p.x - (n.x * out) / 2, z: p.z - (n.z * out) / 2 };
+		const out = SILL_DEPTH;
+		const sill = sillRect(def, door);
 		const along = door.side === 'north' || door.side === 'south';
-		group.add(kit.ground({ x: sill.x, z: sill.z, w: along ? w : out, d: along ? out : w }, floor, seedOf('ground'), slab));
-		collider(rapier.ColliderDesc.cuboid((along ? w : out) / 2, slab / 2, (along ? out : w) / 2), Layer.static, sill.x, -slab / 2, sill.z);
+		// Outdoors the sill is part of the living floor.
+		if (!living) group.add(kit.ground(sill, 'stone', seedOf('ground'), slab));
+		collider(rapier.ColliderDesc.cuboid(sill.w / 2, slab / 2, sill.d / 2), Layer.static, sill.x, -slab / 2, sill.z);
 		const back = { x: p.x - n.x * (out + 0.25), z: p.z - n.z * (out + 0.25) };
 		collider(rapier.ColliderDesc.cuboid(along ? w / 2 : 0.25, 1.5, along ? 0.25 : w / 2), Layer.static, back.x, 1.5, back.z);
 
@@ -794,22 +845,25 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let along = 0;
 		switch (prop.kind) {
 			case 'pot': {
-				obj.add(kit.pot({ seed: seedOf(prop.id) }));
+				obj.add(kit.pot({ seed: seedOf(prop.id), ...habitat }));
 				c = collider(rapier.ColliderDesc.cylinder(0.37, 0.3), Layer.breakable, prop.x, 0.37, prop.z);
 				radius = 0.4;
 				height = 0.4;
 				break;
 			}
 			case 'crate': {
-				obj.add(kit.crate({ seed: seedOf(prop.id) }));
-				// Front and back, and across the lid, which is what the camera sees most of.
+				const crate = kit.crate({ seed: seedOf(prop.id), ...habitat });
+				obj.add(crate);
+				// Front and back, and on top, which is what the camera sees most of: across the lid, or along the rails of an open one.
 				const split = new Group();
 				split.visible = false;
 				obj.add(split);
 				for (const face of [-1, 1]) crackPath(split, CRATE_CRACK, face * 0.465, 0.06, true, 0.012);
-				const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
-				lid.position.y = 0.866;
-				lid.rotation.x = -Math.PI / 2;
+				const tops = crate.userData.open ? [-1, 1].flatMap((face) => RAIL_CRACKS.map((points) => crackPath(split, points, face * 0.39, 0.055, true, 0.04))) : [crackPath(split, LID_CRACK, 0, 0.06, true, 0.04)];
+				for (const top of tops) {
+					top.position.y = 0.866;
+					top.rotation.x = -Math.PI / 2;
+				}
 				cracks.push(split);
 				c = collider(rapier.ColliderDesc.cuboid(0.425, 0.425, 0.425), Layer.breakable, prop.x, 0.425, prop.z, rot);
 				radius = 0.5;
@@ -817,7 +871,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'barrel': {
-				obj.add(kit.barrel({ seed: seedOf(prop.id) }));
+				obj.add(kit.barrel({ seed: seedOf(prop.id), ...habitat }));
 				cracks.push(crackPath(obj, BARREL_CRACK, 0.39, 0.06, false, 0.05));
 				c = collider(rapier.ColliderDesc.cylinder(0.475, 0.36), Layer.breakable, prop.x, 0.475, prop.z);
 				radius = 0.45;
@@ -1082,28 +1136,26 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * water blocks are shallows the heir wades through. Visual only: gaps still drop
 	 * the heir and the shallows are still floor.
 	 */
-	function buildRiver({ riverKit, animateWater, BRIDGE_WATER_DEPTH }: typeof RiverKit): void {
-		const pieces: RiverKit.WaterPiece[] = [];
+	function buildRiver({ riverKit, pierRects, BRIDGE_WATER_DEPTH }: typeof RiverKit): void {
 		const water = (r: Rect, joined: Rect[], options: Partial<RiverKit.WaterOptions>): void => {
 			const piece = riverKit.water({ w: r.w, d: r.d, seed: seedOf(`water:${r.x}:${r.z}`), banks: openBanks(r, joined), burnt, ...options });
 			piece.group.position.set(r.x, 0, r.z);
 			piece.group.name = 'water';
 			group.add(piece.group);
-			pieces.push(piece);
+			currents.push({ x: r.x, z: r.z, w: r.w, d: r.d, along: piece.along });
+			for (const s of piece.stones) inWater.stones.push({ x: r.x + s.x, z: r.z + s.z, r: s.r });
 		};
 		// Under the bridge the river is deep, so the piers stand clear of it, and it runs across the deck.
 		for (const r of deepWater) water(r, deepWater, bridge && overlaps(r, bridge.rect) ? { depth: BRIDGE_WATER_DEPTH, along: bridge.along === 'z' ? 'x' : 'z' } : {});
 		const wet = [...shallows, ...deepWater];
 		for (const r of shallows) water(r, wet, { shallow: true, depth: SHALLOWS_DEPTH, stones: 0.35 });
-		animators.push((t) => {
-			for (const p of pieces) animateWater(p, t);
-		});
 		if (!bridge) return;
 		const { rect, along, condition, look, gaps, fills } = bridge;
 		const z = along === 'z';
 		const piece = riverKit.bridge({ w: z ? rect.w : rect.d, d: z ? rect.d : rect.w, condition: look, gaps, along, seed: seedOf('bridge'), burnt });
 		piece.position.set(rect.x, 0, rect.z);
 		piece.name = `bridge:${condition}`;
+		for (const p of pierRects(z ? rect.w : rect.d, z ? rect.d : rect.w)) inWater.posts.push(z ? { x: rect.x + p.x, z: rect.z + p.z, w: p.w, d: p.d } : { x: rect.x + p.z, z: rect.z + p.x, w: p.d, d: p.w });
 		group.add(piece);
 		// Sound boards beside a gap or weak plank that doesn't span the deck.
 		if (look === 'broken') {
@@ -1312,6 +1364,16 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return { x0: nx(b.left), x1: nx(b.right), y0: ny(b.bottom), y1: ny(b.top) };
 	}
 
+	const banks = currents.flatMap((r) =>
+		openBanks(r, currents).map((b) => {
+			const ns = b.side === 'n' || b.side === 's';
+			const edge = ((b.side === 'n' || b.side === 'w' ? -1 : 1) * (ns ? r.d : r.w)) / 2;
+			return ns ? { x0: r.x + b.from, x1: r.x + b.to, z0: r.z + edge, z1: r.z + edge } : { x0: r.x + edge, x1: r.x + edge, z0: r.z + b.from, z1: r.z + b.to };
+		}),
+	);
+	// Reeds and willows stand in it on stems too thin to part it.
+	const standing = state.blocks.filter((b) => !['reeds', 'willow'].includes(riverPieceFor(b) ?? '') && ['wall', 'pillar', 'rubble', 'platform', 'tree'].includes(b.kind) && !bridge?.drawn.has(b.id ?? '') && currents.some((r) => overlaps(r, b)));
+	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
 	let goal: { pin: GoalPin; doorId: string | null } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
 	let goalBoxes: ScreenBox[] = [];
@@ -1348,6 +1410,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		living,
+		stream: water,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
 		breakables: () => [...liveBreakables],
 		planks: () => [...live.keys()],
@@ -1433,6 +1497,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				}
 			});
 			for (const m of ownedMaterials) m.dispose();
+			living?.dispose();
+			water?.dispose();
 		},
 	};
 }

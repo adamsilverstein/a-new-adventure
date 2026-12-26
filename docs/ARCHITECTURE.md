@@ -54,6 +54,7 @@ The mobile plan (#367) adds:
 |---|---|---|
 | [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
 | [#425](https://github.com/adamsilverstein/a-new-adventure/issues/425) | `src/systems/touch/` | The Pause and Map buttons, and a tap on the field to pass a card or skip a cinematic |
+| [#580](https://github.com/adamsilverstein/a-new-adventure/issues/580) | `src/systems/title/` (new), `src/art/ui/` (new) | The title screen; the interface's fonts, colours and cloth patterns |
 
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
@@ -72,7 +73,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 
 | Module | Purpose |
 |---|---|
-| `context.ts` | `GameSystem` (`id`, `init(ctx)`, `update?(dt)`, `frame?(alpha, realDt)`, `dispose?()`) and `GameContext` |
+| `context.ts` | `GameSystem` (`id`, `init(ctx)`, `update?(dt)`, `frame?(alpha, realDt)`, `draw?(realDt)`, `dispose?()`) and `GameContext` |
 | `loop.ts` | Fixed 60 Hz loop. Time scale = `settings.gameSpeed`; `ctx.time.hitStop(frames)` freezes simulation while `frame()` keeps running |
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
 | `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`). Each write counts up `rev`; `save()` does nothing in a tab once storage holds a newer `rev` than its own, and sends `kingdom:stale` (see Two tabs below) |
@@ -82,7 +83,8 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 | `settings.ts` | Persisted settings (`ana:settings`), emits `settings:changed`. `volume` is the master; `musicVolume` and `sfxVolume` (M2) scale audio/'s buses |
 | `physics.ts` | Rapier world (gravity -20), stepped after systems each fixed step. `Layer` + `groups()` for collision filtering |
 | `renderer.ts` | Scene, camera, the lights from `@art/lighting`, WebGL renderer. `draw(realDt)` draws the frame with its light and air (`@art/look/sky`, #573), straight to the screen where the browser can't draw into 16-bit colour |
-| `quality.ts` | The quality step (#460): `QualityGovernor` watches the 75th percentile of frame times over a 120-frame window and steps down six rungs: pixel ratio (2, 1.5, 1) and how much of the atmosphere is drawn (`full`, `glow`, `plain`) in turn, the sun's shadows last, after waiting out the first 120 frames of a boot. A phone (`bootDevice` is `touch`) steps once a quarter of its frames run over 20 ms; a desktop only past 40 ms. Back up after 10 s of frames on time, and never again to a level that failed within 15 s of being retried. Sends `quality:changed`; `__game.quality` reads the level. `?quality=auto` or `?quality=0..5`; the Playwright build holds 0 unless asked |
+| `quality.ts` | The quality step (#460): `QualityGovernor` watches the 75th percentile of frame times over a 120-frame window and steps down six rungs: pixel ratio (2, 1.5, 1) and how much of the atmosphere is drawn (`full`, `glow`, `plain`) in turn, the sun's shadows last, after waiting out the first 120 frames of a boot. A phone (`bootDevice` is `touch`) steps once a quarter of its frames run over 20 ms; a desktop past 21.5 ms, and goes back to its first rung for good if the last is no faster; a phone starts two rungs down. Back up after 10 s of frames on time, and never again to a level that failed within 15 s of being retried. Sends `quality:changed`; `__game.quality` reads the level. `?quality=auto` or `?quality=0..5`; the Playwright build holds 0 unless asked |
+| `danger.ts` | `dangerLevel(save)` (#569): 0 to 3 from broken seals and major items, never from generations. enemies/ adds spawns by it (`world/rooms/danger.ts`), story/ hints at it, telemetry/ records it. Worked out from the save, not stored; enemies/ saves the level this heir met each room at. `isAdded(id)` tells an added enemy, for loot/ and generation/ |
 | `rng.ts`, `strings.ts`, `options.ts`, `debug.ts` | Seeded RNG, string table, URL options, `window.__game` |
 | `screen.ts` | `keepOnScreen`: slides a world-anchored label's anchor so the whole label stays inside the overlay (#339). hud/ (bubbles, interact prompt) and loot/ (float text) use it |
 
@@ -116,6 +118,9 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Group | Events | Emitted by |
 |---|---|---|
 | Run | `run:started`, `run:ended`, `generation:started` | generation |
+| Coming home | `home:offered`, `home:asked`, `home:answered`, `home:fire` | generation |
+| The family shield | `gift:blocked` | combat |
+| Bank requests | `bank:request` | anyone; loot consumes |
 | Intro | `intro:finished` | hud |
 | Player | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` | player |
 | Damage | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` | combat |
@@ -135,10 +140,11 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Sound state | `audio:waiting`, `audio:music-failed` | audio (hud/ shows a pad player the sound hint; telemetry/ records a music load that failed) |
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
+| Title | `title:closed` (play may begin), `menu:request` (open the pause menu on a tab) | title (core/ and generation/ wait for the first, settings/ answers the second) |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
-Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`.
+Lifecycle: `game:ready` -> `generation:started` -> `room:changed` (one per changed room) -> `run:started` -> `magic:changed` -> `room:entered` ... `player:died` -> `relic:dropped` -> (2 s) `run:ended` -> `generation:started` -> `run:started`. An heir who stays home (#589) goes `home:asked` -> `home:answered` -> `bank:request` -> `home:fire` -> `run:ended` (cause `banked`), then on as after a death.
 
 Requests, as in M1: `player:cast` is a request magic/ may refuse (cooldown); `spell:attack` is resolved by combat/ like `player:attack`; `cinematic:request` is played by camera/, and player/ drops control between `cinematic:started` and `cinematic:ended`; with the optional `skipAfterMs`, an attack, interact or dash press after that time skips to the camera's return (pause never skips).
 
@@ -154,13 +160,14 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
   rooms: { [roomId]: { stateId, changedInGeneration, visited, cleared: propId[], scuffs: Scuff[] } },
   bank,                                // banked coins
   inheritedChest: { itemId, note: { text, author } | null, opened },
+  gift?: { kind: 'shield', tier, left, from },   // from an heir who came home; replaced or removed at every handoff (generation/, combat/)
   relics: [{ id, roomId, position, coins, generation, heirName }],
   items: string[],                     // distinct item ids the family owns; copies are counted from finds (magic/)
   finds: [{ itemId, generation, heirName, roomId, source }],          // every find, in order (magic/)
   stashes: [{ id, roomId, propId, itemId, position, hiddenBy: { name, generation, look }, opensFrom, opened }],  // ancestor chests (generation/)
   guardians: { [guardianId]: { met: number[], fought, spared, slain, lastOutcome, disposition } },  // (guardian/)
   seals: { [sealId]: { broken, generation, heirName, outcome } },    // (guardian/)
-  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost, look?, changes?: [{ roomId, from, to, reason }], finds?: itemId[] }],
+  history: [{ generation, heirName, cause, roomId, coinsBanked, coinsLost, look?, changes?: [{ roomId, from, to, reason }], finds?: itemId[], gift?: { tier, to } }],
   systems: { [systemId]: unknown },    // private per-system slices
 }
 ```
@@ -199,7 +206,7 @@ npm run e2e          # builds with VITE_E2E=1, serves dist-e2e with vite preview
 
 Parallel worktrees: locally the preview port is derived from the worktree path (4200-4999), so each worktree gets its own server; CI uses 4173. Override with `E2E_PORT=4321 npm run e2e`. Playwright never reuses an existing server, so a port clash fails loudly instead of testing another branch's build.
 
-URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`, `?quality=` (`auto` or a level, 0 to 3). **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
+URL options: `?seed=` (RNG), `?skipIntro=1` (no title, no generation card), `?title=0` (no title only), `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`, `?quality=` (`auto` or a level, 0 to 3). **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 
 `window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, `quality`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
 

@@ -2,8 +2,9 @@ import { BoxGeometry, CylinderGeometry, Group, IcosahedronGeometry, LatheGeometr
 import { tapered } from '../creatures/shapes';
 import { PALETTE } from '../palette';
 import { board, convex, hoop, outOfTrue, prism, quilted, shade, stud, turned } from './joinery';
-import type { Footprint } from './nature';
+import type { Footprint, Habitat } from './nature';
 import { lumpy, Parts, PROUD } from './parts';
+import { addBarrelLoad, addCrateLoad, addPot, aged, clayFor, MORE_BARRELS, MORE_CRATES, MORE_POTS, overgrow } from './vessels';
 
 /** Things the heir breaks, opens, banks at or walks past: joined from boards, straps and turned clay. */
 
@@ -36,13 +37,27 @@ function straw(p: Parts, n: number, at: V3, spread: number, length = 0.18): void
 	}
 }
 
-/** A clay pot in one of three shapes: a jug with two ears, a jar with cloth tied over it, a crock with a lid. */
-export function pot({ seed = 1 }: { seed?: number } = {}): Group {
+/** Kinds of pot, crate and barrel, the plain three of each first. The seed picks one. */
+export const POT_KINDS = 3 + MORE_POTS.length;
+export const CRATE_KINDS = 3 + MORE_CRATES.length;
+export const BARREL_KINDS = 3 + MORE_BARRELS.length;
+
+/**
+ * A clay pot: a jug with two ears, a jar with cloth tied over it, a crock with a lid, or one of
+ * `MORE_POTS`. Every kind wears a painted band, which is how a pot says it can be broken.
+ */
+export function pot({ seed = 1, region = 'village', wild = 0 }: { seed?: number } & Habitat = {}): Group {
 	const p = new Parts(seed);
-	const kind = seed % 3;
+	const kind = seed % POT_KINDS;
+	overgrow(p, 0.27, wild);
+	const other = MORE_POTS[kind - 3];
+	if (other) {
+		addPot(p, other, seed, { region, wild });
+		return wrap('kit:pot', p);
+	}
 	const SEG = 12;
 	const paint = [0x3d5f8a, 0xf0e4c8, 0x4c7a2c][kind] ?? 0xf0e4c8;
-	const clay = shade([0xc4683c, 0xb85c3a, 0xc87848][(seed >> 3) % 3] ?? PALETTE.clay, 1);
+	const clay = clayFor(seed, { region, wild });
 	const wob = 0.018;
 	const throwPot = (pts: [number, number][], color: number, top = color, tint = 0.05) => p.add(turned(pts, SEG, wob, seed), { color, top, tint });
 	// Foot, belly and shoulder, with a throwing ridge under the neck.
@@ -90,14 +105,19 @@ export function pot({ seed = 1 }: { seed?: number } = {}): Group {
 	return wrap('kit:pot', p);
 }
 
-/** A slatted crate, nailed and braced. One in three has a slat stove in and straw showing, one in three is roped. */
-export function crate({ seed = 1 }: { seed?: number } = {}): Group {
+/**
+ * A slatted crate, nailed and braced: plain, with a slat stove in and straw showing, roped, or with
+ * one of the `MORE_CRATES` loads. `userData.open` marks one with no lid to crack.
+ */
+export function crate({ seed = 1, region = 'village', wild = 0 }: { seed?: number } & Habitat = {}): Group {
 	const p = new Parts(seed);
 	const s = 0.85;
 	const f = 0.1;
-	const kind = seed % 3;
-	const slat = 0x9a6c3c;
-	const rail = 0xb8864e;
+	const kind = seed % CRATE_KINDS;
+	const load = MORE_CRATES[kind - 3];
+	const slat = aged(0x9a6c3c, wild);
+	const rail = aged(0xb8864e, wild);
+	overgrow(p, 0.42, wild);
 	const inner = s - 0.09;
 	p.add(new BoxGeometry(inner, inner, inner), { color: 0x2e1d10, at: [0, s / 2, 0] });
 	const FACES: V3[] = [[0, 0, 0], RIGHT, BACK, LEFT];
@@ -114,7 +134,7 @@ export function crate({ seed = 1 }: { seed?: number } = {}): Group {
 		// Rails top and bottom, and a brace between them, nailed at each end.
 		for (const y of [f / 2, s - f / 2]) board(p, s - 2 * f + 0.02, f, 0.06, { color: rail, sides: 'open', at: out(rot, 0, y, s / 2 - 0.035), rot });
 		const long = Math.hypot(span, span) - 0.05;
-		board(p, f * 0.85, long, 0.03, { color: 0xc89a5e, sides: 'open', at: out(rot, 0, s / 2, s / 2 - 0.012), rot: [0, rot[1], i % 2 ? HALF / 2 : -HALF / 2] });
+		board(p, f * 0.85, long, 0.03, { color: aged(0xc89a5e, wild), sides: 'open', at: out(rot, 0, s / 2, s / 2 - 0.012), rot: [0, rot[1], i % 2 ? HALF / 2 : -HALF / 2] });
 		const lean = i % 2 ? 1 : -1;
 		for (const e of [-1, 1]) p.add(stud(), { color: IRON, at: out(rot, -lean * e * span * 0.4, s / 2 + e * span * 0.4, s / 2 + 0.003), rot });
 	}
@@ -125,19 +145,22 @@ export function crate({ seed = 1 }: { seed?: number } = {}): Group {
 			const w = f + 2 * PROUD;
 			const c = 0.02;
 			const o = w / 2;
-			p.add(prism([[-o, -o], [o, -o], [o, o - c], [o - c, o], [-o, o]], s + PROUD), { color: 0xa87a44, at, rot: [0, sx > 0 ? (sz > 0 ? 0 : HALF) : sz > 0 ? -HALF : Math.PI, HALF], tint: 0.06 });
+			p.add(prism([[-o, -o], [o, -o], [o, o - c], [o - c, o], [-o, o]], s + PROUD), { color: aged(0xa87a44, wild), at, rot: [0, sx > 0 ? (sz > 0 ? 0 : HALF) : sz > 0 ? -HALF : Math.PI, HALF], tint: 0.06 });
 			for (const y of [f / 2, s - f / 2]) p.add(stud(), { color: IRON, at: [at[0], y, sz * (s / 2 + PROUD)], rot: sz > 0 ? [0, 0, 0] : BACK });
 		}
 	}
-	// The top: boards across, held by a batten.
-	const boards = 5;
-	for (let j = 0; j < boards; j++) {
-		const d = (s - 0.05) / boards;
-		board(p, s - 0.2, d - 0.012, 0.05, { color: slat, sides: 'open', at: [0, s - 0.036 + p.rng.next() * 0.006, -s / 2 + 0.025 + (j + 0.5) * d], rot: [-HALF, 0, (p.rng.next() - 0.5) * 0.03], vary: 0.18 });
-	}
-	for (const x of [-0.24, 0.24]) {
-		board(p, 0.09, s - 0.22, 0.025, { color: rail, sides: 'open', at: [x, s + 0.011, 0], rot: UP });
-		for (const z of [-0.28, 0, 0.28]) p.add(stud(), { color: IRON, at: [x, s + 0.022, z], rot: UP });
+	if (load) addCrateLoad(p, load, load === 'heap' ? s : s + 0.02, seed, { region, wild });
+	if (load !== 'heap') {
+		// The top: boards across, held by a batten.
+		const boards = 5;
+		for (let j = 0; j < boards; j++) {
+			const d = (s - 0.05) / boards;
+			board(p, s - 0.2, d - 0.012, 0.05, { color: slat, sides: 'open', at: [0, s - 0.036 + p.rng.next() * 0.006, -s / 2 + 0.025 + (j + 0.5) * d], rot: [-HALF, 0, (p.rng.next() - 0.5) * 0.03], vary: 0.18 });
+		}
+		for (const x of [-0.24, 0.24]) {
+			board(p, 0.09, s - 0.22, 0.025, { color: rail, sides: 'open', at: [x, s + 0.011, 0], rot: UP });
+			for (const z of [-0.28, 0, 0.28]) p.add(stud(), { color: IRON, at: [x, s + 0.022, z], rot: UP });
+		}
 	}
 	if (kind === 1) straw(p, 9, [0.16, s * 0.56, s / 2 - 0.13], 0.2, 0.16);
 	if (kind === 2) {
@@ -153,15 +176,26 @@ export function crate({ seed = 1 }: { seed?: number } = {}): Group {
 		p.add(lumpy(new IcosahedronGeometry(0.05, 0), 0.2, seed), { color: rope, at: [0, s + 0.05, 0.05] });
 		for (const x of [-1, 1]) p.add(tapered([[0, 0, 0], [x * 0.08, 0.03, 0.04], [x * 0.13, -0.012, 0.09]], 0.016, 0.012, 3, 4), { color: rope, at: [0, s + 0.05, 0.05] });
 	}
-	return wrap('kit:crate', p);
+	const g = wrap('kit:crate', p);
+	g.userData.open = load === 'heap';
+	return g;
 }
 
 /** Radius of a barrel's staves at `y`. */
 const bulge = (y: number) => 0.385 - 0.085 * Math.pow(Math.abs(y - 0.475) / 0.475, 1.8);
 
-/** A coopered barrel: a groove between staves, riveted hoops and a head sunk below the staves' ends. */
-export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
+/** How much smaller a barrel on its side is, to lie within a standing one's collider. */
+const LYING = 0.88;
+
+/**
+ * A coopered barrel: a groove between staves, riveted hoops and a head sunk below the staves' ends.
+ * Plain, patched, with a tap, or one of `MORE_BARRELS`.
+ */
+export function barrel({ seed = 1, region = 'village', wild = 0 }: { seed?: number } & Habitat = {}): Group {
 	const p = new Parts(seed);
+	const kind = seed % BARREL_KINDS;
+	const load = MORE_BARRELS[kind - 3];
+	const lying = load === 'lying';
 	const STAVES = 12;
 	const rows = [0, 0.2, 0.475, 0.75, 0.95];
 	const step = (Math.PI * 2) / STAVES;
@@ -182,7 +216,7 @@ export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
 		const r = bulge(0.95);
 		faces.push([at(a0, r - 0.02, 0.95), at(b0, r, 0.95), at(b1, r, 0.95), at(a1, r - 0.02, 0.95)]);
 		const k = 1 + (p.rng.next() - 0.5) * 0.3;
-		p.add(convex(faces), { color: shade(0x70462a, k), top: shade(0x9c6436, k), tint: 0.03 });
+		p.add(convex(faces), { color: shade(aged(0x70462a, wild), k), top: shade(aged(0x9c6436, wild), k), tint: 0.03 });
 	}
 	p.add(turned([[0.29, 0.952], [0.255, 0.95], [0.25, 0.9]], STAVES), { color: 0x4a2e1a, top: 0xb07c48 });
 	p.add(new CylinderGeometry(0.255, 0.255, 0.02, STAVES), { color: 0x2e1d10, at: [0, 0.892, 0] });
@@ -199,19 +233,34 @@ export function barrel({ seed = 1 }: { seed?: number } = {}): Group {
 		const a = step / 2 + step * (seed % 3);
 		p.add(stud(0.02), { color: shade(IRON, 1.5), at: at(a, (r + 0.012) * Math.cos(step / 2), y), rot: [0, a, 0] });
 	}
-	if (seed % 3 === 1) {
+	if (kind === 1) {
 		// A split stave patched with new wood.
 		const a = -step * 1.5;
 		const rot: V3 = [0, a, 0];
 		board(p, 0.13, 0.27, 0.02, { color: 0xb8864e, at: at(a, 0.378, 0.475), rot });
 		for (const y of [0.375, 0.575]) p.add(stud(0.014), { color: IRON, at: at(a, 0.388, y), rot });
 	}
-	if (seed % 3 === 0) {
+	if (kind === 0 || lying) {
 		// A tap to draw from.
 		p.add(new CylinderGeometry(0.024, 0.03, 0.12, 6), { color: 0xc8965a, at: [0, 0.18, 0.375], rot: [HALF, 0, 0] });
 		p.add(new CylinderGeometry(0.016, 0.02, 0.07, 5), { color: 0xc8965a, at: [0, 0.155, 0.415] });
 		p.add(new BoxGeometry(0.07, 0.022, 0.022), { color: 0x7a4a2a, at: [0, 0.225, 0.405] });
 	}
+	if (lying) {
+		const g = wrap('kit:barrel', p);
+		// On its side, its head to the camera, over the chocks.
+		const body = g.children[0]!;
+		body.rotation.x = HALF;
+		body.scale.setScalar(LYING);
+		body.position.set(0, bulge(0.475) * LYING + 0.05, -0.475 * LYING);
+		const ground = new Parts(seed);
+		addBarrelLoad(ground, load, 0, 0, seed, { region, wild });
+		overgrow(ground, 0.34, wild);
+		g.add(ground.build('kit:barrel:chocks'));
+		return g;
+	}
+	if (load) addBarrelLoad(p, load, 0.95, 0.26, seed, { region, wild });
+	overgrow(p, 0.36, wild);
 	return wrap('kit:barrel', p);
 }
 

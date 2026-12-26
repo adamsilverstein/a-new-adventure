@@ -3,7 +3,7 @@ import { Box3, Color, Mesh, type Object3D, Raycaster, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { PALETTE } from '../../palette';
 import { HOLE_WALL_INSET } from '../ground';
-import { animateWater, BRIDGE_WATER_DEPTH, FLOW_PERIOD, RIVER, riverKit, TROLL_POSES, WATER_LEVEL } from './index';
+import { BRIDGE_WATER_DEPTH, RIVER, riverKit, TROLL_POSES, WATER_LEVEL } from './index';
 import { blossom } from './joinery';
 
 const meshes = (o: Object3D) => {
@@ -82,23 +82,22 @@ describe('water', () => {
 		const w = riverKit.water({ w: 6, d: 3, seed: 2 });
 		const box = new Box3().setFromObject(w.group);
 		expect(box.max.y).toBeLessThanOrEqual(0.001);
-		expect(count(w.group, (_x, y) => Math.abs(y - WATER_LEVEL.deep) < 0.001)).toBeGreaterThan(0);
+		expect(w.group.getObjectByName('kit:water:surface')!.position.y).toBe(WATER_LEVEL.deep);
 		const deep = riverKit.water({ w: 6, d: 3, depth: BRIDGE_WATER_DEPTH });
 		expect(new Box3().setFromObject(deep.group).min.y).toBeLessThan(-BRIDGE_WATER_DEPTH);
 	});
 
-	it('loops its current within one period', () => {
-		const w = riverKit.water({ w: 8, d: 3, seed: 2 });
-		expect(meshes(w.flow)).toHaveLength(1);
-		for (const t of [0, 1.3, 7.9, 1000]) {
-			animateWater(w, t);
-			expect(w.flow.position.x).toBeGreaterThanOrEqual(0);
-			expect(w.flow.position.x).toBeLessThan(FLOW_PERIOD);
-		}
-		const across = riverKit.water({ w: 2, d: 8 });
-		animateWater(across, 1);
-		expect(across.flow.position.z).toBeGreaterThan(0);
-		expect(across.flow.position.x).toBe(0);
+	it('runs its current along its longer side unless told', () => {
+		expect(riverKit.water({ w: 8, d: 3 }).along).toBe('x');
+		expect(riverKit.water({ w: 2, d: 8 }).along).toBe('z');
+		expect(riverKit.water({ w: 8, d: 3, along: 'z' }).along).toBe('z');
+	});
+
+	it('says where its stones stand, so foam can gather round them', () => {
+		const ford = riverKit.water({ w: 6, d: 4, shallow: true, seed: 2 });
+		expect(ford.stones.length).toBeGreaterThan(3);
+		for (const s of ford.stones) expect(Math.abs(s.x) < 3 && Math.abs(s.z) < 2).toBe(true);
+		expect(riverKit.water({ w: 6, d: 4 }).stones).toEqual([]);
 	});
 
 	it('draws its lip only along the banks it is given, so joined stretches have no wall between them', () => {

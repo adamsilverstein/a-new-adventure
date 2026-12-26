@@ -31,6 +31,8 @@ export interface Damageable {
 	roomId: RoomId;
 	position(): Vec3;
 	radius: number;
+	/** The ring now drawn where its blow will land, when that isn't round itself: world/ keeps the grass off it. */
+	aim?(): { x: number; z: number; r: number } | null;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;

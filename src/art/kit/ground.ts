@@ -72,8 +72,9 @@ export function ground({ x, z, w, d }: Rect, area: FloorStyle = 'village', seed 
  * Small ground detail scattered over a room, skipping `avoid` rects (blocks,
  * props, doorways): grass tufts and flowers in the village, ferns, mushrooms
  * and fallen leaves in the forest. One mesh, no shadows, no collision.
+ * `grown`: the floor grows its own grass, ferns and flowers (`kit/living`), so leave those out.
  */
-export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = false }: { w: number; d: number; area?: Area; seed?: number; avoid?: Rect[]; burnt?: boolean }): Mesh {
+export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = false, grown = false }: { w: number; d: number; area?: Area; seed?: number; avoid?: Rect[]; burnt?: boolean; grown?: boolean }): Mesh {
 	if (burnt) return ashScatter({ w, d, seed, avoid });
 	const p = new Parts(seed);
 	const count = Math.round(w * d * (area === 'forest' ? 0.12 : 0.09));
@@ -92,6 +93,7 @@ export function scatter({ w, d, area = 'village', seed = 1, avoid = [], burnt = 
 		const z = (p.rng.next() - 0.5) * (d - 1);
 		if (blocked(x, z)) continue;
 		const roll = p.rng.next();
+		if (grown && (roll < 0.55 || (area !== 'forest' && roll < 0.8))) continue;
 		if (roll < 0.55) {
 			const size = 0.85 + p.rng.next() * 0.45;
 			const turn: [number, number, number] = [0, p.rng.next() * 6, 0];

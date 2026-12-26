@@ -18,8 +18,8 @@ const CELL_PIXELS = 2.6;
 /** Metres from the eye to the heir, where a cell is that size. */
 const FOCUS = 16.5;
 
-/** Drawn by the processor: SwiftShader, llvmpipe and Windows' basic driver. */
-export const drawsInSoftware = (gpu: string): boolean => /swiftshader|llvmpipe|softpipe|software|basic render/i.test(gpu);
+/** Drawn by the processor, and says so. A name that is hidden or unknown counts as a GPU: the quality steps see to it if it is slow. */
+export const drawsInSoftware = (gpu: string): boolean => /swiftshader|llvmpipe|microsoft basic render/i.test(gpu);
 
 function gpuName(renderer: WebGLRenderer): string {
 	const gl = renderer.getContext();

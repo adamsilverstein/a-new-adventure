@@ -65,6 +65,22 @@ const village = ROOMS.village.states.base;
 const pot = village.props.find((p) => p.kind === 'pot')!;
 const bankProp = village.props.find((p) => p.kind === 'bank')!;
 
+describe('an heir who stays home (#589)', () => {
+	it('banks the pouch and any coins still loose, and says nothing when there are none', async () => {
+		const { bus, ctx, kingdom, enter, of, state } = await setup();
+		enter('village');
+		bus.emit('bank:request', {});
+		expect(of('loot:banked')).toEqual([]);
+		ctx.run.pouch = 7;
+		bus.emit('breakable:smashed', { id: `village:${pot.id}`, kind: 'pot', roomId: 'village', position: { x: pot.x, y: 0.4, z: pot.z }, direction: { x: 1, y: 0, z: 0 } });
+		bus.emit('bank:request', {});
+		expect(of('loot:banked')).toEqual([{ amount: 7 + pot.loot!, bankTotal: 7 + pot.loot! }]);
+		expect(kingdom.get().bank).toBe(7 + pot.loot!);
+		expect(ctx.run.pouch).toBe(0);
+		expect(state().looseValue).toBe(0);
+	});
+});
+
 describe('loot', () => {
 	it('sprays coins from a smashed pot and magnets them into the pouch', async () => {
 		const { bus, ctx, position, step, enter, of, state } = await setup();
@@ -118,6 +134,17 @@ describe('loot', () => {
 		for (let i = 0; i < 8; i++) bus.emit('enemy:died', { id: `village:s.${i}`, kind: 'swarm', roomId: 'village', position: { x: i * 0.3, y: 0.75, z: 0 } });
 		step(120);
 		expect(state().looseValue).toBe(8);
+	});
+
+	it('pays half for an enemy rising danger added (#569)', async () => {
+		const { bus, step, enter, state, position } = await setup();
+		enter('mill-race');
+		position.set(-30, 0, 0);
+		const at = { x: 0, y: 0.85, z: 0 };
+		bus.emit('enemy:died', { id: 'mill-race:danger-1', kind: 'rusher', roomId: 'mill-race', position: at });
+		bus.emit('enemy:died', { id: 'mill-race:danger-2.0', kind: 'swarm', roomId: 'mill-race', position: at });
+		step(60);
+		expect(state().looseValue).toBe(2);
 	});
 
 	it('drops no coins for a slain guardian', async () => {

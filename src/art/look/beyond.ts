@@ -97,8 +97,8 @@ const MOST = 900;
 const SEA_Y = -13;
 /** Rows of treetops from the room outwards: how far out they start, how high they stand and how much mist lies over them. */
 const ROWS = [
-	{ from: 4.5, to: 11, top: -2.2 },
-	{ from: 9, to: 20, top: -4.6 },
+	{ from: 7, to: 13, top: -3.2 },
+	{ from: 11, to: 21, top: -5.2 },
 	{ from: 17, to: 34, top: -7 },
 ] as const;
 

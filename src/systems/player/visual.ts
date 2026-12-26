@@ -1,4 +1,5 @@
-import { buildHeir, type HeirClip, type HeirModel } from '@art/index';
+import { buildHeir, buildShield, strapToArm, type HeirClip, type HeirModel } from '@art/index';
+import type { HeirGift } from '@core/kingdom';
 import type { HeirLook } from '@core/types';
 import { type AnimationAction, BoxGeometry, DoubleSide, Group, LoopOnce, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
 
@@ -62,6 +63,9 @@ export class HeirVisual {
 	private model: HeirModel | null = null;
 	private material: MeshStandardMaterial | null = null;
 	private key = '';
+	/** The shield on the heir's arm (#589), and what it was drawn from. */
+	private shield: Mesh | null = null;
+	private shieldKey = '';
 	private idle: AnimationAction | null = null;
 	private walk: AnimationAction | null = null;
 	/** Walk playback rate per metre per second, for this heir's legs and gait. */
@@ -142,6 +146,24 @@ export class HeirVisual {
 		this.shots = { dash: pair('dash'), attack: pair('attack'), kneel: pair('kneel') };
 		this.oneShot = null;
 		this.fading = [];
+	}
+
+	/** The shield this heir was given, as worn as it is now. None once it has split. Call after `setLook()`. */
+	setShield(gift: HeirGift | null): void {
+		const key = gift && gift.left > 0 ? `${gift.tier}:${gift.left}` : '';
+		if (key === this.shieldKey) return;
+		this.dropShield();
+		if (!key || !gift || !this.model) return;
+		this.shieldKey = key;
+		this.shield = strapToArm(buildShield(gift.tier, gift.tier - gift.left));
+		this.model.rig.bones['LowerArm.L'].add(this.shield);
+	}
+
+	private dropShield(): void {
+		this.shield?.removeFromParent();
+		this.shield?.geometry.dispose();
+		this.shield = null;
+		this.shieldKey = '';
 	}
 
 	private play(clip: OneShotClip, reverse = false): void {
@@ -334,6 +356,7 @@ export class HeirVisual {
 	private disposeModel(): void {
 		if (!this.model) return;
 		this.stopOneShots();
+		this.dropShield();
 		this.upright.remove(this.model.group);
 		// Also frees the material copy from ownMaterial().
 		this.model.dispose();

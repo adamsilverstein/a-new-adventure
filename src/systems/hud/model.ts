@@ -29,11 +29,13 @@ export interface PouchState {
 	atRisk: boolean;
 }
 
+/** Near death: the pouch strains, and a hit is read out over anything else. */
+export const lowHealth = (hearts: number): boolean => hearts <= 1;
+
 export function pouchState(pouch: number, hearts: number): PouchState {
 	let tier = 0;
 	for (const min of POUCH_TIERS) if (pouch >= min) tier++;
-	const lowHealth = hearts <= 1;
-	return { tier: tier as PouchState['tier'], atRisk: tier >= 3 || (tier >= 1 && lowHealth) };
+	return { tier: tier as PouchState['tier'], atRisk: tier >= 3 || (tier >= 1 && lowHealth(hearts)) };
 }
 
 /** `grandmothers-boots` -> `Grandmothers boots`, for items with no registered name. */

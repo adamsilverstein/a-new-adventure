@@ -163,6 +163,8 @@ export interface RunRecord {
 	sessionRun: number;
 	generation: number;
 	heir: string;
+	/** The kingdom's danger level (#569, 0 to 3) as the run started and as it ended. Null in runs recorded before it. */
+	danger: { start: number; end: number } | null;
 	startedAt: string;
 	endedAt: string | null;
 	/** Active ms from run:started to run:ended (or the last activity). */
@@ -179,7 +181,8 @@ export interface RunRecord {
 	firstInputMs: number | null;
 	/**
 	 * After this run's death: whether the player pressed "Continue as <heir>" (`run:continue`), and
-	 * active ms from the death to the press. Null for runs that didn't end in a death.
+	 * active ms from the death to the press. Null for runs that didn't end in a death, or by staying home (#589),
+	 * where they count from that choice.
 	 */
 	continued: boolean | null;
 	deathToContinueMs: number | null;
@@ -187,6 +190,8 @@ export interface RunRecord {
 	sincePreviousDeathMs: number | null;
 	sincePreviousDeathToInputMs: number | null;
 	death: DeathRecord | null;
+	/** Coming home for good (#589). Absent in runs recorded before it. */
+	home?: HomeRecord;
 	loot: LootRecord;
 	counts: Counts;
 	/** Rooms in entry order; a room entered twice appears twice. */
@@ -213,6 +218,18 @@ export interface RunRecord {
 	distanceM: number;
 	/** Bounded log of notable events. */
 	timeline: TimelineEntry[];
+}
+
+export interface HomeRecord {
+	/** When the fire was lit for this heir, or null if they never had a reason to stop. */
+	offeredMs: number | null;
+	/** Times they were asked at the door, and times they chose one more room. */
+	asked: number;
+	wentOn: number;
+	/** Set when they stayed: when, the coins they brought home, and the shield's tier. */
+	stayed: { msIntoRun: number; coins: number; tier: number } | null;
+	/** Blows turned by the shield this heir was given. */
+	blowsTurned: number;
 }
 
 export interface DeathRecord {

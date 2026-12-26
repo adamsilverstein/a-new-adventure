@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { isAdded } from '@core/danger';
 import type { GameEvents } from '@core/events';
 import type { Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
@@ -12,11 +13,10 @@ import {
 	BANK_STREAM_MAX,
 	CHEST_LOOT,
 	DEFAULT_BREAKABLE_LOOT,
-	DEFAULT_ENEMY_LOOT,
-	ENEMY_LOOT,
 	MAGNET,
 	RELIC_RECOVER_RADIUS,
 	SPILL,
+	enemyLoot,
 } from './tuning';
 import { BankFx, FloatText, PouchSack, RelicMarker } from './visuals';
 
@@ -107,6 +107,12 @@ export function createLootSystem(): GameSystem {
 			floats.show(t('loot.banked', { amount }), { x: to.x, y: 2, z: to.z }, true);
 		}
 		ctx.bus.emit('fx:rumble', { strong: 0.15, weak: 0.5, durationMs: 220 });
+	}
+
+	/** Everything carried goes home with an heir who stays there for good (#589), loose coins too. */
+	function bankAll(): void {
+		ctx.run.pouch += coins.drain();
+		if (ctx.run.pouch > 0) bank();
 	}
 
 	function registerBank(id: RoomId, stateId: string): void {
@@ -300,6 +306,7 @@ export function createLootSystem(): GameSystem {
 					relicBonus = mods.relicBonus;
 				}),
 				c.bus.on('pouch:spend', spend),
+				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
 					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
@@ -311,7 +318,7 @@ export function createLootSystem(): GameSystem {
 					// Out of the lid and towards the camera, so the fountain reads.
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
-				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, ENEMY_LOOT[kind] ?? DEFAULT_ENEMY_LOOT, position)),
+				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
 				c.bus.on('player:damaged', ({ hearts, position }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;

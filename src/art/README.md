@@ -28,7 +28,7 @@ flowchart LR
 | `material(key, options?)`, `materials.<name>` | Shared, cached, flat-shaded materials. Never mutate one; clone it | world/, enemies/, loot/, story/ |
 | `gradient(geometry, bottom, top)` | Bakes a soft vertical gradient into vertex colours; draw with `materials.vertex` | kit pieces |
 | `createLights(scene)`, `applyLighting(scene, area)`, `LIGHTING` | Named lights (`sun`, `sky`) and per-area presets (`village`, `forest`) for sun, sky fill, background, fog and the heir rim | `core/renderer.ts`, world/ on area change |
-| `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
+| `@art/look/index`: `createSetPiecePainter(renderer)` | The painted set-piece look (D41, option A): `card(look, generation, aspect)` draws the heir's painted portrait, `hearth(fire, share, aspect)` draws the fireside where an old heir hands on a shield (`look/hearth.ts`, #589), `scene(scene, camera)` draws a frame through the 64-colour painted palette. Load it with a dynamic `import()` so it stays out of the first load | `core/setpiece.ts` (the generation card and the chest close-up) |
 | `@art/glyphs`: `controlGlyph(control, spellId?)`, `controlSvg(control, className, spellId?)`, `spellGlyph(spellId)`, `TouchControl` | The 24 px glyphs of the on-screen controls (stick, Attack, Dash, Use, Cast as its spell's glyph, and Map and Pause) and of the spells, as SVG markup filled with `currentColor`. No three and nothing from `@art/index`, so importing it adds nothing to a system's load | touch/ (its buttons), hud/ (touch hints, the spell glyph), settings/ (the menu footer on touch) |
 | `withRim(material)`, `RIM` | The warm fresnel rim as a shader patch with shared uniforms | anything that should read like the heir |
 
@@ -91,8 +91,9 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 - **Figures stay clear.** `withAir(material, 'figure')` gives enemies, guardians and villagers steady light, no dither and an edge light. Unlit see-through materials (warnings, exits, pins) get no mist and no contact shade.
 - **A material with its own `onBeforeCompile`** has to call `joinAtmosphere(material, shader)` in it and put `atmosphereKey(material)` in its cache key.
 - **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
-- **Without a GPU** (software drawing, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
 - **Motes** (`look/motes.ts`) are the pollen, falling leaves, fireflies and embers: one draw, moved in the shader from the air's clock. Each mood says how many. Fireflies keep to a room's edges, and reduced motion leaves only them, hanging still.
+- **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
+- **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 
@@ -104,7 +105,8 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 |---|---|
 | Ground | `ground(rect, style)` (grass, forest floor or flagstones, colour patches sampled in room space), `scatter` (tufts, flowers, ferns, mushrooms, leaves), `pit` (inward faces only, so it never shows outside the room) |
 | Village | `house`, `stoneWall`, `column`, `platform` (or a wattle hurdle when thin and tall), `fence`, `pot`, `crate`, `barrel`, `chest` (lid separate), `flagpole` (the family chest's banner), `bank`, `well`, `door` (frame and leaf), `plank`, `banner`, `tent`, `stall`, `slab`, `shelf`, `trough`, `billets` and `mallet` (left by a door), `signpost` and `signArm`, `forestGate`, `crackedWall` and `wallRemains`, `sealSlab` |
-| Nature | `tree`, `grove` (fills a block), `treeLine` (forest boundary), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
+| Family shield | `buildShield(tier, spent)` and `strapToArm(mesh)` (`shield.ts`, #589): plain boards, then an iron rim, then painted quarters. player/ straps it to the heir |
+| Nature | `tree`, `grove` (fills a block), `treeLine` (wooded boundary, with a landmark if asked), `woods` (what stands beyond a room's boundaries), `thicket`, `bramble`, `rock`, `rockPile`, `stones`, `stump`, `rottenLog`, `log`, `campfire`, `woodpile` |
 | Forest set pieces | `standingStone`, `outcrop`, `planks`, `banks` (pebbles and reeds round water), `shrine` and `sealStone` (glow part separate, to pulse), `stashChest` (open on top) and `stashLid` (hinges at `STASH_HINGE`) |
 
 Stone and wood are built from two sets of parts, so new pieces should start there:
@@ -123,9 +125,13 @@ The village's structures live in `kit/buildings/`, built from a few shared parts
 - A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
 - `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
 
+Trees and bushes come in kinds, in `kit/trees.ts`: `addSpecies` draws one of `SPECIES` (round, oak, birch, cedar, poplar, alder, apple, fir, spire, scots, snag) and `addShrub` one of `BUSHES`. `grove`, `treeLine` and `thicket` take a habitat, `{ region, wild }`, which picks the kinds that grow there; world/ passes `wildness(roomId)`, 0 at the village to 1 at the end of the river. The further out, the cooler the leaves and the more moss, ivy, lichen and dead wood. A block's id can name its kind (`oak-nw`, `apple-3`, `alder-s`). Tell a new kind apart by its outline from above, then by colour.
+
+`kit/landmarks.ts` has the big pieces a room is known by (a hollow oak, an arch, a crag, giant toadstools, a heron's nest, a boat's ribs). They stand in a tall boundary with a `side`, over the boundary's own collider and never further into the room (tested). `LANDMARKS` in `world/wildness.ts` says which room has which.
+
 Everything leafy is built from `kit/foliage.ts`: `addClump` (a dark core shingled with folded leaves), `addTrunk` (ridged bark and roots), `limb`, `addPineBoughs`, `addBriar`, and the tufts and ferns of `scatter`. Its leaves are single-sided and face outwards, so a shape that will be seen from behind needs `materials.cloth`. A forest room has about 80 m of `treeLine` at up to 300 triangles a metre (tested), drawn twice with shadows, so spend detail on single trees (`rich`) before boundaries.
 
-Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. `pot`, `crate` and `barrel` each come in three kinds, picked by the seed. Budget: under 900 triangles for a thing the heir breaks, 3,000 for a chest (tested).
+Props are joined from the parts in `kit/joinery.ts`: `board` (a plank, strap or dressed stone with a paler worn edge), `stud` (rivets and nails), `turned` and `hoop` (pots, barrels), `quilted` (linings) and `convex` / `prism` for anything else flat-faced. The seed picks one of eight kinds of `pot`, six of `crate` and eight of `barrel`: three plain ones each, and the rest from `kit/vessels.ts`. Every kind fits the same collider, and the habitat picks its clay, its load and how weathered and overgrown it is. A crate with `userData.open` has no lid, so it cracks along its top rails. Budget: under 900 triangles for a plain thing the heir breaks near home, 1,500 for any kind anywhere, 3,000 for a chest (tested).
 
 ### Loot (`loot.ts`)
 
@@ -156,19 +162,33 @@ Build a new one with `Figure` (`villagers/figure.ts`), in `grownups.ts` or `chil
 - Keep red capes for the family, and leave villagers without an outline, which is for enemies.
 - Budget: 3,700 triangles (tested), one draw call.
 
+### The living ground (`kit/living/`, [#578](https://github.com/adamsilverstein/a-new-adventure/issues/578))
+
+Outdoor floors, what grows on them and the water. Built fresh for each room and disposed with it, unlike the cached kit pieces.
+
+| File | What |
+|---|---|
+| `field.ts` | `groundField(layout)`: wear, mud, shade, edge and growth on a 0.25 m grid. Paths are routed between the exits and round what blocks them. Same seed, same ground |
+| `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
+| `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
+| `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `clippings.ts` | The pool of cut blades |
+| `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
+
+`art/wind.ts` holds the one wind they share. world/ alone calls `advanceWind`; anything else that should move with it binds `WIND` and uses `windGust()` from `WIND_GLSL`. `windStrength` is 0 for reduced motion, which stills grass and water alike.
+
 ### The river kit (`kit/river/`, [#266](https://github.com/adamsilverstein/a-new-adventure/issues/266))
 
 Same rules as the kit above, but **not** exported from `@art/index` or `kit/index`: the river loads after the title card (M3a definition of done), so world/ imports it on demand. A test fails if either index starts importing it.
 
 ```ts
-const { riverKit, animateWater } = await import('@art/kit/river/index');
-const stream = riverKit.water({ w: 8, d: 3, seed });   // { group, flow }
-// each frame: animateWater(stream, t)
+const { riverKit } = await import('@art/kit/river/index');
+const piece = riverKit.water({ w: 8, d: 3, seed });   // { group, along, stones }
 ```
 
 | Piece | Notes |
 |---|---|
-| `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, flow }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Paler margin, broken froth at the banks; `flow` is the current's faint streaks, slid by `animateWater` and looping every `FLOW_PERIOD`. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river; the current then runs between banked ends and never slides out past an open one. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
+| `water({ w, d, along?, shallow?, depth?, burnt?, banks?, stones? })` | `{ group, along, stones }`. Surface below the floor (`WATER_LEVEL`: -0.22 open, -0.1 ford) inside a dark inward-facing earth lip, so cut the ground round it like a pit. Drawn by `streamMaterial` (see The living ground), which needs `along` (the current's axis) and `stones` for its map. `banks` lists the stretches of edge that meet dry ground (default all four sides): leave out an edge another piece of water continues past, so joined pieces read as one river. `shallow` shows ford stones (`stones` scales how many); `burnt` floats ash. 2 draw calls |
 | `sandbar` | Silt bar for a `silted` state: rippled sand, driftwood, pebbles, reeds |
 | `reeds`, `willow`, `willows` | Reed beds with cattails and plumes (an `overgrown` channel), a weeping willow of arching fronds and leafy strands, or willows filling a block. `burnt`: black stubble with embers, bare boughs |
 | `mill({ w, d, h, burnt? })` | `{ group, wheel }`. Coursed stone and a timber frame under shingles, an overshot wheel and flume on the +z face over the race (turn `wheel.rotation.x`). Burnt: bare rafters, paddles missing |
@@ -190,7 +210,7 @@ npm run art:heir        # the heir close up in every clip, at three ages, to che
 npm run art:village     # the real game's village at 1280x720, with the three heirs standing in it
 npm run art:kit         # every kit piece, with meshes and triangles
 KIT_SET=river npm run art:kit -- <outDir>        # the river kit only
-KIT_SET=plants npm run art:kit -- <outDir>       # trees, bushes and scatter, burnt ones too
+KIT_SET=plants npm run art:kit -- <outDir>       # every kind of tree and bush, landmarks, boundaries and scatter, burnt ones too
 KIT_SET=props KIT_ZOOM=1.6 npm run art:kit -- <outDir>     # props and loot, chests shut and open
 KIT_SET=enemies KIT_ZOOM=2.6 npm run art:kit -- <outDir>   # the enemies, outlined as in play, close up
 KIT_SET=guardians KIT_ZOOM=2 npm run art:kit -- <outDir>   # the stag, the fawn and the troll in the beats of their fights

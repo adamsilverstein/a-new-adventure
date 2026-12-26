@@ -1,5 +1,11 @@
 import type { Team, Vec3 } from '@core/types';
 
+/**
+ * The lightest hit, in hearts, that the family shield turns (#589). Lighter ones (a swarm's nip, the
+ * old stag's and the troll's sweeps) slip past it and hurt as usual, so a crowd of small bites can't wear it away.
+ */
+export const SHIELD_MIN = 0.5;
+
 /** Seconds the heir can't be hurt after taking a hit. */
 export const HURT_IFRAMES = 1;
 /** Damage and knockback of dashing into a breakable. */

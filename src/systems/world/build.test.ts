@@ -6,12 +6,17 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { MemoryStorage } from '@core/storage';
 import { kit } from '@art/kit/index';
+import { finish } from '@art/kit/living/field';
+import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
 import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
+import { floorPlan, groundInput } from './floor-plan';
+import { prepareGround } from './living';
 import { createMaterials } from './materials';
 import { ROOMS } from './rooms';
+import { LANDMARKS } from './wildness';
 
 const physics = await createPhysics();
 const mats = createMaterials();
@@ -31,6 +36,13 @@ const shown = (o: Object3D): Mesh[] => {
 	const out: Mesh[] = [];
 	o.traverseVisible((c) => c instanceof Mesh && out.push(c));
 	return out;
+};
+
+/** The landmark standing in a boundary, if it has one. */
+const landmarkOf = (o: Object3D): unknown => {
+	let found: unknown;
+	o.traverse((c) => (found ??= c.userData.landmark));
+	return found;
 };
 
 describe('buildRoom', () => {
@@ -76,6 +88,17 @@ describe('buildRoom', () => {
 		make.mockRestore();
 	});
 
+	it('gives every landmark a room names a wall long enough for it', () => {
+		const missing: string[] = [];
+		for (const [roomId, named] of Object.entries(LANDMARKS)) {
+			const { room } = build(roomId);
+			const stood = room.group.children.map(landmarkOf);
+			room.dispose();
+			for (const landmark of named ?? []) if (landmark && !stood.includes(landmark)) missing.push(`${roomId} ${landmark}`);
+		}
+		expect(missing).toEqual([]);
+	});
+
 	it('draws a stump as wide as its block, and the castle gate as a portcullis', () => {
 		const stump = vi.spyOn(kit, 'stump');
 		build('woodcutter-camp', 'cleared').room.dispose();
@@ -87,6 +110,38 @@ describe('buildRoom', () => {
 		vi.restoreAllMocks();
 	});
 
+	it('gives outdoor rooms living ground and leaves flagstones alone', () => {
+		const camp = build('woodcutter-camp').room;
+		for (let i = 0; i < 1000 && !camp.living!.stats().grown; i++) camp.living!.step(1 / 60, 1 / 60, []);
+		expect(camp.living!.stats().plants).toBeGreaterThan(200);
+		expect(camp.stream).toBeNull();
+		camp.dispose();
+		const cellar = build('cellar').room;
+		expect(cellar.living).toBeNull();
+		cellar.dispose();
+	});
+
+	it('has the ground of a room ready once the room next door has worked it out', () => {
+		for (const [id, wet] of [['woodcutter-camp', false], ['reed-shallows', true], ['ruined-bridge', true]] as const) {
+			const def = ROOMS[id]!;
+			const input = groundInput(def, def.states.base, floorPlan(def, def.states.base, 'base', wet), wet)!;
+			const ahead = finish(prepareGround(input));
+			const { room } = build(id);
+			// The very same facets, so nothing was worked out twice and nothing can look different.
+			const floor = room.group.getObjectByName('living:ground') as Mesh;
+			expect(floor.geometry.getAttribute('position').array, id).toBe(ahead.laid.position);
+			room.dispose();
+		}
+	});
+
+	it('knows a river room\'s water from its banks', () => {
+		const { room } = build('reed-shallows');
+		const wet = ROOMS['reed-shallows']!.states.base.blocks.find((b) => b.kind === 'water')!;
+		expect(room.stream!.wet(wet.x, wet.z)).toBe(true);
+		expect(room.stream!.wet(ROOMS['reed-shallows']!.spawn.x, ROOMS['reed-shallows']!.spawn.z)).toBe(false);
+		room.dispose();
+	});
+
 	// The models are drawn in code from each block's size, so a state nobody has walked into can still throw or
 	// fold a mesh into NaN: all of them, not only the base ones the e2e walks through.
 	const everyState = Object.entries(ROOMS).flatMap(([id, def]) => Object.keys(def.states).map((stateId) => [id, stateId] as const));
@@ -96,26 +151,26 @@ describe('buildRoom', () => {
 		const meshes = shown(room.group);
 		expect(meshes.length).toBeGreaterThan(0);
 		const broken = meshes.filter((m) => {
-			// Only the current's streaks may be empty: a short stretch between open ends has no room for one.
-			if (m.name === 'kit:water:flow' && !m.geometry.getAttribute('position')?.count) return false;
 			m.geometry.computeBoundingSphere();
 			return !(m.geometry.boundingSphere!.radius > 0 && Number.isFinite(m.geometry.boundingSphere!.radius));
 		});
 		expect(broken.map((m) => `${m.parent?.name}/${m.name}`)).toEqual([]);
 		// Rooms are centred on the origin. Every piece stands inside the walls, whose own centres are half a wall
-		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them.
+		// further out, and nothing drawn (a hedge's leaves, the current behind its bank) reaches 2 m past them. A landmark
+		// leans out over its wall, and the woods beyond are all outside.
+		const reach = (o: Object3D) => (o.name === 'woods' ? WOODS_REACH + 1.5 : landmarkOf(o) ? 4.2 : 2);
 		const past = (x: number, z: number) => Math.max(Math.abs(x) - width / 2, Math.abs(z) - depth / 2);
 		const strays = room.group.children.filter((c) => {
 			const box = new Box3().setFromObject(c);
 			const drawn = box.isEmpty() ? 0 : Math.max(past(box.min.x, box.min.z), past(box.max.x, box.max.z));
 			// Written as "not within", so a NaN counts as a stray.
-			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= 2);
+			return !(past(c.position.x, c.position.z) <= (c.name.startsWith('wall:') ? 0.251 : 0.001) && drawn <= reach(c));
 		});
 		expect(strays.map((c) => c.name)).toEqual([]);
 		room.dispose();
 	});
 
-	it('shows no crack on a crate until it is hit, then marks its front and its lid', () => {
+	it('shows no crack on a crate until it is hit, then marks its front and its top', () => {
 		const { room, ctx } = build('cellar');
 		const crates = ROOMS.cellar!.states.base.props.filter((p) => p.kind === 'crate');
 		expect(crates.length).toBeGreaterThan(0);
@@ -128,8 +183,8 @@ describe('buildRoom', () => {
 			target.onHit!({} as never);
 			obj.updateWorldMatrix(true, true);
 			const boxes = cracks().map((m) => new Box3().setFromObject(m));
-			// The lid's boards lie at 0.84 m, its battens at 0.88.
-			expect(boxes.some((b) => b.min.y > 0.8 && b.max.y > 0.88), `${id} lid`).toBe(true);
+			// The lid's boards lie at 0.84 m, its battens at 0.88, an open one's rails at 0.85.
+			expect(boxes.some((b) => b.min.y > 0.8 && b.max.y > 0.88), `${id} top`).toBe(true);
 			expect(boxes.some((b) => b.max.y - b.min.y > 0.5), `${id} side`).toBe(true);
 		}
 		room.dispose();

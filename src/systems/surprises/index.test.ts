@@ -20,7 +20,8 @@ function setup(storage = new MemoryStorage()) {
 	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) };
 	entities.damageables.add(heir);
 	const system = createSurprisesSystem();
-	system.init({ bus, entities, kingdom, debug: new Debug() } as unknown as GameContext);
+	const time = { speed: 1 };
+	system.init({ bus, entities, kingdom, time, debug: new Debug() } as unknown as GameContext);
 	const log: string[] = [];
 	bus.on('surprise:warned', () => log.push('warned'));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
@@ -34,6 +35,7 @@ function setup(storage = new MemoryStorage()) {
 	return {
 		log,
 		bus,
+		time,
 		heir,
 		kingdom,
 		entities,
@@ -52,7 +54,7 @@ function setup(storage = new MemoryStorage()) {
 /** Walk far enough that the next room may hold it, then into that room. */
 function walkTo(g: ReturnType<typeof setup>, last = 'mushroom-ring') {
 	const { seed, generation } = g.kingdom.get();
-	for (let i = 0; i < roomsBefore(seed, generation); i++) g.enter(i % 2 ? 'fallen-oak' : 'thorn-maze');
+	for (let i = 0; i < roomsBefore(seed, generation); i++) g.enter(i % 2 ? 'woodcutter-camp' : 'thorn-maze');
 	expect(g.log).toEqual([]);
 	g.enter(last);
 }
@@ -83,7 +85,7 @@ describe('an ambush', () => {
 		g.run(2);
 		const again = setup(storage);
 		for (let i = 0; i < 12; i++) {
-			again.enter(i % 2 ? 'fallen-oak' : 'mushroom-ring');
+			again.enter(i % 2 ? 'woodcutter-camp' : 'mushroom-ring');
 			again.run(2);
 		}
 		expect(again.log).toEqual([]);
@@ -95,8 +97,8 @@ describe('an ambush', () => {
 			again.run(2);
 		}
 		expect(again.log).toEqual([]);
-		again.enter('fallen-oak');
-		again.run(1.6);
+		again.enter('woodcutter-camp');
+		again.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
 		expect(again.log).toEqual(['warned', 'shut']);
 	});
 
@@ -111,7 +113,7 @@ describe('an ambush', () => {
 		g.run(2);
 		expect(g.log).toEqual([]);
 		g.heir.health = 3;
-		g.run(1.6);
+		g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
 		expect(g.log).toEqual(['warned', 'shut']);
 	});
 
@@ -122,8 +124,8 @@ describe('an ambush', () => {
 		expect(g.log.slice(-2)).toEqual(['open', 'over']);
 		const h = setup();
 		walkTo(h);
-		h.run(1.6);
-		h.enter('fallen-oak');
+		h.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		h.enter('woodcutter-camp');
 		expect(h.log).toEqual(['warned', 'shut', 'open', 'over']);
 	});
 
@@ -155,9 +157,96 @@ describe('an ambush', () => {
 		const h = setup();
 		walkTo(h);
 		h.run(SURPRISE.quiet + 0.1);
-		h.enter('fallen-oak');
+		h.enter('woodcutter-camp');
 		expect(h.log).toEqual(['warned']);
-		h.run(2);
+		h.run(SURPRISE.quiet + SURPRISE.dread + SURPRISE.warning + 0.2);
 		expect(h.log).toEqual(['warned', 'warned', 'shut', 'wave 2']);
+	});
+
+	const upTo = (g: ReturnType<typeof setup>, what: string) => {
+		for (let t = 0; t < 10 && !g.log.includes(what); t += 0.05) g.run(0.05);
+		expect(g.log).toContain(what);
+	};
+
+	it('holds its breath through a cutscene, whether that starts before the slam or after it', () => {
+		for (const last of ['warned', 'shut']) {
+			const g = setup();
+			walkTo(g);
+			upTo(g, last);
+			const before = [...g.log];
+			g.bus.emit('cinematic:started', { id: 'seal' });
+			g.run(6);
+			expect(g.log, `after ${last}`).toEqual(before);
+			g.bus.emit('cinematic:ended', { id: 'seal' });
+			g.run(SURPRISE.dread + SURPRISE.warning + 0.2);
+			expect(g.log.at(-1), `after ${last}`).toBe('wave 2');
+		}
+	});
+
+	it('does not begin during a cutscene or the card between lives', () => {
+		const g = setup();
+		walkTo(g);
+		g.bus.emit('cinematic:started', { id: 'stash' });
+		g.run(3);
+		g.bus.emit('generation:started', { generation: 1, heirName: 'A', changedRooms: [] });
+		g.bus.emit('cinematic:ended', { id: 'stash' });
+		g.run(3);
+		expect(g.log).toEqual([]);
+		g.bus.emit('intro:finished', { generation: 1 });
+		g.run(1);
+		expect(g.log).toEqual(['warned']);
+	});
+
+	it('lets the heir go if they fall below two hearts before a wave is due', () => {
+		const g = setup();
+		walkTo(g);
+		upTo(g, 'shut');
+		g.heir.health = 1;
+		g.run(2);
+		expect(g.log).toEqual(['warned', 'shut', 'open', 'over']);
+
+		const h = setup();
+		walkTo(h);
+		upTo(h, 'wave 2');
+		h.heir.health = 1;
+		h.clear();
+		h.run(2);
+		expect(h.log).toEqual(['warned', 'shut', 'wave 2', 'open', 'over']);
+	});
+
+	it('counts its limit in real seconds, whatever the game speed', () => {
+		const g = setup();
+		g.time.speed = 0.5;
+		walkTo(g);
+		upTo(g, 'wave 2');
+		// Half a game second passes in each real one.
+		g.run(SURPRISE.limit / 2 - 3);
+		expect(g.log.at(-1)).toBe('wave 2');
+		g.run(3);
+		expect(g.log.slice(-2)).toEqual(['open', 'over']);
+	});
+
+	it('opens the doors when nobody has come near the heir for a while, unless someone is attacking from afar', () => {
+		for (const shooting of [false, true]) {
+			const g = setup();
+			walkTo(g);
+			upTo(g, 'wave 2');
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy') d.position = () => ({ x: 9, y: 0, z: 9 });
+			for (let t = 0; t < SURPRISE.idle + 2; t++) {
+				if (shooting) g.bus.emit('enemy:telegraph', { id: 'a', position: { x: 9, y: 0, z: 9 }, durationMs: 600 } as never);
+				g.run(1);
+			}
+			expect(g.log.includes('open'), `shooting ${shooting}`).toBe(!shooting);
+		}
+	});
+
+	it('works on a save from before there were surprises', () => {
+		const storage = new MemoryStorage();
+		const old = setup(storage);
+		old.kingdom.update((k) => void delete k.systems.surprises);
+		old.kingdom.save();
+		const g = setup(storage);
+		walkTo(g);
+		upTo(g, 'shut');
 	});
 });

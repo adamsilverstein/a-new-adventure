@@ -12,13 +12,18 @@ export const SURPRISE = {
 	doorGap: 2.8,
 	/** Seconds of quiet in the cleared room, then of dread before the doors slam, then to the first wave, and between waves. */
 	quiet: 0.3,
-	dread: 1.1,
+	dread: 1.5,
+	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
+	hush: 0.5,
 	warning: 0.5,
 	between: 1,
 	/** Seconds left alone after a chest, a shrine or a gift, to read what it was. */
 	reading: 7,
-	/** The doors open after this long whatever happens, so nothing can lock an heir in. */
+	/** The doors open after this long whatever happens, so nothing can lock an heir in: real seconds, at any game speed, while the game isn't paused. */
 	limit: 90,
+	/** And after this long with no enemy near the heir or attacking them, counted the same way. */
+	idle: 20,
+	near: 4,
 	/** Hearts back for seeing it through. */
 	heal: 1,
 } as const;
@@ -38,6 +43,8 @@ export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 	const state = room?.states[stateId] ?? room?.states.base;
 	if (!room || !state || (room.area !== 'forest' && room.area !== 'river')) return false;
 	if (room.gentle || room.onboarding || state.npcs?.length) return false;
+	// Breaking a seal and taking a stash hold the heir on their knees.
+	if (Object.values(room.states).some((s) => s?.props.some((p) => p.kind === 'seal-stone' || p.kind === 'stash-chest'))) return false;
 	return !Object.values(room.states).some((s) => s?.spawns.some((e) => e.kind === 'guardian' || e.kind === 'tank'));
 }
 

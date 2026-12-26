@@ -37,8 +37,10 @@ const LEAF_LIFE = 1.1;
 const LEAF_COLOURS = [0x4d7a3a, 0x6f9a45, 0x33592f, 0x9aa84a].map((c) => new Color(c));
 const EYES = 8;
 const EYE_HEIGHT = 1.05;
+/** Clear space round the heir on screen, metres: no wing covers them. Half a bird's span more, since it is its middle that is steered. */
+const CLEAR = 1.5 + 0.6;
 /** An eye's glow, metres across from its middle, and the share of that which is the eye itself. */
-const GLOW = 0.5;
+const GLOW = 0.62;
 const IRIS = 0.24;
 
 interface Bird {
@@ -131,12 +133,27 @@ export function createStage(ctx: GameContext): Stage {
 	const heading = new Euler();
 	const forward = new Vector3(0, 0, 1);
 	const along = new Vector3();
+	const view = new Vector3();
+	const off = new Vector3();
 
 	/** On the way from its perch to the sky, `k` from 0 to 1. */
 	const place = (b: Bird, k: number, out: Vector3) => {
 		const u = 1 - k;
 		return out.set(0, 0, 0).addScaledVector(b.perch, u * u).addScaledVector(b.bend, 2 * u * k).addScaledVector(b.to, k * k);
 	};
+
+	/** Steer a point out of the way of the heir as the camera sees them. */
+	function keepOff(p: Vector3): void {
+		const heir = ctx.entities.player?.position;
+		if (!heir) return;
+		ctx.camera.getWorldDirection(view);
+		off.set(p.x - heir.x, p.y - 0.8, p.z - heir.z);
+		off.addScaledVector(view, -off.dot(view));
+		const far = off.length();
+		if (far >= CLEAR) return;
+		if (far < 1e-3) off.set(1, 0, 0);
+		p.addScaledVector(off.normalize(), CLEAR - far);
+	}
 
 	function drawBirds(dt: number): void {
 		if (!flight) return;
@@ -153,6 +170,8 @@ export function createStage(ctx: GameContext): Stage {
 			const k = back ? (1 - run) ** 1.6 : run ** 1.35;
 			place(b, k, at);
 			place(b, Math.min(1, k + 0.02), next);
+			keepOff(at);
+			keepOff(next);
 			along.subVectors(next, at).multiplyScalar(back ? -1 : 1);
 			heading.set(-Math.atan2(along.y, Math.hypot(along.x, along.z)) * 0.5, Math.atan2(along.x, along.z), 0, 'YXZ');
 			const gone = run <= 0 || run >= 1;
@@ -196,7 +215,7 @@ export function createStage(ctx: GameContext): Stage {
 			// They open slowly, and blink once.
 			const open = Math.min(1, watched / 0.22) * (!motion?.matches && Math.abs(watched - w.blink) < 0.07 ? 0.1 : 1);
 			for (const s of [-1, 1]) {
-				at.set(w.at.x, EYE_HEIGHT, w.at.z).addScaledVector(side, s * 0.2);
+				at.set(w.at.x, EYE_HEIGHT, w.at.z).addScaledVector(side, s * 0.24);
 				q.copy(ctx.camera.quaternion).multiply(flap.setFromAxisAngle(forward, s * 0.38));
 				glow.setMatrixAt(i * 2 + (s > 0 ? 1 : 0), m.compose(at, q, size.set(1, open, 1)));
 			}

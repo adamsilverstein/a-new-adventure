@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, fitsAmbush, type Ambusher } from '../world/rooms';
 import { SURPRISE, mayAmbush, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 
@@ -16,6 +16,10 @@ interface Ambush {
 	/** The doors have slammed. Until then it is only a feeling, and an heir who walks out has escaped it. */
 	shut: boolean;
 	age: number;
+	/** The birds have gone up. */
+	flown: boolean;
+	/** Real seconds since an enemy was near the heir or attacked them. */
+	alone: number;
 }
 
 /**
@@ -33,6 +37,9 @@ export function createSurprisesSystem(): GameSystem {
 	let reading = 0;
 	/** Game time since the last frame. */
 	let passed = 0;
+	/** Cutscenes now running, and the card between two lives. `controllable` stays true through both. */
+	const cinematics = new Set<string>();
+	let card = false;
 
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
@@ -43,6 +50,10 @@ export function createSurprisesSystem(): GameSystem {
 
 	const stateOf = (roomId: RoomId) => ctx.kingdom.room(roomId).stateId;
 	const foesLeft = (roomId: RoomId) => ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+
+	/** Whether the heir can't act, so nothing may start or come nearer. */
+	const held = () => card || cinematics.size > 0 || !ctx.entities.player?.controllable;
+	const fit = () => (ctx.entities.damageables.get('player')?.health ?? 0) >= SURPRISE.hearts;
 
 	const here = () => ctx.entities.player?.position ?? { x: 0, z: 0 };
 
@@ -62,10 +73,9 @@ export function createSurprisesSystem(): GameSystem {
 	/** The dread: birds go up, the grass leans in, eyes open in the hedge and the edges darken. */
 	function spring(roomId: RoomId): void {
 		armed = null;
-		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], shut: false, age: 0 };
+		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], shut: false, age: 0, flown: false, alone: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
-		stage?.birds('away', here(), ROOMS[roomId]!.size);
 		ctx.bus.emit('surprise:warned', { event: 'ambush', roomId, seconds: SURPRISE.dread });
 	}
 
@@ -114,24 +124,38 @@ export function createSurprisesSystem(): GameSystem {
 	/** Whether the doors may slam: the room is quiet, and the heir well inside it, doing nothing else and fit to fight. */
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
-		const body = ctx.entities.damageables.get('player');
-		if (!player?.controllable || reading > 0 || !body || body.health < SURPRISE.hearts || !ROOMS[roomId] || foesLeft(roomId)) return false;
+		if (!player || held() || reading > 0 || !fit() || !ROOMS[roomId] || foesLeft(roomId)) return false;
 		return !byDoor(roomId, player.position) && !busy(roomId, player.position);
 	}
 
+	/** Whether anyone in the room is near enough for a fight. */
+	const pressed = (a: Ambush) =>
+		ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === a.roomId && d.health > 0 && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
+
 	function step(a: Ambush, dt: number): void {
-		a.age += dt;
-		if (a.age >= SURPRISE.limit) return end(false);
+		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
+		const real = dt / (ctx.time?.speed || 1);
+		a.age += real;
+		a.alone = a.wait !== null || pressed(a) ? 0 : a.alone + real;
+		if (a.age >= SURPRISE.limit || a.alone >= SURPRISE.idle) return end(false);
 		if (a.wait === null) {
 			if (foesLeft(a.roomId)) return;
 			if (++a.wave >= AMBUSH_WAVES[a.level]!.length) return end(true);
 			return lurk(a, SURPRISE.between);
 		}
+		if (held()) return;
 		a.wait -= dt;
+		if (!a.shut && !a.flown && a.wait <= SURPRISE.dread - SURPRISE.hush) {
+			a.flown = true;
+			stage?.birds('away', here(), ROOMS[a.roomId]!.size);
+		}
 		const player = ctx.entities.player;
 		// Running for a way out brings the planks down in front of them.
+		if (!a.shut && !fit()) return end(false);
 		if (!a.shut && (a.wait <= 0 || (player && byDoor(a.roomId, player.position)))) return slam(a);
 		if (a.wait > 0) return;
+		// Hurt since, by a bolt still in the air, say: nobody close to death fights this.
+		if (!fit()) return end(false);
 		a.wait = null;
 		stage?.eyes([]);
 		for (const { from, x, z } of a.next) {
@@ -169,6 +193,16 @@ export function createSurprisesSystem(): GameSystem {
 				end(false);
 			});
 			c.bus.on('player:died', () => end(false));
+			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
+			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
+			// One cut short by a death never sends its end.
+			c.bus.on('run:started', () => cinematics.clear());
+			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
+			c.bus.on('intro:finished', () => (card = false));
+			// A caster keeps its distance, and is a fight all the same.
+			const attacked = () => void (ambush && (ambush.alone = 0));
+			c.bus.on('enemy:telegraph', attacked);
+			c.bus.on('player:damaged', attacked);
 			const read = () => void (reading = SURPRISE.reading);
 			c.bus.on('chest:opened', read);
 			c.bus.on('item:granted', read);
@@ -185,7 +219,10 @@ export function createSurprisesSystem(): GameSystem {
 			if (ambush) return step(ambush, dt);
 			if (!armed) return;
 			quiet = ready(armed) ? quiet + dt : 0;
-			if (quiet >= SURPRISE.quiet) spring(armed);
+			if (quiet < SURPRISE.quiet) return;
+			if (fitsAmbush(ROOMS[armed]!, stateOf(armed), here())) spring(armed);
+			// Look again in a moment: they may walk off the islet.
+			else quiet = 0;
 		},
 		frame() {
 			stage?.frame(passed);

@@ -1,17 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
-import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf } from '../world/rooms';
+import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
+import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush, roomsBefore } from './rules';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
 describe('where an ambush may spring', () => {
-	it('is never the village, a teaching or gentle room, or one with a guardian, a tank or people in it', () => {
+	it('is never the village, a teaching or gentle room, or one with a guardian, a tank, people, a seal or a stash in it', () => {
 		expect(new Set(places.map((p) => p.room.area))).toEqual(new Set(['forest', 'river']));
 		for (const { room, s } of places) {
 			expect(room.gentle || room.onboarding).toBeFalsy();
 			expect(room.states[s]!.npcs ?? []).toEqual([]);
+			expect(['seal-stone', 'river-seal', 'old-shrine']).not.toContain(room.id);
 			expect(room.states[s]!.spawns.some((e) => e.kind === 'guardian' || e.kind === 'tank')).toBe(false);
 		}
 	});
@@ -39,6 +41,19 @@ describe('the waves', () => {
 						}
 					}),
 				);
+			}
+		}
+	});
+
+	it('comes over ground an enemy can walk to the heir on, wherever it may spring', () => {
+		for (const { room, s } of places) {
+			const state = room.states[s]!;
+			const stands = floorSpots(room, state).filter((_, i) => i % 150 === 0);
+			const sprung = stands.filter((heir) => fitsAmbush(room, s, heir));
+			expect(sprung.length, `${room.id}/${s}`).toBeGreaterThan(0);
+			for (const heir of sprung) {
+				const ground = new Set(floorSpots(room, state, heir).map((p) => `${p.x},${p.z}`));
+				for (const e of ambushWave(room, s, 3, 0, heir, 5)) expect(ground.has(`${e.x},${e.z}`), `${room.id}/${s}`).toBe(true);
 			}
 		}
 	});

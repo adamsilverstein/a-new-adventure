@@ -27,8 +27,8 @@ export function wreck(seed = 1): Group {
 	const rng = p.rng;
 	const at = (i: number) => (i / STATIONS) * 2 - 1;
 	const inside = (t: number): Point => [t * HALF, 0.7, 0];
-	const WOOD = [0x4a3324, 0x5b402c, 0x3f2c20, 0x644a34];
-	const TOP = [0x7c6148, 0x8d7052, 0x6e5a44, 0x7f7a52];
+	const WOOD = [0x6b4c36, 0x7d5a3f, 0x5c4231, 0x876649];
+	const TOP = [0x9a7a5a, 0xab8a66, 0x8a7154, 0x9a9464];
 	for (const side of [-1, 1]) {
 		for (let s = 0; s < STRAKES; s++) {
 			for (let i = 0; i < STATIONS; i++) {
@@ -57,18 +57,18 @@ export function wreck(seed = 1): Group {
 		for (const side of [-1, 1]) {
 			const tall = side < 0 ? 1.04 : 0.62 + rng.next() * 0.55;
 			const pts = [0.02, 0.3, 0.62, tall].map((k) => hullAt(t, Math.min(k, 1.12), side, -0.05));
-			p.add(limb(pts, 0.085, 0.055, 4, 5), { color: 0x4a3626, top: 0x9a7e5e });
+			p.add(limb(pts, 0.085, 0.055, 4, 5), { color: 0x735439, top: 0xb39470 });
 		}
 		if (i % 2) p.add(board(rng, 1.5, 0.07, 0.2, 0.2), { color: 0x4a3626, top: 0x7a6248, at: [t * HALF, 0.02, 0], rot: [0, Math.PI / 2, 0] });
 	}
 	// Keel, stem and stern posts.
 	p.add(limb([[-HALF - 0.1, 0.02, 0], [0, -0.16, 0], [HALF - 0.05, 0.05, 0]], 0.11, 0.1, 6, 5), { color: 0x3a281c, top: 0x5c4632 });
-	p.add(limb([[HALF - 0.2, 0, 0], [HALF + 0.12, 0.7, 0], [HALF + 0.2, 1.5, 0], [HALF - 0.12, 1.95, 0], [HALF - 0.4, 1.8, 0]], 0.13, 0.05, 8, 6), { color: 0x4a3324, top: 0xa8875c });
+	p.add(limb([[HALF - 0.2, 0, 0], [HALF + 0.12, 0.7, 0], [HALF + 0.2, 1.5, 0], [HALF - 0.12, 1.95, 0], [HALF - 0.4, 1.8, 0]], 0.13, 0.05, 8, 6), { color: 0x735037, top: 0xb8965f });
 	p.add(limb([[-HALF + 0.05, 0, 0], [-HALF - 0.18, 0.8, 0], [-HALF - 0.16, 1.5, 0]], 0.13, 0.09, 4, 5), { color: 0x4a3324, top: 0x8a6c4c });
 	// A scrap of deck at the stern.
 	for (let i = 0; i < 4; i++) p.add(board(rng, 1.45 - i * 0.05, 0.05, 0.22, 0.25), { color: 0x5b402c, top: 0x957a58, at: [-HALF + 0.42 + i * 0.25, 1.06 - i * 0.03, 0.05], rot: [0, Math.PI / 2 + (rng.next() - 0.5) * 0.08, 0.02] });
 	// The mast, snapped and leaning on the far rail, with its yard and the rags of a sail.
-	p.add(limb([[-0.35, 0, 0], [-0.1, 1.2, -0.15], [0.35, 2.7, -0.42]], 0.13, 0.09, 5, 6), { color: 0x53402c, top: 0xb0946a });
+	p.add(limb([[-0.35, 0, 0], [-0.1, 1.2, -0.15], [0.35, 2.7, -0.42]], 0.13, 0.09, 5, 6), { color: 0x78593c, top: 0xbfa277 });
 	for (let i = 0; i < 4; i++) p.add(tapered([[0.33 + i * 0.03, 2.62, -0.42], [0.42 + i * 0.05, 2.95 + (i % 2) * 0.12, -0.5 + i * 0.05]], 0.035, 0.006, 1, 4), { color: 0xc8ac7c });
 	const yard: Point[] = [[-1.05, 1.72, -0.12], [0.2, 2.1, -0.3], [1.55, 2.2, -0.42]];
 	p.add(limb(yard, 0.06, 0.045, 4, 5), { color: 0x5b442e, top: 0xa88a60 });

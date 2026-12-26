@@ -20,6 +20,8 @@ const DEEP = 0.72;
 const SHELVES = 1.9;
 /** Just under the shallows' water, so nothing of it shows until that falls. */
 const EDGE = 0.09;
+/** How far a bank may wander in from a straight line and still be the one along the river's end or its far side. */
+const WAVY = 0.4;
 
 const smooth = (k: number) => k * k * (3 - 2 * k);
 
@@ -34,16 +36,16 @@ export interface RiverBed {
 
 /** The height of the bed at a spot, worked out from how far it is from dry ground. The river's own ends don't count, since it runs on past them, nor its far side, where `farBank` stands. */
 function heights({ water, banks, stones }: StreamLayout, { x0, x1, z0 }: EbbReach, seed: number): (x: number, z: number) => number {
-	const near = banks.filter((b) => !(b.x0 === b.x1 && (b.x0 <= x0 + 0.05 || b.x0 >= x1 - 0.05)) && !(b.z0 === b.z1 && b.z0 <= z0 + 0.05));
+	const near = banks.filter((b) => !(Math.max(b.x0, b.x1) <= x0 + WAVY || Math.min(b.x0, b.x1) >= x1 - WAVY || Math.max(b.z0, b.z1) <= z0 + WAVY));
 	return (along, z) => {
 		// Past the room's ends it runs on as it was.
 		const x = Math.min(x1, Math.max(x0, along));
 		if (!water.some((r) => Math.abs(x - r.x) <= r.w / 2 + 1e-3 && Math.abs(z - r.z) <= r.d / 2 + 1e-3)) return 0;
 		let off = Infinity;
 		for (const b of near) {
-			const dx = Math.max(Math.min(b.x0, b.x1) - x, 0, x - Math.max(b.x0, b.x1));
-			const dz = Math.max(Math.min(b.z0, b.z1) - z, 0, z - Math.max(b.z0, b.z1));
-			off = Math.min(off, Math.hypot(dx, dz));
+			const [dx, dz] = [b.x1 - b.x0, b.z1 - b.z0];
+			const k = Math.min(1, Math.max(0, ((x - b.x0) * dx + (z - b.z0) * dz) / (dx * dx + dz * dz || 1)));
+			off = Math.min(off, Math.hypot(x - b.x0 - k * dx, z - b.z0 - k * dz));
 		}
 		const k = smooth(Math.min(1, off / SHELVES));
 		// Bars and hollows, more of them out in the middle.

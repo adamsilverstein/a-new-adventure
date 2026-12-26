@@ -63,12 +63,13 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 	const hulk = art.wreck(3);
 	const box = art.chest({ family: false, seed: 41 });
 	const bank = art.farBank(reach, bed.y, planks, seed % 89);
+	const shore = art.nearBank(reach, bed.y, seed % 89);
 	const glint = buildGlint(false, false);
 	glint.group.scale.setScalar(0.62);
 	const chest = new Group();
 	chest.name = 'ebb:chest';
 	chest.add(box.group);
-	const pieces = [bed.mesh, bank.group, wave.mesh, spray.group, shoal.mesh, hulk, chest, glint.group];
+	const pieces = [bed.mesh, bank.group, shore, wave.mesh, spray.group, shoal.mesh, hulk, chest, glint.group];
 	group.add(...pieces);
 	group.traverse((o) => (o.userData.noCutaway = true));
 	ctx.scene.add(group);
@@ -300,6 +301,9 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			const { phase, still } = view;
 			dry(phase !== 'hush' && phase !== 'settle');
 			bed.mesh.visible = bank.group.visible = phase !== 'hush' && phase !== 'settle';
+			// The mud comes out from the river's edge as that goes, and is washed back.
+			shore.visible = phase !== 'hush';
+			shore.scale.z = Math.max(0.01, phase === 'draw' ? smooth(view.k * 1.6) : phase === 'settle' ? 1 - smooth(view.k * 1.4) : 1);
 			drawWater(view, dt);
 			drawWreck(view, dt);
 			drawWave(view, dt);
@@ -322,7 +326,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			wave.dispose();
 			spray.dispose();
 			shoal.dispose();
-			for (const o of [hulk, glint.group]) o.traverse((m) => m instanceof Mesh && !m.geometry.userData.shared && m.geometry.dispose());
+			for (const o of [hulk, shore, glint.group]) o.traverse((m) => m instanceof Mesh && !m.geometry.userData.shared && m.geometry.dispose());
 		},
 	};
 }

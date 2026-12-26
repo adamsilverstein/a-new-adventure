@@ -1,4 +1,4 @@
-export { farBank, type FarBank } from './bank';
+export { farBank, type FarBank, nearBank } from './bank';
 export { type EbbReach, riverBed, type RiverBed } from './bed';
 export { createShoal, FISH, type Shoal } from './fish';
 export { leavings } from './leavings';

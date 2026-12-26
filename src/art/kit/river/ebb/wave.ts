@@ -233,7 +233,7 @@ export function riverWave(reach: EbbReach): Wave {
 				const z = zAt(c);
 				const h = heightAt(z);
 				const big = h / HEIGHT;
-				const crest = p.crestAt(Math.min(z, reach.z1 + 0.4)) + (p.still ? 0 : rough(z * 1.4 + 4, p.t * 1.1) * 0.22);
+				const crest = p.crestAt(z) + (p.still ? 0 : rough(z * 1.4 + 4, p.t * 1.1) * 0.22);
 				// The lip throws further and falls back, a stretch of the crest at a time.
 				const curl = p.still ? 0.7 : 0.85 + 0.35 * rough(z * 0.8, p.t * 2.3 + 2);
 				for (let r = 0; r < ROWS; r++) {
@@ -252,7 +252,9 @@ export function riverWave(reach: EbbReach): Wave {
 						const foot = smooth(CREST_ROW, ROWS - 3, r);
 						const dry = dryAt(x, z);
 						const level = p.level - dry * 0.5;
-						const base = level * (1 - foot) + (Math.min(-0.02, p.bedY(x, z)) * (1 - dry) + 0.04) * foot;
+						// Its edge on the grass runs out in tongues.
+						const sink = 0.3 * smooth(z1 - 0.75 + rough(x * 2.1, 5) * 0.4, z1, z);
+						const base = level * (1 - foot) + (Math.min(-0.02, p.bedY(x, z)) * (1 - dry) + 0.04) * foot - sink;
 						y = base + h * cut[1];
 						if (!p.still && r > TAIL + 1 && r < CREST_ROW + 3) y += rough(x * 1.9, z * 2.3 + p.t * 3) * 0.09 * big;
 					}

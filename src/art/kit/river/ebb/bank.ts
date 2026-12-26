@@ -117,3 +117,43 @@ export function farBank(reach: EbbReach, floor: (x: number, z: number) => number
 		},
 	};
 }
+
+/** From the silt of the bed out over the turf: wet and dark, drying to earth. */
+const SPREAD = [0x7a6a50, 0x57473a, 0x4a3b2c, 0x57462f, 0x6e5a3c].map((c) => new Color(c));
+/** Metres onto the grass it reaches at most. */
+const REACHES = 0.75;
+
+/** The near side: mud the water leaves over the edge of the grass, in tongues, so that the bed doesn't end in a ruled line. Its own z starts at the bank. */
+export function nearBank(reach: EbbReach, floor: (x: number, z: number) => number, seed: number): Mesh {
+	const { rng } = new Parts(seed + 9);
+	const tongue = (x: number) => REACHES * (0.12 + 0.88 * Math.max(0, patches(x, seed, seed + 3, 0.75) * 0.75 + patches(x, 40, seed + 4, 0.24) * 0.45 - 0.12));
+	const n = Math.round((reach.x1 - reach.x0) / 0.2);
+	const pos: number[] = [];
+	const col: number[] = [];
+	const index: number[] = [];
+	const c = new Color();
+	for (let i = 0; i <= n; i++) {
+		const x = reach.x0 + (i / n) * (reach.x1 - reach.x0);
+		const out = tongue(x);
+		// Slumped into the bed as far again, further in some places than in others.
+		const into = 0.18 + 0.95 * patches(x, 70, seed + 6, 0.6);
+		for (const [j, [z, y]] of ([[-into, floor(x, reach.z1 - into) - 0.02], [-into * 0.6, floor(x, reach.z1 - into * 0.6) + 0.04], [0, 0.02], [out * 0.6, 0.035], [out, -0.02]] as const).entries()) {
+			pos.push(x + (j % 4 ? rng.range(-0.06, 0.06) : 0), y + (j % 4 ? rng.range(-0.015, 0.015) : 0), z);
+			c.copy(SPREAD[j]!).multiplyScalar(rng.range(0.86, 1.14));
+			col.push(c.r, c.g, c.b);
+			if (i === n || j === 4) continue;
+			const a = i * 5 + j;
+			index.push(a, a + 1, a + 5, a + 5, a + 1, a + 6);
+		}
+	}
+	const geometry = new BufferGeometry();
+	geometry.setAttribute('position', new Float32BufferAttribute(pos, 3));
+	geometry.setAttribute('color', new Float32BufferAttribute(col, 3));
+	geometry.setIndex(index);
+	geometry.computeVertexNormals();
+	const mesh = new Mesh(geometry, materials.vertex);
+	mesh.name = 'ebb:near-bank';
+	mesh.receiveShadow = true;
+	mesh.position.z = reach.z1;
+	return mesh;
+}

@@ -2,7 +2,7 @@ import { bridgeIronGeometry } from '@art/loot';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
 import type { GuardianView } from './views';
 import { landing, LANDING_OPENS, type TrollBrain, type TrollState } from './troll';
-import { createSweepMark } from './sweep-mark';
+import { placeSweepRing } from './sweep-ring';
 import { createTrollBody, loadTrollKit, type TrollBody } from './troll-body';
 
 /** The gift as the view shows it this frame (see gift.ts `giftAt`), and where the heir stands. */
@@ -30,8 +30,7 @@ export interface TrollView extends GuardianView {
  * before every attack, and every tell is also a pose (club raised for a slam,
  * a stone held up for a lob, the arm wound back for a sweep). A slam or a lob
  * also shows where it lands: a dark shadow ring on the deck and a red ring
- * closing on it. A sweep marks what it will hit, filling from the club's side.
- * Sitting drops the club and the outline.
+ * closing on it. Sitting drops the club and the outline.
  */
 const TELL = new MeshBasicMaterial({ color: 0xff3b30, transparent: true, opacity: 0.85, side: DoubleSide, depthWrite: false });
 const SHADOW = new MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.35, depthWrite: false });
@@ -102,15 +101,12 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	shadow.scale.set(1.3, 1.1, 1);
 	group.add(shadow);
 
-	// Its own tell ring round its feet, as every enemy has.
+	// Its own tell ring round its feet, as every enemy has; a sweep's lies where the club lands.
 	const ring = new Mesh(ringGeometry, TELL);
 	ring.rotation.x = -Math.PI / 2;
 	ring.position.y = 0.03;
 	ring.visible = false;
 	group.add(ring);
-
-	const sweep = createSweepMark(TELL);
-	group.add(sweep.group);
 
 	const mercy = new Mesh(ringGeometry, MERCY);
 	mercy.rotation.x = -Math.PI / 2;
@@ -162,9 +158,12 @@ export function createTrollView(brain: TrollBrain): TrollView {
 
 			body.pose({ realDt, clock, state, tell, speed, reach: offer?.reach ?? 0 });
 
-			sweep.set(state === 'sweep-tell' ? tell : null);
-			ring.visible = tell !== null && state !== 'sweep-tell';
-			if (tell !== null) ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+			ring.visible = tell !== null;
+			if (tell !== null) {
+				ring.position.z = 0;
+				ring.scale.setScalar(1.9 + (1 - tell) * 1.6);
+				if (state === 'sweep-tell') placeSweepRing(ring, brain.tuning.sweep, tell);
+			}
 			if (flashLeft > 0) body.tint(FLASH_WHITE, 1);
 			else if (tell !== null) body.tint(TELL_RED, 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18)));
 			else body.tint(0, 0);
@@ -225,7 +224,6 @@ export function createTrollView(brain: TrollBrain): TrollView {
 		dispose() {
 			disposed = true;
 			body.dispose();
-			sweep.dispose();
 			iron.dispose();
 		},
 	};

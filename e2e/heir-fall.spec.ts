@@ -91,12 +91,14 @@ for (const calm of [false, true]) {
 			g.do('damagePlayer', 99);
 			const far = g.camera.position.y;
 			window.__run(57);
-			return { fall: g.juice.fall, words: Number(getComputedStyle(document.querySelector('.hud-death')!).opacity), closer: far - g.camera.position.y, built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
+			return { fall: g.juice.fall, words: Number(getComputedStyle(document.querySelector('.hud-death')!).opacity), closer: far - g.camera.position.y, name: Number(getComputedStyle(document.querySelector('.hud-tr')!).opacity), built: g.ctx.renderer.info.programs.filter((p) => !known.has(p.cacheKey)).map((p) => p.type) };
 		});
 		expect(seen.built).toEqual([]);
 		expect(seen.fall).toMatchObject({ on: true, drained: 1 });
 		expect(seen.fall.slow).toBeLessThan(0.5);
 		expect(seen.words).toBe(0);
+		// The HUD's gold and a guardian's bar go with the colour.
+		expect(seen.name).toBe(0);
 		// With less motion the camera stays where it is.
 		if (calm) expect(Math.abs(seen.closer)).toBeLessThan(0.5);
 		else expect(seen.closer).toBeGreaterThan(6);
@@ -180,6 +182,7 @@ test('the next heir brings the colour back', async ({ page }) => {
 	expect((await colours(page)).coloured).toBeLessThan(0.1);
 	await page.evaluate(() => window.__run(80));
 	expect((await colours(page)).coloured).toBeGreaterThan(0.3);
+	await expect(page.locator('.hud-tr')).toHaveCSS('opacity', '1');
 });
 
 test.describe('on a phone', () => {

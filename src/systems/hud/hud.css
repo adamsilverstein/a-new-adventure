@@ -42,6 +42,11 @@
 	text-shadow: none;
 }
 
+/* The brightest of the HUD goes with the colour as an heir falls, and comes back with the next (core/fall.ts). */
+.ana-hud :is(.hud-guardian, .hud-tr) {
+	opacity: calc(1 - var(--drained, 0));
+}
+
 /* Colour-safe palette: blue-violet and amber, never a red/green pair. */
 :root[data-colour-safe='true'] .ana-hud {
 	--hud-heart: #ffffff;

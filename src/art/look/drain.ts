@@ -22,6 +22,9 @@ uniform float edge;
 uniform float cell;
 /** With less motion asked for, how much colour has gone everywhere at once; below 0, it goes from the edges in. */
 uniform float even;
+/** The shadow round the fallen heir: how far it spreads, and how far from them it is looked for, in screen heights. */
+const float SHADE = 0.09;
+const float SHADE_FROM = 0.7;
 float bayer2(vec2 a) { a = floor(a); return fract(a.x / 2.0 + a.y * a.y * 0.75); }
 float bayer4(vec2 a) { return bayer2(0.5 * a) * 0.25 + bayer2(a); }
 void main() {
@@ -36,6 +39,16 @@ void main() {
 	// The cape and sash, told by the colour they were made in: a red roof or a warning ring goes grey with the rest.
 	// By how little green and blue is in it, as auburn hair is nearly as red.
 	float red = heir.a * step(0.15, heir.r) * (1.0 - smoothstep(0.085, 0.12, max(heir.g, heir.b) / max(heir.r, 0.01)));
+	// Nothing else ties a grey body to grey ground: a soft shadow round it, over foes too, a little below it.
+	float near = 0.0;
+	if (drained > 0.0 && d < SHADE_FROM) {
+		for (int i = 0; i < 16; i++) {
+			float r = sqrt((float(i) + 0.5) / 16.0);
+			float turn = float(i) * 2.39996 + bayer4(p) * 6.283;
+			near += texture2D(tHeir, vUv + SHADE * r * vec2(cos(turn) / aspect, sin(turn)) + vec2(0.0, 0.02)).a * (1.0 - 0.6 * r);
+		}
+	}
+	ink *= 1.0 - 0.7 * smoothstep(0.0, 5.0, near) * (1.0 - heir.a);
 	vec3 kept = vec3(1.0, 0.16, 0.15) * min(c.r * 1.15, 1.0);
 	gl_FragColor = vec4(mix(c, mix(ink, kept, red), drained), 1.0);
 }

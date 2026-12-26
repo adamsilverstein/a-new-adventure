@@ -153,7 +153,10 @@ export function createWorldSystem(): GameSystem {
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
 		disarmedDoor = door?.id ?? null;
 		const spawn = door ? arrivalPoint(def, door) : at ? { x: at.x, y: 0, z: at.z } : { x: def.spawn.x, y: 0, z: def.spawn.z };
-		pits.reset(built.gaps, spawn);
+		pits.reset(built.gaps, spawn, {
+			room: { x: 0, z: 0, w: def.size.width, d: def.size.depth },
+			solids: state.blocks.filter((b) => b.kind !== 'gap' && b.kind !== 'water' && b.kind !== 'plank'),
+		});
 		if (transition) fade = 1;
 		ctx.bus.emit('room:entered', { roomId, stateId: record.stateId, fromRoomId, doorId: viaDoor, spawn });
 		// Doors whose seal broke on an earlier visit, or in an earlier generation, are open now.
@@ -340,7 +343,7 @@ export function createWorldSystem(): GameSystem {
 		const result = pits.step(player.position, player.dashing, move.x !== 0 || move.y !== 0);
 		if (!result) return;
 		player.teleport({ x: result.to.x, y: 0, z: result.to.z });
-		if (result.kind === 'hold') return;
+		if (result.kind !== 'fall') return;
 		// One fall: a quick dip to black and a single soft thud, never a buzz.
 		falls++;
 		fade = Math.max(fade, 0.8);

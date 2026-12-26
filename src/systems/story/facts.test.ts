@@ -72,6 +72,7 @@ describe('buildFacts', () => {
 			guardiansSlain: 0,
 			'seal:forest-seal': false,
 			sealsBroken: 0,
+			danger: 0,
 			riverTurns: 0,
 			pouch: 7,
 			runRooms: 2,

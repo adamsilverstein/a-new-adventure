@@ -46,6 +46,7 @@ describe('the half-B counters cover river rooms', () => {
 				route: riverRoute,
 				perchedCasters,
 				riverTurn: () => null,
+				danger: () => 0,
 			},
 			{ now: () => now, iso: () => new Date(now).toISOString() },
 			{ sessionId: 's', kingdomId: 'k', seed: 1 },

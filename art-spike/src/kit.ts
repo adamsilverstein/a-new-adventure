@@ -301,9 +301,17 @@ function villager(role: string, x: number, facing: number, id = role): Object3D 
 
 /** Props and loot, chests shut and open, shot with `KIT_SET=props`. */
 const PROPS: Record<string, (area: Area) => Object3D> = {
-	'three pots': () => row(0.95, kit.pot({ seed: 3 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
-	'three crates': () => row(1.15, kit.crate({ seed: 3 }), kit.crate({ seed: 1 }), kit.crate({ seed: 2 })),
-	'three barrels': () => row(1.1, kit.barrel({ seed: 3 }), kit.barrel({ seed: 1 }), kit.barrel({ seed: 2 })),
+	'three pots': () => row(0.95, kit.pot({ seed: 8 }), kit.pot({ seed: 1 }), kit.pot({ seed: 2 })),
+	'three crates': () => row(1.15, kit.crate({ seed: 6 }), kit.crate({ seed: 1 }), kit.crate({ seed: 2 })),
+	...Object.fromEntries((['village', 'forest', 'river'] as const).flatMap((region, i) => {
+		const h = { region, wild: i * 0.45 };
+		return [
+			[`pots ${region}`, () => row(0.95, ...[3, 4, 5, 6, 7].map((k) => kit.pot({ seed: k + i * 8, ...h })))],
+			[`crates ${region}`, () => row(1.15, ...[0, 3, 4, 5].map((k) => kit.crate({ seed: k + i * 6, ...h })))],
+			[`barrels ${region}`, () => row(1.1, ...[3, 4, 5, 6, 7].map((k) => kit.barrel({ seed: k + i * 8, ...h })))],
+		];
+	})),
+	'three barrels': () => row(1.1, kit.barrel({ seed: 8 }), kit.barrel({ seed: 1 }), kit.barrel({ seed: 2 })),
 	'chest shut': () => turned(openChest(false, 0), 0.35),
 	'chest open': () => turned(openChest(false, 1.9), 0.35),
 	'family chest shut': () => turned(openChest(true, 0), 0.35),

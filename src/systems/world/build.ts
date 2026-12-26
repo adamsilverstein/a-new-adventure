@@ -196,6 +196,17 @@ const LID_CRACK = [
 	[0.08, 0.12],
 	[0.34, -0.22],
 ] as const;
+/** Splits along the top rail of a crate with no lid: short ones, which grow no splinters to stick out past it. */
+const RAIL_CRACKS = [
+	[
+		[-0.35, 0.012],
+		[-0.02, -0.012],
+	],
+	[
+		[0, 0.012],
+		[0.33, -0.012],
+	],
+] as const;
 const BARREL_CRACK = [
 	[-0.03, 0.75],
 	[0.04, 0.56],
@@ -833,22 +844,25 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		let along = 0;
 		switch (prop.kind) {
 			case 'pot': {
-				obj.add(kit.pot({ seed: seedOf(prop.id) }));
+				obj.add(kit.pot({ seed: seedOf(prop.id), ...habitat }));
 				c = collider(rapier.ColliderDesc.cylinder(0.37, 0.3), Layer.breakable, prop.x, 0.37, prop.z);
 				radius = 0.4;
 				height = 0.4;
 				break;
 			}
 			case 'crate': {
-				obj.add(kit.crate({ seed: seedOf(prop.id) }));
-				// Front and back, and across the lid, which is what the camera sees most of.
+				const crate = kit.crate({ seed: seedOf(prop.id), ...habitat });
+				obj.add(crate);
+				// Front and back, and on top, which is what the camera sees most of: across the lid, or along the rails of an open one.
 				const split = new Group();
 				split.visible = false;
 				obj.add(split);
 				for (const face of [-1, 1]) crackPath(split, CRATE_CRACK, face * 0.465, 0.06, true, 0.012);
-				const lid = crackPath(split, LID_CRACK, 0, 0.06, true, 0.04);
-				lid.position.y = 0.866;
-				lid.rotation.x = -Math.PI / 2;
+				const tops = crate.userData.open ? [-1, 1].flatMap((face) => RAIL_CRACKS.map((points) => crackPath(split, points, face * 0.39, 0.055, true, 0.04))) : [crackPath(split, LID_CRACK, 0, 0.06, true, 0.04)];
+				for (const top of tops) {
+					top.position.y = 0.866;
+					top.rotation.x = -Math.PI / 2;
+				}
 				cracks.push(split);
 				c = collider(rapier.ColliderDesc.cuboid(0.425, 0.425, 0.425), Layer.breakable, prop.x, 0.425, prop.z, rot);
 				radius = 0.5;
@@ -856,7 +870,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				break;
 			}
 			case 'barrel': {
-				obj.add(kit.barrel({ seed: seedOf(prop.id) }));
+				obj.add(kit.barrel({ seed: seedOf(prop.id), ...habitat }));
 				cracks.push(crackPath(obj, BARREL_CRACK, 0.39, 0.06, false, 0.05));
 				c = collider(rapier.ColliderDesc.cylinder(0.475, 0.36), Layer.breakable, prop.x, 0.475, prop.z);
 				radius = 0.45;

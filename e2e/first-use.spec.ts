@@ -22,7 +22,7 @@ type Hook = GameHook & {
 		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
 		kingdom: { get(): { gift?: unknown } };
-		scene: { traverse(f: (o: { name: string; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
+		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
 		entities: {
 			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
 			damageables: { all(): { id: string; subkind?: string; health: number }[] };
@@ -345,7 +345,10 @@ for (const [name, room, heirZ] of [
 						f.tick();
 					}
 					f.tick(70);
-					return g.guardian!.state === 'kneel';
+					// Its gold light is up too, so whatever that draws is counted (#609).
+					let light = false;
+					g.ctx.scene.traverse((o) => void (light ||= o.name === 'guardian:mercy-outline' && o.visible));
+					return light && g.guardian!.state === 'kneel';
 				});
 				f.use('it is slain', () => {
 					g.emit('player:attack', { ...beside(), damage: 1 });

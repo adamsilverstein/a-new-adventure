@@ -97,6 +97,8 @@ describe('a guardian brought low', () => {
 		// Drawn at no size for a few frames first, so its shaders are ready.
 		view.animate(1 / 60, 'circle', null, 0);
 		expect(view.group.getObjectByName('guardian:mercy')!.scale.x).toBeLessThan(0.001);
+		expect(gold(view.group)).toHaveLength(12);
+		for (const o of gold(view.group)) expect(o.scale.x).toBeLessThan(0.001);
 		for (let i = 0; i < 5; i++) view.animate(1 / 60, 'circle', null, 0);
 		expect(gold(view.group)).toHaveLength(0);
 		expect(view.group.getObjectByName('guardian:mercy')!.visible).toBe(false);

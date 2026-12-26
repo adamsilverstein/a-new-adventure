@@ -74,7 +74,8 @@ for (const textScale of [1.5, 2]) {
 		await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=back-alley${RENDERER ? `&${RENDERER}` : ''}`);
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		await page.addStyleTag({ content: `:root { --safe-top: ${INSETS.top}px; --safe-right: ${INSETS.right}px; --safe-bottom: ${INSETS.bottom}px; --safe-left: ${INSETS.left}px; }` });
-		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
+		// Unhurt: the alley's enemies could fell an heir left standing, and the next heir's line took this one's place.
+		await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s, damageTaken: 0 }), textScale);
 		await page.touchscreen.tap(SMALL.width * 0.6, SMALL.height * 0.3);
 		await expect(page.locator('#touch-controls')).toBeVisible();
 		await expect(caption(page)).toContainText(GATE);

@@ -107,6 +107,8 @@ test('the light comes back after the browser drops the WebGL context', async ({ 
 		const lost = said('webglcontextlost');
 		lose.loseContext();
 		await lost;
+		// The browser only gives it back once the loss has been handled to the end.
+		await new Promise((done) => setTimeout(done, 200));
 		const back = said('webglcontextrestored');
 		lose.restoreContext();
 		await back;

@@ -47,8 +47,8 @@ export interface QualityTuning {
 	/** The rung a session starts on. It climbs from there once frames are on time. */
 	start: number;
 	/**
-	 * Back to the first rung for good if the last one is no faster: frames held long by something else, such as a
-	 * screen or a battery saver capped at 30 a second, gain nothing from drawing less.
+	 * Try the first rung again if the last one seems no faster, and stay there while that holds: frames held long by
+	 * something else, such as a screen or a battery saver capped at 30 a second, gain nothing from drawing less.
 	 */
 	giveUp: boolean;
 	/** A frame longer than this is a hitch or a hidden page, not a frame rate: dropped. Under the loop's 250 ms clamp. */
@@ -103,9 +103,14 @@ export class QualityGovernor {
 	/** Frames since the last step up, or -1 if the last step was down. */
 	private sinceUp = -1;
 	private lastP75: number | null = null;
-	/** Where the first step down began and how long its frames took. */
+	/** Where the first step down began and how long its frames took, on average: a refresh rate rounds single frames. */
 	private from: { level: number; ms: number } | null = null;
-	private gaveUp = false;
+	/** On trial at the rung it began from: how long the last rung's frames took just before. */
+	private trial: number | null = null;
+	/** Drawing less gains nothing here: how long frames take, for as long as that stays true. */
+	private held: number | null = null;
+	/** The trial failed, so the last rung is home until frames are good enough to climb. */
+	private settled = false;
 
 	constructor(
 		private readonly devicePixelRatio: number,
@@ -140,6 +145,7 @@ export class QualityGovernor {
 		const p75 = percentile(this.samples, PERCENTILE);
 		this.lastP75 = p75;
 		if (p75 > this.tuning.slowMs) return this.stepDown();
+		this.trial = this.held = null;
 		if (p75 <= this.tuning.fastMs) {
 			if (++this.goodFrames >= this.tuning.upFrames) return this.stepUp();
 		} else {
@@ -154,13 +160,28 @@ export class QualityGovernor {
 	}
 
 	private stepDown(): boolean {
-		if (this.gaveUp) return false;
-		const ms = this.lastP75!;
+		const ms = this.samples.reduce((a, b) => a + b, 0) / this.samples.length;
+		if (this.trial !== null) {
+			// Both timed within seconds of each other, so in the same room.
+			const last = this.trial;
+			this.trial = null;
+			if (ms > last * 1.1) {
+				this.settled = true;
+				return this.move(this.lowest());
+			}
+			this.held = ms;
+		}
+		if (this.held !== null) {
+			// Clearly slower or faster than when it was held: another room, or the hold is over.
+			if (Math.abs(ms - this.held) <= this.held * 0.15) return false;
+			this.held = null;
+			this.from = null;
+		}
 		this.from ??= { level: this.level, ms };
 		const to = this.neighbour(1);
 		if (to === null) {
-			if (!this.tuning.giveUp || this.from.level === this.level || ms < this.from.ms * 0.9) return false;
-			this.gaveUp = true;
+			if (!this.tuning.giveUp || this.settled || this.from.level === this.level || ms < this.from.ms * 0.9) return false;
+			this.trial = ms;
 			return this.move(this.from.level);
 		}
 		// Slow again soon after a step up: that level doesn't hold here, so it isn't tried a third time.
@@ -177,7 +198,12 @@ export class QualityGovernor {
 		}
 		this.sinceUp = 0;
 		this.from = null;
+		this.settled = false;
 		return this.move(to);
+	}
+
+	private lowest(): number {
+		return QUALITY_LEVELS.length - 1;
 	}
 
 	/** The next rung in `dir` (1 down, -1 up) that changes something here, or null. */

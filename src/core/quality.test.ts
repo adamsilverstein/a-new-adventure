@@ -150,6 +150,61 @@ describe('QualityGovernor (#460)', () => {
 		expect(run(g, 33.3, 5000)).toBe(0);
 	});
 
+	/** A walk through rooms: `[seconds, ms the first rung costs there, ms the rest of the machine adds]`, on a 60 Hz screen. */
+	const RUNGS = [1, 0.72, 0.62, 0.44, 0.35, 0.3];
+	const walk = (g: QualityGovernor, legs: readonly (readonly [number, number, number?])[], rungs = RUNGS) => {
+		for (const [seconds, cost, busy = 0] of legs) {
+			let due = 0;
+			let shown = 0;
+			while (shown < seconds * 1000) {
+				due = Math.max(due + cost * rungs[g.level]! + busy, shown);
+				const at = Math.max(Math.ceil(due / 16.7) * 16.7, shown + 16.7);
+				g.frame(at - shown);
+				shown = at;
+			}
+		}
+	};
+
+	it('is not fooled into its first rung by walking from a cheap room into a dear one', () => {
+		// The rungs of a 1x screen, 50 ms a frame in the village and half as much again at the bridge.
+		const g = new QualityGovernor(1, DESKTOP_TUNING, false);
+		walk(g, [[60, 50], [90, 77]], [1, 1, 0.8, 0.8, 0.62, 0.52]);
+		expect(g.level).toBe(5);
+		walk(g, [[60, 50], [60, 77]], [1, 1, 0.8, 0.8, 0.62, 0.52]);
+		expect(g.level).toBe(5);
+	});
+
+	it('steps down after all once whatever held every rung back has passed', () => {
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		// Forty seconds with the machine busy elsewhere, then a room that needs 31 ms at the first rung and 13.6 at the fourth.
+		walk(g, [[40, 20, 31], [60, 31]]);
+		expect(g.level).toBeGreaterThan(0);
+		expect(g.snapshot().frameMs).toBeLessThan(DESKTOP_TUNING.slowMs);
+	});
+
+	it('steps down when a held screen gets slower still', () => {
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		run(g, 33.3, 3000);
+		expect(g.level).toBe(0);
+		walk(g, [[60, 70]]);
+		expect(g.level).toBeGreaterThan(2);
+	});
+
+	it('tries the first rung again only once while a slow machine stays slow', () => {
+		const g = new QualityGovernor(2, DESKTOP_TUNING, false);
+		let atTop = 0;
+		let shown = 0;
+		// Slow at every rung, but slower at the first.
+		while (shown < 600_000) {
+			const ms = 60 + 60 * RUNGS[g.level]!;
+			g.frame(ms);
+			shown += ms;
+			if (g.level === 0) atTop += ms;
+		}
+		expect(g.level).toBe(5);
+		expect(atTop).toBeLessThan(60_000);
+	});
+
 	it('leaves a 50 Hz desktop alone', () => {
 		expect(run(new QualityGovernor(2, DESKTOP_TUNING, false), 20.4, 5000)).toBe(0);
 	});

@@ -1,0 +1,101 @@
+/*
+ * The family tapestry (#580): the interface's type, colours and cloth. The patterns (--ui-woven, --ui-cloth,
+ * --ui-crimson) come from stitch.ts. Fonts and their licences: fonts/README.md.
+ *
+ * size-adjust brings Alegreya Sans, which is small on its body, up to the size a system font looks at the same em,
+ * and the overrides hold the line at the height it had, so nothing moves when the font arrives.
+ */
+@font-face {
+	font-family: 'Family Text';
+	font-weight: 100 550;
+	font-display: swap;
+	src: url('./fonts/alegreya-sans-500.woff2') format('woff2');
+	size-adjust: 112%;
+	ascent-override: 84%;
+	descent-override: 22%;
+	line-gap-override: 0%;
+}
+
+@font-face {
+	font-family: 'Family Text';
+	font-weight: 551 900;
+	font-display: swap;
+	src: url('./fonts/alegreya-sans-700.woff2') format('woff2');
+	size-adjust: 112%;
+	ascent-override: 84%;
+	descent-override: 22%;
+	line-gap-override: 0%;
+}
+
+/* Names and headings only: blackletter tires the eye in a sentence. */
+@font-face {
+	font-family: 'Family Names';
+	font-weight: 100 900;
+	font-display: swap;
+	src: url('./fonts/grenze-gotisch-700.woff2') format('woff2');
+}
+
+:root {
+	--ui-text: 'Family Text', system-ui, sans-serif;
+	--ui-names: 'Family Names', 'Family Text', Georgia, serif;
+	--ui-night: #110d1a;
+	--ui-ground: #221a33;
+	--ui-linen: #ffeedd;
+	--ui-linen-dim: #ddccbb;
+	--ui-gold: #ffcc55;
+	--ui-gold-deep: #bb8822;
+	--ui-family: #771111;
+	--ui-ink: #221510;
+	/* One stitch on screen. Whole px, so the weave stays crisp. */
+	--ui-stitch: 2px;
+}
+
+/* Dark cloth: the ground for light text. The flat colour under it holds the contrast wherever the weave is missing. */
+.ui-cloth {
+	background: var(--ui-cloth, none) 0 0 / calc(4 * var(--ui-stitch)) var(--ui-ground);
+	color: var(--ui-linen);
+	image-rendering: pixelated;
+}
+
+/* A plain-edged button in cloth and gold thread; `ui-button-main` is the one to press. */
+.ui-button {
+	box-sizing: border-box;
+	min-block-size: max(44px, 2.4em);
+	padding: 0.4em 1em;
+	border: 2px solid var(--ui-night);
+	border-radius: 0;
+	background: var(--ui-cloth, none) 0 0 / calc(4 * var(--ui-stitch)) var(--ui-ground);
+	box-shadow: inset 0 0 0 2px var(--ui-gold-deep);
+	color: var(--ui-linen);
+	font: 700 1em/1.15 var(--ui-text);
+	image-rendering: pixelated;
+	cursor: pointer;
+}
+
+.ui-button-main {
+	background: var(--ui-gold);
+	box-shadow: inset 0 0 0 2px #ffee99, inset 0 -6px #ddaa33;
+	color: var(--ui-ink);
+}
+
+@media (hover: hover) {
+	.ui-button:hover {
+		box-shadow: inset 0 0 0 2px var(--ui-gold);
+	}
+
+	.ui-button-main:hover {
+		background: #ffee99;
+		box-shadow: inset 0 0 0 2px #ffffff, inset 0 -6px #ffcc55;
+	}
+}
+
+/* Pressed in, like a stud. */
+.ui-button:active {
+	translate: 0 2px;
+}
+
+.ui-button:focus-visible,
+[data-input='pad'] .ui-button:focus {
+	outline: 4px solid #ffffff;
+	outline-offset: 2px;
+}

@@ -54,6 +54,7 @@ The mobile plan (#367) adds:
 |---|---|---|
 | [#424](https://github.com/adamsilverstein/a-new-adventure/issues/424) | `src/systems/touch/` (new) | The on-screen stick and the Attack, Dash, Cast and Use buttons for phones and tablets |
 | [#425](https://github.com/adamsilverstein/a-new-adventure/issues/425) | `src/systems/touch/` | The Pause and Map buttons, and a tap on the field to pass a card or skip a cinematic |
+| [#580](https://github.com/adamsilverstein/a-new-adventure/issues/580) | `src/systems/title/` (new), `src/art/ui/` (new) | The title screen; the interface's fonts, colours and cloth patterns |
 
 Each system folder has a `README.md` with its contract: events emitted and consumed, context fields read and written. **Read the READMEs of the systems you talk to.**
 
@@ -72,7 +73,7 @@ Each system folder has a `README.md` with its contract: events emitted and consu
 
 | Module | Purpose |
 |---|---|
-| `context.ts` | `GameSystem` (`id`, `init(ctx)`, `update?(dt)`, `frame?(alpha, realDt)`, `dispose?()`) and `GameContext` |
+| `context.ts` | `GameSystem` (`id`, `init(ctx)`, `update?(dt)`, `frame?(alpha, realDt)`, `draw?(realDt)`, `dispose?()`) and `GameContext` |
 | `loop.ts` | Fixed 60 Hz loop. Time scale = `settings.gameSpeed`; `ctx.time.hitStop(frames)` freezes simulation while `frame()` keeps running |
 | `bus.ts`, `events.ts` | Typed synchronous event bus; handlers run in system-list order. Recent events in `bus.log` |
 | `kingdom.ts` | The save: one per kingdom in localStorage (`ana:kingdom:<id>`). Each write counts up `rev`; `save()` does nothing in a tab once storage holds a newer `rev` than its own, and sends `kingdom:stale` (see Two tabs below) |
@@ -136,6 +137,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Sound state | `audio:waiting`, `audio:music-failed` | audio (hud/ shows a pad player the sound hint; telemetry/ records a music load that failed) |
 | Heal requests | `heal:request` | anyone; combat consumes (magic/'s willow band on a cleared room) |
 | Screens | `screen:opened`, `screen:closed` | settings |
+| Title | `title:closed` (play may begin), `menu:request` (open the pause menu on a tab) | title (core/ and generation/ wait for the first, settings/ answers the second) |
 | Feel requests | `fx:impact`, `fx:shake`, `fx:rumble`, `fx:hitstop` | anyone; juice consumes |
 | Shell | `settings:changed`, `input:device`, `game:ready`, `game:paused`, `game:resumed`, `kingdom:saved`, `kingdom:reset`, `kingdom:stale`, `quality:changed` | core (paused/resumed: settings) |
 
@@ -200,7 +202,7 @@ npm run e2e          # builds with VITE_E2E=1, serves dist-e2e with vite preview
 
 Parallel worktrees: locally the preview port is derived from the worktree path (4200-4999), so each worktree gets its own server; CI uses 4173. Override with `E2E_PORT=4321 npm run e2e`. Playwright never reuses an existing server, so a port clash fails loudly instead of testing another branch's build.
 
-URL options: `?seed=` (RNG), `?skipIntro=1`, `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`, `?quality=` (`auto` or a level, 0 to 3). **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
+URL options: `?seed=` (RNG), `?skipIntro=1` (no title, no generation card), `?title=0` (no title only), `?kingdom=` (save slot), `?fresh=1` (wipe save), `?room=` (start room), `?renderer=none`, `?debug=1`, `?quality=` (`auto` or a level, 0 to 3). **Test-only:** they work under `npm run dev` and in the e2e build (`npm run build:e2e`, which sets `VITE_E2E=1` and outputs to `dist-e2e/`). The release build (`npm run build`) ignores all of them, so a shared link can never wipe or swap a player's kingdom. Don't add a URL flag that bypasses `parseOptions`.
 
 `window.__game` exposes live values: `ready`, `seed`, `tick`, `currentRoom`, `roomState`, `generation`, `heir`, `playerPosition`, `pouch`, `bank`, `hearts`, `settings`, `kingdom`, `staleSave`, `run`, `events` (recent event names), `telemetry`, `quality`, plus `ctx`, `bus`, `step(n)`, `emit(type, payload)`, `press(action, down)`, `move(x, y)`, `state()` and `do(action, ...args)` (`enterRoom`, `damagePlayer`, `bank`, `nextGeneration`, `setSettings`). Add yours with `ctx.debug.expose()` / `ctx.debug.action()`.
 

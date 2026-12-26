@@ -81,10 +81,13 @@ describe('a tank', () => {
 		expect(SPAWN_CLEARANCE.tank).toBeGreaterThanOrEqual(TUNING.tank.aggro);
 	});
 
-	it('costs little at the old ford, between two casters, to one who knows it', () => {
-		// As they stand from the north door: the tank, the caster on its bank, and the one on the bar. The river is not here.
-		const ford = (): FightPlan['foes'] => [{ kind: 'tank', x: -7.4, z: 0 }, { kind: 'caster', x: -11, z: 0, perch: true }, { kind: 'caster', x: 5, z: 7, perch: true }];
-		expect(hearts(fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford))).toBeLessThan(1);
+	it('is fair at the old ford, with a caster across the water', () => {
+		// As they stand from the north door. The river is not here, and this heir never sidesteps a far bolt.
+		const ford = (): FightPlan['foes'] => [{ kind: 'tank', x: -7.4, z: 0 }, { kind: 'caster', x: 5, z: 7, perch: true }];
+		const knows = fights({ feet: 'chase', swingEvery: 0.15, dodgeAfter: 0.45, strike: 'timed', strikeAfter: 0.3, waits: true }, {}, ford);
+		const slow = fights({ feet: 'chase', swingEvery: 0.35, dodgeAfter: 0.65, strike: 'timed', strikeAfter: 0.6 }, { 'ancestor-blade': 1 }, ford);
+		expect(hearts(knows)).toBeLessThan(0.5);
+		expect(hearts(slow)).toBeLessThan(3);
 	});
 
 	it('wears down a fresh heir who dodges but never finds the dash strike', () => {

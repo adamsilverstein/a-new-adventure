@@ -247,7 +247,6 @@ export function livingGround(laid: LaidGround): Mesh {
 	const geometry = new BufferGeometry();
 	for (const name of ['position', 'normal', 'color'] as const) geometry.setAttribute(name, new BufferAttribute(laid[name], 3));
 	geometry.boundingSphere = laid.bounds.clone();
-	geometry.computeBoundingSphere();
 	const mesh = new Mesh(geometry, groundMaterial());
 	mesh.name = 'living:ground';
 	mesh.receiveShadow = true;

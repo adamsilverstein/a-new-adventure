@@ -30,7 +30,7 @@ function setup(storage = new MemoryStorage()) {
 	const log: { type: string; payload: unknown }[] = [];
 	bus.onAny((type, payload) => log.push({ type, payload }));
 	const debug = new Debug();
-	const ctx = { bus, kingdom, entities: new Entities(), run, time, debug, overlay: null } as unknown as GameContext;
+	const ctx = { bus, kingdom, entities: new Entities(), run, time, debug, overlay: null, options: { title: false } } as unknown as GameContext;
 	const system = createGenerationSystem();
 	system.init(ctx);
 	const step = (seconds: number) => {

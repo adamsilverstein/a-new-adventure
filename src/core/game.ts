@@ -87,6 +87,9 @@ export async function createGame(
 	// Hand-stepped frames skip the GL draw: the next animation frame draws the result anyway, and hundreds of
 	// queued software-GL draws from one test stalled the next test's page load in the shared GPU process.
 	let draw = true;
+	// Behind the title there is no run yet, so nothing is simulated until it goes.
+	let titled = options.title;
+	bus.on('title:closed', () => (titled = false));
 	const quality = createQuality(ctx, render.setQuality);
 	const loop = new FixedLoop(time, {
 		beginFrame: (realDtMs) => {
@@ -95,6 +98,7 @@ export async function createGame(
 			if (draw) quality?.frame(realDtMs);
 		},
 		step: (dt) => {
+			if (titled) return input.nextStep();
 			for (const system of systems) system.update?.(dt);
 			physics.world.timestep = dt;
 			physics.world.step();
@@ -102,7 +106,7 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !setPieces?.render()) render.renderer?.render(render.scene, render.camera);
+			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) render.renderer?.render(render.scene, render.camera);
 		},
 	});
 

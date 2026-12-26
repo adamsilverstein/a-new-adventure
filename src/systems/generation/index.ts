@@ -272,10 +272,15 @@ export function createGenerationSystem(): GameSystem {
 				}
 				// M1 saves and fresh kingdoms have no look yet; it's deterministic, so writing it late changes nothing.
 				if (!save.heir.look) c.kingdom.update((s) => void (s.heir.look = lookFor(s.seed, s.generation, ageFor(s.generation))));
-				announceGeneration();
-				announceChanges(applied);
-				stashes.resume();
-				startRun();
+				const begin = () => {
+					announceGeneration();
+					announceChanges(applied);
+					stashes.resume();
+					startRun();
+				};
+				// The title (#580) reads the save this has just brought up to date, and play waits for it.
+				if (c.options.title) c.bus.on('title:closed', begin);
+				else begin();
 			});
 
 			// A cracked wall also reports wall:broken; count it once. Brambles weigh less (see BRAMBLES_PER_SMASH).

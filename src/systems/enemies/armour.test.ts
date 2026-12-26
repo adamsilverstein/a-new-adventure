@@ -50,6 +50,16 @@ describe('the tank\'s hull', () => {
 		expect(b.z).toBeGreaterThan(1);
 	});
 
+	it('is woken by a hit while it fades in too, once it can act', () => {
+		const b = createBrain('tank', 0, 0);
+		const far = { x: 0, z: T.aggro + 2 };
+		run(b, SPAWN_GRACE / 2, far);
+		expect(hit(b, 1)).toEqual({ cost: A.chip, answer: 'shrugged' });
+		expect(b.state).toBe('spawning');
+		run(b, SPAWN_GRACE / 2 + 0.1, far);
+		expect(b.state).toBe('chase');
+	});
+
 	it('comes off to a dash strike, wind-up or not, and the attack with it', () => {
 		const b = awake();
 		run(b, 0.5, { x: 0, z: 2 });

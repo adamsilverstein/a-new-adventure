@@ -1,6 +1,6 @@
 import type { Group } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
-import { dangerLevel } from '@core/danger';
+import { dangerLevel, isAmbusher } from '@core/danger';
 import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
@@ -216,6 +216,9 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		ctx.bus.emit('enemy:armour-broken', { id: e.id, kind: e.brain.kind, roomId: e.roomId, position });
 		ctx.bus.emit('fx:sound', { cue: 'smash-crate', position, strength: 1 });
 	}
+
+	/** Seconds an ambush still holds everyone but its own. */
+	let hush = 0;
 
 	/** Put a body where it stands, or, arriving `from` a hedge, part way through its leap there. */
 	function standAt(body: { position: { set(x: number, y: number, z: number): unknown } }, x: number, z: number, from: { x: number; z: number } | null, arrived: number): void {
@@ -457,7 +460,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.bus.on('room:exited', () => {
 				clear();
 				lastSwing = null;
+				hush = 0;
 			});
+			// Whoever was here before an ambush lets the heir be until it is over: a bowman on an islet, say.
+			c.bus.on('surprise:warned', ({ event, seconds }) => {
+				if (event === 'ambush') hush = seconds + 1;
+			});
+			c.bus.on('doors:shut', ({ shut }) => (hush = shut ? Infinity : 0));
 			c.bus.on('enemy:reinforce', ({ roomId, spawns }) => {
 				if (roomId !== c.entities.currentRoomId) return;
 				for (const s of spawns) {
@@ -553,10 +562,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		update(dt) {
 			now += dt;
 			const heir = target();
+			hush = Math.max(0, hush - dt);
+			const seenBy = (id: string) => (hush > 0 && !isAmbusher(id) ? null : heir);
 			for (const e of [...enemies.values()]) {
 				const b = e.brain;
 				const from = { x: b.x, z: b.z };
-				for (const action of stepBrain(b, dt, heir)) {
+				for (const action of stepBrain(b, dt, seenBy(e.id))) {
 					if (action.type === 'telegraph') {
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
 					} else if (action.type === 'attack') {
@@ -616,7 +627,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 			const rand = () => rng.next();
 			for (const g of [...swarms.values()]) {
-				for (const action of stepSwarm(g.swarm, dt, heir, rand)) {
+				for (const action of stepSwarm(g.swarm, dt, seenBy(g.id), rand)) {
 					if (action.type === 'telegraph') {
 						// A sting is one critter's tell; a bunch is the group's, under a live critter's id.
 						const teller = action.member !== undefined ? g.bodies[action.member] : g.bodies.find((b) => b !== null);

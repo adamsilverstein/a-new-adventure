@@ -14,6 +14,8 @@ export const SURPRISE = {
 	doorGap: 1.6,
 	/** Seconds of quiet in the cleared room, then of dread before the doors slam, then to the first wave, and between waves. */
 	quiet: 0.3,
+	/** Seconds before looking again whether whoever is left in the room is out of the heir's way: it is a slow question. */
+	again: 1,
 	dread: 1.5,
 	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
 	hush: 0.3,

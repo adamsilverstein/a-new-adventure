@@ -68,6 +68,37 @@ describe('an ambush wave', () => {
 		}
 	});
 
+	it('comes from the other side of the heir the second time', () => {
+		const room = ROOMS['mushroom-ring']!;
+		const heir = { x: -2.5, z: -1.5 };
+		for (let seed = 1; seed <= 20; seed++)
+			for (const s of ambushWave(room, 'base', 1, 1, heir, seed, () => true, { x: -9.4, z: -1.5 })) expect(s.from.x).toBeGreaterThan(heir.x);
+	});
+
+	it('leaves the heir alone with it: whoever was here before stops attacking until it is over', () => {
+		const bus = new EventBus<GameEvents>();
+		const entities = new Entities();
+		entities.currentRoomId = 'weir';
+		entities.player = { position: new Vector3(0, 0, 3.5), controllable: true } as unknown as PlayerHandle;
+		const enemies = createEnemiesSystem();
+		enemies.init({ bus, entities, debug: new Debug(), kingdom: new KingdomStore(new MemoryStorage(), bus, 'k', 1), scene: new Scene(), run: newRunState(), rng: new Rng(1) } as unknown as GameContext);
+		bus.emit('room:entered', { roomId: 'weir', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 3.5 } });
+		let shots = 0;
+		bus.on('enemy:projectile', () => shots++);
+		const run = (s: number) => { for (let t = 0; t < s; t += 1 / 60) enemies.update!(1 / 60); };
+		run(8);
+		expect(shots).toBeGreaterThan(0);
+		bus.emit('surprise:warned', { event: 'ambush', roomId: 'weir', seconds: 1.5 });
+		run(1.5);
+		bus.emit('doors:shut', { roomId: 'weir', shut: true });
+		shots = 0;
+		run(8);
+		expect(shots).toBe(0);
+		bus.emit('doors:shut', { roomId: 'weir', shut: false });
+		run(8);
+		expect(shots).toBeGreaterThan(0);
+	});
+
 	/** Where some of a wave once stood across a gap from an heir and never came (#614). */
 	const CUT_OFF = [
 		['mossy-bridge', 'base', -8, 3.5],

@@ -279,6 +279,68 @@ describe('an ambush', () => {
 		}
 	});
 
+	/** A family with the first seal and two finds: danger level 1. */
+	const grown = (g: ReturnType<typeof setup>) => g.kingdom.update((s) => {
+		s.items = ['founders-gauntlets', 'ember-charm'];
+		s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' };
+	});
+
+	it('sends the second wave while one of the first still stands, once the family has grown', () => {
+		for (const more of [false, true]) {
+			const g = setup();
+			if (more) grown(g);
+			walkTo(g);
+			upTo(g, 'wave 2');
+			const first = g.entities.damageables.all().find((d) => d.kind === 'enemy')!;
+			first.health = 0;
+			g.run(SURPRISE.between + 0.2);
+			expect(g.log.slice(3), `grown ${more}`).toEqual(more ? ['wave 3'] : []);
+			// It isn't won while anyone of either wave stands.
+			for (const d of g.entities.damageables.all()) if (d.kind === 'enemy' && d.id.includes('wave-2')) d.health = 0;
+			g.run(1);
+			expect(g.log).not.toContain('won');
+			g.clear();
+			g.run(more ? 0.2 : SURPRISE.between + 0.2);
+			if (more) expect(g.log.at(-1)).toBe('won');
+		}
+	});
+
+	it('springs past an enemy across the water, and is won with them still there, but not past one who can come over', () => {
+		for (const [at, springs] of [[{ x: 8.5, y: 0, z: 2 }, true], [{ x: -6.5, y: 0, z: 5 }, false]] as const) {
+			const g = setup();
+			walkTo(g, 'weir');
+			g.entities.player!.position.set(-8.5, 0, 5);
+			g.entities.damageables.add({ ...g.heir, id: 'weir:islet-caster', team: 'enemy', kind: 'enemy', roomId: 'weir', position: () => at });
+			g.run(4);
+			expect(g.log.includes('shut'), JSON.stringify(at)).toBe(springs);
+			if (!springs) continue;
+			g.clear();
+			g.run(SURPRISE.between + 0.2);
+			g.clear();
+			g.run(0.2);
+			expect(g.log.at(-1)).toBe('won');
+		}
+	});
+
+	it('stays away for good from an heir who has had another surprise', () => {
+		const g = setup();
+		g.bus.emit('surprise:started', { event: 'ebb', roomId: 'willow-gate', generation: g.kingdom.get().generation });
+		for (let i = 0; i < 12; i++) {
+			g.enter(i % 2 ? 'woodcutter-camp' : 'mushroom-ring');
+			g.run(3);
+		}
+		expect(g.log).toEqual([]);
+	});
+
+	it('takes walking into the next room as having read about a gift', () => {
+		const g = setup();
+		walkTo(g, 'thorn-maze');
+		g.bus.emit('item:granted', { itemId: 'ember-charm', source: 'chest' });
+		g.enter('mushroom-ring');
+		g.run(SURPRISE.quiet + 0.1);
+		expect(g.log).toEqual(['warned']);
+	});
+
 	it('works on a save from before there were surprises', () => {
 		const storage = new MemoryStorage();
 		const old = setup(storage);

@@ -1,8 +1,8 @@
 import type { GameContext, GameSystem } from '@core/context';
-import { dangerLevel } from '@core/danger';
+import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, fitsAmbush, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
 import { SURPRISE, mayAmbush, roomsBefore, type SurprisesSlice } from './rules';
 import { createStage, type Stage } from './stage';
 
@@ -13,6 +13,8 @@ interface Ambush {
 	wave: number;
 	wait: number | null;
 	next: Ambusher[];
+	/** Where the last wave came from, on average. */
+	from: { x: number; z: number } | null;
 	/** The doors have slammed. Until then it is only a feeling, and an heir who walks out has escaped it. */
 	shut: boolean;
 	age: number;
@@ -49,7 +51,14 @@ export function createSurprisesSystem(): GameSystem {
 	}
 
 	const stateOf = (roomId: RoomId) => ctx.kingdom.room(roomId).stateId;
-	const foesLeft = (roomId: RoomId) => ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+	const foes = (roomId: RoomId) => ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === roomId && d.health > 0);
+	/** How many of the ambush still stand, a swarm as one. */
+	const ambushers = (roomId: RoomId) => new Set(foes(roomId).filter((d) => isAmbusher(d.id)).map((d) => d.id.split('.')[0])).size;
+	/** Whether whoever still stands here is no part of the heir's fight: across water from them, in a river room. */
+	const quietEnough = (roomId: RoomId) => {
+		const left = foes(roomId);
+		return !left.length || (ROOMS[roomId]!.area === 'river' && cutOff(ROOMS[roomId]!, stateOf(roomId), here(), left.map((d) => d.position())));
+	};
 
 	/** Whether the heir can't act, so nothing may start or come nearer. */
 	const held = () => card || cinematics.size > 0 || !ctx.entities.player?.controllable;
@@ -66,14 +75,14 @@ export function createSurprisesSystem(): GameSystem {
 	function lurk(a: Ambush, wait: number): void {
 		const { seed, generation } = ctx.kingdom.get();
 		a.wait = wait;
-		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, stage?.sees);
+		a.next = ambushWave(ROOMS[a.roomId]!, stateOf(a.roomId), a.level, a.wave, here(), seed + generation, stage?.sees, a.from);
 		stage?.eyes(a.next.map((s) => s.from));
 	}
 
 	/** The dread: birds go up, the grass leans in, eyes open in the hedge and the edges darken. */
 	function spring(roomId: RoomId): void {
 		armed = null;
-		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], shut: false, age: 0, flown: false, alone: 0 };
+		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
 		ctx.bus.emit('surprise:warned', { event: 'ambush', roomId, seconds: SURPRISE.dread });
@@ -125,13 +134,15 @@ export function createSurprisesSystem(): GameSystem {
 	/** Whether the doors may slam: the room is quiet, and the heir well inside it, doing nothing else and fit to fight. */
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
-		if (!player || held() || reading > 0 || !fit() || !ROOMS[roomId] || foesLeft(roomId)) return false;
+		if (!player || held() || reading > 0 || !fit() || !ROOMS[roomId]) return false;
+		// In the forest anyone left can come over, so there is nothing to work out.
+		if (ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;
 		return !byDoor(roomId, player.position, SURPRISE.startGap) && !busy(roomId, player.position);
 	}
 
 	/** Whether anyone in the room is near enough for a fight. */
 	const pressed = (a: Ambush) =>
-		ctx.entities.damageables.all().some((d) => d.kind === 'enemy' && d.roomId === a.roomId && d.health > 0 && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
+		foes(a.roomId).some((d) => isAmbusher(d.id) && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
 
 	function step(a: Ambush, dt: number): void {
 		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
@@ -140,8 +151,12 @@ export function createSurprisesSystem(): GameSystem {
 		a.alone = a.wait !== null || pressed(a) ? 0 : a.alone + real;
 		if (a.age >= SURPRISE.limit || a.alone >= SURPRISE.idle) return end(false);
 		if (a.wait === null) {
-			if (foesLeft(a.roomId)) return;
-			if (++a.wave >= AMBUSH_WAVES[a.level]!.length) return end(true);
+			const left = ambushers(a.roomId);
+			const last = a.wave + 1 >= AMBUSH_WAVES[a.level]!.length;
+			// The next wave doesn't wait for the last of this one, except for a family with nothing yet.
+			if (left > (a.level > 0 && !last ? 1 : 0)) return;
+			a.wave++;
+			if (last) return end(true);
 			return lurk(a, SURPRISE.between);
 		}
 		if (held()) return;
@@ -158,6 +173,8 @@ export function createSurprisesSystem(): GameSystem {
 		// Hurt since, by a bolt still in the air, say: nobody close to death fights this.
 		if (!fit()) return end(false);
 		a.wait = null;
+		const n = a.next.length || 1;
+		a.from = { x: a.next.reduce((sum, s) => sum + s.from.x, 0) / n, z: a.next.reduce((sum, s) => sum + s.from.z, 0) / n };
 		stage?.eyes([]);
 		for (const { from, x, z } of a.next) {
 			stage?.burst(from, { x, z });
@@ -181,6 +198,8 @@ export function createSurprisesSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				armed = null;
 				quiet = 0;
+				// Whoever walks on has read it.
+				reading = 0;
 				if (!mayAmbush(roomId, stateId)) return;
 				const s = slice();
 				if (s.done) return;
@@ -192,6 +211,13 @@ export function createSurprisesSystem(): GameSystem {
 			c.bus.on('room:exited', () => {
 				armed = null;
 				end(false);
+			});
+			// One big surprise in a life (#588): the river drew back for this heir, so nobody lies in wait.
+			c.bus.on('surprise:started', ({ event }) => {
+				if (event === 'ambush') return;
+				armed = null;
+				slice().done = true;
+				c.kingdom.save();
 			});
 			c.bus.on('player:died', () => end(false));
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
@@ -221,9 +247,9 @@ export function createSurprisesSystem(): GameSystem {
 			if (!armed) return;
 			quiet = ready(armed) ? quiet + dt : 0;
 			if (quiet < SURPRISE.quiet) return;
-			if (fitsAmbush(ROOMS[armed]!, stateOf(armed), here())) spring(armed);
+			if (quietEnough(armed) && fitsAmbush(ROOMS[armed]!, stateOf(armed), here())) spring(armed);
 			// Look again in a moment: they may walk off the islet.
-			else quiet = 0;
+			else quiet = SURPRISE.quiet - SURPRISE.again;
 		},
 		frame() {
 			stage?.frame(passed);

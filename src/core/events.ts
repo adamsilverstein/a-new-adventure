@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush';
+export type SurpriseKind = 'ambush' | 'ebb';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
@@ -102,7 +102,7 @@ export interface GameEvents {
 	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. */
 	'doors:shut': { roomId: RoomId; shut: boolean };
 
-	// Surprises (owner: surprises/)
+	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
 	/** The one event a life holds that isn't on the map (#588) has begun. */

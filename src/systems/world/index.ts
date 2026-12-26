@@ -171,6 +171,8 @@ export function createWorldSystem(): GameSystem {
 		if (heir) {
 			const { x, z } = heir.position;
 			const was = heirWas ?? { x, z };
+			// A fallen heir's pouch is walked over, not used, so it isn't among them.
+			for (const relic of ctx.kingdom.get().relics) if (relic.roomId === room.id) living.bare(relic.position, 1);
 			bodies.push({ x, z, r: 0.35, vx: (x - was.x) / dt, vz: (z - was.z) / dt });
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);

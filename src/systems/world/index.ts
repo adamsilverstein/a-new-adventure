@@ -18,6 +18,8 @@ import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './way
 
 /** Game seconds before a barred door answers again, so leaning on it doesn't repeat the line. */
 const BARRED_REPEAT = 2.5;
+/** Seconds between the rings a wader leaves on the water. */
+const WADE_EVERY = 0.4;
 
 /**
  * world/ (#4): builds the current room state from data and owns doors, room
@@ -63,6 +65,8 @@ export function createWorldSystem(): GameSystem {
 	let quality = 0;
 	/** Where the heir was last frame, for the way it leans the grass. */
 	let heirWas: { x: number; z: number } | null = null;
+	/** Seconds until waders leave their next rings. */
+	let wading = 0;
 	/** Whether grass has been kept off this room's interactables yet. */
 	let cleared = false;
 	/** Whether the current room was built with the river kit, for specs. */
@@ -147,9 +151,11 @@ export function createWorldSystem(): GameSystem {
 	function stirGrass(dt: number): void {
 		advanceWind(dt);
 		clippings?.update(dt);
-		const living = built?.living;
-		if (!living || !room || dt <= 0) return;
-		if (!cleared) {
+		if (!built || !room || dt <= 0) return;
+		const { living, stream } = built;
+		stream?.update(dt);
+		if (!living && !stream) return;
+		if (living && !cleared) {
 			// Pouches, villagers and anything else to use: every system has set its own down by the first frame.
 			cleared = true;
 			for (const i of ctx.entities.interactables.all()) if (i.roomId === room.id) living.bare(i.position(), 0.8);
@@ -162,7 +168,7 @@ export function createWorldSystem(): GameSystem {
 			bodies.push({ x, z, r: 0.35, vx: (x - was.x) / dt, vz: (z - was.z) / dt });
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
-				if (len > 0.01) living.dash({ x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
+				if (len > 0.01) living?.dash({ x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
 			}
 			heirWas = { x, z };
 		}
@@ -171,7 +177,13 @@ export function createWorldSystem(): GameSystem {
 			const p = e.position();
 			bodies.push({ x: p.x, z: p.z, r: e.radius });
 		}
-		living.step(dt, bodies);
+		living?.step(dt, bodies);
+		// Whoever wades leaves rings behind them. Held still for reduced motion.
+		wading -= dt;
+		if (stream && !reducedMotion && wading <= 0) {
+			wading = WADE_EVERY;
+			for (const b of bodies) stream.touch(b.x, b.z, b.r);
+		}
 	}
 
 	/** What the game's own events do to the grass. Nothing here changes combat or movement. */
@@ -184,6 +196,9 @@ export function createWorldSystem(): GameSystem {
 			const guardian = room?.id !== undefined && /guardian|stag|fawn|troll/.test(id);
 			built?.living?.warn(id, position, durationMs / 1000, guardian, () => c.entities.damageables.get(id)?.position() ?? null);
 		});
+		const splash = ({ x, z }: { x: number; z: number }, strength: number) => reducedMotion || built?.stream?.touch(x, z, strength);
+		c.bus.on('player:fell', ({ position }) => splash(position, 1.4));
+		c.bus.on('fx:impact', ({ position, strength }) => splash(position, 0.6 + strength));
 		c.bus.on('loot:dropped', ({ position }) => built?.living?.bare(position, 0.6));
 		c.bus.on('relic:dropped', ({ position }) => built?.living?.bare(position, 1));
 		c.bus.on('quality:changed', ({ level }) => {

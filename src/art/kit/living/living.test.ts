@@ -5,6 +5,7 @@ import { Clippings } from './clippings';
 import { type FieldLayout, groundField, pathLines } from './field';
 import { grass, GRASS_SHARE } from './grass';
 import { livingGround } from './ground';
+import { shoreDistance, stream, streamMap, type StreamLayout } from './stream';
 import { Trample } from './trample';
 
 const exit = (x: number, z: number, side: number): FieldLayout['exits'][number] => ({ x, z, door: { x: x + side * 1.5, z }, use: 1 });
@@ -142,5 +143,44 @@ describe('clippings', () => {
 		for (let i = 0; i < 120; i++) c.update(1 / 60);
 		expect(c.count).toBe(0);
 		expect(c.mesh.visible).toBe(false);
+	});
+});
+
+describe('stream', () => {
+	// A channel along x that meets one along z at its east end, with a post and a stone in it.
+	const river: StreamLayout = {
+		w: 20,
+		d: 16,
+		water: [{ x: -2, z: 0, w: 12, d: 3, along: 'x' }, { x: 5.5, z: 0, w: 3, d: 12, along: 'z' }],
+		banks: [{ x0: -8, x1: 4, z0: -1.5, z1: -1.5 }, { x0: -8, x1: 4, z0: 1.5, z1: 1.5 }],
+		posts: [{ x: -4, z: 0, w: 0.5, d: 0.5 }],
+		stones: [{ x: 0, z: 0, r: 0.2 }],
+	};
+	const at = (x: number, z: number) => {
+		const { data, nx } = streamMap(river);
+		const k = (Math.floor((z + 8) / 0.2) * nx + Math.floor((x + 10) / 0.2)) * 4;
+		return { off: data[k]! / 255, turn: data[k + 1]! / 255 };
+	};
+
+	it('measures from banks, posts and stones', () => {
+		expect(shoreDistance(river, -6, 1.2)).toBeCloseTo(0.3);
+		expect(shoreDistance(river, -4, 0.5)).toBeCloseTo(0.25);
+		expect(shoreDistance(river, 0, 0.6)).toBeCloseTo(0.4);
+		expect(at(5.5, 5).off).toBe(1);
+	});
+
+	it('turns the current gradually where channels meet', () => {
+		expect(at(-6, 0).turn).toBe(0);
+		expect(at(5.5, 5).turn).toBe(1);
+		expect(at(4.1, 0.1).turn).toBeGreaterThan(0);
+		expect(at(4.1, 0.1).turn).toBeLessThan(1);
+	});
+
+	it('knows wet from dry', () => {
+		const s = stream(river);
+		expect(s.wet(-6, 1)).toBe(true);
+		expect(s.wet(-6, 2)).toBe(false);
+		s.touch(-6, 2);
+		s.dispose();
 	});
 });

@@ -1,7 +1,11 @@
 import { vertexColourMaterial } from '@art/materials';
 import { PALETTE, paletteColour } from '@art/palette';
-import { DoubleSide, MeshStandardMaterial } from 'three';
+import { streamMaterial } from '@art/kit/living/stream';
+import { Color, DoubleSide, MeshStandardMaterial } from 'three';
 import { applyExitPalette, createExitMaterials } from './exit-markers';
+
+/** Pool water's paler edge, by palette. */
+const POOL_RIM = { normal: 0x8fd0d8, safe: 0x9a9aa2 };
 
 /**
  * Room materials in the warm storybook palette from @art/palette (#51) until
@@ -12,6 +16,8 @@ import { applyExitPalette, createExitMaterials } from './exit-markers';
 export function createMaterials() {
 	const m = (color: number, extra: ConstructorParameters<typeof MeshStandardMaterial>[0] = {}) =>
 		new MeshStandardMaterial({ color, roughness: 0.9, ...extra });
+	const water = m(PALETTE.water, { transparent: true, opacity: 0.75, roughness: 0.2 });
+	const poolRim = new Color(POOL_RIM.normal);
 	return {
 		floor: m(PALETTE.grass),
 		street: m(PALETTE.path),
@@ -34,7 +40,11 @@ export function createMaterials() {
 		door: m(PALETTE.timberDark),
 		doorFrame: m(PALETTE.timberDark),
 		barricade: m(PALETTE.timber),
-		water: m(PALETTE.water, { transparent: true, opacity: 0.75, roughness: 0.2 }),
+		/** Still water in the well. */
+		water,
+		/** Pools and streams lying on the floor. Shares `water`'s colour, so a palette swap moves both. */
+		pool: streamMaterial({ deep: water.color, rim: poolRim, clear: true }),
+		poolRim,
 		ripple: m(0xbfe3ff, { transparent: true, opacity: 0.8, roughness: 0.2 }),
 		scorch: m(0x16120f, { transparent: true, opacity: 0.85 }),
 		// Vines are drawn in greys, so the colour-safe setting can still pick their colour.
@@ -71,6 +81,7 @@ export type WorldMaterials = ReturnType<typeof createMaterials>;
 /** Colour-safe swaps: water and its ripples move to value contrast instead of blue. */
 export function applyPalette(mats: WorldMaterials, colourSafe: boolean): void {
 	mats.water.color.setHex(paletteColour('water', colourSafe));
+	mats.poolRim.setHex(colourSafe ? POOL_RIM.safe : POOL_RIM.normal);
 	mats.ripple.color.setHex(colourSafe ? 0xffffff : 0xbfe3ff);
 	mats.vine.color.setHex(paletteColour('leafDark', colourSafe));
 	// Brambles move from green to near-black, so they part from the grass by value, not hue.

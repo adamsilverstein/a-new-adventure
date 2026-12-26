@@ -96,8 +96,6 @@ describe('buildRoom', () => {
 		const meshes = shown(room.group);
 		expect(meshes.length).toBeGreaterThan(0);
 		const broken = meshes.filter((m) => {
-			// Only the current's streaks may be empty: a short stretch between open ends has no room for one.
-			if (m.name === 'kit:water:flow' && !m.geometry.getAttribute('position')?.count) return false;
 			m.geometry.computeBoundingSphere();
 			return !(m.geometry.boundingSphere!.radius > 0 && Number.isFinite(m.geometry.boundingSphere!.radius));
 		});

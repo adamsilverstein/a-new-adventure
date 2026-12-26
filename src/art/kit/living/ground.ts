@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, type Sphere } from 'three';
 import type { Rect } from '../ground';
 import { patches } from '../parts';
 import { type GroundField, hash2, noise2 } from './field';
@@ -161,6 +161,7 @@ export interface LaidGround {
 	position: Float32Array;
 	normal: Float32Array;
 	color: Float32Array;
+	bounds: Sphere;
 }
 
 /** Lay the facets a row at a time, for a room not yet entered. */
@@ -234,13 +235,18 @@ export function* layGround({ field: f, look, holes, sills = [] }: LivingGroundOp
 			colours.push(edge.r, edge.g, edge.b);
 		}
 	}
-	return { position: new Float32Array(positions), normal: new Float32Array(normals), color: new Float32Array(colours) };
+	yield;
+	const position = new Float32Array(positions);
+	const measured = new BufferGeometry().setAttribute('position', new BufferAttribute(position, 3));
+	measured.computeBoundingSphere();
+	return { position, normal: new Float32Array(normals), color: new Float32Array(colours), bounds: measured.boundingSphere! };
 }
 
 /** One mesh for a room's whole floor. The caller owns its geometry. */
 export function livingGround(laid: LaidGround): Mesh {
 	const geometry = new BufferGeometry();
 	for (const name of ['position', 'normal', 'color'] as const) geometry.setAttribute(name, new BufferAttribute(laid[name], 3));
+	geometry.boundingSphere = laid.bounds.clone();
 	geometry.computeBoundingSphere();
 	const mesh = new Mesh(geometry, groundMaterial());
 	mesh.name = 'living:ground';

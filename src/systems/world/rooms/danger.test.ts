@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DANGER } from '@core/danger';
-import { ROOMS, validateRooms, type RoomDef, type SpawnDef } from '.';
+import { ROOMS, SPAWN_CLEARANCE, arrival, validateRooms, type RoomDef, type SpawnDef } from '.';
 import { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns } from './danger';
 
 const SEEDS = Array.from({ length: 6 }, (_, i) => i * 7919 + 1);
@@ -57,6 +57,21 @@ describe('dangerSpawns', () => {
 
 	it('never fills a room past the busiest one authored', () => {
 		for (const { room, stateId, extra, at } of everywhere()) if (extra.length) expect(bodiesOf([...room.states[stateId]!.spawns, ...extra]), at).toBeLessThanOrEqual(DANGER_BODY_CAP);
+	});
+
+	it('keeps the tank rules when a slot asks for one: 7 m from doors, one to a room (#570)', () => {
+		const slots = { ...DANGER_SLOTS, river: [[], [{ kinds: ['tank'] }, { kinds: ['tank'] }]] } as const;
+		const mill = ROOMS['mill-race']!;
+		for (let seed = 1; seed <= 20; seed++) {
+			const spawns = dangerSpawns(mill, 'base', 1, seed, slots);
+			expect(spawns.map((s) => s.kind), `seed ${seed}`).toEqual(['tank']);
+			for (const door of mill.doors) {
+				const at = arrival(mill, door);
+				expect(Math.hypot(at.x - spawns[0]!.x, at.z - spawns[0]!.z), `seed ${seed}, ${door.id}`).toBeGreaterThanOrEqual(SPAWN_CLEARANCE.tank);
+			}
+		}
+		// Toll house has its own.
+		expect(dangerSpawns(ROOMS['toll-house']!, 'base', 1, 1, slots)).toEqual([]);
 	});
 
 	it('holds a hot room back by its delay', () => {

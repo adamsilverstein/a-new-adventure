@@ -39,8 +39,12 @@ export function bodiesOf(spawns: readonly SpawnDef[]): number {
 const CELL = 0.5;
 /** Metres kept from walls, props, block faces and other spawns. */
 const MARGIN = { wall: 1, prop: 1, block: 0.5, spawn: 1.5 } as const;
-/** A swarm hovers up to 2.2 m from its spawn point, so it starts further from doors than a rusher. */
-const SWARM_CLEARANCE = 8;
+/** Metres kept from doors. A swarm hovers up to 2.2 m from its spawn point, so it starts further off than a rusher. */
+function clearanceOf(kind: DangerKind): number {
+	if (kind === 'caster') return SPAWN_CLEARANCE.ranged;
+	if (kind === 'swarm') return 8;
+	return kind === 'tank' ? SPAWN_CLEARANCE.tank : SPAWN_CLEARANCE.melee;
+}
 /** Extras join the room's own fight: this close to one of its enemies. */
 const NEAR_FIGHT = 8;
 
@@ -111,10 +115,10 @@ export function dangerSpawns(room: RoomDef, stateId: RoomStateId, level: number,
 			const id = `danger-${extra.length + 1}`;
 			const spawn: Omit<SpawnDef, 'x' | 'z'> = { id, kind, ...(kind === 'swarm' && slot.count ? { count: slot.count } : {}) };
 			if (bodiesOf([...all, { ...spawn, x: 0, z: 0 }]) > DANGER_BODY_CAP) continue;
-			const clearance = kind === 'caster' ? SPAWN_CLEARANCE.ranged : kind === 'swarm' ? SWARM_CLEARANCE : SPAWN_CLEARANCE.melee;
+			if (kind === 'tank' && has('tank')) continue;
 			const spots = floor.filter((p) => {
 				const to = (q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
-				return doors.every((d) => to(d) >= clearance) && all.every((s) => to(s) >= MARGIN.spawn) && state.spawns.some((s) => to(s) <= NEAR_FIGHT);
+				return doors.every((d) => to(d) >= clearanceOf(kind)) && all.every((s) => to(s) >= MARGIN.spawn) && state.spawns.some((s) => to(s) <= NEAR_FIGHT);
 			});
 			if (!spots.length) continue;
 			extra.push({ ...spawn, ...rng.pick(spots) });

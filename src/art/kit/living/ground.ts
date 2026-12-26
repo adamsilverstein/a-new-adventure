@@ -12,7 +12,11 @@ import { type GroundField, hash2, noise2 } from './field';
  */
 export type GroundLook = 'village' | 'river' | 'forest' | 'ash';
 
-/** Ramps run dark to light, cool in the shade and warm in the light. */
+/**
+ * Ramps run dark to light, cool in the shade and warm in the light. Earth is
+ * kept pale and close in value: it lies under every fight and every pot, and
+ * the light on it is what should vary.
+ */
 interface Ramps {
 	grass: readonly number[];
 	/** The verge between grass and earth: dry, trodden grass. */
@@ -27,27 +31,27 @@ interface Ramps {
 const RAMPS: Record<GroundLook, Ramps> = {
 	village: {
 		grass: [0x3f6248, 0x4f7449, 0x62854b, 0x78954f, 0x92a558],
-		verge: [0x84854a, 0x9a9252, 0xad9f5c],
-		earth: [0x94704c, 0xa98159, 0xbb9468, 0xcba87a],
-		mud: [0x5e4a3a, 0x70583f, 0x826848],
+		verge: [0x8b8952, 0x968f56, 0x9f965b],
+		earth: [0xa18970, 0xa99178, 0xb29a80, 0xbaa489],
+		mud: [0x605244, 0x685847, 0x71604d],
 		moss: [0x3c5c44, 0x4a6c44, 0x5a7a46],
-		litter: [0x5a5238, 0x6c5f3c, 0x7c6c40],
+		litter: [0x5f563e, 0x675d41, 0x6e6343],
 	},
 	river: {
 		grass: [0x34574a, 0x446a4e, 0x577b50, 0x6d8a52, 0x879a5a],
-		verge: [0x757c4a, 0x8a8a52, 0x9e985e],
-		earth: [0x7e664c, 0x927757, 0xa58966, 0xb79c78],
-		mud: [0x574a3e, 0x695846, 0x7c6850],
+		verge: [0x7d8051, 0x878755, 0x918e5c],
+		earth: [0x948068, 0x9b8871, 0xa2907b, 0xab9a84],
+		mud: [0x5c5147, 0x64584b, 0x6d6051],
 		moss: [0x33544a, 0x40644a, 0x50724a],
-		litter: [0x4e4c38, 0x5e583c, 0x6e6440],
+		litter: [0x53503d, 0x5b563f, 0x625c42],
 	},
 	forest: {
 		grass: [0x35523f, 0x436342, 0x547246, 0x67804a, 0x7e8e50],
-		verge: [0x625f3c, 0x746c42, 0x857a4a],
-		earth: [0x5c4736, 0x6e553f, 0x80654a, 0x927658],
-		mud: [0x4a3c2e, 0x5a4836, 0x6a5640],
+		verge: [0x696442, 0x716a45, 0x7a7149],
+		earth: [0x6a5a4d, 0x726152, 0x7a6959, 0x837160],
+		mud: [0x4c4239, 0x53483d, 0x5a4f43],
 		moss: [0x3a5c3a, 0x4c703c, 0x628440],
-		litter: [0x54402c, 0x6c4e30, 0x865e34, 0x9c6c36],
+		litter: [0x614b34, 0x6c5237, 0x785a3a, 0x82613c],
 	},
 	ash: {
 		grass: [0x6c6864, 0x827e78, 0x98948c, 0xaca89e, 0xbeb9ae],
@@ -80,8 +84,8 @@ export function groundColour(f: GroundField, look: GroundLook, x: number, z: num
 	const p = palette(look);
 	const jitter = grain - 0.5;
 	const broad = patches(x, z, f.seed, 4.2) * 0.7 + noise2(x, z, 1.7, f.seed + 21) * 0.3;
-	const wear = f.at('wear', x, z) + jitter * 0.16;
-	const mud = f.at('mud', x, z) + jitter * 0.2;
+	const wear = f.at('wear', x, z) + jitter * 0.1;
+	const mud = f.at('mud', x, z) + jitter * 0.1;
 	const shade = f.at('shade', x, z);
 	const light = broad + jitter * 0.22;
 	if (mud > 0.58) return step(p.mud, (1 - mud) * 1.7 + jitter * 0.3);
@@ -95,9 +99,9 @@ export function groundColour(f: GroundField, look: GroundLook, x: number, z: num
 }
 
 /** Facet size, metres. */
-const FACET = 0.46;
+const FACET = 0.64;
 /** How far a facet's normal leans, as a slope. */
-const LEAN = 0.075;
+const LEAN = 0.045;
 
 /** Lines from `a` to `b` no more than a facet apart that also pass through every cut between them. */
 function lines(a: number, b: number, cuts: Iterable<number>): { at: number; fixed: boolean }[] {

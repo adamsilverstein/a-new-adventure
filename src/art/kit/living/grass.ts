@@ -39,6 +39,7 @@ interface Look {
 	/** Where blade tips lean to in colour: sunlit, and warmer than the root. */
 	tip: number;
 	/** Shortest and tallest blades, metres. */
+	/** No golds: a yellow flower reads as a dropped coin. */
 	low: number;
 	high: number;
 	flowers: readonly number[];
@@ -51,8 +52,8 @@ interface Look {
 }
 
 const LOOKS: Record<GroundLook, Look> = {
-	village: { tip: 0xc6d878, low: 0.24, high: 0.52, flowers: [0xf6efd8, 0xf0c84a, 0xe88a9a, 0xb4a2ec], bloom: 0.26, fern: 0, cover: 1 },
-	river: { tip: 0xb6d084, low: 0.25, high: 0.6, flowers: [0xf2ecd8, 0x9cb8f0, 0xf0d868], bloom: 0.17, fern: 0.03, cover: 1 },
+	village: { tip: 0xc6d878, low: 0.24, high: 0.52, flowers: [0xf2ecdc, 0xb4a2ec, 0xdc94ac, 0x9cb8f0], bloom: 0.26, fern: 0, cover: 1 },
+	river: { tip: 0xb6d084, low: 0.25, high: 0.6, flowers: [0xf2ecdc, 0x9cb8f0, 0xb8a4e4], bloom: 0.17, fern: 0.03, cover: 1 },
 	forest: { tip: 0x9cbe64, low: 0.23, high: 0.52, flowers: [0xe8e4f4, 0x9a8ce0], bloom: 0.12, fern: 0.13, cover: 0.95 },
 	// Scorched ground: a few singed stalks.
 	ash: { tip: 0x8a6a42, low: 0.12, high: 0.3, flowers: [], bloom: 0, fern: 0, cover: 0.12 },
@@ -117,7 +118,7 @@ function blooms(): BufferGeometry {
 		const a = (i / 3) * TAU + rng.next();
 		const stalk: [number, number, number, number] = [a, 0.05 + rng.next() * 0.1, 0.25, 0.8 + rng.next() * 0.35];
 		s.blade(stalk[0], stalk[1], stalk[2], stalk[3], 0.01, 0.8, 0.15);
-		const size = 0.062 + rng.next() * 0.02;
+		const size = 0.05 + rng.next() * 0.014;
 		for (let p = 0; p < 5; p++) {
 			const on = (turn: number, r: number, y: number) => [Math.sin(((p + turn) / 5) * TAU) * r, y, Math.cos(((p + turn) / 5) * TAU) * r, 1, 1] as const;
 			s.tri([[0, 0.004, 0, 1, 1], on(-0.38, size, 0.016), on(0.38, size, 0.016)], stalk, p % 2 ? 0.94 : 1.04);

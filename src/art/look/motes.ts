@@ -76,7 +76,8 @@ void main() {
 		vec3 along = normalize(vec3(-sin(a), (1.0 - down) * cos(k * 17.0) * 0.6, cos(a)));
 		lie = across * position.x * 0.16 + along * position.y * 0.25;
 		show = smoothstep(0.0, 0.06, k) * (1.0 - smoothstep(0.93, 1.0, k));
-		vLight = mix(vec3(0.5, 0.25, 0.04), vec3(0.24, 0.28, 0.06), step(0.6, seed.x));
+		// Rust and dull olive: anything nearer gold reads as a coin.
+		vLight = mix(vec3(0.21, 0.07, 0.03), vec3(0.12, 0.14, 0.05), step(0.55, seed.x));
 		vSolid = 1.0;
 		size = 0.0;
 	} else if (kind < 2.5) {

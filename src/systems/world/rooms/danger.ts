@@ -47,6 +47,8 @@ function clearanceOf(kind: DangerKind): number {
 	if (kind === 'swarm') return 8;
 	return kind === 'tank' ? SPAWN_CLEARANCE.tank : SPAWN_CLEARANCE.melee;
 }
+/** Someone up to this far from open floor, metres, against a wall or a pot, is taken to stand on it. */
+const FOOTING = 1.5;
 /** Props that seal off what is behind them until the heir breaks them. */
 const SEALING: ReadonlySet<PropKind> = new Set(['cracked-wall', 'rotten-log']);
 /** Extras join the room's own fight: this close to one of its enemies. */
@@ -57,8 +59,8 @@ export interface Spot {
 	z: number;
 }
 
-/** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door. */
-export function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
+/** Floor an extra may stand on: on the grid, off every block and prop, and walkable from an open door, or from `from` if given. */
+export function floorSpots(room: RoomDef, state: RoomStateDef, from?: Spot): Spot[] {
 	const hw = room.size.width / 2;
 	const hd = room.size.depth / 2;
 	const nx = Math.floor(room.size.width / CELL) + 1;
@@ -78,7 +80,15 @@ export function floorSpots(room: RoomDef, state: RoomStateDef): Spot[] {
 		reached.add(i);
 		queue.push(i);
 	};
-	for (const door of room.doors) {
+	if (from) {
+		let nearest = -1;
+		let best = FOOTING;
+		open.forEach((is, i) => {
+			const d = is ? Math.hypot(at(i).x - from.x, at(i).z - from.z) : Infinity;
+			if (d < best) [nearest, best] = [i, d];
+		});
+		if (nearest >= 0) visit(nearest);
+	} else for (const door of room.doors) {
 		if (state.blockedDoors?.includes(door.id)) continue;
 		const a = arrival(room, door);
 		visit(Math.round((a.z + hd) / CELL) * nx + Math.round((a.x + hw) / CELL));

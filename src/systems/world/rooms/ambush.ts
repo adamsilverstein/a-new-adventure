@@ -28,6 +28,8 @@ const SWARM_COUNT = 4;
 const FROM_HEIR = 4.5;
 const IN_SIGHT = 7;
 const APART = 2;
+/** Places a wave needs to choose from, where the heir can be walked to. */
+const ENOUGH = 12;
 /** The hedge stands this far inside the room's edge. */
 const HEDGE = 0.6;
 /** What the camera shows round the heir, metres: to each side, up the screen and down it. The eyes have to be seen. */
@@ -56,6 +58,7 @@ function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: 
 
 /**
  * Where a wave arrives, as near a hedge as there is: floor the heir can walk to, by the rules danger places enemies by (#569).
+ * Only ground an enemy can walk to the heir from, unless there is too little: `fitsAmbush` says so beforehand.
  * Their ids carry `ADDED_ID`, so they pay half and don't make the room likelier to change.
  */
 export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, wave: number, heir: Spot, seed: number): Ambusher[] {
@@ -63,7 +66,8 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 	const kinds = AMBUSH_WAVES[Math.min(level, AMBUSH_WAVES.length - 1)]?.[wave] ?? [];
 	const rng = new Rng(seed).fork(`ambush:${room.id}:${wave}`);
 	const far = (p: Spot, q: Spot, d: number) => Math.hypot(p.x - q.x, p.z - q.z) >= d;
-	const spots = floorSpots(room, state).filter((p) => far(p, heir, FROM_HEIR));
+	const near = floorSpots(room, state, heir).filter((p) => far(p, heir, FROM_HEIR));
+	const spots = near.length >= ENOUGH ? near : floorSpots(room, state).filter((p) => far(p, heir, FROM_HEIR));
 	const hedges = new Map(spots.map((p) => [p, hedgeBy(room, state.blocks, p)]));
 	const out: Ambusher[] = [];
 	for (const kind of kinds) {
@@ -82,4 +86,10 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 		out.push({ id: `${ADDED_ID}wave-${wave + 1}-${out.length + 1}`, kind, ...spot, from: hedges.get(spot)!.from, ...(kind === 'swarm' && { count: SWARM_COUNT }) });
 	}
 	return out;
+}
+
+/** Whether enemies have somewhere to come from: not to an heir alone on an islet, who would only stand and wait. */
+export function fitsAmbush(room: RoomDef, stateId: RoomStateId, heir: Spot): boolean {
+	const state = room.states[stateId] ?? room.states.base;
+	return floorSpots(room, state, heir).filter((p) => Math.hypot(p.x - heir.x, p.z - heir.z) >= FROM_HEIR).length >= ENOUGH;
 }

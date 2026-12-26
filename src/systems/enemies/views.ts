@@ -48,6 +48,8 @@ export interface EnemyView {
 	flash(blow?: Blow): void;
 	/** A hit it shrugged off: a shake of the shoulders, no flash, and the tell keeps going. */
 	shrug(): void;
+	/** Metres off the ground, for the jump of one that hears the alarm (#615). Its shadow stays down. */
+	lift?(height: number): void;
 	/** Real-time animation: flash fade, spawn fade-in, recoil, death. `frozen` in a hit pause. Returns false once a death has finished. */
 	animate(realDt: number, spawnProgress: number, frozen?: boolean): boolean;
 	/** True once a beaten body has come down and is turning to dust. */
@@ -216,9 +218,13 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 	let flashLeft = 0;
 	let shrugLeft = 0;
 	let telegraph: number | null = null;
+	let lifted = 0;
 
 	return {
 		group,
+		lift(height) {
+			lifted = height;
+		},
 		setTelegraph(progress) {
 			telegraph = progress;
 			ring.visible = progress !== null;
@@ -249,6 +255,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
+			else pose.position.y = 0;
+			pose.position.y += lifted;
 			const lasts = reaction.update(realDt, frozen);
 			if (reaction.falling) {
 				if (reaction.dust) spend(body, shadow);
@@ -319,9 +327,13 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 	let telegraph: number | null = null;
 	/** Offset per critter so a swarm's wings don't beat in lockstep. */
 	let clock = phase;
+	let lifted = 0;
 
 	return {
 		group,
+		lift(height) {
+			lifted = height;
+		},
 		setTelegraph(progress) {
 			telegraph = progress;
 		},
@@ -357,7 +369,7 @@ export function createCritterView(radius: number, phase = 0): EnemyView {
 			const jitter = buzz ? 0.05 + 0.05 * (telegraph ?? 0) : 0;
 			pose.position.set(
 				jitter * Math.sin(clock * 91),
-				CRITTER_Y + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
+				CRITTER_Y + lifted + 0.08 * Math.sin(clock * 5) + jitter * Math.sin(clock * 77),
 				jitter * Math.cos(clock * 83),
 			);
 			const lasts = reaction.update(realDt, frozen);

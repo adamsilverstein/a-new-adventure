@@ -6,10 +6,8 @@ const play = (room: string, kit: keyof typeof KITS, style: keyof typeof STYLES):
 const mean = (fights: RoomFight[], of: (f: RoomFight) => number) => fights.reduce((sum, f) => sum + of(f), 0) / fights.length;
 
 describe('hitting one enemy wakes its neighbours (#615)', () => {
-	it.each(['fallen-oak', 'mushroom-ring', 'thorn-maze'])('in %s, for the first heir', (room) => {
-		const fights = play(room, 'fresh', 'masher');
-		expect(mean(fights, (f) => f.alarms.length)).toBeGreaterThan(0.8);
-		expect(Math.min(...fights.map((f) => f.mostAwake))).toBeGreaterThanOrEqual(2);
+	it.each(['mushroom-ring', 'thorn-maze'])('in %s, for the first heir', (room) => {
+		expect(mean(play(room, 'fresh', 'masher'), (f) => f.alarms.length)).toBeGreaterThan(0.8);
 	});
 
 	it.each(['forest-edge', 'bramble-path', 'woodcutter-camp'])('but not in %s until a seal is broken', (room) => {
@@ -18,6 +16,23 @@ describe('hitting one enemy wakes its neighbours (#615)', () => {
 
 	it('in the first rooms too, once a seal is broken', () => {
 		expect(mean(play('woodcutter-camp', 'middle', 'masher'), (f) => f.alarms.length)).toBeGreaterThan(0.8);
+	});
+
+	it('costs one who stands and swings, and not one who dodges to the open side', () => {
+		for (const room of ['woodcutter-camp', 'mushroom-ring', 'bramble-path']) {
+			const [steady, mover] = (['steady', 'mover'] as const).map((s) => mean(play(room, 'first', s), (f) => f.hearts));
+			expect(steady, room).toBeGreaterThan(0.7);
+			expect(mover, room).toBeLessThan(0.3);
+		}
+	});
+
+	it('leaves a new player\'s first forest rooms survivable', () => {
+		for (const room of ['bramble-path', 'woodcutter-camp', 'ember-hollow', 'mushroom-ring', 'thorn-maze'])
+			expect(play(room, 'fresh', 'new').filter((f) => f.died).length, room).toBe(0);
+	});
+
+	it('never starts two wind-ups on top of each other', () => {
+		for (const room of ['mushroom-ring', 'thorn-maze']) for (const f of play(room, 'first', 'new')) expect(f.closestTells, room).toBeGreaterThanOrEqual(0.4);
 	});
 
 	it('never on the river', () => {

@@ -7,6 +7,7 @@ import type { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
 import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
+import { AlarmMarks, hopHeight } from './alarm-view';
 import { alarmBrain, closeIn, createBrain, rallyBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
@@ -19,6 +20,8 @@ import { createCritterView, createEnemyView, createShotView, createSwarmTellView
 /** Enemy body centre height, for event positions. */
 const BODY_Y = 0.6;
 const SHOT_Y = 1;
+/** Foot of the alarm's mark: clear of the tallest head, mid-jump. */
+const HEAD_Y = 2;
 /** Metres a beaten body is thrown, by an ordinary blow and by one of more than `heavyFrom` knockback. */
 const THROW = { light: 1.2, heavy: 2.1, critter: 1.5, tank: 0.8, heavyFrom: 7 } as const;
 const blowOf = (hit: HitInfo) => ({ x: hit.direction.x, z: hit.direction.z, knockback: hit.knockback });
@@ -91,6 +94,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Hitting one wakes its neighbours, where `alarmOn` (#615). */
 	const alarm = new Alarm();
 	let alarmOn = false;
+	let marks: AlarmMarks | null = null;
 	/** Somebody here has heard: the group takes turns from now on. */
 	let raised = false;
 	/** `now` when any enemy last started a wind-up. */
@@ -254,6 +258,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		raised = true;
 		const at = e ? e.brain : { x: g!.swarm.homeX, z: g!.swarm.homeZ };
 		const who = e?.id ?? g!.bodies.find((b) => b !== null)!.id;
+		marks?.show(id);
 		ctx.bus.emit('enemy:alarmed', { id: who, kind: e?.brain.kind ?? 'swarm', roomId: (e ?? g)!.roomId, position: { x: at.x, y: BODY_Y, z: at.z } });
 		cry(at);
 	}
@@ -395,6 +400,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
 		alarm.clear();
+		marks?.clear();
 		raised = false;
 	}
 
@@ -479,6 +485,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			prepareTankModel();
 			warmUp = createWarmUp(...tankWarmUp());
 			c.scene.add(warmUp);
+			marks = new AlarmMarks();
+			c.scene.add(marks.group);
 			ctx = c;
 			rng = c.rng.fork('enemies');
 
@@ -775,6 +783,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.group.position.set(b.x, 0, b.z);
 				e.view.group.rotation.y = Math.atan2(b.fx, b.fz);
 				e.tank?.follow(b);
+				e.view.lift?.(hopHeight(marks!.since(e.id)));
 				e.view.setTelegraph(b.state === 'telegraph' ? 1 - b.timer / b.tuning.telegraph : null);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1, frozen);
 			}
@@ -790,6 +799,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					view.group.position.set(m.x, 0, m.z);
 					view.group.rotation.y = Math.atan2(m.fx, m.fz);
 					// A stinging critter buzzes and pulses on its own, outside a bunch.
+					view.lift?.(hopHeight(marks!.since(g.id) - i * 0.03));
 					view.setTelegraph(telling ?? (m.tell > 0 ? 1 - m.tell / SWARM.stingTell : null));
 					view.animate(realDt, sw.state === 'spawning' ? 1 - sw.timer / SPAWN_GRACE : 1, frozen);
 					cx += m.x;
@@ -798,6 +808,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				});
 				g.tell.set(n ? telling : null, cx / (n || 1), cz / (n || 1));
 			}
+			marks?.update(frozen ? 0 : realDt, ctx.camera, (id) => {
+				const e = enemies.get(id);
+				if (e) return { x: e.brain.x, y: HEAD_Y, z: e.brain.z };
+				const live = swarms.get(id)?.swarm.members.filter((m) => m.alive);
+				if (!live?.length) return null;
+				return { x: live.reduce((a, m) => a + m.x, 0) / live.length, y: HEAD_Y, z: live.reduce((a, m) => a + m.z, 0) / live.length };
+			});
 			for (let i = dying.length - 1; i >= 0; i--) {
 				const body = dying[i]!;
 				const { view } = body;
@@ -816,6 +833,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		},
 		dispose() {
 			warmUp?.removeFromParent();
+			marks?.dispose();
 			clear();
 		},
 	};

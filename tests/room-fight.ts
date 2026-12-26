@@ -38,6 +38,8 @@ export interface Style {
 	dodgeAfter: number | null;
 	/** Dashes at enemies and swings out of the dash, over and over. */
 	rushes?: boolean;
+	/** Dodges to the open side, not just the one with more floor. */
+	picksSide?: boolean;
 }
 
 /** The first three as e2e/river-bot.ts has them. */
@@ -47,7 +49,11 @@ export const STYLES = {
 	slow: { id: 'slow', swingEvery: 0.8, reaction: 0.8, daze: 0.5, pace: 0.6, dodgeAfter: null },
 	masher: { id: 'masher', swingEvery: 0, reaction: 0, daze: 0, pace: 1, dodgeAfter: null },
 	rusher: { id: 'rusher', swingEvery: 0, reaction: 0, daze: 0, pace: 1, dodgeAfter: null, rushes: true },
+	/** As fast as a thumb goes: about six presses a second. */
+	thumb: { id: 'thumb', swingEvery: 0.17, reaction: 0.15, daze: 0, pace: 1, dodgeAfter: null },
 	dodger: { id: 'dodger', swingEvery: 0.25, reaction: 0.25, daze: 0, pace: 1, dodgeAfter: 0.3 },
+	/** The dodger, picking the side with nobody on it. */
+	mover: { id: 'mover', swingEvery: 0.25, reaction: 0.25, daze: 0, pace: 1, dodgeAfter: 0.3, picksSide: true },
 } satisfies Record<string, Style>;
 
 export interface FamilyKit {
@@ -75,7 +81,8 @@ export interface RoomFight {
 	mostAwake: number;
 	secondsWithTwo: number;
 	secondsWithThree: number;
-	/** Shortest time between two enemies starting a wind-up near the heir, and how often it was under 0.3 s. */
+	/** Shortest time between two enemies starting a wind-up near the heir once the alarm is up, and how often it was under 0.3 s at any time. */
+	closestTells: number;
 	crowdedTells: number;
 	tells: number;
 	/** Seconds from walking in until each `enemy:alarmed`. */
@@ -117,7 +124,7 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 	const game = hook.__game as { enemies: { id: string; kind: string; state: string; x: number; z: number }[] };
 	const obstacles = buildObstacles(room, room.states.base);
 
-	const out: RoomFight = { level: dangerLevel(kingdom.get()), foes: 0, hits: 0, hearts: 0, died: false, kills: 0, seconds: limit, mostAwake: 0, secondsWithTwo: 0, secondsWithThree: 0, crowdedTells: 0, tells: 0, alarms: [] };
+	const out: RoomFight = { level: dangerLevel(kingdom.get()), foes: 0, hits: 0, hearts: 0, died: false, kills: 0, seconds: limit, mostAwake: 0, secondsWithTwo: 0, secondsWithThree: 0, closestTells: Infinity, crowdedTells: 0, tells: 0, alarms: [] };
 	const rand = new Rng(seed + 1000);
 	let time = 0;
 	let dazedUntil = 0.2 + rand.next() * 0.6;
@@ -135,6 +142,7 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 	bus.on('enemy:telegraph', ({ position: p }) => {
 		if (Math.hypot(p.x - position.x, p.z - position.z) > 4) return;
 		out.tells++;
+		if (out.alarms.length && lastTell > out.alarms[0]!) out.closestTells = Math.min(out.closestTells, time - lastTell);
 		if (time - lastTell < 0.3) out.crowdedTells++;
 		lastTell = time;
 		if (style.dodgeAfter === null) return;
@@ -179,7 +187,8 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 			const side = [1, -1].map((s) => {
 				const dir = { x: (-s * (position.z - dodgeFrom.z)) / l, z: (s * (position.x - dodgeFrom.x)) / l };
 				const p = resolveCircle(obstacles, position.x + dir.x * 3.4, position.z + dir.z * 3.4, HEIR_RADIUS);
-				return { dir, room: Math.hypot(p.x - position.x, p.z - position.z) };
+				const others = style.picksSide ? game.enemies.filter((e) => e.state !== 'idle' && Math.hypot(e.x - dodgeFrom.x, e.z - dodgeFrom.z) > 0.5).map((e) => Math.hypot(e.x - p.x, e.z - p.z)) : [];
+				return { dir, room: Math.min(Math.hypot(p.x - position.x, p.z - position.z), ...others) };
 			});
 			move = (side[0]!.room >= side[1]!.room ? side[0]! : side[1]!).dir;
 			dash = true;

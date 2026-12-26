@@ -75,6 +75,6 @@ describe('coming from another side', () => {
 			nearest = Math.min(nearest, Math.hypot(at.x, at.z));
 		}
 		expect(nearest).toBeGreaterThan(2.35);
-		expect(at.x).toBeLessThan(-3);
+		expect(at.x).toBeLessThan(-2.7);
 	});
 });

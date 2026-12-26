@@ -21,7 +21,7 @@ export const ALARM = {
 	flankRadius: 2.9,
 	/** Once a group is up: most of them winding up at once, and least time between two starting, so each can be read and dodged. */
 	together: 2,
-	turn: 0.2,
+	turn: 0.45,
 	/** A caster's first shot after it joins. */
 	firstShot: 0.7,
 } as const;
@@ -92,6 +92,6 @@ export function flankFor(at: Vec2, heir: Vec2, taken: readonly number[]): number
 export function steerTo(at: Vec2, heir: Vec2, angle: number): Vec2 {
 	const own = bearing(heir, at);
 	const by = Math.atan2(Math.sin(angle - own), Math.cos(angle - own));
-	const next = own + Math.sign(by) * Math.min(Math.abs(by), 0.7);
+	const next = own + Math.sign(by) * Math.min(Math.abs(by), 0.4);
 	return { x: heir.x + Math.cos(next) * ALARM.flankRadius, z: heir.z + Math.sin(next) * ALARM.flankRadius };
 }

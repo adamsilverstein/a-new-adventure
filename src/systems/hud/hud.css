@@ -95,6 +95,11 @@
 	--i-w: var(--ui-night);
 }
 
+/* Clipping leaves a part container without a right edge: a one-pixel shadow of what is left draws it, in the dark too. */
+.hud-heart[data-cap='part'] {
+	filter: drop-shadow(0.1875em 0 0 var(--ui-linen));
+}
+
 /* A part-filled heart is clipped from the right, so half a heart is literally half. */
 .hud-heart .hud-heart-full {
 	--i-R: var(--hud-heart);

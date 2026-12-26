@@ -144,7 +144,7 @@ test('waits while the game is paused', async ({ page }) => {
 	await gotoGame(page, '/?seed=1&fresh=1&kingdom=fall-pause&renderer=none');
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 	await takeOver(page);
-	const seen = await page.evaluate(() => {
+	const seen = await page.evaluate(async () => {
 		const g = window.__game as Hook;
 		const words = () => Number(getComputedStyle(document.querySelector('.hud-death')!).opacity);
 		const now = () => ({ drained: g.juice.fall.drained, words: words(), generation: g.generation });
@@ -156,6 +156,9 @@ test('waits while the game is paused', async ({ page }) => {
 		window.__run(400);
 		const later = now();
 		g.do('closeMenu');
+		// The dialog says it has closed in a task of its own.
+		await new Promise((r) => setTimeout(r, 50));
+		window.__run(2);
 		window.__run(60);
 		return { paused, later, resumed: now() };
 	});

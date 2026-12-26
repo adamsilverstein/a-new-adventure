@@ -303,7 +303,8 @@ export function createWorldSystem(): GameSystem {
 		const player = ctx.entities.player;
 		const there: WaystoneDef | undefined = WAYSTONES[to];
 		if (!room || !there || !player?.controllable || WAYSTONES[from]?.roomId !== room.id) return;
-		if (held || !canTravel(ctx.kingdom.get(), from, to)) return;
+		if (held) return ctx.bus.emit('bark:show', { id: 'waystone-held', text: t('waystone.held'), speaker: null, position: { ...ctx.entities.player!.position, y: 2.2 }, durationMs: 2600, channel: 'bark' });
+		if (!canTravel(ctx.kingdom.get(), from, to)) return;
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: player.position.x, y: 1, z: player.position.z } });
 		enterRoom(there.roomId, null, false, there.arrive);
 	}
@@ -422,6 +423,7 @@ export function createWorldSystem(): GameSystem {
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
 				'door.held': 'Held fast. Not until they are beaten.',
+				'waystone.held': 'The stone stays dark. Not until they are beaten.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
 				// Each stone's prompt names where it goes (#334), keyed by the stone it travels to.

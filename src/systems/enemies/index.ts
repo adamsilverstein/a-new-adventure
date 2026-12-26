@@ -41,6 +41,13 @@ interface Enemy {
 	solid: Collider | null;
 }
 
+/** Saved per kingdom. Kept for one heir: another generation starts it again. */
+interface EnemiesSlice {
+	generation: number;
+	/** Danger level each room was met at. */
+	met: Record<RoomId, number>;
+}
+
 interface CritterBody {
 	/** `roomId:spawnId.index`, remembered for the run once killed. */
 	id: string;
@@ -83,8 +90,22 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	 * behind must not slow anyone on the way back.
 	 */
 	const smashedBrambles = new Set<string>();
-	/** Danger level each room was first entered at this run (#569), so a seal or a find doesn't refill rooms already fought through. */
-	const dangerMet = new Map<RoomId, number>();
+	/** Danger level this heir first met each room at (#569), so a seal or a find doesn't refill rooms already fought through. Saved, or a reload would. */
+	function metLevel(roomId: RoomId, record: boolean): number {
+		const save = ctx.kingdom.get();
+		const slice = ctx.kingdom.slice<Partial<EnemiesSlice>>('enemies', () => ({}));
+		if (slice.generation !== save.generation) {
+			slice.generation = save.generation;
+			slice.met = {};
+		}
+		const met = (slice.met ??= {});
+		const level = met[roomId] ?? dangerLevel(save);
+		if (record && met[roomId] === undefined) {
+			met[roomId] = level;
+			ctx.kingdom.save();
+		}
+		return level;
+	}
 	let shotSeq = 0;
 	let debugSeq = 0;
 	/** Deflect window in seconds: the base plus `HeirMods.deflectWindowMs`. */
@@ -364,7 +385,6 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (c.run.runId !== killedRunId) {
 					killed.clear();
 					smashedBrambles.clear();
-					dangerMet.clear();
 					killedRunId = c.run.runId;
 				}
 				const room = ROOMS[roomId];
@@ -374,8 +394,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const calm = fromRoomId === START_ROOM ? HOME_EXIT_CALM.seconds : 0;
 				let perched = 0;
 				const save = c.kingdom.get();
-				const danger = dangerMet.get(roomId) ?? dangerLevel(save);
-				dangerMet.set(roomId, danger);
+				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
@@ -451,7 +470,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				}),
 			);
 			c.debug.expose('projectiles', () => [...shots.values()].map(({ p }) => ({ id: p.id, x: p.x, z: p.z, vx: p.vx, vz: p.vz, deflected: p.deflected === true })));
-			c.debug.expose('danger', () => ({ level: dangerLevel(c.kingdom.get()), here: dangerMet.get(c.entities.currentRoomId ?? '') ?? null }));
+			c.debug.expose('danger', () => ({ level: dangerLevel(c.kingdom.get()), here: (c.kingdom.get().systems.enemies as Partial<EnemiesSlice> | undefined)?.met?.[c.entities.currentRoomId ?? ''] ?? null }));
 			c.debug.expose('deflectWindowMs', () => Math.round(deflectWindow * 1000));
 			c.debug.action('spawnEnemy', ((kind: EnemyKind | 'swarm', x: number, z: number, count?: number) => {
 				const room = c.entities.currentRoomId;

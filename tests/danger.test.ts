@@ -15,10 +15,10 @@ import { itemDef } from '../src/systems/magic/rules';
 import { ROOMS, dangerSpawns } from '../src/systems/world/rooms';
 
 /** enemies/ alone on a kingdom, walking from room to room. */
-function setup(seed = 7) {
+function setup(seed = 7, storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
-	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', seed);
+	const kingdom = new KingdomStore(storage, bus, 'k', seed);
 	const run = { ...newRunState(), runId: 'r1' };
 	const debug = new Debug();
 	const enemies = createEnemiesSystem();
@@ -32,7 +32,11 @@ function setup(seed = 7) {
 	};
 	const breakSeal = (id: string) => kingdom.update((s) => void (s.seals[id] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
 	const find = (...items: string[]) => kingdom.update((s) => void s.items.push(...items));
-	return { kingdom, run, enter, breakSeal, find, foes };
+	const nextHeir = () => {
+		kingdom.update((s) => void s.generation++);
+		run.runId = `r${kingdom.get().generation}-next`;
+	};
+	return { nextHeir, kingdom, run, enter, breakSeal, find, foes };
 }
 
 describe('rising danger (#569)', () => {
@@ -51,7 +55,7 @@ describe('rising danger (#569)', () => {
 	it('adds its enemies once a seal breaks, where danger.ts puts them for the seed', () => {
 		const s = setup(42);
 		expect(s.enter('mill-race')).toHaveLength(2);
-		s.run.runId = 'r2';
+		s.nextHeir();
 		s.breakSeal('seal-stone');
 		expect(dangerLevel(s.kingdom.get())).toBe(1);
 		const [extra] = dangerSpawns(ROOMS['mill-race']!, 'base', 1, 42);
@@ -70,8 +74,34 @@ describe('rising danger (#569)', () => {
 		expect(s.enter('woodcutter-camp').length).toBeGreaterThan(3);
 		expect(s.enter('mill-race')).toEqual([]);
 		// The next heir meets it grown.
-		s.run.runId = 'r2';
+		s.nextHeir();
 		expect(s.enter('mill-race').length).toBeGreaterThan(2);
+	});
+
+	it('keeps a room at the level this heir met it at through a reload, until the next heir', () => {
+		const storage = new MemoryStorage();
+		const before = setup(7, storage);
+		expect(before.enter('mushroom-ring')).toHaveLength(2);
+		before.breakSeal('seal-stone');
+		before.breakSeal('river-seal');
+		before.find(...DANGER.majorItems);
+		before.kingdom.save();
+
+		const after = setup(7, storage);
+		after.run.runId = 'r2';
+		expect(dangerLevel(after.kingdom.get())).toBe(DANGER.max);
+		expect(after.enter('mushroom-ring')).toHaveLength(2);
+		expect(after.enter('woodcutter-camp').length).toBeGreaterThan(3);
+		after.nextHeir();
+		expect(after.enter('mushroom-ring').length).toBeGreaterThan(2);
+	});
+
+	it('loads a save from before the met levels were kept', () => {
+		const storage = new MemoryStorage();
+		const s = setup(7, storage);
+		s.kingdom.update((k) => void delete k.systems.enemies);
+		s.kingdom.save();
+		expect(setup(7, storage).enter('mushroom-ring')).toHaveLength(2);
 	});
 
 	it('keeps an extra enemy down for the rest of the run, like any other', () => {

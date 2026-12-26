@@ -1,4 +1,5 @@
 import { applyLighting } from '@art/lighting';
+import { enterAir } from '@art/look/air';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
@@ -11,6 +12,9 @@ import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
+import { INDOOR_ROOMS } from './indoors';
+import { lightRoom, type RoomLights } from './lamps';
+import { wildness } from './wildness';
 import { NAME_PREPOSITIONS, NO_ARTICLE_NAMES, RIVER_NAMES, RIVER_OPEN, ROOMS, START_ROOM, type BlockDef, type DoorDef, type RoomDef } from './rooms';
 import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './waystones';
 
@@ -31,6 +35,7 @@ export function createWorldSystem(): GameSystem {
 	let inheritedOpenedThisRun = false;
 	let room: RoomDef | null = null;
 	let built: BuiltRoom | null = null;
+	let lights: RoomLights | null = null;
 	/** Door the heir arrived through; it re-arms once they are clear of it or head back into it. */
 	let disarmedDoor: string | null = null;
 	let falls = 0;
@@ -113,6 +118,13 @@ export function createWorldSystem(): GameSystem {
 			},
 			def,
 			state,
+		);
+		// Its own group in the room's, so the lights go when the room does.
+		lights = lightRoom(def, state);
+		built.group.add(lights.group);
+		enterAir(
+			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows },
+			newRun,
 		);
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
@@ -366,6 +378,7 @@ export function createWorldSystem(): GameSystem {
 			clock += realDt;
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);
+			lights?.animate();
 			reveal.animate(clock, p ? { x: p.x, z: p.z } : null, revealRadius);
 			if (fade > 0) fade = clearFade(fade, realDt);
 			if (fadeEl) fadeEl.style.opacity = fade.toFixed(3);

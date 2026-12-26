@@ -128,6 +128,16 @@ export interface NpcDef {
 	facing?: number;
 }
 
+/** A lantern on a post, lit: only to look at, so stand it on something solid or out of the way. */
+export interface LampDef {
+	x: number;
+	z: number;
+	/** Height of what it stands on. Default 0. */
+	y?: number;
+	/** Y rotation in radians; at 0 the arm points east. */
+	facing?: number;
+}
+
 /** One authored state of a room. Every room has `base`; changed states carry a tell. */
 export interface RoomStateDef {
 	/** Short designer label, e.g. "Floor collapsed into the cellar". */
@@ -146,6 +156,7 @@ export interface RoomStateDef {
 	/** Deeds that favour this state when generation/ picks one. */
 	deeds?: ChangeReason[];
 	npcs?: NpcDef[];
+	lamps?: LampDef[];
 }
 
 export interface RoomDef {

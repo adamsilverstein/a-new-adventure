@@ -23,6 +23,13 @@ const base: RoomStateDef = {
 		{ id: 'tree-ne', kind: 'tree', x: 6, z: -5.8, w: 1.4, d: 1.4 },
 		{ id: 'tree-e', kind: 'tree', x: 6.2, z: 2.2, w: 1.2, d: 1.2 },
 	],
+	// Two on the low stones at the bridge's end, two on the low stones before the seal.
+	lamps: [
+		{ x: -2, y: 0.3, z: 4 },
+		{ x: 2, y: 0.3, z: 4, facing: Math.PI },
+		{ x: -2, y: 0.3, z: 1.2 },
+		{ x: 2, y: 0.3, z: 1.2, facing: Math.PI },
+	],
 	// The seal's id is its key in guardian/'s SEAL_KEEPERS: the troll keeps it.
 	props: [
 		{ id: 'river-seal', kind: 'seal-stone', x: 0, z: -2 },

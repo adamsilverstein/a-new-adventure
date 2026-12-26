@@ -38,6 +38,7 @@ import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type Doo
 import { buildGlint } from './glint';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
 import { buildGoalPin, clearSpot, type GoalPin } from './goal-pin';
+import { INDOOR_ROOMS } from './indoors';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
@@ -141,7 +142,6 @@ export interface BuiltRoom {
 
 type CutawaySide = WallSide | 'interior';
 
-const INDOOR_ROOMS = new Set<RoomId>(['cellar', 'chapel']);
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 

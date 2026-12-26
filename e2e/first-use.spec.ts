@@ -1,5 +1,6 @@
 import type { Page } from '@playwright/test';
-import { bootGame, expect, test, type GameHook } from './game';
+import { newKingdom } from '../src/core/kingdom';
+import { expect, gotoGame, test, type GameHook } from './game';
 
 /**
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
@@ -21,7 +22,6 @@ type Hook = GameHook & {
 	ctx: {
 		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
-		kingdom: { get(): { gift?: unknown } };
 		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
 		entities: {
 			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
@@ -81,7 +81,11 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 		};
 	});
 	await page.setViewportSize({ width: 320, height: 180 });
-	await bootGame(page, kingdom, `room=${room}`);
+	// The last heir left this one a shield. It comes with the save: a blow on it here would build what the test should see built.
+	const save = { ...newKingdom(kingdom, 1), generation: 2, heir: { name: 'Aldric', generation: 2 }, gift: { kind: 'shield', tier: 2, left: 2, from: 'Bryn' } };
+	await page.addInitScript(([k, s]) => localStorage.setItem(`ana:kingdom:${k}`, s!), [kingdom, JSON.stringify(save)]);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&room=${room}`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	// Let the frame in flight join the queue.
 	await page.evaluate(async () => {
 		window.__manual();
@@ -152,9 +156,7 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			},
 		};
 		window.__first = t;
-		// An heir with the family shield: it is drawn over the marks too. An earlier heir's gift, so it is on their arm before the fight.
-		g.ctx.kingdom.get().gift = { tier: 2, left: 2, from: 'Bryn' };
-		g.ctx.bus.emit('gift:blocked', { left: 2, position: { x: 0, y: 0, z: 0 } });
+		// The shield is drawn over the marks too.
 		let shield = false;
 		g.ctx.scene.traverse((o) => (shield ||= o.name === 'shield-over'));
 		if (!shield) t.missed.push('the shield');

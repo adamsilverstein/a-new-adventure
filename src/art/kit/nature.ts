@@ -116,7 +116,7 @@ export function treeLine({ w, d, h, seed = 1, burnt = false, region = 'forest', 
 			const [x, z] = place(t + r * 0.9, (p.rng.next() - 0.5) * thick * 0.3);
 			const tall = h * (0.8 + p.rng.next() * 0.5);
 			if (burnt) addBurntBrush(p, x, z, 0.45, h * 0.8);
-			else addShrub(p, shrubFor(wild, p.rng.next()), x, z, [r * 1.25, tall, 0.55], { region, wild, leaves: 8 });
+			else addShrub(p, shrubFor(wild, p.rng.next()), x, z, [r * 1.25, tall, 0.55], { region, wild, leaves: 20 });
 			t += r * 1.8;
 		}
 		return wrap('kit:hedge', p);

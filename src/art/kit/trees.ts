@@ -285,7 +285,7 @@ export const BUSHES = ['round', 'holly', 'bracken', 'bloom', 'low'] as const;
 export type Bush = (typeof BUSHES)[number];
 
 const HOLLY: LeafRamp = { shade: 0x12301e, low: 0x1c4a2a, leaf: 0x2e6c3a, sun: 0x4a8e4a, top: 0x6eac5c };
-const BRACKEN: LeafRamp = { shade: 0x2e3a18, low: 0x46601f, leaf: 0x6c8a30, sun: 0x86a03a, top: 0xb08a3c };
+const BRACKEN: LeafRamp = { shade: 0x24361a, low: 0x3a5a22, leaf: 0x5e8a32, sun: 0x8a9a3a, top: 0xa0903c };
 const BLOOMS: Record<Region, readonly number[]> = { village: [0xf4e0ea, 0xe87a8a], forest: [0xf0e8d0, 0xb89ae0], river: [0xf4d860, 0xf0e8f4] };
 
 /** A bush of a kind filling a radius and a height from the ground. */
@@ -300,8 +300,8 @@ export function addShrub(p: Parts, kind: Bush, x: number, z: number, [rx, h, rz]
 			return;
 		case 'holly': {
 			const ramp = cooled(HOLLY, wild);
-			// Three clumps narrowing to a point.
-			for (const [y, k] of [[0.26, 0.86], [0.62, 0.62], [0.94, 0.34]] as const) addClump(p, [x, h * y, z], { size: [rx * k, h * 0.26, rz * k], core: ramp.shade, low: ramp.low, high: y > 0.8 ? ramp.top : y > 0.5 ? ramp.sun : ramp.leaf, leaves: Math.round(leaves * 0.6) });
+			// Two clumps narrowing to a point.
+			for (const [y, k] of [[0.32, 0.88], [0.8, 0.5]] as const) addClump(p, [x, h * y, z], { size: [rx * k, h * 0.34, rz * k], core: ramp.shade, low: ramp.low, high: y > 0.5 ? ramp.sun : ramp.leaf, leaves: Math.round(leaves * 0.6) });
 			for (let i = 0; i < 3; i++) {
 				const a = p.rng.next() * TAU;
 				p.add(shape('foliage:berry', () => new OctahedronGeometry(1, 0)), { color: 0xb82a20, top: 0xf0604a, at: [x + Math.sin(a) * rx * 0.62, h * (0.4 + i * 0.12), z + Math.cos(a) * rz * 0.62], scale: [0.055, 0.055, 0.055] });
@@ -312,19 +312,19 @@ export function addShrub(p: Parts, kind: Bush, x: number, z: number, [rx, h, rz]
 			// Long fronds arching out of a dark heart.
 			const ramp = cooled(BRACKEN, wild * 0.7);
 			p.add(shape('trees:heart', () => lumpy(new IcosahedronGeometry(0.8, 0), 0.14, 21)), { color: ramp.shade, top: ramp.low, at: [x, h * 0.28, z], scale: [rx * 0.7, h * 0.42, rz * 0.7] });
-			const n = leaves < 14 ? 8 : 13;
+			const n = Math.round(leaves * 0.55);
 			const turn = p.rng.next() * TAU;
 			for (let i = 0; i < n; i++) {
 				const a = turn + ((i + p.rng.next() * 0.4) / n) * TAU;
 				const tall = h * (0.7 + p.rng.next() * 0.35);
-				p.add(shape('trees:frond', () => limb([[0, 0, 0], [0, 0.72, 0.34], [0, 1, 0.74], [0, 0.72, 1.12]], 0.16, 0)), { color: ramp.low, top: i % 4 ? ramp.sun : ramp.top, tint: 0.12, at: [x, 0, z], rot: [0, a, 0], scale: [rx * 0.9, tall, rz] });
+				p.add(shape('trees:frond', () => limb([[0, 0, 0], [0, 0.95, 0.5], [0, 0.66, 1.08]], 0.15, 0)), { color: ramp.low, top: i % 5 ? ramp.leaf : ramp.sun, tint: 0.14, at: [x, 0, z], rot: [0, a, 0], scale: [rx * 0.8, tall, rz * 0.92] });
 			}
 			return;
 		}
 		case 'bloom': {
 			addBush(p, x, z, [rx, h, rz], green.sun, leaves, green);
 			const bloom = BLOOMS[region];
-			for (let i = 0; i < 7; i++) {
+			for (let i = 0; i < 5; i++) {
 				const a = i * 2.4 + p.rng.next();
 				const up = 0.35 + p.rng.next() * 0.55;
 				const flat = Math.sqrt(1 - up * up);

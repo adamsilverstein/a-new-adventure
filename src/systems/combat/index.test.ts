@@ -119,6 +119,23 @@ describe('combat', () => {
 		expect(e.health).toBe(1);
 	});
 
+	it('lets armour take part of a hit, and tells it a dash strike from a swing', () => {
+		const s = setup();
+		const e = s.enemy('r:e1', 1, 10);
+		const hits: GameEvents['enemy:hit'][] = [];
+		s.bus.on('enemy:hit', (h) => hits.push(h));
+		e.soak = (h) => (h.dashStrike ? h.amount : h.amount / 4);
+		const swing = (dashStrike?: true) => s.bus.emit('player:attack', { origin: { x: 0.85, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 2, knockback: 6, ...(dashStrike && { dashStrike }) });
+		swing();
+		expect(e.health).toBe(9.5);
+		swing(true);
+		expect(e.health).toBe(7.5);
+		// Everyone who listens hears what the hit cost, not what was swung.
+		expect(hits.map((h) => h.amount)).toEqual([0.5, 2]);
+		s.bus.emit('spell:attack', { id: 'ember#1', spellId: 'ember', origin: { x: 1, y: 0.5, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 0.6, damage: 2, knockback: 6, burns: true });
+		expect(e.health).toBe(7);
+	});
+
 	it('leaves the ids a skipping bolt spares out of its burst', () => {
 		const s = setup();
 		const a = s.enemy('a', 3);

@@ -90,7 +90,7 @@ let woven = false;
 
 /** Put the patterns on :root and credit the fonts. Safe to call from every system that draws interface. */
 export function weaveInterface(): void {
-	registerStrings({ 'credits.fonts': 'Lettering' });
+	registerStrings({ 'credits.fonts': 'The words are set in these typefaces.' });
 	registerCredits('credits.fonts', [
 		{ title: 'Grenze Gotisch', author: 'Omnibus-Type', site: 'Google Fonts', licence: 'SIL OFL 1.1', url: 'https://github.com/Omnibus-Type/Grenze-Gotisch' },
 		{ title: 'Alegreya Sans', author: 'Juan Pablo del Peral, Huerta Tipografica', site: 'Google Fonts', licence: 'SIL OFL 1.1', url: 'https://github.com/huertatipografica/Alegreya-Sans' },

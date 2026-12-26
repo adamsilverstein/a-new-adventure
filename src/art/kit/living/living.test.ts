@@ -216,6 +216,16 @@ describe('clippings', () => {
 		expect(c.mesh.visible).toBe(false);
 	});
 
+	it('draw one blade at no size as a room opens, so the first cut builds no shader', () => {
+		const c = new Clippings(new Rng(1));
+		c.clear();
+		c.update(1 / 60);
+		expect([c.mesh.visible, c.mesh.count, c.count]).toEqual([true, 1, 0]);
+		expect(Math.max(...c.mesh.instanceMatrix.array.slice(0, 12).map(Math.abs))).toBe(0);
+		for (let i = 0; i < 10; i++) c.update(1 / 60);
+		expect([c.mesh.visible, c.mesh.count]).toEqual([false, 0]);
+	});
+
 	it('stop in the air when motion is reduced, and fly again after', () => {
 		const c = new Clippings(new Rng(1));
 		const toss = () => c.throw(0, 0, 1, 0, new Color(0x80a040));

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DANGER } from '@core/danger';
 import { ROOMS, SPAWN_CLEARANCE, arrival, validateRooms, type RoomDef, type SpawnDef } from '.';
+import { hiddenFrom, propGap } from './footprints';
 import { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns } from './danger';
 
 const SEEDS = Array.from({ length: 6 }, (_, i) => i * 7919 + 1);
@@ -48,7 +49,7 @@ describe('dangerSpawns', () => {
 			for (const s of extra) {
 				expect(Math.abs(s.x) <= width / 2 - 1 && Math.abs(s.z) <= depth / 2 - 1, `${at} ${s.id} inside`).toBe(true);
 				for (const b of state.blocks) if (b.kind !== 'water') expect(Math.max(Math.abs(s.x - b.x) - b.w / 2, Math.abs(s.z - b.z) - b.d / 2), `${at} ${s.id} off ${b.id ?? b.kind}`).toBeGreaterThanOrEqual(0.5);
-				for (const p of state.props) expect(Math.hypot(s.x - p.x, s.z - p.z), `${at} ${s.id} off ${p.id}`).toBeGreaterThanOrEqual(1);
+				for (const p of state.props) expect(propGap(p, s), `${at} ${s.id} off ${p.id}`).toBeGreaterThanOrEqual(0.6);
 				for (const n of state.npcs ?? []) expect(Math.hypot(s.x - n.x, s.z - n.z), `${at} ${s.id} off ${n.id}`).toBeGreaterThanOrEqual(2);
 				for (const o of spawns) if (o !== s) expect(Math.hypot(s.x - o.x, s.z - o.z), `${at} ${s.id} off ${o.id}`).toBeGreaterThanOrEqual(1.5);
 			}
@@ -59,11 +60,44 @@ describe('dangerSpawns', () => {
 		for (const { room, stateId, extra, at } of everywhere()) if (extra.length) expect(bodiesOf([...room.states[stateId]!.spawns, ...extra]), at).toBeLessThanOrEqual(DANGER_BODY_CAP);
 	});
 
-	it('leaves a room with a tank as authored until the top level', () => {
+	it('keeps off the whole of a long prop, not just its middle', () => {
+		const oak = ROOMS['fallen-oak']!;
+		const log = oak.states.base.props.find((p) => p.kind === 'rotten-log')!;
+		for (const seed of [1884104155, ...Array.from({ length: 300 }, (_, i) => i + 1)])
+			for (const s of dangerSpawns(oak, 'base', DANGER.max, seed)) expect(Math.abs(s.x - log.x) < 1.5 + 0.5 && Math.abs(s.z - log.z) < 0.35 + 0.5, `seed ${seed} ${s.id}`).toBe(false);
+	});
+
+	it('never starts one behind an unbroken wall', () => {
+		// The holts in the bank open only through their cracked walls. Without its tank, so that something is added.
+		const holt = ROOMS['otter-holt']!;
+		const state = { ...holt.states.cleared!, spawns: holt.states.cleared!.spawns.filter((s) => s.kind !== 'tank') };
+		const room = { ...holt, states: { base: state } };
+		let added = 0;
+		for (let seed = 1; seed <= 200; seed++)
+			for (const s of dangerSpawns(room, 'base', DANGER.max, seed)) {
+				added++;
+				expect(s.z, `seed ${seed} ${s.id} at ${s.x}, ${s.z}`).toBeGreaterThan(-5.2);
+			}
+		expect(added).toBeGreaterThan(0);
+	});
+
+	it('starts them in sight of the doors: never hidden from every one, and not behind the prize in the overgrown blind', () => {
+		for (const { room, stateId, extra, at } of everywhere()) {
+			const state = room.states[stateId]!;
+			const doors = room.doors.filter((d) => !state.blockedDoors?.includes(d.id)).map((d) => arrival(room, d));
+			for (const s of extra) expect(doors.every((d) => hiddenFrom(state, d, s)), `${at} ${s.id}`).toBe(false);
+		}
+		const blind = ROOMS['hunter-blind']!;
+		const chests = blind.states.overgrown!.props.filter((p) => p.kind.includes('chest'));
+		for (let seed = 1; seed <= 300; seed++)
+			for (const s of dangerSpawns(blind, 'overgrown', DANGER.max, seed))
+				for (const c of chests) expect(Math.abs(s.x - c.x) < 0.8 && c.z - s.z > 0 && c.z - s.z < 1.6, `seed ${seed} ${s.id} behind ${c.id}`).toBe(false);
+	});
+
+	it('leaves a room with a tank as authored at every level', () => {
 		for (const room of Object.values(ROOMS)) {
 			if (!room.states.base.spawns.some((s) => s.kind === 'tank')) continue;
-			expect(dangerSpawns(room, 'base', DANGER.max - 1, 1), room.id).toEqual([]);
-			expect(dangerSpawns(room, 'base', DANGER.max, 1), room.id).toHaveLength(1);
+			for (const stateId of Object.keys(room.states)) expect(dangerSpawns(room, stateId, DANGER.max, 1), `${room.id}/${stateId}`).toEqual([]);
 		}
 	});
 
@@ -78,24 +112,25 @@ describe('dangerSpawns', () => {
 				expect(Math.hypot(at.x - spawns[0]!.x, at.z - spawns[0]!.z), `seed ${seed}, ${door.id}`).toBeGreaterThanOrEqual(SPAWN_CLEARANCE.tank);
 			}
 		}
-		// Toll house has its own.
-		expect(dangerSpawns({ ...ROOMS['toll-house']!, dangerDelay: 0 }, 'base', 1, 1, slots)).toEqual([]);
 	});
 
 	it('holds a hot room back by its delay', () => {
-		const holt = ROOMS['otter-holt']!;
-		expect(dangerSpawns(holt, 'base', holt.dangerDelay!, 1)).toEqual([]);
-		expect(dangerSpawns(holt, 'base', holt.dangerDelay! + 1, 1)).toEqual(dangerSpawns({ ...holt, dangerDelay: 0 }, 'base', 1, 1));
+		const bridge = ROOMS['mossy-bridge']!;
+		expect(dangerSpawns(bridge, 'base', bridge.dangerDelay!, 1)).toEqual([]);
+		expect(dangerSpawns(bridge, 'base', bridge.dangerDelay! + 1, 1)).toEqual(dangerSpawns({ ...bridge, dangerDelay: 0 }, 'base', 1, 1));
 	});
 
-	it('mixes: a room of rushers gets a caster first, a room of casters a rusher', () => {
-		expect(dangerSpawns(ROOMS['mill-race']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['caster']);
-		expect(dangerSpawns({ ...ROOMS['old-ford']!, dangerDelay: 0 }, 'base', 1, 1).map((s) => s.kind)).toEqual(['rusher']);
+	it('mixes: a slot takes the kind the room has fewest of', () => {
+		const slots = { ...DANGER_SLOTS, river: [[], [{ kinds: ['caster', 'rusher'] }]] } as const;
+		expect(dangerSpawns(ROOMS['mill-race']!, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['caster']);
+		const mill = ROOMS['mill-race']!;
+		const casters = { ...mill, states: { base: { ...mill.states.base, spawns: mill.states.base.spawns.map((s) => ({ ...s, kind: 'caster' as const })) } } };
+		expect(dangerSpawns(casters, 'base', 1, 1, slots).map((s) => s.kind)).toEqual(['rusher']);
 	});
 
 	it('grows every fight in the forest and on the river by the cap, most by two or more', () => {
 		for (const area of ['forest', 'river']) {
-			const fights = Object.values(ROOMS).filter((r) => r.area === area && !r.gentle && r.states.base.spawns.length > 0 && r.states.base.spawns.every((s) => s.kind !== 'guardian'));
+			const fights = Object.values(ROOMS).filter((r) => r.area === area && !r.gentle && !r.states.base.spawns.some((s) => s.kind === 'tank') && r.states.base.spawns.length > 0 && r.states.base.spawns.every((s) => s.kind !== 'guardian'));
 			const least = (rooms: RoomDef[]) => rooms.map((r) => Math.min(...SEEDS.map((seed) => dangerSpawns(r, 'base', DANGER.max, seed).length)));
 			expect(Math.min(...least(fights)), area).toBeGreaterThanOrEqual(1);
 			// Stepping stones is all water, with one spot for most seeds. Rooms held back grow less on purpose.

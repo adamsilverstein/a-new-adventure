@@ -94,7 +94,6 @@ export const oldFord: RoomDef = {
 	size: { width: 26, depth: 18 },
 	map: { x: 0, y: -13 },
 	spawn: { x: -8, z: 7 },
-	dangerDelay: 2,
 	doors: [
 		{ id: 'south', side: 'south', offset: -8, to: 'toll-house', toDoor: 'ford' },
 		{ id: 'north', side: 'north', offset: 6, to: 'river-seal', toDoor: 'west' },

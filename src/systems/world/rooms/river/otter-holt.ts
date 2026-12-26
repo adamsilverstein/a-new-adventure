@@ -76,7 +76,6 @@ export const otterHolt: RoomDef = {
 	size: { width: 20, depth: 16 },
 	map: { x: 2, y: -12 },
 	spawn: { x: 6, z: 3 },
-	dangerDelay: 2,
 	doors: [
 		{ id: 'east', side: 'east', offset: 0, to: 'weir', toDoor: 'west' },
 		{ id: 'west', side: 'west', offset: 0, to: 'bridge-foot', toDoor: 'east' },

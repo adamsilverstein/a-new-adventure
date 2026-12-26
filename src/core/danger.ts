@@ -18,6 +18,14 @@ export const DANGER = {
 	majorItems: ['ember-charm', 'ancestor-blade', 'kingfisher-feather', 'bridge-iron'],
 } as const;
 
+/** Start of the spawn id of every enemy danger adds (`rooms/danger.ts`). */
+export const ADDED_ID = 'danger-';
+
+/** Whether an enemy id (`room:spawn`, or `room:spawn.n` for a critter) is one danger added, not one the room was authored with. */
+export function isAdded(enemyId: string): boolean {
+	return enemyId.includes(`:${ADDED_ID}`);
+}
+
 /** The danger level, 0 to `DANGER.max`, worked out from the save. */
 export function dangerLevel(save: Readonly<Pick<KingdomSave, 'seals' | 'items'>>): number {
 	const seals = Object.values(save.seals).filter((s) => s.broken).length;

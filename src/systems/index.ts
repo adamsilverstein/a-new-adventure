@@ -13,6 +13,7 @@ import { createPlayerSystem } from './player';
 import { createSettingsSystem } from './settings';
 import { createStorySystem } from './story';
 import { createTelemetrySystem } from './telemetry';
+import { createTitleSystem } from './title';
 import { createTouchSystem } from './touch';
 import { createWorldSystem } from './world';
 
@@ -33,6 +34,9 @@ import { createWorldSystem } from './world';
  *
  * touch (#424) sits just before hud for draw order only: its controls go
  * under the HUD in the overlay. No event depends on where it is.
+ *
+ * title (#580) is last: it covers everything, and on game:ready it reads the
+ * save after generation has brought it up to date.
  */
 export function createSystems(): GameSystem[] {
 	return [
@@ -52,5 +56,6 @@ export function createSystems(): GameSystem[] {
 		createCameraSystem(),
 		createTouchSystem(),
 		createHudSystem(),
+		createTitleSystem(),
 	];
 }

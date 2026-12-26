@@ -93,7 +93,7 @@ export function addLandmark(p: Parts, kind: Landmark, x: number, z: number, into
 			addTuft(p, ...flat(at(1.6, 0, -0.2)), 0.5, 6);
 			return;
 		case 'watch-stone': {
-			// A tall leaning stone with a hole worn through its head.
+			// A tall leaning stone, mossed on top, with two fallen at its foot.
 			const stone = hewn(rng, { w: 1.15, d: 0.7, h: 3.5, square: 0.45, taper: 0.1, sides: 7, shoulders: 4, shoulder: 0.86 });
 			const place = { at: at(0, 0, -0.65), rot: [0.03, into, 0.09] as P3 };
 			addStone(p, stone, { ...STONE, ...place });

@@ -281,6 +281,8 @@ export interface Heir {
 	pace: number;
 	/** Whether it swings at incoming bolts. */
 	deflects: boolean;
+	/** Seconds from a tank's boat being there to knock off to the dash strike that does it; none for an heir who missed the hint. */
+	strikeAfter?: number;
 }
 
 /**
@@ -295,6 +297,9 @@ export const HEIRS: Heir[] = [
 
 /** A slow beginner, for checking that rising danger (#569) doesn't fall on them: new, and slower still to answer and to swing. */
 export const SLOW_HEIR: Heir = { id: 'slow', look: [1, 2], reaction: [0.6, 1], swingEvery: 0.8, daze: 0.5, pace: 0.6, deflects: false };
+
+/** The same heirs once they have read the hint a tank brings up (#570) and strike out of a dash. Without this they have missed it, and only swing. */
+export const learned = (h: Heir): Heir => ({ ...h, id: `${h.id}-strikes`, strikeAfter: h.reaction[1] + 0.2 });
 
 /** What a family has done and found by the time the scripted heir walks in. */
 export interface Family {
@@ -346,6 +351,9 @@ export interface BotResult {
 	stuck: boolean;
 	falls: number;
 	kills: number;
+	/** Times it struck out of a dash at a tank, and times that knocked the boat off. */
+	strikes: number;
+	breaks: number;
 	boltsFaced: number;
 	deflected: number;
 	seconds: number;
@@ -370,7 +378,8 @@ export const REACH = 3;
  * each, then follows the field to the way out, dashing only where a field says a gap needs it,
  * and swinging at whatever stops it walking (a bramble, a log). It fights every enemy on the ground that comes within 9 m: it walks at one it can
  * reach in a straight line, waits for one across a gap, and gives one up after five seconds of
- * getting no nearer. Within 2.6 m it swings, after its reaction time. It never dodges. If it
+ * getting no nearer. Within 2.6 m it swings, after its reaction time. It never dodges. With `strikeAfter`, it
+ * takes two seconds to read the hint once a tank is up, then strikes out of a dash whenever its boat can be knocked off. If it
  * deflects, it swings at each bolt that would hit, aiming 90 ms before it lands and missing
  * that by up to 150 ms of real time either way: an early swing still swats the bolt, a late
  * one is a hit.
@@ -421,7 +430,7 @@ export function playRoom(a: BotArgs): BotResult {
 		return true;
 	};
 
-	const out: BotResult = { foes: 0, hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
+	const out: BotResult = { foes: 0, hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, strikes: 0, breaks: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
 	// Steps taken so far, for the first tell and hit; set before the listeners can fire.
 	let steps = 0;
 	g.do('setSettings', { gameSpeed: a.gameSpeed, damageTaken: a.damageTaken });
@@ -436,6 +445,8 @@ export function playRoom(a: BotArgs): BotResult {
 		bus.on('player:died', () => (out.died = true)),
 		bus.on('projectile:deflected', () => out.deflected++),
 		bus.on('enemy:died', () => out.kills++),
+		bus.on('enemy:armour-broken', () => out.breaks++),
+		bus.on('player:attack', (p: { dashStrike?: true }) => p.dashStrike && out.strikes++),
 		bus.on('enemy:telegraph', (p: { position: { x: number; z: number } }) => {
 			const at = g.playerPosition as { x: number; z: number };
 			// Playwright sends only playRoom's source, so the module's REACH is spelled out here.
@@ -471,6 +482,10 @@ export function playRoom(a: BotArgs): BotResult {
 	let dashDown = false;
 	let dashing = 0;
 	let dashMove: [number, number] = [0, 0];
+	/** For a dash strike: when the tank got up, since when its boat has been there to knock off, and the step to attack on. */
+	let tankUp: number | null = null;
+	let openSince: number | null = null;
+	let strikeAt = -1;
 	let leaving = false;
 	let mark = { x: NaN, z: NaN, at: 0, strikes: 0 };
 	/** Per bolt: the time before impact at which the bot will swing (game seconds), or null to leave it. */
@@ -543,9 +558,29 @@ export function playRoom(a: BotArgs): BotResult {
 			else chase.set(target.id, seen);
 		}
 
+		/** Once they know the boat turns a sword, they keep off it and wait to strike. */
+		let boatOn: string | null = null;
+		if (h.strikeAfter !== undefined && dashing === 0) {
+			const tank = (g.enemies as { id: string; kind: string; state: string; x: number; z: number; armoured?: boolean; braced?: boolean }[]).find((e) => e.kind === 'tank');
+			if (tank && tank.state !== 'idle' && tank.state !== 'spawning') tankUp ??= steps;
+			const away = tank ? Math.hypot(tank.x - pos.x, tank.z - pos.z) : Infinity;
+			const there = tank !== undefined && tankUp !== null && steps - tankUp >= toSteps(2) && tank.armoured === true && !tank.braced && away < 4;
+			if (tank?.armoured && tankUp !== null && steps - tankUp >= toSteps(2)) boatOn = tank.id;
+			openSince = there ? (openSince ?? steps) : null;
+			if (tank && openSince !== null && steps - openSince >= toSteps(h.strikeAfter) && steps >= idleUntil && lineClear(pos.x, pos.z, tank.x, tank.z)) {
+				dashMove = [(tank.x - pos.x) / (away || 1), (tank.z - pos.z) / (away || 1)];
+				g.press('dash');
+				dashDown = true;
+				dashing = Math.round(0.2 / dt);
+				strikeAt = steps + Math.round(0.07 / dt);
+				openSince = null;
+			}
+		}
+
 		if (dashing > 0) {
 			dashing--;
 			move = dashMove;
+			if (steps === strikeAt) swing = true;
 		} else if (steps < idleUntil) {
 			// Looking about, or reeling from a hit.
 		} else if (boltAim) {
@@ -558,7 +593,7 @@ export function playRoom(a: BotArgs): BotResult {
 			if (foeDist > 1.3 && lineClear(pos.x, pos.z, target.x, target.z)) move = dir;
 			if (foeDist < 2.6) {
 				engagedAt ??= steps;
-				if (steps - engagedAt >= reaction && steps >= nextSwing) {
+				if (steps - engagedAt >= reaction && steps >= nextSwing && target.id !== boatOn) {
 					swing = true;
 					nextSwing = steps + swingEvery;
 					if (move[0] === 0 && move[1] === 0) move = [dir[0] * 0.01, dir[1] * 0.01];

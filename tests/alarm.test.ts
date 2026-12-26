@@ -18,11 +18,15 @@ describe('hitting one enemy wakes its neighbours (#615)', () => {
 		expect(mean(play('woodcutter-camp', 'middle', 'masher'), (f) => f.alarms.length)).toBeGreaterThan(0.8);
 	});
 
-	it('costs one who stands and swings, and not one who dodges to the open side', () => {
-		for (const room of ['woodcutter-camp', 'mushroom-ring', 'bramble-path']) {
-			const [steady, mover] = (['steady', 'mover'] as const).map((s) => mean(play(room, 'first', s), (f) => f.hearts));
-			expect(steady, room).toBeGreaterThan(0.7);
-			expect(mover, room).toBeLessThan(0.3);
+	it('costs one who dodges to the open side next to nothing', () => {
+		for (const room of ['woodcutter-camp', 'mushroom-ring', 'bramble-path']) expect(mean(play(room, 'first', 'mover'), (f) => f.hearts), room).toBeLessThan(0.3);
+	});
+
+	it('kills no new heir after the first seal: whoever comes can still be staggered', () => {
+		const rooms = ['bramble-path', 'woodcutter-camp', 'mushroom-ring', 'thorn-maze'];
+		for (const kit of ['first', 'middle'] as const) {
+			const died = rooms.map((room) => `${room} ${play(room, kit, 'new').filter((f) => f.died).length}`);
+			expect(died, kit).toEqual(rooms.map((room) => `${room} 0`));
 		}
 	});
 

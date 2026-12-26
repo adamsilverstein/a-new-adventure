@@ -130,10 +130,9 @@ export function rallyBrain(b: Brain, flank: number): void {
 	b.flank = { angle: flank, left: ALARM.flankTime, there: false };
 }
 
-/** Everyone is round: it goes for the heir from where it is, on guard, so one blow doesn't stop it. */
+/** Everyone is round: it goes for the heir from where it is. */
 export function closeIn(b: Brain): void {
 	b.flank = null;
-	b.steady = b.tuning.steady;
 }
 
 /**

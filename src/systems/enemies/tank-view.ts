@@ -1,3 +1,4 @@
+import { withAir } from '@art/look/atmosphere';
 import { AdditiveBlending, BufferAttribute, CircleGeometry, Euler, Group, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, type MeshStandardMaterial, Quaternion, RingGeometry, Vector3 } from 'three';
 import { type Inked, KEELBACK, type KeelbackModel, keelbackModel } from '@art/creatures/index';
 import { materials } from '@art/materials';
@@ -96,8 +97,8 @@ export function createTankView(tuning: EnemyTuning): TankView {
 	const m = model();
 	const group = new Group();
 	group.name = 'enemy:tank';
-	const flesh = materials.vertex.clone();
-	const wood = materials.vertex.clone();
+	const flesh = withAir(materials.vertex.clone(), 'figure');
+	const wood = withAir(materials.vertex.clone(), 'figure');
 	const figure = new Group();
 	group.add(figure);
 

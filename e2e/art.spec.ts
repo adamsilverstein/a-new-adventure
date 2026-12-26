@@ -115,11 +115,13 @@ test('re-entering rooms and smashing props never grows GPU geometry', async ({ p
 		const g = window.__game! as unknown as {
 			ctx: { renderer: { info: { memory: { geometries: number } } } | null; entities: { damageables: { get(id: string): { onDeath?(): void } | undefined } } };
 			do(a: string, ...args: unknown[]): unknown;
+			world: { living: { grown: boolean } | null };
 		};
 		const frame = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 		// The camera eases after the heir, so an exit chevron can come into view, and upload, a few frames late.
-		// Count once it has settled.
+		// Grass comes up over several frames too, and a slow machine needs many. Count once both have settled.
 		const settle = async () => {
+			while (g.world.living?.grown === false) await frame();
 			await new Promise((r) => setTimeout(r, 1000));
 			await frame();
 		};

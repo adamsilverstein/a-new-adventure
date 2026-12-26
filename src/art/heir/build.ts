@@ -47,7 +47,7 @@ export interface HeirModel {
  * skinned, vertex-coloured mesh: one draw call, one shared material for every
  * heir.
  */
-export function buildHeir(look: HeirLook): HeirModel {
+export function buildHeir(look: HeirLook, { sword = true }: { sword?: boolean } = {}): HeirModel {
 	const p = bodyFor(look);
 	const rig = buildRig(p);
 	const m = measure(p);
@@ -59,7 +59,7 @@ export function buildHeir(look: HeirLook): HeirModel {
 	addClothes(skin, p, m);
 	addHead(skin, p);
 	addArms(skin, p);
-	addSword(skin);
+	if (sword) addSword(skin);
 
 	const geometry = skin.build();
 	const mesh = new SkinnedMesh(geometry, materials.heir);

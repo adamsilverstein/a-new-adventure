@@ -179,10 +179,12 @@ export function createPlayerSystem(): GameSystem {
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
+				visual.setShield(save.gift ?? null);
 				handle.controllable = true;
 				root.visible = true;
 				rebasePointer();
 			});
+			c.bus.on('gift:blocked', () => visual.setShield(c.kingdom.get().gift ?? null));
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
@@ -230,7 +232,7 @@ export function createPlayerSystem(): GameSystem {
 			}));
 			c.debug.expose('heirVisual', () => {
 				const heir = visual.heir;
-				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null };
+				return heir && { clip: visual.clip, played: [...visual.played], name: heir.group.name, height: heir.height, triangles: heir.triangles, look: c.kingdom.get().heir.look ?? null, shield: c.kingdom.get().gift?.left ?? 0 };
 			});
 			c.debug.action('heirKneel', (() => visual.kneel()) as never);
 			c.debug.expose('playerTuning', () => ({ ...tuning }));

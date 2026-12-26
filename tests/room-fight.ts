@@ -85,6 +85,9 @@ export interface RoomFight {
 	closestTells: number;
 	crowdedTells: number;
 	tells: number;
+	/** Wind-ups near the heir that came within 3 s of another enemy's, and how many of those were at least 60 degrees round from it. */
+	followUps: number;
+	fromAnotherSide: number;
 	/** Seconds from walking in until each `enemy:alarmed`. */
 	alarms: number[];
 }
@@ -124,13 +127,15 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 	const game = hook.__game as { enemies: { id: string; kind: string; state: string; x: number; z: number }[] };
 	const obstacles = buildObstacles(room, room.states.base);
 
-	const out: RoomFight = { level: dangerLevel(kingdom.get()), foes: 0, hits: 0, hearts: 0, died: false, kills: 0, seconds: limit, mostAwake: 0, secondsWithTwo: 0, secondsWithThree: 0, closestTells: Infinity, crowdedTells: 0, tells: 0, alarms: [] };
+	const out: RoomFight = { level: dangerLevel(kingdom.get()), foes: 0, hits: 0, hearts: 0, died: false, kills: 0, seconds: limit, mostAwake: 0, secondsWithTwo: 0, secondsWithThree: 0, closestTells: Infinity, crowdedTells: 0, tells: 0, followUps: 0, fromAnotherSide: 0, alarms: [] };
 	const rand = new Rng(seed + 1000);
 	let time = 0;
 	let dazedUntil = 0.2 + rand.next() * 0.6;
 	let dodgeAt = Infinity;
 	let dodgeFrom = { x: 0, z: 0 };
 	let lastTell = -Infinity;
+	let lastTeller = '';
+	let lastSide = 0;
 	bus.on('player:damaged', ({ amount }) => {
 		out.hits++;
 		out.hearts += amount;
@@ -139,12 +144,17 @@ export function roomFight(roomId: string, kit: FamilyKit, style: Style, seed: nu
 	bus.on('player:died', () => (out.died = true));
 	bus.on('enemy:died', () => out.kills++);
 	bus.on('enemy:alarmed', () => out.alarms.push(Math.round(time * 100) / 100));
-	bus.on('enemy:telegraph', ({ position: p }) => {
+	bus.on('enemy:telegraph', ({ id, position: p }) => {
 		if (Math.hypot(p.x - position.x, p.z - position.z) > 4) return;
 		out.tells++;
 		if (out.alarms.length && lastTell > out.alarms[0]!) out.closestTells = Math.min(out.closestTells, time - lastTell);
 		if (time - lastTell < 0.3) out.crowdedTells++;
-		lastTell = time;
+		const side = Math.atan2(p.z - position.z, p.x - position.x);
+		if (id !== lastTeller && time - lastTell < 3) {
+			out.followUps++;
+			if (Math.cos(side - lastSide) < 0.5) out.fromAnotherSide++;
+		}
+		[lastTell, lastTeller, lastSide] = [time, id, side];
 		if (style.dodgeAfter === null) return;
 		dodgeAt = time + style.dodgeAfter + (rand.next() - 0.5) * 0.1;
 		dodgeFrom = { x: p.x, z: p.z };

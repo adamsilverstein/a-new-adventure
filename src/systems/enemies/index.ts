@@ -810,7 +810,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			}
 			marks?.update(frozen ? 0 : realDt, ctx.camera, (id) => {
 				const e = enemies.get(id);
-				if (e) return { x: e.brain.x, y: HEAD_Y, z: e.brain.z };
+				// The red warning takes over from the mark.
+				if (e) return e.brain.state === 'telegraph' ? null : { x: e.brain.x, y: HEAD_Y, z: e.brain.z };
 				const live = swarms.get(id)?.swarm.members.filter((m) => m.alive);
 				if (!live?.length) return null;
 				return { x: live.reduce((a, m) => a + m.x, 0) / live.length, y: HEAD_Y, z: live.reduce((a, m) => a + m.z, 0) / live.length };

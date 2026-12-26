@@ -241,7 +241,7 @@ export function stepBrain(b: Brain, dt: number, target: Vec2 | null, mayAttack =
 						b.fx = wx / w;
 						b.fz = wz / w;
 					}
-					if (w > 0.05) move(wx / w, wz / w, Math.min(t.speed, w / dt));
+					if (w > 0.05) move(wx / w, wz / w, Math.min(t.speed * (b.flank.there ? 1 : ALARM.hurry), w / dt));
 					return out;
 				}
 			}

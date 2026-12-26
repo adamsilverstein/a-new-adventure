@@ -167,7 +167,7 @@ test('grass stays off a warning while the game is slow or stopped', async ({ pag
 	await expect.poll(async () => (await living(page))!.hidden).toBe(0);
 });
 
-test('cut blades follow reduced motion at once, and stay behind in their room', async ({ page }) => {
+test('cutting grass follows reduced motion at once, and blades stay behind in their room', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'no-preference' });
 	await grassyVillage(page, 'art-grass-motion');
 	// The swing is measured from the heir, so stand them in the long grass and never twice in the same place.
@@ -186,8 +186,7 @@ test('cut blades follow reduced motion at once, and stay behind in their room', 
 	};
 	expect(await swing(3.5)).toBeGreaterThan(0);
 	await reduce(true);
-	// Not polled: blades settle and go by themselves in little over a second.
-	expect((await living(page))!.clippings).toBe(0);
+	// Blades already in the air go too, but they settle by themselves in about a second, too soon to tell here: living.test.ts has that.
 	expect(await swing(5.2)).toBe(0);
 	await reduce(false);
 	expect(await swing(6.9)).toBeGreaterThan(0);

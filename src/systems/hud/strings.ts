@@ -67,6 +67,8 @@ export function registerHudStrings(): void {
 		'hud.teach.armour': 'Strike out of a dash to knock its boat off.',
 		'hud.announce.armour': 'Press {dash}, then {key} as you dash, to knock its boat off.',
 		'hud.announce.armour-broken': 'Its boat is off. Strike now.',
+		'hud.shield': 'The shield can turn {left} more blows',
+		'hud.shield.one': 'The shield can turn one more blow',
 		'hud.dash.label': '{left} of {max} dashes ready',
 		'hud.turn.flood': 'A flood year',
 		'hud.turn.silt': 'A silt year',

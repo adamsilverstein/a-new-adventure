@@ -5,6 +5,7 @@ import { keepOnScreen } from '@core/screen';
 import { t } from '@core/strings';
 import { BarkLayer } from './barks';
 import { DashPips } from './dash';
+import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
 import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
@@ -145,6 +146,7 @@ export function createHudSystem(): GameSystem {
 	const turnIcon = $<SVGElement>('.hud-turn-icon');
 	const turnLabel = $('.hud-turn-label');
 	const dash = new DashPips();
+	const shield = new ShieldPips();
 	const projected = new Vector3();
 	const barks = new BarkLayer();
 	const spell = new SpellSlot();
@@ -720,7 +722,7 @@ export function createHudSystem(): GameSystem {
 			root.querySelector('.hud-toasts')!.prepend(barks.captions);
 			teach = new TeachPanel({ move: t('hud.teach.move'), attack: t('hud.teach.attack'), dash: t('hud.teach.dash'), interact: t('hud.teach.interact') });
 			root.querySelector('.hud-toasts')!.append(teach.root);
-			root.querySelector('.hud-tl')!.append(dash.root);
+			root.querySelector('.hud-tl')!.append(shield.root, dash.root);
 			// Under the veil, as the hearts are, so a death dims the bar with the rest of the HUD (#480).
 			root.insertBefore(guardian.root, root.querySelector('.hud-veil'));
 			root.append(spell.root);
@@ -1012,6 +1014,7 @@ export function createHudSystem(): GameSystem {
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);
+			shield.update(ctx.kingdom.get().gift?.left ?? 0, (left) => t(left === 1 ? 'hud.shield.one' : 'hud.shield', { left }));
 			dash.update(ctx.entities.player?.dashCharges ?? null, (left, max) => t('hud.dash.label', { left, max }));
 			drawParley();
 			const rect = ctx.overlay.getBoundingClientRect();

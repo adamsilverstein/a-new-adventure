@@ -12,10 +12,12 @@ export const SPRING = {
 	/** The leap. Most of the ground is covered at once, so the swing after it falls short too. */
 	time: 0.3,
 	distance: 3,
+	/** It lands about this far from the heir: well out of reach, and close enough to come back in at once. */
+	land: 4.2,
 	/** With less floor than this to spring over, it stands its ground. */
 	least: 1.4,
-	/** Crouched where it landed. The warning runs from the start of the leap, so it is 0.5 in all, against 0.55 for an ordinary one. */
-	tell: 0.2,
+	/** Crouched where it landed. The warning runs from the start of the leap, so it is 0.47 in all, against 0.55 for an ordinary one. */
+	tell: 0.17,
 	/** The way back in: how long, how fast at most, and the share of it gone when the blow lands. */
 	lungeTime: 0.28,
 	lungeSpeed: 17,
@@ -37,10 +39,11 @@ export const leapHeight = (t: number): number => (prefersReducedMotion() ? 0 : 4
 /** Which way to spring from `from`, facing `heir`: straight back, or slanting off if there is clearly more floor there. Null when hemmed in. */
 export function springWay(from: Vec2, heir: Vec2, floor: (dir: Vec2) => number): { dir: Vec2; distance: number } | null {
 	const back = Math.atan2(from.z - heir.z, from.x - heir.x);
+	const most = Math.min(SPRING.distance, SPRING.land - Math.hypot(from.x - heir.x, from.z - heir.z));
 	let best: { dir: Vec2; distance: number } | null = null;
 	for (const turn of [0, 0.5, -0.5, 1, -1]) {
 		const dir = { x: Math.cos(back + turn), z: Math.sin(back + turn) };
-		const distance = Math.min(SPRING.distance, floor(dir));
+		const distance = Math.min(most, floor(dir));
 		if (distance >= SPRING.least && distance > (best?.distance ?? 0) + 0.3) best = { dir, distance };
 	}
 	return best;

@@ -10,7 +10,7 @@ describe('springing back from a masher (#645)', () => {
 	it('goes straight back when there is floor for it', () => {
 		const way = springWay({ x: 1.2, z: 0 }, heir, () => 10)!;
 		expect(way.dir.x).toBeCloseTo(1);
-		expect(way.distance).toBe(SPRING.distance);
+		expect(way.distance).toBeCloseTo(SPRING.land - 1.2);
 	});
 
 	it('slants off along a wall behind it, and stands its ground in a corner', () => {

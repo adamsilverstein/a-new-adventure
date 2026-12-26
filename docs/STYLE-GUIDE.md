@@ -81,6 +81,7 @@ Story lines use only the facts story/ builds (`src/systems/story/facts.ts`) and 
 | `{riverTurnPlace}` | A river room the river's turn moved at this handoff that an heir has seen (absent if none) |
 | `{riverTurn}`, `{lastRiverTurn}`, `{riverTurns}` | This handoff's turn (`flood` or `silt`, absent most generations), the last one, and how many so far. Mostly for conditions |
 | `{lastAreaDeaths}` | How many heirs have fallen in `{lastHeir}`'s area (village, forest or river). Mostly for conditions |
+| `{danger}` | How dangerous the kingdom has grown, 0 to 3 (#569). For conditions |
 | `{relicHere}`, `{pouchHere}` | A fallen heir's pouch lies in the room just entered, or only the living heir's own, set down by a reload and not under the heir's feet on arrival (#417). For conditions |
 | `{room}`, `{item}`, `{coins}` | Inside notes, hud and family-tab strings, filled by their own system |
 

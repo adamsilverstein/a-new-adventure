@@ -283,6 +283,8 @@ export interface Heir {
 	deflects: boolean;
 	/** Seconds from a tank's boat being there to knock off to the dash strike that does it; none for an heir who missed the hint. */
 	strikeAfter?: number;
+	/** Hits taken before it gives up on a tank and makes for the way out; none for an heir who fights to the end. */
+	leavesAfter?: number;
 }
 
 /**
@@ -300,6 +302,9 @@ export const SLOW_HEIR: Heir = { id: 'slow', look: [1, 2], reaction: [0.6, 1], s
 
 /** The same heirs once they have read the hint a tank brings up (#570) and strike out of a dash. Without this they have missed it, and only swing. */
 export const learned = (h: Heir): Heir => ({ ...h, id: `${h.id}-strikes`, strikeAfter: h.reaction[1] + 0.2 });
+
+/** The same heirs, having missed the hint, who walk away from a tank once it has hit them twice. */
+export const leaver = (h: Heir): Heir => ({ ...h, id: `${h.id}-leaves`, leavesAfter: 2 });
 
 /** What a family has done and found by the time the scripted heir walks in. */
 export interface Family {
@@ -539,6 +544,15 @@ export function playRoom(a: BotArgs): BotResult {
 				bolts.set(p.id, null);
 			}
 		}
+
+		if (h.leavesAfter !== undefined && out.hits >= h.leavesAfter)
+			for (const e of g.enemies as { id: string; kind: string }[])
+				if (e.kind === 'tank' && !ignored.has(e.id)) {
+					ignored.add(e.id);
+					// Straight for the door: no more pots.
+					stops.length = 0;
+					stop = null;
+				}
 
 		// The nearest enemy on the ground that the bot hasn't given up on.
 		let foe: { id: string; x: number; z: number } | null = null;

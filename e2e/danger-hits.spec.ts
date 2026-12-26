@@ -3,7 +3,7 @@ import { DANGER, dangerLevel } from '../src/core/danger';
 import { newKingdom } from '../src/core/kingdom';
 import { ROOMS } from '../src/systems/world/rooms';
 import { gotoGame, test } from './game';
-import { arrival, FAMILIES, flowField, HEIRS, learned, legs, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family, type Heir } from './river-bot';
+import { arrival, FAMILIES, flowField, HEIRS, learned, leaver, legs, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family, type Heir } from './river-bot';
 
 /**
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
@@ -17,10 +17,11 @@ test.skip(!process.env.DANGER_HITS, 'Set DANGER_HITS=1 to measure hits per room 
 const SEEDS = Array.from({ length: Number(process.env.DANGER_HITS_SEEDS ?? 8) }, (_, i) => i + 1);
 const OUT = process.env.DANGER_HITS_OUT ?? 'docs/pr-media/569/hits';
 const ONLY = process.env.DANGER_HITS_ROOMS?.split(',');
+const ONLY_HEIRS = process.env.DANGER_HITS_HEIRS?.split(',');
 const ONLY_FAMILIES = process.env.DANGER_HITS_FAMILIES?.split(',');
 
-/** A tank room is played by each heir twice: having missed the dash strike's hint, and having read it (#611). */
-const heirsFor = (heirs: Heir[], room: string): Heir[] => (ROOMS[room]!.states.base.spawns.some((s) => s.kind === 'tank') ? [...heirs, ...heirs.map(learned)] : heirs);
+/** A tank room is played by each heir three times: having missed the dash strike's hint, having read it, and having missed it but walking away in time (#611). DANGER_HITS_HEIRS narrows it. */
+const heirsFor = (heirs: Heir[], room: string): Heir[] => (ROOMS[room]!.states.base.spawns.some((s) => s.kind === 'tank') ? [...heirs, ...heirs.map(learned), ...heirs.map(leaver)] : heirs).filter((h) => !ONLY_HEIRS || ONLY_HEIRS.includes(h.id));
 
 const levelOf = (f: Family): number =>
 	dangerLevel({ ...newKingdom('k', 1), items: f.finds, seals: Object.fromEntries(f.seals.map((id) => [id, { broken: true, generation: 1, heirName: 'A', outcome: 'spared' as const }])) });

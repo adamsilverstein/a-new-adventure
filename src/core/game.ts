@@ -172,9 +172,11 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 	ctx.debug.action('setQuality', ((level: number) => set(level)) as never);
 	const pinned = ctx.options.quality;
 	if (pinned !== 'auto') {
+		governor.level = 0;
 		if (pinned !== 0) set(pinned);
 		return null;
 	}
+	if (governor.level !== 0) set(governor.level);
 	return {
 		frame(ms) {
 			framesSeen++;

@@ -44,6 +44,13 @@ export interface QualityTuning {
 	upFrames: number;
 	/** A step down this many frames after a step up means the step up failed: that level is not tried again. */
 	probeFrames: number;
+	/** The rung a session starts on. It climbs from there once frames are on time. */
+	start: number;
+	/**
+	 * Back to the first rung for good if the last one is no faster: frames held long by something else, such as a
+	 * screen or a battery saver capped at 30 a second, gain nothing from drawing less.
+	 */
+	giveUp: boolean;
 	/** A frame longer than this is a hitch or a hidden page, not a frame rate: dropped. Under the loop's 250 ms clamp. */
 	ignoreMs: number;
 }
@@ -51,12 +58,17 @@ export interface QualityTuning {
 /**
  * A phone: two seconds of frames over 20 ms (a missed 60 Hz frame reads 33 ms,
  * so this means a quarter of them are missed). Back up after ten seconds of
- * frames on time.
+ * frames on time. It starts two rungs down, without contact shade and shafts:
+ * a slow phone is smooth from the first room, and a fast one soon climbs.
  */
-export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, ignoreMs: 200 };
+export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, start: 2, giveUp: false, ignoreMs: 200 };
 
-/** A desktop keeps full quality unless a quarter of its frames take over 40 ms (under 25 fps). */
-export const DESKTOP_TUNING: QualityTuning = { ...PHONE_TUNING, slowMs: 40 };
+/**
+ * A desktop starts at its best and steps down after about three seconds with a
+ * quarter of its frames late. The line stands just over the 20 ms of a 50 Hz
+ * screen, which is on time at its own rate.
+ */
+export const DESKTOP_TUNING: QualityTuning = { ...PHONE_TUNING, slowMs: 21.5, start: 0, giveUp: true };
 
 /** Which share of the window must be slow: the 75th percentile, so a lone hitch or two never counts. */
 const PERCENTILE = 0.75;
@@ -91,6 +103,9 @@ export class QualityGovernor {
 	/** Frames since the last step up, or -1 if the last step was down. */
 	private sinceUp = -1;
 	private lastP75: number | null = null;
+	/** Where the first step down began and how long its frames took. */
+	private from: { level: number; ms: number } | null = null;
+	private gaveUp = false;
 
 	constructor(
 		private readonly devicePixelRatio: number,
@@ -98,6 +113,7 @@ export class QualityGovernor {
 		readonly phone: boolean,
 	) {
 		this.settleLeft = tuning.warmup;
+		this.level = tuning.start;
 	}
 
 	get current(): QualityLevel {
@@ -138,8 +154,15 @@ export class QualityGovernor {
 	}
 
 	private stepDown(): boolean {
+		if (this.gaveUp) return false;
+		const ms = this.lastP75!;
+		this.from ??= { level: this.level, ms };
 		const to = this.neighbour(1);
-		if (to === null) return false;
+		if (to === null) {
+			if (!this.tuning.giveUp || this.from.level === this.level || ms < this.from.ms * 0.9) return false;
+			this.gaveUp = true;
+			return this.move(this.from.level);
+		}
 		// Slow again soon after a step up: that level doesn't hold here, so it isn't tried a third time.
 		if (this.sinceUp >= 0 && this.sinceUp <= this.tuning.probeFrames) this.ceiling = Math.max(this.ceiling, to);
 		this.sinceUp = -1;
@@ -153,6 +176,7 @@ export class QualityGovernor {
 			return false;
 		}
 		this.sinceUp = 0;
+		this.from = null;
 		return this.move(to);
 	}
 

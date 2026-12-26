@@ -1,5 +1,6 @@
 import { Color, DirectionalLight, Fog, type Scene, Vector3 } from 'three';
 import { LIGHT_NAMES, placeSun } from '../lighting';
+import { RIM } from '../rim';
 import { ATMOSPHERE, MAX_GLOWS } from './atmosphere';
 import { blendMood, type Mood, type MoodPlace, moodFor } from './moods';
 
@@ -108,6 +109,10 @@ export function stepAir(scene: Scene, dt: number): boolean {
 	u.atmMistHigh.value.copy(m.mistHigh);
 	u.atmMist.value.set(m.mist, m.mistHeight, m.mistFar, 1);
 	u.atmRim.value.copy(m.rim).multiplyScalar(m.rimStrength);
+	u.atmKeep.value = 1 / m.saturation;
+	// The duller the place, the brighter and wider the heir's own edge.
+	RIM.rimStrength.value = 1.5 + (1 - m.saturation) * 4;
+	RIM.rimPower.value = 2.1;
 	if (state.room) u.atmRoom.value.set(state.room.halfWidth, state.room.halfDepth);
 	return true;
 }

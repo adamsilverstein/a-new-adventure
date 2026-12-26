@@ -105,6 +105,8 @@ export const ATMOSPHERE = {
 	atmGlowColor: { value: Array.from({ length: MAX_GLOWS }, () => new Color()) },
 	/** Edge light on enemies and villagers, so dark fur parts from dark ground. */
 	atmRim: { value: new Color() },
+	/** Undoes the mood's muting on figures before the grade lays it on, so the heir and enemies keep their colours. */
+	atmKeep: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
@@ -211,6 +213,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	${ATMOSPHERE_GLSL}
 	uniform float atmOn;
 	uniform float atmSaturation;
+	uniform float atmKeep;
 	uniform float atmPost;
 	uniform vec3 atmMistLow;
 	uniform vec3 atmMistHigh;
@@ -268,6 +271,11 @@ if ( atmOn > 0.5 ) {
 	#ifdef ATM_FIGURE
 		// Nearer white light, so the family's colours and each enemy's own hold in every mood.
 		atmLight = mix( atmLight, vec3( atmL ), 0.35 ) + 0.14;
+		atmBase = max( mix( vec3( dot( atmBase, vec3( 0.2126, 0.7152, 0.0722 ) ) ), atmBase, atmKeep ), 0.0 );
+		#ifdef ATM_HEIR
+			// The one everybody looks for: a step brighter than anything round them.
+			atmLight = mix( atmLight, vec3( atmL ), 0.4 ) * 1.2 + 0.16;
+		#endif
 	#endif
 	vec3 atmFire = vec3( 0.0 );
 	float atmHeat = 0.0;
@@ -387,6 +395,7 @@ export function joinAtmosphere(m: Material, shader: WebGLProgramParametersWithUn
 	const defines = [
 		role === 'figure' || role === 'heir' ? 'ATM_FIGURE' : null,
 		role === 'figure' ? 'ATM_RIM' : null,
+		role === 'heir' ? 'ATM_HEIR' : null,
 		role === 'ground' ? 'ATM_GROUND' : null,
 		isSign(m) ? 'ATM_CLEAR' : null,
 		m.blending === AdditiveBlending ? 'ATM_ADDITIVE' : null,

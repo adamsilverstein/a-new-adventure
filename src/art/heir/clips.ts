@@ -9,7 +9,7 @@ import type { BoneName, Rig } from './rig';
  * hunch survives the walk. A gait scales the walk per age: the young bounce,
  * the old plod. `retarget()` bakes them onto one rig.
  */
-export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'kneel';
+export type ClipName = 'idle' | 'walk' | 'dash' | 'attack' | 'backhand' | 'slam' | 'thrust' | 'hurt' | 'kneel';
 
 type Pose = { rot: Partial<Record<BoneName, [number, number, number]>>; hips?: [number, number, number] };
 
@@ -43,6 +43,28 @@ const TAU = Math.PI * 2;
 const ease = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
 /** 0 -> 1 over [a, b], held, then 1 -> 0 over [c, d]. */
 const envelope = (u: number, a: number, b: number, c: number, d: number) => ease((u - a) / (b - a)) * (1 - ease((u - c) / (d - c)));
+
+/** Where in each swing clip the blade meets its mark. */
+export const CONTACT = 0.3;
+
+const REST: Pose = { rot: {} };
+/** The blade drawn back to the right. */
+const SWORD_BACK: Pose = { rot: { Spine: [0, -0.2, 0], Chest: [0, -0.45, 0], Head: [0, 0.4, 0], 'UpperArm.R': [-1.3, -1.2, 0], 'LowerArm.R': [-0.5, 0, 0], 'UpperArm.L': [-0.4, 0, 0.2], 'LowerArm.L': [-0.6, 0, 0] } };
+
+const ZERO = [0, 0, 0] as const;
+const mix = (a: readonly number[], b: readonly number[], t: number): [number, number, number] => [a[0]! + (b[0]! - a[0]!) * t, a[1]! + (b[1]! - a[1]!) * t, a[2]! + (b[2]! - a[2]!) * t];
+
+/** Between key poses, leaving each fast and settling into the next. */
+function keyed(u: number, keys: readonly (readonly [number, Pose])[]): Pose {
+	const next = Math.max(1, keys.findIndex(([at]) => at >= u));
+	const [u0, a] = keys[next - 1]!;
+	const [u1, b] = keys[next]!;
+	const t = 1 - Math.pow(1 - Math.min(1, Math.max(0, (u - u0) / (u1 - u0))), 2);
+	const rot: Pose['rot'] = {};
+	// Every bone any key uses, so a bone missing from one pose still eases to rest there.
+	for (const [, pose] of keys) for (const bone of Object.keys(pose.rot) as BoneName[]) rot[bone] = mix(a.rot[bone] ?? ZERO, b.rot[bone] ?? ZERO, t);
+	return { rot, hips: mix(a.hips ?? ZERO, b.hips ?? ZERO, t) };
+}
 
 /** Reference hip height the clips were authored against (the adult). */
 export const REF_HIP_H = 0.92;
@@ -120,31 +142,62 @@ export const CLIP_DEFS: Record<ClipName, ClipDef> = {
 			};
 		},
 	},
+	// The blow lands the moment it is asked for, so each swing is drawn from its contact: the player starts
+	// these at CONTACT, holds there through the hit pause, and the follow-through carries the weight.
 	attack: {
-		duration: () => 0.45,
-		sample(u) {
-			// Windup to the right, fast horizontal slash across, recover.
-			const raise = envelope(u, 0, 0.25, 0.65, 1);
-			const sweep = u < 0.3 ? -1.25 * ease(u / 0.3) : u < 0.5 ? -1.25 + 2.3 * ease((u - 0.3) / 0.2) : 1.05 * (1 - ease((u - 0.5) / 0.5));
-			const strike = envelope(u, 0.28, 0.4, 0.55, 0.9);
-			return {
-				rot: {
-					Spine: [0.12 * strike, 0.15 * sweep, 0],
-					Chest: [0, 0.3 * sweep, 0],
-					Head: [0, -0.3 * sweep, 0],
-					'UpperArm.R': [-1.45 * raise, 0.85 * sweep * raise, 0],
-					'LowerArm.R': [-0.5 * raise * (1 - strike), 0, 0],
-					'UpperArm.L': [-0.5 * strike, 0, 0.35 * raise],
-					'LowerArm.L': [-0.6 * raise, 0, 0],
-					'UpperLeg.L': [-0.4 * raise, 0, 0],
-					'LowerLeg.L': [0.35 * raise, 0, 0],
-					'UpperLeg.R': [0.3 * raise, 0, 0],
-					'LowerLeg.R': [0.25 * raise, 0, 0],
-					Cape: [0.15 + 0.35 * strike, -0.2 * sweep, 0],
-				},
-				hips: [0, -0.05 * raise, 0],
-			};
-		},
+		duration: () => 0.42,
+		sample: (u) =>
+			keyed(u, [
+				[0, SWORD_BACK],
+				[CONTACT, { rot: { Spine: [0.16, 0.05, 0], Chest: [0.05, 0.1, 0], 'UpperArm.R': [-1.5, 0.15, 0], 'LowerArm.R': [-0.1, 0, 0], 'UpperArm.L': [0.35, 0, 0.5], 'LowerArm.L': [-0.6, 0, 0], 'UpperLeg.L': [-0.7, 0, 0], 'LowerLeg.L': [0.55, 0, 0], 'UpperLeg.R': [0.5, 0, 0], 'LowerLeg.R': [0.3, 0, 0], Cape: [0.55, -0.35, 0] }, hips: [0, -0.1, 0.05] }],
+				[0.5, { rot: { Hips: [0, 0.2, 0], Spine: [0.2, 0.3, 0.05], Chest: [0.08, 0.5, 0], Head: [0, -0.6, 0], 'UpperArm.R': [-1.35, 1.25, 0], 'LowerArm.R': [-0.25, 0, 0], 'UpperArm.L': [0.75, 0, 0.6], 'LowerArm.L': [-0.8, 0, 0], 'UpperLeg.L': [-0.8, 0, 0], 'LowerLeg.L': [0.7, 0, 0], 'UpperLeg.R': [0.6, 0, 0], 'LowerLeg.R': [0.35, 0, 0], Cape: [0.4, 0.5, 0] }, hips: [0, -0.13, 0.06] }],
+				[0.74, { rot: { Hips: [0, 0.16, 0], Spine: [0.16, 0.26, 0.04], Chest: [0.06, 0.42, 0], Head: [0, -0.5, 0], 'UpperArm.R': [-1.1, 1.15, 0], 'LowerArm.R': [-0.4, 0, 0], 'UpperArm.L': [0.55, 0, 0.45], 'LowerArm.L': [-0.7, 0, 0], 'UpperLeg.L': [-0.65, 0, 0], 'LowerLeg.L': [0.6, 0, 0], 'UpperLeg.R': [0.45, 0, 0], 'LowerLeg.R': [0.3, 0, 0], Cape: [0.2, 0.2, 0] }, hips: [0, -0.1, 0.04] }],
+				[1, REST],
+			]),
+	},
+	backhand: {
+		duration: () => 0.42,
+		sample: (u) =>
+			keyed(u, [
+				[0, { rot: { Chest: [0, 0.5, 0], 'UpperArm.R': [-1.3, 1.2, 0] } }],
+				[CONTACT, { rot: { Spine: [0.14, -0.05, 0], Chest: [0.05, 0, 0], 'UpperArm.R': [-1.55, 0, 0], 'LowerArm.R': [-0.05, 0, 0], 'UpperArm.L': [-0.6, 0.3, 0], 'LowerArm.L': [-1, 0, 0], 'UpperLeg.R': [-0.65, 0, 0], 'LowerLeg.R': [0.55, 0, 0], 'UpperLeg.L': [0.5, 0, 0], 'LowerLeg.L': [0.3, 0, 0], Cape: [0.55, 0.35, 0] }, hips: [0, -0.09, 0.05] }],
+				[0.5, { rot: { Hips: [0, -0.3, 0], Spine: [0.05, -0.35, -0.06], Chest: [-0.05, -0.55, 0], Head: [0, 0.75, 0], 'UpperArm.R': [-1.75, -1.15, 0], 'LowerArm.R': [-0.1, 0, 0], 'UpperArm.L': [-0.2, 0, 0.55], 'LowerArm.L': [-0.9, 0, 0], 'UpperLeg.R': [-0.7, 0, 0], 'LowerLeg.R': [0.65, 0, 0], 'UpperLeg.L': [0.6, 0, 0], 'LowerLeg.L': [0.35, 0, 0], Cape: [0.4, -0.5, 0] }, hips: [0, -0.1, 0.06] }],
+				[0.74, { rot: { Hips: [0, -0.24, 0], Spine: [0.05, -0.3, -0.04], Chest: [-0.03, -0.45, 0], Head: [0, 0.6, 0], 'UpperArm.R': [-1.45, -1.05, 0], 'LowerArm.R': [-0.25, 0, 0], 'UpperArm.L': [-0.15, 0, 0.4], 'LowerArm.L': [-0.7, 0, 0], 'UpperLeg.R': [-0.55, 0, 0], 'LowerLeg.R': [0.5, 0, 0], 'UpperLeg.L': [0.45, 0, 0], 'LowerLeg.L': [0.3, 0, 0], Cape: [0.2, -0.2, 0] }, hips: [0, -0.08, 0.04] }],
+				[1, REST],
+			]),
+	},
+	slam: {
+		// The combo's last blow: both hands, brought down from overhead, and a long crouch over the blade.
+		duration: () => 0.6,
+		sample: (u) =>
+			keyed(u, [
+				[0, { rot: { Spine: [-0.3, 0, 0], 'UpperArm.R': [-2.8, 0, 0], 'UpperArm.L': [-2.7, 0, 0] } }],
+				[CONTACT, { rot: { Spine: [0.4, 0.1, 0], Chest: [0.25, 0.1, 0], Head: [-0.35, 0, 0], 'UpperArm.R': [-1.45, 0.3, 0], 'LowerArm.R': [-0.1, 0, 0], 'UpperArm.L': [-1.45, -0.5, 0], 'LowerArm.L': [-0.35, 0, 0], 'UpperLeg.L': [-1.05, 0, 0], 'LowerLeg.L': [1, 0, 0], 'UpperLeg.R': [0.55, 0, 0], 'LowerLeg.R': [0.75, 0, 0], Cape: [0.95, 0, 0] }, hips: [0, -0.2, 0.08] }],
+				[0.42, { rot: { Spine: [0.62, 0.15, 0], Chest: [0.35, 0.2, 0], Head: [-0.6, 0, 0], 'UpperArm.R': [-1, 0.45, 0], 'LowerArm.R': [-0.05, 0, 0], 'UpperArm.L': [-1, -0.6, 0], 'LowerArm.L': [-0.4, 0, 0], 'UpperLeg.L': [-1.3, 0, 0], 'LowerLeg.L': [1.3, 0, 0], 'UpperLeg.R': [0.5, 0, 0], 'LowerLeg.R': [1.05, 0, 0], Cape: [0.5, 0, 0] }, hips: [0, -0.3, 0.1] }],
+				[0.72, { rot: { Spine: [0.55, 0.12, 0], Chest: [0.3, 0.15, 0], Head: [-0.5, 0, 0], 'UpperArm.R': [-0.95, 0.4, 0], 'LowerArm.R': [-0.1, 0, 0], 'UpperArm.L': [-0.8, -0.4, 0], 'LowerArm.L': [-0.4, 0, 0], 'UpperLeg.L': [-1.15, 0, 0], 'LowerLeg.L': [1.15, 0, 0], 'UpperLeg.R': [0.45, 0, 0], 'LowerLeg.R': [0.9, 0, 0], Cape: [0.15, 0, 0] }, hips: [0, -0.26, 0.09] }],
+				[1, REST],
+			]),
+	},
+	thrust: {
+		// The dash strike: the whole body behind the point.
+		duration: () => 0.5,
+		sample: (u) =>
+			keyed(u, [
+				[0, { rot: { Spine: [0.35, -0.5, 0], 'UpperArm.R': [0.5, 0, 0] } }],
+				[CONTACT, { rot: { Hips: [0, -0.35, 0], Spine: [0.5, 0.3, 0], Chest: [0.2, 0.35, 0], Head: [-0.45, -0.3, 0], 'UpperArm.R': [-1.85, 0, 0], 'LowerArm.R': [0, 0, 0], 'UpperArm.L': [1.15, 0, 0.45], 'LowerArm.L': [-0.1, 0, 0], 'UpperLeg.L': [-1.25, 0, 0], 'LowerLeg.L': [0.95, 0, 0], 'UpperLeg.R': [0.95, 0, 0], 'LowerLeg.R': [0.2, 0, 0], 'Foot.R': [0.4, 0, 0], Cape: [1.1, 0, 0] }, hips: [0, -0.24, 0.12] }],
+				[0.62, { rot: { Hips: [0, -0.3, 0], Spine: [0.45, 0.28, 0], Chest: [0.15, 0.3, 0], Head: [-0.4, -0.25, 0], 'UpperArm.R': [-1.7, 0.1, 0], 'LowerArm.R': [-0.1, 0, 0], 'UpperArm.L': [0.95, 0, 0.4], 'LowerArm.L': [-0.2, 0, 0], 'UpperLeg.L': [-1.2, 0, 0], 'LowerLeg.L': [1.05, 0, 0], 'UpperLeg.R': [0.85, 0, 0], 'LowerLeg.R': [0.25, 0, 0], 'Foot.R': [0.35, 0, 0], Cape: [0.5, 0, 0] }, hips: [0, -0.24, 0.1] }],
+				[1, REST],
+			]),
+	},
+	hurt: {
+		// Folded round the blow, arms flung out, then a stagger back to guard.
+		duration: () => 0.42,
+		sample: (u) =>
+			keyed(u, [
+				[0, { rot: { Spine: [-0.45, 0.2, 0.1], Chest: [-0.35, 0.15, 0], Neck: [0.2, 0, 0], Head: [0.45, 0.3, 0], 'UpperArm.L': [-0.7, 0, 1.1], 'LowerArm.L': [-0.5, 0, 0], 'UpperArm.R': [-0.7, 0, -1.1], 'LowerArm.R': [-0.5, 0, 0], 'UpperLeg.L': [-0.75, 0, 0], 'LowerLeg.L': [0.8, 0, 0], 'UpperLeg.R': [-0.15, 0, 0], 'LowerLeg.R': [0.7, 0, 0], Cape: [-0.1, 0, 0] }, hips: [0, -0.08, -0.08] }],
+				[0.45, { rot: { Spine: [0.4, 0.1, 0.05], Chest: [0.25, 0.1, 0], Head: [0.2, 0.1, 0], 'UpperArm.L': [-0.6, 0, 0.5], 'LowerArm.L': [-0.9, 0, 0], 'UpperArm.R': [-0.3, 0, -0.5], 'LowerArm.R': [-0.6, 0, 0], 'UpperLeg.L': [-0.5, 0, 0], 'LowerLeg.L': [0.8, 0, 0], 'UpperLeg.R': [0.3, 0, 0], 'LowerLeg.R': [0.6, 0, 0], Cape: [0.4, 0, 0] }, hips: [0, -0.14, 0] }],
+				[1, REST],
+			]),
 	},
 	kneel: {
 		// Down on the right knee over the first 40%, then held: play it once and

@@ -1,5 +1,5 @@
 import { lookFor, materials } from '@art/index';
-import { Box3, Quaternion, SkinnedMesh, Vector3 } from 'three';
+import { Box3, type Mesh, Quaternion, SkinnedMesh, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { HeirVisual } from './visual';
 
@@ -13,7 +13,7 @@ function frames(v: HeirVisual, seconds: number, speed = 0, dashing = false, froz
 
 const skinned = (v: HeirVisual) => {
 	const found: SkinnedMesh[] = [];
-	v.rig.traverse((o) => void (o instanceof SkinnedMesh && found.push(o)));
+	v.rig.traverse((o) => void (o instanceof SkinnedMesh && o.name !== 'heir-ghost' && found.push(o)));
 	return found;
 };
 
@@ -71,10 +71,12 @@ describe('HeirVisual', () => {
 		v.onSwing(0, { x: 1, z: 0 }, 1);
 		frames(v, 2 * DT, 2);
 		expect(v.clip).toBe('attack');
-		// The backhand plays the same clip the other way.
-		v.onSwing(1, { x: 1, z: 0 }, 1);
-		frames(v, 2 * DT, 2);
-		expect(v.clip).toBe('attack');
+		// Each hit of the combo, and the dash strike, has a pose of its own.
+		for (const [combo, clip] of [[1, 'backhand'], [2, 'slam'], [-1, 'thrust']] as const) {
+			v.onSwing(combo, { x: 1, z: 0 }, 1);
+			frames(v, 2 * DT, 2);
+			expect(v.clip).toBe(clip);
+		}
 		frames(v, 0.5, 0);
 		expect(v.clip).toBe('idle');
 	});
@@ -97,14 +99,14 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('attack');
 	});
 
-	it('restarts the same clip without a pop: the next combo hit plays on the second action', () => {
+	it('restarts the same clip without a pop: a second swing of it plays on the second action', () => {
 		const v = new HeirVisual();
 		v.setLook(lookFor(5, 2, 'adult'));
 		const { mixer, clips } = v.heir!;
 		const first = mixer.clipAction(clips.attack);
 		v.onSwing(0, { x: 1, z: 0 }, 1);
 		frames(v, 3 * DT);
-		v.onSwing(1, { x: 1, z: 0 }, 1);
+		v.onSwing(0, { x: 1, z: 0 }, 1);
 		frames(v, DT);
 		expect(first.getEffectiveWeight()).toBeGreaterThan(0);
 		expect(v.played.slice(-2)).toEqual(['attack', 'attack']);
@@ -124,6 +126,70 @@ describe('HeirVisual', () => {
 		expect(v.clip).toBe('attack');
 		frames(v, 2 * DT);
 		expect(hand.quaternion.angleTo(before)).toBeGreaterThan(1e-3);
+	});
+
+	const shown = (v: HeirVisual, name: string) => v.rig.getObjectByName(name)!.visible;
+
+	it('draws a swing in steps, holds it through a hit pause, and is done before the next one can start', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.1);
+		const swing = v.rig.getObjectByName('heir-swing') as Mesh;
+		expect(swing.visible).toBe(false);
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, DT);
+		expect(swing.visible).toBe(true);
+		frames(v, 8 * DT, 0, false, true);
+		const held = swing.geometry;
+		expect(swing.visible).toBe(true);
+		frames(v, 2 * DT);
+		expect(swing.geometry).not.toBe(held);
+		// The combo's shortest recovery.
+		frames(v, 0.12);
+		expect(swing.visible).toBe(false);
+	});
+
+	it('leaves silhouettes of the heir along a dash, each where it fell, then clears them', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.1);
+		const ghosts = v.rig.getObjectByName('heir-ghosts')!.children as SkinnedMesh[];
+		expect(ghosts.every((g) => !g.visible)).toBe(true);
+		v.onDash({ x: 1, z: 0 });
+		for (let i = 0; i < 9; i++) {
+			v.rig.parent?.updateMatrixWorld();
+			v.update(DT, new Vector3(i * 0.35, 0, 0), east, 21, true);
+		}
+		const standing = ghosts.filter((g) => g.visible);
+		// The third is still too close behind the heir to show.
+		expect(standing.length).toBe(2);
+		// Bone 0's world x, held in each silhouette.
+		const at = standing.map((g) => g.skeleton.boneMatrices![12]!).sort((a, b) => a - b);
+		expect(at[1]! - at[0]!).toBeGreaterThan(0.8);
+		expect(shown(v, 'heir-streak')).toBe(true);
+		v.onDashEnd();
+		frames(v, 0.3, 7);
+		expect(ghosts.every((g) => !g.visible)).toBe(true);
+		expect(shown(v, 'heir-streak')).toBe(false);
+	});
+
+	it('goes straight to the contact pose when the blow it starts brings a hit pause', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		frames(v, 0.1);
+		v.onSwing(0, { x: 1, z: 0 }, 1);
+		frames(v, DT, 0, false, true);
+		expect(v.clip).toBe('attack');
+	});
+
+	it('staggers when hurt', () => {
+		const v = new HeirVisual();
+		v.setLook(lookFor(5, 2, 'adult'));
+		v.onHit();
+		frames(v, 2 * DT);
+		expect(v.clip).toBe('hurt');
+		frames(v, 0.6);
+		expect(v.clip).toBe('idle');
 	});
 
 	it('kneels for about a second, then stands', () => {
@@ -175,7 +241,7 @@ describe('HeirVisual', () => {
 			expect(arc.min.y).toBeCloseTo(0.6, 3);
 			expect(arc.max.y).toBeCloseTo(0.6, 3);
 			const streak = new Box3().setFromObject(v.rig.getObjectByName('heir-streak')!);
-			expect(streak.max.y - streak.min.y).toBeCloseTo(0.9, 3);
+			expect(streak.max.y - streak.min.y).toBeCloseTo(0, 3);
 			// The body is rolled about world z: its up axis leans in x, not z.
 			const up = new Vector3(0, 1, 0).applyQuaternion(v.rig.getObjectByName('heir-upright')!.children[0]!.getWorldQuaternion(new Quaternion()));
 			expect(up.x).toBeCloseTo(-Math.sin(0.45), 3);

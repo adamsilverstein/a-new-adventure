@@ -72,6 +72,7 @@ export const tollHouse: RoomDef = {
 	size: { width: 20, depth: 16 },
 	map: { x: 0, y: -12 },
 	spawn: { x: 0, z: 2 },
+	dangerDelay: 2,
 	doors: [
 		{ id: 'west', side: 'west', offset: 0, to: 'drowned-orchard', toDoor: 'east' },
 		{ id: 'east', side: 'east', offset: 0, to: 'bridge-foot', toDoor: 'west' },

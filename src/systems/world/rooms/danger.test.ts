@@ -59,6 +59,14 @@ describe('dangerSpawns', () => {
 		for (const { room, stateId, extra, at } of everywhere()) if (extra.length) expect(bodiesOf([...room.states[stateId]!.spawns, ...extra]), at).toBeLessThanOrEqual(DANGER_BODY_CAP);
 	});
 
+	it('leaves a room with a tank as authored until the top level', () => {
+		for (const room of Object.values(ROOMS)) {
+			if (!room.states.base.spawns.some((s) => s.kind === 'tank')) continue;
+			expect(dangerSpawns(room, 'base', DANGER.max - 1, 1), room.id).toEqual([]);
+			expect(dangerSpawns(room, 'base', DANGER.max, 1), room.id).toHaveLength(1);
+		}
+	});
+
 	it('keeps the tank rules when a slot asks for one: 7 m from doors, one to a room (#570)', () => {
 		const slots = { ...DANGER_SLOTS, river: [[], [{ kinds: ['tank'] }, { kinds: ['tank'] }]] } as const;
 		const mill = ROOMS['mill-race']!;
@@ -71,7 +79,7 @@ describe('dangerSpawns', () => {
 			}
 		}
 		// Toll house has its own.
-		expect(dangerSpawns(ROOMS['toll-house']!, 'base', 1, 1, slots)).toEqual([]);
+		expect(dangerSpawns({ ...ROOMS['toll-house']!, dangerDelay: 0 }, 'base', 1, 1, slots)).toEqual([]);
 	});
 
 	it('holds a hot room back by its delay', () => {
@@ -81,17 +89,17 @@ describe('dangerSpawns', () => {
 	});
 
 	it('mixes: a room of rushers gets a caster first, a room of casters a rusher', () => {
-		expect(dangerSpawns(ROOMS['toll-house']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['caster']);
-		expect(dangerSpawns(ROOMS['old-ford']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['rusher']);
+		expect(dangerSpawns(ROOMS['mill-race']!, 'base', 1, 1).map((s) => s.kind)).toEqual(['caster']);
+		expect(dangerSpawns({ ...ROOMS['old-ford']!, dangerDelay: 0 }, 'base', 1, 1).map((s) => s.kind)).toEqual(['rusher']);
 	});
 
 	it('grows every fight in the forest and on the river by the cap, most by two or more', () => {
 		for (const area of ['forest', 'river']) {
 			const fights = Object.values(ROOMS).filter((r) => r.area === area && !r.gentle && r.states.base.spawns.length > 0 && r.states.base.spawns.every((s) => s.kind !== 'guardian'));
-			const least = fights.map((r) => Math.min(...SEEDS.map((seed) => dangerSpawns(r, 'base', DANGER.max, seed).length)));
-			expect(Math.min(...least), area).toBeGreaterThanOrEqual(1);
-			// Stepping stones is all water, with one spot for most seeds, and otter-holt is held back.
-			expect(least.filter((n) => n < 2).length, area).toBeLessThanOrEqual(2);
+			const least = (rooms: RoomDef[]) => rooms.map((r) => Math.min(...SEEDS.map((seed) => dangerSpawns(r, 'base', DANGER.max, seed).length)));
+			expect(Math.min(...least(fights)), area).toBeGreaterThanOrEqual(1);
+			// Stepping stones is all water, with one spot for most seeds. Rooms held back grow less on purpose.
+			expect(least(fights.filter((r) => !r.dangerDelay)).filter((n) => n < 2).length, area).toBeLessThanOrEqual(1);
 		}
 	});
 

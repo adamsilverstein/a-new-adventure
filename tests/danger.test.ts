@@ -50,35 +50,35 @@ describe('rising danger (#569)', () => {
 
 	it('adds its enemies once a seal breaks, where danger.ts puts them for the seed', () => {
 		const s = setup(42);
-		expect(s.enter('toll-house')).toHaveLength(2);
+		expect(s.enter('mill-race')).toHaveLength(2);
 		s.run.runId = 'r2';
 		s.breakSeal('seal-stone');
 		expect(dangerLevel(s.kingdom.get())).toBe(1);
-		const [extra] = dangerSpawns(ROOMS['toll-house']!, 'base', 1, 42);
-		s.enter('toll-house');
-		const foe = s.foes().find((f) => f.id === `toll-house:${extra!.id}`)!;
+		const [extra] = dangerSpawns(ROOMS['mill-race']!, 'base', 1, 42);
+		s.enter('mill-race');
+		const foe = s.foes().find((f) => f.id === `mill-race:${extra!.id}`)!;
 		expect(foe.subkind).toBe(extra!.kind);
 		expect(foe.position()).toMatchObject({ x: extra!.x, z: extra!.z });
 	});
 
 	it('does not refill a room the heir already fought through when the danger rises mid-run', () => {
 		const s = setup();
-		s.enter('toll-house');
+		s.enter('mill-race');
 		for (const f of s.foes()) f.onDeath?.({} as never);
 		s.breakSeal('seal-stone');
 		s.find(...DANGER.majorItems);
-		expect(s.enter('mill-race').length).toBeGreaterThan(2);
-		expect(s.enter('toll-house')).toEqual([]);
+		expect(s.enter('woodcutter-camp').length).toBeGreaterThan(3);
+		expect(s.enter('mill-race')).toEqual([]);
 		// The next heir meets it grown.
 		s.run.runId = 'r2';
-		expect(s.enter('toll-house').length).toBeGreaterThan(2);
+		expect(s.enter('mill-race').length).toBeGreaterThan(2);
 	});
 
 	it('keeps an extra enemy down for the rest of the run, like any other', () => {
 		const s = setup();
 		s.breakSeal('seal-stone');
-		s.enter('toll-house');
-		s.foes().find((f) => f.id === 'toll-house:danger-1')!.onDeath?.({} as never);
-		expect(s.enter('toll-house')).toHaveLength(2);
+		s.enter('mill-race');
+		s.foes().find((f) => f.id === 'mill-race:danger-1')!.onDeath?.({} as never);
+		expect(s.enter('mill-race')).toHaveLength(2);
 	});
 });

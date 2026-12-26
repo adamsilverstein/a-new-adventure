@@ -119,8 +119,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number } = {}): Enemy {
-		const tuning = tuningFor(kind, areaOf(roomId));
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; hunts?: boolean } = {}): Enemy {
+		const usual = tuningFor(kind, areaOf(roomId));
+		// An ambusher knows where the heir is: the doors stay shut until it is beaten.
+		const tuning = opts.hunts ? { ...usual, aggro: Infinity } : usual;
 		const id = `${roomId}:${spawnId}`;
 		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
 		const tank: TankView | null = kind === 'tank' ? createTankView(tuning) : null;
@@ -414,6 +416,16 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.bus.on('room:exited', () => {
 				clear();
 				lastSwing = null;
+			});
+			c.bus.on('enemy:reinforce', ({ roomId, spawns }) => {
+				if (roomId !== c.entities.currentRoomId) return;
+				for (const s of spawns) {
+					if (s.kind !== 'swarm') spawn(s.kind, roomId, s.x, s.z, s.id, 0, { hunts: true });
+					else {
+						const group = spawnSwarm(roomId, s.x, s.z, s.id, s.count);
+						if (group) group.swarm.hunts = true;
+					}
+				}
 			});
 			// A broken bramble stops slowing anyone.
 			c.bus.on('breakable:smashed', ({ id, kind, roomId }) => {

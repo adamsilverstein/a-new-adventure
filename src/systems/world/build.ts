@@ -114,6 +114,10 @@ export interface DoorVisual {
 	sealed: boolean;
 }
 
+/** Seconds an ambush's planks take to fall across a door, and how far, metres. */
+const SLAM_SECONDS = 0.16;
+const SLAM_DROP = 2.6;
+
 /** A shut door's bar, lifted when the door opens. */
 interface Barrier {
 	open(): void;
@@ -144,6 +148,8 @@ export interface BuiltRoom {
 	stream: Stream | null;
 	/** Open every door here held by this seal, now that it's broken. The door ids it opened. */
 	unseal(sealId: string): string[];
+	/** Slam every open door behind dropped planks, or lift them again. */
+	shutDoors(shut: boolean): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
@@ -457,6 +463,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		doorBlocked(ROOMS, roomId, record.stateId, door.id, ctx.kingdom.room(door.to).stateId, { stateOf: (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base', sealBroken });
 	/** Per sealed door: open it live when its seal breaks. */
 	const unsealers = new Map<string, () => boolean>();
+	const slammers: ((shut: boolean) => void)[] = [];
 	const doors = def.doors.map((door) => buildDoor(door));
 	if (def.tellBoard && boardArms.length) buildTellBoard(def.tellBoard, boardArms);
 	const cleared = new Set(record.cleared);
@@ -707,6 +714,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		 * Every open exit gets a lit threshold, and an edge arrow while it's off screen, except the
 		 * door the heir just came through. A door with a tell pin already has its arrow.
 		 */
+		let exitLight: Group | null = null;
 		const openExit = (): void => {
 			const style = INDOOR_ROOMS.has(roomId) ? 'indoor' : area;
 			// A changed room's tell owns the threshold: its flood or scorch marks stay uncovered (#199),
@@ -715,6 +723,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const marker = buildExitMarker(w, style, mats, seedOf(`exit:${door.id}`), bare);
 			marker.group.name = `exit-marker:${door.id}`;
 			local.add(marker.group);
+			exitLight = marker.group;
 			exitMarkers.push(marker.group);
 			animators.push(marker.animate);
 			const hasTellPin = pins.some((pin) => pin.group.name === `tell-pin:${door.id}`);
@@ -738,6 +747,40 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			barrier = visual.blocked ? barricade() : null;
 			if (!visual.blocked) openExit();
 			return true;
+		});
+
+		/** The planks of an ambush: they drop across an open door, and lift out when it is over. */
+		let slam: { planks: Group; bars: Barrier } | null = null;
+		slammers.push((shutIt) => {
+			if (!shutIt) {
+				if (!slam) return;
+				slam.bars.open();
+				slam.planks.removeFromParent();
+				slam = null;
+				visual.blocked = false;
+				if (exitLight) exitLight.visible = true;
+				return;
+			}
+			if (visual.blocked) return;
+			const planks = new Group();
+			planks.name = `door-slam:${door.id}`;
+			for (const rz of [0.5, -0.5]) {
+				const plank = kit.plank({ w: w + 0.5, seed: seedOf(`barricade:${door.id}:${rz}`) });
+				plank.position.set(0, 1.1, 0.15 + rz * 0.05);
+				plank.rotation.z = rz;
+				planks.add(plank);
+			}
+			local.add(planks);
+			slam = { planks, bars: shut() };
+			visual.blocked = true;
+			if (exitLight) exitLight.visible = false;
+			let from: number | null = null;
+			animators.push((t) => {
+				if (!planks.parent) return;
+				from ??= t;
+				const k = Math.min(1, (t - from) / SLAM_SECONDS);
+				planks.position.y = SLAM_DROP * (1 - k * k);
+			});
 		});
 
 		doorAnimators.push((player) => {
@@ -1450,6 +1493,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				piece.traverse((o) => o instanceof Mesh && !isShared(o.geometry) && o.geometry.dispose());
 			});
 			return { x: block.x, y: 0, z: block.z };
+		},
+		shutDoors(shut) {
+			for (const slam of slammers) slam(shut);
 		},
 		unseal(sealId) {
 			return doors.filter((d) => d.seal === sealId && unsealers.get(d.def.id)?.()).map((d) => d.def.id);

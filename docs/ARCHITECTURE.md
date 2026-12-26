@@ -46,6 +46,7 @@ M2 adds these, with M2 issues taking over the M1 folders they change (see the ta
 | [#56](https://github.com/adamsilverstein/a-new-adventure/issues/56), [#64](https://github.com/adamsilverstein/a-new-adventure/issues/64) | `src/systems/magic/` (new) | Item catalogue, stacking, `HeirMods`, shrine offer, spells; sole writer of `kingdom.items` and `.finds` |
 | [#58](https://github.com/adamsilverstein/a-new-adventure/issues/58), [#68](https://github.com/adamsilverstein/a-new-adventure/issues/68) | `src/systems/story/` (new) | Storylets, village witnesses, barks, chronicle lines |
 | [#65](https://github.com/adamsilverstein/a-new-adventure/issues/65), [#71](https://github.com/adamsilverstein/a-new-adventure/issues/71) | `src/systems/guardian/` (new) | The seal guardian, its memory, the seal stone; writes `kingdom.guardians` and `.seals` |
+| [#588](https://github.com/adamsilverstein/a-new-adventure/issues/588) | `src/systems/surprises/` (new) | One event in each life that isn't on the map |
 | [#53](https://github.com/adamsilverstein/a-new-adventure/issues/53), [#54](https://github.com/adamsilverstein/a-new-adventure/issues/54), [#61](https://github.com/adamsilverstein/a-new-adventure/issues/61), [#62](https://github.com/adamsilverstein/a-new-adventure/issues/62) | `src/systems/world/rooms/forest/` (one file per room, sets A and B in `forest/index.ts`) | Forest rooms and their states |
 
 The mobile plan (#367) adds:

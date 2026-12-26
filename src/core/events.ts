@@ -2,6 +2,9 @@ import type { ChangeReason, GuardianDisposition, GuardianOutcome, HeirLook, Heir
 import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
+/** Events a life may hold that aren't on the map (#588). */
+export type SurpriseKind = 'ambush';
+
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
  * front, so feature agents can emit and subscribe without editing this file.
@@ -48,6 +51,8 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	/** `shrugged`: the hit cost health but didn't stagger it. */
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
+	/** Request: bring these enemies into the room the heir is in, now. Ids are spawn ids, as in room data. */
+	'enemy:reinforce': { roomId: RoomId; spawns: { id: string; kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm'; x: number; z: number; count?: number }[] };
 	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
 	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
@@ -83,6 +88,15 @@ export interface GameEvents {
 	'room:exited': { roomId: RoomId };
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
+
+	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. */
+	'doors:shut': { roomId: RoomId; shut: boolean };
+
+	// Surprises (owner: surprises/)
+	/** The one event a life holds that isn't on the map (#588) has begun. */
+	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
+	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
+	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
 
 	// Loot, bank, relics (owner: loot/)
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };

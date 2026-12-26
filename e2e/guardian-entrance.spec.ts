@@ -1,7 +1,18 @@
 import type { Page } from '@playwright/test';
 import { expect, gotoGame, test, type GameHook } from './game';
 
-/** How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself. */
+/**
+ * How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself.
+ * From then on the game's clock stands still unless a test moves it: CI draws a frame in up to a second, and a
+ * guardian left to itself between two looks has knocked the heir out of the door by the second one.
+ */
+declare global {
+	interface Window {
+		/** Milliseconds the clock moves each frame, or null for real time. */
+		__frameMs: number | null;
+	}
+}
+
 type Hook = GameHook & {
 	guardian: { form: string; state: string; x: number; z: number; entrance: { kind: string; ms: number } | null } | null;
 	cinematic: string | null;
@@ -15,6 +26,19 @@ type Hook = GameHook & {
 };
 
 async function boot(page: Page, kingdom: string): Promise<void> {
+	await page.addInitScript(() => {
+		const real = window.requestAnimationFrame.bind(window);
+		let now = 0;
+		let last = 0;
+		window.__frameMs = null;
+		// Every callback of one frame gets the same time.
+		window.requestAnimationFrame = (cb) =>
+			real((t) => {
+				if (t !== last) now += window.__frameMs ?? t - last;
+				last = t;
+				cb(now);
+			});
+	});
 	await gotoGame(page, `/?seed=1&fresh=1&kingdom=${kingdom}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 	// Past the generation's card.
@@ -27,6 +51,7 @@ async function boot(page: Page, kingdom: string): Promise<void> {
 		g.step(10);
 		return false;
 	});
+	await page.evaluate(() => void (window.__frameMs = 0));
 }
 
 /** In through a door, read in the same breath: no frame runs in between. */
@@ -57,20 +82,31 @@ for (const [room, form, name] of [
 		});
 		expect(during).toEqual({ title: name, titleShown: true, barShown: false });
 
-		await step(page, 1.5);
-		await expect(page.locator('.guardian-title')).toBeHidden();
-		await expect(page.locator('.hud-guardian-name')).toBeVisible();
+		// The rest at four frames a second: the name and the bands go with the shot, and never outstay it.
 		const after = await page.evaluate(async () => {
 			const g = window.__game as Hook;
-			for (let i = 0; i < 3; i++) await new Promise(requestAnimationFrame);
+			const frame = () => new Promise(requestAnimationFrame);
+			const title = document.querySelector<HTMLElement>('.guardian-title')!;
+			let frames = 0;
+			let outstayed = 0;
+			window.__frameMs = 250;
+			while (g.cinematic && frames < 20) {
+				await frame();
+				frames++;
+				if (!g.cinematic && !title.hidden) outstayed++;
+			}
+			window.__frameMs = 0;
+			await frame();
 			const { x, z } = g.guardian!;
 			const p = g.ctx.entities.player.position;
 			const on = (x: number, y: number, z: number) => g.ctx.camera.position.clone().set(x, y, z).project(g.ctx.camera).y;
-			return { cinematic: g.cinematic, stage: g.ctx.scene.getObjectByName('guardian:entrance') !== undefined, top: on(x, 3.4, z), feet: on(p.x, 0, p.z) };
+			return { cinematic: g.cinematic, outstayed, stage: g.ctx.scene.getObjectByName('guardian:entrance') !== undefined, top: on(x, 3.4, z), feet: on(p.x, 0, p.z) };
 		});
-		expect(after).toMatchObject({ cinematic: null, stage: false });
+		expect(after).toMatchObject({ cinematic: null, outstayed: 0, stage: false });
 		expect(after.top).toBeLessThan(0.95);
 		expect(after.feet).toBeGreaterThan(-0.95);
+		await expect(page.locator('.guardian-title')).toBeHidden();
+		await expect(page.locator('.hud-guardian-name')).toBeVisible();
 
 		// Met already: out and in again, it is simply there. A later heir gets the end of it.
 		await page.evaluate(() => window.__game!.do('enterRoom', 'village'));
@@ -142,6 +178,38 @@ test('a press skips it, and the fight starts as usual', async ({ page }) => {
 	expect(state.state).toMatch(/-tell$/);
 });
 
+test('hiding the tab mid-shot holds it, and it ends as usual on the way back', async ({ page }) => {
+	await boot(page, 'entrance-hidden');
+	await walkIn(page, 'guardian-glade');
+	await step(page, 2);
+	const hide = (hidden: boolean) =>
+		page.evaluate((h) => {
+			Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => (h ? 'hidden' : 'visible') });
+			Object.defineProperty(document, 'hidden', { configurable: true, get: () => h });
+			document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+		}, hidden);
+	await hide(true);
+	const { away, back } = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		const frame = () => new Promise(requestAnimationFrame);
+		const from = g.guardian!.entrance!.ms;
+		// Ten minutes away reach the game as one long frame.
+		window.__frameMs = 600_000;
+		await frame();
+		await frame();
+		window.__frameMs = 0;
+		return { away: from, back: g.guardian!.entrance?.ms };
+	});
+	expect(back).toBe(away);
+	await hide(false);
+	await page.locator('#menu-resume').click();
+	await expect.poll(() => page.evaluate(() => (window.__game as unknown as { paused: boolean }).paused)).toBe(false);
+	await step(page, 2);
+	expect(await page.evaluate(() => (window.__game as Hook).cinematic)).toBeNull();
+	await expect(page.locator('.guardian-title')).toBeHidden();
+	await expect(page.locator('.hud-guardian-name')).toBeVisible();
+});
+
 test('leaving the room mid-shot takes the whole stage down', async ({ page }) => {
 	await boot(page, 'entrance-leave');
 	await walkIn(page, 'guardian-glade');
@@ -165,10 +233,10 @@ test.describe('with reduced motion', () => {
 			const at: string[] = [];
 			// The camera only moves as a frame is drawn; the first is still the room's own.
 			await new Promise(requestAnimationFrame);
+			window.__frameMs = 100;
 			while (g.cinematic) {
 				await new Promise(requestAnimationFrame);
 				if (g.cinematic) at.push(JSON.stringify(g.ctx.camera.position));
-				g.step(6);
 			}
 			await new Promise(requestAnimationFrame);
 			return { frames: at.length, places: new Set(at).size, after: at.includes(JSON.stringify(g.ctx.camera.position)) };

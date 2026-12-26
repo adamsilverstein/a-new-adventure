@@ -126,6 +126,7 @@ function mergeRuns(a: RunRecord, b: RunRecord): RunRecord {
 	const turn = b.river.turn ?? a.river.turn;
 	const merged: RunRecord = {
 		...b,
+		danger: a.danger && b.danger ? { start: a.danger.start, end: b.danger.end } : (b.danger ?? a.danger),
 		activeMs: a.activeMs + b.activeMs,
 		pausedMs: a.pausedMs + b.pausedMs,
 		death: b.death ?? a.death,

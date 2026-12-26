@@ -1,4 +1,5 @@
 import type { GameContext, GameSystem } from '@core/context';
+import { isAdded } from '@core/danger';
 import type { GameEvents } from '@core/events';
 import type { Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
@@ -12,11 +13,10 @@ import {
 	BANK_STREAM_MAX,
 	CHEST_LOOT,
 	DEFAULT_BREAKABLE_LOOT,
-	DEFAULT_ENEMY_LOOT,
-	ENEMY_LOOT,
 	MAGNET,
 	RELIC_RECOVER_RADIUS,
 	SPILL,
+	enemyLoot,
 } from './tuning';
 import { BankFx, FloatText, PouchSack, RelicMarker } from './visuals';
 
@@ -311,7 +311,7 @@ export function createLootSystem(): GameSystem {
 					// Out of the lid and towards the camera, so the fountain reads.
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
-				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, ENEMY_LOOT[kind] ?? DEFAULT_ENEMY_LOOT, position)),
+				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
 				c.bus.on('player:damaged', ({ hearts, position }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;

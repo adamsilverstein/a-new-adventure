@@ -43,8 +43,8 @@ export const riverKit = {
 	reedCaster,
 };
 
-export { animateWater, FLOW_PERIOD, WATER_LEVEL, type WaterBank, type WaterOptions, type WaterPiece } from './water';
-export { BRIDGE_WATER_DEPTH, type BridgeCondition, type BridgeOptions } from './bridge';
+export { WATER_LEVEL, type WaterBank, type WaterOptions, type WaterPiece } from './water';
+export { BRIDGE_WATER_DEPTH, pierRects, type BridgeCondition, type BridgeOptions } from './bridge';
 export { TROLL_POSES, type TrollPiece, type TrollPose } from './troll';
 export type { CasterPiece } from './caster';
 export type { MillPiece } from './mill';

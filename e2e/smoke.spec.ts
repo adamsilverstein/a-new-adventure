@@ -643,7 +643,7 @@ test('M3a river: a second kingdom spares the troll, the bridge mends, and its gi
 	// Generation 2: the troll has mended its bridge, the note says why, and it lets the heir past.
 	expect(await roomRecord(page, 'ruined-bridge')).toMatchObject({ stateId: 'mended', changedInGeneration: 2 });
 	await openInheritedChest(page);
-	await expect(visibleNotes(page)).toContainText('I spared the troll, and it mended its bridge.');
+	await expect(visibleNotes(page)).toContainText('On the ruined bridge, the troll has mended every plank. Walk across.');
 	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge', 'south'));
 	expect(await page.evaluate(() => window.__game!.roomState)).toBe('mended');
 	await page.waitForFunction(() => (window.__game as unknown as { guardian: { state: string } | null }).guardian?.state === 'friendly');

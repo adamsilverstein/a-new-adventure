@@ -193,3 +193,30 @@ test('up and down walk the heirs on the Family tab and the rooms on the Map tab,
 	await press('ArrowUp', '#map-market-street');
 	await press('ArrowDown', '#map-village');
 });
+
+test("on a small phone at 200% text, down reads an heir's card and their letter to the end before the next heir (#634)", async ({ page }) => {
+	const kingdom = 'menu-arrows-letter';
+	const save = threeGenerations(kingdom);
+	save.history[0]!.letter = 'I fell in the pot corridor. The corridor floor caved in where I fell. Dash across. The shop front on Market street fell in. Look behind it. The gauntlets are yours now.';
+	await page.setViewportSize({ width: 568, height: 320 });
+	await page.addInitScript(
+		([k, save]) => {
+			localStorage.setItem(`ana:kingdom:${k}`, save!);
+			localStorage.setItem('ana:settings', JSON.stringify({ textScale: 2 }));
+		},
+		[kingdom, JSON.stringify(save)] as const,
+	);
+	await gotoGame(page, `/?seed=1&skipIntro=1&kingdom=${kingdom}&renderer=none`);
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+	await page.evaluate(() => window.__game!.do('openMenu', 'family'));
+	await page.locator('#family-1').focus();
+	// How far the foot of the letter is below the list, each time down is pressed, until the next heir has the focus.
+	const below: number[] = [];
+	for (let i = 0; i < 20 && (await page.locator('#family-1').evaluate((e) => e === document.activeElement)); i++) {
+		below.push(await page.locator('#family-1 .family-letter').evaluate((e) => Math.round(e.getBoundingClientRect().bottom - e.closest('.ana-menu-body')!.getBoundingClientRect().bottom)));
+		await page.keyboard.press('ArrowDown');
+	}
+	expect(below[0], 'the letter starts out of view').toBeGreaterThan(0);
+	expect(below.at(-1), 'and has been read to its foot').toBeLessThanOrEqual(0);
+	await expect(page.locator('#family-2')).toBeFocused();
+});

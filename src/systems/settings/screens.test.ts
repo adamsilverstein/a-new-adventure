@@ -77,6 +77,15 @@ describe('familyTree', () => {
 		expect(tree.every((h) => h.look === null)).toBe(true);
 	});
 
+	it('keeps the whole letter each fallen heir left (#634), and reads an older save from the chest', () => {
+		const save = threeGenerations();
+		save.inheritedChest.note = { text: 'Bren, in full.', short: 'Bren.', author: 'Bren' };
+		expect(familyTree(save, ROOMS).map((h) => h.letter)).toEqual([null, 'Bren, in full.', null]);
+		save.history[0]!.letter = 'Aldric, in full.';
+		save.history[1]!.letter = 'Bren, from the record.';
+		expect(familyTree(save, ROOMS).map((h) => h.letter)).toEqual(['Aldric, in full.', 'Bren, from the record.', null]);
+	});
+
 	it('has just the first heir in a new kingdom, and no living heir between a death and the handoff', () => {
 		const save = newKingdom('k', 1);
 		expect(familyTree(save, ROOMS).map((h) => [h.name, h.fate])).toEqual([['Aldric', 'living']]);

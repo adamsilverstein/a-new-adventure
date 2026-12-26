@@ -113,6 +113,7 @@ export interface GameEvents {
 	 * in `kingdom.items` and `.finds`. `stack`: copies the family now owns, once magic/ counts them.
 	 */
 	'item:granted': { itemId: string; source: ItemSource; stack?: number };
+	/** The ancestor's letter, in its short form (#634): hud/ shows it for a few seconds. */
 	'note:shown': { text: string; author: string };
 
 	// Magic (owner: magic/)

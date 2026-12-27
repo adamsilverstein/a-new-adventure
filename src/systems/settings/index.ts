@@ -287,6 +287,7 @@ export function createSettingsSystem(): GameSystem {
 		for (const id of TABS) {
 			const button = el('button', { type: 'button', id: `tab-${id}`, className: 'ana-tab' }, t(`settings.tab.${id}`));
 			button.setAttribute('role', 'tab');
+			button.dataset.label = t(`settings.tab.${id}`);
 			button.setAttribute('aria-controls', `panel-${id}`);
 			button.addEventListener('click', () => showTab(id));
 			button.addEventListener('keydown', (e) => {

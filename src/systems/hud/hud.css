@@ -156,6 +156,15 @@
 	transition: scale 0.25s ease-out;
 }
 
+/* What a hit knocked out of the pouch in a boss fight: beside the count, so it stays off the boss. */
+.hud-spilled {
+	margin-inline-start: -0.6em;
+	padding: 0 0.3em;
+	background: var(--hud-panel);
+	white-space: nowrap;
+	animation: hud-rise 0.25s ease-out;
+}
+
 /* The bag grows with the coins in it. */
 .hud-pouch[data-tier='0'] .hud-bag {
 	opacity: 0.45;
@@ -373,8 +382,8 @@
 	animation: hud-rise 0.4s ease-out;
 }
 
-/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. */
-.hud-note[data-at='head'] {
+/* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. A fighting lesson does the same (#664). */
+:is(.hud-note, .hud-teach)[data-at='head'] {
 	position: absolute;
 	inset-block-start: 0.5em;
 	inset-inline: 0;

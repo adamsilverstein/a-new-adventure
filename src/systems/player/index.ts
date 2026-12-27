@@ -7,6 +7,7 @@ import type { Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
+import { FALLEN_LENGTH, fallWay } from './fall-way';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
 import { BODY_CENTRE, HeirVisual } from './visual';
@@ -115,6 +116,22 @@ export function createPlayerSystem(): GameSystem {
 		});
 	}
 
+	/** Clear floor from the heir that way, up to a body's length. */
+	function openFloor(way: Vec2): number {
+		const { rapier, world } = ctx.physics;
+		const ray = new rapier.Ray({ x: root.position.x, y: 0.4, z: root.position.z }, flat(way));
+		const hit = world.castRay(ray, FALLEN_LENGTH, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
+		return hit?.timeOfImpact ?? FALLEN_LENGTH;
+	}
+
+	function drop(): void {
+		const near = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === ctx.entities.currentRoomId);
+		const others = near.map((d) => ({ x: d.position().x - root.position.x, z: d.position().z - root.position.z, radius: d.radius }));
+		const way = fallWay(handle.facing, openFloor, others);
+		handle.facing.set(way.x, 0, way.z);
+		visual.dead = true;
+	}
+
 	function nearestInteractable(): Interactable | null {
 		const here = root.position;
 		let best: Interactable | null = null;
@@ -171,7 +188,7 @@ export function createPlayerSystem(): GameSystem {
 				onDeath: () => {
 					handle.controllable = false;
 					handle.dashing = false;
-					visual.dead = true;
+					drop();
 				},
 			};
 			c.entities.damageables.add(damageable);
@@ -315,7 +332,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.lerpVectors(prev, curr, alpha).sub(curr);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
-			visual.update(realDt, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
+			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},

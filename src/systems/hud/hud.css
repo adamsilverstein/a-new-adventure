@@ -42,6 +42,11 @@
 	text-shadow: none;
 }
 
+/* The brightest of the HUD goes with the colour as an heir falls, and comes back with the next (core/fall.ts). */
+.ana-hud :is(.hud-guardian, .hud-tr) {
+	opacity: calc(1 - var(--drained, 0));
+}
+
 /* Colour-safe palette: blue-violet and amber, never a red/green pair. */
 :root[data-colour-safe='true'] .ana-hud {
 	--hud-heart: #ffffff;
@@ -416,7 +421,19 @@
 }
 
 .hud-veil[data-mode='death'] {
-	background: radial-gradient(circle, #0b0a0d99 0%, #0b0a0df2 70%);
+	/* The heir is seen to fall first: core/fall.ts says when, and hud/ sets both. */
+	background: rgb(11 10 13 / calc(var(--dark, 1) * 55%));
+	animation: none;
+}
+
+.hud-death {
+	place-self: end center;
+	padding-block: 2.5em;
+	opacity: var(--words, 1);
+}
+
+.hud-death[data-side='top'] {
+	place-self: start center;
 }
 
 .hud-death-name {
@@ -1212,6 +1229,16 @@
 		justify-content: safe center;
 		gap: 0.75em;
 		overflow: hidden;
+	}
+
+	.hud-death {
+		align-self: center;
+		margin-block-start: auto;
+		padding-block: 1.25em;
+	}
+
+	.hud-death[data-side='top'] {
+		margin-block: 0 auto;
 	}
 
 	.hud-turn,

@@ -161,7 +161,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** The gift shot while it plays: the troll is handing its gift over. */
 	let gift: { g: Guardian; itemId: string; ms: number; granted: boolean } | null = null;
 	/** The guardian coming on, while its shot plays: `ms` into the full one. */
-	let entrance: { g: Guardian; plan: Entrance; ms: number; struck: boolean; scenery: Scenery | null } | null = null;
+	let entrance: { g: Guardian; plan: Entrance; ms: number; struck: boolean; nameless: boolean; scenery: Scenery | null } | null = null;
 	let title: Title | null = null;
 	/** The dark bands over a fall or a breaking seal, which put the hearts and the key hints away too. `end`: ms until the camera leaves. */
 	let bands: { id: string; ms: number; end: number } | null = null;
@@ -479,7 +479,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		const scenery = createScenery(plan.form);
 		scenery.group.position.set(g.brain.x, 0, g.brain.z);
 		ctx.scene.add(scenery.group);
-		entrance = { g, plan, ms: plan.from, struck: plan.kind === 'still', scenery };
+		entrance = { g, plan, ms: plan.from, struck: plan.kind === 'still', nameless: false, scenery };
 		// Drawn at its first moment from the very first frame.
 		dressEntrance(0);
 		ctx.bus.emit('cinematic:request', entranceShot(plan, g.brain));
@@ -487,14 +487,14 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 
 	function dressEntrance(realDt: number): void {
 		if (!entrance) return;
-		const { g, plan, ms, scenery } = entrance;
+		const { g, plan, ms, nameless, scenery } = entrance;
 		// A still picture is its last moment, with the mist hanging and the name up from the start.
 		const still = plan.kind === 'still';
 		const { pose, set } = entranceAt(plan.form, still ? ENTRANCE_BEATS[plan.form].end : ms);
 		g.view.enter(pose);
 		scenery?.animate(still ? 0 : realDt, still ? { ...set, mist: 1, part: 0.55, halo: 0.8 } : set);
 		const { end } = ENTRANCE_BEATS[plan.form];
-		title?.show(t(`guardian.${plan.form}`), set.title, still ? 1 : Math.min(1, Math.max(0, 1 - (ms - end) / 350)));
+		title?.show(t(`guardian.${plan.form}`), nameless ? 0 : set.title, still ? 1 : Math.min(1, Math.max(0, 1 - (ms - end) / 350)));
 	}
 
 	function endEntrance(): void {
@@ -959,7 +959,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			c.bus.on('cinematic:skipped', ({ id }) => {
 				if (bands?.id === id) bands.ms = Math.max(bands.ms, bands.end);
 				if (id !== ENTRANCE_ID || !entrance) return;
-				entrance.ms = Math.max(entrance.ms, ENTRANCE_BEATS[entrance.plan.form].end);
+				const { title: named, end } = ENTRANCE_BEATS[entrance.plan.form];
+				// Skipped before its name came up: it doesn't flash up on the way out.
+				entrance.nameless = entrance.plan.kind !== 'still' && entrance.ms < named;
+				entrance.ms = Math.max(entrance.ms, end);
 				entrance.struck = true;
 			});
 			c.bus.on('cinematic:ended', ({ id }) => {

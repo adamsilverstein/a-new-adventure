@@ -126,19 +126,23 @@ for (const [room, form] of [
 test('a press skips it, and the fight starts as usual', async ({ page }) => {
 	await boot(page, 'entrance-skip');
 	await walkIn(page, 'guardian-glade');
-	const state = await page.evaluate(() => {
+	const state = await page.evaluate(async () => {
 		const g = window.__game as Hook;
 		g.step(30);
 		g.press('attack', true);
 		g.step(2);
 		g.press('attack', false);
+		// Skipped before its name was up, which must not flash up on the way out.
+		await new Promise(requestAnimationFrame);
+		const name = Number(document.querySelector<HTMLElement>('.guardian-title')!.style.getPropertyValue('--up'));
 		// The camera's way back, and no more.
 		g.step(48);
 		const back = g.cinematic;
 		// Up to its first warning: its charge would knock an idle heir back out of the door.
 		for (let i = 0; i < 40 && !g.guardian!.state.endsWith('-tell'); i++) g.step(6);
-		return { back, state: g.guardian!.state };
+		return { name, back, state: g.guardian!.state };
 	});
+	expect(state.name).toBe(0);
 	expect(state.back).toBeNull();
 	expect(state.state).toMatch(/-tell$/);
 });

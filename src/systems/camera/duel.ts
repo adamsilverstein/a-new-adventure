@@ -15,8 +15,12 @@ export const FOE_SIZE: Record<string, { height: number; half: number }> = {
 	troll: { height: 3.6, half: 1.6 },
 };
 
-/** Further from the heir than this it is not part of the picture yet, as the troll is seen from the bridge's far end. */
+/**
+ * Up to `DUEL_RANGE` metres from the heir a guardian is wholly part of the picture, and from `DUEL_FADE` on not at all,
+ * as the troll is seen from the bridge's far end. In between the framing fades, so no step swings the camera.
+ */
 export const DUEL_RANGE = 13;
+export const DUEL_FADE = 19;
 
 /** The heir's height, with room for a raised sword. */
 const HEIR = 2;
@@ -56,6 +60,8 @@ export function frameDuel(focus: Vec2, heir: Vec2, foe: Foe, rig: CameraRig, asp
 		const b = bounds(distance, foe, foe.height);
 		return Math.min(a.most, b.most) - Math.max(a.least, b.least);
 	};
+	const part = Math.min(1, Math.max(0, (DUEL_FADE - Math.hypot(foe.x - heir.x, foe.z - heir.z)) / (DUEL_FADE - DUEL_RANGE)));
+	if (part === 0) return { x: focus.x, z: focus.z, distance: rig.distance };
 	const usual = spare(rig.distance);
 	// Every reach grows in step with the distance, so where the spare turns 0 lies on a line.
 	const k = usual >= 0 ? 0 : Math.min(1, usual / (usual - spare(rig.distance * WIDEST)));
@@ -67,5 +73,5 @@ export function frameDuel(focus: Vec2, heir: Vec2, foe: Foe, rig: CameraRig, asp
 	const gap = across - foe.half;
 	x = Math.max(Math.min(x, foe.x + gap), foe.x - gap);
 	x = Math.max(Math.min(x, heir.x + across - 1), heir.x - across + 1);
-	return { x, z, distance };
+	return { x: focus.x + (x - focus.x) * part, z: focus.z + (z - focus.z) * part, distance: rig.distance + (distance - rig.distance) * part };
 }

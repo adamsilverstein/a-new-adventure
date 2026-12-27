@@ -141,7 +141,9 @@ export class BarkLayer {
 					const both = [spot, otherSpot].filter((s): s is Beside => !!s).map((s) => this.fitBeside(b, s, at, feet, keepOff(), top, height, key ?? null, keep));
 					for (const fit of both) if (fit.off < best.off) best = fit;
 				}
-				this.placeBeside(b, best);
+				// Nothing keeps it off the key cap and whole on screen, as with the camera still on its way to a low speaker (#690):
+				// it covers the cap until there is room.
+				this.placeBeside(b, best.off > 0 ? { ...best, y: best.onCap } : best);
 				continue;
 			}
 			b.el.dataset.side = 'above';
@@ -158,7 +160,7 @@ export class BarkLayer {
 	 * there: the y of its middle, under every box it would cross and off the
 	 * key cap `cap`. `off` is how many px of it that leaves past the screen's foot.
 	 */
-	private fitBeside(b: Bubble, spot: Beside, head: { y: number }, feet: { y: number }, boxes: ScreenRect[], top: number, height: number, cap: ScreenRect | null, above: ScreenRect[] = []): { spot: Beside; width: number; y: number; off: number } {
+	private fitBeside(b: Bubble, spot: Beside, head: { y: number }, feet: { y: number }, boxes: ScreenRect[], top: number, height: number, cap: ScreenRect | null, above: ScreenRect[] = []): { spot: Beside; width: number; y: number; off: number; onCap: number } {
 		let size = b.beside[spot.side];
 		if (!size || Math.abs(size.width - spot.width) > 8) {
 			const { maxInlineSize, boxSizing } = b.el.style;

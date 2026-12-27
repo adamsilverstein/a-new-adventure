@@ -118,6 +118,14 @@ for (const view of VIEWS) {
 					const g = window.__game as Hook;
 					g.ctx.run.pouch = 12;
 					g.ctx.bus.on('pouch:spend', (p) => queueMicrotask(() => g.emit('pouch:refused', { ...p, pouch: g.ctx.run.pouch })));
+					// How far down the bubble gets in any frame, with the camera still on its way.
+					const w = window as unknown as { lowest: number };
+					w.lowest = 0;
+					const watch = () => {
+						w.lowest = Math.max(w.lowest, document.querySelector('.hud-bark[data-anchor="world"]')?.getBoundingClientRect().bottom ?? 0);
+						requestAnimationFrame(watch);
+					};
+					requestAnimationFrame(watch);
 					g.ctx.entities.player.teleport({ x: -3, y: 0, z: 12.6 });
 					g.step(2);
 					g.press('interact');
@@ -127,13 +135,25 @@ for (const view of VIEWS) {
 				});
 				const bubble = page.locator('.hud-bark[data-anchor="world"]');
 				await expect(bubble).toContainText('Come back heavier');
-				// Past its rise-in animation.
+				// Past its rise-in animation, and with the camera at rest: until then the bubble may have to give way (#690).
 				await page.waitForTimeout(600);
+				await expect
+					.poll(() =>
+						page.evaluate(async () => {
+							const at = () => ({ ...(window.__game as Hook).ctx.camera.position }) as unknown as Vec;
+							const was = at();
+							await new Promise((r) => setTimeout(r, 100));
+							const now = at();
+							return Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z);
+						}),
+					)
+					.toBeLessThan(0.02);
 				await shot(page, view, `l3-toll-post-${textScale * 100}${minimap ? '-minimap' : ''}`);
 				const troll = await objectScreenBox(page, ['guardian:troll:kit', 'guardian:troll:stand-in']);
 				const rect = rectOf((await bubble.boundingBox())!);
 				expect(overlaps(rect, troll), `bubble ${JSON.stringify(rect)} over the troll ${JSON.stringify(troll)}`).toBe(false);
 				expect(onScreen(rect, view), `bubble ${JSON.stringify(rect)}`).toBe(true);
+				expect(await page.evaluate(() => (window as unknown as { lowest: number }).lowest), 'the lowest the bubble got').toBeLessThanOrEqual(view.height);
 				for (const [name, box] of Object.entries(await hudBoxes(page))) {
 					if (box) expect(overlaps(rect, box), `bubble ${JSON.stringify(rect)} over the ${name} ${JSON.stringify(box)}`).toBe(false);
 				}

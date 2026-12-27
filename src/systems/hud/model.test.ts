@@ -229,13 +229,17 @@ describe('bubbleSide', () => {
 	it('moves a bubble beside its speaker off the key cap, to the nearer side with room', () => {
 		const cap = { left: 600, top: 235, right: 690, bottom: 310 };
 		// Clear of the cap: where it was.
-		expect(bubbleSideClearOfCap(266, 700, 900, 190, cap, 171, 696, 5)).toEqual({ y: 266, off: 0 });
+		expect(bubbleSideClearOfCap(266, 700, 900, 190, cap, 171, 696, 5)).toMatchObject({ y: 266, off: 0 });
 		// Across it, with room under the cap but not over it.
-		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 696, 5)).toEqual({ y: 315 + 95, off: 0 });
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 696, 5)).toMatchObject({ y: 315 + 95, off: 0 });
 		// Room over it too, and nearer: over.
-		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 20, 696, 5)).toEqual({ y: 230 - 95, off: 0 });
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 20, 696, 5)).toMatchObject({ y: 230 - 95, off: 0 });
 		// Room neither way: under the cap, and `off` says how much runs past the foot.
-		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 400, 5)).toEqual({ y: 315 + 95, off: 105 });
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 400, 5)).toMatchObject({ y: 315 + 95, off: 105 });
+		// On the cap instead: where it would sit without one, no lower than the foot and no higher than the top.
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 400, 5).onCap).toBe(266);
+		expect(bubbleSideClearOfCap(300, 67, 700, 190, cap, 171, 380, 5).onCap).toBe(285);
+		expect(bubbleSideClearOfCap(266, 67, 700, 190, cap, 171, 300, 5).onCap).toBe(266);
 	});
 
 	it('narrows a bubble beside its speaker to the room there, or gives up under the floor', () => {

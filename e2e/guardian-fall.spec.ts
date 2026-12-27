@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { expect, test, type GameHook } from './game';
+import { expect, gotoGame, test, type GameHook } from './game';
 import { bootHeld } from './held-clock';
 
 // How a slain guardian goes down, and how a seal breaks (#637). The clock is held, as in guardian-entrance.spec.ts.
@@ -186,7 +186,7 @@ for (const [when, order] of [
 			});
 		const won = { generation: 2, slain: 1, lastOutcome: 'slain', form: 'fawn' };
 		expect(await met()).toEqual(won);
-		await page.goto(page.url().replace('&fresh=1', ''));
+		await gotoGame(page, page.url().replace('&fresh=1', ''));
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 		expect(await met()).toEqual(won);
 	});

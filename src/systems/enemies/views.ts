@@ -9,6 +9,7 @@ import {
 	RingGeometry,
 	type BufferGeometry,
 } from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel, stolenCape } from '@art/creatures/index';
 import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
@@ -71,6 +72,11 @@ export function once<T>(make: () => T): () => T {
 const MODELS = { rusher: once(() => rusherModel()), 'weak-rusher': once(() => rusherModel(true)), caster: once(() => casterModel()) };
 const critter = once(() => critterModel());
 const CAPES = { rusher: once(() => stolenCape('rusher')), caster: once(() => stolenCape('caster')) };
+/** A body's outline with the cape's in it, so the cape's costs no drawing of its own. */
+const CAPED = {
+	rusher: once(() => mergeGeometries([MODELS.rusher().outline, CAPES.rusher().outline])),
+	caster: once(() => mergeGeometries([MODELS.caster().outline, CAPES.caster().outline])),
+};
 /** How much bigger the one wearing an heir's cape is drawn (#638). Its reach and its body stay those of its kind. */
 export const THIEF_SIZE = 1.15;
 
@@ -90,7 +96,7 @@ export function inked(model: { body: BufferGeometry; outline: BufferGeometry }, 
 export function prepareEnemyModels(): void {
 	for (const model of Object.values(MODELS)) model();
 	critter();
-	for (const cape of Object.values(CAPES)) cape();
+	for (const caped of Object.values(CAPED)) caped();
 }
 
 /**
@@ -180,11 +186,15 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		});
 		pose.add(figure);
 	}
-	/** Its own material: cloth shows both sides. It lights up with the body, so a warning is as red as any. */
+	/** Its own material: cloth shows both sides. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
 	const cloth = thief ? materials.vertex.clone() : null;
 	if (cloth) {
 		cloth.side = DoubleSide;
-		const cape = new Mesh(CAPES[kind === 'caster' ? 'caster' : 'rusher'](), cloth);
+		const wearer = kind === 'caster' ? 'caster' : 'rusher';
+		pose.traverse((o) => {
+			if (o instanceof Mesh && o.geometry === MODELS[kind]().outline) o.geometry = CAPED[wearer]();
+		});
+		const cape = new Mesh(CAPES[wearer]().cloth, cloth);
 		cape.name = 'enemy:cape';
 		cape.castShadow = true;
 		cape.userData.noCutaway = true;
@@ -277,7 +287,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
-			if (cloth) applyFlash(cloth, flashLeft > 0, telegraph);
+			if (cloth) applyFlash(cloth, false, telegraph);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);

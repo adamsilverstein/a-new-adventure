@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, showsPrompt, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -34,6 +34,8 @@ const CAPTION_ALONE_BELOW_EM = 21;
 const CAPTION_AFTER_NOTE_BELOW_EM = 30;
 /** The narrowest the letter or a lesson's line may be to stand between the top corners, in em of its own text. */
 const NOTE_MIN_EM = 14;
+/** From an ambush's enemies leaving the hedge to their feet on the ground. */
+const LANDING_SECONDS = 0.7;
 /** The letter's and a lesson's first place. */
 const AT_FOOT: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
 /** How tall a body stands, in world units, for keeping the letter off it. */
@@ -205,6 +207,8 @@ export function createHudSystem(): GameSystem {
 	let noteLeft = 0;
 	/** A close-up of the heir on their knees: the controls panel leaves them the picture. */
 	let kneeling = false;
+	/** Seconds the controls panel still leaves the hedge to the eyes in it: from the first sign of an ambush until its first enemies have landed. */
+	let dread = 0;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
 	let itemLeft = 0;
@@ -595,7 +599,7 @@ export function createHudSystem(): GameSystem {
 		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
-	/** Someone in the room is up, a guardian is fighting, or a surprise is on its way. */
+	/** Someone in the room is up, a guardian is fighting, or an ambush is on its way. */
 	function fight(): boolean {
 		const { currentRoomId, damageables } = ctx.entities;
 		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
@@ -613,6 +617,8 @@ export function createHudSystem(): GameSystem {
 		if (!found || leaning < LEAN_SECONDS) return null;
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
 	}
+
+	const inReach = (at: { x: number; z: number }) => ctx.entities.interactables.all().filter((i) => i.enabled() && nearestInteractable([i], at)).length;
 
 	/**
 	 * Interact prompt: a key glyph and verb over the interactable player/ would
@@ -640,7 +646,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			lastInteract = key;
 			promptSize = null;
@@ -652,10 +658,12 @@ export function createHudSystem(): GameSystem {
 			interactEl.dataset.short = String(short);
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
-			interactEl.hidden = false;
 			const say = t('hud.interact', { key: capName(cap, action), verb: t(target.prompt).toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
+		// The line for screen readers has gone out either way.
+		interactEl.hidden = !showsPrompt({ fight: fight(), touch: device === 'touch', labelled: !!target.labelled, inReach: inReach(free!.position) });
+		if (interactEl.hidden) return;
 		const p = target.position();
 		projected.set(p.x, (p as { y?: number }).y ?? 0, p.z);
 		projected.y += PROMPT_HEIGHT;
@@ -680,7 +688,7 @@ export function createHudSystem(): GameSystem {
 		const { width, height } = promptSize;
 		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
 		const [heir] = bodyBoxes(rect);
-		const { x: footX, y: footY } = (bramble && capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8)) || place;
+		const { x: footX, y: footY } = capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8) ?? place;
 		interactEl.style.translate = `${footX}px ${footY}px`;
 	}
 
@@ -806,7 +814,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling;
+		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling || dread > 0;
 		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
@@ -816,6 +824,7 @@ export function createHudSystem(): GameSystem {
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
+		if (!paused) dread = Math.max(0, dread - realDt);
 		const hold = holdTeach();
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
@@ -1037,6 +1046,10 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
 			c.bus.on('cinematic:ended', () => (kneeling = false));
 			c.bus.on('run:started', () => (kneeling = false));
+			c.bus.on('surprise:warned', () => (dread = Infinity));
+			// The leap out of the hedge, and then it is a fight like any other.
+			c.bus.on('enemy:reinforce', () => (dread = Math.min(dread, LANDING_SECONDS)));
+			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => (dread = 0));
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
@@ -1130,7 +1143,8 @@ export function createHudSystem(): GameSystem {
 
 			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
-			c.bus.on('surprise:warned', () => void (surprise = true));
+			// The river's own surprise has a chest on its bare bed to open before the wave, so its prompt stays.
+			c.bus.on('surprise:warned', ({ event }) => void (surprise = event !== 'ebb'));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;

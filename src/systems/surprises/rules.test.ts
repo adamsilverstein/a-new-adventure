@@ -1,3 +1,4 @@
+import type { SurpriseKind } from '@core/events';
 import { describe, expect, it } from 'vitest';
 import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
@@ -72,20 +73,41 @@ describe('which surprise a life holds', () => {
 	it('is never a traveller for the very first heir, and never the same as the last one', () => {
 		for (let seed = 0; seed < 50; seed++) {
 			expect(pickSurprise(seed, 1, null)).not.toBe('traveller');
-			for (const last of ['ambush', 'traveller'] as const) for (let g = 2; g < 6; g++) expect(pickSurprise(seed, g, last)).not.toBe(last);
+			for (const last of ['ambush', 'traveller', 'runaway'] as const) for (let g = 2; g < 6; g++) expect(pickSurprise(seed, g, last)).not.toBe(last);
 		}
 	});
 
-	it('is never a traveller while the last one still waits with a purse', () => {
-		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'traveller'] as const) expect(pickSurprise(seed, 3, last, true)).toBe('ambush');
+	it('is an ambush half the time, else a traveller or a runaway, with nothing to rule them out', () => {
+		const picks = Array.from({ length: 1200 }, (_, i) => pickSurprise(i, 2, null));
+		const share = (kind: string) => picks.filter((p) => p === kind).length / picks.length;
+		expect(share('ambush')).toBeCloseTo(0.5, 1);
+		expect(share('traveller')).toBeCloseTo(0.25, 1);
+		expect(share('runaway')).toBeCloseTo(0.25, 1);
+		expect(picks).toEqual(Array.from({ length: 1200 }, (_, i) => pickSurprise(i, 2, null)));
 	});
 
-	it('is an ambush more often than not, with nothing to rule it out', () => {
-		const picks = Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null));
-		const share = picks.filter((p) => p === 'ambush').length / picks.length;
-		expect(share).toBeGreaterThan(0.55);
-		expect(share).toBeLessThan(0.78);
-		expect(picks).toEqual(Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null)));
+	it('is never the same twice running, and brings each kind within six lives, with the river drawing back now and then', () => {
+		for (const ebbs of [false, true])
+			for (let seed = 1; seed <= 300; seed++) {
+				const met: Record<string, number> = {};
+				let last: SurpriseKind | null = null;
+				for (let g = 1; g <= 40; g++) {
+					// ebb/ takes a life of its own accord, never two running.
+					const kind: SurpriseKind = ebbs && g % 5 === seed % 5 ? 'ebb' : pickSurprise(seed, g, last, met);
+					expect(kind, `seed ${seed} life ${g}`).not.toBe(last);
+					last = kind;
+					met[kind] = g;
+					for (const k of ['ambush', 'traveller', 'runaway']) expect(g - (met[k] ?? 0), `seed ${seed} life ${g} without ${k}`).toBeLessThanOrEqual(ebbs ? 6 : 5);
+				}
+			}
+	});
+
+	it('is an ambush or a runaway for the first heir', () => {
+		expect(new Set(Array.from({ length: 60 }, (_, i) => pickSurprise(i, 1, null)))).toEqual(new Set(['ambush', 'runaway']));
+	});
+
+	it('is never a traveller while the last one still waits with a purse', () => {
+		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'runaway', 'ebb'] as const) expect(pickSurprise(seed, 9, last, {}, true)).not.toBe('traveller');
 	});
 });
 

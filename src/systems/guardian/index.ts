@@ -258,6 +258,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// In the trees nothing lands on it, not even a bolt or a burn on its way there.
 			evades: () => !isTroll(g.brain) && hidden(g.brain),
 			windingUp: () => tellProgress(g.brain) !== null,
+			// On guard at its post, or a friend, it is no fight.
+			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),

@@ -42,6 +42,19 @@ export interface SurprisesSlice {
 	last: { event: SurpriseKind; roomId: RoomId } | null;
 	/** The last traveller met. They outlive the heir who met them. */
 	traveller?: TravellerRecord | null;
+	/** The life each kind was last met in. */
+	met?: Partial<Record<SurpriseKind, number>>;
+	/** What runaways got away with, each until a later heir finds it. */
+	hoards?: Hoard[];
+}
+
+/** A chest dropped in the hedge, half empty. */
+export interface Hoard extends Spot {
+	/** Whose life it was, and the name of the heir it got away from. */
+	generation: number;
+	heir: string;
+	roomId: RoomId;
+	coins: number;
 }
 
 export interface TravellerRecord extends Spot {
@@ -76,16 +89,21 @@ export function roomsBefore(seed: number, generation: number): number {
 const WEIGHTS: readonly [SurpriseKind, number][] = [
 	['ambush', 2],
 	['traveller', 1],
+	['runaway', 1],
 ];
+
+/** Lives without a kind after which it is that kind's turn, so a family meets them all. */
+const OVERDUE = 4;
 
 /**
  * The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody
  * to tell them how it ends, or while the last one still waits with a purse (`owed`): there is only ever one to remember.
  */
-export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, owed = false): SurpriseKind {
+export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, met: SurprisesSlice['met'] = {}, owed = false): SurpriseKind {
 	const open = WEIGHTS.filter(([kind]) => kind !== last && (kind !== 'traveller' || (generation > 1 && !owed)));
-	// With nothing else left, a second ambush running.
-	if (!open.length) return 'ambush';
+	const without = (kind: SurpriseKind) => generation - (met[kind] ?? 0);
+	const due = open.map(([kind]) => kind).filter((kind) => without(kind) > OVERDUE);
+	if (due.length) return due.reduce((a, b) => (without(b) > without(a) ? b : a));
 	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
 	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
 }

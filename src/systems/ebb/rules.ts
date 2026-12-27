@@ -74,8 +74,8 @@ export const EBB = {
 	reaches: 2,
 	/** Steps the moment after it drags for. */
 	drag: 5,
-	/** Lives between one and the next. */
-	every: 2,
+	/** Lives between one and the next: one turn in four, as there are four surprises (surprises/) and an heir who takes the waystone comes here first. */
+	every: 4,
 } as const;
 
 export type Phase = 'hush' | 'draw' | 'open' | 'roar' | 'wave' | 'settle';
@@ -195,5 +195,5 @@ export interface EbbSlice {
 	seen: Record<RoomId, number>;
 }
 
-/** Whether it may happen now: once the family has seen this river run, never two lives in a row, and not in a life that has had its surprise. */
+/** Whether it may happen now: once the family has seen this river run, at most every fourth life, and not in a life that has had its surprise. */
 export const due = (s: EbbSlice, roomId: RoomId, generation: number): boolean => (s.seen[roomId] ?? 0) >= 1 && s.other !== generation && (s.last === null || generation - s.last >= EBB.every);

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Object3D, OneFactor, ShaderMaterial, ZeroFactor } from 'three';
+import { WAVE } from '@art/kit/living/wave';
 import { BEATS } from './cinematic';
 import { createSealView, STONE_LANDS_MS } from './seal-view';
 
@@ -62,6 +63,29 @@ describe('the seal breaking (#637)', () => {
 		const before = places(pieces);
 		at(4000, true, 30);
 		expect(places(pieces)).toEqual(before);
+	});
+
+	it('leans the grass away as the light passes over it, and lets go of it at the end or when the shot is skipped', () => {
+		const { view, at } = setup();
+		const grass = WAVE.grassWave.value.set(0, 0, 0, 0);
+		view.group.position.set(1, 0, -2);
+		at(BEATS.light - 100);
+		expect(grass.w).toBe(0);
+		at(BEATS.light + 500);
+		expect(grass.toArray().slice(0, 3)).toEqual([1, -2, 2.6]);
+		expect(grass.w).toBeGreaterThan(0.7);
+		at(BEATS.light + 2000);
+		expect(grass.z).toBeCloseTo(10.4);
+		expect(grass.w).toBeLessThan(0.7);
+		at(BEATS.light + 500);
+		at(BEATS.end);
+		expect(grass.w).toBe(0);
+		// The view of a seal broken long ago leaves another's wave alone.
+		grass.w = 0.5;
+		at(BEATS.end);
+		expect(grass.w).toBe(0.5);
+		at(BEATS.light + 500, true);
+		expect(grass.w).toBe(0.5);
 	});
 
 	it('hands the stone back whole', () => {

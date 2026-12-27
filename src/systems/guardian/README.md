@@ -119,7 +119,7 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 | From | Beat |
 |---|---|
 | 0.7 s | Crack: light shows through the seams from the rune outwards, the ring trembles (`fx:sound` `seal-crack`) |
-| 1.5 s | Light: the stone bursts, its eight pieces hang in the air, turning, and a wave of light runs across the ground with flowers opening behind it and birds going up ahead of it (`seal-break`, shake, rumble) |
+| 1.5 s | Light: the stone bursts, its eight pieces hang in the air, turning, and a wave of light runs across the ground, the grass bowing before it and flowers opening behind it and birds going up ahead of it (`seal-break`, shake, rumble) |
 | 2.6 s | One line at a time at the foot of the picture, over the light and never over the stone: a room this family changed, what became of it and since whom (`history[].changes`). Two at most, 2.3 s each: the latest from each of the last two heirs who changed any (`changedRooms`, `lineAt`). The band grows to hold a line of two rows, and large text stops growing where the longest would need three |
 | 6.6 s | The pieces drop, last out first down, and lie as rubble (7.5 s, a small shake); the camera returns |
 

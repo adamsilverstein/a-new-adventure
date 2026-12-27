@@ -54,8 +54,8 @@ export type Mood = { [K in keyof MoodSource]: K extends 'ramp' ? Color[] : K ext
 
 const COLOURS: ReadonlySet<string> = new Set<ColourKey>(['veil', 'mistLow', 'mistHigh', 'shaft', 'lane', 'deepLow', 'deepHigh', 'deepTree', 'rim']);
 
-const resolve = (m: MoodSource): Mood =>
-	Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? (v as number[]).map((h) => new Color(h).multiplyScalar(m.gain)) : COLOURS.has(k) ? new Color(v as number) : v])) as Mood;
+const resolve = <M extends Partial<MoodSource>>(m: M): Pick<Mood, keyof M & keyof Mood> =>
+	Object.fromEntries(Object.entries(m).map(([k, v]) => [k, Array.isArray(v) ? (v as number[]).map((h) => new Color(h).multiplyScalar(m.gain ?? 1)) : COLOURS.has(k) ? new Color(v as number) : v])) as Pick<Mood, keyof M & keyof Mood>;
 
 const VILLAGE = resolve({
 	azimuth: -1.0,
@@ -267,15 +267,38 @@ export function blendMood(a: Mood, b: Mood, t: number): Mood {
 	return out as unknown as Mood;
 }
 
-/** What a darkened room takes from the ruined bridge. Not where its light comes from or the size of its pattern: easing those would sweep the shadows over the floor. */
-const DARKENS = ['ramp', 'veil', 'goboCover', 'mistLow', 'mistHigh', 'mist', 'mistFar', 'shaft', 'shaftStrength', 'deepLow', 'deepHigh', 'deepTree', 'rim', 'rimStrength', 'footing', 'saturation', 'contrast', 'vignette', 'bloom'] as const satisfies readonly (keyof Mood)[];
-/** How far it goes. Brown earth takes the bridge's blue light worse than planks do: all the way, the stag's glade came out twice as dark as the bridge. */
+/**
+ * The night a darkened room goes towards. Its own values and no room's, so a room can get clearer without a fight in the dark getting lighter (#639).
+ * It says nothing of where the light comes from or the size of its pattern: easing those would sweep the shadows over the floor.
+ */
+const NIGHT = resolve({
+	ramp: [0x1a2048, 0x2c3a6a, 0x4a6288, 0x86a4ba, 0xc8e0e0],
+	veil: 0x0c0c26,
+	goboCover: 0.42,
+	mistLow: 0x2b3a66,
+	mistHigh: 0x8da6bc,
+	mist: 0.4,
+	mistFar: 0.4,
+	shaft: 0xa8c8e0,
+	shaftStrength: 0.08,
+	laneStrength: 0,
+	deepLow: 0x141a3c,
+	deepHigh: 0x57708e,
+	deepTree: 0x12172e,
+	rim: 0x9cc8ff,
+	rimStrength: 1.5,
+	footing: 2.6,
+	saturation: 0.7,
+	contrast: 1.14,
+	vignette: 0.5,
+	bloom: 1.3,
+});
+/** How far it goes. Brown earth takes blue light worse than planks do: all the way, the stag's glade came out twice as dark as the ruined bridge. */
 const DEEPEST = 0.75;
 
-/** `mood` with its light gone by `amount`: at 1, about as dark on screen as the ruined bridge, the darkest place there is. */
+/** `mood` with its light gone by `amount`, 0 to 1. */
 export function darkenMood(mood: Mood, amount: number): Mood {
-	const dark = { ...mood, ...Object.fromEntries(DARKENS.map((k) => [k, FAR[k]])) } as Mood;
-	return blendMood(mood, dark, amount * DEEPEST);
+	return blendMood(mood, { ...mood, ...NIGHT }, amount * DEEPEST);
 }
 
 export type MoodPlace = 'village' | 'forest' | 'river' | 'castle' | 'indoors';

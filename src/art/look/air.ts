@@ -79,7 +79,7 @@ export function relight(glows: readonly Glow[]): void {
 }
 
 /**
- * Take the light out of the room over `seconds` of game time: 0 is its own light, 1 is about as dark as the ruined bridge.
+ * Take the light out of the room over `seconds` of game time: 0 is its own light, 1 is night, whatever the room.
  * It lasts until it is changed or the heir enters a room. Only for looks: without a GPU, or on the last quality step, it doesn't show.
  */
 export function dimAir(amount: number, seconds = 1): void {

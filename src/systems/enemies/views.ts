@@ -202,8 +202,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		pose.add(figure);
 	}
 	let cape: Mesh | null = null;
-	/** Its own material: cloth shows both sides. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
-	const cloth = thief ? materials.vertex.clone() : null;
+	/** Its own material, lit as part of the body and not as scenery: cloth shows both sides. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
+	const cloth = thief ? withAir(materials.vertex.clone(), 'figure') : null;
 	if (cloth) {
 		cloth.side = DoubleSide;
 		const wearer = kind === 'caster' ? 'caster' : 'rusher';

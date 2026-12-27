@@ -76,7 +76,8 @@ export interface Scuff {
 
 export interface InheritedChest {
 	itemId: string | null;
-	note: { text: string; author: string } | null;
+	/** `text` is the whole letter, for the Family tab; `short` is what play shows (#634), absent in older saves and for the founder's. */
+	note: { text: string; short?: string; author: string } | null;
 	/** True once this generation's heir has opened it. */
 	opened: boolean;
 }
@@ -107,6 +108,8 @@ export interface GenerationRecord {
 	finds?: string[];
 	/** Coins from this heir's relics that a later heir picked up, and who. */
 	recovered?: { coins: number; by: string }[];
+	/** The whole letter this heir left the next one (#634). Absent in older saves. */
+	letter?: string;
 	/** The shield this heir made for the next one, when they came home (`cause: 'banked'`). */
 	gift?: { tier: GiftTier; to: string };
 }

@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, pageEnd, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, splitSentences, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -21,12 +21,8 @@ import './hud.css';
 const CARD_SECONDS = 2;
 /** Interact skips the card after this, so a held button from the last life doesn't. */
 const CARD_SKIP_AFTER = 0.5;
-const NOTE_SECONDS = 7;
-/** Shortest stay for one page of a note that runs to several. */
-const NOTE_PAGE_SECONDS = 4;
-const NOTE_SECONDS_PER_WORD = 0.35;
-/** Tallest the note may stand, as a share of the screen. A longer one (a five-room flood at 200% text) turns its pages (#286). */
-const NOTE_MAX_SHARE = 0.5;
+/** The ancestor's letter is a glance, not a page (#634): at most 20 words, gone after this long or on leaving the room. */
+const NOTE_SECONDS = 5;
 const ITEM_SECONDS = 5;
 /** Under this many em tall, with the on-screen controls, notes come one at a time (#472). touch.css draws the rest of that layout at the same height. */
 const ONE_NOTE_BELOW_EM = 16;
@@ -34,6 +30,12 @@ const ONE_NOTE_BELOW_EM = 16;
 const DOCK_GUARDIAN_BELOW_EM = 30;
 /** Under this many em tall, with the on-screen controls, a place line has the toast column to itself (#532, #533): 568x320 at 100% text is 20em. */
 const CAPTION_ALONE_BELOW_EM = 21;
+/** Under this many em tall, with the on-screen controls, a place line waits for the letter too (#634): stacked on it, the line rose onto the heir. */
+const CAPTION_AFTER_NOTE_BELOW_EM = 30;
+/** The narrowest the letter may be to stand between the top corners, in em of its own text. */
+const NOTE_MIN_EM = 14;
+/** How tall a body stands, in world units, for keeping the letter off it. */
+const BODY_HEIGHT = 1.8;
 /**
  * Presses that skip the card and confirm the continue prompt: Interact (E, Enter, gamepad Y/B).
  * Attack and Dash never do, so mashing them through a losing fight can't skip the card (#207).
@@ -97,7 +99,7 @@ export function createHudSystem(): GameSystem {
 		<div class="hud-tr" role="img">${pixelIcon(ICONS.crown, 'hud-crown')}<span class="hud-gen"></span><span class="hud-heir"></span></div>
 		<div class="hud-toasts">
 			<div class="hud-item" hidden>${pixelIcon(ICONS.star, 'hud-star')}<span class="hud-item-text"><span class="hud-item-name"></span><span class="hud-item-desc" hidden></span></span></div>
-			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption><span class="hud-note-page" hidden></span><span class="hud-note-author"></span></figcaption></figure>
+			<figure class="hud-note" id="hud-note" hidden><blockquote class="hud-note-text"></blockquote><figcaption class="hud-note-author"></figcaption></figure>
 		</div>
 		<div class="hud-veil" hidden>
 			<div class="hud-death" hidden><p class="hud-death-name"></p><p class="hud-death-relic" hidden>${pixelIcon(ICONS.bag, 'hud-bag')}<span></span></p></div>
@@ -124,7 +126,6 @@ export function createHudSystem(): GameSystem {
 	const noteEl = $('.hud-note');
 	const noteText = $('.hud-note-text');
 	const noteAuthor = $('.hud-note-author');
-	const notePage = $('.hud-note-page');
 	const veil = $('.hud-veil');
 	const death = $('.hud-death');
 	const deathName = $('.hud-death-name');
@@ -147,6 +148,7 @@ export function createHudSystem(): GameSystem {
 	const dash = new DashPips();
 	const shield = new ShieldPips();
 	const projected = new Vector3();
+	const bodyAt = new Vector3();
 	const barks = new BarkLayer();
 	const spell = new SpellSlot();
 	let guardian: GuardianBar;
@@ -173,11 +175,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
-	/** The note on screen, sentence by sentence, and the sentence each page starts at (`pages[i + 1]` ends page i). */
-	let noteParts: string[] = [];
+	let noteWords = '';
 	let noteBy = '';
-	let notePages: number[] = [];
-	let notePageNow = 0;
 	/** The note is held back until the find over it has gone: the two don't both fit. */
 	let noteWaits = false;
 
@@ -188,8 +187,6 @@ export function createHudSystem(): GameSystem {
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
 	let noteLeft = 0;
-	/** The reading time the page on show was given, so a relay can carry over what has been spent. */
-	let notePageSeconds = 0;
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -297,40 +294,27 @@ export function createHudSystem(): GameSystem {
 		return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
 	}
 
-	/**
-	 * Lay the note out from sentence `from`, measured at the current text size. A page is as tall as
-	 * the screen allows and no taller than the room it has: the toast column grows upward, so a tall
-	 * page would climb over the hearts and coins (#376). Nothing stands under the note: the controls
-	 * panel waits until it has gone (#379).
-	 */
-	function layNote(from: number): void {
-		const rect = ctx.overlay.getBoundingClientRect();
-		const budget = rect.height * NOTE_MAX_SHARE;
-		// The pieces of the top left one by one: the dash wings are narrower than the hearts, and the note may stand beside them.
-		const corners = noteCorners(rect);
-		const fits = (page: string) => {
-			noteText.textContent = page;
-			if (noteEl.offsetHeight > budget) return false;
-			const box = laidOut(noteEl);
-			return box.top >= clearBelow(box.left, box.right, corners, 0);
-		};
-		notePages = notePages.slice(0, notePageNow);
-		for (let at = from; at < noteParts.length; at = pageEnd(noteParts, at, fits)) notePages.push(at);
-		showNotePage(notePageNow);
-	}
-
 	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
 
-	/** Bring the note up from its first page, or hold it back while a find has the room. Said aloud when it comes up, so once. */
+	/** Bring the note up, or hold it back while a find has the room. Said aloud when it comes up, so once. */
 	function openNote(): void {
+		noteText.textContent = noteWords;
+		noteLeft = NOTE_SECONDS;
 		noteEl.hidden = false;
-		// Before the pages are measured: the panel gives the note its room (#379).
+		// Before the find is measured: the panel gives the note its room (#379).
 		teach.held = true;
-		notePageNow = 0;
-		layNote(0);
+		standNote('foot');
 		noteWaits = findCrowded();
 		noteEl.hidden = noteWaits;
-		if (!noteWaits) announce(t('hud.announce.note', { author: noteBy, text: noteParts.join('') }));
+		if (noteWaits) return;
+		placeNote();
+		announce(t('hud.announce.note', { author: noteBy, text: noteWords }));
+	}
+
+	function closeNote(): void {
+		noteLeft = 0;
+		noteWaits = false;
+		noteEl.hidden = true;
 	}
 
 	/** With the note under it, the find stands off the top of the screen or over the hearts, the coins or the generation. */
@@ -340,33 +324,63 @@ export function createHudSystem(): GameSystem {
 		return box.top < clearBelow(box.left, box.right, noteCorners(ctx.overlay.getBoundingClientRect()), 0);
 	}
 
-	let relayDue = false;
+	/** At the foot, in the toast column, or at the head of the screen: between the top corners where they leave it the width, else under them. */
+	function standNote(at: 'foot' | 'head'): void {
+		if (at === 'foot') {
+			if (noteEl.dataset.at !== at) itemEl.after(noteEl);
+			noteEl.dataset.at = at;
+			noteEl.removeAttribute('style');
+			return;
+		}
+		if (noteEl.dataset.at !== at) root.insertBefore(noteEl, veil);
+		noteEl.dataset.at = at;
+		noteEl.removeAttribute('style');
+		const rect = ctx.overlay.getBoundingClientRect();
+		const corners = noteCorners(rect);
+		const em = parseFloat(getComputedStyle(noteEl).fontSize);
+		const middle = rect.width / 2;
+		const left = Math.max(0, ...corners.filter((c) => c.left < middle).map((c) => c.right)) + em;
+		const right = Math.min(rect.width, ...corners.filter((c) => c.left >= middle).map((c) => c.left)) - em;
+		if (right - left >= NOTE_MIN_EM * em) {
+			noteEl.style.left = `${left}px`;
+			noteEl.style.right = `${rect.width - right}px`;
+		} else {
+			const box = laidOut(noteEl);
+			noteEl.style.top = `${clearBelow(box.left, box.right, corners, 0, em / 2)}px`;
+		}
+	}
 
-	/**
-	 * Lay the page in view out again from its first sentence, after a change to the text size or the window.
-	 * Next frame, once the new size has reached the overlay, and once however many resize events a drag sends.
-	 * The time already spent reading the page carries over, so a drag doesn't hold the note up.
-	 */
-	function relayNote(): void {
-		if (noteEl.hidden || relayDue) return;
-		relayDue = true;
-		requestAnimationFrame(() => {
-			relayDue = false;
-			if (noteEl.hidden) return;
-			const spent = notePageSeconds - noteLeft;
-			layNote(notePages[notePageNow] ?? 0);
-			// Still above zero, so the countdown turns the page on its next frame.
-			noteLeft = Math.max(noteLeft - spent, Number.EPSILON);
+	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
+	function bodyBoxes(rect: DOMRect): ScreenRect[] {
+		const { player, currentRoomId, damageables } = ctx.entities;
+		const bodies = [...(player ? [{ at: player.position, radius: 0.4 }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: d.radius }))];
+		return bodies.map(({ at, radius }) => {
+			const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
+			const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
+			const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
+			const bottom = y(projected);
+			const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
+			const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
+			return { left: middle - half, right: middle + half, top, bottom };
 		});
 	}
 
-	function showNotePage(page: number): void {
-		notePageNow = page;
-		const text = noteParts.slice(notePages[page], notePages[page + 1]).join('').trim();
-		noteText.textContent = text;
-		notePage.hidden = notePages.length < 2;
-		notePage.textContent = `${page + 1} / ${notePages.length}`;
-		noteLeft = notePageSeconds = Math.max(notePages.length > 1 ? NOTE_PAGE_SECONDS : NOTE_SECONDS, text.split(/\s+/).length * NOTE_SECONDS_PER_WORD);
+	/**
+	 * Keep the letter off the heir and the enemies (#634): it goes to the other end of the screen when one of them is
+	 * under it, and out of sight, its time running, while both ends are taken.
+	 */
+	function placeNote(): void {
+		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
+		const clear = () => {
+			const box = laidOut(noteEl);
+			return !bodies.some((b) => crosses(box, b));
+		};
+		let free = clear();
+		if (!free) {
+			standNote(noteEl.dataset.at === 'head' ? 'foot' : 'head');
+			free = clear();
+		}
+		noteEl.style.visibility = free ? '' : 'hidden';
 	}
 
 	function showChronicle(text: string | null): void {
@@ -638,10 +652,10 @@ export function createHudSystem(): GameSystem {
 
 	/**
 	 * On the shortest screens a place line waits out of sight, its time untouched, while an item's toast is up:
-	 * stacked over it, the line ran off the top and over the coins (#533).
+	 * stacked over it, the line ran off the top and over the coins (#533). On any phone it waits for the ancestor's letter (#634).
 	 */
 	function drawCaptions(): void {
-		barks.captions.hidden = !itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM);
+		barks.captions.hidden = (!itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM)) || (!noteEl.hidden && shorterThan(CAPTION_AFTER_NOTE_BELOW_EM));
 	}
 
 	/**
@@ -759,7 +773,7 @@ export function createHudSystem(): GameSystem {
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
-				noteLeft = itemLeft = shortLeft = 0;
+				itemLeft = shortLeft = 0;
 				// The line was for the heir who fell in.
 				teach.dropDash();
 				pouchShort.hidden = true;
@@ -767,8 +781,8 @@ export function createHudSystem(): GameSystem {
 				barks.clear();
 				guardian.hide();
 				spell.reset();
-				noteEl.hidden = itemEl.hidden = true;
-				noteWaits = false;
+				itemEl.hidden = true;
+				closeNote();
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
 				prompt = 'none';
@@ -830,7 +844,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('note:shown', ({ text, author }) => {
 				noteAuthor.textContent = t('hud.note.author', { author });
 				noteBy = author;
-				noteParts = splitSentences(text);
+				noteWords = text;
 				openNote();
 			});
 			c.bus.on('item:granted', ({ itemId, source, stack }) => {
@@ -840,6 +854,8 @@ export function createHudSystem(): GameSystem {
 					castSpell = spellNow;
 					teach.showCast(...castLine(spellNow));
 				}
+				// The founder's gauntlets come with every inherited chest, and are news to the first heir only (#634).
+				if (source === 'inherited-chest' && c.kingdom.get().generation > 1) return;
 				// generation/'s inherited-chest grant carries no stack; magic/'s count covers it.
 				const name = stackLabel(itemLabel(itemId), stack ?? stacks[itemId]);
 				itemName.textContent = t('hud.item.granted', { item: name });
@@ -865,6 +881,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
+				closeNote();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
 			});
@@ -1013,13 +1030,10 @@ export function createHudSystem(): GameSystem {
 				promptSize = null;
 				// Next frame, once the new size has reached the overlay.
 				requestAnimationFrame(dockGuardian);
-				relayNote();
 			};
 			c.bus.on('settings:changed', ({ changed }) => changed.includes('textScale') && remeasure());
 			// The faces can land after the first words are up (#580), and what was measured in the fallback is then the wrong size.
 			void document.fonts?.ready.then(remeasure);
-			// A page measured for the old window can stand over the hearts and coins in a smaller one (#394).
-			window.addEventListener('resize', relayNote);
 			window.addEventListener('resize', dockGuardian);
 			c.bus.on('audio:waiting', ({ waiting }) => (soundWaiting = waiting));
 			c.bus.on('game:paused', () => (paused = true));
@@ -1035,9 +1049,11 @@ export function createHudSystem(): GameSystem {
 				// On touch the cap is a glyph with no text: the verb alone.
 				interact: interactEl.hidden ? null : [interactKey.textContent, interactVerb.textContent].filter((part) => part).join(' '),
 				death: !death.hidden,
-				note: noteEl.hidden ? null : noteParts.join(''),
+				note: noteEl.hidden ? null : noteWords,
 				noteWaits,
-				notePage: noteEl.hidden ? null : { page: notePageNow + 1, pages: notePages.length, text: noteText.textContent, left: noteLeft },
+				noteLeft,
+				// The heir and the room's enemies on screen, which the note keeps off (#634).
+				bodies: bodyBoxes(ctx.overlay.getBoundingClientRect()),
 				item: itemEl.hidden ? null : itemName.textContent,
 				itemDesc: itemEl.hidden || itemDesc.hidden ? null : itemDesc.textContent,
 				barks: barks.lines(),
@@ -1091,9 +1107,9 @@ export function createHudSystem(): GameSystem {
 				const hintAppeared = drawSoundHint();
 				if (!hintAppeared && (cardTime >= cardSeconds || (pressed && cardTime >= CARD_SKIP_AFTER))) finishCard();
 			}
-			if (!noteWaits && noteLeft > 0 && (noteLeft -= realDt) <= 0) {
-				if (notePageNow + 1 < notePages.length) showNotePage(notePageNow + 1);
-				else noteEl.hidden = true;
+			if (!noteEl.hidden) {
+				if ((noteLeft -= realDt) <= 0) closeNote();
+				else placeNote();
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;
@@ -1110,7 +1126,6 @@ export function createHudSystem(): GameSystem {
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {
-			window.removeEventListener('resize', relayNote);
 			window.removeEventListener('resize', dockGuardian);
 			root.remove();
 		},

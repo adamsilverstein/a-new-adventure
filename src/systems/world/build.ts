@@ -1410,6 +1410,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	let pinBottom: number = PIN_EDGE.bottom;
 	let exitBottom: number = PIN_EDGE.bottom;
 	let pinAvoid: ScreenBox | null = null;
+	/** The hearts, the coins, the touch menu buttons and the generation: an exit arrow steps off them. */
+	let corners: ScreenBox[] = [];
 	const pinFrame = { width: 0, height: 0 };
 	/** Which side of the heir each exit arrow stood on last. */
 	const pinSides: number[] = [];
@@ -1432,11 +1434,14 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		watch(ctx.overlay);
 		watch(stack);
 		watch(map, true);
+		const corner = ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .touch-menu-button');
+		corner.forEach((el) => watch(el));
 		if (!hudLayoutDirty && resizes && shows) return;
 		hudLayoutDirty = false;
 		pinBottom = hudBottomBand(stack);
 		exitBottom = hudBottomBand(stack, EXIT_BAND_MIN);
 		pinAvoid = minimapBox(map);
+		corners = [...corner].map(screenBox).filter((b) => b !== null);
 		pinFrame.width = ctx.overlay.clientWidth;
 		pinFrame.height = ctx.overlay.clientHeight;
 	}
@@ -1504,13 +1509,29 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 
 	const isExitPin = (pin: TellPin) => pin.group.name.startsWith('exit-pin');
 
-	/** Exit arrows under the heir step to one side, or go when both are taken. */
-	function offHeir(player: { x: number; z: number }): void {
+	/** The speech bubbles on screen. They move with the camera, so their boxes are read every frame one is up. */
+	const bubbles = (): ScreenBox[] => [...ctx.overlay.querySelectorAll('.hud-bark[data-anchor="world"]')].map(screenBox).filter((b) => b !== null);
+
+	/** Exit arrows step off the HUD's corners and the heir, or go when there is no room; one under a speech bubble goes. */
+	function clearArrows(player: { x: number; z: number } | null): void {
 		if (!pinFrame.width || !aims.some(Boolean)) return;
 		const px = exitPinSize(pinFrame.height) / 2 + ARROW_GAP;
 		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
-		const heir = screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
-		if (!heir) return;
+		const free = (p: PinAt, i: number) => !corners.some((b) => sitsOn(p, half, b)) && !aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+		for (let i = 0; i < pins.length; i++) {
+			const at = aims[i];
+			if (!at || !isExitPin(pins[i]!)) continue;
+			const under = corners.find((b) => sitsOn(at, half, b));
+			if (under) aims[i] = besideHeir(at, under, half, 0, (p) => free(p, i))?.at ?? null;
+		}
+		const heir = player && screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
+		if (heir) offHeir(heir, half);
+		const said = bubbles();
+		if (said.length) for (let i = 0; i < pins.length; i++) if (aims[i] && isExitPin(pins[i]!) && said.some((b) => sitsOn(aims[i]!, half, b))) aims[i] = null;
+	}
+
+	/** Exit arrows under the heir step to one side, or go when both are taken. */
+	function offHeir(heir: ScreenBox, half: { x: number; y: number }): void {
 		for (let i = 0; i < pins.length; i++) {
 			const at = aims[i];
 			if (!at || !isExitPin(pins[i]!)) continue;
@@ -1654,7 +1675,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
 				const name = nameplateBox(ctx.camera);
 				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
-				if (player) offHeir(player);
+				clearArrows(player);
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
 			}
 			goal?.pin.animate(t);

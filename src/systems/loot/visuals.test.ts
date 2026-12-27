@@ -1,9 +1,9 @@
 import type { PlayerHandle } from '@core/entities';
 import type { Relic } from '@core/kingdom';
 import type { Mesh} from 'three';
-import { Vector3 } from 'three';
-import { describe, expect, it } from 'vitest';
-import { PouchSack, pouchScale, RelicMarker } from './visuals';
+import { PerspectiveCamera, Vector3 } from 'three';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { FloatText, PouchSack, pouchScale, RelicMarker } from './visuals';
 
 const heir = { position: new Vector3(), facing: new Vector3(0, 0, 1) } as PlayerHandle;
 
@@ -44,5 +44,39 @@ describe('RelicMarker', () => {
 		// Over the 0.75 m the cutaway starts at (camera/cutaway.ts), so only the flag saves it.
 		expect(cairn.geometry.boundingSphere!.radius).toBeGreaterThan(0.75);
 		expect(cairn.userData.noCutaway).toBe(true);
+	});
+});
+
+describe('FloatText', () => {
+	afterEach(() => vi.unstubAllGlobals());
+
+	/** Where a line 200 px wide lands on a 1000 by 600 screen when it is put `above` a body at the origin. */
+	const shown = (above: number, x = 0) => {
+		const made: { style: { left?: string; top?: string } }[] = [];
+		const element = () => {
+			const el = { style: {}, clientWidth: 1000, clientHeight: 600, offsetWidth: 200, offsetHeight: 40, setAttribute() {}, appendChild() {}, remove() {} };
+			made.push(el);
+			return el;
+		};
+		vi.stubGlobal('document', { createElement: element });
+		const camera = new PerspectiveCamera(50, 1000 / 600);
+		camera.position.set(0, 0, 10);
+		camera.updateMatrixWorld();
+		const floats = new FloatText(element() as unknown as HTMLElement);
+		floats.show('+30 from Aldric', { x, y: above, z: 0 }, true, 1.3, 1);
+		floats.frame(1 / 60, camera);
+		const { left, top } = made.at(-1)!.style;
+		return { x: parseFloat(left!), y: parseFloat(top!) };
+	};
+
+	it('is over the body while there is room there', () => {
+		expect(shown(3).x).toBeCloseTo(500);
+	});
+
+	it('goes beside a body at the top of the screen, on the side with more room, clear of it (#638)', () => {
+		// The body is a metre to each side, here 64 px, and half the line is 100.
+		expect(shown(4.6).x).toBeGreaterThanOrEqual(660);
+		expect(shown(4.6, 2).x).toBeLessThanOrEqual(500 + 128 - 160);
+		expect(shown(4.6).y).toBeGreaterThan(60);
 	});
 });

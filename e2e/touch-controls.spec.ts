@@ -131,7 +131,7 @@ async function centreOf(page: Page, action: string): Promise<Point> {
 
 /** Boots into play. No renderer unless the test is about the canvas. */
 async function boot(page: Page, kingdom: string, canvas = false): Promise<void> {
-	await noPixels(page);
+	if (!CAPTURE) await noPixels(page);
 	await bootGame(page, kingdom, canvas ? '' : 'renderer=none');
 	await expect.poll(() => game(page, (g) => g.ctx.entities.player?.controllable ?? false)).toBe(true);
 }

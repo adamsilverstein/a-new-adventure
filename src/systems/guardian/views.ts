@@ -84,7 +84,7 @@ export interface GuardianView {
 	/** The pose of its entrance (entrance.ts), over whatever its state would hold, or null once it is over. */
 	enter(pose: EntrancePose | null): void;
 	/** Which way it will go over when it falls. */
-	leanTo?(side: Side): void;
+	leanTo(side: Side): void;
 	dispose(): void;
 }
 

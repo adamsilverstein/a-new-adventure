@@ -1,7 +1,7 @@
 import { bridgeIronGeometry } from '@art/loot';
 import { WARNING_ORDER } from '@art/strokes';
 import { CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, RingGeometry, SphereGeometry, Vector3, type Object3D } from 'three';
-import { trollFallAt } from './fall';
+import { type Side, trollFallAt } from './fall';
 import { createMercy, MERCY_MOTION } from './mercy';
 import type { EntrancePose } from './entrance';
 import type { GuardianView } from './views';
@@ -84,6 +84,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 	group.add(flying);
 	let disposed = false;
 	let fallen = -1;
+	let side: Side = 1;
 	// The kit's chunk arrived after this troll was built: change into it, unless it is already falling.
 	if (!body.kitBody) {
 		void loadTrollKit().then(() => {
@@ -163,7 +164,7 @@ export function createTrollView(brain: TrollBrain): TrollView {
 			if (flashLeft > 0) flashLeft -= realDt;
 
 			if (state === 'fallen') fallen = MERCY_MOTION.still ? 60 : Math.max(0, fallen) + realDt;
-			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0, ...(fallen < 0 ? {} : { fallen }) });
+			body.pose({ realDt, clock, state, tell: entering?.tell ?? tell, speed, reach: offer?.reach ?? 0, ...(fallen < 0 ? {} : { fallen, side }) });
 
 			ring.visible = tell !== null;
 			if (tell !== null) {
@@ -228,6 +229,9 @@ export function createTrollView(brain: TrollBrain): TrollView {
 		},
 		flash() {
 			flashLeft = 0.09;
+		},
+		leanTo(to) {
+			side = to;
 		},
 		enter(p) {
 			if (entering && !p) {

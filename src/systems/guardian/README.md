@@ -102,9 +102,9 @@ The slaying strike is followed by one low shot (`guardian-fall`), with the heart
 | Troll | 1.3 s | 2.5 s | It slumps, tips on to its back, its arms drop, and its head rolls to one side. It stays on the boards. |
 
 - **Length:** 4.4 s for a family's first, 2.9 s once they have slain that form before, and one still picture of 1.9 s with reduced motion, the body down from the start. A press skips it after 0.35 s, as with the entrances. `?skipIntro=1` leaves it out.
-- **Which way** (`fallSide`): a deer goes over away from the heir, so they stand before its face and not among its antlers. The troll goes straight back.
+- **Which way** (`planFall`): as it goes over it turns, by the shorter way and as little as will do, so that its face is to the camera, and it goes over away from the heir. The troll stays along its deck. It lies like that until the heir leaves the room, and is gone after that.
 - **Its eyes** ([`lids.ts`](lids.ts)) shut as its head comes to rest.
-- **Where from** (`fallYaw`): within 70 degrees of south, the side that shows its legs and face, with no tree and not the heir in the way. camera/ keeps whatever it does cut away cut until the shot ends.
+- **Where from** (`planFall` too): within 70 degrees of south, its head nearer than its hips or in profile, with no tree in the way and the heir whole in the picture. A picture narrower than 16:9 is taken from further off. camera/ keeps whatever it does cut away cut until the shot ends.
 - `guardian:resolved` is still sent at the strike, so nothing saved waits for the shot.
 
 ## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))

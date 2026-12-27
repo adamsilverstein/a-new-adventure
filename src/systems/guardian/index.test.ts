@@ -83,7 +83,7 @@ function setup(storage = new MemoryStorage()) {
 	};
 	/** Game time, as core advances it each fixed step. */
 	const time = { elapsed: 0 };
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, options: { skipIntro: false }, physics, time } as unknown as GameContext;
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), camera: { aspect: 16 / 9 }, input: { move: () => move }, options: { skipIntro: false }, physics, time } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;

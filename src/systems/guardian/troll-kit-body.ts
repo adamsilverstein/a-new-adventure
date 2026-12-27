@@ -1,6 +1,6 @@
 import { Group, Mesh, type MeshStandardMaterial } from 'three';
 import type * as RiverKit from '@art/kit/river/index';
-import { trollFallAt } from './fall';
+import { type Side, trollFallAt } from './fall';
 import type { TrollState } from './troll';
 import { createLids, lidGeometry, type LidShape } from './lids';
 import { OUTLINE, ease, type TrollBody } from './troll-body';
@@ -88,7 +88,7 @@ export function kitBody(module: Module): TrollBody {
 	const lies = stoops.clone().set(...HEAD_LIES.at);
 
 	/** Over from sitting: timed to the fall, and not eased. */
-	function goDown(t: number): void {
+	function goDown(t: number, side: Side): void {
 		const { slump, over, arms, head, lids: shut } = trollFallAt(t);
 		lids.shut(shut);
 		piece.pose('sit');
@@ -100,10 +100,11 @@ export function kitBody(module: Module): TrollBody {
 			const u = j === 'armL' || j === 'armR' ? arms : j === 'head' ? head : over;
 			if (j === 'club') continue;
 			const a = sat.get(j)!;
-			if (j === 'head') r.set(...HEAD_LIES.turn);
+			if (j === 'head') r.set(HEAD_LIES.turn[0], HEAD_LIES.turn[1] * side, HEAD_LIES.turn[2] * side);
 			r.set(a[0]! + (r.x - a[0]!) * u, a[1]! + (r.y - a[1]!) * u, a[2]! + (r.z - a[2]!) * u);
 		}
 		piece.rig.body.position.y = low + (piece.rig.body.position.y - low) * over;
+		lies.x = HEAD_LIES.at[0] * side;
 		piece.rig.head.position.copy(stoops).lerp(lies, 0.35 * Math.max(0, over) + 0.65 * head);
 		piece.rig.torso.rotation.x += 0.35 * slump;
 		piece.rig.head.rotation.x += 0.45 * slump;
@@ -116,8 +117,8 @@ export function kitBody(module: Module): TrollBody {
 
 	return {
 		root,
-		pose({ realDt, clock, state, tell, speed, reach, fallen }) {
-			if (fallen !== undefined) return goDown(fallen);
+		pose({ realDt, clock, state, tell, speed, reach, fallen, side = 1 }) {
+			if (fallen !== undefined) return goDown(fallen, side);
 			const { name, t, rate } = kitPose(state, tell);
 			// The kit writes the pose's target; the rig then eases towards it from where it was.
 			piece.pose(name, t);

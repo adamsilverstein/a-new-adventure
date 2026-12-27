@@ -64,18 +64,21 @@ export function fallKind(form: GuardianForm, memory: GuardianMemory, still: bool
 
 type At = { x: number; z: number };
 
-/** Which way a deer goes over: 1 to its right, as `LIES` has it, or -1 to its left. */
+/** Which way it goes over: 1 as `LIES` has it (a deer to its right, the troll's head rolled to its left), or -1 the other way. */
 export type Side = 1 | -1;
-
-/** Away from the heir, so they stand before its face and not in among its antlers. The troll goes straight back. */
-export const fallSide = (form: GuardianForm, at: At, f: At, heir: At | null): Side =>
-	form !== 'troll' && heir && (heir.x - at.x) * f.z - (heir.z - at.z) * f.x < 0 ? -1 : 1;
 
 /** Where its body ends up round the spot it fell from, in its own frame: the middle, and half its width and length. */
 export const LIES: Record<GuardianForm, { x: number; z: number; w: number; l: number }> = {
 	'old-stag': { x: -1.15, z: 0.45, w: 0.95, l: 1.85 },
 	fawn: { x: -0.7, z: 0.2, w: 0.6, l: 1.1 },
 	troll: { x: 0, z: -1.4, w: 1.3, l: 1.7 },
+};
+
+/** Where its face ends up, and the room its antlers take, in the same frame. */
+const HEADS: Record<GuardianForm, { face: At; crown: At & { r: number } }> = {
+	'old-stag': { face: { x: -1.2, z: 2.1 }, crown: { x: -1.9, z: 1.8, r: 1 } },
+	fawn: { face: { x: -0.7, z: 1.3 }, crown: { x: -0.8, z: 1.3, r: 0.35 } },
+	troll: { face: { x: 0, z: -2.6 }, crown: { x: 0, z: -2.6, r: 0.7 } },
 };
 
 /** A point of its own frame in the room. `f` is the way it faced. */
@@ -90,60 +93,141 @@ export function underBody(form: GuardianForm, f: At, dx: number, dz: number): bo
 }
 
 /** The side it looks best from, in its own frame: a deer from before its legs and face, the troll from beside it. */
-const BEST: Record<GuardianForm, readonly At[]> = {
-	'old-stag': [{ x: 0.85, z: 0.53 }],
-	fawn: [{ x: 0.85, z: 0.53 }],
-	troll: [{ x: 0.9, z: 0.43 }, { x: -0.9, z: 0.43 }],
-};
+const BEST: Record<GuardianForm, At> = { 'old-stag': { x: 0.85, z: 0.53 }, fawn: { x: 0.85, z: 0.53 }, troll: { x: 0.9, z: 0.43 } };
 
-/** Degrees round from due south to look from: a good side of it, with no tree, and not the heir's back, in the way. */
-export function fallYaw(form: GuardianForm, at: At, f: At, heir: At | null, arena: Arena, distance: number, side: Side = 1): number {
-	const mid = lyingAt(form, at, f, side);
-	let best = 0;
+/** Whether its face shows to someone out along (`x`, `z`) in that frame: its head nearer them than its hips, or as near. */
+const showsFace = (form: GuardianForm, { x, z }: At): boolean => (form === 'troll' ? x > 0.5 && z < 0.05 : x > 0.1 && z > -0.17);
+
+/** The camera stays this many degrees from due south, as the rooms are built to be seen from there. */
+const MOST_YAW = 70;
+const CLOSE: Record<GuardianForm, number> = { 'old-stag': 7, fawn: 5, troll: 8.2 };
+/** How close it comes by the end, against `CLOSE`. */
+const PUSH = 0.9;
+/** Metres its body reaches to either side of the middle of the shot, and the most the shot moves off it to hold the heir as well. */
+const REACH = 1.9;
+const ASIDE = 1.3;
+const WIDE = 16 / 9;
+/** Half the picture's width at a metre away: camera/'s 40 degrees, at 16:9. */
+const HALF_WIDE = Math.tan((20 * Math.PI) / 180) * WIDE;
+
+/** How a body comes to lie, and where it is looked at from. */
+export interface Fall {
+	side: Side;
+	/** The way it faces once down: it turns as it goes over, so that its face is to the camera. */
+	f: At;
+	/** Degrees round from due south. */
+	yawDeg: number;
+}
+
+/** The middle of the shot: the body's, moved towards the heir once they stand clear of it. */
+function middleOf(mid: At, yawDeg: number, heir: At | null): At {
+	const a = (yawDeg * Math.PI) / 180;
+	const [ax, az] = [Math.cos(a), -Math.sin(a)];
+	const off = heir ? (heir.x - mid.x) * ax + (heir.z - mid.z) * az : 0;
+	// Halfway between the far end of the body and the heir.
+	const aside = Math.sign(off) * Math.min(ASIDE, Math.max(0, (Math.abs(off) + 0.5 - REACH) / 2));
+	return { x: mid.x + ax * aside, z: mid.z + az * aside };
+}
+
+/** The share of the picture's height the dark bands leave. */
+const BANDS = 0.82;
+/** The end of the shot: what it looks at, metres up, and degrees down. */
+const END = { y: 0.75, pitchDeg: 12 };
+
+/** Where a spot on the ground is at the end of the shot, from its middle: 1 is the edge of the picture across, and the edge of the dark band down. */
+export function inShot(form: GuardianForm, at: At, { side, f, yawDeg }: Fall, heir: At | null, p: At): { across: number; down: number } {
+	const { x, z } = middleOf(lyingAt(form, at, f, side), yawDeg, heir);
+	const a = (yawDeg * Math.PI) / 180;
+	const [dx, dz] = [p.x - x, p.z - z];
+	const [near, pitch] = [CLOSE[form] * PUSH, (END.pitchDeg * Math.PI) / 180];
+	const flat = near * Math.cos(pitch) - (dx * Math.sin(a) + dz * Math.cos(a));
+	const low = END.y + near * Math.sin(pitch);
+	const depth = flat * Math.cos(pitch) + low * Math.sin(pitch);
+	if (flat < 0.5) return { across: Infinity, down: Infinity };
+	return { across: (dx * Math.cos(a) - dz * Math.sin(a)) / (depth * HALF_WIDE), down: (low * Math.cos(pitch) - flat * Math.sin(pitch)) / ((depth * HALF_WIDE) / WIDE) / BANDS };
+}
+
+/**
+ * How it goes down: the least turn that shows its face from the south side, with no tree in the way and the heir
+ * whole in the picture, clear of the body.
+ */
+export function planFall(form: GuardianForm, at: At, facing: At, heir: At | null, arena: Arena): Fall {
+	const from = Math.atan2(facing.x, facing.z);
+	const near = CLOSE[form] * PUSH;
+	// He goes straight back, along his deck, unless there is no other way.
+	const stiff = form === 'troll' ? 60 : 150;
+	let best: Fall = { side: 1, f: facing, yawDeg: 0 };
 	let most = -Infinity;
-	for (let yaw = -70; yaw <= 70; yaw += 10) {
-		const a = (yaw * Math.PI) / 180;
-		const [dx, dz] = [Math.sin(a), Math.cos(a)];
-		let score = Math.max(...BEST[form].map((b) => (f.z * b.x * side + f.x * b.z) * dx + (f.z * b.z - f.x * b.x * side) * dz)) - Math.abs(yaw) / 400;
-		for (const b of arena.boxes) {
-			// The nearest the line of sight comes to the middle of it.
-			const [bx, bz] = [(b.minX + b.maxX) / 2 - mid.x, (b.minZ + b.maxZ) / 2 - mid.z];
-			const along = Math.min(distance, Math.max(0, bx * dx + bz * dz));
-			if (along > 0.5 && Math.hypot(bx - dx * along, bz - dz * along) < (b.maxX - b.minX) / 2 + 1) score -= 0.8;
+	for (const side of [1, -1] as const) {
+		for (let turn = -180; turn < 180; turn += 10) {
+			const a = from + (turn * Math.PI) / 180;
+			const f = turn === 0 ? facing : { x: Math.sin(a), z: Math.cos(a) };
+			const spot = ({ x, z }: At) => inRoom(at, f, x * side, z);
+			const mid = spot(LIES[form]);
+			const { crown } = HEADS[form];
+			const head = spot(crown);
+			let lies = -Math.abs(turn) / stiff;
+			for (const p of [mid, head, spot({ x: LIES[form].x, z: LIES[form].z - LIES[form].l * 0.8 })]) {
+				if (arena.boxes.some((b) => p.x > b.minX - 0.3 && p.x < b.maxX + 0.3 && p.z > b.minZ - 0.3 && p.z < b.maxZ + 0.3)) lies -= 0.6;
+				// Off the side of the deck is water; past its end is the bank.
+				const { bounds: b } = arena;
+				if (b && (Math.abs(p.x - b.x) > b.w / 2 - 0.5 || Math.abs(p.z - b.z) > b.d / 2 + 1.5)) lies -= 0.8;
+			}
+			if (heir && (underBody(form, f, heir.x - mid.x, heir.z - mid.z) || Math.hypot(heir.x - head.x, heir.z - head.z) < crown.r + 0.4)) lies -= 2;
+			if (lies <= most - 1) continue;
+			for (let yawDeg = -MOST_YAW; yawDeg <= MOST_YAW; yawDeg += 10) {
+				const y = (yawDeg * Math.PI) / 180;
+				const [dx, dz] = [Math.sin(y), Math.cos(y)];
+				const seen = { x: (dx * f.z - dz * f.x) * side, z: dx * f.x + dz * f.z };
+				if (!showsFace(form, seen)) continue;
+				let score = lies + seen.x * BEST[form].x + seen.z * BEST[form].z - Math.abs(yawDeg) / 400;
+				// Round a deck they are water, which hides nothing.
+				for (const b of arena.bounds ? [] : arena.boxes) {
+					// The nearest the line of sight comes to the middle of it.
+					const [bx, bz] = [(b.minX + b.maxX) / 2 - mid.x, (b.minZ + b.maxZ) / 2 - mid.z];
+					const along = Math.min(near, Math.max(0, bx * dx + bz * dz));
+					if (along > 0.5 && Math.hypot(bx - dx * along, bz - dz * along) < (b.maxX - b.minX) / 2 + 1) score -= 0.8;
+				}
+				if (heir) {
+					/** How far a spot is nearer the camera than the heir, and to the side of them. */
+					const past = (p: At) => [(p.x - heir.x) * dx + (p.z - heir.z) * dz, Math.abs((p.x - heir.x) * dz - (p.z - heir.z) * dx)] as const;
+					const [ahead, beside] = past(mid);
+					if (ahead < 0 && beside < 1.4) score -= 1.6;
+					// Behind the body they are lost up to the waist.
+					const along = Math.abs(dz * f.x - dx * f.z);
+					if (ahead > 0 && beside < along * LIES[form].l + Math.sqrt(1 - along ** 2) * LIES[form].w) score -= 0.9;
+					const [over, by] = past(head);
+					if (over > 0 && by < crown.r + 0.3) score -= 1.2;
+					if (over < 0 && by < 0.8) score -= 1.6;
+					const { across, down } = inShot(form, at, { side, f, yawDeg }, heir, heir);
+					if (Math.abs(across) > 0.85) score -= 3;
+					if (down > 0.92) score -= 3;
+				}
+				if (score > most) [most, best] = [score, { side, f, yawDeg }];
+			}
 		}
-		if (heir) {
-			const [hx, hz] = [heir.x - mid.x, heir.z - mid.z];
-			const along = hx * dx + hz * dz;
-			if (along > 0 && Math.abs(hx * dz - hz * dx) < 1.4) score -= 1.6;
-		}
-		if (score > most) [most, best] = [score, yaw];
 	}
 	return best;
 }
 
-/** Metres its body reaches to either side of the middle of the shot, and the most the shot moves off it to hold the heir as well. */
-const REACH = 1.9;
-const ASIDE = 1.3;
-
-const CLOSE: Record<GuardianForm, number> = { 'old-stag': 7, fawn: 5, troll: 8.2 };
-
-/** What to ask of camera/ for it, and how long until the camera leaves. */
-export function fallShot(form: GuardianForm, kind: EntranceKind, at: At, f: At, heir: At | null, arena: Arena, side: Side = 1): GameEvents['cinematic:request'] {
-	const mid = lyingAt(form, at, f, side);
-	const near = CLOSE[form];
-	const yawDeg = fallYaw(form, at, f, heir, arena, near, side);
-	const a = (yawDeg * Math.PI) / 180;
-	const [across, down] = [Math.cos(a), -Math.sin(a)];
-	const off = heir ? (heir.x - mid.x) * across + (heir.z - mid.z) * down : 0;
-	// Halfway between the far end of the body and the heir, once they stand clear of it.
-	const aside = Math.sign(off) * Math.min(ASIDE, Math.max(0, (Math.abs(off) + 0.5 - REACH) / 2));
-	const middle = { x: mid.x + across * aside, z: mid.z + down * aside };
+/** What to ask of camera/ for it, and how long until the camera leaves. A picture narrower than 16:9 is taken from further off, so it holds as much. */
+export function fallShot(form: GuardianForm, kind: EntranceKind, at: At, fall: Fall, heir: At | null, aspect = WIDE): GameEvents['cinematic:request'] {
+	const { yawDeg } = fall;
+	const { x, z } = middleOf(lyingAt(form, at, fall.f, fall.side), yawDeg, heir);
+	const near = CLOSE[form] * Math.max(1, WIDE / aspect);
 	// Straight in, never round: a turn would bring trees into the way that were not.
-	const key = (atMs: number, y: number, distance: number, pitchDeg: number) => ({ atMs, focus: { x: middle.x, y, z: middle.z }, distance, pitchDeg, yawDeg });
-	const last = key(LASTS.full, 0.75, near * 0.9, 12);
+	const key = (atMs: number, y: number, distance: number, pitchDeg: number) => ({ atMs, focus: { x, y, z }, distance, pitchDeg, yawDeg });
+	const last = key(LASTS.full, END.y, near * PUSH, END.pitchDeg);
 	const path = kind === 'still' ? [{ ...last, atMs: 0 }] : [key(0, 1.5, near * 1.3, 9), key(fallBeats(form).land * 1000, 0.9, near * 1.05, 10), last];
 	const returns = kind === 'still' ? 0 : RETURN_MS;
 	return { id: FALL_ID, focus: last.focus, distance: last.distance, pushMs: returns, holdMs: LASTS[kind] - returns, skipAfterMs: SKIP_AFTER_MS, path };
+}
+
+/** The way it faces `t` seconds in, as an angle from +z: round by the shorter way, and done as it hits the ground. */
+export function turnAt(form: GuardianForm, from: At, to: At, t: number): number {
+	const a = Math.atan2(from.x, from.z);
+	const by = Math.atan2(to.x * from.z - to.z * from.x, to.x * from.x + to.z * from.z);
+	return a + by * smooth((t - 0.2) / (fallBeats(form).land - 0.2));
 }
 
 export const fallLasts = (kind: EntranceKind): number => LASTS[kind];

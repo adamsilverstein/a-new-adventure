@@ -166,7 +166,7 @@ describe('a deer as it falls (#637)', () => {
 		const [right, left] = ([1, -1] as const).map((side) => {
 			const view = createGuardianView(form);
 			const lids = view.group.getObjectByName('guardian:lids')!;
-			view.leanTo!(side);
+			view.leanTo(side);
 			for (let i = 0; i < 60; i++) view.animate(1 / 60, 'kneel', null, 0);
 			expect(lids.visible).toBe(false);
 			for (let i = 0; i < 180; i++) view.animate(1 / 60, 'fallen', null, 0);

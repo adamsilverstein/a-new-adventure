@@ -14,6 +14,7 @@ import {
 	type Object3D,
 	type Vector3,
 } from 'three';
+import type { Side } from './fall';
 import type { TrollState } from './troll';
 
 /** The cool outline every enemy wears while it fights. */
@@ -32,6 +33,8 @@ export interface TrollFrame {
 	reach: number;
 	/** Seconds since it was slain. */
 	fallen?: number;
+	/** Which way its head rolls then. */
+	side?: Side;
 }
 
 /**

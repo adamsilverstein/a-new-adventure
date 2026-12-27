@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { GuardianMemory } from '@core/kingdom';
 import type { Arena } from './arena';
-import { FALL_BEATS, fallAt, fallKind, fallLasts, fallShot, fallSide, fallYaw, lyingAt, trollFallAt, underBody } from './fall';
+import { FALL_BEATS, fallAt, fallKind, fallLasts, fallShot, inShot, lyingAt, planFall, trollFallAt, turnAt, underBody } from './fall';
 
 const memory = (slain: number): GuardianMemory => ({
 	met: [1], fought: 1, spared: 0, slain, paid: 0, gifted: false, lastOutcome: null, disposition: 'hostile',
@@ -37,55 +37,86 @@ describe('how a guardian goes down (#637)', () => {
 		expect(fallKind('old-stag', memory(0), true)).toBe('still');
 		// Even the short one stays until the head is down.
 		expect(fallLasts('short')).toBeGreaterThan(FALL_BEATS.deer.down * 1000);
-		const still = fallShot('fawn', 'still', { x: 0, z: 0 }, south, null, open);
+		const still = fallShot('fawn', 'still', { x: 0, z: 0 }, { side: 1, f: south, yawDeg: 0 }, null);
 		expect(still).toMatchObject({ pushMs: 0 });
 		expect(still.path).toHaveLength(1);
 	});
 
-	it('looks from its legs and face, past any tree and past the heir', () => {
-		const at = { x: 0, z: 0 };
-		const clear = fallYaw('old-stag', at, south, null, open, 7);
-		expect(clear).toBeGreaterThan(20);
-		const mid = lyingAt('old-stag', at, south);
-		const a = (clear * Math.PI) / 180;
-		const inTheWay = { x: mid.x + Math.sin(a) * 4, z: mid.z + Math.cos(a) * 4 };
-		const tree = { minX: inTheWay.x - 0.5, maxX: inTheWay.x + 0.5, minZ: inTheWay.z - 0.5, maxZ: inTheWay.z + 0.5 };
-		expect(fallYaw('old-stag', at, south, null, { ...open, boxes: [tree] }, 7)).not.toBe(clear);
-		expect(fallYaw('old-stag', at, south, inTheWay, open, 7)).not.toBe(clear);
-	});
+	const forms = ['old-stag', 'fawn', 'troll'] as const;
+	/** Its hips and its face once it lies, in its own frame, as views.ts and troll-kit-body.ts pose them. */
+	const ENDS = { 'old-stag': [{ x: -1, z: -0.8 }, { x: -1.2, z: 2.1 }], fawn: [{ x: -0.6, z: -0.6 }, { x: -0.7, z: 1.3 }], troll: [{ x: 0, z: 0 }, { x: 0, z: -2.6 }] } as const;
+	const EIGHT = [0, 45, 90, 135, 180, 225, 270, 315].map((deg) => [deg] as const);
 
-	it('goes over away from the heir, whichever way it faced, and is looked at from the heir\'s side', () => {
-		const at = { x: 2, z: 3 };
-		for (const f of [south, { x: 1, z: 0 }, { x: 0, z: -1 }]) {
-			for (const s of [-1, 1]) {
-				// Before it, and to one side.
-				const heir = { x: at.x + f.x * 2 + f.z * s, z: at.z + f.z * 2 - f.x * s };
-				const side = fallSide('old-stag', at, f, heir);
-				const mid = lyingAt('old-stag', at, f, side);
-				expect(Math.hypot(mid.x - heir.x, mid.z - heir.z)).toBeGreaterThan(2.4);
-				expect(fallSide('troll', at, f, heir)).toBe(1);
+	describe.each(EIGHT)('one that faced %i degrees round from south', (deg) => {
+		const a = (deg * Math.PI) / 180;
+		const facing = { x: Math.sin(a), z: Math.cos(a) };
+		const at = { x: 0.5, z: -1 };
+		/** Before it, and to either side. */
+		const heirs = [-1.6, -0.8, 0, 0.8, 1.6].map((x) => ({ x: at.x + facing.x * 2.4 + facing.z * x, z: at.z + facing.z * 2.4 - facing.x * x }));
+
+		it.each(forms)('lies with its face to the camera, and the heir whole and clear of it: %s', (form) => {
+			for (const heir of heirs) {
+				const fall = planFall(form, at, facing, heir, open);
+				const { side, f, yawDeg } = fall;
+				const y = (yawDeg * Math.PI) / 180;
+				const [hips, face] = ENDS[form].map(({ x, z }) => ({ x: at.x + f.z * x * side + f.x * z, z: at.z - f.x * x * side + f.z * z }));
+				const near = (p: { x: number; z: number }) => p.x * Math.sin(y) + p.z * Math.cos(y);
+				// Nearer than its hips, or in profile: within 25 degrees of side on.
+				expect(near(face!) - near(hips!)).toBeGreaterThan(-0.42 * Math.hypot(face!.x - hips!.x, face!.z - hips!.z));
+				// From the side it looks to.
+				expect((Math.sin(y) * f.z - Math.cos(y) * f.x) * side).toBeGreaterThan(0.1);
+				const { across, down } = inShot(form, at, fall, heir, heir);
+				expect(Math.abs(across)).toBeLessThan(0.86);
+				// Down to their feet.
+				expect(down).toBeLessThan(0.93);
+				expect(Math.abs(inShot(form, at, fall, heir, face!).across)).toBeLessThan(0.9);
+				const mid = lyingAt(form, at, f, side);
+				expect(underBody(form, f, heir.x - mid.x, heir.z - mid.z)).toBe(false);
+				expect(Math.hypot(heir.x - face!.x, heir.z - face!.z)).toBeGreaterThan(0.8);
+				// Beside it or before it, not lost behind it up to the waist.
+				if (near(mid) > near(heir)) expect(Math.abs((heir.x - mid.x) * Math.cos(y) - (heir.z - mid.z) * Math.sin(y))).toBeGreaterThan(1);
 			}
-		}
-		expect(fallYaw('old-stag', at, south, null, open, 7, -1)).toBe(-fallYaw('old-stag', at, south, null, open, 7, 1));
+		});
 	});
 
-	it('keeps the heir and the body in the picture to the end, wherever the heir struck from', () => {
+	it('turns little when its face shows already', () => {
+		const { f, yawDeg } = planFall('old-stag', { x: 0, z: 0 }, south, { x: 0.8, z: 2.4 }, open);
+		expect(f.z).toBeGreaterThan(0.8);
+		expect(Math.abs(yawDeg)).toBeLessThanOrEqual(70);
+	});
+
+	it('looks past a tree', () => {
 		const at = { x: 0, z: 0 };
-		for (const x of [-2, -1.6, -0.8, 0, 0.8, 1.6, 2]) {
-			const heir = { x, z: 2.4 };
-			const side = fallSide('old-stag', at, south, heir);
-			const mid = lyingAt('old-stag', at, south, side);
-			const { focus, distance, yawDeg } = fallShot('old-stag', 'full', at, south, heir, open, side).path!.at(-1)!;
-			const a = (yawDeg! * Math.PI) / 180;
-			/** Across the picture: 1 is its edge, at 16:9. */
-			const across = (p: { x: number; z: number }) => {
-				const [dx, dz] = [p.x - focus.x, p.z - focus.z];
-				const depth = distance - (dx * Math.sin(a) + dz * Math.cos(a));
-				return (dx * Math.cos(a) - dz * Math.sin(a)) / (depth * Math.tan((20 * Math.PI) / 180) * (16 / 9));
-			};
-			expect(Math.abs(across(heir)), `heir ${x} m to one side`).toBeLessThan(0.86);
-			expect(Math.abs(across(mid)), `body, heir ${x} m to one side`).toBeLessThan(0.5);
+		const clear = planFall('old-stag', at, south, null, open);
+		const mid = lyingAt('old-stag', at, clear.f, clear.side);
+		const a = (clear.yawDeg * Math.PI) / 180;
+		const [x, z] = [mid.x + Math.sin(a) * 4, mid.z + Math.cos(a) * 4];
+		expect(planFall('old-stag', at, south, null, { ...open, boxes: [{ minX: x - 0.5, maxX: x + 0.5, minZ: z - 0.5, maxZ: z + 0.5 }] })).not.toEqual(clear);
+	});
+
+	it('keeps the troll on its deck, whichever way it faced', () => {
+		const deck = { ...open, bounds: { x: 0, z: 0, w: 4.8, d: 12 } };
+		for (const [deg] of EIGHT) {
+			const a = (deg * Math.PI) / 180;
+			const facing = { x: Math.sin(a), z: Math.cos(a) };
+			const { f } = planFall('troll', { x: 0, z: 0 }, facing, { x: facing.x * 2.4, z: facing.z * 2.4 }, deck);
+			expect(Math.abs(f.x * 2.6), `faced ${deg}`).toBeLessThan(2.1);
 		}
+	});
+
+	it('turns by the shorter way, and is round as it lands', () => {
+		const west = { x: -1, z: 0 };
+		expect(turnAt('old-stag', south, west, 0)).toBe(0);
+		expect(turnAt('old-stag', south, west, FALL_BEATS.deer.land)).toBeCloseTo(-Math.PI / 2);
+		const nearlyNorth = { x: -0.1, z: -1 };
+		expect(Math.abs(turnAt('troll', { x: 0.1, z: -1 }, nearlyNorth, 9) - Math.atan2(0.1, -1))).toBeLessThan(0.3);
+	});
+
+	it('takes a narrow picture from further off', () => {
+		const at = { x: 0, z: 0 };
+		const fall = planFall('old-stag', at, south, null, open);
+		expect(fallShot('old-stag', 'full', at, fall, null, 4 / 3).distance).toBeCloseTo((fallShot('old-stag', 'full', at, fall, null).distance * 4) / 3);
+		expect(fallShot('old-stag', 'full', at, fall, null, 2.16).distance).toBe(fallShot('old-stag', 'full', at, fall, null).distance);
 	});
 
 	it('shuts its eyes as its head comes to rest', () => {

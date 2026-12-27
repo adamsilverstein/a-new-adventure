@@ -84,9 +84,11 @@ test('an heir held up by a bramble is told to cut it, until the family has cut o
 			g.do('clearEnemies');
 			g.ctx.entities.player.teleport({ x: 0.1, y: 0, z: -4.8 });
 			g.move(0, -1);
+			g.step(1);
+			// Read before the page is let go: a slow round trip could outlast the half second.
+			return g.hud.interact;
 		});
-	await upTheLane();
-	expect(await hint()).toBeNull();
+	expect(await upTheLane()).toBeNull();
 	await expect.poll(hint).toBe('J Cut');
 	await expect(page.locator('.hud-interact-verb')).toHaveText('Cut');
 	await page.keyboard.press('KeyJ');

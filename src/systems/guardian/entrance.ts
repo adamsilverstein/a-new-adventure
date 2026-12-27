@@ -37,6 +37,8 @@ const RETURN_MS = 750;
 /** The shafts come back over the last of it, with the camera up again: from low down they whiten the far trees, which play never shows. */
 const SHAFTS_MS = 600;
 const STILL_MS = 1900;
+/** How far the fawn turns its head to the camera, radians. */
+const FAWN_TURN = 0.4;
 /** A key still held from the door never skips it. */
 const SKIP_AFTER_MS = 350;
 
@@ -101,6 +103,8 @@ export interface EntrancePose {
 	kneel: number;
 	/** The neck's pitch, radians: down is positive. */
 	pitch: number;
+	/** The neck's turn, radians: towards the camera, which stands to one side. */
+	turn: number;
 	/** 0..1: the antlers and eyes blaze. */
 	flare: number;
 	/** The cool outline that says it will fight. */
@@ -132,7 +136,7 @@ export interface EntranceSet {
 export function entranceAt(form: GuardianForm, ms: number): { pose: EntrancePose; set: EntranceSet } {
 	const { strike, title, end } = ENTRANCE_BEATS[form];
 	const after = span(ms, end, end + RETURN_MS * 0.7);
-	const pose: EntrancePose = { offset: { x: 0, y: 0, z: 0 }, kneel: 0, pitch: 0, flare: 0, outline: ms >= end, state: 'guard', tell: 1, shade: 0 };
+	const pose: EntrancePose = { offset: { x: 0, y: 0, z: 0 }, kneel: 0, pitch: 0, turn: 0, flare: 0, outline: ms >= end, state: 'guard', tell: 1, shade: 0 };
 	const set: EntranceSet = { mist: 1 - after, part: span(ms, strike, end + 200), halo: 0, clear: 1 - span(ms, end + RETURN_MS - SHAFTS_MS, end + RETURN_MS), splash: null, title: span(ms, title, title + 200) * (1 - after) };
 	if (form === 'troll') {
 		const LEAP = 560;
@@ -151,6 +155,8 @@ export function entranceAt(form: GuardianForm, ms: number): { pose: EntrancePose
 	// Down until it is nearly up, then thrown back past level at the strike, and lowered to look at the heir.
 	const up = span(ms, fawn ? 700 : 650, strike);
 	pose.pitch = (fawn ? 0.9 : 1.15) * (1 - up) - 0.2 * up * (1 - span(ms, strike + 100, strike + 700));
+	// Out of its bow it looks into the camera with both ears up, and at the heir as the shot ends.
+	if (fawn) pose.turn = FAWN_TURN * up * (1 - after);
 	pose.flare = span(ms, strike - 200, strike) * (1 - 0.6 * span(ms, strike + 300, end)) * (1 - after);
 	pose.shade = fawn ? span(ms, 0, 500) * (1 - span(ms, strike - 250, strike + 500)) : 0;
 	set.halo = (0.4 + 0.6 * span(ms, 300, strike)) * (1 - after);

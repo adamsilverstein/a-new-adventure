@@ -156,7 +156,7 @@ export function applyFlash(body: MeshStandardMaterial, flashing: boolean, telegr
 }
 
 /** The stolen cape's own light at rest, so it is red in the dark of the river too (#725): steady, and far under a wind-up's. */
-const CAPE_GLOW = { color: 0xb82010, strength: 0.5 } as const;
+const CAPE_GLOW = { color: 0xb82010, strength: 0.15 } as const;
 
 function lightCape(cloth: MeshStandardMaterial, telegraph: number | null): void {
 	applyFlash(cloth, false, telegraph);

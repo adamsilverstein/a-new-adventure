@@ -11,7 +11,8 @@ Fixed three-quarter overhead camera that follows the heir and frames each room; 
 
 Notes
 - Runs in `frame()` (per render frame, real time) so it stays smooth through hit-stop.
-- Pitch 52 degrees, 16.5 m from the focus, fov 40 (`framing.ts`). Leads slightly along the heir's velocity, and clamps so the view stays inside the room plus a 1 m margin; a room smaller than the view is centred.
+- Pitch 52 degrees, 16.5 m from the focus, fov 40 (`framing.ts`). Leads slightly along the heir's velocity, further at full stride (`lead.ts`, #640), and clamps so the view stays inside the room plus a 1 m margin; a room smaller than the view is centred.
+- The stride's extra lead outlasts the stride, so the picture never goes back when a dash, a wall or a stop ends it. It waits for the heir to come up to it. If something wakes, or they turn, it goes back over about a third of a second.
 - Screen shake belongs to juice/: it writes a `{x, y, z}` offset to `ctx.camera.userData.shake` in its `frame()`, which runs before camera's. Camera adds that offset after following. Nobody else moves the camera.
 
 ## Cutaway

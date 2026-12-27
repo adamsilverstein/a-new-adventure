@@ -8,7 +8,8 @@ import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from '.
 import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
-import { clampToRoom, groundHalfExtents, lookAhead, RIG } from './framing';
+import { clampToRoom, groundHalfExtents, RIG } from './framing';
+import { Lead } from './lead';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -46,6 +47,7 @@ export function createCameraSystem(): GameSystem {
 	const shown = new Vector3();
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
+	const lead = new Lead();
 	const targets = [new Vector3(), new Vector3()];
 	let warmUp: Group | null = null;
 	/** Frames left to draw it for. */
@@ -86,12 +88,20 @@ export function createCameraSystem(): GameSystem {
 	}
 
 	/** The focus to follow to, with the distance to hold in `y`. */
-	function desiredFocus(): Vector3 | null {
+	function desiredFocus(realDt: number): Vector3 | null {
 		const player = ctx.entities.player;
 		if (!player) return null;
-		const lead = player.dashing ? { x: 0, z: 0 } : lookAhead({ x: player.velocity.x, z: player.velocity.z }, prefersReducedMotion() ? 0 : player.stride);
-		let x = player.position.x + lead.x;
-		let z = player.position.z + lead.z;
+		if (snap) lead.reset();
+		const ahead = lead.step(realDt, {
+			position: player.position,
+			velocity: player.velocity,
+			dashing: player.dashing,
+			stride: prefersReducedMotion() ? 0 : (player.stride ?? 0),
+			focus,
+			alarmed: ctx.entities.foesAwake || ctx.entities.hurried || !!foeId,
+		});
+		let x = player.position.x + ahead.x;
+		let z = player.position.z + ahead.z;
 		if (roomSize) ({ x, z } = clampToRoom({ x, z }, roomSize, groundHalfExtents(RIG, ctx.camera.aspect)));
 		const against = opponent();
 		if (!against) return desired.set(x, RIG.distance, z);
@@ -180,7 +190,7 @@ export function createCameraSystem(): GameSystem {
 			if (foeId) clear.follow(ctx.overlay, realDt, snap);
 			// A fight that has just ended leaves the picture where it was eased to.
 			if (!foe) focus.copy(shown);
-			const want = desiredFocus();
+			const want = desiredFocus(realDt);
 			if (!want) return;
 			const wide = want.y;
 			want.y = 0;

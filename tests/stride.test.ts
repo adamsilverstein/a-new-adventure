@@ -4,11 +4,13 @@ import { Debug } from '@core/debug';
 import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
-import { createPhysics } from '@core/physics';
+import { createPhysics, groups, Layer } from '@core/physics';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
 import { PerspectiveCamera, Scene } from 'three';
 import { describe, expect, it } from 'vitest';
+import { createCameraSystem } from '../src/systems/camera';
+import { groundHalfExtents, RIG } from '../src/systems/camera/framing';
 import { createCombatSystem } from '../src/systems/combat';
 import { createEnemiesSystem } from '../src/systems/enemies';
 import { createPlayerSystem } from '../src/systems/player';
@@ -21,7 +23,7 @@ const RUN = DEFAULT_TUNING.runSpeed;
 const ROOM = 'nowhere';
 
 /** The real heir, enemies and combat rules in one empty room, stepped in the game's own order. */
-async function setup({ known = true, generation = 2, room = ROOM } = {}) {
+async function setup({ known = true, generation = 2, room = ROOM, camera = false } = {}) {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'stride-test', 1);
 	kingdom.update((k) => void (k.generation = generation));
@@ -32,32 +34,48 @@ async function setup({ known = true, generation = 2, room = ROOM } = {}) {
 	const entities = new Entities();
 	const ctx = {
 		scene: new Scene(), bus, kingdom, entities, debug,
-		time: { inHitStop: false, elapsed: 0 },
+		time: { inHitStop: false, elapsed: 0, slow: 1, fall: { on: false, near: 0 } },
+		overlay: { querySelector: () => null, querySelectorAll: () => [] },
 		options: { skipIntro: true },
 		camera: new PerspectiveCamera(),
 		physics: await createPhysics(),
 		run: newRunState(),
 		rng: new Rng(1),
 		settings: { get: () => ({ damageTaken: 1 }) },
-		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
+		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pressGap: () => null, pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
 	} as unknown as GameContext;
 	const systems = [createPlayerSystem(), createEnemiesSystem(), createCombatSystem()];
 	for (const s of systems) s.init(ctx);
+	const film = camera ? createCameraSystem() : null;
+	film?.init(ctx);
+	let awake = false;
 	const hook: Record<string, unknown> = {};
 	debug.install(hook, {});
-	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown };
+	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown; camera?: { focus: { x: number; z: number } } };
 	bus.emit('run:started', { runId: 'r1' } as never);
 	entities.currentRoomId = room;
 	bus.emit('room:entered', { roomId: room, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
 	const heir = entities.player!;
 	const step = (...press: string[]) => {
 		press.forEach((a) => held.add(a));
-		for (const s of systems) s.update?.(DT);
+		for (const s of systems) {
+			s.update?.(DT);
+			if (awake) entities.foesAwake = true;
+		}
 		held.clear();
 		return Math.hypot(heir.velocity.x, heir.velocity.z);
 	};
 	return {
 		bus, entities, kingdom, game, heir, step,
+		draw: (dt: number) => film!.frame!(1, dt),
+		focus: () => ({ x: game.camera!.focus.x, z: game.camera!.focus.z }),
+		keepAwake: () => (awake = true),
+		/** A solid block two metres across. */
+		block({ x, z }: { x: number; z: number }) {
+			const { rapier, world } = ctx.physics;
+			world.createCollider(rapier.ColliderDesc.cuboid(1, 2, 1).setTranslation(x, 1, z).setCollisionGroups(groups(Layer.static, 0xffff)));
+			world.step();
+		},
 		steer: (x: number, y: number) => (move = { x, y }),
 		run(seconds: number) {
 			let speed = 0;
@@ -191,5 +209,98 @@ describe('hitting their stride', () => {
 		expect(await cross(true, 2, true)).toBe('over');
 		expect(await cross(true, 5, true)).toBe('fell');
 		expect(await cross(true, 1.5, false)).toBe('fell');
+	});
+});
+
+describe('the picture at the end of a stride (#640)', () => {
+	/** Frame lengths, seconds: steady ones, and 60 a second with one in seven dropped. */
+	const FRAMES = { '30 a second': [1 / 30], '60 a second': [1 / 60], '120 a second': [1 / 120], 'dropped frames': [...Array<number>(6).fill(1 / 60), 1 / 12] };
+
+	/** A heir running, with the game's own camera, drawn at the given frames. */
+	async function film(frames: readonly number[], { known = true, way = { x: 1, y: 0 } } = {}) {
+		const game = await setup({ known, camera: true });
+		game.steer(way.x, way.y);
+		let left = 0;
+		let n = 0;
+		/** Runs on, and gives where the picture was at each frame. */
+		const roll = (seconds: number, ...press: string[]) => {
+			const seen: { t: number; dt: number; x: number; z: number; heir: { x: number; z: number } }[] = [];
+			for (let t = 0; t < seconds; ) {
+				const dt = frames[n++ % frames.length]!;
+				t += dt;
+				for (left += dt; left >= DT - 1e-9; left -= DT) game.step(...press.splice(0));
+				game.draw(dt);
+				seen.push({ t, dt, ...game.focus(), heir: { x: game.heir.position.x, z: game.heir.position.z } });
+			}
+			return seen;
+		};
+		return { ...game, roll };
+	}
+
+	/** The slowest the picture goes along +x, metres a second. */
+	const slowest = (seen: { dt: number; x: number }[]) => Math.min(...seen.slice(1).map((s, i) => (s.x - seen[i]!.x) / s.dt));
+
+	describe.each(Object.entries(FRAMES))('at %s', (_, frames) => {
+		it('never goes back when a dash ends it', async () => {
+			const game = await film(frames);
+			game.roll(3);
+			expect(game.heir.stride).toBe(1);
+			const seen = [...game.roll(0.05), ...game.roll(1.2, 'dash')];
+			expect(slowest(seen)).toBeGreaterThan(-0.01);
+		});
+
+		it('never goes back when they run into a block', async () => {
+			const game = await film(frames);
+			game.block({ x: 24, z: 0 });
+			const seen = game.roll(5);
+			expect(Math.max(...seen.map((s) => s.heir.x))).toBeLessThan(24);
+			expect(game.heir.stride).toBe(0);
+			expect(slowest(seen)).toBeGreaterThan(-0.01);
+		});
+
+		it('never goes back when they let go', async () => {
+			const game = await film(frames);
+			const seen = game.roll(3);
+			game.steer(0, 0);
+			seen.push(...game.roll(1.5));
+			expect(slowest(seen)).toBeGreaterThan(-0.01);
+		});
+	});
+
+	it('is where it always was again once they have run on', async () => {
+		const [strode, ran] = [await film([DT]), await film([DT], { known: false })];
+		const offset = (game: typeof strode) => {
+			game.roll(3);
+			game.roll(0.3, 'dash');
+			const last = game.roll(0.75).at(-1)!;
+			return last.x - last.heir.x;
+		};
+		expect(Math.abs(offset(strode) - offset(ran))).toBeLessThan(0.2);
+	});
+
+	it.each([
+		['stands', { x: 0, y: 0 }],
+		['runs on', { x: 0, y: 1 }],
+		['turns on it', { x: 0, y: -1 }],
+	])('shows an enemy that wakes behind an heir who then %s as soon as one from an ordinary run', async (_, then) => {
+		const { near } = groundHalfExtents(RIG, 16 / 9);
+		/** Seconds from its waking until its feet are above the bottom edge, for an heir running away from the camera. */
+		const seenAfter = async (known: boolean) => {
+			const game = await film([DT], { known, way: { x: 0, y: 1 } });
+			game.roll(3);
+			const at = game.heir.position;
+			const foe = { x: at.x, z: at.z + 7 };
+			game.entities.foesAwake = true;
+			game.keepAwake();
+			game.steer(then.x, then.y);
+			return game.roll(3).find((s) => {
+				const [dx, dz] = [s.heir.x - foe.x, s.heir.z - foe.z];
+				const far = Math.hypot(dx, dz);
+				foe.x += (dx / far) * 7.5 * s.dt;
+				foe.z += (dz / far) * 7.5 * s.dt;
+				return foe.z < s.z + near;
+			})!.t;
+		};
+		expect(await seenAfter(true)).toBeLessThanOrEqual((await seenAfter(false)) + 0.1);
 	});
 });

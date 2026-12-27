@@ -255,6 +255,7 @@ export function createEbbSystem(): GameSystem {
 			p.lieDown?.();
 		}
 		p.lift = ctx.entities.ground?.(p.position.x, p.position.z) ?? 0;
+		if (e.clock.phase === 'settle') cover();
 	}
 
 	function enter(e: Ebb, phase: Phase): void {
@@ -280,7 +281,8 @@ export function createEbbSystem(): GameSystem {
 			shake(0.45, 900);
 		} else if (phase === 'settle') {
 			ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(reach.x0, mid, 0.6) });
-			cover();
+			// Whoever is still on their way to the bank gets there first.
+			if (!e.carry && !e.climb) cover();
 			if (left) left.visible = true;
 			if (!e.hurt) say(e.opened ? 'ebb.took' : 'ebb.back');
 		}
@@ -357,11 +359,16 @@ export function createEbbSystem(): GameSystem {
 		if (!entered) return end(!e.hurt);
 		for (const phase of entered) enter(e, phase);
 		const p = heir();
-		if (ctx.entities.ground) ctx.entities.view = frame(e);
-		// Whoever is caught as the wave leaves the room lands after it has gone.
-		if (p && e.carry) return carried(e, dt);
 		if (!p || !ctx.entities.ground) return;
 		const { clock } = e;
+		ctx.entities.view = frame(e);
+		if (clock.phase === 'settle') {
+			if (e.carry) carried(e, dt);
+			else if (e.climb) climbing(e, dt);
+			if (!e.carry && !e.climb) cover();
+			return;
+		}
+		if (e.carry) return carried(e, dt);
 		const head = clock.head();
 		if (!climbing(e, dt)) p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 		if (clock.hurried) {

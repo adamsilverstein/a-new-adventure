@@ -600,39 +600,57 @@ test('nothing in it is the first to need a shader, and it asks for no shaking un
 	expect(drops).toEqual({ most: 0, shakes: 0, done: null });
 });
 
-test('an heir caught in its last moments still lands on the bank', async ({ page }) => {
+test('an heir caught at either end of the bed lands on the bank, even once the wave has gone by', async ({ page }) => {
 	test.slow();
-	await boot(page, 'ebb-late');
-	await playTo(page, 'open');
-	const run = (dies: boolean) =>
-		game(page, `(g) => {
-			const { player } = g.ctx.entities;
-			for (let i = 0; i < 60 * 30 && g.ebb.phase !== 'wave'; i++) g.step(1);
-			player.teleport({ x: -9, y: 0, z: -3.8 });
-			for (let i = 0; i < 600 && !(g.ebb.carried && g.ebb.phase === 'settle'); i++) g.step(1);
-			const late = g.ebb.carried;
-			if (${dies}) g.do('damagePlayer', 99);
-			// Short enough that nobody has set out after a fall.
-			g.step(${dies ? 10 : 60});
-			return { late, phase: g.ebb.phase, carried: g.ebb.carried, hearts: g.hearts.hearts, able: player.controllable, z: player.position.z };
-		}` as never as (g: Hook) => { late: boolean; phase: string | null; carried: boolean; hearts: number; able: boolean; z: number });
-	const landed = await run(false);
-	expect(landed).toMatchObject({ late: true, phase: 'settle', carried: false, hearts: 2, able: true });
-	expect(landed.z).toBeGreaterThan(-3.5);
-
-	await game(page, (g) => {
-		g.do('healPlayer', 9);
-		g.do('enterRoom', 'stepping-stones');
-		g.do('enterRoom', 'willow-gate', 'east');
-		g.do('clearEnemies');
-		g.do('armEbb');
-		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
-	});
-	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
-	await playTo(page, 'open');
-	const fell = await run(true);
-	expect(fell).toMatchObject({ late: true, carried: false, able: false });
-	expect(fell.z).toBeGreaterThan(-3.5);
+	await boot(page, 'ebb-ends');
+	const again = async () => {
+		await game(page, (g) => {
+			g.do('healPlayer', 9);
+			g.do('enterRoom', 'stepping-stones');
+			g.do('enterRoom', 'willow-gate', 'east');
+			g.do('clearEnemies');
+			g.do('armEbb');
+			g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+		});
+		await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	};
+	/** Stand there until the wave comes, and die `dies` steps after it has gone by. */
+	const stand = (x: number, z: number, dies = -1) =>
+		page.evaluate(
+			([x, z, dies]) => {
+				const g = window.__game as Hook;
+				const { player } = g.ctx.entities;
+				g.do('startEbb');
+				for (let i = 0; i < 60 * 30 && g.ebb.phase !== 'wave'; i++) g.step(1);
+				for (let i = 0; i < 600 && !g.ebb.carried && g.ebb.phase === 'wave'; i++) {
+					player.teleport({ x, y: 0, z });
+					g.step(1);
+				}
+				const caught = g.ebb.carried;
+				for (let i = 0; i < 600 && g.ebb.carried && g.ebb.phase === 'wave'; i++) g.step(1);
+				const late = g.ebb.carried;
+				if (dies >= 0) {
+					g.step(dies);
+					g.do('damagePlayer', 99);
+				}
+				// Less than the river takes to settle, or than a fall is watched for.
+				g.step(dies >= 0 ? 10 : 50);
+				return { caught, late, carried: g.ebb.carried, hearts: g.hearts.hearts, able: player.controllable, bank: player.position.z > -3.5 };
+			},
+			[x, z, dies] as const,
+		);
+	for (const [x, z, late] of [
+		[-9.6, -4.4, true],
+		[-8.8, -3.75, true],
+		[-8, -3.75, true],
+		[-9.6, -7, false],
+		[9, -3.8, false],
+		[9, -7, false],
+	] as const) {
+		expect(await stand(x, z), `standing at ${x}, ${z}`).toEqual({ caught: true, late, carried: false, hearts: 2, able: true, bank: true });
+		await again();
+	}
+	expect(await stand(-8.8, -3.75, 2)).toMatchObject({ late: true, carried: false, able: false, bank: true });
 });
 
 test('it keeps a quality step chosen before it, lays the fish still under reduced motion, and puts the chest away', async ({ page }) => {

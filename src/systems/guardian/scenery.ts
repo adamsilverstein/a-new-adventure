@@ -1,4 +1,4 @@
-import { AdditiveBlending, Color, IcosahedronGeometry, MeshStandardMaterial, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, PlaneGeometry, RingGeometry, ShaderMaterial, DoubleSide, NormalBlending } from 'three';
+import { Color, CustomBlending, IcosahedronGeometry, MeshStandardMaterial, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, MeshBasicMaterial, OctahedronGeometry, OneFactor, PlaneGeometry, RingGeometry, ShaderMaterial, DoubleSide, NormalBlending } from 'three';
 import type { EntranceSet } from './entrance';
 import type { GuardianForm } from './tuning';
 
@@ -78,7 +78,8 @@ void main() {
 	float disc = smoothstep(0.17, 0.15, r) * 0.5 + smoothstep(0.4, 0.1, r) * 0.3;
 	float glow = pow(max(0.0, 1.0 - r), 2.0);
 	float light = disc + glow * (0.3 + 0.9 * smoothstep(0.15, 0.6, shaft) * smoothstep(0.12, 0.4, r));
-	gl_FragColor = vec4(uColor * light * uAmount, 1.0);
+	// Alpha is where art/look lets no sun shafts fall: none over the disc, and more of them outwards, or they would end in a line along the card's edge.
+	gl_FragColor = vec4(uColor * light * uAmount, clamp(uAmount, 0.0, 1.0) * smoothstep(1.0, 0.35, r));
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }
@@ -149,7 +150,9 @@ export function createScenery(form: GuardianForm): Scenery {
 		uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new Color(t.halo) }, uBack: { value: t.haloBack } },
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending,
+		blending: CustomBlending,
+		blendSrc: OneFactor,
+		blendDst: OneFactor,
 	});
 	const halo = new Mesh(card, light);
 	halo.position.y = t.haloY;

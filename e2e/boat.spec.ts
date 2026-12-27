@@ -1,0 +1,50 @@
+import type { Page } from '@playwright/test';
+import { bootGame, expect, test } from './game';
+
+/** Minnow's boat (#724) in the real game. */
+interface Hook {
+	currentRoom: string;
+	cinematic: string | null;
+	hud: { interact: string | null };
+	ctx: {
+		kingdom: { update(fn: (s: { generation: number; rooms: Record<string, object>; relics: object[] }) => void): void };
+		entities: { player: { position: { x: number; z: number }; lift?: number; teleport(p: object): void } };
+	};
+	do(action: string, ...args: unknown[]): unknown;
+	step(n?: number): void;
+}
+const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
+
+/** The second heir at the willow gate, by the boat. */
+const byTheBoat = (page: Page) =>
+	game(page, (g) => {
+		g.ctx.kingdom.update((s) => {
+			s.generation = 2;
+			s.rooms['fishers-hut'] = { stateId: 'base', changedInGeneration: 0, visited: true, firstVisitedIn: 1, cleared: [], scuffs: [] };
+		});
+		g.do('enterRoom', 'willow-gate');
+		g.do('clearEnemies');
+		g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: -1.4 });
+	});
+
+test('Use rows the heir from the willow gate to the hut and back, and a press on the way skips it', async ({ page }) => {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	await bootGame(page, 'boat', 'renderer=none');
+	await byTheBoat(page);
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain("Row to the fisher's hut");
+	await page.keyboard.press('KeyE');
+	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
+	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('fishers-hut');
+	const there = await game(page, (g) => ({ z: g.ctx.entities.player.position.z, lift: g.ctx.entities.player.lift, cinematic: g.cinematic }));
+	expect(there).toMatchObject({ lift: 0, cinematic: null });
+	expect(there.z).toBeCloseTo(5, 0);
+
+	await game(page, (g) => g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: 4.6 }));
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the willow gate');
+	await page.keyboard.press('KeyE');
+	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
+	await page.keyboard.press('Space');
+	await expect.poll(() => game(page, (g) => g.currentRoom), { timeout: 700 }).toBe('willow-gate');
+	expect(errors).toEqual([]);
+});

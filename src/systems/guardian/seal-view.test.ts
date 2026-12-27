@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Object3D } from 'three';
+import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Object3D, OneFactor, ShaderMaterial, ZeroFactor } from 'three';
 import { BEATS } from './cinematic';
 import { createSealView, STONE_LANDS_MS } from './seal-view';
 
@@ -30,6 +30,13 @@ describe('the seal breaking (#637)', () => {
 		expect(rune.visible).toBe(true);
 		at(BEATS.light);
 		expect(rune.visible).toBe(false);
+	});
+
+	it("leaves the picture's alpha alone, where art/look keeps what sun shafts pass over", () => {
+		const lights: ShaderMaterial[] = [];
+		setup().view.group.traverse((o) => void (o instanceof Mesh && o.material instanceof ShaderMaterial && lights.push(o.material)));
+		expect(lights).toHaveLength(2);
+		for (const m of lights) expect([m.blendSrcAlpha, m.blendDstAlpha]).toEqual([ZeroFactor, OneFactor]);
 	});
 
 	it('hangs its pieces in the air, then lays every one down', () => {

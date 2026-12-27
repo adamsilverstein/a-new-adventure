@@ -1,4 +1,4 @@
-import { AdditiveBlending, BoxGeometry, type BufferGeometry, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3 } from 'three';
+import { BoxGeometry, type BufferGeometry, Color, CustomBlending, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, OneFactor, PlaneGeometry, Quaternion, ShaderMaterial, TorusGeometry, Vector3, ZeroFactor } from 'three';
 import { materials } from '@art/materials';
 import { type Bloom, createBloom } from './bloom';
 import { BEATS } from './cinematic';
@@ -117,6 +117,9 @@ void main() {
 }
 `;
 
+/** Light laid over the picture. Its alpha is left alone: art/look reads it as where no sun shafts fall, so a card of light would cut them off along its edges. */
+const ADDED = { blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor } as const;
+
 /** The rails of light start this far from the seal's centre, clear of its ring. */
 const WAY_FROM = 1.2;
 const clamp01 = (v: number) => Math.min(1, Math.max(0, v));
@@ -168,7 +171,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 		uniforms: { uTime: time, uAmount: { value: 0 }, uColor: { value: new Color(0xffd890) } },
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending,
+		...ADDED,
 	});
 	const burst = new Mesh(card, light);
 	burst.position.set(0, 1.9, -0.1);
@@ -179,7 +182,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 		uniforms: { uReach: { value: 0 }, uAmount: { value: 0 }, uFront: { value: new Color(0xffd9a0) }, uWake: { value: new Color(0x6fc08a) } },
 		transparent: true,
 		depthWrite: false,
-		blending: AdditiveBlending,
+		...ADDED,
 	});
 	const ground = new PlaneGeometry(WAVE.reach * 2, WAVE.reach * 2);
 	const wave = new Mesh(ground, front);

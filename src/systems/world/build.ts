@@ -1425,7 +1425,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			foe.target.x = at.x;
 			foe.target.z = at.z;
 			const aim = foe.pin.aim(ctx.camera);
-			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom - FOE_INSET, PIN_EDGE.y - FOE_INSET);
+			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom, FOE_INSET);
 		}
 		foe.pin.group.scale.setScalar(foeSize(goalFrame, at?.windingUp ?? false));
 		foe.pin.place(foeAt, ctx.camera);

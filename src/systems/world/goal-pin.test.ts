@@ -26,11 +26,12 @@ describe('clearSpot', () => {
 		expect(clearSpot({ x: 0, y: -0.74, edge: true }, [], 0.5).y).toBe(-0.5);
 	});
 
-	it('rides further in for a mark that needs the room, at the top and the bottom', () => {
-		expect(clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [], 0.5, 0.6).y).toBe(0.6);
+	it('rides further in for a mark that needs the room, on every side', () => {
+		expect(clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [], 0.5, 0.12).y).toBeCloseTo(0.62);
+		expect(clearSpot({ x: PIN_EDGE.x, y: -0.9, edge: true }, [], 0.5, 0.12)).toMatchObject({ x: 0.8, y: -0.38 });
 		const bar = { x0: -0.3, x1: 0.3, y0: 0.55, y1: 1 };
-		const at = clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [bar], 0.5, 0.6);
-		expect(at.y).toBe(0.6);
+		const at = clearSpot({ x: 0, y: PIN_EDGE.y, edge: true }, [bar], 0.5, 0.12);
+		expect(at.y).toBeCloseTo(0.62);
 		expect(Math.abs(at.x)).toBeGreaterThan(0.3);
 	});
 

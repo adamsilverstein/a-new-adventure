@@ -33,11 +33,15 @@ export const covers = (p: { x: number; y: number }, b: ScreenBox) => p.x + HALF.
 
 /**
  * The spot nearest `at` that no box covers: `at` itself, else the nearest clear spot along the edge the other
- * pins ride. With every spot covered it stays at `at`. A target in view but under the HUD goes to the edge too.
+ * pins ride. With every spot covered it stays at `at`. `inset` draws that edge in. A target in view but under the HUD goes to the edge too.
  */
-export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: number = PIN_EDGE.bottom, top: number = PIN_EDGE.y): GoalAt {
+export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: number = PIN_EDGE.bottom, inset = 0): GoalAt {
+	const top = PIN_EDGE.y - inset;
+	// Half as much at the sides: a share of the width is about twice the pixels.
+	const side = PIN_EDGE.x - inset / 2;
+	bottom -= inset;
 	const clear = (p: { x: number; y: number }) => !boxes.some((b) => covers(p, b));
-	if (at.edge) at = { ...at, y: Math.min(top, Math.max(at.y, -bottom)) };
+	if (at.edge) at = { ...at, x: Math.max(-side, Math.min(side, at.x)), y: Math.min(top, Math.max(at.y, -bottom)) };
 	if (clear(at)) return at;
 	let best: GoalAt = at;
 	let distance = Infinity;
@@ -48,13 +52,13 @@ export function clearSpot(at: GoalAt, boxes: readonly ScreenBox[], bottom: numbe
 			distance = d;
 		}
 	};
-	for (let x = -PIN_EDGE.x; x <= PIN_EDGE.x; x += SEARCH_STEP) {
+	for (let x = -side; x <= side; x += SEARCH_STEP) {
 		consider(x, top);
 		consider(x, -bottom);
 	}
 	for (let y = -bottom; y <= top; y += SEARCH_STEP) {
-		consider(-PIN_EDGE.x, y);
-		consider(PIN_EDGE.x, y);
+		consider(-side, y);
+		consider(side, y);
 	}
 	return best;
 }

@@ -7,6 +7,20 @@ const sphere = new SphereGeometry(1, 14, 10);
 const flame = flameGeometry();
 const TRAIL = 5;
 
+/** A bolt and its glow at no size: drawn on a room's first frames, so the first cast builds no shader. */
+export function castWarmUp(): Group {
+	const group = new Group();
+	group.name = 'magic:warm-up';
+	group.add(new Mesh(flame, CORE), new Mesh(sphere, GLOW));
+	for (const mesh of group.children) {
+		mesh.scale.setScalar(0);
+		mesh.frustumCulled = false;
+		mesh.userData.noCutaway = true;
+	}
+	group.visible = false;
+	return group;
+}
+
 /** One Ember bolt: a white-hot flame, an orange halo and a short trail of embers. */
 export class BoltView {
 	readonly group = new Group();

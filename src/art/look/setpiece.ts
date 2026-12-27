@@ -11,13 +11,16 @@ import { buildPortrait, type PortraitStage } from './portrait';
  * 9vh between the name and its own 4vh off the bottom; a taller line (200%
  * text) pushes the name up instead of climbing over it. On a short screen, where
  * hud/ stacks the card in a column (#429), the column sits at the foot the same way.
+ * An heir who follows another has the Continue button under the words, its place kept from the start (#667).
  */
 const CARD_CSS = `
-	[data-setpiece='card'] .hud-veil[data-mode='card'] { background: linear-gradient(to bottom, transparent 50%, #0b0a0dd9 80%); align-content: end; padding-block-end: 13vh; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { background: linear-gradient(to bottom, transparent 50%, #0b0a0dd9 80%); align-content: end; padding-block-end: 13vh; }
 	[data-setpiece='card'] .hud-chronicle { inset-block-end: 4vh; }
-	[data-setpiece='card'] .hud-veil[data-mode='card'] .hud-chronicle:not([hidden]) { position: static; display: grid; align-content: end; min-block-size: 9vh; margin-block-end: -9vh; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) .hud-chronicle:not([hidden]) { position: static; display: grid; align-content: end; min-block-size: 9vh; margin-block-end: -9vh; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) { row-gap: 1.5vh; padding-block-end: 4vh; }
+	[data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']):has(> .hud-continue:not([hidden])) .hud-chronicle:not([hidden]) { min-block-size: 0; margin-block-end: 0; }
 	[data-setpiece='card'] .hud-card-heir, [data-setpiece='card'] .hud-card-gen { text-shadow: 2px 2px 0 #110d11; }
-	@container hud (max-height: 30em) { [data-setpiece='card'] .hud-veil[data-mode='card'] { justify-content: safe flex-end; } }
+	@container hud (max-height: 30em) { [data-setpiece='card'] .hud-veil:is([data-mode='card'], [data-mode='prompt']) { justify-content: safe flex-end; } }
 `;
 
 /** Draws the painted set pieces (D41, option A): the generation card portrait and the chest close-up. */

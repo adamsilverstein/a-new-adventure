@@ -43,6 +43,11 @@ describe('story content', () => {
 		for (const s of STORYLETS.filter((x) => x.channel === 'bark' && x.when.lastRoom)) expect(STORY_STRINGS[s.line], s.id).toContain('{lastPlace}');
 	});
 
+	it('names the doorstep flowers only while world/ lays them there: the last heir fell (#666)', () => {
+		// Change this and buildHouse in world/build.ts together.
+		expect(STORYLETS.find((s) => s.id === 'place.home')!.when).toEqual({ here: 'village', lastCause: 'died' });
+	});
+
 	it('says where the last heir fell in every chronicle line after a death', () => {
 		for (const s of STORYLETS.filter((x) => x.channel === 'chronicle' && x.when.lastCause === 'died' && !x.when.lastPlace)) {
 			expect(STORY_STRINGS[s.line], s.id).toContain('{lastPlace}');

@@ -37,8 +37,7 @@ import { MERCY_MOTION } from './mercy';
 import { landing, LANDING_OPENS } from './troll';
 import { loadTrollKit } from './troll-body';
 import { createTrollView, type TrollView } from './troll-view';
-import { BEATS, backOff, CARD_STAGGER_MS, SEAL_SHOT, SEAL_STAND, WAY, montageRooms, flickerState, wayAt, type MontageRoom } from './cinematic';
-import { buildDiorama, type Diorama } from './montage';
+import { BEATS, backOff, SEAL_SHOT, SEAL_STAND, WAY, changedRooms, lineAt, wayAt, type ChangedRoom } from './cinematic';
 import { createSealView, STONE_LANDS_MS, type SealGate, type SealView } from './seal-view';
 import { type Bloom, createBloom } from './bloom';
 import { createGuardianView, prepareGuardianModels, type GuardianView } from './views';
@@ -101,7 +100,7 @@ interface Seal {
 /** The seal-break cinematic while it plays (#71). */
 interface Show {
 	ms: number;
-	cards: { room: MontageRoom; diorama: Diorama; caption: string }[];
+	lines: { room: ChangedRoom; text: string }[];
 	fired: Set<string>;
 	/** Where an heir too close to the stone stood as it began, while they back off its base. */
 	from: { x: number; z: number } | null;
@@ -177,7 +176,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	/** `roomId:propId` of props smashed this run, so a broken bramble no longer stops a charge. */
 	const smashed = new Set<string>();
 	let show: Show | null = null;
-	/** Caption line under the montage, one per room as it appears. */
+	/** What the family changed, a line at a time as the seal breaks. */
 	let caption: HTMLDivElement | null = null;
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
@@ -638,28 +637,18 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		ctx.bus.emit('bark:show', { id: 'seal-barred', text: t(barredSealLine(keeper, friendly)), speaker: null, position: { x: s.x, y: 2.4, z: s.z }, durationMs: SEAL_ANSWER.durationMs, channel: 'bark' });
 	}
 
-	/** Push the camera in on the seal and stage the break, then the montage of what the family changed. */
+	/** Push the camera in on the seal and stage the break, then name what the family changed. */
 	function startShow(s: Seal): void {
 		endShow();
 		s.breakMs = 0;
-		const cards = montageRooms(ctx.kingdom.get().history).flatMap((room, i, all) => {
+		const lines = changedRooms(ctx.kingdom.get().history).flatMap((room) => {
 			const def = rooms[room.roomId];
-			const from = def?.states[room.from];
 			const to = def?.states[room.to];
-			if (!def || !from || !to) return [];
-			const diorama = buildDiorama(def, from, to);
-			// A shallow arc above and behind the seal, tipped towards the camera.
-			const offset = i - (all.length - 1) / 2;
-			diorama.group.position.set(s.x + offset * 1.75, 3.7 - Math.abs(offset) * 0.25, s.z - 0.6);
-			diorama.group.rotation.set(0.95, -offset * 0.12, 0);
-			diorama.setOpacity(0);
-			ctx.scene.add(diorama.group);
-			const caption = t('seal.montage', { room: t(def.name), state: to.label, heir: room.heirName, generation: room.generation });
-			return [{ room, diorama, caption }];
+			return def && to ? [{ room, text: t('seal.changed', { room: t(def.name), state: to.label, heir: room.heirName }) }] : [];
 		});
 		const heir = ctx.entities.player?.position;
 		bands = { id: SEAL_SHOT.id, ms: 0, end: SEAL_SHOT.pushMs + SEAL_SHOT.holdMs };
-		show = { ms: 0, cards, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
+		show = { ms: 0, lines, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
 		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
 
@@ -677,10 +666,6 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	 */
 	function endShow(played = false): void {
 		if (!show) return;
-		for (const c of show.cards) {
-			c.diorama.group.removeFromParent();
-			c.diorama.dispose();
-		}
 		show = null;
 		dropBands();
 		if (seal && seal.breakMs !== null) seal.breakMs = SPENT;
@@ -934,7 +919,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				'guardian.old-stag': 'The Old Stag',
 				'guardian.fawn': 'The Fawn',
 				'guardian.troll': 'Old Tollan',
-				'seal.montage': '{room}: {state}, since {heir} (generation {generation})',
+				'seal.changed': '{room}: {state}, since {heir}',
 				'seal.after': 'The seal is broken. Go home and tell the family.',
 				'seal.after.forest': 'The seal is broken. The west door stands open to the river. The lit waystone leads home.',
 				'seal.after.river': 'The river seal is broken. The castle past the gate is still to come.',
@@ -946,8 +931,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				Object.assign(caption.style, {
 					position: 'absolute',
 					left: '50%',
-					// Clear of the home indicator (#429).
-					bottom: 'calc(5% + var(--safe-bottom, 0px))',
+					// In the middle of the dark band (title.css), or clear of the home indicator (#429).
+					bottom: 'max(var(--safe-bottom, 0px), calc(4.5vh - 1em))',
 					transform: 'translateX(-50%)',
 					padding: '6px 14px',
 					borderRadius: '6px',
@@ -955,6 +940,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					color: '#fff1c9',
 					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
 					pointerEvents: 'none',
+					// Its own width, or half the screen is all it gets.
+					width: 'max-content',
 					maxWidth: '90vw',
 					textAlign: 'center',
 					boxSizing: 'border-box',
@@ -1060,7 +1047,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			});
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
-			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.cards.map((x) => x.room.roomId) } : null));
+			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.lines.map((x) => x.room.roomId) } : null));
 			// Dev arena: put a guardian or a seal in the current room when its data has none.
 			c.debug.action('spawnGuardian', ((guardianId = 'old-stag', x = 0, z = 0) => {
 				const room = c.entities.currentRoomId;
@@ -1165,25 +1152,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			}
 			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)));
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
-			if (show) {
-				let line: string | null = null;
-				// Screen shake off is the nearest reduced-motion switch: no flicker then.
-				const { screenShake, textScale } = ctx.settings.get();
-				const calm = screenShake === 0;
-				if (caption) caption.style.fontSize = `${18 * textScale}px`;
-				show.cards.forEach((c, i) => {
-					const appear = BEATS.montage + i * CARD_STAGGER_MS;
-					const local = show!.ms - appear;
-					const fadeIn = Math.min(1, Math.max(0, local / 220));
-					const fadeOut = Math.min(1, Math.max(0, 1 - (show!.ms - BEATS.fade) / 450));
-					c.diorama.setOpacity(fadeIn * fadeOut);
-					c.diorama.show(flickerState(local, calm));
-					c.diorama.group.position.y += Math.sin((show!.ms + i * 300) / 400) * 0.002;
-					if (local >= 0 && show!.ms < BEATS.fade) line = c.caption;
-				});
-				if (caption) {
-					caption.hidden = line === null;
-					if (line !== null) caption.textContent = line;
+			if (show && caption) {
+				const now = lineAt(show.ms, show.lines.length);
+				caption.hidden = !now;
+				if (now) {
+					caption.textContent = show.lines[now.index]!.text;
+					caption.style.opacity = String(now.up);
+					caption.style.fontSize = `${18 * ctx.settings.get().textScale}px`;
 				}
 			}
 		},

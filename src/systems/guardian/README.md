@@ -107,7 +107,7 @@ The slaying strike is followed by one low shot (`guardian-fall`), with the heart
 - **Where from** (`planFall` too): within 70 degrees of south, its head nearer than its hips or in profile, with no tree in the way and the heir whole in the picture. A picture narrower than 16:9 is taken from further off. camera/ keeps whatever it does cut away cut until the shot ends.
 - `guardian:resolved` is still sent at the strike, so nothing saved waits for the shot.
 
-## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts), [`montage.ts`](montage.ts))
+## The seal-break cinematic (#71, [`cinematic.ts`](cinematic.ts))
 
 On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera/ pushes in on the stone, player/ kneels the heir), 0.7 s push, 6.5 s hold, 0.7 s return, skippable after 2 s (`skipAfterMs`). An heir closer than 1.6 m backs straight off as the push begins (`SEAL_STAND`), since the stone's steps are drawn wider than its collider and they knelt in them. The camera stands 10.8 m off, so the whole heir kneels in front of the light, and dark bands put the hearts and key hints away (`bands` in index.ts). During the hold it stages the beats itself, timed in simulation steps like camera/:
 
@@ -115,14 +115,14 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 |---|---|
 | 0.7 s | Crack: light shows through the seams from the rune outwards, the ring trembles (`fx:sound` `seal-crack`) |
 | 1.5 s | Light: the stone bursts, its eight pieces hang in the air, turning, and a wave of light runs across the ground with flowers opening behind it and birds going up ahead of it (`seal-break`, shake, rumble) |
-| 2.3 s | Montage: a diorama per room this family changed (`history[].changes`, each room once from its first state to its latest, the latest five), built from room data, flickering from its old state to its new one, with a caption naming the heir and generation |
-| 6.6 s | Dioramas fade; the pieces drop, last out first down, and lie as rubble (7.5 s, a small shake); the camera returns |
+| 2.6 s | One line at a time at the foot of the picture, over the light and never over the stone: a room this family changed, what became of it and since whom (`history[].changes`). Two at most, 2.3 s each: the latest from each of the last two heirs who changed any (`changedRooms`, `lineAt`) |
+| 6.6 s | The pieces drop, last out first down, and lie as rubble (7.5 s, a small shake); the camera returns |
 
 [`seal-view.ts`](seal-view.ts) cuts the pieces from world/'s own stone as the room opens ([`shards.ts`](shards.ts): its triangles split into the cells round eight seeds, each cut closed with a face) and swaps the stone's geometry for the stump while it is broken. Everything is drawn once, unlit, in the room's first four frames, so no shader is built at the blow. With reduced motion the pieces part gently and hang still, the flowers open together, and there is no wave and no birds.
 
 **Where next (#215).** When the shot ends or is skipped, a caption says where to go (`bark:show` `seal-after`, 7 s). [`SEAL_NEXT`](tuning.ts) gives each seal its caption and, for a seal with a way on beyond it, the block in its room that the light runs to. The river seal's is the castle `portcullis`: from 1.8 s two rails of light run from the seal to the gate (1.2 s), the gate's bars light up, and they stay lit while the caption is up, then fade. A skip lights the whole way at once. A seal broken on an earlier visit shows none of it. The forest seal's caption names the west door to the river and the lit waystone (#334); while the river is shut (`RIVER_OPEN` false) it is the plain `seal.after` ([`sealCaption`](tuning.ts)). The river seal's crack plays its own `river-seal-crack` (#312, in [`audio/cues/troll.ts`](../audio/cues/troll.ts)) in place of `seal-crack`.
 
-`cinematic:ended` for its id (on time or skipped) clears the stage; if no camera answers, it clears on time anyway. A seal broken in an earlier visit shows its spent look: the rubble and the flowers, no ring. `__game.sealShow` gives `ms` and the montage rooms; `__game.seal.way` gives the light's `run` and `glow`.
+`cinematic:ended` for its id (on time or skipped) clears the stage; if no camera answers, it clears on time anyway. A seal broken in an earlier visit shows its spent look: the rubble and the flowers, no ring. `__game.sealShow` gives `ms` and the rooms it names; `__game.seal.way` gives the light's `run` and `glow`.
 
 ## Combat hooks
 

@@ -222,10 +222,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	/** One was hit, or has just heard: whoever is idle nearby will hear it next. */
 	function cry(from: { x: number; z: number }): void {
-		if (alarmOn) alarm.cry(from, sleepers());
+		if (alarmOn && !heirFallen()) alarm.cry(from, sleepers());
 	}
 
-	/** In a group that is up, no more than `ALARM.together` wind up at once, and never two on the same beat. */
+	/** In a group that is up, no more than `ALARM.together` wind up at once, and never two on the same beat. Swarms don't ask: they keep their own time. */
 	function myTurn(): boolean {
 		let winding = 0;
 		for (const e of enemies.values()) if (e.brain.state === 'telegraph') winding++;
@@ -488,11 +488,15 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		}
 	}
 
+	function heirFallen(): boolean {
+		return (ctx.entities.damageables.get('player')?.health ?? 1) <= 0;
+	}
+
 	/** The heir as a target, or null when enemies should stand down. */
 	function target(): { x: number; z: number; r: number } | null {
 		const player = ctx.entities.player;
 		const body = ctx.entities.damageables.get('player');
-		if (!player || !player.controllable || (body && body.health <= 0)) return null;
+		if (!player || !player.controllable || heirFallen()) return null;
 		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
 	}
 
@@ -623,6 +627,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		update(dt) {
 			now += dt;
 			const heir = target();
+			// A cry dies with the heir: a mark must not come up over their fall.
+			if (heirFallen()) alarm.clear();
 			for (const id of alarm.step(dt)) hear(id, heir);
 			if (watchful && heir && fighting()) watch(heir);
 			// Round at their sides, they wait for the last of them, then go together.

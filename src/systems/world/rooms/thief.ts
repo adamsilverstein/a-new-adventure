@@ -1,7 +1,7 @@
-import { STAYED_ID } from '@core/danger';
-import type { Grudge } from '@core/kingdom';
+import { DANGER, STAYED_ID } from '@core/danger';
+import type { Grudge, KingdomSave } from '@core/kingdom';
 import { Rng } from '@core/rng';
-import type { RoomStateId } from '@core/types';
+import type { RoomId, RoomStateId } from '@core/types';
 import { arrival } from '.';
 import { MARGIN, clearanceOf, dangerSpawns, floorSpots, inSight, type Spot } from './danger';
 import type { RoomDef, SpawnDef } from './types';
@@ -17,23 +17,51 @@ export function thiefSpawn(grudge: Grudge, spawns: readonly SpawnDef[]): SpawnDe
 	return kin.find((s) => s.id === grudge.spawnId) ?? kin.find((s) => !s.perch) ?? kin[0] ?? null;
 }
 
-/**
- * An ambusher that felled an heir where nobody of its kind lives stays there itself (#715): on open floor, as far from
- * the doors as any other enemy. Null for any other thief, where one of its kind stands, or where there is no floor for it.
- */
-function stayedBehind(grudge: Grudge, room: RoomDef, stateId: RoomStateId, others: readonly SpawnDef[], seed: number): SpawnDef | null {
-	if (grudge.spawnId !== STAYED_ID || grudge.roomId !== room.id || thiefSpawn(grudge, others)) return null;
-	const state = room.states[stateId] ?? room.states.base;
-	const doors = room.doors.map((d) => arrival(room, d));
-	const clear = (p: Spot, q: Spot, d: number) => Math.hypot(p.x - q.x, p.z - q.z) >= d;
-	const spots = floorSpots(room, state).filter((p) => doors.every((d) => clear(p, d, clearanceOf(grudge.kind))) && others.every((s) => clear(p, s, MARGIN.spawn)));
-	if (!spots.length) return null;
-	return { id: STAYED_ID, kind: grudge.kind, ...new Rng(seed).fork(`stayed:${room.id}:${stateId}`).pick(inSight(room, state)(spots)) };
+/** Metres the thief keeps from whatever surprises/ leaves in a room: a traveller hurt or buried there, and a chest that got away. */
+const KEPT = { traveller: 3, hoard: 1.5, water: 0.5 } as const;
+/** What a caster that stayed keeps from doors, metres, where a room is too small or too wet for the usual distance. */
+const CASTER_NEARER = 7;
+
+/** The part of surprises/'s slice that lies in a room, wherever it is from. */
+interface Leftovers {
+	traveller?: (Spot & { roomId: RoomId; helped: boolean }) | null;
+	hoards?: (Spot & { roomId: RoomId })[];
 }
 
-/** Everyone who will stand in a room in `stateId`, at a danger level, with an ambusher that stayed for `grudge` if one did. */
-export function spawnsIn(room: RoomDef, stateId: RoomStateId, danger: number, seed: number, grudge?: Grudge): SpawnDef[] {
+type Held = Pick<KingdomSave, 'grudge' | 'systems'>;
+
+/**
+ * Where an ambusher that felled an heir waits for the next one (#715): on dry, open floor, as far from the doors as any
+ * other enemy where there is room for that, and clear of everyone who may stand there at any danger level, so it doesn't move as the danger grows.
+ * Null when the grudge is not an ambusher's or not in this room, or where there is no floor for it.
+ */
+export function stayedSpot(room: RoomDef, stateId: RoomStateId, held: Held, seed: number): Spot | null {
+	const { grudge } = held;
+	if (grudge?.spawnId !== STAYED_ID || grudge.roomId !== room.id) return null;
+	const state = room.states[stateId] ?? room.states.base;
+	const left = held.systems.surprises as Leftovers | undefined;
+	const clear = [
+		...state.spawns.map((s) => ({ ...s, by: MARGIN.spawn })),
+		...dangerSpawns(room, stateId, DANGER.max, seed).map((s) => ({ ...s, by: MARGIN.spawn })),
+		...[left?.traveller].flatMap((r) => (r && r.roomId === room.id && !r.helped ? [{ ...r, by: KEPT.traveller }] : [])),
+		...(left?.hoards ?? []).flatMap((h) => (h.roomId === room.id ? [{ ...h, by: KEPT.hoard }] : [])),
+	];
+	const water = state.blocks.filter((b) => b.kind === 'water');
+	const dry = (p: Spot) => water.every((b) => Math.max(Math.abs(p.x - b.x) - b.w / 2, Math.abs(p.z - b.z) - b.d / 2) >= KEPT.water);
+	// Shuffled before anything is ruled out, so it stays put when something new lies elsewhere in the room.
+	const spots = new Rng(seed).fork(`stayed:${room.id}:${stateId}`).shuffle(floorSpots(room, state)).filter((p) => dry(p) && clear.every((q) => Math.hypot(p.x - q.x, p.z - q.z) >= q.by));
+	const doors = room.doors.map((d) => arrival(room, d));
+	for (const by of [clearanceOf(grudge.kind), ...(grudge.kind === 'caster' ? [CASTER_NEARER] : [])]) {
+		const off = spots.filter((p) => doors.every((d) => Math.hypot(p.x - d.x, p.z - d.z) >= by));
+		if (off.length) return inSight(room, state)(off)[0]!;
+	}
+	return null;
+}
+
+/** Everyone who will stand in a room in `stateId`, at a danger level. With `held`, also the ambusher that stayed with an heir's cape, where nobody of its kind lives to wear it. */
+export function spawnsIn(room: RoomDef, stateId: RoomStateId, danger: number, seed: number, held?: Held): SpawnDef[] {
 	const own = [...(room.states[stateId] ?? room.states.base).spawns, ...dangerSpawns(room, stateId, danger, seed)];
-	const stayed = grudge && stayedBehind(grudge, room, stateId, own, seed);
-	return stayed ? [...own, stayed] : own;
+	if (!held?.grudge || thiefSpawn(held.grudge, own)) return own;
+	const spot = stayedSpot(room, stateId, held, seed);
+	return spot ? [...own, { id: STAYED_ID, kind: held.grudge.kind, ...spot }] : own;
 }

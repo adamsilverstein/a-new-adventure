@@ -667,8 +667,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				watchful = seals === 0 || danger < ALARM.joinsFrom;
 				// Not for the heir it felled, as in `thiefHere`.
-				const grudge = save.grudge && save.grudge.generation < save.generation ? save.grudge : undefined;
-				const spawns = room ? spawnsIn(room, stateId, danger, save.seed, grudge) : [];
+				const held = save.grudge && save.grudge.generation < save.generation ? save : undefined;
+				const spawns = room ? spawnsIn(room, stateId, danger, save.seed, held) : [];
 				const thief = thiefHere(roomId, spawns);
 				for (const s of spawns) {
 					if (s.kind === 'guardian') continue;

@@ -156,6 +156,11 @@ describe('forest set B base layouts', () => {
 		for (const id of ['sunken-path', 'old-shrine', 'stag-approach', 'seal-stone']) expect(room(id).states.base.spawns, id).toEqual([]);
 	});
 
+	it('an heir who walks straight up the stag approach passes the end of the log', () => {
+		const log = room('stag-approach').states.base.blocks.find((b) => b.id === 'fallen-log')!;
+		expect(rectDistance(log, { x: 0, z: log.z })).toBeGreaterThan(HEIR_RADIUS + 0.1);
+	});
+
 	it('puts casters in hunter-blind out of reach of anything but a dash or a spell', () => {
 		const r = room('hunter-blind');
 		for (const s of r.states.base.spawns.filter((x) => x.kind === 'caster')) {

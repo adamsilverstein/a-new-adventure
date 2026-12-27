@@ -122,6 +122,12 @@ for (const view of PHONES) {
 			test("the Talk chip keeps off Old Tollan at the deck's foot", async ({ page }) => {
 				await boot(page, `talk-${label(view, textScale)}`, textScale, 'room=ruined-bridge');
 				await page.waitForFunction(() => (window.__game as unknown as Hook).guardian?.state === 'guard');
+				// With one thing in reach a phone shows no chip (#703), so there is a second.
+				await page.evaluate(() => {
+					const { player, interactables } = (window.__game as unknown as { ctx: { entities: { player: { position: { x: number; z: number } }; interactables: { add(i: unknown): void } } } }).ctx.entities;
+					const { x, z } = player.position;
+					interactables.add({ id: 'test:second', roomId: 'ruined-bridge', radius: 9, prompt: 'prompt.open', position: () => ({ x: x + 6, y: 0, z }), enabled: () => true, interact: () => {} });
+				});
 				await expect(page.locator('#hud-interact')).toBeVisible();
 				await settled(page);
 				if (textScale === 2) await shoot(page, `${label(view, textScale)}-talk`);

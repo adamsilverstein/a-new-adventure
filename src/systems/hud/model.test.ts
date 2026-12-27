@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
@@ -42,6 +42,21 @@ describe('capOffHeir (#665)', () => {
 		expect(at(capOffHeir(cap, heir, [hearts], screen, 4, 8))!.top).toBeGreaterThanOrEqual(hearts.bottom);
 		const walls = [hearts, { left: 0, right: 424, top: 100, bottom: 232 }, { left: 456, right: 844, top: 100, bottom: 232 }];
 		expect(at(capOffHeir(cap, heir, walls, screen, 4, 8))!.top).toBe(heir.bottom + 4);
+	});
+});
+
+describe('showsPrompt (#703)', () => {
+	const chest = { fight: false, touch: false, labelled: false, inReach: 1 };
+
+	it('is up for a key or a pad, and on touch only with words or a choice', () => {
+		expect(showsPrompt(chest)).toBe(true);
+		expect(showsPrompt({ ...chest, touch: true })).toBe(false);
+		expect(showsPrompt({ ...chest, touch: true, labelled: true })).toBe(true);
+		expect(showsPrompt({ ...chest, touch: true, inReach: 2 })).toBe(true);
+	});
+
+	it('is never up in a fight', () => {
+		for (const touch of [true, false]) expect(showsPrompt({ fight: true, touch, labelled: true, inReach: 2 })).toBe(false);
 	});
 });
 

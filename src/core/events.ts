@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush' | 'ebb' | 'traveller';
+export type SurpriseKind = 'ambush' | 'ebb' | 'traveller' | 'runaway';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
@@ -119,15 +119,15 @@ export interface GameEvents {
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
 	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
-	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. */
-	'river:drained': { roomId: RoomId; drained: boolean };
+	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. `gold`: the sources of the coins on `bed` that are the river's own, and go with it; loot/ keeps all others for the family. */
+	'river:drained': { roomId: RoomId; drained: boolean; bed?: { x0: number; x1: number; z0: number; z1: number }; gold?: readonly string[] };
 
 	// Loot, bank, relics (owner: loot/)
 	/** Request: `value` coins fall here, for the heir to pick up. */
 	'loot:give': { value: number; position: Vec3; sourceId: string };
 	/** Request: lay coins down, each pile where it is, or throw it to land about `to`. `settle`: seconds before they fly to the heir. */
 	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number; to?: { x: number; z: number } }[]; settle: number };
-	/** Request: whatever coins lie in here are gone for good. */
+	/** Request: the river takes this stretch of its bed back. Its own coins there (see `river:drained`) are gone for good, and all others are left on the bank. */
 	'loot:wash': { x0: number; x1: number; z0: number; z1: number };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };

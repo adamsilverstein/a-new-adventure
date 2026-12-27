@@ -7,6 +7,7 @@ interface Hook {
 	currentRoom: string;
 	enemies: { id: string }[];
 	world: { doors: { id: string; blocked: boolean }[] };
+	hud: { teach: { held: boolean } };
 	surprise: { ambush: { wave: number } | null; done: boolean };
 	ctx: { kingdom: { update(fn: (s: { systems: Record<string, unknown> }) => void): void }; entities: { player: { teleport(p: object): void } } };
 	do(action: string, ...args: unknown[]): unknown;
@@ -33,10 +34,15 @@ test('an ambush shuts the doors on a cleared room, and opens them when both wave
 	});
 	expect((await look(page)).shut).toBe(false);
 	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: 3.5, y: 0, z: 2.5 }));
+	// The hints leave the hedge to the eyes in it, and come back once the first enemies are down.
+	const held = () => page.evaluate(() => (window.__game as unknown as Hook).hud.teach.held);
+	expect(await held()).toBe(false);
+	await expect.poll(held).toBe(true);
 	await expect.poll(async () => (await look(page)).shut).toBe(true);
 	for (const wave of [0, 1]) {
 		await expect.poll(async () => (await look(page)).foes).toBeGreaterThan(0);
 		expect(await look(page)).toMatchObject({ shut: true, wave });
+		await expect.poll(held).toBe(false);
 		await page.evaluate(() => (window.__game as unknown as Hook).do('clearEnemies'));
 	}
 	await expect.poll(async () => (await look(page)).shut).toBe(false);

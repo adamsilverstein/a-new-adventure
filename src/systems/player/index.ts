@@ -7,10 +7,10 @@ import type { Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
-import { FALLEN_LENGTH, fallWay } from './fall-way';
+import { FALLEN_LENGTH, THROWN_MOST, fallWay } from './fall-way';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
-import { BODY_CENTRE, HeirVisual } from './visual';
+import { BODY_CENTRE, FALLS_IN, HeirVisual } from './visual';
 
 const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
@@ -43,6 +43,9 @@ export function createPlayerSystem(): GameSystem {
 	const mouseAim = new MouseAim();
 	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
+	/** How far an heir struck down in water is thrown to the bank, and the seconds of it left. */
+	let thrownBy: Vec2 = { x: 0, z: 0 };
+	let thrownFor = 0;
 	/** Id of the cinematic holding the heir still, or null. Input is ignored until it ends. */
 	let cinematic: string | null = null;
 	/** A generation card is up (#479): input is ignored, so nothing pressed there acts unseen behind it. */
@@ -89,13 +92,13 @@ export function createPlayerSystem(): GameSystem {
 		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
 	}
 
-	function moveBy(delta: Vec2): void {
+	function moveBy(delta: Vec2, past = motor.dashing): void {
 		if (!collider || !controller) {
 			root.position.x += delta.x;
 			root.position.z += delta.z;
 			return;
 		}
-		const solid = motor.dashing ? Layer.static : Layer.static | Layer.breakable | Layer.enemy;
+		const solid = past ? Layer.static : Layer.static | Layer.breakable | Layer.enemy;
 		controller.computeColliderMovement(collider, { x: delta.x, y: 0, z: delta.z }, ctx.physics.rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, solid));
 		const m = controller.computedMovement();
 		const t = collider.translation();
@@ -115,18 +118,23 @@ export function createPlayerSystem(): GameSystem {
 		});
 	}
 
-	/** Clear floor from the heir that way, up to a body's length. */
-	function openFloor(way: Vec2): number {
+	/** How far it is to a wall that way, from a spot near the heir, up to a throw and a body's length. */
+	function openFloor(way: Vec2, from: Vec2): number {
 		const { rapier, world } = ctx.physics;
-		const ray = new rapier.Ray({ x: root.position.x, y: 0.4, z: root.position.z }, flat(way));
-		const hit = world.castRay(ray, FALLEN_LENGTH, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
-		return hit?.timeOfImpact ?? FALLEN_LENGTH;
+		const most = FALLEN_LENGTH + THROWN_MOST;
+		const ray = new rapier.Ray({ x: root.position.x + from.x, y: 0.4, z: root.position.z + from.z }, flat(way));
+		const hit = world.castRay(ray, most, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static | Layer.breakable));
+		return hit?.timeOfImpact ?? most;
 	}
 
 	function drop(): void {
 		const near = ctx.entities.damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === ctx.entities.currentRoomId);
 		const others = near.map((d) => ({ x: d.position().x - root.position.x, z: d.position().z - root.position.z, radius: d.radius }));
-		const way = fallWay(handle.facing, openFloor, others);
+		const { dry } = ctx.entities;
+		const at = { x: root.position.x, z: root.position.z };
+		const { way, thrown } = fallWay(handle.facing, openFloor, others, (x, z) => dry?.(at.x + x, at.z + z) ?? true);
+		thrownBy = thrown;
+		thrownFor = Math.hypot(thrown.x, thrown.z) > 0 ? FALLS_IN : 0;
 		handle.facing.set(way.x, 0, way.z);
 		visual.dead = true;
 	}
@@ -195,6 +203,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
+				thrownFor = 0;
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
@@ -276,6 +285,11 @@ export function createPlayerSystem(): GameSystem {
 		update(dt) {
 			prev.copy(curr);
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
+			if (thrownFor > 0) {
+				const part = Math.min(thrownFor, dt) / FALLS_IN;
+				thrownFor -= dt;
+				moveBy({ x: thrownBy.x * part, z: thrownBy.z * part }, true);
+			}
 			if (!handle.controllable || cinematic || card) {
 				curr.copy(root.position);
 				return;

@@ -20,7 +20,7 @@ const OVER_TIME = 0.4;
  */
 const LIFT_UNITS = -60000;
 /** Game seconds a dying heir takes to reach the ground, and then the cape. Both are seen at a quarter of the speed. */
-const FALLS_IN = 0.18;
+export const FALLS_IN = 0.18;
 const CAPE_SETTLES = 0.24;
 /** How far the cape billows, radians. */
 const CAPE_LIFT = 0.9;

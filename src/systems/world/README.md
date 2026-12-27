@@ -8,7 +8,7 @@ Greybox village (family house, a few streets) and 8 linked rooms, doors and tran
 |---|---|
 | Emits | `room:entered` (with `spawn`), `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `fx:impact` + `fx:shake` (heir fell into a pit), `block:broken`, `door:unsealed`, `waystone:lit`, `waystone:travel` (E at a lit stone) |
 | Consumes | `run:started` (enter the start room), `settings:changed` (colour-safe palette), `cinematic:started` / `cinematic:ended` (hide door-tell labels and edge pins), `seal:broken` (unseal doors, light waystones), `block:break` (drop a plank), `waystone:travel` (move the heir), `magic:changed` (`mods.revealRadius`, the lantern moth), `goal:point` (draw or put away the goal's star) |
-| Writes | `ctx.entities.currentRoomId`, `ctx.run.roomsVisited`, `kingdom.room(id).visited` and `.cleared`, `kingdom.waystones`, breakable damageables, chest and waystone interactables, static colliders |
+| Writes | `ctx.entities.currentRoomId` and `.dry`, `ctx.run.roomsVisited`, `kingdom.room(id).visited` and `.cleared`, `kingdom.waystones`, breakable damageables, chest and waystone interactables, static colliders |
 | Reads | `kingdom.room(id).stateId` / `.changedInGeneration` (chosen by generation/), `kingdom.inheritedChest.opened`, `ctx.entities.player` (doors, pits) |
 
 ## Room graph

@@ -50,7 +50,6 @@ async function steer(page: Page, room: string, x: number, z: number): Promise<vo
 }
 
 test('walk from the village through the north gate to ember-hollow', async ({ page }) => {
-	test.setTimeout(60_000);
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	// No WebGL: software GL draws these rooms at a frame or two a second, too slow to steer by.

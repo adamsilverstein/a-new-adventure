@@ -28,6 +28,8 @@ import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './way
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
 const WADE_EVERY = 0.4;
+/** How far round the heir the grass leans in before a surprise, metres. */
+const LEAN_REACH = 9;
 /** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
 const AHEAD_MS = 1;
 /** How long the castle gate's line stays, ms: two sentences. */
@@ -265,6 +267,10 @@ export function createWorldSystem(): GameSystem {
 			stand(p.x, p.z, e.radius, 0, 0, e.aim?.() ?? null);
 		}
 		bodies.length = n;
+		if (leaning > 0 && heir && !reducedMotion) {
+			leaning -= gameDt;
+			living?.blast(heir.position, LEAN_REACH, -0.8);
+		}
 		living?.step(dt, gameDt, bodies);
 		// Whoever wades leaves rings behind them. Held still for reduced motion.
 		wading -= dt;
@@ -273,6 +279,9 @@ export function createWorldSystem(): GameSystem {
 			for (const b of bodies) stream.touch(b.x, b.z, b.r);
 		}
 	}
+
+	/** The grass leaning in on the heir before a surprise, and the seconds left of it. */
+	let leaning = 0;
 
 	/** What the game's own events do to the grass. Nothing here changes combat or movement. */
 	function listenForGrass(c: GameContext): void {
@@ -287,6 +296,8 @@ export function createWorldSystem(): GameSystem {
 		const splash = ({ x, z }: { x: number; z: number }, strength: number) => reducedMotion || built?.stream?.touch(x, z, strength);
 		c.bus.on('player:fell', ({ position }) => splash(position, 1.4));
 		c.bus.on('fx:impact', ({ position, strength }) => splash(position, 0.6 + strength));
+		c.bus.on('surprise:warned', ({ seconds }) => (leaning = seconds));
+		c.bus.on('room:exited', () => (leaning = 0));
 		c.bus.on('loot:dropped', ({ position }) => built?.living?.bare(position, 0.6));
 		c.bus.on('relic:dropped', ({ position }) => built?.living?.bare(position, 1));
 		c.bus.on('quality:changed', ({ level }) => {

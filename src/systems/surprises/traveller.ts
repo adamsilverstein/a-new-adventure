@@ -218,9 +218,10 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		if (!near(h.at, TRAVELLER.greet)) return;
 		h.said = true;
 		r.repaid = generation();
-		ctx.kingdom.save();
 		say('traveller.purse', h.at, 2.2, 5000, true, { name: r.heir });
 		ctx.bus.emit('loot:give', { value: TRAVELLER.purse, position: { x: h.at.x, y: 1.1, z: h.at.z }, sourceId: 'surprise:traveller' });
+		// With the coins counted in: a reload now can't find the promise kept and the purse gone.
+		ctx.kingdom.save();
 	}
 
 	return {

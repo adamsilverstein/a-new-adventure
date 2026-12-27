@@ -51,10 +51,10 @@ describe('FloatText', () => {
 	afterEach(() => vi.unstubAllGlobals());
 
 	/** Where a line 200 px wide lands on a 1000 by 600 screen when it is put `above` a body at the origin. */
-	const shown = (above: number, x = 0) => {
+	const shown = (above: number, x = 0, hud: { left: number; top: number; right: number; bottom: number }[] = []) => {
 		const made: { style: { left?: string; top?: string } }[] = [];
 		const element = () => {
-			const el = { style: {}, clientWidth: 1000, clientHeight: 600, offsetWidth: 200, offsetHeight: 40, setAttribute() {}, appendChild() {}, remove() {} };
+			const el = { style: {}, clientWidth: 1000, clientHeight: 600, offsetWidth: 200, offsetHeight: 40, setAttribute() {}, appendChild() {}, remove() {}, getBoundingClientRect: () => ({ left: 0, top: 0 }), querySelectorAll: () => hud.map((b) => ({ getBoundingClientRect: () => ({ ...b, width: b.right - b.left, height: b.bottom - b.top }) })) };
 			made.push(el);
 			return el;
 		};
@@ -78,5 +78,14 @@ describe('FloatText', () => {
 		expect(shown(4.6).x).toBeGreaterThanOrEqual(660);
 		expect(shown(4.6, 2).x).toBeLessThanOrEqual(500 + 128 - 160);
 		expect(shown(4.6).y).toBeGreaterThan(60);
+	});
+
+	it('keeps off the hearts and the generation: the other side, or under the body', () => {
+		const right = { left: 600, top: 0, right: 1000, bottom: 300 };
+		const left = { left: 0, top: 0, right: 400, bottom: 300 };
+		expect(shown(4.6, 0, [right]).x).toBeLessThanOrEqual(340);
+		const under = shown(4.6, 0, [right, left]);
+		expect(under.x).toBeCloseTo(500);
+		expect(under.y).toBeGreaterThan(300);
 	});
 });

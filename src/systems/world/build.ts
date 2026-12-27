@@ -92,7 +92,7 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin, and no label until they walk away from it: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs: exit markers, edge pins and door labels hide. */
+	/** True while a cinematic runs or an heir lies fallen: exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;

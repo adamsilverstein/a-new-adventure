@@ -140,7 +140,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
-				inCinematic: () => cinematics.size > 0,
+				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on,
 				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),

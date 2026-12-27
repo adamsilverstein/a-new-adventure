@@ -186,6 +186,10 @@ export function createHudSystem(): GameSystem {
 	let lastGen = '';
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
+	/** How much colour had left the picture when hud.css was last told. */
+	let drained = 0;
+	/** Real seconds since the heir fell, or -1. */
+	let fallTime = -1;
 	let noteLeft = 0;
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
@@ -444,6 +448,15 @@ export function createHudSystem(): GameSystem {
 			showChronicle(null);
 			showTurn(null);
 		}
+	}
+
+	/** "<heir> has fallen", then the dark behind it, on whichever half of the screen the heir isn't. */
+	function drawFall(): void {
+		const { words, dark } = ctx.time.fall;
+		const at = ctx.entities.player?.position;
+		if (words === 0 && at) death.dataset.side = projected.set(at.x, 0, at.z).project(ctx.camera).y < -0.1 ? 'top' : 'bottom';
+		veil.style.setProperty('--words', words.toFixed(3));
+		veil.style.setProperty('--dark', dark.toFixed(3));
 	}
 
 	function showPrompt(): void {
@@ -783,6 +796,7 @@ export function createHudSystem(): GameSystem {
 				spell.reset();
 				itemEl.hidden = true;
 				closeNote();
+				fallTime = -1;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
 				prompt = 'none';
@@ -813,11 +827,15 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:died', () => {
 				heirDown = true;
 				teach.hide();
+				// Bright paper over a grey world; the whole letter is on the Family tab.
+				closeNote();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
 				death.hidden = false;
 				veil.hidden = false;
 				veil.dataset.mode = 'death';
+				fallTime = 0;
+				drawFall();
 				spoken.now(deathName.textContent);
 			});
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -1066,6 +1084,7 @@ export function createHudSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			spoken.update(realDt);
+			if (ctx.time.fall.drained !== drained) root.style.setProperty('--drained', (drained = ctx.time.fall.drained).toFixed(3));
 			drawHearts();
 			drawPouch();
 			drawBank();
@@ -1093,6 +1112,14 @@ export function createHudSystem(): GameSystem {
 			if (autoContinue) {
 				autoContinue = false;
 				emitContinue();
+			}
+			if (fallTime >= 0) {
+				fallTime += realDt;
+				drawFall();
+				if (fallTime >= CARD_SKIP_AFTER && (pressed || padPressed)) {
+					fallTime = -1;
+					ctx.bus.emit('heir:hurried', {});
+				}
 			}
 			if (prompt === 'shown') {
 				promptTime += realDt;

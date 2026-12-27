@@ -112,7 +112,10 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) render.draw(realDt);
+			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) {
+				render.draw(realDt);
+				for (const system of systems) system.overdraw?.();
+			}
 		},
 	});
 

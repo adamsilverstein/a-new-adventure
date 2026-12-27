@@ -1,15 +1,15 @@
-import { createLights, LIGHT_NAMES } from '@art/lighting';
+import { createLights } from '@art/lighting';
 import { createSky, type Sky } from '@art/look/sky';
 import type { AirLevel } from './quality';
-import { DirectionalLight, NeutralToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
+import { NeutralToneMapping, PerspectiveCamera, Scene, WebGLRenderer } from 'three';
 
 export interface RenderSetup {
 	scene: Scene;
 	camera: PerspectiveCamera;
 	renderer: WebGLRenderer | null;
 	resize(): void;
-	/** Draw at `pixelRatio`, with or without the sun's shadows, with this much atmosphere: the quality step (#460, #573). */
-	setQuality(pixelRatio: number, shadows: boolean, air: AirLevel): void;
+	/** Draw at `pixelRatio`, with or without the sun's shadows, with this much atmosphere: the quality step (#460, #573). What it adds or takes away fades, unless `atOnce`. */
+	setQuality(pixelRatio: number, shadows: boolean, air: AirLevel, atOnce?: boolean): void;
 	/** Draw the game's frame, with its light and air. Does nothing without a renderer. */
 	draw(realDt: number): void;
 }
@@ -58,20 +58,11 @@ export function createRenderSetup(container: HTMLElement, enabled: boolean, forc
 	resize();
 	window.addEventListener('resize', resize);
 
-	const setQuality = (pixelRatio: number, shadows: boolean, air: AirLevel) => {
+	const setQuality = (pixelRatio: number, shadows: boolean, air: AirLevel, atOnce = false) => {
 		if (!renderer) return;
-		sky?.setLevel(air);
+		sky?.setLevel(air, shadows, atOnce);
 		// Keeps the drawing-buffer size in step with the CSS size.
 		renderer.setPixelRatio(pixelRatio);
-		// By value, never by turning the shadow map or the sun's `castShadow` off: three would rebuild every
-		// material's shader at once, a long stop on just the machines that are already slow.
-		const sun = scene.getObjectByName(LIGHT_NAMES.sun);
-		if (sun instanceof DirectionalLight) {
-			sun.shadow.intensity = shadows ? 1 : 0;
-			sun.shadow.autoUpdate = shadows;
-			// The shaders look the map up at any strength, so there has to be one, even where the game opens on this step.
-			if (!shadows && !sun.shadow.map) sun.shadow.needsUpdate = true;
-		}
 	};
 
 	return { scene, camera, renderer, resize, setQuality, draw: (realDt) => sky?.draw(realDt) };

@@ -277,3 +277,66 @@ test('a shove back towards the door the heir came in by never throws them out; h
 	expect(after).toBe('pot-corridor');
 	expect(errors).toEqual([]);
 });
+
+test('an exit arrow never lies on the heir or under a line, on a phone, near an exit on any side (#702)', async ({ page }) => {
+	test.setTimeout(120_000);
+	await bootGame(page, 'exit-arrow-heir', 'renderer=none');
+	await page.evaluate(() => (window.__game as Any).do('setSettings', { damageTaken: 0 }));
+	const shown = new Set<string>();
+	for (const [width, height] of [[844, 390], [568, 320]] as const) {
+		await page.setViewportSize({ width, height });
+		for (const room of ['guardian-glade', 'forest-edge', 'mossy-bridge', 'well-yard']) {
+			const seen = await page.evaluate(async (room) => {
+				const g = window.__game as Any;
+				const cam = g.ctx.camera;
+				const frames = async (n: number) => {
+					for (let i = 0; i < n; i++) await new Promise(requestAnimationFrame);
+				};
+				g.do('enterRoom', room);
+				g.do('clearEnemies');
+				// A line at the foot of the screen lifts the arrows, onto an heir by the south door.
+				g.emit('bark:show', { id: 'x', text: 'The old road runs north from here, past the stones and the bridge, to the glade.', speaker: null, position: null, durationMs: 600000, channel: 'chronicle' });
+				for (let i = 0; i < 1800 && g.cinematic; i++) g.step(1);
+				g.ctx.time.speed = 0;
+				const at = g.ctx.entities.player.position.clone();
+				const px = (x: number, y: number, z: number) => {
+					const v = at.clone().set(x, y, z).project(cam);
+					return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+				};
+				const out: { side: string; back: number; shown: boolean; gap: number; overLine: boolean }[] = [];
+				for (const d of g.world.doors) {
+					const marker = g.ctx.scene.getObjectByName(`exit-marker:${d.id}`);
+					const pin = g.ctx.scene.getObjectByName(`exit-pin:${d.id}`);
+					if (!marker || !pin) continue;
+					const door = marker.getWorldPosition(at.clone());
+					const inner = marker.getObjectByName('exit-anchor').getWorldPosition(at.clone()).sub(door).setY(0).normalize();
+					for (let back = 1.5; back < 15; back += 0.5) {
+						g.ctx.entities.player.teleport({ x: door.x + inner.x * back, y: 0, z: door.z + inner.z * back });
+						await frames(3);
+						if (!pin.visible) {
+							out.push({ side: d.id, back, shown: false, gap: Infinity, overLine: false });
+							continue;
+						}
+						const p = g.playerPosition;
+						const c = pin.getWorldPosition(at.clone());
+						const [foot, head, mark] = [px(p.x, 0, p.z), px(p.x, 1.8, p.z), px(c.x, c.y, c.z)];
+						// From the arrow's middle to the heir's outline.
+						const gap = Math.hypot(Math.max(0, Math.abs(mark.x - foot.x) - 8), Math.max(0, head.y - mark.y, mark.y - foot.y));
+						const lines = [...document.querySelectorAll('.hud-toasts > *')].map((e) => e.getBoundingClientRect());
+						const overLine = lines.some((l) => l.height > 0 && mark.x > l.left && mark.x < l.right && mark.y + 13 > l.top && mark.y - 13 < l.bottom);
+						out.push({ side: d.id, back, shown: true, gap, overLine });
+					}
+				}
+				g.ctx.time.speed = 1;
+				return out;
+			}, room);
+			for (const s of seen) {
+				if (!s.shown) continue;
+				shown.add(s.side);
+				expect(s.gap, `${room} ${s.side}, ${s.back} m from the door, at ${width}x${height}`).toBeGreaterThan(14);
+				expect(s.overLine, `${room} ${s.side}, ${s.back} m from the door, at ${width}x${height}: under the line`).toBe(false);
+			}
+		}
+	}
+	expect([...shown].sort()).toEqual(['east', 'north', 'south', 'west']);
+});

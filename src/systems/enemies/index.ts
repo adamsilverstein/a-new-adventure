@@ -294,9 +294,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null && Math.hypot(s.homeX - heir.x, s.homeZ - heir.z) > SWARM.aggro) s.alarmed = Math.max(s.alarmed, 0.1);
 	}
 
-	/** A blow from a hammered button, at a rusher, in a family that has broken a seal. */
+	/** A blow from a hammered button, at a rusher outside the village, in a family that has broken a seal. */
 	function mashed(b: Brain, hit: HitInfo): boolean {
 		if (b.kind !== 'rusher' || hit.attackerId !== 'player' || hit.dashStrike || pressGap > SPRING.quick) return false;
+		const room = ctx.entities.currentRoomId;
+		if (room && areaOf(room) === 'village') return false;
 		return Object.values(ctx.kingdom.get().seals).some((s) => s.broken);
 	}
 

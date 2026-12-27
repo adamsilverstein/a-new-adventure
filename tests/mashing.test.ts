@@ -82,6 +82,13 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 		expect(Math.max(...most)).toBe(1);
 	});
 
+	it('never happens in the village, seal or no seal', () => {
+		for (const room of ['market-street', 'back-alley']) {
+			const style = { ...runIn, room, items: BARE };
+			expect(hitsTaken({ ...style, sealBroken: true }), room).toEqual(hitsTaken(style));
+		}
+	});
+
 	it('leaves a family with no seal alone', () => {
 		expect(meanHits({ ...runIn, room: 'forest-edge', items: BARE })).toBeLessThanOrEqual(0.1);
 	});

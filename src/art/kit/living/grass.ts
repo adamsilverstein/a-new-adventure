@@ -18,6 +18,7 @@ import { fernShape } from '../foliage';
 import { type GroundField, hash2, noise2 } from './field';
 import { groundColour, type GroundLook } from './ground';
 import { type Trample, TRAMPLED } from './trample';
+import { WAVE, WAVE_GLSL } from './wave';
 
 /**
  * Grass, flowers and ferns that move: tufts of a few broad blades, instanced,
@@ -153,6 +154,7 @@ uniform sampler2D trampleMap;
 uniform sampler2D mownMap;
 uniform vec4 trampleArea;
 ${WIND_GLSL}
+${WAVE_GLSL}
 `;
 
 /** Runs first in main(): works out where this corner goes and what colour it is. */
@@ -171,6 +173,8 @@ const BEND = /* glsl */ `
 	// Bend as a share of the blade's own length: more up the blade than at its foot.
 	vec2 bend = outward * stalk.z * (1.0 + trampled.z) + windDir * (0.1 * windStrength + gust * 0.62) + vec2(-windDir.y, windDir.x) * shiver;
 	bend = bend * (1.0 - 0.6 * min(1.0, length(pushed))) + pushed * 1.15;
+	vec2 waved = waveLean(place.xy) * windStrength;
+	bend = bend * (1.0 - 0.6 * length(waved)) + waved * 1.15;
 	float bent = min(1.25, length(bend));
 	bend *= bent / max(length(bend), 1e-4);
 	float c = cos(place.z);
@@ -184,8 +188,8 @@ const BEND = /* glsl */ `
 	grassAt.y += tall * grassUp * (1.0 - 0.42 * bent * bent * grassUp);
 	grassAt = mix(vec3(place.x, 0.0, place.y), grassAt, shown);
 	vColor = vec4(mix(rootColour, tipColour, color.b * (0.35 + 0.65 * trampled.w)) * color.r, 1.0);
-	// The crest of a gust turns the blades' pale sides up.
-	vColor.rgb *= 1.0 + gust * 0.42 * grassUp;
+	// The crest of a gust, or a wave running out, turns the blades' pale sides up.
+	vColor.rgb *= 1.0 + max(gust * 0.42, length(waved) * 0.6) * grassUp;
 	// So does being laid over, and fresh-cut stubble is paler still: a trail and a mown arc both show from above.
 	vColor.rgb *= 1.0 + 0.75 * trampled.z * min(1.0, length(pushed)) * grassUp;
 	vColor.rgb = mix(vColor.rgb, vec3(0.62, 0.68, 0.24), 0.75 * smoothstep(0.35, 0.8, mown) * (0.4 + 0.6 * grassUp));
@@ -205,7 +209,7 @@ function grassMaterial(): MeshLambertMaterial {
 	withAir(m, 'ground');
 	m.onBeforeCompile = (shader) => {
 		joinAtmosphere(m, shader);
-		Object.assign(shader.uniforms, WIND, TRAMPLED);
+		Object.assign(shader.uniforms, WIND, WAVE, TRAMPLED);
 		shader.vertexShader = shader.vertexShader
 			.replace('#include <common>', `#include <common>\n${VERTEX}`)
 			.replace('#include <color_vertex>', BEND)

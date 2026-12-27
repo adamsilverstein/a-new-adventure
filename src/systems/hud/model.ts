@@ -261,6 +261,16 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+/** The middle and top of a box of this size at the head of the screen: between the top corners where it fits there, else under them. */
+export function headSpot(size: { width: number; height: number }, corners: ScreenRect[], width: number, edge: number, gap: number): { x: number; y: number } {
+	const top = corners.filter((c) => c.top < edge + size.height);
+	const left = Math.max(edge, ...top.filter((c) => (c.left + c.right) / 2 < width / 2).map((c) => c.right + gap));
+	const right = Math.min(width - edge, ...top.filter((c) => (c.left + c.right) / 2 >= width / 2).map((c) => c.left - gap));
+	if (right - left >= size.width) return { x: Math.min(right - size.width / 2, Math.max(left + size.width / 2, width / 2)), y: edge };
+	const x = width / 2;
+	return { x, y: clearBelow(x - size.width / 2, x + size.width / 2, corners, edge, gap) };
+}
+
 /** Where the ancestor's letter stands (#634). */
 export interface LetterPlace {
 	at: 'foot' | 'head';

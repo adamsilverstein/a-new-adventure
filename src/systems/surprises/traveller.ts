@@ -67,7 +67,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	const generation = () => ctx.kingdom.get().generation;
 
 	function say(key: string, at: Spot, height: number, durationMs: number, own = true, params: Record<string, string> = {}): void {
-		ctx.bus.emit('bark:show', { id: key, text: t(key, params), speaker: own ? t('story.npc.traveller') : null, position: { x: at.x, y: height, z: at.z }, durationMs, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: key, text: t(key, params), speaker: own ? t('story.npc.traveller') : null, position: { x: at.x, y: height, z: at.z }, durationMs, channel: 'bark', bothInSight: true });
 	}
 
 	function build(roomId: RoomId, kind: Here['kind'], at: Spot, facing: number): Here {
@@ -176,8 +176,10 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		here.rising = TRAVELLER.rise;
 		here.said = true;
 		const player = ctx.entities.player;
+		// Knees and boots as well: a bush between them and the camera hid both to the waist.
+		const low = [r, ...(player ? [player.position] : [])].map(({ x, z }) => ({ x, y: 0.25, z }));
 		if (player) player.facing.set(r.x - player.position.x, 0, r.z - player.position.z).normalize();
-		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: r.x, y: 0.8, z: r.z }, distance: TRAVELLER.close.distance, pitchDeg: TRAVELLER.close.pitchDeg, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
+		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: r.x, y: 0.8, z: r.z }, distance: TRAVELLER.close.distance, pitchDeg: TRAVELLER.close.pitchDeg, sight: low, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
 		ctx.bus.emit('fx:sound', { cue: 'heal', position: { x: r.x, y: 0.8, z: r.z } });
 	}
 

@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, headSpot, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -471,5 +471,21 @@ describe('placeLetter', () => {
 		const hidden = placeLetter(start, FRAME, () => false);
 		expect(play(LETTER_RETURN_SECONDS - 0.05, () => true, hidden).last.shown).toBe(false);
 		for (const end of ['foot', 'head']) expect(play(LETTER_RETURN_SECONDS * 2 + 0.1, (at) => at === end, hidden).last).toMatchObject({ at: end, shown: true });
+	});
+});
+
+describe('headSpot', () => {
+	const corners = [
+		{ left: 0, top: 0, right: 270, bottom: 60 },
+		{ left: 750, top: 0, right: 844, bottom: 55 },
+	];
+
+	it('is centred between the top corners, slid off a corner it would touch', () => {
+		expect(headSpot({ width: 300, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 425, y: 12 });
+		expect(headSpot({ width: 200, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 422, y: 12 });
+	});
+
+	it('is under the corners where they leave no room', () => {
+		expect(headSpot({ width: 520, height: 75 }, corners, 844, 12, 5)).toEqual({ x: 422, y: 65 });
 	});
 });

@@ -191,6 +191,8 @@ export function createHudSystem(): GameSystem {
 	/** Real seconds since the heir fell, or -1. */
 	let fallTime = -1;
 	let noteLeft = 0;
+	/** A close-up of the heir on their knees: the controls panel leaves them the picture. */
+	let kneeling = false;
 	let notePlace: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
@@ -360,15 +362,18 @@ export function createHudSystem(): GameSystem {
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
 		const { player, currentRoomId, damageables } = ctx.entities;
 		const bodies = [...(player ? [{ at: player.position, radius: 0.4 }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: d.radius }))];
-		return bodies.map(({ at, radius }) => {
-			const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
-			const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
-			const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
-			const bottom = y(projected);
-			const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
-			const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
-			return { left: middle - half, right: middle + half, top, bottom };
-		});
+		return bodies.map(({ at, radius }) => bodyBox(at, radius, rect));
+	}
+
+	/** Somebody standing at `at`, as they are on screen. */
+	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect): ScreenRect {
+		const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
+		const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
+		const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
+		const bottom = y(projected);
+		const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
+		const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
+		return { left: middle - half, right: middle + half, top, bottom };
 	}
 
 	/**
@@ -677,7 +682,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded;
+		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling;
 		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
@@ -890,13 +895,16 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight }) => {
 				if (channel === 'chronicle') {
 					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
 					else pendingChronicle = text;
-				} else barks.show(text, speaker, position, durationMs, id);
+				} else barks.show(text, speaker, position, durationMs, id, bothInSight);
 				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
 			});
+			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
+			c.bus.on('cinematic:ended', () => (kneeling = false));
+			c.bus.on('run:started', () => (kneeling = false));
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
@@ -1152,7 +1160,10 @@ export function createHudSystem(): GameSystem {
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();
 			const clear = `.hud-tl, .hud-tr, [data-keep-clear="true"]${named ? `, ${named}` : ''}`;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'), (at) => {
+				const who = at ?? ctx.entities.player?.position;
+				return who ? bodyBox(who, 0.4, rect) : null;
+			});
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

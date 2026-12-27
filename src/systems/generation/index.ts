@@ -5,7 +5,7 @@ import { FALL_SECONDS, FALL_SLOW } from '@core/fall';
 import { registerStrings, t } from '@core/strings';
 import type { Grudge, HeirGift, RegionEvent } from '@core/kingdom';
 import type { HeirLook, RoomId } from '@core/types';
-import { ROOMS, changeableRooms, spawnsIn, thiefSpawn } from '../world/rooms';
+import { ROOMS, changeableRooms, settleGrudge, spawnsIn, wearerFor } from '../world/rooms';
 import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
 import { grudgeAfter, killerId } from './grudge';
 import { createHome, HOME_STRINGS } from './home';
@@ -161,12 +161,19 @@ export function createGenerationSystem(): GameSystem {
 		handoffAt = ctx.time.elapsed + HANDOFF_DELAY_S;
 	}
 
+	/** The one that felled this heir stood where nobody can walk, so somebody must have the cape whatever its room turns into (#725). */
+	let stoodOff = false;
+
 	/** Whoever felled the heir keeps their cape (#638). Before the letter is written, so it can say who. */
 	function holdGrudge(roomId: RoomId, sourceId: string): void {
 		const save = ctx.kingdom.get();
 		const names = (slice.grudgeNames ??= []);
-		const next = grudgeAfter(save, { roomId, area: ROOMS[roomId]?.area, sourceId, kind: ctx.entities.damageables.get(killerId(sourceId))?.subkind }, names);
+		const room = ROOMS[roomId];
+		const stateId = save.rooms[roomId]?.stateId ?? 'base';
+		const wearer = room && wearerFor(room, stateId, spawnsIn(room, stateId, dangerLevel(save), save.seed), killerId(sourceId).slice(roomId.length + 1));
+		const next = grudgeAfter(save, { roomId, area: room?.area, sourceId, wearer, kind: ctx.entities.damageables.get(killerId(sourceId))?.subkind }, names);
 		if (next === (save.grudge ?? null)) return;
+		stoodOff = !!wearer;
 		if (next) names.push(next.name);
 		setGrudge(next);
 	}
@@ -199,8 +206,10 @@ export function createGenerationSystem(): GameSystem {
 		const den = held && ROOMS[held.roomId];
 		if (held) {
 			const stateId = [...changes, ...turn].filter((c) => c.roomId === held.roomId).at(-1)?.stateId ?? save.rooms[held.roomId]?.stateId ?? 'base';
-			if (!den || !thiefSpawn(held, spawnsIn(den, stateId, dangerLevel(save), save.seed, save))) setGrudge(null);
+			const next = den ? settleGrudge(held, den, stateId, dangerLevel(save), save.seed, save.systems, stoodOff) : null;
+			if (next !== held) setGrudge(next);
 		}
+		stoodOff = false;
 		// Only this heir's own: an older one has been told already.
 		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins: ctx.run.pouch > 0 } : undefined;
 		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).

@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush' | 'ebb';
+export type SurpriseKind = 'ambush' | 'ebb' | 'traveller';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
@@ -53,6 +53,9 @@ export interface GameEvents {
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
 	/** A request any system may make: combat/ heals the heir by `amount` hearts, up to their max, and sends player:healed if that changed anything. */
 	'heal:request': { amount: number; sourceId: string };
+	/** Request: the heir gives up `hearts` of their own. combat/ takes them and sends `hearts:given`, or does nothing if it would leave less than one. Not a wound: nothing spills or flinches. */
+	'hearts:give': { hearts: number; to: string };
+	'hearts:given': { hearts: number; maxHearts: number; to: string };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };
 	/** Cast pressed while the heir has a spell. A request: magic/ decides whether it fires (cooldown). */
 	'player:cast': { spellId: string; origin: Vec3; direction: Vec3 };
@@ -104,8 +107,8 @@ export interface GameEvents {
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
-	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. */
-	'doors:shut': { roomId: RoomId; shut: boolean };
+	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. `line`: what they answer meanwhile, as a string id. */
+	'doors:shut': { roomId: RoomId; shut: boolean; line?: string };
 
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
@@ -116,8 +119,16 @@ export interface GameEvents {
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
 	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
+	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. */
+	'river:drained': { roomId: RoomId; drained: boolean };
 
 	// Loot, bank, relics (owner: loot/)
+	/** Request: `value` coins fall here, for the heir to pick up. */
+	'loot:give': { value: number; position: Vec3; sourceId: string };
+	/** Request: lay coins down, each pile where it is, or throw it to land about `to`. `settle`: seconds before they fly to the heir. */
+	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number; to?: { x: number; z: number } }[]; settle: number };
+	/** Request: whatever coins lie in here are gone for good. */
+	'loot:wash': { x0: number; x1: number; z0: number; z1: number };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
@@ -164,15 +175,15 @@ export interface GameEvents {
 
 	// Story (owner: story/)
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
-	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. */
-	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle' };
+	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. */
+	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true };
 	/** The line `id` no longer fits what is on screen: hud/ fades it early. */
 	'bark:hide': { id: string };
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
-	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
-	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `pitchDeg`: how far down it looks, instead of the usual 20. `sight`: points besides the heir that scenery must not hide. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pitchDeg?: number; pushMs: number; holdMs: number; skipAfterMs?: number; sight?: readonly Vec3[]; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
 	'cinematic:started': { id: string };
 	/** The heir skipped it: the camera is on its way back from here, and `cinematic:ended` still follows. */
 	'cinematic:skipped': { id: string };

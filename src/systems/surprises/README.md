@@ -1,14 +1,15 @@
 # surprises/
 
-One event in each life that isn't on the map (#588). So far there is one kind, the ambush. The numbers are in `SURPRISE` in [`rules.ts`](rules.ts).
+One event in each life that isn't on the map (#588). There are two kinds here, the ambush and the wounded traveller. The ambush's numbers are in `SURPRISE` in [`rules.ts`](rules.ts), the traveller's in `TRAVELLER` in [`traveller.ts`](traveller.ts).
 
 | | |
 |---|---|
-| Emits | `doors:shut` (world/ drops planks across the open doors, or lifts them), `enemy:reinforce` (enemies/ brings a wave in), `surprise:warned` (world/ leans the grass in), `surprise:called-off` (it came to nothing before the doors slammed), `surprise:started`, `surprise:ended`, `heal:request` (a heart for a win), `bark:show`, `fx:shake`, `fx:impact` |
-| Consumes | `surprise:started`, `room:entered`, `room:exited`, `player:died`, `chest:opened`, `item:granted`, `cinematic:started`, `cinematic:ended`, `generation:started`, `intro:finished`, `run:started`, `enemy:telegraph`, `player:damaged` |
+| Emits | `doors:shut` (world/ drops planks across the open doors, or lifts them), `enemy:reinforce` (enemies/ brings a wave in), `surprise:warned` (world/ leans the grass in), `surprise:called-off` (it came to nothing before the doors slammed), `surprise:started`, `surprise:ended`, `heal:request` (a heart for a win), `hearts:give` (combat/ takes the heart the traveller needs), `loot:give` (the purse), `cinematic:request`, `fx:sound`, `bark:show`, `fx:shake`, `fx:impact` |
+| Consumes | `hearts:given`, `kingdom:reset`, `surprise:started`, `room:entered`, `room:exited`, `player:died`, `chest:opened`, `item:granted`, `cinematic:started`, `cinematic:ended`, `generation:started`, `intro:finished`, `run:started`, `enemy:telegraph`, `player:damaged` |
 | Reads | `world/rooms` data, `ctx.entities` (the heir, and who is left alive), the danger level |
-| Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, and the last one |
+| Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, the last one, and the last traveller met |
 
+- **Which:** `pickSurprise`, by seed and generation: never the kind the family met last, never a traveller for the first heir, and never one while the last still waits with a purse. With only these two kinds that makes them take turns; the weights (an ambush twice as often) start to count with a third.
 - **When:** after 1 to 4 rooms that could hold it, picked by seed and generation, it is armed in every such room until it springs. So it finds every heir who goes on, wherever they go. It never springs in the same room two lives running, and a reload doesn't bring a second one.
 - **Where:** `mayAmbush`: forest and river rooms with nobody living in them, no guardian, no tank, no seal, no stash and nothing being taught.
 - **One big surprise a life:** `surprise:started` for any other event (the river drawing back, ebb/) marks this life's as done, so no ambush follows it. ebb/ does the same the other way round.
@@ -20,6 +21,14 @@ One event in each life that isn't on the map (#588). So far there is one kind, t
 - **The waves:** `AMBUSH_WAVES` in [`world/rooms/ambush.ts`](../world/rooms/ambush.ts), two for each danger level (#569). A new family's second wave waits for the last of the first. From level 1 it is bigger, comes while one of the first still stands, and as many as fit come out of the hedge on the heir's other side. An heir who dashes over a gap in the dread is followed: the next wave picks its places again. They arrive 4.5 to 7 m from the heir where the floor allows (up to 10 m on the other side), out of a hedge that is on screen and not beside a door, and hunt from any distance. Their ids count as added (`isAdded`), so they pay half and don't make the room likelier to change.
 - **No softlock:** the doors open when both waves are beaten, when the heir leaves or dies, when a wave is due and they are under two hearts, after 20 seconds with nobody near or attacking them, and after 90 seconds whatever happens. Both are real seconds, at any game speed, and stop with the pause menu. A reload opens them too.
 
-What it looks like is [`stage.ts`](stage.ts): four instanced draws and one dark overlay, all empty until it springs.
+## The wounded traveller
 
-Debug: `__game.surprise`, `__game.do('armSurprise')` arms it in this room.
+- **Where:** they sit in the room as the heir walks in, on the camera's side of something solid, on dry ground, at least 3 m from doors and from every enemy, those danger adds at any level too, and as near the ways through as that allows (`seatFor` in [`seat.ts`](seat.ts)). Nobody is shut off by them: a way past stays 1.6 m wide, or as wide as the room had there. A room with no such place is passed over. They aren't a damageable, so nothing can hurt them.
+- **Helping** costs one heart, named on the prompt. The prompt shows only once every enemy in the room is down and Use and Attack have been let go of for `still` seconds, so a press meant for the fight buys nothing. An heir who would have less than a whole heart left is told to go on, and keeps what they have.
+- **At once:** the heir kneels, the traveller gets up and thanks them.
+- **The next heir** finds them in the village square with a purse, given once, and hears who stopped. It doesn't matter how the heir who helped died or went home: the promise is saved with the press.
+- **Not helping** costs nothing. The next heir who passes finds a cairn there, and one line. If the room has flooded or grown over since, it is on the nearest ground that is still dry and leaves a way past (`restFor`).
+
+What the ambush looks like is [`stage.ts`](stage.ts): four instanced draws and one dark overlay, all empty until it springs.
+
+Debug: `__game.surprise`, `__game.do('armSurprise')` arms it in this room, `__game.do('seatTraveller')` seats a traveller in it.

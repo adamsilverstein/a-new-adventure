@@ -2,7 +2,8 @@ import { withAir } from '../look/atmosphere';
 import { BackSide, type BufferGeometry, type MeshStandardMaterial } from 'three';
 import { vertexColourMaterial } from '../materials';
 import { child, fisherChild, millerChild } from './children';
-import { elder, ferryman, miller, shopkeeper, widow, woodcutter } from './grownups';
+import { seated } from './seated';
+import { elder, ferryman, miller, shopkeeper, traveller, widow, woodcutter } from './grownups';
 
 /** Every villager's model by role. Feet at y = 0, facing +z, metres. See ../README.md, "Villagers". */
 const MODELS: Record<string, (second: boolean) => BufferGeometry> = {
@@ -13,6 +14,8 @@ const MODELS: Record<string, (second: boolean) => BufferGeometry> = {
 	woodcutter,
 	ferryman,
 	miller,
+	traveller,
+	'traveller-hurt': () => seated(villagerModel('traveller'), 0.84),
 	'miller-child': millerChild,
 	'fisher-child': fisherChild,
 };

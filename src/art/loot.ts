@@ -72,6 +72,19 @@ export function cairnGeometry(): BufferGeometry {
 	return p.build('cairn').geometry;
 }
 
+/** A stranger's grave by the road: a low heap of stones as long as a body, a flat one stood at its head, a scrap of a mustard cloak under them. */
+export function graveGeometry(): BufferGeometry {
+	const p = new Parts(31);
+	const rock = (r: number, at: V3, scale: V3, seed: number) =>
+		p.add(lumpy(new IcosahedronGeometry(r, 1), 0.17, seed), { color: 0x67625e, top: 0xa8a198, at, scale, rot: [0, seed * 1.7, 0], tint: 0.09 });
+	for (let i = 0; i < 6; i++) for (const s of [-1, 1]) rock(0.17 + ((i * 5 + s) % 3) * 0.015, [-0.62 + i * 0.25, 0.07, s * (0.24 - Math.abs(i - 2.5) * 0.02)], [1.1, 0.7, 1], 3 + i * 2 + s);
+	for (let i = 0; i < 5; i++) rock(0.19, [-0.5 + i * 0.25, 0.19 + (i % 2) * 0.02, (i % 2 ? 1 : -1) * 0.05], [1.15, 0.62, 1.1], 20 + i);
+	board(p, 0.4, 0.78, 0.12, { color: 0x6f6a66, top: 0xb4ada4, edge: 0x8c867e, vary: 0.02, at: [-0.86, 0.34, 0], rot: [0.04, 1.2, 0.05] });
+	board(p, 0.3, 0.34, 0.015, { color: 0x9a6c1e, top: 0xd9a640, edge: 0x6a4a18, vary: 0, at: [0.3, 0.1, 0.42], rot: [-1.25, 0.2, 0.1] });
+	p.add(lumpy(new IcosahedronGeometry(0.12, 0), 0.3, 7), { color: PALETTE.leafDark, top: PALETTE.moss, at: [-0.6, 0.16, 0.26], scale: [1.4, 0.5, 1.1] });
+	return p.build('grave').geometry;
+}
+
 /** The family blade in its three metals, point down from a guard at the origin: 0.85 m of steel, gold fittings, a bound grip. */
 export function bladeGeometry(): { steel: BufferGeometry; gold: BufferGeometry; grip: BufferGeometry } {
 	const plain = { color: 0xffffff, tint: 0 };

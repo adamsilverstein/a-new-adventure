@@ -15,7 +15,7 @@ const base: RoomStateDef = {
 		{ id: 'pool', kind: 'water', x: 0, z: -5.6, w: 9, d: 2.4 },
 		{ id: 'tree-nw', kind: 'tree', x: -6, z: -6, w: 1.4, d: 1.4 },
 		{ id: 'tree-ne', kind: 'tree', x: 6, z: -6, w: 1.4, d: 1.4 },
-		{ id: 'tree-w', kind: 'tree', x: -6.2, z: 1.5, w: 1.2, d: 1.2 },
+		{ id: 'tree-w', kind: 'tree', x: -6.2, z: 2.4, w: 1.2, d: 1.2 },
 		{ id: 'tree-e', kind: 'tree', x: 6.2, z: 2.5, w: 1.2, d: 1.2 },
 	],
 	props: [{ id: 'seal-stone', kind: 'seal-stone', x: 0, z: -2 }],
@@ -38,7 +38,7 @@ const overgrown = deriveState(base, {
 	],
 });
 
-/** The family cut the brambles back and lengthened the aisle up to the seal. */
+/** The family cut the brambles back and set more stones along the aisle. */
 const cleared = deriveState(overgrown, {
 	label: 'The family cleared the way to the seal',
 	tell: { kind: 'cleared', label: 'tell.cleared' },
@@ -47,8 +47,9 @@ const cleared = deriveState(overgrown, {
 	deeds: ['smashed', 'fought', 'died'],
 	removeProps: ['bramble-sw', 'bramble-se', 'bramble-w', 'bramble-e'],
 	addBlocks: [
-		{ id: 'aisle-w3', kind: 'rubble', x: -2, z: -0.6, w: 0.6, d: 0.6, h: 0.3 },
-		{ id: 'aisle-e3', kind: 'rubble', x: 2, z: -0.6, w: 0.6, d: 0.6, h: 0.3 },
+		// Between the others, not further on: the way from the seal to the river's door stays open.
+		{ id: 'aisle-w3', kind: 'rubble', x: -2, z: 2.6, w: 0.6, d: 0.6, h: 0.3 },
+		{ id: 'aisle-e3', kind: 'rubble', x: 2, z: 2.6, w: 0.6, d: 0.6, h: 0.3 },
 	],
 });
 

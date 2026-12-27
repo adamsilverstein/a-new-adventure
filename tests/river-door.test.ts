@@ -30,4 +30,11 @@ describe('the way to the river on a phone (#704)', () => {
 			}
 		}
 	});
+
+	it.each(Object.entries(sealStone.states))('has nothing in the way for an heir who walks straight to it from the seal, %s', (_id, state) => {
+		const inWay = [...state!.blocks, ...state!.props.filter((p) => p.kind !== 'seal-stone').map((p) => ({ ...p, w: 1, d: 1 }))].filter(
+			(b) => b.x - b.w / 2 < 0 && Math.abs(b.z - door.offset) < b.d / 2 + 0.8,
+		);
+		expect(inWay.map((b) => b.id)).toEqual([]);
+	});
 });

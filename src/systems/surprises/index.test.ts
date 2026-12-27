@@ -384,6 +384,8 @@ describe('an ambush', () => {
 			g.run(3);
 		}
 		expect(g.log).toEqual([]);
+		// The next heir's is another kind, in another room.
+		expect(g.kingdom.slice('surprises', () => ({}))).toMatchObject({ last: { event: 'ebb', roomId: 'willow-gate' } });
 	});
 
 	it('takes walking into the next room as having read about a gift', () => {

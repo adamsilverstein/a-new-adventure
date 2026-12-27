@@ -9,7 +9,7 @@ interface Hook {
 		time: { speed: number };
 		run: { hearts: number; pouch: number };
 		kingdom: { update(fn: (s: { generation: number; systems: Record<string, unknown> }) => void): void };
-		entities: { player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } };
+		entities: { player: { position: { x: number; z: number }; stride?: number; teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } } };
 	};
 	do(action: string, ...args: unknown[]): unknown;
 	press(action: string, down: boolean): void;
@@ -66,6 +66,39 @@ test('one swing at a runaway wins its chest, and the room is never a fight', asy
 	const after = await look(page);
 	expect(after).toMatchObject({ run: null, left: null, hearts: before.hearts });
 	expect(after.pouch).toBeGreaterThan(before.pouch);
+});
+
+test('an heir at full stride drops back to the ordinary run as it breaks out', async ({ page }) => {
+	await bootGame(page, 'runaway-stride', 'renderer=none');
+	const [before, after] = await page.evaluate(() => {
+		const g = window.__game as unknown as Hook & { move(x: number, z: number): void };
+		g.ctx.time.speed = 0;
+		// The founder walked in here.
+		g.do('enterRoom', 'mushroom-ring');
+		g.ctx.kingdom.update((s) => {
+			s.generation = 2;
+			s.systems.surprises = { generation: 2, rooms: 0, done: true, last: null };
+		});
+		g.do('enterRoom', 'mushroom-ring');
+		g.do('clearEnemies');
+		const heir = g.ctx.entities.player;
+		// Round and round the middle of the room.
+		const run = () => {
+			const { x, z } = heir.position;
+			const d = Math.hypot(x, z) || 1;
+			const [dx, dz] = [-z / d - (x / d) * (d - 3) * 0.5, x / d - (z / d) * (d - 3) * 0.5];
+			g.move(dx / Math.hypot(dx, dz), dz / Math.hypot(dx, dz));
+			g.step(1);
+		};
+		for (let i = 0; i < 150; i++) run();
+		g.do('armSurprise', 'runaway');
+		for (let i = 0; i < 600 && !g.surprise.runaway.run; i++) run();
+		const first = heir.stride;
+		for (let i = 0; i < 8; i++) run();
+		return [first, g.surprise.runaway.run && heir.stride];
+	});
+	expect(before).toBeGreaterThan(0.5);
+	expect(after).toBe(0);
 });
 
 test('what gets away lies in the leaves for the next heir, through a reload', async ({ page }) => {

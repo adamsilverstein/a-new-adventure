@@ -132,6 +132,8 @@ export const ATMOSPHERE = {
 	/** On the last quality step, the room's own tone laid over three's light, and how much of its colour a surface keeps. */
 	atmTint: { value: new Color(1, 1, 1) },
 	atmTone: { value: 1 },
+	/** And a flat share of the room's mist, which that step doesn't draw. Black is none. */
+	atmWash: { value: new Color(0, 0, 0) },
 	/** And how much brighter figures are drawn there, to stand out from ground that is dimmer for it. */
 	atmLift: { value: 1 },
 };
@@ -447,6 +449,7 @@ const SCREEN_PARS = /* glsl */ `
 uniform float atmScreen;
 uniform vec3 atmTint;
 uniform float atmTone;
+uniform vec3 atmWash;
 uniform float atmLift;
 ${SCREEN_GLSL}
 `;
@@ -454,7 +457,7 @@ const TO_SCREEN = /* glsl */ `
 #ifdef ATM_SCREEN
 	if ( atmScreen > 0.5 ) {
 		#if ! defined( ATM_FIGURE ) && ( defined( STANDARD ) || defined( LAMBERT ) )
-			gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, atmTone ) * atmTint;
+			gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, atmTone ) * atmTint + atmWash;
 		#elif defined( ATM_FIGURE )
 			gl_FragColor.rgb *= atmLift;
 		#endif

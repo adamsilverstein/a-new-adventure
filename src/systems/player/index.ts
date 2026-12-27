@@ -8,6 +8,8 @@ import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
 import { FALLEN_LENGTH, THROWN_MOST, fallWay } from './fall-way';
+import { HeldAttack } from './hold';
+import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
 import { BODY_CENTRE, FALLS_IN, HeirVisual } from './visual';
@@ -16,6 +18,8 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
+/** How far out the stick counts as running flat out. A worn one never reaches its rim. */
+const FULL_TILT = 0.8;
 const MOVE_ACTIONS = ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const;
 
 /**
@@ -31,6 +35,11 @@ export function createPlayerSystem(): GameSystem {
 	const tuning: Tuning = structuredClone(DEFAULT_TUNING);
 	const motor = new HeirMotor(tuning);
 	const visual = new HeirVisual();
+	const stride = new Stride();
+	/** A guardian here that is no friend, met and not yet settled with. */
+	let guarded = false;
+	/** A surprise is on its way or under way (#588), even between its waves. */
+	let surprised = false;
 
 	const root = new Group();
 	root.name = 'heir';
@@ -41,6 +50,7 @@ export function createPlayerSystem(): GameSystem {
 	const offset = new Vector3();
 	const upright = new Vector3();
 	const mouseAim = new MouseAim();
+	const held = new HeldAttack();
 	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
 	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
@@ -67,10 +77,12 @@ export function createPlayerSystem(): GameSystem {
 			curr.copy(root.position);
 			collider?.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
 			motor.reset();
+			held.stop();
 			handle.velocity.set(0, 0, 0);
 			handle.dashing = false;
 		},
 		applyImpulse(impulse: Vec3) {
+			stride.stop();
 			motor.push({ x: impulse.x, z: impulse.z });
 		},
 	};
@@ -80,16 +92,25 @@ export function createPlayerSystem(): GameSystem {
 	const flat = (v: Vec2): Vec3 => ({ x: v.x, y: 0, z: v.z });
 
 	/** Mouse aim (see MouseAim for when), or null to aim along the move direction or facing. */
-	function aim(): Vec2 | null {
+	function aim(heldSwing: boolean): Vec2 | null {
 		const { input, time } = ctx;
 		const p = input.pointer;
 		mouseAim.observe(p, time.elapsed, MOVE_ACTIONS.some((a) => input.pressed(a)));
-		const clicked = input.pressedByMouse('attack') || input.pressedByMouse('cast');
+		const clicked = input.pressedByMouse('attack') || input.pressedByMouse('cast') || (heldSwing && held.byMouse);
 		if (!mouseAim.active(time.elapsed, input.device, clicked)) return null;
 		const ground = pointerOnGround(ctx.camera, p, 0.5);
 		if (!ground) return null;
 		const v = { x: ground.x - root.position.x, z: ground.z - root.position.z };
 		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
+	}
+
+	/** Nothing here is new to the family, and nothing wants the heir (#640). */
+	function quiet(): boolean {
+		const { entities, kingdom } = ctx;
+		const id = entities.currentRoomId;
+		if (!id || entities.hurried || entities.foesAwake || guarded || surprised) return false;
+		// Changed for this heir, it is a new room again.
+		return kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
 
 	function moveBy(delta: Vec2, past = motor.dashing): void {
@@ -106,7 +127,7 @@ export function createPlayerSystem(): GameSystem {
 		root.position.set(t.x + m.x, 0, t.z + m.z);
 	}
 
-	function swing(s: Swing): void {
+	function swing(s: Swing, heldSwing: boolean): void {
 		visual.onSwing(s.combo, s.direction, s.radius);
 		ctx.bus.emit('player:attack', {
 			origin: { x: root.position.x + s.direction.x * s.reach, y: 0.5, z: root.position.z + s.direction.z * s.reach },
@@ -114,7 +135,8 @@ export function createPlayerSystem(): GameSystem {
 			radius: s.radius,
 			damage: s.damage,
 			knockback: s.knockback,
-			pressGap: ctx.input.pressGap('attack'),
+			// A held swing has no rhythm to it: whatever was tapped before the hold, it isn't mashing.
+			...(!heldSwing && { pressGap: ctx.input.pressGap('attack') }),
 			...(s.combo === -1 && { dashStrike: true as const }),
 		});
 	}
@@ -134,7 +156,9 @@ export function createPlayerSystem(): GameSystem {
 		// A little wide, so what is grazed doesn't turn them aside. One who stands against a wall can still be thrown off it.
 		const body = new rapier.Capsule(HALF_HEIGHT, RADIUS + 0.03);
 		const hit = world.castShape(at, { x: 0, y: 0, z: 0, w: 1 }, flat(way), body, 0, THROWN_MOST, false, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
-		return hit?.time_of_impact ?? THROWN_MOST;
+		// Close beside something, the cast now and then goes straight through it. A ray doesn't.
+		const ray = world.castRay(new rapier.Ray({ x: at.x, y: 0.4, z: at.z }, flat(way)), THROWN_MOST + RADIUS, true, rapier.QueryFilterFlags.EXCLUDE_SENSORS, groups(Layer.player, Layer.static));
+		return Math.min(hit?.time_of_impact ?? THROWN_MOST, Math.max(0, (ray?.timeOfImpact ?? Infinity) - RADIUS));
 	}
 
 	function drop(): void {
@@ -203,6 +227,8 @@ export function createPlayerSystem(): GameSystem {
 				health: c.run.maxHearts,
 				position: pos,
 				onHit: (hit) => {
+					held.stop();
+					stride.stop();
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
 					// Only the family shield brings a blow down to nothing.
 					if (hit.amount === 0) visual.onBlock(hit.direction);
@@ -219,6 +245,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
+				stride.stop();
 				thrownFor = 0;
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
@@ -239,6 +266,7 @@ export function createPlayerSystem(): GameSystem {
 				else visual.splitShield();
 				visual.drawOver();
 			});
+			c.bus.on('game:paused', () => held.stop());
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
@@ -249,16 +277,23 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
+				guarded = surprised = false;
 				// Its shader is built for the room's lights here and not at the first blow.
 				visual.drawOver();
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
 
+			c.bus.on('guardian:encountered', ({ disposition }) => (guarded = disposition !== 'friendly'));
+			c.bus.on('guardian:resolved', () => (guarded = false));
+			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
+			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
+
 			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
 			c.bus.on('cinematic:started', ({ id }) => {
 				cinematic = id;
 				motor.reset();
+				stride.stop();
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
 				visual.kneeling = id.endsWith(':kneel');
@@ -286,6 +321,7 @@ export function createPlayerSystem(): GameSystem {
 				combo: motor.combo,
 				heavy: motor.heavy,
 				recovery: motor.recovery,
+				stride: stride.amount,
 				facing: { ...motor.facing },
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
 				interactTarget: interactTarget?.id ?? null,
@@ -302,32 +338,46 @@ export function createPlayerSystem(): GameSystem {
 			prev.copy(curr);
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
 			if (thrownFor > 0) {
+				stride.stop();
+				handle.stride = 0;
 				thrownFor = Math.max(0, thrownFor - dt);
 				curr.copy(root.position).addScaledVector(back, thrownFor / FALLS_IN);
 				return;
 			}
 			if (!handle.controllable || cinematic || card) {
+				held.stop();
 				curr.copy(root.position);
+				stride.stop();
+				handle.stride = 0;
 				return;
 			}
 			const { input, bus } = ctx;
 			const axis = input.move();
+			// motor.step adds this step's time before it reads `sinceSwing`.
+			const heldSwing = held.step(input, motor.sinceSwing + dt);
 			const intent: MotorInput = {
 				move: { x: axis.x, z: axis.y },
 				dash: input.pressed('dash'),
-				attack: input.pressed('attack'),
-				aim: aim(),
+				attack: input.pressed('attack') || heldSwing,
+				aim: aim(heldSwing),
 			};
 			// Others (tests, cutscenes) may set facing directly.
 			motor.facing = { x: handle.facing.x, z: handle.facing.z };
 
+			const moved = Math.hypot(handle.velocity.x, handle.velocity.z) > tuning.runSpeed * 0.6;
+			const cleared = !ctx.entities.damageables.all().some((d) => d.kind === 'enemy');
+			stride.step(dt, { quiet: quiet(), cleared, running: Math.hypot(axis.x, axis.y) >= FULL_TILT, moved });
+			if (intent.dash || intent.attack || motor.dashing || (motor.mods.spell && input.pressed('cast'))) stride.stop();
+			motor.pace = stride.pace;
+			handle.stride = stride.amount;
 			const step = motor.step(dt, intent);
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
+				held.stop();
 				visual.onDash(step.dashStarted);
 				bus.emit('player:dash', { from: pos(), direction: flat(step.dashStarted) });
 			}
-			if (step.swing) swing(step.swing);
+			if (step.swing) swing(step.swing, heldSwing);
 			if (step.dashEnded) {
 				visual.onDashEnd();
 				bus.emit('player:dash-ended', { position: pos() });
@@ -361,7 +411,7 @@ export function createPlayerSystem(): GameSystem {
 			offset.lerpVectors(prev, curr, alpha).sub(root.position);
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
-			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
+			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},

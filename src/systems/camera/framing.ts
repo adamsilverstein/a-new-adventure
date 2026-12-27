@@ -28,6 +28,20 @@ export function groundHalfExtents(rig: CameraRig, aspect: number): Vec2 & { near
 	return { x: half * aspect, z: half / Math.sin(p), near };
 }
 
+/** Metres of standing scenery at the foot of a low picture that are left whole, grass and planks. */
+const FOOT = 0.6;
+
+/**
+ * How far from the lens a low shot starts to draw. Woods round a room are one mesh and can't fade, so a leaf by the
+ * lens would fill a corner. It stays short of the nearest ground in the picture, and is 0 for a shot from above.
+ */
+export function lensClear(height: number, pitchDeg: number): number {
+	const half = (RIG.fovDeg * Math.PI) / 360;
+	const down = (pitchDeg * Math.PI) / 180 + half;
+	const low = Math.min(1, Math.max(0, (30 - pitchDeg) / 10));
+	return (low * Math.max(0, height - FOOT) * Math.cos(half)) / Math.sin(down);
+}
+
 /**
  * Keep the view inside the room plus `margin`, so walls frame the screen
  * rather than void. A room smaller than the view is centred on that axis.
@@ -42,8 +56,10 @@ export function clampToRoom(target: Vec2, room: { width: number; depth: number }
 	return { x: Math.max(-lx, Math.min(lx, target.x)), z: Math.max(-lz, Math.min(south, target.z)) };
 }
 
-/** Lead the heir slightly along its velocity, capped at `max` metres. */
-export function lookAhead(velocity: Vec2, seconds = 0.12, max = 1.2): Vec2 {
+/** Lead the heir slightly along its velocity, capped at `max` metres. `stride`: 1 at full stride, when the view reaches further ahead to give the same time to react. */
+export function lookAhead(velocity: Vec2, stride = 0): Vec2 {
+	const seconds = 0.12 + 0.17 * stride;
+	const max = 1.2 + 1.4 * stride;
 	const x = velocity.x * seconds;
 	const z = velocity.z * seconds;
 	const l = Math.hypot(x, z);

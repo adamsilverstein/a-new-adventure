@@ -9,7 +9,7 @@ import { kit } from '@art/kit/index';
 import { finish } from '@art/kit/living/field';
 import { WOODS_REACH } from '@art/kit/nature';
 import * as RiverKit from '@art/kit/river/index';
-import { Box3, Mesh, type Object3D, PerspectiveCamera, Scene, Vector3 } from 'three';
+import { Box3, Mesh, type Object3D, PerspectiveCamera, Raycaster, Scene, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { type BuiltRoom, buildRoom, type BuildEnv } from './build';
 import { floorPlan, groundInput } from './floor-plan';
@@ -46,6 +46,27 @@ const landmarkOf = (o: Object3D): unknown => {
 };
 
 describe('buildRoom', () => {
+	it.each(['base', 'mended', 'fallen'])("draws the ruined bridge's boards as far as its floor carries, and no further than a splinter over the holes (#688): %s", (stateId) => {
+		const { room } = build('ruined-bridge', stateId);
+		room.group.updateMatrixWorld(true);
+		const down = new Vector3(0, -1, 0);
+		/** Something drawn at floor height there. The seams between boards are narrower than a hand, so it looks to both sides of one. */
+		const deck = new Box3(new Vector3(-2.5, -0.15, -11), new Vector3(2.5, 0.3, 11));
+		const boards = shown(room.group).filter((m) => new Box3().setFromObject(m).intersectsBox(deck));
+		const boarded = (x: number, z: number, near = [[0, 0], [0, -0.06], [0, 0.06], [-0.06, 0], [0.06, 0]]) => near.some(([dx, dz]) => new Raycaster(new Vector3(x + dx!, 0.3, z + dz!), down, 0, 0.45).intersectObjects(boards, false).length > 0);
+		const bare: string[] = [];
+		const afloat: string[] = [];
+		const { dry } = room;
+		for (let x = -2.35; x < 2.4; x += 0.47)
+			for (let z = -10.95; z < 11; z += 0.1) {
+				if (dry(x, z) && dry(x, z - 0.05) && dry(x, z + 0.05) && dry(x - 0.05, z) && dry(x + 0.05, z) && !boarded(x, z)) bare.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+				if (!dry(x, z) && !dry(x, z - 0.4) && !dry(x, z + 0.4) && !dry(x - 0.4, z) && !dry(x + 0.4, z) && boarded(x, z, [[0, 0]])) afloat.push(`${x.toFixed(2)},${z.toFixed(2)}`);
+			}
+		expect(bare).toEqual([]);
+		if (stateId === 'base') expect(afloat).toEqual([]);
+		room.dispose();
+	});
+
 	it("draws the troll's club by his cairn, clear of the heir's body wherever they can stand", () => {
 		const { room } = build('bridge-foot', 'cairn');
 		room.group.updateMatrixWorld(true);

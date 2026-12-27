@@ -64,6 +64,11 @@ export class Alarm {
 		return [next];
 	}
 
+	/** Somebody has been cried to and hasn't heard yet. */
+	get pending(): boolean {
+		return this.due.size > 0;
+	}
+
 	forget(id: string): void {
 		this.due.delete(id);
 	}

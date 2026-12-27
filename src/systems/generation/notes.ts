@@ -15,6 +15,9 @@ export const STRINGS: Record<string, string> = {
 	'note.founder.author': 'the founder',
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',
+	'grudge.home': "{heir}'s cape comes home.",
+	'note.grudge': '{name} did it, and took my cape and my coins. Bring them home.',
+	'note.grudge.bare': '{name} did it, and took my cape. Bring it home.',
 	'note.home': 'I came home, and grew old by the fire. The shield is for you.',
 	'note.keep': 'The gauntlets are yours now.',
 	'note.seal.seal-stone': 'I broke the forest seal. The waystone in the village square takes you there now.',
@@ -146,6 +149,7 @@ export function sealsBrokenBy(save: Pick<KingdomSave, 'seals' | 'generation'>): 
  * and `forms` says which guardian it was when not the first (`note.deed.<room>.<deed>.<form>`).
  * `seals` are the seals this heir broke, told after their own changes (`note.seal.<seal>`, #517).
  * `home`: they did not fall but grew old by the fire (#589).
+ * `thief`: the enemy that felled them and has their cape, and whether they had coins to lose (#638).
  */
 export function heirNote(
 	rooms: Record<RoomId, RoomDef>,
@@ -158,8 +162,10 @@ export function heirNote(
 	forms: Readonly<Record<RoomId, string>> = {},
 	seals: readonly string[] = [],
 	home = false,
+	thief?: { name: string; coins: boolean },
 ): string {
 	const lines = home ? [t('note.home')] : diedIn ? [t('note.died', { room: roomName(rooms, diedIn) })] : [];
+	if (thief) lines.push(t(thief.coins ? 'note.grudge' : 'note.grudge.bare', { name: thief.name }));
 	// A deed the room's own change doesn't tell still gets its line: sparing a troll whose bridge was
 	// already mended (#340), or the Old Stag, whose glade has no state for it (#360).
 	for (const [roomId, d] of Object.entries(deeds)) {

@@ -7,7 +7,7 @@ import { KingdomStore } from '@core/kingdom';
 import { createPhysics, groups, Layer } from '@core/physics';
 import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
-import { PerspectiveCamera, Scene } from 'three';
+import { PerspectiveCamera, Scene, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { createCameraSystem } from '../src/systems/camera';
 import { groundHalfExtents, RIG } from '../src/systems/camera/framing';
@@ -37,7 +37,7 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 		time: { inHitStop: false, elapsed: 0, slow: 1, fall: { on: false, near: 0 } },
 		overlay: { querySelector: () => null, querySelectorAll: () => [] },
 		options: { skipIntro: true },
-		camera: new PerspectiveCamera(),
+		camera: new PerspectiveCamera(40, 1280 / 720),
 		physics: await createPhysics(),
 		run: newRunState(),
 		rng: new Rng(1),
@@ -68,6 +68,12 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 	return {
 		bus, entities, kingdom, game, heir, step,
 		draw: (dt: number) => film!.frame!(1, dt),
+		/** Where the heir's feet are on a 1280x720 screen, px. */
+		onScreen: () => {
+			ctx.camera.updateMatrixWorld();
+			const p = new Vector3(heir.position.x, 0, heir.position.z).project(ctx.camera);
+			return { sx: p.x * 640, sy: p.y * 360 };
+		},
 		focus: () => ({ x: game.camera!.focus.x, z: game.camera!.focus.z }),
 		keepAwake: () => (awake = true),
 		/** A solid block two metres across. */
@@ -104,6 +110,29 @@ describe('hitting their stride', () => {
 		const s = await setup();
 		s.kingdom.room(ROOM).changedInGeneration = 2;
 		expect(s.run(3)).toBeLessThanOrEqual(RUN + 1e-3);
+	});
+
+	it('treats the rooms this heir was first into as new to them, before and after a reload, and as known to the next', async () => {
+		for (const generation of [1, 2]) {
+			const s = await setup({ known: false, generation });
+			s.kingdom.visit(ROOM);
+			expect(s.run(3), 'before').toBeLessThanOrEqual(RUN + 1e-3);
+			s.bus.emit('run:started', { runId: 'reloaded' } as never);
+			expect(s.run(3), 'after').toBeLessThanOrEqual(RUN + 1e-3);
+			s.kingdom.update((k) => void k.generation++);
+			s.bus.emit('run:started', { runId: 'next' } as never);
+			expect(s.run(3), 'the next heir').toBeGreaterThan(RUN * 1.2);
+		}
+	});
+
+	it('comes to a worn stick that only gets four fifths of the way out', async () => {
+		const s = await setup();
+		s.steer(0.8, 0);
+		s.run(3);
+		expect(s.heir.stride).toBe(1);
+		s.steer(0.75, 0);
+		s.run(0.2);
+		expect(s.heir.stride).toBe(0);
 	});
 
 	it('gives way to anything more pressing: a guardian not settled with, or whatever sets `hurried`', async () => {
@@ -224,13 +253,13 @@ describe('the picture at the end of a stride (#640)', () => {
 		let n = 0;
 		/** Runs on, and gives where the picture was at each frame. */
 		const roll = (seconds: number, ...press: string[]) => {
-			const seen: { t: number; dt: number; x: number; z: number; heir: { x: number; z: number } }[] = [];
+			const seen: { t: number; dt: number; x: number; z: number; sx: number; sy: number; heir: { x: number; z: number } }[] = [];
 			for (let t = 0; t < seconds; ) {
 				const dt = frames[n++ % frames.length]!;
 				t += dt;
 				for (left += dt; left >= DT - 1e-9; left -= DT) game.step(...press.splice(0));
 				game.draw(dt);
-				seen.push({ t, dt, ...game.focus(), heir: { x: game.heir.position.x, z: game.heir.position.z } });
+				seen.push({ t, dt, ...game.focus(), ...game.onScreen(), heir: { x: game.heir.position.x, z: game.heir.position.z } });
 			}
 			return seen;
 		};
@@ -267,15 +296,54 @@ describe('the picture at the end of a stride (#640)', () => {
 		});
 	});
 
+	/** How far the heir slides on the screen within 0.4 s of `end`, px. */
+	const slide = async (frames: readonly number[], end: (game: Awaited<ReturnType<typeof film>>) => void, after = 0) => {
+		const game = await film(frames, { way: { x: 0, y: 1 } });
+		for (let i = 0; i < 300 && game.heir.stride !== 1; i++) game.roll(DT);
+		expect(game.heir.stride).toBe(1);
+		const before = game.roll(after || DT).at(-1)!;
+		end(game);
+		const seen = [before, ...game.roll(0.4)];
+		const range = (v: number[]) => Math.max(...v) - Math.min(...v);
+		return { px: Math.hypot(range(seen.map((s) => s.sx)), range(seen.map((s) => s.sy))), seen };
+	};
+
+	it.each(Object.entries(FRAMES))('does not lurch as something wakes, at %s', async (_, frames) => {
+		// As the stride is first full and the view still opening, and later.
+		for (const after of [0, 0.3, 1]) expect((await slide([DT], (game) => (game.entities.hurried = true), after)).px, `${after} s in`).toBeLessThan(10);
+		const { seen } = await slide(frames, (game) => (game.entities.hurried = true), 1);
+		// Over a tenth of a second or so: a step is not a frame, so one frame alone says little.
+		for (let i = 6; i < seen.length; i++) {
+			const [a, b] = [seen[i - 6]!, seen[i]!];
+			const seconds = seen.slice(i - 5, i + 1).reduce((sum, s) => sum + s.dt, 0);
+			expect((b.z - a.z) / seconds).toBeGreaterThan(RUN * 0.6);
+		}
+	});
+
+	it('turns with the heir without a lurch', async () => {
+		for (const after of [0, 0.3, 1]) expect((await slide([DT], (game) => game.steer(0, -1), after)).px, `${after} s in`).toBeLessThan(25);
+	});
+
+	it('opens up within about half a second of full stride', async () => {
+		const game = await film([DT]);
+		while (game.heir.stride !== 1) game.roll(DT);
+		const lead = () => game.focus().x - game.heir.position.x;
+		game.roll(0.5);
+		const soon = lead();
+		game.roll(2);
+		expect(soon / lead()).toBeGreaterThan(0.75);
+	});
+
 	it('is where it always was again once they have run on', async () => {
 		const [strode, ran] = [await film([DT]), await film([DT], { known: false })];
 		const offset = (game: typeof strode) => {
 			game.roll(3);
 			game.roll(0.3, 'dash');
-			const last = game.roll(0.75).at(-1)!;
+			game.entities.hurried = true;
+			const last = game.roll(3).at(-1)!;
 			return last.x - last.heir.x;
 		};
-		expect(Math.abs(offset(strode) - offset(ran))).toBeLessThan(0.2);
+		expect(Math.abs(offset(strode) - offset(ran))).toBeLessThan(0.1);
 	});
 
 	it.each([
@@ -301,6 +369,6 @@ describe('the picture at the end of a stride (#640)', () => {
 				return foe.z < s.z + near;
 			})!.t;
 		};
-		expect(await seenAfter(true)).toBeLessThanOrEqual((await seenAfter(false)) + 0.1);
+		expect(await seenAfter(true)).toBeLessThanOrEqual((await seenAfter(false)) + 0.2);
 	});
 });

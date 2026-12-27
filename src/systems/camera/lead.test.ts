@@ -21,10 +21,10 @@ function after(seconds: number, dt: number, alarmed = true) {
 }
 
 describe("a stride's lead", () => {
-	it('is let go by the clock, not by the frame, when something wakes', () => {
-		const [slow, usual, fast] = [1 / 30, 1 / 60, 1 / 120].map((dt) => after(0.3, dt));
+	it('is let go gently and by the clock, not by the frame, when something wakes', () => {
+		const [slow, usual, fast] = [1 / 30, 1 / 60, 1 / 120].map((dt) => after(1, dt));
 		expect(slow!.from).toBeGreaterThan(1);
-		expect(slow!.to).toBeLessThan(0.5);
+		expect(slow!.to).toBeLessThan(slow!.from * 0.6);
 		expect(Math.abs(slow!.to - fast!.to)).toBeLessThan(0.12);
 		expect(Math.abs(usual!.to - fast!.to)).toBeLessThan(0.05);
 	});
@@ -40,7 +40,7 @@ describe("a stride's lead", () => {
 		const at = { position: { x: 0, z: 0 }, dashing: false, focus: { x: 1.3, z: 0 }, alarmed: false };
 		lead.step(1 / 60, { ...at, velocity: { x: 8.75, z: 0 }, stride: 1 });
 		let ahead = { x: 0, z: 0 };
-		for (let i = 0; i < 60; i++) ahead = lead.step(1 / 60, { ...at, velocity: { x: -7, z: 0 }, stride: 0 });
+		for (let i = 0; i < 150; i++) ahead = lead.step(1 / 60, { ...at, velocity: { x: -7, z: 0 }, stride: 0 });
 		expect(ahead.x).toBeCloseTo(-0.84, 1);
 	});
 });

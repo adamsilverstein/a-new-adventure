@@ -9,7 +9,7 @@ import { ClearArea } from './clear';
 import { Cutaway } from './cutaway';
 import { FOE_SIZE, type Foe, frameDuel, holdHeir } from './duel';
 import { clampToRoom, groundHalfExtents, RIG } from './framing';
-import { Lead } from './lead';
+import { FOLLOW_RATE, Lead } from './lead';
 
 /** Presses that skip a skippable cinematic. Not pause: that still opens the menu. */
 const SKIP_ACTIONS = ['attack', 'interact', 'dash'] as const;
@@ -25,8 +25,6 @@ const FALLEN_AT = [0.8, 1.5] as const;
 /** Metres round the camera a flown shot keeps clear of the heir. */
 const LENS_CLEAR = 5;
 
-/** Follow smoothing rate; higher is tighter. */
-const FOLLOW_RATE = 7;
 /** The see-through copies are drawn at no size for the last two of a room's first four frames: the first is the longest without them. */
 const WARM_FRAMES = 4;
 const WARM_DRAWN = 2;

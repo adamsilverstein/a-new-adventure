@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -30,7 +30,7 @@ const ONE_NOTE_BELOW_EM = 16;
 const DOCK_GUARDIAN_BELOW_EM = 30;
 /** Under this many em tall, with the on-screen controls, a place line has the toast column to itself (#532, #533): 568x320 at 100% text is 20em. */
 const CAPTION_ALONE_BELOW_EM = 21;
-/** Under this many em tall, with the on-screen controls, a place line waits for the letter too (#634): stacked on it, the line rose onto the heir. */
+/** Under this many em tall, whatever the heir is played with, a place line waits for the letter (#634): stacked on it, the line rose onto the heir. */
 const CAPTION_AFTER_NOTE_BELOW_EM = 30;
 /** The narrowest the letter may be to stand between the top corners, in em of its own text. */
 const NOTE_MIN_EM = 14;
@@ -186,7 +186,12 @@ export function createHudSystem(): GameSystem {
 	let lastGen = '';
 	/** Seconds left on each timed element; card counts up so the skip window can be checked. */
 	let cardTime = -1;
+	/** How much colour had left the picture when hud.css was last told. */
+	let drained = 0;
+	/** Real seconds since the heir fell, or -1. */
+	let fallTime = -1;
 	let noteLeft = 0;
+	let notePlace: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -307,7 +312,8 @@ export function createHudSystem(): GameSystem {
 		noteWaits = findCrowded();
 		noteEl.hidden = noteWaits;
 		if (noteWaits) return;
-		placeNote();
+		notePlace = { at: 'foot', shown: true, free: 0, waited: 0 };
+		placeNote(0);
 		announce(t('hud.announce.note', { author: noteBy, text: noteWords }));
 	}
 
@@ -369,18 +375,14 @@ export function createHudSystem(): GameSystem {
 	 * Keep the letter off the heir and the enemies (#634): it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeNote(): void {
+	function placeNote(dt: number): void {
 		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
-		const clear = () => {
+		notePlace = placeLetter(notePlace, dt, (at) => {
+			if (noteEl.dataset.at !== at) standNote(at);
 			const box = laidOut(noteEl);
 			return !bodies.some((b) => crosses(box, b));
-		};
-		let free = clear();
-		if (!free) {
-			standNote(noteEl.dataset.at === 'head' ? 'foot' : 'head');
-			free = clear();
-		}
-		noteEl.style.visibility = free ? '' : 'hidden';
+		});
+		noteEl.style.visibility = notePlace.shown ? '' : 'hidden';
 	}
 
 	function showChronicle(text: string | null): void {
@@ -444,6 +446,15 @@ export function createHudSystem(): GameSystem {
 			showChronicle(null);
 			showTurn(null);
 		}
+	}
+
+	/** "<heir> has fallen", then the dark behind it, on whichever half of the screen the heir isn't. */
+	function drawFall(): void {
+		const { words, dark } = ctx.time.fall;
+		const at = ctx.entities.player?.position;
+		if (words === 0 && at) death.dataset.side = projected.set(at.x, 0, at.z).project(ctx.camera).y < -0.1 ? 'top' : 'bottom';
+		veil.style.setProperty('--words', words.toFixed(3));
+		veil.style.setProperty('--dark', dark.toFixed(3));
 	}
 
 	function showPrompt(): void {
@@ -652,10 +663,10 @@ export function createHudSystem(): GameSystem {
 
 	/**
 	 * On the shortest screens a place line waits out of sight, its time untouched, while an item's toast is up:
-	 * stacked over it, the line ran off the top and over the coins (#533). On any phone it waits for the ancestor's letter (#634).
+	 * stacked over it, the line ran off the top and over the coins (#533). On any short screen it waits for the ancestor's letter (#634).
 	 */
 	function drawCaptions(): void {
-		barks.captions.hidden = (!itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM)) || (!noteEl.hidden && shorterThan(CAPTION_AFTER_NOTE_BELOW_EM));
+		barks.captions.hidden = (!itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM)) || (!noteEl.hidden && underEm(CAPTION_AFTER_NOTE_BELOW_EM));
 	}
 
 	/**
@@ -783,6 +794,7 @@ export function createHudSystem(): GameSystem {
 				spell.reset();
 				itemEl.hidden = true;
 				closeNote();
+				fallTime = -1;
 				// Not reset on player:died: loot/ drops the relic inside its own player:died handler, which runs before ours.
 				deathRelic.hidden = true;
 				prompt = 'none';
@@ -813,11 +825,15 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('player:died', () => {
 				heirDown = true;
 				teach.hide();
+				// Bright paper over a grey world; the whole letter is on the Family tab.
+				closeNote();
 				deathName.textContent = t('hud.death', { heir: c.kingdom.get().heir.name });
 				card.hidden = true;
 				death.hidden = false;
 				veil.hidden = false;
 				veil.dataset.mode = 'death';
+				fallTime = 0;
+				drawFall();
 				spoken.now(deathName.textContent);
 			});
 			c.bus.on('relic:dropped', ({ coins }) => {
@@ -881,6 +897,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
+				teach.dropLesson('armour');
 				closeNote();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
@@ -995,9 +1012,12 @@ export function createHudSystem(): GameSystem {
 			});
 			// A tank shrugs a sword off, so say what doesn't (#570). As it gets up, not as the room fills: asleep, it is only a wreck.
 			c.bus.on('enemy:woke', ({ kind }) => {
-				if (kind !== 'tank' || !wantsArmourHint(armourLessons(), c.kingdom.get().generation)) return;
-				if (lessonUnseen === 'armour' && teach.mode === 'armour') return;
+				if (kind !== 'tank' || armourLessons().broken || teach.mode === 'armour') return;
 				showLesson('armour');
+			});
+			// Beaten some other way, with its boat still on.
+			c.bus.on('enemy:died', ({ kind }) => {
+				if (kind === 'tank') teach.dropLesson('armour');
 			});
 			c.bus.on('enemy:armour-broken', () => {
 				const known = armourLessons();
@@ -1066,6 +1086,7 @@ export function createHudSystem(): GameSystem {
 		},
 		frame(_alpha, realDt) {
 			spoken.update(realDt);
+			if (ctx.time.fall.drained !== drained) root.style.setProperty('--drained', (drained = ctx.time.fall.drained).toFixed(3));
 			drawHearts();
 			drawPouch();
 			drawBank();
@@ -1094,6 +1115,14 @@ export function createHudSystem(): GameSystem {
 				autoContinue = false;
 				emitContinue();
 			}
+			if (fallTime >= 0) {
+				fallTime += realDt;
+				drawFall();
+				if (fallTime >= CARD_SKIP_AFTER && (pressed || padPressed)) {
+					fallTime = -1;
+					ctx.bus.emit('heir:hurried', {});
+				}
+			}
 			if (prompt === 'shown') {
 				promptTime += realDt;
 				if (pressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
@@ -1107,7 +1136,7 @@ export function createHudSystem(): GameSystem {
 			}
 			if (!noteEl.hidden) {
 				if ((noteLeft -= realDt) <= 0) closeNote();
-				else placeNote();
+				else placeNote(realDt);
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;

@@ -261,6 +261,39 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
+/** Where the ancestor's letter stands (#634). */
+export interface LetterPlace {
+	at: 'foot' | 'head';
+	shown: boolean;
+	/** Out of sight: seconds this end has been free without a break. */
+	free: number;
+	/** Out of sight: seconds since it was put at this end. */
+	waited: number;
+}
+
+/** Out of sight, the letter returns once its end has stayed free this long, and tries the other end this often. */
+export const LETTER_RETURN_SECONDS = 0.3;
+
+/**
+ * The letter's next place. In sight, it swaps ends when something is under it, and goes out of sight with both ends
+ * taken. From there it returns only to an end that stays free, so that it doesn't blink in a fight. `freeAt` lays the
+ * letter out at the end it is asked about, so out of sight only one end is asked about per frame.
+ */
+export function placeLetter(was: LetterPlace, dt: number, freeAt: (at: LetterPlace['at']) => boolean): LetterPlace {
+	const { at } = was;
+	const other = at === 'head' ? 'foot' : 'head';
+	if (was.shown) {
+		if (freeAt(at)) return was;
+		return { at: other, shown: freeAt(other), free: 0, waited: 0 };
+	}
+	if (freeAt(at)) {
+		const free = was.free + dt;
+		return { at, shown: free >= LETTER_RETURN_SECONDS, free, waited: 0 };
+	}
+	const waited = was.waited + dt;
+	return waited >= LETTER_RETURN_SECONDS ? { at: other, shown: false, free: 0, waited: 0 } : { at, shown: false, free: 0, waited };
+}
+
 /**
  * The interact prompt slid sideways off the HUD boxes in `clear` it would cross, rather than pushed down under them
  * (#515): at 200% text on a small phone, under the coins and "30 needed" the toll prompt sat on the heir. Returns the
@@ -413,17 +446,12 @@ export function wantsDeflectHint(lessons: DeflectLessons, generation: number): b
 	return !lessons.deflected && lessons.generation !== generation && lessons.shown < DEFLECT_HINT_RUNS;
 }
 
-/** What the family knows about breaking a tank open, saved beside it. */
+/** What the family knows about breaking a tank open, saved beside it. Until `broken`, every tank that gets up brings the hint. */
 export interface ArmourLessons {
 	shown: number;
 	/** A dash strike has knocked a tank's boat off at least once. */
 	broken: boolean;
 	generation?: number;
-}
-
-/** Whether a tank getting up should bring up the armour hint: once an heir, by the deflect hint's rule. */
-export function wantsArmourHint({ broken, ...seen }: ArmourLessons, generation: number): boolean {
-	return wantsDeflectHint({ ...seen, deflected: broken }, generation);
 }
 
 /** Finds an ancestor left: handed down, not found. */

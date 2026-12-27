@@ -18,12 +18,14 @@ export interface SealView {
 	dispose(): void;
 }
 
-/** The gate the light runs to once the seal breaks, relative to the seal: its face, width and height. */
+/** The gate or door the light runs to once the seal breaks, relative to the seal: its face, width and height. */
 export interface SealGate {
 	dx: number;
 	dz: number;
 	w: number;
 	h: number;
+	/** An open way: its frame lights up, and no bars. `facing`: radians about y its face is turned from the straight line. */
+	open?: { facing: number };
 }
 
 /** What the break has to work with: world/'s stone, the rune on it, and where flowers may stand (metres from the stone). */
@@ -248,6 +250,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 	way.name = 'guardian:seal-way';
 	way.visible = false;
 	const rails: Mesh[] = [];
+	let face: Group | null = null;
 	if (gate) {
 		const length = Math.hypot(gate.dx, gate.dz);
 		way.rotation.y = Math.atan2(gate.dx, gate.dz);
@@ -259,20 +262,26 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 			rails.push(rail);
 			way.add(rail);
 		}
-		const bars = Math.max(3, Math.round(gate.w / 0.6));
-		for (let i = 0; i < bars; i++) {
-			const bar = new Mesh(wayGeometry, wayMat);
-			bar.name = 'guardian:seal-way:bar';
-			bar.scale.set(0.08, gate.h - 0.3, 0.05);
-			bar.position.set(-gate.w / 2 + ((i + 0.5) * gate.w) / bars, (gate.h - 0.3) / 2, length - 0.04);
-			way.add(bar);
-		}
-		for (const y of [0.9, gate.h - 0.5]) {
-			const cross = new Mesh(wayGeometry, wayMat);
-			cross.name = 'guardian:seal-way:bar';
-			cross.scale.set(gate.w, 0.08, 0.05);
-			cross.position.set(0, y, length - 0.04);
-			way.add(cross);
+		const end = new Group();
+		face = end;
+		face.name = 'guardian:seal-way:face';
+		face.position.z = length - 0.04;
+		face.rotation.y = gate.open?.facing ?? 0;
+		way.add(face);
+		const bar = (w: number, h: number, x: number, y: number) => {
+			const m = new Mesh(wayGeometry, wayMat);
+			m.name = 'guardian:seal-way:bar';
+			m.scale.set(w, h, 0.05);
+			m.position.set(x, y, 0);
+			end.add(m);
+		};
+		if (gate.open) {
+			for (const side of [-1, 1]) bar(0.12, gate.h, (side * gate.w) / 2, gate.h / 2);
+			bar(gate.w + 0.12, 0.12, 0, gate.h);
+		} else {
+			const bars = Math.max(3, Math.round(gate.w / 0.6));
+			for (let i = 0; i < bars; i++) bar(0.08, gate.h - 0.3, -gate.w / 2 + ((i + 0.5) * gate.w) / bars, (gate.h - 0.3) / 2);
+			for (const y of [0.9, gate.h - 0.5]) bar(gate.w, 0.08, 0, y);
 		}
 		group.add(way);
 	}
@@ -337,7 +346,7 @@ export function createSealView(gate?: SealGate, site?: SealSite): SealView {
 					rail.scale.set(0.12, 0.03, len);
 					rail.position.z = WAY_FROM + len / 2;
 				}
-				for (const m of way.children) if (m.name === 'guardian:seal-way:bar') m.visible = lit.run >= 1;
+				if (face) face.visible = lit.run >= 1;
 			}
 			const warming = unseen > 0;
 			if (warming) unseen--;

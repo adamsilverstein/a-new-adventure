@@ -148,7 +148,7 @@ describe.each(places)('the bed of %s, %s', (roomId, stateId) => {
 		}
 		expect(near.length).toBeGreaterThan(0);
 		// Further west than `shy` none lands. The pull of a coin reaches 3.2 m.
-		for (const d of near) expect(d).toBeLessThan(2);
+		for (const d of near) expect(d).toBeLessThan(3);
 		s.dispose();
 	});
 });

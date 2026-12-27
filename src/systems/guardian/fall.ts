@@ -121,6 +121,10 @@ export function fallYaw(form: GuardianForm, at: At, f: At, heir: At | null, aren
 	return best;
 }
 
+/** Metres its body reaches to either side of the middle of the shot, and the most the shot moves off it to hold the heir as well. */
+const REACH = 1.9;
+const ASIDE = 1.3;
+
 const CLOSE: Record<GuardianForm, number> = { 'old-stag': 7, fawn: 5, troll: 8.2 };
 
 /** What to ask of camera/ for it, and how long until the camera leaves. */
@@ -128,8 +132,14 @@ export function fallShot(form: GuardianForm, kind: EntranceKind, at: At, f: At, 
 	const mid = lyingAt(form, at, f, side);
 	const near = CLOSE[form];
 	const yawDeg = fallYaw(form, at, f, heir, arena, near, side);
+	const a = (yawDeg * Math.PI) / 180;
+	const [across, down] = [Math.cos(a), -Math.sin(a)];
+	const off = heir ? (heir.x - mid.x) * across + (heir.z - mid.z) * down : 0;
+	// Halfway between the far end of the body and the heir, once they stand clear of it.
+	const aside = Math.sign(off) * Math.min(ASIDE, Math.max(0, (Math.abs(off) + 0.5 - REACH) / 2));
+	const middle = { x: mid.x + across * aside, z: mid.z + down * aside };
 	// Straight in, never round: a turn would bring trees into the way that were not.
-	const key = (atMs: number, y: number, distance: number, pitchDeg: number) => ({ atMs, focus: { x: mid.x, y, z: mid.z }, distance, pitchDeg, yawDeg });
+	const key = (atMs: number, y: number, distance: number, pitchDeg: number) => ({ atMs, focus: { x: middle.x, y, z: middle.z }, distance, pitchDeg, yawDeg });
 	const last = key(LASTS.full, 0.75, near * 0.9, 12);
 	const path = kind === 'still' ? [{ ...last, atMs: 0 }] : [key(0, 1.5, near * 1.3, 9), key(fallBeats(form).land * 1000, 0.9, near * 1.05, 10), last];
 	const returns = kind === 'still' ? 0 : RETURN_MS;

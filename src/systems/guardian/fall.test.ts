@@ -69,6 +69,25 @@ describe('how a guardian goes down (#637)', () => {
 		expect(fallYaw('old-stag', at, south, null, open, 7, -1)).toBe(-fallYaw('old-stag', at, south, null, open, 7, 1));
 	});
 
+	it('keeps the heir and the body in the picture to the end, wherever the heir struck from', () => {
+		const at = { x: 0, z: 0 };
+		for (const x of [-2, -1.6, -0.8, 0, 0.8, 1.6, 2]) {
+			const heir = { x, z: 2.4 };
+			const side = fallSide('old-stag', at, south, heir);
+			const mid = lyingAt('old-stag', at, south, side);
+			const { focus, distance, yawDeg } = fallShot('old-stag', 'full', at, south, heir, open, side).path!.at(-1)!;
+			const a = (yawDeg! * Math.PI) / 180;
+			/** Across the picture: 1 is its edge, at 16:9. */
+			const across = (p: { x: number; z: number }) => {
+				const [dx, dz] = [p.x - focus.x, p.z - focus.z];
+				const depth = distance - (dx * Math.sin(a) + dz * Math.cos(a));
+				return (dx * Math.cos(a) - dz * Math.sin(a)) / (depth * Math.tan((20 * Math.PI) / 180) * (16 / 9));
+			};
+			expect(Math.abs(across(heir)), `heir ${x} m to one side`).toBeLessThan(0.86);
+			expect(Math.abs(across(mid)), `body, heir ${x} m to one side`).toBeLessThan(0.5);
+		}
+	});
+
 	it('shuts its eyes as its head comes to rest', () => {
 		for (const [fall, { land, down }] of [[fallAt, FALL_BEATS.deer], [trollFallAt, FALL_BEATS.troll]] as const) {
 			expect(fall(land).lids).toBe(0);

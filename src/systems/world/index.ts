@@ -171,6 +171,7 @@ export function createWorldSystem(): GameSystem {
 		builtWithRiverKit = def.area === 'river' && river !== null;
 		record.visited = true;
 		ctx.entities.currentRoomId = roomId;
+		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
 		disarmedDoor = door?.id ?? null;

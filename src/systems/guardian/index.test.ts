@@ -83,7 +83,7 @@ function setup(storage = new MemoryStorage()) {
 	};
 	/** Game time, as core advances it each fixed step. */
 	const time = { elapsed: 0 };
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, options: { skipIntro: false }, physics, time } as unknown as GameContext;
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), camera: { aspect: 16 / 9 }, input: { move: () => move }, options: { skipIntro: false }, physics, time } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
@@ -371,7 +371,7 @@ describe('guardian system', () => {
 		}
 	});
 
-	it('stages the seal break with a montage of the rooms the family changed, and clears on cinematic:ended', () => {
+	it('stages the seal break and names the rooms the family changed, and clears on cinematic:ended', () => {
 		const s = setup();
 		s.kingdom.update((k) => {
 			k.history.push({ generation: 1, heirName: 'Aldric', cause: 'died', roomId: 'glade', coinsBanked: 0, coinsLost: 0, changes: [{ roomId: 'glade', from: 'base', to: 'trampled', reason: 'fought' }] });
@@ -1234,7 +1234,7 @@ describe('guardian system, the bridge troll', () => {
 		s.entities.interactables.get('seal:river-seal')!.interact();
 		s.step(1.5);
 		expect(sealOf().way.run).toBe(0);
-		// The light sets off after the burst and reaches the gate during the montage.
+		// The light sets off after the burst and reaches the gate while the lines are up.
 		s.step(1);
 		expect(sealOf().way.run).toBeGreaterThan(0);
 		expect(sealOf().way.run).toBeLessThan(1);

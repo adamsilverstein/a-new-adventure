@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -57,6 +57,8 @@ const CHRONICLE_CARD_SECONDS = 3.5;
 const GUARDIAN_YIELD_SHARE = 0.2;
 /** Seconds the pouch says what a refused payment needed. */
 const SHORT_SECONDS = 3;
+/** As long as loot/'s own line over the heir. */
+const SPILLED_SECONDS = 2.4;
 
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
@@ -94,6 +96,7 @@ export function createHudSystem(): GameSystem {
 			<div class="hud-hearts" role="img"></div>
 			<div class="hud-coins">
 				<div class="hud-pouch" role="img" data-tier="0">${pixelIcon(ICONS.bag, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
+				<span class="hud-spilled" hidden></span>
 				<div class="hud-bank" role="img">${pixelIcon(ICONS.house, 'hud-house')}<span class="hud-bank-count">0</span></div>
 			</div>
 			<p class="hud-pouch-short" hidden></p>
@@ -144,6 +147,7 @@ export function createHudSystem(): GameSystem {
 	const interactCost = $('.hud-interact-cost');
 	const chronicleEl = $('.hud-chronicle');
 	const pouchShort = $('.hud-pouch-short');
+	const spilledEl = $('.hud-spilled');
 	const turnEl = $('.hud-turn');
 	const turnIcon = $<SVGElement>('.hud-turn-icon');
 	const turnLabel = $('.hud-turn-label');
@@ -177,6 +181,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
+	let spilledLeft = 0;
+	let bossFight = false;
 	let noteWords = '';
 	let noteBy = '';
 	/** The note is held back until the find over it has gone: the two don't both fit. */
@@ -302,7 +308,8 @@ export function createHudSystem(): GameSystem {
 		return { left, top, right: left + el.offsetWidth, bottom: top + el.offsetHeight };
 	}
 
-	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, '.hud-tl > *, .hud-tr, [data-keep-clear="true"]');
+	const NOTE_CORNERS = '.hud-tl > *, .hud-tr, [data-keep-clear="true"]';
+	const noteCorners = (rect: DOMRect) => cornerBoxes(rect, NOTE_CORNERS);
 
 	/** Bring the note up, or hold it back while a find has the room. Said aloud when it comes up, so once. */
 	function openNote(): void {
@@ -336,6 +343,7 @@ export function createHudSystem(): GameSystem {
 	/** At the foot, in the toast column, or at the head of the screen: between the top corners where they leave it the width, else under them. */
 	function stand(el: HTMLElement, at: LetterPlace['at']): void {
 		const moves = (el.dataset.at ?? 'foot') !== at;
+		headStale.delete(el);
 		el.dataset.at = at;
 		el.removeAttribute('style');
 		if (at === 'foot') {
@@ -349,9 +357,7 @@ export function createHudSystem(): GameSystem {
 		const rect = ctx.overlay.getBoundingClientRect();
 		const corners = noteCorners(rect);
 		const em = parseFloat(getComputedStyle(el).fontSize);
-		const middle = rect.width / 2;
-		const left = Math.max(0, ...corners.filter((c) => c.left < middle).map((c) => c.right)) + em;
-		const right = Math.min(rect.width, ...corners.filter((c) => c.left >= middle).map((c) => c.left)) - em;
+		const { left, right } = headRoom(corners, rect.width, em);
 		if (right - left >= NOTE_MIN_EM * em) {
 			el.style.left = `${left}px`;
 			el.style.right = `${rect.width - right}px`;
@@ -359,7 +365,27 @@ export function createHudSystem(): GameSystem {
 			const box = laidOut(el);
 			el.style.top = `${clearBelow(box.left, box.right, corners, 0, em / 2)}px`;
 		}
+		for (const e of [ctx.overlay, ...ctx.overlay.querySelectorAll(NOTE_CORNERS)]) cornerSizes?.observe(e);
 	}
+
+	/** At the head of the screen, but out of sight when a corner changed size: placed again as it comes back. */
+	const headStale = new Set<HTMLElement>();
+	/** A pouch that fills, or larger text, grows a corner under whatever stands between them: place that again. */
+	const cornerSizes =
+		typeof ResizeObserver === 'undefined'
+			? null
+			: new ResizeObserver(() => {
+					for (const el of [noteEl, teach.root]) {
+						if (el.dataset.at !== 'head') continue;
+						if (el.hidden) {
+							headStale.add(el);
+							continue;
+						}
+						const { visibility } = el.style;
+						stand(el, 'head');
+						el.style.visibility = visibility;
+					}
+				});
 
 	/** The heir and the room's enemies as they stand on screen, in the overlay's px. */
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
@@ -383,7 +409,7 @@ export function createHudSystem(): GameSystem {
 	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
 		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
 		const place = placeLetter(was, dt, (at) => {
-			if ((el.dataset.at ?? 'foot') !== at) stand(el, at);
+			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
 			return !bodies.some((b) => crosses(box, b));
 		});
@@ -806,7 +832,8 @@ export function createHudSystem(): GameSystem {
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
-				itemLeft = shortLeft = 0;
+				itemLeft = shortLeft = spilledLeft = 0;
+				spilledEl.hidden = true;
 				// The line was for the heir who fell in.
 				teach.dropDash();
 				pouchShort.hidden = true;
@@ -1007,6 +1034,16 @@ export function createHudSystem(): GameSystem {
 				announce(text, 'news');
 			});
 
+			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
+			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
+			c.bus.on('loot:dropped', ({ sourceId, value }) => {
+				if (sourceId !== 'pouch' || !bossFight) return;
+				spilledEl.textContent = t('hud.spilled', { coins: value });
+				spilledEl.hidden = false;
+				spilledLeft = SPILLED_SECONDS;
+				announce(t(value === 1 ? 'hud.announce.spilled.one' : 'hud.announce.spilled', { coins: value }));
+			});
+
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
 				shortLeft = 0;
@@ -1167,8 +1204,12 @@ export function createHudSystem(): GameSystem {
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;
 				if (noteWaits) openNote();
+				// A place line that waited for it takes the column now, not after a frame of the panel.
+				drawCaptions();
+				holdTeach();
 			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
@@ -1180,6 +1221,7 @@ export function createHudSystem(): GameSystem {
 		},
 		dispose() {
 			window.removeEventListener('resize', dockGuardian);
+			cornerSizes?.disconnect();
 			root.remove();
 		},
 	};

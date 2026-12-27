@@ -90,12 +90,12 @@ export class Holds {
 
 	constructor(private readonly touch: Pick<TouchSource, 'press' | 'release'>) {}
 
-	press(action: Action, id: number): void {
+	press(action: Action, id: number, at?: number): void {
 		let ids = this.down.get(action);
 		if (!ids) this.down.set(action, (ids = new Set()));
 		if (ids.has(id)) return;
 		ids.add(id);
-		this.touch.press(action, id);
+		this.touch.press(action, id, at);
 	}
 
 	release(action: Action, id: number): void {

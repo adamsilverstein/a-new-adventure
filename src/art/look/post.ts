@@ -19,7 +19,7 @@ import {
 	type WebGLRenderer,
 	WebGLRenderTarget,
 } from 'three';
-import { ATMOSPHERE, ATMOSPHERE_GLSL, MUTE_GLSL } from './atmosphere';
+import { ATMOSPHERE, ATMOSPHERE_GLSL, MUTE_GLSL, SCREEN_GLSL } from './atmosphere';
 import type { Mood } from './moods';
 
 const VERTEX = /* glsl */ `
@@ -150,24 +150,7 @@ uniform float bloom;
 /** Saturation, contrast, vignette. */
 uniform vec3 grade;
 ${MUTE_GLSL}
-// Khronos PBR Neutral, the renderer's own tone map (NeutralToneMapping).
-vec3 neutral(vec3 color) {
-	const float startCompression = 0.8 - 0.04;
-	const float desaturation = 0.15;
-	float x = min(color.r, min(color.g, color.b));
-	float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
-	color -= offset;
-	float peak = max(color.r, max(color.g, color.b));
-	if (peak < startCompression) return color;
-	float d = 1.0 - startCompression;
-	float newPeak = 1.0 - d * d / (peak + d - startCompression);
-	color *= newPeak / peak;
-	float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
-	return mix(color, vec3(newPeak), g);
-}
-vec3 toSrgb(vec3 c) {
-	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
-}
+${SCREEN_GLSL}
 void main() {
 	vec4 drawn = texture2D(tColor, vUv);
 	vec3 c = drawn.rgb;
@@ -180,7 +163,7 @@ void main() {
 	c = atmMute(c, grade.x);
 	vec2 e = vUv - 0.5;
 	c *= 1.0 - grade.z * smoothstep(0.22, 0.75, dot(e, e) * 1.6);
-	c = toSrgb(clamp(neutral(c), 0.0, 1.0));
+	c = atmSrgb(clamp(atmNeutral(c), 0.0, 1.0));
 	c = clamp((c - 0.4) * grade.y + 0.4, 0.0, 1.0);
 	// Half a step of noise, so smooth mist never bands in 8 bits.
 	float n = fract(52.9829189 * fract(dot(floor(gl_FragCoord.xy), vec2(0.06711056, 0.00583715))));

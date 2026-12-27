@@ -87,6 +87,22 @@ describe('generation lifecycle', () => {
 		expect(new Set(history.map((h) => JSON.stringify(h.look!.params))).size).toBe(2);
 	});
 
+	it('hands over at once when the player presses through the fall, and only then (#637)', () => {
+		const s = setup();
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('heir:hurried', {});
+		s.step(0.1);
+		expect(s.kingdom.get().generation).toBe(1);
+		s.bus.emit('player:died', died());
+		s.step(HANDOFF_DELAY_S / 2);
+		expect(s.kingdom.get().generation).toBe(1);
+		s.bus.emit('heir:hurried', {});
+		s.step(0.1);
+		expect(s.kingdom.get().generation).toBe(2);
+		s.step(HANDOFF_DELAY_S);
+		expect(s.kingdom.get().generation).toBe(2);
+	});
+
 	it('records the relic coins as lost, loose ones too, and who picked them up later (#212)', () => {
 		const s = setup();
 		s.bus.emit('game:ready', { seed: 5 });
@@ -171,6 +187,26 @@ describe('generation lifecycle', () => {
 		}
 		expect(save.inheritedChest).toMatchObject({ itemId: HEIRLOOM, opened: false, note: { author: 'Aldric' } });
 		expect(save.inheritedChest.note!.text).toContain('I fell in');
+
+		// Play shows the short letter; the whole one is kept with the heir who wrote it (#634).
+		s.bus.emit('chest:opened', { chestId: 'inherited-chest', kind: 'inherited', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
+		const { text, short } = save.inheritedChest.note!;
+		expect(s.of('note:shown')).toEqual([{ text: short, author: 'Aldric' }]);
+		expect(short!.split(/\s+/).length).toBeLessThanOrEqual(20);
+		expect(text).toContain('The gauntlets are yours now.');
+		expect(record!.letter).toBe(text);
+	});
+
+	it('shows only the opening of a letter saved before it had a short form (#634)', () => {
+		const s = setup();
+		s.kingdom.update((k) => {
+			k.generation = 2;
+			k.heir = { name: 'Bryn', generation: 2 };
+			k.inheritedChest = { itemId: HEIRLOOM, note: { text: 'I fell in the weir. The river rose. I smashed up the market and the shop front fell in. Look behind it. The gauntlets are yours now.', author: 'Aldric' }, opened: false };
+		});
+		s.bus.emit('game:ready', { seed: 5 });
+		s.bus.emit('chest:opened', { chestId: 'inherited-chest', kind: 'inherited', roomId: 'village', position: { x: 0, y: 0, z: 0 } });
+		expect(s.of('note:shown')).toEqual([{ text: 'I fell in the weir. The river rose. I smashed up the market and the shop front fell in.', author: 'Aldric' }]);
 	});
 
 	it('tells the next heir about a seal this heir broke, not one an older heir broke (#517)', () => {
@@ -488,7 +524,7 @@ describe('the run across a reload (#392)', () => {
 		first.bus.emit('game:ready', { seed: 5 });
 		first.step(3);
 		first.bus.emit('player:died', died());
-		first.step(1);
+		first.step(HANDOFF_DELAY_S / 2);
 		first.kingdom.save();
 		const s = setup(first.storage);
 		s.bus.emit('game:ready', { seed: 5 });

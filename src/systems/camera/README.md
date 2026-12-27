@@ -4,7 +4,7 @@ Fixed three-quarter overhead camera that follows the heir and frames each room; 
 
 | | |
 |---|---|
-| Emits | `cinematic:started`, `cinematic:ended` |
+| Emits | `cinematic:started`, `cinematic:skipped`, `cinematic:ended` |
 | Consumes | `room:entered` (snap and reframe), `cinematic:request`, `kingdom:reset` |
 | Writes | `ctx.camera` transform and fov (sole writer); swaps materials on meshes it cuts away (restored afterwards) |
 | Reads | `ctx.entities.player`, `ctx.camera.userData.shake`, room sizes from `world/rooms` |
@@ -18,6 +18,7 @@ Notes
 
 Every frame, rays from the camera to the heir's waist and head find meshes in the way. Each one's material is swapped for a camera-owned translucent copy (one copy per original material) and swapped back 0.2 s after it stops occluding. Shared world materials are never mutated.
 
+- On a room's first frames every copy it could need is drawn once at no size, so the first wall to fade builds no shader (#604).
 - Ignored: invisible meshes, already-transparent materials, meshes with a bounding radius under 0.75 m (pots, debris, coins), and the heir.
 - **Figures.** `userData.cutawayWhole = true` on the root of a figure made of several meshes (guardian/'s) fades every visible mesh under it, small ones too, when any one is hit. A cut figure stays more solid than a wall (60% against 22%) and writes depth, so its pose reads as one shape. It can, because the heir is drawn over it: camera/ sets `PlayerHandle.behindFigure`, and player/ draws `heir-over` and `shield-over` as if 6 m nearer, which moves nothing on screen. An outline with `userData.cutawayRim = true` keeps its full strength (#610). Its glow is raised by as much as the fade takes away, so a red tell or a hit flash still reads.
 - A cut copy follows its original's emissive, so a tell or a hit flash still shows.
@@ -26,9 +27,21 @@ Every frame, rays from the camera to the heir's waist and head find meshes in th
 - If you swap a mesh's material yourself while it's cut, camera restores the original it saw. Avoid that, or set `noCutaway`.
 - Debug: `__game.camera` gives `position`, `focus`, `cutaway` (count) and `cut` (mesh names).
 
+## The heir's death (#637)
+
+Over the first second of `ctx.time.fall` the camera comes in from wherever it is to 6 m from the body, which player/ has dropped clear of walls and foes (`fall-way.ts`). It looks a little below them, so hud/'s words fit under. It runs on real time, not steps: at a quarter speed a step comes only every fourth frame. With `prefers-reduced-motion` it stays put. It wins over the duel framing and over any shot, which ends as the heir dies.
+
+## The duel framing (#635, [`duel.ts`](duel.ts))
+
+From `guardian:encountered` (unless it is friendly) until `guardian:resolved` or the room is left, the follow pose holds the heir and the whole guardian: it moves off the heir, and pulls out to 1.45 times the usual distance at most, by just enough. From 13 m apart that fades, and from 19 m on it follows the heir alone (`DUEL_RANGE`, `DUEL_FADE`), so no step swings the picture. Where even the widest picture can't hold both, it holds on for 1.5 m with only the tips of the guardian cut off, and is back on the heir 5 m after that.
+
+The heir comes first (#651): all through a fight they stay in the part of the screen the HUD leaves free. `clear.ts` measures that four times a second from the real boxes of the guardian's bar, the control hints and the touch buttons, and eases into a change. The sides close in only for an heir as low on the screen as the thumbs' places or as high as the menu buttons, so on a tablet there is still room for the guardian. Lines spoken in the fight don't count; but on the smallest phone a place line sends the control hints away, and the picture eases into the room they leave. `holdHeir()` also corrects the pose as drawn, since following and pulling out both lag: it holds the heir where they are drawn (`heir-rig`), not where the last step left them, or the picture would shake on any screen that isn't at 60 Hz. The mark for a guardian out of the picture is world/'s (`foe-pin`). `__game.camera.distance` is the live distance.
+
 ## Cinematics
 
 Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch (`cinematic.ts`) over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.
+
+With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them. A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
 
 ```mermaid
 flowchart LR

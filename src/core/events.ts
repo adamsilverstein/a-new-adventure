@@ -3,6 +3,9 @@ import type { GiftTier } from './kingdom';
 import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
+/** Events a life may hold that aren't on the map (#588). */
+export type SurpriseKind = 'ambush' | 'ebb';
+
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
  * front, so feature agents can emit and subscribe without editing this file.
@@ -18,6 +21,8 @@ export interface GameEvents {
 	'intro:finished': { generation: number };
 	/** The player chose "Continue as <heir>" after a death (owner: hud/). generation/ then emits run:started. */
 	'run:continue': { generation: number };
+	/** The player pressed through the heir's fall (hud/): juice/ ends the slow motion and generation/ hands over at once. */
+	'heir:hurried': Record<string, never>;
 	/** One per room that changed at a handoff, after generation:started. */
 	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
 	/** The river's turn at this handoff (D37). One event, after generation:started and before its room:changed lines. */
@@ -37,7 +42,8 @@ export interface GameEvents {
 	// Player (owner: player/; damage events owner: combat/)
 	'player:spawned': { position: Vec3; roomId: RoomId };
 	/** `dashStrike`: an attack out of a dash, which breaks armour. */
-	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; dashStrike?: true };
+	/** `pressGap`: real seconds between the last two presses of attack, whatever the game's speed or pauses. */
+	'player:attack': { origin: Vec3; direction: Vec3; radius: number; damage: number; knockback: number; pressGap?: number; dashStrike?: true };
 	'player:dash': { from: Vec3; direction: Vec3 };
 	'player:dash-ended': { position: Vec3 };
 	/** The heir walked into a gap and is back on its edge at `position` (owner: world/). */
@@ -58,8 +64,12 @@ export interface GameEvents {
 	'enemy:projectile': { id: string; ownerId: string; origin: Vec3; velocity: Vec3; damage: number };
 	/** `shrugged`: the hit cost health but didn't stagger it. */
 	'enemy:hit': { id: string; kind: string; amount: number; remaining: number; position: Vec3; direction: Vec3; shrugged?: boolean };
+	/** Request: bring these enemies into the room the heir is in, now. Ids are spawn ids, as in room data. `from`: where they leap out of, as they arrive. */
+	'enemy:reinforce': { roomId: RoomId; spawns: { id: string; kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm'; x: number; z: number; count?: number; from?: { x: number; z: number } }[] };
 	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
 	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** An idle enemy heard a neighbour being hit (#615) and is about to join the fight. For a swarm, the id of one live critter. */
+	'enemy:alarmed': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
 	'enemy:armour-broken': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
@@ -94,6 +104,19 @@ export interface GameEvents {
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
+	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. */
+	'doors:shut': { roomId: RoomId; shut: boolean };
+
+	// Surprises (owner: surprises/, ebb/)
+	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
+	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
+	/** What was warned of comes to nothing: the heir left, fell or was too hurt for it before it began. */
+	'surprise:called-off': { event: SurpriseKind; roomId: RoomId };
+	/** The one event a life holds that isn't on the map (#588) has begun. */
+	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
+	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
+	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
+
 	// Loot, bank, relics (owner: loot/)
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
@@ -113,6 +136,7 @@ export interface GameEvents {
 	 * in `kingdom.items` and `.finds`. `stack`: copies the family now owns, once magic/ counts them.
 	 */
 	'item:granted': { itemId: string; source: ItemSource; stack?: number };
+	/** The ancestor's letter, in its short form (#634): hud/ shows it for a few seconds. */
 	'note:shown': { text: string; author: string };
 
 	// Magic (owner: magic/)
@@ -145,9 +169,11 @@ export interface GameEvents {
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
-	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. */
-	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number };
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
 	'cinematic:started': { id: string };
+	/** The heir skipped it: the camera is on its way back from here, and `cinematic:ended` still follows. */
+	'cinematic:skipped': { id: string };
 	'cinematic:ended': { id: string };
 
 	// Feel requests any system may emit; juice/ listens (owner: juice/)

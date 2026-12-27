@@ -26,6 +26,14 @@ export function isAdded(enemyId: string): boolean {
 	return enemyId.includes(`:${ADDED_ID}`);
 }
 
+/** Start of the spawn id of everyone an ambush brings (#588). They count as added too. */
+export const WAVE_ID = `${ADDED_ID}wave-`;
+
+/** Whether an enemy id is one an ambush brought. */
+export function isAmbusher(enemyId: string): boolean {
+	return enemyId.includes(`:${WAVE_ID}`);
+}
+
 /** The danger level, 0 to `DANGER.max`, worked out from the save. */
 export function dangerLevel(save: Readonly<Pick<KingdomSave, 'seals' | 'items'>>): number {
 	const seals = Object.values(save.seals).filter((s) => s.broken).length;

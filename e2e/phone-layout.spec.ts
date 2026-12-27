@@ -71,6 +71,28 @@ function boxes(page: Page, named: Record<string, string>): Promise<Box[]> {
 	}, named);
 }
 
+/**
+ * The same boxes, read on the first frame `sel` is up without `gone` and nothing is still moving. Ask before it happens:
+ * the page watches for itself, so a line that is alone for only a second isn't missed on a slow machine.
+ */
+async function boxesOnce(page: Page, sel: string, gone: string, named: Record<string, string>): Promise<{ boxes: Promise<Box[]> }> {
+	await page.evaluate(([sel, gone, named]) => {
+		const shown = (s: string) => [...document.querySelectorAll(s)].filter((el) => el.getBoundingClientRect().height > 0 && getComputedStyle(el).visibility !== 'hidden');
+		(window as unknown as { __once: Promise<Box[]> }).__once = new Promise((done) => {
+			const tick = () => {
+				const moving = document.getAnimations().some((a) => a.playState === 'running' && a.effect?.getTiming().iterations !== Infinity);
+				if (shown(gone).length || !shown(sel).length || moving) return void requestAnimationFrame(tick);
+				done(Object.entries(named).flatMap(([name, s]) => shown(s).map((el, n) => {
+					const r = el.getBoundingClientRect();
+					return { name: n ? `${name} ${n + 1}` : name, left: r.left, top: r.top, right: r.right, bottom: r.bottom };
+				})));
+			};
+			tick();
+		});
+	}, [sel, gone, named] as const);
+	return { boxes: page.evaluate(() => (window as unknown as { __once: Promise<Box[]> }).__once) };
+}
+
 /** An iPhone held sideways: the notch's inset on both sides, the home indicator's at the bottom. */
 const INSETS = { top: 0, right: 47, bottom: 21, left: 47 };
 
@@ -98,6 +120,7 @@ test.describe('inside the safe area (#429)', () => {
 			await page.evaluate((textScale) => window.__game!.do('setSettings', { textScale }), scale);
 			await firstTouch(page);
 			await game(page, (g) => g.emit('item:granted', { itemId: 'ember-charm', source: 'chest' }));
+			await expect(page.locator('.hud-item')).toBeVisible();
 			await expect(page.locator('.touch-button[data-action="cast"]')).toBeVisible();
 			await settled(page);
 			const safe = { left: INSETS.left, top: INSETS.top, right: view.width - INSETS.right, bottom: view.height - INSETS.bottom };
@@ -123,14 +146,14 @@ test.describe('inside the safe area (#429)', () => {
 				// And none over another: the toasts and the first-run panel keep clear of the buttons too.
 				for (const a of play) for (const b of play) if (a !== b && !(a.name.startsWith('touch button') && b.name.startsWith('touch button'))) expect(overlaps(a, b), `${a.name} over ${b.name} ${when}`).toBe(false);
 			};
+			// At 568x320 and 100% the line beside the toast has only its last second left alone, after the opening caption: watched for from here.
+			const alone = await boxesOnce(page, '#hud-teach', '.hud-item', named);
+			alone.boxes.catch(() => undefined);
 			check(await boxes(page, named), 'with the item toast up');
 			// On the shortest screens the Cast line waits for the toast (#472).
 			const waited = !(await page.locator('#hud-teach').isVisible());
 			// The Cast line on its own, once the item's toast has gone (#472: at 568x320 and 200% it covered the coins).
-			await expect(page.locator('.hud-item')).toBeHidden({ timeout: 20_000 });
-			await expect(page.locator('#hud-teach')).toBeVisible();
-			await settled(page);
-			check(await boxes(page, named), 'with the Cast line up');
+			check(await alone.boxes, 'with the Cast line up');
 			// Where it waited for the toast, it waited with its time untouched: the line's 6 s are still to run.
 			if (waited) {
 				await page.waitForTimeout(3000);
@@ -283,28 +306,31 @@ test.describe('the inherited chest (#580)', () => {
 					w.__watch.observe(live, { childList: true });
 				});
 				await page.evaluate(() => (window.__game as unknown as Hook).emit('chest:opened', { chestId: 'x', kind: 'inherited', roomId: window.__game!.currentRoom, position: { x: 0, y: 0, z: 0 }, contents: [] }));
-				await expect(page.locator('.hud-item')).toBeVisible();
+				// The gauntlets are news to the first heir only (#634).
+				await expect(page.locator('.hud-item')).toBeVisible({ visible: heir === 'first' });
 				const check = async (when: string) => {
 					await settled(page);
 					const shown = await boxes(page, { find: '.hud-item', note: '.hud-note', hearts: '.hud-hearts', coins: '.hud-coins', generation: '.hud-tr' });
+					// One that has gone stands over nothing.
+					expect(shown.map((b) => b.name), `what is up ${when}`).toContain(when === 'with the find up' ? 'find' : 'note');
 					for (const b of shown.filter((b) => b.name === 'find' || b.name === 'note')) {
 						expect.soft(b.top, `the ${heir} heir's ${b.name} under the top ${when}`).toBeGreaterThanOrEqual(0);
 						expect.soft(b.bottom, `the ${heir} heir's ${b.name} over the foot ${when}`).toBeLessThanOrEqual(view.height);
 						for (const corner of shown) if (corner !== b) expect.soft(overlaps(b, corner), `the ${heir} heir's ${b.name} over the ${corner.name} ${when}`).toBe(false);
 					}
 				};
-				await check('with the find up');
+				if (heir === 'first') await check('with the find up');
 				const note = page.locator('.hud-note');
 				await expect(note).toBeVisible({ timeout: 15_000 });
 				await check('with the note up');
-				// Said whole and once, whether it came up with the find or after it.
-				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 15_000 });
-				await settled(page);
-				await expect(note).toBeVisible();
-				const said = await page.evaluate(() => (window as unknown as { __said: string[] }).__said);
+				// Said whole and once, whether it came up with the find or after it. Lines take turns, so it may be said a little later.
 				const text = await page.evaluate(() => document.querySelector('.hud-note-author')!.textContent!.replace(/^\W+/, ''));
 				// The queue also says older lines that name the same heir, so count the note's own line only.
-				expect(said.filter((line) => line.startsWith(`A note from ${text}: `)), `the ${heir} heir's note, said aloud`).toHaveLength(1);
+				const said = () => page.evaluate((from) => (window as unknown as { __said: string[] }).__said.filter((line) => line.startsWith(from)).length, `A note from ${text}: `);
+				await expect.poll(said, { message: `the ${heir} heir's note, said aloud`, timeout: 30_000 }).toBe(1);
+				await expect(note).toBeHidden({ timeout: 15_000 });
+				await expect(page.locator('.hud-item')).toBeHidden({ timeout: 15_000 });
+				expect(await said(), `the ${heir} heir's note, said once`).toBe(1);
 			}
 		});
 	}

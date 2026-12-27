@@ -86,7 +86,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
 | `beyond.ts` | The sea of mist and rows of treetops past the walls |
-| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade or shafts) or `plain` (no glow either, smooth light). Steps change values, never shaders: a rebuild stops the game |
+| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade or shafts) `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas). Steps change values, never shaders: a rebuild stops the game |
 
 - **Figures stay clear.** `withAir(material, 'figure')` gives enemies, guardians and villagers steady light, no dither and an edge light. Unlit see-through materials (warnings, exits, pins) get no mist and no contact shade.
 - **A material with its own `onBeforeCompile`** has to call `joinAtmosphere(material, shader)` in it and put `atmosphereKey(material)` in its cache key.

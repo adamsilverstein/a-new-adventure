@@ -20,6 +20,34 @@ const drawn = (page: Page) =>
 		buffer: g.ctx.renderer.domElement.width / g.ctx.renderer.domElement.clientWidth,
 	}));
 
+/** Refused draws from here on: WebGL leaves out whatever they were for, and the game never hears of it. */
+function refused(page: Page): string[] {
+	const seen: string[] = [];
+	page.on('console', (m) => {
+		if (/GL_INVALID|INVALID_OPERATION/.test(m.text())) seen.push(m.text().slice(0, 200));
+	});
+	return seen;
+}
+
+/** How far the lightest and darkest parts of the canvas are apart: next to nothing where only the background is drawn. */
+async function spread(page: Page): Promise<number> {
+	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	return page.evaluate(async (png) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${png}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = 32;
+		canvas.height = 18;
+		const g = canvas.getContext('2d')!;
+		// The middle of the room, clear of the HUD.
+		g.drawImage(image, image.width * 0.25, image.height * 0.25, image.width * 0.5, image.height * 0.4, 0, 0, 32, 18);
+		const { data } = g.getImageData(0, 0, 32, 18);
+		const light = Array.from({ length: 32 * 18 }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3);
+		return Math.max(...light) - Math.min(...light);
+	}, shot);
+}
+
 test.describe('on a 2x screen', () => {
 	test.use({ deviceScaleFactor: 2 });
 
@@ -36,7 +64,7 @@ test.describe('on a 2x screen', () => {
 			{ ratio: 1.5, sun: true, buffer: 1.5 },
 			{ ratio: 1, sun: true, buffer: 1 },
 			{ ratio: 1, sun: true, buffer: 1 },
-			{ ratio: 1, sun: false, buffer: 1 },
+			{ ratio: 0.8, sun: false, buffer: 0.8 },
 			{ ratio: 2, sun: true, buffer: 2 },
 		];
 		// In one call: between calls a machine without a GPU spends seconds on each frame.
@@ -55,7 +83,7 @@ test.describe('on a 2x screen', () => {
 			[2, 1.5, true],
 			[3, 1, true],
 			[4, 1, true],
-			[5, 1, false],
+			[5, 0.8, false],
 			[0, 2, true],
 		]);
 	});
@@ -85,13 +113,21 @@ test.describe('on a 2x screen', () => {
 			const t = (window.__game as unknown as { telemetry: { sessions: { quality?: unknown }[] } }).telemetry;
 			return t.sessions[t.sessions.length - 1]!.quality;
 		});
-		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 5, pixelRatio: 1, shadows: false, changes: [{ level: 5, pixelRatio: 1, shadows: false, frameMs: null, sessionRun: 1 }] });
+		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 5, pixelRatio: 0.8, shadows: false, changes: [{ level: 5, pixelRatio: 0.8, shadows: false, frameMs: null, sessionRun: 1 }] });
 	});
 
 	test('?quality= pins a level from the start', async ({ page }) => {
 		await bootGame(page, 'quality-pinned', 'quality=5');
 		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 5, shadows: false });
-		expect(await drawn(page)).toEqual({ ratio: 1, sun: false, buffer: 1 });
+		expect(await drawn(page)).toEqual({ ratio: 0.8, sun: false, buffer: 0.8 });
+	});
+
+	test('a page that opens on the last step draws the whole room, though the sun never cast a shadow in it', async ({ page }) => {
+		const errors = refused(page);
+		await bootGame(page, 'quality-opens-last', 'quality=5');
+		await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+		expect.soft(await spread(page)).toBeGreaterThan(40);
+		expect(errors).toEqual([]);
 	});
 });
 

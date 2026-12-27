@@ -97,8 +97,8 @@ export async function createGame(
 	});
 	const quality = createQuality(ctx, render.setQuality);
 	const loop = new FixedLoop(time, {
-		beginFrame: (realDtMs) => {
-			input.poll();
+		beginFrame: (realDtMs, nowMs) => {
+			input.poll(realDtMs / 1000, nowMs);
 			// Hand-stepped test frames don't draw, so they say nothing about the frame rate. Nor do the title's: it
 			// draws another scene, and would use up the frames the governor lets the first room settle in.
 			if (draw && !titled) quality?.frame(realDtMs);
@@ -112,7 +112,10 @@ export async function createGame(
 		},
 		render: (alpha, realDt) => {
 			for (const system of systems) system.frame?.(alpha, realDt);
-			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) render.draw(realDt);
+			if (draw && !systems.some((system) => system.draw?.(realDt)) && !setPieces?.render()) {
+				render.draw(realDt);
+				for (const system of systems) system.overdraw?.();
+			}
 		},
 	});
 

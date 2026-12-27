@@ -367,16 +367,23 @@ test('#395: with a note and a bubble up together, the controls panel is back onl
 	// Before the note: only the bubble holds the panel here.
 	await expect(page.locator('#hud-teach')).toBeHidden();
 	const { left } = await teachState(page);
-	// 30 words read for 10.5 s, and a bubble is up for 7 s at most, so the note outlasts it.
-	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: Array(10).fill('Mind the troll.').join(' '), author: 'Bryn' }));
+	// A bubble is up for 7 s at most and the note for 5, so the note is shown again until the bubble goes.
+	await page.evaluate(() => (window.__game as Hook).emit('note:shown', { text: 'Mind the troll.', author: 'Bryn' }));
 	await expect(page.locator('#hud-note')).toBeVisible();
-	// Read on the frame the bubble goes, so a slow machine can't let the note go too in between.
-	const handle = await page.waitForFunction(() => {
-		if (document.querySelector('.hud-bark[data-anchor="world"]')) return null;
-		const hidden = (id: string) => document.querySelector<HTMLElement>(id)!.hidden;
-		return { note: !hidden('#hud-note'), panel: !hidden('#hud-teach'), teach: (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach };
-	});
-	const after = (await handle.jsonValue()) as { note: boolean; panel: boolean; teach: TeachState };
+	const after = await page.evaluate(
+		() =>
+			new Promise<{ note: boolean; panel: boolean; teach: TeachState }>((done) => {
+				const hidden = (id: string) => document.querySelector<HTMLElement>(id)!.hidden;
+				const look = () => {
+					// Kept fresh until the bubble goes, so a slow machine can't let the note go too in between.
+					if (document.querySelector('.hud-bark[data-anchor="world"]')) {
+						(window.__game as Hook).emit('note:shown', { text: 'Mind the troll.', author: 'Bryn' });
+						requestAnimationFrame(look);
+					} else done({ note: !hidden('#hud-note'), panel: !hidden('#hud-teach'), teach: (window.__game as unknown as { hud: { teach: TeachState } }).hud.teach });
+				};
+				look();
+			}),
+	);
 	expect(after, 'the note outlasts the bubble and still holds the panel').toMatchObject({ note: true, panel: false, teach: { held: true, left } });
 	await expect(page.locator('#hud-note')).toBeHidden({ timeout: 20_000 });
 	await expect(page.locator('#hud-teach')).toBeVisible();
@@ -400,7 +407,8 @@ for (const view of VIEWS) {
 			);
 			for (const room of ['willow-gate', 'ferry-landing']) {
 				await page.evaluate((r) => window.__game!.do('enterRoom', r), room);
-				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom)).toBe(room);
+				// A room takes a few frames to open, and a busy machine draws only three or four a second.
+				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom), { timeout: 15_000 }).toBe(room);
 				await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
 				await page.waitForTimeout(400);
 				const { mm, em } = await page.evaluate(() => {

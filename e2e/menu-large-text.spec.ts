@@ -69,7 +69,9 @@ function measure(page: Page) {
 			const box = el.getBoundingClientRect();
 			return { name: el.id, width: box.width, height: box.height };
 		});
-		return { sideways: panel.scrollWidth - panel.clientWidth, panel: panel.clientHeight, sliders, targets, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+		const tabs = root.querySelector('[role="tablist"]')!;
+		const row = { lines: new Set([...tabs.children].map((e) => Math.round(e.getBoundingClientRect().top))).size, room: tabs.getBoundingClientRect().right - tabs.lastElementChild!.getBoundingClientRect().right };
+		return { row, sideways: panel.scrollWidth - panel.clientWidth, panel: panel.clientHeight, sliders, targets, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
 	});
 }
 
@@ -100,6 +102,8 @@ for (const viewport of [SMALLEST, SE, PHONE, TABLET]) {
 					const m = await measure(page);
 					expect(m.sideways, `${at}: sideways scroll`).toBe(0);
 					expect(m.page, `${at}: the page's sideways scroll`).toBe(0);
+					expect(m.row.lines, `${at}: lines of tabs`).toBe(1);
+					expect(m.row.room, `${at}: room left beside the last tab`).toBeGreaterThanOrEqual(0);
 					for (const t of m.targets) {
 						expect(t.width, `${at}: ${t.name} width`).toBeGreaterThanOrEqual(TAP);
 						expect(t.height, `${at}: ${t.name} height`).toBeGreaterThanOrEqual(TAP);

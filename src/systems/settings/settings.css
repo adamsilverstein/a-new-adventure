@@ -381,6 +381,21 @@
 	border-block-end: 0.2em solid transparent;
 }
 
+/* The open tab is bold: every tab is as wide as its bold name, or the ones after it would move. */
+.ana-menu .ana-tab {
+	display: inline-grid;
+	place-content: center;
+	justify-items: center;
+}
+
+.ana-menu .ana-tab::after {
+	content: attr(data-label);
+	block-size: 0;
+	overflow: hidden;
+	visibility: hidden;
+	font-weight: 700;
+}
+
 .ana-menu .ana-tab[aria-selected='true'] {
 	border-block-end-color: var(--menu-accent);
 	color: var(--menu-accent);
@@ -493,7 +508,23 @@
  * controls are on the Settings tab, and nothing here writes the status line. A short screen has its own way, below.
  */
 .ana-menu[data-tab='map']:not([data-compact]) {
-	inline-size: min(60em, calc(100vw - 2em - var(--safe-left) - var(--safe-right)));
+	--menu-room: calc(100vw - 2em - var(--safe-left) - var(--safe-right));
+
+	inline-size: min(60em, var(--menu-room));
+}
+
+/* The tabs keep their place under the mouse from tab to tab: the wider panel gives its extra back at the header's sides, */
+.ana-menu[data-tab='map']:not([data-compact]) .ana-menu-head {
+	padding-inline: calc(1.25em + (min(60em, var(--menu-room)) - min(44em, var(--menu-room))) / 2);
+}
+
+/* and every panel starts where the tallest does, however short it is. Half of what max-block-size leaves, here and on a short screen. */
+.ana-menu {
+	margin-block-start: calc(max(8px, 12dvh - 78px) / 2);
+}
+
+.ana-menu[data-compact] {
+	margin-block-start: 8px;
 }
 
 .ana-menu[data-tab='map']:not([data-compact]) :is(.ana-foot-controls, .ana-status:empty) {

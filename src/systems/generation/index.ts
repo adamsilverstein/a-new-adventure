@@ -9,6 +9,7 @@ import { ROOMS, changeableRooms } from '../world/rooms';
 import { giftFrom, giftTier, mayStay, nearlyBetter, readGift } from './gift';
 import { createHome, HOME_STRINGS } from './home';
 import { HEIRLOOM, STRINGS, guardianForms, heirNote, sealsBrokenBy, tellTurn } from './notes';
+import { SHORT_STRINGS, openingOf, shortNote } from './notes-short';
 import { planHandoff } from './region';
 import { GUARDIAN_ROOMS, ageFor, emptyDeeds, guardianDeed, heirNameFor, type RoomChange, type RoomDeeds } from './rules';
 import { STASH_STRINGS, createStashes } from './stashes';
@@ -21,7 +22,8 @@ interface Handoff {
 	generation: number;
 	heirName: string;
 	changes: RoomChange[];
-	note: { text: string; author: string };
+	/** `short` is absent in handoffs saved before #634. */
+	note: { text: string; short?: string; author: string };
 	/** The fallen heir's run, so `run:ended` still fires if a reload lands mid-handoff. */
 	ended: { runId: string; durationMs: number };
 	/** The river's turn at this handoff, decided with the heir. Absent in handoffs saved before M3a. */
@@ -171,6 +173,10 @@ export function createGenerationSystem(): GameSystem {
 			riverReachedIn: slice.riverReachedIn ?? null,
 			peaceful: home !== undefined,
 		});
+		const turn = region?.changes ?? [];
+		// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
+		const letter = heirNote(ROOMS, roomId, changes, tellTurn(turn, save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined);
+		const short = shortNote(ROOMS, { fellIn: roomId, home: home !== undefined, changes, turn: turn.filter((c) => save.rooms[c.roomId]?.visited), seals: sealsBrokenBy(save), stashes: save.stashes, generation: save.generation });
 		slice.pending = {
 			generation,
 			region,
@@ -178,8 +184,7 @@ export function createGenerationSystem(): GameSystem {
 			...(home && { gift: home.gift }),
 			ended: { runId: ctx.run.runId, durationMs: Math.round((ctx.time.elapsed - runStartS) * 1000) },
 			changes,
-			// The note names one room of the river's turn, one the family has seen, or none if it has seen none (#212, #359).
-			note: { text: heirNote(ROOMS, roomId, changes, tellTurn(region?.changes ?? [], save.rooms), save.stashes, save.generation, deeds(), guardianForms(ROOMS, deeds(), save.guardians), sealsBrokenBy(save), home !== undefined), author: save.heir.name },
+			note: { text: letter, short, author: save.heir.name },
 		};
 		ctx.kingdom.update((s) => {
 			s.history.push({
@@ -193,6 +198,7 @@ export function createGenerationSystem(): GameSystem {
 				look: home?.giver ?? s.heir.look,
 				...(home && { gift: { tier: home.gift.tier, to: heirNameFor(s.seed, generation) } }),
 				changes: changes.map(({ roomId, from, stateId, reason }) => ({ roomId, from, to: stateId, reason })),
+				letter,
 			});
 		});
 	}
@@ -270,14 +276,14 @@ export function createGenerationSystem(): GameSystem {
 		ctx.kingdom.save();
 		// magic/ records the grant in kingdom.items and .finds.
 		if (itemId) ctx.bus.emit('item:granted', { itemId, source: 'inherited-chest' });
-		if (note) ctx.bus.emit('note:shown', note);
+		if (note) ctx.bus.emit('note:shown', { text: note.short ?? openingOf(note.text), author: note.author });
 	}
 
 	return {
 		id: 'generation',
 		init(c) {
 			ctx = c;
-			registerStrings({ ...STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
+			registerStrings({ ...STRINGS, ...SHORT_STRINGS, ...STASH_STRINGS, ...HOME_STRINGS });
 			stashes = createStashes(c, () => (slice.pendingGrants ??= []));
 			slice = c.kingdom.slice<GenerationSlice>('generation', () => ({ pending: null, changes: {} }));
 			if (c.kingdom.get().gift !== undefined) c.kingdom.update((s) => void (s.gift = readGift(s.gift)));

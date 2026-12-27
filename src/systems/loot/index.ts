@@ -261,7 +261,8 @@ export function createLootSystem(): GameSystem {
 		// The pouch bursts open: its coins still have to be carried home.
 		drop(relic.id, coins, { x: from.x, y: 0.8, z: from.z }, { speedScale: 0.8 });
 		const text = t('relic.recovered', { coins, heir: relic.heirName });
-		if (thief) floats.show(text, overThrown(thief, ctx.entities.player?.position ?? thief), true, 1.3, 1);
+		const heir = ctx.entities.player?.position ?? null;
+		if (thief) floats.show(text, overThrown(thief, heir ?? thief), true, 1.3, 1, heir);
 		else floats.show(text, { x: from.x, y: 2.2, z: from.z }, true);
 	}
 

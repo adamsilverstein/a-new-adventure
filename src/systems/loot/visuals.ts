@@ -248,10 +248,11 @@ export class BankFx {
 	}
 }
 
-/** How far a line rises, and from over someone's head to beside it and to below them and the heir who struck them, metres. */
+/** How far a line rises, and how far down from over someone's head it is beside it, metres. */
 const RISE = 1.2;
 const BESIDE_DROP = 1.6;
-const UNDER_DROP = 7.5;
+/** Room kept round the heir: how far to each side, and how tall they are, metres. */
+const HEIR = { half: 0.6, tall: 1.8 };
 /** What it keeps off besides the HUD's corners: a line somebody says, which comes up with it. */
 const SAID = '.hud-bark';
 
@@ -259,7 +260,7 @@ const SAID = '.hud-bark';
 export class FloatText {
 	private readonly root: HTMLElement | null;
 	/** `size` is measured on the first frame it is laid out, so a label near a wall can be kept on screen (#339). */
-	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number; size: Size | null; body: number; aside: number }[] = [];
+	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number; size: Size | null; body: number; heir: Vec3 | null; aside: number; down: number }[] = [];
 	private readonly v = new Vector3();
 
 	constructor(private readonly overlay: HTMLElement | undefined) {
@@ -276,9 +277,9 @@ export class FloatText {
 	/**
 	 * `seconds` is how long it takes to rise and fade; a line to read wants longer than a number. `body`: `at` is over
 	 * someone this many metres to each side, so with no room above them it goes beside them, or under them, where it
-	 * covers least of them and of the HUD.
+	 * covers least of them, of the HUD and of the `heir` standing by.
 	 */
-	show(text: string, at: Vec3, big = false, seconds = 1.3, body = 0): void {
+	show(text: string, at: Vec3, big = false, seconds = 1.3, body = 0, heir: Vec3 | null = null): void {
 		if (!this.root) return;
 		const el = document.createElement('div');
 		el.textContent = text;
@@ -292,7 +293,7 @@ export class FloatText {
 			whiteSpace: 'nowrap',
 		});
 		this.root.appendChild(el);
-		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null, body, aside: 0 });
+		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null, body, heir, aside: 0, down: 0 });
 	}
 
 	frame(realDt: number, camera: Camera): void {
@@ -308,7 +309,7 @@ export class FloatText {
 				this.v.copy(item.at).setY(item.at.y + item.t * RISE).project(camera);
 			}
 			// Centred on its point, but never past the screen's edge: a hit by a wall still reads in full.
-			const at = keepOnScreen({ x: (this.v.x * 0.5 + 0.5) * screen.width + item.aside, y: (-this.v.y * 0.5 + 0.5) * screen.height }, item.size, screen);
+			const at = keepOnScreen({ x: (this.v.x * 0.5 + 0.5) * screen.width + item.aside, y: (-this.v.y * 0.5 + 0.5) * screen.height + item.down }, item.size, screen);
 			item.el.style.left = `${at.x}px`;
 			item.el.style.top = `${at.y}px`;
 			item.el.style.opacity = String(Math.max(0, 1 - item.t * item.t));
@@ -320,26 +321,36 @@ export class FloatText {
 	}
 
 	/** Move a line that is over someone to where, all the way up, it covers least. */
-	private place(item: { at: Vector3; aside: number; body: number }, size: Size, screen: Size, camera: Camera): void {
+	private place(item: { at: Vector3; aside: number; down: number; body: number; heir: Vec3 | null }, size: Size, screen: Size, camera: Camera): void {
 		const x = (v: Vector3) => (v.x * 0.5 + 0.5) * screen.width;
 		const y = (v: Vector3) => (-v.y * 0.5 + 0.5) * screen.height;
-		const { at, body } = item;
+		const { at, body, heir } = item;
 		const spot = (up: number) => this.v.copy(at).setY(at.y + up).project(camera);
 		const middle = x(spot(0));
 		const half = Math.abs(x(this.v.copy(at).setX(at.x + body).project(camera)) - middle);
 		const them = { left: middle - half, right: middle + half, top: y(spot(-0.4)), bottom: y(spot(-at.y)) };
-		const taken = [them, ...(this.overlay ? overlayBoxes(this.overlay, `${KEEP_CLEAR}, ${SAID}`) : [])];
-		const covers = ({ aside, drop }: { aside: number; drop: number }) => {
-			const from = keepOnScreen({ x: middle + aside, y: y(spot(-drop)) }, size, screen);
-			const to = keepOnScreen({ x: middle + aside, y: y(spot(RISE - drop)) }, size, screen);
+		const kept = [them];
+		if (heir) {
+			const hx = x(this.v.set(heir.x, heir.y, heir.z).project(camera));
+			const bottom = y(this.v);
+			const reach = Math.abs(x(this.v.set(heir.x + HEIR.half, heir.y, heir.z).project(camera)) - hx);
+			kept.push({ left: hx - reach, right: hx + reach, top: y(this.v.set(heir.x, heir.y + HEIR.tall, heir.z).project(camera)), bottom });
+		}
+		const taken = [...kept, ...(this.overlay ? overlayBoxes(this.overlay, `${KEEP_CLEAR}, ${SAID}`) : [])];
+		const covers = ({ aside, drop, down }: { aside: number; drop: number; down: number }) => {
+			const from = keepOnScreen({ x: middle + aside, y: y(spot(-drop)) + down }, size, screen);
+			const to = keepOnScreen({ x: middle + aside, y: y(spot(RISE - drop)) + down }, size, screen);
 			const path = { left: from.x - size.width / 2, right: from.x + size.width / 2, top: to.y - size.height / 2, bottom: from.y + size.height / 2 };
 			return taken.reduce((sum, box) => sum + overlap(path, box), 0);
 		};
 		// Of two as good, the first: over the head, then on the side with more of the screen left.
 		const side = (middle > screen.width / 2 ? -1 : 1) * (size.width / 2 + half);
-		const places = [{ aside: 0, drop: 0 }, { aside: side, drop: BESIDE_DROP }, { aside: -side, drop: BESIDE_DROP }, { aside: 0, drop: UNDER_DROP }];
+		// In px, as the letters are: on a small screen they are tall next to the figures, and still have to clear their feet.
+		const under = Math.max(...kept.map((box) => box.bottom)) + size.height / 2 - y(spot(RISE));
+		const places = [{ aside: 0, drop: 0, down: 0 }, { aside: side, drop: BESIDE_DROP, down: 0 }, { aside: -side, drop: BESIDE_DROP, down: 0 }, { aside: 0, drop: 0, down: under }];
 		const best = places.map((p) => ({ ...p, covers: covers(p) })).reduce((a, b) => (b.covers < a.covers ? b : a));
 		item.aside = best.aside;
+		item.down = best.down;
 		at.y -= best.drop;
 	}
 

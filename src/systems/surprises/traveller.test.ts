@@ -50,6 +50,8 @@ function setup(storage = new MemoryStorage(), seed = 2) {
 			bus.emit('room:exited', { roomId: entities.currentRoomId ?? '' });
 			entities.currentRoomId = roomId;
 			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+			// Their place is looked for a little in each step.
+			for (let i = 0; i < 200; i++) system.update!(0);
 		},
 		stand(at: { x: number; z: number }) {
 			entities.player!.position.set(at.x, 0, at.z + 1.2);

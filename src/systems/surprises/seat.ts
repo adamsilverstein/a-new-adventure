@@ -3,6 +3,7 @@ import type { RoomStateId } from '@core/types';
 import { arrival, spawnsIn, type RoomDef } from '../world/rooms';
 import { floorSpots, type Spot } from '../world/rooms/danger';
 import { propGap } from '../world/rooms/footprints';
+import { atOnce, type Steps } from './steps';
 
 type RoomState = RoomDef['states']['base'];
 type Dry = (x: number, z: number) => boolean;
@@ -36,16 +37,19 @@ const STEP = 0.2;
 const HALVES = [0.45, 0.55, 0.65, 0.7, SEAT.way / 2] as const;
 /** A way exactly as wide as asked still counts. */
 const HAIR = 0.01;
+/** Spots looked at in one step of a search. */
+const EACH = 400;
 
 const off = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
 const rectGap = (p: Spot, r: { x: number; z: number; w: number; d: number }) => Math.hypot(Math.max(0, Math.abs(p.x - r.x) - r.w / 2), Math.max(0, Math.abs(p.z - r.z) - r.d / 2));
 
 /** Whether nobody is shut off by a traveller at `at`: wherever one could walk from one side of them to the other, one still can, as wide as before or `SEAT.way`. */
-function leavesWay(room: RoomDef, state: RoomState, at: Spot): boolean {
+function* leavesWay(room: RoomDef, state: RoomState, at: Spot): Steps<boolean> {
 	const n = Math.round(ROUND / STEP);
 	const side = 2 * n + 1;
 	const near = state.blocks.filter((b) => b.kind !== 'water' && rectGap(at, b) < ROUND + 1);
-	return [state.props, state.props.filter((p) => !GOES.has(p.kind))].every((props) => {
+	for (const props of [state.props, state.props.filter((p) => !GOES.has(p.kind))]) {
+		yield;
 		/** Metres of free floor round each spot, -1 past the edge of the circle. */
 		const free = Array.from({ length: side * side }, (_, i) => {
 			const p = { x: at.x + ((i % side) - n) * STEP, z: at.z + (Math.floor(i / side) - n) * STEP };
@@ -53,19 +57,22 @@ function leavesWay(room: RoomDef, state: RoomState, at: Spot): boolean {
 			return Math.min(room.size.width / 2 - Math.abs(p.x), room.size.depth / 2 - Math.abs(p.z), ...near.map((b) => rectGap(p, b)), ...props.map((q) => propGap(q, p)));
 		});
 		const away = free.map((_, i) => Math.hypot((i % side) - n, Math.floor(i / side) - n) * STEP);
-		return HALVES.every((half) => {
+		for (const [i, half] of HALVES.entries()) {
+			if (i % 2 === 0) yield;
 			const before = pieces(side, (i) => free[i]! >= half - HAIR);
 			const after = pieces(side, (i) => free[i]! >= half - HAIR && away[i]! >= SEAT.body + half);
 			// Only the rim counts: a nook behind them leads nowhere.
 			const became = new Map<number, number>();
-			return before.every((was, i) => {
+			const same = before.every((was, i) => {
 				if (!was || away[i]! < ROUND - 2 * STEP) return true;
 				const is = became.get(was) ?? after[i]!;
 				became.set(was, is);
 				return is === after[i];
 			});
-		});
-	});
+			if (!same) return false;
+		}
+	}
+	return true;
 }
 
 /** Which piece of open floor each spot of a square grid is on, from 1; 0 where it isn't open. */
@@ -89,30 +96,39 @@ function pieces(side: number, open: (i: number) => boolean): number[] {
 }
 
 /** Floor somebody may lie on, whatever they lean on: dry, away from doors, planks, anything to use and every enemy that may stand there. `leavesWay` is asked last, being slow. */
-function ground(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Spot[] {
+function* ground(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Steps<Spot[]> {
 	const state = room.states[stateId] ?? room.states.base;
 	// At the highest danger level: a level only adds to the one below.
 	const kept = [...room.doors.map((d) => arrival(room, d)), ...spawnsIn(room, stateId, DANGER.max, seed)];
 	const useful = state.props.filter((q) => !BREAKABLE.has(q.kind));
 	const planks = state.blocks.filter((b) => b.kind === 'plank');
 	const around = [{ x: 0, z: 0 }, ...Array.from({ length: 12 }, (_, i) => ({ x: Math.sin((i * Math.PI) / 6) * SEAT.spread, z: Math.cos((i * Math.PI) / 6) * SEAT.spread }))];
-	return floorSpots(room, state).filter(
-		(p) =>
-			kept.every((q) => off(p, q) >= SEAT.clear) &&
-			useful.every((q) => off(p, q) >= SEAT.apart) &&
-			planks.every((b) => rectGap(p, b) >= SEAT.body + SEAT.way) &&
-			around.every((a) => dry(p.x + a.x, p.z + a.z)),
-	);
+	yield;
+	const floor = floorSpots(room, state);
+	const good: Spot[] = [];
+	for (let i = 0; i < floor.length; i += EACH) {
+		yield;
+		for (const p of floor.slice(i, i + EACH))
+			if (
+				kept.every((q) => off(p, q) >= SEAT.clear) &&
+				useful.every((q) => off(p, q) >= SEAT.apart) &&
+				planks.every((b) => rectGap(p, b) >= SEAT.body + SEAT.way) &&
+				around.every((a) => dry(p.x + a.x, p.z + a.z))
+			)
+				good.push(p);
+	}
+	return good;
 }
 
 /** The first of `spots`, by `cost`, that leaves a way past. */
-function best(room: RoomDef, stateId: RoomStateId, spots: Spot[], cost: (p: Spot) => number): Spot | null {
+function* best(room: RoomDef, stateId: RoomStateId, spots: Spot[], cost: (p: Spot) => number): Steps<Spot | null> {
 	const state = room.states[stateId] ?? room.states.base;
-	return spots.map((p) => ({ p, c: cost(p) })).sort((a, b) => a.c - b.c).find(({ p }) => leavesWay(room, state, p))?.p ?? null;
+	for (const { p } of spots.map((p) => ({ p, c: cost(p) })).sort((a, b) => a.c - b.c)) if (yield* leavesWay(room, state, p)) return p;
+	return null;
 }
 
 /** Where a traveller sits in a room: on the camera's side of something solid, as near the ways through the room as there is, so nobody walks by unaware. Null where there is no such place. */
-export function seatFor(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Spot | null {
+export function* searchSeat(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Steps<Spot | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const doors = room.doors.map((d) => arrival(room, d));
 	const leans = (p: Spot) =>
@@ -128,10 +144,13 @@ export function seatFor(room: RoomDef, stateId: RoomStateId, seed: number, dry: 
 			return off(p, { x: a.x + k * dx, z: a.z + k * dz }) <= SEAT.seen;
 		});
 	// Metres to all the ways out together: least in the middle of things, where whoever crosses the room passes.
-	return best(room, stateId, ground(room, stateId, seed, dry).filter((p) => leans(p) && seen(p)), (p) => doors.reduce((sum, d) => sum + off(p, d), 0));
+	return yield* best(room, stateId, (yield* ground(room, stateId, seed, dry)).filter((p) => leans(p) && seen(p)), (p) => doors.reduce((sum, d) => sum + off(p, d), 0));
 }
 
 /** Where somebody who sat at `was` is now: there still, or on the nearest good ground if the room has changed under them. */
-export function restFor(room: RoomDef, stateId: RoomStateId, was: Spot, seed: number, dry: Dry): Spot | null {
-	return best(room, stateId, ground(room, stateId, seed, dry), (p) => off(p, was));
+export function* searchRest(room: RoomDef, stateId: RoomStateId, was: Spot, seed: number, dry: Dry): Steps<Spot | null> {
+	return yield* best(room, stateId, yield* ground(room, stateId, seed, dry), (p) => off(p, was));
 }
+
+/** The same search for a seat, all at once. */
+export const seatFor = (...from: Parameters<typeof searchSeat>): Spot | null => atOnce(searchSeat(...from));

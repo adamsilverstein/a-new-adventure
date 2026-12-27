@@ -8,7 +8,7 @@ interface Hook {
 	surprise: { here: { at: { x: number; z: number } } | null };
 	hud: { bodies: { left: number; right: number; top: number; bottom: number }[]; teach: { held: boolean } };
 	ctx: {
-		kingdom: { update(fn: (s: { generation: number; systems: Record<string, unknown> }) => void): void };
+		kingdom: { room(id: string): { stateId: string }; update(fn: (s: { generation: number; systems: Record<string, unknown> }) => void): void };
 		entities: { player: { teleport(p: object): void } };
 	};
 	do(action: string, ...args: unknown[]): unknown;
@@ -25,11 +25,13 @@ const standBy = (page: Page, dx: number, dz: number) =>
 		[dx, dz],
 	);
 
-test('a bush in front of the kneeling heir fades, and the thanks in the village cover nobody', async ({ page }) => {
+test('a tree in front of the kneeling heir fades, and the thanks in the village cover nobody', async ({ page }) => {
 	await bootGame(page, 'traveller-phone');
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
-		g.do('enterRoom', 'thorn-maze');
+		// A young tree stands just in front of their seat here.
+		g.ctx.kingdom.room('stag-approach').stateId = 'flooded';
+		g.do('enterRoom', 'stag-approach');
 		g.do('clearEnemies');
 		g.do('seatTraveller');
 	});

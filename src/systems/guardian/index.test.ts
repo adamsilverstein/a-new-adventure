@@ -83,15 +83,16 @@ function setup(storage = new MemoryStorage()) {
 	};
 	/** Game time, as core advances it each fixed step. */
 	const time = { elapsed: 0 };
-	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, physics, time } as unknown as GameContext;
+	const ctx = { bus, entities, kingdom, scene: new Scene(), run: newRunState(), debug: new Debug(), rng: new Rng(1), input: { move: () => move }, options: { skipIntro: false }, physics, time } as unknown as GameContext;
 	const system = createGuardianSystem(ROOMS);
 	system.init(ctx);
 	let current: string | null = null;
-	const enter = (roomId: string, spawn = { x: 0, y: 0, z: 0 }) => {
+	/** `fromRoomId` null, as after a reload, unless given: only a heir who walks in is owed an entrance. */
+	const enter = (roomId: string, spawn = { x: 0, y: 0, z: 0 }, fromRoomId: string | null = null) => {
 		if (current) bus.emit('room:exited', { roomId: current });
 		current = roomId;
 		entities.currentRoomId = roomId;
-		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn });
+		bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId, doorId: null, spawn });
 	};
 	const step = (seconds: number) => {
 		for (let i = 0; i < Math.round(seconds * 60); i++) {
@@ -233,6 +234,85 @@ describe('guardian system', () => {
 		bringLow(s);
 		s.enter('seal');
 		expect(s.entities.interactables.get('seal:seal-stone')!.enabled()).toBe(true);
+	});
+
+	it.each([
+		{ form: 'stag', room: 'glade', id: 'glade:old-stag', view: 'guardian:old-stag' },
+		{ form: 'troll', room: 'test-deck', id: 'test-deck:troll', view: 'guardian:troll' },
+	])('a slain $form lies in its own room and never follows the heir into the next (#635)', ({ room, id, view }) => {
+		const s = setup();
+		s.enter(room);
+		const strike = (amount: number) => {
+			const d = s.entities.damageables.get(id);
+			if (!d) return;
+			const blow = { attackerId: 'player', amount, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() };
+			d.health = Math.max(0, d.health - amount);
+			d.onHit?.(blow);
+			if (d.health <= 0) d.onDeath?.(blow);
+		};
+		for (let i = 0; i < 9000 && s.state()?.state !== 'kneel'; i++) {
+			strike(2);
+			s.step(1 / 60);
+		}
+		s.step(KNEEL_GRACE + 0.1);
+		strike(1);
+		expect(s.state()?.state).toBe('fallen');
+		expect(s.scene.getObjectByName(view) !== undefined).toBe(true);
+		s.enter('village');
+		expect(s.scene.getObjectByName(view) !== undefined).toBe(false);
+	});
+
+	describe('its entrance (#635)', () => {
+		const SPAWN = { x: 0, y: 0, z: 11 };
+		const walkIn = (s: ReturnType<typeof setup>, room = 'glade') => s.enter(room, SPAWN, 'village');
+		const shots = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'cinematic:request').length;
+		const onStage = (s: ReturnType<typeof setup>) => s.scene.getObjectByName('guardian:entrance') !== undefined;
+
+		it('asks for one shot and holds the fight until the camera is back', () => {
+			const s = setup();
+			walkIn(s);
+			expect(shots(s)).toBe(1);
+			expect(onStage(s)).toBe(true);
+			s.step(3);
+			expect(s.state()?.state).toBe('waiting');
+			expect(s.names()).not.toContain('enemy:telegraph');
+			s.bus.emit('cinematic:ended', { id: 'guardian-entrance' });
+			expect(onStage(s)).toBe(false);
+			s.step(3);
+			expect(s.names()).toContain('enemy:telegraph');
+		});
+
+		it('starts the fight even if no camera ever ends the shot', () => {
+			const s = setup();
+			walkIn(s);
+			s.step(8);
+			expect(onStage(s)).toBe(false);
+			expect(s.names()).toContain('enemy:telegraph');
+		});
+
+		it('is not played twice to one heir, nor to one a reload puts back in the room', () => {
+			const s = setup();
+			walkIn(s);
+			s.enter('village');
+			expect(onStage(s)).toBe(false);
+			walkIn(s);
+			expect(shots(s)).toBe(1);
+			const again = setup();
+			again.enter('glade');
+			expect(shots(again)).toBe(0);
+		});
+
+		it('a friendly guardian needs none', () => {
+			const s = setup();
+			walkIn(s);
+			s.bus.emit('cinematic:ended', { id: 'guardian-entrance' });
+			bringLow(s);
+			s.enter('village');
+			s.nextGeneration();
+			walkIn(s);
+			expect(s.state()?.state).toBe('friendly');
+			expect(shots(s)).toBe(1);
+		});
 	});
 
 	it('dying beside a kneeling guardian does not spare it', () => {

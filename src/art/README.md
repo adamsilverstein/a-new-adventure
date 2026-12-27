@@ -85,7 +85,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
-| `beyond.ts` | The sea of mist and rows of treetops past the walls |
+| `beyond.ts` | The sea of mist and rows of treetops past the walls, and the sky a low camera sees over them |
 | `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade, and shafts in the materials instead of a pass), `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas, in the room's own tone: `toneOf`). Steps change values, never shaders: a rebuild stops the game |
 | `fades.ts` | What a step adds or takes away comes and goes over a second (#668) |
 | `footprints.ts` | Soft round shadows for the last step, which has no others: under what stands in a room, and any figure with `userData[FOOTPRINT]`. One draw call |
@@ -95,6 +95,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 - **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
 - **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
 - **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
+- **Each river room has one strong light** (#639): a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 
@@ -176,6 +177,8 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
 | `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `shore.ts` | `layShore`: where the ground is drawn to end round water and pits, and how the bank breaks down. Only drawn: what the heir stands on or falls into stays the room's rectangles, and ground never reaches further over a drop than the heir can stand (`OVERHANG`, tested) |
+| `dressing.ts` | Stones, reeds and turf along those edges. Nothing here has a collider |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
 

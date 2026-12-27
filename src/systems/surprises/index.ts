@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, stayedSpot, type Ambusher } from '../world/rooms';
 import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
@@ -98,6 +98,7 @@ export function createSurprisesSystem(): GameSystem {
 		kind = what;
 		stage?.ready();
 		if (what === 'runaway') runaway?.ready();
+		else ctx.bus.emit('doors:ready', { roomId });
 	}
 
 	/** Whether there was room for it round the heir, and so it has begun; null while that is being worked out. */
@@ -246,7 +247,7 @@ export function createSurprisesSystem(): GameSystem {
 				const next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, !!s.traveller?.helped && s.traveller.repaid === null);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
-					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);
+					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));
 					// Nothing to lean on here: they are in the next room that has something.
 					if (!seat) return;
 					traveller.meet(roomId, seat);

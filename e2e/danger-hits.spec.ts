@@ -3,20 +3,23 @@ import { DANGER, dangerLevel } from '../src/core/danger';
 import { newKingdom } from '../src/core/kingdom';
 import { ROOMS } from '../src/systems/world/rooms';
 import { gotoGame, test } from './game';
-import { arrival, FAMILIES, flowField, HEIRS, learned, leaver, legs, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family, type Heir } from './river-bot';
+import { arrival, DODGER, FAMILIES, flowField, HEIRS, learned, leaver, legs, MASHER, outward, playRoom, SLOW_HEIR, type BotArgs, type BotResult, type Family, type Heir } from './river-bot';
 
 /**
  * Hits per room for a fresh, a middle and a strong family, as authored and with rising danger
  * (#569), Assist off. A measurement, not a check:
  * `DANGER_HITS=1 npx playwright test e2e/danger-hits.spec.ts --workers=1` writes one file per room.
- * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS and DANGER_HITS_FAMILIES narrow it, and DANGER_HITS_GROWN=1
+ * Same heir and rooms as river-hits.spec.ts, plus a slow beginner. DANGER_HITS_ROOMS, DANGER_HITS_FAMILIES and DANGER_HITS_PAIRS narrow it, and DANGER_HITS_GROWN=1
  * skips the rooms as authored: seeded, they come out the same until a room or the combat changes.
+ * DANGER_HITS_STYLES=1 adds one who only mashes and one who dodges (#615).
  */
 test.skip(!process.env.DANGER_HITS, 'Set DANGER_HITS=1 to measure hits per room by family');
 
 const SEEDS = Array.from({ length: Number(process.env.DANGER_HITS_SEEDS ?? 8) }, (_, i) => i + 1);
 const OUT = process.env.DANGER_HITS_OUT ?? 'docs/pr-media/569/hits';
 const ONLY = process.env.DANGER_HITS_ROOMS?.split(',');
+/** `family:heir` pairs, comma separated, to measure just those. */
+const ONLY_PAIRS = process.env.DANGER_HITS_PAIRS?.split(',');
 const ONLY_HEIRS = process.env.DANGER_HITS_HEIRS?.split(',');
 const ONLY_FAMILIES = process.env.DANGER_HITS_FAMILIES?.split(',');
 
@@ -48,13 +51,15 @@ for (const leg of [...legs('forest'), ...legs('river')]) {
 			if (level === 0 && room.area === 'river') continue;
 			for (const grown of level === 0 || process.env.DANGER_HITS_GROWN ? [true] : [false, true])
 				// The slow beginner is measured where one can be: at the low levels.
-				for (const heir of heirsFor(level < 2 ? [...HEIRS, SLOW_HEIR] : HEIRS, leg.room))
+				for (const heir of heirsFor([...HEIRS, ...(level < 2 ? [SLOW_HEIR] : []), ...(process.env.DANGER_HITS_STYLES ? [MASHER, DODGER] : [])], leg.room)) {
+					if (ONLY_PAIRS && !ONLY_PAIRS.includes(`${family.id}:${heir.id}`)) continue;
 					for (const seed of SEEDS) {
 						await gotoGame(page, `/?seed=${seed}&skipIntro=1&fresh=1&renderer=none&kingdom=danger-${leg.room}`);
 						await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
 						const args: BotArgs = { room: leg.room, entry: leg.entry, from: room.doors.find((d) => d.id === leg.entry)!.to, field, stops, out: leg.exit ? outward(room, leg.exit) : null, seed, gameSpeed: 1, damageTaken: 1, heir, family, grown };
 						trials.push({ family: family.id, level, grown, heir: heir.id, seed, ...(await page.evaluate(playRoom, args)) });
 					}
+				}
 		}
 		mkdirSync(OUT, { recursive: true });
 		writeFileSync(`${OUT}/${leg.room}.json`, `${JSON.stringify({ room: leg.room, area: room.area, max: DANGER.max, trials }, null, '\t')}\n`);

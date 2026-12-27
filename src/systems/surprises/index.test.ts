@@ -17,7 +17,7 @@ const RUN_SPEED = 7;
 function setup(storage = new MemoryStorage()) {
 	const bus = new EventBus<GameEvents>();
 	const entities = new Entities();
-	const kingdom = new KingdomStore(storage, bus, 'k', 1);
+	const kingdom = new KingdomStore(storage, bus, 'k', 2);
 	entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
 	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) };
 	entities.damageables.add(heir);

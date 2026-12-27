@@ -211,7 +211,8 @@ export const HEAVY_DAMAGE = 2;
 
 /** Breakable subkind to debris palette. */
 export function debrisMaterialFor(kind: string): DebrisMaterial {
-	if (kind.includes('crate') || kind.includes('barrel')) return 'crate';
+	// A runaway drops the chest it carries.
+	if (kind.includes('crate') || kind.includes('barrel') || kind === 'runaway') return 'crate';
 	if (kind.includes('wall') || kind.includes('stone')) return 'stone';
 	return 'pot';
 }

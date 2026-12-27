@@ -71,16 +71,21 @@ describe('which surprise a life holds', () => {
 	it('is never a traveller for the very first heir, and never the same as the last one', () => {
 		for (let seed = 0; seed < 50; seed++) {
 			expect(pickSurprise(seed, 1, null)).not.toBe('traveller');
-			for (const last of ['ambush', 'traveller'] as const) for (let g = 2; g < 6; g++) expect(pickSurprise(seed, g, last)).not.toBe(last);
+			for (const last of ['ambush', 'traveller', 'runaway'] as const) for (let g = 2; g < 6; g++) expect(pickSurprise(seed, g, last)).not.toBe(last);
 		}
 	});
 
-	it('is an ambush more often than not, with nothing to rule it out', () => {
-		const picks = Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null));
-		const share = picks.filter((p) => p === 'ambush').length / picks.length;
-		expect(share).toBeGreaterThan(0.55);
-		expect(share).toBeLessThan(0.78);
-		expect(picks).toEqual(Array.from({ length: 600 }, (_, i) => pickSurprise(i, 2, null)));
+	it('is an ambush half the time, else a traveller or a runaway, with nothing to rule them out', () => {
+		const picks = Array.from({ length: 1200 }, (_, i) => pickSurprise(i, 2, null));
+		const share = (kind: string) => picks.filter((p) => p === kind).length / picks.length;
+		expect(share('ambush')).toBeCloseTo(0.5, 1);
+		expect(share('traveller')).toBeCloseTo(0.25, 1);
+		expect(share('runaway')).toBeCloseTo(0.25, 1);
+		expect(picks).toEqual(Array.from({ length: 1200 }, (_, i) => pickSurprise(i, 2, null)));
+	});
+
+	it('is an ambush or a runaway for the first heir', () => {
+		expect(new Set(Array.from({ length: 60 }, (_, i) => pickSurprise(i, 1, null)))).toEqual(new Set(['ambush', 'runaway']));
 	});
 });
 

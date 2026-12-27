@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush' | 'ebb' | 'traveller';
+export type SurpriseKind = 'ambush' | 'ebb' | 'traveller' | 'runaway';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up

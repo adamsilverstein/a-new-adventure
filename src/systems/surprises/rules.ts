@@ -43,6 +43,17 @@ export interface SurprisesSlice {
 	last: { event: SurpriseKind; roomId: RoomId } | null;
 	/** The last traveller met. They outlive the heir who met them. */
 	traveller?: TravellerRecord | null;
+	/** What the last runaway got away with, until a later heir finds it. */
+	hoard?: Hoard | null;
+}
+
+/** A chest dropped in the hedge, half empty. */
+export interface Hoard extends Spot {
+	/** Whose life it was, and the name of the heir it got away from. */
+	generation: number;
+	heir: string;
+	roomId: RoomId;
+	coins: number;
 }
 
 export interface TravellerRecord extends Spot {
@@ -77,13 +88,12 @@ export function roomsBefore(seed: number, generation: number): number {
 const WEIGHTS: readonly [SurpriseKind, number][] = [
 	['ambush', 2],
 	['traveller', 1],
+	['runaway', 1],
 ];
 
 /** The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody to tell them how it ends. */
 export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null): SurpriseKind {
 	const open = WEIGHTS.filter(([kind]) => kind !== last && (generation > 1 || kind !== 'traveller'));
-	// The first heir of a family that has somehow only met an ambush still gets one.
-	if (!open.length) return 'ambush';
 	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
 	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
 }

@@ -126,7 +126,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Intro | `intro:finished` | hud |
 | Player | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` | player |
 | Damage | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` | combat |
-| Enemies | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
+| Enemies | `enemy:spawned`, `enemy:alarmed`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `player:fell` | world (and magic/ for `chest:opened` with `kind: 'shrine'`, generation/ for `kind: 'stash'`) |
 | Pointer | `goal:point` | settings (a request; world/ draws the star) |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |

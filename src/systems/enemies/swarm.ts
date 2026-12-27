@@ -1,4 +1,5 @@
 import type { Vec2 } from '@core/types';
+import { ALARM } from './alarm';
 import { SPAWN_GRACE } from './tuning';
 
 /**
@@ -119,6 +120,8 @@ export interface Swarm {
 	/** Seconds since spawn, for the hover wobble. */
 	clock: number;
 	members: Critter[];
+	/** Woken by a neighbour (alarm.ts): seconds until it sets off, however far off the heir is. */
+	alarmed: number | null;
 }
 
 export type SwarmAction =
@@ -150,7 +153,7 @@ export function createSwarm(x: number, z: number, count: number | undefined, str
 		const s = slot(i, SWARM.spacing);
 		members.push({ x: x + s.x, z: z + s.z, vx: 0, vz: 0, kx: 0, kz: 0, fx: 0, fz: 1, alive: true, dart: null, tell: 0, hitAgo: Infinity });
 	}
-	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, steady: 0, sting: SWARM.firstSting, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members };
+	return { state: 'spawning', timer: SPAWN_GRACE, cooldown: SWARM.firstCooldown, steady: 0, sting: SWARM.firstSting, homeX: x, homeZ: z, bearing: 0, strafe, clock: 0, members, alarmed: null };
 }
 
 export function aliveCount(s: Swarm): number {
@@ -207,6 +210,13 @@ export function killSwarmMember(s: Swarm, member: number): void {
 	if (aliveCount(s) === 0) s.state = 'dead';
 }
 
+/** It heard a neighbour being hit. Only an idle swarm listens, or one still fading in. */
+export function alarmSwarm(s: Swarm): boolean {
+	if (s.alarmed !== null || (s.state !== 'idle' && s.state !== 'spawning')) return false;
+	s.alarmed = ALARM.startle;
+	return true;
+}
+
 /**
  * Advance one fixed step. `target` is the heir, or null when there is nobody
  * to fight. `rand` returns [0, 1) for the nip cooldown. Returns requests for
@@ -245,7 +255,9 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 			return out;
 
 		case 'idle':
-			if (target && (s.hunts || away <= SWARM.aggro)) {
+			if (s.alarmed !== null) s.alarmed = Math.max(0, s.alarmed - dt);
+			if (target && (s.hunts || away <= SWARM.aggro || s.alarmed === 0)) {
+				s.alarmed = null;
 				s.state = 'circle';
 				s.cooldown = SWARM.firstCooldown;
 			}

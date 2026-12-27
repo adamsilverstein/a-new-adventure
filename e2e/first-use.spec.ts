@@ -6,7 +6,6 @@ import { expect, gotoGame, test, type GameHook } from './game';
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
  * and the first use is often a warning or the biggest hit. Each case is drawn for real, then the renderer is asked
  * what it built. An area has its own lights, and shaders with them, so both are played.
- * The camera's see-through copies of a wall or a guardian are left out: they are camera/'s, and still build on first use.
  */
 
 interface Program {
@@ -22,13 +21,20 @@ type Hook = GameHook & {
 	ctx: {
 		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
-		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: { name: string; type: string; parent?: { name: string }; material?: unknown }) => void): void };
+		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: Seen) => void): void };
 		entities: {
-			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void } };
+			player: { teleport(p: object): void; facing: { set(x: number, y: number, z: number): void; clone(): object } };
 			damageables: { all(): { id: string; subkind?: string; health: number }[] };
 		};
 	};
 };
+interface Seen {
+	name: string;
+	type: string;
+	parent?: { name: string };
+	material?: unknown;
+	getWorldPosition(v: object): { x: number; z: number };
+}
 interface Tools {
 	/** Play `n` steps of 1/60 s, drawing every third: nothing in a fight shows for less. */
 	tick(n?: number): void;
@@ -114,7 +120,6 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			tick(n = 1) {
 				for (let i = 0; i < n; i += 3) {
 					g.do('healPlayer', 9);
-					g.ctx.scene.traverse((o) => (o.userData.noCutaway = true));
 					window.__frame();
 				}
 			},
@@ -375,6 +380,93 @@ for (const [name, room, heirZ] of [
 				});
 			},
 			[heirZ] as const,
+		);
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
+	});
+}
+
+for (const [area, room] of [
+	['village', 'village'],
+	['forest', 'woodcutter-camp'],
+	['river', 'toll-house'],
+] as const) {
+	test(`a wall that turns see-through for the first time builds no shader: ${area}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `first-walls-${area}`, room);
+		const cut = await page.evaluate(() => {
+			const g = window.__game as Hook & { camera: { cut: string[] } };
+			const f = window.__first;
+			const seen = new Set<string>();
+			g.do('clearEnemies');
+			f.use('the heir goes behind everything in the room', () => {
+				for (let x = -9; x <= 9; x += 1.5) {
+					for (let z = -7; z <= 7; z += 1) {
+						f.place(x, z);
+						f.tick();
+						for (const name of g.camera.cut) seen.add(name);
+					}
+				}
+			});
+			return seen.size;
+		});
+		expect(cut).toBeGreaterThan(2);
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
+	});
+}
+
+// Its planks and enemies come after the room's walls were made ready, and it is where every heir is surprised (#588).
+for (const [area, room, x, z] of [
+	['forest', 'mushroom-ring', 3.5, 2.5],
+	['river', 'toll-house', -1, 2],
+] as const) {
+	test(`an ambush builds no shader, wherever the heir runs: ${area}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `first-ambush-${area}`, room);
+		await page.evaluate(
+			([x, z]) => {
+				const g = window.__game as Hook & { surprise: { ambush: { shut: boolean; wave: number; wait: number | null } | null; done: boolean }; currentRoom: string };
+				const f = window.__first;
+				/** Over the room and up against each barred door, so whatever can hide the heir does. The planks don't: they never turned see-through here. */
+				const wander = () => {
+					for (let px = -8; px <= 8; px += 2) {
+						for (let pz = -6; pz <= 6; pz += 1.5) {
+							f.place(px, pz);
+							f.tick();
+						}
+					}
+					const barred: Seen[] = [];
+					g.ctx.scene.traverseVisible((o) => void (o.name.startsWith('door-slam:') && barred.push(o)));
+					for (const planks of barred) {
+						const { x: px, z: pz } = planks.getWorldPosition(g.ctx.entities.player.facing.clone());
+						for (let back = 0.4; back <= 2.4; back += 0.4) {
+							f.place(px, pz - back);
+							f.tick();
+						}
+					}
+					return barred.length > 0;
+				};
+				g.do('setSettings', { damageTaken: 0 });
+				g.do('clearEnemies');
+				f.place(x, z);
+				g.do('armSurprise');
+				// What the room keeps ready is drawn as it is entered.
+				f.tick(12);
+				f.use('the doors slam', () => f.until(() => g.surprise.ambush?.shut === true));
+				for (const wave of [0, 1]) {
+					f.use(`wave ${wave + 1} breaks out`, () => {
+						const came = f.until(() => g.surprise.ambush?.wave === wave && g.surprise.ambush.wait === null && g.enemies.length > 0);
+						f.tick(60);
+						return wander() && came;
+					});
+					g.do('clearEnemies');
+				}
+				f.use('the doors open', () => {
+					const over = f.until(() => g.surprise.ambush === null && g.surprise.done);
+					f.tick(120);
+					return over;
+				});
+			},
+			[x, z] as const,
 		);
 		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});

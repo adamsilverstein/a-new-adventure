@@ -6,9 +6,12 @@ import { Entities, newRunState } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { createPhysics, groups, Layer } from '@core/physics';
+import { Rng } from '@core/rng';
 import { MemoryStorage } from '@core/storage';
 import { PerspectiveCamera, Scene } from 'three';
 import { expect, it } from 'vitest';
+import { createCombatSystem } from '../src/systems/combat';
+import { createLootSystem } from '../src/systems/loot';
 import { createPlayerSystem } from '../src/systems/player';
 import { THROWN_MOST } from '../src/systems/player/fall-way';
 import { buildRoom } from '../src/systems/world/build';
@@ -68,4 +71,30 @@ it.each(wetRooms)('is never thrown through a wall, a hedge or a shut door: %s:%s
 	room.dispose();
 	player.dispose?.();
 	expect(wrong).toEqual([]);
+});
+
+it('saves the coins where the heir lands, before the fall has even been drawn', async () => {
+	const storage = new MemoryStorage();
+	const bus = new EventBus<GameEvents>();
+	const entities = new Entities();
+	const kingdom = new KingdomStore(storage, bus, 'landing', 1);
+	const ctx = {
+		scene: new Scene(), camera: new PerspectiveCamera(), physics: await createPhysics(), bus, entities, kingdom, debug: new Debug(), run: newRunState(), rng: new Rng(1), options: {},
+		time: { inHitStop: false, elapsed: 0, slow: 1 }, settings: { get: () => ({ damageTaken: 1 }) },
+	} as unknown as GameContext;
+	const player = createPlayerSystem();
+	for (const system of [player, createCombatSystem(), createLootSystem()]) system.init(ctx);
+	entities.currentRoomId = 'reed-shallows';
+	entities.dry = (_x, z) => Math.abs(z) > 1.2;
+	bus.emit('run:started', { runId: 'r' } as never);
+	bus.emit('room:entered', { roomId: 'reed-shallows', stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+	ctx.run.pouch = 12;
+	bus.emit('enemy:attack', { id: 'e', origin: { x: 0.3, y: 0.6, z: 0 }, direction: { x: -1, y: 0, z: 0 }, radius: 1, damage: 99, knockback: 0 });
+	const { x, z } = entities.player!.position;
+	expect(Math.abs(z), 'thrown to the bank').toBeGreaterThan(1.2);
+	// A page loaded now, with not one step of the fall played.
+	const { relics } = new KingdomStore(storage, new EventBus<GameEvents>(), 'landing', 1).get();
+	expect(relics.map((r) => [r.coins, r.roomId])).toEqual([[12, 'reed-shallows']]);
+	expect(relics[0]!.position.x).toBeCloseTo(x);
+	expect(relics[0]!.position.z).toBeCloseTo(z);
 });

@@ -52,6 +52,7 @@ void main() {
 `;
 
 /** The light behind it: a soft disc with shafts turning slowly out of it. */
+const CARD = '1.8';
 const HALO_VERTEX = /* glsl */ `
 uniform float uBack;
 varying vec2 vAt;
@@ -59,8 +60,9 @@ void main() {
 	vec4 c = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0);
 	// Straight behind the guardian from wherever the camera is.
 	c.xyz *= 1.0 + uBack / length(c.xyz);
-	c.xy += position.xy * length(modelMatrix[0].xyz);
-	vAt = position.xy * 2.0;
+	// The light ends at 1; the card goes on past it, to keep the shafts off the whole picture.
+	vAt = position.xy * 2.0 * ${CARD};
+	c.xy += vAt * 0.5 * length(modelMatrix[0].xyz);
 	gl_Position = projectionMatrix * c;
 }
 `;
@@ -78,8 +80,8 @@ void main() {
 	float disc = smoothstep(0.17, 0.15, r) * 0.5 + smoothstep(0.4, 0.1, r) * 0.3;
 	float glow = pow(max(0.0, 1.0 - r), 2.0);
 	float light = disc + glow * (0.3 + 0.9 * smoothstep(0.15, 0.6, shaft) * smoothstep(0.12, 0.4, r));
-	// Alpha is where art/look lets no sun shafts fall: none over the disc, and more of them outwards, or they would end in a line along the card's edge.
-	gl_FragColor = vec4(uColor * light * uAmount, clamp(uAmount, 0.0, 1.0) * smoothstep(1.0, 0.35, r));
+	// Alpha is where art/look lets no sun shafts fall: they would whiten the trees behind it. It ends softly, or the card's edge shows as a line.
+	gl_FragColor = vec4(uColor * light * uAmount, clamp(uAmount, 0.0, 1.0) * smoothstep(${CARD}, 1.2, r));
 	#include <tonemapping_fragment>
 	#include <colorspace_fragment>
 }

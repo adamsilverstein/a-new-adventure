@@ -34,8 +34,6 @@ interface Ebb {
 	/** Times the wave has thrown gold up ahead of it, and seconds to the next. */
 	flung: number;
 	fling: number;
-	/** They have been told that no door takes them now. */
-	stayed: boolean;
 	/** Seconds since the heir was last on the bed. */
 	out: number;
 	/** Got out with the crest at their heels: steps of the slow moment left, or null before it. */
@@ -48,8 +46,6 @@ const CHEST_ID = 'ebb-wreck';
 const MIST = 0.3;
 /** The least edge light that parts the heir from the mud. A room whose light gives them more keeps its own. */
 const EDGE = { strength: 2.9, power: 1.8 };
-
-const OUTWARD = { north: { x: 0, z: -1 }, south: { x: 0, z: 1 }, east: { x: 1, z: 0 }, west: { x: -1, z: 0 } } as const;
 
 /**
  * ebb/ (#588): the river draws back. In a room whose river runs its whole length, the water drains
@@ -104,7 +100,7 @@ export function createEbbSystem(): GameSystem {
 	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
 		armed = null;
 		const { generation } = ctx.kingdom.get();
-		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, climb: null, pushed: 0, tremor: 0, flung: 0, fling: 0, stayed: false, out: Infinity, slow: null };
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, climb: null, pushed: 0, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
 		slice().last = generation;
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -206,6 +202,7 @@ export function createEbbSystem(): GameSystem {
 		offChest = null;
 		ctx.entities.view = null;
 		ctx.entities.hurried = false;
+		if (ebb) ctx.bus.emit('doors:shut', { roomId: ebb.roomId, shut: false });
 		if (ctx.entities.ground) {
 			ctx.entities.ground = null;
 			if (ebb) ctx.bus.emit('river:drained', { roomId: ebb.roomId, drained: false });
@@ -238,6 +235,8 @@ export function createEbbSystem(): GameSystem {
 			ctx.bus.emit('fx:sound', { cue: 'river-seal-crack', ...sounds(0, mid, 0.8) });
 		} else if (phase === 'roar') {
 			ctx.entities.hurried = true;
+			// Nobody runs out of the room by mistake, on their way out of the river.
+			ctx.bus.emit('doors:shut', { roomId: e.roomId, shut: true, line: 'ebb.stay' });
 			const p = heir()?.position;
 			say(p && onBed(p, reach, 0.3) ? 'ebb.roar' : 'ebb.roar.lawn', 2200);
 			ctx.bus.emit('fx:sound', { cue: 'boom', ...sounds(reach.x1, mid, 0.8) });
@@ -252,24 +251,6 @@ export function createEbbSystem(): GameSystem {
 			if (left) left.visible = true;
 			if (!e.hurt) say(e.opened ? 'ebb.took' : 'ebb.back');
 		}
-	}
-
-	/** Doors wait while it is on its way (`hurried`), and an heir who pushes at one is told so, once. */
-	function stay(e: Ebb): void {
-		const { position: p } = heir()!;
-		if (e.stayed || !e.clock.hurried) return;
-		const move = ctx.input.move();
-		const room = ROOMS[e.roomId]!;
-		const pushed = room.doors.some((d) => {
-			const out = OUTWARD[d.side];
-			const from = arrival(room, d);
-			const past = (p.x - from.x) * out.x + (p.z - from.z) * out.z;
-			const beside = Math.abs((p.x - from.x) * out.z) + Math.abs((p.z - from.z) * out.x);
-			return past > 0.3 && beside < 1.2 && move.x * out.x + move.y * out.z > 0.35;
-		});
-		if (!pushed) return;
-		e.stayed = true;
-		say('ebb.stay', 2000);
 	}
 
 	/** Hold on towards the bank and nothing that stands in the way stops the heir: they go over it. The wave can't have them once they are on their way up. */
@@ -348,7 +329,6 @@ export function createEbbSystem(): GameSystem {
 		const head = clock.head();
 		ctx.entities.view = frame(e);
 		if (e.carry) return carried(e, dt);
-		stay(e);
 		if (!climbing(e, dt)) p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 		if (clock.hurried) {
 			// The ground shakes harder the nearer it is.

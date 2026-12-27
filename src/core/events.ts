@@ -99,6 +99,9 @@ export interface GameEvents {
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
+	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. `line`: what they answer meanwhile, as a string id. */
+	'doors:shut': { roomId: RoomId; shut: boolean; line?: string };
+
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };

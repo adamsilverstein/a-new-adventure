@@ -5,7 +5,8 @@ import { bootGame, expect, test, type GameHook } from './game';
 
 type Hook = GameHook & {
 	ebb: { armed: string | null; phase: string | null; t: number; head: number | null; opened: boolean; hurt: boolean; close: boolean; carried: boolean; last: number | null; seen: Record<string, number>; stage: { warm: boolean; drops: number; fish: number; wave: boolean } | null };
-	world: { falls: number };
+	pouch: number;
+	world: { falls: number; doors: { id: string; blocked: boolean }[] };
 	emit(type: string, payload: unknown): void;
 	ctx: {
 		renderer: { info: { programs: { cacheKey: string }[]; memory: { geometries: number } } };
@@ -218,36 +219,127 @@ test('the bed, the fish and the wave are drawn in the painted light', async ({ p
 	expect(wave).toBeGreaterThan(0.08);
 });
 
-test('an heir who keeps running by the west door as the wave comes stays to see it, and goes when they mean to', async ({ page }) => {
+/** Which doors are shut, and whether planks hang across the west one. */
+const doors = (page: Page) => game(page, (g) => ({ shut: g.world.doors.filter((d) => d.blocked).map((d) => d.id), planks: !!g.ctx.scene.getObjectByName('door-slam:west') }));
+
+test('the doors slam as the river is heard, and an heir at one walks out only after the wave, once they push on', async ({ page }) => {
 	test.slow();
 	await boot(page, 'ebb-door');
+	// The ferry is barred for a reason of its own.
+	const before = await doors(page);
+	expect(before.shut).not.toContain('west');
 	await playTo(page, 'open');
+	expect(await doors(page)).toEqual(before);
+	await playTo(page, 'roar');
+	const slammed = await doors(page);
+	expect(slammed.planks).toBe(true);
+	expect(slammed.shut).toEqual(expect.arrayContaining(['west', 'east', 'south']));
 	const got = await page.evaluate(() => {
 		const g = window.__game as Hook;
 		const { player } = g.ctx.entities;
 		const lines: string[] = [];
-		g.ctx.bus.on('bark:show', ((b: { id: string }) => void lines.push(b.id)) as never);
-		while (g.ebb.phase !== 'roar') g.step(1);
+		g.ctx.bus.on('bark:show', ((b: { text: string }) => void lines.push(b.text)) as never);
 		player.teleport({ x: -8.3, y: 0, z: -6 });
 		g.press('moveDown', true);
 		g.step(60 * 1.5);
 		g.press('moveDown', false);
-		const ran = [g.currentRoom, g.ebb.phase, lines.includes('ebb.stay')];
+		const ran = [g.currentRoom, g.ebb.phase];
 		player.teleport({ x: -9, y: 0, z: 0 });
 		g.press('moveLeft', true);
 		g.step(20);
+		g.press('dash', true);
+		g.step(20);
+		g.press('dash', false);
 		g.press('moveLeft', false);
-		const pushed = [g.currentRoom, lines.filter((l) => l === 'ebb.stay').length];
+		const pushed = [g.currentRoom, lines.filter((l) => l === 'Not now. The river is coming.').length];
 		while ((g.ebb.phase as string) === 'wave') g.step(1);
 		g.step(10);
-		const after = g.currentRoom;
+		const after = [g.currentRoom, g.ebb.phase, g.world.doors.find((d) => d.id === 'west')!.blocked];
 		g.press('moveLeft', true);
-		g.step(20);
+		g.step(30);
 		g.press('moveLeft', false);
 		return { ran, pushed, after, left: g.currentRoom };
 	});
-	expect(got).toEqual({ ran: ['willow-gate', 'wave', false], pushed: ['willow-gate', 1], after: 'willow-gate', left: 'reed-shallows' });
+	expect(got).toEqual({ ran: ['willow-gate', 'wave'], pushed: ['willow-gate', 1], after: ['willow-gate', 'settle', false], left: 'reed-shallows' });
 });
+
+for (const phase of ['roar', 'wave'])
+	test(`the doors open again whatever cuts it short: ${phase}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `ebb-doors-${phase}`);
+		const before = (await doors(page)).shut;
+		const again = async () => {
+			await game(page, (g) => {
+				g.do('healPlayer', 9);
+				g.do('enterRoom', 'stepping-stones');
+				g.do('enterRoom', 'willow-gate', 'east');
+				g.do('clearEnemies');
+				g.do('armEbb');
+				g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+			});
+			await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+			expect((await doors(page)).shut).toEqual(before);
+		};
+		const shut = async () => {
+			await playTo(page, phase);
+			expect((await doors(page)).shut).toContain('west');
+		};
+		const playOut = () =>
+			game(page, (g) => {
+				for (let i = 0; i < 60 * 12 && g.ebb.phase; i++) g.step(1);
+				return g.ebb.phase;
+			});
+
+		// A pause holds them shut, and it goes on from there.
+		await shut();
+		await game(page, (g) => g.press('pause', true));
+		await page.waitForTimeout(300);
+		await game(page, (g) => g.press('pause', false));
+		expect((await doors(page)).shut).toContain('west');
+		await game(page, (g) => g.press('pause', true));
+		await page.waitForTimeout(200);
+		await game(page, (g) => g.press('pause', false));
+		expect(await playOut()).toBeNull();
+		expect((await doors(page)).shut).toEqual(before);
+
+		// A shot in the middle of it, skipped.
+		await again();
+		await shut();
+		await game(page, (g) => {
+			g.emit('cinematic:request', { id: 'ebb-test', focus: { x: 0, y: 0, z: 0 }, distance: 12, pushMs: 600, holdMs: 4000, skipAfterMs: 0 });
+			g.step(30);
+			g.press('attack', true);
+			g.step(2);
+			g.press('attack', false);
+		});
+		expect(await playOut()).toBeNull();
+		expect((await doors(page)).shut).toEqual(before);
+
+		// Reduced motion: no planks topple, they are gone.
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await again();
+		await shut();
+		expect(await playOut()).toBeNull();
+		expect(await doors(page)).toEqual({ shut: before, planks: false });
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+
+		// A reload.
+		await again();
+		await shut();
+		await page.goto(`/?seed=1&skipIntro=1&kingdom=ebb-doors-${phase}&room=willow-gate`);
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		expect(await doors(page)).toEqual({ shut: before, planks: false });
+
+		// A death.
+		await again();
+		await shut();
+		await game(page, (g) => {
+			g.do('damagePlayer', 99);
+			g.step(2);
+		});
+		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground])).toEqual([null, null]);
+		expect((await doors(page)).shut).toEqual(before);
+	});
 
 test('leaving, dying and pausing in the middle of it all leave a river that runs', async ({ page }) => {
 	test.slow();

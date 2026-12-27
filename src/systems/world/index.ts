@@ -61,6 +61,9 @@ export function createWorldSystem(): GameSystem {
 	let fade = 0;
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
+	/** Something holds the doors (`doors:shut`), and the line they answer with meanwhile. */
+	let held = false;
+	let heldLine = 'door.held';
 	/** The river here has run out (#588): a level floor over every gap, so coins lie on its bed. */
 	let bedFloor: RAPIER.Collider[] | null = null;
 	let fadeEl: HTMLDivElement | null = null;
@@ -133,6 +136,7 @@ export function createWorldSystem(): GameSystem {
 		const record = ctx.kingdom.room(roomId);
 		const state = stateOf(def, record.stateId);
 		room = def;
+		held = false;
 		choosing = false;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
@@ -308,6 +312,7 @@ export function createWorldSystem(): GameSystem {
 		const player = ctx.entities.player;
 		const there: WaystoneDef | undefined = WAYSTONES[to];
 		if (!room || !there || !player?.controllable || WAYSTONES[from]?.roomId !== room.id) return;
+		if (held) return ctx.bus.emit('bark:show', { id: 'waystone-held', text: t('waystone.held'), speaker: null, position: { ...ctx.entities.player!.position, y: 2.2 }, durationMs: 2600, channel: 'bark' });
 		if (!canTravel(ctx.kingdom.get(), from, to)) return;
 		ctx.bus.emit('fx:sound', { cue: 'door', position: { x: player.position.x, y: 1, z: player.position.z } });
 		enterRoom(there.roomId, null, false, there.arrive);
@@ -319,10 +324,12 @@ export function createWorldSystem(): GameSystem {
 		const door = room.doors.find((d) => d.id === doorId);
 		if (!door) return;
 		const sealed = built?.doors.find((d) => d.def.id === doorId)?.sealed === true;
+		// A door its own room bars says so even now: that bar stays when this is over.
+		const slammed = held && !ROOMS[room.id]?.states[ctx.kingdom.room(room.id).stateId]?.blockedDoors?.includes(doorId);
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -335,11 +342,6 @@ export function createWorldSystem(): GameSystem {
 	function checkDoors(): void {
 		const player = ctx.entities.player;
 		if (!room || !built || !player || !player.controllable) return;
-		if (ctx.entities.hurried) {
-			// Nobody leaves by running past. After it, whoever has stopped in a doorway goes through only if they mean to.
-			disarmedDoor = built.doors.find((d) => inDoorway(room!, d.def, player.position))?.def.id ?? disarmedDoor;
-			return;
-		}
 		for (const door of built.doors) {
 			// The door the heir came in by re-arms once they're clear of it, or as soon as they steer back into it.
 			if (disarmedDoor === door.def.id && (clearOfArrival(room, door.def, player.position) || headingInto(door.def))) disarmedDoor = null;
@@ -445,6 +447,8 @@ export function createWorldSystem(): GameSystem {
 				'gate.castle': 'The castle is still to come. For now, the road ends at this gate.',
 				'door.barred.bridge': 'Barred shut. The bridge has fallen into the river.',
 				'door.barred.ford': 'Barred shut. The ford runs too deep to cross.',
+				'door.held': 'Held fast. Not until they are beaten.',
+				'waystone.held': 'The stone stays dark. Not until they are beaten.',
 				'door.sealed': 'Sealed with the old rune. It will open when the seal breaks.',
 				'prompt.barred': 'Try the door',
 				// Each stone's prompt names where it goes (#334), keyed by the stone it travels to.
@@ -495,6 +499,17 @@ export function createWorldSystem(): GameSystem {
 				if (plankBreakCue(cause)) c.bus.emit('fx:sound', { cue: 'smash-log', position: { x: at.x, y: 0, z: at.z } });
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
+			});
+			c.bus.on('doors:shut', ({ roomId, shut, line = 'door.held' }) => {
+				if (!room || !built || roomId !== room.id || held === shut) return;
+				held = shut;
+				heldLine = line;
+				// Whoever stands in a doorway as it opens goes through only if they mean to.
+				const player = c.entities.player;
+				if (!shut && player) disarmedDoor = built.doors.find((d) => inDoorway(room!, d.def, player.position))?.def.id ?? disarmedDoor;
+				built.shutDoors(shut, reducedMotion);
+				for (const door of room.doors) c.bus.emit('fx:sound', { cue: shut ? 'smash-log' : 'door', position: { x: doorPosition(room, door).x, y: 1, z: doorPosition(room, door).z }, strength: 0.8 });
+				if (shut) for (const door of room.doors) c.bus.emit('fx:impact', { position: { ...doorPosition(room, door), y: 0.4 }, strength: 0.7, kind: 'smash' });
 			});
 			c.bus.on('river:drained', ({ roomId, drained }) => drain(roomId, drained));
 			c.bus.on('goal:point', ({ target }) => built?.point(target));

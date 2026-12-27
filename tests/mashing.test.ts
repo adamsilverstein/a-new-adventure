@@ -76,6 +76,12 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 		}
 	});
 
+	it('has one of a group spring back at a time', () => {
+		const foes = [-1, 0, 1].map((z) => ({ kind: 'rusher' as const, x: 5, z }));
+		const most = Array.from({ length: 24 }, (_, n) => fight({ ...runIn, room: 'forest-edge', items: BLADE, seed: n + 1, firstPress: n / 24, foes, sealBroken: true }).springing);
+		expect(Math.max(...most)).toBe(1);
+	});
+
 	it('leaves a family with no seal alone', () => {
 		expect(meanHits({ ...runIn, room: 'forest-edge', items: BARE })).toBeLessThanOrEqual(0.1);
 	});

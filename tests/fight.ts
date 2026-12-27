@@ -60,6 +60,8 @@ export interface FightResult {
 	attacks: number;
 	tells: number;
 	kills: number;
+	/** Most rushers springing back from a masher at once (#645). */
+	springing: number;
 	seconds: number;
 }
 
@@ -94,7 +96,7 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 	debug.install(hook, {});
 	const game = hook.__game as { do(name: string, ...args: unknown[]): unknown; enemies: { id: string; kind: string; state: string; x: number; z: number; braced?: boolean }[] };
 
-	const out: FightResult = { hits: 0, hearts: 0, breaks: 0, attacks: 0, tells: 0, kills: 0, seconds: limit };
+	const out: FightResult = { hits: 0, hearts: 0, breaks: 0, attacks: 0, tells: 0, kills: 0, springing: 0, seconds: limit };
 	const nerves = new Rng(plan.seed + 1000);
 	const late = () => (plan.wobble ? (nerves.next() * 2 - 1) * plan.wobble : 0);
 	let time = 0;
@@ -136,6 +138,7 @@ export function fight(plan: FightPlan, limit = 30): FightResult {
 			out.seconds = time;
 			break;
 		}
+		out.springing = Math.max(out.springing, alive.filter((e) => e.state === 'spring').length);
 		if (held > 0) {
 			held--;
 			continue;

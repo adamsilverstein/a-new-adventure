@@ -4,6 +4,7 @@ import { withThorns } from '@art/thorns';
 import { streamMaterial } from '@art/kit/living/stream';
 import { Color, DoubleSide, MeshBasicMaterial, MeshStandardMaterial } from 'three';
 import { applyExitPalette, createExitMaterials } from './exit-markers';
+import { FOE_COLOUR } from './goal-pin';
 
 /** Pool water's paler edge, by palette. */
 const POOL_RIM = { normal: 0x8fd0d8, safe: 0x9a9aa2 };
@@ -73,6 +74,8 @@ export function createMaterials() {
 		tellIcon: m(0xf2efe6, { emissive: 0x3a382f }),
 		/** The goal's star (#571): the map star's colour with a dark rim, over walls and trees like the other pins. */
 		goalStar: new MeshBasicMaterial({ color: 0x8fe3ff, depthTest: false, transparent: true }),
+		/** A guardian out of the picture (#651): the outline every enemy wears while it fights (guardian/troll-body.ts, `OUTLINE`). */
+		foePin: new MeshBasicMaterial({ color: FOE_COLOUR.calm, depthTest: false, transparent: true }),
 		goalRim: new MeshBasicMaterial({ color: 0x15202a, depthTest: false, transparent: true }),
 		/** Door tell icons draw over trees and walls, like their captions, so a tree beside a door never hides one. */
 		tellIconOverlay: m(0xf2efe6, { emissive: 0x3a382f, depthTest: false }),

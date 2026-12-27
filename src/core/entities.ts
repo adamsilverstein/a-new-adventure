@@ -35,9 +35,13 @@ export interface Damageable {
 	radius: number;
 	/** The ring now drawn where its blow will land, when that isn't round itself: world/ keeps the grass off it. */
 	aim?(): { x: number; z: number; r: number } | null;
+	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
+	windingUp?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
+	/** Asked by combat/ when a blow reaches it: true and it has got out of the way, so nothing lands. */
+	evades?(hit: HitInfo): boolean;
 	/** Asked by combat/ before health is reduced: how much of the hit gets through its armour. Without it, all of it. */
 	soak?(hit: HitInfo): number;
 	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. An enemy the hit didn't stagger or shove answers 'shrugged'. */

@@ -286,7 +286,7 @@ export function crosses(a: ScreenRect, b: ScreenRect): boolean {
 	return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
 }
 
-/** Where the ancestor's letter stands (#634). */
+/** Where the ancestor's letter stands (#634), or a fighting lesson's line (#664). */
 export interface LetterPlace {
 	at: 'foot' | 'head';
 	shown: boolean;
@@ -298,6 +298,8 @@ export interface LetterPlace {
 
 /** Out of sight, the letter returns once its end has stayed free this long, and tries the other end this often. */
 export const LETTER_RETURN_SECONDS = 0.3;
+/** An end that was free and is taken again is left this soon. */
+const LETTER_FLICKER_SECONDS = 0.1;
 
 /**
  * The letter's next place. In sight, it swaps ends when something is under it, and goes out of sight with both ends
@@ -311,12 +313,13 @@ export function placeLetter(was: LetterPlace, dt: number, freeAt: (at: LetterPla
 		if (freeAt(at)) return was;
 		return { at: other, shown: freeAt(other), free: 0, waited: 0 };
 	}
+	// Free frames count too: an end that flickers would otherwise hold it for as long as the fight lasts.
+	const waited = was.waited + dt;
 	if (freeAt(at)) {
 		const free = was.free + dt;
-		return { at, shown: free >= LETTER_RETURN_SECONDS, free, waited: 0 };
+		return { at, shown: free >= LETTER_RETURN_SECONDS, free, waited };
 	}
-	const waited = was.waited + dt;
-	return waited >= LETTER_RETURN_SECONDS ? { at: other, shown: false, free: 0, waited: 0 } : { at, shown: false, free: 0, waited };
+	return waited >= (was.free > 0 ? LETTER_FLICKER_SECONDS : LETTER_RETURN_SECONDS) ? { at: other, shown: false, free: 0, waited: 0 } : { at, shown: false, free: 0, waited };
 }
 
 /**

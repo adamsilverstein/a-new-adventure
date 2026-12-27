@@ -140,6 +140,11 @@
 		gap: 0.5em;
 	}
 
+	/* The same size at the head of the screen, where a fighting lesson goes with the heir under it (#664). */
+	#overlay:has(> .ana-touch[data-device='touch']) .hud-teach[data-at='head'] {
+		font-size: 0.85em;
+	}
+
 	/*
 	 * The hearts, the coins and the generation stop growing at 20 px here (#472), as the menu's header does, so a
 	 * note fits beside them at 150% and 200% text. The notes themselves keep the player's size, at 85% as above.
@@ -190,7 +195,7 @@
  * aside, its time untouched, while an item's toast is up.
  */
 @container hud (max-height: 16em) {
-	#overlay:has(> .ana-touch[data-device='touch']) .hud-toasts {
+	#overlay:has(> .ana-touch[data-device='touch']) :is(.hud-toasts, .hud-teach[data-at='head']) {
 		font-size: min(0.85em, 20px);
 	}
 }

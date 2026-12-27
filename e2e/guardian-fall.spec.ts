@@ -9,6 +9,7 @@ type Hook = GameHook & {
 	seal: { broken: boolean } | null;
 	sealShow: { ms: number } | null;
 	cinematic: string | null;
+	world: { living: { grown: boolean } | null };
 	emit(type: string, payload: unknown): void;
 	ctx: {
 		kingdom: { update(f: (k: { guardians: Record<string, unknown> }) => void): void };
@@ -18,12 +19,25 @@ type Hook = GameHook & {
 	};
 };
 
+/** Lets the room's grass come up, which it does over many frames, so its shader is not counted as the shot's. */
+const settle = (page: Page) =>
+	page.evaluate(async () => {
+		const g = window.__game as Hook;
+		// It doesn't grow while the clock stands still.
+		window.__frameMs = 1;
+		do await new Promise(requestAnimationFrame);
+		while (g.world.living?.grown === false);
+		for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+		window.__frameMs = 0;
+	});
+
 /** Fights it down to its knees, then lands the last strike. The shot has begun by the time this returns. */
 async function slay(page: Page): Promise<void> {
+	await page.evaluate(() => window.__game!.do('enterRoom', 'guardian-glade'));
+	await settle(page);
 	await page.evaluate(async () => {
 		const g = window.__game as Hook;
 		const frame = () => new Promise(requestAnimationFrame);
-		g.do('enterRoom', 'guardian-glade');
 		// Its entrance, whole.
 		for (let i = 0; i < 60 && g.cinematic; i++) g.step(6);
 		const swing = (damage: number) => {
@@ -119,6 +133,11 @@ test('the seal breaks without building a shader, and the hearts wait for it', as
 		g.do('enterRoom', 'guardian-glade');
 		g.step(5);
 		g.do('enterRoom', 'seal-stone');
+	});
+	// In at the door, whose light it sees on the way.
+	await settle(page);
+	await page.evaluate(async () => {
+		const g = window.__game as Hook;
 		g.ctx.entities.player.teleport({ x: 0, y: 0, z: -0.2 });
 		for (let i = 0; i < 12; i++) {
 			g.step(2);

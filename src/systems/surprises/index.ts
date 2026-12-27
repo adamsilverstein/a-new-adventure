@@ -6,6 +6,7 @@ import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambu
 import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
+import { RUNAWAY_STRINGS, createRunaway } from './runaway';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
 
 /** The ambush under way. `wait` counts down to the doors slamming or the next wave, `next`; null while one is being fought. */
@@ -34,6 +35,8 @@ export function createSurprisesSystem(): GameSystem {
 	let ctx: GameContext;
 	/** The room it may spring in, while the heir is there. */
 	let armed: RoomId | null = null;
+	/** What springs in it. */
+	let kind: 'ambush' | 'runaway' = 'ambush';
 	let quiet = 0;
 	let ambush: Ambush | null = null;
 	let stage: Stage | null = null;
@@ -45,6 +48,7 @@ export function createSurprisesSystem(): GameSystem {
 	const cinematics = new Set<string>();
 	let card = false;
 	let updateTraveller: (dt: number) => void = () => {};
+	let runaway: ReturnType<typeof createRunaway> | null = null;
 
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
@@ -89,9 +93,24 @@ export function createSurprisesSystem(): GameSystem {
 		return a.next.length > 0 && cutOff(room, stateOf(a.roomId), here(), a.next) && fitsAmbush(room, stateOf(a.roomId), here());
 	}
 
+	function arm(roomId: RoomId, what: typeof kind): void {
+		armed = roomId;
+		kind = what;
+		stage?.ready();
+		if (what === 'runaway') runaway?.ready();
+		else ctx.bus.emit('doors:ready', { roomId });
+	}
+
+	/** Whether there was room for it round the heir, and so it has begun; null while that is being worked out. */
+	function sprang(roomId: RoomId): boolean | null {
+		if (kind === 'runaway') return runaway ? runaway.start(roomId, stateOf(roomId)) : false;
+		if (!fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here())) return false;
+		spring(roomId);
+		return true;
+	}
+
 	/** The dread: birds go up, the grass leans in, eyes open in the hedge and the edges darken. */
 	function spring(roomId: RoomId): void {
-		armed = null;
 		ambush = { roomId, level: dangerLevel(ctx.kingdom.get()), wave: 0, wait: 0, next: [], from: null, shut: false, age: 0, flown: false, alone: 0 };
 		lurk(ambush, SURPRISE.dread);
 		stage?.dim(true);
@@ -143,10 +162,10 @@ export function createSurprisesSystem(): GameSystem {
 	const busy = (roomId: RoomId, at: { x: number; z: number }) =>
 		ctx.entities.interactables.all().some((i) => i.roomId === roomId && i.enabled() && Math.hypot(i.position().x - at.x, i.position().z - at.z) <= i.radius);
 
-	/** Whether the doors may slam: the room is quiet, and the heir well inside it, doing nothing else and fit to fight. */
+	/** Whether it may spring: the room is quiet, and the heir well inside it, doing nothing else and, for an ambush, fit to fight. */
 	function ready(roomId: RoomId): boolean {
 		const player = ctx.entities.player;
-		if (!player || held() || reading > 0 || !fit() || !ROOMS[roomId]) return false;
+		if (!player || held() || reading > 0 || (kind === 'ambush' && !fit()) || !ROOMS[roomId]) return false;
 		// In the forest anyone left can come over, so there is nothing to work out.
 		if (ROOMS[roomId].area !== 'river' && foes(roomId).length) return false;
 		return !byDoor(roomId, player.position, SURPRISE.startGap) && !busy(roomId, player.position);
@@ -155,13 +174,6 @@ export function createSurprisesSystem(): GameSystem {
 	/** Whether anyone in the room is near enough for a fight. */
 	const pressed = (a: Ambush) =>
 		foes(a.roomId).some((d) => isAmbusher(d.id) && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
-
-	/** It may spring in this room. All it will show is made ready now, as the room opens, so nothing is built as it springs. */
-	function arm(roomId: RoomId): void {
-		armed = roomId;
-		stage?.ready();
-		ctx.bus.emit('doors:ready', { roomId });
-	}
 
 	function step(a: Ambush, dt: number): void {
 		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
@@ -219,8 +231,11 @@ export function createSurprisesSystem(): GameSystem {
 			const traveller = createTraveller(c, slice, (roomId) => foes(roomId).length, held, dry);
 			updateTraveller = traveller.update;
 			registerStrings(TRAVELLER_STRINGS);
+			registerStrings(RUNAWAY_STRINGS);
+			const thief = (runaway = createRunaway(c, slice, held, () => stage));
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
 				traveller.enter(roomId, stateId);
+				thief.enter(roomId, stateId);
 				armed = null;
 				quiet = 0;
 				// Whoever walks on has read it.
@@ -229,31 +244,39 @@ export function createSurprisesSystem(): GameSystem {
 				const s = slice();
 				if (s.done) return;
 				const save = c.kingdom.get();
-				const kind = pickSurprise(save.seed, save.generation, s.last?.event ?? null, !!s.traveller?.helped && s.traveller.repaid === null);
+				const next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, !!s.traveller?.helped && s.traveller.repaid === null);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
-				if (kind === 'traveller') {
+				if (next === 'traveller') {
 					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);
 					// Nothing to lean on here: they are in the next room that has something.
 					if (!seat) return;
 					traveller.meet(roomId, seat);
 					return traveller.enter(roomId, stateId);
 				}
-				arm(roomId);
+				arm(roomId, next === 'runaway' ? 'runaway' : 'ambush');
 			});
-			c.bus.on('kingdom:reset', () => traveller.leave());
+			c.bus.on('kingdom:reset', () => {
+				traveller.leave();
+				thief.leave();
+			});
 			c.bus.on('room:exited', () => {
 				traveller.leave();
+				thief.leave();
 				armed = null;
 				end(false);
 			});
 			// One big surprise in a life (#588): the river drew back for this heir, so nobody lies in wait.
-			c.bus.on('surprise:started', ({ event }) => {
-				if (event !== 'ebb') return;
+			c.bus.on('surprise:started', ({ event, roomId, generation }) => {
+				(slice().met ??= {})[event] = generation;
+				if (event !== 'ebb') return c.kingdom.save();
 				armed = null;
-				slice().done = true;
+				Object.assign(slice(), { done: true, last: { event, roomId } });
 				c.kingdom.save();
 			});
-			c.bus.on('player:died', () => end(false));
+			c.bus.on('player:died', () => {
+				end(false);
+				thief.away();
+			});
 			c.bus.on('cinematic:started', ({ id }) => cinematics.add(id));
 			c.bus.on('cinematic:ended', ({ id }) => cinematics.delete(id));
 			// One cut short by a death never sends its end.
@@ -267,7 +290,7 @@ export function createSurprisesSystem(): GameSystem {
 			const read = () => void (reading = SURPRISE.reading);
 			c.bus.on('chest:opened', read);
 			c.bus.on('item:granted', read);
-			c.debug.expose('surprise', () => ({ armed, ambush: ambush && { ...ambush }, stage: stage?.stats() ?? null, here: traveller.stats(), ...slice() }));
+			c.debug.expose('surprise', () => ({ armed, ambush: ambush && { ...ambush }, stage: stage?.stats() ?? null, here: traveller.stats(), runaway: thief.stats(), kind, ...slice() }));
 			/** Sit a traveller down in this room now, for specs. */
 			c.debug.action('seatTraveller', (() => {
 				const roomId = c.entities.currentRoomId;
@@ -277,24 +300,27 @@ export function createSurprisesSystem(): GameSystem {
 				traveller.enter(roomId, stateOf(roomId));
 			}) as never);
 			/** Arm it in this room now, for specs. */
-			c.debug.action('armSurprise', (() => {
-				if (c.entities.currentRoomId) arm(c.entities.currentRoomId);
+			c.debug.action('armSurprise', ((what: 'ambush' | 'runaway' = 'ambush') => {
+				if (c.entities.currentRoomId) arm(c.entities.currentRoomId, what);
 			}) as never);
 		},
 		update(dt) {
 			passed += dt;
 			updateTraveller(dt);
+			runaway?.update(dt);
 			reading = Math.max(0, reading - dt);
 			if (ambush) return step(ambush, dt);
 			if (!armed) return;
 			quiet = ready(armed) ? quiet + dt : 0;
 			if (quiet < SURPRISE.quiet) return;
-			if (quietEnough(armed) && fitsAmbush(ROOMS[armed]!, stateOf(armed), here())) spring(armed);
+			const begun = quietEnough(armed) && sprang(armed);
+			if (begun) armed = null;
 			// Look again in a moment: they may walk off the islet.
-			else quiet = SURPRISE.quiet - SURPRISE.again;
+			else if (begun === false) quiet = SURPRISE.quiet - SURPRISE.again;
 		},
 		frame() {
 			stage?.frame(passed);
+			runaway?.frame(passed);
 			passed = 0;
 		},
 	};

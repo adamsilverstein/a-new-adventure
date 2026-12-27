@@ -63,5 +63,7 @@ export const MAX_RELICS = 3;
 export { RELIC_RECOVER_RADIUS } from '@core/kingdom';
 
 export const BANK_RADIUS = 1.8;
+/** Round the ladder, short of where the heir starts, so a run never opens on the prompt. */
+export const GIVE_RADIUS = 1.2;
 /** Coins drawn flying into the bank, at most. */
 export const BANK_STREAM_MAX = 24;

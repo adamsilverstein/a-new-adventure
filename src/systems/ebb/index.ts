@@ -127,7 +127,7 @@ export function createEbbSystem(): GameSystem {
 		}
 		ctx.entities.ground = stage!.ground;
 		ctx.entities.washed = (at) => (onBed(at, e.clock.reach) ? washedTo(at, e.roomId, e.stateId) : { x: at.x, z: at.z });
-		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });
+		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true, bed: e.clock.reach, gold: [WAVE_ID, `${e.roomId}:${CHEST_ID}`] });
 		const at = { x: chest.x, y: 0, z: chest.z };
 		offChest = ctx.entities.interactables.add({
 			id: `${e.roomId}:${CHEST_ID}`,

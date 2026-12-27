@@ -17,8 +17,27 @@ afterEach(() => {
 });
 
 const DT = 1 / 60;
+interface Box {
+	left: number;
+	top: number;
+	right: number;
+	bottom: number;
+}
+
+/** A square screen with these boxes of the HUD on it. */
+function screenOf(px: number, scale: number, hud: Box[]) {
+	const overlay = {
+		clientWidth: px,
+		clientHeight: px,
+		style: { getPropertyValue: () => String(scale) },
+		getBoundingClientRect: () => ({ left: 0, top: 0 }),
+		querySelectorAll: () => hud.map((b) => ({ getBoundingClientRect: () => ({ ...b, width: b.right - b.left, height: b.bottom - b.top }) })),
+	};
+	return { overlay: overlay as unknown as HTMLElement, hud };
+}
+
 /** Straight ahead at the enemy's feet, which stand `up` of the way to the top of the screen. */
-function setUp(up: number) {
+function setUp(up: number, screen?: ReturnType<typeof screenOf>) {
 	const camera = new PerspectiveCamera(90, 1);
 	camera.position.set(0, -10 * up, 10);
 	camera.updateMatrixWorld();
@@ -27,7 +46,7 @@ function setUp(up: number) {
 	const heir = { x: 8, z: 0 };
 	const run = (seconds: number, away = 5) => {
 		// The heir stands out of the name's way unless a test moves them.
-		for (let t = 0; t < seconds; t += DT) name.frame(DT, heir, away, camera);
+		for (let t = 0; t < seconds; t += DT) name.frame(DT, heir, away, camera, screen?.overlay);
 	};
 	const move = (to: number) => {
 		camera.position.y = -10 * to;
@@ -55,6 +74,34 @@ it('fades before it changes places, when the view moves under it', () => {
 	expect(t.label.position.y).toBeGreaterThan(0);
 	t.run(1);
 	expect(t.label.position.y).toBeLessThan(0);
+	expect(t.label.visible).toBe(true);
+});
+
+it('is large enough to read on a small screen, and grows with the text size', () => {
+	const tall = (px: number, scale: number) => {
+		const t = setUp(0, screenOf(px, scale, []));
+		t.run(0.5);
+		const { y0, y1 } = nameplateBox(t.camera)!;
+		return ((y1 - y0) / 2) * px;
+	};
+	expect(tall(400, 1)).toBeCloseTo(48);
+	expect(tall(800, 2)).toBeCloseTo(96);
+	// Where it is large enough already it stays in proportion to the body.
+	expect(tall(2000, 1)).toBeCloseTo(100, 0);
+});
+
+it('keeps off the hearts and coins: under the feet instead, or unseen until it is clear of them', () => {
+	const over = { left: 0, top: 0, right: 400, bottom: 180 };
+	const screen = screenOf(400, 1, [over]);
+	const t = setUp(0, screen);
+	t.run(0.5);
+	expect(t.label.position.y).toBeLessThan(0);
+	expect(t.label.visible).toBe(true);
+	screen.hud.push({ left: 0, top: 180, right: 400, bottom: 400 });
+	t.run(1);
+	expect(t.label.visible).toBe(false);
+	screen.hud.length = 0;
+	t.run(1);
 	expect(t.label.visible).toBe(true);
 });
 

@@ -3,6 +3,7 @@ import { glintFrames, HEIR_ORDER, strokeMaterial } from '@art/strokes';
 import type { Grudge } from '@core/kingdom';
 import { prefersReducedMotion } from '@core/motion';
 import { nameplate, nameplateBox, screenBoxOf } from '@core/nameplate';
+import { overlap, overlayBoxes, type ScreenRect } from '@core/screen';
 import { t } from '@core/strings';
 import { type BufferGeometry, type Camera, Group, type Material, Matrix4, Mesh, Quaternion, type Sprite, Vector3 } from 'three';
 
@@ -13,6 +14,11 @@ const HEIGHT = { rusher: 2.4, caster: 3 } as const;
 /** With no room for the name over its head (`TOP`, normalised) it goes under its feet, so it is never cut off and never on its face. */
 const BELOW = -0.7;
 const TOP = 0.96;
+/** The least it is tall on screen, px at 100% text, so that the line under the name can be read on a phone; and the most of the screen's width. */
+const LEAST = 48;
+const WIDEST = 0.5;
+/** Seconds between looks at where the HUD stands: asking lays the page out. */
+const LOOK = 0.25;
 /** The heir's size for keeping the name off them, metres, with a little air. */
 const HEIR = { half: 0.45, height: 1.9 } as const;
 
@@ -28,11 +34,17 @@ export class ThiefName {
 	private readonly sprite: Sprite | null;
 	private over = false;
 	private readonly height: number;
+	private readonly size = new Vector3();
+	private hud: ScreenRect[] = [];
+	private lookIn = 0;
+	/** Under its feet, and not over its head. */
+	private below = false;
 
 	constructor(grudge: Pick<Grudge, 'name' | 'heirName' | 'kind'>, body: Group) {
 		this.height = HEIGHT[grudge.kind];
 		this.sprite = nameSprite(grudge.name, t('thief.cape', { heir: grudge.heirName }));
 		if (!this.sprite) return;
+		this.size.copy(this.sprite.scale);
 		this.sprite.name = 'enemy:thief-name';
 		this.sprite.material.opacity = 0;
 		this.sprite.visible = false;
@@ -45,17 +57,22 @@ export class ThiefName {
 	}
 
 	/** `heir`: who is to read it, or null, and `away`: how far off they are, metres. */
-	frame(realDt: number, heir: { x: number; z: number } | null, away: number, camera: Camera): void {
+	frame(realDt: number, heir: { x: number; z: number } | null, away: number, camera: Camera, overlay?: HTMLElement): void {
 		if (!this.sprite) return;
 		const { material } = this.sprite;
 		const near = !this.over && heir !== null && away < NEAR;
 		// It changes places only while unseen, so it never jumps while it is read.
-		if (near && material.opacity === 0) this.sprite.position.y = this.fits(this.height, camera) ? this.height : BELOW;
+		if (near) {
+			this.look(realDt, overlay);
+			this.enlarge(camera, overlay);
+			if (material.opacity === 0) this.below = !this.fits(false, camera, overlay);
+			this.sprite.position.y = this.at(this.below);
+		}
 		// Never over the heir. Once it has been up, that close is close enough to be done with it.
 		const onHeir = near && this.touches(heir, camera);
 		if (onHeir && material.opacity >= 1) this.over = true;
 		const wanted = near && !onHeir;
-		const shown = wanted && (this.sprite.position.y === BELOW || this.fits(this.height, camera));
+		const shown = wanted && this.fits(this.below, camera, overlay);
 		material.opacity = Math.min(1, Math.max(0, material.opacity + (shown ? realDt : -realDt) / FADE));
 		this.sprite.visible = material.opacity > 0;
 		if (this.sprite.visible) nameplate.shown = this.sprite;
@@ -68,14 +85,44 @@ export class ThiefName {
 		return !!name && !!body && name.x0 < body.x1 && name.x1 > body.x0 && name.y0 < body.y1 && name.y1 > body.y0;
 	}
 
-	/** Whether all of it would be under the top of the screen at height `y`. */
-	private fits(y: number, camera: Camera): boolean {
+	private look(realDt: number, overlay?: HTMLElement): void {
+		this.lookIn -= realDt;
+		if (!overlay || this.lookIn > 0) return;
+		this.lookIn = LOOK;
+		this.hud = overlayBoxes(overlay);
+	}
+
+	/** On a small screen, or with larger text, it is drawn bigger than the body it belongs to. */
+	private enlarge(camera: Camera, overlay?: HTMLElement): void {
+		const { scale } = this.sprite!;
+		scale.copy(this.size);
+		const box = overlay && nameplateBox(camera, this.sprite);
+		if (!box) return;
+		const tall = ((box.y1 - box.y0) / 2) * overlay.clientHeight;
+		const wide = (box.x1 - box.x0) / 2;
+		const text = parseFloat(overlay.style.getPropertyValue('--text-scale')) || 1;
+		scale.multiplyScalar(Math.max(1, Math.min((LEAST * text) / tall, WIDEST / wide)));
+	}
+
+	/** The middle of the name: a bigger one grows away from the body. */
+	private at(below: boolean): number {
+		const more = (this.sprite!.scale.y - this.size.y) / 2;
+		return below ? BELOW - more : this.height + more;
+	}
+
+	/** Whether it would be clear of the HUD there, and over the head under the top of the screen too. */
+	private fits(below: boolean, camera: Camera, overlay?: HTMLElement): boolean {
 		const { position } = this.sprite!;
 		const was = position.y;
-		position.y = y;
+		position.y = this.at(below);
 		const box = nameplateBox(camera, this.sprite);
 		position.y = was;
-		return !box || box.y1 <= TOP;
+		if (!box) return true;
+		if (!below && box.y1 > TOP) return false;
+		if (!overlay) return true;
+		const [w, h] = [overlay.clientWidth / 2, overlay.clientHeight / 2];
+		const rect = { left: (box.x0 + 1) * w, right: (box.x1 + 1) * w, top: (1 - box.y1) * h, bottom: (1 - box.y0) * h };
+		return this.hud.every((b) => overlap(rect, b) === 0);
 	}
 
 	dispose(): void {

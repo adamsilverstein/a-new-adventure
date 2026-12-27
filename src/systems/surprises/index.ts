@@ -120,7 +120,7 @@ export function createSurprisesSystem(): GameSystem {
 			stage?.dim(false);
 			stage?.birds('back', here(), ROOMS[roomId]!.size);
 		} else stage?.clear();
-		if (!shut) return;
+		if (!shut) return ctx.bus.emit('surprise:called-off', { event: 'ambush', roomId });
 		ctx.bus.emit('doors:shut', { roomId, shut: false });
 		if (won) {
 			ctx.bus.emit('heal:request', { amount: SURPRISE.heal, sourceId: 'surprise:ambush' });

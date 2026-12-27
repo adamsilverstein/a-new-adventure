@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -30,7 +30,7 @@ const ONE_NOTE_BELOW_EM = 16;
 const DOCK_GUARDIAN_BELOW_EM = 30;
 /** Under this many em tall, with the on-screen controls, a place line has the toast column to itself (#532, #533): 568x320 at 100% text is 20em. */
 const CAPTION_ALONE_BELOW_EM = 21;
-/** Under this many em tall, with the on-screen controls, a place line waits for the letter too (#634): stacked on it, the line rose onto the heir. */
+/** Under this many em tall, whatever the heir is played with, a place line waits for the letter (#634): stacked on it, the line rose onto the heir. */
 const CAPTION_AFTER_NOTE_BELOW_EM = 30;
 /** The narrowest the letter may be to stand between the top corners, in em of its own text. */
 const NOTE_MIN_EM = 14;
@@ -191,6 +191,7 @@ export function createHudSystem(): GameSystem {
 	/** Real seconds since the heir fell, or -1. */
 	let fallTime = -1;
 	let noteLeft = 0;
+	let notePlace: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -311,7 +312,8 @@ export function createHudSystem(): GameSystem {
 		noteWaits = findCrowded();
 		noteEl.hidden = noteWaits;
 		if (noteWaits) return;
-		placeNote();
+		notePlace = { at: 'foot', shown: true, free: 0, waited: 0 };
+		placeNote(0);
 		announce(t('hud.announce.note', { author: noteBy, text: noteWords }));
 	}
 
@@ -373,18 +375,14 @@ export function createHudSystem(): GameSystem {
 	 * Keep the letter off the heir and the enemies (#634): it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeNote(): void {
+	function placeNote(dt: number): void {
 		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
-		const clear = () => {
+		notePlace = placeLetter(notePlace, dt, (at) => {
+			if (noteEl.dataset.at !== at) standNote(at);
 			const box = laidOut(noteEl);
 			return !bodies.some((b) => crosses(box, b));
-		};
-		let free = clear();
-		if (!free) {
-			standNote(noteEl.dataset.at === 'head' ? 'foot' : 'head');
-			free = clear();
-		}
-		noteEl.style.visibility = free ? '' : 'hidden';
+		});
+		noteEl.style.visibility = notePlace.shown ? '' : 'hidden';
 	}
 
 	function showChronicle(text: string | null): void {
@@ -665,10 +663,10 @@ export function createHudSystem(): GameSystem {
 
 	/**
 	 * On the shortest screens a place line waits out of sight, its time untouched, while an item's toast is up:
-	 * stacked over it, the line ran off the top and over the coins (#533). On any phone it waits for the ancestor's letter (#634).
+	 * stacked over it, the line ran off the top and over the coins (#533). On any short screen it waits for the ancestor's letter (#634).
 	 */
 	function drawCaptions(): void {
-		barks.captions.hidden = (!itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM)) || (!noteEl.hidden && shorterThan(CAPTION_AFTER_NOTE_BELOW_EM));
+		barks.captions.hidden = (!itemEl.hidden && shorterThan(CAPTION_ALONE_BELOW_EM)) || (!noteEl.hidden && underEm(CAPTION_AFTER_NOTE_BELOW_EM));
 	}
 
 	/**
@@ -1140,7 +1138,7 @@ export function createHudSystem(): GameSystem {
 			}
 			if (!noteEl.hidden) {
 				if ((noteLeft -= realDt) <= 0) closeNote();
-				else placeNote();
+				else placeNote(realDt);
 			}
 			if (itemLeft > 0 && (itemLeft -= realDt) <= 0) {
 				itemEl.hidden = true;

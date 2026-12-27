@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
-import { Vector3 } from 'three';
+import { type Group, Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
 import { Cutaway } from './cutaway';
@@ -25,6 +25,9 @@ const FALL_CLEAR = 2.2;
 
 /** Follow smoothing rate; higher is tighter. */
 const FOLLOW_RATE = 7;
+/** The see-through copies are drawn at no size for the last two of a room's first four frames: the first is the longest without them. */
+const WARM_FRAMES = 4;
+const WARM_DRAWN = 2;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
 
@@ -39,6 +42,9 @@ export function createCameraSystem(): GameSystem {
 	const desired = new Vector3();
 	const cutaway = new Cutaway();
 	const targets = [new Vector3(), new Vector3()];
+	let warmUp: Group | null = null;
+	/** Frames left to draw it for. */
+	let warm = 0;
 	/** `KNEELING` in the world while a guardian waits for the heir's choice, else empty. */
 	let beheld: Vector3[] = [];
 	/** The same, kept for the shot of it falling if it is slain. */
@@ -99,6 +105,9 @@ export function createCameraSystem(): GameSystem {
 			c.bus.on('room:entered', ({ roomId }) => {
 				roomSize = ROOMS[roomId]?.size ?? null;
 				cutaway.restoreAll();
+				warmUp?.removeFromParent();
+				warmUp = null;
+				warm = WARM_FRAMES;
 				beheld = [];
 				snap = true;
 			});
@@ -204,6 +213,13 @@ export function createCameraSystem(): GameSystem {
 			targets[0]!.set(p.x, 0.6, p.z);
 			// Lying down, it is their length along the ground that has to be seen.
 			if (on) FALLEN_AT.forEach((d, i) => targets[i]!.set(p.x + f.x * d, 0.3, p.z + f.z * d));
+			if (warm > 0) {
+				if (warm === WARM_DRAWN) ctx.scene.add((warmUp = cutaway.warmUp(ctx.scene, player.object)));
+				warm--;
+			} else if (warmUp) {
+				warmUp.removeFromParent();
+				warmUp = null;
+			}
 			cutaway.update(ctx.scene, ctx.camera, targets, player.object, realDt, beheld, inFall);
 			player.behindFigure = cutaway.figureCut;
 
@@ -214,6 +230,7 @@ export function createCameraSystem(): GameSystem {
 			if (shake && !still) ctx.camera.position.add(shake);
 		},
 		dispose() {
+			warmUp?.removeFromParent();
 			cutaway.dispose();
 		},
 	};

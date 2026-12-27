@@ -67,6 +67,8 @@ export interface GameEvents {
 	'enemy:reinforce': { roomId: RoomId; spawns: { id: string; kind: 'rusher' | 'weak-rusher' | 'caster' | 'swarm'; x: number; z: number; count?: number; from?: { x: number; z: number } }[] };
 	/** A sleeping tank noticed the heir and got up. Other kinds don't announce it. */
 	'enemy:woke': { id: string; kind: string; roomId: RoomId; position: Vec3 };
+	/** An idle enemy heard a neighbour being hit (#615) and is about to join the fight. For a swarm, the id of one live critter. */
+	'enemy:alarmed': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	/** A dash strike knocked an enemy's armour off: it is helpless, and every hit counts, until it has it back on. */
 	'enemy:armour-broken': { id: string; kind: string; roomId: RoomId; position: Vec3 };
 	'enemy:died': { id: string; kind: string; roomId: RoomId; position: Vec3 };
@@ -107,6 +109,8 @@ export interface GameEvents {
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
+	/** What was warned of comes to nothing: the heir left, fell or was too hurt for it before it began. */
+	'surprise:called-off': { event: SurpriseKind; roomId: RoomId };
 	/** The one event a life holds that isn't on the map (#588) has begun. */
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */

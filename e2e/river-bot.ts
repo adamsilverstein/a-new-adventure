@@ -281,6 +281,8 @@ export interface Heir {
 	pace: number;
 	/** Whether it swings at incoming bolts. */
 	deflects: boolean;
+	/** Seconds from a wind-up nearby to a dash out of its way; none for an heir who never dodges. */
+	dodgeAfter?: number;
 	/** Seconds from a tank's boat being there to knock off to the dash strike that does it; none for an heir who missed the hint. */
 	strikeAfter?: number;
 	/** Hits taken before it gives up on a tank and makes for the way out; none for an heir who fights to the end. */
@@ -299,6 +301,13 @@ export const HEIRS: Heir[] = [
 
 /** A slow beginner, for checking that rising danger (#569) doesn't fall on them: new, and slower still to answer and to swing. */
 export const SLOW_HEIR: Heir = { id: 'slow', look: [1, 2], reaction: [0.6, 1], swingEvery: 0.8, daze: 0.5, pace: 0.6, deflects: false };
+
+/**
+ * For what mashing costs: one who runs in with the button hammered and never looks up, and one who swings
+ * as fast as `steady` but dashes aside from each wind-up.
+ */
+export const MASHER: Heir = { id: 'masher', look: [0, 0], reaction: [0, 0.05], swingEvery: 0.1, daze: 0, pace: 1, deflects: false };
+export const DODGER: Heir = { id: 'dodger', look: [0, 0.4], reaction: [0.2, 0.3], swingEvery: 0.25, daze: 0, pace: 1, deflects: true, dodgeAfter: 0.3 };
 
 /** The same heirs once they have read the hint a tank brings up (#570) and strike out of a dash. Without this they have missed it, and only swing. */
 export const learned = (h: Heir): Heir => ({ ...h, id: `${h.id}-strikes`, strikeAfter: h.reaction[1] + 0.2 });
@@ -383,11 +392,11 @@ export const REACH = 3;
  * each, then follows the field to the way out, dashing only where a field says a gap needs it,
  * and swinging at whatever stops it walking (a bramble, a log). It fights every enemy on the ground that comes within 9 m: it walks at one it can
  * reach in a straight line, waits for one across a gap, and gives one up after five seconds of
- * getting no nearer. Within 2.6 m it swings, after its reaction time. It never dodges. With `strikeAfter`, it
+ * getting no nearer. Within 2.6 m it swings, after its reaction time. It dodges only with `dodgeAfter`. With `strikeAfter`, it
  * takes two seconds to read the hint once a tank is up, then strikes out of a dash whenever its boat can be knocked off. If it
  * deflects, it swings at each bolt that would hit, aiming 90 ms before it lands and missing
  * that by up to 150 ms of real time either way: an early swing still swats the bolt, a late
- * one is a hit.
+ * one is a hit. With `dodgeAfter`, it dashes square to a wind-up within 4 m, to a side with floor.
  */
 export function playRoom(a: BotArgs): BotResult {
 	// eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -438,6 +447,8 @@ export function playRoom(a: BotArgs): BotResult {
 	const out: BotResult = { foes: 0, hits: 0, heartsLost: 0, died: false, exited: false, stuck: false, falls: 0, kills: 0, strikes: 0, breaks: 0, boltsFaced: 0, deflected: 0, seconds: 0, at: { x: 0, z: 0 }, telemetryHits: null, firstTellAt: null, firstHitAt: null };
 	// Steps taken so far, for the first tell and hit; set before the listeners can fire.
 	let steps = 0;
+	let dodgeAt = Infinity;
+	let dodgeFrom = { x: 0, z: 0 };
 	g.do('setSettings', { gameSpeed: a.gameSpeed, damageTaken: a.damageTaken });
 	g.ctx.time.speed = 0;
 	const bus = g.ctx.bus;
@@ -456,6 +467,10 @@ export function playRoom(a: BotArgs): BotResult {
 			const at = g.playerPosition as { x: number; z: number };
 			// Playwright sends only playRoom's source, so the module's REACH is spelled out here.
 			if (out.firstTellAt === null && Math.hypot(p.position.x - at.x, p.position.z - at.z) <= 3) out.firstTellAt = Math.round(steps * dt * 100) / 100;
+			if (a.heir.dodgeAfter !== undefined && Math.hypot(p.position.x - at.x, p.position.z - at.z) <= 4) {
+				dodgeAt = steps + Math.round((a.heir.dodgeAfter * a.gameSpeed) / dt);
+				dodgeFrom = { x: p.position.x, z: p.position.z };
+			}
 		}),
 	];
 	const grow = () => {
@@ -570,6 +585,20 @@ export function playRoom(a: BotArgs): BotResult {
 			if (foeDist < seen.best - 0.5 || foeDist < 2.6) chase.set(target.id, { best: Math.min(seen.best, foeDist), at: steps });
 			else if (steps - seen.at > Math.round(5 / dt)) ignored.add(target.id);
 			else chase.set(target.id, seen);
+		}
+
+		// Out of the way of a wind-up, square to it, to whichever side has floor.
+		if (steps >= dodgeAt && dashing === 0) {
+			dodgeAt = Infinity;
+			const l = Math.hypot(pos.x - dodgeFrom.x, pos.z - dodgeFrom.z) || 1;
+			const side: [number, number] = [-(pos.z - dodgeFrom.z) / l, (pos.x - dodgeFrom.x) / l];
+			const way = [1, -1].find((k) => lineClear(pos.x, pos.z, pos.x + side[0] * 3.4 * k, pos.z + side[1] * 3.4 * k));
+			if (way) {
+				dashMove = [side[0] * way, side[1] * way];
+				g.press('dash');
+				dashDown = true;
+				dashing = Math.round(0.2 / dt);
+			}
 		}
 
 		/** Once they know the boat turns a sword, they keep off it and wait to strike. */

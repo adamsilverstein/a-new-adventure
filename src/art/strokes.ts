@@ -307,6 +307,40 @@ export const MARKS: Record<MarkKind, () => BufferGeometry[]> = {
 	],
 };
 
+/**
+ * Over the head of an enemy that hears a neighbour being hit (#615), its foot at the origin: a cry thrown
+ * out to both sides, then a bold "!" that stays. Cream on ink: red is kept for the attack itself.
+ */
+export function alarmFrames(): BufferGeometry[] {
+	const bang = (d: Drawing, k: number) => {
+		const stem = (g: number): P[] => [[-0.15 * k - g, 0.92 * k + g], [0.17 * k + g, 0.98 * k + g], [0.075 * k + g, 0.32 * k - g], [-0.06 * k - g, 0.32 * k - g]];
+		const dot = (g: number): P[] => Array.from({ length: 7 }, (_, i) => [Math.cos((i / 7) * Math.PI * 2) * (0.1 * k + g), 0.11 * k + Math.sin((i / 7) * Math.PI * 2) * (0.1 * k + g)]);
+		d.fan([0, 0.62 * k], stem(0.075), INK);
+		d.fan([0, 0.11 * k], dot(0.075), INK);
+		d.fan([0, 0.62 * k], stem(0), CREAM);
+		d.fan([0, 0.11 * k], dot(0), CREAM);
+	};
+	const cry = (d: Drawing, r0: number, r1: number, w: number) => {
+		for (const a of [0.15, 0.62, Math.PI - 0.62, Math.PI - 0.15]) {
+			const p = (r: number): P => [Math.cos(a) * r, 0.5 + Math.sin(a) * r];
+			d.spindle(p(r0 - 0.05), p(r1 + 0.07), w * 2, INK);
+			d.spindle(p(r0), p(r1), w, CREAM);
+		}
+	};
+	return [
+		draw(SCREEN, (d) => bang(d, 0.6)),
+		draw(SCREEN, (d) => {
+			cry(d, 0.34, 0.7, 0.1);
+			bang(d, 1.25);
+		}),
+		draw(SCREEN, (d) => {
+			cry(d, 0.55, 0.9, 0.08);
+			bang(d, 1.1);
+		}),
+		draw(SCREEN, (d) => bang(d, 1)),
+	];
+}
+
 /** Where a heavy blow lands: spikes of light along the ground, out from the point of the blade. */
 export function groundFrames(): BufferGeometry[] {
 	const spikes = (d: Drawing, r0: number, r1: number, w: number, inner: boolean) => {

@@ -63,6 +63,9 @@ describe('watchCalm (#573)', () => {
 		bus.emit('surprise:ended', { ...about, generation: 1, won: true });
 		expect(calm()).toBe(true);
 		warn();
+		bus.emit('surprise:called-off', about);
+		expect(calm()).toBe(true);
+		warn();
 		bus.emit('room:exited', { roomId: 'old-shrine' });
 		expect(calm()).toBe(true);
 		warn();

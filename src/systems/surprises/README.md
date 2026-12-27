@@ -9,7 +9,7 @@ One event in each life that isn't on the map (#588). There are three kinds here:
 | Reads | `world/rooms` data, `ctx.entities` (the heir, and who is left alive), the danger level |
 | Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, the last one, the last traveller met, the life each kind was last met in, and what runaways got away with |
 
-- **Which:** `pickSurprise`, by seed and generation: an ambush half the time, else a traveller or a runaway, never the kind the family met last, and never a traveller for the first heir. A kind the family has gone more than four lives without comes next, so each comes round within six.
+- **Which:** `pickSurprise`, by seed and generation: an ambush half the time, else a traveller or a runaway, never the kind the family met last, never a traveller for the first heir, and none while the last still waits with a purse. A kind the family has gone more than four lives without comes next, so each comes round within six, and the traveller as soon as nobody waits.
 - **When:** after 1 to 4 rooms that could hold it, picked by seed and generation, it is armed in every such room until it springs. So it finds every heir who goes on, wherever they go. It never springs in the same room two lives running, and a reload doesn't bring a second one.
 - **Where:** `mayAmbush`: forest and river rooms with nobody living in them, no guardian, no tank, no seal, no stash and nothing being taught.
 - **One big surprise a life:** `surprise:started` for any other event (the river drawing back, ebb/) marks this life's as done, so no ambush follows it. ebb/ does the same the other way round.
@@ -23,11 +23,11 @@ One event in each life that isn't on the map (#588). There are three kinds here:
 
 ## The wounded traveller
 
-- **Where:** they sit in the room as the heir walks in, on the camera's side of something solid and at least 3 m from doors and enemies, as near the ways through as that allows (`seatFor`). A room with nothing to lean on is passed over. They aren't a damageable, so nothing can hurt them.
-- **Helping** costs one heart, named on the prompt. The prompt shows only once every enemy in the room is down and Use and Attack have been let go of for `still` seconds, so a press meant for the fight buys nothing. An heir on their last heart is told to go on, and keeps it.
+- **Where:** they sit in the room as the heir walks in, on the camera's side of something solid, on dry ground, at least 3 m from doors and from every enemy, those danger adds at any level too, and as near the ways through as that allows (`seatFor` in [`seat.ts`](seat.ts)). Nobody is shut off by them: a way past stays 1.6 m wide, or as wide as the room had there. A room with no such place is passed over. They aren't a damageable, so nothing can hurt them.
+- **Helping** costs one heart, named on the prompt. The prompt shows only once every enemy in the room is down and Use and Attack have been let go of for `still` seconds, so a press meant for the fight buys nothing. An heir who would have less than a whole heart left is told to go on, and keeps what they have.
 - **At once:** the heir kneels, the traveller gets up and thanks them.
 - **The next heir** finds them in the village square with a purse, given once, and hears who stopped. It doesn't matter how the heir who helped died or went home: the promise is saved with the press.
-- **Not helping** costs nothing. The next heir who passes finds a cairn there, and one line.
+- **Not helping** costs nothing. The next heir who passes finds a cairn there, and one line. If the room has flooded or grown over since, it is on the nearest ground that is still dry and leaves a way past (`restFor`).
 
 ## The runaway
 

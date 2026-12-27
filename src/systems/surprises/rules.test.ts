@@ -4,7 +4,8 @@ import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, seatFor } from './rules';
+import { SURPRISE, mayAmbush, pickSurprise, roomsBefore } from './rules';
+import { seatFor } from './seat';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -104,10 +105,14 @@ describe('which surprise a life holds', () => {
 	it('is an ambush or a runaway for the first heir', () => {
 		expect(new Set(Array.from({ length: 60 }, (_, i) => pickSurprise(i, 1, null)))).toEqual(new Set(['ambush', 'runaway']));
 	});
+
+	it('is never a traveller while the last one still waits with a purse', () => {
+		for (let seed = 0; seed < 50; seed++) for (const last of [null, 'ambush', 'runaway', 'ebb'] as const) expect(pickSurprise(seed, 9, last, {}, true)).not.toBe('traveller');
+	});
 });
 
 describe('where the traveller sits', () => {
-	const seats = places.map((p) => ({ ...p, seat: seatFor(p.room, p.s) }));
+	const seats = places.map((p) => ({ ...p, seat: seatFor(p.room, p.s, 1, () => true) }));
 
 	it('is on open floor, against something solid, clear of doors, enemies and anything to use', () => {
 		for (const { room, s, seat } of seats) {

@@ -7,8 +7,9 @@ import { Layer, groups } from '@core/physics';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS, START_ROOM } from '../world/rooms';
-import { floorSpots, type Spot } from '../world/rooms/danger';
+import type { Spot } from '../world/rooms/danger';
 import type { SurprisesSlice, TravellerRecord } from './rules';
+import { restFor, seatFor } from './seat';
 
 export const TRAVELLER = {
 	/** Hearts it costs. The heir always keeps at least one. */
@@ -57,7 +58,7 @@ interface Here {
 }
 
 /** The wounded traveller (#588): sat by the way in one life, and thanking the family, or under a cairn, in the next. */
-export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, foes: (roomId: RoomId) => number, held: () => boolean) {
+export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, foes: (roomId: RoomId) => number, held: () => boolean, dry: (x: number, z: number) => boolean) {
 	let here: Here | null = null;
 	/** Seconds the room has been still. */
 	let still = 0;
@@ -138,38 +139,45 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 			return;
 		}
 		if (r.roomId !== roomId || r.helped) return;
+		const room = ROOMS[roomId];
+		if (!room) return;
+		const { seed } = ctx.kingdom.get();
+		// The room may have flooded or grown over since: then it is the nearest good ground.
+		const rest = restFor(room, stateId, r, seed, dry);
 		if (r.generation < now) {
-			// The room may have grown over since.
-			const room = ROOMS[roomId];
-			if (!room || !floorSpots(room, room.states[stateId] ?? room.states.base).some((p) => p.x === r.x && p.z === r.z)) return;
-			here = build(roomId, 'cairn', r, 0);
+			if (!rest) return;
+			here = build(roomId, 'cairn', rest, 0);
 			here.said = r.mourned;
 			return;
 		}
-		here = build(roomId, 'hurt', r, TRAVELLER.sprawl);
+		const at = rest && rest.x === r.x && rest.z === r.z ? rest : (seatFor(room, stateId, seed, dry) ?? rest);
+		if (!at) return;
+		here = build(roomId, 'hurt', at, TRAVELLER.sprawl);
 		here.remove.push(
 			ctx.entities.interactables.add({
 				id: `${roomId}:traveller`,
 				roomId,
-				position: () => ({ x: r.x, y: 0.9, z: r.z }),
+				position: () => ({ x: at.x, y: 0.9, z: at.z }),
 				radius: TRAVELLER.reach,
 				prompt: 'prompt.give-heart',
 				labelled: true,
 				enabled: () => !!here && here.kind === 'hurt' && here.rising === null && !r.helped && still >= TRAVELLER.still && !held(),
-				interact: () => ask(r),
+				interact: () => ask(r, at),
 			}),
 		);
 	}
 
-	function ask(r: TravellerRecord): void {
+	function ask(r: TravellerRecord, at: Spot): void {
 		if (!here || r.helped || here.rising !== null) return;
 		const to = `traveller:${++asks}`;
 		let given = false;
 		const off = ctx.bus.on('hearts:given', (e) => void (given ||= e.to === to));
 		ctx.bus.emit('hearts:give', { hearts: TRAVELLER.price, to });
 		off();
-		if (!given) return say('traveller.weak', r, 1.7, 3200);
+		if (!given) return say('traveller.weak', at, 1.7, 3200);
 		r.helped = true;
+		// Nobody calls for help over their own thanks.
+		for (const id of ['traveller.call', 'traveller.weak']) ctx.bus.emit('bark:hide', { id });
 		// The name of whoever is asked after in the village: this heir's, even if they fall in the next room.
 		r.heir = ctx.kingdom.get().heir.name;
 		ctx.kingdom.save();
@@ -177,10 +185,10 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		here.said = true;
 		const player = ctx.entities.player;
 		// Knees and boots as well: a bush between them and the camera hid both to the waist.
-		const low = [r, ...(player ? [player.position] : [])].map(({ x, z }) => ({ x, y: 0.25, z }));
-		if (player) player.facing.set(r.x - player.position.x, 0, r.z - player.position.z).normalize();
-		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: r.x, y: 0.8, z: r.z }, distance: TRAVELLER.close.distance, pitchDeg: TRAVELLER.close.pitchDeg, sight: low, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
-		ctx.bus.emit('fx:sound', { cue: 'heal', position: { x: r.x, y: 0.8, z: r.z } });
+		const low = [at, ...(player ? [player.position] : [])].map(({ x, z }) => ({ x, y: 0.25, z }));
+		if (player) player.facing.set(at.x - player.position.x, 0, at.z - player.position.z).normalize();
+		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: at.x, y: 0.8, z: at.z }, distance: TRAVELLER.close.distance, pitchDeg: TRAVELLER.close.pitchDeg, sight: low, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
+		ctx.bus.emit('fx:sound', { cue: 'heal', position: { x: at.x, y: 0.8, z: at.z } });
 	}
 
 	const near = (at: Spot, d: number) => {
@@ -218,9 +226,10 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		if (!near(h.at, TRAVELLER.greet)) return;
 		h.said = true;
 		r.repaid = generation();
-		ctx.kingdom.save();
 		say('traveller.purse', h.at, 2.2, 5000, true, { name: r.heir });
 		ctx.bus.emit('loot:give', { value: TRAVELLER.purse, position: { x: h.at.x, y: 1.1, z: h.at.z }, sourceId: 'surprise:traveller' });
+		// With the coins counted in: a reload now can't find the promise kept and the purse gone.
+		ctx.kingdom.save();
 	}
 
 	return {

@@ -1,9 +1,8 @@
 import type { SurpriseKind } from '@core/events';
 import { Rng } from '@core/rng';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS, arrival } from '../world/rooms';
-import { floorSpots, type Spot } from '../world/rooms/danger';
-import type { RoomDef } from '../world/rooms';
+import { ROOMS } from '../world/rooms';
+import type { Spot } from '../world/rooms/danger';
 
 export const SURPRISE = {
 	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
@@ -96,41 +95,15 @@ const WEIGHTS: readonly [SurpriseKind, number][] = [
 /** Lives without a kind after which it is that kind's turn, so a family meets them all. */
 const OVERDUE = 4;
 
-/** The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody to tell them how it ends. */
-export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, met: SurprisesSlice['met'] = {}): SurpriseKind {
-	const open = WEIGHTS.filter(([kind]) => kind !== last && (generation > 1 || kind !== 'traveller'));
+/**
+ * The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody
+ * to tell them how it ends, or while the last one still waits with a purse (`owed`): there is only ever one to remember.
+ */
+export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, met: SurprisesSlice['met'] = {}, owed = false): SurpriseKind {
+	const open = WEIGHTS.filter(([kind]) => kind !== last && (kind !== 'traveller' || (generation > 1 && !owed)));
 	const without = (kind: SurpriseKind) => generation - (met[kind] ?? 0);
 	const due = open.map(([kind]) => kind).filter((kind) => without(kind) > OVERDUE);
 	if (due.length) return due.reduce((a, b) => (without(b) > without(a) ? b : a));
 	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
 	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
-}
-
-/** Metres a sitting traveller keeps from doors and enemies, and from the face of what they lean on, which is at least this high; at most this far from the straight way between two doors, and this far from anything they could be mistaken for part of. */
-const SEAT = { clear: 3, lean: 1, high: 0.5, seen: 6, apart: 3 } as const;
-const BREAKABLE: ReadonlySet<string> = new Set(['pot', 'crate', 'barrel']);
-const SOLID: ReadonlySet<string> = new Set(['wall', 'pillar', 'platform', 'rubble', 'tree']);
-
-/** Where a traveller sits in a room: on the camera's side of something solid, as near the ways through the room as there is, so nobody walks by unaware. Null where there is nothing to lean on. */
-export function seatFor(room: RoomDef, stateId: RoomStateId): Spot | null {
-	const state = room.states[stateId] ?? room.states.base;
-	const doors = room.doors.map((d) => arrival(room, d));
-	const to = (p: Spot) => (q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
-	/** Metres to all the ways out together: least in the middle of things, where whoever crosses the room passes. */
-	const aside = (p: Spot) => doors.reduce((sum, d) => sum + to(p)(d), 0);
-	const leans = (p: Spot) =>
-		state.blocks.some((b) => {
-			const off = p.z - b.z - b.d / 2;
-			return SOLID.has(b.kind) && (b.h ?? 3) >= SEAT.high && Math.abs(p.x - b.x) <= b.w / 2 && off >= 0 && off <= SEAT.lean;
-		});
-	const pairs = doors.flatMap((a) => doors.map((b) => [a, b] as const));
-	const seen = (p: Spot) =>
-		pairs.some(([a, b]) => {
-			const [dx, dz] = [b.x - a.x, b.z - a.z];
-			const k = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-			return to(p)({ x: a.x + k * dx, z: a.z + k * dz }) <= SEAT.seen;
-		});
-	const useful = state.props.filter((q) => !BREAKABLE.has(q.kind));
-	const spots = floorSpots(room, state).filter((p) => leans(p) && seen(p) && [...doors, ...state.spawns].every((q) => to(p)(q) >= SEAT.clear) && useful.every((q) => to(p)(q) >= SEAT.apart));
-	return spots.reduce<Spot | null>((best, p) => (best && aside(best) <= aside(p) ? best : p), null);
 }

@@ -53,7 +53,7 @@ export interface GameEvents {
 	'player:healed': { amount: number; hearts: number; maxHearts: number };
 	/** A request any system may make: combat/ heals the heir by `amount` hearts, up to their max, and sends player:healed if that changed anything. */
 	'heal:request': { amount: number; sourceId: string };
-	/** Request: the heir gives up `hearts` of their own. combat/ takes them and sends `hearts:given`, or does nothing if it would leave none. Not a wound: nothing spills or flinches. */
+	/** Request: the heir gives up `hearts` of their own. combat/ takes them and sends `hearts:given`, or does nothing if it would leave less than one. Not a wound: nothing spills or flinches. */
 	'hearts:give': { hearts: number; to: string };
 	'hearts:given': { hearts: number; maxHearts: number; to: string };
 	'player:died': { position: Vec3; roomId: RoomId; sourceId: string };

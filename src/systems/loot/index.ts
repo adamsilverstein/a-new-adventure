@@ -339,7 +339,11 @@ export function createLootSystem(): GameSystem {
 					// Out of the lid and towards the camera, so the fountain reads.
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
-				c.bus.on('loot:give', ({ value, position, sourceId }) => void drop(sourceId, value, position)),
+				c.bus.on('loot:give', ({ value, position, sourceId }) => {
+					drop(sourceId, value, position);
+					// Before the emit returns, so whoever gave them can save with the coins counted.
+					trackCarried();
+				}),
 				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
 				// The enemy that took an heir's cape gives back the coins with it (#638).
 				c.bus.on('grudge:beaten', ({ relicId, position }) => {

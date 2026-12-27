@@ -347,7 +347,7 @@ describe('QualityGovernor (#460)', () => {
 	});
 
 	describe('the last rung, whose light would jump in the middle of a room (#668)', () => {
-		const DOORS: QualityTuning = { ...TUNING, hurryMs: 40 };
+		const DOORS: QualityTuning = { ...TUNING, hurryMs: 40, patienceMs: Infinity };
 		const LAST = QUALITY_LEVELS.length - 1;
 
 		it('waits for the next door on the way down', () => {
@@ -381,6 +381,40 @@ describe('QualityGovernor (#460)', () => {
 			run(g, 18.5, DOORS.window);
 			expect(g.enterRoom()).toBe(false);
 			expect(g.level).toBe(LAST - 1);
+		});
+
+		/** Plays `minutes` on a phone whose frames take `cost[level]` ms, with a door every `room` seconds. Returns the steps taken. */
+		const play = (cost: number[], room: number, minutes: number) => {
+			const g = new QualityGovernor(3, PHONE_TUNING, true);
+			const steps: { to: number; at: number }[] = [];
+			let ms = 0;
+			let door = room * 1000;
+			while (ms < minutes * 60_000) {
+				ms += cost[g.level]!;
+				let moved = g.frame(cost[g.level]!);
+				if (ms > door) {
+					door += room * 1000;
+					moved = g.enterRoom() || moved;
+				}
+				if (moved) steps.push({ to: g.level, at: ms / 1000 });
+			}
+			return steps;
+		};
+
+		it.each([10, 40, 120])('settles on the last rung after one more try, with a door every %i s', (room) => {
+			for (const slow of [21, 28, 36]) {
+				const steps = play([80, 60, 40, 34, slow, 13], room, 15);
+				expect(steps.at(-1)!.to, `${slow} ms`).toBe(LAST);
+				expect(steps.filter((s) => s.to === LAST - 1).length, `${slow} ms`).toBeLessThanOrEqual(2);
+				expect(steps.length, `${slow} ms`).toBeLessThanOrEqual(4);
+			}
+		});
+
+		it('waits for no door in a slow fight, and not for ever in one a little under time', () => {
+			const last = (slow: number) => play([80, 60, 40, 34, slow, 13], 600, 1).find((s) => s.to === LAST)?.at ?? Infinity;
+			expect(last(28)).toBeLessThan(15);
+			expect(last(21)).toBeGreaterThan(25);
+			expect(last(21)).toBeLessThan(40);
 		});
 	});
 });

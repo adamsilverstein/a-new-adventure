@@ -3,6 +3,7 @@ import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
+import { Fall } from '@core/fall';
 import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
@@ -37,6 +38,7 @@ async function setup(storage = new MemoryStorage()) {
 		entities,
 		rng: new Rng(1),
 		debug: new Debug(),
+		time: { fall: new Fall() },
 	} as unknown as GameContext;
 	const loot = createLootSystem();
 	loot.init(ctx);
@@ -240,18 +242,23 @@ describe('loot', () => {
 		expect(relics).toEqual([{ id: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23, generation: 1, heirName: 'Aldric' }]);
 		expect(of('relic:dropped')).toEqual([{ relicId: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23 }]);
 		expect(state().relics).toEqual(['relic-1']);
-		// The fallen heir is standing on it: nothing happens.
+		// The fallen heir is standing on it: nothing happens. Its light would stand across the close-up of them.
+		const lit = () => ctx.scene.getObjectByName('loot:relic:beam')!.visible;
+		ctx.time.fall.start();
 		step(10);
+		expect(lit()).toBe(false);
 		expect(of('relic:recovered')).toEqual([]);
 
 		// Next generation, back in that room.
 		kingdom.update((s) => (s.generation = 2));
 		bus.emit('room:exited', { roomId: 'pot-corridor' });
 		expect(state().relics).toEqual([]);
+		ctx.time.fall.wake();
 		position.set(-3, 0, 0);
 		enter('pot-corridor');
 		expect(state().relics).toEqual(['relic-1']);
 		step(10);
+		expect(lit()).toBe(true);
 		expect(of('relic:recovered')).toEqual([]);
 		position.set(2.5, 0, 1);
 		step(2);

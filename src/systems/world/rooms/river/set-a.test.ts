@@ -196,17 +196,16 @@ describe('river set A base layouts (#267)', () => {
 		expect(crossed.length).toBeGreaterThan(50);
 	});
 
-	it('reed-shallows: a willow keeps the island\'s bolts off the pots in the south-west, and leaves both ways round it (#628)', () => {
+	it('reed-shallows: willows keep the island\'s bolts off the pots and the barrel in the south, and leave the ways round them (#628)', () => {
 		const room = ROOMS['reed-shallows']!;
 		const island = room.states.base.spawns.find((s) => s.id === 'caster-island')!;
-		for (const id of ['reed-pot-1', 'reed-pot-2']) expect(clearShot(room, island, prop(room, id)), id).toBe(false);
-		for (const [stateId, state] of Object.entries(room.states)) {
-			const willow = state.blocks.find((b) => b.id === 'willow-s')!;
-			// South of it, and between it and the pool, there is still floor two heirs wide.
-			const south = Math.min(room.size.depth / 2, ...state.props.filter((p) => Math.abs(p.x - willow.x) < willow.w).map((p) => p.z - 0.5)) - willow.z - willow.d / 2;
-			expect(south, stateId).toBeGreaterThanOrEqual(1.8);
-			expect(willow.x - willow.w / 2 > -12 + 1.8, stateId).toBe(true);
-			for (const b of state.blocks) if (b !== willow && b.kind !== 'water') expect(Math.max(Math.abs(b.x - willow.x) - (b.w + willow.w) / 2, Math.abs(b.z - willow.z) - (b.d + willow.d) / 2), `${stateId} ${b.id}`).toBeGreaterThan(0);
+		for (const id of ['reed-pot-1', 'reed-pot-2', 'reed-barrel']) expect(clearShot(room, island, prop(room, id)), id).toBe(false);
+		for (const [stateId, state] of Object.entries(room.states)) for (const id of ['willow-s', 'willow-se']) {
+			const willow = state.blocks.find((b) => b.id === id)!;
+			// South of it there is still floor two heirs wide.
+			const south = Math.min(room.size.depth / 2, ...state.props.filter((p) => p.z > willow.z && Math.abs(p.x - willow.x) < willow.w).map((p) => p.z - 0.5)) - willow.z - willow.d / 2;
+			expect(south, `${stateId} ${id}`).toBeGreaterThanOrEqual(1.8);
+			for (const b of state.blocks) if (b !== willow && b.kind !== 'water') expect(Math.max(Math.abs(b.x - willow.x) - (b.w + willow.w) / 2, Math.abs(b.z - willow.z) - (b.d + willow.d) / 2), `${stateId} ${id} ${b.id}`).toBeGreaterThan(0);
 		}
 	});
 

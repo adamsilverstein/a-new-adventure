@@ -136,7 +136,8 @@ export function createShoal(rng: Rng): Shoal {
 					}
 				}
 				if (!shown(f.at.x, f.at.z)) return;
-				flop.setX(n, (i + 1) * 0.137 + (still ? 0 : 0.0));
+				// 0 lies flat and still.
+				flop.setX(n, still ? 0 : (i + 1) * 0.137);
 				mesh.setMatrixAt(n++, m.compose(f.at, q.setFromEuler(e.set(0, f.yaw, f.roll, 'YXZ')), s.setScalar(f.size)));
 			});
 			mesh.count = n;

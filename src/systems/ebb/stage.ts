@@ -335,7 +335,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 			wave.dispose();
 			spray.dispose();
 			shoal.dispose();
-			for (const o of [hulk, shore, glint.group]) o.traverse((m) => m instanceof Mesh && !m.geometry.userData.shared && m.geometry.dispose());
+			for (const o of [hulk, shore, chest, glint.group]) o.traverse((m) => m instanceof Mesh && !m.geometry.userData.shared && m.geometry.dispose());
 		},
 	};
 }

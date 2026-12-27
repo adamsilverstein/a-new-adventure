@@ -339,11 +339,15 @@ for (const phase of ['roar', 'wave'])
 		// A death.
 		await again();
 		await shut();
-		await game(page, (g) => {
+		// The game runs on between two calls, by a second or more on a slow machine: how far it had come is read with the blow.
+		const at = await game(page, (g) => {
+			const { phase } = g.ebb;
 			g.do('damagePlayer', 99);
 			g.step(2);
+			return phase;
 		});
-		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground && 'bare', (g as never as { ctx: { entities: { hurried: boolean } } }).ctx.entities.hurried])).toEqual([phase, 'bare', false]);
+		expect(['roar', 'wave']).toContain(at);
+		expect(await game(page, (g) => [g.ebb.phase, g.ctx.entities.ground && 'bare', (g as never as { ctx: { entities: { hurried: boolean } } }).ctx.entities.hurried])).toEqual([at, 'bare', false]);
 		expect((await doors(page)).shut).toEqual(before);
 		// The death scene has the picture to itself: close over them, not the wave's view.
 		await page.waitForFunction(() => (window.__game as never as { camera: { position: { y: number } } }).camera.position.y < 6);
@@ -457,6 +461,8 @@ test('an heir who falls on the bed lies on it dry, and the next one can reach wh
 		game(page, (g) => {
 			let lies: { x: number; z: number } | null = null;
 			g.ctx.bus.on('relic:dropped', ((e: { position: { x: number; z: number } }) => (lies = e.position)) as never);
+			// In one call with the blow, so the wave can't reach them in between.
+			for (let i = 0; i < 60 * 30 && g.ebb.phase !== 'wave'; i++) g.step(1);
 			(g as never as { ctx: { run: { pouch: number } } }).ctx.run.pouch = 7;
 			g.do('damagePlayer', 99);
 			g.step(1);
@@ -472,7 +478,6 @@ test('an heir who falls on the bed lies on it dry, and the next one can reach wh
 	// Ahead of the wave: the event stands still, and they lie down on the mud.
 	await playTo(page, 'open');
 	await put(page, -1, -5.3);
-	await playTo(page, 'wave');
 	const ahead = await fall();
 	expect(ahead).toMatchObject({ beam: false, phase: 'wave', stood: true, bare: true, able: false });
 	expect(ahead.z).toBeCloseTo(-5.3, 1);
@@ -593,4 +598,72 @@ test('nothing in it is the first to need a shader, and it asks for no shaking un
 		return { most, shakes, done: g.ebb.phase };
 	});
 	expect(drops).toEqual({ most: 0, shakes: 0, done: null });
+});
+
+test('an heir caught in its last moments still lands on the bank', async ({ page }) => {
+	test.slow();
+	await boot(page, 'ebb-late');
+	await playTo(page, 'open');
+	const run = (dies: boolean) =>
+		game(page, `(g) => {
+			const { player } = g.ctx.entities;
+			for (let i = 0; i < 60 * 30 && g.ebb.phase !== 'wave'; i++) g.step(1);
+			player.teleport({ x: -9, y: 0, z: -3.8 });
+			for (let i = 0; i < 600 && !(g.ebb.carried && g.ebb.phase === 'settle'); i++) g.step(1);
+			const late = g.ebb.carried;
+			if (${dies}) g.do('damagePlayer', 99);
+			// Short enough that nobody has set out after a fall.
+			g.step(${dies ? 10 : 60});
+			return { late, phase: g.ebb.phase, carried: g.ebb.carried, hearts: g.hearts.hearts, able: player.controllable, z: player.position.z };
+		}` as never as (g: Hook) => { late: boolean; phase: string | null; carried: boolean; hearts: number; able: boolean; z: number });
+	const landed = await run(false);
+	expect(landed).toMatchObject({ late: true, phase: 'settle', carried: false, hearts: 2, able: true });
+	expect(landed.z).toBeGreaterThan(-3.5);
+
+	await game(page, (g) => {
+		g.do('healPlayer', 9);
+		g.do('enterRoom', 'stepping-stones');
+		g.do('enterRoom', 'willow-gate', 'east');
+		g.do('clearEnemies');
+		g.do('armEbb');
+		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	await playTo(page, 'open');
+	const fell = await run(true);
+	expect(fell).toMatchObject({ late: true, carried: false, able: false });
+	expect(fell.z).toBeGreaterThan(-3.5);
+});
+
+test('it keeps a quality step chosen before it, lays the fish still under reduced motion, and puts the chest away', async ({ page }) => {
+	test.slow();
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await page.setViewportSize({ width: 320, height: 180 });
+	await bootGame(page, 'ebb-stage', 'room=willow-gate&quality=3');
+	await game(page, (g) => {
+		g.emit('quality:changed', { level: 3, pixelRatio: 1, shadows: false, frameMs: null });
+		g.do('clearEnemies');
+		g.do('armEbb');
+		g.ctx.entities.player.teleport({ x: 0.5, y: 0, z: -2.2 });
+	});
+	await page.waitForFunction(() => (window.__game as Hook).ebb.armed !== null && (window.__game as Hook).ebb.stage?.warm);
+	await playTo(page, 'open');
+	const got = await page.evaluate(async () => {
+		const g = window.__game as Hook;
+		await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+		type Mesh = { count: number; geometry: { attributes: Record<string, { array: ArrayLike<number> }>; addEventListener(type: string, f: () => void): void } | undefined; traverse(f: (o: Mesh) => void): void };
+		const fish = g.ctx.scene.getObjectByName('ebb:fish') as Mesh;
+		const beats = Array.from(fish.geometry!.attributes.flop!.array).slice(0, fish.count).filter((v) => v !== 0).length;
+		let had = 0;
+		let gone = 0;
+		(g.ctx.scene.getObjectByName('ebb:chest') as Mesh).traverse((o) => {
+			if (!o.geometry) return;
+			had++;
+			o.geometry.addEventListener('dispose', () => gone++);
+		});
+		const count = fish.count;
+		g.do('enterRoom', 'stepping-stones');
+		return { count, beats, had: had > 0, left: had - gone };
+	});
+	expect(got).toEqual({ count: 6, beats: 0, had: true, left: 0 });
 });

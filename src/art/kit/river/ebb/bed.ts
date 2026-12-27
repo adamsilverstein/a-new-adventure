@@ -95,7 +95,7 @@ const PAINT = /* glsl */ `
 	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.35, 0.6 * bedCrisp(-rib - 0.55 - broken * 0.6));
 	diffuseColor.rgb *= mix(1.0, 0.62, wet);
 	// Pools, shrinking as it dries.
-	float hollow = bedNoise(p * vec2(0.55, 1.0) + 17.0) * 0.6 + bedNoise(p * vec2(1.3, 2.4) + 3.0) * 0.25 + smoothstep(-0.35, -0.75, bedAt.y) * 0.32;
+	float hollow = bedNoise(p * vec2(0.55, 1.0) + 17.0) * 0.6 + bedNoise(p * vec2(1.3, 2.4) + 3.0) * 0.25 + (1.0 - smoothstep(-0.75, -0.35, bedAt.y)) * 0.32;
 	float level = mix(0.78, 0.56, wet);
 	float pool = bedCrisp(hollow - level);
 	float rim = bedCrisp(hollow - level + 0.035) - pool;

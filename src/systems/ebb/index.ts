@@ -245,7 +245,7 @@ export function createEbbSystem(): GameSystem {
 		ctx.entities.hurried = false;
 		ctx.bus.emit('doors:shut', { roomId: e.roomId, shut: false });
 		const p = heir();
-		if (!p || !ctx.entities.ground) return;
+		if (!p) return;
 		// Caught already, or on the way over something: they come down where that was taking them.
 		const to = e.carry?.to ?? e.climb?.to;
 		e.carry = e.climb = null;
@@ -254,7 +254,7 @@ export function createEbbSystem(): GameSystem {
 			p.object.rotation.z = 0;
 			p.lieDown?.();
 		}
-		p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
+		p.lift = ctx.entities.ground?.(p.position.x, p.position.z) ?? 0;
 	}
 
 	function enter(e: Ebb, phase: Phase): void {
@@ -357,11 +357,12 @@ export function createEbbSystem(): GameSystem {
 		if (!entered) return end(!e.hurt);
 		for (const phase of entered) enter(e, phase);
 		const p = heir();
+		if (ctx.entities.ground) ctx.entities.view = frame(e);
+		// Whoever is caught as the wave leaves the room lands after it has gone.
+		if (p && e.carry) return carried(e, dt);
 		if (!p || !ctx.entities.ground) return;
 		const { clock } = e;
 		const head = clock.head();
-		ctx.entities.view = frame(e);
-		if (e.carry) return carried(e, dt);
 		if (!climbing(e, dt)) p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 		if (clock.hurried) {
 			// The ground shakes harder the nearer it is.
@@ -503,7 +504,10 @@ export function createEbbSystem(): GameSystem {
 			c.bus.on('run:started', () => cinematics.clear());
 			c.bus.on('generation:started', () => (card = !c.options?.skipIntro));
 			c.bus.on('intro:finished', () => (card = false));
-			c.bus.on('quality:changed', (q) => stage?.setLevel((level = q.level)));
+			c.bus.on('quality:changed', (q) => {
+				level = q.level;
+				stage?.setLevel(level);
+			});
 			const read = () => void (reading = EBB.reading);
 			c.bus.on('chest:opened', read);
 			c.bus.on('item:granted', read);

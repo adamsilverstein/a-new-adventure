@@ -118,6 +118,8 @@ export const ATMOSPHERE = {
 	atmKeep: { value: 1 },
 	/** How much brighter an enemy's outline is drawn: more in the duller places, where it has to do more of the work. */
 	atmInk: { value: 1 },
+	/** How much further out an outline is drawn, across and up, in halves of the screen. For the last quality step (#691). */
+	atmInkWide: { value: new Vector2() },
 	/** Light on enemies' legs and feet, which have no outline: under 1 where the ground is pale, over 1 where it is dark. */
 	atmFooting: { value: 1 },
 	/** Saturation graded in the material, for the rungs without post passes. Below 0 is off. */
@@ -516,6 +518,19 @@ export function withAir<M extends Material>(material: M, role: AirRole): M {
 /** Unlit see-through things (warnings, lit exits, swing arcs, pins) and outlines are signs, not scenery: no mist on them. */
 const isSign = (m: Material): boolean => 'isMeshBasicMaterial' in m && (m.transparent || m.side === BackSide);
 
+/** Drawn inside out round a figure, in one colour. The sky's dome and the portrait's backdrop are inside out too, but painted. */
+const isOutline = (m: Material): boolean => isSign(m) && m.side === BackSide && !m.vertexColors;
+
+/** Push an outline out across the screen, by as many pixels on a far thin arm as on a near thick belly. */
+export function widenInk(vertexShader: string): string {
+	return `uniform vec2 atmInkWide;\n${vertexShader}`.replace(
+		'#include <project_vertex>',
+		`#include <project_vertex>
+	vec3 inkOut = normalMatrix * normal;
+	gl_Position.xy += inkOut.xy / max( length( inkOut ), 1e-5 ) * atmInkWide * gl_Position.w;`,
+	);
+}
+
 /** For a material with its own `onBeforeCompile`: put this in its `customProgramCacheKey`. */
 export function atmosphereKey(m: Material): string {
 	return `atm:${String(m.userData.air ?? '')}:${isSign(m) ? (m.side === BackSide ? 2 : 1) : 0}:${m.blending === AdditiveBlending ? 1 : 0}`;
@@ -534,5 +549,6 @@ export function joinAtmosphere(m: Material, shader: WebGLProgramParametersWithUn
 		isSign(m) && m.side === BackSide ? 'ATM_INK' : null,
 		m.blending === AdditiveBlending ? 'ATM_ADDITIVE' : null,
 	];
+	if (isOutline(m)) shader.vertexShader = widenInk(shader.vertexShader);
 	shader.fragmentShader = defines.filter((d) => d !== null).map((d) => `#define ${d}\n`).join('') + shader.fragmentShader;
 }

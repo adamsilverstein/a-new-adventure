@@ -151,7 +151,7 @@ function weld(source: BufferGeometry): BufferGeometry {
 /**
  * An outline hull for a merged, flat-shaded mesh: its vertices welded and pushed out along smooth
  * normals, so the rim is even on thin arms and thick bellies alike (a scaled copy would thin out
- * near each pivot).
+ * near each pivot). It keeps those normals: the last quality step pushes the rim out further along them (#691).
  */
 export function hull(source: BufferGeometry, by: number): BufferGeometry {
 	const welded = weld(source);
@@ -159,7 +159,6 @@ export function hull(source: BufferGeometry, by: number): BufferGeometry {
 	const p = welded.getAttribute('position');
 	const n = welded.getAttribute('normal');
 	for (let i = 0; i < p.count; i++) p.setXYZ(i, p.getX(i) + n.getX(i) * by, p.getY(i) + n.getY(i) * by, p.getZ(i) + n.getZ(i) * by);
-	welded.deleteAttribute('normal');
 	return welded;
 }
 

@@ -546,6 +546,7 @@ export function createHudSystem(): GameSystem {
 		const player = ctx.entities.player;
 		const target = player?.controllable && veil.hidden && !ctx.entities.hurried ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
 		if (!target) {
+			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
 				lastInteract = '';
 				interactEl.hidden = true;

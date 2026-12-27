@@ -33,10 +33,10 @@ test('an ambush shuts the doors on a cleared room, and opens them when both wave
 		g.step(240);
 	});
 	expect((await look(page)).shut).toBe(false);
-	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: 3.5, y: 0, z: 2.5 }));
 	// The hints leave the hedge to the eyes in it, and come back once the first enemies are down.
 	const held = () => page.evaluate(() => (window.__game as unknown as Hook).hud.teach.held);
 	expect(await held()).toBe(false);
+	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: 3.5, y: 0, z: 2.5 }));
 	await expect.poll(held).toBe(true);
 	await expect.poll(async () => (await look(page)).shut).toBe(true);
 	for (const wave of [0, 1]) {

@@ -4,11 +4,11 @@ import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, type PlayerHandle } from '@core/entities';
-import type { GameEvents } from '@core/events';
+import type { GameEvents, SurpriseKind } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
-import type { SurprisesSlice } from './rules';
+import { SURPRISE, pickSurprise, type SurprisesSlice } from './rules';
 import { RUNAWAY } from './runaway';
 
 const ROOM = 'mushroom-ring';
@@ -45,16 +45,16 @@ function setup(storage = new MemoryStorage()) {
 		run(seconds: number) {
 			for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60);
 		},
-		/** Next in line for a runaway: the family's last two were the others. */
-		due() {
-			kingdom.update((s) => void (s.generation = 2));
-			while (true) {
-				Object.assign(slice(), { generation: kingdom.get().generation, rooms: 99, done: false, last: null });
-				bus.emit('room:exited', { roomId: '' });
-				this.enter();
-				if ((debug.snapshot().surprise as { kind: string; armed: string | null }).kind === 'runaway' && (debug.snapshot().surprise as { armed: string | null }).armed) return;
-				kingdom.update((s) => void s.generation++);
-			}
+		foe: (what: object) => entities.damageables.add({ ...heir, id: `${ROOM}:foe`, team: 'enemy', kind: 'enemy', roomId: ROOM, ...what } as never),
+		/** Walk in with this next in line, on the first life it falls to. */
+		due(kind = 'runaway', last: SurpriseKind | null = null, armed = true) {
+			// None of them overdue, so it is up to chance.
+			const met = () => ({ ambush: kingdom.get().generation - 1, traveller: kingdom.get().generation - 1, runaway: kingdom.get().generation - 1 });
+			kingdom.update((s) => void (s.generation = Math.max(2, s.generation)));
+			for (let i = 0; i < 100 && pickSurprise(1, kingdom.get().generation, last, met()) !== kind; i++) kingdom.update((s) => void s.generation++);
+			Object.assign(slice(), { generation: kingdom.get().generation, rooms: 99, done: false, last: last && { event: last, roomId: 'weir' }, met: met() });
+			this.enter();
+			if (armed) expect(debug.snapshot().surprise).toMatchObject({ armed: ROOM, kind });
 		},
 		dry: (fn: (x: number, z: number) => boolean) => void (entities.dry = fn),
 		glint: () => (debug.snapshot().surprise as { runaway: { hoard: { x: number; z: number } | null } }).runaway.hoard,
@@ -169,11 +169,11 @@ describe('a runaway', () => {
 		g.due();
 		g.run(9);
 		expect(g.slice().hoards).toHaveLength(2);
-		const spots = g.slice().hoards!.map(({ x, z }) => ({ x, z }));
 		g.log.length = 0;
 		g.next();
 		g.enter();
-		for (const { x, z } of spots) {
+		for (let i = 0; i < 2; i++) {
+			const { x, z } = g.glint()!;
 			g.player.position.set(x, 0, z);
 			g.run(0.2);
 		}
@@ -207,5 +207,46 @@ describe('a runaway', () => {
 		g.next();
 		g.enter();
 		expect(g.glint()!.x * side).toBeLessThan(0);
+	});
+
+	it('comes in an ambush’s stead for an heir too hurt to fight, in the same room', () => {
+		const g = setup();
+		g.due('ambush');
+		g.heir.health = 1.5;
+		g.run(2);
+		expect(g.log).toEqual(['started runaway']);
+		// Not when the family met one last: then the ambush waits for them to heal.
+		const h = setup();
+		h.due('ambush', 'runaway');
+		h.heir.health = 1.5;
+		h.run(3);
+		expect(h.log).toEqual([]);
+		h.heir.health = 3;
+		h.run(3);
+		expect(h.log.slice(0, 2)).toEqual(['surprise:warned', 'doors:shut']);
+	});
+
+	it('leaves somebody by the way instead, where neither would do as a hurt heir walks in', () => {
+		const g = setup();
+		g.heir.health = 1.5;
+		g.due('ambush', 'runaway', false);
+		g.run(3);
+		expect(g.log).toEqual(['started traveller']);
+	});
+
+	it('comes out among enemies who haven’t noticed the heir, well clear of them, and never past anyone who shoots', () => {
+		for (const [subkind, awake, comes] of [['rusher', false, true], ['rusher', true, false], ['caster', false, false]] as const) {
+			const g = setup();
+			g.due();
+			const at = { x: -6, y: 0, z: -3 };
+			g.foe({ subkind, awake: () => awake, position: () => at });
+			g.run(SURPRISE.among - 0.2);
+			expect(g.log).toEqual([]);
+			g.run(3);
+			expect(g.log.includes('started runaway'), `${subkind} ${awake}`).toBe(comes);
+			if (!comes) continue;
+			const { x, z } = g.slice().hoards![0]!;
+			expect(Math.hypot(x - at.x, z - at.z)).toBeGreaterThanOrEqual(SURPRISE.clear);
+		}
 	});
 });

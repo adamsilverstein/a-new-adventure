@@ -4,7 +4,7 @@ import { EventBus } from '@core/bus';
 import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, type PlayerHandle } from '@core/entities';
-import type { GameEvents } from '@core/events';
+import type { GameEvents, SurpriseKind } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
@@ -111,6 +111,8 @@ describe('an ambush', () => {
 
 	it('waits for the room to be clear, the heir to be away from the doors, and two hearts', () => {
 		const g = setup();
+		// Had they met anything else last, a runaway would come for a hurt heir instead.
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })).last = { event: 'runaway', roomId: 'weir' };
 		walkTo(g);
 		const off = g.entities.damageables.add({ ...g.heir, id: 'mushroom-ring:a', team: 'enemy', kind: 'enemy', roomId: 'mushroom-ring' });
 		g.run(2);
@@ -405,5 +407,35 @@ describe('an ambush', () => {
 		const g = setup(storage);
 		walkTo(g);
 		upTo(g, 'shut');
+	});
+});
+
+describe('a runaway due where it can hardly run', () => {
+	const due = (roomId: string, last: SurpriseKind | null, health: number) => {
+		const g = setup();
+		// The runaway is overdue, whatever chance says.
+		g.kingdom.update((s) => void (s.generation = 9));
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: last && { event: last, roomId: 'weir' }, met: { ambush: 8, traveller: 8, runaway: 1 } }));
+		g.heir.health = health;
+		g.enter(roomId);
+		g.run(SURPRISE.quiet + SURPRISE.dread + 0.2);
+		return g.log;
+	};
+
+	it('gives way to an ambush for an heir fit to fight, unless the family met one last', () => {
+		expect(due('mossy-bridge', null, 3)).toEqual(['warned', 'shut']);
+		expect(due('mossy-bridge', 'traveller', 3)).toEqual(['warned', 'shut']);
+		expect(due('mossy-bridge', 'traveller', 1)).toEqual([]);
+		expect(due('mossy-bridge', 'ambush', 3)).toEqual([]);
+		expect(due('mushroom-ring', 'traveller', 3)).toEqual([]);
+	});
+
+	it('is not what a hurt heir due an ambush is left with: somebody sits by the way', () => {
+		const g = setup();
+		g.kingdom.update((s) => void (s.generation = 9));
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
+		g.heir.health = 1;
+		g.enter('mossy-bridge');
+		expect(slice.last).toEqual({ event: 'traveller', roomId: 'mossy-bridge' });
 	});
 });

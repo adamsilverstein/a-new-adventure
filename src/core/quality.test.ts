@@ -94,6 +94,21 @@ describe('QualityGovernor (#460)', () => {
 		expect(g.level).toBe(1);
 	});
 
+	it('counts no frame in which no time passed, so a failed step up is still remembered', () => {
+		const g = new QualityGovernor(2, TUNING, true);
+		const repeated = (ms: number, n: number) => {
+			for (let i = 0; i < n; i++) {
+				g.frame(ms);
+				for (let k = 0; k < 23; k++) g.frame(0);
+			}
+		};
+		slowPatch(g);
+		run(g, 16.7, 60);
+		expect(g.level).toBe(0);
+		repeated(30, TUNING.settle + TUNING.window);
+		expect(g.snapshot()).toMatchObject({ level: 1, ceiling: 1 });
+	});
+
 	it('may still step back up after a slow patch long after the last step up', () => {
 		const g = new QualityGovernor(2, TUNING, true);
 		slowPatch(g);

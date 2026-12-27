@@ -144,9 +144,10 @@ export class QualityGovernor {
 	}
 
 	frame(ms: number, calm = true): boolean {
+		if (!(ms > 0)) return false;
 		this.calmFrames = calm ? this.calmFrames + 1 : 0;
 		if (this.sinceUp >= 0) this.sinceUp++;
-		if (!(ms > 0) || ms > this.tuning.ignoreMs) return false;
+		if (ms > this.tuning.ignoreMs) return false;
 		if (this.settleLeft > 0) {
 			this.settleLeft--;
 			return false;

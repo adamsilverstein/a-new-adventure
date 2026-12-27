@@ -8,10 +8,12 @@ import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
+import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId } from '@core/types';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
@@ -65,8 +67,11 @@ export function createWorldSystem(): GameSystem {
 	let fade = 0;
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
-	/** An ambush holds the doors (`doors:shut`). */
+	/** Something holds the doors (`doors:shut`), and the line they answer with meanwhile. */
 	let held = false;
+	let heldLine = 'door.held';
+	/** The river here has run out (#588): a level floor over every gap, so coins lie on its bed. */
+	let bedFloor: RAPIER.Collider[] | null = null;
 	let fadeEl: HTMLDivElement | null = null;
 	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
 	const devPlanks = new Map<RoomId, BlockDef[]>();
@@ -129,7 +134,10 @@ export function createWorldSystem(): GameSystem {
 		if (!def) throw new Error(`Unknown room ${roomId}`);
 		const fromRoomId = newRun ? null : (room?.id ?? null);
 		const transition = built !== null;
-		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
+		if (room) {
+			ctx.bus.emit('room:exited', { roomId: room.id });
+			drain(room.id, false);
+		}
 		built?.dispose();
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
@@ -150,7 +158,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
-				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on,
+				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -344,12 +352,12 @@ export function createWorldSystem(): GameSystem {
 		const door = room.doors.find((d) => d.id === doorId);
 		if (!door) return;
 		const sealed = built?.doors.find((d) => d.def.id === doorId)?.sealed === true;
-		// A door its own room bars says so even now: that bar stays when the fight is over.
+		// A door its own room bars says so even now: that bar stays when this is over.
 		const slammed = held && !ROOMS[room.id]?.states[ctx.kingdom.room(room.id).stateId]?.blockedDoors?.includes(doorId);
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? 'door.held' : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -386,7 +394,26 @@ export function createWorldSystem(): GameSystem {
 		ctx.bus.emit('bark:show', { id: 'castle-gate', text: t('gate.castle'), speaker: null, position: { x: gate.x, y: 2.4, z: gate.z }, durationMs: GATE_LINE_MS, channel: 'bark' });
 	}
 
+	/** Let the heir walk the bed of a river that has run out, or give it its depth back. */
+	function drain(roomId: RoomId, drained: boolean): void {
+		if (!built || room?.id !== roomId || drained === (bedFloor !== null)) return;
+		const { rapier, world } = ctx.physics;
+		// A bare bed is as good to lie on as the bank: the river stays away until the next heir (#588).
+		const floor = { x: 0, z: 0, w: room.size.width, d: room.size.depth };
+		ctx.entities.dry = drained ? (x, z) => inRect({ x, z }, floor) : built.dry;
+		if (drained) {
+			bedFloor = built.gaps.map((g) => world.createCollider(rapier.ColliderDesc.cuboid(g.w / 2, 0.25, g.d / 2).setTranslation(g.x, -0.25, g.z).setCollisionGroups(groups(Layer.static, 0xffff))));
+			return;
+		}
+		for (const c of bedFloor!) world.removeCollider(c, false);
+		bedFloor = null;
+		// They crossed the gaps on foot, so the last safe spot is wherever they are now.
+		const p = ctx.entities.player?.position;
+		if (p && !built.gaps.some((g) => inRect(p, g, -0.4))) pits.settle(p);
+	}
+
 	function checkPits(): void {
+		if (bedFloor) return;
 		const player = ctx.entities.player;
 		if (!player || !player.controllable) return;
 		const move = ctx.input.move();
@@ -504,13 +531,18 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
-			c.bus.on('doors:shut', ({ roomId, shut }) => {
+			c.bus.on('doors:shut', ({ roomId, shut, line = 'door.held' }) => {
 				if (!room || !built || roomId !== room.id || held === shut) return;
 				held = shut;
+				heldLine = line;
+				// Whoever stands in a doorway as it opens goes through only if they mean to.
+				const player = c.entities.player;
+				if (!shut && player) disarmedDoor = built.doors.find((d) => inDoorway(room!, d.def, player.position))?.def.id ?? disarmedDoor;
 				built.shutDoors(shut, reducedMotion);
 				for (const door of room.doors) c.bus.emit('fx:sound', { cue: shut ? 'smash-log' : 'door', position: { x: doorPosition(room, door).x, y: 1, z: doorPosition(room, door).z }, strength: 0.8 });
 				if (shut) for (const door of room.doors) c.bus.emit('fx:impact', { position: { ...doorPosition(room, door), y: 0.4 }, strength: 0.7, kind: 'smash' });
 			});
+			c.bus.on('river:drained', ({ roomId, drained }) => drain(roomId, drained));
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
 				if (disposition === 'friendly') return;

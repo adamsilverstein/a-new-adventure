@@ -38,6 +38,8 @@ export interface Felling {
 	sourceId: string;
 	/** The killer's kind, or undefined when it is no enemy or is gone already. */
 	kind: string | undefined;
+	/** Who wears the cape instead, when the killer stands where no heir can walk (#725). */
+	wearer?: Pick<Grudge, 'kind' | 'spawnId'> | null;
 }
 
 /**
@@ -56,5 +58,6 @@ export function grudgeAfter(save: Pick<KingdomSave, 'grudge' | 'seed' | 'generat
 	if (!area || area === 'village' || !isThief(kind)) return old;
 	const spawnId = id.startsWith(`${roomId}:`) ? id.slice(roomId.length + 1) : id;
 	if (old && old.roomId === roomId && old.spawnId === spawnId) return null;
-	return { name: thiefName(kind, area, save.seed, usedNames), kind, roomId, spawnId: ambusher ? STAYED_ID : spawnId, heirName: save.heir.name, generation: save.generation, relicId: null };
+	const wearer = felling.wearer ?? { kind, spawnId: ambusher ? STAYED_ID : spawnId };
+	return { name: thiefName(wearer.kind, area, save.seed, usedNames), ...wearer, roomId, heirName: save.heir.name, generation: save.generation, relicId: null };
 }

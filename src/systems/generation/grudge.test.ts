@@ -1,7 +1,8 @@
 import type { Grudge } from '@core/kingdom';
 import { newKingdom } from '@core/kingdom';
+import type { RoomStateId } from '@core/types';
 import { describe, expect, it } from 'vitest';
-import { ROOMS, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
+import { ROOMS, canReach, settleGrudge, spawnsIn, thiefSpawn, wearerFor, type SpawnDef } from '../world/rooms';
 import { grudgeAfter, killerId, thiefName, THIEF_NAMES, type Felling } from './grudge';
 
 const save = (grudge?: Grudge) => ({ ...newKingdom('k', 7), ...(grudge && { grudge }) });
@@ -48,22 +49,56 @@ describe('who keeps a fallen heir\'s cape (#638)', () => {
 });
 
 describe('who wears it when the next heir comes', () => {
+	const all = () => true;
 	const grudge = held();
 
 	it('is the same enemy where it still stands', () => {
-		expect(thiefSpawn(grudge, [at('r0', 'rusher'), at('r1', 'rusher')])?.id).toBe('r1');
+		expect(thiefSpawn(grudge, [at('r0', 'rusher'), at('r1', 'rusher')], all)?.id).toBe('r1');
 	});
 
 	it('is another of its kind when it does not, one on the ground first', () => {
-		expect(thiefSpawn(grudge, [at('s', 'swarm'), at('r5', 'rusher')])?.id).toBe('r5');
-		expect(thiefSpawn(held({ kind: 'caster', spawnId: 'gone' }), [at('c1', 'caster', { perch: true }), at('c2', 'caster')])?.id).toBe('c2');
+		expect(thiefSpawn(grudge, [at('s', 'swarm'), at('r5', 'rusher')], all)?.id).toBe('r5');
+		expect(thiefSpawn(held({ kind: 'caster', spawnId: 'gone' }), [at('c1', 'caster', { perch: true }), at('c2', 'caster')], all)?.id).toBe('c2');
 		// The same id on another kind is no kin of it.
-		expect(thiefSpawn(grudge, [at('r1', 'caster'), at('r5', 'rusher')])?.id).toBe('r5');
+		expect(thiefSpawn(grudge, [at('r1', 'caster'), at('r5', 'rusher')], all)?.id).toBe('r5');
 	});
 
 	it('is nobody where none of its kind is left', () => {
-		expect(thiefSpawn(grudge, [])).toBeNull();
-		expect(thiefSpawn(grudge, [at('c', 'caster'), at('s', 'swarm')])).toBeNull();
+		expect(thiefSpawn(grudge, [], all)).toBeNull();
+		expect(thiefSpawn(grudge, [at('c', 'caster'), at('s', 'swarm')], all)).toBeNull();
+	});
+
+	it('is one that can be walked up to, if there is one (#725)', () => {
+		const spawns = [{ ...at('r1', 'rusher'), x: 9 }, at('r2', 'rusher')];
+		expect(thiefSpawn(grudge, spawns, (s) => s.x < 5)?.id).toBe('r2');
+		expect(thiefSpawn(grudge, spawns, () => false)?.id).toBe('r1');
+	});
+
+	it('is never out of reach for good: in every room where nobody can walk up to the killer, somebody they can has the cape (#725)', () => {
+		const other = new Set<string>();
+		let killers = 0;
+		for (const room of Object.values(ROOMS)) for (const s of Object.keys(room.states) as RoomStateId[]) for (const danger of [0, 1, 2, 3]) {
+			if (room.area === 'village') continue;
+			const spawns = spawnsIn(room, s, danger, 7);
+			for (const by of spawns) {
+				const wearer = wearerFor(room, s, spawns, by.id);
+				if (!wearer) continue;
+				killers++;
+				const where = `${room.id}/${s} ${danger} ${by.id}`;
+				const next = grudgeAfter({ ...save(), seed: 7 }, felling({ roomId: room.id, area: room.area, sourceId: `${room.id}:${by.id}`, kind: by.kind, wearer }), [])!;
+				expect(next, where).toMatchObject(wearer);
+				expect(THIEF_NAMES[wearer.kind][room.area], where).toContain(next.name);
+				if (wearer.kind !== by.kind) other.add(room.id);
+				// Whatever the room turns into before the next heir comes.
+				for (const then of Object.keys(room.states) as RoomStateId[]) {
+					const held = settleGrudge(next, room, then, danger, 7, {}, true);
+					const who = held && spawnsIn(room, then, danger, 7, { grudge: held, systems: {} }).find((w) => w.id === held.spawnId);
+					expect(who && canReach(room, then)(who), `${where} in ${then}`).toBe(true);
+				}
+			}
+		}
+		expect(killers).toBeGreaterThan(0);
+		expect([...other]).toContain('weir');
 	});
 
 	it('counts the enemies danger adds', () => {

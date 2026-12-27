@@ -5,6 +5,7 @@ import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 /** The family's coins mend the house, and stay given (#700). */
 type Hook = GameHook & {
 	kingdom: KingdomSave;
+	do(name: string, ...args: unknown[]): unknown;
 	hud: { interact: string | null };
 	ctx: { kingdom: { update(fn: (k: KingdomSave) => void): void }; entities: { player: { teleport(p: object): void } } };
 };
@@ -31,4 +32,9 @@ test('one press gives the banked coins to the house, and they stay given', async
 	await page.keyboard.press('KeyE');
 	// Only what the house still needs.
 	await expect.poll(() => saved(page)).toEqual([410, 150]);
+	// Pressing again takes nothing by the house, and a death neither takes back nor counts it twice.
+	await page.keyboard.press('KeyE');
+	await game(page, (g) => g.do('damagePlayer', 99));
+	await page.waitForFunction(() => window.__game?.generation === 2);
+	expect(await saved(page)).toEqual([410, 150]);
 });

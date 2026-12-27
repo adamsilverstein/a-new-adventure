@@ -12,7 +12,7 @@ describe('giving to the village (#700)', () => {
 		expect(projectStep(40, 'house')).toBe(1);
 	});
 
-	it('takes no more than the project standing unfinished needs, so each is seen', () => {
+	it('takes no more from an old, full bank than the project standing unfinished needs, so each is seen', () => {
 		const s = save(3000);
 		expect(give(s)).toBe(150);
 		expect(nextProject(s.given!)).toEqual({ id: 'lamps', needs: 600 });

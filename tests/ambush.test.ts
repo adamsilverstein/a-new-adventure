@@ -101,6 +101,28 @@ describe('an ambush wave', () => {
 		expect(shots).toBeGreaterThan(0);
 	});
 
+	it('has its own rushers answer mashing (#645), but not one it holds back', () => {
+		const heldBack = (shut: boolean, id: string) => {
+			const bus = new EventBus<GameEvents>();
+			const entities = new Entities();
+			entities.currentRoomId = 'mushroom-ring';
+			entities.player = { position: new Vector3(), controllable: true } as unknown as PlayerHandle;
+			const kingdom = new KingdomStore(new MemoryStorage(), bus, 'k', 1);
+			kingdom.update((s) => void (s.seals['seal-stone'] = { broken: true, generation: 1, heirName: 'A', outcome: 'spared' }));
+			const enemies = createEnemiesSystem();
+			enemies.init({ bus, entities, debug: new Debug(), kingdom, scene: new Scene(), run: newRunState(), rng: new Rng(1) } as unknown as GameContext);
+			bus.emit('enemy:reinforce', { roomId: 'mushroom-ring', spawns: [{ id, kind: 'rusher', x: 1.5, z: 0 }] });
+			for (let t = 0; t < 1; t += 1 / 60) enemies.update!(1 / 60);
+			if (shut) bus.emit('doors:shut', { roomId: 'mushroom-ring', shut });
+			bus.emit('player:attack', { origin: { x: 0, y: 1, z: 0 }, direction: { x: 1, y: 0, z: 0 }, radius: 1, damage: 1, knockback: 1, pressGap: 0.1 });
+			const foe = entities.damageables.get(`mushroom-ring:${id}`)!;
+			return !foe.evades!({ attackerId: 'player', amount: 99, direction: { x: 1, y: 0, z: 0 }, knockback: 1, position: foe.position() });
+		};
+		expect(heldBack(true, 'ring-rusher-1')).toBe(true);
+		expect(heldBack(false, 'ring-rusher-1')).toBe(false);
+		expect(heldBack(true, 'danger-wave-1-1')).toBe(false);
+	});
+
 	/** Where some of a wave once stood across a gap from an heir and never came (#614). */
 	const CUT_OFF = [
 		['mossy-bridge', 'base', -8, 3.5],

@@ -40,6 +40,8 @@ export interface KingdomSave {
 	regionEvents: RegionEvent[];
 	/** What the last heir left this one by growing old at home (#589). Written by generation/. Absent after a death and in older saves. */
 	gift?: HeirGift | null;
+	/** The enemy that has a fallen heir's cape and coins (#638). One at a time. Written by generation/, enemies/ and loot/. Absent when nobody has, and in older saves. */
+	grudge?: Grudge;
 	/** Namespaced per-system data, so systems can persist without editing this schema. Use `slice()`. */
 	systems: Record<string, unknown>;
 	/** Write count, so a tab can tell another one stored a newer save. Written by core. Absent in older saves: 0. */
@@ -60,6 +62,8 @@ export interface RoomRecord {
 	/** Generation in which stateId last changed, so world/ can show the door tell. */
 	changedInGeneration: number;
 	visited: boolean;
+	/** Generation that first walked in. Missing in saves from before it was kept. */
+	firstVisitedIn?: number;
 	/** Prop ids smashed or opened that stay that way (chests, cracked walls). Written by world/. */
 	cleared: string[];
 	/** Persistent scuff and scorch marks. Written by juice/. Keep it bounded. */
@@ -94,6 +98,29 @@ export interface Relic {
 	heirName: string;
 }
 
+/**
+ * A rusher or caster that felled an heir and kept what it took. The coins stay in `relics` the whole time, so
+ * however a grudge ends they lie where the heir fell.
+ */
+export interface Grudge {
+	name: string;
+	kind: 'rusher' | 'caster';
+	roomId: RoomId;
+	/** The spawn wearing the cape: the killer's, or a stand-in's once the killer's was gone. */
+	spawnId: string;
+	/** Whose cape it is, and the generation they were. */
+	heirName: string;
+	generation: number;
+	/** The relic it carries, or null when the heir had no coins. */
+	relicId: string | null;
+}
+
+/** The relics lying on the ground: all but the one an enemy carries. */
+export function lyingRelics(save: Pick<KingdomSave, 'relics' | 'grudge'>): Relic[] {
+	const held = save.grudge?.relicId;
+	return held ? save.relics.filter((r) => r.id !== held) : save.relics;
+}
+
 export interface GenerationRecord {
 	generation: number;
 	heirName: string;
@@ -108,6 +135,8 @@ export interface GenerationRecord {
 	finds?: string[];
 	/** Coins from this heir's relics that a later heir picked up, and who. */
 	recovered?: { coins: number; by: string }[];
+	/** Who took this heir's cape back, and the enemy they took it from (#638). */
+	cape?: { by: string; from: string };
 	/** The whole letter this heir left the next one (#634). Absent in older saves. */
 	letter?: string;
 	/** The shield this heir made for the next one, when they came home (`cause: 'banked'`). */
@@ -241,6 +270,19 @@ export class KingdomStore {
 			this.data.rooms[roomId] = rec;
 		}
 		return rec;
+	}
+
+	/** The heir walks into a room. */
+	visit(roomId: RoomId): void {
+		const rec = this.room(roomId);
+		if (!rec.visited) rec.firstVisitedIn = this.data.generation;
+		rec.visited = true;
+	}
+
+	/** Whether the family knew the room before this heir. An older save doesn't say who was first, but before the founder there was no one. */
+	knewBefore(roomId: RoomId): boolean {
+		const { visited, firstVisitedIn = 1 } = this.room(roomId);
+		return visited && firstVisitedIn < this.data.generation;
 	}
 
 	/** A system's private persisted slice, created from `init` if absent. */

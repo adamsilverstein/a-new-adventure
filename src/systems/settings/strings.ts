@@ -83,6 +83,9 @@ export function registerSettingsStrings(): void {
 		'family.banked': '{coins} coins banked',
 		// Coins dropped at death, then where they are now: still in the world, or picked up by a later heir (#212).
 		'family.waiting': '{coins} coins still lie in the {room}',
+		'family.thief': '{enemy} has their cape and {coins} coins, in the {room}',
+		'family.thief.bare': '{enemy} has their cape, in the {room}',
+		'family.cape': '{heir} beat {enemy} and brought their cape home',
 		'family.recovered': '{coins} coins picked up by {heir}',
 		'family.lost': '{coins} coins dropped where they fell',
 		'family.change': 'Changed the {room}: {state}',
@@ -124,6 +127,8 @@ export function registerSettingsStrings(): void {
 		'map.area.river': 'the river',
 		'map.area.castle': 'the castle',
 		'map.unchanged': 'As it always was',
+		'map.thief': "{enemy} has {heir}'s cape and {coins} coins",
+		'map.thief.bare': "{enemy} has {heir}'s cape",
 		'map.relic': "{heir}'s lost pouch, {coins} coins",
 		'map.stash': "An ancestor's chest waits here",
 		'map.here': 'You are here',

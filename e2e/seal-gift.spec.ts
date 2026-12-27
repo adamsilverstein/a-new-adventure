@@ -24,7 +24,7 @@ type Hook = GameHook & {
 		run: { pouch: number };
 		scene: { getObjectByName(name: string): { visible: boolean; rotation: { y: number }; traverse(fn: (o: { name: string; visible: boolean }) => void): void } | undefined };
 		entities: { player: { position: { x: number; z: number }; teleport(p: object): void } };
-		bus: { log: LogEntry[]; on(type: string, fn: (p: Record<string, unknown>) => void): () => void };
+		bus: { log: LogEntry[]; emit(type: string, payload: unknown): void; on(type: string, fn: (p: Record<string, unknown>) => void): () => void };
 		kingdom: {
 			update(fn: (s: { guardians: Record<string, unknown>; generation: number; history: unknown[] }) => void): void;
 			room(id: string): { stateId: string; changedInGeneration: number };
@@ -62,7 +62,7 @@ async function atRiverSeal(page: Page, kingdom: string, query = 'renderer=none')
 	await bootGame(page, kingdom, `room=ruined-bridge${query ? `&${query}` : ''}`);
 	await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'guard');
 	await game(page, (g) => {
-		// The family's river so far, for the montage.
+		// The family's river so far, for the lines at the break.
 		g.ctx.kingdom.update((s) => {
 			s.generation = 3;
 			s.history.push(
@@ -251,11 +251,18 @@ test('the heir kneels in front of the seal stone, not in its base', async ({ pag
 	expect(dist.out).toBeCloseTo(1.6, 1);
 });
 
-test('the river seal breaks with the montage, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {
+test('the river seal breaks and names what changed, then light runs to the portcullis and the caption points at the castle gate', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await atRiverSeal(page, 'seal-gift-seal');
 	expect(await game(page, (g) => g.seal)).toEqual({ sealId: 'river-seal', ready: true, broken: false, way: { run: 0, glow: 0 } });
+	// Still up from the bridge: the way to a seal that is about to break.
+	const wayOpen = page.locator('.hud-guardian-outcome');
+	await game(page, (g) => {
+		g.ctx.bus.emit('guardian:encountered', { guardianId: 'troll', roomId: 'ruined-bridge', disposition: 'hostile' });
+		g.ctx.bus.emit('guardian:resolved', { guardianId: 'troll', roomId: 'ruined-bridge', outcome: 'spared', seal: { id: 'river-seal', broken: false } });
+	});
+	await expect(wayOpen).toBeVisible();
 	await game(page, (g) => {
 		g.press('interact');
 		g.step(2);
@@ -265,7 +272,7 @@ test('the river seal breaks with the montage, then light runs to the portcullis 
 	expect((await log(page, 'seal:broken')).at(-1)).toMatchObject({ sealId: 'river-seal', outcome: 'paid' });
 	expect((await log(page, 'cinematic:request')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
 	expect(await game(page, (g) => g.player)).toMatchObject({ cinematic: 'seal-break:kneel' });
-	// The light reaches the gate while the dioramas are up.
+	// The light reaches the gate while the lines are up.
 	const mid = await game(page, (g) => {
 		g.step(180);
 		let bars = 0;
@@ -275,12 +282,18 @@ test('the river seal breaks with the montage, then light runs to the portcullis 
 	expect(mid.way).toEqual({ run: 1, glow: 1 });
 	expect(mid.bars).toBeGreaterThan(4);
 	expect(mid.show).toBe(true);
+	// What the family changed, one line at a time.
+	await expect(page.locator('.guardian-caption')).toHaveText(/, since Aldric$/);
+	await game(page, (g) => g.step(90));
+	await expect(page.locator('.guardian-caption')).toHaveText(/, since Maren$/);
 
 	// The shot ends: control back, the caption, and the gate still lit.
-	await game(page, (g) => g.step(300));
+	await game(page, (g) => g.step(210));
 	expect((await log(page, 'cinematic:ended')).at(-1)).toMatchObject({ id: 'seal-break:kneel' });
 	expect(await game(page, (g) => ({ player: g.player, way: g.seal!.way }))).toMatchObject({ player: { controllable: true, cinematic: null }, way: { run: 1, glow: 1 } });
 	await expect(page.locator('.hud-captions')).toContainText('The castle past the gate is still to come.');
+	await expect(page.locator('.guardian-caption')).toBeHidden();
+	await expect(wayOpen).toBeHidden();
 	// It fades once the caption has gone.
 	await game(page, (g) => g.step(540));
 	expect(await game(page, (g) => g.seal!.way.glow)).toBe(0);
@@ -346,7 +359,7 @@ test('media: the gift moment and the river seal break', async ({ browser, baseUR
 		await page.waitForFunction(() => ((window.__game as Hook).sealShow?.ms ?? 0) >= 2000);
 		await shot(page, 'seal-light');
 		await page.waitForFunction(() => ((window.__game as Hook).sealShow?.ms ?? 0) >= 4600);
-		await shot(page, 'seal-montage');
+		await shot(page, 'seal-lines');
 		await page.waitForFunction(() => (window.__game as Hook).ctx.bus.log.some((e) => e.type === 'cinematic:ended'));
 		await page.waitForTimeout(1200);
 		await shot(page, 'seal-after');

@@ -4,6 +4,8 @@ import type { Clippings } from '@art/kit/living/clippings';
 import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
+import { lyingRelics } from '@core/kingdom';
+import { nameplateBox } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
@@ -35,6 +37,7 @@ import {
 	wallPieceRect,
 	wallSpans,
 	yRotation,
+	inRect,
 } from './geometry';
 import { framesDoor, namedPiece } from './block-names';
 import type { WorldMaterials } from './materials';
@@ -145,6 +148,8 @@ export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
 	gaps: Rect[];
+	/** Whether a spot has dry floor: inside the room, no water, and no gap or broken plank. */
+	dry(x: number, z: number): boolean;
 	/** Door ids the village signpost points at (doors into changed rooms). */
 	tellBoard: string[];
 	/** Live breakable ids in this room. */
@@ -180,6 +185,9 @@ type CutawaySide = WallSide | 'interior';
 const NEIGHBOURS: Record<string, Neighbour | undefined> = { 'house-northeast': 'inn', 'house-southwest': 'cottage', 'house-southeast': 'smithy' };
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
+/** The step under the family house's door, from the house's centre. */
+const DOORSTEP = { x: 1.15, y: 0.32, z: 3.16 };
+
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
 /** Cracked wall, face-local (x along the wall, y up): the crack every heir sees, and the branches hits open. */
@@ -366,7 +374,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	// A relic dropped where the floor later gave way rests on a mound of the fallen
 	// floor, level with the lip, instead of hanging over the dark (QA P2). Visual only:
 	// the pit still drops the heir, and loot/ recovers the relic from the lip.
-	for (const relic of ctx.kingdom.get().relics) {
+	for (const relic of lyingRelics(ctx.kingdom.get())) {
 		if (relic.roomId !== roomId) continue;
 		const { x, z } = relic.position;
 		const gap = gaps.find((g) => Math.abs(x - g.x) < g.w / 2 && Math.abs(z - g.z) < g.d / 2);
@@ -1386,6 +1394,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	function buildHouse(prop: PropDef): void {
 		const f = { w: 9, d: 6, h: 3.2, seed: seedOf(prop.id) };
 		solidPiece({ x: prop.x, z: prop.z, w: f.w, d: f.d }, f.h, kit.house(f), 'interior', 'house');
+		// Left for the last heir while the family's latest loss is a death, as story/'s `place.home` line says (#666).
+		if (ctx.kingdom.get().history.at(-1)?.cause !== 'died') return;
+		const flowers = kit.doorstepFlowers();
+		flowers.position.set(prop.x + DOORSTEP.x, DOORSTEP.y, prop.z + DOORSTEP.z);
+		group.add(flowers);
 	}
 
 	/**
@@ -1517,6 +1530,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group,
 		doors,
 		gaps,
+		dry: (x, z) => inRect({ x, z }, room) && !gaps.some((g) => inRect({ x, z }, g)) && !state.blocks.some((b) => b.kind === 'water' && inRect({ x, z }, b)),
 		living,
 		stream: water,
 		tellBoard: def.tellBoard ? boardArms.map((a) => a.door.id) : [],
@@ -1601,6 +1615,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					readGoalBoxes();
 					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
 				}
+				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
+				const name = nameplateBox(ctx.camera);
+				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);

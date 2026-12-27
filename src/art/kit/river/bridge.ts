@@ -130,21 +130,25 @@ export function bridge({ w = 3, d = 12, condition = 'broken', gaps, along = 'z',
 		}
 	}
 	// Boards: weathered grey-brown, uneven and split; pale new boards where a mended bridge was patched.
-	const n = Math.round(L / BOARD);
-	const pitch = L / n;
-	for (let i = 0; i < n; i++) {
-		const t0 = -L / 2 + i * pitch;
-		const t1 = t0 + pitch;
-		const t = (t0 + t1) / 2;
-		const patched = inGap(t0, t1);
-		if (patched && condition === 'broken') continue;
-		const fresh = patched && condition === 'mended';
-		const ragged = condition === 'broken' && holes.some(([a, b]) => Math.abs(t1 - a) < pitch || Math.abs(t0 - b) < pitch);
-		// The boards at each end lie square, so no corner swings out over the bank.
-		const yaw = i % (n - 1) ? (p.rng.next() - 0.5) * (fresh ? 0.02 : 0.05) : 0;
-		if (ragged) {
-			// Broken off short: a long pale splintered end over the drop.
-			p.add(board(p.rng, w * (0.62 + p.rng.next() * 0.3), 0.08, pitch * 0.86, 0.45), { color: 0xb08a5c, top: deckTone(p), at: [(p.rng.next() - 0.5) * w * 0.3, -0.03, t], rot: [(p.rng.next() - 0.5) * 0.15, yaw, (p.rng.next() - 0.5) * 0.12] });
+	// A broken deck is laid stretch by stretch, so it ends where the floor does: right at each hole (#688).
+	const laid = (condition === 'broken' ? runs : ([[-L / 2, L / 2]] as const)).flatMap(([a, b]) => {
+		const n = Math.max(1, Math.round((b - a) / BOARD));
+		return Array.from({ length: n }, (_, k) => ({ t: a + ((k + 0.5) * (b - a)) / n, pitch: (b - a) / n }));
+	});
+	for (const [i, { t, pitch }] of laid.entries()) {
+		const [t0, t1] = [t - pitch / 2, t + pitch / 2];
+		const fresh = condition === 'mended' && inGap(t0, t1);
+		/** Which way a hole lies, for a board at its edge. */
+		const drop = condition !== 'broken' ? 0 : holes.some(([a]) => Math.abs(t1 - a) < 0.01) ? 1 : holes.some(([, b]) => Math.abs(t0 - b) < 0.01) ? -1 : 0;
+		// The boards at each end and beside a hole lie square, so no corner swings out.
+		const yaw = i === 0 || i === laid.length - 1 || drop ? 0 : (p.rng.next() - 0.5) * (fresh ? 0.02 : 0.03);
+		if (drop) {
+			// Split along the drop: pale heartwood, torn into points over it. The heir can stand on all of it, so it is whole across.
+			p.add(board(p.rng, w * 0.98, 0.08, pitch * 0.92, 0.1), { color: 0xb08a5c, top: deckTone(p), at: [0, -0.02, t + drop * pitch * 0.03], rot: [0, 0, (p.rng.next() - 0.5) * 0.02] });
+			for (let x = -w / 2 + 0.2 + p.rng.next() * 0.2; x < w / 2 - 0.15; x += 0.22 + p.rng.next() * 0.4) {
+				const l = 0.12 + p.rng.next() * 0.22;
+				p.add(new ConeGeometry(0.06, l, 3), { color: 0x9a7448, top: 0xe0c494, at: [x, -0.07, (drop > 0 ? t1 : t0) + (drop * l) / 2 - drop * 0.03], rot: [(drop * Math.PI) / 2, 0, 0], scale: [1, 1, 0.6] });
+			}
 			continue;
 		}
 		const y = boardTop(i);
@@ -285,7 +289,7 @@ export function deckPlank({ w = 3, d = 1, weak = false, seed = 1, burnt = false 
 		const t = -d / 2 + (i + 0.5) * pitch;
 		if (!weak) {
 			const y = boardTop(i);
-			p.add(board(p.rng, w * 0.98, 0.08, pitch * 0.88, 0.04), { color: RIVER.deck, top: deckTone(p), at: [0, y, t], rot: [0, (p.rng.next() - 0.5) * 0.02, 0] });
+			p.add(board(p.rng, w, 0.08, pitch * 0.88, 0.02), { color: RIVER.deck, top: deckTone(p), at: [0, y, t], rot: [0, (p.rng.next() - 0.5) * 0.02, 0] });
 			addGrain(p, w, y, t, pitch, false);
 			continue;
 		}

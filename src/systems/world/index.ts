@@ -6,6 +6,7 @@ import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
+import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
@@ -16,6 +17,7 @@ import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
+import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { wildness } from './wildness';
@@ -26,6 +28,8 @@ import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './way
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
 const WADE_EVERY = 0.4;
+/** How strong the rings are where a foot comes down at full stride. */
+const KICK_RINGS = 1.1;
 /** How far round the heir the grass leans in before a surprise, metres. */
 const LEAN_REACH = 9;
 /** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
@@ -87,6 +91,7 @@ export function createWorldSystem(): GameSystem {
 	/** The quality step last heard (#460): grass thins with it. */
 	let quality = 0;
 	/** Where the heir was last frame, for the way it leans the grass. */
+	const footfalls = new Footfalls();
 	let heirWas: { x: number; z: number } | null = null;
 	/** Seconds until waders leave their next rings. */
 	let wading = 0;
@@ -168,8 +173,9 @@ export function createWorldSystem(): GameSystem {
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
-		record.visited = true;
+		ctx.kingdom.visit(roomId);
 		ctx.entities.currentRoomId = roomId;
+		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;
 		disarmedDoor = door?.id ?? null;
@@ -230,7 +236,7 @@ export function createWorldSystem(): GameSystem {
 			cleared = true;
 			for (const i of ctx.entities.interactables.all()) if (i.roomId === room.id) living.bare(i.position(), 0.8);
 			// A fallen heir's pouch is walked over, not used, so it isn't among them.
-			for (const relic of ctx.kingdom.get().relics) if (relic.roomId === room.id) living.bare(relic.position, 1);
+			for (const relic of lyingRelics(ctx.kingdom.get())) if (relic.roomId === room.id) living.bare(relic.position, 1);
 		}
 		let n = 0;
 		const stand = (x: number, z: number, r: number, vx: number, vz: number, aim: Body['aim']) => {
@@ -246,7 +252,8 @@ export function createWorldSystem(): GameSystem {
 		if (heir) {
 			const { x, z } = heir.position;
 			const was = heirWas ?? { x, z };
-			stand(x, z, 0.35, (x - was.x) / dt, (z - was.z) / dt, null);
+			// At full stride they part more of it.
+			stand(x, z, reducedMotion ? 0.35 : 0.35 + 0.3 * (heir.stride ?? 0), (x - was.x) / dt, (z - was.z) / dt, null);
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
 				if (len > 0.01) living?.dash(was, { x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
@@ -270,6 +277,16 @@ export function createWorldSystem(): GameSystem {
 			wading = WADE_EVERY;
 			for (const b of bodies) stream.touch(b.x, b.z, b.r);
 		}
+	}
+
+	/** At full stride the heir's feet raise a little dust, or rings where they wade. juice/ draws the dust. */
+	function kickUp(): void {
+		const heir = ctx.entities.player;
+		if (!heir) return;
+		footfalls.step(heir.position, reducedMotion ? 0 : (heir.stride ?? 0), (x, z) => {
+			if (built?.stream?.wet(x, z)) built.stream.touch(x, z, KICK_RINGS);
+			else ctx.bus.emit('fx:puff', { position: { x, y: 0.12, z }, strength: 1, kick: true });
+		});
 	}
 
 	/** The grass leaning in on the heir before a surprise, and the seconds left of it. */
@@ -572,6 +589,7 @@ export function createWorldSystem(): GameSystem {
 		frame(_alpha, realDt) {
 			clock += realDt;
 			stirGrass(realDt);
+			kickUp();
 			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);

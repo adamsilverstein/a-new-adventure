@@ -1,4 +1,4 @@
-import type { KingdomSave, RegionEvent } from '@core/kingdom';
+import { lyingRelics, type KingdomSave, type RegionEvent } from '@core/kingdom';
 import type { RoomArea, RoomId, RoomStateId } from '@core/types';
 import type { DoorTell, RoomDef, WallSide } from '../world/rooms';
 import { knownRooms, openWays, type Goal, type Way } from './goal';
@@ -66,6 +66,8 @@ export interface MapRoom {
 	turn: RegionEvent['kind'] | null;
 	current: boolean;
 	relics: { coins: number; heirName: string }[];
+	/** An enemy here has a fallen heir's cape, and any coins they carried (#638). Those coins are not among `relics`. */
+	thief?: { name: string; heirName: string; coins: number };
 	/** A crest-locked ancestor chest is still waiting here. */
 	stash: boolean;
 	/** Walls with a door into another known room. */
@@ -112,7 +114,8 @@ export function mapRooms(
 			changedInGeneration: changedIn,
 			turn: (changed && (save.regionEvents ?? []).find((e) => e.generation === changedIn && e.rooms.includes(roomId))?.kind) || null,
 			current: roomId === currentRoom,
-			relics: save.relics.filter((r) => r.roomId === roomId).map((r) => ({ coins: r.coins, heirName: r.heirName })),
+			...(save.grudge?.roomId === roomId && { thief: { name: save.grudge.name, heirName: save.grudge.heirName, coins: save.relics.find((r) => r.id === save.grudge!.relicId)?.coins ?? 0 } }),
+			relics: lyingRelics(save).filter((r) => r.roomId === roomId).map((r) => ({ coins: r.coins, heirName: r.heirName })),
 			stash: save.stashes.some((s) => s.roomId === roomId && !s.opened),
 			links: [...new Set(def.doors.filter((d) => known.has(d.to)).map((d) => d.side))],
 			ways: ways

@@ -28,6 +28,7 @@ function setup(storage = new MemoryStorage()) {
 	const log: string[] = [];
 	bus.on('surprise:warned', () => log.push('warned'));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
+	bus.on('surprise:called-off', () => log.push('called off'));
 	bus.on('surprise:ended', ({ won }) => log.push(won ? 'won' : 'over'));
 	bus.on('heal:request', () => log.push('heal'));
 	const foes: (() => void)[] = [];
@@ -162,9 +163,9 @@ describe('an ambush', () => {
 		walkTo(h);
 		h.run(SURPRISE.quiet + 0.1);
 		h.enter('woodcutter-camp');
-		expect(h.log).toEqual(['warned']);
+		expect(h.log).toEqual(['warned', 'called off']);
 		h.run(SURPRISE.quiet + SURPRISE.dread + SURPRISE.warning + 0.2);
-		expect(h.log).toEqual(['warned', 'warned', 'shut', 'wave 2']);
+		expect(h.log).toEqual(['warned', 'called off', 'warned', 'shut', 'wave 2']);
 	});
 
 	it('starts only far enough from a door that an heir who runs for one still sees the birds go up first', () => {
@@ -268,6 +269,22 @@ describe('an ambush', () => {
 		h.clear();
 		h.run(2);
 		expect(h.log).toEqual(['warned', 'shut', 'wave 2', 'open', 'over']);
+	});
+
+	it('says so when it is called off before the doors slam: the heir is too hurt, or a cutscene outlasts it', () => {
+		const g = setup();
+		walkTo(g);
+		upTo(g, 'warned');
+		g.heir.health = 1;
+		g.run(0.1);
+		expect(g.log).toEqual(['warned', 'called off']);
+
+		const h = setup();
+		walkTo(h);
+		upTo(h, 'warned');
+		h.bus.emit('cinematic:started', { id: 'endless' });
+		h.run(SURPRISE.limit + 0.1);
+		expect(h.log).toEqual(['warned', 'called off']);
 	});
 
 	it('counts its limit in real seconds, whatever the game speed', () => {

@@ -110,6 +110,8 @@ export interface GameEvents {
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
 	'surprise:warned': { event: SurpriseKind; roomId: RoomId; seconds: number };
+	/** What was warned of comes to nothing: the heir left, fell or was too hurt for it before it began. */
+	'surprise:called-off': { event: SurpriseKind; roomId: RoomId };
 	/** The one event a life holds that isn't on the map (#588) has begun. */
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */

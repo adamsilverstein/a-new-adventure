@@ -43,7 +43,7 @@ export interface Recipe {
 	scuff?: { kind: Scuff['kind']; r: number };
 }
 
-export type SparkKind = 'dust' | 'hit' | 'gold' | 'pickup' | 'blood';
+export type SparkKind = 'dust' | 'earth' | 'hit' | 'gold' | 'pickup' | 'blood';
 
 /**
  * Tuning lives here so feel passes touch one file. Hit-stop, kick and mark are one scale of weight, in
@@ -190,6 +190,8 @@ export const RECIPES = {
 	},
 	/** Where a beaten enemy goes: dust and nothing else, the blow has had its say. */
 	puff: { sparks: { kind: 'dust', count: 9 } },
+	/** A footfall at full stride (#640): several a second, so small and the colour of the ground. */
+	kick: { sparks: { kind: 'earth', count: 4 } },
 	land: { shake: 0.15, sparks: { kind: 'dust', count: 8 }, sound: 'thud' },
 	lootDropped: { sparks: { kind: 'gold', count: 10 }, sound: 'sparkle' },
 	lootPicked: { sparks: { kind: 'pickup', count: 6 }, sound: 'jingle', flash: 0.6 },

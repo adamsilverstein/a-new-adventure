@@ -56,8 +56,10 @@ export function clampToRoom(target: Vec2, room: { width: number; depth: number }
 	return { x: Math.max(-lx, Math.min(lx, target.x)), z: Math.max(-lz, Math.min(south, target.z)) };
 }
 
-/** Lead the heir slightly along its velocity, capped at `max` metres. */
-export function lookAhead(velocity: Vec2, seconds = 0.12, max = 1.2): Vec2 {
+/** Lead the heir slightly along its velocity, capped at `max` metres. `stride`: 1 at full stride, when the view reaches further ahead to give the same time to react. */
+export function lookAhead(velocity: Vec2, stride = 0): Vec2 {
+	const seconds = 0.12 + 0.17 * stride;
+	const max = 1.2 + 1.4 * stride;
 	const x = velocity.x * seconds;
 	const z = velocity.z * seconds;
 	const l = Math.hypot(x, z);

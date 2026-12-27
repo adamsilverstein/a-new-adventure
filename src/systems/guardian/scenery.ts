@@ -3,7 +3,7 @@ import type { EntranceSet } from './entrance';
 import type { GuardianForm } from './tuning';
 
 /** Value noise in two octaves: enough to break a soft edge up. */
-const NOISE = /* glsl */ `
+export const NOISE = /* glsl */ `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float value(vec2 p) {
 	vec2 i = floor(p), f = fract(p);

@@ -19,9 +19,14 @@ interface Hook {
 interface Seen {
 	began: boolean;
 	ended: boolean;
-	/** Some frame had a faded tree while the hint was held back. */
-	together: boolean;
+	/** A tree faded in some frame. */
+	faded: boolean;
+	/** Frames after the first with the hint not held back. The traveller's words hold it too, but not for the whole scene. */
+	loose: number;
 }
+
+/** The scene takes two seconds of play. A busy machine that draws in software needs many more for it. */
+const SLOW = 30_000;
 
 const standBy = (page: Page, dx: number, dz: number) =>
 	page.evaluate(
@@ -34,6 +39,7 @@ const standBy = (page: Page, dx: number, dz: number) =>
 	);
 
 test('a tree in front of the kneeling heir fades, and the thanks in the village cover nobody', async ({ page }) => {
+	test.slow();
 	await bootGame(page, 'traveller-phone');
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
@@ -49,12 +55,13 @@ test('a tree in front of the kneeling heir fades, and the thanks in the village 
 	// outside can come after it.
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
-		const seen: Seen = { began: false, ended: false, together: false };
+		const seen: Seen = { began: false, ended: false, faded: false, loose: 0 };
 		(window as unknown as { __kneel: Seen }).__kneel = seen;
 		const look = () => {
 			if (g.cinematic === 'traveller:kneel') {
+				if (seen.began && !g.hud.teach.held) seen.loose++;
 				seen.began = true;
-				seen.together ||= g.camera.cut.length > 0 && g.hud.teach.held;
+				seen.faded ||= g.camera.cut.length > 0;
 			} else if (seen.began) seen.ended = true;
 			if (!seen.ended) requestAnimationFrame(look);
 		};
@@ -62,10 +69,10 @@ test('a tree in front of the kneeling heir fades, and the thanks in the village 
 		g.press('interact', true);
 	});
 	const kneel = () => page.evaluate(() => (window as unknown as { __kneel: Seen }).__kneel);
-	await expect.poll(async () => (await kneel()).began).toBe(true);
+	await expect.poll(async () => (await kneel()).began, { timeout: SLOW, message: 'the scene began' }).toBe(true);
 	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', false));
-	await expect.poll(async () => (await kneel()).ended).toBe(true);
-	expect((await kneel()).together, 'a faded tree and the held hint in one frame').toBe(true);
+	await expect.poll(async () => (await kneel()).ended, { timeout: SLOW, message: 'the scene ended' }).toBe(true);
+	expect(await kneel()).toMatchObject({ faded: true, loose: 0 });
 
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;

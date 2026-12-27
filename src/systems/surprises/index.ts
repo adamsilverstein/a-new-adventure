@@ -98,6 +98,7 @@ export function createSurprisesSystem(): GameSystem {
 		kind = what;
 		stage?.ready();
 		if (what === 'runaway') runaway?.ready();
+		else ctx.bus.emit('doors:ready', { roomId });
 	}
 
 	/** Whether there was room for it round the heir, and so it has begun; null while that is being worked out. */

@@ -5,6 +5,7 @@ import { bootGame, expect, test } from './game';
 interface Hook {
 	currentRoom: string;
 	cinematic: string | null;
+	events: string[];
 	hud: { interact: string | null };
 	ctx: {
 		kingdom: { update(fn: (s: { generation: number; rooms: Record<string, object>; relics: object[] }) => void): void };
@@ -44,7 +45,10 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the willow gate');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
+	expect(await game(page, (g) => g.events.includes('cinematic:skipped'))).toBe(false);
+	await page.waitForTimeout(350);
 	await page.keyboard.press('Space');
-	await expect.poll(() => game(page, (g) => g.currentRoom), { timeout: 700 }).toBe('willow-gate');
+	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('willow-gate');
+	expect(await game(page, (g) => g.events.includes('cinematic:skipped'))).toBe(true);
 	expect(errors).toEqual([]);
 });

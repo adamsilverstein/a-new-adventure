@@ -9,6 +9,8 @@ export const ROW = {
 	/** Seconds on the water, and of those how long the picture takes to go dark at the end. */
 	seconds: 1.5,
 	dark: 0.35,
+	/** Milliseconds before a press skips it: the press that pushed off must not. */
+	skip: 300,
 	/** From the middle of the boat, metres: to use it, and to say what it would pass by. */
 	reach: 2.3,
 	near: 3.2,
@@ -65,7 +67,7 @@ export function createBoat(ctx: GameContext, enter: (roomId: RoomId, at: { x: nu
 		player.lift = ROW.sit;
 		player.teleport({ x: block.x, y: 0, z: block.z });
 		player.facing.set(row.x, 0, row.z).normalize();
-		ctx.bus.emit('cinematic:request', { id: 'boat:row', focus: { x: block.x + row.x, y: 0.4, z: block.z + row.z }, distance: 12, pitchDeg: 48, pushMs: ROW.seconds * 1000, holdMs: 400, skipAfterMs: 0 });
+		ctx.bus.emit('cinematic:request', { id: 'boat:row', focus: { x: block.x + row.x, y: 0.4, z: block.z + row.z }, distance: 12, pitchDeg: 48, pushMs: ROW.seconds * 1000, holdMs: 400, skipAfterMs: ROW.skip });
 	}
 
 	function step(dt: number): void {

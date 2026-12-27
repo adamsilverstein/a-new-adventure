@@ -5,7 +5,7 @@ import { bootHeld } from './held-clock';
 // How a slain guardian goes down, and how a seal breaks (#637). The clock is held, as in guardian-entrance.spec.ts.
 
 type Hook = GameHook & {
-	guardian: { state: string; x: number; z: number; hittable: boolean } | null;
+	guardian: { form: string; state: string; x: number; z: number; hittable: boolean } | null;
 	seal: { broken: boolean } | null;
 	sealShow: { ms: number } | null;
 	cinematic: string | null;
@@ -14,7 +14,7 @@ type Hook = GameHook & {
 	world: { living: { grown: boolean } | null };
 	emit(type: string, payload: unknown): void;
 	ctx: {
-		kingdom: { update(f: (k: { guardians: Record<string, unknown> }) => void): void };
+		kingdom: { get(): { guardians: Record<string, { slain: number; lastOutcome: string | null }> }; update(f: (k: { guardians: Record<string, unknown> }) => void): void };
 		renderer: { info: { programs: { cacheKey: string }[] } };
 		camera: { position: object };
 		entities: { player: { object: { visible: boolean }; teleport(p: object): void } };
@@ -174,6 +174,21 @@ for (const [when, order] of [
 		expect(next).toMatchObject({ shots: [null], generation: 2, controllable: true });
 		expect(Math.abs(next.up - 13)).toBeLessThan(0.3);
 		expect(await state(page)).toMatchObject({ cinematic: null, heir: true, hearts: true, bands: false });
+
+		// The family did it, whoever lived: the stag is gone and its fawn keeps the glade, after a reload too.
+		const met = () =>
+			page.evaluate(() => {
+				const g = window.__game as Hook;
+				const { slain, lastOutcome } = g.ctx.kingdom.get().guardians['old-stag']!;
+				g.do('enterRoom', 'guardian-glade');
+				g.step(5);
+				return { generation: g.generation, slain, lastOutcome, form: g.guardian!.form };
+			});
+		const won = { generation: 2, slain: 1, lastOutcome: 'slain', form: 'fawn' };
+		expect(await met()).toEqual(won);
+		await page.goto(page.url().replace('&fresh=1', ''));
+		await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
+		expect(await met()).toEqual(won);
 	});
 }
 

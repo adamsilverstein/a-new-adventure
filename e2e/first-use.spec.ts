@@ -19,7 +19,7 @@ type Hook = GameHook & {
 	magic: { stacks: Record<string, number>; cooldownLeftMs: number };
 	emit(type: string, payload: unknown): void;
 	ctx: {
-		renderer: { info: { programs: Program[] }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
+		renderer: { info: { programs: Program[]; memory: { geometries: number } }; properties: { get(m: unknown): { programs?: Map<string, Program> } } };
 		bus: { emit(type: string, payload: unknown): void };
 		scene: { traverse(f: (o: { name: string; visible: boolean; userData: Record<string, unknown> }) => void): void; traverseVisible(f: (o: Seen) => void): void };
 		entities: {
@@ -419,10 +419,10 @@ for (const [area, room, x, z] of [
 	['forest', 'mushroom-ring', 3.5, 2.5],
 	['river', 'toll-house', -1, 2],
 ] as const) {
-	test(`an ambush builds no shader, wherever the heir runs: ${area}`, async ({ page }) => {
+	test(`an ambush builds no shader, wherever the heir runs, and has its doors ready: ${area}`, async ({ page }) => {
 		test.slow();
 		await boot(page, `first-ambush-${area}`, room);
-		await page.evaluate(
+		const made = await page.evaluate(
 			([x, z]) => {
 				const g = window.__game as Hook & { surprise: { ambush: { shut: boolean; wave: number; wait: number | null } | null; done: boolean }; currentRoom: string };
 				const f = window.__first;
@@ -451,7 +451,10 @@ for (const [area, room, x, z] of [
 				g.do('armSurprise');
 				// What the room keeps ready is drawn as it is entered.
 				f.tick(12);
+				const models = () => g.ctx.renderer.info.memory.geometries;
+				const had = models();
 				f.use('the doors slam', () => f.until(() => g.surprise.ambush?.shut === true));
+				const made = models() - had;
 				for (const wave of [0, 1]) {
 					f.use(`wave ${wave + 1} breaks out`, () => {
 						const came = f.until(() => g.surprise.ambush?.wave === wave && g.surprise.ambush.wait === null && g.enemies.length > 0);
@@ -465,9 +468,11 @@ for (const [area, room, x, z] of [
 					f.tick(120);
 					return over;
 				});
+				return made;
 			},
 			[x, z] as const,
 		);
+		expect(made, 'models first drawn as the doors slam').toBe(0);
 		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }

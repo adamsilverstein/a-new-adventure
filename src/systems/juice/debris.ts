@@ -139,14 +139,15 @@ export class Debris {
 		}
 	}
 
-	/** Draw one shard too small to see, so its shader and its shadow's are built before a fight. */
+	/** Draw one shard of every shape too small to see: that builds the shader and its shadow's, and sends the models to the graphics card, before a fight. */
 	warm(on: boolean): void {
 		if (this.live.length > 0) return;
-		const mesh = this.all[0]!;
-		mesh.setMatrixAt(0, this.m.makeScale(0, 0, 0));
-		mesh.instanceMatrix.needsUpdate = true;
-		mesh.count = on ? 1 : 0;
-		mesh.visible = on;
+		for (const mesh of this.all) {
+			mesh.setMatrixAt(0, this.m.makeScale(0, 0, 0));
+			mesh.instanceMatrix.needsUpdate = true;
+			mesh.count = on ? 1 : 0;
+			mesh.visible = on;
+		}
 	}
 
 	clear(): void {

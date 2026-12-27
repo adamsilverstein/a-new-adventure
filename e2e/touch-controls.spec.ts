@@ -796,6 +796,12 @@ test.describe('where they sit', () => {
 			await firstTouch(page, fingers);
 			await giveEmber(page);
 			await standByVillager(page);
+			// With one thing in reach a phone shows no prompt (#703), so there is a second.
+			await page.evaluate(() => {
+				const g = (window as unknown as { __game: Hook }).__game;
+				const { x, z } = g.playerPosition!;
+				(g.ctx.entities.interactables as unknown as { add(i: unknown): void }).add({ id: 'test:second', roomId: g.currentRoom, radius: 9, prompt: 'prompt.open', position: () => ({ x: x + 4, y: 0, z }), enabled: () => true, interact: () => {} });
+			});
 			await expect(button(page, 'interact')).toBeVisible();
 			await expect(button(page, 'cast')).toBeVisible();
 			await expect(page.locator('#hud-interact')).toBeVisible();

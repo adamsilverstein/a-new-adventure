@@ -2,7 +2,7 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
-import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
+import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, stayedSpot, type Ambusher } from '../world/rooms';
 import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
@@ -99,8 +99,9 @@ export function createSurprisesSystem(): GameSystem {
 		armed = roomId;
 		kind = what;
 		stage?.ready();
-		// It may come in an ambush's stead, too.
+		// Either may come in the other's stead.
 		if (what === 'runaway' || slice().last?.event !== 'runaway') runaway?.ready();
+		if (what === 'ambush' || isTight(roomId, stateOf(roomId))) ctx.bus.emit('doors:ready', { roomId });
 	}
 
 	/**
@@ -270,7 +271,7 @@ export function createSurprisesSystem(): GameSystem {
 				if (next === 'ambush' && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
-					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);
+					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));
 					// Nothing to lean on here: they are in the next room that has something.
 					if (!seat) return;
 					traveller.meet(roomId, seat);

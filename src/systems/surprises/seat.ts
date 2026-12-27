@@ -89,10 +89,10 @@ function pieces(side: number, open: (i: number) => boolean): number[] {
 }
 
 /** Floor somebody may lie on, whatever they lean on: dry, away from doors, planks, anything to use and every enemy that may stand there. `leavesWay` is asked last, being slow. */
-function ground(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Spot[] {
+function ground(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry, thief: Spot | null): Spot[] {
 	const state = room.states[stateId] ?? room.states.base;
 	// At the highest danger level: a level only adds to the one below.
-	const kept = [...room.doors.map((d) => arrival(room, d)), ...spawnsIn(room, stateId, DANGER.max, seed)];
+	const kept = [...room.doors.map((d) => arrival(room, d)), ...spawnsIn(room, stateId, DANGER.max, seed), ...(thief ? [thief] : [])];
 	const useful = state.props.filter((q) => !BREAKABLE.has(q.kind));
 	const planks = state.blocks.filter((b) => b.kind === 'plank');
 	const around = [{ x: 0, z: 0 }, ...Array.from({ length: 12 }, (_, i) => ({ x: Math.sin((i * Math.PI) / 6) * SEAT.spread, z: Math.cos((i * Math.PI) / 6) * SEAT.spread }))];
@@ -111,8 +111,8 @@ function best(room: RoomDef, stateId: RoomStateId, spots: Spot[], cost: (p: Spot
 	return spots.map((p) => ({ p, c: cost(p) })).sort((a, b) => a.c - b.c).find(({ p }) => leavesWay(room, state, p))?.p ?? null;
 }
 
-/** Where a traveller sits in a room: on the camera's side of something solid, as near the ways through the room as there is, so nobody walks by unaware. Null where there is no such place. */
-export function seatFor(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Spot | null {
+/** Where a traveller sits in a room, clear of an ambusher that stayed there (`thief`, #715): on the camera's side of something solid, as near the ways through the room as there is, so nobody walks by unaware. Null where there is no such place. */
+export function seatFor(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry, thief: Spot | null = null): Spot | null {
 	const state = room.states[stateId] ?? room.states.base;
 	const doors = room.doors.map((d) => arrival(room, d));
 	const leans = (p: Spot) =>
@@ -128,10 +128,10 @@ export function seatFor(room: RoomDef, stateId: RoomStateId, seed: number, dry: 
 			return off(p, { x: a.x + k * dx, z: a.z + k * dz }) <= SEAT.seen;
 		});
 	// Metres to all the ways out together: least in the middle of things, where whoever crosses the room passes.
-	return best(room, stateId, ground(room, stateId, seed, dry).filter((p) => leans(p) && seen(p)), (p) => doors.reduce((sum, d) => sum + off(p, d), 0));
+	return best(room, stateId, ground(room, stateId, seed, dry, thief).filter((p) => leans(p) && seen(p)), (p) => doors.reduce((sum, d) => sum + off(p, d), 0));
 }
 
 /** Where somebody who sat at `was` is now: there still, or on the nearest good ground if the room has changed under them. */
-export function restFor(room: RoomDef, stateId: RoomStateId, was: Spot, seed: number, dry: Dry): Spot | null {
-	return best(room, stateId, ground(room, stateId, seed, dry), (p) => off(p, was));
+export function restFor(room: RoomDef, stateId: RoomStateId, was: Spot, seed: number, dry: Dry, thief: Spot | null = null): Spot | null {
+	return best(room, stateId, ground(room, stateId, seed, dry, thief), (p) => off(p, was));
 }

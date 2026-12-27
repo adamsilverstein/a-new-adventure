@@ -282,12 +282,15 @@ export function* layGround({ field: f, look, holes, shores = [], bare = [], sill
 			const steps = bankSteps(line);
 			const [mx, mz] = [(line.x0 + line.x1) / 2, (line.z0 + line.z1) / 2];
 			const floor = -(s.depths?.[s.area.findIndex((r) => Math.abs(mx - r.x) <= r.w / 2 + 1e-3 && Math.abs(mz - r.z) <= r.d / 2 + 1e-3)] ?? Infinity);
+			// A shallow pit goes through the same steps in less depth, so it is as dark at the foot.
+			const squash = Math.min(1, -floor / 1.5);
 			for (let k = 0; k < steps.length - 1; k++) {
 				const [top, low] = [steps[k]!, steps[k + 1]!];
-				if (top.y <= floor) break;
-				const foot = Math.max(low.y, floor);
-				const p = [line.x0 + a.x * top.out, top.y, line.z0 + a.z * top.out] as const;
-				const q = [line.x1 + b.x * top.out, top.y, line.z1 + b.z * top.out] as const;
+				const lip = top.y * squash;
+				if (lip <= floor) break;
+				const foot = Math.max(low.y * squash, floor);
+				const p = [line.x0 + a.x * top.out, lip, line.z0 + a.z * top.out] as const;
+				const q = [line.x1 + b.x * top.out, lip, line.z1 + b.z * top.out] as const;
 				const r = [line.x0 + a.x * low.out, foot, line.z0 + a.z * low.out] as const;
 				const t = [line.x1 + b.x * low.out, foot, line.z1 + b.z * low.out] as const;
 				bankAt.push(...p, ...r, ...t, ...p, ...t, ...q);

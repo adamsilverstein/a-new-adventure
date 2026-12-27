@@ -263,8 +263,8 @@ const PAINT = /* glsl */ `
 		float wide = lane * lane * (0.6 + 0.4 * gust);
 		// Fewer and shorter towards the sides, as the light comes off fewer ripples there.
 		float strokes = max(
-			crisp(ripplesAlong(vec2(waterAt.x * 1.1, waterAt.y * 1.15), t * 1.3) + 0.045 * wide - 0.03),
-			0.7 * crisp(ripplesAlong(vec2(waterAt.x * 1.5 + 4.0, waterAt.y * 1.6 + 9.0), t * 1.7) + 0.03 * wide - 0.032));
+			crisp(ripplesAlong(vec2(waterAt.x * 1.1, waterAt.y * 1.15), t * 1.3) + 0.024 * wide - 0.026),
+			0.7 * crisp(ripplesAlong(vec2(waterAt.x * 1.5 + 4.0, waterAt.y * 1.6 + 9.0), t * 1.7) + 0.016 * wide - 0.027));
 		shine += atmLaneColor * lane * (0.06 + 0.5 * strokes);
 		float chop = texture2D(atmNoise, vec2(waterAt.x * 0.55, waterAt.y * 2.6 + t * 0.3) / 5.0).r;
 		// Lamps and lit windows stand on it as broken streaks reaching towards the eye.

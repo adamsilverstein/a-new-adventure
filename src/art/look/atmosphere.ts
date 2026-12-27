@@ -359,8 +359,10 @@ if ( atmOn > 0.5 ) {
 const MIST = /* glsl */ `
 #ifdef USE_FOG
 	if ( atmOn > 0.5 ) {
+		// Mist and sunbeams stop at the ground. Down a pit there is only dark, so that it always reads as a drop.
+		float atmAbove = smoothstep( -0.55, -0.2, vAtmWorld.y );
 		#ifndef ATM_CLEAR
-			float atmM = atmMistAt( vAtmWorld, vFogDepth );
+			float atmM = atmMistAt( vAtmWorld, vFogDepth ) * atmAbove;
 			#ifdef ATM_FIGURE
 				atmM *= 0.12;
 			#else
@@ -379,7 +381,7 @@ const MIST = /* glsl */ `
 				// Most of a sunbeam passes a figure by, or a crossing of beams washes it out.
 				gl_FragColor.a = 1.0 - atmPost * 0.35;
 			#else
-				gl_FragColor.a = 1.0 - atmPost;
+				gl_FragColor.a = 1.0 - atmPost * atmAbove;
 			#endif
 		#endif
 		#ifdef ATM_INK

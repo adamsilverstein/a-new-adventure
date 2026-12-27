@@ -1,4 +1,5 @@
 import { MAX_GLOWS } from '@art/look/atmosphere';
+import { Group, Mesh } from 'three';
 import { describe, expect, it } from 'vitest';
 import { lightRoom } from './lamps';
 import { ROOMS } from './rooms';
@@ -23,5 +24,20 @@ describe('room lights (#573)', () => {
 		const camp = ROOMS['woodcutter-camp']!;
 		expect(lightRoom(camp, camp.states.base).glows).toHaveLength(1);
 		expect(lightRoom(camp, camp.states.scorched!).glows).toHaveLength(0);
+	});
+
+	it('lights the windows by the river until fire or flood drives people out', () => {
+		const toll = ROOMS['toll-house']!;
+		const built = () => {
+			const house = new Group();
+			house.add(new Mesh());
+			house.position.set(3, 0, -2);
+			house.userData.panes = [{ x: 1, y: 1.5, z: 2, w: 0.7, h: 0.7 }];
+			return new Group().add(house);
+		};
+		const lit = lightRoom(toll, toll.states.base, built());
+		expect(lit.group.children.filter((o) => o.name === 'lit-window').map((o) => o.position.toArray())).toEqual([[4, 1.5, 0]]);
+		expect(lit.glows).toHaveLength(1);
+		for (const state of [toll.states.scorched!, toll.states.flooded!]) expect(lightRoom(toll, state, built()).glows).toHaveLength(0);
 	});
 });

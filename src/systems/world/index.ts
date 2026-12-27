@@ -150,7 +150,7 @@ export function createWorldSystem(): GameSystem {
 			state,
 		);
 		// Its own group in the room's, so the lights go when the room does.
-		lights = lightRoom(def, state);
+		lights = lightRoom(def, state, built.group);
 		built.group.add(lights.group);
 		enterAir(
 			{ place: INDOOR_ROOMS.has(roomId) ? 'indoors' : def.area, distance: wildness(roomId), halfWidth: def.size.width / 2, halfDepth: def.size.depth / 2, glows: lights.glows, lane: KEY_LIGHTS[roomId], doors: def.doors.map((d) => doorPosition(def, d)) },

@@ -1,6 +1,7 @@
 import { BoxGeometry, type BufferGeometry, CylinderGeometry, Group, TorusGeometry } from 'three';
 import { PALETTE } from '../../palette';
 import { lumpy, type Parts, shape } from '../parts';
+import type { Pane } from '../buildings/shapes';
 import { parts, RIVER } from './common';
 import { block, board, Faces, lashing, masonry, mounted, pebble, type Point, pole, turned } from './joinery';
 
@@ -163,6 +164,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 	const p = parts(seed, burnt);
 	const h1 = h * 0.48;
 	const doorX = -w * 0.3;
+	const panes: Pane[] = [];
 	// Ground storey: coursed stone, left open where the door goes and plain at the back, which stands to the trees.
 	masonry(p, { w, h: h1, d, at: [0, 0, 0], sides: [0, 1, 3], course: 0.5, stone: Math.max(0.9, w * 0.2), open: (side, u, y) => side === 0 && Math.abs(u - doorX) < 0.62 && y < 1.7 });
 
@@ -183,8 +185,17 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		const bay = (run - 0.14) / bays;
 		for (const s of [-1, 1]) timber(p, yaw, out - 0.01, [s * (run / 2 - 0.12), y0 + 0.05], [s * (run / 2 - bay), y1 - 0.12], 0.12, 0.08);
 		timber(p, yaw, out - 0.005, [-run / 2, y1 - 0.08], [run / 2, y1 - 0.08], 0.16, 0.12);
-		// None at the back or behind the flume.
+		// None at the back.
 		if (side === 0 || side === 3) addWindow(p, yaw, out + 0.02, side === 0 ? doorX : 0, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36));
+		if (side === 0) panes.push({ x: doorX, y: h1 + (h - h1) * 0.56, z: out + 0.02 + 0.09, w: 0.56, h: Math.min(0.62, (h - h1) * 0.36) });
+		// The flume's end turns to the camera at the mill-race: two windows between its posts, clear of the wheel.
+		if (side === 1) {
+			for (const s of [-1, 1]) {
+				const [u, y, wide, tall] = [(s * bay) / 2, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36)];
+				addWindow(p, yaw, out + 0.02, u, y, wide, tall);
+				panes.push({ x: out + 0.02 + 0.09, y, z: -u, w: wide, h: tall, yaw });
+			}
+		}
 		const joists = Math.min(5, Math.round(run));
 		for (let i = 0; i < joists; i++) {
 			const u = -run / 2 + ((i + 0.5) * run) / joists;
@@ -273,6 +284,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 	wheel.rotation.y = Math.PI / 2;
 	wheel.add(q.build('kit:mill:wheel'));
 	group.add(wheel);
+	group.userData.panes = burnt ? [] : panes;
 	return { group, wheel };
 }
 

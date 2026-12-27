@@ -383,7 +383,7 @@
 }
 
 /* With the heir or an enemy where it would stand: at the head of the screen, between the top corners. A fighting lesson does the same (#664). */
-:is(.hud-note, .hud-teach, .hud-captions)[data-at='head'] {
+:is(.hud-note, .hud-teach)[data-at='head'] {
 	position: absolute;
 	inset-block-start: 0.5em;
 	inset-inline: 0;
@@ -797,10 +797,13 @@
 	margin-block-end: 4em;
 }
 
-/* In a guardian's fight it stands as low as it can, out of the way, or at the head of the screen. */
-.hud-toasts .hud-captions[data-fight='true'],
-.hud-captions[data-at='head'] {
-	margin-block-end: 0;
+/* In a guardian's fight index.ts puts it where it is clear of the fight, as wide as a bubble. */
+.hud-captions[data-said='true'] {
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	inline-size: max-content;
+	max-inline-size: 18em;
 }
 
 /* A place line: no speaker, so no tail, and a running stitch for an edge. */

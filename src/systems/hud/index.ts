@@ -10,7 +10,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeFightLine, placeLetter, LETTER_RETURN_SECONDS, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type FightLinePlace, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -208,7 +208,8 @@ export function createHudSystem(): GameSystem {
 	let kneeling = false;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
-	let saidPlace = AT_FOOT;
+	/** Where a line said in a guardian's fight stands, or null with none up. */
+	let said: FightLinePlace | null = null;
 	let itemLeft = 0;
 	/** Cards shown so far, for tests: the card itself may be gone before a slow runner looks. */
 	let cardsShown = 0;
@@ -361,7 +362,6 @@ export function createHudSystem(): GameSystem {
 		if (at === 'foot') {
 			if (!moves) return;
 			if (el === noteEl) itemEl.after(el);
-			else if (el === barks.captions) toasts.prepend(el);
 			// Last in the column, but for a guardian's bar docked there.
 			else toasts.insertBefore(el, guardian.root.parentElement === toasts ? guardian.root : null);
 			return;
@@ -424,8 +424,8 @@ export function createHudSystem(): GameSystem {
 	 * Keep `el` off the heir and the enemies: it goes to the other end of the screen when one of them is
 	 * under it, and out of sight, its time running, while both ends are taken.
 	 */
-	function placeClear(el: HTMLElement, was: LetterPlace, dt: number, also: ScreenRect[] = []): LetterPlace {
-		const bodies = [...bodyBoxes(ctx.overlay.getBoundingClientRect()), ...also];
+	function placeClear(el: HTMLElement, was: LetterPlace, dt: number): LetterPlace {
+		const bodies = bodyBoxes(ctx.overlay.getBoundingClientRect());
 		const place = placeLetter(was, dt, (at) => {
 			if ((el.dataset.at ?? 'foot') !== at || (at === 'head' && headStale.has(el))) stand(el, at);
 			const box = laidOut(el);
@@ -451,20 +451,32 @@ export function createHudSystem(): GameSystem {
 		});
 	}
 
-	/** What is said while a guardian fights (#711): off the fight, and off a letter or a lesson at the head of the screen. Out of sight its time waits. */
+	/** The boxes a line said in a fight keeps off, besides the fight itself. */
+	const SAID_CLEAR = '.hud-tl > *, .hud-tr, [data-keep-clear], .hud-guardian > *, .hud-item, .hud-note, .hud-teach, .hud-interact, .touch-stick';
+
+	/** What is said while a guardian fights (#711), in the first of its places clear of the fight and the HUD. With none it is out of sight, its time waiting. */
 	function placeSaid(dt: number): void {
-		const on = bossFight && guardian.state !== 'yield' && guardian.state !== 'resolved';
-		barks.inFight = on;
 		const el = barks.captions;
-		el.dataset.fight = String(on);
-		if (on && barks.captioning) {
-			const others = [noteEl, teach.root].filter((e) => !e.hidden && e.dataset.at === 'head').map(laidOut);
-			saidPlace = placeClear(el, saidPlace, dt, [...warningBoxes(ctx.overlay.getBoundingClientRect()), ...others]);
-		} else if (saidPlace !== AT_FOOT && !(barks.captioning && saidPlace.shown)) {
-			saidPlace = AT_FOOT;
-			stand(el, 'foot');
-			el.style.visibility = '';
+		barks.inFight = bossFight && guardian.state !== 'yield' && guardian.state !== 'resolved';
+		// The last line of a fight stays where it is.
+		const on = barks.captioning && (barks.inFight || said !== null);
+		if (!on) {
+			if (said === null) return;
+			said = null;
+			delete el.dataset.said;
+			el.removeAttribute('style');
+			toasts.prepend(el);
+			return;
 		}
+		if (said === null) {
+			el.dataset.said = 'true';
+			root.insertBefore(el, veil);
+		}
+		const rect = ctx.overlay.getBoundingClientRect();
+		const em = parseFloat(getComputedStyle(el).fontSize);
+		said = placeFightLine(said ?? { slot: null, waited: LETTER_RETURN_SECONDS }, dt, { width: el.offsetWidth, height: el.offsetHeight }, rect, cornerBoxes(rect, SAID_CLEAR), [...bodyBoxes(rect), ...warningBoxes(rect)], em);
+		el.style.visibility = said.slot === null ? 'hidden' : '';
+		if (said.at) el.style.translate = `${said.at.x}px ${said.at.y}px`;
 	}
 
 	/** A fighting lesson, which is up while the fight is on (#664). The panel's other lines stay at the foot. */
@@ -1347,7 +1359,7 @@ export function createHudSystem(): GameSystem {
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			placeSaid(realDt);
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
-			barks.captionsHeld = barks.captions.hidden || !saidPlace.shown || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
+			barks.captionsHeld = barks.captions.hidden || said?.slot === null || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();

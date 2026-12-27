@@ -32,7 +32,7 @@ const VIEWS = [
 
 async function fight(page: Page, view: { width: number; height: number }, textScale: number, room: string): Promise<void> {
 	await page.setViewportSize(view);
-	await bootGame(page, `fight-lines-${room}-${view.width}-${textScale}`, `room=${room}`);
+	await bootGame(page, `fight-lines-${room}-${view.width}-${textScale}`, `room=${room}&renderer=none`);
 	await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 	await page.waitForFunction(() => (window.__game as Hook).guardian !== null);
 	await page.evaluate(() => {
@@ -44,7 +44,7 @@ async function fight(page: Page, view: { width: number; height: number }, textSc
 	await page.waitForFunction(() => !['guard', 'friendly'].includes((window.__game as Hook).guardian!.state));
 }
 
-/** Twelve seconds of it, the heir running round the guardian, and a line said every four. */
+/** Some six hundred frames of it, the heir running round the guardian, and a line said every two hundred. */
 const watch = (page: Page) =>
 	page.evaluate(async () => {
 		const g = window.__game as Hook;
@@ -57,18 +57,16 @@ const watch = (page: Page) =>
 			return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 		};
 		const body = (at: { x: number; z: number }, half: number, height: number) => box([-half, half].flatMap((dx) => [0, height].map((y): [number, number, number] => [at.x + dx, y, at.z])));
-		const start = performance.now();
-		let said = -1;
-		for (let t = 0; t < 12; t = (performance.now() - start) / 1000) {
+		for (let i = 0; i < 600; i++) {
+			const t = i / 60;
 			g.do('healPlayer', 9);
 			// Round him, but never off the bridge.
 			const at = g.ctx.entities.player.position;
 			const to = { x: Math.max(-2, Math.min(2, g.guardian!.x + 2.5 * Math.sin(t * 1.3))), z: Math.max(-7, Math.min(7, g.guardian!.z + 2.5 * Math.cos(t * 1.3))) };
 			const far = Math.hypot(to.x - at.x, to.z - at.z);
 			g.move(far > 0.2 ? (to.x - at.x) / far : 0, far > 0.2 ? (to.z - at.z) / far : 0);
-			if (Math.floor(t / 4) > said) {
-				said = Math.floor(t / 4);
-				g.emit('bark:show', { id: `line-${said}`, text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x: g.guardian!.x, y: 3.9, z: g.guardian!.z }, durationMs: 3500, channel: 'bark' });
+			if (i % 200 === 0) {
+				g.emit('bark:show', { id: `line-${i}`, text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x: g.guardian!.x, y: 3.9, z: g.guardian!.z }, durationMs: 3500, channel: 'bark' });
 			}
 			await new Promise((r) => requestAnimationFrame(r));
 			const el = [...document.querySelectorAll<HTMLElement>('.hud-bark')].at(-1);
@@ -76,6 +74,7 @@ const watch = (page: Page) =>
 			if (!el) continue;
 			const rings = g.ctx.entities.warnings();
 			if (rings.length) seen.warned++;
+			// Out of sight for want of a place, or while it fades in.
 			if (getComputedStyle(el).visibility === 'hidden') {
 				seen.away++;
 				continue;
@@ -108,7 +107,7 @@ for (const view of VIEWS) {
 			// A frame of the camera's or the guardian's step is allowed.
 			for (const [what, frames] of Object.entries(seen.over)) expect(frames, `over the ${what}`).toBeLessThanOrEqual(seen.shown * 0.02);
 			expect(seen.off, seen.where).toBe(0);
-			expect(seen.shown).toBeGreaterThan(seen.away);
+			expect(seen.shown).toBeGreaterThan(seen.away * 9);
 		});
 	}
 }

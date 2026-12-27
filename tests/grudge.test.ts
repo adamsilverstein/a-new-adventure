@@ -143,6 +143,18 @@ describe('an enemy that felled an heir (#638)', () => {
 		expect([g.capes(), g.lingered.length]).toEqual([1, 0]);
 	});
 
+	it('has one of the room\'s own stand in for an ambusher (#614), which is gone by the next visit', async () => {
+		const g = await boot();
+		g.enter(DEN.id);
+		g.bus.emit('enemy:reinforce', { roomId: DEN.id, spawns: [{ id: 'danger-wave-1-1', kind: 'rusher', x: 3, z: 3 }] });
+		g.fall(`${DEN.id}:danger-wave-1-1`, 30);
+		expect(g.grudge()).toBeTruthy();
+		g.enter(DEN.id);
+		expect(RUSHERS.map((id) => `${DEN.id}:${id}`)).toContain(g.thief()[0]);
+		g.beat(g.thief()[0]!);
+		expect(g.loose()).toBe(30);
+	});
+
 	it('is the same after a reload', async () => {
 		const g = await boot();
 		g.enter(DEN.id);

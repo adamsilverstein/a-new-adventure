@@ -99,6 +99,8 @@ export interface Critter {
 
 /** One swarm's simulation state on the XZ plane. Pure data so it is unit-testable without Three. */
 export interface Swarm {
+	/** Goes for the heir from any distance: an ambush's. */
+	hunts?: boolean;
 	state: SwarmState;
 	/** Seconds left in the current timed state. */
 	timer: number;
@@ -254,7 +256,7 @@ export function stepSwarm(s: Swarm, dt: number, target: Vec2 | null, rand: () =>
 
 		case 'idle':
 			if (s.alarmed !== null) s.alarmed = Math.max(0, s.alarmed - dt);
-			if (target && (away <= SWARM.aggro || s.alarmed === 0)) {
+			if (target && (s.hunts || away <= SWARM.aggro || s.alarmed === 0)) {
 				s.alarmed = null;
 				s.state = 'circle';
 				s.cooldown = SWARM.firstCooldown;

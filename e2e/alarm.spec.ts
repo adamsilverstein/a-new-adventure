@@ -67,6 +67,8 @@ test('whoever hears shows a mark, and it goes away', async ({ page }) => {
 	// Stepped by hand until it shows: at a slow runner's frame rate, looking on from outside can miss it.
 	const seen = await page.evaluate(() => {
 		const g = window.__game as unknown as AlarmHook;
+		// The fight stands still between steps, so nobody else cries out while the mark runs its time.
+		g.ctx.time.speed = 0;
 		g.do('enterRoom', 'mushroom-ring');
 		g.step(50);
 		const foe = g.enemies.find((e) => e.id === 'mushroom-ring:ring-rusher-2')!;
@@ -80,5 +82,6 @@ test('whoever hears shows a mark, and it goes away', async ({ page }) => {
 		return marks.filter((m) => m.visible).length;
 	});
 	expect(seen).toBeGreaterThan(0);
-	await expect.poll(shown).toBe(0);
+	// 0.75 s, in drawn frames of a quarter second at most: a slow runner may need far longer for them than the usual five seconds.
+	await expect.poll(shown, { timeout: 30_000 }).toBe(0);
 });

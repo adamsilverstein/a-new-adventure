@@ -23,7 +23,7 @@ export const ALARM = {
 	flankRadius: 2.9,
 	/** Times its walking speed on the way round, still slower than the heir runs. At a walk the group arrived in a clump. */
 	hurry: 1.6,
-	/** Once a group is up: most of them winding up at once, and least time between two starting, so each can be read and dodged. */
+	/** Once a group is up, swarms aside: most of them winding up at once, and least time between two starting, so each can be read and dodged. */
 	together: 2,
 	turn: 0.45,
 	/** A caster's first shot after it joins. */

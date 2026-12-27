@@ -1142,7 +1142,6 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		group.add(obj);
 		const piece = kit.chest({ family: big, seed: seedOf(prop.id) });
 		obj.add(piece.group);
-		const lidPivot = piece.lid;
 		if (big) {
 			// The family's chest flies a banner, so it reads from across the square.
 			const pole = kit.flagpole();
@@ -1165,7 +1164,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		animators.push(() => {
 			const target = isOpen() ? 1 : 0;
 			lidOpen += (target - lidOpen) * 0.2;
-			lidPivot.rotation.x = -lidOpen * 1.9;
+			piece.open(lidOpen);
 		});
 		const id = `${roomId}:${prop.id}`;
 		unregister.push(

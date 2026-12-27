@@ -16,6 +16,8 @@ export const PIN_EDGE = { x: 0.86, y: 0.74, bottom: 0.74 };
  * window with a caption up, a pin overlapping the caption beats one sitting on the heir.
  */
 const BOTTOM_BAND_MIN = 0.45;
+/** An exit's arrow steps off the heir (`besideHeir`), so it may rise further and keep clear of a line at the foot. */
+export const EXIT_BAND_MIN = 0.08;
 /** Half a pin's height on screen plus a gap, normalised: how far above the HUD's top a pin's centre sits. */
 const PIN_CLEARANCE = 0.14;
 
@@ -23,10 +25,10 @@ const PIN_CLEARANCE = 0.14;
  * The bottom band for pins, from the top edge of the HUD's bottom stack (captions, notes, the
  * controls hint) in pixels from the top of a frame `height` pixels tall.
  */
-export function bottomBand(hudTop: number | null, height: number): number {
+export function bottomBand(hudTop: number | null, height: number, min = BOTTOM_BAND_MIN): number {
 	if (hudTop === null || height <= 0) return PIN_EDGE.bottom;
 	const ndc = 1 - (2 * hudTop) / height;
-	return Math.max(BOTTOM_BAND_MIN, Math.min(PIN_EDGE.bottom, -(ndc + PIN_CLEARANCE)));
+	return Math.max(min, Math.min(PIN_EDGE.bottom, -(ndc + PIN_CLEARANCE)));
 }
 /** A tell this far inside the frame is fully on screen, so its pin hides. */
 const ON_SCREEN = { x: 0.95, y: 0.92 };
@@ -153,6 +155,27 @@ function restack(pins: PinAt[], along: 'x' | 'y', start: number): void {
 	}
 }
 
+/** Whether a pin at `p`, `half` its size with a gap, sits on `b`. */
+export const sitsOn = (p: PinAt, half: { x: number; y: number }, b: ScreenBox): boolean => p.x + half.x > b.x0 && p.x - half.x < b.x1 && p.y + half.y > b.y0 && p.y - half.y < b.y1;
+
+/**
+ * Where a pin that sits on the heir goes: along its own edge to one side of `heir`, or null when neither side
+ * is `clear`. It keeps to `side`, where it stood last, so it doesn't
+ * hop about while the heir stands under it.
+ */
+export function besideHeir(at: PinAt, heir: ScreenBox, half: { x: number; y: number }, side: number, clear: (p: PinAt) => boolean): { at: PinAt; side: number } | null {
+	const upright = onSide(at);
+	const [low, high] = upright ? [heir.y0 - half.y, heir.y1 + half.y] : [heir.x0 - half.x, heir.x1 + half.x];
+	const nearer = (upright ? at.y : at.x) * 2 < low + high ? -1 : 1;
+	const first = side || nearer;
+	for (const s of [first, -first]) {
+		const to = s < 0 ? low : high;
+		const p = upright ? { ...at, y: to } : { ...at, x: to };
+		if (Math.abs(p.x) <= PIN_EDGE.x && Math.abs(p.y) <= PIN_EDGE.y && clear(p)) return { at: p, side: s };
+	}
+	return null;
+}
+
 export interface TellPin {
 	group: Group;
 	/**
@@ -160,8 +183,8 @@ export interface TellPin {
 	 * bottom band. The point is the pin's own, rewritten each frame.
 	 */
 	aim(camera: Camera, bottom?: number): PinAt | null;
-	/** Place the pin at a screen point from aim (after spreadPins), or hide it. */
-	place(at: PinAt | null, camera: Camera): void;
+	/** Place the pin at a screen point from aim (after spreadPins), or hide it. `height` is the screen's, in pixels. */
+	place(at: PinAt | null, camera: Camera, height?: number): void;
 	animate: Animator;
 }
 

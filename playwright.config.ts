@@ -22,6 +22,8 @@ export default defineConfig({
 	// waits carry no shorter limits of their own, so this is the one budget (#159). Timing checks use game time.
 	// CI's machines differ by nearly twice: the same passing test takes 33 s on one and 58 s on another.
 	timeout: process.env.CI ? 120_000 : 60_000,
+	// `expect` waits too: the heir may take longer than the default 5 s to get up where every frame is drawn in software.
+	expect: { timeout: process.env.CI ? 20_000 : 5_000 },
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

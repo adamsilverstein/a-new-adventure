@@ -9,6 +9,12 @@ type Hook = GameHook & {
 	juice: { fall: { on: boolean; slow: number; drained: number } };
 	ctx: { renderer: { info: { programs: { cacheKey: string; type: string }[] } }; time: { slow: number } };
 };
+type Duel = Omit<Hook, 'camera' | 'ctx'> & {
+	camera: { position: { x: number; y: number; z: number } };
+	cinematic: string | null;
+	guardian: { x: number; z: number } | null;
+	ctx: { entities: { player: { position: { x: number; z: number }; facing: { x: number; z: number }; object: { visible: boolean }; teleport(to: { x: number; y: number; z: number }): void } } };
+};
 declare global {
 	interface Window {
 		__manual(): void;
@@ -196,6 +202,78 @@ test('the next heir brings the colour back', async ({ page }) => {
 	expect((await colours(page)).coloured).toBeGreaterThan(0.3);
 	await expect(page.locator('.hud-tr')).toHaveCSS('opacity', '1');
 });
+
+for (const [room, guardian] of [
+	['guardian-glade', 'the stag'],
+	['ruined-bridge', 'the troll'],
+] as const) {
+	for (const [when, apart] of [
+		['in its entrance', null],
+		['beside it', 4],
+		// Where the framing that holds them both is half gone (camera/duel.ts).
+		['well away from it', 16],
+	] as const) {
+		test(`the camera comes to an heir killed by ${guardian} ${when}, and to the next one as ever`, async ({ page }) => {
+			await byHand(page);
+			await gotoGame(page, `/?seed=1&fresh=1&kingdom=fall-${room}-${apart}&renderer=none`);
+			await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
+			await takeOver(page);
+			const seen = await page.evaluate(
+				({ room, apart }) => {
+					const g = window.__game as unknown as Duel;
+					const heir = g.ctx.entities.player;
+					const title = () => document.querySelector('.guardian-title')!.checkVisibility();
+					/** The camera, from the middle of the body on the ground. */
+					const view = () => {
+						const { position: p, facing: f } = heir;
+						const c = g.camera.position;
+						return { up: c.y, across: Math.abs(c.x - p.x - f.x * 0.8), back: c.z - p.z - f.z * 0.8, shown: heir.object.visible, shot: g.cinematic, title: title() };
+					};
+					g.do('enterRoom', room);
+					// Left longer than this, the stag knocks a heir who stands there back out of the door.
+					window.__run(apart === null ? 90 : 240);
+					const before = { shot: g.cinematic, title: title() };
+					if (apart !== null) {
+						const { x, z } = g.guardian!;
+						heir.teleport({ x: x + Math.sqrt(Math.max(0, apart ** 2 - 11 ** 2)), y: 0, z: z + Math.min(apart, 11) });
+						window.__run(10);
+					}
+					const room0 = g.currentRoom;
+					g.do('damagePlayer', 99);
+					let jump = 0;
+					let last = { ...g.camera.position };
+					for (let i = 0; i < 70; i++) {
+						window.__run(1);
+						const c = g.camera.position;
+						jump = Math.max(jump, Math.hypot(c.x - last.x, c.y - last.y, c.z - last.z));
+						last = { ...c };
+					}
+					const fallen = view();
+					const cards = g.events.filter((e) => e === 'intro:finished').length;
+					for (let i = 0; i < 1200 && g.events.filter((e) => e === 'intro:finished').length === cards; i++) {
+						// A press every so often, to turn the card's pages.
+						if (i > 130 && i % 20 < 2) g.press('interact', i % 20 === 0);
+						window.__run(1);
+					}
+					window.__run(90);
+					return { room0, before, jump, fallen, next: { generation: g.generation, up: g.camera.position.y, shown: heir.object.visible, shot: g.cinematic, title: title() } };
+				},
+				{ room, apart },
+			);
+			expect(seen.before).toEqual(apart === null ? { shot: 'guardian-entrance', title: true } : { shot: null, title: false });
+			expect(seen.room0).toBe(room);
+			expect(seen.fallen).toMatchObject({ shown: true, shot: null, title: false });
+			// 6 m off, 52 degrees down.
+			expect(Math.abs(seen.fallen.up - 4.73)).toBeLessThan(0.3);
+			expect(seen.fallen.across).toBeLessThan(0.3);
+			expect(Math.abs(seen.fallen.back - 4.29)).toBeLessThan(0.3);
+			// One move, with no cut in it.
+			expect(seen.jump).toBeLessThan(1.5);
+			expect(seen.next).toMatchObject({ generation: 2, shown: true, shot: null, title: false });
+			expect(Math.abs(seen.next.up - 13)).toBeLessThan(0.3);
+		});
+	}
+}
 
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true, isMobile: true, viewport: { width: 844, height: 390 } });

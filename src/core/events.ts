@@ -4,7 +4,7 @@ import type { InputDevice } from './input/input';
 import type { Settings } from './settings';
 
 /** Events a life may hold that aren't on the map (#588). */
-export type SurpriseKind = 'ambush' | 'ebb' | 'traveller';
+export type SurpriseKind = 'ambush' | 'ebb' | 'traveller' | 'runaway';
 
 /**
  * The shared event catalogue. Every cross-system message is declared here, up
@@ -119,19 +119,21 @@ export interface GameEvents {
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
 	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
-	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. */
-	'river:drained': { roomId: RoomId; drained: boolean };
+	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. `gold`: the sources of the coins on `bed` that are the river's own, and go with it; loot/ keeps all others for the family. */
+	'river:drained': { roomId: RoomId; drained: boolean; bed?: { x0: number; x1: number; z0: number; z1: number }; gold?: readonly string[] };
 
 	// Loot, bank, relics (owner: loot/)
 	/** Request: `value` coins fall here, for the heir to pick up. */
 	'loot:give': { value: number; position: Vec3; sourceId: string };
 	/** Request: lay coins down, each pile where it is, or throw it to land about `to`. `settle`: seconds before they fly to the heir. */
 	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number; to?: { x: number; z: number } }[]; settle: number };
-	/** Request: whatever coins lie in here are gone for good. */
+	/** Request: the river takes this stretch of its bed back. Its own coins there (see `river:drained`) are gone for good, and all others are left on the bank. */
 	'loot:wash': { x0: number; x1: number; z0: number; z1: number };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };
+	/** The family gave coins from its bank to the village (#700). `given` is all it has given, `landMs` when the coins get there. */
+	'village:given': { amount: number; given: number; landMs: number };
 	/** Request: put the pouch and any loose coins in the bank, wherever the heir stands. loot/ answers with loot:banked if there were any. */
 	'bank:request': Record<string, never>;
 	'relic:dropped': { relicId: string; roomId: RoomId; position: Vec3; coins: number };
@@ -165,6 +167,10 @@ export interface GameEvents {
 	'guardian:encountered': { guardianId: string; roomId: RoomId; disposition: GuardianDisposition; generation: number };
 	/** A fight with a guardian starts or ends: from its first move against the heir until it is settled or the heir leaves. A troll on guard, or a friend, is no fight. */
 	'guardian:fighting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** The Old Stag has gone into the trees to charge out of the dark, or its light is back: world/ puts the arrows to the doors away meanwhile. */
+	'guardian:hunting': { guardianId: string; roomId: RoomId; on: boolean };
+	/** Something is in the trees here. A request: world/ shakes those round the point. */
+	'trees:shake': { roomId: RoomId; x: number; z: number; durationMs: number };
 	/** Low on health, the guardian stops fighting. The heir may walk away (spare) or strike (slay). `facing`: the way its head lies, a unit vector. */
 	'guardian:yielded': { guardianId: string; roomId: RoomId; position: Vec3; facing?: Vec3 };
 	/** `seal`: the seal this guardian keeps, and whether it was already broken when the encounter ended (hud/'s "the way is open"). */

@@ -78,6 +78,10 @@ const SHALLOWS_DEPTH = 0.06;
 const MILL_WHEEL_SPEED = 0.6;
 
 /** A plank's id: its block id, or its place for an unnamed one. */
+/** How long the chest's picture hangs over the door back, and how long it takes to come and go. */
+const CHEST_PIN_SECONDS = 4;
+const CHEST_PIN_EASE = 0.25;
+
 export const plankId = (b: BlockDef): string => b.id ?? `plank:${b.x}:${b.z}`;
 
 /** A door tell's caption shows while the heir is this close to the door, metres. */
@@ -177,6 +181,8 @@ export interface BuiltRoom {
 	shutDoors(shut: boolean, still?: boolean): void;
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
+	/** Hang the picture of the family's chest over this door for a moment: it was left shut (#726). */
+	remind(doorId: string): void;
 	/** Show the family house mended this far, with this many of its lights lit (#700), and the sign where the next coins go. */
 	mendHouse(step: number, lit: number, next: VillageProjectId | null): void;
 	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
@@ -1517,6 +1523,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	const water = currents.length ? stream({ w: width, d: depth, water: currents, banks, posts: [...inWater.posts, ...standing], stones: inWater.stones }) : null;
 	let goal: { pin: GoalPin; doorId: string | null; spawn: boolean } | null = null;
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
+	/** The chest left shut, until `until` on this room's clock; it starts on the first frame drawn. */
+	let chest: { pin: GoalPin; until: number | null } | null = null;
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
 	/** The screen's height in pixels, read with the boxes. */
@@ -1584,6 +1592,24 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		}
 		foe.pin.group.scale.setScalar(foeSize(goalFrame, at?.windingUp ?? false));
 		foe.pin.place(foeAt, ctx.camera);
+	}
+
+	/** Over the door the heir came in by, or at the edge with an arrow to it. */
+	function drawChest(t: number, hide: boolean, bottom: number): void {
+		if (!chest) return;
+		if (hide) return chest.pin.place(null, ctx.camera);
+		chest.until ??= t + CHEST_PIN_SECONDS;
+		const at = clearSpot(chest.pin.aim(ctx.camera), taken(), bottom);
+		if (t >= chest.until) {
+			chest.pin.dispose();
+			chest = null;
+			return;
+		}
+		chest.pin.animate(t);
+		// It grows in and shrinks away.
+		const age = CHEST_PIN_SECONDS - (chest.until - t);
+		chest.pin.group.scale.setScalar(Math.min(1, age / CHEST_PIN_EASE, (chest.until - t) / CHEST_PIN_EASE) * foeSize(pinFrame.height || ctx.overlay.clientHeight, false));
+		chest.pin.place(at, ctx.camera);
 	}
 
 	/** Drawn last, so it steps round the other pins rather than moving them. */
@@ -1658,6 +1684,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			goalBoxesAt = -Infinity;
 		},
 		mendHouse: (step, lit, next) => mendHouse(step, lit, next),
+		remind(doorId) {
+			const door = def.doors.find((d) => d.id === doorId);
+			if (!door || chest) return;
+			const at = doorPosition(def, door);
+			chest = { pin: buildGoalPin(mats, { x: at.x, y: 2.2, z: at.z }, 'chest'), until: null };
+			group.add(chest.pin.group);
+		},
 		oppose(now) {
 			foe?.pin.dispose();
 			foe = foeAt = null;
@@ -1707,6 +1740,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;
 			foe?.pin.animate(t);
 			drawFoe(hide || choosing, bottom);
+			drawChest(t, hide || choosing, bottom);
 			drawGoal(hide || choosing, bottom);
 		},
 		dispose() {

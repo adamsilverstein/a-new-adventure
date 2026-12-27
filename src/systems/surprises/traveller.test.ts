@@ -196,6 +196,25 @@ describe('the wounded traveller', () => {
 		expect(g.log).toHaveLength(2);
 	});
 
+	it('keeps their thanks until the ancestor’s letter has been read (#726)', () => {
+		const g = setup();
+		const prompt = g.find();
+		g.run(1);
+		prompt.interact();
+		g.next('Edda');
+		g.log.length = 0;
+		g.enter(START_ROOM);
+		g.stand(TRAVELLER.home);
+		g.bus.emit('doorstep:stage', { stage: 'letter' });
+		g.run(2);
+		g.bus.emit('doorstep:stage', { stage: 'line' });
+		g.run(2);
+		expect(g.log).toEqual([]);
+		g.bus.emit('doorstep:stage', { stage: null });
+		g.run(2);
+		expect(g.log).toHaveLength(2);
+	});
+
 	it('leaves a cairn where nobody stopped, with one line and no purse', () => {
 		const g = setup();
 		g.find();

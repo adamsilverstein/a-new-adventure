@@ -63,6 +63,9 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 	/** Seconds the room has been still. */
 	let still = 0;
 	let asks = 0;
+	/** The ancestor's letter, or the line after it, is still being read. */
+	let reading = false;
+	ctx.bus.on('doorstep:stage', ({ stage }) => void (reading = stage === 'letter' || stage === 'line'));
 
 	const record = (): TravellerRecord | null => slice().traveller ?? null;
 	const generation = () => ctx.kingdom.get().generation;
@@ -223,7 +226,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 			ctx.kingdom.save();
 			return say('traveller.cairn', h.at, 1.6, 3600, false);
 		}
-		if (!near(h.at, TRAVELLER.greet)) return;
+		if (reading || !near(h.at, TRAVELLER.greet)) return;
 		h.said = true;
 		r.repaid = generation();
 		say('traveller.purse', h.at, 2.2, 5000, true, { name: r.heir });

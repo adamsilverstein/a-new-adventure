@@ -1,6 +1,8 @@
 import type { Page } from '@playwright/test';
-import { expect, test, type GameHook } from './game';
+import { expect, noPixels, test, type GameHook } from './game';
 import { bootHeld as boot } from './held-clock';
+
+test.beforeEach(({ page }) => noPixels(page));
 
 /**
  * How the guardians come on (#635). `skipIntro` skips these too, so this spec passes the title and the card itself.

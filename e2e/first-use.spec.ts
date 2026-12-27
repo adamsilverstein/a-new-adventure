@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { newKingdom } from '../src/core/kingdom';
-import { expect, gotoGame, test, type GameHook } from './game';
+import { expect, gotoGame, noPixels, test, type GameHook } from './game';
 
 /**
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
@@ -60,12 +60,12 @@ declare global {
 }
 
 /**
- * Frames come only when the test asks, so a slow machine draws the same ones. The renderer does all its work but the
- * last step: no pixels are filled, which took CI, drawing in software, over a minute a test. Shaders are built the same.
+ * Frames come only when the test asks, so a slow machine draws the same ones. No pixels are filled (`noPixels`), which
+ * took CI over a minute a test. Shaders are built the same.
  */
 async function boot(page: Page, kingdom: string, room: string): Promise<void> {
+	await noPixels(page);
 	await page.addInitScript(() => {
-		for (const draw of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced'] as const) WebGL2RenderingContext.prototype[draw] = () => {};
 		const real = window.requestAnimationFrame.bind(window);
 		let queue: FrameRequestCallback[] = [];
 		let manual = false;

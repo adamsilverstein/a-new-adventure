@@ -1,3 +1,4 @@
+import { ATMOSPHERE } from '@art/look/atmosphere';
 import { AdditiveBlending, Color, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, PlaneGeometry, type Scene } from 'three';
 import type { Vec3 } from '@core/types';
 
@@ -11,6 +12,8 @@ const FADE_S = 1.2;
 const STRENGTH = 0.75;
 /** Redder than the fire: added to grass, it comes out as firelight and not as lime. */
 const LIGHT = 0xff4a12;
+/** Times that where the painted light is on (#573): it is added before the tone map there, where the red alone would show. */
+const PAINTED = [2.6, 12, 12] as const;
 
 /** A plane that is bright at one end and gone at the other and at its sides. */
 function fan(width: number, length: number): PlaneGeometry {
@@ -47,6 +50,8 @@ export function createHomeGlow(scene: Scene, door: Vec3): HomeGlow {
 			t += realDt;
 			level = Math.min(1, Math.max(0, level + (lit ? realDt : -realDt) / FADE_S));
 			root.visible = level > 0;
+			if (ATMOSPHERE.atmPost.value > 0) mat.color.setRGB(...PAINTED);
+			else mat.color.setRGB(1, 1, 1);
 			mat.opacity = level * STRENGTH * (1 + 0.08 * Math.sin(t * 5.3) + 0.05 * Math.sin(t * 11.7));
 		},
 		dispose() {

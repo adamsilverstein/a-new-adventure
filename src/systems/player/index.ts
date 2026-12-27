@@ -52,6 +52,8 @@ export function createPlayerSystem(): GameSystem {
 	const mouseAim = new MouseAim();
 	const held = new HeldAttack();
 	const rebasePointer = () => mouseAim.rebase();
+	/** `handle.lift` as drawn. */
+	let lift = 0;
 	let interactTarget: Interactable | null = null;
 	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
 	const back = new Vector3();
@@ -77,10 +79,12 @@ export function createPlayerSystem(): GameSystem {
 			curr.copy(root.position);
 			collider?.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
 			motor.reset();
+			thrownFor = 0;
 			held.stop();
 			handle.velocity.set(0, 0, 0);
 			handle.dashing = false;
 		},
+		lieDown: () => drop(),
 		applyImpulse(impulse: Vec3) {
 			stride.stop();
 			motor.push({ x: impulse.x, z: impulse.z });
@@ -180,6 +184,7 @@ export function createPlayerSystem(): GameSystem {
 	}
 
 	function nearestInteractable(): Interactable | null {
+		if (ctx.entities.hurried) return null;
 		const here = root.position;
 		let best: Interactable | null = null;
 		let bestD = Infinity;
@@ -409,6 +414,9 @@ export function createPlayerSystem(): GameSystem {
 		frame(alpha, realDt) {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
 			offset.lerpVectors(prev, curr, alpha).sub(root.position);
+			// Eased, so a step down onto uneven ground isn't a jolt.
+			lift += ((handle.lift ?? 0) - lift) * (1 - Math.exp(-22 * realDt));
+			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
 			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);

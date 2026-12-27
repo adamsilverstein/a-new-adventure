@@ -172,7 +172,7 @@ for (const view of VIEWS) {
 				g.ctx.run.pouch = 60;
 				g.ctx.entities.player.teleport({ x: 9.3, y: 0, z: 2 });
 				g.step(2);
-				g.emit('player:damaged', { hearts: 2, amount: 1, position: { x: 9.3, y: 0, z: 2 } });
+				g.emit('player:damaged', { hearts: 2, amount: 1, maxHearts: 3, sourceId: 'weir:caster', position: { x: 9.3, y: 0, z: 2 } });
 			});
 			// A caster on the islet may land a hit of its own and spill a second line: each one must read in full.
 			// Read as soon as a frame has placed them, before any fades out.

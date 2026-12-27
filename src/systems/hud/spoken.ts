@@ -71,6 +71,12 @@ export class SpokenLines {
 		this.say(text);
 	}
 
+	/** Nothing can be used any more: a prompt still waiting names what is gone. */
+	dropPrompt(): void {
+		this.waiting = this.waiting.filter((w) => w.kind !== 'prompt');
+		if (this.next?.kind === 'prompt') this.next = null;
+	}
+
 	/** The heir did what the lesson on `topic` says, or it is too late to: stop teaching it and give its place to what comes next. */
 	learned(topic: string): void {
 		this.waiting = this.waiting.filter((w) => w.topic !== topic);

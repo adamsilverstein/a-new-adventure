@@ -104,8 +104,8 @@ export interface GameEvents {
 	/** Request (owner: settings/): lead the heir to this door, prop or guardian's spawn in the room they are in, or null to stop. world/ draws the star (#571). */
 	'goal:point': { target: { doorId: string } | { propId: string } | { spawnId: string } | null };
 
-	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. */
-	'doors:shut': { roomId: RoomId; shut: boolean };
+	/** Request: slam every open door of the room the heir is in, or open them again. world/ also opens them when the heir leaves. `line`: what they answer meanwhile, as a string id. */
+	'doors:shut': { roomId: RoomId; shut: boolean; line?: string };
 
 	// Surprises (owner: surprises/, ebb/)
 	/** Something is about to happen here, in `seconds`: a moment to be afraid in. It may still come to nothing, if the heir leaves. world/ leans the grass in. */
@@ -116,8 +116,14 @@ export interface GameEvents {
 	'surprise:started': { event: SurpriseKind; roomId: RoomId; generation: number };
 	/** `won`: the heir saw it through, rather than leaving, dying or outlasting it. */
 	'surprise:ended': { event: SurpriseKind; roomId: RoomId; generation: number; won: boolean };
+	/** Request (owner: ebb/): the river in this room has run out, or is back. world/ lets the heir walk its bed meanwhile. */
+	'river:drained': { roomId: RoomId; drained: boolean };
 
 	// Loot, bank, relics (owner: loot/)
+	/** Request: lay coins down, each pile where it is, or throw it to land about `to`. `settle`: seconds before they fly to the heir. */
+	'loot:strew': { sourceId: string; piles: { position: Vec3; value: number; to?: { x: number; z: number } }[]; settle: number };
+	/** Request: whatever coins lie in here are gone for good. */
+	'loot:wash': { x0: number; x1: number; z0: number; z1: number };
 	'loot:dropped': { dropId: string; position: Vec3; value: number; sourceId: string };
 	'loot:picked': { dropId: string; value: number; pouch: number; position: Vec3 };
 	'loot:banked': { amount: number; bankTotal: number };

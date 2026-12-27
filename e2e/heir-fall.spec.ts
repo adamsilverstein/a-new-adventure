@@ -60,7 +60,8 @@ const takeOver = (page: Page) =>
 
 /** Share of the picture that has colour in it, and how many pixels are the family's red. */
 async function colours(page: Page): Promise<{ coloured: number; red: number }> {
-	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	// Without hud/ over it: a place line's cream box is colour too, and on a slow machine it is still up.
+	const shot = (await page.locator('canvas').first().screenshot({ style: '#hud { opacity: 0 !important; }' })).toString('base64');
 	return page.evaluate(async (src) => {
 		const img = new Image();
 		img.src = `data:image/png;base64,${src}`;
@@ -69,7 +70,7 @@ async function colours(page: Page): Promise<{ coloured: number; red: number }> {
 		[c.width, c.height] = [img.width, img.height];
 		const g = c.getContext('2d')!;
 		g.drawImage(img, 0, 0);
-		// The middle of the picture: hud/ keeps its colours, and it sits along the edges.
+		// The middle of the picture, where the heir is.
 		const [w, h] = [img.width, Math.round(img.height * 0.7)];
 		const { data } = g.getImageData(0, Math.round(img.height * 0.25), w, h);
 		let coloured = 0;

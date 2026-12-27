@@ -5,6 +5,7 @@ import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
+import { nameplateBox } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
@@ -1488,6 +1489,9 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 					readGoalBoxes();
 					for (let i = 0; i < pins.length; i++) if (goalBoxes.some((b) => aims[i] && covers(aims[i]!, b))) aims[i] = null;
 				}
+				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
+				const name = nameplateBox(ctx.camera);
+				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
 				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
 			}
 			goal?.pin.animate(t);

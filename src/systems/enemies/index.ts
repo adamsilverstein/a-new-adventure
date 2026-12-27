@@ -259,9 +259,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	function drape(cape: Mesh): void {
 		loose?.dispose();
-		loose = new LooseCape(cape);
+		const busy = othersUp();
+		loose = new LooseCape(cape, busy);
 		ctx.scene.add(cape);
-		ctx.time.linger(CAPE_MOMENT);
+		if (!busy) ctx.time.linger(CAPE_MOMENT);
 	}
 
 	/** The one with the cape is beaten: the grudge is over, and what it took comes back. */
@@ -334,6 +335,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const { brain: b } of enemies.values()) if (b.kind !== 'tank' && !RESTING.has(b.state)) return true;
 		for (const { swarm: s } of swarms.values()) if (s.alarmed === null && s.state !== 'idle' && s.state !== 'spawning') return true;
 		return false;
+	}
+
+	/** Whether the heir still has a fight on, or one about to start: a tank counts, and whoever has heard and will join. */
+	function othersUp(): boolean {
+		if (fighting() || (!watchful && alarm.pending)) return true;
+		for (const { brain: b } of enemies.values()) if (b.state !== 'idle' && b.state !== 'spawning' && !(watchful && b.state === 'alarmed')) return true;
+		return !watchful && [...swarms.values()].some((g) => g.swarm.alarmed !== null);
 	}
 
 	/** Those that heard hold still, unless the heir comes as near as would have woken them anyway. */
@@ -910,7 +918,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1, frozen);
-				e.thief?.frame(realDt, heir && Math.hypot(b.x - heir.x, b.z - heir.z));
+				e.thief?.frame(realDt, heir && Math.hypot(b.x - heir.x, b.z - heir.z), ctx.camera);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;

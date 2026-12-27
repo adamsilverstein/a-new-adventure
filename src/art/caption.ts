@@ -1,4 +1,7 @@
-import { CanvasTexture, Sprite, SpriteMaterial } from 'three';
+import { CanvasTexture, SRGBColorSpace, Sprite, SpriteMaterial } from 'three';
+
+const NAMES = "'Family Names', Georgia, serif";
+const TEXT = "'Family Text', system-ui, sans-serif";
 
 /** Text on a canvas sprite. Null outside a DOM (unit tests). */
 export function labelSprite(lines: string[]): Sprite | null {
@@ -23,6 +26,49 @@ export function labelSprite(lines: string[]): Sprite | null {
 	sprite.scale.set(2.4, 0.75, 1);
 	sprite.renderOrder = 10;
 	// A caption, not geometry: keep it out of others' raycasts.
+	sprite.raycast = () => {};
+	return sprite;
+}
+
+/**
+ * A name over someone's head with a line under it, lettered as the HUD letters a guardian: the name in gold
+ * blackletter, both edged with night so they need no plate. Null outside a DOM (unit tests).
+ */
+export function nameSprite(name: string, line: string): Sprite | null {
+	if (typeof document === 'undefined') return null;
+	const canvas = document.createElement('canvas');
+	canvas.width = 640;
+	canvas.height = 176;
+	const g = canvas.getContext('2d');
+	if (!g) return null;
+	const map = new CanvasTexture(canvas);
+	map.colorSpace = SRGBColorSpace;
+	const write = (text: string, font: (px: number) => string, size: number, y: number, colour: string) => {
+		g.font = font(size);
+		const room = canvas.width - 32;
+		g.font = font(Math.floor(size * Math.min(1, room / g.measureText(text).width)));
+		g.lineWidth = size * 0.22;
+		g.strokeText(text, canvas.width / 2, y);
+		g.fillStyle = colour;
+		g.fillText(text, canvas.width / 2, y);
+	};
+	const draw = () => {
+		g.clearRect(0, 0, canvas.width, canvas.height);
+		g.textAlign = 'center';
+		g.textBaseline = 'middle';
+		g.lineJoin = 'round';
+		g.strokeStyle = '#110d1a';
+		write(name, (px) => `400 ${px}px ${NAMES}`, 92, 60, '#ffcc55');
+		write(line, (px) => `700 ${px}px ${TEXT}`, 46, 136, '#ffeedd');
+		map.needsUpdate = true;
+	};
+	draw();
+	// A canvas doesn't redraw itself when a font arrives.
+	const fonts = ["400 1em 'Family Names'", "700 1em 'Family Text'"];
+	if (document.fonts && !fonts.every((f) => document.fonts.check(f))) void Promise.all(fonts.map((f) => document.fonts.load(f))).then(draw, () => {});
+	const sprite = new Sprite(new SpriteMaterial({ map, depthTest: false, transparent: true, toneMapped: false, fog: false }));
+	sprite.scale.set(3.6, 0.99, 1);
+	sprite.renderOrder = 10;
 	sprite.raycast = () => {};
 	return sprite;
 }

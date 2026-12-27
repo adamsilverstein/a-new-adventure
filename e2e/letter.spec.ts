@@ -11,7 +11,7 @@ type Hook = GameHook & {
 	generation: number;
 	hud: { note: string | null; item: string | null; noteLeft: number };
 	kingdom: { inheritedChest: { note: { text: string; short: string; author: string } } };
-	ctx: { camera: { updateMatrixWorld(): void }; entities: { player: { controllable: boolean; position: { x: number; z: number }; teleport(p: object): void } } };
+	ctx: { input: { device: string }; camera: { updateMatrixWorld(): void }; entities: { player: { controllable: boolean; position: { x: number; z: number }; teleport(p: object): void } } };
 };
 /** 20 words, the longest a letter runs to. */
 const LETTER = 'I fell on the stepping stones. In the woodcutter camp, fire drove the woodcutters out. Their path is still open.';
@@ -48,6 +48,28 @@ test('is gone after five seconds, and at once when the heir leaves the room', as
 	});
 	expect(left).toEqual({ before: LETTER, after: null });
 });
+
+for (const [view, scale] of [[{ width: 844, height: 390 }, 1], [{ width: 1280, height: 720 }, 2]] as const) {
+	test(`with a keyboard at ${view.width}x${view.height} and ${scale * 100}% text a place line waits for it`, async ({ page }) => {
+		await page.setViewportSize(view);
+		await boot(page, `letter-keyboard-${view.width}`, scale);
+		// Read in one go: the letter is up for five seconds, which a slow machine can spend between two calls.
+		const up = await page.evaluate(async (text) => {
+			const g = window.__game as unknown as Hook;
+			const look = async () => {
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				return { device: g.ctx.input.device, letter: g.hud.note !== null, line: document.querySelector('.hud-captions')!.getBoundingClientRect().height > 0 };
+			};
+			g.emit('bark:show', { id: 'place-test', text: 'The old waystone hums.', speaker: null, position: null, durationMs: 9000, channel: 'bark' });
+			const before = await look();
+			g.emit('note:shown', { text, author: 'Bryn' });
+			return { before, during: await look() };
+		}, LETTER);
+		expect(up).toEqual({ before: { device: 'keyboard', letter: false, line: true }, during: { device: 'keyboard', letter: true, line: false } });
+		// Its time was untouched, so it is still there to be read afterwards.
+		await expect(page.locator('.hud-captions')).toBeVisible({ timeout: 10_000 });
+	});
+}
 
 test.describe('on a phone', () => {
 	test.use({ hasTouch: true });

@@ -89,7 +89,7 @@ test.describe('hud', () => {
 
 	test('at 200% text the ancestor note stays clear of the spell glyph (#127)', async ({ page }) => {
 		await bootGame(page, 'hud-note-200', 'renderer=none');
-		const { note, spell } = await page.evaluate(async () => {
+		const { note, spell, seen } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; do(a: string, ...args: unknown[]): unknown };
 			hook.do('setSettings', { textScale: 2 });
 			const ember = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
@@ -102,8 +102,10 @@ test.describe('hud', () => {
 				const { x, y, width, height } = document.querySelector(sel)!.getBoundingClientRect();
 				return { x, y, width, height };
 			};
-			return { note: box('.hud-note'), spell: box('.hud-spell') };
+			return { note: box('.hud-note'), spell: box('.hud-spell'), seen: getComputedStyle(document.querySelector('.hud-note')!).visibility };
 		});
+		// Out of sight it still has a box (#634), and one that nobody sees proves nothing.
+		expect(seen, 'the note is in sight').toBe('visible');
 		expect(note.height, 'the note is up').toBeGreaterThan(0);
 		expect(spell.height, 'the glyph is up').toBeGreaterThan(0);
 		const overlap = note.x < spell.x + spell.width && spell.x < note.x + note.width && note.y < spell.y + spell.height && spell.y < note.y + note.height;

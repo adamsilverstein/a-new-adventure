@@ -23,6 +23,7 @@ import { WARNING_ORDER } from '@art/strokes';
 import type { BrainState } from './brain';
 import type { EntrancePose } from './entrance';
 import { fallAt, type Side } from './fall';
+import { createHuntMarks, type HuntPose } from './hunt-view';
 import { createLids, lidGeometry, type LidShape } from './lids';
 import { createMercy, MERCY_MOTION } from './mercy';
 import type { TrollState } from './troll';
@@ -82,6 +83,8 @@ export interface GuardianView {
 	/** Per rendered frame: pose follows the brain's state; `tell` is 0..1 through a wind-up. */
 	animate(realDt: number, state: BrainState | TrollState, tell: number | null, speed: number): void;
 	flash(): void;
+	/** Its charges out of the trees (hunt.ts), or null outside them. */
+	hunt?(pose: HuntPose | null): void;
 	/** The pose of its entrance (entrance.ts), over whatever its state would hold, or null once it is over. */
 	enter(pose: EntrancePose | null): void;
 	/** Which way it will go over when it falls. */
@@ -148,6 +151,11 @@ export function createGuardianView(form: StagForm): GuardianView {
 	const head = joint(neck, DEER.head, model.head);
 	joint(head, [0, 0, 0], model.glow, antlerMat);
 	const lids = createLids(head, (lidsOf[form] ??= lidGeometry(LIDS[form])), LIDS[form], hide);
+
+	const marks = createHuntMarks(group, head, 1);
+	let hunt: HuntPose | null = null;
+	/** How dark it is, as a shape in the trees. */
+	let dark = 0;
 
 	const shadow = new Mesh(shadowGeometry, SHADOW);
 	shadow.rotation.x = -Math.PI / 2;
@@ -250,10 +258,12 @@ export function createGuardianView(form: StagForm): GuardianView {
 			let tLean = 0;
 			let tKneel = 0;
 			let tWarm = 0;
-			if (state === 'charge-tell') {
-				tPitch = 1.1;
+			if (state === 'charge-tell' || (state === 'lurk-tell' && hunt?.locked)) {
+				tPitch = state === 'lurk-tell' ? 0.7 : 1.1;
 				tLean = 0.12;
-			} else if (state === 'charge') {
+			} else if (state === 'bound') {
+				tPitch = -0.2;
+			} else if (state === 'charge' || state === 'rush') {
 				tPitch = 1.2;
 				tLean = 0.18;
 			} else if (state === 'sweep-tell') {
@@ -262,7 +272,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			} else if (state === 'sweep') {
 				tPitch = 0.6;
 				tYaw = -1;
-			} else if (state === 'dazed') {
+			} else if (state === 'dazed' || state === 'skid') {
 				tPitch = 0.5 + Math.sin(clock * 6) * 0.2;
 				tYaw = Math.sin(clock * 4) * 0.3;
 			} else if (state === 'kneel') {
@@ -304,7 +314,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			torso.position.y = DEER.torso - kneel * 0.72;
 
 			// Legs: a walk cycle scaled by speed, a gallop in a charge, a paw in a charge tell, folded when kneeling.
-			const gallop = state === 'charge';
+			const gallop = state === 'charge' || state === 'rush' || state === 'bound';
 			const stride = gallop ? 0.9 : Math.min(1, speed / 3) * 0.45;
 			const rate = gallop ? 16 : 7;
 			legs.forEach((hip, i) => {
@@ -326,8 +336,8 @@ export function createGuardianView(form: StagForm): GuardianView {
 			mercy.animate(realDt, state === 'kneel', 2.5 * s);
 
 			// Telegraph: red pulse, a closing ring, all on top of the pose.
-			ring.visible = tell !== null;
-			if (tell !== null) {
+			ring.visible = tell !== null && !hunt;
+			if (ring.visible && tell !== null) {
 				ring.position.z = 0;
 				ring.scale.setScalar(1.6 * s + (1 - tell) * 1.6);
 				if (state === 'sweep-tell') placeSweepRing(ring, FORMS[form].sweep, tell);
@@ -335,7 +345,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			if (flashLeft > 0) {
 				hide.emissive.setHex(FLASH_WHITE);
 				hide.emissiveIntensity = 1;
-			} else if (tell !== null) {
+			} else if (tell !== null && !hunt) {
 				hide.emissive.setHex(TELL_RED);
 				hide.emissiveIntensity = 0.25 + 0.35 * Math.abs(Math.sin(tell * tell * 18));
 			} else {
@@ -347,7 +357,12 @@ export function createGuardianView(form: StagForm): GuardianView {
 			antlerMat.emissiveIntensity = 0.35 + warm * 0.6 + (state === 'kneel' ? Math.sin(clock * 2) * 0.15 : 0);
 			if (entering) antlerMat.emissiveIntensity = 0.35 + entering.flare * 2.4;
 			antlerMat.emissiveIntensity *= light;
-			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen';
+			dark = ease(dark, hunt?.hidden ? 1 : 0, state === 'rush' ? 20 : 7, realDt);
+			hide.color.setScalar(1 - 0.93 * dark);
+			antlerMat.color.setScalar(1 - 0.93 * dark);
+			antlerMat.emissiveIntensity *= 1 - 0.8 * dark;
+			marks.animate(realDt, hunt, MERCY_MOTION.still);
+			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen' && !hunt?.hidden;
 			for (const o of outlines) o.visible = showOutline;
 			// From its first frame, unlit, so its shader is built before the shot is under way.
 			if (entering && form === 'fawn') shade ??= raiseShade();
@@ -359,14 +374,14 @@ export function createGuardianView(form: StagForm): GuardianView {
 				shade.neck.rotation.x = 0.15 + 0.8 * (1 - up);
 			}
 
-			stars.visible = state === 'dazed' || unseen > 0;
-			stars.scale.setScalar(state === 'dazed' ? 1 : 0);
+			stars.visible = state === 'dazed' || state === 'skid' || unseen > 0;
+			stars.scale.setScalar(state === 'dazed' || state === 'skid' ? 1 : 0);
 			unseen = Math.max(0, unseen - 1);
 			stars.rotation.y = clock * 5;
 
 			// Over on its side, its flank on the grass and not its middle in it.
 			pose.rotation.z = side * roll * (Math.PI / 2) * 0.94;
-			pose.position.y = roll * 0.3 * s;
+			pose.position.y = roll * 0.3 * s + (hunt?.lift ?? 0);
 			// Under where it lies.
 			shadow.scale.x = 0.8 * s;
 			shadow.position.x = -0.92 * side * roll * s;
@@ -387,6 +402,9 @@ export function createGuardianView(form: StagForm): GuardianView {
 		flash() {
 			flashLeft = 0.09;
 		},
+		hunt(pose) {
+			hunt = pose;
+		},
 		enter(pose) {
 			entering = pose;
 		},
@@ -397,6 +415,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			hide.dispose();
 			antlerMat.dispose();
 			mercy.dispose();
+			marks.dispose();
 			shade?.light.dispose();
 		},
 	};

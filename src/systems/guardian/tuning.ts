@@ -69,6 +69,28 @@ export interface FormTuning {
 	knockback: number;
 	/** Share of incoming knockback it actually moves: it is heavy. */
 	knockScale: number;
+	/** Its second half (hunt.ts): once, it breaks off and charges out of the trees. */
+	hunt?: HuntTuning;
+}
+
+export interface HuntTuning {
+	/** Share of its health it breaks off at. The blow that takes it there takes no more. */
+	at: number;
+	/** Speed of the bound into the trees. */
+	boundSpeed: number;
+	/** Seconds in the dark before the first warning, and before the next. */
+	hush: readonly number[];
+	/** Each charge's warning, in order; there are as many charges. The aim is fixed for the last `lock` seconds. */
+	tells: readonly number[];
+	lock: number;
+	speed: number;
+	/** How far past the heir it runs. */
+	past: number;
+	/** Hearts a charge costs. */
+	damage: number;
+	/** Seconds it lies open after each charge that missed, and after one that hit. */
+	open: readonly number[];
+	openHit: readonly number[];
 }
 
 export const FORMS: Record<StagForm, FormTuning> = {
@@ -92,6 +114,7 @@ export const FORMS: Record<StagForm, FormTuning> = {
 		damage: 0.75,
 		knockback: 9,
 		knockScale: 0.15,
+		hunt: { at: 0.5, boundSpeed: 14, hush: [0.8, 0.4], tells: [1.5, 1.2], lock: 0.5, speed: 15, past: 2.5, damage: 0.5, open: [1.2, 2.2], openHit: [1, 2] },
 	},
 	fawn: {
 		health: 30,

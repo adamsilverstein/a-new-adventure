@@ -1,5 +1,6 @@
 import { collide, type Arena, type Rect } from './arena';
 import { befriendBrain, createBrain, damageTaken, fallBrain, fighting, hitBrain, kneelBrain, stepBrain, type Brain, type BrainAction, type Target } from './brain';
+import { hidden } from './hunt';
 import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting, type TrollAction, type TrollBrain } from './troll';
 import { REST_SPOT, type GuardianForm } from './tuning';
 
@@ -19,8 +20,8 @@ export function createFighter(form: GuardianForm, x: number, z: number, circleDi
 	return form === 'troll' ? createTroll(x, z) : createBrain(form, x, z, circleDir);
 }
 
-export function stepFighter(b: Fighter, dt: number, heir: Target | null, arena: Arena): FighterAction[] {
-	return isTroll(b) ? stepTroll(b, dt, heir, arena) : stepBrain(b, dt, heir, arena);
+export function stepFighter(b: Fighter, dt: number, heir: Target | null, arena: Arena, seen = true): FighterAction[] {
+	return isTroll(b) ? stepTroll(b, dt, heir, arena) : stepBrain(b, dt, heir, arena, seen);
 }
 
 /** How far a heir's body may sink into a guardian's before `keepOffHeir` pushes it off. */
@@ -34,7 +35,7 @@ const PUSH_SPEED = 15;
  * mid-charge, which runs through the heir to hit them, and not once fallen.
  */
 export function keepOffHeir(b: Fighter, heir: Target | null, arena: Arena, dt: number): void {
-	if (!heir || b.state === 'charge' || b.state === 'fallen') return;
+	if (!heir || b.state === 'charge' || b.state === 'rush' || b.state === 'fallen' || (!isTroll(b) && hidden(b))) return;
 	const dx = b.x - heir.x;
 	const dz = b.z - heir.z;
 	const d = Math.hypot(dx, dz);
@@ -92,7 +93,7 @@ export function provokeFighter(b: Fighter): void {
 
 /** 0..1 through a wind-up, or null when it isn't winding up. */
 export function tellProgress(b: Fighter): number | null {
-	const telling = b.state === 'charge-tell' || b.state === 'sweep-tell' || b.state === 'slam-tell' || b.state === 'lob-tell';
+	const telling = b.state === 'charge-tell' || b.state === 'sweep-tell' || b.state === 'lurk-tell' || b.state === 'slam-tell' || b.state === 'lob-tell';
 	return telling && b.tellTotal > 0 ? 1 - b.timer / b.tellTotal : null;
 }
 

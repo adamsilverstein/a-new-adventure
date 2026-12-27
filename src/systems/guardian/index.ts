@@ -32,6 +32,10 @@ import { FALL_ID, fallBeats, fallKind, fallLasts, type Fall, fallShot, lyingAt, 
 import { GIFT_BEATS, giftAt } from './gift';
 import { createScenery, type Scenery } from './scenery';
 import { createTitle, type Title } from './title';
+import { hidden, huntFloor, locked, startHunt } from './hunt';
+import { inPicture } from './hunt-view';
+import { dimAir } from '@art/look/air';
+import { waveGrass } from '@art/kit/living/wave';
 import { prefersReducedMotion } from '@core/motion';
 import { MERCY_MOTION } from './mercy';
 import { landing, LANDING_OPENS } from './troll';
@@ -260,7 +264,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				// combat/ took the whole blow; outside an opening its guard turns all but a chip.
 				if (b.state !== 'kneel') {
 					dealt = guardFighter(b, hit.amount);
-					body.health = Math.max(0, before - dealt);
+					body.health = Math.max(isTroll(b) ? 0 : huntFloor(b, body.maxHealth), before - dealt);
 				}
 				judge(hit);
 				before = body.health;
@@ -289,8 +293,13 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				return;
 			}
 			markFought(g);
-			g.view.flash();
+			if (dealt > 0) g.view.flash();
 			if (verdict === 'hurt') {
+				const heir = target();
+				if (!isTroll(b) && heir && body.health <= huntFloor(b, body.maxHealth)) {
+					startHunt(b, heir);
+					return;
+				}
 				hitFighter(b, { direction: hit.direction, knockback: hit.knockback, amount: hit.amount, dealt, heavy: hit.knockback >= HEAVY_KNOCKBACK });
 				return;
 			}
@@ -835,6 +844,18 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	/** Turn one brain action into events. */
+	/** The dark, the hedge and the marks of the stag's charges out of the trees. */
+	function dressHunt(g: Guardian): void {
+		const b = g.brain;
+		if (isTroll(b)) return;
+		const h = b.hunt;
+		const dim = h && !(b.state === 'skid' && h.charge >= b.tuning.hunt!.tells.length);
+		dimAir(dim ? 1 : 0, 0.9);
+		const tell = tellProgress(b);
+		waveGrass(h?.at ?? b, 2.6, b.state === 'lurk-tell' ? 0.5 + 0.5 * (tell ?? 0) : 0);
+		g.view.hunt?.(h && { tell: b.state === 'lurk-tell' ? tell : null, locked: locked(b), reach: h.reach, hidden: hidden(b), lift: b.state === 'bound' ? Math.sin(Math.PI * Math.min(1, Math.max(0, 1 - b.timer / h.leap))) * 1.7 : 0 });
+	}
+
 	function act(g: Guardian, action: FighterAction): void {
 		const b = g.brain;
 		const here = { x: b.x, y: BODY_Y, z: b.z };
@@ -1040,6 +1061,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					maxHealth: g.body?.maxHealth ?? null,
 					kneelTime: g.brain.kneelTime,
 					hittable: g.unregister !== null,
+					hunt: isTroll(g.brain) || !g.brain.hunt ? null : { charge: g.brain.hunt.charge, locked: locked(g.brain) },
 					entrance: entrance ? { kind: entrance.plan.kind, ms: Math.round(entrance.ms) } : null,
 					x: g.brain.x,
 					z: g.brain.z,
@@ -1048,6 +1070,10 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 						: {}),
 				};
 			});
+			c.debug.action('hurtGuardian', ((amount = 1) => {
+				guardian?.body?.onHit?.({ amount, direction: { x: 0, y: 0, z: -1 }, knockback: 0, attackerId: 'player' } as never);
+				return guardian?.body?.health ?? null;
+			}) as never);
 			c.debug.expose('toll', () => (toll ? { guardianId: toll.guardianId, coins: toll.coins, open: tollOpen(), pending: toll.pending, gifting: gift !== null } : null));
 			c.debug.expose('seal', () => (seal ? { sealId: seal.sealId, ready: sealReady(seal.sealId), broken: sealBroken(seal.sealId), way: sealWay(seal) } : null));
 			c.debug.expose('sealShow', () => (show ? { ms: show.ms, rooms: show.lines.map((x) => x.room.roomId) } : null));
@@ -1132,7 +1158,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
-			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena)) act(g, action);
+			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, inPicture(ctx.camera, b.x, 2, b.z))) act(g, action);
 			keepOffHeir(b, heir, arena, dt);
 			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},
@@ -1152,6 +1178,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					(g.view as TrollView).offer(gift?.g === g && heir ? { ...giftAt(gift.ms), to: { x: heir.x, y: GIFT_HANDS_Y, z: heir.z } } : null);
 				}
 				dressEntrance(realDt);
+				dressHunt(g);
 				g.view.animate(bodyDt, b.state, tellProgress(b), speed);
 				growBed(g, bodyDt);
 			}

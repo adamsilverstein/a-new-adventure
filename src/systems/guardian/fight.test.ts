@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { guardianGlade } from '../world/rooms/forest/guardian-glade';
 import { buildArena, inRect } from './arena';
 import { createBrain, damageTaken, fighting, hitBrain, kneelBrain, stepBrain, type Brain } from './brain';
+import { hidden, huntFloor, startHunt } from './hunt';
 import { shouldYield } from './memory';
 import { testDeck } from './fixtures';
 import { createTroll, hitTroll, provokeTroll, sitTroll, stepTroll, trollDamageTaken, trollFighting } from './troll';
@@ -74,13 +75,13 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 			if (a.type !== 'attack' || iframes > 0 || dodged) continue;
 			if (Math.hypot(a.origin.x - heir.x, a.origin.z - heir.z) > a.radius + HEIR_R) continue;
 			// The first moment a charge would hit decides whether this one is side-stepped.
-			if (a.attack === 'charge' && halfDodge && threats++ % 2 === (halfDodge === 'first' ? 0 : 1)) {
+			if (a.attack !== 'sweep' && halfDodge && threats++ % 2 === (halfDodge === 'first' ? 0 : 1)) {
 				dodged = true;
 				continue;
 			}
 			b.landed = true;
-			out.hearts += a.attack === 'sweep' ? t.sweep.damage : t.damage;
-			if (a.attack === 'charge') out.charges++;
+			out.hearts += a.attack === 'rush' ? a.damage : a.attack === 'sweep' ? t.sweep.damage : t.damage;
+			if (a.attack !== 'sweep') out.charges++;
 			iframes = IFRAMES;
 			heir.kx = a.direction.x * t.knockback;
 			heir.kz = a.direction.z * t.knockback;
@@ -102,6 +103,8 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 		const d = Math.hypot(dx, dz) || 1;
 		busy -= DT;
 		if (busy > 0) continue;
+		// It is in the trees: they wait for it in the open.
+		if (hidden(b)) continue;
 		const inReach = d - t.radius <= REACH + RADIUS[combo]! - 0.2;
 		if (!inReach) {
 			const step = Math.min(RUN * DT, d - t.radius - HEIR_R);
@@ -115,7 +118,12 @@ function fight(form: StagForm, damage: number[], halfDodge: HalfDodge | false = 
 		out.swings++;
 		if (Math.hypot(b.x - hx, b.z - hz) <= RADIUS[combo]! + t.radius && fighting(b)) {
 			const amount = damage[combo]!;
-			health -= damageTaken(b, amount);
+			const floor = huntFloor(b, t.health);
+			health = Math.max(floor, health - damageTaken(b, amount));
+			if (floor && health <= floor) {
+				startHunt(b, heir);
+				continue;
+			}
 			if (shouldYield(health, t.health)) {
 				kneelBrain(b);
 				out.kneel = time;

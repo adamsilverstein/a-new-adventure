@@ -2,15 +2,15 @@ import type { GameContext } from '@core/context';
 import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
-import { floorSpots, type Spot } from '../world/rooms/danger';
-import { lieDry, nearest, searchRoute, type Route } from './route';
+import type { Spot } from '../world/rooms/danger';
+import { chestSpots, nearest, searchRoute, type Route } from './route';
 import type { Hoard, SurprisesSlice } from './rules';
 import type { Stage } from './stage';
 import { createHoardView, createRunawayView, type HoardView, type RunawayView } from './runaway-view';
 
 export const RUNAWAY = {
-	/** Metres a second, a little under the heir's 7: a new player catches about half, one who knows the controls nearly all. Then without the chest. */
-	speed: 6,
+	/** Metres a second, a little under the heir's 7: a new player catches about four in ten, one who knows the controls nine. Then without the chest. */
+	speed: 5.8,
 	light: 8,
 	/** Metres round it that a blow may land in: more than its body, for the chest on its back. */
 	radius: 0.65,
@@ -180,13 +180,13 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		putAway();
 	}
 
-	/** What got away from an earlier heir, where it dived into the hedge, or on the nearest dry floor if the room has changed. */
+	/** What got away from an earlier heir, where it dived into the hedge, or on the nearest floor where it can lie now. */
 	function enter(roomId: RoomId, stateId: RoomStateId): void {
 		leave();
 		const room = ROOMS[roomId];
 		const here = (slice().hoards ?? []).filter((h) => h.roomId === roomId && h.generation < generation());
 		if (!room || !here.length) return;
-		const floor = floorSpots(room, room.states[stateId] ?? room.states.base).filter((p) => lieDry(dry, p));
+		const floor = chestSpots(room, stateId, ctx.kingdom.get().seed, dry);
 		found = here.map((hoard) => {
 			const gap = (p: Spot) => Math.hypot(p.x - hoard.x, p.z - hoard.z);
 			const at = floor.reduce<Spot>((best, p) => (gap(p) < gap(best) ? p : best), floor[0] ?? hoard);

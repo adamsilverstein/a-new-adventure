@@ -1,6 +1,7 @@
+import { DANGER } from '@core/danger';
 import { Rng } from '@core/rng';
 import type { RoomStateId } from '@core/types';
-import type { RoomDef, RoomStateDef } from '../world/rooms';
+import { spawnsIn, type RoomDef, type RoomStateDef } from '../world/rooms';
 import { byDoor, hedgeBy } from '../world/rooms/ambush';
 import { floorSpots, type Spot } from '../world/rooms/danger';
 import { behindProp } from '../world/rooms/footprints';
@@ -62,6 +63,19 @@ export function inSight(state: RoomStateDef, p: Spot): boolean {
 
 /** Whether a chest lies wholly on dry ground here. `dry` is `ctx.entities.dry`. */
 export const lieDry = (dry: Dry, { x, z }: Spot) => [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]].every(([dx, dz]) => dry(x + dx! * RUN.dry, z + dz! * RUN.dry));
+
+/** Metres a waiting chest keeps from every enemy that may stand in the room, so nobody walks into a fight for it. */
+const CLEAR = 3;
+
+/** Where a chest may lie for a later heir: floor they can walk to, dry, in sight, off the foot of the screen and away from every enemy, those danger adds too. Any dry floor where there is no such place. */
+export function chestSpots(room: RoomDef, stateId: RoomStateId, seed: number, dry: Dry): Spot[] {
+	const state = room.states[stateId] ?? room.states.base;
+	const floor = floorSpots(room, state).filter((p) => lieDry(dry, p));
+	// At the highest danger level: a level only adds to the one below.
+	const foes = spawnsIn(room, stateId, DANGER.max, seed);
+	const good = floor.filter((p) => foes.every((q) => gap(p, q) >= CLEAR) && p.z < room.size.depth / 2 - RUN.near && inSight(state, p));
+	return good.length ? good : floor;
+}
 
 /** The way cut down to its corners. */
 function pull(floor: ReadonlyMap<number, Spot>, way: Spot[]): Spot[] {

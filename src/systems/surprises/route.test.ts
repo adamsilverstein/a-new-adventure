@@ -1,8 +1,9 @@
+import { DANGER } from '@core/danger';
 import { describe, expect, it } from 'vitest';
-import { ROOMS, arrival } from '../world/rooms';
+import { ROOMS, arrival, spawnsIn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush } from './rules';
-import { inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
+import { chestSpots, inSight, lengthOf, lieDry, nearest, runawayRoute } from './route';
 
 const places = Object.values(ROOMS).flatMap((room) => Object.keys(room.states).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -47,5 +48,24 @@ describe('the way a runaway takes', () => {
 	it('is the same for the same heir and seed', () => {
 		const { room, s, heir } = all.find((p) => p.route)!;
 		expect(runawayRoute(room, s, heir, 3)).toEqual(runawayRoute(room, s, heir, 3));
+	});
+});
+
+describe('where a chest that got away lies', () => {
+	it('is dry, in sight and 3 m from every enemy at any danger, in every state of every room', () => {
+		const wrong: string[] = [];
+		for (const { room, s } of places) {
+			const dry = dryIn({ room, s });
+			for (const seed of [1, 2, 3, 4]) {
+				const foes = Array.from({ length: DANGER.max + 1 }, (_, level) => spawnsIn(room, s, level, seed)).flat();
+				const spots = chestSpots(room, s, seed, dry);
+				if (!spots.length) wrong.push(`${room.id}/${s}: nowhere`);
+				for (const p of spots) {
+					if (!lieDry(dry, p) || !inSight(room.states[s]!, p)) wrong.push(`${room.id}/${s}: wet or hidden at ${p.x},${p.z}`);
+					for (const e of foes) if (Math.hypot(e.x - p.x, e.z - p.z) < 3) wrong.push(`${room.id}/${s} seed ${seed}: ${e.id} near ${p.x},${p.z}`);
+				}
+			}
+		}
+		expect(wrong).toEqual([]);
 	});
 });

@@ -342,6 +342,33 @@ test.describe('hud', () => {
 		await expect.poll(() => continued(page)).toBe(true);
 	});
 
+	for (const [side, z] of [
+		['bottom', -4],
+		['top', 8],
+	] as const) {
+		test(`on a phone the words over a fallen heir stand in the middle, at the ${side} of the screen too`, async ({ page }) => {
+			await page.setViewportSize({ width: 844, height: 390 });
+			// With less motion the camera doesn't close in on the heir, so one by the south door stays low on the screen.
+			await page.emulateMedia({ reducedMotion: 'reduce' });
+			await bootGame(page, `hud-death-${side}`, 'renderer=none');
+			await page.evaluate((z) => {
+				(window.__game as unknown as { ctx: { entities: { player: { teleport(p: object): void } } } }).ctx.entities.player.teleport({ x: 0, y: 0, z });
+				window.__game!.do('damagePlayer', 99);
+			}, z);
+			// Side and place in one go: the words are up for a moment only.
+			const words = await page.waitForFunction(() => {
+				const el = document.querySelector<HTMLElement>('.hud-death')!;
+				const { left, right, width } = el.getBoundingClientRect();
+				if (width === 0 || Number(getComputedStyle(el).opacity) < 0.5) return null;
+				return { side: el.dataset.side, left, right: innerWidth - right };
+			});
+			const at = (await words.jsonValue())!;
+			expect(at.side).toBe(side);
+			expect(at.left).toBeGreaterThan(20);
+			expect(Math.abs(at.left - at.right)).toBeLessThan(2);
+		});
+	}
+
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
 		test.setTimeout(60_000);
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');

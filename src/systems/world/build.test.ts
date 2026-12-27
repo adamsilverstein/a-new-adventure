@@ -22,11 +22,12 @@ const physics = await createPhysics();
 const mats = createMaterials();
 
 /** Build a room as the game does, every door unchanged. */
-function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
+function build(roomId: string, stateId = 'base', opts: { changed?: Record<string, string>; causes?: ('died' | 'banked')[]; env?: Partial<BuildEnv> } = {}): { room: BuiltRoom; ctx: GameContext } {
 	const bus = new EventBus<GameEvents>();
 	const kingdom = new KingdomStore(new MemoryStorage(), bus, 'build-test', 1);
 	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics, bus, kingdom, entities: new Entities(), overlay: { querySelector: () => null, querySelectorAll: () => [] } } as unknown as GameContext;
 	for (const [id, state] of Object.entries(opts.changed ?? {})) kingdom.room(id).stateId = state;
+	for (const [i, cause] of (opts.causes ?? []).entries()) kingdom.update((s) => void s.history.push({ generation: i + 1, heirName: 'Aldric', cause, roomId: null, coinsBanked: 0, coinsLost: 0 }));
 	const def = ROOMS[roomId]!;
 	const room = buildRoom({ ctx, mats, smashedThisRun: new Set(), inheritedOpened: () => false, markInheritedOpened: () => {}, attackOrigin: () => null, waystoneLit: () => false, river: RiverKit, ...opts.env }, def, def.states[stateId]!);
 	return { room, ctx };
@@ -44,6 +45,31 @@ const landmarkOf = (o: Object3D): unknown => {
 	o.traverse((c) => (found ??= c.userData.landmark));
 	return found;
 };
+
+describe("the family's doorstep", () => {
+	const flowers = (...causes: ('died' | 'banked')[]) => {
+		const { room } = build('village', 'base', { causes });
+		const found = room.group.getObjectByName('kit:doorstep-flowers') ?? null;
+		if (found) {
+			room.group.updateMatrixWorld(true);
+			const box = new Box3().setFromObject(found);
+			// On the step before the door, which is 1.36 m wide about x -7.35, and as wide as an heir's shoulders.
+			expect(box.min.x).toBeGreaterThan(-7.35 - 0.68);
+			expect(box.max.x).toBeLessThan(-7.35 + 0.68);
+			expect(box.max.x - box.min.x).toBeGreaterThan(0.6);
+			expect(box.min.z).toBeGreaterThan(-4.6);
+		}
+		room.dispose();
+		return found !== null;
+	};
+
+	it("has flowers while the last heir's life ended in a fall, as story/'s place.home line says (#666)", () => {
+		expect(flowers()).toBe(false);
+		expect(flowers('died')).toBe(true);
+		expect(flowers('banked', 'died')).toBe(true);
+		expect(flowers('died', 'banked')).toBe(false);
+	});
+});
 
 describe('buildRoom', () => {
 	it("draws the troll's club by his cairn, clear of the heir's body wherever they can stand", () => {

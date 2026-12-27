@@ -62,6 +62,7 @@ const PIECES: Record<string, () => Object3D> = {
 	woods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4 }),
 	burntWoods: () => kit.woods({ w: 14, d: 10, h: 3, seed: 4, burnt: true }),
 	bramble: () => kit.bramble(),
+	doorstepFlowers: () => kit.doorstepFlowers(),
 	rock: () => kit.rock(footprint),
 	rockPile: () => kit.rockPile(footprint),
 	stump: () => kit.stump(),

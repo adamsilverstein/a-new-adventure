@@ -8,6 +8,7 @@ import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
 import { FALLEN_LENGTH, THROWN_MOST, fallWay } from './fall-way';
+import { HeldAttack } from './hold';
 import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
@@ -49,6 +50,7 @@ export function createPlayerSystem(): GameSystem {
 	const offset = new Vector3();
 	const upright = new Vector3();
 	const mouseAim = new MouseAim();
+	const held = new HeldAttack();
 	const rebasePointer = () => mouseAim.rebase();
 	let interactTarget: Interactable | null = null;
 	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
@@ -75,6 +77,7 @@ export function createPlayerSystem(): GameSystem {
 			curr.copy(root.position);
 			collider?.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
 			motor.reset();
+			held.stop();
 			handle.velocity.set(0, 0, 0);
 			handle.dashing = false;
 		},
@@ -89,11 +92,11 @@ export function createPlayerSystem(): GameSystem {
 	const flat = (v: Vec2): Vec3 => ({ x: v.x, y: 0, z: v.z });
 
 	/** Mouse aim (see MouseAim for when), or null to aim along the move direction or facing. */
-	function aim(): Vec2 | null {
+	function aim(heldSwing: boolean): Vec2 | null {
 		const { input, time } = ctx;
 		const p = input.pointer;
 		mouseAim.observe(p, time.elapsed, MOVE_ACTIONS.some((a) => input.pressed(a)));
-		const clicked = input.pressedByMouse('attack') || input.pressedByMouse('cast');
+		const clicked = input.pressedByMouse('attack') || input.pressedByMouse('cast') || (heldSwing && held.byMouse);
 		if (!mouseAim.active(time.elapsed, input.device, clicked)) return null;
 		const ground = pointerOnGround(ctx.camera, p, 0.5);
 		if (!ground) return null;
@@ -124,7 +127,7 @@ export function createPlayerSystem(): GameSystem {
 		root.position.set(t.x + m.x, 0, t.z + m.z);
 	}
 
-	function swing(s: Swing): void {
+	function swing(s: Swing, heldSwing: boolean): void {
 		visual.onSwing(s.combo, s.direction, s.radius);
 		ctx.bus.emit('player:attack', {
 			origin: { x: root.position.x + s.direction.x * s.reach, y: 0.5, z: root.position.z + s.direction.z * s.reach },
@@ -132,7 +135,8 @@ export function createPlayerSystem(): GameSystem {
 			radius: s.radius,
 			damage: s.damage,
 			knockback: s.knockback,
-			pressGap: ctx.input.pressGap('attack'),
+			// A held swing has no rhythm to it: whatever was tapped before the hold, it isn't mashing.
+			...(!heldSwing && { pressGap: ctx.input.pressGap('attack') }),
 			...(s.combo === -1 && { dashStrike: true as const }),
 		});
 	}
@@ -221,6 +225,7 @@ export function createPlayerSystem(): GameSystem {
 				health: c.run.maxHearts,
 				position: pos,
 				onHit: (hit) => {
+					held.stop();
 					stride.stop();
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
 					// Only the family shield brings a blow down to nothing.
@@ -259,6 +264,7 @@ export function createPlayerSystem(): GameSystem {
 				else visual.splitShield();
 				visual.drawOver();
 			});
+			c.bus.on('game:paused', () => held.stop());
 			c.bus.on('game:resumed', rebasePointer);
 			// magic/ announces the family's bonuses on run:started (before this system's handler) and after every grant.
 			c.bus.on('magic:changed', ({ mods }) => (motor.mods = mods));
@@ -337,6 +343,7 @@ export function createPlayerSystem(): GameSystem {
 				return;
 			}
 			if (!handle.controllable || cinematic || card) {
+				held.stop();
 				curr.copy(root.position);
 				stride.stop();
 				handle.stride = 0;
@@ -344,11 +351,13 @@ export function createPlayerSystem(): GameSystem {
 			}
 			const { input, bus } = ctx;
 			const axis = input.move();
+			// motor.step adds this step's time before it reads `sinceSwing`.
+			const heldSwing = held.step(input, motor.sinceSwing + dt);
 			const intent: MotorInput = {
 				move: { x: axis.x, z: axis.y },
 				dash: input.pressed('dash'),
-				attack: input.pressed('attack'),
-				aim: aim(),
+				attack: input.pressed('attack') || heldSwing,
+				aim: aim(heldSwing),
 			};
 			// Others (tests, cutscenes) may set facing directly.
 			motor.facing = { x: handle.facing.x, z: handle.facing.z };
@@ -362,10 +371,11 @@ export function createPlayerSystem(): GameSystem {
 			const step = motor.step(dt, intent);
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
+				held.stop();
 				visual.onDash(step.dashStarted);
 				bus.emit('player:dash', { from: pos(), direction: flat(step.dashStarted) });
 			}
-			if (step.swing) swing(step.swing);
+			if (step.swing) swing(step.swing, heldSwing);
 			if (step.dashEnded) {
 				visual.onDashEnd();
 				bus.emit('player:dash-ended', { position: pos() });

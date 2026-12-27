@@ -42,7 +42,7 @@ The heir comes first (#651): all through a fight they stay in the part of the sc
 
 Any system may emit `cinematic:request { id, focus, distance, pushMs, holdMs }`. camera/ emits `cinematic:started { id }`, eases from the game framing to `focus` at `distance` and a 20 degree pitch (`cinematic.ts`) over `pushMs`, holds for `holdMs`, eases back over `pushMs`, then emits `cinematic:ended { id }`. player/ ignores input in between.
 
-With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them. A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
+With a `path` (keys of `atMs`, `focus`, `distance`, `pitchDeg` and `yawDeg`) it cuts to the first key instead and flies along them for `pushMs + holdMs`, then returns as above; `pushMs: 0` cuts back. Two keys at one time are a cut. The heir is not drawn while the camera passes within 5 m of them (2.2 m in `guardian-fall`, where they belong in the picture; there a cut stays cut until the shot ends, the figure going down is never faded, and nothing nearer the lens than the ground at the foot of the picture is drawn: `lensClear`). A skip emits `cinematic:skipped { id }` and returns from wherever the camera is; leaving the room ends any shot at once.
 
 ```mermaid
 flowchart LR

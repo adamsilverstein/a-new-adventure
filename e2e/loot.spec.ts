@@ -103,8 +103,17 @@ for (const [width, height, scale, touch] of [
 				window.__game!.do('damagePlayer', 1);
 				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
 				const el = document.querySelector('.hud-spilled')!;
+				const rises = () => el.getAnimations().filter((a) => a.playState === 'running').length;
+				for (const a of el.getAnimations()) a.finish();
+				// A second hit while the first number is up plays the rise again.
+				const spill = (value: number) => g.emit('loot:dropped', { dropId: 'again', position: { x: 0, y: 0, z: 0 }, value, sourceId: 'pouch' });
+				const done = rises();
+				spill(7);
+				const again = { done, second: rises(), text: el.textContent };
+				spill(11);
 				for (const a of el.getAnimations()) a.finish();
 				const fight = {
+					again,
 					text: el.textContent,
 					box: box(el),
 					row: box(document.querySelector('.hud-coins')!),
@@ -115,6 +124,7 @@ for (const [width, height, scale, touch] of [
 				return fight;
 			});
 			expect(seen.text).toBe('-11');
+			expect(seen.again).toEqual({ done: 0, second: 1, text: '-7' });
 			expect(seen.over, 'nothing is said over the heir').toBe('');
 			expect(seen.box.right).toBeGreaterThan(seen.box.left);
 			expect(seen.box.top).toBeGreaterThanOrEqual(seen.row.top - 1);

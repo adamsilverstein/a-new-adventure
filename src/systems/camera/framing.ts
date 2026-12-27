@@ -28,6 +28,20 @@ export function groundHalfExtents(rig: CameraRig, aspect: number): Vec2 & { near
 	return { x: half * aspect, z: half / Math.sin(p), near };
 }
 
+/** Metres of standing scenery at the foot of a low picture that are left whole, grass and planks. */
+const FOOT = 0.6;
+
+/**
+ * How far from the lens a low shot starts to draw. Woods round a room are one mesh and can't fade, so a leaf by the
+ * lens would fill a corner. It stays short of the nearest ground in the picture, and is 0 for a shot from above.
+ */
+export function lensClear(height: number, pitchDeg: number): number {
+	const half = (RIG.fovDeg * Math.PI) / 360;
+	const down = (pitchDeg * Math.PI) / 180 + half;
+	const low = Math.min(1, Math.max(0, (30 - pitchDeg) / 10));
+	return (low * Math.max(0, height - FOOT) * Math.cos(half)) / Math.sin(down);
+}
+
 /**
  * Keep the view inside the room plus `margin`, so walls frame the screen
  * rather than void. A room smaller than the view is centred on that axis.

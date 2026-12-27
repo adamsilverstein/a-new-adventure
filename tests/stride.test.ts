@@ -30,11 +30,14 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 	kingdom.room(room).visited = known;
 	const held = new Set<string>();
 	let move = { x: 1, y: 0 };
+	const time = { inHitStop: false, elapsed: 0, slow: 1, fall: { on: false, near: 0 } };
+	/** When Attack went down, or null while it is up. */
+	let down: number | null = null;
 	const debug = new Debug();
 	const entities = new Entities();
 	const ctx = {
 		scene: new Scene(), bus, kingdom, entities, debug,
-		time: { inHitStop: false, elapsed: 0, slow: 1, fall: { on: false, near: 0 } },
+		time,
 		overlay: { querySelector: () => null, querySelectorAll: () => [] },
 		options: { skipIntro: true },
 		camera: new PerspectiveCamera(40, 1280 / 720),
@@ -42,7 +45,7 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 		run: newRunState(),
 		rng: new Rng(1),
 		settings: { get: () => ({ damageTaken: 1 }) },
-		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pressGap: () => Infinity, pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
+		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pressGap: () => Infinity, held: (a: string) => a === 'attack' && down !== null, heldSeconds: () => (down === null ? 0 : time.elapsed - down), pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
 	} as unknown as GameContext;
 	const systems = [createPlayerSystem(), createEnemiesSystem(), createCombatSystem()];
 	for (const s of systems) s.init(ctx);
@@ -58,6 +61,7 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 	const heir = entities.player!;
 	const step = (...press: string[]) => {
 		press.forEach((a) => held.add(a));
+		time.elapsed += DT;
 		for (const s of systems) {
 			s.update?.(DT);
 			if (awake) entities.foesAwake = true;
@@ -81,6 +85,11 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 			const { rapier, world } = ctx.physics;
 			world.createCollider(rapier.ColliderDesc.cuboid(1, 2, 1).setTranslation(x, 1, z).setCollisionGroups(groups(Layer.static, 0xffff)));
 			world.step();
+		},
+		/** Attack goes down and stays there, or comes up. */
+		holdAttack(on: boolean) {
+			down = on ? time.elapsed : null;
+			if (on) held.add('attack');
 		},
 		steer: (x: number, y: number) => (move = { x, y }),
 		run(seconds: number) {
@@ -123,6 +132,23 @@ describe('hitting their stride', () => {
 			s.bus.emit('run:started', { runId: 'next' } as never);
 			expect(s.run(3), 'the next heir').toBeGreaterThan(RUN * 1.2);
 		}
+	});
+
+	it('ends with a held Attack as with a press, and stays away while its swings go on', async () => {
+		const s = await setup();
+		s.run(3);
+		expect(s.heir.stride).toBe(1);
+		let swings = 0;
+		s.bus.on('player:attack', () => swings++);
+		s.holdAttack(true);
+		for (let i = 0; i < 4 / DT; i++) {
+			s.step();
+			expect(s.heir.stride).toBe(0);
+		}
+		expect(swings).toBeGreaterThanOrEqual(6);
+		s.holdAttack(false);
+		s.run(3);
+		expect(s.heir.stride).toBe(1);
 	});
 
 	it('comes to a worn stick that only gets four fifths of the way out', async () => {

@@ -138,7 +138,7 @@ export function well({ r = 1, h = 1, seed = 1 }: { r?: number; h?: number; seed?
 		p.add(beam(rng, 0.13, 0.13, 1.15), { color: PALETTE.timber, at: [s * px, postH + 0.03, 0] });
 		p.add(new TorusGeometry(0.1, 0.022, 4, 8), { color: PALETTE.iron, at: [s * (px - 0.1), postH - 0.5, 0], rot: [0, Math.PI / 2, 0] });
 	}
-	gableRoof(p, { len: r * 2 + 0.6, span: 1.55, eave: postH + 0.02, rise: 0.6, sag: 0.06, colours: [PALETTE.roof, PALETTE.terracotta, 0x9c4029, 0xc4633f], tile: [0.32, 0.31], mossy: 0.12 });
+	gableRoof(p, { len: r * 2 + 0.6, span: 1.55, eave: postH + 0.02, rise: 0.6, sag: 0.06, colours: [PALETTE.roof, PALETTE.terracotta, 0x9c4029, 0xc4633f], tile: [0.32, 0.31], mossy: 0.12 })();
 
 	// Windlass: a drum with rope wound on it, a crank outside the post, and a bucket on the end.
 	const axle = postH - 0.5;

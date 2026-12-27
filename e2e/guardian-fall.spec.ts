@@ -60,7 +60,7 @@ async function bringLow(page: Page): Promise<void> {
 			g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage, knockback: 6 });
 		};
 		for (let i = 0; i < 2400 && g.guardian!.state !== 'kneel'; i++) {
-			if (['recover', 'dazed'].includes(g.guardian!.state)) swing(100);
+			if (['recover', 'dazed', 'skid'].includes(g.guardian!.state)) swing(100);
 			else {
 				g.ctx.entities.player.teleport({ x: 0, y: 0, z: 0 });
 				g.do('healPlayer', 3);

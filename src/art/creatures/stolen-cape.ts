@@ -34,7 +34,7 @@ const CLASP: Point = [0, 1.31, 0.36];
 
 const COLUMNS = 16;
 /** A shade under the heir's own, so that at rest it is never taken for the red of a warning. */
-const RED = shade(FAMILY.cape, 0.85);
+const RED = shade(FAMILY.cape, 0.68);
 
 export interface StolenCape {
 	cloth: BufferGeometry;

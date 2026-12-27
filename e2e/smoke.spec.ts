@@ -395,7 +395,7 @@ async function bringStagLow(page: Page): Promise<void> {
 	await inGame(page, (g) => {
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { x, z, state } = g.guardian;
-			if (state === 'recover' || state === 'dazed') g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.ctx.bus.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
 				g.do('healPlayer', 3);

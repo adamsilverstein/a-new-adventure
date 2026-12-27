@@ -66,6 +66,14 @@ export function nearestInteractable<T extends Spot>(items: readonly T[], at: { x
 	return best;
 }
 
+/**
+ * Whether the bubble over what Interact would use is worth its place on screen (#703). Never in a fight. On touch the Use
+ * button already says it, so there it needs words of its own (`labelled`), or a second thing in reach to tell apart.
+ */
+export function showsPrompt(at: { fight: boolean; touch: boolean; labelled: boolean; inReach: number }): boolean {
+	return !at.fight && (!at.touch || at.labelled || at.inReach > 1);
+}
+
 const PAD_GLYPHS = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'Back', 'Start', 'L3', 'R3', 'Up', 'Down', 'Left', 'Right', 'Home'];
 
 /** Short glyph text for a binding: `KeyE` -> `E`, `Enter` -> `Enter`, pad 3 -> `Y`. */
@@ -392,9 +400,9 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 }
 
 /**
- * The "Cut" cap off the heir (#665): `cap` is where it would hang over its bramble, which an heir leaning on the
- * hedge from behind stands under. Returns its foot centre over their head, else beside them, else under their feet:
- * the first that fits on `screen` clear of `avoid`. Null when it isn't on them, or nothing fits.
+ * The key cap off the heir (#665, #703): `cap` is where it would hang over its bramble, door or chest, which an heir
+ * south of a hedge or at a north door stands under. Returns its foot centre over their head, beside them or under
+ * their feet: the nearest that fits on `screen` clear of `avoid`. Null when it isn't on them, or nothing fits.
  */
 export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number): { x: number; y: number } | null {
 	if (!crosses(cap, heir)) return null;
@@ -411,7 +419,8 @@ export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[
 		const box = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - h, bottom: at.y };
 		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
 	};
-	return spots.find(fits) ?? null;
+	const far = (at: { x: number; y: number }) => Math.hypot(at.x - x, at.y - cap.bottom);
+	return spots.filter(fits).sort((a, b) => far(a) - far(b))[0] ?? null;
 }
 
 /** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
@@ -448,18 +457,20 @@ export function bubbleOverCap(anchorY: number, left: number, right: number, heig
  * when it would cover it: under the cap or over it, whichever is nearer and
  * has the height, between `top` and `foot`. `y` is where it would sit
  * (bubbleSideY) and `left` to `right` its span. `off` is how many px that
- * leaves past `foot`: with no room either way it goes under the cap.
+ * leaves past `foot`: with no room either way it goes under the cap. `onCap`
+ * is the lowest it can sit and still be whole on screen, across the cap.
  */
-export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number } {
+export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number; onCap: number } {
+	const onCap = Math.max(top, foot - height) + height / 2;
 	const off = (low: number) => Math.max(0, low + height - foot);
-	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top) };
+	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top), onCap };
 	const below = Math.max(top, cap.bottom + gap);
 	const above = Math.min(foot, cap.top - gap);
 	const spots = [
 		...(foot - below >= height ? [Math.max(y, below + height / 2)] : []),
 		...(above - top >= height ? [Math.min(y, above - height / 2)] : []),
 	].sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-	return spots.length ? { y: spots[0]!, off: 0 } : { y: below + height / 2, off: off(below) };
+	return spots.length ? { y: spots[0]!, off: 0, onCap } : { y: below + height / 2, off: off(below), onCap };
 }
 
 /**

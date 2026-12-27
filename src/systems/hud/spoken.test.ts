@@ -170,6 +170,17 @@ describe('SpokenLines', () => {
 		expect(texts()).toEqual([LESSON, 'Press E to pay.']);
 	});
 
+	it('forgets a prompt whose target is gone, and says what waited behind it', () => {
+		const { lines, run, texts } = region();
+		lines.say(LESSON, 'lesson');
+		run(0.1);
+		lines.say('Press E to open.', 'prompt');
+		lines.say('It is coming back. Get to the bank!');
+		lines.dropPrompt();
+		run(6);
+		expect(texts()).toEqual([LESSON, 'It is coming back. Get to the bank!']);
+	});
+
 	it('says a fall at once and forgets the rest', () => {
 		const { lines, run, texts } = region();
 		lines.say(LESSON, 'lesson');

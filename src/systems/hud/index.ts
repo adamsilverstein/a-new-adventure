@@ -620,11 +620,12 @@ export function createHudSystem(): GameSystem {
 	 */
 	function drawInteract(realDt: number): void {
 		const player = ctx.entities.player;
-		const free = player?.controllable && veil.hidden ? player : null;
+		const free = player?.controllable && veil.hidden && !ctx.entities.hurried ? player : null;
 		const use = free ? nearestInteractable(ctx.entities.interactables.all(), free.position) : null;
 		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
 		const target = use ?? bramble;
 		if (!target) {
+			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
 				lastInteract = '';
 				interactEl.hidden = true;

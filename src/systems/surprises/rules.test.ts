@@ -4,7 +4,7 @@ import { isAdded } from '@core/danger';
 import type { RoomStateId } from '@core/types';
 import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
-import { SURPRISE, mayAmbush, pickSurprise, roomsBefore } from './rules';
+import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore } from './rules';
 import { seatFor } from './seat';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
@@ -22,6 +22,15 @@ describe('where an ambush may spring', () => {
 
 	it('is enough rooms in each region that every heir passes some', () => {
 		for (const area of ['forest', 'river']) expect(new Set(places.filter((p) => p.room.area === area).map((p) => p.room.id)).size).toBeGreaterThanOrEqual(5);
+	});
+});
+
+describe('where a runaway can hardly run', () => {
+	it('is some of the rooms a surprise may come in, and never most of a region', () => {
+		const tight = places.filter(({ room, s }) => isTight(room.id, s));
+		expect(new Set(tight.map((p) => p.room.id))).toEqual(new Set(['mossy-bridge', 'ferry-landing', 'drowned-orchard', 'stepping-stones', 'heron-island', 'weir', 'bridge-foot']));
+		// Each named state exists and may hold a surprise.
+		expect(tight).toHaveLength(15);
 	});
 });
 

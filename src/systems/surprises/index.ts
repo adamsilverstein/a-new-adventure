@@ -3,7 +3,7 @@ import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
-import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
+import { SURPRISE, isTight, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
 import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
 import { RUNAWAY_STRINGS, createRunaway } from './runaway';
@@ -103,8 +103,15 @@ export function createSurprisesSystem(): GameSystem {
 		if (what === 'runaway' || slice().last?.event !== 'runaway') runaway?.ready();
 	}
 
-	/** What would spring now: a runaway instead of an ambush for an heir too hurt to fight, unless the family met one last. */
-	const due = (): typeof kind => (kind === 'ambush' && !fit() && slice().last?.event !== 'runaway' ? 'runaway' : kind);
+	/**
+	 * What would spring now. A runaway instead of an ambush for an heir too hurt to fight, and an ambush instead of a runaway
+	 * where one can hardly run, for an heir who isn't. Never the kind the family met last.
+	 */
+	function due(): typeof kind {
+		const other = kind === 'ambush' ? 'runaway' : 'ambush';
+		const tight = !!armed && isTight(armed, stateOf(armed));
+		return slice().last?.event !== other && (kind === 'ambush' ? !fit() && !tight : fit() && tight) ? other : kind;
+	}
 
 	/** Whether a runaway may come out among whoever is left here: nobody has noticed the heir, and nobody shoots. */
 	function unnoticed(roomId: RoomId): boolean {

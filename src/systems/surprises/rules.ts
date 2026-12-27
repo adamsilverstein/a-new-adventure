@@ -73,6 +73,22 @@ export interface TravellerRecord extends Spot {
 	mourned: boolean;
 }
 
+/**
+ * Rooms, by state, where a runaway finds a way past the heir from hardly anywhere they may stand, at most 2 of 20 places in play at 1280x720:
+ * too little dry floor between two hedges in view.
+ */
+const TIGHT: Readonly<Record<RoomId, readonly RoomStateId[]>> = {
+	'mossy-bridge': ['base'],
+	'ferry-landing': ['flooded'],
+	'drowned-orchard': ['base', 'overgrown'],
+	'stepping-stones': ['base', 'flooded', 'silted'],
+	'heron-island': ['base', 'overgrown', 'flooded'],
+	weir: ['base', 'collapsed'],
+	'bridge-foot': ['base', 'garden', 'cairn'],
+};
+
+export const isTight = (roomId: RoomId, stateId: RoomStateId): boolean => TIGHT[roomId]?.includes(stateId) ?? false;
+
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
 export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 	const room = ROOMS[roomId];

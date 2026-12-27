@@ -109,16 +109,16 @@ export function createEbbSystem(): GameSystem {
 	function bare(e: Ebb): void {
 		const { wreck, chest } = EBB_ROOMS[e.roomId]!;
 		const { rapier, world } = ctx.physics;
-		const solid = (hx: number, hz: number, at: { x: number; z: number }, yaw: number) =>
+		const solid = (hx: number, hz: number, at: { x: number; z: number }, yaw: number, stops = 0xffff) =>
 			world.createCollider(
-				rapier.ColliderDesc.cuboid(hx, 0.6, hz).setTranslation(at.x, 0.6, at.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(Layer.static, 0xffff)),
+				rapier.ColliderDesc.cuboid(hx, 0.6, hz).setTranslation(at.x, 0.6, at.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(Layer.static, stops)),
 			);
 		bodies = [solid(2.6, 0.7, wreck, 0.14), solid(0.5, 0.35, chest, -0.25)];
-		// The far bank is a wall of wet mud: standing up on it would look safe, and isn't.
+		// The far bank is a wall of wet mud: standing up on it would look safe, and isn't. Coins may land there.
 		const { x0, x1, z0 } = e.clock.reach;
 		for (let x = x0 + 0.25; x < x1; x += 0.5) {
 			const half = (stage!.foot(x) - z0 + 1) / 2;
-			bodies.push(solid(0.25, half, { x, z: z0 - 1 + half }, 0));
+			bodies.push(solid(0.25, half, { x, z: z0 - 1 + half }, 0, 0xffff & ~Layer.pickup));
 		}
 		ctx.entities.ground = stage!.ground;
 		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });

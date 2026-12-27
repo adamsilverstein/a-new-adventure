@@ -104,6 +104,12 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 		}
 		return y;
 	};
+	/** The mud is heaped up round the stones along the far side too: they belong to the bank. */
+	const foot = (x: number) => {
+		let z = bank.foot(x);
+		for (const s of layout.stones) if (s.z < (reach.z0 + reach.z1) / 2 && Math.abs(x - s.x) < s.r + 0.25) z = Math.max(z, s.z + s.r + 0.2);
+		return z;
+	};
 	const share = () => [1, 0.75, 0.45, 0.25][Math.min(3, level)]!;
 
 	function fill(): void {
@@ -259,7 +265,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 
 	return {
 		ground,
-		foot: bank.foot,
+		foot,
 		crest: (z) => wave.height(z),
 		get warm() {
 			return warming === 0;

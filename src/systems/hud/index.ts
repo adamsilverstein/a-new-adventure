@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, headRoom, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -74,6 +74,8 @@ interface HudSlice {
 	armour?: ArmourLessons;
 	/** The latest generation whose heir has dashed. Optional: older saves lack it. */
 	dashedIn?: number;
+	/** An heir has cut a bramble (#665): the family knows. Optional: older saves lack it. */
+	cutBramble?: boolean;
 }
 
 /**
@@ -183,6 +185,8 @@ export function createHudSystem(): GameSystem {
 	let shortLeft = 0;
 	let spilledLeft = 0;
 	let bossFight = false;
+	/** From the first sign of one to its end. */
+	let surprise = false;
 	let noteWords = '';
 	let noteBy = '';
 	/** The note is held back until the find over it has gone: the two don't both fit. */
@@ -199,6 +203,8 @@ export function createHudSystem(): GameSystem {
 	/** Real seconds since the heir fell, or -1. */
 	let fallTime = -1;
 	let noteLeft = 0;
+	/** A close-up of the heir on their knees: the controls panel leaves them the picture. */
+	let kneeling = false;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
 	let itemLeft = 0;
@@ -228,6 +234,10 @@ export function createHudSystem(): GameSystem {
 	let handoff = false;
 	/** id|device|glyph of the prompt bubble last drawn, so text and announcements change only when it does. */
 	let lastInteract = '';
+	/** Seconds the heir has stood against a bramble. */
+	let leaning = 0;
+	/** What the river's mark on the card was last measured for. */
+	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
 
@@ -391,15 +401,18 @@ export function createHudSystem(): GameSystem {
 	function bodyBoxes(rect: DOMRect): ScreenRect[] {
 		const { player, currentRoomId, damageables } = ctx.entities;
 		const bodies = [...(player ? [{ at: player.position, radius: 0.4 }] : []), ...damageables.all().filter((d) => d.kind === 'enemy' && d.roomId === currentRoomId).map((d) => ({ at: d.position(), radius: d.radius }))];
-		return bodies.map(({ at, radius }) => {
-			const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
-			const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
-			const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
-			const bottom = y(projected);
-			const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
-			const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
-			return { left: middle - half, right: middle + half, top, bottom };
-		});
+		return bodies.map(({ at, radius }) => bodyBox(at, radius, rect));
+	}
+
+	/** Somebody standing at `at`, as they are on screen. */
+	function bodyBox(at: { x: number; z: number }, radius: number, rect: DOMRect): ScreenRect {
+		const x = (v: Vector3) => ((v.x + 1) / 2) * rect.width;
+		const y = (v: Vector3) => ((1 - v.y) / 2) * rect.height;
+		const middle = x(projected.set(at.x, 0, at.z).project(ctx.camera));
+		const bottom = y(projected);
+		const top = y(projected.set(at.x, BODY_HEIGHT, at.z).project(ctx.camera));
+		const half = Math.abs(x(projected.setFromMatrixColumn(ctx.camera.matrixWorld, 0).multiplyScalar(radius).add(bodyAt.set(at.x, 0, at.z)).project(ctx.camera)) - middle);
+		return { left: middle - half, right: middle + half, top, bottom };
 	}
 
 	/**
@@ -444,6 +457,27 @@ export function createHudSystem(): GameSystem {
 		turnEl.dataset.kind = kind;
 		turnIcon.innerHTML = TURN_ICONS[kind] ?? '';
 		turnLabel.textContent = t(`hud.turn.${kind}`);
+		fitted = '';
+	}
+
+	/**
+	 * The chronicle line is the story, so it stays whole: where the card hasn't the height for the river's mark too, the
+	 * picture goes and its name stays, and then the name goes, for a screen reader only. By the room there is, measured
+	 * when something on the card changes. Offsets, not rects: the parts rise into place.
+	 */
+	function fitTurn(): void {
+		if (turnEl.hidden || veil.hidden) return;
+		const parts = [card, turnEl, chronicleEl, continueBtn].filter((e) => e.offsetHeight > 0);
+		const sig = [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, getComputedStyle(veil).fontSize, ...parts.filter((e) => e !== turnEl).map((e) => e.offsetHeight)].join('|');
+		if (sig === fitted) return;
+		for (const fit of TURN_FITS) {
+			turnEl.dataset.fit = fit;
+			if (fit === 'heard') break;
+			const ring = 0.45 * parseFloat(getComputedStyle(continueBtn).fontSize);
+			const boxes = parts.map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
+			if (cardFits(boxes, veil.offsetHeight)) break;
+		}
+		fitted = sig;
 	}
 
 	function showCard(generation: number, heir: string): void {
@@ -458,6 +492,9 @@ export function createHudSystem(): GameSystem {
 		veil.dataset.mode = 'card';
 		cardTime = 0;
 		cardsShown++;
+		// Its place is kept under the words from the start, unseen, so nothing moves when it comes up (#667).
+		if (handoff) drawContinue();
+		continueBtn.hidden = !handoff;
 		announce(t('hud.generation.label', { generation, heir }));
 	}
 
@@ -481,7 +518,6 @@ export function createHudSystem(): GameSystem {
 
 	function finishCard(): void {
 		cardTime = -1;
-		card.hidden = true;
 		cardSound.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
 		// The chronicle line stays under the Continue prompt, where there's time to read it.
@@ -489,6 +525,7 @@ export function createHudSystem(): GameSystem {
 		else {
 			// Drop presses latched under the card, so the one that passed it doesn't reach the heir (#479).
 			ctx.input.endStep();
+			card.hidden = true;
 			veil.hidden = true;
 			showChronicle(null);
 			showTurn(null);
@@ -504,11 +541,30 @@ export function createHudSystem(): GameSystem {
 		veil.style.setProperty('--dark', dark.toFixed(3));
 	}
 
+	/** "Continue" and the key that does it; a thumb presses the button itself. The heir's name is above it, and in it for screen readers and where the name has no room. */
+	function drawContinue(): void {
+		const { heir } = ctx.kingdom.get();
+		const device = ctx.input.device;
+		const cap = device === 'touch' ? null : actionCap(ctx.settings.get().bindings, device, 'interact');
+		const sig = `${heir.name}|${cap && capId(cap)}`;
+		if (continueBtn.dataset.sig === sig) return;
+		continueBtn.dataset.sig = sig;
+		const mark = document.createElement(cap ? 'kbd' : 'span');
+		mark.className = cap ? 'hud-continue-key' : 'hud-continue-play';
+		if (cap) fillCap(mark, cap);
+		mark.dataset.device = device;
+		const [plain, named] = ['hud.continue.plain', 'hud.continue'].map((key) => {
+			const words = document.createElement('span');
+			words.className = key === 'hud.continue' ? 'hud-continue-named' : 'hud-continue-plain';
+			words.textContent = t(key, { heir: heir.name });
+			return words;
+		});
+		continueBtn.setAttribute('aria-label', t('hud.continue', { heir: heir.name }));
+		continueBtn.replaceChildren(mark, plain!, named!);
+	}
+
 	function showPrompt(): void {
-		const play = document.createElement('span');
-		play.className = 'hud-continue-play';
-		play.setAttribute('aria-hidden', 'true');
-		continueBtn.replaceChildren(play, t('hud.continue', { heir: ctx.kingdom.get().heir.name }));
+		drawContinue();
 		continueBtn.hidden = false;
 		veil.hidden = false;
 		veil.dataset.mode = 'prompt';
@@ -521,6 +577,7 @@ export function createHudSystem(): GameSystem {
 		if (prompt !== 'shown') return;
 		prompt = 'confirmed';
 		continueBtn.hidden = true;
+		card.hidden = true;
 		veil.hidden = true;
 		showChronicle(null);
 		showTurn(null);
@@ -538,14 +595,37 @@ export function createHudSystem(): GameSystem {
 		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
+	/** Someone in the room is up, a guardian is fighting, or a surprise is on its way. */
+	function fight(): boolean {
+		const { currentRoomId, damageables } = ctx.entities;
+		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+	}
+
+	/**
+	 * The bramble to say "Cut" over (#665): one the heir has stood against for a moment, until the family has cut its first.
+	 * Nothing else says the sword opens them, and a dark one across a way out looked like any bush. It waits while anyone
+	 * in the room is up: in a fight the heir has to be seen, and a swing is no news.
+	 */
+	function toCut(at: { x: number; z: number }, realDt: number) {
+		if (slice().cutBramble) return null;
+		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move());
+		leaning = found && !fight() ? leaning + realDt : 0;
+		if (!found || leaning < LEAN_SECONDS) return null;
+		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
+	}
+
 	/**
 	 * Interact prompt: a key glyph and verb over the interactable player/ would
 	 * use, so a stranger learns that chests and the bank need Interact.
 	 */
-	function drawInteract(): void {
+	function drawInteract(realDt: number): void {
 		const player = ctx.entities.player;
-		const target = player?.controllable && veil.hidden ? nearestInteractable(ctx.entities.interactables.all(), player.position) : null;
+		const free = player?.controllable && veil.hidden && !ctx.entities.hurried ? player : null;
+		const use = free ? nearestInteractable(ctx.entities.interactables.all(), free.position) : null;
+		const bramble = free && !use && !paused ? toCut(free.position, realDt) : null;
+		const target = use ?? bramble;
 		if (!target) {
+			if (ctx.entities.hurried) spoken.dropPrompt();
 			if (lastInteract) {
 				lastInteract = '';
 				interactEl.hidden = true;
@@ -554,7 +634,8 @@ export function createHudSystem(): GameSystem {
 		}
 		const bindings = ctx.settings.get().bindings;
 		const device = ctx.input.device;
-		const cap = actionCap(bindings, device, 'interact');
+		const action = bramble ? 'attack' : 'interact';
+		const cap = actionCap(bindings, device, action);
 		const glyph = capId(cap);
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
@@ -572,7 +653,7 @@ export function createHudSystem(): GameSystem {
 			interactCost.hidden = !short;
 			if (short) (interactCost.lastElementChild as HTMLElement).textContent = t('hud.toll.short', { coins: ctx.run.pouch });
 			interactEl.hidden = false;
-			const say = t('hud.interact', { key: capName(cap, 'interact'), verb: t(target.prompt).toLowerCase() });
+			const say = t('hud.interact', { key: capName(cap, action), verb: t(target.prompt).toLowerCase() });
 			announce(short ? t('hud.announce.toll-short', { verb: say, coins: ctx.run.pouch }) : say, 'prompt');
 		}
 		const p = target.position();
@@ -595,11 +676,12 @@ export function createHudSystem(): GameSystem {
 		const named = top ? cornerBoxes(rect, top) : [];
 		// Beside the guardian's name where it would cross it, not under it, where it sat on the troll (#515).
 		const beside = capBeside({ left: span[0], right: span[1], top: y - promptSize.height, bottom: y }, named, cornerRects, rect.width, PROMPT_CLEAR * 2, 8);
-		if (beside) {
-			interactEl.style.translate = `${beside.x}px ${beside.y}px`;
-			return;
-		}
-		interactEl.style.translate = `${at.x}px ${Math.max(y, clearBelow(...span, named, 0, PROMPT_CLEAR) + promptSize.height)}px`;
+		const place = beside ?? { x: at.x, y: Math.max(y, clearBelow(...span, named, 0, PROMPT_CLEAR) + promptSize.height) };
+		const { width, height } = promptSize;
+		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
+		const [heir] = bodyBoxes(rect);
+		const { x: footX, y: footY } = (bramble && capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8)) || place;
+		interactEl.style.translate = `${footX}px ${footY}px`;
 	}
 
 	/**
@@ -724,7 +806,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded;
+		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling;
 		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
@@ -848,6 +930,7 @@ export function createHudSystem(): GameSystem {
 				deathRelic.hidden = true;
 				prompt = 'none';
 				continueBtn.hidden = true;
+				card.hidden = true;
 				if (c.options.skipIntro) {
 					veil.hidden = true;
 					// No card to carry the chronicle: show it as a caption instead.
@@ -903,8 +986,16 @@ export function createHudSystem(): GameSystem {
 				bump(heartsEl, 'hud-heal');
 				announce(t('hud.announce.healed', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
 			});
+			c.bus.on('hearts:given', ({ hearts, maxHearts }) => {
+				announce(t('hud.announce.given', { hearts: formatHearts(hearts), max: formatHearts(maxHearts) }), 'health');
+			});
 			c.bus.on('loot:banked', ({ amount, bankTotal }) => {
 				if (amount > 0) announce(t('hud.announce.banked', { amount, total: bankTotal }));
+			});
+			c.bus.on('breakable:smashed', ({ kind }) => {
+				if (kind !== 'bramble' || slice().cutBramble) return;
+				slice().cutBramble = true;
+				c.kingdom.save();
 			});
 			c.bus.on('note:shown', ({ text, author }) => {
 				noteAuthor.textContent = t('hud.note.author', { author });
@@ -936,13 +1027,16 @@ export function createHudSystem(): GameSystem {
 			});
 
 			// Story lines: bubbles over the speaker, captions for places, the chronicle on the card.
-			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel }) => {
+			c.bus.on('bark:show', ({ id, text, speaker, position, durationMs, channel, bothInSight }) => {
 				if (channel === 'chronicle') {
 					if (cardTime >= 0 || veil.dataset.mode === 'prompt') showChronicle(text);
 					else pendingChronicle = text;
-				} else barks.show(text, speaker, position, durationMs, id);
+				} else barks.show(text, speaker, position, durationMs, id, bothInSight);
 				announce(speaker ? t('hud.announce.bark', { speaker, text }) : text);
 			});
+			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
+			c.bus.on('cinematic:ended', () => (kneeling = false));
+			c.bus.on('run:started', () => (kneeling = false));
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
@@ -1036,6 +1130,8 @@ export function createHudSystem(): GameSystem {
 
 			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
+			c.bus.on('surprise:warned', () => void (surprise = true));
+			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;
 				spilledEl.textContent = t('hud.spilled', { coins: value });
@@ -1126,7 +1222,7 @@ export function createHudSystem(): GameSystem {
 			c.debug.expose('hud', () => ({
 				hearts: lastHearts,
 				pouch: lastPouch,
-				card: !card.hidden,
+				card: cardTime >= 0,
 				cardsShown,
 				soundHint: cardSound.hidden ? null : cardSound.textContent,
 				prompt,
@@ -1157,7 +1253,8 @@ export function createHudSystem(): GameSystem {
 			drawPouch();
 			drawBank();
 			drawGeneration();
-			drawInteract();
+			drawInteract(realDt);
+			fitTurn();
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);
@@ -1191,6 +1288,8 @@ export function createHudSystem(): GameSystem {
 			}
 			if (prompt === 'shown') {
 				promptTime += realDt;
+				// The cap follows the device in hand.
+				drawContinue();
 				if (pressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
 			}
 			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();
@@ -1219,7 +1318,10 @@ export function createHudSystem(): GameSystem {
 			// speaker at the screen's side a bubble may rise past them, which a phone at 200% text needs the room for (#477).
 			const named = guardianAtTop();
 			const clear = `.hud-tl, .hud-tr, [data-keep-clear="true"]${named ? `, ${named}` : ''}`;
-			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'));
+			barks.update(realDt, ctx.camera, rect.width, rect.height, 0, () => cornerBoxes(rect, '.hud-interact')[0] ?? null, () => cornerBoxes(rect, clear), () => cornerBoxes(rect, '[data-keep-clear="above"]'), () => (named ? cornerBoxes(rect, named) : []), () => cornerBoxes(rect, '.hud-item, .hud-toasts > .hud-guardian'), (at) => {
+				const who = at ?? ctx.entities.player?.position;
+				return who ? bodyBox(who, 0.4, rect) : null;
+			}, () => [...noteCorners(rect), ...(named ? cornerBoxes(rect, named) : [])]);
 			guardian.update(realDt, guardianBody(guardian.guardianId, guardianRoom));
 		},
 		dispose() {

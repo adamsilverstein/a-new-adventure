@@ -97,7 +97,7 @@ export interface BuildEnv {
 	attackOrigin(): { x: number; z: number } | null;
 	/** Door the heir walked in through, if any. Its tell gets no screen-edge pin, and no label until they walk away from it: they've just been there. */
 	viaDoor?: string | null;
-	/** True while a cinematic runs or an heir lies fallen: exit markers, edge pins and door labels hide. */
+	/** True while a cinematic runs, an heir lies fallen, or the camera is off on a view of its own (`entities.view`): exit markers, edge pins and door labels hide. */
 	inCinematic?(): boolean;
 	/** True while a guardian kneels and the heir has yet to spare or slay it: the goal star goes, and any door's arrow that would sit on the choice. */
 	choosing?(): boolean;
@@ -189,6 +189,9 @@ type CutawaySide = WallSide | 'interior';
 const NEIGHBOURS: Record<string, Neighbour | undefined> = { 'house-northeast': 'inn', 'house-southwest': 'cottage', 'house-southeast': 'smithy' };
 
 const SIDE_YAW: Record<WallSide, number> = { north: 0, south: Math.PI, east: -Math.PI / 2, west: Math.PI / 2 };
+/** The step under the family house's door, from the house's centre. */
+const DOORSTEP = { x: 1.15, y: 0.32, z: 3.16 };
+
 const BREAKABLE_HEALTH: Record<string, number> = { pot: 1, crate: 2, barrel: 2, 'cracked-wall': 3, bramble: 1, 'rotten-log': 3 };
 
 /** Cracked wall, face-local (x along the wall, y up): the crack every heir sees, and the branches hits open. */
@@ -1420,6 +1423,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		};
 		const given = ctx.kingdom.get().given ?? 0;
 		mendHouse(projectStep(given, 'house'), projectStep(given, 'house') === 3 ? 4 : 0, nextProject(given)?.id ?? null);
+		// Left for the last heir while the family's latest loss is a death, as story/'s `place.home` line says (#666).
+		if (ctx.kingdom.get().history.at(-1)?.cause !== 'died') return;
+		const flowers = kit.doorstepFlowers();
+		flowers.position.set(prop.x + DOORSTEP.x, DOORSTEP.y, prop.z + DOORSTEP.z);
+		group.add(flowers);
 	}
 
 	/**

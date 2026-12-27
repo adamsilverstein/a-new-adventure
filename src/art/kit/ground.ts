@@ -68,6 +68,42 @@ export function ground({ x, z, w, d }: Rect, area: FloorStyle = 'village', seed 
 	return mesh;
 }
 
+/** Where each bloom of `doorstepFlowers` lies: across, towards the yard, up, and its colour. White, yellow and red. */
+const BLOOMS: readonly [number, number, number, number][] = [
+	[-0.3, 0.04, 0.12, 0xd8322c], [-0.17, -0.1, 0.2, 0xfff8e8], [0, -0.12, 0.24, 0xf6cc3c], [0.17, -0.1, 0.2, 0xd8322c], [0.3, 0.04, 0.12, 0xfff8e8],
+	[-0.14, 0.09, 0.2, 0xf6cc3c], [0.01, 0.06, 0.27, 0xd8322c], [0.15, 0.09, 0.2, 0xfff8e8], [-0.01, 0.2, 0.17, 0xfff8e8],
+];
+
+/** Flowers left at a door: one bunch laid stems to the yard, tied with a ribbon. As wide as the heir's shoulders, to be found from across the square. No collision. */
+export function doorstepFlowers({ seed = 1 }: { seed?: number } = {}): Group {
+	const p = new Parts(seed);
+	const stem = shape('scatter:stem', () => new ConeGeometry(0.014, 0.2, 3, 1, true));
+	const petals = shape('scatter:petals', () => petalShape(6));
+	const heart = shape('scatter:heart', () => new OctahedronGeometry(0.026, 0));
+	const leaves = shape('doorstep:leaves', () => lumpy(new IcosahedronGeometry(1, 0), 0.25, 41));
+	// Dark leaves under the blooms, so they part from the pale step.
+	p.add(leaves, { color: PALETTE.leafDark, top: PALETTE.leaf, at: [0, 0.07, 0.02], scale: [0.4, 0.09, 0.2] });
+	const tie = [0, 0.05, 0.36] as const;
+	for (const [i, [x, z, y, colour]] of BLOOMS.entries()) {
+		const [dx, dz] = [tie[0] - x, tie[2] - z];
+		const long = Math.hypot(dx, dz);
+		p.add(stem, { color: PALETTE.leafDark, top: PALETTE.leaf, at: [x + dx / 2, (y + tie[1]) / 2 - 0.03 + i * 0.004, z + dz / 2], rot: [Math.PI / 2, Math.atan2(dx, dz), 0], scale: [1.6, long * 5, 1.6] });
+		// The cut end, past the ribbon.
+		p.add(stem, { color: PALETTE.leafDark, top: PALETTE.leaf, at: [-dx * -0.18, 0.025 + i * 0.006, tie[2] + 0.07], rot: [Math.PI / 2, Math.atan2(dx, 0.5), 0], scale: [1.6, 0.8, 1.6] });
+		const size = 1.6 + p.rng.next() * 0.2;
+		p.add(petals, { color: colour, at: [x, y, z], rot: [0.5, p.rng.next(), 0], scale: [size, size, size] });
+		p.add(heart, { color: colour === 0xf6cc3c ? 0x9a5a1e : 0xf0b030, at: [x, y + 0.02, z + 0.01], scale: [size * 1.2, size * 1.2, size * 1.2] });
+	}
+	p.add(new OctahedronGeometry(0.07, 0), { color: 0xa82f2f, top: 0xf0705c, at: tie as unknown as [number, number, number], scale: [1.4, 0.7, 0.7] });
+	// Double-sided: petals are single planes.
+	const g = new Group();
+	g.name = 'kit:doorstep-flowers';
+	const mesh = p.build('kit:doorstep-flowers:mesh', materials.cloth);
+	mesh.userData.noCutaway = true;
+	g.add(mesh);
+	return g;
+}
+
 /**
  * Small ground detail scattered over a room, skipping `avoid` rects (blocks,
  * props, doorways): grass tufts and flowers in the village, ferns, mushrooms

@@ -6,7 +6,7 @@ import { cached } from './cache';
 import { burntTent } from './burnt';
 import { fallenCrown, rootBall } from './fallen';
 import { toadstool } from './fungi';
-import { ground, pit, scatter } from './ground';
+import { doorstepFlowers, ground, pit, scatter } from './ground';
 import { campfire, log, planks, rottenLog, stump, woodpile } from './logs';
 import { type GlowPiece, sealStone, shrine } from './monuments';
 import { bramble, grove, thicket, tree, treeLine, woods } from './nature';
@@ -43,6 +43,7 @@ export const kit = {
 	// Ground.
 	ground: cached('ground', ground),
 	scatter: cached('scatter', scatter),
+	doorstepFlowers: cached('doorstepFlowers', doorstepFlowers),
 	pit: cached('pit', pit),
 	// Village.
 	house: cached('house', house),

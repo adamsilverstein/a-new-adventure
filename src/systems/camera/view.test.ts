@@ -50,6 +50,22 @@ describe('a view asked of the camera', () => {
 		}
 	});
 
+	it.each(ASPECTS)('holds on to what is further off than a duel would, in a wide room on a %s', (_, aspect) => {
+		for (const gap of [12, 14, 16, 18]) {
+			const pose = viewPose({ ...chase(gap), ahead: 0.55 }, { x: 0, z: -6 }, aspect);
+			expect(onScreen(pose, aspect, new Vector3(gap - 2, 1.5, -6.5)).x, `${gap}`).toBeLessThan(1);
+		}
+	});
+
+	it.each(ASPECTS)('never jumps as what is beside them comes from far off on a %s', (_, aspect) => {
+		let was: CameraPose | null = null;
+		for (let wave = 12; wave > -7; wave -= 0.125) {
+			const pose = viewPose({ ...chase(wave), ahead: 0.55 }, { x: -7, z: -6 }, aspect, 20);
+			if (was) for (const d of [pose.focus.x - was.focus.x, pose.focus.z - was.focus.z, pose.distance - was.distance]) expect(Math.abs(d), `${wave}`).toBeLessThan(0.3);
+			was = pose;
+		}
+	});
+
 	it('eases over and back with no jump, and lands on the usual pose exactly', () => {
 		const viewing = new Viewing();
 		const usual = gamePose({ x: 0, y: 0, z: 0 });

@@ -1,7 +1,7 @@
 import type { View } from '@core/entities';
 import type { Vec2 } from '@core/types';
 import { blendPose, type CameraPose } from './cinematic';
-import { frameDuel, WIDEST } from './duel';
+import { DUEL_RANGE, frameDuel, WIDEST } from './duel';
 import { RIG } from './framing';
 
 /** Seconds to go over to a view, and to come back from it. */
@@ -19,7 +19,10 @@ const SEEN = 0.8;
 /** Where the camera should be for a `view`, with the heir and what is beside them both in the picture, and no more of what lies outside the room than it must. */
 export function viewPose(view: View, heir: Vec2, aspect: number, roomWidth = Infinity): CameraPose {
 	const { pitchDeg, distance, beside } = view;
-	const at = frameDuel({ x: heir.x + view.lead, z: view.z }, heir, beside ?? { ...heir, height: 2, half: 1 }, { pitchDeg, distance, fovDeg: RIG.fovDeg }, aspect);
+	// `frameDuel` lets go of a guardian that is far off. This is wanted from any distance, so it is given it no further away than that.
+	const reach = beside && Math.sqrt(Math.max(0, DUEL_RANGE ** 2 - (beside.z - heir.z) ** 2));
+	const near = beside && { ...beside, x: heir.x + Math.max(-reach!, Math.min(reach!, beside.x - heir.x)) };
+	const at = frameDuel({ x: heir.x + view.lead, z: view.z }, heir, near ?? { ...heir, height: 2, half: 1 }, { pitchDeg, distance, fovDeg: RIG.fovDeg }, aspect);
 	const wide = Math.tan((RIG.fovDeg * Math.PI) / 360) * aspect;
 	const ahead = beside && view.ahead;
 	// Pulled out until both fit with the heir no further out than that, if it can be.

@@ -80,10 +80,10 @@ async function boot(storage = new MemoryStorage()) {
 	};
 	const enemies = () => debug.snapshot().enemies as { id: string; kind: string; thief?: boolean }[];
 	const thief = () => enemies().filter((e) => e.thief).map((e) => e.id);
-	const beat = (id: string) => {
+	const beat = (id: string, attackerId = 'player') => {
 		const d = entities.damageables.get(id) as Damageable;
 		d.health = 0;
-		d.onDeath!({ attackerId: 'player', amount: 9, direction: { x: 1, y: 0, z: 0 }, knockback: 1, position: d.position() });
+		d.onDeath!({ attackerId, amount: 9, direction: { x: 1, y: 0, z: 0 }, knockback: 1, position: d.position() });
 	};
 	const hurt = (id: string) => {
 		const d = entities.damageables.get(id) as Damageable;
@@ -150,13 +150,13 @@ describe('an enemy that felled an heir (#638)', () => {
 		expect(first.recovered).toEqual([{ coins: 30, by: g.kingdom.get().heir.name }]);
 	});
 
-	it('keeps the coins on it when a spell of the heir who has just fallen to something else beats it', async () => {
+	it.each(['ember-bolt', 'deflect:shot-1'])('keeps the coins on it when %s, still in the air when the heir fell to something else, beats it', async (late) => {
 		const g = await boot();
 		g.enter(DEN.id);
 		g.fall(HERE, 30);
 		g.enter(DEN.id);
 		g.strikeDown('nobody', 12);
-		g.beat(HERE);
+		g.beat(HERE, late);
 		expect(g.beaten).toEqual([]);
 		expect([g.capes(), g.lingered.length]).toEqual([0, 0]);
 		g.handOver();
@@ -168,7 +168,7 @@ describe('an enemy that felled an heir (#638)', () => {
 		expect(g.kingdom.get().history[0]!.cape?.by).toBe(g.kingdom.get().heir.name);
 	});
 
-	it("leaves a new one's cape and coins alone when that spell beats the old one", async () => {
+	it.each(['ember-bolt', 'deflect:shot-1'])("leaves a new one's cape and coins alone when %s beats the old one", async (late) => {
 		const g = await boot();
 		const other = `${DEN.id}:${RUSHERS[1]}`;
 		g.enter(DEN.id);
@@ -176,11 +176,13 @@ describe('an enemy that felled an heir (#638)', () => {
 		g.enter(DEN.id);
 		g.strikeDown(other, 12);
 		const { name } = g.grudge()!;
-		g.beat(HERE);
+		g.beat(HERE, late);
 		expect(g.beaten).toEqual([]);
 		expect(g.grudge()?.name).toBe(name);
 		g.handOver();
 		g.enter(DEN.id);
+		// The letter names the one who has something, and it does.
+		expect(g.kingdom.get().inheritedChest.note!.short).toContain(`${name} got me`);
 		expect(g.thief()).toEqual([other]);
 		expect(g.piles()).toHaveLength(1);
 		expect(owed(g)).toBe(42);

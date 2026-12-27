@@ -101,6 +101,10 @@ export const ATMOSPHERE = {
 	atmMistHigh: { value: new Color() },
 	/** Pooled amount, height in metres, far amount, amount past the walls. */
 	atmMist: { value: new Vector4() },
+	/** How much of the mist shows, 0 to 1: it comes and goes with the quality step. */
+	atmHaze: { value: 1 },
+	/** Colour and strength of the sun shafts drawn in the materials, for the steps without their screen pass. Black is off. */
+	atmBeams: { value: new Color(0, 0, 0) },
 	/** The room's half-size. */
 	atmRoom: { value: new Vector2(10, 10) },
 	/** Doorways, where the mist parts so an exit is never lost in it. Far away when unused. */
@@ -125,6 +129,11 @@ export const ATMOSPHERE = {
 	 * the material then tone maps for itself. `sky.ts` sets it for that one draw.
 	 */
 	atmScreen: { value: 0 },
+	/** On the last quality step, the room's own tone laid over three's light, and how much of its colour a surface keeps. */
+	atmTint: { value: new Color(1, 1, 1) },
+	atmTone: { value: 1 },
+	/** And how much brighter figures are drawn there, to stand out from ground that is dimmer for it. */
+	atmLift: { value: 1 },
 };
 
 /** The helpers shared by the materials and the post passes. */
@@ -136,6 +145,8 @@ uniform vec3 atmSun;
 uniform vec4 atmGobo;
 uniform sampler2D atmNoise;
 uniform vec4 atmMist;
+uniform float atmHaze;
+uniform vec3 atmBeams;
 uniform vec2 atmRoom;
 uniform vec2 atmDoors[${MAX_DOORS}];
 
@@ -182,17 +193,35 @@ float atmCalm(vec3 w) {
 	return 1.0 - smoothstep(0.35, 0.95, max(d.x, d.y));
 }
 
+// Where the sunlight at a point came through the canopy.
+vec2 atmCanopy(vec3 w) {
+	vec2 at = w.xz - atmSun.xz / max(atmSun.y, 0.2) * w.y;
+	vec2 dir = normalize(atmSun.xz + 1e-4);
+	return vec2(dot(at, dir) * 0.42, dot(at, vec2(-dir.y, dir.x)));
+}
+
 // Sun let through the canopy (or the clouds) on its way to a point: 0 shade, 1 open. Openings are long pools lying along the light.
 float atmGate(vec3 w) {
 	if (atmGobo.y <= 0.0) return 1.0;
-	vec2 at = w.xz - atmSun.xz / max(atmSun.y, 0.2) * w.y;
-	vec2 dir = normalize(atmSun.xz + 1e-4);
-	vec2 q = vec2(dot(at, dir) * 0.42, dot(at, vec2(-dir.y, dir.x)));
+	vec2 q = atmCanopy(w);
 	vec2 drift = vec2(0.83, 0.56) * atmTime * atmGobo.w;
 	// The lowest quality steps go without the finer noise.
 	float n = texture2D(atmNoise, (q + drift) / (atmGobo.x * 8.0)).r * 0.8 + 0.1;
 	if (atmDither > 0.5) n += texture2D(atmNoise, (q.yx - drift * 0.7) / (atmGobo.x * 3.4) + 0.37).r * 0.2 - 0.1;
 	return smoothstep(atmGobo.y - atmGobo.z, atmGobo.y + atmGobo.z, n);
+}
+
+// Sun shafts for the steps without their screen pass: one blurred look at the canopy part of the way up to the eye, for the pass's five sharp ones.
+vec3 atmBeam(vec3 w) {
+	if (atmBeams.r + atmBeams.g + atmBeams.b <= 0.0 || atmGobo.y <= 0.0) return vec3(0.0);
+	vec3 toEye = normalize(cameraPosition - w);
+	float span = clamp((6.0 - w.y) / max(toEye.y, 0.2), 0.0, 9.0);
+	vec2 q = atmCanopy(w + toEye * span * 0.4) + vec2(0.83, 0.56) * atmTime * atmGobo.w;
+	float n = textureLod(atmNoise, q / (atmGobo.x * 8.0), 2.5).r * 0.8 + 0.1;
+	float open = smoothstep(atmGobo.y - atmGobo.z * 0.9, atmGobo.y + atmGobo.z * 3.0, n);
+	// Thinner on the camera's side of the room, where it would lie like a cloth over the bushes in front.
+	float near = mix(0.55, 1.0, smoothstep(12.0, 18.0, length(cameraPosition - w)));
+	return atmBeams * smoothstep(0.05, 1.0, open * span * 0.095 * (1.0 - 0.45 * atmCalm(w))) * near;
 }
 
 // How much mist lies over a point, 0..1. It pools low, thickens far off and closes in past the walls.
@@ -213,7 +242,7 @@ float atmMistAt(vec3 w, float depth) {
 	// Thin over the room itself, where things have to be found, and thick behind it.
 	float far = atmMist.z * smoothstep(${(FOCUS - 2).toFixed(1)}, ${(FOCUS + 14).toFixed(1)}, depth) * mix(0.45 * open, 1.0, smoothstep(0.0, 2.5, length(past)));
 	float edge = atmMist.w * smoothstep(0.5, 9.0, length(past) - w.y * 0.5 + (n - 0.5) * 4.0);
-	return clamp(1.0 - (1.0 - pooled) * (1.0 - far) * (1.0 - edge), 0.0, 1.0);
+	return clamp(1.0 - (1.0 - pooled) * (1.0 - far) * (1.0 - edge), 0.0, 1.0) * atmHaze;
 }
 `;
 
@@ -354,6 +383,12 @@ const MIST = /* glsl */ `
 				gl_FragColor.rgb *= 1.0 - atmM * 0.5;
 			#else
 				gl_FragColor.rgb = mix( gl_FragColor.rgb, mix( atmMistLow, atmMistHigh, clamp( atmM * 1.1, 0.0, 1.0 ) ), atmM );
+				#ifdef ATM_FIGURE
+					// As much of a beam as the screen pass lets over a figure.
+					gl_FragColor.rgb += atmBeam( vAtmWorld ) * 0.35;
+				#else
+					gl_FragColor.rgb += atmBeam( vAtmWorld );
+				#endif
 			#endif
 		#endif
 		#ifdef OPAQUE
@@ -410,11 +445,26 @@ vec3 atmSrgb(vec3 c) {
 const SCREEN_PARS = /* glsl */ `
 #define ATM_SCREEN
 uniform float atmScreen;
+uniform vec3 atmTint;
+uniform float atmTone;
+uniform float atmLift;
 ${SCREEN_GLSL}
 `;
 const TO_SCREEN = /* glsl */ `
 #ifdef ATM_SCREEN
-	if ( atmScreen > 0.5 ) gl_FragColor.rgb = atmSrgb( clamp( atmNeutral( gl_FragColor.rgb ), 0.0, 1.0 ) );
+	if ( atmScreen > 0.5 ) {
+		#if ! defined( ATM_FIGURE ) && ( defined( STANDARD ) || defined( LAMBERT ) )
+			gl_FragColor.rgb = mix( vec3( dot( gl_FragColor.rgb, vec3( 0.2126, 0.7152, 0.0722 ) ) ), gl_FragColor.rgb, atmTone ) * atmTint;
+		#elif defined( ATM_FIGURE )
+			gl_FragColor.rgb *= atmLift;
+		#endif
+		gl_FragColor.rgb = atmSrgb( clamp( atmNeutral( gl_FragColor.rgb ), 0.0, 1.0 ) );
+		#if ! defined( ATM_FIGURE ) && ! defined( ATM_CLEAR )
+			// Some of the contrast the shadows gave. The heir, enemies and warnings keep their colours.
+			// By brightness alone: channel by channel it would turn dark brown red. And by a share, so a night room never goes black.
+			gl_FragColor.rgb = min( gl_FragColor.rgb * clamp( 1.0 + ( dot( gl_FragColor.rgb, vec3( 0.3, 0.59, 0.11 ) ) - 0.35 ) * 0.6, 0.85, 1.15 ), 1.0 );
+		#endif
+	}
 #endif
 `;
 

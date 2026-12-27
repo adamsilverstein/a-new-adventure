@@ -163,27 +163,27 @@ export async function createGame(
  * The quality step (#460): hold 60 fps on a phone by lowering the pixel ratio, the atmosphere, then the shadows, while frames
  * run long. A desktop steps down only when frames are really long, and earns its sharpest step in a calm moment. Null without a renderer.
  */
-function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean, air: AirLevel) => void): { frame(ms: number): void } | null {
+function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: boolean, air: AirLevel, atOnce: boolean) => void): { frame(ms: number): void } | null {
 	if (!ctx.renderer) return null;
 	const phone = bootDevice((query) => window.matchMedia(query).matches) === 'touch';
 	const governor = new QualityGovernor(window.devicePixelRatio || 1, phone ? PHONE_TUNING : DESKTOP_TUNING, phone);
-	const set = (level: number) => {
+	const set = (level: number, atOnce = false) => {
 		governor.level = Math.max(0, Math.min(QUALITY_LEVELS.length - 1, Math.round(level)));
 		const { shadows, air } = governor.current;
-		apply(governor.pixelRatio(), shadows, air);
+		apply(governor.pixelRatio(), shadows, air, atOnce);
 		ctx.bus.emit('quality:changed', { level: governor.level, pixelRatio: governor.pixelRatio(), shadows, frameMs: governor.snapshot().frameMs });
 	};
 	let framesSeen = 0;
 	const calm = watchCalm(ctx.bus, ctx.entities, ctx.options.skipIntro);
 	ctx.debug.expose('quality', () => ({ ...governor.snapshot(), framesSeen, calm: calm() }));
-	ctx.debug.action('setQuality', ((level: number) => set(level)) as never);
+	ctx.debug.action('setQuality', ((level: number, fade = false) => set(level, !fade)) as never);
 	const pinned = ctx.options.quality;
 	if (pinned !== 'auto') {
 		governor.level = 0;
-		if (pinned !== 0) set(pinned);
+		if (pinned !== 0) set(pinned, true);
 		return null;
 	}
-	if (governor.level !== 0) set(governor.level);
+	if (governor.level !== 0) set(governor.level, true);
 	return {
 		frame(ms) {
 			framesSeen++;

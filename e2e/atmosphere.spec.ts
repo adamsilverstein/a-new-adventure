@@ -198,7 +198,13 @@ test("the last quality step keeps the heir's own colours in a dull place", async
 		await frames(page, 3);
 		seen.push(await heir(page));
 	}
-	for (const c of [0, 1, 2]) expect(Math.abs(seen[0]![c]! - seen[1]![c]!), `${seen[0]} against ${seen[1]}`).toBeLessThan(2);
+	// The same colours, and up to a third brighter: the room's own tone makes the ground dimmer (#668).
+	const by = seen[0]!.map((c, i) => c / seen[1]![i]!);
+	for (const k of by) {
+		expect(k, `${seen[0]} against ${seen[1]}`).toBeGreaterThan(0.97);
+		expect(k, `${seen[0]} against ${seen[1]}`).toBeLessThan(1.33);
+	}
+	expect(Math.max(...by) - Math.min(...by), `${seen[0]} against ${seen[1]}`).toBeLessThan(0.1);
 });
 
 test('the light eases from one mood to the next through a door', async ({ page }) => {

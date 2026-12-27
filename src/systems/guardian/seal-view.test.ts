@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Object3D, OneFactor, ShaderMaterial, ZeroFactor } from 'three';
+import { Box3, BoxGeometry, Float32BufferAttribute, Group, Mesh, MeshBasicMaterial, type Object3D, OneFactor, ShaderMaterial, ZeroFactor } from 'three';
 import { BEATS } from './cinematic';
 import { createSealView, STONE_LANDS_MS } from './seal-view';
 
@@ -69,5 +69,26 @@ describe('the seal breaking (#637)', () => {
 		at(3000);
 		view.dispose();
 		expect(stone.geometry).toBe(geometry);
+	});
+});
+
+describe('the light to the way on', () => {
+	it("frames a door in the side wall, flat against it, once it gets there (#704)", () => {
+		// A door in the west wall, 8 m off and 1 m south of the seal.
+		const dx = -8;
+		const dz = 1;
+		const view = createSealView({ dx, dz, w: 2, h: 2.4, open: { facing: Math.PI / 2 - Math.atan2(dx, dz) } });
+		const face = view.group.getObjectByName('guardian:seal-way:face')!;
+		view.animate(1 / 60, true, null, { run: 0.5, glow: 1 });
+		expect(face.visible).toBe(false);
+		view.animate(1 / 60, true, null, { run: 1, glow: 1 });
+		expect(face.visible).toBe(true);
+		view.group.updateMatrixWorld(true);
+		const bars = face.children.map((b) => new Box3().setFromObject(b));
+		expect(bars).toHaveLength(3);
+		const all = bars.reduce((a, b) => a.union(b), new Box3());
+		expect(all.max.x - all.min.x).toBeLessThan(0.1);
+		expect(all.min.x).toBeCloseTo(dx, 0);
+		expect([all.min.z, all.max.z].map((z) => Math.round(z - dz))).toEqual([-1, 1]);
 	});
 });

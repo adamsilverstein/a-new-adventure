@@ -97,7 +97,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	/** Hitting one wakes its neighbours, where `alarmOn` (#615). */
 	const alarm = new Alarm();
 	let alarmOn = false;
-	/** No seal broken yet: whoever hears watches from where it stands until the fight it heard is over. */
+	/** The family is new to this (`ALARM.joinsFrom`): whoever hears watches from where it stands until the fight it heard is over. */
 	let watchful = false;
 	let marks: AlarmMarks | null = null;
 	/** Somebody here has heard: the group takes turns from now on. */
@@ -526,8 +526,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				const save = c.kingdom.get();
 				const seals = Object.values(save.seals).filter((s) => s.broken).length;
 				alarmOn = hearsAlarm(roomId, room?.area, seals);
-				watchful = seals === 0;
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
+				watchful = seals === 0 || danger < ALARM.joinsFrom;
 				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);

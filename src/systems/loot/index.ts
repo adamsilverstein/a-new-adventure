@@ -7,7 +7,7 @@ import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
 import { give, nextProject, projectStep, VILLAGE_PROJECTS } from '@core/village';
 import { GIVE_SPOTS, PATH_POSTS, ROOMS, START_ROOM, type PropDef } from '../world/rooms';
-import { CoinField, type SpawnOptions } from './coins';
+import { CoinField, type SpawnOptions, type Stretch } from './coins';
 import { addRelic, canSpend, clampToRoom, overThrown, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
@@ -71,6 +71,9 @@ export function createLootSystem(): GameSystem {
 	const markers = new Map<string, RelicMarker>();
 	const offs: (() => void)[] = [];
 
+	/** A river bed that lies bare for now, and which coins on it are the river's own (#717). */
+	let river: { bed: Stretch; gold: readonly string[] } | null = null;
+
 	const heirCentre = (): Vec3 | null => {
 		const p = ctx.entities.player?.position;
 		return p ? { x: p.x, y: p.y + MAGNET.bodyHeight, z: p.z } : null;
@@ -83,7 +86,7 @@ export function createLootSystem(): GameSystem {
 		const amount = Math.floor(value);
 		if (amount <= 0) return null;
 		const dropId = `drop-${++dropSeq}`;
-		coins.spawn(dropId, position, splitValue(amount), opts);
+		coins.spawn(dropId, position, splitValue(amount), { ...opts, river: river?.gold.includes(sourceId) });
 		ctx.bus.emit('loot:dropped', { dropId, position, value: amount, sourceId });
 		return dropId;
 	}
@@ -251,7 +254,8 @@ export function createLootSystem(): GameSystem {
 
 	/** Keep `slice.carried` current, so a reload or a crash after any save leaves the pouch behind. */
 	function trackCarried(): void {
-		const total = ctx.run.pouch + coins.value;
+		// Gold on a bare river bed is nobody's until it is picked up: a reload leaves it to the river, as walking out does.
+		const total = ctx.run.pouch + coins.value - (river ? coins.riverValue(river.bed) : 0);
 		const heir = ctx.entities.player;
 		if (total <= 0) {
 			slice.carried = null;
@@ -384,12 +388,13 @@ export function createLootSystem(): GameSystem {
 				c.bus.on('loot:strew', ({ sourceId, piles, settle }) => {
 					for (const { position, value, to } of piles) {
 						// Laid down, not dropped: nothing to see or hear.
-						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
+						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle, river: river?.gold.includes(sourceId) });
 						else drop(sourceId, value, position, { to, settle });
 					}
 				}),
+				c.bus.on('river:drained', ({ drained, bed, gold }) => void (river = drained && bed ? { bed, gold: gold ?? [] } : null)),
 				c.bus.on('loot:wash', (stretch) => {
-					coins.wash(stretch);
+					coins.wash(stretch, ctx.entities.washed);
 					// Before the next room's checkpoint is saved.
 					trackCarried();
 				}),

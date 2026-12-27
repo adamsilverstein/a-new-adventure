@@ -20,7 +20,8 @@ export default defineConfig({
 	testDir: './e2e',
 	// Software GL with several workers on a busy machine can starve a page for tens of seconds; game-flow
 	// waits carry no shorter limits of their own, so this is the one budget (#159). Timing checks use game time.
-	timeout: 60_000,
+	// CI's machines differ by nearly twice: the same passing test takes 33 s on one and 58 s on another.
+	timeout: process.env.CI ? 120_000 : 60_000,
 	fullyParallel: true,
 	forbidOnly: !!process.env.CI,
 	retries: process.env.CI ? 1 : 0,

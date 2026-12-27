@@ -311,24 +311,22 @@ for (const view of VIEWS) {
 			expectClear(s, view, 'at the stash chest');
 		});
 
-		// Nothing in the glade can be used while the stag fights, so a stand-in as tall and as far up the screen as the troll.
-		test(`a prompt high on the screen keeps under the stag's name and bar, ${at}`, async ({ page }) => {
+		// The name and bar are up only in the fight, and there no prompt is (#703), so none can cross them.
+		test(`no prompt is up beside the stag's name and bar while it fights, ${at}`, async ({ page }) => {
 			await boot(page, `caps-glade-${view.width}-${textScale}`, view, textScale, 'keyboard', 'room=guardian-glade&renderer=none');
 			await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
 			await expect(page.locator('.hud-guardian-bar')).toBeVisible();
-			for (const north of [4, 6, 8]) {
-				await page.evaluate((dz) => {
-					const g = window.__game as Hook;
-					const { x, z } = g.playerPosition!;
-					(window as unknown as { __drop?: () => void }).__drop?.();
-					(window as unknown as { __drop?: () => void }).__drop = g.ctx.entities.interactables.add({ id: 'guardian-glade:npc:test', roomId: 'guardian-glade', position: () => ({ x, y: 3, z: z - dz }), radius: 12, prompt: 'prompt.open', enabled: () => true, interact: () => {} });
-					g.step(2);
-				}, north);
-				const s = await seen(page);
-				expect(s.cap, 'the prompt is up').not.toBeNull();
-				expect(s.guardian.map((g) => g.part)).toEqual(expect.arrayContaining(['hud-guardian-name', 'hud-guardian-bar']));
-				expectClear(s, view, `a prompt ${north} m north of the heir`);
-			}
+			const inReach = await page.evaluate(() => {
+				const g = window.__game as Hook;
+				const { x, z } = g.playerPosition!;
+				g.ctx.entities.interactables.add({ id: 'guardian-glade:npc:test', roomId: 'guardian-glade', position: () => ({ x, y: 3, z: z - 4 }), radius: 12, prompt: 'prompt.open', enabled: () => true, interact: () => {} });
+				g.step(2);
+				return g.ctx.entities.interactables.all().some((i) => i.id === 'guardian-glade:npc:test');
+			});
+			expect(inReach).toBe(true);
+			const s = await seen(page);
+			expect(s.guardian.map((g) => g.part)).toEqual(expect.arrayContaining(['hud-guardian-name', 'hud-guardian-bar']));
+			expect(s.cap).toBeNull();
 		});
 	}
 }

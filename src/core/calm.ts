@@ -15,8 +15,9 @@ export function watchCalm(bus: EventBus<GameEvents>, entities: Entities, skipInt
 	bus.on('cinematic:ended', ({ id }) => void shots.delete(id));
 	// Stays on while a guardian kneels, until the heir has settled it.
 	bus.on('guardian:fighting', ({ on }) => void (guardian = on));
-	// From the first sign, before anyone has come. One that comes to nothing sends no end, so leaving the room ends it too.
+	// From the first sign, before anyone has come. Leaving the room ends it too.
 	bus.on('surprise:warned', () => void (surprise = true));
+	bus.on('surprise:called-off', () => void (surprise = false));
 	bus.on('surprise:ended', () => void (surprise = false));
 	bus.on('room:exited', () => void (surprise = false));
 	bus.on('generation:started', () => void (card = !skipIntro));

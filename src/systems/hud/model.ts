@@ -440,21 +440,6 @@ export function parleyEnded(wasOpen: boolean, talkOpen: boolean | null, heirUp: 
 	return wasOpen && talkOpen === false && heirUp;
 }
 
-/** A note's sentences, each keeping its closing punctuation; rejoining them gives the text back. */
-export function splitSentences(text: string): string[] {
-	return text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) ?? (text ? [text] : []);
-}
-
-/**
- * How many sentences from `from` make the next page of a long note: as many as `fits` allows,
- * and always at least one, so a single over-long sentence still shows.
- */
-export function pageEnd(sentences: readonly string[], from: number, fits: (text: string) => boolean): number {
-	let end = from + 1;
-	while (end < sentences.length && fits(sentences.slice(from, end + 1).join(''))) end++;
-	return Math.min(end, sentences.length);
-}
-
 /**
  * Whether the seal a just-resolved guardian keeps still stands, so the outcome can point on to it.
  * guardian/ names that seal on `guardian:resolved` (#285); without it, the M2 rule: no seal broken anywhere.

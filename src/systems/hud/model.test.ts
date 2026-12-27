@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, pageEnd, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, splitSentences, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
+import { actionCap, besideKeepingMore, capId, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast } from './model';
 
 describe('heartFills', () => {
 	it('draws whole, half and empty hearts', () => {
@@ -288,30 +288,6 @@ describe('parleyEnded', () => {
 
 	it('is no fight when the prompt is gone with the room', () => {
 		expect(parleyEnded(true, null, true)).toBe(false);
-	});
-});
-
-describe('note pages', () => {
-	const text = 'I fell in the weir. The river rose. Mind the troll, who is fair! The gauntlets are yours now.';
-
-	it('splits a note into sentences that join back into it', () => {
-		const parts = splitSentences(text);
-		expect(parts).toHaveLength(4);
-		expect(parts.join('')).toBe(text);
-		expect(splitSentences('No full stop')).toEqual(['No full stop']);
-		expect(splitSentences('')).toEqual([]);
-	});
-
-	it('fills a page with as many sentences as fit', () => {
-		const parts = splitSentences(text);
-		const fits = (page: string) => page.length <= 40;
-		expect(pageEnd(parts, 0, fits)).toBe(2);
-		expect(pageEnd(parts, 2, fits)).toBe(3);
-		expect(pageEnd(parts, 3, fits)).toBe(4);
-	});
-
-	it('always takes one sentence, even one that does not fit', () => {
-		expect(pageEnd(splitSentences(text), 0, () => false)).toBe(1);
 	});
 });
 

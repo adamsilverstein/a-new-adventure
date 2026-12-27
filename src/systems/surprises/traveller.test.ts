@@ -26,17 +26,20 @@ function setup(storage = new MemoryStorage(), seed = 1) {
 	const system = createSurprisesSystem();
 	system.init({ bus, entities, kingdom, debug, time: { speed: 1 }, input: { held: (a: string) => held.has(a) } } as unknown as GameContext);
 	const log: string[] = [];
+	const hidden: string[] = [];
 	// combat/'s part.
 	bus.on('hearts:give', ({ hearts, to }) => {
-		if (heir.health > hearts) bus.emit('hearts:given', { hearts: (heir.health -= hearts), maxHearts: 3, to });
+		if (heir.health >= hearts + 1) bus.emit('hearts:given', { hearts: (heir.health -= hearts), maxHearts: 3, to });
 	});
 	bus.on('bark:show', ({ text, speaker }) => log.push(`${speaker ?? '-'}: ${text}`));
+	bus.on('bark:hide', ({ id }) => hidden.push(id));
 	bus.on('loot:give', ({ value }) => log.push(`coins ${value}`));
 	bus.on('cinematic:request', ({ id }) => log.push(id));
 	bus.on('surprise:warned', () => log.push('warned'));
 	const slice = () => kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
 	const g = {
 		log,
+		hidden,
 		bus,
 		heir,
 		held,
@@ -118,6 +121,30 @@ describe('the wounded traveller', () => {
 		g.run(TRAVELLER.rise + 0.1);
 		expect(g.log[1]).toContain('A traveller: Bless you');
 		expect(prompt.enabled()).toBe(false);
+	});
+
+	it('stops calling for help once the heir is on their knees', () => {
+		const g = setup();
+		const prompt = g.find();
+		g.run(1);
+		expect(g.log.at(-1)).toContain('Is somebody there?');
+		prompt.interact();
+		expect(g.hidden).toContain('traveller.call');
+	});
+
+	it('isn’t followed by another while they wait with the purse', () => {
+		const g = setup();
+		const prompt = g.find();
+		g.run(1);
+		prompt.interact();
+		const first = { ...g.slice().traveller! };
+		// Two heirs on, the one between having met an ambush and never having come by.
+		g.next('Edda');
+		g.next('Finn');
+		g.slice().last = { event: 'ambush', roomId: 'mill-race' };
+		for (let i = 0; i < 12; i++) g.enter(WALK[i % WALK.length]!);
+		expect(g.prompt()).toBeUndefined();
+		expect(g.slice().traveller).toEqual(first);
 	});
 
 	it('costs an heir on their last heart nothing, and leaves it open', () => {

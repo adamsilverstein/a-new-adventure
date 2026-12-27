@@ -3,7 +3,8 @@ import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
-import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, seatFor, type SurprisesSlice } from './rules';
+import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
+import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
 import { TRAVELLER_STRINGS, createTraveller } from './traveller';
 
@@ -66,6 +67,7 @@ export function createSurprisesSystem(): GameSystem {
 	const held = () => card || cinematics.size > 0 || !ctx.entities.player?.controllable;
 	const fit = () => (ctx.entities.damageables.get('player')?.health ?? 0) >= SURPRISE.hearts;
 
+	const dry = (x: number, z: number) => ctx.entities.dry?.(x, z) ?? true;
 	const here = () => ctx.entities.player?.position ?? { x: 0, z: 0 };
 
 	function say(id: string): void {
@@ -207,7 +209,7 @@ export function createSurprisesSystem(): GameSystem {
 				'surprise.ambush.shut': 'The way out slams shut. Something was waiting.',
 				'surprise.ambush.open': 'Quiet again. The way is open.',
 			});
-			const traveller = createTraveller(c, slice, (roomId) => foes(roomId).length, held);
+			const traveller = createTraveller(c, slice, (roomId) => foes(roomId).length, held, dry);
 			updateTraveller = traveller.update;
 			registerStrings(TRAVELLER_STRINGS);
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
@@ -220,10 +222,10 @@ export function createSurprisesSystem(): GameSystem {
 				const s = slice();
 				if (s.done) return;
 				const save = c.kingdom.get();
-				const kind = pickSurprise(save.seed, save.generation, s.last?.event ?? null);
+				const kind = pickSurprise(save.seed, save.generation, s.last?.event ?? null, !!s.traveller?.helped && s.traveller.repaid === null);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (kind === 'traveller') {
-					const seat = seatFor(ROOMS[roomId]!, stateId);
+					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);
 					// Nothing to lean on here: they are in the next room that has something.
 					if (!seat) return;
 					traveller.meet(roomId, seat);
@@ -263,7 +265,7 @@ export function createSurprisesSystem(): GameSystem {
 			/** Sit a traveller down in this room now, for specs. */
 			c.debug.action('seatTraveller', (() => {
 				const roomId = c.entities.currentRoomId;
-				const seat = roomId && ROOMS[roomId] && seatFor(ROOMS[roomId], stateOf(roomId));
+				const seat = roomId && ROOMS[roomId] && seatFor(ROOMS[roomId], stateOf(roomId), c.kingdom.get().seed, dry);
 				if (!roomId || !seat) return;
 				traveller.meet(roomId, seat);
 				traveller.enter(roomId, stateOf(roomId));

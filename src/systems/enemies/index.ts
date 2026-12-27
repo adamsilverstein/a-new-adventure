@@ -159,12 +159,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number } = {}): Enemy {
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; thief?: boolean } = {}): Enemy {
 		const tuning = tuningFor(kind, areaOf(roomId));
 		const id = `${roomId}:${spawnId}`;
 		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
 		const tank: TankView | null = kind === 'tank' ? createTankView(tuning) : null;
-		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2);
+		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2, opts.thief);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
 		const enemy: Enemy = {
@@ -647,6 +647,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				return spawn(kind, room, x, z, `debug-${++debugSeq}`).id;
 			}) as never);
 			c.debug.action('clearEnemies', (() => clear()) as never);
+			// One in an heir's cape, for captures.
+			c.debug.action('spawnThief', ((kind: 'rusher' | 'caster', x: number, z: number) => {
+				const room = c.entities.currentRoomId;
+				if (!room) throw new Error('spawnThief: no room');
+				return spawn(kind, room, x, z, `debug-${++debugSeq}`, 0, { thief: true }).id;
+			}) as never);
 			// A perched caster where the room has none, for tests and the deflect capture.
 			c.debug.action('spawnPerched', ((x: number, z: number) => {
 				const room = c.entities.currentRoomId;

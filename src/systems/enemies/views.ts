@@ -9,7 +9,7 @@ import {
 	RingGeometry,
 	type BufferGeometry,
 } from 'three';
-import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel } from '@art/creatures/index';
+import { CASTER_ORB, casterModel, critterModel, HIP, rusherModel, stolenCape } from '@art/creatures/index';
 import { flameGeometry } from '@art/loot';
 import { materials } from '@art/materials';
 import { hiddenShape } from './hidden';
@@ -70,6 +70,9 @@ export function once<T>(make: () => T): () => T {
 
 const MODELS = { rusher: once(() => rusherModel()), 'weak-rusher': once(() => rusherModel(true)), caster: once(() => casterModel()) };
 const critter = once(() => critterModel());
+const CAPES = { rusher: once(() => stolenCape('rusher')), caster: once(() => stolenCape('caster')) };
+/** How much bigger the one wearing an heir's cape is drawn (#638). Its reach and its body stay those of its kind. */
+export const THIEF_SIZE = 1.15;
 
 /** A model in its own material, inside its cool outline. */
 export function inked(model: { body: BufferGeometry; outline: BufferGeometry }, material: MeshStandardMaterial): Group {
@@ -87,6 +90,7 @@ export function inked(model: { body: BufferGeometry; outline: BufferGeometry }, 
 export function prepareEnemyModels(): void {
 	for (const model of Object.values(MODELS)) model();
 	critter();
+	for (const cape of Object.values(CAPES)) cape();
 }
 
 /**
@@ -143,15 +147,18 @@ export function applyFlash(body: MeshStandardMaterial, flashing: boolean, telegr
 /** The kinds drawn here. The tank has a view of its own (tank-view.ts). */
 export type PlainKind = Exclude<EnemyKind, 'tank'>;
 
-export function createEnemyView(kind: PlainKind, radius: number, tellRadius: number): EnemyView {
+/** `thief` wears a fallen heir's cape. */
+export function createEnemyView(kind: PlainKind, radius: number, tellRadius: number, thief = false): EnemyView {
 	const group = new Group();
 	group.name = `enemy:${kind}`;
 	// Its own copy of the shared vertex-coloured material, so the tell and the flash tint only this one.
 	const body = materials.vertex.clone();
 	const struck = new Group();
 	group.add(struck);
+	const size = new Group();
+	struck.add(size);
 	const pose = new Group();
-	struck.add(pose);
+	size.add(pose);
 	const reaction = new Reaction(struck, group, MIDDLE);
 	const legs: Mesh[] = [];
 	const through = hiddenShape(MODELS[kind]());
@@ -172,6 +179,17 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 			figure.add(leg);
 		});
 		pose.add(figure);
+	}
+	/** Its own material: cloth shows both sides. It lights up with the body, so a warning is as red as any. */
+	const cloth = thief ? materials.vertex.clone() : null;
+	if (cloth) {
+		cloth.side = DoubleSide;
+		const cape = new Mesh(CAPES[kind === 'caster' ? 'caster' : 'rusher'](), cloth);
+		cape.name = 'enemy:cape';
+		cape.castShadow = true;
+		cape.userData.noCutaway = true;
+		pose.add(cape);
+		size.scale.setScalar(THIEF_SIZE);
 	}
 	let lastX: number | null = null;
 	let lastZ = 0;
@@ -259,6 +277,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		animate(realDt, spawnProgress, frozen = false) {
 			if (flashLeft > 0) flashLeft -= realDt;
 			applyFlash(body, flashLeft > 0, telegraph);
+			if (cloth) applyFlash(cloth, flashLeft > 0, telegraph);
 			shrugLeft = Math.max(0, shrugLeft - realDt);
 			pose.rotation.z = shrugLean(shrugLeft);
 			if (legs.length) walk(realDt);
@@ -286,6 +305,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		},
 		dispose() {
 			body.dispose();
+			cloth?.dispose();
 		},
 	};
 }

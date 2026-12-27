@@ -82,11 +82,13 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | File | What it does |
 |---|---|
 | `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
-| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion |
+| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to about the ruined bridge's at 1; entering a room gives it back |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
 | `beyond.ts` | The sea of mist and rows of treetops past the walls |
-| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade or shafts) `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas). Steps change values, never shaders: a rebuild stops the game |
+| `sky.ts` | Draws the frame, at the level `core/quality.ts` picks: `full`, `glow` (no contact shade, and shafts in the materials instead of a pass), `plain` (no glow either, smooth light) or `off` (three's own light, straight to the canvas, in the room's own tone: `toneOf`). Steps change values, never shaders: a rebuild stops the game |
+| `fades.ts` | What a step adds or takes away comes and goes over a second (#668) |
+| `footprints.ts` | Soft round shadows for the last step, which has no others: under what stands in a room, and any figure with `userData[FOOTPRINT]`. One draw call |
 
 - **Figures stay clear.** `withAir(material, 'figure')` gives enemies, guardians and villagers steady light, no dither and an edge light. Unlit see-through materials (warnings, exits, pins) get no mist and no contact shade.
 - **A material with its own `onBeforeCompile`** has to call `joinAtmosphere(material, shader)` in it and put `atmosphereKey(material)` in its cache key.
@@ -122,7 +124,7 @@ The village's structures live in `kit/buildings/`, built from a few shared parts
 - Stones, tiles and timbers are each a little out of true and never overlap flat, so none share a plane (#442). Keep it that way: `npm run art:coplanar` finds the ones that do.
 - Backs and undersides the camera never sees are left off (`pillow`, `batten`, a boundary wall's `bare` side). Something closed must stay behind them: three.js draws shadows from back faces, so an open sheet casts none.
 - A house stays under 4,000 triangles however wide its footprint.
-- `house` is the family's. `neighbour` builds the others through the same `raiseHouse(parts, footprint, look)`, each told apart by its roof: slate and dormers, thatch and a stork, a low plank wing. Parts marked `solidOnly` (decks, barge boards, wall cores) vanish while the piece is faded, so the heir behind is dimmed by the outside alone (tested). `Parts.origin` moves where parts land, to build a wing about its own middle.
+- `house` is the family's, and `house(f, step)` shows it 0 to 3 steps mended (#700) with every door and window in the same place; `userData.lights` says where its lights go. `neighbour` builds the others through the same `raiseHouse(parts, footprint, look)`, each told apart by its roof: slate and dormers, thatch and a stork, a low plank wing. Parts marked `solidOnly` (decks, barge boards, wall cores) vanish while the piece is faded, so the heir behind is dimmed by the outside alone (tested). `Parts.origin` moves where parts land, to build a wing about its own middle.
 - `yardWall` is every boundary wall. It splits into stretches between piers, each with its own top (caps, tiles, raised, tumbled) and at most one big thing on its face (ivy, roses, a trained fruit tree, limewash; timbers or a hanging indoors). Nothing stands further into the room than ivy, and it stays under 300 triangles a metre (tested). `stoneWall` is the plain one, for walls inside a room.
 - A piece between the heir and the camera fades, and each camera-facing layer dims the heir by a fifth, hidden or not. Keep layers few: `sleeve` for a core that something covers, `flush` for timbers on an end wall, short laps on a roof.
 - `seen` drops the faces the camera can never see. Use it only on things already in shade, since it also thins their shadow.
@@ -174,6 +176,7 @@ Outdoor floors, what grows on them and the water. Built fresh for each room and 
 | `ground.ts` | `livingGround`: the floor as one mesh of flat facets at y = 0, coloured from the field. Decals (scuffs, tell rings, exit pools) still lie on it |
 | `grass.ts` | Tufts, flowers and ferns, instanced in patches of about 9 m. Roots take the ground's colour. `grow(ms)` brings them up over several frames; `setShare` thins them, by `GRASS_SHARE` per quality step |
 | `trample.ts` | What parts and cuts the grass, where a swing has mown, and where a warning needs it gone: two small textures the grass and the floor read. Only cells still moving are stepped |
+| `wave.ts` | `waveGrass(centre, radius, strength)`: a ring running out through the grass, for whoever calls it each frame. One at a time |
 | `clippings.ts` | The pool of cut blades |
 | `stream.ts` | `streamMaterial` (current, depth steps, foam, glints, rings) and `stream(layout)`, which points it at a room: distance to the nearest edge and the current's direction, in one small map |
 

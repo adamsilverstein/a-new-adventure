@@ -640,7 +640,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			lastInteract = key;
 			promptSize = null;

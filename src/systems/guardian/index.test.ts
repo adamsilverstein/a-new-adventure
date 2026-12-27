@@ -1,3 +1,4 @@
+import { airDimTo } from '@art/look/air';
 import { describe, expect, it } from 'vitest';
 import { Box3, Scene, Vector3 } from 'three';
 import { kit } from '@art/kit/index';
@@ -119,7 +120,12 @@ function setup(storage = new MemoryStorage()) {
 
 /** Beat it down to its kneel. */
 function bringLow(s: ReturnType<typeof setup>): void {
-	while (s.state()?.state !== 'kneel') s.hit(2);
+	for (let i = 0; i < 600 && s.state()?.state !== 'kneel'; i++) {
+		s.hit(2);
+		// At half health it goes where no hit reaches it (#636).
+		if ((s.state() as { hunt?: object | null }).hunt) s.step(0.1);
+	}
+	expect(s.state()?.state).toBe('kneel');
 }
 
 const showOf = (s: ReturnType<typeof setup>) => s.debugSnapshot().sealShow as { ms: number; rooms: string[] } | null;
@@ -141,7 +147,15 @@ describe('guardian system', () => {
 		expect(s.state()?.state).not.toBe('kneel');
 		expect(s.stag()!.health).toBeCloseTo(FORMS['old-stag'].health - FORMS['old-stag'].guard);
 		// Its opening charge ends in a recovery (or a daze): the full blow lands then.
-		for (let i = 0; i < 600 && !['recover', 'dazed'].includes(s.state()?.state ?? ''); i++) s.step(1 / 60);
+		const opening = () => {
+			for (let i = 0; i < 1200 && !['recover', 'dazed', 'skid'].includes(s.state()?.state ?? ''); i++) s.step(1 / 60);
+		};
+		opening();
+		s.hit(100);
+		// At half health that blow sends it into the trees (#636); the next opening's is the last.
+		expect(s.state()?.state).toBe('bound');
+		expect(s.stag()!.health).toBe(FORMS['old-stag'].health / 2);
+		opening();
 		s.hit(100);
 		expect(s.state()?.state).toBe('kneel');
 		expect(s.names()).toContain('guardian:yielded');
@@ -150,6 +164,63 @@ describe('guardian system', () => {
 		expect(s.stag()).toBeUndefined();
 		s.step(KNEEL_GRACE + 0.05);
 		expect(s.stag()?.health).toBeGreaterThan(0);
+	});
+
+	describe('its charges out of the trees (#636)', () => {
+		const hunt = () => {
+			const s = setup();
+			s.enter('glade');
+			for (let i = 0; i < 100 && s.state()?.state !== 'bound'; i++) s.hit(1);
+			s.step(1 / 60);
+			return s;
+		};
+		const told = (s: ReturnType<typeof setup>) => s.events.filter((e) => e.type === 'guardian:hunting').map((e) => (e.payload as { on: boolean }).on);
+
+		it('take the light away, and give it back by the last opening', () => {
+			const s = hunt();
+			expect([told(s), airDimTo()]).toEqual([[true], 1]);
+			for (let i = 0; i < 1200 && (s.state() as { hunt?: { charge: number } | null }).hunt?.charge !== 2; i++) s.step(1 / 60);
+			expect(told(s)).toEqual([true]);
+			for (let i = 0; i < 300 && s.state()?.state !== 'skid'; i++) s.step(1 / 60);
+			s.step(1 / 60);
+			expect([told(s), airDimTo()]).toEqual([[true, false], 0]);
+		});
+
+		it('nothing lands on it in the trees, a late bolt either', () => {
+			const s = hunt();
+			const blow = { attackerId: 'ember#1', amount: 3, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: s.stag()!.position() };
+			expect(s.stag()!.evades!(blow)).toBe(true);
+			for (let i = 0; i < 600 && s.state()?.state !== 'skid'; i++) s.step(1 / 60);
+			expect(s.stag()!.evades!(blow)).toBe(false);
+		});
+
+		it('end with the heir: the light is back over their fall', () => {
+			const s = hunt();
+			s.step(1);
+			s.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'glade', sourceId: 'glade:old-stag' });
+			s.step(1 / 60);
+			expect([told(s), airDimTo()]).toEqual([[true, false], 0]);
+		});
+
+		it('end when the heir leaves, and a new fight has its own', () => {
+			const s = hunt();
+			s.enter('village');
+			expect([told(s), airDimTo()]).toEqual([[true, false], 0]);
+			s.enter('glade');
+			expect(s.stag()!.health).toBe(FORMS['old-stag'].health);
+			for (let i = 0; i < 100 && s.state()?.state !== 'bound'; i++) s.hit(1);
+			s.step(1 / 60);
+			expect(told(s)).toEqual([true, false, true]);
+		});
+
+		it('leave the choice as it was: it kneels and can be spared', () => {
+			const s = hunt();
+			bringLow(s);
+			s.step(1 / 60);
+			expect(told(s)).toEqual([true, false]);
+			s.enter('village');
+			expect(s.events.find((e) => e.type === 'guardian:resolved')?.payload).toMatchObject({ outcome: 'spared' });
+		});
 	});
 
 	it('walking away spares it; the next heir finds it friendly and passes to the seal', () => {
@@ -165,8 +236,10 @@ describe('guardian system', () => {
 		expect(s.state()).toMatchObject({ form: 'old-stag', disposition: 'friendly', state: 'friendly' });
 		expect(s.stag()).toBeUndefined();
 		expect(s.names().filter((n) => n === 'enemy:spawned')).toHaveLength(1);
+		const attacks = () => s.names().filter((n) => n === 'enemy:attack').length;
+		const before = attacks();
 		s.step(3);
-		expect(s.names().filter((n) => n === 'enemy:attack')).toEqual([]);
+		expect(attacks()).toBe(before);
 		s.enter('seal');
 		const resolved = s.events.filter((e) => e.type === 'guardian:resolved').map((e) => e.payload);
 		expect(resolved.at(-1)).toMatchObject({ outcome: 'passed', generation: 2 });

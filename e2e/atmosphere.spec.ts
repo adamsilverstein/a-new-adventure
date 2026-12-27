@@ -122,6 +122,18 @@ for (const room of ['village', 'old-shrine', 'ruined-bridge']) {
 	});
 }
 
+for (const room of ['reed-shallows', 'mossy-bridge']) {
+	// Without `air=1`, as a machine without a GPU draws it, and CI is one: the water's own shader has to do without the painted light's.
+	test(`the water in ${room} draws without the painted light`, async ({ page }) => {
+		const errors = complaints(page);
+		await bootGame(page, `no-air-${room}`, `room=${room}`);
+		const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+		await expect.poll(programs, { timeout: 60_000 }).toContain('art:water');
+		await frames(page, 3);
+		expect(errors).toEqual([]);
+	});
+}
+
 test('stepping quality down and back up builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
 	const errors = complaints(page);
 	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');

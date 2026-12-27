@@ -230,7 +230,7 @@ const PAINT = /* glsl */ `
 	float gust = windGust(waterAt) * windStrength;
 	water *= 1.0 - 0.14 * gust * (1.0 - slope);
 	float lane = 0.0;
-	#ifdef USE_FOG
+	#ifdef ATM_AIR
 		if (atmOn > 0.5) lane = atmLaneAt(vec3(waterAt.x, 0.0, waterAt.y));
 	#endif
 	float ripple = mix(crisp(ripplesAlong(waterAt.xy, t)), crisp(ripplesAlong(waterAt.yx, t)), turnZ);
@@ -260,7 +260,7 @@ const PAINT = /* glsl */ `
 	float glint = crisp(0.1 * wink - g.x - g.y * 4.0) + crisp(0.1 * wink - g.x * 4.0 - g.y);
 	diffuseColor.rgb = water;
 	vec3 shine = vec3(0.0);
-	#ifdef USE_FOG
+	#ifdef ATM_AIR
 	if (atmOn > 0.5) {
 		// The strong light lies on the water as a path of short bright strokes, closest together down its middle.
 		vec2 cells = waterAt / atmCell;

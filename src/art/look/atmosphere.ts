@@ -281,6 +281,7 @@ const FOG_PARS_FRAGMENT = /* glsl */ `
 	varying float vFogDepth;
 	varying vec3 vAtmWorld;
 	${ATMOSPHERE_GLSL}
+	#define ATM_AIR
 	uniform float atmOn;
 	uniform float atmSaturation;
 	uniform float atmKeep;

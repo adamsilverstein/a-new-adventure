@@ -17,6 +17,11 @@ const base: RoomStateDef = {
 		{ id: 'willow-sw', kind: 'tree', x: -7.8, z: 5.6, w: 1.4, d: 1.4 },
 		{ id: 'alder-s', kind: 'tree', x: 1.5, z: 6.4, w: 1.2, d: 1.2 },
 	],
+	// On the abutment: the first lights of the bridge, seen from the road.
+	lamps: [
+		{ x: -1.9, y: 1.2, z: -6.7 },
+		{ x: 1.9, y: 1.2, z: -6.7, facing: Math.PI },
+	],
 	props: [
 		{ id: 'bank-pot-1', kind: 'pot', x: -4.4, z: -4.6, loot: 2 },
 		{ id: 'bank-pot-2', kind: 'pot', x: 3.8, z: -4.4, loot: 2 },

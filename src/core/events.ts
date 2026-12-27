@@ -166,15 +166,15 @@ export interface GameEvents {
 
 	// Story (owner: story/)
 	'storylet:fired': { storyletId: string; channel: 'bark' | 'chronicle' | 'place'; roomId: RoomId | null };
-	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. */
-	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle' };
+	/** A line to show. hud/ renders it: a bubble at `position`, or on the generation card for the chronicle. Always subtitled. `bothInSight`: at the head of the screen rather than over the heir or the speaker. */
+	'bark:show': { id: string; text: string; speaker: string | null; position: Vec3 | null; durationMs: number; channel: 'bark' | 'chronicle'; bothInSight?: true };
 	/** The line `id` no longer fits what is on screen: hud/ fades it early. */
 	'bark:hide': { id: string };
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
-	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `pitchDeg`: how far down it looks, instead of the usual 20. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
-	'cinematic:request': { id: string; focus: Vec3; distance: number; pitchDeg?: number; pushMs: number; holdMs: number; skipAfterMs?: number; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `pitchDeg`: how far down it looks, instead of the usual 20. `sight`: points besides the heir that scenery must not hide. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pitchDeg?: number; pushMs: number; holdMs: number; skipAfterMs?: number; sight?: readonly Vec3[]; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
 	'cinematic:started': { id: string };
 	/** The heir skipped it: the camera is on its way back from here, and `cinematic:ended` still follows. */
 	'cinematic:skipped': { id: string };

@@ -25,6 +25,8 @@ export interface CinematicRequest {
 	pushMs: number;
 	holdMs: number;
 	skipAfterMs?: number;
+	/** Points besides the heir that scenery must not hide. */
+	sight?: readonly Vec3[];
 	path?: readonly CinematicKey[];
 }
 

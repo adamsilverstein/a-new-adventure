@@ -65,7 +65,10 @@ describe('the waves', () => {
 		const waits = Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1));
 		expect(waits).toEqual(Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1)));
 		expect(new Set(waits).size).toBeGreaterThan(1);
-		for (const n of waits) expect(n >= SURPRISE.rooms[0] && n <= SURPRISE.rooms[1]).toBe(true);
+		for (const [g, n] of waits.entries()) {
+			const [least, most] = g ? SURPRISE.rooms : SURPRISE.firstRooms;
+			expect(n >= least && n <= most).toBe(true);
+		}
 	});
 });
 

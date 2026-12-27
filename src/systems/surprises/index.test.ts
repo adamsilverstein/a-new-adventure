@@ -111,6 +111,8 @@ describe('an ambush', () => {
 
 	it('waits for the room to be clear, the heir to be away from the doors, and two hearts', () => {
 		const g = setup();
+		// Had they met anything else last, a runaway would come for a hurt heir instead.
+		g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })).last = { event: 'runaway', roomId: 'weir' };
 		walkTo(g);
 		const off = g.entities.damageables.add({ ...g.heir, id: 'mushroom-ring:a', team: 'enemy', kind: 'enemy', roomId: 'mushroom-ring' });
 		g.run(2);

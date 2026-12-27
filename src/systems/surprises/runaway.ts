@@ -4,7 +4,7 @@ import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 import { chestSpots, nearest, searchRoute, type Route } from './route';
-import type { Hoard, SurprisesSlice } from './rules';
+import { SURPRISE, type Hoard, type SurprisesSlice } from './rules';
 import type { Stage } from './stage';
 import { createHoardView, createRunawayView, type HoardView, type RunawayView } from './runaway-view';
 
@@ -75,12 +75,12 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 	}
 
 	/** It bursts out of the hedge, if there is a way past the heir from here: false if there is none, null while it is still looking. */
-	function start(roomId: RoomId, stateId: RoomStateId): boolean | null {
+	function start(roomId: RoomId, stateId: RoomStateId, foes: readonly Spot[] = []): boolean | null {
 		const room = ROOMS[roomId];
 		const { seed, heir: who } = ctx.kingdom.get();
 		if (!room) return false;
 		const { x, z } = heir();
-		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees, dry);
+		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees, (px, pz) => dry(px, pz) && foes.every((f) => Math.hypot(f.x - px, f.z - pz) >= SURPRISE.clear));
 		const { done, value: route } = search.next();
 		if (!done) return null;
 		search = null;

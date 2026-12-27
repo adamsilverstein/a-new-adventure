@@ -5,8 +5,9 @@ import { ROOMS } from '../world/rooms';
 import type { Spot } from '../world/rooms/danger';
 
 export const SURPRISE = {
-	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
-	rooms: [1, 4],
+	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. The first of a family learns the plain game first. */
+	rooms: [0, 1],
+	firstRooms: [1, 3],
 	/** Hearts the heir must have left: nobody close to death is ambushed. */
 	hearts: 2,
 	/** Metres from every door for it to start, so an heir who runs for one still sees the birds go up before the planks come down. */
@@ -17,6 +18,9 @@ export const SURPRISE = {
 	quiet: 0.3,
 	/** Seconds before looking again whether whoever is left in the room is out of the heir's way: it is a slow question. */
 	again: 1,
+	/** Seconds in the room before a runaway comes out among enemies who haven't noticed the heir, and the metres it keeps from them where it comes out and where it dives in. */
+	among: 2,
+	clear: 3,
 	dread: 1.5,
 	/** Of the dread, the part before the birds go up: the eyes have it to themselves. */
 	hush: 0.3,
@@ -82,7 +86,8 @@ export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 
 /** How many such rooms this heir walks into before it may spring. */
 export function roomsBefore(seed: number, generation: number): number {
-	return new Rng(seed).fork(`surprise:${generation}`).int(SURPRISE.rooms[0], SURPRISE.rooms[1]);
+	const [least, most] = generation > 1 ? SURPRISE.rooms : SURPRISE.firstRooms;
+	return new Rng(seed).fork(`surprise:${generation}`).int(least, most);
 }
 
 /** How often each kind comes, by weight. */

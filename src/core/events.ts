@@ -173,8 +173,8 @@ export interface GameEvents {
 	'npc:talked': { npcId: string; roomId: RoomId };
 
 	// Camera (requests: anyone; started and ended owner: camera/, and generation/ for `home-ask` and `home-fire`, which hold the heir but don't move the camera)
-	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
-	'cinematic:request': { id: string; focus: Vec3; distance: number; pushMs: number; holdMs: number; skipAfterMs?: number; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
+	/** Push the camera in to `focus`, hold, then return. player/ drops control between started and ended. `skipAfterMs`: from then on attack, interact or dash skips to the return; absent means unskippable. `pitchDeg`: how far down it looks, instead of the usual 20. `path`: the camera opens on its first pose, a cut, and moves along it through the push and the hold instead. */
+	'cinematic:request': { id: string; focus: Vec3; distance: number; pitchDeg?: number; pushMs: number; holdMs: number; skipAfterMs?: number; path?: readonly { atMs: number; focus: Vec3; distance: number; pitchDeg: number; yawDeg?: number }[] };
 	'cinematic:started': { id: string };
 	/** The heir skipped it: the camera is on its way back from here, and `cinematic:ended` still follows. */
 	'cinematic:skipped': { id: string };

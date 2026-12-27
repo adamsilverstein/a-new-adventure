@@ -37,6 +37,13 @@ describe('cinematic push-in', () => {
 		expect(mid / (RIG.distance - 2.5)).toBeCloseTo(0.5);
 	});
 
+	it('looks down as steeply as a request asks', () => {
+		const start = gamePose({ x: 0, y: 0, z: 0 });
+		const cine = new Cinematic({ ...request, pitchDeg: 36 }, start);
+		cine.advance(1500);
+		expect(cine.pose(start).pitchDeg).toBe(36);
+	});
+
 	it('places the game pose where the follow camera puts it', () => {
 		const p = posePosition(gamePose({ x: 1, y: 0, z: 2 }));
 		const o = rigOffset(RIG);

@@ -25,6 +25,8 @@ export const TRAVELLER = {
 	rise: 1.2,
 	/** Turned this far from the camera, radians, so their legs show as legs. */
 	sprawl: 1,
+	/** The camera on the two of them: looking down far enough that the sky behind the trees stays out of the picture, whatever the room. */
+	close: { distance: 6.4, pitchDeg: 36 },
 	/** Coins in the purse. */
 	purse: 40,
 	/** Where they wait in the village square: off the doorstep the next heir starts on, on the way to everything. */
@@ -175,7 +177,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		here.said = true;
 		const player = ctx.entities.player;
 		if (player) player.facing.set(r.x - player.position.x, 0, r.z - player.position.z).normalize();
-		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: r.x, y: 0.8, z: r.z }, distance: 7, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
+		ctx.bus.emit('cinematic:request', { id: 'traveller:kneel', focus: { x: r.x, y: 0.8, z: r.z }, distance: TRAVELLER.close.distance, pitchDeg: TRAVELLER.close.pitchDeg, pushMs: 500, holdMs: TRAVELLER.kneel * 1000 - 500 });
 		ctx.bus.emit('fx:sound', { cue: 'heal', position: { x: r.x, y: 0.8, z: r.z } });
 	}
 

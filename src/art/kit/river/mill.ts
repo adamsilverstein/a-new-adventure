@@ -134,13 +134,14 @@ function addGable(p: Parts, sx: number, out: number, span: number, rise: number,
 }
 
 /** A four-pane window with open shutters and a sill, facing `yaw`, centred at [along, up] on the wall. */
-function addWindow(p: Parts, yaw: number, out: number, u: number, y: number, w = 0.6, h = 0.62): void {
+function addWindow(p: Parts, yaw: number, out: number, u: number, y: number, w = 0.6, h = 0.62, shutters = true): void {
 	const at = (du: number, dy: number, o: number): Point => [Math.sin(yaw) * (out + o) + Math.cos(yaw) * (u + du), y + dy, Math.cos(yaw) * (out + o) - Math.sin(yaw) * (u + du)];
 	p.add(mounted(w + 0.16, h + 0.16, 0.08), { color: PALETTE.timberDark, top: PALETTE.timber, at: at(0, 0, 0.02), rot: [0, yaw, 0] });
 	p.add(mounted(w, h, 0.03), { color: DARK, top: 0x3a4a50, at: at(0, 0, 0.055), rot: [0, yaw, 0] });
 	p.add(mounted(0.05, h, 0.03), { color: PALETTE.timber, at: at(0, 0, 0.075), rot: [0, yaw, 0] });
 	p.add(mounted(w, 0.05, 0.035), { color: PALETTE.timber, at: at(0, 0.02, 0.075), rot: [0, yaw, 0] });
 	p.add(mounted(w + 0.3, 0.07, 0.2), { color: PALETTE.timber, top: 0xa8743e, at: at(0, -h / 2 - 0.1, 0.09), rot: [0, yaw, 0] });
+	if (!shutters) return;
 	for (const s of [-1, 1]) {
 		p.add(mounted(w / 2, h + 0.08, 0.05), { color: 0x35553f, top: 0x5a8462, at: at(s * (w * 0.75 + 0.1), 0, 0.07), rot: [0, yaw + s * 0.22, 0] });
 		p.add(mounted(w / 2 - 0.02, 0.06, 0.03), { color: 0x2c4634, at: at(s * (w * 0.75 + 0.1), 0.04, 0.105), rot: [0, yaw + s * 0.22, 0] });
@@ -192,7 +193,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		if (side === 1) {
 			for (const s of [-1, 1]) {
 				const [u, y, wide, tall] = [(s * bay) / 2, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36)];
-				addWindow(p, yaw, out + 0.02, u, y, wide, tall);
+				addWindow(p, yaw, out + 0.02, u, y, wide, tall, false);
 				panes.push({ x: out + 0.02 + 0.09, y, z: -u, w: wide, h: tall, yaw });
 			}
 		}

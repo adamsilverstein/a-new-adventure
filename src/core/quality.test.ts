@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { DESKTOP_TUNING, PHONE_TUNING, QUALITY_LEVELS, QualityGovernor, type QualityTuning } from './quality';
 
 /** Small numbers so a test runs a handful of windows, with the phone's thresholds. */
-const TUNING: QualityTuning = { ...PHONE_TUNING, start: 0, window: 10, settle: 2, warmup: 0, upFrames: 20, probeFrames: 40 };
+const TUNING: QualityTuning = { ...PHONE_TUNING, start: 0, window: 10, settle: 2, warmup: 0, upFrames: 20, probeFrames: 40, hurryMs: 0 };
+/** `hurryMs` 0: these tests are about how far and when it steps, so the last rung waits for no door. */
 
 /** Feed `n` frames of `ms`; returns how many changed the level. */
 function run(g: QualityGovernor, ms: number, n: number): number {
@@ -343,5 +344,43 @@ describe('QualityGovernor (#460)', () => {
 		// Stepping up needs frames on time at 60 Hz, below the step-down line: the gap is the hysteresis.
 		expect(PHONE_TUNING.fastMs).toBeLessThan(PHONE_TUNING.slowMs);
 		expect(PHONE_TUNING.upFrames).toBeGreaterThan(PHONE_TUNING.window * 4);
+	});
+
+	describe('the last rung, whose light would jump in the middle of a room (#668)', () => {
+		const DOORS: QualityTuning = { ...TUNING, hurryMs: 40 };
+		const LAST = QUALITY_LEVELS.length - 1;
+
+		it('waits for the next door on the way down', () => {
+			const g = new QualityGovernor(3, DOORS, true);
+			run(g, 33, 500);
+			expect(g.level).toBe(LAST - 1);
+			expect(g.enterRoom()).toBe(true);
+			expect(g.level).toBe(LAST);
+		});
+
+		it('and on the way up', () => {
+			const g = new QualityGovernor(3, { ...DOORS, start: LAST }, true);
+			run(g, 16.7, 500);
+			expect(g.level).toBe(LAST);
+			expect(g.enterRoom()).toBe(true);
+			expect(g.level).toBe(LAST - 1);
+			run(g, 16.7, 100);
+			expect(g.level).toBeLessThan(LAST - 1);
+		});
+
+		it('comes at once where frames are far too long', () => {
+			const g = new QualityGovernor(3, DOORS, true);
+			run(g, 60, 500);
+			expect(g.level).toBe(LAST);
+		});
+
+		it('forgets the door once frames are on time again, and does nothing at any other', () => {
+			const g = new QualityGovernor(3, DOORS, true);
+			expect(g.enterRoom()).toBe(false);
+			run(g, 33, 500);
+			run(g, 18.5, DOORS.window);
+			expect(g.enterRoom()).toBe(false);
+			expect(g.level).toBe(LAST - 1);
+		});
 	});
 });

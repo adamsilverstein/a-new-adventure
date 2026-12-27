@@ -92,9 +92,20 @@ describe('where the traveller sits', () => {
 			const state = room.states[s]!;
 			const at = `${room.id}/${s}`;
 			expect(floorSpots(room, state).some((p) => p.x === seat.x && p.z === seat.z), at).toBe(true);
-			expect(state.blocks.some((b) => b.kind !== 'water' && Math.abs(seat.x - b.x) <= b.w / 2 && seat.z > b.z && seat.z - b.z - b.d / 2 < 1.1), at).toBe(true);
+			expect(state.blocks.some((b) => !['water', 'gap', 'plank'].includes(b.kind) && Math.abs(seat.x - b.x) <= b.w / 2 && seat.z > b.z && seat.z - b.z - b.d / 2 < 1.1), at).toBe(true);
 			for (const d of room.doors) expect(Math.hypot(arrival(room, d).x - seat.x, arrival(room, d).z - seat.z), at).toBeGreaterThanOrEqual(3);
+			for (const q of state.props) if (!['pot', 'crate', 'barrel'].includes(q.kind)) expect(Math.hypot(q.x - seat.x, q.z - seat.z), `${at} ${q.kind}`).toBeGreaterThanOrEqual(3);
 			for (const e of state.spawns) expect(Math.hypot(e.x - seat.x, e.z - seat.z), at).toBeGreaterThanOrEqual(3);
+		}
+	});
+
+	it('is in sight of an heir who crosses the room, never off in a corner', () => {
+		for (const { room, s, seat } of seats) {
+			if (!seat) continue;
+			// Near enough to be on screen from the line between some two ways in, or from the only one.
+			const doors = room.doors.map((d) => arrival(room, d));
+			const line = doors.flatMap((a) => doors.flatMap((b) => Array.from({ length: 11 }, (_, i) => ({ x: a.x + ((b.x - a.x) * i) / 10, z: a.z + ((b.z - a.z) * i) / 10 }))));
+			expect(Math.min(...line.map((p) => Math.hypot(p.x - seat.x, p.z - seat.z))), `${room.id}/${s}`).toBeLessThan(6.6);
 		}
 	});
 

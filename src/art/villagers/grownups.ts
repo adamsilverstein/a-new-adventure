@@ -414,8 +414,8 @@ export function traveller(): BufferGeometry {
 	f.belt(0.9, 0.182, 0.02, { color: LEATHER_DARK }, flat);
 	f.add(new BoxGeometry(0.055, 0.045, 0.02), { color: IRON, at: [0, 0.9, 0.156] });
 	// Cloak, open down the front and short enough to walk in, clasped at the neck.
-	f.panel([[0.3, 0.52], [0.262, 0.78], [0.225, 1.02], [0.232, 1.22], [0.18, 1.36], [0.085, 1.44]], Math.PI * 2 - 1.7, cloak, flat, Math.PI, 14);
-	f.panel([[0.308, 0.51], [0.3, 0.555]], Math.PI * 2 - 1.7, { color: 0x6a4a18 }, flat, Math.PI, 14);
+	f.panel([[0.3, 0.52], [0.262, 0.78], [0.225, 1.02], [0.232, 1.22], [0.18, 1.36], [0.085, 1.44]], Math.PI * 2 - 1.05, cloak, flat, Math.PI, 14);
+	f.panel([[0.308, 0.51], [0.3, 0.555]], Math.PI * 2 - 1.05, { color: 0x6a4a18 }, flat, Math.PI, 14);
 	f.bead([0, 1.375, 0.125], [0.03, 0.03, 0.018], { color: STEEL });
 	// The hood, lying round the shoulders.
 	f.add(lumpy(new TorusGeometry(0.135, 0.058, 6, 12).rotateX(Math.PI / 2), 0.08, 12), { ...cloak, at: [0, 1.4, -0.03], rot: [-0.25, 0, 0], scale: [1, 0.9, 0.95] });

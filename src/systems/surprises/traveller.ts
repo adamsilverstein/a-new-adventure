@@ -1,4 +1,4 @@
-import { cairnGeometry, sackGeometry } from '@art/loot';
+import { graveGeometry, sackGeometry } from '@art/loot';
 import { villagerMaterial, villagerModel } from '@art/villagers/index';
 import { Group, Mesh } from 'three';
 import type RAPIER from '@dimforge/rapier3d-compat';
@@ -23,6 +23,8 @@ export const TRAVELLER = {
 	/** Seconds on the heir's knees, and into that when the traveller gets up. */
 	kneel: 1.9,
 	rise: 1.2,
+	/** Turned this far from the camera, radians, so their legs show as legs. */
+	sprawl: 1,
 	/** Coins in the purse. */
 	purse: 40,
 	/** Where they wait in the village square: off the doorstep the next heir starts on, on the way to everything. */
@@ -80,12 +82,12 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 				object.add(m);
 				return m;
 			};
-			if (kind === 'cairn') h.remove.push(own(mesh(cairnGeometry())));
+			if (kind === 'cairn') h.remove.push(own(mesh(graveGeometry())));
 			else h.body = mesh(villagerModel(kind === 'hurt' ? 'traveller-hurt' : 'traveller'));
 			if (kind === 'hurt') {
 				// Their sack, dropped beside them.
 				const sack = mesh(sackGeometry(0.24));
-				sack.position.set(-0.62, 0.17, 0.35);
+				sack.position.set(-0.6, 0.17, 0.3);
 				sack.rotation.set(1.2, 0, 0.5);
 				h.remove.push(own(sack));
 			}
@@ -142,7 +144,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 			here.said = r.mourned;
 			return;
 		}
-		here = build(roomId, 'hurt', r, 0);
+		here = build(roomId, 'hurt', r, TRAVELLER.sprawl);
 		here.remove.push(
 			ctx.entities.interactables.add({
 				id: `${roomId}:traveller`,

@@ -23,7 +23,7 @@ One event in each life that isn't on the map (#588). There are two kinds here, t
 
 ## The wounded traveller
 
-- **Where:** they sit in the room as the heir walks in, on the camera's side of something solid and as far as possible from doors and enemies (`seatFor`). A room with nothing to lean on is passed over. They aren't a damageable, so nothing can hurt them.
+- **Where:** they sit in the room as the heir walks in, on the camera's side of something solid and at least 3 m from doors and enemies, as near the ways through as that allows (`seatFor`). A room with nothing to lean on is passed over. They aren't a damageable, so nothing can hurt them.
 - **Helping** costs one heart, named on the prompt. The prompt shows only once every enemy in the room is down and Use and Attack have been let go of for `still` seconds, so a press meant for the fight buys nothing. An heir on their last heart is told to go on, and keeps it.
 - **At once:** the heir kneels, the traveller gets up and thanks them.
 - **The next heir** finds them in the village square with a purse, given once, and hears who stopped. It doesn't matter how the heir who helped died or went home: the promise is saved with the press.

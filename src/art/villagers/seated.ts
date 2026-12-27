@@ -2,6 +2,8 @@ import type { BufferAttribute, BufferGeometry } from 'three';
 
 /** How far the legs come up, radians: just short of level, so the heels rest on the ground. */
 const FOLD = 1.42;
+/** How far they slump back, radians. */
+const SLUMP = 0.3;
 /** Length of the body the fold is spread over, metres. */
 const OVER = 0.36;
 
@@ -23,6 +25,12 @@ export function seated(standing: BufferGeometry, hip: number): BufferGeometry {
 			const front = pos.getZ(i);
 			pos.setY(i, hip - radius * Math.sin(angle) - past * Math.cos(FOLD) + front * Math.sin(angle));
 			pos.setZ(i, radius * (1 - Math.cos(angle)) + past * Math.sin(FOLD) + front * Math.cos(angle));
+		} else {
+			// Eased in over a hand's width, so the waist bends and doesn't break.
+			const lean = SLUMP * Math.min(1, -down / 0.12);
+			const front = pos.getZ(i);
+			pos.setY(i, hip - down * Math.cos(lean) + front * Math.sin(lean));
+			pos.setZ(i, down * Math.sin(lean) + front * Math.cos(lean));
 		}
 		low = Math.min(low, pos.getY(i));
 	}

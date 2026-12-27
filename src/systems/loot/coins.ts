@@ -6,7 +6,7 @@ import { groups, Layer } from '@core/physics';
 import type { Rng } from '@core/rng';
 import type { Vec3 } from '@core/types';
 import { type BufferGeometry, Group, Mesh, MeshStandardMaterial } from 'three';
-import { inMagnetRange, pullStep, sprayVelocity, type Pull } from './rules';
+import { inMagnetRange, pullStep, sprayVelocity, throwVelocity, type Pull } from './rules';
 import { LOST_BELOW_Y, MAGNET, SPRAY } from './tuning';
 
 interface Coin {
@@ -26,6 +26,8 @@ export interface SpawnOptions {
 	/** Seconds before the magnet may take these coins. */
 	settle?: number;
 	speedScale?: number;
+	/** Throw them to land about here, instead of the usual spray. */
+	to?: { x: number; z: number };
 }
 
 /** Coin radius by denomination: bigger coins read as worth more without relying on hue. */
@@ -67,7 +69,7 @@ export class CoinField {
 		const out: Vec3[] = [];
 		for (const value of values) {
 			const p = { x: origin.x, y: Math.max(origin.y, SPRAY.spawnHeight), z: origin.z };
-			const v = sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
+			const v = opts.to ? throwVelocity(this.rng, p, opts.to) : sprayVelocity(this.rng, opts.direction ?? null, opts.speedScale);
 			const body = world.createRigidBody(
 				rapier.RigidBodyDesc.dynamic().setTranslation(p.x, p.y, p.z).setLinvel(v.x, v.y, v.z).lockRotations().setLinearDamping(0.6).setCcdEnabled(true),
 			);
@@ -125,8 +127,16 @@ export class CoinField {
 		for (const coin of this.coins) {
 			const p = coin.body ? coin.body.translation() : coin.pull!.position;
 			// Stand big coins on the floor: the ball is smaller than their rim.
-			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0), p.z);
+			coin.mesh.position.set(p.x, p.y + (coin.body ? coinRadius(coin.value) - SPRAY.radius : 0) + (this.ctx.entities.ground?.(p.x, p.z) ?? 0), p.z);
 			coin.mesh.rotation.y += coin.spin * realDt * (coin.pull ? 2.5 : 1);
+		}
+	}
+
+	/** Lose every coin lying in this stretch of ground. Those already flying to the heir are theirs. */
+	wash({ x0, x1, z0, z1 }: { x0: number; x1: number; z0: number; z1: number }): void {
+		for (let i = this.coins.length - 1; i >= 0; i--) {
+			const p = this.coins[i]!.body?.translation();
+			if (p && p.x > x0 && p.x < x1 && p.z > z0 && p.z < z1) this.remove(i);
 		}
 	}
 

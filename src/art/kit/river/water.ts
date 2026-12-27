@@ -117,6 +117,8 @@ export function water({ w, d, seed = 1, along, shallow = false, depth, burnt = f
 	if (fixed.geometry.getAttribute('position')?.count) {
 		fixed.castShadow = false;
 		fixed.userData.noCutaway = true;
+		// Only the walls of its trench, which a river run dry has no use for (ebb/).
+		fixed.userData.trench = !shallow;
 		group.add(fixed);
 	}
 	deepWater ??= streamMaterial({ deep: new Color(RIVER.deep), rim: new Color(RIVER.shallow) });

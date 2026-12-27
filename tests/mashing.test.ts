@@ -76,6 +76,19 @@ describe('a rusher answers mashing once a seal is broken (#645)', () => {
 		}
 	});
 
+	it('leaves mashing the slower and dearer way with two rushers as well (#695)', () => {
+		const foes = [{ kind: 'rusher' as const, x: 5, z: 0 }, { kind: 'rusher' as const, x: 0, z: 5 }];
+		const mean = (swingEvery: number) => {
+			const fights = Array.from({ length: 24 }, (_, n) => fight({ feet: 'chase', swingEvery, dodgeAfter: null, items: BARE, room: 'forest-edge', pauses: true, sealBroken: true, seed: n + 1, firstPress: n / 24, foes }));
+			return { hits: fights.reduce((a, r) => a + r.hits, 0) / 24, seconds: fights.reduce((a, r) => a + r.seconds, 0) / 24 };
+		};
+		const [mashed, timed] = [mean(0), mean(0.3)];
+		expect(mashed.hits).toBeGreaterThan(timed.hits + 0.5);
+		expect(mashed.seconds).toBeGreaterThan(timed.seconds);
+		// A hit from each at the most: a lesson, not a beating.
+		expect(mashed.hits).toBeLessThanOrEqual(2);
+	});
+
 	it('has one of a group spring back at a time', () => {
 		const foes = [-1, 0, 1].map((z) => ({ kind: 'rusher' as const, x: 5, z }));
 		const most = Array.from({ length: 24 }, (_, n) => fight({ ...runIn, room: 'forest-edge', items: BLADE, seed: n + 1, firstPress: n / 24, foes, sealBroken: true }).springing);

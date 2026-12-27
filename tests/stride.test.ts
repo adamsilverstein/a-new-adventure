@@ -42,7 +42,7 @@ async function setup({ known = true, generation = 2, room = ROOM, camera = false
 		run: newRunState(),
 		rng: new Rng(1),
 		settings: { get: () => ({ damageTaken: 1 }) },
-		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pressGap: () => null, pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
+		input: { move: () => move, pressed: (a: string) => held.has(a), pressedByMouse: () => false, pressGap: () => Infinity, pointer: { x: 0, y: 0, moves: 0 }, device: 'gamepad' },
 	} as unknown as GameContext;
 	const systems = [createPlayerSystem(), createEnemiesSystem(), createCombatSystem()];
 	for (const s of systems) s.init(ctx);

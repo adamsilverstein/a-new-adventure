@@ -1,4 +1,4 @@
-import type { Group } from 'three';
+import type { Group, Mesh } from 'three';
 import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel } from '@core/danger';
 import type { HitInfo } from '@core/entities';
@@ -14,7 +14,7 @@ import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
-import { THIEF_STRINGS, ThiefName } from './thief';
+import { CAPE_MOMENT, LooseCape, THIEF_STRINGS, ThiefName } from './thief';
 import { SPRING, leapHeight, springWay } from './spring';
 import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
@@ -119,6 +119,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	let raised = false;
 	/** `now` when any enemy last started a wind-up. */
 	let lastTell = -Infinity;
+	/** An heir's cape, on its way down from the enemy that had it. */
+	let loose: LooseCape | null = null;
 	/** Beaten bodies still falling after the enemy left the simulation. */
 	const dying: { view: EnemyView; puffed: boolean; size: number }[] = [];
 	const shots = new Map<string, { p: Projectile; view: ShotView }>();
@@ -223,7 +225,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				onDeath: (hit) => {
 					brain.state = 'dead';
 					killed.add(enemy.spawnKey);
+					// Before the body is thrown, so the cape lifts off where it stood.
+					const cape = enemy.view.loosen?.();
 					remove(enemy, hit);
+					if (cape) drape(cape);
 					if (enemy.thief) settle(brain);
 				},
 			}),
@@ -250,6 +255,13 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		});
 		ctx.kingdom.save();
 		return who?.id ?? null;
+	}
+
+	function drape(cape: Mesh): void {
+		loose?.dispose();
+		loose = new LooseCape(cape);
+		ctx.scene.add(cape);
+		ctx.time.linger(CAPE_MOMENT);
 	}
 
 	/** The one with the cape is beaten: the grudge is over, and what it took comes back. */
@@ -488,6 +500,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		for (const e of [...enemies.values()]) remove(e, null);
 		for (const g of [...swarms.values()]) removeSwarm(g);
 		for (const id of [...shots.keys()]) removeShot(id);
+		loose?.dispose();
+		loose = null;
 		alarm.clear();
 		marks?.clear();
 		raised = false;
@@ -928,6 +942,10 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				if (!live?.length) return null;
 				return { x: live.reduce((a, m) => a + m.x, 0) / live.length, y: HEAD_Y, z: live.reduce((a, m) => a + m.z, 0) / live.length };
 			});
+			if (loose && !loose.frame(frozen ? 0 : realDt)) {
+				loose.dispose();
+				loose = null;
+			}
 			for (let i = dying.length - 1; i >= 0; i--) {
 				const body = dying[i]!;
 				const { view } = body;

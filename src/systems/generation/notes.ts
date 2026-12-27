@@ -15,6 +15,7 @@ export const STRINGS: Record<string, string> = {
 	'note.founder.author': 'the founder',
 	'note.founder': 'These gauntlets sealed the treasure. Smash whatever stands in your way, and bring the coins home.',
 	'note.died': 'I fell in the {room}.',
+	'grudge.home': "{heir}'s cape comes home.",
 	'note.grudge': '{name} did it, and took my cape and my coins. Bring them home.',
 	'note.grudge.bare': '{name} did it, and took my cape. Bring it home.',
 	'note.home': 'I came home, and grew old by the fire. The shield is for you.',

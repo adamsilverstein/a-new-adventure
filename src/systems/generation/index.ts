@@ -461,7 +461,8 @@ export function createGenerationSystem(): GameSystem {
 				c.kingdom.save();
 			});
 			// The Family tab says who took the cape back, and from what.
-			c.bus.on('grudge:beaten', ({ name, fromGeneration }) => {
+			c.bus.on('grudge:beaten', ({ name, heirName, fromGeneration }) => {
+				c.bus.emit('bark:show', { id: 'grudge.home', text: t('grudge.home', { heir: heirName }), speaker: null, position: null, durationMs: 3500, channel: 'bark' });
 				c.kingdom.update((s) => {
 					const record = [...s.history].reverse().find((r) => r.generation === fromGeneration);
 					if (record) record.cape = { by: s.heir.name, from: name };

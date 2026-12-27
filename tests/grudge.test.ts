@@ -35,8 +35,10 @@ async function boot(storage = new MemoryStorage()) {
 	entities.player = { position, facing: new Vector3(0, 0, 1), velocity: new Vector3(), dashing: false, controllable: true } as unknown as PlayerHandle;
 	const debug = new Debug();
 	const run = newRunState();
-	const time = { elapsed: 0 };
-	const ctx = { scene: new Scene(), camera: new PerspectiveCamera(), physics: await createPhysics(), bus, kingdom, run, entities, time, rng: new Rng(1), debug, overlay: null, input: { pressed: () => false }, options: {}, settings: { get: () => ({}) } } as unknown as GameContext;
+	const lingered: number[] = [];
+	const time = { elapsed: 0, linger: (seconds: number) => lingered.push(seconds) };
+	const scene = new Scene();
+	const ctx = { scene, camera: new PerspectiveCamera(), physics: await createPhysics(), bus, kingdom, run, entities, time, rng: new Rng(1), debug, overlay: null, input: { pressed: () => false }, options: {}, settings: { get: () => ({}) } } as unknown as GameContext;
 	bus.on('run:started', ({ runId }) => Object.assign(run, newRunState(run.runsThisSession + 1), { runId }));
 	const beaten: GameEvents['grudge:beaten'][] = [];
 	bus.on('grudge:beaten', (e) => beaten.push(e));
@@ -85,7 +87,10 @@ async function boot(storage = new MemoryStorage()) {
 	};
 	const piles = () => (debug.snapshot().loot as { relics: string[] }).relics;
 	const loose = () => (debug.snapshot().loot as { looseValue: number }).looseValue;
-	return { bus, kingdom, storage, run, enter, fall, comeHome, enemies, thief, beat, beaten, piles, loose, grudge: () => kingdom.get().grudge };
+	const capes = () => scene.children.filter((o) => o.name === 'enemy:cape').length;
+	const said: string[] = [];
+	bus.on('bark:show', ({ id, text }) => id === 'grudge.home' && said.push(text));
+	return { lingered, capes, said, bus, kingdom, storage, run, enter, fall, comeHome, enemies, thief, beat, beaten, piles, loose, grudge: () => kingdom.get().grudge };
 }
 
 /** Every coin the family has out in the world, on the ground or on an enemy. */
@@ -112,6 +117,11 @@ describe('an enemy that felled an heir (#638)', () => {
 		g.beat(HERE);
 		expect(g.beaten).toMatchObject([{ name, heirName: 'Aldric', fromGeneration: 1 }]);
 		expect(g.grudge()).toBeUndefined();
+		// It comes off the body, time slows, and a line says whose it was. An ordinary one has none of that.
+		expect([g.capes(), g.lingered.length]).toEqual([1, 1]);
+		expect(g.said).toEqual(["Aldric's cape comes home."]);
+		g.beat(`${DEN.id}:${RUSHERS[1]}`);
+		expect([g.capes(), g.lingered.length]).toEqual([1, 1]);
 		expect(owed(g)).toBe(0);
 		expect(g.loose()).toBe(30);
 		const first = g.kingdom.get().history[0]!;

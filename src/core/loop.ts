@@ -16,6 +16,9 @@ export interface LoopCallbacks {
 	render(alpha: number, realDt: number): void;
 }
 
+/** Game speed during `GameTime.linger`. */
+export const LINGER_SLOW = 0.35;
+
 export class GameTime {
 	/** Seconds per fixed step at 1x speed. */
 	readonly fixedDt: number;
@@ -28,6 +31,8 @@ export class GameTime {
 	/** Fixed steps simulated so far. */
 	tick = 0;
 	private hitStopRemaining = 0;
+	/** Seconds of `linger` left. */
+	private lingering = 0;
 
 	constructor(stepHz = 60) {
 		this.fixedDt = 1 / stepHz;
@@ -40,7 +45,17 @@ export class GameTime {
 
 	/** Slow motion on top of `speed`, 0-1. Steps taken by hand ignore it, as they do `speed`. */
 	get slow(): number {
-		return this.fall.slow;
+		return Math.min(this.fall.slow, this.lingering > 0 ? LINGER_SLOW : 1);
+	}
+
+	/** Slow the game for `seconds` of real time at normal game speed, for a moment worth watching. Overlapping calls take the longest. */
+	linger(seconds: number): void {
+		this.lingering = Math.max(this.lingering, seconds);
+	}
+
+	/** Count `linger` down. It holds through a hit pause, so the pause doesn't eat it. */
+	passLinger(realSeconds: number): void {
+		if (!this.inHitStop) this.lingering = Math.max(0, this.lingering - realSeconds);
 	}
 
 	get inHitStop(): boolean {
@@ -104,6 +119,7 @@ export class FixedLoop {
 		this.callbacks.beginFrame?.(realDt * 1000);
 
 		this.time.fall.update(realDt * this.time.speed);
+		this.time.passLinger(realDt * this.time.speed);
 		const simReal = this.time.consumeHitStop(realDt);
 		this.accumulator += simReal * this.time.speed * this.time.slow;
 		const dt = this.time.fixedDt;

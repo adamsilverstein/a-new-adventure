@@ -63,6 +63,8 @@ export interface EnemyView {
 	readonly dust: boolean;
 	/** Thrown along the killing blow, at most `room` metres. */
 	die(blow?: Blow, room?: number): void;
+	/** Take the stolen cape off, still in its place in the world, for `LooseCape` to finish. Null when it wears none. */
+	loosen?(): Mesh | null;
 	dispose(): void;
 }
 
@@ -189,6 +191,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		});
 		pose.add(figure);
 	}
+	let cape: Mesh | null = null;
 	/** Its own material: cloth shows both sides. It brightens in a wind-up and at no other time, not even when hit: here red says a blow is coming. */
 	const cloth = thief ? materials.vertex.clone() : null;
 	if (cloth) {
@@ -197,7 +200,7 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		pose.traverse((o) => {
 			if (o instanceof Mesh && o.geometry === MODELS[kind]().outline) o.geometry = CAPED[wearer]();
 		});
-		const cape = new Mesh(CAPES[wearer]().cloth, cloth);
+		cape = new Mesh(CAPES[wearer]().cloth, cloth);
 		cape.name = 'enemy:cape';
 		cape.castShadow = true;
 		cape.userData.noCutaway = true;
@@ -284,6 +287,21 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		shrug() {
 			shrugLeft = SHRUG.time;
 		},
+		loosen() {
+			const loose = cape;
+			if (!loose || !cloth) return null;
+			cape = null;
+			applyFlash(cloth, false, null);
+			loose.updateWorldMatrix(true, false);
+			const at = loose.matrixWorld.clone();
+			loose.removeFromParent();
+			at.decompose(loose.position, loose.quaternion, loose.scale);
+			const caped = CAPED[kind === 'caster' ? 'caster' : 'rusher']();
+			pose.traverse((o) => {
+				if (o instanceof Mesh && o.geometry === caped) o.geometry = MODELS[kind]().outline;
+			});
+			return loose;
+		},
 		hidden(on, colourSafe) {
 			through.show(on, telegraph !== null, colourSafe);
 		},
@@ -318,7 +336,8 @@ export function createEnemyView(kind: PlainKind, radius: number, tellRadius: num
 		},
 		dispose() {
 			body.dispose();
-			cloth?.dispose();
+			// Once it is loose, the cape is `LooseCape`'s to dispose of.
+			if (cape) cloth?.dispose();
 		},
 	};
 }

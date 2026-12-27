@@ -30,6 +30,8 @@ export interface HuntPose {
 }
 
 export interface HuntMarks {
+	/** The strip on the ground: a unit long and wide before its scale, from the stag along +z. */
+	lane: Object3D;
 	animate(dt: number, pose: HuntPose | null): void;
 	dispose(): void;
 }
@@ -98,6 +100,7 @@ void main() {
 	let size = 0;
 	let warm = WARM_FRAMES;
 	return {
+		lane,
 		animate(dt, pose) {
 			const tell = pose?.tell ?? null;
 			const warming = !pose && warm > 0;

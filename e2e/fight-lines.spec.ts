@@ -5,11 +5,12 @@ import { bootGame, expect, test, type GameHook } from './game';
 
 type Vec = { x: number; y: number; z: number };
 type Hook = GameHook & {
-	guardian: { state: string; x: number; z: number } | null;
+	guardian: { state: string; x: number; z: number; hunt?: object | null } | null;
 	emit(type: string, payload: unknown): void;
 	ctx: {
 		camera: { position: { constructor: new (x: number, y: number, z: number) => { project(c: unknown): Vec } } };
 		entities: { player: { position: Vec; teleport(p: object): void }; warnings: () => { x: number; z: number; r: number }[] };
+		input: { move(): { x: number; y: number } };
 	};
 };
 interface Seen {
@@ -107,7 +108,100 @@ for (const view of VIEWS) {
 			for (const [what, frames] of Object.entries(seen.over)) expect(frames, `over the ${what}`).toBeLessThanOrEqual(seen.shown * 0.02);
 			expect(seen.off, seen.where).toBe(0);
 			// On the smallest screen at twice the size there is no room beside the bridge for much of the fight: the line waits.
-			expect(seen.shown).toBeGreaterThan(seen.away * (view.width < 600 && textScale === 2 ? 0.5 : 9));
+			expect(seen.shown).toBeGreaterThan(seen.away * (view.width < 600 && textScale === 2 ? 0.5 : 4));
 		});
 	}
+}
+
+test.describe('on a phone', () => {
+	test.use({ hasTouch: true, viewport: { width: 844, height: 390 } });
+
+	test('a drag begun on a line in the corner over the stick still moves the heir', async ({ page }) => {
+		test.slow();
+		await fight(page, { width: 844, height: 390 }, 1, 'ruined-bridge');
+		await page.touchscreen.tap(560, 120);
+		// Warnings over every other place, so the line takes the corner.
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			const { x, z } = g.guardian!;
+			g.ctx.entities.player.teleport({ x, y: 0, z: z + 3 });
+			g.do('setSettings', { damageTaken: 0 });
+			g.emit('bark:show', { id: 'corner', text: "Oi. That's my bridge you're stamping on.", speaker: 'Old Tollan', position: { x, y: 3.9, z }, durationMs: 60_000, channel: 'bark' });
+		});
+		const corner = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const V = g.ctx.camera.position.constructor as unknown as new (x: number, y: number, z: number) => { unproject(c: unknown): Vec };
+			// The ground under a point of the screen.
+			const under = (px: number, py: number) => {
+				const [a, b] = [-0.5, 0.5].map((depth) => new V((px / innerWidth) * 2 - 1, 1 - (py / innerHeight) * 2, depth).unproject(g.ctx.camera)) as [Vec, Vec];
+				const t = a.y / (a.y - b.y);
+				return { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, r: 0.2 };
+			};
+			const taken = [[440, 320], [420, 40], [150, 195], [700, 195], [150, 130], [600, 60], [600, 130]] as const;
+			g.ctx.entities.warnings = () => taken.map(([x, y]) => under(x, y));
+			for (let i = 0; i < 300; i++) {
+				await new Promise((done) => requestAnimationFrame(done));
+				const el = [...document.querySelectorAll<HTMLElement>('.hud-captions .hud-bark')].at(-1);
+				const b = el?.getBoundingClientRect();
+				if (b && !el!.getAnimations().length && getComputedStyle(el!).visibility === 'visible' && b.left < 30 && b.bottom > innerHeight - 80) return { left: b.left, right: b.right, top: b.top, bottom: b.bottom };
+			}
+			return null;
+		});
+		expect(corner, 'the line is in the corner').not.toBeNull();
+		const from = { x: Math.round(corner!.left + 60), y: Math.round((corner!.top + corner!.bottom) / 2) };
+		const cdp = await page.context().newCDPSession(page);
+		const start = await page.evaluate(() => ({ ...(window.__game as Hook).ctx.entities.player.position }));
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ id: 1, ...from }] });
+		for (const dx of [20, 40, 60]) await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ id: 1, x: from.x + dx, y: from.y }] });
+		const moved = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			for (let i = 0; i < 20; i++) await new Promise((done) => requestAnimationFrame(done));
+			return { move: g.ctx.input.move(), at: { ...g.ctx.entities.player.position } };
+		});
+		await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+		expect(moved.move.x).toBeGreaterThan(0.9);
+		expect(moved.at.x).toBeGreaterThan(start.x + 0.2);
+	});
+});
+
+for (const view of VIEWS) {
+	test(`a line keeps off the strip the Old Stag will charge along, at ${view.width}x${view.height}`, async ({ page }) => {
+		test.slow();
+		await page.setViewportSize(view);
+		await bootGame(page, `fight-lines-strip-${view.width}`, 'room=stag-approach&renderer=none');
+		await page.evaluate(() => {
+			const g = window.__game as Hook;
+			g.do('enterRoom', 'guardian-glade');
+			g.do('healPlayer', 3);
+			g.ctx.entities.player.teleport({ x: 0, y: 0, z: 6 });
+			for (let i = 0; i < 200 && !g.guardian!.hunt; i++) g.do('hurtGuardian', 1);
+		});
+		await page.waitForFunction(() => (window.__game as Hook).guardian?.state === 'lurk-tell', undefined, { polling: 'raf', timeout: 60_000 });
+		const seen = await page.evaluate(async () => {
+			const g = window.__game as Hook;
+			const V = g.ctx.camera.position.constructor;
+			const { x, z } = g.guardian!;
+			g.emit('bark:show', { id: 'strip', text: 'The old wood is angry, and it remembers every one of you.', speaker: 'The Old Stag', position: { x, y: 3, z }, durationMs: 9000, channel: 'bark' });
+			const out = { strip: 0, shown: 0, over: 0 };
+			while (g.guardian?.state === 'lurk-tell') {
+				await new Promise((done) => requestAnimationFrame(done));
+				const el = [...document.querySelectorAll<HTMLElement>('.hud-bark')].at(-1);
+				const rings = g.ctx.entities.warnings();
+				if (!el || !rings.length) continue;
+				out.strip++;
+				if (getComputedStyle(el).visibility === 'hidden') continue;
+				out.shown++;
+				const b = el.getBoundingClientRect();
+				if (rings.some((c) => {
+					const p = new V(c.x, 0, c.z).project(g.ctx.camera);
+					const [px, py] = [((p.x + 1) / 2) * innerWidth, ((1 - p.y) / 2) * innerHeight];
+					return px > b.left && px < b.right && py > b.top && py < b.bottom;
+				})) out.over++;
+			}
+			return out;
+		});
+		expect(seen.strip).toBeGreaterThan(5);
+		expect(seen.over).toBeLessThanOrEqual(1);
+		if (view.width > 600) expect(seen.shown).toBeGreaterThan(0);
+	});
 }

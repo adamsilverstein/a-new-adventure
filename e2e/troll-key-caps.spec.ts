@@ -311,24 +311,22 @@ for (const view of VIEWS) {
 			expectClear(s, view, 'at the stash chest');
 		});
 
-		// Nothing in the glade can be used while the stag fights, so a stand-in as tall and as far up the screen as the troll.
-		test(`a prompt high on the screen keeps under the stag's name and bar, ${at}`, async ({ page }) => {
+		// The name and bar are up only in the fight, and there no prompt is (#703), so none can cross them.
+		test(`no prompt is up beside the stag's name and bar while it fights, ${at}`, async ({ page }) => {
 			await boot(page, `caps-glade-${view.width}-${textScale}`, view, textScale, 'keyboard', 'room=guardian-glade&renderer=none');
 			await page.evaluate(() => window.__game!.do('setSettings', { damageTaken: 0 }));
 			await expect(page.locator('.hud-guardian-bar')).toBeVisible();
-			for (const north of [4, 6, 8]) {
-				await page.evaluate((dz) => {
-					const g = window.__game as Hook;
-					const { x, z } = g.playerPosition!;
-					(window as unknown as { __drop?: () => void }).__drop?.();
-					(window as unknown as { __drop?: () => void }).__drop = g.ctx.entities.interactables.add({ id: 'guardian-glade:npc:test', roomId: 'guardian-glade', position: () => ({ x, y: 3, z: z - dz }), radius: 12, prompt: 'prompt.open', enabled: () => true, interact: () => {} });
-					g.step(2);
-				}, north);
-				const s = await seen(page);
-				expect(s.cap, 'the prompt is up').not.toBeNull();
-				expect(s.guardian.map((g) => g.part)).toEqual(expect.arrayContaining(['hud-guardian-name', 'hud-guardian-bar']));
-				expectClear(s, view, `a prompt ${north} m north of the heir`);
-			}
+			const inReach = await page.evaluate(() => {
+				const g = window.__game as Hook;
+				const { x, z } = g.playerPosition!;
+				g.ctx.entities.interactables.add({ id: 'guardian-glade:npc:test', roomId: 'guardian-glade', position: () => ({ x, y: 3, z: z - 4 }), radius: 12, prompt: 'prompt.open', enabled: () => true, interact: () => {} });
+				g.step(2);
+				return g.ctx.entities.interactables.all().some((i) => i.id === 'guardian-glade:npc:test');
+			});
+			expect(inReach).toBe(true);
+			const s = await seen(page);
+			expect(s.guardian.map((g) => g.part)).toEqual(expect.arrayContaining(['hud-guardian-name', 'hud-guardian-bar']));
+			expect(s.cap).toBeNull();
 		});
 	}
 }
@@ -362,7 +360,7 @@ test('L1: a line comes up in its place, not from the top left corner', async ({ 
 		const frames: { x: number; y: number; opacity: number }[] = [];
 		(window as unknown as { __frames: typeof frames }).__frames = frames;
 		const sample = () => {
-			for (const e of document.querySelectorAll<HTMLElement>('.hud-bark')) {
+			for (const e of document.querySelectorAll<HTMLElement>('.hud-bark[data-said]')) {
 				const style = getComputedStyle(e);
 				if (e.hidden || style.visibility === 'hidden') continue;
 				const r = e.getBoundingClientRect();
@@ -378,16 +376,16 @@ test('L1: a line comes up in its place, not from the top left corner', async ({ 
 	if (process.env.PR_MEDIA) {
 		// Mid rise-in: the animation is held at 100 ms, where the line is half faded in.
 		await page.evaluate(() => {
-			for (const a of document.querySelector('.hud-bark')!.getAnimations()) {
+			for (const a of document.querySelector('.hud-bark[data-said]')!.getAnimations()) {
 				a.pause();
 				a.currentTime = 100;
 			}
 		});
 		await shoot(page, 'l1-fight-line');
-		await page.evaluate(() => document.querySelector('.hud-bark')!.getAnimations().forEach((a) => a.play()));
+		await page.evaluate(() => document.querySelector('.hud-bark[data-said]')!.getAnimations().forEach((a) => a.play()));
 	}
 	// Until it has risen in, however slow the frames, and a few frames more.
-	await page.waitForFunction(() => !document.querySelector('.hud-bark')!.getAnimations().some((a) => 'animationName' in a));
+	await page.waitForFunction(() => !document.querySelector('.hud-bark[data-said]')!.getAnimations().some((a) => 'animationName' in a));
 	await page.waitForTimeout(300);
 	const frames = await page.evaluate(() => (window as unknown as { __frames: { x: number; y: number; opacity: number }[] }).__frames);
 	expect(frames.length).toBeGreaterThan(5);

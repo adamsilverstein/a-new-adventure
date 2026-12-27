@@ -258,6 +258,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// In the trees nothing lands on it, not even a bolt or a burn on its way there.
 			evades: () => !isTroll(g.brain) && hidden(g.brain),
 			windingUp: () => tellProgress(g.brain) !== null,
+			// On guard at its post, or a friend, it is no fight.
+			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
@@ -586,12 +588,24 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		g.solid = null;
 	}
 
-	/** Where the rings of its next blow show, for `entities.warnings`. */
+	/** Where the rings of its next blow show, and circles along the strip of a charge, for `entities.warnings`. */
 	function warnings(): { x: number; z: number; r: number }[] {
-		return (guardian?.view.rings ?? []).filter((o) => o.visible).map((o) => {
+		if (!guardian) return [];
+		const { rings, lane } = guardian.view;
+		const out = rings.filter((o) => o.visible).map((o) => {
 			const at = o.getWorldPosition(new Vector3());
 			return { x: at.x, z: at.z, r: o.getWorldScale(new Vector3()).x };
 		});
+		if (lane?.visible) {
+			const { x: wide, z: long } = lane.getWorldScale(new Vector3());
+			// Not while it is drawn at no size, to have its shader ready.
+			const n = wide > 0.1 ? Math.ceil((long / wide) * 2) : 0;
+			for (let i = 0; i <= n && n; i++) {
+				const at = lane.localToWorld(new Vector3(0, 0, i / n));
+				out.push({ x: at.x, z: at.z, r: wide / 2 });
+			}
+		}
+		return out;
 	}
 
 	function removeGuardian(): void {

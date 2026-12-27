@@ -50,14 +50,15 @@ const TALL = new Set(['wall', 'pillar', 'platform', 'rubble']);
 /** Someone in a wave, and the place in the hedge they break out of. */
 export type Ambusher = SpawnDef & { from: Spot };
 
-const byDoor = (room: RoomDef, p: Spot) =>
+/** Whether a place in the hedge is beside a door. */
+export const byDoor = (room: RoomDef, p: Spot) =>
 	room.doors.some((d) => {
 		const [x, z] = { north: [d.offset, -room.size.depth / 2], south: [d.offset, room.size.depth / 2], east: [room.size.width / 2, d.offset], west: [-room.size.width / 2, d.offset] }[d.side] as [number, number];
 		return Math.hypot(p.x - x, p.z - z) < OFF_DOOR;
 	});
 
 /** The nearest hedge to a spot, with nothing tall between, and how far off it is. */
-function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: Spot): { from: Spot; gap: number } {
+export function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: Spot): { from: Spot; gap: number } {
 	const hw = room.size.width / 2 - HEDGE;
 	const hd = room.size.depth / 2 - HEDGE;
 	const sides = [

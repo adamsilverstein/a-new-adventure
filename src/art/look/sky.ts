@@ -1,5 +1,5 @@
 import type { AirLevel } from '@core/quality';
-import { Color, DirectionalLight, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { Color, DirectionalLight, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, Vector2, type WebGLRenderer } from 'three';
 import { LIGHT_NAMES, LIGHTING, type LightingArea, withPresetLight } from '../lighting';
 import { airMood, airRoom, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
@@ -106,6 +106,9 @@ export function toneOf(mood: Mood, area: LightingArea): Color {
 }
 
 const encoded = new Color();
+const size = new Vector2();
+/** CSS pixels an enemy's outline gains on the last quality step, where there is no mist or edge light behind it (#691). */
+const WIDER_INK = 1.25;
 
 /**
  * The last quality step: three's own light straight to the canvas, for what a frame cost before the painted light.
@@ -167,6 +170,9 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			// The light breaks into bands and dither with the post passes; the lowest rungs keep it smooth.
 			u.atmDither.value = p && level !== 'plain' ? 1 : 0;
 			u.atmPost.value = p ? 1 : 0;
+			// Clip space is two across, and the renderer's size is in CSS pixels.
+			if (level === 'off') u.atmInkWide.value.set(2, 2).multiplyScalar(WIDER_INK).divide(renderer.getSize(size));
+			else u.atmInkWide.value.set(0, 0);
 			u.atmHaze.value = shown.haze;
 			// What the shafts' own pass doesn't show, the materials do.
 			const shade = p ? shown.shade : 0;

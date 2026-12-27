@@ -141,6 +141,9 @@ describe('deflect (W1-07)', () => {
 			}
 			d.health = Math.max(0, d.health - 2);
 			d.onHit?.({ attackerId: 'player', amount: 2, direction: { x: 0, y: 0, z: -1 }, knockback: 6, position: d.position() });
+			// At half health it is out of reach for a while (#636).
+			s.heir.health = 3;
+			s.step();
 		}
 		s.step(Math.ceil((KNEEL_GRACE + 0.05) / DT));
 		const at = stag()!.position();

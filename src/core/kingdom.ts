@@ -19,6 +19,8 @@ export interface KingdomSave {
 	rooms: Record<RoomId, RoomRecord>;
 	/** Coins safely banked at the family house. */
 	bank: number;
+	/** Coins the family has given to the village (#700), in all. Written by loot/. Absent in older saves: 0. */
+	given?: number;
 	/** What the next heir finds in the inherited chest (written at death or bank, read on the next run). */
 	inheritedChest: InheritedChest;
 	/** Unbanked loot left where heirs fell. */

@@ -1,4 +1,4 @@
-import { BufferGeometry, CatmullRomCurve3, IcosahedronGeometry, TubeGeometry, Vector3 } from 'three';
+import { BoxGeometry, BufferGeometry, CatmullRomCurve3, IcosahedronGeometry, TubeGeometry, Vector3 } from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { describe, expect, it } from 'vitest';
 import { hull, type Point, tapered } from './shapes';
@@ -26,5 +26,12 @@ describe('creature shapes', () => {
 		const ours = hull(source, 0);
 		expect(ours.getAttribute('position').array).toEqual(three.getAttribute('position').array);
 		expect([...ours.index!.array]).toEqual([...three.index!.array]);
+	});
+
+	it('a hull keeps one normal a corner, so a rim pushed further out has no gaps (#691)', () => {
+		const n = hull(new BoxGeometry(2, 2, 2).toNonIndexed(), 0.1).getAttribute('normal');
+		expect(n.count).toBe(8);
+		// Out from each corner, not square to one of the three faces that meet there.
+		for (let i = 0; i < n.count; i++) for (const v of [n.getX(i), n.getY(i), n.getZ(i)]) expect(Math.abs(v)).toBeGreaterThan(0.3);
 	});
 });

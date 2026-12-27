@@ -34,6 +34,8 @@ const CAPTION_ALONE_BELOW_EM = 21;
 const CAPTION_AFTER_NOTE_BELOW_EM = 30;
 /** The narrowest the letter or a lesson's line may be to stand between the top corners, in em of its own text. */
 const NOTE_MIN_EM = 14;
+/** From an ambush's enemies leaving the hedge to their feet on the ground. */
+const LANDING_SECONDS = 0.7;
 /** The letter's and a lesson's first place. */
 const AT_FOOT: LetterPlace = { at: 'foot', shown: true, free: 0, waited: 0 };
 /** How tall a body stands, in world units, for keeping the letter off it. */
@@ -211,6 +213,8 @@ export function createHudSystem(): GameSystem {
 	let noteLeft = 0;
 	/** A close-up of the heir on their knees: the controls panel leaves them the picture. */
 	let kneeling = false;
+	/** Seconds the controls panel still leaves the hedge to the eyes in it: from the first sign of an ambush until its first enemies have landed. */
+	let dread = 0;
 	let notePlace = AT_FOOT;
 	let lessonPlace = AT_FOOT;
 	let itemLeft = 0;
@@ -657,7 +661,7 @@ export function createHudSystem(): GameSystem {
 		// A toll post names its price in its prompt: say so when the pouch can't cover it (#286).
 		const cost = target.id.includes(':toll:') ? promptCost(t(target.prompt)) : null;
 		const short = cost !== null && ctx.run.pouch < cost;
-		const key = `${target.id}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
+		const key = `${target.id}|${target.prompt}|${device}|${glyph}|${short ? ctx.run.pouch : ''}`;
 		if (key !== lastInteract) {
 			lastInteract = key;
 			promptSize = null;
@@ -823,7 +827,7 @@ export function createHudSystem(): GameSystem {
 	 */
 	function holdTeach(): boolean {
 		const crowded = !itemEl.hidden && shorterThan(ONE_NOTE_BELOW_EM);
-		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling;
+		const read = !noteEl.hidden || noteWaits || barks.speaking || crowded || kneeling || dread > 0;
 		const hold = read || (barks.captioning && shorterThan(CAPTION_ALONE_BELOW_EM));
 		teach.held = hold;
 		// Out of the way of a place line only for room: what the heir tries meanwhile still ticks (#538).
@@ -833,6 +837,7 @@ export function createHudSystem(): GameSystem {
 
 	/** First-run controls: follow the device, tick off what the heir tries, and count down while playing. */
 	function drawTeach(realDt: number): void {
+		if (!paused) dread = Math.max(0, dread - realDt);
 		const hold = holdTeach();
 		// The press that raised the bubble or the note is read on this same frame, so it still counts: talking is the first thing Use does.
 		const starting = hold && !teachHolding;
@@ -1055,6 +1060,10 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('cinematic:started', ({ id }) => (kneeling = id.endsWith(':kneel')));
 			c.bus.on('cinematic:ended', () => (kneeling = false));
 			c.bus.on('run:started', () => (kneeling = false));
+			c.bus.on('surprise:warned', () => (dread = Infinity));
+			// The leap out of the hedge, and then it is a fight like any other.
+			c.bus.on('enemy:reinforce', () => (dread = Math.min(dread, LANDING_SECONDS)));
+			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => (dread = 0));
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();

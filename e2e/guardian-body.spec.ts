@@ -31,7 +31,7 @@ async function pressInto(page: Page, steps: number): Promise<number> {
 			g.step(1);
 			const q = g.playerPosition!;
 			const c = g.guardian!;
-			if (c.state !== 'charge') closest = Math.min(closest, Math.hypot(c.x - q.x, c.z - q.z));
+			if (!['charge', 'bound', 'rush'].includes(c.state)) closest = Math.min(closest, Math.hypot(c.x - q.x, c.z - q.z));
 		}
 		g.move(0, 0);
 		g.step(1);
@@ -199,7 +199,7 @@ test('media: the heir against the troll, its sit, and the stag yielding', async 
 		g.do('spawnGuardian', 'old-stag', 0, 0);
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { z, state } = g.guardian!;
-			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x: g.guardian!.x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.emit('player:attack', { origin: { x: g.guardian!.x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				g.ctx.entities.player.teleport({ x: 5, y: 0, z: 0 });
 				g.do('healPlayer', 3);

@@ -164,6 +164,9 @@ interface Flyer {
 	t: number;
 }
 
+/** One coin's flight, seconds. */
+const FLIGHT_S = 0.42;
+
 /**
  * Banking: the pouch empties into the bank as an arc of coins and a ring
  * bursts off the bank on the last one. Real time, purely visual.
@@ -184,7 +187,8 @@ export class BankFx {
 		return this.flyers.length > 0 || this.rings.length > 0;
 	}
 
-	stream(from: Vec3, to: Vec3, count: number): void {
+	/** Returns when the last coin lands, ms from now. */
+	stream(from: Vec3, to: Vec3, count: number): number {
 		for (let i = 0; i < count; i++) {
 			const mesh = new Mesh(this.coinGeometry, this.coinMaterial);
 			mesh.rotation.x = Math.PI / 2;
@@ -192,17 +196,17 @@ export class BankFx {
 			this.object.add(mesh);
 			this.flyers.push({ mesh, from: new Vector3(from.x, from.y, from.z), to: new Vector3(to.x, to.y, to.z), delay: i * 0.035, t: 0 });
 		}
+		return ((count - 1) * 0.035 + FLIGHT_S) * 1000;
 	}
 
 	frame(realDt: number): void {
-		const DURATION = 0.42;
 		for (let i = this.flyers.length - 1; i >= 0; i--) {
 			const f = this.flyers[i];
 			if (f.delay > 0) {
 				f.delay -= realDt;
 				continue;
 			}
-			f.t += realDt / DURATION;
+			f.t += realDt / FLIGHT_S;
 			const k = Math.min(1, f.t);
 			f.mesh.visible = true;
 			f.mesh.position.lerpVectors(f.from, f.to, k);

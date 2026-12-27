@@ -59,11 +59,17 @@ function firstKnown(keys: string[]): string {
 	return keys.find((k) => t(k) !== k) ?? keys[keys.length - 1]!;
 }
 
-function roomName(rooms: Record<RoomId, RoomDef>, id: RoomId | null): string {
+export function roomName(rooms: Record<RoomId, RoomDef>, id: RoomId | null): string {
 	if (!id) return '';
 	const key = rooms[id]?.name;
 	const name = key && t(key) !== key ? t(key) : id.replace(/-/g, ' ');
 	return name.toLowerCase();
+}
+
+/** A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340). */
+export function guardianRoomsFirst(rooms: Record<RoomId, RoomDef>, changes: readonly RoomChange[]): RoomChange[] {
+	const rank = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
+	return [...changes].sort((a, b) => rank(a) - rank(b));
 }
 
 /** One line per changed room, in the heir's voice, most remembered first. */
@@ -163,9 +169,7 @@ export function heirNote(
 		const key = firstKnown([`${base}.${forms[roomId]}`, base]);
 		if (!told && t(key) !== key) lines.push(t(key));
 	}
-	// A guardian's own room tells its deed first, so the bridge foot's cairn never comes before "I felled the troll" (#340).
-	const guardianFirst = (c: RoomChange): number => (deedReasons.includes(c.reason) && rooms[c.roomId]?.states.base?.spawns.some((sp) => sp.kind === 'guardian') ? 0 : 1);
-	const ordered = [...changes].sort((a, b) => guardianFirst(a) - guardianFirst(b));
+	const ordered = guardianRoomsFirst(rooms, changes);
 	const sealLines = seals.map((id) => `note.seal.${id}`).filter((key) => t(key) !== key).map((key) => t(key));
 	lines.push(...ordered.map((c) => changeLine(rooms, c)), ...sealLines, ...turnLines(rooms, Array.isArray(turn) ? { changes: turn, named: true } : turn));
 	// The grandfather's chest: tell the child it's there, and the grandchild it's theirs.

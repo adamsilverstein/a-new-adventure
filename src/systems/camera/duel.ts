@@ -21,8 +21,12 @@ export const FOE_SIZE: Record<string, { height: number; half: number }> = {
  */
 export const DUEL_RANGE = 13;
 export const DUEL_FADE = 19;
-/** Where they don't both fit however far it pulls out, the framing is gone this many metres on: a guardian half in the picture tells less than a heir in the middle of it. */
-const UNFIT_FADE = 4;
+/**
+ * Where they don't both fit however far it pulls out, the framing holds on for `UNFIT_GRACE` metres, with only the tips
+ * of the guardian cut off, and is gone `UNFIT_FADE` later: one half in the picture tells less than an heir in the middle of it.
+ */
+const UNFIT_GRACE = 1.5;
+const UNFIT_FADE = 5;
 
 /** The heir's height, with room for a raised sword. */
 const HEIR = 2;
@@ -33,12 +37,20 @@ export interface Clear {
 	bottom: number;
 	left: number;
 	right: number;
+	/** Beside the thumbs' places, for an heir whose feet are lower than `below` (from the middle down, minus up). Above that the sides are free. */
+	thumbs: { left: number; right: number; below: number };
+	/** Beside the menu buttons in the top left corner, for an heir whose head is higher than `above`. */
+	menu: { left: number; above: number };
 }
 
-/** With nothing measured: the bar and the hearts are at the top, thumbs and the spell at the bottom. */
-export const CLEAR: Clear = { top: 0.78, bottom: 0.66, left: 0.85, right: 0.85 };
+/** Where the framing wants them with nothing in the way: the bar and the hearts are at the top, thumbs and the spell at the bottom. */
+const CLEAR: Clear = { top: 0.78, bottom: 0.66, left: 0.85, right: 0.85, thumbs: { left: 0.85, right: 0.85, below: 1 }, menu: { left: 0.85, above: 1 } };
+/** How far short of the thumbs' places or the menu buttons the sides begin to close in, as a share of the half-screen: running past them moves the picture aside gently. */
+const CLOSES_OVER = 0.4;
 /** What the framing leaves between the heir and the edge of that, so a step doesn't put them on it. */
 const SPARE = 0.04;
+/** The furthest the clear part ever reaches: with no box nearer, the framing has its usual room. */
+export const OPEN: Clear = { top: CLEAR.top + SPARE, bottom: CLEAR.bottom + SPARE, left: CLEAR.left + SPARE, right: CLEAR.right + SPARE, thumbs: { left: CLEAR.left + SPARE, right: CLEAR.right + SPARE, below: 1 }, menu: { left: CLEAR.left + SPARE, above: 1 } };
 /** Half the heir's width, metres, with an arm out. */
 const HEIR_HALF = 0.6;
 
@@ -65,17 +77,38 @@ const within = (v: number, least: number, most: number) => Math.max(least, Math.
 function heirAcross(heir: Vec2, z: number, distance: number, rig: CameraRig, aspect: number, clear: Clear): { least: number; most: number } {
 	const p = (rig.pitchDeg * Math.PI) / 180;
 	// The head is nearer the camera than the feet, so it is the first to go off the side.
+	const tan = tanHalf(rig);
 	const depth = distance - (heir.z - z) * Math.cos(p) - HEIR * Math.sin(p);
-	const half = tanHalf(rig) * aspect * depth;
-	return { least: heir.x + HEIR_HALF - clear.right * half, most: heir.x - HEIR_HALF + clear.left * half };
+	const half = tan * aspect * depth;
+	// How low on the screen their feet are, and how high their head.
+	const low = ((heir.z - z) * Math.sin(p)) / (tan * (distance - (heir.z - z) * Math.cos(p)));
+	const high = (HEIR * Math.cos(p) - (heir.z - z) * Math.sin(p)) / (tan * depth);
+	const { thumbs, menu } = clear;
+	const closed = within((low - thumbs.below) / CLOSES_OVER + 1, 0, 1);
+	const closedUp = within((high - menu.above) / CLOSES_OVER + 1, 0, 1);
+	const left = clear.left + Math.min((thumbs.left - clear.left) * closed, (menu.left - clear.left) * closedUp);
+	const right = clear.right + (thumbs.right - clear.right) * closed;
+	return { least: heir.x + HEIR_HALF - right * half, most: heir.x - HEIR_HALF + left * half };
 }
 
-/** `focus` moved as little as it takes to have the whole of the heir in the clear part of the screen. */
-export function holdHeir(focus: Vec2, heir: Vec2, distance: number, rig: CameraRig, aspect: number, clear: Clear): Vec2 {
+/** `within`, but slowing over the last `soft` metres before a limit instead of stopping dead at it. */
+function eased(v: number, least: number, most: number, soft: number): number {
+	const over = Math.min(soft, (most - least) / 4);
+	if (over <= 0) return within(v, least, most);
+	if (v > most - over) return most - over * Math.exp((most - over - v) / over);
+	if (v < least + over) return least + over * Math.exp((v - least - over) / over);
+	return v;
+}
+
+/**
+ * `focus` moved as little as it takes to have the whole of the heir in the clear part of the screen.
+ * With `soft` metres it begins that much sooner and gently, so an heir on the run is taken up without a jolt.
+ */
+export function holdHeir(focus: Vec2, heir: Vec2, distance: number, rig: CameraRig, aspect: number, clear: Clear, soft = 0): Vec2 {
 	const { north, south } = reach(rig, distance, HEIR, clear);
-	const z = within(focus.z, heir.z - south, heir.z + north);
+	const z = eased(focus.z, heir.z - south, heir.z + north, soft);
 	const { least, most } = heirAcross(heir, z, distance, rig, aspect, clear);
-	return { x: within(focus.x, least, most), z };
+	return { x: eased(focus.x, least, most, soft), z };
 }
 
 /**
@@ -84,8 +117,13 @@ export function holdHeir(focus: Vec2, heir: Vec2, distance: number, rig: CameraR
  * are too far apart for that. The heir comes first (#651): they stay in the `clear` part of the
  * screen however far off the guardian is, and once the two can't both fit it goes back to them.
  */
-export function frameDuel(focus: Vec2, heir: Vec2, foe: Foe, rig: CameraRig, aspect: number, clear: Clear = CLEAR): Vec2 & { distance: number } {
-	const room = { top: clear.top - SPARE, bottom: clear.bottom - SPARE, left: clear.left - SPARE, right: clear.right - SPARE };
+export function frameDuel(focus: Vec2, heir: Vec2, foe: Foe, rig: CameraRig, aspect: number, clear: Clear = OPEN): Vec2 & { distance: number } {
+	const { thumbs, menu } = clear;
+	const room = {
+		top: clear.top - SPARE, bottom: clear.bottom - SPARE, left: clear.left - SPARE, right: clear.right - SPARE,
+		thumbs: { left: thumbs.left - SPARE, right: thumbs.right - SPARE, below: thumbs.below - SPARE },
+		menu: { left: menu.left - SPARE, above: menu.above - SPARE },
+	};
 	const bounds = (distance: number, at: Vec2, height: number, side: Clear) => {
 		const { north, south } = reach(rig, distance, height, side);
 		return { least: at.z - south, most: at.z + north };
@@ -111,7 +149,7 @@ export function frameDuel(focus: Vec2, heir: Vec2, foe: Foe, rig: CameraRig, asp
 	x = within(within(x, foe.x - gap, foe.x + gap), side.least, side.most);
 	const unfit = Math.max(0, -widest, foe.x - gap - side.most, side.least - foe.x - gap);
 	const apart = Math.hypot(foe.x - heir.x, foe.z - heir.z);
-	const part = Math.min(within((DUEL_FADE - apart) / (DUEL_FADE - DUEL_RANGE), 0, 1), within(1 - unfit / UNFIT_FADE, 0, 1));
+	const part = Math.min(within((DUEL_FADE - apart) / (DUEL_FADE - DUEL_RANGE), 0, 1), within(1 - (unfit - UNFIT_GRACE) / UNFIT_FADE, 0, 1));
 	const at = { x: focus.x + (x - focus.x) * part, z: focus.z + (z - focus.z) * part, distance: rig.distance + (distance - rig.distance) * part };
 	return { ...holdHeir(at, heir, at.distance, rig, aspect, room), distance: at.distance };
 }

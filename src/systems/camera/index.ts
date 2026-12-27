@@ -1,6 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import type { PlayerHandle } from '@core/entities';
 import { prefersReducedMotion } from '@core/motion';
+import type { Vec2 } from '@core/types';
 import { Vector3 } from 'three';
 import { ROOMS } from '../world/rooms';
 import { blendPose, type CameraPose, Cinematic, gamePose, posePosition } from './cinematic';
@@ -27,6 +28,8 @@ const LENS_CLEAR = 5;
 const FOLLOW_RATE = 7;
 /** How fast it pulls out and back in for a guardian: slower, so a charge doesn't pump the picture. */
 const PULL_RATE = 2.2;
+/** Metres before the edge of the clear part at which the picture begins to go with an heir in a fight. */
+const HOLD_SOFT = 0.6;
 
 /**
  * camera/ (#2): fixed three-quarter overhead follow camera, room framing,
@@ -66,6 +69,12 @@ export function createCameraSystem(): GameSystem {
 			foe = { x: at.x, z: at.z, ...(FOE_SIZE[body.subkind ?? ''] ?? FOE_SIZE['old-stag']!) };
 		}
 		return foe;
+	}
+
+	/** The heir as drawn this frame: player/ moves `heir-rig` between the simulation's steps. */
+	function drawnAt({ object, position: p }: PlayerHandle): Vec2 {
+		const rig = object.getObjectByName('heir-rig')?.position;
+		return { x: p.x + (rig?.x ?? 0), z: p.z + (rig?.z ?? 0) };
 	}
 
 	/** The focus to follow to, with the distance to hold in `y`. */
@@ -175,7 +184,8 @@ export function createCameraSystem(): GameSystem {
 			const player = ctx.entities.player!;
 			if (foe) {
 				// It follows and pulls out behind the heir, and neither lag may leave them under the HUD.
-				const held = holdHeir(focus, player.position, distance, RIG, ctx.camera.aspect, clear.now);
+				// Where they are drawn, not where the last step left them: between steps those differ, and the picture would shake.
+				const held = holdHeir(focus, drawnAt(player), distance, RIG, ctx.camera.aspect, clear.now, HOLD_SOFT);
 				focus.set(held.x, 0, held.z);
 			}
 			const calm = prefersReducedMotion();

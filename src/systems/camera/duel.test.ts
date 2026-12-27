@@ -1,7 +1,7 @@
 import { PerspectiveCamera, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { gamePose, posePosition } from './cinematic';
-import { DUEL_FADE, DUEL_RANGE, FOE_SIZE, frameDuel, WIDEST } from './duel';
+import { DUEL_FADE, DUEL_RANGE, FOE_SIZE, frameDuel, holdHeir, OPEN, WIDEST } from './duel';
 import { RIG } from './framing';
 
 const stag = { height: 3.9, half: 1.4 };
@@ -48,7 +48,7 @@ describe('the framing of a fight with a guardian (#635)', () => {
 	});
 
 	it.each(ASPECTS)('keeps the whole heir in the part of a %s that is clear, wherever both are and wherever the room holds the picture (#651)', (_, aspect) => {
-		const clear = { top: 0.7, bottom: 0.48, left: 0.65, right: 0.5 };
+		const clear = { top: 0.7, bottom: 0.48, left: 0.85, right: 0.85, thumbs: { left: 0.65, right: 0.5, below: 0.3 }, menu: { left: 0.55, above: 0.5 } };
 		const heir = { x: 0, z: 0 };
 		for (const focus of [heir, { x: 7, z: -6 }, { x: -7, z: 6 }]) {
 			for (let d = 1; d < DUEL_FADE + 4; d += 0.5) {
@@ -59,12 +59,29 @@ describe('the framing of a fight with a guardian (#635)', () => {
 						const at = JSON.stringify({ focus, d, a, p, s });
 						expect(s.y, at).toBeLessThan(clear.top);
 						expect(s.y, at).toBeGreaterThan(-clear.bottom);
-						expect(s.x, at).toBeLessThan(clear.right);
-						expect(s.x, at).toBeGreaterThan(-clear.left);
+						const beside = onScreen(view, aspect, new Vector3(0, 0, 0)).y < -clear.thumbs.below ? clear.thumbs : clear;
+						const left = onScreen(view, aspect, new Vector3(0, 1.8, 0)).y > clear.menu.above ? Math.min(clear.menu.left, beside.left) : beside.left;
+						expect(s.x, at).toBeLessThan(beside.right);
+						expect(s.x, at).toBeGreaterThan(-left);
 					}
 				}
 			}
 		}
+	});
+
+	it('takes up an heir on the run without a jolt, and never lets them past the edge (#651)', () => {
+		const clear = { ...OPEN, bottom: 0.5 };
+		const focus = { x: 0, z: 0 };
+		const at = (z: number, soft: number) => holdHeir(focus, { x: 0, z }, RIG.distance, RIG, 16 / 9, clear, soft).z;
+		const STEP = 0.07;
+		let steepest = 0;
+		for (let z = 0; z < 12; z += STEP) {
+			const [a, b, c] = [at(z, 0.6), at(z + STEP, 0.6), at(z + 2 * STEP, 0.6)];
+			steepest = Math.max(steepest, Math.abs(c - 2 * b + a));
+			expect(a, `${z}`).toBeGreaterThanOrEqual(at(z, 0) - 1e-9);
+		}
+		// Stopping dead at the edge changes the picture's pace by the whole step at once.
+		expect(steepest).toBeLessThan(STEP / 5);
 	});
 
 	describe.each(ASPECTS)('as the two draw apart, on a %s', (_, aspect) => {

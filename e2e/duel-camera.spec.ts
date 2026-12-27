@@ -198,3 +198,83 @@ for (const { room, name } of ROOMS) {
 		expect(seen.calm).toBeGreaterThanOrEqual(40);
 	});
 }
+
+for (const [name, width, height] of [['phone', 844, 390], ['desktop', 1280, 720]] as const) {
+	test.describe(`on a ${name}'s screen of any speed`, () => {
+		test.use({ viewport: { width, height }, ...(name === 'phone' && { hasTouch: true, isMobile: true }) });
+
+		for (const hz of [120, 60, 40]) {
+			test(`at ${hz} frames a second, an heir who runs from the stag past the edge of the free part doesn't shake`, async ({ page }) => {
+				await fight(page, 'guardian-glade', false);
+				await page.evaluate(() => {
+					const g = window.__game as Hook;
+					g.do('setSettings', { damageTaken: 0 });
+					g.ctx.entities.damageables.get(g.guardian!.id)!.position = () => ({ x: 0, y: 1, z: -4 });
+					g.ctx.entities.player.teleport({ x: 3, y: 0, z: -2 });
+					window.__run(90);
+				});
+				await page.keyboard.down('KeyS');
+				const ran = await page.evaluate(({ hz, height }) => {
+					const g = window.__game as unknown as Hook & { camera: { focus: Vec } };
+					const player = g.ctx.entities.player as unknown as { object: { position: Vec; getObjectByName(n: string): { position: Vec } } };
+					const rows: { z: number; y: number; focus: number }[] = [];
+					for (let i = 0; i < hz * 1.5; i++) {
+						window.__run(1, 1000 / hz);
+						const { position: at } = player.object;
+						const drawn = at.z + player.object.getObjectByName('heir-rig').position.z;
+						const p = g.ctx.camera.position.clone().set(at.x, 0, drawn).project(g.ctx.camera);
+						rows.push({ z: drawn, y: ((1 - p.y) * height) / 2, focus: g.camera.focus.z });
+					}
+					return rows;
+				}, { hz, height });
+				await page.keyboard.up('KeyS');
+				// Up to the wall, after the heir has found their pace.
+				const run = ran.slice(Math.round(hz * 0.25)).filter((r) => r.z < 9.5);
+				const change = (of: 'y' | 'focus') => run.slice(2).map((r, i) => Math.abs(r[of] - 2 * run[i + 1]![of] + run[i]![of]));
+				const px = change('y');
+				if (process.env.SAY) console.log(name, hz, run.length, 'px mean', (px.reduce((a, b) => a + b, 0) / px.length).toFixed(3), 'max', Math.max(...px).toFixed(3), 'cam', Math.max(...change('focus')).toFixed(4), 'z', run[0]!.z.toFixed(1), run.at(-1)!.z.toFixed(1));
+				expect(run.length, 'the heir did run').toBeGreaterThan(hz * 0.5);
+				// How much the heir's pace on the screen changes from one frame to the next.
+				// Slower screens take longer steps, so what is one smooth start to the eye is more pixels a frame there.
+				expect(px.reduce((a, b) => a + b, 0) / px.length, 'pixels, on average').toBeLessThan(0.6);
+				expect(Math.max(...px), 'pixels, as the picture begins to go with them').toBeLessThan({ 120: 1, 60: 2, 40: 4 }[hz]!);
+			});
+		}
+	});
+}
+
+test.describe('on a tablet', () => {
+	test.use({ hasTouch: true, isMobile: true, viewport: { width: 1024, height: 768 } });
+
+	test('the buttons in the corners cost the picture no guardian it had room for', async ({ page }) => {
+		await fight(page, 'guardian-glade');
+		const seen = await page.evaluate(() => {
+			const g = window.__game as Hook;
+			const { ctx } = g;
+			const body = ctx.entities.damageables.get(g.guardian!.id)!;
+			const inside = (x: number, y: number, z: number) => {
+				const p = ctx.camera.position.clone().set(x, y, z).project(ctx.camera);
+				return Math.abs(p.x) < 1 && Math.abs(p.y) < 1;
+			};
+			let [looks, whole] = [0, 0];
+			for (const [fx, fz] of [[0, 0], [0, -8], [0, 8], [-4, 3]] as const) {
+				body.position = () => ({ x: fx, y: 1, z: fz });
+				for (let x = -10; x <= 10; x += 5) {
+					for (let z = -10; z <= 10; z += 2.5) {
+						const d = Math.hypot(x - fx, z - fz);
+						if (d < 2 || d > 13) continue;
+						ctx.entities.player.teleport({ x, y: 0, z });
+						window.__run(50, 50);
+						looks++;
+						if (inside(fx, 0, fz) && inside(fx, 3.6, fz)) whole++;
+					}
+				}
+			}
+			return { looks, whole };
+		});
+		if (process.env.SAY) console.log('tablet', JSON.stringify(seen));
+		expect(seen.looks).toBe(126);
+		// As many as before the heir was held clear of the HUD.
+		expect(seen.whole).toBeGreaterThanOrEqual(116);
+	});
+});

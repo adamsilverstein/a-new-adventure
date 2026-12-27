@@ -109,8 +109,8 @@ export function createSurprisesSystem(): GameSystem {
 	 */
 	function due(): typeof kind {
 		const other = kind === 'ambush' ? 'runaway' : 'ambush';
-		const tight = !!armed && isTight(armed, stateOf(armed));
-		return slice().last?.event !== other && (kind === 'ambush' ? !fit() && !tight : fit() && tight) ? other : kind;
+		const better = kind === 'ambush' ? !fit() : fit() && !!armed && isTight(armed, stateOf(armed));
+		return better && slice().last?.event !== other ? other : kind;
 	}
 
 	/** Whether a runaway may come out among whoever is left here: nobody has noticed the heir, and nobody shoots. */
@@ -265,8 +265,9 @@ export function createSurprisesSystem(): GameSystem {
 				const save = c.kingdom.get();
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);
-				// Too hurt for an ambush, and the family met a runaway last: somebody by the way asks for no fight either.
-				if (next === 'ambush' && !fit() && s.last?.event === 'runaway' && !owed) next = 'traveller';
+				// Too hurt for an ambush, and the family met a runaway last or one can hardly run here: somebody by the way asks for no fight either.
+				const last = s.last?.event;
+				if (next === 'ambush' && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
 					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);

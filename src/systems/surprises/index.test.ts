@@ -429,4 +429,13 @@ describe('a runaway due where it can hardly run', () => {
 		expect(due('mossy-bridge', 'ambush', 3)).toEqual([]);
 		expect(due('mushroom-ring', 'traveller', 3)).toEqual([]);
 	});
+
+	it('is not what a hurt heir due an ambush is left with: somebody sits by the way', () => {
+		const g = setup();
+		g.kingdom.update((s) => void (s.generation = 9));
+		const slice = g.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 9, rooms: 9, done: false, last: null, met: { ambush: 1, traveller: 8, runaway: 8 } }));
+		g.heir.health = 1;
+		g.enter('mossy-bridge');
+		expect(slice.last).toEqual({ event: 'traveller', roomId: 'mossy-bridge' });
+	});
 });

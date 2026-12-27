@@ -536,6 +536,9 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
+			c.bus.on('doors:ready', ({ roomId }) => {
+				if (roomId === room?.id) built?.readyDoors();
+			});
 			c.bus.on('doors:shut', ({ roomId, shut, line = 'door.held' }) => {
 				if (!room || !built || roomId !== room.id || held === shut) return;
 				held = shut;

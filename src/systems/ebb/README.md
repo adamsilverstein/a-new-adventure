@@ -19,7 +19,7 @@ It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's 
 
 | | |
 |---|---|
-| Emits | `surprise:warned`, `surprise:started`, `surprise:ended` (`won`: never caught), `river:drained` (world/ makes gaps floor), `loot:strew`, `loot:wash`, `chest:opened` (`ebb-wreck`), `enemy:attack`, `bark:show`, `fx:*` |
+| Emits | `surprise:warned`, `surprise:started`, `surprise:ended` (`won`: never caught), `river:drained` (world/ makes gaps floor), `doors:ready`, `doors:shut`, `loot:strew`, `loot:wash`, `chest:opened` (`ebb-wreck`), `enemy:attack`, `bark:show`, `fx:*` |
 | Consumes | `surprise:started` from others, `room:entered`, `room:exited`, `player:died`, `cinematic:*`, `quality:changed`, `chest:opened` and `item:granted` (time to read) |
 | Writes | `ctx.entities.ground` (the bed's height) and `.washed` (where things left on it end up), `PlayerHandle.lift`, `controllable` while the heir is in the wave, `kingdom.systems.ebb` |
 | Debug | `__game.ebb`; `__game.do('armEbb')` readies it in this room, `__game.do('startEbb')` starts it |

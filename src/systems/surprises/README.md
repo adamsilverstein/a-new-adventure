@@ -4,7 +4,7 @@ One event in each life that isn't on the map (#588). There are two kinds here, t
 
 | | |
 |---|---|
-| Emits | `doors:shut` (world/ drops planks across the open doors, or lifts them), `enemy:reinforce` (enemies/ brings a wave in), `surprise:warned` (world/ leans the grass in), `surprise:called-off` (it came to nothing before the doors slammed), `surprise:started`, `surprise:ended`, `heal:request` (a heart for a win), `hearts:give` (combat/ takes the heart the traveller needs), `loot:give` (the purse), `cinematic:request`, `fx:sound`, `bark:show`, `fx:shake`, `fx:impact` |
+| Emits | `doors:ready` (world/ makes those planks as the room opens), `doors:shut` (world/ drops planks across the open doors, or lifts them), `enemy:reinforce` (enemies/ brings a wave in), `surprise:warned` (world/ leans the grass in), `surprise:called-off` (it came to nothing before the doors slammed), `surprise:started`, `surprise:ended`, `heal:request` (a heart for a win), `hearts:give` (combat/ takes the heart the traveller needs), `loot:give` (the purse), `cinematic:request`, `fx:sound`, `bark:show`, `fx:shake`, `fx:impact` |
 | Consumes | `hearts:given`, `kingdom:reset`, `surprise:started`, `room:entered`, `room:exited`, `player:died`, `chest:opened`, `item:granted`, `cinematic:started`, `cinematic:ended`, `generation:started`, `intro:finished`, `run:started`, `enemy:telegraph`, `player:damaged` |
 | Reads | `world/rooms` data, `ctx.entities` (the heir, and who is left alive), the danger level |
 | Writes | `kingdom.systems.surprises`: rooms walked into this life, whether it has happened, the last one, and the last traveller met |

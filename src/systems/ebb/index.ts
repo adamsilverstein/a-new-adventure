@@ -460,7 +460,9 @@ export function createEbbSystem(): GameSystem {
 			const state = room.states[stateId] ?? room.states.base;
 			stage = createStage(ctx, kit, EBB_ROOMS[roomId]!, reach, state.blocks.filter((b) => b.kind === 'plank'), ctx.kingdom.get().seed);
 			stage?.setLevel(level);
-			if (stage) armed = { roomId, stateId };
+			if (!stage) return;
+			armed = { roomId, stateId };
+			ctx.bus.emit('doors:ready', { roomId });
 		});
 	}
 

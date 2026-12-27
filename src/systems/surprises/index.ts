@@ -156,6 +156,13 @@ export function createSurprisesSystem(): GameSystem {
 	const pressed = (a: Ambush) =>
 		foes(a.roomId).some((d) => isAmbusher(d.id) && Math.hypot(d.position().x - here().x, d.position().z - here().z) <= SURPRISE.near);
 
+	/** It may spring in this room. All it will show is made ready now, as the room opens, so nothing is built as it springs. */
+	function arm(roomId: RoomId): void {
+		armed = roomId;
+		stage?.ready();
+		ctx.bus.emit('doors:ready', { roomId });
+	}
+
 	function step(a: Ambush, dt: number): void {
 		// Game time runs slow with the speed setting; being shut in shouldn't last longer for it.
 		const real = dt / (ctx.time?.speed || 1);
@@ -231,8 +238,7 @@ export function createSurprisesSystem(): GameSystem {
 					traveller.meet(roomId, seat);
 					return traveller.enter(roomId, stateId);
 				}
-				armed = roomId;
-				stage?.ready();
+				arm(roomId);
 			});
 			c.bus.on('kingdom:reset', () => traveller.leave());
 			c.bus.on('room:exited', () => {
@@ -272,8 +278,7 @@ export function createSurprisesSystem(): GameSystem {
 			}) as never);
 			/** Arm it in this room now, for specs. */
 			c.debug.action('armSurprise', (() => {
-				armed = c.entities.currentRoomId;
-				if (armed) stage?.ready();
+				if (c.entities.currentRoomId) arm(c.entities.currentRoomId);
 			}) as never);
 		},
 		update(dt) {

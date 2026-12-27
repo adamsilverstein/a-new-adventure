@@ -65,8 +65,11 @@ describe('FloatText', () => {
 		const floats = new FloatText(element() as unknown as HTMLElement);
 		floats.show('+30 from Aldric', { x, y: above, z: 0 }, true, 1.3, 1, heir);
 		floats.frame(1 / 60, camera);
+		// The first frame waits, unseen, for a caption that comes with it.
+		expect((made.at(-1)!.style as { opacity?: string }).opacity).toBe('0');
+		floats.frame(1 / 60, camera);
 		const { left, top } = made.at(-1)!.style;
-		return { x: parseFloat(left!), y: parseFloat(top!) };
+		return { x: parseFloat(left ?? ''), y: parseFloat(top ?? '') };
 	};
 
 	it('is over the body while there is room there', () => {
@@ -87,6 +90,23 @@ describe('FloatText', () => {
 		const under = shown(4.6, 0, [right, left]);
 		expect(under.x).toBeCloseTo(500);
 		expect(under.y).toBeGreaterThan(300);
+	});
+
+	it('goes part of the way to a side when that is where the room is', () => {
+		const hud = [{ left: 0, top: 0, right: 445, bottom: 600 }, { left: 720, top: 0, right: 1000, bottom: 600 }];
+		expect(shown(4.6, 0, hud).x).toBeCloseTo(582, 0);
+	});
+
+	it('is not shown when every place covers the HUD, the heir or a caption', () => {
+		expect(shown(4.6, 0, [{ left: 0, top: 0, right: 1000, bottom: 600 }]).x).toBeNaN();
+	});
+
+	it('is not shown when the only room left is over the heir', () => {
+		// Clear but for a gap round them, wide enough for the line.
+		const hud = [{ left: 0, top: 0, right: 390, bottom: 600 }, { left: 610, top: 0, right: 1000, bottom: 600 }, { left: 390, top: 430, right: 610, bottom: 600 }];
+		expect(shown(4.6, 0, hud).x).toBeCloseTo(500);
+		expect(shown(4.6, 0, hud, { x: 0, y: -2, z: 0 }).x).toBeCloseTo(500);
+		expect(shown(4.6, 0, [...hud, { left: 390, top: 0, right: 610, bottom: 310 }], { x: 0, y: -2, z: 0 }).x).toBeNaN();
 	});
 
 	it('goes below the feet of an heir who stands under the body, or beside them both (#638)', () => {

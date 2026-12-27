@@ -95,7 +95,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 - **To glow, be brighter than white**: a `MeshBasicMaterial` colour times 2 or more. Only flames, lamps and glints should.
 - **Figures come first.** Mist barely touches them, enemy outlines brighten as a place gets duller (`atmInk`), and mist parts at every doorway (`atmDoors`).
 - **Without a GPU** (a renderer that names itself SwiftShader, llvmpipe or Microsoft Basic Render, as on CI) the game keeps three's own light from `applyLighting`. `?air=1` forces the light and air on in a dev or test build.
-- **Each river room has one strong light** (#639): a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
+- **Each river room has one strong light** (#639): the seal's lamps, and everywhere else a lane of moonlight across the floor, from `KEY_LIGHTS` in world/'s `wildness.ts`, with paler water where it falls. It is cold, so that the heir's warm colours stand out in it; a warm one took them. Windows of houses by the river are lit too (`lamps.ts`, from the `panes` a building names).
 - **Lamps** are room data (`RoomStateDef.lamps`), drawn by world/'s `lamps.ts`. A room has at most `MAX_GLOWS` (8) lights.
 - The painted set pieces turn all of it off (`withPlainLight`), so the family keeps its colours.
 

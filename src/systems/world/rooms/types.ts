@@ -136,6 +136,8 @@ export interface LampDef {
 	y?: number;
 	/** Y rotation in radians; at 0 the arm points east. */
 	facing?: number;
+	/** How brightly it lights what is round it. Default 1.6; less where several stand together. */
+	strength?: number;
 }
 
 /** One authored state of a room. Every room has `base`; changed states carry a tell. */

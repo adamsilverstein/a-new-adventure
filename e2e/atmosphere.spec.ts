@@ -1,5 +1,4 @@
 import type { Page } from '@playwright/test';
-import type { Camera } from 'three';
 import { bootGame, expect, test } from './game';
 
 /**
@@ -33,29 +32,6 @@ const frames = (page: Page, n = 2) =>
 
 type Air = { mood: { saturation: number; mist: number }; time: number; still: boolean };
 const air = (page: Page) => page.evaluate(() => (window.__game as unknown as { air: unknown }).air) as Promise<Air>;
-
-/** The heir's middle on screen, as its average red, green and blue. */
-const heir = async (page: Page) => {
-	const at = await page.evaluate(() => {
-		const { camera } = window.__game!.ctx as unknown as { camera: Camera };
-		const { x, z } = window.__game!.playerPosition!;
-		const v = camera.position.clone().set(x, 0.9, z).project(camera);
-		return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
-	});
-	const shot = await page.screenshot({ clip: { x: at.x - 4, y: at.y - 10, width: 8, height: 20 } });
-	return page.evaluate(async (png) => {
-		const image = new Image();
-		image.src = `data:image/png;base64,${png}`;
-		await image.decode();
-		const canvas = document.createElement('canvas');
-		canvas.width = image.width;
-		canvas.height = image.height;
-		const g = canvas.getContext('2d')!;
-		g.drawImage(image, 0, 0);
-		const { data } = g.getImageData(0, 0, image.width, image.height);
-		return [0, 1, 2].map((c) => data.filter((_, i) => i % 4 === c).reduce((a, b) => a + b, 0) / (data.length / 4));
-	}, shot.toString('base64'));
-};
 
 /** How bright and how varied the canvas is: a lost picture is flat black. */
 const picture = async (page: Page) => {
@@ -153,16 +129,32 @@ test('the last quality step draws the plain light straight to the canvas, and no
 	expect(errors).toEqual([]);
 });
 
-test("the last quality step keeps the heir's own colours in a dull place", async ({ page }) => {
-	const seen: number[][] = [];
-	// CI has no GPU, so the second is the plain light on its own.
-	for (const [at, air] of [['heir-last', 'air=1&'], ['heir-plain', '']] as const) {
-		await bootGame(page, at, `${air}quality=4&room=reed-shallows`);
-		await page.evaluate(() => window.__game!.do('setQuality', 5));
-		await frames(page, 3);
-		seen.push(await heir(page));
-	}
-	for (const c of [0, 1, 2]) expect(Math.abs(seen[0]![c]! - seen[1]![c]!), `${seen[0]} against ${seen[1]}`).toBeLessThan(8);
+test("the last quality step takes the area's own light, so a dull place doesn't wash out the heir", async ({ page }) => {
+	await bootGame(page, 'air-heir', 'air=1&quality=4&room=reed-shallows');
+	await frames(page, 3);
+	/** Where the sun stands between frames, where the mood puts it, and while the scene is drawn. The heir's edge light goes with it: lighting.test.ts. */
+	const sun = () =>
+		page.evaluate(async () => {
+			const { renderer, scene } = window.__game!.ctx as unknown as { renderer: { render(s: unknown, c: unknown): void }; scene: { getObjectByName(n: string): { position: { toArray(): number[] } } } };
+			const at = () => scene.getObjectByName('sun').position.toArray();
+			const { render } = renderer;
+			let drawn: number[] | null = null;
+			renderer.render = function (this: typeof renderer, s, c) {
+				if (s === scene) drawn = at();
+				render.call(this, s, c);
+			};
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			renderer.render = render;
+			return { drawn: drawn as number[] | null, mood: at() };
+		});
+	const painted = await sun();
+	expect(painted.drawn).toEqual(painted.mood);
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page);
+	const last = await sun();
+	expect(last.mood).toEqual(painted.mood);
+	expect(last.drawn).not.toBeNull();
+	expect(last.drawn).not.toEqual(last.mood);
 });
 
 test('the light eases from one mood to the next through a door', async ({ page }) => {

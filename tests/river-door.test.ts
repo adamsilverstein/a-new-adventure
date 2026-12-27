@@ -13,7 +13,7 @@ const door = sealStone.doors.find((d) => d.id === 'river')!;
 describe('the way to the river on a phone (#704)', () => {
 	it.each([[844, 390], [568, 320]])('is in the picture and clear of the hearts and coins at %ix%i, from the seal and from the door', (w, h) => {
 		const aspect = w / h;
-		for (const heir of [{ x: 0, z: -0.4 }, { x: -3, z: -1 }, { x: -6.5, z: -1 }]) {
+		for (const heir of [{ x: 0, z: -0.4 }, { x: -3, z: -1 }, { x: -6.5, z: -0.5 }]) {
 			const focus = clampToRoom(heir, sealStone.size, groundHalfExtents(RIG, aspect));
 			const o = rigOffset(RIG);
 			const camera = new PerspectiveCamera(RIG.fovDeg, aspect, 0.1, 100);

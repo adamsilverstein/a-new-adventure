@@ -71,7 +71,7 @@ export const sealStone: RoomDef = {
 		// The way on to the river (M3a), sealed until the forest seal breaks. In the west
 		// wall rather than the north wall, which the seal-break shot looks straight at, and level with the seal:
 		// further north a phone's hearts and coins cover it, as the picture stops at the walls (#704).
-		{ id: 'river', side: 'west', offset: -1, to: 'willow-gate', toDoor: 'south', sealedBy: 'seal-stone' },
+		{ id: 'river', side: 'west', offset: -0.5, to: 'willow-gate', toDoor: 'south', sealedBy: 'seal-stone' },
 	],
 	states: {
 		base,

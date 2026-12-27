@@ -39,6 +39,8 @@ test('a life that has met an ambush sees no river draw back', async ({ page }) =
 		const visit = async () => {
 			g.do('enterRoom', 'stepping-stones');
 			g.do('enterRoom', 'willow-gate', 'east');
+			// On a slow machine whoever lives here has time to kill the heir, and the next one may see it.
+			g.do('clearEnemies');
 			for (let i = 0; i < 20 && !g.ebb.armed; i++) await new Promise((r) => setTimeout(r, 250));
 			return g.ebb.armed;
 		};
@@ -48,9 +50,9 @@ test('a life that has met an ambush sees no river draw back', async ({ page }) =
 		const warned = g.ebb.armed;
 		await visit();
 		g.emit('surprise:started', { event: 'ambush', roomId: 'willow-gate', generation: 1 });
-		return [before, warned, g.ebb.armed, await visit()];
+		return [before, warned, g.ebb.armed, await visit(), g.generation];
 	});
-	expect(armed).toEqual(['willow-gate', null, null, null]);
+	expect(armed).toEqual(['willow-gate', null, null, null, 1]);
 });
 
 /** Start it and play on to a phase. */

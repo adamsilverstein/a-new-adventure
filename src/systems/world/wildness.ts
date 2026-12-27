@@ -69,5 +69,5 @@ export const KEY_LIGHTS: Partial<Record<RoomId, { x: number; z: number; w: numbe
 	'old-ford': { x: -3, z: 0.5, w: 3.4 },
 	'otter-holt': { x: 1, z: 0, w: 3 },
 	'ruined-bridge': { x: 0, z: 3, w: 2.8 },
-	'river-seal': { x: 0, z: -1, w: 2.6, strength: 0.5 },
+	'river-seal': { x: 0, z: -1, w: 2.6, strength: 0.25 },
 };

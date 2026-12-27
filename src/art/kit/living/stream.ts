@@ -266,7 +266,7 @@ const PAINT = /* glsl */ `
 		vec2 cells = waterAt / atmCell;
 		// In loose patches that come and go, and few where the water is deep or runs away from the camera: a row of strokes across a channel looks like a way over.
 		float patchy = smoothstep(0.42, 0.62, texture2D(atmNoise, (waterAt * vec2(0.6, 1.0) + vec2(t * 0.25, 0.0)) / 15.0).r);
-		float wide = lane * lane * patchy * (0.6 + 0.4 * gust) * (1.0 - 0.45 * turnZ) * mix(0.55, 1.0, seeThrough);
+		float wide = lane * lane * patchy * (0.6 + 0.4 * gust) * (1.0 - 0.45 * turnZ) * mix(0.35, 1.0, seeThrough);
 		float strokes = max(
 			crisp(ripplesAlong(vec2(waterAt.x * 1.1, waterAt.y * 1.15), t * 1.3) + 0.024 * wide - 0.026),
 			0.7 * crisp(ripplesAlong(vec2(waterAt.x * 1.5 + 4.0, waterAt.y * 1.6 + 9.0), t * 1.7) + 0.016 * wide - 0.027));

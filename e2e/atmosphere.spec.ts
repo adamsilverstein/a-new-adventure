@@ -87,7 +87,11 @@ const heir = async (page: Page) => {
 
 /** How bright and how varied the canvas is: a lost picture is flat black. */
 const picture = async (page: Page) => {
+	// Without the words: on so small a screen they are much of the picture, and come and go.
+	const words = (visibility: string) => page.evaluate((v) => void ((window.__game!.ctx as unknown as { overlay: HTMLElement }).overlay.style.visibility = v), visibility);
+	await words('hidden');
 	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	await words('');
 	return page.evaluate(async (png) => {
 		const image = new Image();
 		image.src = `data:image/png;base64,${png}`;

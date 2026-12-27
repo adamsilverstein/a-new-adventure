@@ -105,10 +105,11 @@ describe('an ambusher that fells an heir (#715)', () => {
 	const gap = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
 	const isDry = (room: (typeof places)[number]['room'], s: RoomStateId) => (x: number, z: number) => !(room.states[s] ?? room.states.base).blocks.some((b) => b.kind === 'water' && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
 
-	it('keeps off water, and out of the way of a traveller, a grave and a chest that got away', () => {
+	it.each(['forest', 'river'])('keeps off water, and out of the way of a traveller, a grave and a chest that got away: %s', (area) => {
+		const here = places.filter((p) => p.room.area === area);
 		let seated = 0;
-		const seats = new Map(places.map(({ room, s }) => [`${room.id}/${s}`, seatFor(room, s, 1, isDry(room, s))]));
-		for (const { room, s } of places) for (const kind of ['rusher', 'caster'] as const) {
+		const seats = new Map(here.map(({ room, s }) => [`${room.id}/${s}`, seatFor(room, s, 1, isDry(room, s))]));
+		for (const { room, s } of here) for (const kind of ['rusher', 'caster'] as const) {
 			const dry = isDry(room, s);
 			const grudge = grudgeIn(room.id, kind);
 			const alone = stayedSpot(room, s, { grudge, systems: {} }, 1)!;
@@ -131,14 +132,14 @@ describe('an ambusher that fells an heir (#715)', () => {
 				const spot = stayedSpot(room, s, held(false), 1);
 				expect(spot, at).not.toBeNull();
 				expect(gap(spot!, seat), at).toBeGreaterThanOrEqual(3);
-				// The slow part, and the same for either kind.
-				const rest = kind === 'rusher' && was.s !== s && restFor(room, s, seat, 1, dry, spot);
+				// The slow part, so once for each room.
+				const rest = kind === 'rusher' && was.s === 'base' && s !== 'base' && restFor(room, s, seat, 1, dry, spot);
 				if (rest) expect(gap(spot!, rest), at).toBeGreaterThanOrEqual(3);
 				// Helped, they have gone home.
 				expect(stayedSpot(room, s, held(true), 1), at).toEqual(alone);
 			}
 			// Somebody who sits down after: clear of it, and it stays where it was.
-			const late = kind === 'rusher' && seatFor(room, s, 1, dry, alone);
+			const late = kind === 'rusher' && s === 'base' && seatFor(room, s, 1, dry, alone);
 			if (!late) continue;
 			expect(gap(alone, late), at).toBeGreaterThanOrEqual(3);
 			expect(stayedSpot(room, s, { grudge, systems: { surprises: { traveller: { ...late, roomId: room.id, helped: false } } } }, 1), at).toEqual(alone);

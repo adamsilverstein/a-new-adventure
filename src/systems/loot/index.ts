@@ -7,7 +7,7 @@ import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
 import { ROOMS, type PropDef } from '../world/rooms';
 import { CoinField, type SpawnOptions } from './coins';
-import { addRelic, canSpend, clampToRoom, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
+import { addRelic, canSpend, clampToRoom, overThrown, relicFromCarried, relicPayout, spillAmount, splitValue, uniqueRelicId, type Carried } from './rules';
 import {
 	BANK_RADIUS,
 	BANK_STREAM_MAX,
@@ -244,8 +244,9 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('pouch:spent', { requestId, coins, reason, pouch: ctx.run.pouch });
 	}
 
-	/** `from`: where its coins burst out, when not where it lay. */
-	function recoverRelic(relic: Relic, from: Vec3 = relic.position): void {
+	/** `thief`: where the enemy that had its coins was beaten, when they don't burst out where it lay. */
+	function recoverRelic(relic: Relic, thief?: Vec3): void {
+		const from = thief ?? relic.position;
 		// The ferryman's coin pays on where an heir fell, not on a reload's own pouch.
 		const coins = slice.left.includes(relic.id) ? relic.coins : relicPayout(relic.coins, relicBonus);
 		slice.left = slice.left.filter((id) => id !== relic.id);
@@ -256,7 +257,9 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('relic:recovered', { relicId: relic.id, roomId: relic.roomId, coins: relic.coins, fromGeneration: relic.generation });
 		// The pouch bursts open: its coins still have to be carried home.
 		drop(relic.id, coins, { x: from.x, y: 0.8, z: from.z }, { speedScale: 0.8 });
-		floats.show(t('relic.recovered', { coins, heir: relic.heirName }), { x: from.x, y: 2.2, z: from.z }, true);
+		const text = t('relic.recovered', { coins, heir: relic.heirName });
+		if (thief) floats.show(text, overThrown(thief, ctx.entities.player?.position ?? thief), true, 1.3, 1);
+		else floats.show(text, { x: from.x, y: 2.2, z: from.z }, true);
 	}
 
 	function checkRelics(): void {

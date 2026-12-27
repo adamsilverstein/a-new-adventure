@@ -248,11 +248,14 @@ export class BankFx {
 	}
 }
 
+/** From over someone's head to beside it, metres. */
+const BESIDE_DROP = 1.6;
+
 /** "+12" style captions that rise and fade over a world point, in the DOM overlay. */
 export class FloatText {
 	private readonly root: HTMLElement | null;
 	/** `size` is measured on the first frame it is laid out, so a label near a wall can be kept on screen (#339). */
-	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number; size: Size | null }[] = [];
+	private items: { el: HTMLElement; at: Vector3; t: number; seconds: number; size: Size | null; body: number; aside: number }[] = [];
 	private readonly v = new Vector3();
 
 	constructor(overlay: HTMLElement | undefined) {
@@ -266,8 +269,11 @@ export class FloatText {
 		overlay.appendChild(this.root);
 	}
 
-	/** `seconds` is how long it takes to rise and fade; a line to read wants longer than a number. */
-	show(text: string, at: Vec3, big = false, seconds = 1.3): void {
+	/**
+	 * `seconds` is how long it takes to rise and fade; a line to read wants longer than a number. `body`: `at` is over
+	 * someone this many metres to each side, so with no room above them it goes beside them, not down over their face.
+	 */
+	show(text: string, at: Vec3, big = false, seconds = 1.3, body = 0): void {
 		if (!this.root) return;
 		const el = document.createElement('div');
 		el.textContent = text;
@@ -281,7 +287,7 @@ export class FloatText {
 			whiteSpace: 'nowrap',
 		});
 		this.root.appendChild(el);
-		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null });
+		this.items.push({ el, at: new Vector3(at.x, at.y, at.z), t: 0, seconds, size: null, body, aside: 0 });
 	}
 
 	frame(realDt: number, camera: Camera): void {
@@ -291,9 +297,20 @@ export class FloatText {
 			const item = this.items[i];
 			item.t += realDt / item.seconds;
 			this.v.copy(item.at).setY(item.at.y + item.t * 1.2).project(camera);
-			item.size ??= { width: item.el.offsetWidth, height: item.el.offsetHeight };
+			if (!item.size) {
+				item.size = { width: item.el.offsetWidth, height: item.el.offsetHeight };
+				const top = (-this.v.y * 0.5 + 0.5) * screen.height - item.size.height / 2;
+				if (item.body && top < 0) {
+					const { x } = this.v;
+					item.at.y -= BESIDE_DROP;
+					const edge = this.v.copy(item.at).setX(item.at.x + item.body).project(camera).x;
+					// On the side with more of the screen left.
+					item.aside = (x > 0 ? -1 : 1) * (item.size.width / 2 + Math.abs(edge - x) * 0.5 * screen.width);
+					this.v.copy(item.at).project(camera);
+				}
+			}
 			// Centred on its point, but never past the screen's edge: a hit by a wall still reads in full.
-			const at = keepOnScreen({ x: (this.v.x * 0.5 + 0.5) * screen.width, y: (-this.v.y * 0.5 + 0.5) * screen.height }, item.size, screen);
+			const at = keepOnScreen({ x: (this.v.x * 0.5 + 0.5) * screen.width + item.aside, y: (-this.v.y * 0.5 + 0.5) * screen.height }, item.size, screen);
 			item.el.style.left = `${at.x}px`;
 			item.el.style.top = `${at.y}px`;
 			item.el.style.opacity = String(Math.max(0, 1 - item.t * item.t));

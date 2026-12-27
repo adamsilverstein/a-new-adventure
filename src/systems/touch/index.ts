@@ -290,7 +290,7 @@ export function createTouchSystem(): GameSystem {
 			}
 			if (!shown) return;
 			const player = ctx.entities.player;
-			const reach = !!player && inReach(ctx.entities.interactables.all(), player.position);
+			const reach = !!player && !ctx.entities.hurried && inReach(ctx.entities.interactables.all(), player.position);
 			if (buttons.interact.hidden === reach) {
 				buttons.interact.hidden = !reach;
 				if (!reach) {

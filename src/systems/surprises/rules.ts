@@ -2,6 +2,7 @@ import type { SurpriseKind } from '@core/events';
 import { Rng } from '@core/rng';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
+import type { Spot } from '../world/rooms/danger';
 
 export const SURPRISE = {
 	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
@@ -39,6 +40,20 @@ export interface SurprisesSlice {
 	rooms: number;
 	done: boolean;
 	last: { event: SurpriseKind; roomId: RoomId } | null;
+	/** The last traveller met. They outlive the heir who met them. */
+	traveller?: TravellerRecord | null;
+}
+
+export interface TravellerRecord extends Spot {
+	/** Whose life it was, and their name for the village to remember. */
+	generation: number;
+	heir: string;
+	roomId: RoomId;
+	helped: boolean;
+	/** The generation the purse went to. */
+	repaid: number | null;
+	/** An heir has read the cairn. */
+	mourned: boolean;
 }
 
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
@@ -55,4 +70,22 @@ export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 /** How many such rooms this heir walks into before it may spring. */
 export function roomsBefore(seed: number, generation: number): number {
 	return new Rng(seed).fork(`surprise:${generation}`).int(SURPRISE.rooms[0], SURPRISE.rooms[1]);
+}
+
+/** How often each kind comes, by weight. */
+const WEIGHTS: readonly [SurpriseKind, number][] = [
+	['ambush', 2],
+	['traveller', 1],
+];
+
+/**
+ * The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody
+ * to tell them how it ends, or while the last one still waits with a purse (`owed`): there is only ever one to remember.
+ */
+export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null, owed = false): SurpriseKind {
+	const open = WEIGHTS.filter(([kind]) => kind !== last && (kind !== 'traveller' || (generation > 1 && !owed)));
+	// With nothing else left, a second ambush running.
+	if (!open.length) return 'ambush';
+	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
+	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
 }

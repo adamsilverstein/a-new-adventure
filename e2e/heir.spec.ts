@@ -43,7 +43,6 @@ test('the art heir replaces the capsule and its clips follow the motor', async (
 });
 
 test('generations 1-3 get different looks, young to old, saved and stable after reload', async ({ page }) => {
-	test.setTimeout(60_000);
 	await smallWindow(page);
 	await bootGame(page, 'heir-generations');
 	const seen = [await heir(page)];

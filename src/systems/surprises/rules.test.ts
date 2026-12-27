@@ -1,11 +1,12 @@
 import type { SurpriseKind } from '@core/events';
 import { describe, expect, it } from 'vitest';
-import { isAdded } from '@core/danger';
+import { STAYED_ID, isAdded } from '@core/danger';
+import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
-import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
+import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, fitsAmbush, spawnsIn, stayedSpot, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush, pickSurprise, roomsBefore } from './rules';
-import { seatFor } from './seat';
+import { restFor, seatFor } from './seat';
 
 const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
 
@@ -66,6 +67,85 @@ describe('the waves', () => {
 		expect(waits).toEqual(Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1)));
 		expect(new Set(waits).size).toBeGreaterThan(1);
 		for (const n of waits) expect(n >= SURPRISE.rooms[0] && n <= SURPRISE.rooms[1]).toBe(true);
+	});
+});
+
+describe('an ambusher that fells an heir (#715)', () => {
+	const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
+	const all = places.flatMap((p) => (['rusher', 'caster'] as const).flatMap((kind) => [0, 1, 2, 3].flatMap((danger) => [1, 7].map((seed) => ({ ...p, kind, danger, seed })))));
+	const grudgeIn = (roomId: string, kind: 'rusher' | 'caster'): Grudge => ({ name: 'Reedhorn', kind, roomId, spawnId: STAYED_ID, heirName: 'Aldric', generation: 1, relicId: null });
+
+	it('leaves a thief everywhere: one that lives there, or itself where none does', () => {
+		let stayed = 0;
+		for (const { room, s, kind, danger, seed } of all) {
+			const grudge = grudgeIn(room.id, kind);
+			const own = spawnsIn(room, s, danger, seed);
+			const spawns = spawnsIn(room, s, danger, seed, { grudge, systems: {} });
+			const at = `${room.id}/${s} ${kind} ${danger}`;
+			expect(thiefSpawn(grudge, spawns), at).not.toBeNull();
+			if (own.some((o) => o.kind === kind)) expect(spawns, at).toEqual(own);
+			else {
+				stayed++;
+				expect(spawns.slice(0, -1), at).toEqual(own);
+				const it = spawns.at(-1)!;
+				expect(it, at).toMatchObject({ id: STAYED_ID, kind });
+				for (const d of room.doors.map((d) => arrival(room, d))) expect(Math.hypot(it.x - d.x, it.z - d.z), at).toBeGreaterThanOrEqual(kind === 'caster' ? 7 : SPAWN_CLEARANCE.melee);
+				expect(floorSpots(room, room.states[s]!), at).toContainEqual({ x: it.x, z: it.z });
+			}
+		}
+		expect(stayed).toBeGreaterThan(0);
+	});
+
+	it('stays in its own room only, and no other thief does', () => {
+		const room = ROOMS['sunken-path']!;
+		const own = spawnsIn(room, 'base', 0, 1);
+		expect(spawnsIn(room, 'base', 0, 1, { grudge: grudgeIn('weir', 'rusher'), systems: {} })).toEqual(own);
+		expect(spawnsIn(room, 'base', 0, 1, { grudge: { ...grudgeIn(room.id, 'rusher'), spawnId: 'r1' }, systems: {} })).toEqual(own);
+	});
+
+	const gap = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, p.z - q.z);
+	const isDry = (room: (typeof places)[number]['room'], s: RoomStateId) => (x: number, z: number) => !(room.states[s] ?? room.states.base).blocks.some((b) => b.kind === 'water' && Math.abs(x - b.x) < b.w / 2 && Math.abs(z - b.z) < b.d / 2);
+
+	it.each(['forest', 'river'])('keeps off water, and out of the way of a traveller, a grave and a chest that got away: %s', (area) => {
+		const here = places.filter((p) => p.room.area === area);
+		let seated = 0;
+		const seats = new Map(here.map(({ room, s }) => [`${room.id}/${s}`, seatFor(room, s, 1, isDry(room, s))]));
+		for (const { room, s } of here) for (const kind of ['rusher', 'caster'] as const) {
+			const dry = isDry(room, s);
+			const grudge = grudgeIn(room.id, kind);
+			const alone = stayedSpot(room, s, { grudge, systems: {} }, 1)!;
+			const at = `${room.id}/${s} ${kind}`;
+			expect(alone, at).not.toBeNull();
+			expect(dry(alone.x, alone.z), at).toBe(true);
+			// A chest anywhere on the floor, the thief's own place included.
+			const floor = floorSpots(room, room.states[s]!);
+			for (const h of [alone, ...floor.filter((_, i) => i % 100 === 0)]) {
+				const spot = stayedSpot(room, s, { grudge, systems: { surprises: { hoards: [{ ...h, roomId: room.id }] } } }, 1);
+				expect(spot, at).not.toBeNull();
+				expect(gap(spot!, h), at).toBeGreaterThanOrEqual(1.5);
+			}
+			// Somebody who sat down before it came, whatever the room has turned into since.
+			for (const was of places.filter((p) => p.room === room)) {
+				const seat = seats.get(`${room.id}/${was.s}`);
+				if (!seat) continue;
+				seated++;
+				const held = (helped: boolean) => ({ grudge, systems: { surprises: { traveller: { ...seat, roomId: room.id, helped } } } });
+				const spot = stayedSpot(room, s, held(false), 1);
+				expect(spot, at).not.toBeNull();
+				expect(gap(spot!, seat), at).toBeGreaterThanOrEqual(3);
+				// The slow part, so once for each room.
+				const rest = kind === 'rusher' && was.s === 'base' && s !== 'base' && restFor(room, s, seat, 1, dry, spot);
+				if (rest) expect(gap(spot!, rest), at).toBeGreaterThanOrEqual(3);
+				// Helped, they have gone home.
+				expect(stayedSpot(room, s, held(true), 1), at).toEqual(alone);
+			}
+			// Somebody who sits down after: clear of it, and it stays where it was.
+			const late = kind === 'rusher' && s === 'base' && seatFor(room, s, 1, dry, alone);
+			if (!late) continue;
+			expect(gap(alone, late), at).toBeGreaterThanOrEqual(3);
+			expect(stayedSpot(room, s, { grudge, systems: { surprises: { traveller: { ...late, roomId: room.id, helped: false } } } }, 1), at).toEqual(alone);
+		}
+		expect(seated).toBeGreaterThan(0);
 	});
 });
 

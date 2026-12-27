@@ -29,6 +29,12 @@ export function isAdded(enemyId: string): boolean {
 /** Start of the spawn id of everyone an ambush brings (#588). They count as added too. */
 export const WAVE_ID = `${ADDED_ID}wave-`;
 
+/**
+ * The spawn id of an ambusher that felled an heir and stayed in the room with their cape (#715). Not one of a wave's:
+ * the next ambush there would bring the same id again, and count this one as its own.
+ */
+export const STAYED_ID = `${ADDED_ID}stayed`;
+
 /** Whether an enemy id is one an ambush brought. */
 export function isAmbusher(enemyId: string): boolean {
 	return enemyId.includes(`:${WAVE_ID}`);

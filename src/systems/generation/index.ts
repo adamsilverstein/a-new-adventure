@@ -199,7 +199,7 @@ export function createGenerationSystem(): GameSystem {
 		const den = held && ROOMS[held.roomId];
 		if (held) {
 			const stateId = [...changes, ...turn].filter((c) => c.roomId === held.roomId).at(-1)?.stateId ?? save.rooms[held.roomId]?.stateId ?? 'base';
-			if (!den || !thiefSpawn(held, spawnsIn(den, stateId, dangerLevel(save), save.seed))) setGrudge(null);
+			if (!den || !thiefSpawn(held, spawnsIn(den, stateId, dangerLevel(save), save.seed, held))) setGrudge(null);
 		}
 		// Only this heir's own: an older one has been told already.
 		const thief = save.grudge?.generation === save.generation ? { name: save.grudge.name, coins: ctx.run.pouch > 0 } : undefined;

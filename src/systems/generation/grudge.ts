@@ -1,3 +1,4 @@
+import { STAYED_ID, isAmbusher } from '@core/danger';
 import type { Grudge, KingdomSave } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import type { RoomArea, RoomId } from '@core/types';
@@ -43,6 +44,7 @@ export interface Felling {
  * The grudge after an heir falls. A rusher or a caster takes their cape, and any older grudge is over. The one that
  * already has a cape gives up both and is nobody again, so a family stuck at one enemy gets everything back.
  * Any other death leaves the grudge as it was. The village has none.
+ * An ambusher stays in the room under an id of its own (#715), as nobody of its kind may live there.
  */
 export function grudgeAfter(save: Pick<KingdomSave, 'grudge' | 'seed' | 'generation' | 'heir'>, felling: Felling, usedNames: readonly string[]): Grudge | null {
 	const { roomId, area, sourceId, kind } = felling;
@@ -51,5 +53,5 @@ export function grudgeAfter(save: Pick<KingdomSave, 'grudge' | 'seed' | 'generat
 	const id = killerId(sourceId);
 	const spawnId = id.startsWith(`${roomId}:`) ? id.slice(roomId.length + 1) : id;
 	if (old && old.roomId === roomId && old.spawnId === spawnId) return null;
-	return { name: thiefName(kind, area, save.seed, usedNames), kind, roomId, spawnId, heirName: save.heir.name, generation: save.generation, relicId: null };
+	return { name: thiefName(kind, area, save.seed, usedNames), kind, roomId, spawnId: isAmbusher(id) ? STAYED_ID : spawnId, heirName: save.heir.name, generation: save.generation, relicId: null };
 }

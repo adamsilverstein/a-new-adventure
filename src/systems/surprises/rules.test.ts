@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { isAdded } from '@core/danger';
+import { STAYED_ID, isAdded } from '@core/danger';
+import type { Grudge } from '@core/kingdom';
 import type { RoomStateId } from '@core/types';
-import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, ambushWave, arrival, bodiesOf, fitsAmbush } from '../world/rooms';
+import { AMBUSH_WAVES, DANGER_BODY_CAP, ROOMS, SPAWN_CLEARANCE, ambushWave, arrival, bodiesOf, fitsAmbush, spawnsIn, thiefSpawn } from '../world/rooms';
 import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush, pickSurprise, roomsBefore } from './rules';
 import { seatFor } from './seat';
@@ -65,6 +66,40 @@ describe('the waves', () => {
 		expect(waits).toEqual(Array.from({ length: 12 }, (_, g) => roomsBefore(5, g + 1)));
 		expect(new Set(waits).size).toBeGreaterThan(1);
 		for (const n of waits) expect(n >= SURPRISE.rooms[0] && n <= SURPRISE.rooms[1]).toBe(true);
+	});
+});
+
+describe('an ambusher that fells an heir (#715)', () => {
+	const places = Object.values(ROOMS).flatMap((room) => (Object.keys(room.states) as RoomStateId[]).filter((s) => mayAmbush(room.id, s)).map((s) => ({ room, s })));
+	const all = places.flatMap((p) => (['rusher', 'caster'] as const).flatMap((kind) => [0, 1, 2, 3].flatMap((danger) => [1, 7].map((seed) => ({ ...p, kind, danger, seed })))));
+	const grudgeIn = (roomId: string, kind: 'rusher' | 'caster'): Grudge => ({ name: 'Reedhorn', kind, roomId, spawnId: STAYED_ID, heirName: 'Aldric', generation: 1, relicId: null });
+
+	it('leaves a thief everywhere: one that lives there, or itself where none does', () => {
+		let stayed = 0;
+		for (const { room, s, kind, danger, seed } of all) {
+			const grudge = grudgeIn(room.id, kind);
+			const own = spawnsIn(room, s, danger, seed);
+			const spawns = spawnsIn(room, s, danger, seed, grudge);
+			const at = `${room.id}/${s} ${kind} ${danger}`;
+			expect(thiefSpawn(grudge, spawns), at).not.toBeNull();
+			if (own.some((o) => o.kind === kind)) expect(spawns, at).toEqual(own);
+			else {
+				stayed++;
+				expect(spawns.slice(0, -1), at).toEqual(own);
+				const it = spawns.at(-1)!;
+				expect(it, at).toMatchObject({ id: STAYED_ID, kind });
+				for (const d of room.doors.map((d) => arrival(room, d))) expect(Math.hypot(it.x - d.x, it.z - d.z), at).toBeGreaterThanOrEqual(kind === 'caster' ? SPAWN_CLEARANCE.ranged : SPAWN_CLEARANCE.melee);
+				expect(floorSpots(room, room.states[s]!), at).toContainEqual({ x: it.x, z: it.z });
+			}
+		}
+		expect(stayed).toBeGreaterThan(0);
+	});
+
+	it('stays in its own room only, and no other thief does', () => {
+		const room = ROOMS['sunken-path']!;
+		const own = spawnsIn(room, 'base', 0, 1);
+		expect(spawnsIn(room, 'base', 0, 1, grudgeIn('weir', 'rusher'))).toEqual(own);
+		expect(spawnsIn(room, 'base', 0, 1, { ...grudgeIn(room.id, 'rusher'), spawnId: 'r1' })).toEqual(own);
 	});
 });
 

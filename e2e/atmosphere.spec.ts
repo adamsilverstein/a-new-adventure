@@ -141,14 +141,17 @@ test('the painted light draws in ruined-bridge at every quality step, without a 
 });
 
 test('the painted light draws in old-shrine at every quality step; darkening it and a wave through its grass build no shader, and both end at the door', async ({ page }) => {
+	// Two tests' work from one start.
+	test.slow();
 	const errors = complaints(page);
 	await bootGame(page, 'air-old-shrine', 'air=1&room=old-shrine');
 	await everyStep(page, errors);
 
-	// Nobody here to knock the heir out through a door while the frames are slow.
+	// Nobody here to knock the heir out through a door while the frames are slow. The painted light at its cheapest step:
+	// they all share their shaders (the village's test), and drawn in software the best one takes over a second a frame.
 	await page.evaluate(() => {
 		window.__game!.do('clearEnemies');
-		window.__game!.do('setQuality', 0);
+		window.__game!.do('setQuality', 4);
 	});
 	await expect.poll(async () => (await shaders(page)).map((p) => p.name), { timeout: 60_000 }).toContain('art:grass');
 	await frames(page, 3);

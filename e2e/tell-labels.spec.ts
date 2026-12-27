@@ -373,7 +373,20 @@ for (const [w, h, textScale] of [
 					if (!o.visible || !/^(exit|tell)-pin:/.test(o.name)) return;
 					pinned++;
 					const c = ndc(o.getWorldPosition(o.position.clone()));
-					if (c.x + 0.08 > heir.x0 && c.x - 0.08 < heir.x1 && c.y + 0.1 > heir.y0 && c.y - 0.1 < heir.y1) hits.push(`${o.name} in ${room} from ${via}${at ? ` at ${at}` : ''}`);
+					let box = { x0: c.x - 0.08, x1: c.x + 0.08, y0: c.y - 0.1, y1: c.y + 0.1 };
+					// An exit's arrow has one size in pixels, smaller than a tell's icon and words, so it is measured as drawn.
+					if (o.name.startsWith('exit-pin:')) {
+						box = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity };
+						o.updateWorldMatrix(true, true);
+						o.traverse((m: Any) => {
+							const at = m.geometry?.attributes.position;
+							for (let i = 0; at && i < at.count; i++) {
+								const v = ndc(V.clone().fromBufferAttribute(at, i).applyMatrix4(m.matrixWorld));
+								box = { x0: Math.min(box.x0, v.x), x1: Math.max(box.x1, v.x), y0: Math.min(box.y0, v.y), y1: Math.max(box.y1, v.y) };
+							}
+						});
+					}
+					if (box.x1 > heir.x0 && box.x0 < heir.x1 && box.y1 > heir.y0 && box.y0 < heir.y1) hits.push(`${o.name} in ${room} from ${via}${at ? ` at ${at}` : ''}`);
 				});
 			}
 			return { hits, pinned, arrivals: arrivals.length };

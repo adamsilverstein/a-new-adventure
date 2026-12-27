@@ -31,8 +31,8 @@ export const TRAVELLER = {
 	close: { distance: 6.4, pitchDeg: 36 },
 	/** Coins in the purse. */
 	purse: 40,
-	/** Where they wait in the village square: off the doorstep the next heir starts on, on the way to everything. */
-	home: { x: -10.4, z: -0.6, facing: 0.7 },
+	/** Where they wait in the village square: off the doorstep the next heir starts on, on the way to everything, and clear of the family's coin signs. */
+	home: { x: -9.2, z: 0.3, facing: 0.7 },
 } as const;
 
 export const TRAVELLER_STRINGS: Record<string, string> = {

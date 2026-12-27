@@ -7,8 +7,10 @@ import { Entities, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
+import { VILLAGE_PROJECTS } from '@core/village';
 import { createSurprisesSystem } from '.';
-import { START_ROOM } from '../world/rooms';
+import { PATH_POSTS, ROOMS, START_ROOM, signSpot } from '../world/rooms';
+import { floorSpots } from '../world/rooms/danger';
 import { SURPRISE, mayAmbush, type SurprisesSlice } from './rules';
 import { TRAVELLER } from './traveller';
 
@@ -213,5 +215,22 @@ describe('the wounded traveller', () => {
 		}
 		expect(g.log.filter((l) => l.startsWith('-: A traveller rests here'))).toHaveLength(1);
 		expect(g.prompt()).toBeUndefined();
+	});
+});
+
+describe('where the thankful traveller waits', () => {
+	const { home } = TRAVELLER;
+	const off = (p: { x: number; z: number }) => Math.hypot(p.x - home.x, p.z - home.z);
+	const village = ROOMS[START_ROOM]!;
+
+	it('is clear of both coin signs, which would stand over their head (#700)', () => {
+		for (const { id } of VILLAGE_PROJECTS) expect(off(signSpot(id)), id).toBeGreaterThanOrEqual(1.5);
+	});
+
+	it('is clear of the lamp posts, the doorstep, the villagers and everything else in the square', () => {
+		for (const p of PATH_POSTS) expect(off(p)).toBeGreaterThanOrEqual(1.5);
+		const { props, npcs = [] } = village.states.base;
+		for (const p of [village.spawn, village.tellBoard!, ...npcs, ...props]) expect(off(p), JSON.stringify(p)).toBeGreaterThanOrEqual(1.5);
+		expect(floorSpots(village, village.states.base).some((p) => off(p) < 0.5)).toBe(true);
 	});
 });

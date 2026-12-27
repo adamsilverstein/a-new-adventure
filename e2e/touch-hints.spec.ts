@@ -129,15 +129,23 @@ test.describe('with only a finger to point with', () => {
 		await expect.poll(async () => (await teach(page)).text).toContain('Move, Attack');
 	});
 
-	test('the prompt over someone in reach is the Use button\'s hand, and is read out as "Use"', async ({ page }) => {
+	test('someone in reach needs no hand over them beside the Use button, but is read out as "Use" (#703)', async ({ page }) => {
 		await boot(page, 'touch-hints-use');
 		await standByVillager(page);
 		const cap = page.locator('#hud-interact .hud-interact-key');
+		await expect.poll(() => said(page)).toBe('Press Use to talk');
+		await expect(page.locator('#touch-controls .touch-button[data-action="interact"]')).toBeVisible();
+		await expect(cap).toBeHidden();
+		// A second thing in reach: the Use button's hand stands over the one it would take.
+		await page.evaluate(() => {
+			const g = window.__game as unknown as { currentRoom: string; ctx: { entities: { player: { position: { x: number; z: number } }; interactables: { add(i: unknown): void } } } };
+			const { x, z } = g.ctx.entities.player.position;
+			g.ctx.entities.interactables.add({ id: 'test:second', roomId: g.currentRoom, radius: 9, prompt: 'prompt.open', position: () => ({ x: x + 4, y: 0, z }), enabled: () => true, interact: () => {} });
+		});
 		await expect(cap).toBeVisible();
 		await expect(cap).toHaveAttribute('data-device', 'touch');
 		expect(await cap.textContent()).toBe('');
 		expect(await cap.locator('svg').innerHTML()).toBe(await buttonGlyph(page, 'interact'));
-		await expect.poll(() => said(page)).toBe('Press Use to talk');
 		// Round, as the button is.
 		const box = (await cap.boundingBox())!;
 		expect(Math.abs(box.width - box.height)).toBeLessThan(0.5);
@@ -326,7 +334,6 @@ test.describe('shots', () => {
 				await page.screenshot({ path: `${MEDIA}/${CAPTURE}-${size}-first-run.png` });
 
 				await standByVillager(page);
-				await expect(page.locator('#hud-interact')).toBeVisible();
 				await frames(page);
 				await page.screenshot({ path: `${MEDIA}/${CAPTURE}-${size}-interact.png` });
 

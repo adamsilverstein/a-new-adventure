@@ -25,6 +25,8 @@ interface MoodSource {
 	mist: number;
 	mistHeight: number;
 	mistFar: number;
+	/** How much of `mistHigh` the last quality step, which has no mist, lays over the whole room instead: without it a pale room would go dark there (#668). */
+	mistFlat: number;
 	shaft: number;
 	shaftStrength: number;
 	/** The sea of mist past the walls and the treetops in it. */
@@ -67,6 +69,7 @@ const VILLAGE = resolve({
 	mist: 0,
 	mistHeight: 1.4,
 	mistFar: 0.1,
+	mistFlat: 0,
 	shaft: 0xffc070,
 	shaftStrength: 0.05,
 	deepLow: 0x5c3e80,
@@ -97,6 +100,7 @@ const EDGE = resolve({
 	mist: 0.08,
 	mistHeight: 1.3,
 	mistFar: 0.18,
+	mistFlat: 0,
 	shaft: 0xffe0a8,
 	shaftStrength: 0.22,
 	deepLow: 0x363e60,
@@ -127,6 +131,7 @@ const DEEP = resolve({
 	mist: 0.11,
 	mistHeight: 1.3,
 	mistFar: 0.24,
+	mistFlat: 0,
 	shaft: 0xe4ecb4,
 	shaftStrength: 0.3,
 	deepLow: 0x102c36,
@@ -157,6 +162,7 @@ const RIVER = resolve({
 	mist: 0.42,
 	mistHeight: 1.5,
 	mistFar: 0.4,
+	mistFlat: 0.09,
 	shaft: 0xc8dce8,
 	shaftStrength: 0.12,
 	deepLow: 0x2a3a5c,
@@ -187,6 +193,7 @@ const FAR = resolve({
 	mist: 0.4,
 	mistHeight: 1.3,
 	mistFar: 0.4,
+	mistFlat: 0.018,
 	shaft: 0xa8c8e0,
 	shaftStrength: 0.08,
 	deepLow: 0x141a3c,
@@ -217,6 +224,7 @@ const INDOORS = resolve({
 	mist: 0.08,
 	mistHeight: 1,
 	mistFar: 0.08,
+	mistFlat: 0,
 	shaft: 0xffd8a0,
 	shaftStrength: 0,
 	deepLow: 0x120e1c,
@@ -242,6 +250,17 @@ export function blendMood(a: Mood, b: Mood, t: number): Mood {
 		else out[k] = x + ((y as number) - x) * t;
 	}
 	return out as unknown as Mood;
+}
+
+/** What a darkened room takes from the ruined bridge. Not where its light comes from or the size of its pattern: easing those would sweep the shadows over the floor. */
+const DARKENS = ['ramp', 'veil', 'goboCover', 'mistLow', 'mistHigh', 'mist', 'mistFar', 'shaft', 'shaftStrength', 'deepLow', 'deepHigh', 'deepTree', 'rim', 'rimStrength', 'footing', 'saturation', 'contrast', 'vignette', 'bloom'] as const satisfies readonly (keyof Mood)[];
+/** How far it goes. Brown earth takes the bridge's blue light worse than planks do: all the way, the stag's glade came out twice as dark as the bridge. */
+const DEEPEST = 0.75;
+
+/** `mood` with its light gone by `amount`: at 1, about as dark on screen as the ruined bridge, the darkest place there is. */
+export function darkenMood(mood: Mood, amount: number): Mood {
+	const dark = { ...mood, ...Object.fromEntries(DARKENS.map((k) => [k, FAR[k]])) } as Mood;
+	return blendMood(mood, dark, amount * DEEPEST);
 }
 
 export type MoodPlace = 'village' | 'forest' | 'river' | 'castle' | 'indoors';

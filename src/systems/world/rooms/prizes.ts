@@ -84,7 +84,8 @@ export const PRIZES: Record<RoomId, Record<RoomStateId, PropDef[]>> = {
 	},
 	'guardian-glade': {
 		scorched: [prize('glade-cache', -6.3, 5.2, DEEP)],
-		overgrown: [prize('thicket-cache', 4.2, 6.2, DEEP)],
+		// Clear of the thicket and the lane's stone on every side: an heir caught between them stood still in the stag's way (#705).
+		overgrown: [prize('thicket-cache', 3.9, 5.3, DEEP)],
 	},
 	'seal-stone': {
 		overgrown: [prize('seal-offering', -6.3, 6.2, DEEP)],

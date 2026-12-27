@@ -401,3 +401,41 @@ export function miller(): BufferGeometry {
 	f.hand(hip, [0.75, -0.4, 0.5], [-0.35, 0.1, 1], -1, SKIN, 1.05);
 	return f.build('art:miller');
 }
+
+/** A stranger off the road: a mustard cloak with its hood down, a bandaged brow, and an arm held across sore ribs. */
+export function traveller(): BufferGeometry {
+	const f = new Figure(28);
+	const cloak = { color: 0x9a6c1e, top: 0xd9a640 };
+	const shirt = { color: 0x5d6a5a, top: 0x8a9a84 };
+	const flat = 0.8;
+
+	legs(f, { hip: 0.82, apart: 0.105, r: 0.078, trousers: 0x5a4c40, boot: LEATHER, bootTop: 0.4, cuff: 0x8a6446 });
+	f.turned([[0.16, 0.78], [0.17, 0.92], [0.18, 1.12], [0.185, 1.24], [0.13, 1.36], [0.06, 1.44]], shirt, flat, 12);
+	f.belt(0.9, 0.182, 0.02, { color: LEATHER_DARK }, flat);
+	f.add(new BoxGeometry(0.055, 0.045, 0.02), { color: IRON, at: [0, 0.9, 0.156] });
+	// Cloak, open down the front and short enough to walk in, clasped at the neck.
+	f.panel([[0.3, 0.52], [0.262, 0.78], [0.225, 1.02], [0.232, 1.22], [0.18, 1.36], [0.085, 1.44]], Math.PI * 2 - 1.7, cloak, flat, Math.PI, 14);
+	f.panel([[0.308, 0.51], [0.3, 0.555]], Math.PI * 2 - 1.7, { color: 0x6a4a18 }, flat, Math.PI, 14);
+	f.bead([0, 1.375, 0.125], [0.03, 0.03, 0.018], { color: STEEL });
+	// The hood, lying round the shoulders.
+	f.add(lumpy(new TorusGeometry(0.135, 0.058, 6, 12).rotateX(Math.PI / 2), 0.08, 12), { ...cloak, at: [0, 1.4, -0.03], rot: [-0.25, 0, 0], scale: [1, 0.9, 0.95] });
+	f.add(lumpy(new IcosahedronGeometry(0.12, 1), 0.1, 13), { ...cloak, at: [0, 1.36, -0.17], scale: [1, 0.85, 0.6] });
+
+	f.head({ at: [0, 1.58, 0.04], r: 0.122, rot: [0.1, 0.1, 0.05], skin: 0xc98d62, brow: 0x2e211a, wear: () => {
+		f.hair(0x2e211a, 0x5a4030, 1.6, -0.42, 6);
+		for (const s of SIDES) f.limb([[s * 0.1, 0.88, 0.62], [s * 0.62, 0.62, 0.62], [s * 0.95, 0.05, 0.25]], 0.17, 0.08, { color: 0x3a2a20, top: 0x5a4030 }, 4, 5);
+		// Bandage round the brow, tied behind.
+		f.add(new CylinderGeometry(1.1, 1.08, 0.3, 14, 1, true), { color: LINEN, top: LINEN, at: [0, 0.52, -0.02], rot: [-0.2, 0, 0.08], scale: [0.95, 1, 1.03] });
+		f.dot([0.42, 0.56, 1.0], [0.15, 0.1, 0.03], { color: 0xa24a38, tint: 0 }, [0, 0.4, 0]);
+		for (const s of SIDES) f.limb([[0, 0.3, -1.12], [s * 0.22, -0.05, -1.24], [s * 0.26, -0.4, -1.16]], 0.09, 0.05, { color: LINEN_SHADE }, 3, 4);
+	} });
+
+	// One arm across the ribs, the other hand resting on it.
+	const ribs: Point = [0.02, 1.06, 0.225];
+	f.arm({ shoulder: [-0.2, 1.3, 0], elbow: [-0.31, 1.06, 0.08], wrist: ribs, r: 0.064, sleeve: shirt, skin: TANNED, cuff: LINEN_SHADE });
+	f.hand(ribs, [1, 0.05, -0.15], [0, 0, 1], 1, 0xc98d62, 1.05);
+	const lap: Point = [0.17, 0.95, 0.2];
+	f.arm({ shoulder: [0.2, 1.3, 0], elbow: [0.31, 1.05, 0.05], wrist: lap, r: 0.064, sleeve: shirt, skin: TANNED, cuff: LINEN_SHADE });
+	f.hand(lap, [-0.9, -0.25, 0.2], [0.1, 0.3, 1], -1, 0xc98d62, 1.05);
+	return f.build('art:traveller');
+}

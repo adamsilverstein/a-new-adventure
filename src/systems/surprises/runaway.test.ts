@@ -7,6 +7,7 @@ import { Entities, type PlayerHandle } from '@core/entities';
 import type { GameEvents, SurpriseKind } from '@core/events';
 import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
+import { ROOMS, cutOff } from '../world/rooms';
 import { createSurprisesSystem } from '.';
 import { SURPRISE, pickSurprise, type SurprisesSlice } from './rules';
 import { RUNAWAY } from './runaway';
@@ -33,6 +34,7 @@ function setup(storage = new MemoryStorage()) {
 	return {
 		log,
 		bus,
+		entities,
 		heir,
 		player,
 		kingdom,
@@ -247,6 +249,22 @@ describe('a runaway', () => {
 			if (!comes) continue;
 			const { x, z } = g.slice().hoards![0]!;
 			expect(Math.hypot(x - at.x, z - at.z)).toBeGreaterThanOrEqual(SURPRISE.clear);
+		}
+	});
+
+	it('comes past an enemy across the water, awake or a caster, as an ambush does', () => {
+		const roomId = 'reed-shallows';
+		for (const subkind of ['caster', 'rusher']) {
+			const g = setup();
+			g.due();
+			g.enter(roomId);
+			g.player.position.set(-8, 0, 4);
+			const at = { x: -4.5, y: 0, z: -7.5 };
+			expect(cutOff(ROOMS[roomId]!, 'base', g.player.position, [at])).toBe(true);
+			g.entities.foesAwake = true;
+			g.foe({ roomId, subkind, awake: () => true, position: () => at });
+			g.run(4);
+			expect(g.log, subkind).toContain('started runaway');
 		}
 	});
 });

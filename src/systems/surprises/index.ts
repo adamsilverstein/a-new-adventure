@@ -114,10 +114,10 @@ export function createSurprisesSystem(): GameSystem {
 		return better && slice().last?.event !== other ? other : kind;
 	}
 
-	/** Whether a runaway may come out among whoever is left here: nobody has noticed the heir, and nobody shoots. */
+	/** Whether a runaway may come out among whoever is left here: they are across water, or nobody has noticed the heir and nobody shoots. */
 	function unnoticed(roomId: RoomId): boolean {
 		const left = foes(roomId);
-		return !left.length || (stayed >= SURPRISE.among && !ctx.entities.foesAwake && left.every((d) => d.subkind !== 'caster' && d.awake?.() === false));
+		return quietEnough(roomId) || (stayed >= SURPRISE.among && !ctx.entities.foesAwake && left.every((d) => d.subkind !== 'caster' && d.awake?.() === false));
 	}
 
 	/** Whether there was room for it round the heir, and so it has begun; null while that is being worked out. */
@@ -266,9 +266,9 @@ export function createSurprisesSystem(): GameSystem {
 				const save = c.kingdom.get();
 				const owed = !!s.traveller?.helped && s.traveller.repaid === null;
 				let next = pickSurprise(save.seed, save.generation, s.last?.event ?? null, s.met, owed);
-				// Too hurt for an ambush, and the family met a runaway last or one can hardly run here: somebody by the way asks for no fight either.
+				// Too hurt for an ambush, and the family met a runaway last or one can hardly run here: somebody by the way asks for no fight either. Never for the family's first, whose ambush stays due.
 				const last = s.last?.event;
-				if (next === 'ambush' && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
+				if (next === 'ambush' && save.generation > 1 && !fit() && !owed && (last === 'runaway' || (last !== 'traveller' && isTight(roomId, stateId)))) next = 'traveller';
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
 				if (next === 'traveller') {
 					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry, stayedSpot(ROOMS[roomId]!, stateId, save, save.seed));

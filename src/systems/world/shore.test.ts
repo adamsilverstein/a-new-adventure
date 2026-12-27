@@ -1,9 +1,11 @@
 import { bankSteps, layShore, type Shore } from '@art/kit/living/shore';
 import { BRIDGE_WATER_DEPTH } from '@art/kit/river/index';
-import { Color, LinearSRGBColorSpace } from 'three';
+import { finish } from '@art/kit/living/field';
+import { Color, LinearSRGBColorSpace, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
 import { floorPlan, groundInput } from './floor-plan';
 import type { Rect } from './geometry';
+import { prepareGround } from './living';
 import { FALL_MARGIN } from './pits';
 import { ROOMS } from './rooms';
 import type { RoomStateId } from '@core/types';
@@ -86,6 +88,40 @@ describe('drawn edges of water and pits (#639)', () => {
 		expect(Math.min(...off)).toBeGreaterThan(0);
 		expect(Math.max(...off)).toBeLessThan(0.301);
 		expect(off.filter((o) => o <= 0.201).length / off.length).toBeGreaterThan(0.97);
+	});
+
+	it('closes a pit off where it runs out of the room, so the mist outside never shows in it', () => {
+		let ends = 0;
+		for (const { name, def, input } of rooms) {
+			const { width: w, depth: d } = def.size;
+			const wanted = [0, 0, 0, 0];
+			for (const s of input.shores ?? []) {
+				for (const [i, r] of s.area.entries()) {
+					const deep = s.depths?.[i];
+					if (deep === undefined) continue;
+					if (r.z - r.d / 2 <= -d / 2 + 1e-3) wanted[0]! += r.w * deep;
+					if (r.x + r.w / 2 >= w / 2 - 1e-3) wanted[1]! += r.d * deep;
+					if (r.z + r.d / 2 >= d / 2 - 1e-3) wanted[2]! += r.w * deep;
+					if (r.x - r.w / 2 <= -w / 2 + 1e-3) wanted[3]! += r.d * deep;
+				}
+			}
+			if (!wanted.some(Boolean)) continue;
+			ends++;
+			const { position: at } = finish(prepareGround(input)).laid.banks;
+			const got = [0, 0, 0, 0];
+			for (let i = 0; i < at.length; i += 9) {
+				const [a, b, c] = [0, 3, 6].map((k) => new Vector3(at[i + k], at[i + k + 1], at[i + k + 2])) as [Vector3, Vector3, Vector3];
+				// Facing into the room, or it isn't drawn.
+				const n = b.clone().sub(a).cross(c.clone().sub(a)).multiplyScalar(0.5);
+				const on = (v: 'x' | 'z', edge: number) => [a, b, c].every((p) => Math.abs(p[v] - edge) < 2e-3);
+				if (on('z', -d / 2)) got[0]! += n.z;
+				if (on('x', w / 2)) got[1]! -= n.x;
+				if (on('z', d / 2)) got[2]! -= n.z;
+				if (on('x', -w / 2)) got[3]! += n.x;
+			}
+			for (const [k, want] of wanted.entries()) expect(got[k], `${name} side ${k}`).toBeCloseTo(want, 1);
+		}
+		expect(ends).toBeGreaterThan(3);
 	});
 
 	it('keeps the edge straight under the ends of boards', () => {

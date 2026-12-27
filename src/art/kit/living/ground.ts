@@ -275,13 +275,9 @@ export function* layGround({ field: f, look, holes, shores = [], bare = [], sill
 			else facet(...at, 500_009 * (n + 1) + i);
 		}
 		yield;
-		for (const [i, line] of laid.lines.entries()) {
-			shore.push(line);
-			const a = laid.into(line.x0, line.z0);
-			const b = laid.into(line.x1, line.z1);
+		/** Down from a line to `floor`, going out from it along `a` at its start and `b` at its end. */
+		const bank = (line: ShoreLine, a: { x: number; z: number }, b: { x: number; z: number }, floor: number, i: number) => {
 			const steps = bankSteps(line);
-			const [mx, mz] = [(line.x0 + line.x1) / 2, (line.z0 + line.z1) / 2];
-			const floor = -(s.depths?.[s.area.findIndex((r) => Math.abs(mx - r.x) <= r.w / 2 + 1e-3 && Math.abs(mz - r.z) <= r.d / 2 + 1e-3)] ?? Infinity);
 			// A shallow pit goes through the same steps in less depth, so it is as dark at the foot.
 			const squash = Math.min(1, -floor / 1.5);
 			for (let k = 0; k < steps.length - 1; k++) {
@@ -300,7 +296,27 @@ export function* layGround({ field: f, look, holes, shores = [], bare = [], sill
 				const grain = 0.88 + hash2(i, k, f.seed + 35 + n) * 0.24;
 				for (const c of [near, far, far, near, far, near]) bankColour.push(...tone.copy(c).multiplyScalar(grain).toArray());
 			}
+		};
+		for (const [i, line] of laid.lines.entries()) {
+			shore.push(line);
+			const [mx, mz] = [(line.x0 + line.x1) / 2, (line.z0 + line.z1) / 2];
+			const floor = -(s.depths?.[s.area.findIndex((r) => Math.abs(mx - r.x) <= r.w / 2 + 1e-3 && Math.abs(mz - r.z) <= r.d / 2 + 1e-3)] ?? Infinity);
+			bank(line, laid.into(line.x0, line.z0), laid.into(line.x1, line.z1), floor, i);
 			if (i % 64 === 63) yield;
+		}
+		// Where a pit runs out of the room no edge is drawn, but it needs an end, or the mist outside shows as a pale patch in it.
+		for (const [i, r] of s.area.entries()) {
+			const depth = s.depths?.[i];
+			if (depth === undefined) continue;
+			const [x0, x1, z0, z1] = [r.x - r.w / 2, r.x + r.w / 2, r.z - r.d / 2, r.z + r.d / 2];
+			const ends = [
+				[z0 <= -f.d / 2 + 1e-3, x0, z0, x1, z0],
+				[x1 >= f.w / 2 - 1e-3, x1, z0, x1, z1],
+				[z1 >= f.d / 2 - 1e-3, x1, z1, x0, z1],
+				[x0 <= -f.w / 2 + 1e-3, x0, z1, x0, z0],
+			] as const;
+			const straight = { x: 0, z: 0 };
+			for (const [k, [atEnd, ax, az, bx, bz]] of ends.entries()) if (atEnd) bank({ x0: ax, z0: az, x1: bx, z1: bz, kind: s.kind, over: 'ground' }, straight, straight, -depth, 90_001 + i * 4 + k);
 		}
 		// The bottom of a pit: as good as black.
 		near.setHex(0x04030a);

@@ -1,4 +1,4 @@
-import { BoxGeometry, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
+import { BoxGeometry, BufferAttribute, Group, InstancedMesh, Mesh, MeshBasicMaterial, MeshStandardMaterial, PerspectiveCamera, Raycaster, Scene, Sprite, Vector3 } from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { Cutaway } from './cutaway';
 
@@ -51,6 +51,25 @@ describe('Cutaway', () => {
 		cut.update(scene, camera, targets, heir, 0.3);
 		expect(rim.material).toBe(line);
 		expect(cut.figureCut).toBe(false);
+	});
+
+	it('draws one copy of no size for each shader a fade could need, and none of the heir (#604)', () => {
+		const { scene, wall, other, heir, shared } = setup();
+		const clear = new Mesh(new BoxGeometry(6, 4, 0.5), new MeshStandardMaterial({ transparent: true }));
+		const floor = new Mesh(new BoxGeometry(6, 4, 0.5), new MeshStandardMaterial());
+		floor.userData.noCutaway = true;
+		// The same material on a shape with alpha in its colours is another shader.
+		const tinted = new Mesh(new BoxGeometry(6, 4, 0.5), shared);
+		tinted.geometry.setAttribute('color', new BufferAttribute(new Float32Array(24 * 4), 4));
+		scene.add(clear, floor, tinted);
+		const cut = new Cutaway();
+		const { children } = cut.warmUp(scene, heir);
+		expect(children.map((m) => (m as Mesh).geometry)).toEqual([wall.geometry, tinted.geometry]);
+		for (const mesh of children as Mesh[]) {
+			expect((mesh.material as MeshStandardMaterial).transparent).toBe(true);
+			expect(mesh.scale.length()).toBe(0);
+		}
+		expect([wall.material, other.material, shared.transparent]).toEqual([shared, shared, false]);
 	});
 
 	it('has no figure faded when only scenery is cut', () => {

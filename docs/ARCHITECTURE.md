@@ -126,7 +126,7 @@ Defined in [`src/core/events.ts`](../src/core/events.ts) with payload types. Own
 | Intro | `intro:finished` | hud |
 | Player | `player:spawned`, `player:attack`, `player:dash`, `player:dash-ended`, `player:interact` | player |
 | Damage | `combat:hit`, `player:damaged`, `player:healed`, `player:died`, `enemy:hit`, `enemy:died`, `breakable:smashed` | combat |
-| Enemies | `enemy:spawned`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
+| Enemies | `enemy:spawned`, `enemy:alarmed`, `enemy:telegraph`, `enemy:attack`, `enemy:projectile` | enemies |
 | World | `room:entered`, `room:exited`, `door:opened`, `chest:opened`, `wall:broken`, `player:fell` | world (and magic/ for `chest:opened` with `kind: 'shrine'`, generation/ for `kind: 'stash'`) |
 | Pointer | `goal:point` | settings (a request; world/ draws the star) |
 | Loot | `loot:dropped`, `loot:picked`, `loot:banked`, `relic:dropped`, `relic:recovered` | loot |
@@ -214,4 +214,4 @@ URL options: `?seed=` (RNG), `?skipIntro=1` (no title, no generation card), `?ti
 
 Put unit tests next to code (`*.test.ts`) and e2e specs in `e2e/<system>.spec.ts` (one file per system to avoid conflicts). Use a unique `?kingdom=` per test with `fresh=1`.
 
-CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in six Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.
+CI (`.github/workflows/ci.yml`) runs typecheck, lint, unit tests and build in one job and e2e in twelve Playwright shards side by side, on demand, not on every push: add the `run-ci` label to a PR, or `gh workflow run ci.yml --ref <branch>`. Run the same checks locally while developing.

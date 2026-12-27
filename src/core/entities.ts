@@ -35,6 +35,8 @@ export interface Damageable {
 	radius: number;
 	/** The ring now drawn where its blow will land, when that isn't round itself: world/ keeps the grass off it. */
 	aim?(): { x: number; z: number; r: number } | null;
+	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
+	windingUp?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;

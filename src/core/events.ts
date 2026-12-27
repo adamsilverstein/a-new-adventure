@@ -18,6 +18,8 @@ export interface GameEvents {
 	'intro:finished': { generation: number };
 	/** The player chose "Continue as <heir>" after a death (owner: hud/). generation/ then emits run:started. */
 	'run:continue': { generation: number };
+	/** The player pressed through the heir's fall (hud/): juice/ ends the slow motion and generation/ hands over at once. */
+	'heir:hurried': Record<string, never>;
 	/** One per room that changed at a handoff, after generation:started. */
 	'room:changed': { roomId: RoomId; from: RoomStateId; to: RoomStateId; generation: number; reason: ChangeReason };
 	/** The river's turn at this handoff (D37). One event, after generation:started and before its room:changed lines. */

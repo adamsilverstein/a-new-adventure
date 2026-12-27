@@ -169,7 +169,8 @@ export function createSurprisesSystem(): GameSystem {
 		}
 		if (held()) return;
 		a.wait -= dt;
-		if (!a.shut && !a.flown && a.wait <= SURPRISE.dread - SURPRISE.hush) {
+		// At the same moment for an heir who has already brought the planks down: `slam` added the warning to the wait.
+		if (!a.flown && a.wait <= SURPRISE.dread - SURPRISE.hush + (a.shut ? SURPRISE.warning : 0)) {
 			a.flown = true;
 			stage?.birds('away', here(), ROOMS[a.roomId]!.size);
 		}

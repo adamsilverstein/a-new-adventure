@@ -23,7 +23,8 @@ function setup(storage = new MemoryStorage()) {
 	entities.damageables.add(heir);
 	const system = createSurprisesSystem();
 	const time = { speed: 1 };
-	system.init({ bus, entities, kingdom, time, debug: new Debug() } as unknown as GameContext);
+	const debug = new Debug();
+	system.init({ bus, entities, kingdom, time, debug } as unknown as GameContext);
 	const log: string[] = [];
 	bus.on('surprise:warned', () => log.push('warned'));
 	bus.on('doors:shut', ({ shut }) => log.push(shut ? 'shut' : 'open'));
@@ -49,6 +50,7 @@ function setup(storage = new MemoryStorage()) {
 		run(seconds: number) {
 			for (let t = 0; t < seconds; t += 1 / 60) system.update!(1 / 60);
 		},
+		flown: () => (debug.snapshot().surprise as { ambush: { flown: boolean } | null }).ambush?.flown,
 		clear: () => foes.splice(0).forEach((off) => off()),
 	};
 }
@@ -187,6 +189,21 @@ describe('an ambush', () => {
 			dread += 1 / 60;
 		}
 		expect(dread).toBeGreaterThan(SURPRISE.hush);
+	});
+
+	it('sends the birds up at the same moment for an heir who dashes at a door before they fly', () => {
+		const g = setup();
+		walkTo(g);
+		while (!g.log.length) g.run(1 / 60);
+		const room = ROOMS['mushroom-ring']!;
+		const door = arrival(room, room.doors[0]!);
+		g.entities.player!.position.set(door.x, 0, door.z);
+		g.run(SURPRISE.hush - 0.1);
+		expect(g.log).toEqual(['warned', 'shut']);
+		expect(g.flown()).toBe(false);
+		g.run(0.15);
+		expect(g.flown()).toBe(true);
+		expect(g.log).toEqual(['warned', 'shut']);
 	});
 
 	it('gives the whole dread before the first wave, even when the doors slam early', () => {

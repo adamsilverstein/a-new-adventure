@@ -555,6 +555,22 @@ export interface ArmourLessons {
 	generation?: number;
 }
 
+/** Blows Old Tollan's hide turns before a hint says what to wait for. */
+export const CLUB_HINT_BLOWS = 3;
+
+/** What an heir knows about Old Tollan's club, saved beside it. */
+export interface ClubLessons {
+	shown: number;
+	/** The heir who last struck him while he lay open. */
+	struck?: number;
+	generation?: number;
+}
+
+/** Once a life, for an heir who has yet to strike him while he lies open. */
+export function wantsClubHint(lessons: ClubLessons, generation: number): boolean {
+	return lessons.generation !== generation && lessons.struck !== generation;
+}
+
 /** Finds an ancestor left: handed down, not found. */
 const HANDED_DOWN: ReadonlySet<ItemSource> = new Set(['inherited-chest', 'stash', 'relic']);
 

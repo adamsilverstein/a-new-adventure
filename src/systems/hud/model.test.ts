@@ -1,6 +1,15 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
+import { wantsClubHint, actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, headRoom, headSpot, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace, showsPrompt } from './model';
+
+describe('wantsClubHint', () => {
+	it('is once a life, for an heir who has yet to strike Old Tollan while he lies open (#748)', () => {
+		expect(wantsClubHint({ shown: 0 }, 2)).toBe(true);
+		expect(wantsClubHint({ shown: 1, generation: 2 }, 2)).toBe(false);
+		expect(wantsClubHint({ shown: 0, struck: 2 }, 2)).toBe(false);
+		expect(wantsClubHint({ shown: 4, generation: 2, struck: 2 }, 3)).toBe(true);
+	});
+});
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });

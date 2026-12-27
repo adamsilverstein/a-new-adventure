@@ -136,10 +136,10 @@ export function createCombatSystem(): GameSystem {
 		if (body.health > before) ctx.bus.emit('player:healed', { amount: body.health - before, hearts: body.health, maxHearts: body.maxHealth });
 	}
 
-	/** Hearts given away: no wound, so none of what `player:damaged` sets off, and never the last one. */
+	/** Hearts given away: no wound, so none of what `player:damaged` sets off, and a whole heart is always left. */
 	function give(hearts: number, to: string): void {
 		const body = ctx.entities.damageables.get('player');
-		if (!body || hearts <= 0 || body.health <= hearts) return;
+		if (!body || hearts <= 0 || body.health < hearts + 1) return;
 		ctx.run.hearts = body.health -= hearts;
 		ctx.bus.emit('hearts:given', { hearts: body.health, maxHearts: body.maxHealth, to });
 	}

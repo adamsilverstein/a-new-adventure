@@ -1,11 +1,12 @@
 import { Rng } from '@core/rng';
 import type { RoomStateId } from '@core/types';
-import type { RoomDef } from '../world/rooms';
+import type { RoomDef, RoomStateDef } from '../world/rooms';
 import { byDoor, hedgeBy } from '../world/rooms/ambush';
 import { floorSpots, type Spot } from '../world/rooms/danger';
+import { behindProp } from '../world/rooms/footprints';
 
-/** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, and how near the hedge a run may begin and end. */
-const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 22], hedge: 1.6, starts: 8 } as const;
+/** Where a runaway goes, in metres: how far off it breaks out, how near it passes the heir, how long its run is, how near the hedge a run may begin and end, how far from the near side of the room it ends, and from water; then how many of each to try. */
+const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 22], hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
 /** Grid of `floorSpots`. */
 const CELL = 0.5;
 
@@ -17,11 +18,13 @@ export interface Route {
 	path: Spot[];
 }
 
-const key = (x: number, z: number) => `${Math.round(x / CELL)},${Math.round(z / CELL)}`;
+const key = (x: number, z: number) => (Math.round(x / CELL) + 500) * 1000 + Math.round(z / CELL) + 500;
+/** Blocks that hide what lies behind them. */
+const HIGH: ReadonlySet<string> = new Set(['wall', 'pillar', 'platform', 'rubble', 'tree']);
 const gap = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
 
 /** Every spot that can be walked to from `start`, and the one before it on the shortest way. */
-function flood(floor: ReadonlyMap<string, Spot>, start: Spot): Map<Spot, { back: Spot | null; far: number }> {
+function flood(floor: ReadonlyMap<number, Spot>, start: Spot): Map<Spot, { back: Spot | null; far: number }> {
 	const reached = new Map([[start, { back: null as Spot | null, far: 0 }]]);
 	const queue = [start];
 	for (let i = 0; i < queue.length; i++) {
@@ -37,14 +40,25 @@ function flood(floor: ReadonlyMap<string, Spot>, start: Spot): Map<Spot, { back:
 }
 
 /** Whether it can run straight from one spot to the other. */
-function straight(floor: ReadonlyMap<string, Spot>, a: Spot, b: Spot): boolean {
+function straight(floor: ReadonlyMap<number, Spot>, a: Spot, b: Spot): boolean {
 	const n = Math.ceil(gap(a, b) / (CELL / 2));
 	for (let i = 1; i < n; i++) if (!floor.has(key(a.x + ((b.x - a.x) * i) / n, a.z + ((b.z - a.z) * i) / n))) return false;
 	return true;
 }
 
+/** Whether something dropped here can be found: on dry ground, with nothing tall between it and the camera. */
+export function inSight(state: RoomStateDef, p: Spot): boolean {
+	if (behindProp(state, p)) return false;
+	return state.blocks.every((b) => {
+		const [side, off] = [Math.abs(p.x - b.x) - b.w / 2, b.z - b.d / 2 - p.z];
+		if (b.kind === 'water') return side > RUN.dry || Math.abs(p.z - b.z) - b.d / 2 > RUN.dry;
+		// The camera looks down from the near side, so a block hides a little less than its own height of floor behind it.
+		return !HIGH.has(b.kind) || side > 0.6 || off < 0 || off > (b.h ?? 3) * 0.8;
+	});
+}
+
 /** The way cut down to its corners. */
-function pull(floor: ReadonlyMap<string, Spot>, way: Spot[]): Spot[] {
+function pull(floor: ReadonlyMap<number, Spot>, way: Spot[]): Spot[] {
 	const out = [way[0]!];
 	for (let i = 0; i < way.length - 1; ) {
 		let j = way.length - 1;
@@ -69,8 +83,9 @@ export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p,
 /**
  * A runaway's way across a room: out of a hedge the heir can see, past them near enough to be caught, and
  * into another. Only over floor the heir can walk to. Null where no such way exists from here.
+ * It is a long search for one frame, so it stops for breath after each start it tries.
  */
-export function runawayRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true): Route | null {
+export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true): Generator<undefined, Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
 	const floor = new Map(spots.map((p) => [key(p.x, p.z), p]));
@@ -78,11 +93,13 @@ export function runawayRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 	const edge = spots.map((p) => ({ p, ...hedgeBy(room, state.blocks, p) })).filter((e) => e.gap <= RUN.hedge && !byDoor(room, e.from));
 	const starts = edge.filter(({ p, from }) => gap(p, heir) >= RUN.from[0] && gap(p, heir) <= RUN.from[1] && sees(from));
 	let best: { route: Route; score: number } | null = null;
+	yield;
 	for (let n = 0; n < RUN.starts && starts.length; n++) {
 		const [start] = starts.splice(rng.int(0, starts.length - 1), 1);
 		const reached = flood(floor, start!.p);
-		const ends = edge.filter(({ p }) => (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
-		for (let i = 0; i < 12 && ends.length; i++) {
+		// Never into the near hedge: what it drops there would lie under the foot of the screen.
+		const ends = edge.filter(({ p, from }) => from.z < room.size.depth / 2 - RUN.near && inSight(state, p) && (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
+		for (let i = 0; i < RUN.ends && ends.length; i++) {
 			const end = ends.splice(rng.int(0, ends.length - 1), 1)[0]!;
 			const way: Spot[] = [];
 			for (let p: Spot | null = end.p; p; p = reached.get(p)!.back) way.unshift(p);
@@ -93,6 +110,16 @@ export function runawayRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, se
 			const score = Math.abs(pass - RUN.best) + rng.next() * 0.5;
 			if (!best || score < best.score) best = { route: { from: start!.from, to: end.from, path }, score };
 		}
+		yield;
 	}
 	return best?.route ?? null;
+}
+
+/** The same search, all at once. */
+export function runawayRoute(...from: Parameters<typeof searchRoute>): Route | null {
+	const search = searchRoute(...from);
+	for (;;) {
+		const { done, value } = search.next();
+		if (done) return value;
+	}
 }

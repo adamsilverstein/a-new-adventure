@@ -3,7 +3,7 @@ import { t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { ROOMS } from '../world/rooms';
 import { floorSpots, type Spot } from '../world/rooms/danger';
-import { runawayRoute, type Route } from './route';
+import { nearest, searchRoute, type Route } from './route';
 import type { Hoard, SurprisesSlice } from './rules';
 import type { Stage } from './stage';
 import { createHoardView, createRunawayView, type HoardView, type RunawayView } from './runaway-view';
@@ -19,6 +19,8 @@ export const RUNAWAY = {
 	left: 12,
 	/** Metres from which a later heir picks them up. */
 	reach: 1.4,
+	/** It has to pass at least this near the heir, metres, by the time its way is found. */
+	near: 6,
 	/** Metres between two clinks of the coins. */
 	stride: 1.5,
 } as const;
@@ -47,6 +49,8 @@ interface Run {
 export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, held: () => boolean, stage: () => Stage | null) {
 	let run: Run | null = null;
 	let view: RunawayView | null = null;
+	/** Looking for its way across, a little in each step. */
+	let search: ReturnType<typeof searchRoute> | null = null;
 	let hoard: { at: Spot; view: HoardView | null } | null = null;
 
 	const generation = () => ctx.kingdom.get().generation;
@@ -57,12 +61,18 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 		ctx.bus.emit('bark:show', { id, text: t(id, params), speaker: null, position: { x, y: 2.2, z }, durationMs: 2600, channel: 'bark' });
 	}
 
-	/** It bursts out of the hedge, if there is a way past the heir from here. */
-	function start(roomId: RoomId, stateId: RoomStateId): boolean {
+	/** It bursts out of the hedge, if there is a way past the heir from here: false if there is none, null while it is still looking. */
+	function start(roomId: RoomId, stateId: RoomStateId): boolean | null {
 		const room = ROOMS[roomId];
 		const { seed, heir: who } = ctx.kingdom.get();
-		const route = room && runawayRoute(room, stateId, heir(), seed + generation(), stage()?.sees);
-		if (!route) return false;
+		if (!room) return false;
+		const { x, z } = heir();
+		search ??= searchRoute(room, stateId, { x, z }, seed + generation(), stage()?.sees);
+		const { done, value: route } = search.next();
+		if (!done) return null;
+		search = null;
+		// They may have walked off meanwhile.
+		if (!route || nearest(route.path, heir()) > RUNAWAY.near) return false;
 		const s = slice();
 		const end = route.path.at(-1)!;
 		s.done = true;
@@ -151,6 +161,7 @@ export function createRunaway(ctx: GameContext, slice: () => SurprisesSlice, hel
 	}
 
 	function leave(): void {
+		search = null;
 		away();
 		view?.dispose();
 		view = null;

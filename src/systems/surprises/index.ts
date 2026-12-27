@@ -98,9 +98,9 @@ export function createSurprisesSystem(): GameSystem {
 		if (what === 'runaway') runaway?.ready();
 	}
 
-	/** Whether there was room for it round the heir, and so it has begun. */
-	function sprang(roomId: RoomId): boolean {
-		if (kind === 'runaway') return runaway?.start(roomId, stateOf(roomId)) ?? false;
+	/** Whether there was room for it round the heir, and so it has begun; null while that is being worked out. */
+	function sprang(roomId: RoomId): boolean | null {
+		if (kind === 'runaway') return runaway ? runaway.start(roomId, stateOf(roomId)) : false;
 		if (!fitsAmbush(ROOMS[roomId]!, stateOf(roomId), here())) return false;
 		spring(roomId);
 		return true;
@@ -309,9 +309,10 @@ export function createSurprisesSystem(): GameSystem {
 			if (!armed) return;
 			quiet = ready(armed) ? quiet + dt : 0;
 			if (quiet < SURPRISE.quiet) return;
-			if (quietEnough(armed) && sprang(armed)) armed = null;
+			const begun = quietEnough(armed) && sprang(armed);
+			if (begun) armed = null;
 			// Look again in a moment: they may walk off the islet.
-			else quiet = SURPRISE.quiet - SURPRISE.again;
+			else if (begun === false) quiet = SURPRISE.quiet - SURPRISE.again;
 		},
 		frame() {
 			stage?.frame(passed);

@@ -3,7 +3,7 @@ import { kit } from '@art/kit/index';
 import { coinGeometry } from '@art/loot';
 import { withAir } from '@art/look/atmosphere';
 import { materials } from '@art/materials';
-import { AdditiveBlending, BackSide, type Camera, CircleGeometry, CylinderGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Shape, ShapeGeometry } from 'three';
+import { BackSide, type Camera, CircleGeometry, DoubleSide, Group, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, type Scene, Shape, ShapeGeometry } from 'three';
 
 /** Its size next to the runt it is drawn as, and the chest's: nearly as big as its bearer, so it is what is seen first. */
 const BODY = 0.8;
@@ -110,13 +110,13 @@ function star(): Shape {
 }
 
 const GLINTS = [
-	{ x: 0.05, y: 0.75, size: 1, at: 0 },
-	{ x: -0.42, y: 0.4, size: 0.6, at: 1.1 },
-	{ x: 0.45, y: 0.32, size: 0.5, at: 1.9 },
+	{ x: 0.05, y: 0.85, size: 1.7, at: 0 },
+	{ x: -0.42, y: 0.4, size: 1, at: 1.1 },
+	{ x: 0.45, y: 0.32, size: 0.8, at: 1.9 },
 ];
 const EVERY = 2.6;
 
-/** The chest it dropped, tipped over with coins round it, under a few glints and a low shaft of light. */
+/** The chest it dropped, tipped over with coins round it, under a few glints. They show over everything, however dark it is there. */
 export function createHoardView(scene: Scene, at: { x: number; z: number }): HoardView {
 	const root = new Group();
 	root.name = 'surprise:hoard';
@@ -137,10 +137,8 @@ export function createHoardView(scene: Scene, at: { x: number; z: number }): Hoa
 	const light = new MeshBasicMaterial({ color: 0xfff2b8, transparent: true, side: DoubleSide, depthWrite: false, depthTest: false, toneMapped: false, fog: false });
 	const shape = new ShapeGeometry(star());
 	const glints = GLINTS.map(() => new Mesh(shape, light));
-	const beam = new Mesh(new CylinderGeometry(0.3, 0.5, 3, 16, 1, true), new MeshBasicMaterial({ color: 0xffe08a, transparent: true, opacity: 0.18, blending: AdditiveBlending, depthWrite: false }));
-	beam.position.y = 1.5;
 	for (const g of glints) g.renderOrder = 20;
-	root.add(beam, ...glints);
+	root.add(...glints);
 	scene.add(root);
 	let clock = 0;
 
@@ -154,14 +152,15 @@ export function createHoardView(scene: Scene, at: { x: number; z: number }): Hoa
 				g.quaternion.copy(camera.quaternion);
 				g.rotateZ(t * 0.5);
 				// The biggest never quite goes out, so there is always something to see.
-				g.scale.setScalar(size * Math.max(i ? 0.0001 : 0.4, t < 1 ? Math.sin(t * Math.PI) : 0));
+				g.scale.setScalar(size * Math.max(i ? 0.0001 : 0.55, t < 1 ? Math.sin(t * Math.PI) : 0));
 			});
-			(beam.material as MeshBasicMaterial).opacity = 0.14 + 0.08 * Math.sin(clock * 2.4);
 		},
 		dispose() {
 			root.removeFromParent();
-			for (const g of [coin, shape, beam.geometry]) g.dispose();
-			for (const m of [gold, light, beam.material as MeshBasicMaterial]) m.dispose();
+			coin.dispose();
+			shape.dispose();
+			gold.dispose();
+			light.dispose();
 		},
 	};
 }

@@ -73,7 +73,7 @@ describe('a runaway', () => {
 	it('crosses the room and is gone, and nothing about it is an attack', () => {
 		const g = setup();
 		g.due();
-		g.run(0.5);
+		g.run(0.8);
 		expect(g.log).toEqual(['started runaway']);
 		const beast = g.beast()!;
 		expect([beast.team, beast.kind]).toEqual(['neutral', 'breakable']);
@@ -145,7 +145,7 @@ describe('a runaway', () => {
 		g.run(1);
 		expect(g.log).toEqual([]);
 		g.bus.emit('cinematic:ended', { id: 'a' } as never);
-		g.run(0.6);
+		g.run(0.9);
 		const at = g.beast()!.position();
 		g.bus.emit('cinematic:started', { id: 'b' } as never);
 		g.run(1);
@@ -156,7 +156,7 @@ describe('a runaway', () => {
 		const g = setup();
 		g.heir.health = 1;
 		g.due();
-		g.run(0.5);
+		g.run(0.8);
 		expect(g.log).toEqual(['started runaway']);
 	});
 });

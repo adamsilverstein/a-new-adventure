@@ -12,6 +12,7 @@ type Hook = GameHook & {
 type Duel = Omit<Hook, 'camera' | 'ctx'> & {
 	camera: { position: { x: number; y: number; z: number } };
 	cinematic: string | null;
+	player: { controllable: boolean };
 	guardian: { x: number; z: number } | null;
 	ctx: { entities: { player: { position: { x: number; z: number }; facing: { x: number; z: number }; object: { visible: boolean }; teleport(to: { x: number; y: number; z: number }): void } } };
 };
@@ -249,10 +250,9 @@ for (const [room, guardian] of [
 						last = { ...c };
 					}
 					const fallen = view();
-					const cards = g.events.filter((e) => e === 'intro:finished').length;
-					for (let i = 0; i < 1200 && g.events.filter((e) => e === 'intro:finished').length === cards; i++) {
-						// A press every so often, to turn the card's pages.
-						if (i > 130 && i % 20 < 2) g.press('interact', i % 20 === 0);
+					// The card, then the press that sets the next heir out.
+					for (let i = 0; i < 1200 && !(g.generation === 2 && g.player.controllable); i++) {
+						if (i % 20 < 2) g.press('interact', i % 20 === 0);
 						window.__run(1);
 					}
 					window.__run(90);

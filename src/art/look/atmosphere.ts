@@ -120,6 +120,11 @@ export const ATMOSPHERE = {
 	atmSaturation: { value: -1 },
 	/** 1 while drawing for the post passes, 0 straight to the screen. */
 	atmPost: { value: 0 },
+	/**
+	 * 1 while the last quality step draws straight to the canvas with the shaders made for the post passes' target:
+	 * the material then tone maps for itself. `sky.ts` sets it for that one draw.
+	 */
+	atmScreen: { value: 0 },
 };
 
 /** The helpers shared by the materials and the post passes. */
@@ -379,6 +384,40 @@ vec3 atmMute(vec3 c, float saturation) {
 }
 `;
 
+/** Tone map and encode for the screen, for the last post pass and for materials drawn without it. */
+export const SCREEN_GLSL = /* glsl */ `
+// Khronos PBR Neutral, the renderer's own tone map (NeutralToneMapping).
+vec3 atmNeutral(vec3 color) {
+	const float startCompression = 0.8 - 0.04;
+	const float desaturation = 0.15;
+	float x = min(color.r, min(color.g, color.b));
+	float offset = x < 0.08 ? x - 6.25 * x * x : 0.04;
+	color -= offset;
+	float peak = max(color.r, max(color.g, color.b));
+	if (peak < startCompression) return color;
+	float d = 1.0 - startCompression;
+	float newPeak = 1.0 - d * d / (peak + d - startCompression);
+	color *= newPeak / peak;
+	float g = 1.0 - 1.0 / (desaturation * (peak - newPeak) + 1.0);
+	return mix(color, vec3(newPeak), g);
+}
+vec3 atmSrgb(vec3 c) {
+	return mix(c * 12.92, 1.055 * pow(c, vec3(1.0 / 2.4)) - 0.055, step(0.0031308, c));
+}
+`;
+
+/** In every built-in shader through `common`, fogged or not. The define tells the few that go without it. */
+const SCREEN_PARS = /* glsl */ `
+#define ATM_SCREEN
+uniform float atmScreen;
+${SCREEN_GLSL}
+`;
+const TO_SCREEN = /* glsl */ `
+#ifdef ATM_SCREEN
+	if ( atmScreen > 0.5 ) gl_FragColor.rgb = atmSrgb( clamp( atmNeutral( gl_FragColor.rgb ), 0.0, 1.0 ) );
+#endif
+`;
+
 let installed = false;
 
 /** Teach every built-in material the painted light and the mist. Call once, before anything is drawn. */
@@ -390,6 +429,10 @@ export function installAtmosphere(): void {
 	ShaderChunk.fog_vertex = FOG_VERTEX;
 	ShaderChunk.fog_pars_fragment = FOG_PARS_FRAGMENT.replace('vec2 atmCells()', `${MUTE_GLSL}\n\tvec2 atmCells()`);
 	ShaderChunk.fog_fragment = '';
+	ShaderChunk.common += SCREEN_PARS;
+	// Shadows go off by their strength, so that no shader is built again. Without them, don't look them up either: five reads a pixel.
+	ShaderChunk.shadowmap_pars_fragment = ShaderChunk.shadowmap_pars_fragment.replaceAll('bool frustumTest = ', 'bool frustumTest = shadowIntensity > 0.0 && ');
+	ShaderChunk.colorspace_fragment += TO_SCREEN;
 	ShaderChunk.opaque_fragment += MIST;
 	ShaderChunk.aomap_fragment = PAINT + ShaderChunk.aomap_fragment;
 	const join = function (this: Material, shader: WebGLProgramParametersWithUniforms) {

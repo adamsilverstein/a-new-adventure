@@ -24,7 +24,7 @@ describe('QualityGovernor (#460)', () => {
 		expect(g.snapshot()).toMatchObject({ level: 0, pixelRatio: 2, shadows: true });
 	});
 
-	it('steps down one rung per full window of long frames: pixels and screen passes in turn, then shadows off', () => {
+	it('steps down one rung per full window of long frames: pixels and screen passes in turn, then shadows and the painted light', () => {
 		const g = new QualityGovernor(3, TUNING, true);
 		const seen: [number, string, boolean][] = [];
 		for (let i = 0; i < 200; i++) if (g.frame(33)) seen.push([g.pixelRatio(), g.current.air, g.current.shadows]);
@@ -33,7 +33,7 @@ describe('QualityGovernor (#460)', () => {
 			[1.5, 'glow', true],
 			[1, 'glow', true],
 			[1, 'plain', true],
-			[1, 'plain', false],
+			[1, 'off', false],
 		]);
 		// The window refills after each step (settle, then a full window): never two steps in one window.
 		expect(g.level).toBe(QUALITY_LEVELS.length - 1);

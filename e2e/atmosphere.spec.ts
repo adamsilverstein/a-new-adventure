@@ -84,6 +84,46 @@ test('stepping quality down and back up builds no shader, so a slow machine neve
 	expect(errors).toEqual([]);
 });
 
+test('the last quality step draws the plain light straight to the canvas, and nothing else', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-last', 'air=1&quality=4&room=village');
+	await frames(page, 3);
+	/** What one frame draws into besides the canvas, and whether the painted light was on for the scene. */
+	const frame = () =>
+		page.evaluate(async () => {
+			const { renderer, scene } = window.__game!.ctx as unknown as { renderer: { setRenderTarget(t: unknown): void; render(s: unknown, c: unknown): void; getRenderTarget(): unknown }; scene: { getObjectByName(n: string): { visible: boolean } } };
+			const seen = { scenes: 0, passes: 0, offscreen: 0, backdrop: false };
+			const { render } = renderer;
+			renderer.render = function (this: typeof renderer, s, c) {
+				if (s === scene) {
+					seen.scenes++;
+					seen.backdrop ||= scene.getObjectByName('beyond').visible;
+				} else seen.passes++;
+				if (renderer.getRenderTarget() !== null) seen.offscreen++;
+				render.call(this, s, c);
+			};
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			renderer.render = render;
+			return seen;
+		});
+	const before = await frame();
+	expect(before.passes).toBeGreaterThan(0);
+	expect(before.offscreen).toBeGreaterThan(0);
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page);
+	const last = await frame();
+	expect(last.scenes).toBeGreaterThan(0);
+	expect(last).toMatchObject({ passes: 0, offscreen: 0, backdrop: false });
+	const drawn = await picture(page);
+	// The same room as a machine without a GPU draws it, with no painted light at all: tone mapped and encoded once, not twice or never.
+	await bootGame(page, 'air-never', 'quality=4&room=village&air=0');
+	await frames(page, 3);
+	const plain = await picture(page);
+	expect(Math.abs(drawn.mean - plain.mean)).toBeLessThan(12);
+	expect(Math.abs(drawn.spread - plain.spread)).toBeLessThan(40);
+	expect(errors).toEqual([]);
+});
+
 test('the light eases from one mood to the next through a door', async ({ page }) => {
 	const errors = complaints(page);
 	await bootGame(page, 'air-door', 'air=1&quality=4');

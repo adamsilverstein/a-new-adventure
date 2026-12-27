@@ -1,4 +1,4 @@
-import { ATMOSPHERE } from '@art/look/atmosphere';
+import { ATMOSPHERE, SCREEN_GLSL } from '@art/look/atmosphere';
 import { type BufferGeometry, Color, CustomBlending, GreaterDepth, Group, Mesh, ShaderMaterial, type Sphere } from 'three';
 
 /** Height of the keelback with its boat on, and how wide it stands: what can hide a smaller enemy. */
@@ -15,7 +15,7 @@ const FRONT = 0.75;
  */
 function throughMaterial(colour: number, opacity: number, { center, radius }: Sphere): ShaderMaterial {
 	return new ShaderMaterial({
-		uniforms: { colour: { value: new Color(colour) }, opacity: { value: opacity }, centre: { value: center }, front: { value: radius * FRONT }, atmPost: ATMOSPHERE.atmPost },
+		uniforms: { colour: { value: new Color(colour) }, opacity: { value: opacity }, centre: { value: center }, front: { value: radius * FRONT }, atmPost: ATMOSPHERE.atmPost, atmScreen: ATMOSPHERE.atmScreen },
 		vertexShader: `
 			uniform vec3 centre;
 			uniform float front;
@@ -31,6 +31,8 @@ function throughMaterial(colour: number, opacity: number, { center, radius }: Sp
 			uniform vec3 colour;
 			uniform float opacity;
 			uniform float atmPost;
+			uniform float atmScreen;
+			${SCREEN_GLSL}
 			flat varying float depth;
 			void main() {
 				// Exact, or rounding would let some pixels draw twice.
@@ -38,6 +40,7 @@ function throughMaterial(colour: number, opacity: number, { center, radius }: Sp
 				// The painted light (#573) blends in linear colour, where the same share would let much more of a pale boat through.
 				gl_FragColor = vec4(colour, mix(opacity, 1.0 - pow(1.0 - opacity, 2.2), atmPost));
 				#include <colorspace_fragment>
+				if (atmScreen > 0.5) gl_FragColor.rgb = atmSrgb(gl_FragColor.rgb);
 			}`,
 		// Blended, but sorted with the solid things: `transparent` would put it after the heir.
 		blending: CustomBlending,

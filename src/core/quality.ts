@@ -11,22 +11,23 @@ export interface QualityLevel {
 	/** The sun casts shadows. */
 	shadows: boolean;
 	/**
-	 * How much of the atmosphere is drawn (#573): `full`; `glow`, without contact shade and sun shafts; or
-	 * `plain`, without the glow round lamps either, and with smooth light. Every one keeps the room's mood, mist and lamps.
+	 * How much of the atmosphere is drawn (#573): `full`; `glow`, without contact shade and sun shafts; `plain`,
+	 * without the glow round lamps either, and with smooth light; or `off`, three's own light straight to the canvas.
+	 * All but the last keep the room's mood, mist and lamps.
 	 */
 	air: AirLevel;
 }
 
-export type AirLevel = 'full' | 'glow' | 'plain';
+export type AirLevel = 'full' | 'glow' | 'plain' | 'off';
 
-/** Pixel ratio and the atmosphere's dearest passes first, the shadows last. */
+/** Pixel ratio and the atmosphere's dearest passes first; the shadows and the painted light itself last. */
 export const QUALITY_LEVELS: readonly QualityLevel[] = [
 	{ maxPixelRatio: 2, shadows: true, air: 'full' },
 	{ maxPixelRatio: 1.5, shadows: true, air: 'full' },
 	{ maxPixelRatio: 1.5, shadows: true, air: 'glow' },
 	{ maxPixelRatio: 1, shadows: true, air: 'glow' },
 	{ maxPixelRatio: 1, shadows: true, air: 'plain' },
-	{ maxPixelRatio: 1, shadows: false, air: 'plain' },
+	{ maxPixelRatio: 1, shadows: false, air: 'off' },
 ];
 
 export interface QualityTuning {

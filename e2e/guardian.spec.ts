@@ -49,7 +49,7 @@ async function bringLow(page: Page): Promise<void> {
 		const g = window.__game as GuardianHook;
 		for (let i = 0; i < 1200 && g.guardian?.state !== 'kneel'; i++) {
 			const { x, z, state } = g.guardian!;
-			if (state === 'recover' || state === 'dazed') g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
+			if (['recover', 'dazed', 'skid'].includes(state ?? '')) g.emit('player:attack', { origin: { x, y: 0.5, z: z + 1 }, direction: { x: 0, y: 0, z: -1 }, radius: 1, damage: 100, knockback: 6 });
 			else {
 				// Hold the heir inside the ring, so a charge's knockback can't shove them out of a door
 				// (leaving would spare it), and keep them alive for the rest of the test.

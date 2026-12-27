@@ -132,7 +132,7 @@ function smithy(p: Parts, f: Footprint): void {
 	const span = f.d + 0.5;
 	// Steep enough that the far slope is turned from the camera: a second layer over the heir.
 	const rise = span * 0.44;
-	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tilesOnlyFaded: true, tile: [0.62, 0.7], mossy: 0.22 });
+	gableRoof(p, { len: wing + 0.35, span, eave: h - 0.08, rise, sag: 0.16, colours: SHINGLE, ridge: 0x9a8a72, deck: 0x35291e, tilesOnlyFaded: true, tile: [0.62, 0.7], mossy: 0.22 })();
 	const gable = new Soup().tri([-deep / 2, h, 0], [deep / 2, h, 0], [0, h + rise - 0.25, 0]).geometry();
 	on(p, side, gable, { color: 0x674c34, top: 0x846848, at: [0, 0, 0], solidOnly: true });
 	// The end wall faces the road: planks up into the gable, a tie beam, and a horseshoe over it for luck.

@@ -159,7 +159,7 @@ Changed payloads in M2 (additive): `item:granted.source` adds `'shrine' | 'stash
   heir: { name, generation, look? },   // look (HeirLook) from M2; absent in M1 saves
   rooms: { [roomId]: { stateId, changedInGeneration, visited, cleared: propId[], scuffs: Scuff[] } },
   bank,                                // banked coins
-  inheritedChest: { itemId, note: { text, author } | null, opened },
+  inheritedChest: { itemId, note: { text, short?, author } | null, opened },
   gift?: { kind: 'shield', tier, left, from },   // from an heir who came home; replaced or removed at every handoff (generation/, combat/)
   relics: [{ id, roomId, position, coins, generation, heirName }],
   items: string[],                     // distinct item ids the family owns; copies are counted from finds (magic/)

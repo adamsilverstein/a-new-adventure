@@ -9,6 +9,8 @@ export const ALARM = {
 	areas: ['forest'] as readonly RoomArea[],
 	/** The first forest rooms, two doors from the village at most: silent until the family has broken a seal. */
 	quietRooms: ['forest-edge', 'bramble-path', 'woodcutter-camp'] as readonly RoomId[],
+	/** Below this danger level, whoever hears only watches until the fight is over: company cost slow beginners lives just after their first seal. */
+	joinsFrom: 2,
 	/** How far a cry carries, and how fast. */
 	carry: 14,
 	speed: 16,

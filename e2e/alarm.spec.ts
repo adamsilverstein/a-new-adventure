@@ -64,7 +64,8 @@ test("a new family's first forest rooms stay quiet", async ({ page }) => {
 test('whoever hears shows a mark, and it goes away', async ({ page }) => {
 	await bootGame(page, 'alarm-mark');
 	const shown = () => page.evaluate(() => (window.__game as unknown as AlarmHook).ctx.scene.getObjectByName('enemy:alarm-marks')!.children.filter((m) => m.visible).length);
-	await page.evaluate(() => {
+	// Stepped by hand until it shows: at a slow runner's frame rate, looking on from outside can miss it.
+	const seen = await page.evaluate(() => {
 		const g = window.__game as unknown as AlarmHook;
 		g.do('enterRoom', 'mushroom-ring');
 		g.step(50);
@@ -74,7 +75,10 @@ test('whoever hears shows a mark, and it goes away', async ({ page }) => {
 		g.press('attack', true);
 		g.step(1);
 		g.press('attack', false);
+		const marks = g.ctx.scene.getObjectByName('enemy:alarm-marks')!.children;
+		for (let i = 0; i < 120 && !marks.some((m) => m.visible); i++) g.step(1);
+		return marks.filter((m) => m.visible).length;
 	});
-	await expect.poll(shown, { intervals: [30] }).toBeGreaterThan(0);
+	expect(seen).toBeGreaterThan(0);
 	await expect.poll(shown).toBe(0);
 });

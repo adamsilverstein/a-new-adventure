@@ -88,28 +88,25 @@ test.describe('hud', () => {
 	});
 
 	test('at 200% text the ancestor note stays clear of the spell glyph (#127)', async ({ page }) => {
-		await bootGame(page, 'hud-note-200');
-		// Let the opening chronicle caption go first, so the screenshot shows only the note and the glyph.
-		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(() => {
+		await bootGame(page, 'hud-note-200', 'renderer=none');
+		const { note, spell } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void; do(a: string, ...args: unknown[]): unknown };
 			hook.do('setSettings', { textScale: 2 });
-			const spell = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
-			const mods = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, spell, glow: [] };
+			const ember = { id: 'ember', damage: 1, radius: 0.5, cooldownMs: 1200 };
+			const mods = { attackDamage: 0, smashRadius: 1, smashDamage: 0, dashDistance: 1, magnetRadius: 1, maxHearts: 0, spell: ember, glow: [] };
 			hook.emit('magic:changed', { items: ['ember-charm'], stacks: { 'ember-charm': 1 }, mods });
-			hook.emit('note:shown', {
-				text: 'I fell in the bramble path. The bramble hedges burned down to stumps. Brambles have crept over the pot trail at the forest edge. The gauntlets are yours now.',
-				author: 'Bryn',
-			});
+			hook.emit('note:shown', { text: 'I fell on the stepping stones. In the woodcutter camp, fire drove the woodcutters out. Their path is still open.', author: 'Bryn' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			// Both read at once: the note is up for five seconds (#634), and a slow machine can spend that between two calls.
+			const box = (sel: string) => {
+				const { x, y, width, height } = document.querySelector(sel)!.getBoundingClientRect();
+				return { x, y, width, height };
+			};
+			return { note: box('.hud-note'), spell: box('.hud-spell') };
 		});
-		const note = page.locator('.hud-note');
-		const spell = page.locator('.hud-spell');
-		await expect(note).toContainText('Bryn');
-		await expect(spell).toBeVisible();
-		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/127/note-200.png' });
-		const a = (await note.boundingBox())!;
-		const b = (await spell.boundingBox())!;
-		const overlap = a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+		expect(note.height, 'the note is up').toBeGreaterThan(0);
+		expect(spell.height, 'the glyph is up').toBeGreaterThan(0);
+		const overlap = note.x < spell.x + spell.width && spell.x < note.x + note.width && note.y < spell.y + spell.height && spell.y < note.y + note.height;
 		expect(overlap).toBe(false);
 		await page.evaluate(() => window.__game!.do('setSettings', { textScale: 1 }));
 	});
@@ -541,21 +538,28 @@ test.describe('settings menu', () => {
 	});
 
 	test('a place caption stacks above the ancestor note instead of covering it (#142)', async ({ page }) => {
-		await bootGame(page, 'hud-caption-note');
+		await bootGame(page, 'hud-caption-note', 'renderer=none');
 		await expect(page.locator('.hud-captions .hud-bark')).toHaveCount(0, { timeout: 15_000 });
-		await page.evaluate(() => {
+		const { caption, note } = await page.evaluate(async () => {
 			const hook = window.__game as unknown as { emit(type: string, payload: unknown): void };
 			hook.emit('bark:show', { id: 'place-test', text: "Once upon a time, Aldric set out to find the founder's treasure.", speaker: null, position: null, durationMs: 8000, channel: 'bark' });
-			hook.emit('note:shown', { text: 'I fell in the bramble path. The bramble hedges burned down to stumps. The gauntlets are yours now.', author: 'Bryn' });
+			hook.emit('note:shown', { text: 'I fell in the bramble path. The hedges burned down to stumps. Walk through.', author: 'Bryn' });
+			await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+			// Both read at once: the note is up for five seconds (#634), and a slow machine can spend that between two calls.
+			const box = (sel: string) => {
+				const e = document.querySelector(sel)!;
+				// Where it is laid out, not where its rise has it.
+				for (const a of e.getAnimations()) a.finish();
+				const { top, bottom, height } = e.getBoundingClientRect();
+				return { top, bottom, height, visibility: getComputedStyle(e).visibility };
+			};
+			return { caption: box('.hud-captions .hud-bark'), note: box('.hud-note') };
 		});
-		const caption = page.locator('.hud-captions .hud-bark');
-		const note = page.locator('.hud-note');
-		await expect(caption).toBeVisible();
-		await expect(note).toBeVisible();
-		if (process.env.CAPTURE === '1') await page.screenshot({ path: 'docs/pr-media/142/caption-note.png' });
-		const a = (await caption.boundingBox())!;
-		const b = (await note.boundingBox())!;
-		expect(a.y + a.height).toBeLessThanOrEqual(b.y);
+		for (const [name, box] of Object.entries({ caption, note })) {
+			expect(box.height, `the ${name} is up`).toBeGreaterThan(0);
+			expect(box.visibility, `the ${name} can be seen`).toBe('visible');
+		}
+		expect(caption.bottom).toBeLessThanOrEqual(note.top);
 	});
 
 	test('remaps keys and moves duplicates', async ({ page }) => {

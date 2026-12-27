@@ -81,6 +81,7 @@ export function createWorldSystem(): GameSystem {
 	let reducedMotion = false;
 	/** A guardian kneels here, neither spared nor slain yet. */
 	let choosing = false;
+	let hunted = false;
 	/** Game time at the last frame. */
 	let gameWas = 0;
 	/** Whoever is in the grass this frame, kept so a frame makes no garbage. */
@@ -133,7 +134,7 @@ export function createWorldSystem(): GameSystem {
 		const state = stateOf(def, record.stateId);
 		room = def;
 		held = false;
-		choosing = false;
+		choosing = hunted = false;
 		const buildStart = performance.now();
 		applyLighting(ctx.scene, def.area === 'forest' ? 'forest' : 'village');
 		built = buildRoom(
@@ -149,6 +150,7 @@ export function createWorldSystem(): GameSystem {
 				clippings,
 				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on,
 				choosing: () => choosing,
+				hunted: () => hunted,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
 				onWaystone: (stone) => ctx.bus.emit('waystone:travel', { from: stone.id, to: stone.to }),
@@ -508,6 +510,10 @@ export function createWorldSystem(): GameSystem {
 					const { x, z } = body.position();
 					return { x, z, windingUp: body.windingUp?.() ?? false };
 				});
+			});
+			c.bus.on('guardian:hunting', ({ on }) => (hunted = on));
+			c.bus.on('trees:shake', ({ roomId, x, z, durationMs }) => {
+				if (roomId === room?.id && !reducedMotion) built?.shakeTrees(x, z, durationMs / 1000);
 			});
 			c.bus.on('guardian:yielded', () => (choosing = true));
 			c.bus.on('guardian:resolved', () => {

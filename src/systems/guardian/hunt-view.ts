@@ -1,5 +1,5 @@
 import { WARNING_ORDER } from '@art/strokes';
-import { AdditiveBlending, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
+import { AdditiveBlending, type Camera, type Group, Mesh, type Object3D, PlaneGeometry, ShaderMaterial, Vector3 } from 'three';
 
 /** How wide the strip is: where the charge can touch the heir's body. */
 const STRIP_WIDE = 3.1;
@@ -8,10 +8,12 @@ const quad = new PlaneGeometry(1, 1);
 
 /** What the view is told of a charge out of the trees, each frame. */
 export interface HuntPose {
+	/** Seconds of game time since the last frame, so nothing grows behind the menu. */
+	dt: number;
 	/** 0..1 through the warning, or null outside one. */
 	tell: number | null;
-	/** The aim is fixed. */
-	locked: boolean;
+	/** 0..1 through the end of it, once the aim is fixed. */
+	fixed: number;
 	/** Metres the charge will run. */
 	reach: number;
 	/** In the trees: a dark shape with lit eyes. */
@@ -21,7 +23,7 @@ export interface HuntPose {
 }
 
 export interface HuntMarks {
-	animate(dt: number, pose: HuntPose | null, still: boolean): void;
+	animate(dt: number, pose: HuntPose | null): void;
 	dispose(): void;
 }
 
@@ -31,20 +33,20 @@ export interface HuntMarks {
  */
 export function createHuntMarks(group: Group, head: Object3D, scale: number): HuntMarks {
 	const ground = new ShaderMaterial({
-		uniforms: { uTell: { value: 0 }, uTime: { value: 0 }, uLong: { value: 1 }, uLocked: { value: 0 } },
+		uniforms: { uTell: { value: 0 }, uLong: { value: 1 }, uFixed: { value: 0 } },
 		vertexShader: 'varying vec2 vAt; uniform float uLong; void main() { vAt = vec2(position.x * 2.0, position.z * uLong); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-		// Along it: rails at the sides, arrows running the way it will come, and a front that reaches the end as it goes.
-		fragmentShader: `varying vec2 vAt; uniform float uTell, uTime, uLong, uLocked;
+		// It tells the time: red ground between two edges, filling, with faint arrows. Once the aim is fixed the arrows light one after another, from the stag to the heir.
+		fragmentShader: `varying vec2 vAt; uniform float uTell, uLong, uFixed;
 void main() {
 	float side = abs(vAt.x);
 	float rail = smoothstep(0.86, 0.9, side);
-	float along = vAt.y + side * 0.9 - uTime * 5.0;
-	float arrow = smoothstep(0.52, 0.56, fract(along / 1.8)) * (1.0 - smoothstep(0.7, 0.8, side));
+	float along = (vAt.y + side * 0.9) / 1.8;
+	float arrow = smoothstep(0.52, 0.56, fract(along)) * (1.0 - smoothstep(0.7, 0.8, side));
+	float lit = uFixed > 0.0 ? step(floor(along) * 1.8, uFixed * 1.25 * uLong) : 0.0;
 	float full = 1.0 - smoothstep(uTell * uLong - 0.15, uTell * uLong, vAt.y);
 	float ends = smoothstep(0.0, 1.6, vAt.y) * (1.0 - smoothstep(uLong - 0.8, uLong, vAt.y));
-	vec3 hot = mix(vec3(1.0, 0.24, 0.14), vec3(1.0, 0.36, 0.12), uLocked);
-	vec3 color = mix(hot, vec3(1.0, 0.9, 0.7), arrow * 0.6);
-	float a = max(rail * 0.95, max(arrow * (0.45 + 0.4 * uLocked), 0.12 + 0.2 * full + 0.22 * uLocked));
+	vec3 color = mix(vec3(1.0, 0.22, 0.13), vec3(1.0, 0.94, 0.78), arrow * (0.25 + 0.75 * lit));
+	float a = max(rail * (0.7 + 0.25 * step(0.001, uFixed)), max(arrow * mix(0.24, 0.95, lit), 0.12 + 0.16 * full + 0.12 * lit));
 	gl_FragColor = vec4(color, a * ends);
 	#include <colorspace_fragment>
 }`,
@@ -86,21 +88,18 @@ void main() {
 		head.add(eye);
 		return eye;
 	});
-	let time = 0;
 	let size = 0;
 	return {
-		animate(dt, pose, still) {
+		animate(dt, pose) {
 			const tell = pose?.tell ?? null;
-			if (!still) time += dt;
 			lane.visible = !!pose && tell !== null;
 			if (pose && tell !== null) {
 				lane.scale.set(STRIP_WIDE, 1, pose.reach);
 				ground.uniforms.uTell!.value = tell;
-				ground.uniforms.uTime!.value = time;
 				ground.uniforms.uLong!.value = pose.reach;
-				ground.uniforms.uLocked!.value = pose.locked ? 1 : 0;
+				ground.uniforms.uFixed!.value = pose.fixed;
 			}
-			const want = pose?.hidden && pose.lift === 0 ? (tell === null ? 0.8 : pose.locked ? 1.7 : 1.25) : 0;
+			const want = pose?.hidden && pose.lift === 0 ? (tell === null ? 0.8 : pose.fixed > 0 ? 1.7 : 1.25) : 0;
 			size += (want - size) * (1 - Math.exp(-9 * dt));
 			glow.uniforms.uSize!.value = size * scale;
 			for (const eye of eyes) eye.visible = size > 0.02;
@@ -113,8 +112,23 @@ void main() {
 }
 
 const at = new Vector3();
-/** Whether a point is well inside the picture. */
-export function inPicture(camera: Parameters<Vector3['project']>[0], x: number, y: number, z: number): boolean {
+/** What of the HUD may hide it: the corners, the bars and the touch buttons. */
+const HUD = '.hud-hearts, .hud-coins, .hud-tr, .hud-guardian, .hud-teach, .minimap, .touch-menu-button, .touch-rest, .touch-button';
+/** Pixels its lit eyes need round them. */
+const ROOM = 16;
+
+/** Whether a point is in the picture and clear of the HUD. */
+export function inTheClear(camera: Camera, overlay: HTMLElement, x: number, y: number, z: number): boolean {
+	const frame = overlay.getBoundingClientRect();
+	if (!frame.width || !frame.height) return true;
+	camera.updateMatrixWorld();
 	at.set(x, y, z).project(camera);
-	return Math.abs(at.x) < 0.94 && at.y > -0.9 && at.y < 0.86 && at.z < 1;
+	const px = frame.left + ((at.x + 1) / 2) * frame.width;
+	const py = frame.top + ((1 - at.y) / 2) * frame.height;
+	const within = (b: { left: number; right: number; top: number; bottom: number }, by: number) => px > b.left - by && px < b.right + by && py > b.top - by && py < b.bottom + by;
+	if (at.z > 1 || !within(frame, -ROOM)) return false;
+	return ![...overlay.querySelectorAll(HUD)].some((el) => {
+		const b = el.getBoundingClientRect();
+		return b.width > 0 && b.height > 0 && within(b, ROOM);
+	});
 }

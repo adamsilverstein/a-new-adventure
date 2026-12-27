@@ -146,8 +146,8 @@ function backToCircle(b: Brain): void {
 	b.armour = false;
 }
 
-/** Advance one fixed step. `heir` is null when the heir can't be targeted (dead, in a cutscene), `seen` whether it is in the picture. */
-export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Arena, seen = true): BrainAction[] {
+/** Advance one fixed step. `heir` is null when the heir can't be targeted (dead, in a cutscene), `seen` whether it can be made out (hunt.ts). */
+export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Arena, seen: () => boolean = () => true): BrainAction[] {
 	const t = b.tuning;
 	const out: BrainAction[] = [];
 
@@ -316,7 +316,11 @@ export function stepBrain(b: Brain, dt: number, heir: Target | null, arena: Aren
 		case 'lurk-tell':
 		case 'rush':
 		case 'skid':
-			if (stepHunt(b, dt, heir, arena, seen, out)) backToCircle(b);
+			if (stepHunt(b, dt, heir, arena, seen, out)) {
+				backToCircle(b);
+				b.cooldown = t.hunt!.rest;
+				b.poise = t.poise;
+			}
 			break;
 		case 'kneel':
 			b.kneelTime += dt;

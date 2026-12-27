@@ -258,7 +258,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			let tLean = 0;
 			let tKneel = 0;
 			let tWarm = 0;
-			if (state === 'charge-tell' || (state === 'lurk-tell' && hunt?.locked)) {
+			if (state === 'charge-tell' || (state === 'lurk-tell' && hunt?.fixed)) {
 				tPitch = state === 'lurk-tell' ? 0.7 : 1.1;
 				tLean = 0.12;
 			} else if (state === 'bound') {
@@ -361,7 +361,7 @@ export function createGuardianView(form: StagForm): GuardianView {
 			hide.color.setScalar(1 - 0.93 * dark);
 			antlerMat.color.setScalar(1 - 0.93 * dark);
 			antlerMat.emissiveIntensity *= 1 - 0.8 * dark;
-			marks.animate(realDt, hunt, MERCY_MOTION.still);
+			marks.animate(hunt?.dt ?? realDt, hunt);
 			const showOutline = entering ? entering.outline : warm < 0.5 && state !== 'fallen' && !hunt?.hidden;
 			for (const o of outlines) o.visible = showOutline;
 			// From its first frame, unlit, so its shader is built before the shot is under way.

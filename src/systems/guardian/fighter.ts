@@ -20,7 +20,7 @@ export function createFighter(form: GuardianForm, x: number, z: number, circleDi
 	return form === 'troll' ? createTroll(x, z) : createBrain(form, x, z, circleDir);
 }
 
-export function stepFighter(b: Fighter, dt: number, heir: Target | null, arena: Arena, seen = true): FighterAction[] {
+export function stepFighter(b: Fighter, dt: number, heir: Target | null, arena: Arena, seen: () => boolean = () => true): FighterAction[] {
 	return isTroll(b) ? stepTroll(b, dt, heir, arena) : stepBrain(b, dt, heir, arena, seen);
 }
 

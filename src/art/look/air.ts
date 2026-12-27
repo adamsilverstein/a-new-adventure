@@ -84,8 +84,9 @@ export function stepDim(gameDt: number): void {
 	moved = true;
 }
 
-/** How dark the room is made now, 0 to 1. */
+/** How dark the room is made now, 0 to 1, and how dark it will be. */
 export const airDim = (): number => dim.now;
+export const airDimTo = (): number => dim.to;
 
 /** Reduced motion: mist, leaf light and flames hold still. */
 export function holdAir(still: boolean): void {

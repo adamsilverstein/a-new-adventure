@@ -143,7 +143,7 @@ for (const view of VIEWS) {
 
 		test(`L4: "Dropped coins" stays on screen by the weir's east wall, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir');
+			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir&renderer=none');
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 			await warmShots(page);
 			// On the islet by the east wall, hit with coins in the pouch.
@@ -394,7 +394,7 @@ for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		test(`L5: by generation 4 the minimap stays a corner glance, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l5-${view.width}-${textScale}`);
+			await bootGame(page, `qa-l5-${view.width}-${textScale}`, 'renderer=none');
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s, minimap: true, damageTaken: 0 }), textScale);
 			await page.evaluate(
 				({ known, flooded }) =>

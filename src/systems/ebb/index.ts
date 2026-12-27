@@ -44,8 +44,8 @@ const WAVE_ID = 'ebb:wave';
 const CHEST_ID = 'ebb-wreck';
 /** The share of the room's mist left while the bed is bare: it lies low, and would grey over the wreck, the gold and the way out. */
 const MIST = 0.3;
-/** The least edge light that parts the heir from the mud. A room whose light gives them more keeps its own. */
-const EDGE = { strength: 2.9, power: 1.8 };
+/** The heir's edge light on the mud: the village's, so their red and green read as they do there. The river's own, on dark ground, turns them orange. */
+const EDGE = { strength: 1.7, power: 2.1 };
 
 /**
  * ebb/ (#588): the river draws back. In a room whose river runs its whole length, the water drains
@@ -72,7 +72,7 @@ export function createEbbSystem(): GameSystem {
 	let offChest: (() => void) | null = null;
 	/** What the wave left on the bank, for the rest of this life. */
 	let left: Group | null = null;
-	/** The heir's edge light and the mist as the room has them, while the event turns the one up and the other down. */
+	/** The heir's edge light and the mist as the room has them, while the event sets its own. */
 	let rim: { strength: number; power: number; mist: number; haze: number } | null = null;
 	let lit = 0;
 
@@ -368,14 +368,14 @@ export function createEbbSystem(): GameSystem {
 		ctx.bus.emit('fx:hitstop', { frames: 2 });
 	}
 
-	/** Turn up the heir's edge light and thin the mist while the bed is bare. */
+	/** Set the heir's edge light and thin the mist while the bed is bare. */
 	function light(dt: number): void {
 		const on = !!ebb && !!ctx.entities.ground;
 		if (!on && !rim) return;
 		rim ??= { strength: RIM.rimStrength.value, power: RIM.rimPower.value, mist: ATMOSPHERE.atmMist.value.x, haze: ATMOSPHERE.atmMist.value.z };
 		lit = Math.min(1, Math.max(0, lit + (on ? dt : -dt) / 0.8));
-		RIM.rimStrength.value = rim.strength + Math.max(0, EDGE.strength - rim.strength) * lit;
-		RIM.rimPower.value = rim.power + Math.min(0, EDGE.power - rim.power) * lit;
+		RIM.rimStrength.value = rim.strength + (EDGE.strength - rim.strength) * lit;
+		RIM.rimPower.value = rim.power + (EDGE.power - rim.power) * lit;
 		thin(1 - (1 - MIST) * lit);
 		if (!on && lit === 0) rim = null;
 	}

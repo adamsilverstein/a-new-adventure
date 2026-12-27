@@ -131,7 +131,8 @@ test.describe('the pointer', () => {
 		await expect.poll(() => at(page)).not.toBeNull();
 		await expect(page.locator('.hud-live')).toHaveText('A star shows the way on.');
 		await game(page, (g) => g.emit('player:damaged', { amount: 0, hearts: 3, maxHearts: 3, sourceId: 'x', position: { x: 0, y: 0, z: 0 } }));
-		await wait(page, 0.1);
+		// Longer than the pause a hit makes, which holds every step for its first 0.1 s.
+		await wait(page, 0.5);
 		expect((await pointer(page)).showing).toBe(false);
 		await wait(page, 5);
 		expect((await pointer(page)).showing).toBe(true);

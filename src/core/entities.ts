@@ -115,6 +115,8 @@ export interface View {
 	z: number;
 	/** What has to be in the picture with the heir: where it stands, how tall it is, and half its width. */
 	beside: { x: number; z: number; height: number; half: number } | null;
+	/** The furthest the heir may be from the middle of the picture on the side away from `beside`, as a share of half its width, so that they see where they are running to. */
+	ahead?: number;
 }
 
 /** Shared registry of live entities. The only cross-system handles besides events. */

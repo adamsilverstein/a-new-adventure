@@ -1,7 +1,7 @@
 import type { View } from '@core/entities';
 import type { Vec2 } from '@core/types';
 import { blendPose, type CameraPose } from './cinematic';
-import { frameDuel } from './duel';
+import { frameDuel, WIDEST } from './duel';
 import { RIG } from './framing';
 
 /** Seconds to go over to a view, and to come back from it. */
@@ -13,14 +13,24 @@ const REACH_RATE = 2.4;
 
 /** How far past the room's walls the picture may go, metres, where it looks. */
 const OUTSIDE = 1.2;
+/** Where the middle of what is beside the heir stays, as a share of half the picture's width. */
+const SEEN = 0.8;
 
 /** Where the camera should be for a `view`, with the heir and what is beside them both in the picture, and no more of what lies outside the room than it must. */
 export function viewPose(view: View, heir: Vec2, aspect: number, roomWidth = Infinity): CameraPose {
 	const { pitchDeg, distance, beside } = view;
 	const at = frameDuel({ x: heir.x + view.lead, z: view.z }, heir, beside ?? { ...heir, height: 2, half: 1 }, { pitchDeg, distance, fovDeg: RIG.fovDeg }, aspect);
-	const across = Math.tan((RIG.fovDeg * Math.PI) / 360) * at.distance * aspect;
+	const wide = Math.tan((RIG.fovDeg * Math.PI) / 360) * aspect;
+	const ahead = beside && view.ahead;
+	// Pulled out until both fit with the heir no further out than that, if it can be.
+	const gap = ahead ? Math.abs(beside.x - heir.x) / (wide * (ahead + SEEN)) : 0;
+	const far = Math.min(distance * WIDEST, Math.max(at.distance, gap));
+	const across = wide * far;
 	const limit = Math.max(0, roomWidth / 2 + OUTSIDE - across);
-	return { focus: { x: Math.max(-limit, Math.min(limit, at.x)), y: 0, z: at.z }, pitchDeg, distance: at.distance };
+	let x = Math.max(-limit, Math.min(limit, at.x));
+	// The heir comes last, so they win.
+	if (ahead) x = beside.x > heir.x ? Math.min(x, heir.x + across * ahead) : Math.max(x, heir.x - across * ahead);
+	return { focus: { x, y: 0, z: at.z }, pitchDeg, distance: far };
 }
 
 /** Eases the follow camera over to whatever `entities.view` asks for, and back to the usual pose. */

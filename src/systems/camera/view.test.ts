@@ -37,6 +37,19 @@ describe('a view asked of the camera', () => {
 		}
 	});
 
+	it.each(ASPECTS)('leaves the heir room to run away from what is beside them on a %s, however far off it is', (_, aspect) => {
+		for (let heir = -9; heir < 8; heir += 1) {
+			for (const gap of [1, 5, 9, 14, 18]) {
+				const wave = Math.min(9.5, heir + gap);
+				const pose = viewPose({ ...chase(wave), ahead: 0.55 }, { x: heir, z: -6 }, aspect, 20);
+				const s = onScreen(pose, aspect, new Vector3(heir, 0.9, -6));
+				expect(s.x, JSON.stringify({ heir, wave })).toBeGreaterThan(-0.65);
+				// Its front edge at least.
+				expect(onScreen(pose, aspect, new Vector3(wave - 2, 1.5, -6.5)).x, JSON.stringify({ heir, wave })).toBeLessThan(1);
+			}
+		}
+	});
+
 	it('eases over and back with no jump, and lands on the usual pose exactly', () => {
 		const viewing = new Viewing();
 		const usual = gamePose({ x: 0, y: 0, z: 0 });

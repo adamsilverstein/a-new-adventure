@@ -35,6 +35,9 @@ describe('who keeps a fallen heir\'s cape (#638)', () => {
 	it('is an ambusher under an id no wave uses, also after another that stayed there (#715)', () => {
 		const first = grudgeAfter(save(), felling({ sourceId: 'weir:danger-wave-2-1' }), [])!;
 		expect(first.spawnId).toBe('danger-stayed');
+		expect(grudgeAfter(save(), felling({ sourceId: 'weir:danger-wave-1-1', kind: 'weak-rusher' }), [])).toMatchObject({ kind: 'rusher', spawnId: 'danger-stayed' });
+		// One that lives in the room stays nobody.
+		expect(grudgeAfter(save(), felling({ kind: 'weak-rusher' }), [])).toBeNull();
 		expect(grudgeAfter(save(first), felling({ sourceId: 'weir:danger-wave-1-1' }), [first.name])).toMatchObject({ spawnId: 'danger-stayed' });
 		expect(grudgeAfter(save(first), felling({ sourceId: 'weir:danger-stayed' }), [first.name])).toBeNull();
 	});

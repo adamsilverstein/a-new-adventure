@@ -2,7 +2,7 @@ import type { Page } from '@playwright/test';
 import { bootGame, expect, gotoGame, test, type GameHook } from './game';
 
 type GrudgeHook = GameHook & {
-	enemies: { id: string; x: number; z: number; thief?: boolean }[];
+	enemies: { id: string; kind: string; x: number; z: number; thief?: boolean }[];
 	history: { heirName: string; cape?: { by: string; from: string } }[];
 	loot: { relics: string[]; looseValue: number };
 	ctx: {
@@ -77,11 +77,11 @@ test('an ambusher that fells an heir where none of its kind lives waits there it
 		g.ctx.time.speed = 0;
 		g.do('enterRoom', 'sunken-path');
 		g.step(50);
-		g.ctx.bus.emit('enemy:reinforce', { roomId: 'sunken-path', spawns: [{ id: 'danger-wave-2-1', kind: 'rusher', x: 0, z: 0 }] });
+		g.ctx.bus.emit('enemy:reinforce', { roomId: 'sunken-path', spawns: [{ id: 'danger-wave-1-1', kind: 'weak-rusher', x: 0, z: 0 }] });
 		g.step(1);
 		g.ctx.run.pouch = 20;
 		g.ctx.entities.damageables.get('player')!.health = 0;
-		g.ctx.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'sunken-path', sourceId: 'sunken-path:danger-wave-2-1' });
+		g.ctx.bus.emit('player:died', { position: { x: 0, y: 0, z: 0 }, roomId: 'sunken-path', sourceId: 'sunken-path:danger-wave-1-1' });
 		for (let i = 0; i < 600 && g.ctx.kingdom.get().generation === 1; i++) g.step(1);
 		g.do('continueRun');
 		g.ctx.kingdom.save();
@@ -98,7 +98,7 @@ test('an ambusher that fells an heir where none of its kind lives waits there it
 		const visit = () => {
 			g.do('enterRoom', 'sunken-path');
 			g.step(50);
-			return g.enemies.filter((e) => e.id.includes('danger-stayed')).map((e) => ({ id: e.id, thief: e.thief }));
+			return g.enemies.filter((e) => e.id.includes('danger-stayed')).map((e) => ({ id: e.id, kind: e.kind, thief: e.thief }));
 		};
 		const met = visit();
 		const piles = g.loot.relics;
@@ -117,7 +117,7 @@ test('an ambusher that fells an heir where none of its kind lives waits there it
 		const cape = g.history[0]!.cape;
 		return { met, piles, grudge: grudge ?? null, relics: relics.length, coins, cape, again: visit() };
 	});
-	expect(after.met).toEqual([{ id: 'sunken-path:danger-stayed', thief: true }]);
+	expect(after.met).toEqual([{ id: 'sunken-path:danger-stayed', kind: 'rusher', thief: true }]);
 	expect(after.piles).toEqual([]);
 	expect(after.grudge).toBeNull();
 	expect(after.relics).toBe(0);

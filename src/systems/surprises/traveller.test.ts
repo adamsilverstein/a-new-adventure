@@ -1,0 +1,188 @@
+import { Vector3 } from 'three';
+import { describe, expect, it } from 'vitest';
+import { EventBus } from '@core/bus';
+import type { GameContext } from '@core/context';
+import { Debug } from '@core/debug';
+import { Entities, type PlayerHandle } from '@core/entities';
+import type { GameEvents } from '@core/events';
+import { KingdomStore } from '@core/kingdom';
+import { MemoryStorage } from '@core/storage';
+import { createSurprisesSystem } from '.';
+import { START_ROOM } from '../world/rooms';
+import { SURPRISE, mayAmbush, type SurprisesSlice } from './rules';
+import { TRAVELLER } from './traveller';
+
+const WALK = ['woodcutter-camp', 'mushroom-ring', 'thorn-maze', 'mill-race'];
+
+function setup(storage = new MemoryStorage(), seed = 1) {
+	const bus = new EventBus<GameEvents>();
+	const entities = new Entities();
+	const kingdom = new KingdomStore(storage, bus, 'k', seed);
+	entities.player = { position: new Vector3(), facing: new Vector3(0, 0, 1), controllable: true } as unknown as PlayerHandle;
+	const heir = { id: 'player', team: 'player' as const, kind: 'player' as const, subkind: 'heir', roomId: '', radius: 0.45, maxHealth: 3, health: 3, position: () => ({ x: 0, y: 0, z: 0 }) };
+	entities.damageables.add(heir);
+	const held = new Set<string>();
+	const debug = new Debug();
+	const system = createSurprisesSystem();
+	system.init({ bus, entities, kingdom, debug, time: { speed: 1 }, input: { held: (a: string) => held.has(a) } } as unknown as GameContext);
+	const log: string[] = [];
+	// combat/'s part.
+	bus.on('hearts:give', ({ hearts, to }) => {
+		if (heir.health > hearts) bus.emit('hearts:given', { hearts: (heir.health -= hearts), maxHearts: 3, to });
+	});
+	bus.on('bark:show', ({ text, speaker }) => log.push(`${speaker ?? '-'}: ${text}`));
+	bus.on('loot:give', ({ value }) => log.push(`coins ${value}`));
+	bus.on('cinematic:request', ({ id }) => log.push(id));
+	bus.on('surprise:warned', () => log.push('warned'));
+	const slice = () => kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
+	const g = {
+		log,
+		bus,
+		heir,
+		held,
+		kingdom,
+		entities,
+		slice,
+		enter(roomId: string) {
+			bus.emit('room:exited', { roomId: entities.currentRoomId ?? '' });
+			entities.currentRoomId = roomId;
+			bus.emit('room:entered', { roomId, stateId: 'base', fromRoomId: null, doorId: null, spawn: { x: 0, y: 0, z: 0 } });
+		},
+		stand(at: { x: number; z: number }) {
+			entities.player!.position.set(at.x, 0, at.z + 1.2);
+		},
+		run(seconds: number) {
+			for (let s = 0; s < seconds; s += 1 / 60) system.update!(1 / 60);
+		},
+		prompt: () => entities.interactables.all().find((i) => i.id.endsWith(':traveller')),
+		next(name: string) {
+			kingdom.update((s) => {
+				s.generation++;
+				s.heir.name = name;
+			});
+		},
+		/** Walk on until somebody is sitting there. */
+		find() {
+			for (let i = 0; i < 12 && !g.prompt(); i++) g.enter(WALK[i % WALK.length]!);
+			g.stand(slice().traveller!);
+			return g.prompt()!;
+		},
+	};
+	// The second heir of a family that has met an ambush.
+	kingdom.update((s) => void (s.generation = 2));
+	slice().last = { event: 'ambush', roomId: 'thorn-maze' };
+	return g;
+}
+
+describe('the wounded traveller', () => {
+	it('is this life’s one surprise, met within the same rooms as an ambush', () => {
+		expect(WALK.every((r) => mayAmbush(r, 'base'))).toBe(true);
+		const g = setup();
+		g.find();
+		expect(g.slice()).toMatchObject({ done: true, last: { event: 'traveller' } });
+		expect(g.slice().rooms).toBeLessThanOrEqual(SURPRISE.rooms[1] + 3);
+		g.run(1);
+		for (const r of WALK) {
+			g.enter(r);
+			g.run(3);
+		}
+		expect(g.log).not.toContain('warned');
+	});
+
+	it('asks for nothing until the room is clear and the buttons have been let go of', () => {
+		const g = setup();
+		const prompt = g.find();
+		const off = g.entities.damageables.add({ ...g.heir, id: 'foe', team: 'enemy', kind: 'enemy', roomId: g.entities.currentRoomId!, health: 1 });
+		g.run(2);
+		expect(prompt.enabled()).toBe(false);
+		off();
+		g.held.add('interact');
+		g.run(2);
+		expect(prompt.enabled()).toBe(false);
+		g.held.clear();
+		g.run(TRAVELLER.still / 2);
+		expect(prompt.enabled()).toBe(false);
+		g.run(TRAVELLER.still);
+		expect(prompt.enabled()).toBe(true);
+	});
+
+	it('takes one heart, once, and gets up with a word of thanks', () => {
+		const g = setup();
+		const prompt = g.find();
+		g.run(1);
+		g.log.length = 0;
+		prompt.interact();
+		prompt.interact();
+		expect(g.heir.health).toBe(2);
+		expect(g.log).toEqual(['traveller:kneel']);
+		g.run(TRAVELLER.rise + 0.1);
+		expect(g.log[1]).toContain('A traveller: Bless you');
+		expect(prompt.enabled()).toBe(false);
+	});
+
+	it('costs an heir on their last heart nothing, and leaves it open', () => {
+		const g = setup();
+		g.heir.health = 1;
+		const prompt = g.find();
+		g.run(1);
+		prompt.interact();
+		expect(g.heir.health).toBe(1);
+		expect(g.slice().traveller!.helped).toBe(false);
+		expect(g.log.at(-1)).toContain('worse hurt than I am');
+		g.heir.health = 2;
+		prompt.interact();
+		expect(g.slice().traveller!.helped).toBe(true);
+	});
+
+	it('is still sitting there after a reload in the same life', () => {
+		const storage = new MemoryStorage();
+		const g = setup(storage);
+		g.find();
+		const room = g.entities.currentRoomId!;
+		g.kingdom.save();
+		const again = setup(storage);
+		again.enter(room);
+		expect(again.prompt()).toBeDefined();
+	});
+
+	it('gives the next heir a purse, once, naming the one who stopped', () => {
+		const g = setup();
+		g.kingdom.update((s) => void (s.heir.name = 'Bram'));
+		const prompt = g.find();
+		g.run(1);
+		prompt.interact();
+		// The heir falls before the traveller is even on their feet.
+		g.next('Edda');
+		g.log.length = 0;
+		g.enter(START_ROOM);
+		g.stand(TRAVELLER.home);
+		g.run(2);
+		expect(g.log).toEqual(['A traveller: Bram stopped for me when I could not stand. This is for you.', `coins ${TRAVELLER.purse}`]);
+		g.enter('market-street');
+		g.enter(START_ROOM);
+		g.run(2);
+		g.next('Finn');
+		g.enter(START_ROOM);
+		g.run(2);
+		expect(g.log).toHaveLength(2);
+	});
+
+	it('leaves a cairn where nobody stopped, with one line and no purse', () => {
+		const g = setup();
+		g.find();
+		const room = g.entities.currentRoomId!;
+		g.next('Edda');
+		g.log.length = 0;
+		g.enter(START_ROOM);
+		g.stand(TRAVELLER.home);
+		g.run(2);
+		expect(g.log).toEqual([]);
+		for (let i = 0; i < 2; i++) {
+			g.enter(room);
+			g.stand(g.slice().traveller!);
+			g.run(1);
+		}
+		expect(g.log.filter((l) => l.startsWith('-: A traveller rests here'))).toHaveLength(1);
+		expect(g.prompt()).toBeUndefined();
+	});
+});

@@ -1,7 +1,9 @@
 import type { SurpriseKind } from '@core/events';
 import { Rng } from '@core/rng';
 import type { RoomId, RoomStateId } from '@core/types';
-import { ROOMS } from '../world/rooms';
+import { ROOMS, arrival } from '../world/rooms';
+import { floorSpots, type Spot } from '../world/rooms/danger';
+import type { RoomDef } from '../world/rooms';
 
 export const SURPRISE = {
 	/** Rooms that could hold it, walked into before it may spring, picked in this range for each heir. */
@@ -39,6 +41,20 @@ export interface SurprisesSlice {
 	rooms: number;
 	done: boolean;
 	last: { event: SurpriseKind; roomId: RoomId } | null;
+	/** The last traveller met. They outlive the heir who met them. */
+	traveller?: TravellerRecord | null;
+}
+
+export interface TravellerRecord extends Spot {
+	/** Whose life it was, and their name for the village to remember. */
+	generation: number;
+	heir: string;
+	roomId: RoomId;
+	helped: boolean;
+	/** The generation the purse went to. */
+	repaid: number | null;
+	/** An heir has read the cairn. */
+	mourned: boolean;
 }
 
 /** Whether the doors of a room may slam: out in the wild, with nobody living there, no guardian, no tank and nothing being taught. */
@@ -55,4 +71,42 @@ export function mayAmbush(roomId: RoomId, stateId: RoomStateId): boolean {
 /** How many such rooms this heir walks into before it may spring. */
 export function roomsBefore(seed: number, generation: number): number {
 	return new Rng(seed).fork(`surprise:${generation}`).int(SURPRISE.rooms[0], SURPRISE.rooms[1]);
+}
+
+/** How often each kind comes, by weight. */
+const WEIGHTS: readonly [SurpriseKind, number][] = [
+	['ambush', 2],
+	['traveller', 1],
+];
+
+/** The surprise this heir's life holds: never what the family met last, and no traveller for the first heir, who has nobody to tell them how it ends. */
+export function pickSurprise(seed: number, generation: number, last: SurpriseKind | null): SurpriseKind {
+	const open = WEIGHTS.filter(([kind]) => kind !== last && (generation > 1 || kind !== 'traveller'));
+	// The first heir of a family that has somehow only met an ambush still gets one.
+	if (!open.length) return 'ambush';
+	let roll = new Rng(seed).fork(`surprise-kind:${generation}`).next() * open.reduce((sum, [, w]) => sum + w, 0);
+	return (open.find(([, w]) => (roll -= w) < 0) ?? open[0]!)[0];
+}
+
+/** Metres a sitting traveller keeps from doors and enemies, and from the face of what they lean on. */
+const SEAT = { clear: 3, lean: 1 } as const;
+
+/** Where a traveller sits in a room: on the camera's side of something solid, as far from any fight as there is. Null where there is nothing to lean on. */
+export function seatFor(room: RoomDef, stateId: RoomStateId): Spot | null {
+	const state = room.states[stateId] ?? room.states.base;
+	const threats = [...room.doors.map((d) => arrival(room, d)), ...state.spawns];
+	const gap = (p: Spot) => Math.min(...threats.map((q) => Math.hypot(p.x - q.x, p.z - q.z)));
+	const leans = (p: Spot) =>
+		state.blocks.some((b) => {
+			const off = p.z - b.z - b.d / 2;
+			return b.kind !== 'water' && Math.abs(p.x - b.x) <= b.w / 2 && off >= 0 && off <= SEAT.lean;
+		});
+	let best: Spot | null = null;
+	let far: number = SEAT.clear;
+	for (const p of floorSpots(room, state)) {
+		if (!leans(p)) continue;
+		const d = gap(p);
+		if (d >= far && (!best || d > far)) [best, far] = [p, d];
+	}
+	return best;
 }

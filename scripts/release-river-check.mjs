@@ -30,6 +30,7 @@ try {
 	page.on('pageerror', (e) => errors.push(e.message));
 	// The test flags are in the URL on purpose: a release build must ignore them.
 	await page.goto(`http://localhost:${port}/?skipIntro=1&room=willow-gate&renderer=none`);
+	await page.getByRole('button', { name: /^Set out/ }).click({ timeout: 60000 });
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'), undefined, { timeout: 60000 });
 	const start = await page.evaluate(() => ({ room: window.__game.currentRoom, renderer: window.__game.renderer }));
 	const out = await page.evaluate(() => {
@@ -59,8 +60,8 @@ try {
 		log.seal = g.kingdom.seals['seal-stone'];
 		log.after = g.world.doors.find((d) => d.id === 'river');
 		log.waystones = g.kingdom.waystones;
-		// On foot through the river door (west wall, offset -4.5).
-		g.ctx.entities.player.teleport({ x: -6.5, y: 0, z: -4.5 });
+		// On foot through the river door (west wall, offset -0.5).
+		g.ctx.entities.player.teleport({ x: -6.5, y: 0, z: -0.5 });
 		g.step(2);
 		g.move(-1, 0);
 		for (let i = 0; i < 180 && g.currentRoom === 'seal-stone'; i++) g.step(1);

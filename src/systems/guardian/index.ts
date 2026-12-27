@@ -258,6 +258,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			// In the trees nothing lands on it, not even a bolt or a burn on its way there.
 			evades: () => !isTroll(g.brain) && hidden(g.brain),
 			windingUp: () => tellProgress(g.brain) !== null,
+			// On guard at its post, or a friend, it is no fight.
+			awake: () => fighting?.guardianId === g.guardianId,
 			maxHealth: t.health,
 			health: t.health,
 			position: () => ({ x: g.brain.x, y: BODY_Y, z: g.brain.z }),
@@ -734,11 +736,20 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		return s;
 	}
 
-	/** The gate beyond a seal (the river seal's portcullis), from the room's blocks: its south face, relative to the seal. */
-	function gateOf(prop: Pick<PropDef, 'id' | 'x' | 'z'>, blocks: readonly BlockDef[]): SealGate | undefined {
-		const id = SEAL_NEXT[prop.id]?.gate;
-		const b = id ? blocks.find((x) => x.id === id) : undefined;
-		return b ? { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 } : undefined;
+	/** The gate or door beyond a seal, relative to the seal: the face it turns to the room. */
+	function gateOf(prop: Pick<PropDef, 'id' | 'x' | 'z'>, room: RoomDef, blocks: readonly BlockDef[]): SealGate | undefined {
+		const next = SEAL_NEXT[prop.id];
+		const b = next?.gate ? blocks.find((x) => x.id === next.gate) : undefined;
+		if (b) return { dx: b.x - prop.x, dz: b.z + b.d / 2 - prop.z, w: b.w, h: b.h ?? 3 };
+		const door = next?.door && RIVER_OPEN ? room.doors.find((d) => d.id === next.door) : undefined;
+		if (!door) return undefined;
+		// A little into the room, or its light would cut into the door's own frame.
+		const width = room.size.width - 0.7;
+		const depth = room.size.depth - 0.7;
+		const at = { north: [door.offset, -depth / 2, 0], south: [door.offset, depth / 2, Math.PI], west: [-width / 2, door.offset, Math.PI / 2], east: [width / 2, door.offset, -Math.PI / 2] }[door.side] as [number, number, number];
+		const dx = at[0] - prop.x;
+		const dz = at[1] - prop.z;
+		return { dx, dz, w: door.width ?? 2, h: 2.4, open: { facing: at[2] - Math.atan2(dx, dz) } };
 	}
 
 	/** The light towards the gate: running during the show, lit while the caption after it is up. */
@@ -1023,7 +1034,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				}
 				if (guardian) holdAtDeck(guardian, spawn);
 				for (const p of state?.props ?? []) {
-					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, state?.blocks ?? []));
+					if (p.kind === 'seal-stone' && !seal) seal = placeSeal(roomId, p, gateOf(p, room, state?.blocks ?? []));
 					// The post belongs to the guardian here, if it charges one; no guardian (slain), no toll.
 					if (p.kind === 'toll-post' && !toll && guardian && TOLLS[guardian.guardianId]) toll = placeToll(roomId, p, guardian.guardianId);
 				}

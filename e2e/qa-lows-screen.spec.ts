@@ -97,7 +97,7 @@ for (const view of VIEWS) {
 			const withMap = minimap ? ', with the minimap always on' : '';
 			test(`L3: Old Tollan's bubble at the toll post covers neither him nor the top HUD, at ${view.width}x${view.height} and ${textScale * 100}% text${withMap}`, async ({ page }) => {
 				await page.setViewportSize(view);
-				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge');
+				await bootGame(page, `qa-l3-${view.width}-${textScale}-${minimap}`, 'room=ruined-bridge&renderer=none');
 				await page.evaluate(({ s, m }) => window.__game!.do('setSettings', { textScale: s, minimap: m }), { s: textScale, m: minimap });
 				if (minimap) {
 					// The whole river known, so the always-on map is as big as it gets in the corner.
@@ -163,7 +163,7 @@ for (const view of VIEWS) {
 
 		test(`L4: "Dropped coins" stays on screen by the weir's east wall, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir');
+			await bootGame(page, `qa-l4-${view.width}-${textScale}`, 'room=weir&renderer=none');
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s }), textScale);
 			await warmShots(page);
 			// On the islet by the east wall, hit with coins in the pouch.
@@ -414,7 +414,7 @@ for (const view of VIEWS) {
 	for (const textScale of [1, 2]) {
 		test(`L5: by generation 4 the minimap stays a corner glance, at ${view.width}x${view.height} and ${textScale * 100}% text`, async ({ page }) => {
 			await page.setViewportSize(view);
-			await bootGame(page, `qa-l5-${view.width}-${textScale}`);
+			await bootGame(page, `qa-l5-${view.width}-${textScale}`, 'renderer=none');
 			await page.evaluate((s) => window.__game!.do('setSettings', { textScale: s, minimap: true, damageTaken: 0 }), textScale);
 			await page.evaluate(
 				({ known, flooded }) =>

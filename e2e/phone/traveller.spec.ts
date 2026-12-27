@@ -15,6 +15,14 @@ interface Hook {
 	press(action: string, down: boolean): void;
 }
 
+/** What the kneeling scene showed, frame by frame. */
+interface Seen {
+	began: boolean;
+	ended: boolean;
+	/** Some frame had a faded tree while the hint was held back. */
+	together: boolean;
+}
+
 const standBy = (page: Page, dx: number, dz: number) =>
 	page.evaluate(
 		([x, z]) => {
@@ -37,14 +45,27 @@ test('a tree in front of the kneeling heir fades, and the thanks in the village 
 	});
 	await standBy(page, 1, 1);
 	await expect(page.locator('.hud-interact')).toContainText('Give 1 heart');
-	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', true));
-	await expect.poll(() => page.evaluate(() => (window.__game as unknown as Hook).cinematic)).toBe('traveller:kneel');
-	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', false));
-	await expect.poll(() => page.evaluate(() => {
+	// The page notes every frame itself: the scene lasts about two seconds, and on a slow machine a look from
+	// outside can come after it.
+	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
-		return { cut: g.camera.cut.length > 0, held: g.hud.teach.held };
-	})).toEqual({ cut: true, held: true });
-	await expect.poll(() => page.evaluate(() => (window.__game as unknown as Hook).cinematic)).toBe(null);
+		const seen: Seen = { began: false, ended: false, together: false };
+		(window as unknown as { __kneel: Seen }).__kneel = seen;
+		const look = () => {
+			if (g.cinematic === 'traveller:kneel') {
+				seen.began = true;
+				seen.together ||= g.camera.cut.length > 0 && g.hud.teach.held;
+			} else if (seen.began) seen.ended = true;
+			if (!seen.ended) requestAnimationFrame(look);
+		};
+		look();
+		g.press('interact', true);
+	});
+	const kneel = () => page.evaluate(() => (window as unknown as { __kneel: Seen }).__kneel);
+	await expect.poll(async () => (await kneel()).began).toBe(true);
+	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', false));
+	await expect.poll(async () => (await kneel()).ended).toBe(true);
+	expect((await kneel()).together, 'a faded tree and the held hint in one frame').toBe(true);
 
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;

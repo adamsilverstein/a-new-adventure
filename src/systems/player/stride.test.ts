@@ -34,6 +34,16 @@ describe('Stride', () => {
 		expect(motor.velocity.x).toBeLessThanOrEqual(8.75);
 	});
 
+	it('starts sooner in a room with no enemy left, and keeps on into one where some sleep', () => {
+		const { stride, run } = runner();
+		run(0.75, { cleared: true });
+		expect(stride.amount).toBe(0);
+		run(0.2, { cleared: true });
+		expect(stride.amount).toBeGreaterThan(0.2);
+		run(0.4);
+		expect(stride.amount).toBe(1);
+	});
+
 	it('is gone within a tenth of a second of an enemy waking, the step it takes to be seen included', () => {
 		const { motor, step, run } = runner();
 		run(3);

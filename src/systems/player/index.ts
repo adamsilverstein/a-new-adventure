@@ -304,7 +304,8 @@ export function createPlayerSystem(): GameSystem {
 			motor.facing = { x: handle.facing.x, z: handle.facing.z };
 
 			const moved = Math.hypot(handle.velocity.x, handle.velocity.z) > tuning.runSpeed * 0.6;
-			stride.step(dt, { quiet: quiet(), running: Math.hypot(axis.x, axis.y) > 0.9, moved });
+			const cleared = !ctx.entities.damageables.all().some((d) => d.kind === 'enemy');
+			stride.step(dt, { quiet: quiet(), cleared, running: Math.hypot(axis.x, axis.y) > 0.9, moved });
 			if (intent.dash || intent.attack || motor.dashing || (motor.mods.spell && input.pressed('cast'))) stride.stop();
 			motor.pace = stride.pace;
 			handle.stride = stride.amount;

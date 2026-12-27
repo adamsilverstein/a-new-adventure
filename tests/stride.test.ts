@@ -72,6 +72,15 @@ describe('hitting their stride', () => {
 		expect((await setup()).run(3)).toBeCloseTo(RUN * 1.25, 1);
 	});
 
+	it('starts sooner once no enemy is left, awake or asleep', async () => {
+		const s = await setup();
+		expect(s.run(1.3)).toBeGreaterThan(RUN * 1.2);
+		const asleep = await setup();
+		asleep.game.do('spawnEnemy', 'rusher', 60, 0);
+		expect(asleep.run(1.3)).toBeLessThanOrEqual(RUN + 1e-3);
+		expect(asleep.run(1)).toBeGreaterThan(RUN * 1.2);
+	});
+
 	it('does not happen where the family has not been, or where this heir finds a change', async () => {
 		expect((await setup({ known: false })).run(3)).toBeLessThanOrEqual(RUN + 1e-3);
 		const s = await setup();

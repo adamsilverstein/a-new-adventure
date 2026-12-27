@@ -170,6 +170,8 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 		off();
 		if (!given) return say('traveller.weak', r, 1.7, 3200);
 		r.helped = true;
+		// Nobody calls for help over their own thanks.
+		for (const id of ['traveller.call', 'traveller.weak']) ctx.bus.emit('bark:hide', { id });
 		// The name of whoever is asked after in the village: this heir's, even if they fall in the next room.
 		r.heir = ctx.kingdom.get().heir.name;
 		ctx.kingdom.save();

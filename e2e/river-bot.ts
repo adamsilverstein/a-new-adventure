@@ -630,6 +630,8 @@ export function playRoom(a: BotArgs): BotResult {
 			if (stop && steps - stopAt > Math.round(15 / dt)) stop = null;
 			f = stop ? stop.field : a.field;
 			const atGoal = Math.hypot(pos.x - f.goal.x, pos.z - f.goal.z) < 0.35;
+			// Fought its way back into the room since: it has to find the door again.
+			if (leaving && Math.hypot(pos.x - f.goal.x, pos.z - f.goal.z) > 2.5) leaving = false;
 			let c = cellAt(pos.x, pos.z);
 			if (stop && atGoal) {
 				// Beside the pot: up to three swings at it, then on.

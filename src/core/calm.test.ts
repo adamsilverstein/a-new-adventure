@@ -50,6 +50,26 @@ describe('watchCalm (#573)', () => {
 		expect(calm()).toBe(true);
 	});
 
+	it('is not from the first sign of a surprise until it is over, or the heir has left or died', () => {
+		const about = { event: 'ambush', roomId: 'old-shrine' } as const;
+		const warn = () => {
+			bus.emit('surprise:warned', { ...about, seconds: 1.5 });
+			expect(calm()).toBe(false);
+		};
+		warn();
+		// Nobody has come yet, or the next wave is still in the hedge.
+		bus.emit('surprise:started', { ...about, generation: 1 });
+		expect(calm()).toBe(false);
+		bus.emit('surprise:ended', { ...about, generation: 1, won: true });
+		expect(calm()).toBe(true);
+		warn();
+		bus.emit('room:exited', { roomId: 'old-shrine' });
+		expect(calm()).toBe(true);
+		warn();
+		bus.emit('run:started', { runId: 'r', generation: 2, heirName: 'Bryn' });
+		expect(calm()).toBe(true);
+	});
+
 	it('is not behind the generation card, nor while the heir cannot move', () => {
 		bus.emit('generation:started', { generation: 2, heirName: 'Bryn', changedRooms: [] });
 		expect(calm()).toBe(false);

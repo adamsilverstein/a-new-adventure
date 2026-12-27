@@ -3,6 +3,7 @@ import type { GameContext } from '@core/context';
 import { Debug } from '@core/debug';
 import { Entities, newRunState, type PlayerHandle } from '@core/entities';
 import type { GameEvents } from '@core/events';
+import { Fall } from '@core/fall';
 import { KingdomStore } from '@core/kingdom';
 import { createPhysics } from '@core/physics';
 import { Rng } from '@core/rng';
@@ -37,6 +38,7 @@ async function setup(storage = new MemoryStorage()) {
 		entities,
 		rng: new Rng(1),
 		debug: new Debug(),
+		time: { fall: new Fall() },
 	} as unknown as GameContext;
 	const loot = createLootSystem();
 	loot.init(ctx);
@@ -228,6 +230,37 @@ describe('loot', () => {
 		expect(state().coins).toBe(0);
 	});
 
+	it('saves a relic from a bare river bed on the bank, also when the killer has the coins', async () => {
+		const { bus, ctx, kingdom, position, enter, state } = await setup();
+		ctx.entities.washed = ({ x }) => ({ x: x - 4, z: -2 });
+		ctx.entities.ground = () => -0.7;
+		enter('willow-gate');
+		position.set(0, 0, -5);
+		ctx.run.pouch = 9;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const [first] = kingdom.get().relics;
+		expect(first).toMatchObject({ coins: 9, position: { x: -4, y: 0, z: -2 } });
+		// Drawn beside the body while the fall is watched.
+		expect(ctx.scene.getObjectByName(`loot:relic:${first!.id}`)!.position).toMatchObject({ x: 0, y: -0.7, z: -5 });
+
+		// The next one's killer takes the cape and the coins: no marker, until the grudge ends some other way.
+		kingdom.update((s) => {
+			s.generation = 2;
+			s.grudge = { generation: 2, relicId: null } as unknown as NonNullable<typeof s.grudge>;
+		});
+		ctx.run.pouch = 5;
+		bus.emit('player:died', { position: { x: 0, y: 0, z: -5 }, roomId: 'willow-gate', sourceId: 'e' });
+		const second = kingdom.get().relics.at(-1)!;
+		expect(second).toMatchObject({ coins: 5, position: { x: -4, y: 0, z: -2 } });
+		expect(state().relics).toEqual([first!.id]);
+		bus.emit('room:exited', { roomId: 'willow-gate' });
+		ctx.entities.washed = ctx.entities.ground = null;
+		kingdom.update((s) => void delete s.grudge);
+		enter('willow-gate');
+		expect(state().relics).toEqual([first!.id, second.id]);
+		expect(ctx.scene.getObjectByName(`loot:relic:${second.id}`)!.position).toMatchObject({ x: -4, y: 0, z: -2 });
+	});
+
 	it('leaves the pouch as a relic that only the next heir can recover', async () => {
 		const { bus, ctx, kingdom, position, step, enter, of, state } = await setup();
 		enter('pot-corridor');
@@ -240,18 +273,23 @@ describe('loot', () => {
 		expect(relics).toEqual([{ id: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23, generation: 1, heirName: 'Aldric' }]);
 		expect(of('relic:dropped')).toEqual([{ relicId: 'relic-1', roomId: 'pot-corridor', position: { x: 2, y: 0, z: 1 }, coins: 23 }]);
 		expect(state().relics).toEqual(['relic-1']);
-		// The fallen heir is standing on it: nothing happens.
+		// The fallen heir is standing on it: nothing happens. Its light would stand across the close-up of them.
+		const lit = () => ctx.scene.getObjectByName('loot:relic:beam')!.visible;
+		ctx.time.fall.start();
 		step(10);
+		expect(lit()).toBe(false);
 		expect(of('relic:recovered')).toEqual([]);
 
 		// Next generation, back in that room.
 		kingdom.update((s) => (s.generation = 2));
 		bus.emit('room:exited', { roomId: 'pot-corridor' });
 		expect(state().relics).toEqual([]);
+		ctx.time.fall.wake();
 		position.set(-3, 0, 0);
 		enter('pot-corridor');
 		expect(state().relics).toEqual(['relic-1']);
 		step(10);
+		expect(lit()).toBe(true);
 		expect(of('relic:recovered')).toEqual([]);
 		position.set(2.5, 0, 1);
 		step(2);
@@ -305,6 +343,18 @@ describe('loot', () => {
 			expect(second.of('relic:recovered')).toEqual([{ relicId: 'relic-1-left', roomId: 'pot-corridor', coins: 36, fromGeneration: 1 }]);
 			second.step(120);
 			expect(second.ctx.run.pouch).toBe(36);
+		});
+
+		it('leaves out the coins a river has taken', async () => {
+			const { bus, kingdom, position, step, enter } = await setup();
+			enter('willow-gate');
+			position.set(8, 0, 4);
+			bus.emit('loot:strew', { sourceId: 'test', settle: 0, piles: [{ position: { x: 0, y: 0, z: -5 }, value: 4 }] });
+			step(5);
+			const carried = () => kingdom.slice<{ carried: { coins: number } | null }>('loot', () => ({ carried: null })).carried;
+			expect(carried()?.coins).toBe(4);
+			bus.emit('loot:wash', { x0: -10, x1: 10, z0: -9, z1: -3 });
+			expect(carried()).toBeNull();
 		});
 
 		it('moves a carried pouch to the new room as soon as the heir walks in', async () => {

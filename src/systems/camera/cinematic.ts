@@ -20,9 +20,13 @@ export interface CinematicRequest {
 	id: string;
 	focus: Vec3;
 	distance: number;
+	/** Instead of `CINEMATIC_PITCH_DEG`. */
+	pitchDeg?: number;
 	pushMs: number;
 	holdMs: number;
 	skipAfterMs?: number;
+	/** Points besides the heir that scenery must not hide. */
+	sight?: readonly Vec3[];
 	path?: readonly CinematicKey[];
 }
 
@@ -83,7 +87,7 @@ export class Cinematic {
 		from: CameraPose,
 	) {
 		this.start = from;
-		this.close = { focus: { ...request.focus }, pitchDeg: CINEMATIC_PITCH_DEG, distance: request.distance };
+		this.close = { focus: { ...request.focus }, pitchDeg: request.pitchDeg ?? CINEMATIC_PITCH_DEG, distance: request.distance };
 		// A short shot is over before its path is.
 		this.leaves = request.path ? pathPose(request.path, request.pushMs + request.holdMs) : this.close;
 	}

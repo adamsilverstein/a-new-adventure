@@ -83,4 +83,13 @@ describe('PitTracker', () => {
 		expect(r!.to.z).toBeCloseTo(3.15);
 		for (const g of gaps) expect(inRect(r!.to, g), JSON.stringify(r!.to)).toBe(false);
 	});
+
+	it('takes a heir who crossed on foot, over a dry river bed, as being on the side they reached', () => {
+		const far = { x: gap.x + gap.w / 2 + 2, z: gap.z };
+		const pits = new PitTracker();
+		pits.reset([gap], { x: gap.x - gap.w / 2 - 2, z: gap.z });
+		pits.settle(far);
+		const r = pits.step({ x: gap.x, y: 0, z: gap.z }, false);
+		expect(r).toEqual({ kind: 'fall', to: far });
+	});
 });

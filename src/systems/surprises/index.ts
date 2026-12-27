@@ -3,8 +3,10 @@ import { dangerLevel, isAmbusher } from '@core/danger';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import { AMBUSH_WAVES, ROOMS, ambushWave, arrival, cutOff, fitsAmbush, type Ambusher } from '../world/rooms';
-import { SURPRISE, mayAmbush, roomsBefore, type SurprisesSlice } from './rules';
+import { SURPRISE, mayAmbush, pickSurprise, roomsBefore, type SurprisesSlice } from './rules';
+import { seatFor } from './seat';
 import { createStage, type Stage } from './stage';
+import { TRAVELLER_STRINGS, createTraveller } from './traveller';
 
 /** The ambush under way. `wait` counts down to the doors slamming or the next wave, `next`; null while one is being fought. */
 interface Ambush {
@@ -42,6 +44,7 @@ export function createSurprisesSystem(): GameSystem {
 	/** Cutscenes now running, and the card between two lives. `controllable` stays true through both. */
 	const cinematics = new Set<string>();
 	let card = false;
+	let updateTraveller: (dt: number) => void = () => {};
 
 	function slice(): SurprisesSlice {
 		const s = ctx.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null }));
@@ -64,6 +67,7 @@ export function createSurprisesSystem(): GameSystem {
 	const held = () => card || cinematics.size > 0 || !ctx.entities.player?.controllable;
 	const fit = () => (ctx.entities.damageables.get('player')?.health ?? 0) >= SURPRISE.hearts;
 
+	const dry = (x: number, z: number) => ctx.entities.dry?.(x, z) ?? true;
 	const here = () => ctx.entities.player?.position ?? { x: 0, z: 0 };
 
 	function say(id: string): void {
@@ -205,7 +209,11 @@ export function createSurprisesSystem(): GameSystem {
 				'surprise.ambush.shut': 'The way out slams shut. Something was waiting.',
 				'surprise.ambush.open': 'Quiet again. The way is open.',
 			});
+			const traveller = createTraveller(c, slice, (roomId) => foes(roomId).length, held, dry);
+			updateTraveller = traveller.update;
+			registerStrings(TRAVELLER_STRINGS);
 			c.bus.on('room:entered', ({ roomId, stateId }) => {
+				traveller.enter(roomId, stateId);
 				armed = null;
 				quiet = 0;
 				// Whoever walks on has read it.
@@ -214,17 +222,27 @@ export function createSurprisesSystem(): GameSystem {
 				const s = slice();
 				if (s.done) return;
 				const save = c.kingdom.get();
+				const kind = pickSurprise(save.seed, save.generation, s.last?.event ?? null, !!s.traveller?.helped && s.traveller.repaid === null);
 				if (s.rooms++ < roomsBefore(save.seed, save.generation) || s.last?.roomId === roomId) return;
+				if (kind === 'traveller') {
+					const seat = seatFor(ROOMS[roomId]!, stateId, save.seed, dry);
+					// Nothing to lean on here: they are in the next room that has something.
+					if (!seat) return;
+					traveller.meet(roomId, seat);
+					return traveller.enter(roomId, stateId);
+				}
 				armed = roomId;
 				stage?.ready();
 			});
+			c.bus.on('kingdom:reset', () => traveller.leave());
 			c.bus.on('room:exited', () => {
+				traveller.leave();
 				armed = null;
 				end(false);
 			});
 			// One big surprise in a life (#588): the river drew back for this heir, so nobody lies in wait.
 			c.bus.on('surprise:started', ({ event }) => {
-				if (event === 'ambush') return;
+				if (event !== 'ebb') return;
 				armed = null;
 				slice().done = true;
 				c.kingdom.save();
@@ -243,7 +261,15 @@ export function createSurprisesSystem(): GameSystem {
 			const read = () => void (reading = SURPRISE.reading);
 			c.bus.on('chest:opened', read);
 			c.bus.on('item:granted', read);
-			c.debug.expose('surprise', () => ({ armed, ambush: ambush && { ...ambush }, stage: stage?.stats() ?? null, ...slice() }));
+			c.debug.expose('surprise', () => ({ armed, ambush: ambush && { ...ambush }, stage: stage?.stats() ?? null, here: traveller.stats(), ...slice() }));
+			/** Sit a traveller down in this room now, for specs. */
+			c.debug.action('seatTraveller', (() => {
+				const roomId = c.entities.currentRoomId;
+				const seat = roomId && ROOMS[roomId] && seatFor(ROOMS[roomId], stateOf(roomId), c.kingdom.get().seed, dry);
+				if (!roomId || !seat) return;
+				traveller.meet(roomId, seat);
+				traveller.enter(roomId, stateOf(roomId));
+			}) as never);
 			/** Arm it in this room now, for specs. */
 			c.debug.action('armSurprise', (() => {
 				armed = c.entities.currentRoomId;
@@ -252,6 +278,7 @@ export function createSurprisesSystem(): GameSystem {
 		},
 		update(dt) {
 			passed += dt;
+			updateTraveller(dt);
 			reading = Math.max(0, reading - dt);
 			if (ambush) return step(ambush, dt);
 			if (!armed) return;

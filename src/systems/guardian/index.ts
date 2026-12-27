@@ -178,6 +178,8 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	let show: Show | null = null;
 	/** What the family changed, a line at a time as the seal breaks. */
 	let caption: HTMLDivElement | null = null;
+	/** Pixels of the dark band it needs. */
+	let foot = 0;
 
 	const slice = (): Slice => ctx.kingdom.slice<Slice>('guardian', () => ({ resolved: {}, fought: {} }));
 	const generation = () => ctx.kingdom.get().generation;
@@ -541,7 +543,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 	}
 
 	/** Flowers spread from where a slain stag lies. */
-	function growBed(g: Guardian, realDt: number): void {
+	function growBed(g: Guardian, dt: number): void {
 		if (g.brain.state === 'fallen') {
 			if (g.fallenFor < 0 && g.bed) {
 				const { form } = g.brain;
@@ -550,7 +552,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 				g.bed.plant((dx, dz) => !!arena && !underBody(form, f, dx, dz) && !collide(arena, x + dx, z + dz, 0.2).blocked);
 				g.bed.group.position.set(x, 0, z);
 			}
-			g.fallenFor = Math.max(0, g.fallenFor) + realDt;
+			g.fallenFor = Math.max(0, g.fallenFor) + dt;
 		}
 		if (!g.bed) return;
 		const { still } = MERCY_MOTION;
@@ -649,6 +651,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 		});
 		const heir = ctx.entities.player?.position;
 		bands = { id: SEAL_SHOT.id, ms: 0, end: SEAL_SHOT.pushMs + SEAL_SHOT.holdMs };
+		foot = 0;
 		show = { ms: 0, lines, fired: new Set(), from: heir && Math.hypot(heir.x - s.x, heir.z - s.z) < SEAL_STAND.clear ? { x: heir.x, z: heir.z } : null };
 		ctx.bus.emit('cinematic:request', { id: SEAL_SHOT.id, focus: { x: s.x, y: SEAL_SHOT.focusY, z: s.z }, distance: SEAL_SHOT.distance, pushMs: SEAL_SHOT.pushMs, holdMs: SEAL_SHOT.holdMs, skipAfterMs: SEAL_SHOT.skipAfterMs });
 	}
@@ -935,9 +938,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					// In the middle of the dark band (title.css), or clear of the home indicator (#429).
 					bottom: 'max(var(--safe-bottom, 0px), calc(4.5vh - 1em))',
 					transform: 'translateX(-50%)',
-					padding: '6px 14px',
-					borderRadius: '6px',
-					background: 'rgba(20, 16, 10, 0.72)',
+					padding: '0.35em 0',
 					color: '#fff1c9',
 					font: '600 18px/1.3 var(--ui-text, system-ui, sans-serif)',
 					pointerEvents: 'none',
@@ -945,6 +946,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 					width: 'max-content',
 					maxWidth: '90vw',
 					textAlign: 'center',
+					textWrap: 'balance',
 					boxSizing: 'border-box',
 				});
 				c.overlay.appendChild(caption);
@@ -1138,28 +1140,34 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			const g = guardian;
 			if (g) {
 				const b = g.brain;
+				// It goes down with the shot of it: slower in a slowed game, and not at all behind the menu.
+				const bodyDt = b.state === 'fallen' ? realDt * ctx.time.speed : realDt;
 				const speed = realDt > 0 ? Math.hypot(b.x - g.px, b.z - g.pz) / realDt : 0;
 				g.px = b.x;
 				g.pz = b.z;
 				g.view.group.position.set(b.x, 0, b.z);
-				g.view.group.rotation.y = g.fall ? turnAt(b.form, { x: b.fx, z: b.fz }, g.fall.f, MERCY_MOTION.still ? 60 : Math.max(0, g.fallenFor) + realDt) : Math.atan2(b.fx, b.fz);
+				g.view.group.rotation.y = g.fall ? turnAt(b.form, { x: b.fx, z: b.fz }, g.fall.f, MERCY_MOTION.still ? 60 : Math.max(0, g.fallenFor) + bodyDt) : Math.atan2(b.fx, b.fz);
 				if (isTroll(b)) {
 					const heir = ctx.entities.player?.position;
 					(g.view as TrollView).offer(gift?.g === g && heir ? { ...giftAt(gift.ms), to: { x: heir.x, y: GIFT_HANDS_Y, z: heir.z } } : null);
 				}
 				dressEntrance(realDt);
-				g.view.animate(realDt, b.state, tellProgress(b), speed);
-				growBed(g, realDt);
+				g.view.animate(bodyDt, b.state, tellProgress(b), speed);
+				growBed(g, bodyDt);
 			}
-			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)));
+			if (bands) title?.show('', 0, Math.min(1, bands.ms / 250, Math.max(0, 1 - (bands.ms - bands.end) / 350)), show ? foot : 0);
 			if (seal) seal.view.animate(realDt, sealReady(seal.sealId), seal.breakMs, sealWay(seal), MERCY_MOTION.still);
 			if (show && caption) {
 				const now = lineAt(show.ms, show.lines.length);
 				caption.hidden = !now;
 				if (now) {
-					caption.textContent = show.lines[now.index]!.text;
+					const { text } = show.lines[now.index]!;
+					const fresh = caption.textContent !== text;
+					if (fresh) caption.textContent = text;
 					caption.style.opacity = String(now.up);
-					caption.style.fontSize = `${18 * ctx.settings.get().textScale}px`;
+					// The longest line there is keeps to two rows, or large text would cover the stone.
+					caption.style.fontSize = `min(${18 * ctx.settings.get().textScale}px, 4vw)`;
+					if (fresh || !foot) foot = caption.offsetHeight + parseFloat(getComputedStyle(caption).bottom);
 				}
 			}
 		},

@@ -103,6 +103,7 @@ The slaying strike is followed by one low shot (`guardian-fall`), with the heart
 
 - **Length:** 4.4 s for a family's first, 2.9 s once they have slain that form before, and one still picture of 1.9 s with reduced motion, the body down from the start. A press skips it after 0.35 s, as with the entrances. `?skipIntro=1` leaves it out.
 - **Which way** (`planFall`): as it goes over it turns, by the shorter way and as little as will do, so that its face is to the camera, and it goes over away from the heir. The troll stays along its deck. It lies like that until the heir leaves the room, and is gone after that.
+- It goes down at the game's speed, like its shot, and stands still in a pause.
 - **Its eyes** ([`lids.ts`](lids.ts)) shut as its head comes to rest.
 - **Where from** (`planFall` too): within 70 degrees of south, its head nearer than its hips or in profile, with no tree in the way and the heir whole in the picture. A picture narrower than 16:9 is taken from further off. camera/ keeps whatever it does cut away cut until the shot ends.
 - `guardian:resolved` is still sent at the strike, so nothing saved waits for the shot.
@@ -115,7 +116,7 @@ On the break guardian/ sends one `cinematic:request` (`seal-break:kneel`: camera
 |---|---|
 | 0.7 s | Crack: light shows through the seams from the rune outwards, the ring trembles (`fx:sound` `seal-crack`) |
 | 1.5 s | Light: the stone bursts, its eight pieces hang in the air, turning, and a wave of light runs across the ground with flowers opening behind it and birds going up ahead of it (`seal-break`, shake, rumble) |
-| 2.6 s | One line at a time at the foot of the picture, over the light and never over the stone: a room this family changed, what became of it and since whom (`history[].changes`). Two at most, 2.3 s each: the latest from each of the last two heirs who changed any (`changedRooms`, `lineAt`) |
+| 2.6 s | One line at a time at the foot of the picture, over the light and never over the stone: a room this family changed, what became of it and since whom (`history[].changes`). Two at most, 2.3 s each: the latest from each of the last two heirs who changed any (`changedRooms`, `lineAt`). The band grows to hold a line of two rows, and large text stops growing where the longest would need three |
 | 6.6 s | The pieces drop, last out first down, and lie as rubble (7.5 s, a small shake); the camera returns |
 
 [`seal-view.ts`](seal-view.ts) cuts the pieces from world/'s own stone as the room opens ([`shards.ts`](shards.ts): its triangles split into the cells round eight seeds, each cut closed with a face) and swaps the stone's geometry for the stump while it is broken. Everything is drawn once, unlit, in the room's first four frames, so no shader is built at the blow. With reduced motion the pieces part gently and hang still, the flowers open together, and there is no wave and no birds.

@@ -82,7 +82,7 @@ Retro in the light, modern in the geometry (#573): colours shift from violet and
 | File | What it does |
 |---|---|
 | `moods.ts` | One `Mood` per region: sun angle, five colours from shade to sun, mist, shafts, treetops, grade. `moodFor(place, distance)` blends them by distance from the village |
-| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion |
+| `air.ts` | `enterAir(room)`: world/ says where the heir is and what gives light there; the mood eases over 1.1 s. Holds still under reduced motion. `dimAir(amount, seconds)` takes a room's light out for a moment in a fight, on game time, down to about the ruined bridge's at 1; entering a room gives it back |
 | `atmosphere.ts` | Teaches three's built-in Standard and Lambert shaders the painted light, leaf light, lamps and mist, through uniforms shared like `RIM` |
 | `post.ts` | Contact shade and sun shafts at half size, glow round anything brighter than white, tone map and grade |
 | `beyond.ts` | The sea of mist and rows of treetops past the walls |

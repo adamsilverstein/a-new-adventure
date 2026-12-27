@@ -244,6 +244,17 @@ export function blendMood(a: Mood, b: Mood, t: number): Mood {
 	return out as unknown as Mood;
 }
 
+/** What a darkened room takes from the ruined bridge. Not where its light comes from or the size of its pattern: easing those would sweep the shadows over the floor. */
+const DARKENS = ['ramp', 'veil', 'goboCover', 'mistLow', 'mistHigh', 'mist', 'mistFar', 'shaft', 'shaftStrength', 'deepLow', 'deepHigh', 'deepTree', 'rim', 'rimStrength', 'footing', 'saturation', 'contrast', 'vignette', 'bloom'] as const satisfies readonly (keyof Mood)[];
+/** How far it goes. Brown earth takes the bridge's blue light worse than planks do: all the way, the stag's glade came out twice as dark as the bridge. */
+const DEEPEST = 0.75;
+
+/** `mood` with its light gone by `amount`: at 1, about as dark on screen as the ruined bridge, the darkest place there is. */
+export function darkenMood(mood: Mood, amount: number): Mood {
+	const dark = { ...mood, ...Object.fromEntries(DARKENS.map((k) => [k, FAR[k]])) } as Mood;
+	return blendMood(mood, dark, amount * DEEPEST);
+}
+
 export type MoodPlace = 'village' | 'forest' | 'river' | 'castle' | 'indoors';
 
 /** Which mood stands at which distance from the village, 0 to 1, in each region. */

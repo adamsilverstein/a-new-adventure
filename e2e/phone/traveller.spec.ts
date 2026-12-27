@@ -25,6 +25,14 @@ interface Seen {
 	loose: number;
 }
 
+/** The traveller's thanks in the village, frame by frame. */
+interface Thanks {
+	/** Frames with the words up. */
+	frames: number;
+	/** Of those, the ones with the words over the heir. */
+	over: number;
+}
+
 /** The scene takes two seconds of play. A busy machine that draws in software needs many more for it. */
 const SLOW = 30_000;
 
@@ -74,18 +82,30 @@ test('a tree in front of the kneeling heir fades, and the thanks in the village 
 	await expect.poll(async () => (await kneel()).ended, { timeout: SLOW, message: 'the scene ended' }).toBe(true);
 	expect(await kneel()).toMatchObject({ faded: true, loose: 0 });
 
+	// The thanks are up for a few seconds only, so the page notes their frames too.
 	await page.evaluate(() => {
 		const g = window.__game as unknown as Hook;
+		const seen: Thanks = { frames: 0, over: 0 };
+		(window as unknown as { __thanks: Thanks }).__thanks = seen;
+		const look = () => {
+			const bark = [...document.querySelectorAll('.hud-bark')].find((e) => e.textContent!.includes('stopped for me'));
+			const box = bark?.getBoundingClientRect();
+			const [heir] = g.hud.bodies;
+			if (box && box.width > 0 && heir) {
+				seen.frames++;
+				const face = heir.top + (heir.bottom - heir.top) / 3;
+				if (box.left < heir.right && heir.left < box.right && box.top < heir.bottom && face < box.bottom) seen.over++;
+			}
+			requestAnimationFrame(look);
+		};
 		g.ctx.kingdom.update((s) => void s.generation++);
 		g.do('enterRoom', 'village');
+		look();
 	});
 	await standBy(page, 2, -0.6);
-	const thanks = page.locator('.hud-bark', { hasText: 'stopped for me' });
-	await expect(thanks).toBeVisible();
-	const box = (await thanks.boundingBox())!;
-	const heir = await page.evaluate(() => (window.__game as unknown as Hook).hud.bodies[0]!);
-	const third = (heir.bottom - heir.top) / 3;
-	expect(box.x < heir.right && heir.left < box.x + box.width && box.y < heir.bottom && heir.top + third < box.y + box.height, 'over the heir').toBe(false);
+	const thanks = () => page.evaluate(() => (window as unknown as { __thanks: Thanks }).__thanks);
+	await expect.poll(async () => (await thanks()).frames, { timeout: SLOW, message: 'frames with the thanks up' }).toBeGreaterThan(2);
+	expect((await thanks()).over, 'frames with the thanks over the heir').toBe(0);
 });
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {

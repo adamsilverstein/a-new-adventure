@@ -1,6 +1,6 @@
 import { dangerLevel } from '@core/danger';
 import type { RunState } from '@core/entities';
-import type { KingdomSave } from '@core/kingdom';
+import { lyingRelics, type KingdomSave } from '@core/kingdom';
 import { t } from '@core/strings';
 import type { RoomId } from '@core/types';
 import type { RoomDef } from '../world/rooms';
@@ -45,7 +45,7 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 			f.lastRoomDeaths = (f[`deaths:${last.roomId}`] as number | undefined) ?? 0;
 			f.lastRoomDeathsWord = countWord(f.lastRoomDeaths);
 			f.lastAreaDeaths = deaths.filter((h) => h.roomId && (rooms[h.roomId]?.area ?? 'village') === f.lastArea).length;
-			if (save.relics.some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
+			if (lyingRelics(save).some((r) => r.roomId === last.roomId && r.generation === last.generation)) f.lastRelicWaiting = true;
 		}
 		const lastFound = last.finds?.[last.finds.length - 1];
 		if (lastFound) f.lastFound = lastFound;
@@ -97,10 +97,11 @@ export function buildFacts(save: Readonly<KingdomSave>, rooms: Readonly<Record<R
 	f.changedThisGeneration = changedNow;
 	f.roomsVisited = visited;
 
-	// Relics left where heirs fell.
-	f.relics = save.relics.length;
-	f.relicCoins = save.relics.reduce((sum, r) => sum + r.coins, 0);
-	for (const r of save.relics) f[`relic:${r.roomId}`] = true;
+	// Relics left where heirs fell. The one an enemy carries lies nowhere (#638).
+	const lying = lyingRelics(save);
+	f.relics = lying.length;
+	f.relicCoins = lying.reduce((sum, r) => sum + r.coins, 0);
+	for (const r of lying) f[`relic:${r.roomId}`] = true;
 
 	// Magic: copies owned per item, from every find.
 	f.items = save.items.length;

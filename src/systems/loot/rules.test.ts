@@ -1,7 +1,7 @@
 import type { Relic } from '@core/kingdom';
 import { Rng } from '@core/rng';
 import { describe, expect, it } from 'vitest';
-import { addRelic, canSpend, clampToRoom, inMagnetRange, pullStep, relicFromCarried, relicPayout, spillAmount, splitValue, sprayVelocity, uniqueRelicId } from './rules';
+import { addRelic, canSpend, clampToRoom, inMagnetRange, pullStep, relicFromCarried, relicPayout, spillAmount, splitValue, sprayVelocity, uniqueRelicId, overThrown } from './rules';
 import { MAGNET, MAX_COINS_PER_DROP } from './tuning';
 
 const sum = (xs: number[]) => xs.reduce((a, b) => a + b, 0);
@@ -140,5 +140,15 @@ describe('relicPayout', () => {
 	it('never pays less than the relic held', () => {
 		expect(relicPayout(10, 0.5)).toBe(10);
 		expect(relicPayout(3, Number.NaN)).toBe(3);
+	});
+});
+
+describe('overThrown', () => {
+	it('is over the further up the screen of where the body stood and where the blow throws it (#638)', () => {
+		// Struck from below: it flies up the screen, and the line has to clear it there.
+		expect(overThrown({ x: 0, z: 0 }, { x: 0, z: 2 }).z).toBeCloseTo(-2.1);
+		// From above it flies down, and the line stays over where it stood.
+		expect(overThrown({ x: 0, z: 0 }, { x: 0, z: -2 }).z).toBe(0);
+		expect(overThrown({ x: 1, z: 1 }, { x: 1, z: 1 })).toMatchObject({ x: 1, z: 1 });
 	});
 });

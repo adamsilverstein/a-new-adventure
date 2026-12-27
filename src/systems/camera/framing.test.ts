@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { clampToRoom, groundHalfExtents, lookAhead, RIG, rigOffset } from './framing';
+import { clampToRoom, groundHalfExtents, lensClear, lookAhead, RIG, rigOffset } from './framing';
 
 describe('camera framing', () => {
 	it('sits above and south of the target at the rig distance', () => {
@@ -35,5 +35,20 @@ describe('camera framing', () => {
 	it('leads along velocity, capped', () => {
 		expect(lookAhead({ x: 5, z: 0 }).x).toBeCloseTo(0.6);
 		expect(Math.hypot(lookAhead({ x: 100, z: 100 }).x, lookAhead({ x: 100, z: 100 }).z)).toBeCloseTo(1.2);
+	});
+});
+
+describe('lensClear', () => {
+	it('clears the lens of a low shot, and leaves the ground at the foot of the picture', () => {
+		for (const [distance, pitchDeg] of [[7.4, 12], [10.7, 9], [19, 12]] as const) {
+			const height = 0.75 + distance * Math.sin((pitchDeg * Math.PI) / 180);
+			const ground = (height / Math.sin(((pitchDeg + 20) * Math.PI) / 180)) * Math.cos((20 * Math.PI) / 180);
+			expect(lensClear(height, pitchDeg)).toBeGreaterThan(1.5);
+			expect(lensClear(height, pitchDeg)).toBeLessThan(ground);
+		}
+	});
+
+	it('is nothing from above, where the heads of trees belong in the picture', () => {
+		expect(lensClear(13, 52)).toBe(0);
 	});
 });

@@ -155,6 +155,12 @@ const LINES: Record<RoomId, Record<string, readonly [Rank, string]>> = {
 const lineKey = (roomId: RoomId, stateId: string): string => `note.short.${roomId}.${stateId}`;
 
 export const SHORT_STRINGS: Record<string, string> = {
+	// How an heir fell, when the enemy that did it has their cape (#638). In place of `note.died`.
+	'note.short.grudge': '{name} got me in the {room}.',
+	// After it, where there is room.
+	'note.short.cape': 'It has my cape.',
+	// Where there is no room for the place either.
+	'note.short.grudge.bare': '{name} got me.',
 	'note.short.home': 'I came home. Keep the shield.',
 	'note.short.seal.seal-stone': 'I broke the forest seal. The village waystone takes you there now.',
 	'note.short.seal.river-seal': 'I broke the river seal. The castle gate is still shut.',
@@ -172,6 +178,8 @@ export interface LetterFacts {
 	/** Where they fell; null when they came home. */
 	fellIn: RoomId | null;
 	home?: boolean;
+	/** The enemy that felled them and has their cape (#638). */
+	thief?: string;
 	/** The rooms their deeds changed. */
 	changes?: readonly RoomChange[];
 	/** The river's turn, only the rooms the family has seen: the others are never named (#212). */
@@ -186,8 +194,9 @@ export interface LetterFacts {
  * The letter as play shows it (#634): how its writer's life ended, then the one change that matters most to whoever
  * sets out next. The whole letter (`heirNote`) is kept for the Family tab.
  */
-export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false, changes = [], turn = [], seals = [], stashes = [], generation = 0 }: LetterFacts): string {
-	const news: { rank: Rank; text: string }[] = [];
+export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false, changes = [], turn = [], seals = [], stashes = [], generation = 0, thief }: LetterFacts): string {
+	/** `here`: about the room they fell in, which the line leaves to the opening to name. */
+	const news: { rank: Rank; text: string; here?: boolean }[] = [];
 	const closed = stashes.filter((s) => !s.opened);
 	for (const s of closed) if (s.opensFrom === generation + 1) news.push({ rank: 'open', text: t('note.short.stash.ready', { name: s.hiddenBy.name, room: roomName(rooms, s.roomId) }) });
 	for (const id of seals) {
@@ -198,12 +207,19 @@ export function shortNote(rooms: Record<RoomId, RoomDef>, { fellIn, home = false
 		const key = lineKey(change.roomId, change.stateId);
 		const line = t(key);
 		if (line === key) news.push({ rank: 'rest', text: changeLine(rooms, change) });
-		else news.push({ rank: LINES[change.roomId]![change.stateId]![0], text: change.roomId === fellIn ? line : t('letter.elsewhere', { room: roomName(rooms, change.roomId), line: line[0]!.toLowerCase() + line.slice(1) }) });
+		else news.push({ rank: LINES[change.roomId]![change.stateId]![0], here: change.roomId === fellIn, text: change.roomId === fellIn ? line : t('letter.elsewhere', { room: roomName(rooms, change.roomId), line: line[0]!.toLowerCase() + line.slice(1) }) });
 	}
 	for (const s of closed) if (s.hiddenBy.generation === generation) news.push({ rank: 'rest', text: t('note.short.stash.hidden', { room: roomName(rooms, s.roomId) }) });
 	const best = RANKS.map((rank) => news.find((n) => n.rank === rank)).find((n) => n);
-	const ending = home ? t('note.short.home') : fellIn ? t('note.died', { room: roomName(rooms, fellIn) }) : '';
-	return [ending, best?.text ?? t('note.short.none')].filter(Boolean).join(' ');
+	const told = best?.text ?? t('note.short.none');
+	const note = (...parts: string[]) => parts.filter(Boolean).join(' ');
+	if (home || !fellIn) return note(home ? t('note.short.home') : '', told);
+	const room = roomName(rooms, fellIn);
+	if (!thief) return note(t('note.died', { room }), told);
+	// Its name matters most, then the news, then the place. The cape can be seen on it.
+	const felled = t('note.short.grudge', { name: thief, room });
+	const fits = [note(felled, t('note.short.cape'), told), note(felled, told)].find((text) => text.split(/\s+/).length <= SHORT_NOTE_WORDS);
+	return fits ?? note(best?.here ? felled : t('note.short.grudge.bare', { name: thief }), told);
 }
 
 /** A letter saved before the short one was written with it (and the founder's, which is short already): its opening sentences, as many as fit. */

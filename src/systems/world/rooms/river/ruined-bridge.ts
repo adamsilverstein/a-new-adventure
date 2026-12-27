@@ -73,7 +73,8 @@ const fallen = deriveState(base, {
 		{ id: 'rail-e-s', kind: 'wall', x: 2.65, z: 6.7, w: 0.3, d: 8.6, h: 1 },
 		{ id: 'fallen-log-s', kind: 'rubble', x: 0, z: 2.6, w: 5.6, d: 0.5, h: 0.45 },
 		// The river runs through where the span was, round two stumps of its piers.
-		{ id: 'span-river', kind: 'water', x: 0, z: -2.65, w: 5, d: 10.5 },
+		// As wide as the rails were, so no strip of dry floor is left between it and the river (#688).
+		{ id: 'span-river', kind: 'water', x: 0, z: -2.65, w: 5.6, d: 10.5 },
 		{ id: 'stump-pier-1', kind: 'pillar', x: -1.2, z: -1, w: 0.7, d: 0.7, h: 0.8 },
 		{ id: 'stump-pier-2', kind: 'pillar', x: 1.3, z: -5.2, w: 0.7, d: 0.7, h: 0.6 },
 		// The north end's stub, seen across the water.

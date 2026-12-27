@@ -23,6 +23,8 @@ export interface View {
 export interface Stage {
 	/** Height the ground is drawn at, 0 off the bed and on the jetty. */
 	ground(x: number, z: number): number;
+	/** Where the far bank rises out of the bed, z. Too steep and wet to climb. */
+	foot(x: number): number;
 	/** Height of the crest at z. */
 	crest(z: number): number;
 	/** Every one of its shaders has been drawn once. */
@@ -257,6 +259,7 @@ export function createStage(ctx: GameContext, art: typeof EbbArt, room: EbbRoom,
 
 	return {
 		ground,
+		foot: bank.foot,
 		crest: (z) => wave.height(z),
 		get warm() {
 			return warming === 0;

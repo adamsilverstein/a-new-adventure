@@ -58,11 +58,14 @@ export const EBB = {
 	/** Coins thrown down the bed as the chest opens, on top of its own, and those lying there from the start. */
 	thrown: 8,
 	strewn: 8,
-	/** The richest of it rides on the wave: so many times it throws this much up ahead of its crest, this often, to land this many metres in front. For an heir who dares to run before it. */
+	/** The richest of it rides on the wave: so many times it throws this much up ahead of its crest, this often, to land by an heir who dares to stay down there, or this many metres in front of it if nobody does. */
 	flung: 5,
 	bold: 3,
 	flingEvery: 0.36,
 	ahead: 9,
+	/** Seconds it is in the air, and the furthest it is thrown, metres. */
+	flies: 1.1,
+	furthest: 17,
 	/** The gold stops short of here, metres from the bed's west end: past it a willow leans over the bank, and the way out can't be seen. */
 	shy: 4.2,
 	/** A close escape: seconds since the heir got out as the crest comes this near them along the bank, metres, and how far up it they may be. */

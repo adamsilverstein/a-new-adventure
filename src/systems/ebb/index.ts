@@ -10,6 +10,7 @@ import type { RoomId, RoomStateId } from '@core/types';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import { type Group, Mesh } from 'three';
 import { arrival, ROOMS } from '../world/rooms';
+import { beyond, blocked, Climb, CLIMB } from './climb';
 import { caught, crestAt, due, EBB, EBB_ROOMS, EbbClock, type EbbSlice, onBed, type Phase, reachOf, strandedAt, toll, washedTo } from './rules';
 import { createStage, type Stage } from './stage';
 
@@ -23,6 +24,10 @@ interface Ebb {
 	hurt: boolean;
 	/** The heir is in the water, on the way to the bank. */
 	carry: { from: { x: number; z: number }; to: { x: number; z: number }; t: number; hurts: boolean } | null;
+	/** On the way over something that stands between them and the bank. */
+	climb: Climb | null;
+	/** Steps the heir has pushed at it. */
+	pushed: number;
 	/** Seconds to the next tremor. */
 	tremor: number;
 	/** Times the wave has thrown gold up ahead of it, and seconds to the next. */
@@ -71,7 +76,7 @@ export function createEbbSystem(): GameSystem {
 	const slice = () => ctx.kingdom.slice<EbbSlice>('ebb', () => ({ last: null, seen: {} }));
 	const heir = () => ctx.entities.player;
 	const health = () => ctx.entities.damageables.get('player')?.health ?? 0;
-	const held = () => card || cinematics.size > 0 || (!heir()?.controllable && !ebb?.carry);
+	const held = () => card || cinematics.size > 0 || (!heir()?.controllable && !ebb?.carry && !ebb?.climb);
 
 	function say(id: string, durationMs = 2600): void {
 		const p = heir()?.position;
@@ -92,7 +97,7 @@ export function createEbbSystem(): GameSystem {
 	function begin({ roomId, stateId }: NonNullable<typeof armed>): void {
 		armed = null;
 		const { generation } = ctx.kingdom.get();
-		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
+		ebb = { roomId, stateId, clock: new EbbClock(reachOf(roomId, stateId)!), opened: false, hurt: false, carry: null, climb: null, pushed: 0, tremor: 0, flung: 0, fling: 0, out: Infinity, slow: null };
 		slice().last = generation;
 		// Saved now, so a reload in the middle of it isn't a second one.
 		ctx.kingdom.save();
@@ -109,6 +114,12 @@ export function createEbbSystem(): GameSystem {
 				rapier.ColliderDesc.cuboid(hx, 0.6, hz).setTranslation(at.x, 0.6, at.z).setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) }).setCollisionGroups(groups(Layer.static, 0xffff)),
 			);
 		bodies = [solid(2.6, 0.7, wreck, 0.14), solid(0.5, 0.35, chest, -0.25)];
+		// The far bank is a wall of wet mud: standing up on it would look safe, and isn't.
+		const { x0, x1, z0 } = e.clock.reach;
+		for (let x = x0 + 0.25; x < x1; x += 0.5) {
+			const half = (stage!.foot(x) - z0 + 1) / 2;
+			bodies.push(solid(0.25, half, { x, z: z0 - 1 + half }, 0));
+		}
 		ctx.entities.ground = stage!.ground;
 		ctx.bus.emit('river:drained', { roomId: e.roomId, drained: true });
 		const at = { x: chest.x, y: 0, z: chest.z };
@@ -146,11 +157,11 @@ export function createEbbSystem(): GameSystem {
 		return Array.from({ length: n }, (_, i) => ({
 			position: { x: from.x, y: 0.9, z: from.z },
 			value: 2,
-			to: { x: from.x - 1.6 + ((x0 + EBB.shy - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(0.9, 2.2) },
+			to: { x: from.x - 1.6 + ((x0 + EBB.shy - from.x + 1.6) * i) / (n - 1), z: z0 + rng.range(1.5, 2.6) },
 		}));
 	}
 
-	/** The rest rides on the wave, which throws it up and out in front as it comes: the best of it goes to whoever runs just ahead. */
+	/** The rest rides on the wave, which throws it up and out in front as it comes: the best of it goes to whoever is still down there. */
 	function fling(e: Ebb, dt: number): void {
 		if (!e.opened || e.flung >= EBB.flung) return;
 		e.fling -= dt;
@@ -160,7 +171,10 @@ export function createEbbSystem(): GameSystem {
 		const rng = new Rng(ctx.kingdom.get().seed + 590 + e.flung++);
 		const z = reach.z0 + rng.range(1.2, 2.4);
 		const x = crestAt(e.clock.head(), z, reach);
-		const to = { x: Math.max(reach.x0 + EBB.shy, x - EBB.ahead), z };
+		// To where a heir on the bed will be when it lands, running or not.
+		const p = heir();
+		const lands = p && onBed(p.position, reach) ? p.position.x + Math.min(0, p.velocity.x) * EBB.flies : x - EBB.ahead;
+		const to = { x: Math.max(reach.x0 + EBB.shy, x - EBB.furthest, Math.min(x - 2.5, lands)), z };
 		if (to.x > x - 2) return;
 		ctx.bus.emit('loot:strew', { sourceId: WAVE_ID, piles: [{ position: { x: x - 0.4, y: 2.3, z }, value: EBB.bold, to }], settle: 0.45 });
 	}
@@ -170,7 +184,7 @@ export function createEbbSystem(): GameSystem {
 		const { phase, reach } = e.clock;
 		if (phase === 'hush' || phase === 'settle') return null;
 		const z = (reach.z0 + reach.z1) / 2 + 0.9;
-		const view = (pitchDeg: number, distance: number, lead: number, beside: View['beside'] = null): View => ({ ...(prefersReducedMotion() ? { pitchDeg: 52, distance: 16.5 } : { pitchDeg, distance }), lead, z, beside });
+		const view = (pitchDeg: number, distance: number, lead: number, beside: View['beside'] = null): View => ({ ...(prefersReducedMotion() ? { pitchDeg: 52, distance: 16.5 } : { pitchDeg, distance }), lead, z, beside, ahead: 0.55 });
 		if (phase === 'draw' || phase === 'open') return view(41, 13, 0);
 		const crest = Math.max(reach.x0, Math.min(reach.x1 - 0.5, e.clock.head() + EBB.lag / 2));
 		const first = phase === 'roar' || e.clock.t < EBB.rear;
@@ -198,11 +212,11 @@ export function createEbbSystem(): GameSystem {
 
 	function end(won: boolean): void {
 		if (!ebb) return;
-		const { roomId, carry } = ebb;
+		const { roomId, carry, climb } = ebb;
 		cover();
 		ebb = null;
 		const p = heir();
-		if (carry && p && health() > 0) p.controllable = true;
+		if ((carry || climb) && p && health() > 0) p.controllable = true;
 		ctx.bus.emit('surprise:ended', { event: 'ebb', roomId, generation: ctx.kingdom.get().generation, won });
 	}
 
@@ -217,7 +231,8 @@ export function createEbbSystem(): GameSystem {
 			ctx.bus.emit('fx:sound', { cue: 'river-seal-crack', ...sounds(0, mid, 0.8) });
 		} else if (phase === 'roar') {
 			ctx.entities.hurried = true;
-			say('ebb.roar', 2200);
+			const p = heir()?.position;
+			say(p && onBed(p, reach, 0.3) ? 'ebb.roar' : 'ebb.roar.lawn', 2200);
 			ctx.bus.emit('fx:sound', { cue: 'boom', ...sounds(reach.x1, mid, 0.8) });
 			ctx.bus.emit('fx:rumble', { strong: 0.3, weak: 0.6, durationMs: EBB.roar * 1000 });
 		} else if (phase === 'wave') {
@@ -232,11 +247,43 @@ export function createEbbSystem(): GameSystem {
 		}
 	}
 
+	/** Hold on towards the bank and nothing that stands in the way stops the heir: they go over it. The wave can't have them once they are on their way up. */
+	function climbing(e: Ebb, dt: number): boolean {
+		const p = heir()!;
+		if (!e.climb) {
+			const { reach, phase } = e.clock;
+			const push = ctx.input.move().y > 0.35 && p.velocity.z < 1 && !p.dashing && onBed(p.position, reach);
+			e.pushed = push ? e.pushed + 1 : 0;
+			// Whoever stood in the shallows over there as the water went comes down off the face.
+			const perched = onBed(p.position, reach) && p.position.z < stage!.foot(p.position.x) + 0.15;
+			if (!perched && (e.pushed < (phase === 'roar' || phase === 'wave' ? CLIMB.pressed : CLIMB.unhurried) || !blocked(ctx, p.position))) return false;
+			const to = beyond(ctx, p.position, reach, ROOMS[e.roomId]!.size.width / 2);
+			if (!to) return false;
+			e.climb = new Climb({ x: p.position.x, z: p.position.z }, to);
+			e.pushed = 0;
+			p.controllable = false;
+		}
+		const { from, to } = e.climb;
+		const at = e.climb.step(dt);
+		p.teleport({ x: at.x, y: 0, z: at.z });
+		const ground = (s: { x: number; z: number }) => stage?.ground(s.x, s.z) ?? 0;
+		p.lift = ground(from) + (ground(to) - ground(from)) * at.k + at.up;
+		p.facing.set(to.x - from.x, 0, to.z - from.z).normalize();
+		// Their legs keep going.
+		p.velocity.copy(p.facing).multiplyScalar(CLIMB.speed);
+		if (at.done) {
+			e.climb = null;
+			p.controllable = true;
+		}
+		return true;
+	}
+
 	function seize(e: Ebb): void {
 		const p = heir()!;
 		const from = { x: p.position.x, z: p.position.z };
 		e.carry = { from, to: washedTo(from, e.roomId, e.stateId), t: 0, hurts: !e.hurt };
 		e.hurt = true;
+		e.climb = null;
 		p.controllable = false;
 		stage?.splash(from.x, 1, from.z, 1.6);
 		ctx.bus.emit('fx:sound', { cue: 'troll-fall', ...sounds(from.x, from.z, 0.8) });
@@ -278,7 +325,7 @@ export function createEbbSystem(): GameSystem {
 		const head = clock.head();
 		ctx.entities.view = frame(e);
 		if (e.carry) return carried(e, dt);
-		p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
+		if (!climbing(e, dt)) p.lift = stage?.ground(p.position.x, p.position.z) ?? 0;
 		if (clock.phase === 'roar' || clock.phase === 'wave') {
 			// The ground shakes harder the nearer it is.
 			e.tremor -= dt;
@@ -292,7 +339,7 @@ export function createEbbSystem(): GameSystem {
 		const { x0, x1, z0, z1 } = clock.reach;
 		ctx.bus.emit('loot:wash', { x0: Math.max(x0, head + EBB.lag), x1, z0, z1: z1 - 0.2 });
 		fling(e, dt);
-		if (caught(p.position, head, clock.reach)) return seize(e);
+		if (!(e.climb && !onBed(e.climb.to, clock.reach)) && caught(p.position, head, clock.reach)) return seize(e);
 		escape(e, dt);
 	}
 
@@ -372,7 +419,8 @@ export function createEbbSystem(): GameSystem {
 			ctx = c;
 			registerStrings({
 				'ebb.quiet': 'The river has gone quiet.',
-				'ebb.roar': 'It is coming back. Run.',
+				'ebb.roar': 'It is coming back. Get to the bank!',
+				'ebb.roar.lawn': 'It is coming back.',
 				'ebb.took': 'The river takes back its bed, but not its gold.',
 				'ebb.back': 'The river has come back.',
 			});
@@ -422,6 +470,7 @@ export function createEbbSystem(): GameSystem {
 				hurt: ebb?.hurt ?? false,
 				close: ebb ? ebb.slow !== null : false,
 				carried: !!ebb?.carry,
+				climbing: !!ebb?.climb,
 				stage: stage?.stats() ?? null,
 				...slice(),
 			}));

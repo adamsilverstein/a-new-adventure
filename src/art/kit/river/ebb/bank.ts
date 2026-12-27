@@ -16,6 +16,8 @@ export interface FarBank {
 	group: Group;
 	/** Height of its face at a spot, or -Infinity in front of its foot. */
 	y(x: number, z: number): number;
+	/** Where its foot stands in the mud. */
+	foot(x: number): number;
 	dispose(): void;
 }
 
@@ -111,6 +113,7 @@ export function farBank(reach: EbbReach, floor: (x: number, z: number) => number
 	return {
 		group,
 		y,
+		foot,
 		dispose() {
 			geometry.dispose();
 			grown.geometry.dispose();

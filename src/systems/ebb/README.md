@@ -9,11 +9,11 @@ It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's 
 | `hush` | 1.3 | "The river has gone quiet." |
 | `draw` | 2.6 | The water runs off to the east. The wreck comes clear. The bed can be walked at once |
 | `open` | up to 9.5 | Coins lie along the bed, a chest by the wreck. Opening it throws gold down the bed and brings the roar in 0.3 s |
-| `roar` | 1.05 | "It is coming back. Run." Shaking, and spray from the east |
+| `roar` | 1.05 | "It is coming back. Get to the bank!", or only its first half to an heir on the lawn. Shaking, and spray from the east |
 | `wave` | about 4 | The crest crosses the bed at 7.4 m/s (the heir runs at 7), last along the near bank |
 | `settle` | 3.6 | The river as it was |
 
-**Fairness.** The way out is the near bank, open all along and 4.5 m away at most. `rules.test.ts` holds the time to reach it from every spot. Being caught carries the heir to open ground on the bank and costs a heart, once, and never the last half. It is an `enemy:attack` from `ebb:wave`, so the shield, the assists and the spill of coins all work as they do in a fight. The hit lands on the bank, so spilled coins do too.
+**Fairness.** The way out is the near bank, 4.5 m away at most. Holding on towards it always gets the heir out: whatever stands in the way, they climb over it (`climb.ts`), and the wave can't have them once they have begun. `tests/ebb-climb.test.ts` drives the real heir at the real colliders from every half metre of the bed, in every state of the room; `rules.test.ts` holds the time it takes. The far bank is a wall of mud nobody can stand on. The wave's gold comes down by whoever is still on the bed, running or not. Being caught carries the heir to open ground on the bank and costs a heart, once, and never the last half. It is an `enemy:attack` from `ebb:wave`, so the shield, the assists and the spill of coins all work as they do in a fight. The hit lands on the bank, so spilled coins do too.
 
 **Cut short.** Leaving, dying or a new run puts the river back at once. The life it happened in is saved as it starts, so a reload doesn't bring a second one. It runs on game time, so pause and hit-stop hold it.
 
@@ -21,7 +21,7 @@ It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's 
 |---|---|
 | Emits | `surprise:warned`, `surprise:started`, `surprise:ended` (`won`: never caught), `river:drained` (world/ makes gaps floor), `loot:strew`, `loot:wash`, `chest:opened` (`ebb-wreck`), `enemy:attack`, `bark:show`, `fx:*` |
 | Consumes | `surprise:started` from others, `room:entered`, `room:exited`, `player:died`, `cinematic:*`, `quality:changed`, `chest:opened` and `item:granted` (time to read) |
-| Writes | `ctx.entities.ground` (the bed's height), `PlayerHandle.lift`, `controllable` while the heir is in the wave, `kingdom.systems.ebb` |
+| Writes | `ctx.entities.ground` (the bed's height), `PlayerHandle.lift`, `controllable` while the heir is in the wave or climbing, `kingdom.systems.ebb` |
 | Debug | `__game.ebb`; `__game.do('armEbb')` readies it in this room, `__game.do('startEbb')` starts it |
 
 **Drawing** (`stage.ts`, `@art/kit/river/ebb`, loaded only when it may happen). `drawDown()` in the water shader lowers every surface in the room to one sloping plane, and `bedUnder()` tells it the bed's depth, so foam follows the true edge of the water as it falls. The wave is one sheet of under 1,200 points shaped on the CPU, so its shadow, its spray and the heir all follow one crest. The heir and coins stay on y 0 and are only drawn lower. The stage draws everything once, too small to see, when the room opens, so no shader is built during the event (`e2e/ebb.spec.ts`).

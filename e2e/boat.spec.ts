@@ -33,7 +33,7 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	page.on('pageerror', (e) => errors.push(e.message));
 	await bootGame(page, 'boat', 'renderer=none');
 	await byTheBoat(page);
-	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain("Row to the fisher's hut");
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the hut');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
 	await expect.poll(() => game(page, (g) => g.currentRoom)).toBe('fishers-hut');
@@ -42,7 +42,7 @@ test('Use rows the heir from the willow gate to the hut and back, and a press on
 	expect(there.z).toBeCloseTo(5, 0);
 
 	await game(page, (g) => g.ctx.entities.player.teleport({ x: 1.6, y: 0, z: 4.6 }));
-	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the willow gate');
+	await expect.poll(() => game(page, (g) => g.hud.interact)).toContain('Row to the gate');
 	await page.keyboard.press('KeyE');
 	await expect.poll(() => game(page, (g) => g.cinematic)).toBe('boat:row');
 	expect(await game(page, (g) => g.events.includes('cinematic:skipped'))).toBe(false);

@@ -19,8 +19,8 @@ export const ROW = {
 } as const;
 
 export const BOAT_STRINGS = {
-	'prompt.boat.fishers-hut': "Row to the fisher's hut",
-	'prompt.boat.willow-gate': 'Row to the willow gate',
+	'prompt.boat.fishers-hut': 'Row to the hut',
+	'prompt.boat.willow-gate': 'Row to the gate',
 	'boat.held': 'Not now. Not until they are beaten.',
 	'boat.pouch': 'The pouch lies on the way. Rowing would pass it by.',
 	'boat.cape': 'The cape is on the way. Rowing would pass it by.',

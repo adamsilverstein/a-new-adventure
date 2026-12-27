@@ -422,7 +422,7 @@ export function createLootSystem(): GameSystem {
 			bankFx.frame(realDt);
 			for (const marker of markers.values()) {
 				const near = !!heir && !heirDown && Math.hypot(heir.position.x - marker.relic.position.x, heir.position.z - marker.relic.position.z) < 6;
-				marker.frame(realDt, near);
+				marker.frame(realDt, near, ctx.time.fall.on);
 			}
 			floats.frame(realDt, ctx.camera);
 		},

@@ -465,7 +465,8 @@ test('an heir who falls on the bed lies on it dry, and the next one can reach wh
 			g.step(20);
 			const p = g.ctx.entities.player;
 			const e = g.ctx.entities as never as Fallen;
-			return { phase: g.ebb.phase, stood: g.ebb.t === at, bare: g.ctx.entities.ground !== null, lift: e.player.lift ?? 0, x: p.position.x, z: p.position.z, able: p.controllable, lies: lies as { x: number; z: number } | null };
+			const beam = g.ctx.scene.getObjectByName('loot:relic:beam') as { visible: boolean } | undefined;
+			return { beam: beam?.visible, phase: g.ebb.phase, stood: g.ebb.t === at, bare: g.ctx.entities.ground !== null, lift: e.player.lift ?? 0, x: p.position.x, z: p.position.z, able: p.controllable, lies: lies as { x: number; z: number } | null };
 		});
 
 	// Ahead of the wave: the event stands still, and they lie down on the mud.
@@ -473,7 +474,7 @@ test('an heir who falls on the bed lies on it dry, and the next one can reach wh
 	await put(page, -1, -5.3);
 	await playTo(page, 'wave');
 	const ahead = await fall();
-	expect(ahead).toMatchObject({ phase: 'wave', stood: true, bare: true, able: false });
+	expect(ahead).toMatchObject({ beam: false, phase: 'wave', stood: true, bare: true, able: false });
 	expect(ahead.z).toBeCloseTo(-5.3, 1);
 	expect(ahead.lift).toBeLessThan(-0.2);
 	// The bed is the river's again by then, so what they carried waits on the bank.
@@ -484,11 +485,14 @@ test('an heir who falls on the bed lies on it dry, and the next one can reach wh
 		g.do('clearEnemies');
 		const relic = (g as never as { ctx: { kingdom: { get(): { relics: { coins: number; position: { x: number; z: number } }[] } } } }).ctx.kingdom.get().relics[0]!;
 		const had = g.pouch;
+		const beam = (g.ctx.scene.getObjectByName('loot:relic:beam') as { visible: boolean }).visible;
 		g.ctx.entities.player.teleport({ x: relic.position.x, y: 0, z: relic.position.z + 1 });
 		// The pouch bursts open, and the coins come to them.
 		g.step(240);
-		return { falls: g.world.falls, more: g.pouch - had, coins: relic.coins };
+		return { beam, falls: g.world.falls, more: g.pouch - had, coins: relic.coins };
 	});
+	// Its light is for whoever comes looking, not for the fall.
+	expect(got.beam).toBe(true);
 	expect(got.falls).toBe(0);
 	expect(got.coins).toBeGreaterThanOrEqual(7);
 	expect(got.more).toBeGreaterThanOrEqual(got.coins);

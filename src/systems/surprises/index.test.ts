@@ -9,7 +9,7 @@ import { KingdomStore } from '@core/kingdom';
 import { MemoryStorage } from '@core/storage';
 import { createSurprisesSystem } from '.';
 import { ROOMS, arrival } from '../world/rooms';
-import { SURPRISE, roomsBefore } from './rules';
+import { SURPRISE, roomsBefore, type SurprisesSlice } from './rules';
 
 /** As in player/tuning.ts. */
 const RUN_SPEED = 7;
@@ -96,6 +96,8 @@ describe('an ambush', () => {
 		expect(again.log).toEqual([]);
 
 		again.kingdom.update((s) => void s.generation++);
+		// As if a traveller had sat there: an ambush never follows an ambush.
+		again.kingdom.slice<SurprisesSlice>('surprises', () => ({ generation: 0, rooms: 0, done: false, last: null })).last!.event = 'traveller';
 		const { seed, generation } = again.kingdom.get();
 		for (let i = 0; i < roomsBefore(seed, generation) + 3; i++) {
 			again.enter('mushroom-ring');

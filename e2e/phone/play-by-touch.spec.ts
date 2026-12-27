@@ -16,7 +16,7 @@ type Hook = {
 	story: { shown: { speaker: string | null }[] };
 	touch: { shown: boolean; use: boolean; stick: { down: boolean } };
 	hud: { card: boolean };
-	ctx: { input: { device: string }; entities: { player: { controllable: boolean } | null } };
+	ctx: { input: { device: string }; entities: { hurried: boolean; player: { controllable: boolean } | null } };
 };
 const game = <T>(page: Page, fn: (g: Hook) => T) => page.evaluate(`(${fn.toString()})(window.__game)`) as Promise<T>;
 const count = (page: Page, type: string) => page.evaluate((t) => (window.__game as unknown as Hook).bus.log.filter((e) => e.type === t).length, type);
@@ -71,6 +71,11 @@ test('a first session by touch: the card, the stick, Attack, Dash, Use on Old Ma
 	expect(await game(page, (g) => g.touch.stick.down)).toBe(false);
 
 	// Use shows once someone is in reach, and a tap on it is a word with Old Maren.
+	await expect.poll(() => game(page, (g) => g.touch.use)).toBe(true);
+	// But not while there is something more pressing, such as the river coming back (#588).
+	await game(page, (g) => void (g.ctx.entities.hurried = true));
+	await expect.poll(() => game(page, (g) => g.touch.use)).toBe(false);
+	await game(page, (g) => void (g.ctx.entities.hurried = false));
 	await expect.poll(() => game(page, (g) => g.touch.use)).toBe(true);
 	const said = await game(page, (g) => g.story.shown.length);
 	await fingers.tap(2, await centre(page, button('interact')));

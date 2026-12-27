@@ -8,15 +8,18 @@ import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
+import { groups, Layer } from '@core/physics';
 import type { RoomId, RoomStateId } from '@core/types';
+import type RAPIER from '@dimforge/rapier3d-compat';
 import { buildRoom, type BuiltRoom } from './build';
 import { createReveal, revealSpots } from './glint';
-import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inward, nearDoorway } from './geometry';
+import { arrivalPoint, clearOfArrival, doorPosition, inDoorway, inRect, inward, nearDoorway } from './geometry';
 import { applyPalette, createMaterials } from './materials';
 import { PitTracker } from './pits';
 import { plankBreakCue } from './planks';
 import { atCastleGate, barredLine } from './barred-lines';
 import { clearFade } from './fade';
+import { Footfalls } from './footfalls';
 import { INDOOR_ROOMS } from './indoors';
 import { lightRoom, type RoomLights } from './lamps';
 import { KEY_LIGHTS, wildness } from './wildness';
@@ -27,6 +30,8 @@ import { canTravel, dueToLight, isLit, WAYSTONES, type WaystoneDef } from './way
 const BARRED_REPEAT = 2.5;
 /** Seconds between the rings a wader leaves on the water. */
 const WADE_EVERY = 0.4;
+/** How strong the rings are where a foot comes down at full stride. */
+const KICK_RINGS = 1.1;
 /** How far round the heir the grass leans in before a surprise, metres. */
 const LEAN_REACH = 9;
 /** Milliseconds a frame spends on the ground of the rooms next door, once this one is settled. */
@@ -62,8 +67,11 @@ export function createWorldSystem(): GameSystem {
 	let fade = 0;
 	/** Game time a barred door last answered. */
 	let barredAt = -Infinity;
-	/** An ambush holds the doors (`doors:shut`). */
+	/** Something holds the doors (`doors:shut`), and the line they answer with meanwhile. */
 	let held = false;
+	let heldLine = 'door.held';
+	/** The river here has run out (#588): a level floor over every gap, so coins lie on its bed. */
+	let bedFloor: RAPIER.Collider[] | null = null;
 	let fadeEl: HTMLDivElement | null = null;
 	/** Planks a spec placed with the `placePlank` debug action, until the river rooms have their own. */
 	const devPlanks = new Map<RoomId, BlockDef[]>();
@@ -88,6 +96,7 @@ export function createWorldSystem(): GameSystem {
 	/** The quality step last heard (#460): grass thins with it. */
 	let quality = 0;
 	/** Where the heir was last frame, for the way it leans the grass. */
+	const footfalls = new Footfalls();
 	let heirWas: { x: number; z: number } | null = null;
 	/** Seconds until waders leave their next rings. */
 	let wading = 0;
@@ -125,7 +134,10 @@ export function createWorldSystem(): GameSystem {
 		if (!def) throw new Error(`Unknown room ${roomId}`);
 		const fromRoomId = newRun ? null : (room?.id ?? null);
 		const transition = built !== null;
-		if (room) ctx.bus.emit('room:exited', { roomId: room.id });
+		if (room) {
+			ctx.bus.emit('room:exited', { roomId: room.id });
+			drain(room.id, false);
+		}
 		built?.dispose();
 		clippings?.clear();
 		const record = ctx.kingdom.room(roomId);
@@ -146,7 +158,7 @@ export function createWorldSystem(): GameSystem {
 				viaDoor,
 				river,
 				clippings,
-				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on,
+				inCinematic: () => cinematics.size > 0 || ctx.time.fall.on || !!ctx.camera.userData.viewing,
 				choosing: () => choosing,
 				onBarred: barred,
 				waystoneLit: (id) => isLit(ctx.kingdom.get(), id),
@@ -169,7 +181,7 @@ export function createWorldSystem(): GameSystem {
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
-		record.visited = true;
+		ctx.kingdom.visit(roomId);
 		ctx.entities.currentRoomId = roomId;
 		ctx.entities.dry = built.dry;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
@@ -248,7 +260,8 @@ export function createWorldSystem(): GameSystem {
 		if (heir) {
 			const { x, z } = heir.position;
 			const was = heirWas ?? { x, z };
-			stand(x, z, 0.35, (x - was.x) / dt, (z - was.z) / dt, null);
+			// At full stride they part more of it.
+			stand(x, z, reducedMotion ? 0.35 : 0.35 + 0.3 * (heir.stride ?? 0), (x - was.x) / dt, (z - was.z) / dt, null);
 			if (heir.dashing) {
 				const len = Math.hypot(x - was.x, z - was.z);
 				if (len > 0.01) living?.dash(was, { x, z }, { x: (x - was.x) / len, z: (z - was.z) / len });
@@ -272,6 +285,16 @@ export function createWorldSystem(): GameSystem {
 			wading = WADE_EVERY;
 			for (const b of bodies) stream.touch(b.x, b.z, b.r);
 		}
+	}
+
+	/** At full stride the heir's feet raise a little dust, or rings where they wade. juice/ draws the dust. */
+	function kickUp(): void {
+		const heir = ctx.entities.player;
+		if (!heir) return;
+		footfalls.step(heir.position, reducedMotion ? 0 : (heir.stride ?? 0), (x, z) => {
+			if (built?.stream?.wet(x, z)) built.stream.touch(x, z, KICK_RINGS);
+			else ctx.bus.emit('fx:puff', { position: { x, y: 0.12, z }, strength: 1, kick: true });
+		});
 	}
 
 	/** The grass leaning in on the heir before a surprise, and the seconds left of it. */
@@ -329,12 +352,12 @@ export function createWorldSystem(): GameSystem {
 		const door = room.doors.find((d) => d.id === doorId);
 		if (!door) return;
 		const sealed = built?.doors.find((d) => d.def.id === doorId)?.sealed === true;
-		// A door its own room bars says so even now: that bar stays when the fight is over.
+		// A door its own room bars says so even now: that bar stays when this is over.
 		const slammed = held && !ROOMS[room.id]?.states[ctx.kingdom.room(room.id).stateId]?.blockedDoors?.includes(doorId);
 		barredAt = ctx.time.elapsed;
 		const p = doorPosition(room, door);
 		ctx.bus.emit('fx:sound', { cue: 'blocked', position: { x: p.x, y: 1, z: p.z } });
-		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? 'door.held' : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
+		ctx.bus.emit('bark:show', { id: 'door-blocked', text: t(sealed ? 'door.sealed' : slammed ? heldLine : barredLine(ROOMS, room.id, doorId, (id) => ctx.kingdom.get().rooms[id]?.stateId ?? 'base')), speaker: null, position: { x: p.x, y: 2.4, z: p.z }, durationMs: 2200, channel: 'bark' });
 	}
 
 	/** True while the player steers towards `door`'s wall: a knockback alone never counts. */
@@ -371,7 +394,26 @@ export function createWorldSystem(): GameSystem {
 		ctx.bus.emit('bark:show', { id: 'castle-gate', text: t('gate.castle'), speaker: null, position: { x: gate.x, y: 2.4, z: gate.z }, durationMs: GATE_LINE_MS, channel: 'bark' });
 	}
 
+	/** Let the heir walk the bed of a river that has run out, or give it its depth back. */
+	function drain(roomId: RoomId, drained: boolean): void {
+		if (!built || room?.id !== roomId || drained === (bedFloor !== null)) return;
+		const { rapier, world } = ctx.physics;
+		// A bare bed is as good to lie on as the bank: the river stays away until the next heir (#588).
+		const floor = { x: 0, z: 0, w: room.size.width, d: room.size.depth };
+		ctx.entities.dry = drained ? (x, z) => inRect({ x, z }, floor) : built.dry;
+		if (drained) {
+			bedFloor = built.gaps.map((g) => world.createCollider(rapier.ColliderDesc.cuboid(g.w / 2, 0.25, g.d / 2).setTranslation(g.x, -0.25, g.z).setCollisionGroups(groups(Layer.static, 0xffff))));
+			return;
+		}
+		for (const c of bedFloor!) world.removeCollider(c, false);
+		bedFloor = null;
+		// They crossed the gaps on foot, so the last safe spot is wherever they are now.
+		const p = ctx.entities.player?.position;
+		if (p && !built.gaps.some((g) => inRect(p, g, -0.4))) pits.settle(p);
+	}
+
 	function checkPits(): void {
+		if (bedFloor) return;
 		const player = ctx.entities.player;
 		if (!player || !player.controllable) return;
 		const move = ctx.input.move();
@@ -489,13 +531,18 @@ export function createWorldSystem(): GameSystem {
 				c.bus.emit('fx:impact', { position: at, strength: 0.5, kind: 'smash' });
 				c.bus.emit('block:broken', { roomId, blockId, position: at });
 			});
-			c.bus.on('doors:shut', ({ roomId, shut }) => {
+			c.bus.on('doors:shut', ({ roomId, shut, line = 'door.held' }) => {
 				if (!room || !built || roomId !== room.id || held === shut) return;
 				held = shut;
+				heldLine = line;
+				// Whoever stands in a doorway as it opens goes through only if they mean to.
+				const player = c.entities.player;
+				if (!shut && player) disarmedDoor = built.doors.find((d) => inDoorway(room!, d.def, player.position))?.def.id ?? disarmedDoor;
 				built.shutDoors(shut, reducedMotion);
 				for (const door of room.doors) c.bus.emit('fx:sound', { cue: shut ? 'smash-log' : 'door', position: { x: doorPosition(room, door).x, y: 1, z: doorPosition(room, door).z }, strength: 0.8 });
 				if (shut) for (const door of room.doors) c.bus.emit('fx:impact', { position: { ...doorPosition(room, door), y: 0.4 }, strength: 0.7, kind: 'smash' });
 			});
+			c.bus.on('river:drained', ({ roomId, drained }) => drain(roomId, drained));
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
 				if (disposition === 'friendly') return;
@@ -574,6 +621,7 @@ export function createWorldSystem(): GameSystem {
 		frame(_alpha, realDt) {
 			clock += realDt;
 			stirGrass(realDt);
+			kickUp();
 			lookAhead();
 			const p = ctx.entities.player?.position;
 			built?.animate(clock, p ? { x: p.x, z: p.z } : null);

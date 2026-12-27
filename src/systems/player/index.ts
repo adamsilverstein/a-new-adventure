@@ -10,6 +10,7 @@ import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
 import { FALLEN_LENGTH, THROWN_MOST, fallWay } from './fall-way';
 import { HeldAttack } from './hold';
+import { Stride } from './stride';
 import { DEFAULT_TUNING, type Tuning } from './tuning';
 import { uprightRoll } from './upright';
 import { BODY_CENTRE, FALLS_IN, HeirVisual } from './visual';
@@ -18,6 +19,8 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
+/** How far out the stick counts as running flat out. A worn one never reaches its rim. */
+const FULL_TILT = 0.8;
 const MOVE_ACTIONS = ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const;
 
 /**
@@ -33,6 +36,11 @@ export function createPlayerSystem(): GameSystem {
 	const tuning: Tuning = structuredClone(DEFAULT_TUNING);
 	const motor = new HeirMotor(tuning);
 	const visual = new HeirVisual();
+	const stride = new Stride();
+	/** A guardian here that is no friend, met and not yet settled with. */
+	let guarded = false;
+	/** A surprise is on its way or under way (#588), even between its waves. */
+	let surprised = false;
 
 	const root = new Group();
 	root.name = 'heir';
@@ -46,6 +54,8 @@ export function createPlayerSystem(): GameSystem {
 	const mouseAim = new MouseAim();
 	const held = new HeldAttack();
 	const rebasePointer = () => mouseAim.rebase();
+	/** `handle.lift` as drawn. */
+	let lift = 0;
 	let interactTarget: Interactable | null = null;
 	/** Back to where an heir thrown to the bank was struck down, and the seconds they are still drawn on the way. */
 	const back = new Vector3();
@@ -71,11 +81,14 @@ export function createPlayerSystem(): GameSystem {
 			curr.copy(root.position);
 			collider?.setTranslation({ x: to.x, y: BODY_CENTRE + FLOAT, z: to.z });
 			motor.reset();
+			thrownFor = 0;
 			held.stop();
 			handle.velocity.set(0, 0, 0);
 			handle.dashing = false;
 		},
+		lieDown: () => drop(),
 		applyImpulse(impulse: Vec3) {
+			stride.stop();
 			motor.push({ x: impulse.x, z: impulse.z });
 		},
 	};
@@ -95,6 +108,15 @@ export function createPlayerSystem(): GameSystem {
 		if (!ground) return null;
 		const v = { x: ground.x - root.position.x, z: ground.z - root.position.z };
 		return Math.hypot(v.x, v.z) > 0.2 ? v : null;
+	}
+
+	/** Nothing here is new to the family, and nothing wants the heir (#640). */
+	function quiet(): boolean {
+		const { entities, kingdom } = ctx;
+		const id = entities.currentRoomId;
+		if (!id || entities.hurried || entities.foesAwake || guarded || surprised) return false;
+		// Changed for this heir, it is a new room again.
+		return kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
 
 	function moveBy(delta: Vec2, past = motor.dashing): void {
@@ -164,6 +186,7 @@ export function createPlayerSystem(): GameSystem {
 	}
 
 	function nearestInteractable(): Interactable | null {
+		if (ctx.entities.hurried) return null;
 		const here = root.position;
 		let best: Interactable | null = null;
 		let bestD = Infinity;
@@ -212,6 +235,7 @@ export function createPlayerSystem(): GameSystem {
 				position: pos,
 				onHit: (hit) => {
 					held.stop();
+					stride.stop();
 					motor.push({ x: hit.direction.x * hit.knockback, z: hit.direction.z * hit.knockback });
 					// Only the family shield brings a blow down to nothing.
 					if (hit.amount === 0) visual.onBlock(hit.direction);
@@ -228,6 +252,7 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('run:started', () => {
 				motor.reset();
 				visual.reset();
+				stride.stop();
 				thrownFor = 0;
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
@@ -259,16 +284,23 @@ export function createPlayerSystem(): GameSystem {
 			c.bus.on('player:damaged', () => visual.drawOver());
 			c.bus.on('spell:cast', ({ direction }) => visual.onCast(direction));
 			c.bus.on('room:entered', ({ spawn, roomId }) => {
+				guarded = surprised = false;
 				// Its shader is built for the room's lights here and not at the first blow.
 				visual.drawOver();
 				handle.teleport(spawn);
 				c.bus.emit('player:spawned', { position: pos(), roomId });
 			});
 
+			c.bus.on('guardian:encountered', ({ disposition }) => (guarded = disposition !== 'friendly'));
+			c.bus.on('guardian:resolved', () => (guarded = false));
+			for (const e of ['surprise:warned', 'surprise:started'] as const) c.bus.on(e, () => (surprised = true));
+			for (const e of ['surprise:called-off', 'surprise:ended'] as const) c.bus.on(e, () => (surprised = false));
+
 			// Cinematics own the heir between started and ended; an id ending ':kneel' kneels them for it.
 			c.bus.on('cinematic:started', ({ id }) => {
 				cinematic = id;
 				motor.reset();
+				stride.stop();
 				handle.velocity.set(0, 0, 0);
 				handle.dashing = false;
 				visual.kneeling = id.endsWith(':kneel');
@@ -296,6 +328,7 @@ export function createPlayerSystem(): GameSystem {
 				combo: motor.combo,
 				heavy: motor.heavy,
 				recovery: motor.recovery,
+				stride: stride.amount,
 				facing: { ...motor.facing },
 				velocity: { x: handle.velocity.x, z: handle.velocity.z },
 				interactTarget: interactTarget?.id ?? null,
@@ -312,6 +345,8 @@ export function createPlayerSystem(): GameSystem {
 			prev.copy(curr);
 			interactTarget = handle.controllable && !cinematic && !card ? nearestInteractable() : null;
 			if (thrownFor > 0) {
+				stride.stop();
+				handle.stride = 0;
 				thrownFor = Math.max(0, thrownFor - dt);
 				curr.copy(root.position).addScaledVector(back, thrownFor / FALLS_IN);
 				return;
@@ -319,6 +354,8 @@ export function createPlayerSystem(): GameSystem {
 			if (!handle.controllable || cinematic || card) {
 				held.stop();
 				curr.copy(root.position);
+				stride.stop();
+				handle.stride = 0;
 				return;
 			}
 			const { input, bus } = ctx;
@@ -334,6 +371,12 @@ export function createPlayerSystem(): GameSystem {
 			// Others (tests, cutscenes) may set facing directly.
 			motor.facing = { x: handle.facing.x, z: handle.facing.z };
 
+			const moved = Math.hypot(handle.velocity.x, handle.velocity.z) > tuning.runSpeed * 0.6;
+			const cleared = !ctx.entities.damageables.all().some((d) => d.kind === 'enemy');
+			stride.step(dt, { quiet: quiet(), cleared, running: Math.hypot(axis.x, axis.y) >= FULL_TILT, moved });
+			if (intent.dash || intent.attack || motor.dashing || (motor.mods.spell && input.pressed('cast'))) stride.stop();
+			motor.pace = stride.pace;
+			handle.stride = stride.amount;
 			const step = motor.step(dt, intent);
 			const from = { x: root.position.x, z: root.position.z };
 			if (step.dashStarted) {
@@ -373,9 +416,12 @@ export function createPlayerSystem(): GameSystem {
 		frame(alpha, realDt) {
 			// Draw between the last two steps; the root stays at the simulated position for other systems.
 			offset.lerpVectors(prev, curr, alpha).sub(root.position);
+			// Eased, so a step down onto uneven ground isn't a jolt.
+			lift += ((handle.lift ?? 0) - lift) * (1 - Math.exp(-22 * realDt));
+			offset.y += lift;
 			const speed = Math.hypot(handle.velocity.x, handle.velocity.z);
 			visual.behindFigure = handle.behindFigure ?? false;
-			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop);
+			visual.update(realDt * ctx.time.slow, offset, handle.facing, speed, handle.dashing, ctx.time.inHitStop, stride.amount);
 			// Stand the heir upright on screen, so it doesn't look tipped over at the sides of the view (#208).
 			visual.setScreenRoll(uprightRoll(ctx.camera, ctx.camera.aspect, upright.copy(root.position).add(offset)));
 		},

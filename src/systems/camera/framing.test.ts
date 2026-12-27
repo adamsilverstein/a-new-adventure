@@ -36,6 +36,13 @@ describe('camera framing', () => {
 		expect(lookAhead({ x: 5, z: 0 }).x).toBeCloseTo(0.6);
 		expect(Math.hypot(lookAhead({ x: 100, z: 100 }).x, lookAhead({ x: 100, z: 100 }).z)).toBeCloseTo(1.2);
 	});
+
+	it('gives a heir at full stride as long to react as one at a run, on a phone too', () => {
+		const { near } = groundHalfExtents(RIG, 844 / 390);
+		// The follow trails the heir by a seventh of a second.
+		const ahead = (speed: number, stride: number) => (near + lookAhead({ x: 0, z: speed }, stride).z - speed / 7) / speed;
+		expect(ahead(8.75, 1)).toBeGreaterThan(ahead(7, 0) * 0.97);
+	});
 });
 
 describe('lensClear', () => {

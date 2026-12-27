@@ -1,6 +1,6 @@
 import { Box3, type BufferGeometry, Vector3 } from 'three';
 import { describe, expect, it } from 'vitest';
-import { bladeGeometry, bridgeIronGeometry, cairnGeometry, coinGeometry, crestBarGeometry, crestGeometry, dizzyStarGeometry, flameGeometry, sackGeometry, shardGeometries, type ShardKind } from './loot';
+import { bladeGeometry, bridgeIronGeometry, cairnGeometry, coinGeometry, crestBarGeometry, crestGeometry, dizzyStarGeometry, flameGeometry, graveGeometry, sackGeometry, shardGeometries, type ShardKind } from './loot';
 
 const boxOf = (g: BufferGeometry) => new Box3().setFromBufferAttribute(g.getAttribute('position') as never);
 const triangles = (g: BufferGeometry) => g.getAttribute('position').count / 3;
@@ -31,6 +31,13 @@ describe('loot', () => {
 		expect(box.max.y).toBeGreaterThan(1);
 		expect(box.max.y).toBeLessThan(1.25);
 		expect(triangles(cairnGeometry())).toBeLessThan(1000);
+	});
+
+	it('lays a stranger low, so their grave is not taken for an heir\'s cairn', () => {
+		const box = boxOf(graveGeometry());
+		expect(box.max.y).toBeLessThan(0.85);
+		expect(box.max.x - box.min.x).toBeGreaterThan(1.4);
+		expect(triangles(graveGeometry())).toBeLessThan(1700);
 	});
 
 	it('forges the blade point down from its guard', () => {

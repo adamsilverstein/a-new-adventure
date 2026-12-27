@@ -14,8 +14,14 @@ export interface PlayerHandle {
 	controllable: boolean;
 	/** Dashes ready now and the most the heir can hold, for hud/. Absent on a handle that doesn't track them. */
 	dashCharges?: { left: number; max: number };
+	/** Metres the heir is drawn above the floor they stand on, or below it: down on a river bed, up on a wave. */
+	lift?: number;
 	/** Written by camera/: it has faded a guardian that stands in front of the heir, so player/ draws them over it. */
 	behindFigure?: boolean;
+	/** Choose again how a fallen heir lies, for whoever has moved them. */
+	lieDown?(): void;
+	/** How far into their stride a running heir is, 0 to 1 (#640), for the camera and the grass. */
+	stride?: number;
 	/** Teleport, e.g. on room entry or new heir. Resets velocity and physics body. */
 	teleport(to: Vec3): void;
 	/** Shove, e.g. knockback from combat/. */
@@ -37,6 +43,8 @@ export interface Damageable {
 	aim?(): { x: number; z: number; r: number } | null;
 	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
 	windingUp?(): boolean;
+	/** Whether an enemy is up and about, not standing idle where it was left. Without it, it counts as awake: hud/ hides the "Cut" cap for it. */
+	awake?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
@@ -107,11 +115,35 @@ export class Registry<T extends { id: string }> {
 	}
 }
 
+/** A framing asked of the follow camera. It never turns, so the way the heir runs and aims stays true. */
+export interface View {
+	pitchDeg: number;
+	/** Metres from the camera to what it looks at. It pulls out by itself to fit `beside`. */
+	distance: number;
+	/** The ground it looks at: `x` is added to the heir's, `z` is the room's. */
+	lead: number;
+	z: number;
+	/** What has to be in the picture with the heir: where it stands, how tall it is, and half its width. */
+	beside: { x: number; z: number; height: number; half: number } | null;
+	/** The furthest the heir may be from the middle of the picture on the side away from `beside`, as a share of half its width, so that they see where they are running to. */
+	ahead?: number;
+}
+
 /** Shared registry of live entities. The only cross-system handles besides events. */
 export class Entities {
 	player: PlayerHandle | null = null;
 	/** Room the heir is in. Written by world/ on room:entered. */
 	currentRoomId: RoomId | null = null;
+	/** How high the ground is drawn at a spot where it isn't level, below 0: the bed of a river that has run out. Everything still stands on y 0. */
+	ground: ((x: number, z: number) => number) | null = null;
+	/** Where something left at a spot will lie once that river is back: on the bank, if it was on the bed. */
+	washed: ((at: { x: number; z: number }) => { x: number; z: number }) | null = null;
+	/** What the follow camera frames beside the heir, and how, while something bigger than a fight goes on. camera/ eases to it, and back once it is null. */
+	view: View | null = null;
+	/** Something in this room has noticed the heir, or a shot is still in the air. Written by enemies/ each step. */
+	foesAwake = false;
+	/** Something is more pressing than getting about: nothing can be used, no prompt shows, and the heir never hits their stride. Any system may set it. */
+	hurried = false;
 	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
 	dry: ((x: number, z: number) => boolean) | null = null;
 	readonly damageables = new Registry<Damageable>();

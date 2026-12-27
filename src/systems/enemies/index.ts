@@ -206,6 +206,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				maxHealth: tuning.health,
 				health: tuning.health,
 				position: () => ({ x: brain.x, y: BODY_Y, z: brain.z }),
+				awake: () => brain.state !== 'idle' && brain.state !== 'spawning',
 				...(tank && {
 					aim: () => slamAim(brain, tuning),
 				}),
@@ -450,6 +451,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					maxHealth: SWARM.health,
 					health: SWARM.health,
 					position: () => ({ x: m.x, y: CRITTER_Y, z: m.z }),
+					awake: () => swarm.state !== 'idle' && swarm.state !== 'spawning',
 					onHit: (hit) => {
 						cry(m);
 						if (hitSwarm(swarm, i, { x: hit.direction.x, z: hit.direction.z }, hit.knockback)) {
@@ -623,6 +625,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return { x: player.position.x, z: player.position.z, r: body?.radius ?? 0.45 };
 	}
 
+	/** Whether anything here has noticed the heir. */
+	function anyAwake(): boolean {
+		if (shots.size > 0) return true;
+		for (const { brain: b } of enemies.values()) if (b.state !== 'idle' && b.state !== 'dead' && !(b.state === 'spawning' && !b.roused)) return true;
+		for (const { swarm: s } of swarms.values()) if (s.alarmed !== null || (s.state !== 'idle' && s.state !== 'dead' && s.state !== 'spawning')) return true;
+		return false;
+	}
+
 	return {
 		id: 'enemies',
 		init(c) {
@@ -663,7 +673,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
 						const perch = s.perch === true && s.kind === 'caster';
-						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) }) });
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) + (s.holdFire ?? 0) }) });
 					}
 				}
 			});
@@ -956,6 +966,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					knockback: tuning.knockback,
 				});
 			}
+			ctx.entities.foesAwake = anyAwake();
 		},
 		frame(_alpha, frameDt) {
 			const realDt = frameDt * ctx.time.slow;

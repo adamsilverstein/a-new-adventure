@@ -34,6 +34,8 @@ export const ENTRANCE_BEATS: Record<GuardianForm, Beats> = {
 
 /** The way back to the game's own framing. */
 const RETURN_MS = 750;
+/** The shafts come back over the last of it, with the camera up again: from low down they whiten the far trees, which play never shows. */
+const SHAFTS_MS = 600;
 const STILL_MS = 1900;
 /** A key still held from the door never skips it. */
 const SKIP_AFTER_MS = 350;
@@ -118,6 +120,8 @@ export interface EntranceSet {
 	part: number;
 	/** 0..1: the light behind it. */
 	halo: number;
+	/** 0..1: how far the sun's shafts are kept off the picture. */
+	clear: number;
 	/** Milliseconds since it broke the water, or null. */
 	splash: number | null;
 	/** 0..1: the name is up. */
@@ -129,7 +133,7 @@ export function entranceAt(form: GuardianForm, ms: number): { pose: EntrancePose
 	const { strike, title, end } = ENTRANCE_BEATS[form];
 	const after = span(ms, end, end + RETURN_MS * 0.7);
 	const pose: EntrancePose = { offset: { x: 0, y: 0, z: 0 }, kneel: 0, pitch: 0, flare: 0, outline: ms >= end, state: 'guard', tell: 1, shade: 0 };
-	const set: EntranceSet = { mist: 1 - after, part: span(ms, strike, end + 200), halo: 0, splash: null, title: span(ms, title, title + 200) * (1 - after) };
+	const set: EntranceSet = { mist: 1 - after, part: span(ms, strike, end + 200), halo: 0, clear: 1 - span(ms, end + RETURN_MS - SHAFTS_MS, end + RETURN_MS), splash: null, title: span(ms, title, title + 200) * (1 - after) };
 	if (form === 'troll') {
 		const LEAP = 560;
 		const u = unit((ms - LEAP) / (strike - LEAP));

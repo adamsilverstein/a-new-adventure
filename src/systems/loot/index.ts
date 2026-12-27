@@ -171,7 +171,10 @@ export function createLootSystem(): GameSystem {
 		// The death relic replaces the reload one: the checkpoint save below must not hold both.
 		slice.carried = null;
 		const room = ROOMS[deathRoom];
-		const at = room ? clampToRoom(position, room.size) : { x: position.x, y: 0, z: position.z };
+		const fell = room ? clampToRoom(position, room.size) : { x: position.x, y: 0, z: position.z };
+		// On a river bed that's bare for now, the marker stands by them, and the river leaves it where the next heir can reach it.
+		const { ground, washed } = ctx.entities;
+		const at = washed ? { ...washed(fell), y: 0 } : fell;
 		const save = ctx.kingdom.get();
 		const relicId = uniqueRelicId(save.relics, `relic-${save.generation}`);
 		const relic: Relic = { id: relicId, roomId: deathRoom, position: at, coins: coinsCarried, generation: save.generation, heirName: save.heir.name };
@@ -183,6 +186,7 @@ export function createLootSystem(): GameSystem {
 		ctx.kingdom.save();
 		ctx.bus.emit('relic:dropped', { relicId, roomId: deathRoom, position: at, coins: coinsCarried });
 		showRelics();
+		if (washed) markers.get(relicId)?.object.position.set(fell.x, ground?.(fell.x, fell.z) ?? 0, fell.z);
 	}
 
 	function storeRelic(relic: Relic): void {
@@ -208,8 +212,9 @@ export function createLootSystem(): GameSystem {
 		const c = (slice.carried ??= { coins: 0, roomId, position: { x: 0, y: 0, z: 0 }, generation: 0, heirName: '' });
 		c.coins = total;
 		c.roomId = roomId;
-		c.position.x = heir.position.x;
-		c.position.z = heir.position.z;
+		const at = ctx.entities.washed?.(heir.position) ?? heir.position;
+		c.position.x = at.x;
+		c.position.z = at.z;
 		c.generation = save.generation;
 		c.heirName = save.heir.name;
 	}
@@ -326,6 +331,18 @@ export function createLootSystem(): GameSystem {
 					relicBonus = mods.relicBonus;
 				}),
 				c.bus.on('pouch:spend', spend),
+				c.bus.on('loot:strew', ({ sourceId, piles, settle }) => {
+					for (const { position, value, to } of piles) {
+						// Laid down, not dropped: nothing to see or hear.
+						if (!to) coins.spawn(`drop-${++dropSeq}`, position, splitValue(value), { speedScale: 0, settle });
+						else drop(sourceId, value, position, { to, settle });
+					}
+				}),
+				c.bus.on('loot:wash', (stretch) => {
+					coins.wash(stretch);
+					// Before the next room's checkpoint is saved.
+					trackCarried();
+				}),
 				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
@@ -338,6 +355,11 @@ export function createLootSystem(): GameSystem {
 					// Out of the lid and towards the camera, so the fountain reads.
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
+				c.bus.on('loot:give', ({ value, position, sourceId }) => {
+					drop(sourceId, value, position);
+					// Before the emit returns, so whoever gave them can save with the coins counted.
+					trackCarried();
+				}),
 				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
 				// The enemy that took an heir's cape gives back the coins with it (#638).
 				c.bus.on('grudge:beaten', ({ relicId, position }) => {
@@ -345,7 +367,7 @@ export function createLootSystem(): GameSystem {
 					if (relic) recoverRelic(relic, position);
 				}),
 				c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on)),
-				c.bus.on('player:damaged', ({ hearts, position }) => {
+				c.bus.on('player:damaged', ({ hearts, position, sourceId }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;
 					const n = spillAmount(ctx.run.pouch);
@@ -354,6 +376,8 @@ export function createLootSystem(): GameSystem {
 					const at = heirCentre() ?? position;
 					drop('pouch', n, at, { settle: SPILL.settle, speedScale: SPILL.speedScale });
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
+					// The river's wave throws them up beside the heir: no time to read, and nothing to look for.
+					if (sourceId.startsWith('ebb:')) return;
 					// In a boss fight the line lay over its next move, so hud/ says it beside the pouch.
 					if (!bossFight) floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
@@ -429,7 +453,7 @@ export function createLootSystem(): GameSystem {
 			bankFx.frame(realDt);
 			for (const marker of markers.values()) {
 				const near = !!heir && !heirDown && Math.hypot(heir.position.x - marker.relic.position.x, heir.position.z - marker.relic.position.z) < 6;
-				marker.frame(realDt, near);
+				marker.frame(realDt, near, ctx.time.fall.on);
 			}
 			floats.frame(realDt, ctx.camera);
 		},

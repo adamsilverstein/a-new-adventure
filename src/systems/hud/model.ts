@@ -457,18 +457,20 @@ export function bubbleOverCap(anchorY: number, left: number, right: number, heig
  * when it would cover it: under the cap or over it, whichever is nearer and
  * has the height, between `top` and `foot`. `y` is where it would sit
  * (bubbleSideY) and `left` to `right` its span. `off` is how many px that
- * leaves past `foot`: with no room either way it goes under the cap.
+ * leaves past `foot`: with no room either way it goes under the cap. `onCap`
+ * is the lowest it can sit and still be whole on screen, across the cap.
  */
-export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number } {
+export function bubbleSideClearOfCap(y: number, left: number, right: number, height: number, cap: ScreenRect | null, top: number, foot: number, gap: number): { y: number; off: number; onCap: number } {
+	const onCap = Math.max(top, foot - height) + height / 2;
 	const off = (low: number) => Math.max(0, low + height - foot);
-	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top) };
+	if (!cap || !crosses(cap, { left, right, top: y - height / 2, bottom: y + height / 2 })) return { y, off: off(top), onCap };
 	const below = Math.max(top, cap.bottom + gap);
 	const above = Math.min(foot, cap.top - gap);
 	const spots = [
 		...(foot - below >= height ? [Math.max(y, below + height / 2)] : []),
 		...(above - top >= height ? [Math.min(y, above - height / 2)] : []),
 	].sort((a, b) => Math.abs(a - y) - Math.abs(b - y));
-	return spots.length ? { y: spots[0]!, off: 0 } : { y: below + height / 2, off: off(below) };
+	return spots.length ? { y: spots[0]!, off: 0, onCap } : { y: below + height / 2, off: off(below), onCap };
 }
 
 /**

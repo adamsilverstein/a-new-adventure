@@ -76,6 +76,55 @@ test('a spill of one coin says coin, not coins (#235)', async ({ page }) => {
 	await expect(page.locator('.loot-float')).toContainText('Dropped 1 coin - grab it!');
 });
 
+for (const [width, height, scale, touch] of [
+	[844, 390, 1, true],
+	[568, 320, 2, true],
+	[1280, 720, 1, false],
+] as const) {
+	test.describe(`in a boss fight at ${width}x${height} and ${scale * 100}% text`, () => {
+		test.use({ viewport: { width, height }, hasTouch: touch });
+
+		test('a spill is said in the row of the coins, not over the boss', async ({ page }) => {
+			await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+			await bootGame(page, `loot-spill-boss-${width}`, 'renderer=none&room=guardian-glade');
+			if (touch) await page.touchscreen.tap(width * 0.5, height * 0.4);
+			// In one go: the line is up for 2.4 seconds, which a slow machine can spend between two calls.
+			const seen = await page.evaluate(async () => {
+				const g = window.__game as unknown as Hook & { emit(type: string, payload: unknown): void; ctx: { run: { pouch: number }; kingdom: { update(fn: (k: { bank: number }) => void): void } } };
+				const about = { guardianId: 'old-stag', roomId: 'guardian-glade' };
+				const box = (e: Element) => {
+					const { left, top, right, bottom } = e.getBoundingClientRect();
+					return { left, top, right, bottom };
+				};
+				g.ctx.run.pouch = 70;
+				// Three figures at home take the most room the row is likely to need.
+				g.ctx.kingdom.update((k) => void (k.bank = 250));
+				g.emit('guardian:fighting', { ...about, on: true });
+				window.__game!.do('damagePlayer', 1);
+				await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+				const el = document.querySelector('.hud-spilled')!;
+				for (const a of el.getAnimations()) a.finish();
+				const fight = {
+					text: el.textContent,
+					box: box(el),
+					row: box(document.querySelector('.hud-coins')!),
+					others: ['.hud-pouch', '.hud-bank', '.hud-hearts', '.hud-tr', '#touch-controls .touch-button:not([hidden])'].flatMap((s) => [...document.querySelectorAll(s)].map(box)),
+					over: document.querySelector('.loot-float')!.textContent,
+				};
+				g.emit('guardian:fighting', { ...about, on: false });
+				return fight;
+			});
+			expect(seen.text).toBe('-11');
+			expect(seen.over, 'nothing is said over the heir').toBe('');
+			expect(seen.box.right).toBeGreaterThan(seen.box.left);
+			expect(seen.box.top).toBeGreaterThanOrEqual(seen.row.top - 1);
+			expect(seen.box.bottom).toBeLessThanOrEqual(seen.row.bottom + 1);
+			expect(seen.others.filter((o) => o.left < seen.box.right && seen.box.left < o.right && o.top < seen.box.bottom && seen.box.top < o.bottom)).toEqual([]);
+			await expect(page.locator('.hud-spilled')).toBeHidden({ timeout: 20_000 });
+		});
+	});
+}
+
 test('banking at the family house keeps the coins across a reload', async ({ page }) => {
 	await bootGame(page, 'loot-bank');
 	await fillPouch(page, 12);

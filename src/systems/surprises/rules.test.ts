@@ -43,7 +43,8 @@ describe('the waves', () => {
 				);
 			}
 		}
-	});
+		// Ten seconds alone, and past the usual thirty on a busy machine.
+	}, 60_000);
 
 	it('comes over ground an enemy can walk to the heir on, wherever it may spring', () => {
 		for (const { room, s } of places) {

@@ -5,6 +5,7 @@ import { FOE_SIZE, frameDuel, holdHeir } from '../src/systems/camera/duel';
 import { clampToRoom, groundHalfExtents, RIG, rigOffset } from '../src/systems/camera/framing';
 import { buildArena } from '../src/systems/guardian/arena';
 import { lurkFor } from '../src/systems/guardian/hunt';
+import { SHOWS } from '../src/systems/guardian/hunt-view';
 import { guardianGlade } from '../src/systems/world/rooms/forest/guardian-glade';
 
 const box = (left: number, top: number, right: number, bottom: number): Box => ({ left, top, right, bottom });
@@ -20,8 +21,8 @@ const desktop = { w: 1280, h: 720, menu: [], buttons: [], stick: null, bands: [b
 
 const arena = buildArena(guardianGlade, guardianGlade.states.base);
 
-/** Where its eyes come to rest on the screen, once the camera has settled on the two of them. */
-function eyes(s: typeof desktop | ReturnType<typeof phone>, heir: { x: number; z: number }, at: { x: number; z: number }): [number, number] {
+/** Where its eyes and its chest come to rest on the screen, once the camera has settled on the two of them. */
+function places(s: typeof desktop | ReturnType<typeof phone>, heir: { x: number; z: number }, at: { x: number; z: number }): [number, number, number][] {
 	const aspect = s.w / s.h;
 	const clear = clearOf(s.w, s.h, s.bands, s.stick, s.buttons, s.menu);
 	const view = frameDuel(clampToRoom(heir, guardianGlade.size, groundHalfExtents(RIG, aspect)), heir, { ...at, ...FOE_SIZE['old-stag']! }, RIG, aspect, clear);
@@ -32,16 +33,18 @@ function eyes(s: typeof desktop | ReturnType<typeof phone>, heir: { x: number; z
 	camera.lookAt(focus.x, 0, focus.z);
 	camera.updateMatrixWorld();
 	const d = Math.hypot(heir.x - at.x, heir.z - at.z);
-	const p = new Vector3(at.x + ((heir.x - at.x) / d) * 1.4, 2.4, at.z + ((heir.z - at.z) / d) * 1.4).project(camera);
-	return [((p.x + 1) / 2) * s.w, ((1 - p.y) / 2) * s.h];
+	return SHOWS.map(({ ahead, y, room }) => {
+		const p = new Vector3(at.x + ((heir.x - at.x) / d) * ahead, y, at.z + ((heir.z - at.z) / d) * ahead).project(camera);
+		return [((p.x + 1) / 2) * s.w, ((1 - p.y) / 2) * s.h, room];
+	});
 }
-const clearOfHud = (s: { w: number; h: number; over: Box[] }, [x, y]: [number, number], room = 16) =>
-	x > room && x < s.w - room && y > room && y < s.h - room && !s.over.some((b) => x > b.left - room && x < b.right + room && y > b.top - room && y < b.bottom + room);
+const clearOfHud = (s: { w: number; h: number; over: Box[] }, at: [number, number, number][]) =>
+	at.every(([x, y, room]) => x > room && x < s.w - room && y > room && y < s.h - room && !s.over.some((b) => x > b.left - room && x < b.right + room && y > b.top - room && y < b.bottom + room));
 
-describe('the Old Stag\'s eyes in the trees, on the screen (#636)', () => {
-	it.each([['a desktop', desktop, 0.05], ['844x390', wide, 0.2], ['568x320', small, 0.6]])('are in the picture and clear of the HUD on %s, wherever the heir stands', (_name, s, often) => {
+describe('the Old Stag in the trees, on the screen (#636)', () => {
+	it.each([['a desktop', desktop, 0.05], ['844x390', wide, 0.25], ['568x320', small, 0.7]])('shows its eyes and its chest, clear of the HUD, on %s, wherever the heir stands', (_name, s, often) => {
 		let moves = 0;
-		let places = 0;
+		let charges = 0;
 		const covered: string[] = [];
 		for (let x = -6; x <= 6; x += 1.5)
 			for (let z = -6; z <= 7.5; z += 1.5) {
@@ -52,18 +55,18 @@ describe('the Old Stag\'s eyes in the trees, on the screen (#636)', () => {
 					// As the hunt does: up to two others when it is covered.
 					const tried: { x: number; z: number }[] = [];
 					let at = lurkFor(heir, last ? heir : { x: 0, z: 0 }, last, arena, 1.1);
-					while (tried.length < 2 && !clearOfHud(s, eyes(s, heir, at))) {
+					while (tried.length < 2 && !clearOfHud(s, places(s, heir, at))) {
 						tried.push(at);
 						at = lurkFor(heir, at, last, arena, 1.1, tried);
 					}
-					places++;
+					charges++;
 					moves += tried.length;
-					if (!clearOfHud(s, eyes(s, heir, at))) covered.push(`charge ${charge}, heir ${x},${z}`);
+					if (!clearOfHud(s, places(s, heir, at))) covered.push(`charge ${charge}, heir ${x},${z}`);
 					last = at;
 				}
 			}
 		expect(covered).toEqual([]);
-		// Each move costs a second.
-		expect(moves / places).toBeLessThan(often);
+		// Each move costs over a second; the smallest phone has the least room.
+		expect(moves / charges).toBeLessThan(often);
 	});
 });

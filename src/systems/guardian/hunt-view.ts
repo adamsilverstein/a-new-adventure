@@ -114,11 +114,14 @@ void main() {
 const at = new Vector3();
 /** What of the HUD may hide it: the corners, the bars and the touch buttons. */
 const HUD = '.hud-hearts, .hud-coins, .hud-tr, .hud-guardian, .hud-teach, .minimap, .touch-menu-button, .touch-rest, .touch-button';
-/** Pixels its lit eyes need round them. */
-const ROOM = 16;
+/** The two points that have to show, by metres ahead of its middle and up, and the pixels each needs round it: its lit eyes and its chest. */
+export const SHOWS = [
+	{ ahead: 1.4, y: 2.4, room: 18 },
+	{ ahead: 0, y: 1.6, room: 12 },
+] as const;
 
-/** Whether a point is in the picture and clear of the HUD. */
-export function inTheClear(camera: Camera, overlay: HTMLElement, x: number, y: number, z: number): boolean {
+/** Whether a point is in the picture and clear of the HUD, with `room` pixels round it. */
+export function inTheClear(camera: Camera, overlay: HTMLElement, x: number, y: number, z: number, room: number): boolean {
 	const frame = overlay.getBoundingClientRect();
 	if (!frame.width || !frame.height) return true;
 	camera.updateMatrixWorld();
@@ -126,9 +129,9 @@ export function inTheClear(camera: Camera, overlay: HTMLElement, x: number, y: n
 	const px = frame.left + ((at.x + 1) / 2) * frame.width;
 	const py = frame.top + ((1 - at.y) / 2) * frame.height;
 	const within = (b: { left: number; right: number; top: number; bottom: number }, by: number) => px > b.left - by && px < b.right + by && py > b.top - by && py < b.bottom + by;
-	if (at.z > 1 || !within(frame, -ROOM)) return false;
+	if (at.z > 1 || !within(frame, -room)) return false;
 	return ![...overlay.querySelectorAll(HUD)].some((el) => {
 		const b = el.getBoundingClientRect();
-		return b.width > 0 && b.height > 0 && within(b, ROOM);
+		return b.width > 0 && b.height > 0 && within(b, room);
 	});
 }

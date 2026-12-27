@@ -33,7 +33,7 @@ const until = (page: Page, state: string) => page.waitForFunction((s) => (window
 for (const [width, height] of [[1280, 720], [844, 390], [568, 320]] as const) {
 	test.describe(`${width}x${height}`, () => {
 		test.use({ viewport: { width, height }, hasTouch: width < 1000, isMobile: width < 1000 });
-		test('its eyes are clear of the HUD when it warns, and no arrow to a door is out', async ({ page }) => {
+		test('its eyes and chest are clear of the HUD when it warns, and no arrow to a door is out', async ({ page }) => {
 			test.setTimeout(180_000);
 			await bootGame(page, `stag-hunt-${width}`, 'room=stag-approach&renderer=none');
 			for (const [x, z] of [[0, 6], [-4, 2], [4, -3]] as const) {
@@ -44,14 +44,16 @@ for (const [width, height] of [[1280, 720], [844, 390], [568, 320]] as const) {
 					const { x, z } = g.guardian!;
 					const p = g.playerPosition!;
 					const d = Math.hypot(p.x - x, p.z - z);
-					const at = g.ctx.camera.position.clone().set(x + ((p.x - x) / d) * 1.4, 2.4, z + ((p.z - z) / d) * 1.4).project(g.ctx.camera);
-					const px = ((at.x + 1) / 2) * innerWidth;
-					const py = ((1 - at.y) / 2) * innerHeight;
+					// Its eyes and its chest: hunt-view.ts SHOWS.
+					const points = [[1.4, 2.4], [0, 1.6]].map(([ahead, y]) => {
+						const at = g.ctx.camera.position.clone().set(x + ((p.x - x) / d) * ahead!, y!, z + ((p.z - z) / d) * ahead!).project(g.ctx.camera);
+						return [((at.x + 1) / 2) * innerWidth, ((1 - at.y) / 2) * innerHeight] as const;
+					});
 					const over = [...document.querySelectorAll(hud)].filter((el) => {
 						const b = el.getBoundingClientRect();
-						return b.width && px > b.left && px < b.right && py > b.top && py < b.bottom;
+						return b.width && points.some(([px, py]) => px > b.left - 8 && px < b.right + 8 && py > b.top - 8 && py < b.bottom + 8);
 					});
-					return { inside: px > 0 && px < innerWidth && py > 0 && py < innerHeight, over: over.map((el) => el.className), far: d, arrows: ['north', 'south'].filter((id) => g.ctx.scene.getObjectByName(`exit-pin:${id}`)?.visible) };
+					return { inside: points.every(([px, py]) => px > 0 && px < innerWidth && py > 0 && py < innerHeight), over: over.map((el) => el.className), far: d, arrows: ['north', 'south'].filter((id) => g.ctx.scene.getObjectByName(`exit-pin:${id}`)?.visible) };
 				}, HUD);
 				expect(seen, `heir ${x},${z}`).toMatchObject({ inside: true, over: [], arrows: [] });
 				expect(seen.far).toBeGreaterThan(4.5);

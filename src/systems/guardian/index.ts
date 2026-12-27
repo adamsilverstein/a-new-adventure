@@ -33,7 +33,7 @@ import { GIFT_BEATS, giftAt } from './gift';
 import { createScenery, type Scenery } from './scenery';
 import { createTitle, type Title } from './title';
 import { fixed, hidden, huntDue, huntFloor, startHunt } from './hunt';
-import { inTheClear } from './hunt-view';
+import { inTheClear, SHOWS } from './hunt-view';
 import { dimAir } from '@art/look/air';
 import { waveGrass } from '@art/kit/living/wave';
 import { prefersReducedMotion } from '@core/motion';
@@ -1179,7 +1179,7 @@ export function createGuardianSystem(rooms: Record<string, RoomDef> = ROOMS): Ga
 			watchGift(g, heir);
 			if (b.state === 'kneel' && b.kneelTime >= KNEEL_GRACE) register(g);
 			// Handing its gift over, it stands where it is, turned to the heir.
-			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, () => typeof document === 'undefined' || inTheClear(ctx.camera, ctx.overlay, b.x + b.fx * 1.4, 2.4, b.z + b.fz * 1.4))) act(g, action);
+			if (gift?.g !== g && !entrance) for (const action of stepFighter(b, dt, b.state === 'kneel' || b.state === 'fallen' ? null : heir, arena, () => typeof document === 'undefined' || SHOWS.every((s) => inTheClear(ctx.camera, ctx.overlay, b.x + b.fx * s.ahead, s.y, b.z + b.fz * s.ahead, s.room)))) act(g, action);
 			keepOffHeir(b, heir, arena, dt);
 			g.solid?.setTranslation({ x: b.x, y: SOLID_HEIGHT / 2, z: b.z });
 		},

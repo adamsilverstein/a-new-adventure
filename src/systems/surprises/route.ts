@@ -9,6 +9,8 @@ import { behindProp } from '../world/rooms/footprints';
 const RUN = { from: [4, 8], pass: [1.8, 4.5], best: 2.4, length: [9, 22], hedge: 1.6, near: 4, dry: 0.7, starts: 16, ends: 40 } as const;
 /** Grid of `floorSpots`. */
 const CELL = 0.5;
+/** Spots looked at in one step of the search. */
+const EACH = 200;
 
 type Dry = (x: number, z: number) => boolean;
 
@@ -87,22 +89,29 @@ export const lengthOf = (path: readonly Spot[]) => path.slice(1).reduce((sum, p,
 /**
  * A runaway's way across a room: out of a hedge the heir can see, past them near enough to be caught, and
  * into another, both on dry ground. Only over floor the heir can walk to. Null where no such way exists from here.
- * It is a long search for one frame, so it stops for breath after each start it tries.
+ * It is a long search for one frame, so it stops for breath on the way, and after each start it tries.
  */
 export function* searchRoute(room: RoomDef, stateId: RoomStateId, heir: Spot, seed: number, sees: (p: Spot) => boolean = () => true, dry: Dry = () => true): Generator<undefined, Route | null> {
 	const state = room.states[stateId] ?? room.states.base;
 	const spots = floorSpots(room, state, heir);
+	yield;
 	const floor = new Map(spots.map((p) => [key(p.x, p.z), p]));
 	const rng = new Rng(seed).fork(`runaway:${room.id}`);
-	const edge = spots.map((p) => ({ p, ...hedgeBy(room, state.blocks, p) })).filter((e) => e.gap <= RUN.hedge && !byDoor(room, e.from) && lieDry(dry, e.p));
+	const edge: { p: Spot; from: Spot; ends: boolean }[] = [];
+	for (const [i, p] of spots.entries()) {
+		if (i % EACH === EACH - 1) yield;
+		const { from, gap: off } = hedgeBy(room, state.blocks, p);
+		if (off > RUN.hedge || byDoor(room, from) || !lieDry(dry, p)) continue;
+		// Never into the near hedge: what it drops there would lie under the foot of the screen.
+		edge.push({ p, from, ends: from.z < room.size.depth / 2 - RUN.near && inSight(state, p) });
+	}
 	const starts = edge.filter(({ p, from }) => gap(p, heir) >= RUN.from[0] && gap(p, heir) <= RUN.from[1] && sees(from));
 	let best: { route: Route; score: number } | null = null;
 	yield;
 	for (let n = 0; n < RUN.starts && starts.length; n++) {
 		const [start] = starts.splice(rng.int(0, starts.length - 1), 1);
 		const reached = flood(floor, start!.p);
-		// Never into the near hedge: what it drops there would lie under the foot of the screen.
-		const ends = edge.filter(({ p, from }) => from.z < room.size.depth / 2 - RUN.near && inSight(state, p) && (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
+		const ends = edge.filter((e) => e.ends).filter(({ p }) => (reached.get(p)?.far ?? 0) >= RUN.length[0] && gap(p, start!.p) >= RUN.length[0] * 0.7);
 		for (let i = 0; i < RUN.ends && ends.length; i++) {
 			const end = ends.splice(rng.int(0, ends.length - 1), 1)[0]!;
 			const way: Spot[] = [];

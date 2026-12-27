@@ -16,6 +16,7 @@ import { withVariants } from './variants';
 
 export type * from './types';
 export { DANGER_BODY_CAP, DANGER_SLOTS, bodiesOf, dangerSpawns, type DangerKind, type DangerSlot, type DangerSlots } from './danger';
+export { spawnsIn, thiefSpawn } from './thief';
 export { barringKeeper, LEAVES_NO_HEIR, SEAL_KEEPERS } from './keepers';
 export { deriveState, type StatePatch } from './derive';
 export { VARIANTS, withVariants } from './variants';

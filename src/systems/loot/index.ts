@@ -1,7 +1,7 @@
 import type { GameContext, GameSystem } from '@core/context';
 import { isAdded } from '@core/danger';
 import type { GameEvents } from '@core/events';
-import type { Relic } from '@core/kingdom';
+import { lyingRelics, type Relic } from '@core/kingdom';
 import type { Rng } from '@core/rng';
 import { registerStrings, t } from '@core/strings';
 import type { RoomId, Vec3 } from '@core/types';
@@ -140,6 +140,11 @@ export function createLootSystem(): GameSystem {
 		ctx.scene.add(marker.object);
 	}
 
+	/** A pile for every relic on this room's ground that has none yet. The one an enemy carries has none (#638). */
+	function showRelics(): void {
+		for (const relic of lyingRelics(ctx.kingdom.get())) if (relic.roomId === roomId && !markers.has(relic.id)) showRelic(relic);
+	}
+
 	function clearRoom(): void {
 		coins.clear();
 		bankFx.clear();
@@ -154,7 +159,11 @@ export function createLootSystem(): GameSystem {
 	function dropRelic(position: Vec3, deathRoom: RoomId): void {
 		// Coins still loose (a spill mid-settle, an unswept fountain) are unbanked loot too.
 		const coinsCarried = ctx.run.pouch + coins.drain();
-		if (coinsCarried <= 0) return;
+		if (coinsCarried <= 0) {
+			// The killer may have given up what it held.
+			showRelics();
+			return;
+		}
 		ctx.run.pouch = 0;
 		// The death relic replaces the reload one: the checkpoint save below must not hold both.
 		slice.carried = null;
@@ -163,15 +172,19 @@ export function createLootSystem(): GameSystem {
 		const save = ctx.kingdom.get();
 		const relicId = uniqueRelicId(save.relics, `relic-${save.generation}`);
 		const relic: Relic = { id: relicId, roomId: deathRoom, position: at, coins: coinsCarried, generation: save.generation, heirName: save.heir.name };
+		// generation/ has heard of the death first: a grudge from this very heir is their killer's, and it takes the coins too.
+		ctx.kingdom.update((s) => {
+			if (s.grudge?.generation === s.generation && s.grudge.relicId === null) s.grudge.relicId = relicId;
+		});
 		storeRelic(relic);
 		ctx.kingdom.save();
 		ctx.bus.emit('relic:dropped', { relicId, roomId: deathRoom, position: at, coins: coinsCarried });
-		if (deathRoom === roomId) showRelic(relic);
+		showRelics();
 	}
 
 	function storeRelic(relic: Relic): void {
 		let lost: Relic[] = [];
-		ctx.kingdom.update((s) => (lost = addRelic(s.relics, relic)));
+		ctx.kingdom.update((s) => (lost = addRelic(s.relics, relic, undefined, s.grudge?.relicId)));
 		for (const old of lost) {
 			markers.get(old.id)?.dispose();
 			markers.delete(old.id);
@@ -231,19 +244,19 @@ export function createLootSystem(): GameSystem {
 		ctx.bus.emit('pouch:spent', { requestId, coins, reason, pouch: ctx.run.pouch });
 	}
 
-	function recoverRelic(marker: RelicMarker): void {
-		const { relic } = marker;
+	/** `from`: where its coins burst out, when not where it lay. */
+	function recoverRelic(relic: Relic, from: Vec3 = relic.position): void {
 		// The ferryman's coin pays on where an heir fell, not on a reload's own pouch.
 		const coins = slice.left.includes(relic.id) ? relic.coins : relicPayout(relic.coins, relicBonus);
 		slice.left = slice.left.filter((id) => id !== relic.id);
 		ctx.kingdom.update((s) => (s.relics = s.relics.filter((r) => r.id !== relic.id)));
 		ctx.kingdom.save();
-		marker.dispose();
+		markers.get(relic.id)?.dispose();
 		markers.delete(relic.id);
 		ctx.bus.emit('relic:recovered', { relicId: relic.id, roomId: relic.roomId, coins: relic.coins, fromGeneration: relic.generation });
 		// The pouch bursts open: its coins still have to be carried home.
-		drop(relic.id, coins, { x: relic.position.x, y: 0.8, z: relic.position.z }, { speedScale: 0.8 });
-		floats.show(t('relic.recovered', { coins, heir: relic.heirName }), { x: relic.position.x, y: 2.2, z: relic.position.z }, true);
+		drop(relic.id, coins, { x: from.x, y: 0.8, z: from.z }, { speedScale: 0.8 });
+		floats.show(t('relic.recovered', { coins, heir: relic.heirName }), { x: from.x, y: 2.2, z: from.z }, true);
 	}
 
 	function checkRelics(): void {
@@ -254,7 +267,7 @@ export function createLootSystem(): GameSystem {
 			const { relic } = marker;
 			// Only a later heir can take it: the one who fell is lying beside it. A reload's relic is the same heir's own.
 			if (relic.generation >= generation && !slice.left.includes(relic.id)) continue;
-			if (Math.hypot(heir.position.x - relic.position.x, heir.position.z - relic.position.z) <= RELIC_RECOVER_RADIUS) recoverRelic(marker);
+			if (Math.hypot(heir.position.x - relic.position.x, heir.position.z - relic.position.z) <= RELIC_RECOVER_RADIUS) recoverRelic(relic);
 		}
 	}
 
@@ -319,6 +332,11 @@ export function createLootSystem(): GameSystem {
 					drop(`${room}:${chestId}`, prop?.loot ?? CHEST_LOOT[kind], { x: position.x, y: 0.9, z: position.z }, { direction: { x: 0, y: 0, z: 1 } });
 				}),
 				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
+				// The enemy that took an heir's cape gives back the coins with it (#638).
+				c.bus.on('grudge:beaten', ({ relicId, position }) => {
+					const relic = ctx.kingdom.get().relics.find((r) => r.id === relicId);
+					if (relic) recoverRelic(relic, position);
+				}),
 				c.bus.on('player:damaged', ({ hearts, position }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;
@@ -344,7 +362,8 @@ export function createLootSystem(): GameSystem {
 						slice.carried.roomId = id;
 						slice.carried.position = { x: spawn.x, y: 0, z: spawn.z };
 					}
-					for (const relic of ctx.kingdom.get().relics) if (relic.roomId === id) showRelic(relic);
+					// After enemies/, which ends a grudge nobody here can hold: its coins are a pile again.
+					showRelics();
 				}),
 				c.bus.on('room:exited', () => {
 					// Walking out of a fountain shouldn't throw coins away: sweep what's left into the pouch.

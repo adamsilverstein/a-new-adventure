@@ -3,15 +3,18 @@ import type { GameContext, GameSystem } from '@core/context';
 import { dangerLevel } from '@core/danger';
 import type { HitInfo } from '@core/entities';
 import { groups, Layer } from '@core/physics';
+import type { Grudge } from '@core/kingdom';
 import type { Rng } from '@core/rng';
+import { registerStrings } from '@core/strings';
 import type { RoomArea, RoomId } from '@core/types';
-import { RIVER_OPEN, ROOMS, START_ROOM, dangerSpawns } from '../world/rooms';
+import { RIVER_OPEN, ROOMS, START_ROOM, spawnsIn, thiefSpawn, type SpawnDef } from '../world/rooms';
 import { ALARM, Alarm, flankFor, hearsAlarm } from './alarm';
 import { AlarmMarks, hopHeight } from './alarm-view';
 import { alarmBrain, closeIn, createBrain, rallyBrain, springBrain, staggerBrain, stepBrain, type Brain } from './ai';
 import { soak, strikeArmour } from './armour';
 import { BRAMBLE_SLOW, blocksShot, buildObstacles, clearBramble, inBramble, resolveCircle, stepAround, type Detour, type Obstacles } from './obstacles';
 import { deflectBolt, firstTouch, judgeSwing, lateDeflect, stepProjectiles, type Projectile } from './projectiles';
+import { THIEF_STRINGS, ThiefName } from './thief';
 import { SPRING, leapHeight, springWay } from './spring';
 import { SWARM, alarmSwarm, aliveCount, createSwarm, hitSwarm, killSwarmMember, stepSwarm, type Swarm } from './swarm';
 import { DEFLECT, HOME_EXIT_CALM, SPAWN_GRACE, TUNING, perchedFirstShot, swarmCountFor, tuningFor, type EnemyKind } from './tuning';
@@ -60,6 +63,8 @@ interface Enemy {
 	woken: boolean;
 	/** It has gone round to a side of its own once (#615). */
 	rallied: boolean;
+	/** It has a fallen heir's cape (#638). */
+	thief: ThiefName | null;
 	unregister: () => void;
 	/** The path it is following round blocks, if any. */
 	detour: Detour | null;
@@ -159,12 +164,12 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		return ROOMS[roomId]?.area;
 	}
 
-	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; thief?: boolean } = {}): Enemy {
+	function spawn(kind: EnemyKind, roomId: RoomId, x: number, z: number, spawnId: string, calm = 0, opts: { perch?: boolean; firstShot?: number; thief?: Grudge } = {}): Enemy {
 		const tuning = tuningFor(kind, areaOf(roomId));
 		const id = `${roomId}:${spawnId}`;
 		const brain = createBrain(kind, x, z, rng.next() < 0.5 ? 1 : -1, calm, { tuning, perch: opts.perch, firstShot: opts.firstShot });
 		const tank: TankView | null = kind === 'tank' ? createTankView(tuning) : null;
-		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2, opts.thief);
+		const view: EnemyView = kind === 'tank' ? tank! : createEnemyView(kind, tuning.radius, tuning.radius + 0.2, opts.thief !== undefined);
 		view.group.position.set(x, 0, z);
 		ctx.scene.add(view.group);
 		const enemy: Enemy = {
@@ -176,6 +181,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			tank,
 			woken: false,
 			rallied: false,
+			thief: opts.thief ? new ThiefName(opts.thief, view.group) : null,
 			solid: tank ? solidBody(x, z, tuning.radius) : null,
 			detour: null,
 			unregister: ctx.entities.damageables.add({
@@ -194,6 +200,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				...(tuning.armour && { soak: (hit) => soak(brain, hit.amount, hit.dashStrike === true) }),
 				evades: (hit) => hit.amount >= (ctx.entities.damageables.get(id)?.health ?? 0) && mashed(brain, hit) && springBack(enemy),
 				onHit: (hit) => {
+					enemy.thief?.hide();
 					cry(brain);
 					rally(enemy);
 					if (tuning.armour) {
@@ -217,12 +224,41 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					brain.state = 'dead';
 					killed.add(enemy.spawnKey);
 					remove(enemy, hit);
+					if (enemy.thief) settle(brain);
 				},
 			}),
 		};
 		enemies.set(id, enemy);
 		ctx.bus.emit('enemy:spawned', { id, kind, roomId, position: { x, y: BODY_Y, z } });
 		return enemy;
+	}
+
+	/**
+	 * The spawn here that has a fallen heir's cape (#638), if any. When its own is gone another of its kind takes over;
+	 * when there is none the grudge is over, and loot/ sets the coins down where the heir fell.
+	 */
+	function thiefHere(roomId: RoomId, spawns: readonly SpawnDef[]): string | null {
+		const save = ctx.kingdom.get();
+		const grudge = save.grudge;
+		// Not for the heir who fell to it: they are dead, or it is a room looked at behind the title.
+		if (!grudge || grudge.roomId !== roomId || grudge.generation >= save.generation) return null;
+		const who = thiefSpawn(grudge, spawns.filter((s) => !killed.has(`${roomId}:${s.id}`)));
+		if (who?.id === grudge.spawnId) return who.id;
+		ctx.kingdom.update((s) => {
+			if (who) s.grudge!.spawnId = who.id;
+			else delete s.grudge;
+		});
+		ctx.kingdom.save();
+		return who?.id ?? null;
+	}
+
+	/** The one with the cape is beaten: the grudge is over, and what it took comes back. */
+	function settle(at: { x: number; z: number }): void {
+		const grudge = ctx.kingdom.get().grudge;
+		if (!grudge) return;
+		ctx.kingdom.update((s) => delete s.grudge);
+		const { name, heirName, generation, relicId, roomId } = grudge;
+		ctx.bus.emit('grudge:beaten', { name, heirName, fromGeneration: generation, relicId, roomId, position: { x: at.x, y: 0, z: at.z } });
 	}
 
 	/** Everyone idle, with where they are. A tank sleeps through it: waking one is the heir's choice. */
@@ -424,6 +460,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	function remove(enemy: Enemy, hit: HitInfo | null): void {
 		enemy.unregister();
 		enemies.delete(enemy.id);
+		enemy.thief?.dispose();
 		if (enemy.solid) ctx.physics.world.removeCollider(enemy.solid, false);
 		enemy.solid = null;
 		if (hit) {
@@ -533,6 +570,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	return {
 		id: 'enemies',
 		init(c) {
+			registerStrings(THIEF_STRINGS);
 			prepareEnemyModels();
 			prepareTankModel();
 			warmUp = createWarmUp(...tankWarmUp());
@@ -562,12 +600,14 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				alarmOn = hearsAlarm(roomId, room?.area, seals);
 				const danger = metLevel(roomId, (state?.spawns.length ?? 0) > 0);
 				watchful = seals === 0 || danger < ALARM.joinsFrom;
-				for (const s of [...(state?.spawns ?? []), ...(room ? dangerSpawns(room, stateId, danger, save.seed) : [])]) {
+				const spawns = room ? spawnsIn(room, stateId, danger, save.seed) : [];
+				const thief = thiefHere(roomId, spawns);
+				for (const s of spawns) {
 					if (s.kind === 'guardian') continue;
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
 						const perch = s.perch === true && s.kind === 'caster';
-						spawn(s.kind, roomId, s.x, s.z, s.id, calm, perch ? { perch, firstShot: perchedFirstShot(perched++) } : {});
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) }) });
 					}
 				}
 			});
@@ -614,6 +654,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					x: e.brain.x,
 					z: e.brain.z,
 					perch: e.brain.perch !== null,
+					...(e.thief && { thief: true }),
 					...(e.tank && { armoured: e.brain.armoured, braced: e.brain.steady > 0, breaks: e.brain.breaks }),
 				})),
 				...[...swarms.values()].flatMap((g) =>
@@ -651,7 +692,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			c.debug.action('spawnThief', ((kind: 'rusher' | 'caster', x: number, z: number) => {
 				const room = c.entities.currentRoomId;
 				if (!room) throw new Error('spawnThief: no room');
-				return spawn(kind, room, x, z, `debug-${++debugSeq}`, 0, { thief: true }).id;
+				return spawn(kind, room, x, z, `debug-${++debugSeq}`, 0, { thief: { name: 'Bramblejaw', heirName: 'Aldric', kind, roomId: room, spawnId: '', generation: 0, relicId: null } }).id;
 			}) as never);
 			// A perched caster where the room has none, for tests and the deflect capture.
 			c.debug.action('spawnPerched', ((x: number, z: number) => {
@@ -675,6 +716,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				for (const action of stepBrain(b, dt, heir, !raised || myTurn())) {
 					if (action.type === 'telegraph') {
 						lastTell = now;
+						e.thief?.hide();
 						ctx.bus.emit('enemy:telegraph', { id: e.id, position: { x: b.x, y: BODY_Y, z: b.z }, durationMs: action.durationMs });
 					} else if (action.type === 'attack') {
 						ctx.bus.emit('enemy:attack', {
@@ -842,6 +884,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			const { colourSafe } = ctx.settings.get();
 			const behind = (at: { x: number; z: number }) => boats.some((b) => behindBoat(at, b, ctx.camera.position));
 			const frozen = ctx.time.inHitStop;
+			const heir = target();
 			if (warmUp) warmUp.visible = warm > 0;
 			warm = Math.max(0, warm - 1);
 			for (const e of enemies.values()) {
@@ -853,6 +896,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, b.state === 'spawning' ? 1 - b.timer / SPAWN_GRACE : 1, frozen);
+				e.thief?.frame(realDt, heir && Math.hypot(b.x - heir.x, b.z - heir.z));
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;

@@ -5,6 +5,7 @@ import { type Body, prepareGround } from './living';
 import { advanceWind, WIND } from '@art/wind';
 import type * as RiverKit from '@art/kit/river/index';
 import type { GameContext, GameSystem } from '@core/context';
+import { lyingRelics } from '@core/kingdom';
 import { registerNoArticle, registerPrepositions, registerStrings, t } from '@core/strings';
 import type { RoomId, RoomStateId } from '@core/types';
 import { buildRoom, type BuiltRoom } from './build';
@@ -213,7 +214,7 @@ export function createWorldSystem(): GameSystem {
 			cleared = true;
 			for (const i of ctx.entities.interactables.all()) if (i.roomId === room.id) living.bare(i.position(), 0.8);
 			// A fallen heir's pouch is walked over, not used, so it isn't among them.
-			for (const relic of ctx.kingdom.get().relics) if (relic.roomId === room.id) living.bare(relic.position, 1);
+			for (const relic of lyingRelics(ctx.kingdom.get())) if (relic.roomId === room.id) living.bare(relic.position, 1);
 		}
 		let n = 0;
 		const stand = (x: number, z: number, r: number, vx: number, vz: number, aim: Body['aim']) => {

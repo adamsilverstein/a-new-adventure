@@ -90,10 +90,15 @@ export function spillAmount(pouch: number): number {
 	return Math.min(pouch, SPILL.max, Math.max(SPILL.min, Math.round(pouch * SPILL.fraction)));
 }
 
-/** Add a relic, dropping the oldest beyond the cap. Returns the relics that were lost. */
-export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS): Relic[] {
+/** Add a relic, dropping the oldest beyond the cap, but never the one an enemy carries (`held`, #638). Returns the relics that were lost. */
+export function addRelic(relics: Relic[], relic: Relic, cap = MAX_RELICS, held: string | null = null): Relic[] {
 	relics.push(relic);
-	return relics.length > cap ? relics.splice(0, relics.length - cap) : [];
+	const lost: Relic[] = [];
+	while (relics.length > cap) {
+		const oldest = relics.findIndex((r) => r.id !== held);
+		lost.push(...relics.splice(oldest, 1));
+	}
+	return lost;
 }
 
 /** An id not yet used by any relic: `base`, then `base-2`, `base-3`... */

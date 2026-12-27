@@ -436,6 +436,18 @@ export function createHudSystem(): GameSystem {
 		return place;
 	}
 
+	function hideShort(): void {
+		shortLeft = 0;
+		shortGrab = false;
+		pouchShort.hidden = true;
+	}
+
+	/** `el` lies over the heir or an enemy. */
+	function coversBody(el: HTMLElement): boolean {
+		const box = laidOut(el);
+		return bodyBoxes(ctx.overlay.getBoundingClientRect()).some((b) => crosses(box, b));
+	}
+
 	/** The ancestor's letter (#634). */
 	function placeNote(dt: number): void {
 		notePlace = placeClear(noteEl, notePlace, dt);
@@ -1140,18 +1152,28 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('surprise:warned', () => void (surprise = true));
 			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
-				if (sourceId !== 'pouch' || !(bossFight || ctx.entities.foeUp())) return;
+				if (sourceId !== 'pouch') return;
+				if (!bossFight && !ctx.entities.foeUp()) {
+					// loot/ says this one over the heir: the last one's words go, so there are never two.
+					spilledLeft = 0;
+					spilledEl.hidden = true;
+					if (shortGrab) hideShort();
+					return;
+				}
 				spilledEl.textContent = t('hud.spilled', { coins: value });
 				// A number alone doesn't tell a stranger that the coins on the ground are theirs to take back. One lesson at a
 				// time: with a fighting lesson up, it waits for another hit.
 				const told = slice().toldToGrab ?? 0;
 				const lesson = teach.mode === 'deflect' || teach.mode === 'armour';
 				if ((told < GRAB_TOLD && !lesson) || shortGrab) {
-					if (!shortGrab) slice().toldToGrab = told + 1;
+					const again = shortGrab;
 					shortGrab = true;
 					pouchShort.textContent = t('hud.spilled.grab');
 					pouchShort.hidden = false;
 					shortLeft = SPILLED_SECONDS;
+					// Not seen for somebody standing under it, it waits for another hit.
+					if (coversBody(pouchShort)) hideShort();
+					else if (!again) slice().toldToGrab = told + 1;
 				}
 				// Off and on again, so a second hit while it is up plays the rise too.
 				spilledEl.hidden = true;
@@ -1163,9 +1185,7 @@ export function createHudSystem(): GameSystem {
 
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
-				shortLeft = 0;
-				shortGrab = false;
-				pouchShort.hidden = true;
+				hideShort();
 				bump(pouchEl, 'hud-spend');
 				announce(t('hud.announce.spent', { coins, pouch }));
 			});
@@ -1330,10 +1350,7 @@ export function createHudSystem(): GameSystem {
 				drawCaptions();
 				holdTeach();
 			}
-			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) {
-				pouchShort.hidden = true;
-				shortGrab = false;
-			}
+			if (shortLeft > 0 && ((shortLeft -= realDt) <= 0 || (shortGrab && coversBody(pouchShort)))) hideShort();
 			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));

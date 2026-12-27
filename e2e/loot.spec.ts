@@ -93,6 +93,27 @@ test('two hits leave one line over the heir, about the second (#709)', async ({ 
 	expect(lines.second).toEqual(['Dropped 3 coins - grab them!']);
 });
 
+test('a spill with nobody about takes the place of the words by the pouch (#709)', async ({ page }) => {
+	await bootGame(page, 'loot-spill-after-foe', 'renderer=none');
+	const seen = await page.evaluate(async () => {
+		const g = window.__game as unknown as Hook & { ctx: { run: { pouch: number }; entities: { foeUp(): boolean; player: { position: { x: number; z: number } } } } };
+		const said = () => [...document.querySelectorAll<HTMLElement>('.hud-spilled, .hud-pouch-short, .loot-float > div')].filter((e) => !e.hidden).map((e) => e.innerText);
+		const { x, z } = g.ctx.entities.player.position;
+		g.do('clearEnemies');
+		g.do('spawnEnemy', 'rusher', x + 3, z);
+		for (let n = 0; n < 300 && !g.ctx.entities.foeUp(); n++) g.step(1);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		const near = said();
+		g.do('clearEnemies');
+		g.step(90);
+		g.ctx.run.pouch = 40;
+		g.do('damagePlayer', 0.5);
+		return { near, alone: said() };
+	});
+	expect(seen).toEqual({ near: ['-6', 'Grab the coins!'], alone: ['Dropped 6 coins - grab them!'] });
+});
+
 for (const [width, height, scale] of [
 	[844, 390, 1],
 	[568, 320, 1],

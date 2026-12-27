@@ -49,6 +49,7 @@ export function homeLights({ windows, lantern }: HouseLights, lit = windows.leng
 
 /** A lit room behind a window: warm, and well under a flame. */
 const PANE = new PlaneGeometry();
+PANE.userData.shared = true;
 const PANE_LIGHT = new MeshBasicMaterial({ color: new Color(0xff9a3a).multiplyScalar(1.7) });
 
 export interface RoomLights {

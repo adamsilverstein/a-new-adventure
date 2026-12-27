@@ -139,7 +139,6 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 	await page.waitForFunction(started);
 }
 
-/** Every inheritance note on screen: generation/'s stopgap overlay and hud/'s note, whichever exist. */
 test('M1 loop: smash, die, and the next heir finds a changed kingdom', async ({ page }) => {
 	// About 15 s locally; a shared CI runner rendering with SwiftShader needs several times that.
 	test.setTimeout(150_000);

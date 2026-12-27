@@ -55,6 +55,8 @@ const CHRONICLE_CARD_SECONDS = 3.5;
 const GUARDIAN_YIELD_SHARE = 0.2;
 /** Seconds the pouch says what a refused payment needed. */
 const SHORT_SECONDS = 3;
+/** As long as loot/'s own line over the heir. */
+const SPILLED_SECONDS = 2.4;
 
 /** The river's turn on the card: three waves for a flood, a low wave over banked ground for the silt. */
 const WAVE = 'c2.5-3 5-3 7.5 0s5 3 7.5 0 3.5-2 5-1';
@@ -93,6 +95,7 @@ export function createHudSystem(): GameSystem {
 			<div class="hud-coins">
 				<div class="hud-pouch" role="img" data-tier="0">${pixelIcon(ICONS.bag, 'hud-bag')}<span class="hud-pouch-count">0</span></div>
 				<div class="hud-bank" role="img">${pixelIcon(ICONS.house, 'hud-house')}<span class="hud-bank-count">0</span></div>
+				<span class="hud-spilled" hidden></span>
 			</div>
 			<p class="hud-pouch-short" hidden></p>
 		</div>
@@ -142,6 +145,7 @@ export function createHudSystem(): GameSystem {
 	const interactCost = $('.hud-interact-cost');
 	const chronicleEl = $('.hud-chronicle');
 	const pouchShort = $('.hud-pouch-short');
+	const spilledEl = $('.hud-spilled');
 	const turnEl = $('.hud-turn');
 	const turnIcon = $<SVGElement>('.hud-turn-icon');
 	const turnLabel = $('.hud-turn-label');
@@ -175,6 +179,8 @@ export function createHudSystem(): GameSystem {
 	/** The heir has fallen this run: guardian/ closes its talk prompt then, which is no fight. */
 	let heirDown = false;
 	let shortLeft = 0;
+	let spilledLeft = 0;
+	let bossFight = false;
 	let noteWords = '';
 	let noteBy = '';
 	/** The note is held back until the find over it has gone: the two don't both fit. */
@@ -784,7 +790,8 @@ export function createHudSystem(): GameSystem {
 			c.overlay.append(root);
 
 			c.bus.on('generation:started', ({ generation, heirName }) => {
-				itemLeft = shortLeft = 0;
+				itemLeft = shortLeft = spilledLeft = 0;
+				spilledEl.hidden = true;
 				// The line was for the heir who fell in.
 				teach.dropDash();
 				pouchShort.hidden = true;
@@ -981,6 +988,16 @@ export function createHudSystem(): GameSystem {
 				announce(text, 'news');
 			});
 
+			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
+			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
+			c.bus.on('loot:dropped', ({ sourceId, value }) => {
+				if (sourceId !== 'pouch' || !bossFight) return;
+				spilledEl.textContent = t('hud.spilled', { coins: value });
+				spilledEl.hidden = false;
+				spilledLeft = SPILLED_SECONDS;
+				announce(t(value === 1 ? 'hud.announce.spilled.one' : 'hud.announce.spilled', { coins: value }));
+			});
+
 			// Coins leaving the pouch (the troll's toll): the count pops; a refusal says what it needed.
 			c.bus.on('pouch:spent', ({ coins, pouch }) => {
 				shortLeft = 0;
@@ -1143,6 +1160,7 @@ export function createHudSystem(): GameSystem {
 				if (noteWaits) openNote();
 			}
 			if (shortLeft > 0 && (shortLeft -= realDt) <= 0) pouchShort.hidden = true;
+			if (spilledLeft > 0 && (spilledLeft -= realDt) <= 0) spilledEl.hidden = true;
 			// hud.css hides the toast column under a card or the Continue prompt: place lines keep their time for after.
 			barks.captionsHeld = barks.captions.hidden || (!veil.hidden && (veil.dataset.mode === 'card' || veil.dataset.mode === 'prompt'));
 			// The guardian's name and bar at top centre are kept clear as boxes, not as a line across the whole screen: beside a

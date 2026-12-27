@@ -156,6 +156,14 @@
 	transition: scale 0.25s ease-out;
 }
 
+/* What a hit knocked out of the pouch in a boss fight: in the coins' own row, so it never reaches the boss. */
+.hud-spilled {
+	padding: 0 0.4em;
+	background: var(--hud-panel);
+	white-space: nowrap;
+	animation: hud-rise 0.25s ease-out;
+}
+
 /* The bag grows with the coins in it. */
 .hud-pouch[data-tier='0'] .hud-bag {
 	opacity: 0.45;

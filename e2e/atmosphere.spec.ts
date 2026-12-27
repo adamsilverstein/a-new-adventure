@@ -1,0 +1,253 @@
+import type { Page } from '@playwright/test';
+import type { Camera } from 'three';
+import { bootGame, expect, test } from './game';
+
+/**
+ * #573: the light and air. CI draws without a GPU, where the game keeps the plain light, so the other
+ * specs never compile these shaders there. These force them on, in a small window to keep them quick.
+ */
+test.use({ viewport: { width: 320, height: 180 } });
+// Software GL draws this light two to three times slower than the plain one: its own limit, so no other spec's has to grow.
+test.describe.configure({ timeout: 90_000 });
+
+/** Everything the page or WebGL complains of from here on. */
+function complaints(page: Page): string[] {
+	const errors: string[] = [];
+	page.on('pageerror', (e) => errors.push(e.message));
+	page.on('console', (m) => {
+		if (/THREE\.|WebGL|GL_INVALID|shader/i.test(m.text()) && ['error', 'warning'].includes(m.type())) errors.push(m.text().slice(0, 600));
+	});
+	return errors;
+}
+
+/** Wait for `n` drawn frames. */
+const frames = (page: Page, n = 2) =>
+	page.evaluate(
+		(left) =>
+			new Promise<void>((done) => {
+				const next = () => (left-- > 0 ? void requestAnimationFrame(next) : done());
+				next();
+			}),
+		n,
+	);
+
+type Air = { mood: { saturation: number; mist: number }; time: number; still: boolean };
+const air = (page: Page) => page.evaluate(() => (window.__game as unknown as { air: unknown }).air) as Promise<Air>;
+
+/** The heir's middle on screen, as its average red, green and blue. */
+const heir = async (page: Page) => {
+	const at = await page.evaluate(() => {
+		const { camera } = window.__game!.ctx as unknown as { camera: Camera };
+		const { x, z } = window.__game!.playerPosition!;
+		const v = camera.position.clone().set(x, 0.9, z).project(camera);
+		return { x: ((v.x + 1) / 2) * innerWidth, y: ((1 - v.y) / 2) * innerHeight };
+	});
+	const shot = await page.screenshot({ clip: { x: at.x - 4, y: at.y - 10, width: 8, height: 20 } });
+	return page.evaluate(async (png) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${png}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = image.width;
+		canvas.height = image.height;
+		const g = canvas.getContext('2d')!;
+		g.drawImage(image, 0, 0);
+		const { data } = g.getImageData(0, 0, image.width, image.height);
+		return [0, 1, 2].map((c) => data.filter((_, i) => i % 4 === c).reduce((a, b) => a + b, 0) / (data.length / 4));
+	}, shot.toString('base64'));
+};
+
+/** How bright and how varied the canvas is: a lost picture is flat black. */
+const picture = async (page: Page) => {
+	const shot = (await page.locator('canvas').first().screenshot()).toString('base64');
+	return page.evaluate(async (png) => {
+		const image = new Image();
+		image.src = `data:image/png;base64,${png}`;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = 32;
+		canvas.height = 18;
+		const g = canvas.getContext('2d')!;
+		g.drawImage(image, 0, 0, 32, 18);
+		const { data } = g.getImageData(0, 0, 32, 18);
+		const light = Array.from({ length: 32 * 18 }, (_, i) => (data[i * 4]! + data[i * 4 + 1]! + data[i * 4 + 2]!) / 3);
+		return { mean: light.reduce((a, b) => a + b, 0) / light.length, spread: Math.max(...light) - Math.min(...light) };
+	}, shot);
+};
+
+for (const room of ['village', 'old-shrine', 'ruined-bridge']) {
+	test(`the painted light draws in ${room} at every quality step, without a shader error`, async ({ page }) => {
+		const errors = complaints(page);
+		await bootGame(page, `air-${room}`, `air=1&room=${room}`);
+		for (const level of [0, 2, 4, 5]) {
+			await page.evaluate((l) => window.__game!.do('setQuality', l), level);
+			await frames(page);
+		}
+		const drawn = await page.evaluate(() => {
+			const { scene, renderer } = window.__game!.ctx as unknown as { scene: { getObjectByName(n: string): unknown }; renderer: { info: { render: { calls: number } }; getContext(): WebGLRenderingContext } };
+			return { beyond: scene.getObjectByName('beyond') !== undefined, calls: renderer.info.render.calls, glError: renderer.getContext().getError() };
+		});
+		expect(errors).toEqual([]);
+		expect(drawn).toMatchObject({ beyond: true, glError: 0 });
+		expect(drawn.calls).toBeGreaterThan(10);
+		expect((await picture(page)).spread).toBeGreaterThan(40);
+	});
+}
+
+test('stepping quality down and back up builds no shader, so a slow machine never stops for one mid-fight', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-steps', 'air=1&quality=0&room=village');
+	const programs = () => page.evaluate(() => (window.__game!.ctx as unknown as { renderer: { info: { programs: { name: string }[] } } }).renderer.info.programs.map((p) => p.name));
+	const built = async () => (await programs()).length;
+	// The grass is first drawn a few frames into a room, whatever the step.
+	await expect.poll(programs, { timeout: 60_000 }).toContain('art:grass');
+	await frames(page, 3);
+	const before = await built();
+	for (const level of [1, 2, 3, 4, 5, 0]) {
+		await page.evaluate((l) => window.__game!.do('setQuality', l), level);
+		await frames(page);
+	}
+	expect(await built()).toBe(before);
+	expect(errors).toEqual([]);
+});
+
+test('the last quality step draws the plain light straight to the canvas, and nothing else', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-last', 'air=1&quality=4&room=village');
+	await frames(page, 3);
+	/** What one frame draws into besides the canvas, and whether the painted light was on for the scene. */
+	const frame = () =>
+		page.evaluate(async () => {
+			const { renderer, scene } = window.__game!.ctx as unknown as { renderer: { setRenderTarget(t: unknown): void; render(s: unknown, c: unknown): void; getRenderTarget(): unknown }; scene: { getObjectByName(n: string): { visible: boolean } } };
+			const seen = { scenes: 0, passes: 0, offscreen: 0, backdrop: false };
+			const { render } = renderer;
+			renderer.render = function (this: typeof renderer, s, c) {
+				if (s === scene) {
+					seen.scenes++;
+					seen.backdrop ||= scene.getObjectByName('beyond').visible;
+				} else seen.passes++;
+				if (renderer.getRenderTarget() !== null) seen.offscreen++;
+				render.call(this, s, c);
+			};
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			renderer.render = render;
+			return seen;
+		});
+	const before = await frame();
+	expect(before.passes).toBeGreaterThan(0);
+	expect(before.offscreen).toBeGreaterThan(0);
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page);
+	const last = await frame();
+	expect(last.scenes).toBeGreaterThan(0);
+	expect(last).toMatchObject({ passes: 0, offscreen: 0, backdrop: false });
+	const drawn = await picture(page);
+	// The same step as a machine without a GPU draws it, as CI is, with no painted light at all: tone mapped and encoded once, not twice or never.
+	// On a GPU this is the same path again, and only the counts above say anything.
+	await bootGame(page, 'air-never', 'quality=4&room=village');
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page, 3);
+	const plain = await picture(page);
+	expect(Math.abs(drawn.mean - plain.mean)).toBeLessThan(5);
+	expect(Math.abs(drawn.spread - plain.spread)).toBeLessThan(15);
+	expect(errors).toEqual([]);
+});
+
+test("the last quality step takes the area's own light, so a dull place doesn't wash out the heir", async ({ page }) => {
+	await bootGame(page, 'air-heir', 'air=1&quality=4&room=reed-shallows');
+	await frames(page, 3);
+	/** Where the sun stands between frames, where the mood puts it, and while the scene is drawn. The heir's edge light goes with it: lighting.test.ts. */
+	const sun = () =>
+		page.evaluate(async () => {
+			const { renderer, scene } = window.__game!.ctx as unknown as { renderer: { render(s: unknown, c: unknown): void }; scene: { getObjectByName(n: string): { position: { toArray(): number[] } } } };
+			const at = () => scene.getObjectByName('sun').position.toArray();
+			const { render } = renderer;
+			let drawn: number[] | null = null;
+			renderer.render = function (this: typeof renderer, s, c) {
+				if (s === scene) drawn = at();
+				render.call(this, s, c);
+			};
+			await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+			renderer.render = render;
+			return { drawn: drawn as number[] | null, mood: at() };
+		});
+	const painted = await sun();
+	expect(painted.drawn).toEqual(painted.mood);
+	await page.evaluate(() => window.__game!.do('setQuality', 5));
+	await frames(page);
+	const last = await sun();
+	expect(last.mood).toEqual(painted.mood);
+	expect(last.drawn).not.toBeNull();
+	expect(last.drawn).not.toEqual(last.mood);
+});
+
+test("the last quality step keeps the heir's own colours in a dull place", async ({ page }) => {
+	// The clock moves only by `step`, or the heir stands differently in the two pictures.
+	await page.addInitScript(() => {
+		const real = window.requestAnimationFrame.bind(window);
+		window.requestAnimationFrame = (cb) => real(() => cb(0));
+	});
+	const seen: number[][] = [];
+	// CI has no GPU, so the second is the plain light on its own.
+	for (const [at, air] of [['heir-last', 'air=1&'], ['heir-plain', '']] as const) {
+		await bootGame(page, at, `${air}quality=4&room=reed-shallows`);
+		await page.evaluate(() => {
+			window.__game!.do('setQuality', 5);
+			window.__game!.step(120);
+		});
+		await frames(page, 3);
+		seen.push(await heir(page));
+	}
+	for (const c of [0, 1, 2]) expect(Math.abs(seen[0]![c]! - seen[1]![c]!), `${seen[0]} against ${seen[1]}`).toBeLessThan(2);
+});
+
+test('the light eases from one mood to the next through a door', async ({ page }) => {
+	const errors = complaints(page);
+	await bootGame(page, 'air-door', 'air=1&quality=4');
+	await frames(page);
+	const home = (await air(page)).mood;
+	await page.evaluate(() => window.__game!.do('enterRoom', 'ruined-bridge'));
+	await expect.poll(async () => (await air(page)).mood.saturation, { timeout: 30_000 }).toBeLessThan(home.saturation - 0.15);
+	expect((await air(page)).mood.mist).toBeGreaterThan(home.mist);
+	expect(errors).toEqual([]);
+});
+
+test('turning reduced motion on during play holds the air still, and off lets it go', async ({ page }) => {
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await bootGame(page, 'air-motion', 'air=1&quality=4');
+	const start = (await air(page)).time;
+	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(start);
+	await page.emulateMedia({ reducedMotion: 'reduce' });
+	await expect.poll(async () => (await air(page)).still).toBe(true);
+	const held = (await air(page)).time;
+	await frames(page, 5);
+	expect((await air(page)).time).toBe(held);
+	await page.emulateMedia({ reducedMotion: 'no-preference' });
+	await expect.poll(async () => (await air(page)).time).toBeGreaterThan(held);
+});
+
+test('the light comes back after the browser drops the WebGL context', async ({ page }) => {
+	await bootGame(page, 'air-context', 'air=1&room=ruined-bridge');
+	await frames(page);
+	const before = await picture(page);
+	expect(before.spread).toBeGreaterThan(40);
+	await page.evaluate(async () => {
+		const { renderer } = window.__game!.ctx as unknown as { renderer: { domElement: HTMLCanvasElement; getContext(): WebGLRenderingContext } };
+		const lose = renderer.getContext().getExtension('WEBGL_lose_context')!;
+		const said = (type: string) => new Promise((done) => renderer.domElement.addEventListener(type, done, { once: true }));
+		const lost = said('webglcontextlost');
+		lose.loseContext();
+		await lost;
+		// The browser only gives it back once the loss has been handled to the end.
+		await new Promise((done) => setTimeout(done, 200));
+		const back = said('webglcontextrestored');
+		lose.restoreContext();
+		await back;
+	});
+	const errors = complaints(page);
+	await frames(page, 4);
+	const after = await picture(page);
+	expect(errors).toEqual([]);
+	expect(Math.abs(after.mean - before.mean)).toBeLessThan(12);
+	expect(after.spread).toBeGreaterThan(before.spread * 0.7);
+});

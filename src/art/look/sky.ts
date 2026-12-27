@@ -1,5 +1,6 @@
 import type { AirLevel } from '@core/quality';
 import { Color, LinearSRGBColorSpace, NoToneMapping, type PerspectiveCamera, type Scene, type WebGLRenderer } from 'three';
+import { withPresetLight } from '../lighting';
 import { airMood, airRoom, holdAir, stepAir } from './air';
 import { ATMOSPHERE, installAtmosphere } from './atmosphere';
 import { Beyond } from './beyond';
@@ -44,7 +45,7 @@ function drawPlain(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCam
 	if (background instanceof Color) scene.background = encoded.copy(background).convertLinearToSRGB();
 	ATMOSPHERE.atmScreen.value = 1;
 	renderer.setRenderTarget(null);
-	withPlainLight(scene, () => renderer.render(scene, camera));
+	withPresetLight(scene, () => withPlainLight(scene, () => renderer.render(scene, camera)));
 	ATMOSPHERE.atmScreen.value = 0;
 	scene.background = background;
 }
@@ -93,7 +94,7 @@ export function createSky(renderer: WebGLRenderer, scene: Scene, camera: Perspec
 			renderer.info.reset();
 			if (p) p.render(scene, camera);
 			else if (post) drawPlain(renderer, scene, camera);
-			else if (level === 'off') withPlainLight(scene, () => renderer.render(scene, camera));
+			else if (level === 'off') withPresetLight(scene, () => withPlainLight(scene, () => renderer.render(scene, camera)));
 			else {
 				renderer.setRenderTarget(null);
 				renderer.render(scene, camera);

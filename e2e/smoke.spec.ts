@@ -113,7 +113,8 @@ async function continueAsNextHeir(page: Page, viaPrompt = false): Promise<void> 
 				() => {
 					const el = document.getElementById('hud-continue');
 					const died = (window as unknown as { diedAt?: number }).diedAt;
-					return el && !el.hidden && el.offsetParent !== null && died !== undefined ? performance.now() - died : false;
+					// Its place is kept under the card, unseen (#667).
+					return el?.checkVisibility({ visibilityProperty: true }) && died !== undefined ? performance.now() - died : false;
 				},
 				undefined,
 				{ timeout: 10_000 },

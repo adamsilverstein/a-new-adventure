@@ -7,6 +7,15 @@ const memory = (patch: Partial<GuardianMemory>): GuardianMemory => ({ ...normali
 const FORMS = ['old-stag', 'fawn', 'troll'] as const;
 
 describe('which entrance a heir gets (#635)', () => {
+	it('keeps the shafts off until the name has nearly gone, and has them back as the shot ends', () => {
+		for (const form of ['old-stag', 'fawn', 'troll'] as const) {
+			const { end } = ENTRANCE_BEATS[form];
+			expect(entranceAt(form, end + 150).set.clear).toBe(1);
+			expect(entranceAt(form, end + 300).set.clear).toBeGreaterThan(0.8);
+			expect(entranceAt(form, end + 750).set.clear).toBe(0);
+		}
+	});
+
 	it('is the full one for a family that has never met it, the short one for a later heir, and none twice', () => {
 		expect(entranceFor('old-stag', memory({}), 1, false)?.kind).toBe('full');
 		expect(entranceFor('old-stag', memory({ met: [1] }), 2, false)?.kind).toBe('short');
@@ -43,7 +52,7 @@ describe('the shot', () => {
 		expect(pose).toMatchObject({ kneel: 0, flare: 0, outline: true, shade: 0 });
 		expect(Math.hypot(pose.offset.x, pose.offset.y, pose.offset.z)).toBeCloseTo(0);
 		expect(pose.pitch).toBeCloseTo(0);
-		expect(set).toMatchObject({ mist: 0, halo: 0, title: 0 });
+		expect(set).toMatchObject({ mist: 0, halo: 0, title: 0, clear: 0 });
 	});
 
 	it('brings the troll out of the water and down on its spot at the strike', () => {

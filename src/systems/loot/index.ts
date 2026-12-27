@@ -401,7 +401,8 @@ export function createLootSystem(): GameSystem {
 				c.bus.on('bank:request', bankAll),
 				c.bus.on('breakable:smashed', ({ id, kind, roomId: room, position, direction }) => {
 					const prop = findProp(room, id.slice(room.length + 1));
-					drop(id, prop?.loot ?? (kind === 'cracked-wall' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
+					// surprises/ says what was in a runaway's chest, with `loot:give`.
+					drop(id, prop?.loot ?? (kind === 'cracked-wall' || kind === 'runaway' ? 0 : DEFAULT_BREAKABLE_LOOT), position, { direction });
 				}),
 				c.bus.on('chest:opened', ({ chestId, kind, roomId: room, position }) => {
 					// Inherited, shrine and stash chests hold items, not coins.

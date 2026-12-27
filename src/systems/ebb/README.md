@@ -2,7 +2,7 @@
 
 An event that isn't on the map. The water runs out of the river and leaves its bed bare, with fish flapping on it and a wreck with a chest. A few seconds later the river comes back as a wave.
 
-It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's second visit, never two lives in a row, and never in a life that has met another surprise (`surprise:started`). It starts once the room is quiet: no enemies, no cutscene or card, the heir away from the doors and anything they could use, with the river in view.
+It can happen at the willow gate (`EBB_ROOMS` in `rules.ts`), from the family's second visit, at most every fourth life, so it takes no more than its turn among the four surprises (`tests/surprise-turns.test.ts`), and never in a life that has met another surprise (`surprise:started`). It starts once the room is quiet: no enemies, no cutscene or card, the heir away from the doors and anything they could use, with the river in view.
 
 | Phase | Seconds | What happens |
 |---|---|---|

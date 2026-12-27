@@ -33,12 +33,12 @@ export const TRAVELLER = {
 
 export const TRAVELLER_STRINGS: Record<string, string> = {
 	'story.npc.traveller': 'A traveller',
-	'prompt.help': 'Help: 1 heart',
+	'prompt.give-heart': 'Give 1 heart',
 	'traveller.call': 'Is somebody there? I cannot get up on my own.',
 	'traveller.weak': 'You are worse hurt than I am. Go on, and mind yourself.',
 	'traveller.thanks': 'Bless you. I can walk now, and I will not forget it.',
 	'traveller.purse': '{name} stopped for me when I could not stand. This is for you.',
-	'traveller.cairn': 'A traveller rests here. Somebody has set the stones with care.',
+	'traveller.cairn': 'A traveller rests here. Whoever stopped came too late.',
 };
 
 interface Here {
@@ -151,7 +151,7 @@ export function createTraveller(ctx: GameContext, slice: () => SurprisesSlice, f
 				roomId,
 				position: () => ({ x: r.x, y: 0.9, z: r.z }),
 				radius: TRAVELLER.reach,
-				prompt: 'prompt.help',
+				prompt: 'prompt.give-heart',
 				labelled: true,
 				enabled: () => !!here && here.kind === 'hurt' && here.rising === null && !r.helped && still >= TRAVELLER.still && !held(),
 				interact: () => ask(r),

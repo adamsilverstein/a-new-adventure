@@ -42,7 +42,7 @@ test('a heart given to a traveller comes back as a purse in the next life', asyn
 	expect(before).toMatchObject({ kind: 'hurt', helped: false });
 	await standBy(page, 1, 0.9);
 	const prompt = page.locator('.hud-interact');
-	await expect(prompt).toContainText('Help: 1 heart');
+	await expect(prompt).toContainText('Give 1 heart');
 	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', true));
 	await expect.poll(async () => (await look(page)).helped).toBe(true);
 	await page.evaluate(() => (window.__game as unknown as Hook).press('interact', false));

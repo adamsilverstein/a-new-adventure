@@ -28,6 +28,40 @@ test('the generation card is painted, and play is not', async ({ page }) => {
 	expect(errors).toEqual([]);
 });
 
+test('Continue stands on the new heir\'s portrait, and the fallen one never comes back (#667)', async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-continue');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+	await page.waitForFunction(() => window.__game!.generation === 2);
+	// Every frame from the card to the press: is the portrait what is on screen?
+	await page.evaluate(() => {
+		const seen: boolean[] = ((window as unknown as { __seen: boolean[] }).__seen = []);
+		const look = () => {
+			const g = window.__game as unknown as { setPiece: SetPiece; events: string[] };
+			if (g.events.includes('run:continue')) return;
+			seen.push(g.setPiece.painted);
+			requestAnimationFrame(look);
+		};
+		look();
+	});
+	const button = page.getByRole('button', { name: /^Continue as / });
+	const name = page.locator('.hud-card-heir');
+	const under = await name.evaluate((e) => (e as HTMLElement).getBoundingClientRect().top);
+	await expect(button).toBeVisible({ timeout: 20_000 });
+	// The name is where it was, over the button, with the key that presses it.
+	await expect(name).toBeVisible();
+	expect(await name.evaluate((e) => (e as HTMLElement).getBoundingClientRect().top)).toBeCloseTo(under, 0);
+	await expect(button.locator('kbd')).toHaveText('E');
+	expect(await setPiece(page)).toEqual({ mode: 'card', loaded: true, painted: true });
+	expect(await marker(page)).toBe('card');
+	await button.click();
+	await expect.poll(() => setPiece(page), { timeout: 20_000 }).toEqual({ mode: null, loaded: true, painted: false });
+	const seen = await page.evaluate(() => (window as unknown as { __seen: boolean[] }).__seen);
+	expect(seen.length).toBeGreaterThan(0);
+	expect(seen).not.toContain(false);
+});
+
 test('only the chest cinematics are painted', async ({ page }) => {
 	await bootGame(page, 'setpiece-chest');
 	// The painter loads in its own chunk after boot; a loaded runner can take a while.

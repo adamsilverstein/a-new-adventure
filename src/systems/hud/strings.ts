@@ -12,6 +12,7 @@ export function registerHudStrings(): void {
 		'hud.card.generation': 'Generation {generation}',
 		'hud.card.sound': 'Press any key, click or tap for sound',
 		'hud.interact': 'Press {key} to {verb}',
+		'hud.continue.plain': 'Continue',
 		'hud.continue': 'Continue as {heir}',
 		'hud.death': '{heir} has fallen',
 		'hud.death.relic': '{coins} left where they fell',

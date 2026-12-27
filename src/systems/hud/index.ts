@@ -413,6 +413,9 @@ export function createHudSystem(): GameSystem {
 		veil.dataset.mode = 'card';
 		cardTime = 0;
 		cardsShown++;
+		// Its place is kept under the words from the start, unseen, so nothing moves when it comes up (#667).
+		if (handoff) drawContinue();
+		continueBtn.hidden = !handoff;
 		announce(t('hud.generation.label', { generation, heir }));
 	}
 
@@ -436,7 +439,6 @@ export function createHudSystem(): GameSystem {
 
 	function finishCard(): void {
 		cardTime = -1;
-		card.hidden = true;
 		cardSound.hidden = true;
 		ctx.bus.emit('intro:finished', { generation: ctx.kingdom.get().generation });
 		// The chronicle line stays under the Continue prompt, where there's time to read it.
@@ -444,6 +446,7 @@ export function createHudSystem(): GameSystem {
 		else {
 			// Drop presses latched under the card, so the one that passed it doesn't reach the heir (#479).
 			ctx.input.endStep();
+			card.hidden = true;
 			veil.hidden = true;
 			showChronicle(null);
 			showTurn(null);
@@ -459,11 +462,30 @@ export function createHudSystem(): GameSystem {
 		veil.style.setProperty('--dark', dark.toFixed(3));
 	}
 
+	/** "Continue" and the key that does it; a thumb presses the button itself. The heir's name is above it, and in it for screen readers and where the name has no room. */
+	function drawContinue(): void {
+		const { heir } = ctx.kingdom.get();
+		const device = ctx.input.device;
+		const cap = device === 'touch' ? null : actionCap(ctx.settings.get().bindings, device, 'interact');
+		const sig = `${heir.name}|${cap && capId(cap)}`;
+		if (continueBtn.dataset.sig === sig) return;
+		continueBtn.dataset.sig = sig;
+		const mark = document.createElement(cap ? 'kbd' : 'span');
+		mark.className = cap ? 'hud-continue-key' : 'hud-continue-play';
+		if (cap) fillCap(mark, cap);
+		mark.dataset.device = device;
+		const [plain, named] = ['hud.continue.plain', 'hud.continue'].map((key) => {
+			const words = document.createElement('span');
+			words.className = key === 'hud.continue' ? 'hud-continue-named' : 'hud-continue-plain';
+			words.textContent = t(key, { heir: heir.name });
+			return words;
+		});
+		continueBtn.setAttribute('aria-label', t('hud.continue', { heir: heir.name }));
+		continueBtn.replaceChildren(mark, plain!, named!);
+	}
+
 	function showPrompt(): void {
-		const play = document.createElement('span');
-		play.className = 'hud-continue-play';
-		play.setAttribute('aria-hidden', 'true');
-		continueBtn.replaceChildren(play, t('hud.continue', { heir: ctx.kingdom.get().heir.name }));
+		drawContinue();
 		continueBtn.hidden = false;
 		veil.hidden = false;
 		veil.dataset.mode = 'prompt';
@@ -476,6 +498,7 @@ export function createHudSystem(): GameSystem {
 		if (prompt !== 'shown') return;
 		prompt = 'confirmed';
 		continueBtn.hidden = true;
+		card.hidden = true;
 		veil.hidden = true;
 		showChronicle(null);
 		showTurn(null);
@@ -801,6 +824,7 @@ export function createHudSystem(): GameSystem {
 				deathRelic.hidden = true;
 				prompt = 'none';
 				continueBtn.hidden = true;
+				card.hidden = true;
 				if (c.options.skipIntro) {
 					veil.hidden = true;
 					// No card to carry the chronicle: show it as a caption instead.
@@ -1062,7 +1086,7 @@ export function createHudSystem(): GameSystem {
 			c.debug.expose('hud', () => ({
 				hearts: lastHearts,
 				pouch: lastPouch,
-				card: !card.hidden,
+				card: cardTime >= 0,
 				cardsShown,
 				soundHint: cardSound.hidden ? null : cardSound.textContent,
 				prompt,
@@ -1127,6 +1151,8 @@ export function createHudSystem(): GameSystem {
 			}
 			if (prompt === 'shown') {
 				promptTime += realDt;
+				// The cap follows the device in hand.
+				drawContinue();
 				if (pressed || (padPressed && promptTime >= PAD_CONFIRM_LOCK_SECONDS)) confirm();
 			}
 			if (prompt === 'confirmed' && !confirmHeld && !padHeld) emitContinue();

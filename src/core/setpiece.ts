@@ -20,6 +20,8 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 	const renderer = ctx.renderer;
 	if (!renderer) return null;
 	let card = false;
+	/** The card follows a life that ended, so hud/ asks to continue after it: the portrait stays up for that (#667). */
+	let handoff = false;
 	const chest = new Set<string>();
 	let fire: (GameEvents['home:fire'] & { startedAt: number }) | null = null;
 	let painter: SetPiecePainter | null = null;
@@ -35,7 +37,10 @@ export function createSetPieces(ctx: GameContext): { render(): boolean; dispose(
 
 	const off = [
 		ctx.bus.on('generation:started', () => (card = !ctx.options.skipIntro)),
-		ctx.bus.on('intro:finished', () => (card = false)),
+		ctx.bus.on('run:ended', () => (handoff = true)),
+		ctx.bus.on('intro:finished', () => (card = card && handoff)),
+		// A reload mid-handoff starts the run itself, with its card still up and nothing to ask.
+		ctx.bus.on('run:started', () => (handoff = false)),
 		ctx.bus.on('run:continue', () => (card = false)),
 		ctx.bus.on('cinematic:started', ({ id }) => void (isChestShot(id) && chest.add(id))),
 		ctx.bus.on('cinematic:ended', ({ id }) => void chest.delete(id)),

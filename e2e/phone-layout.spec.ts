@@ -184,13 +184,23 @@ test.describe("the card's line (#429)", () => {
 				const prompt = page.getByRole('button', { name: /^Continue as / });
 				await expect(prompt).toBeVisible({ timeout: 15_000 });
 				await expect(page.locator('.hud-chronicle')).toBeVisible();
-				const handoff = await boxes(page, { 'chronicle line': '.hud-chronicle', 'Continue button': '#hud-continue' });
-				expect(handoff.map((b) => b.name)).toEqual(['chronicle line', 'Continue button']);
+				// The new heir's name stays over the button (#667), but for a screen too short for both, where the button says it.
+				const named = view.height / (16 * scale) >= 14;
+				await expect(prompt).toHaveText(named ? /Continue$/ : /Continue as \S/, { useInnerText: true });
+				const words = { 'generation line': '.hud-card-gen', "heir's name": '.hud-card-heir' };
+				const handoff = await boxes(page, { 'chronicle line': '.hud-chronicle', 'Continue button': '#hud-continue', ...(named && words) });
+				expect(handoff.map((b) => b.name)).toEqual(['chronicle line', 'Continue button', ...(named ? Object.keys(words) : [])]);
+				// The ring round the button leaves the line whole: 10 px clear of it.
+				const [chronicle, button] = handoff;
+				const ring = await prompt.evaluate((e) => 0.45 * parseFloat(getComputedStyle(e).fontSize));
+				expect(button!.top - ring - chronicle!.bottom, 'clear of the line').toBeGreaterThanOrEqual(10);
+				expect(button!.bottom + ring, 'the ring on screen').toBeLessThanOrEqual(view.height);
+				if (!named) await expect(page.locator('.hud-card')).toBeHidden();
 				for (const b of handoff) {
 					expect(b.top, `${b.name} on screen`).toBeGreaterThanOrEqual(0);
 					expect(b.bottom, `${b.name} on screen`).toBeLessThanOrEqual(view.height);
 				}
-				expect(overlaps(handoff[0]!, handoff[1]!), 'the line under the Continue button').toBe(false);
+				for (const [i, a] of handoff.entries()) for (const b of handoff.slice(i + 1)) expect(overlaps(a, b), `${a.name} under the ${b.name}`).toBe(false);
 			});
 		}
 	}

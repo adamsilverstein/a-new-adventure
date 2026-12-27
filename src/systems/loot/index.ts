@@ -73,6 +73,9 @@ export function createLootSystem(): GameSystem {
 		return p ? { x: p.x, y: p.y + MAGNET.bodyHeight, z: p.z } : null;
 	};
 
+	/** A fight with a guardian is on. */
+	let bossFight = false;
+
 	function drop(sourceId: string, value: number, position: Vec3, opts?: SpawnOptions): string | null {
 		const amount = Math.floor(value);
 		if (amount <= 0) return null;
@@ -320,6 +323,7 @@ export function createLootSystem(): GameSystem {
 				}),
 				c.bus.on('loot:give', ({ value, position, sourceId }) => void drop(sourceId, value, position)),
 				c.bus.on('enemy:died', ({ id, kind, position }) => drop(id, enemyLoot(kind, isAdded(id)), position)),
+				c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on)),
 				c.bus.on('player:damaged', ({ hearts, position }) => {
 					// A lethal hit leaves the whole pouch to the relic instead.
 					if (hearts <= 0) return;
@@ -329,7 +333,8 @@ export function createLootSystem(): GameSystem {
 					const at = heirCentre() ?? position;
 					drop('pouch', n, at, { settle: SPILL.settle, speedScale: SPILL.speedScale });
 					// Say so, so a stranger knows the coins on the floor are theirs to pick back up (#215).
-					floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
+					// In a boss fight the line lay over its next move, so hud/ says it beside the pouch.
+					if (!bossFight) floats.show(t(n === 1 ? 'loot.spilled.one' : 'loot.spilled', { amount: n }), { x: at.x, y: at.y + 1.2, z: at.z }, false, SPILL.cueSeconds);
 				}),
 				c.bus.on('player:died', ({ position, roomId: room }) => {
 					heirDown = true;

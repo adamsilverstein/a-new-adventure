@@ -62,6 +62,10 @@ export function registerHudStrings(): void {
 		// M3a (#286): the toll at the prompt and the pouch, the deflect hint, dash charges, the river's turn.
 		'hud.toll.short': 'You carry {coins}',
 		'hud.toll.needed': '{coins} needed',
+		// Beside the pouch in a boss fight, where loot/'s longer line would lie over the boss.
+		'hud.spilled': '-{coins}',
+		'hud.announce.spilled': '{coins} coins dropped.',
+		'hud.announce.spilled.one': '1 coin dropped.',
 		'hud.announce.toll-short': '{verb}. You carry {coins}.',
 		'hud.announce.spent': 'Paid {coins}. {pouch} coins carried.',
 		'hud.announce.refused': 'Not enough coins. {pouch} of {coins}.',

@@ -407,7 +407,8 @@ for (const view of VIEWS) {
 			);
 			for (const room of ['willow-gate', 'ferry-landing']) {
 				await page.evaluate((r) => window.__game!.do('enterRoom', r), room);
-				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom)).toBe(room);
+				// A room takes a few frames to open, and a busy machine draws only three or four a second.
+				await expect.poll(() => page.evaluate(() => window.__game!.currentRoom), { timeout: 15_000 }).toBe(room);
 				await expect(page.locator('#minimap')).toHaveAttribute('data-visible', 'true');
 				await page.waitForTimeout(400);
 				const { mm, em } = await page.evaluate(() => {

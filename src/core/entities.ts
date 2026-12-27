@@ -40,6 +40,8 @@ export interface Damageable {
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;
+	/** Asked by combat/ when a blow reaches it: true and it has got out of the way, so nothing lands. */
+	evades?(hit: HitInfo): boolean;
 	/** Asked by combat/ before health is reduced: how much of the hit gets through its armour. Without it, all of it. */
 	soak?(hit: HitInfo): number;
 	/** Called by combat/ after health is reduced. Owner applies knockback, flash, etc. An enemy the hit didn't stagger or shove answers 'shrugged'. */
@@ -110,6 +112,8 @@ export class Entities {
 	player: PlayerHandle | null = null;
 	/** Room the heir is in. Written by world/ on room:entered. */
 	currentRoomId: RoomId | null = null;
+	/** Whether a spot in that room has dry floor: not water, a hole or a plank that broke. Written by world/. */
+	dry: ((x: number, z: number) => boolean) | null = null;
 	readonly damageables = new Registry<Damageable>();
 	readonly interactables = new Registry<Interactable>();
 }

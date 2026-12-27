@@ -84,7 +84,7 @@ export function createCombatSystem(): GameSystem {
 	/** `force`: the attack's own damage, before the damage-taken assist. */
 	function applyHit(target: Damageable, swung: HitInfo, force = swung.amount): void {
 		const { bus } = ctx;
-		if (shieldTurns(target, swung, force)) return;
+		if (shieldTurns(target, swung, force) || target.evades?.(swung)) return;
 		const hit = target.soak ? { ...swung, amount: target.soak(swung) } : swung;
 		target.health = Math.max(0, target.health - hit.amount);
 		const shrugged = target.onHit?.(hit) === 'shrugged';

@@ -119,6 +119,12 @@ describe('Holds', () => {
 		expect(holds.held('dash')).toBe(true);
 	});
 
+	it("passes on when the finger landed, so a slow frame doesn't change the rhythm of presses (#645)", () => {
+		const times: (number | undefined)[] = [];
+		new Holds({ press: (_action, _id, at) => times.push(at), release: () => {} }).press('attack', 1, 1234);
+		expect(times).toEqual([1234]);
+	});
+
 	it('releases a finger once, however many of pointerup, pointercancel and lostpointercapture arrive', () => {
 		const { calls, holds } = recorder();
 		holds.press('attack', 1);

@@ -57,3 +57,41 @@ test('a bush in front of the kneeling heir fades, and the thanks in the village 
 	const third = (heir.bottom - heir.top) / 3;
 	expect(box.x < heir.right && heir.left < box.x + box.width && box.y < heir.bottom && heir.top + third < box.y + box.height, 'over the heir').toBe(false);
 });
+
+for (const [width, height] of [[844, 390], [568, 320]] as const) {
+	for (const scale of [1, 2]) {
+		test(`the thanks keep off a full bank at ${width}x${height}, ${scale * 100}% text`, async ({ page }) => {
+			await page.setViewportSize({ width, height });
+			await page.addInitScript((s) => localStorage.setItem('ana:settings', JSON.stringify({ textScale: s })), scale);
+			await bootGame(page, `traveller-bank-${width}-${scale}`);
+			await page.evaluate(() => {
+				const g = window.__game as unknown as Hook;
+				g.ctx.kingdom.update((s) => {
+					(s as unknown as { bank: number }).bank = 1794;
+					s.generation = 2;
+					s.systems.surprises = { generation: 2, rooms: 0, done: true, last: null, traveller: { generation: 1, heir: 'Bartholomew', roomId: 'mushroom-ring', x: 0, z: 0, helped: true, repaid: null, mourned: false } };
+				});
+				g.do('enterRoom', 'village');
+			});
+			await standBy(page, 2, -0.6);
+			const thanks = page.locator('.hud-bark', { hasText: 'stopped for me' });
+			await expect(thanks).toBeVisible();
+			await expect(page.locator('.hud-bank-count')).toHaveText('1794');
+			// The purse lands in the pouch meanwhile, and widens the corner.
+			await expect(page.locator('.hud-pouch-count')).toHaveText('40');
+			const over = await page.evaluate(() => {
+				const box = (e: Element) => e.getBoundingClientRect();
+				const b = box([...document.querySelectorAll('.hud-bark')].find((e) => e.textContent!.includes('stopped for me'))!);
+				const hit = (r: { left: number; right: number; top: number; bottom: number }) => b.left < r.right && r.left < b.right && b.top < r.bottom && r.top < b.bottom;
+				const [heir] = (window.__game as unknown as Hook).hud.bodies;
+				return {
+					corners: [...document.querySelectorAll('.hud-tl > *, .hud-tr')].filter((e) => box(e).width > 0 && hit(box(e))).map((e) => e.className),
+					heir: hit({ ...heir!, top: heir!.top + (heir!.bottom - heir!.top) / 3 }),
+					onScreen: b.left >= 0 && b.top >= 0 && b.right <= innerWidth && b.bottom <= innerHeight,
+				};
+			});
+			if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/bank-${width}-${scale}.png` });
+			expect(over).toEqual({ corners: [], heir: false, onScreen: true });
+		});
+	}
+}

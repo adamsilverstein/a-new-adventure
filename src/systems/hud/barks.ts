@@ -17,6 +17,8 @@ const CLEAR_GAP = 0.3;
 
 /** The part of a body, from the top, that a bubble may touch before it counts as covered. */
 const HAIR = 0.2;
+/** The narrowest a bubble may be to stand between the top corners, in em, as for the letter. */
+const HEAD_MIN_EM = 14;
 
 type Beside = Exclude<BubbleSide, { side: 'above' }>;
 
@@ -35,6 +37,7 @@ interface Bubble {
 	/** It may not cover the heir or its speaker; `atHead` once it has gone to the head of the screen for that, where it stays. */
 	bothInSight: boolean;
 	atHead: boolean;
+	head?: { width: number; height: number };
 }
 
 /**
@@ -98,9 +101,10 @@ export class BarkLayer {
 	 * Beside its speaker it also keeps over the boxes `keepAbove` gives: a phone's on-screen buttons (#477).
 	 * It keeps over the boxes `toasts` gives too (a find, the guardian's row on a short screen), but those give way first.
 	 * A line shown with `bothInSight` goes to the head of the screen instead of over the boxes `bodyAt` gives, for its speaker and (null) the heir.
+	 * There it stands clear of `corners`: the coins too, which on a phone stand outside the box of the top left corner.
 	 * With no room for that it may cross the boxes `clear` gives, but never those `keepOff` gives (the guardian's name and bar).
 	 */
-	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => [], toasts: () => ScreenRect[] = () => [], bodyAt: (at: Vec3 | null) => ScreenRect | null = () => null): void {
+	update(realDt: number, camera: Camera, width: number, height: number, top: number, cap: () => ScreenRect | null = () => null, clear: () => ScreenRect[] = () => [], keepAbove: () => ScreenRect[] = () => [], keepOff: () => ScreenRect[] = () => [], toasts: () => ScreenRect[] = () => [], bodyAt: (at: Vec3 | null) => ScreenRect | null = () => null, corners: () => ScreenRect[] = clear): void {
 		let boxes: ScreenRect[] | null = null;
 		let buttons: ScreenRect[] | null = null;
 		let notes: ScreenRect[] | null = null;
@@ -151,7 +155,7 @@ export class BarkLayer {
 				this.placeBeside(b, best);
 				const { x: tail, side } = best.spot;
 				const h = b.beside[side]!.height;
-				this.keepInSight(b, { left: side === 'right' ? tail : tail - best.width, right: side === 'right' ? tail + best.width : tail, top: best.y - h / 2, bottom: best.y + h / 2 }, bodyAt, boxes, width);
+				this.keepInSight(b, { left: side === 'right' ? tail : tail - best.width, right: side === 'right' ? tail + best.width : tail, top: best.y - h / 2, bottom: best.y + h / 2 }, bodyAt, corners, width);
 				continue;
 			}
 			b.el.dataset.side = 'above';
@@ -161,7 +165,7 @@ export class BarkLayer {
 			const tail = Math.max(at.y, under + b.size.height + gap);
 			b.el.style.translate = `${x}px ${tail}px`;
 			b.el.style.visibility = '';
-			this.keepInSight(b, { left: x - b.size.width / 2, right: x + b.size.width / 2, top: tail - gap - b.size.height, bottom: tail - gap }, bodyAt, boxes, width);
+			this.keepInSight(b, { left: x - b.size.width / 2, right: x + b.size.width / 2, top: tail - gap - b.size.height, bottom: tail - gap }, bodyAt, corners, width);
 		}
 	}
 
@@ -188,19 +192,33 @@ export class BarkLayer {
 	}
 
 	/** Move `b`, placed at `box`, to the head of the screen if it covers the heir or its speaker there and not at the head. */
-	private keepInSight(b: Bubble, box: ScreenRect, bodyAt: (at: Vec3 | null) => ScreenRect | null, corners: ScreenRect[], width: number): void {
+	private keepInSight(b: Bubble, box: ScreenRect, bodyAt: (at: Vec3 | null) => ScreenRect | null, corners: () => ScreenRect[], width: number): void {
 		if (!b.bothInSight || !b.size) return;
 		const bodies = [bodyAt(b.position), bodyAt(null)].filter((r): r is ScreenRect => !!r);
 		const covers = (r: ScreenRect) => bodies.some((body) => crosses(r, body));
 		// A box that only brushes the hair is where a bubble belongs.
 		const brushes = !bodies.some((body) => crosses(box, { ...body, top: body.top + (body.bottom - body.top) * HAIR }));
 		if (!b.atHead && brushes) return;
-		const spot = headSpot(b.size, corners, width, EDGE / 2, CLEAR_GAP * b.size.em);
-		if (!b.atHead && covers({ left: spot.x - b.size.width / 2, right: spot.x + b.size.width / 2, top: spot.y, bottom: spot.y + b.size.height })) return;
+		const spot = headSpot(b.size, corners(), width, EDGE / 2, b.size.em, HEAD_MIN_EM * b.size.em, bodies);
+		const height = spot.width < b.size.width ? this.heightAt(b, spot.width) : b.size.height;
+		if (!b.atHead && covers({ left: spot.x - spot.width / 2, right: spot.x + spot.width / 2, top: spot.y, bottom: spot.y + height })) return;
 		b.atHead = true;
 		b.el.dataset.side = 'head';
-		b.el.style.maxInlineSize = b.el.style.boxSizing = '';
+		b.el.style.boxSizing = 'border-box';
+		b.el.style.maxInlineSize = `${spot.width}px`;
 		b.el.style.translate = `${spot.x}px ${spot.y}px`;
+	}
+
+	/** How tall `b` is at this width, measured again when that moves by more than a few px. */
+	private heightAt(b: Bubble, width: number): number {
+		if (!b.head || Math.abs(b.head.width - width) > 8) {
+			const { maxInlineSize, boxSizing } = b.el.style;
+			b.el.style.boxSizing = 'border-box';
+			b.el.style.maxInlineSize = `${width}px`;
+			b.head = { width, height: b.el.offsetHeight };
+			Object.assign(b.el.style, { maxInlineSize, boxSizing });
+		}
+		return b.head.height;
 	}
 
 	private placeBeside(b: Bubble, at: { spot: Beside; width: number; y: number }): void {
@@ -221,6 +239,7 @@ export class BarkLayer {
 		for (const b of this.bubbles) {
 			b.size = null;
 			b.beside = {};
+			b.head = undefined;
 		}
 	}
 

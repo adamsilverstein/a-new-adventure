@@ -156,6 +156,39 @@ test('a press goes past it, but not one from the fight that ended', async ({ pag
 	expect(await framesToCard(page, 'fall-press', 45)).toBeLessThan(55);
 });
 
+for (const [name, room, x, z, face] of [
+	['in the shallows', 'reed-shallows', 2, 6.2, [1, 0]],
+	['at the edge of a pool', 'reed-shallows', 0, 3.85, [0, -1]],
+	['by the missing planks of the bridge', 'ruined-bridge', -1.5, -4.95, [0, -1]],
+] as const) {
+	test(`an heir struck down ${name} lies on dry ground (#661)`, async ({ page }) => {
+		await byHand(page);
+		await bootGame(page, `fall-dry-${room}-${z * 100}`, `room=${room}&renderer=none`);
+		await takeOver(page);
+		const lies = await page.evaluate(([x, z, face]) => {
+			const g = window.__game as unknown as Duel;
+			const heir = g.ctx.entities.player;
+			heir.teleport({ x, y: 0, z });
+			window.__run(2);
+			Object.assign(heir.facing, { x: face[0], z: face[1] });
+			g.do('healPlayer', 9);
+			(g.ctx as unknown as { run: { pouch: number } }).run.pouch = 12;
+			g.do('damagePlayer', 99);
+			window.__run(100);
+			const dry = (g.ctx.entities as unknown as { dry(x: number, z: number): boolean }).dry;
+			const [marker] = (g as unknown as { kingdom: { relics: { coins: number; position: { x: number; z: number } }[] } }).kingdom.relics;
+			return {
+				wet: [0, 0.5, 1, 1.5, 1.9].filter((m) => !dry(heir.position.x + heir.facing.x * m, heir.position.z + heir.facing.z * m)),
+				coins: marker?.coins,
+				fromMarker: marker ? Math.hypot(marker.position.x - heir.position.x, marker.position.z - heir.position.z) : null,
+			};
+		}, [x, z, face] as const);
+		expect(lies.wet, 'metres from the feet with no dry floor under them').toEqual([]);
+		expect(lies.coins).toBe(12);
+		expect(lies.fromMarker, 'metres from the feet to the marker with their coins').toBeLessThan(0.1);
+	});
+}
+
 test('waits while the game is paused', async ({ page }) => {
 	await byHand(page);
 	await gotoGame(page, '/?seed=1&fresh=1&kingdom=fall-pause&renderer=none');

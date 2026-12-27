@@ -673,7 +673,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					if (s.kind === 'swarm') spawnSwarm(roomId, s.x, s.z, s.id, s.count);
 					else if (!killed.has(`${roomId}:${s.id}`)) {
 						const perch = s.perch === true && s.kind === 'caster';
-						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) }) });
+						spawn(s.kind, roomId, s.x, s.z, s.id, calm, { ...(s.id === thief && { thief: save.grudge }), ...(perch && { perch, firstShot: perchedFirstShot(perched++) + (s.holdFire ?? 0) }) });
 					}
 				}
 			});

@@ -186,8 +186,8 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 		const bay = (run - 0.14) / bays;
 		for (const s of [-1, 1]) timber(p, yaw, out - 0.01, [s * (run / 2 - 0.12), y0 + 0.05], [s * (run / 2 - bay), y1 - 0.12], 0.12, 0.08);
 		timber(p, yaw, out - 0.005, [-run / 2, y1 - 0.08], [run / 2, y1 - 0.08], 0.16, 0.12);
-		// None at the back.
-		if (side === 0 || side === 3) addWindow(p, yaw, out + 0.02, side === 0 ? doorX : 0, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36));
+		// None at the back or the far end, which the camera never sees.
+		if (side === 0) addWindow(p, yaw, out + 0.02, doorX, h1 + (h - h1) * 0.56, 0.56, Math.min(0.62, (h - h1) * 0.36));
 		if (side === 0) panes.push({ x: doorX, y: h1 + (h - h1) * 0.56, z: out + 0.02 + 0.09, w: 0.56, h: Math.min(0.62, (h - h1) * 0.36) });
 		// The flume's end turns to the camera at the mill-race: two windows between its posts, clear of the wheel.
 		if (side === 1) {
@@ -197,7 +197,7 @@ export function mill({ w = 5, d = 4, h = 3.6, seed = 1, burnt = false }: { w?: n
 				panes.push({ x: out + 0.02 + 0.09, y, z: -u, w: wide, h: tall, yaw });
 			}
 		}
-		const joists = Math.min(5, Math.round(run));
+		const joists = side === 2 ? 0 : Math.min(5, Math.round(run));
 		for (let i = 0; i < joists; i++) {
 			const u = -run / 2 + ((i + 0.5) * run) / joists;
 			p.add(mounted(0.13, 0.13, 0.16), { color: 0x3a2416, top: PALETTE.timberDark, at: [Math.sin(yaw) * (out + 0.08) + Math.cos(yaw) * u, h1 - 0.03, Math.cos(yaw) * (out + 0.08) - Math.sin(yaw) * u], rot: [0, yaw, 0] });

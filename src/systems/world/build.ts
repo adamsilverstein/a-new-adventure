@@ -1499,12 +1499,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		return boxes;
 	}
 
+	/** Room round an exit arrow, in pixels: an arrow at a slant is a few wider than its size, and it bobs. */
+	const ARROW_GAP = 9;
+
 	const isExitPin = (pin: TellPin) => pin.group.name.startsWith('exit-pin');
 
 	/** Exit arrows under the heir step to one side, or go when both are taken. */
 	function offHeir(player: { x: number; z: number }): void {
 		if (!pinFrame.width || !aims.some(Boolean)) return;
-		const px = exitPinSize(pinFrame.height) / 2 + 6;
+		const px = exitPinSize(pinFrame.height) / 2 + ARROW_GAP;
 		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
 		const heir = screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
 		if (!heir) return;

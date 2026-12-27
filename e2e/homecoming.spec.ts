@@ -39,6 +39,29 @@ async function ask(page: Page): Promise<void> {
 /** The question answers nothing for its first half second. */
 const armed = (page: Page) => page.waitForTimeout(600);
 
+/**
+ * Hold the page's clock, which the question times its half second by, so that presses land inside it however slow the
+ * machine is. Call before the question is up. The game itself plays on.
+ */
+async function holdClock(page: Page): Promise<{ on(ms: number): Promise<void> }> {
+	await page.evaluate(() => {
+		const w = window as unknown as { __held: number };
+		w.__held = performance.now();
+		performance.now = () => w.__held;
+	});
+	return { on: (ms) => page.evaluate((ms) => void ((window as unknown as { __held: number }).__held += ms), ms) };
+}
+
+/** Frames drawn, each of which reads the pad: a press held for less may never be seen on a slow machine. */
+const frames = (page: Page, n = 3) =>
+	page.evaluate((n) => new Promise<void>((done) => {
+		const tick = () => (n-- <= 0 ? done() : requestAnimationFrame(tick));
+		tick();
+	}), n);
+
+/** The scene has run long enough, on the game's clock, for a press to skip it. */
+const skippable = (page: Page) => expect.poll(() => game(page, (g) => g.home.seconds), { timeout: 30_000 }).toBeGreaterThan(0.9);
+
 async function reload(page: Page, kingdom: string): Promise<void> {
 	await gotoGame(page, `/?seed=1&skipIntro=1&renderer=none&kingdom=${kingdom}`);
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.currentRoom !== null);
@@ -48,12 +71,17 @@ test('asks first, takes no stray press, and Esc means one more room', async ({ p
 	await bootGame(page, 'home-ask', 'renderer=none');
 	expect(await game(page, (g) => g.home.open)).toBe(false);
 	await atTheDoor(page, 200);
+	const clock = await holdClock(page);
 	await ask(page);
 	await expect(page.locator('#home-go')).toBeFocused();
-	// The keys a player may still be hitting.
-	for (const key of ['KeyE', 'Enter', 'Space', 'KeyJ']) await page.keyboard.press(key);
-	await expect(dialog(page)).toBeVisible();
-	await armed(page);
+	// The keys a player may still be hitting, at once and at the end of the half second.
+	for (const ms of [0, 490]) {
+		await clock.on(ms);
+		for (const key of ['KeyE', 'Enter', 'Space', 'KeyJ']) await page.keyboard.press(key);
+		await expect(dialog(page)).toBeVisible();
+		expect(await phase(page)).toBe('asking');
+	}
+	await clock.on(20);
 	await page.keyboard.press('Escape');
 	await expect(dialog(page)).toBeHidden();
 	await expect.poll(() => phase(page)).toBe('away');
@@ -73,7 +101,7 @@ test('forgets the question on a reload, and hands the shield on after one mid-sc
 	expect(await game(page, (g) => ({ phase: g.home.phase, generation: g.generation, bank: g.bank }))).toEqual({ phase: 'away', generation: 1, bank: 320 });
 
 	await page.evaluate(() => (window.__game as unknown as Hook).ctx.entities.player.teleport({ x: -7.35, y: 0, z: -3.3 }));
-	await page.waitForTimeout(200);
+	await expect.poll(() => game(page, (g) => g.player.interactTarget)).toBe('village:home');
 	await ask(page);
 	await expect(page.locator('#home-ask-gift')).toContainText('two heavy blows. Small bites slip past.');
 	await armed(page);
@@ -128,18 +156,19 @@ test('a pad can answer, and a button held as it appears does not', async ({ page
 	await page.keyboard.press('KeyE');
 	await expect(dialog(page)).toBeVisible();
 	await armed(page);
+	await frames(page);
 	await expect(dialog(page)).toBeVisible();
 	await pad();
-	await page.waitForTimeout(100);
+	await frames(page);
 	await pad(15);
 	await expect(page.locator('#home-stay')).toBeFocused();
 	await pad();
-	await page.waitForTimeout(100);
+	await frames(page);
 	await pad(0);
 	await expect.poll(() => phase(page)).toBe('fire');
 	await pad();
 	// Skipped once the scene has begun.
-	await page.waitForTimeout(1200);
+	await skippable(page);
 	await pad(2);
 	await expect.poll(() => game(page, (g) => [g.home.phase, g.generation])).toEqual(['away', 2]);
 	expect(await game(page, (g) => g.bus.log.filter((e) => e.type === 'run:ended').map((e) => e.payload.cause))).toEqual(['banked']);
@@ -151,17 +180,19 @@ test('Esc before the question will take an answer still only means one more room
 	await bootGame(page, 'home-esc', 'renderer=none');
 	// One Esc on a page no key or click has touched, as after opening it by pad: the browser closes the dialog itself.
 	await atTheDoor(page, 200);
+	// Held throughout: an Esc that came after the half second would be an answer, and the next one an Esc in play.
+	const clock = await holdClock(page);
 	await game(page, (g) => g.press('interact'));
 	await expect(dialog(page)).toBeVisible();
 	await game(page, (g) => g.press('interact', false));
 	await page.keyboard.press('Escape');
-	await armed(page);
+	await clock.on(600);
 	if (await dialog(page).isVisible()) await page.keyboard.press('Escape');
 	await expect.poll(() => phase(page)).toBe('away');
 	for (const times of [2, 3]) {
 		await ask(page);
 		for (let i = 0; i < times; i++) await page.keyboard.press('Escape');
-		await armed(page);
+		await clock.on(600);
 		if (await dialog(page).isVisible()) await page.keyboard.press('Escape');
 		await expect(dialog(page)).toBeHidden();
 		// Two close it, so a third is an Esc in play: the pause menu, which one more closes.
@@ -184,6 +215,7 @@ for (const [name, button] of [['A', 0], ['B', 1]] as const) {
 				(navigator as unknown as { getGamepads: () => unknown[] }).getGamepads = () => [{ connected: true, mapping: 'standard', id: 'test', index: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: held.includes(i), touched: false, value: held.includes(i) ? 1 : 0 })) }];
 			}, down);
 			await page.waitForTimeout(150);
+			await frames(page);
 		};
 		await pad();
 		await armed(page);
@@ -218,7 +250,7 @@ test('after a stay nobody walks, collects or is hurt until Continue is pressed',
 	await ask(page);
 	await armed(page);
 	await page.locator('#home-stay').click();
-	await page.waitForTimeout(1200);
+	await skippable(page);
 	await page.keyboard.press('KeyJ');
 	await expect(page.locator('.hud-veil')).toHaveAttribute('data-mode', 'prompt', { timeout: 30_000 });
 	const at = () => game(page, (g) => ({ x: g.playerPosition.x, z: g.playerPosition.z }));

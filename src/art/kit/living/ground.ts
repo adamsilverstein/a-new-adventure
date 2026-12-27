@@ -1,3 +1,4 @@
+import { atmosphereKey, joinAtmosphere, withAir } from '../../look/atmosphere';
 import { BufferAttribute, BufferGeometry, Color, Mesh, MeshLambertMaterial, type Sphere } from 'three';
 import type { Rect } from '../ground';
 import { patches } from '../parts';
@@ -142,14 +143,16 @@ function groundMaterial(): MeshLambertMaterial {
 	if (material) return material;
 	const m = new MeshLambertMaterial({ vertexColors: true });
 	m.name = 'art:living-ground';
+	withAir(m, 'ground');
 	m.onBeforeCompile = (shader) => {
+		joinAtmosphere(m, shader);
 		Object.assign(shader.uniforms, TRAMPLED);
 		shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 floorAt;').replace('#include <begin_vertex>', '#include <begin_vertex>\nfloorAt = position.xz;');
 		shader.fragmentShader = shader.fragmentShader
 			.replace('#include <common>', '#include <common>\nvarying vec2 floorAt;\nuniform sampler2D trampleMap;\nuniform sampler2D mownMap;\nuniform vec4 trampleArea;')
 			.replace('#include <color_fragment>', MARKS);
 	};
-	m.customProgramCacheKey = () => 'ana-ground';
+	m.customProgramCacheKey = () => `ana-ground:${atmosphereKey(m)}`;
 	material = m;
 	return m;
 }

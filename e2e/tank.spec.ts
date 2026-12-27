@@ -5,7 +5,7 @@ import { bootGame, expect, test, type GameHook } from './game';
 
 type Hook = GameHook & {
 	enemies: { id: string; kind: string; state: string; health: number; x: number; z: number; armoured?: boolean; breaks?: number }[];
-	hud: { teach: { mode: string; text: string | null } };
+	hud: { teach: { mode: string; text: string | null; left: number } };
 	ctx: { time: { speed: number }; entities: { player: { teleport(to: { x: number; y: number; z: number }): void; facing: { set(x: number, y: number, z: number): void } } } };
 };
 
@@ -77,7 +77,7 @@ test('a tank stops a walking heir instead of being shoved along, and a dash goes
 	expect(out.passed).toBeGreaterThan(0.8);
 });
 
-test('the first tank to get up says what breaks it, once, until the family has done it', async ({ page }) => {
+test('a tank that gets up says what breaks it, for as long as it takes, until the family has done it', async ({ page }) => {
 	await bootGame(page, 'tank-hint', 'renderer=none');
 	const teach = () => page.evaluate(() => (window.__game as Hook).hud.teach);
 	/** Into the toll house with the clock stopped and only its tank there, the heir `x` metres along the room. */
@@ -118,6 +118,12 @@ test('the first tank to get up says what breaks it, once, until the family has d
 	const lines = await said();
 	const at = lines.findIndex((s) => s.text === HINT);
 	expect(lines[at + 1]!.at - lines[at]!.at).toBeGreaterThan(2000);
+	// It doesn't time out: an heir who walks away takes it down, and coming back brings it up again (#611).
+	expect((await teach()).left).toBe(Infinity);
+	await page.evaluate(() => (window.__game as Hook).do('enterRoom', 'drowned-orchard'));
+	expect((await teach()).mode).not.toBe('armour');
+	await enter(-4.5, 60);
+	await expect.poll(teach).toMatchObject({ mode: 'armour', text: 'Space J Strike out of a dash to knock its boat off.' });
 	await page.evaluate(() => {
 		const g = window.__game as Hook & { ctx: { bus: { emit(type: string, payload: unknown): void } } };
 		const tank = g.enemies.find((e) => e.kind === 'tank')!;

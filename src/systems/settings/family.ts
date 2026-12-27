@@ -52,6 +52,8 @@ export interface HeirEntry {
 	gift: { tier: GiftTier; to: string } | null;
 	/** The heirloom this heir hid for a grandchild, if any. */
 	stashed: string | null;
+	/** The whole letter they left the next heir (#634). Null for the living, and where an older save kept none. */
+	letter: string | null;
 }
 
 /**
@@ -96,6 +98,8 @@ export function familyTree(save: Readonly<KingdomSave>, rooms: Record<RoomId, Ro
 			turns: (save.regionEvents ?? []).filter((e) => e.generation === generation + 1).map((e) => ({ kind: e.kind, rooms: e.rooms.filter((id) => save.rooms[id]?.visited) })),
 			gift: records.find((r) => r.gift)?.gift ?? null,
 			stashed: save.stashes.find((s) => s.hiddenBy.generation === generation)?.itemId ?? null,
+			// An older save has only the letter now in the chest, from the heir before this one.
+			letter: isLiving ? null : (records.map((r) => r.letter).filter(Boolean).at(-1) ?? (generation === save.heir.generation - 1 ? save.inheritedChest.note?.text : null) ?? null),
 		});
 	}
 	return entries;

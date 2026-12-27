@@ -71,7 +71,9 @@ test.describe('teaching the controls', () => {
 		];
 		for (const { itemId, source, name } of grants) {
 			await page.evaluate((grant) => (window.__game as unknown as TeachHook).ctx.bus.emit('item:granted', grant), { itemId, source });
-			await expect(page.locator('.hud-item')).toContainText(name);
+			// The gauntlets are news to the first heir only (#634).
+			if (source === 'inherited-chest') await expect(page.locator('.hud-item')).toBeHidden();
+			else await expect(page.locator('.hud-item')).toContainText(name);
 			expect((await teach(page)).mode).toBe('none');
 		}
 	});

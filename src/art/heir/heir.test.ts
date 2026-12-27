@@ -178,7 +178,7 @@ describe('buildHeir', () => {
 		expect(a.mesh.material).toBe(own);
 		expect(b.mesh.material).not.toBe(own);
 		expect((b.mesh.material as typeof own).opacity).toBe(1);
-		expect(own.customProgramCacheKey()).toBe('ana-rim');
+		expect(own.customProgramCacheKey()).toMatch(/^ana-rim/);
 		expect(a.ownMaterial()).toBe(own);
 		a.dispose();
 	});

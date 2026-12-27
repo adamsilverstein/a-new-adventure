@@ -107,6 +107,11 @@ test('stepping quality down and back up builds no shader, so a slow machine neve
 		await page.evaluate((l) => window.__game!.do('setQuality', l), level);
 		await frames(page);
 	}
+	// Half way through a fade, down and up, as in play.
+	for (const level of [2, 5, 3]) {
+		await page.evaluate((l) => window.__game!.do('setQuality', l, true), level);
+		await frames(page);
+	}
 	expect(await built()).toBe(before);
 	expect(errors).toEqual([]);
 });

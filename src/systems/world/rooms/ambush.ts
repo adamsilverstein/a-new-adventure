@@ -57,6 +57,10 @@ export const byDoor = (room: RoomDef, p: Spot) =>
 		return Math.hypot(p.x - x, p.z - z) < OFF_DOOR;
 	});
 
+/** Whether nothing tall stands between two spots. */
+const canLeap = (blocks: RoomDef['states']['base']['blocks'], from: Spot, p: Spot) =>
+	blocks.every((b) => !TALL.has(b.kind) || Math.max(from.x, p.x) < b.x - b.w / 2 || Math.min(from.x, p.x) > b.x + b.w / 2 || Math.max(from.z, p.z) < b.z - b.d / 2 || Math.min(from.z, p.z) > b.z + b.d / 2);
+
 /** The nearest hedge to a spot, with nothing tall between, and how far off it is. */
 export function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks'], p: Spot): { from: Spot; gap: number } {
 	const hw = room.size.width / 2 - HEDGE;
@@ -67,9 +71,7 @@ export function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks
 		{ x: hw, z: p.z },
 		{ x: p.x, z: hd },
 	].map((from) => ({ from, gap: Math.hypot(from.x - p.x, from.z - p.z) }));
-	const clear = sides.filter(({ from }) =>
-		blocks.every((b) => !TALL.has(b.kind) || Math.max(from.x, p.x) < b.x - b.w / 2 || Math.min(from.x, p.x) > b.x + b.w / 2 || Math.max(from.z, p.z) < b.z - b.d / 2 || Math.min(from.z, p.z) > b.z + b.d / 2),
-	);
+	const clear = sides.filter(({ from }) => canLeap(blocks, from, p));
 	return (clear.length ? clear : sides).reduce((a, b) => (b.gap < a.gap ? b : a));
 }
 
@@ -78,15 +80,18 @@ export function hedgeBy(room: RoomDef, blocks: RoomDef['states']['base']['blocks
  * Only ground an enemy can walk to the heir from, unless there is too little: `fitsAmbush` says so beforehand.
  * Their ids carry `ADDED_ID`, so they pay half and don't make the room likelier to change.
  * `sees` says whether a place in the hedge is on screen, so its eyes can be found; without it, a box round the heir.
+ * `shows` says whether someone who lands at a spot could be seen whole: nobody lands under a touch button or the hearts, if there is room elsewhere (#710).
  * `away`: where the wave before came from, so this one comes from the heir's other side if it can.
  */
-export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, wave: number, heir: Spot, seed: number, sees: (p: Spot) => boolean = (p) => Math.abs(p.x - heir.x) <= VIEW.side && heir.z - p.z <= VIEW.up && p.z - heir.z <= VIEW.down, away: Spot | null = null): Ambusher[] {
+export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, wave: number, heir: Spot, seed: number, sees: (p: Spot) => boolean = (p) => Math.abs(p.x - heir.x) <= VIEW.side && heir.z - p.z <= VIEW.up && p.z - heir.z <= VIEW.down, away: Spot | null = null, shows: (p: Spot) => boolean = () => true): Ambusher[] {
 	const state = room.states[stateId] ?? room.states.base;
 	const kinds = AMBUSH_WAVES[Math.min(level, AMBUSH_WAVES.length - 1)]?.[wave] ?? [];
 	const rng = new Rng(seed).fork(`ambush:${room.id}:${wave}`);
 	const far = (p: Spot, q: Spot, d: number) => Math.hypot(p.x - q.x, p.z - q.z) >= d;
 	const near = floorSpots(room, state, heir).filter((p) => far(p, heir, FROM_HEIR));
-	const spots = near.length >= ENOUGH ? near : floorSpots(room, state).filter((p) => far(p, heir, FROM_HEIR));
+	const reached = near.length >= ENOUGH ? near : floorSpots(room, state).filter((p) => far(p, heir, FROM_HEIR));
+	const shown = reached.filter(shows);
+	const spots = shown.length >= ENOUGH ? shown : reached;
 	const hedges = new Map(spots.map((p) => [p, hedgeBy(room, state.blocks, p)]));
 	const out: Ambusher[] = [];
 	for (const kind of kinds) {
@@ -106,10 +111,29 @@ export function ambushWave(room: RoomDef, stateId: RoomStateId, level: number, w
 	return out;
 }
 
-/** Whether enemies have somewhere to come from: not to an heir alone on an islet, who would only stand and wait. */
-export function fitsAmbush(room: RoomDef, stateId: RoomStateId, heir: Spot): boolean {
+/** The wave as it leaps, with the heir and the picture where they are by then: anyone who would land out of sight lands near it, out of the same place in the hedge if that can be. */
+export function landInSight(room: RoomDef, stateId: RoomStateId, wave: readonly Ambusher[], heir: Spot, shows: (p: Spot) => boolean): Ambusher[] {
+	const out = [...wave];
+	if (wave.every(shows)) return out;
 	const state = room.states[stateId] ?? room.states.base;
-	return floorSpots(room, state, heir).filter((p) => Math.hypot(p.x - heir.x, p.z - heir.z) >= FROM_HEIR).length >= ENOUGH;
+	const gap = (p: Spot, q: Spot) => Math.hypot(p.x - q.x, p.z - q.z);
+	const spots = floorSpots(room, state, heir).filter((p) => gap(p, heir) >= FROM_HEIR && shows(p));
+	wave.forEach((s, i) => {
+		if (shows(s)) return;
+		// Closer together than they would choose, before anyone is out of sight.
+		const free = [APART, APART / 2].map((apart) => spots.filter((p) => out.every((o, j) => j === i || gap(p, o) >= apart))).find((l) => l.length) ?? [];
+		const near = free.filter((p) => canLeap(state.blocks, s.from, p));
+		if (!free.length) return;
+		const to = (near.length ? near : free).reduce((a, b) => (gap(b, s) < gap(a, s) ? b : a));
+		out[i] = { ...s, ...to, from: near.length ? s.from : hedgeBy(room, state.blocks, to).from };
+	});
+	return out;
+}
+
+/** Whether enemies have somewhere to come from: not to an heir alone on an islet, who would only stand and wait. With `shows`, somewhere they would be seen whole. */
+export function fitsAmbush(room: RoomDef, stateId: RoomStateId, heir: Spot, shows: (p: Spot) => boolean = () => true): boolean {
+	const state = room.states[stateId] ?? room.states.base;
+	return floorSpots(room, state, heir).filter((p) => Math.hypot(p.x - heir.x, p.z - heir.z) >= FROM_HEIR && shows(p)).length >= ENOUGH;
 }
 
 /** Whether everyone at `foes` is out of the heir's way: on an islet, say, where neither can walk to the other. */

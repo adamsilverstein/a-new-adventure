@@ -236,10 +236,11 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 					brain.state = 'dead';
 					killed.add(enemy.spawnKey);
 					// Before the body is thrown, so the cape lifts off where it stood.
-					const cape = enemy.view.loosen?.();
+					const home = comesHome(enemy);
+					const cape = home ? enemy.view.loosen?.() : null;
 					remove(enemy, hit);
 					if (cape) drape(cape);
-					if (enemy.thief) settle(brain);
+					if (home) settle(brain);
 				},
 			}),
 		};
@@ -265,6 +266,15 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 		});
 		ctx.kingdom.save();
 		return who?.id ?? null;
+	}
+
+	/**
+	 * Whether beating this one ends the grudge. Not once the heir has fallen, to a spell of theirs still in the air: the
+	 * coins would burst out with nobody to pick them up. Nor when the grudge is another's by now.
+	 */
+	function comesHome(enemy: Enemy): boolean {
+		const { grudge } = ctx.kingdom.get();
+		return enemy.thief !== null && !heirFallen() && grudge !== undefined && `${grudge.roomId}:${grudge.spawnId}` === enemy.spawnKey;
 	}
 
 	function drape(cape: Mesh): void {
@@ -966,7 +976,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 				e.view.setTelegraph(telling(b));
 				e.view.hidden?.(behind(b), colourSafe);
 				e.view.animate(realDt, e.from ? Math.min(1, arrived * 4) : arrived, frozen);
-				e.thief?.frame(realDt, heir, heir ? Math.hypot(b.x - heir.x, b.z - heir.z) : Infinity, ctx.camera);
+				e.thief?.frame(realDt, heir, heir ? Math.hypot(b.x - heir.x, b.z - heir.z) : Infinity, ctx.camera, ctx.overlay);
 			}
 			for (const g of swarms.values()) {
 				const sw = g.swarm;

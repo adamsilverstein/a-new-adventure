@@ -89,12 +89,29 @@ async function boot(storage = new MemoryStorage()) {
 		const d = entities.damageables.get(id) as Damageable;
 		d.onHit!({ attackerId: 'player', amount: 0.5, direction: { x: 1, y: 0, z: 0 }, knockback: 1, position: d.position() });
 	};
+	/** Struck down, and the next heir not yet chosen: a spell of theirs may still be in the air. */
+	const strikeDown = (sourceId: string, coins: number) => {
+		run.pouch = coins;
+		(entities.player as unknown as { controllable: boolean }).controllable = false;
+		entities.damageables.add({ id: 'player', kind: 'player', team: 'player', roomId: null, radius: 0.45, maxHealth: 3, health: 0, position: () => position } as unknown as Damageable);
+		bus.emit('player:died', { position: { x: 1, y: 0, z: 1 }, roomId: entities.currentRoomId!, sourceId });
+	};
+	/** ...and then the next one sets out. */
+	const handOver = () => {
+		for (let t = 0; t < HANDOFF_DELAY_S + 0.2; t += DT) {
+			time.elapsed += DT;
+			generation.update!(DT);
+		}
+		entities.damageables.remove('player');
+		(entities.player as unknown as { controllable: boolean }).controllable = true;
+		bus.emit('run:continue', { generation: kingdom.get().generation });
+	};
 	const piles = () => (debug.snapshot().loot as { relics: string[] }).relics;
 	const loose = () => (debug.snapshot().loot as { looseValue: number }).looseValue;
 	const capes = () => scene.children.filter((o) => o.name === 'enemy:loose-cape').length;
 	const said: string[] = [];
 	bus.on('bark:show', ({ id, text }) => id === 'grudge.home' && said.push(text));
-	return { lingered, capes, said, bus, kingdom, storage, run, enter, fall, comeHome, enemies, thief, beat, hurt, beaten, piles, loose, grudge: () => kingdom.get().grudge };
+	return { lingered, capes, said, bus, kingdom, storage, run, enter, fall, comeHome, strikeDown, handOver, enemies, thief, beat, hurt, beaten, piles, loose, grudge: () => kingdom.get().grudge };
 }
 
 /** Every coin the family has out in the world, on the ground or on an enemy. */
@@ -131,6 +148,42 @@ describe('an enemy that felled an heir (#638)', () => {
 		const first = g.kingdom.get().history[0]!;
 		expect(first.cape).toEqual({ by: g.kingdom.get().heir.name, from: name });
 		expect(first.recovered).toEqual([{ coins: 30, by: g.kingdom.get().heir.name }]);
+	});
+
+	it('keeps the coins on it when a spell of the heir who has just fallen to something else beats it', async () => {
+		const g = await boot();
+		g.enter(DEN.id);
+		g.fall(HERE, 30);
+		g.enter(DEN.id);
+		g.strikeDown('nobody', 12);
+		g.beat(HERE);
+		expect(g.beaten).toEqual([]);
+		expect([g.capes(), g.lingered.length]).toEqual([0, 0]);
+		g.handOver();
+		g.enter(DEN.id);
+		expect(g.thief()).toEqual([HERE]);
+		expect(owed(g)).toBe(42);
+		g.beat(HERE);
+		expect(g.loose()).toBe(30);
+		expect(g.kingdom.get().history[0]!.cape?.by).toBe(g.kingdom.get().heir.name);
+	});
+
+	it("leaves a new one's cape and coins alone when that spell beats the old one", async () => {
+		const g = await boot();
+		const other = `${DEN.id}:${RUSHERS[1]}`;
+		g.enter(DEN.id);
+		g.fall(HERE, 30);
+		g.enter(DEN.id);
+		g.strikeDown(other, 12);
+		const { name } = g.grudge()!;
+		g.beat(HERE);
+		expect(g.beaten).toEqual([]);
+		expect(g.grudge()?.name).toBe(name);
+		g.handOver();
+		g.enter(DEN.id);
+		expect(g.thief()).toEqual([other]);
+		expect(g.piles()).toHaveLength(1);
+		expect(owed(g)).toBe(42);
 	});
 
 	it('does not slow a fight that is still on: with another one up the cape only comes loose', async () => {

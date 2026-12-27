@@ -33,7 +33,7 @@ describe('QualityGovernor (#460)', () => {
 			[1.5, 'glow', true],
 			[1, 'glow', true],
 			[1, 'plain', true],
-			[1, 'off', false],
+			[0.8, 'off', false],
 		]);
 		// The window refills after each step (settle, then a full window): never two steps in one window.
 		expect(g.level).toBe(QUALITY_LEVELS.length - 1);

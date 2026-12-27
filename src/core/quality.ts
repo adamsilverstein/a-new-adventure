@@ -27,7 +27,8 @@ export const QUALITY_LEVELS: readonly QualityLevel[] = [
 	{ maxPixelRatio: 1.5, shadows: true, air: 'glow' },
 	{ maxPixelRatio: 1, shadows: true, air: 'glow' },
 	{ maxPixelRatio: 1, shadows: true, air: 'plain' },
-	{ maxPixelRatio: 1, shadows: false, air: 'off' },
+	// Fewer pixels make up for what the shared shaders still cost over plain ones.
+	{ maxPixelRatio: 0.8, shadows: false, air: 'off' },
 ];
 
 export interface QualityTuning {

@@ -36,7 +36,7 @@ test.describe('on a 2x screen', () => {
 			{ ratio: 1.5, sun: true, buffer: 1.5 },
 			{ ratio: 1, sun: true, buffer: 1 },
 			{ ratio: 1, sun: true, buffer: 1 },
-			{ ratio: 1, sun: false, buffer: 1 },
+			{ ratio: 0.8, sun: false, buffer: 0.8 },
 			{ ratio: 2, sun: true, buffer: 2 },
 		];
 		// In one call: between calls a machine without a GPU spends seconds on each frame.
@@ -55,7 +55,7 @@ test.describe('on a 2x screen', () => {
 			[2, 1.5, true],
 			[3, 1, true],
 			[4, 1, true],
-			[5, 1, false],
+			[5, 0.8, false],
 			[0, 2, true],
 		]);
 	});
@@ -85,13 +85,13 @@ test.describe('on a 2x screen', () => {
 			const t = (window.__game as unknown as { telemetry: { sessions: { quality?: unknown }[] } }).telemetry;
 			return t.sessions[t.sessions.length - 1]!.quality;
 		});
-		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 5, pixelRatio: 1, shadows: false, changes: [{ level: 5, pixelRatio: 1, shadows: false, frameMs: null, sessionRun: 1 }] });
+		expect(quality).toMatchObject({ devicePixelRatio: 2, level: 5, pixelRatio: 0.8, shadows: false, changes: [{ level: 5, pixelRatio: 0.8, shadows: false, frameMs: null, sessionRun: 1 }] });
 	});
 
 	test('?quality= pins a level from the start', async ({ page }) => {
 		await bootGame(page, 'quality-pinned', 'quality=5');
 		expect(await game(page, (g) => g.quality)).toMatchObject({ level: 5, shadows: false });
-		expect(await drawn(page)).toEqual({ ratio: 1, sun: false, buffer: 1 });
+		expect(await drawn(page)).toEqual({ ratio: 0.8, sun: false, buffer: 0.8 });
 	});
 });
 

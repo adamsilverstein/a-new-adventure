@@ -57,6 +57,11 @@ export interface QualityTuning {
 	earnTop: boolean;
 	/** A frame longer than this is a hitch or a hidden page, not a frame rate: dropped. Under the loop's 250 ms clamp. */
 	ignoreMs: number;
+	/**
+	 * The last rung has another light, which would jump in the middle of a room: it comes and goes at a door (#668),
+	 * unless the 75th percentile is over this many ms.
+	 */
+	hurryMs: number;
 }
 
 /**
@@ -65,7 +70,7 @@ export interface QualityTuning {
  * frames on time. It starts three rungs down, at one pixel a point and without contact shade
  * and shafts: a slow phone is smooth from the first room, and a fast one soon climbs.
  */
-export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, start: 3, giveUp: false, earnTop: false, ignoreMs: 200 };
+export const PHONE_TUNING: QualityTuning = { window: 120, settle: 30, warmup: 120, slowMs: 20, fastMs: 17.5, upFrames: 600, probeFrames: 900, start: 3, giveUp: false, earnTop: false, ignoreMs: 200, hurryMs: 40 };
 
 /**
  * A desktop starts one rung down, with the whole painted light at 1.5 pixels a point at most: the first rung costs
@@ -119,11 +124,16 @@ export class QualityGovernor {
 	private from: { level: number; ms: number } | null = null;
 	/** On trial at the rung it began from: how long the last rung's frames took just before. */
 	private trial: number | null = null;
+	/** The rung a trial set off from, to go back to if it fails. */
+	private triedAt = 0;
 	/** Drawing less gains nothing here: how long frames take, for as long as that stays true. */
 	private held: number | null = null;
-	/** The trial failed, so the last rung is home until frames are good enough to climb. */
+	/** The trial failed, so the rung it set off from is home until frames are good enough to climb. */
 	private settled = false;
 	private calmFrames = CALM_FRAMES;
+	/** Which way it would go across the last rung's edge at the next door, and whether it stands in one now. */
+	private waiting: 'up' | 'down' | null = null;
+	private atDoor = false;
 	/** How long frames took on the rung below when the first was earned. */
 	private earnedAt: number | null = null;
 
@@ -162,6 +172,7 @@ export class QualityGovernor {
 		const sorted = [...this.samples].sort((a, b) => a - b);
 		const p75 = percentile(sorted, PERCENTILE);
 		this.lastP75 = p75;
+		this.waiting = null;
 		const top = this.tuning.earnTop && this.level === 0 && this.earnedAt !== null ? this.earnedAt * TOP_COST : Infinity;
 		if (p75 > Math.min(this.tuning.slowMs, top)) return this.stepDown(p75);
 		this.trial = this.held = null;
@@ -187,7 +198,7 @@ export class QualityGovernor {
 			this.trial = null;
 			if (ms > last * 1.1) {
 				this.settled = true;
-				return this.move(this.lowest());
+				return this.move(this.triedAt);
 			}
 			this.held = ms;
 		}
@@ -199,10 +210,15 @@ export class QualityGovernor {
 		}
 		this.from ??= { level: this.level, ms };
 		const to = this.neighbour(1);
-		if (to === null) {
-			if (!this.tuning.giveUp || this.settled || this.from.level === this.level || ms < this.from.ms * 0.9) return false;
-			this.trial = ms;
-			return this.move(Math.max(this.from.level, this.ceiling));
+		const waits = to !== null && p75 <= this.tuning.hurryMs && this.waits(to);
+		if (to === null || waits) {
+			if (this.tuning.giveUp && !this.settled && this.from.level !== this.level && ms >= this.from.ms * 0.9) {
+				this.trial = ms;
+				this.triedAt = this.level;
+				return this.move(Math.max(this.from.level, this.ceiling));
+			}
+			if (waits) this.waiting = 'down';
+			return false;
 		}
 		// Slow again soon after a step up: that level doesn't hold here, so it isn't tried a third time.
 		const failed = this.sinceUp >= 0 && this.sinceUp <= this.tuning.probeFrames;
@@ -217,6 +233,10 @@ export class QualityGovernor {
 			this.goodFrames = 0;
 			return false;
 		}
+		if (this.waits(to)) {
+			this.waiting = 'up';
+			return false;
+		}
 		this.sinceUp = 0;
 		this.earnedAt = this.lastP75;
 		this.from = null;
@@ -224,8 +244,20 @@ export class QualityGovernor {
 		return this.move(to);
 	}
 
-	private lowest(): number {
-		return QUALITY_LEVELS.length - 1;
+	/** The heir has walked into another room: take a step that was waiting for a door. True when the level changed. */
+	enterRoom(): boolean {
+		const { waiting } = this;
+		this.waiting = null;
+		if (waiting === null || this.lastP75 === null) return false;
+		this.atDoor = true;
+		const moved = waiting === 'down' ? this.stepDown(this.lastP75) : this.stepUp();
+		this.atDoor = false;
+		return moved;
+	}
+
+	/** Whether a step to `to` changes the kind of light, and has to wait for a door. */
+	private waits(to: number): boolean {
+		return !this.atDoor && (this.current.air === 'off') !== (QUALITY_LEVELS[to]!.air === 'off');
 	}
 
 	/**

@@ -184,6 +184,8 @@ function createQuality(ctx: GameContext, apply: (pixelRatio: number, shadows: bo
 		return null;
 	}
 	if (governor.level !== 0) set(governor.level, true);
+	// At once: the picture is dark on the way through a door.
+	ctx.bus.on('room:entered', () => void (governor.enterRoom() && set(governor.level, true)));
 	return {
 		frame(ms) {
 			framesSeen++;

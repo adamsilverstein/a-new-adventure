@@ -1035,6 +1035,9 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;
 				spilledEl.textContent = t('hud.spilled', { coins: value });
+				// Off and on again, so a second hit while it is up plays the rise too.
+				spilledEl.hidden = true;
+				void spilledEl.offsetWidth;
 				spilledEl.hidden = false;
 				spilledLeft = SPILLED_SECONDS;
 				announce(t(value === 1 ? 'hud.announce.spilled.one' : 'hud.announce.spilled', { coins: value }));

@@ -467,6 +467,19 @@ describe('placeLetter', () => {
 		expect(play(4, (_, i) => i % 12 > 5).blinks).toBe(1);
 	});
 
+	it('leaves an end that keeps being taken again for one that stays free', () => {
+		for (const end of ['foot', 'head']) {
+			const other = end === 'foot' ? 'head' : 'foot';
+			const hidden: LetterPlace = { at: end as LetterPlace['at'], shown: false, free: 0, waited: 0 };
+			// Its own end is free for 0.1 s and taken for 0.1 s, over and over, whichever comes first.
+			for (const first of [0, 6]) expect(play(0.55, (at, i) => at === other || (i + first) % 12 < 6, hidden).last).toMatchObject({ at: other, shown: true });
+		}
+	});
+
+	it('does not swap ends every frame with both of them free only for moments', () => {
+		expect(play(3, (_, i) => i % 2 === 0).moves).toBeLessThanOrEqual(31);
+	});
+
 	it('returns once an end has stayed free, whichever end that is', () => {
 		const hidden = placeLetter(start, FRAME, () => false);
 		expect(play(LETTER_RETURN_SECONDS - 0.05, () => true, hidden).last.shown).toBe(false);

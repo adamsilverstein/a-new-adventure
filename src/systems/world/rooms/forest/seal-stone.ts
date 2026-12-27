@@ -33,7 +33,7 @@ const overgrown = deriveState(base, {
 	addProps: [
 		{ id: 'bramble-sw', kind: 'bramble', x: -4.6, z: 5.6 },
 		{ id: 'bramble-se', kind: 'bramble', x: 4.6, z: 5.8 },
-		{ id: 'bramble-w', kind: 'bramble', x: -6.4, z: -2.6 },
+		{ id: 'bramble-w', kind: 'bramble', x: -6.4, z: -4.6 },
 		{ id: 'bramble-e', kind: 'bramble', x: 6.5, z: -1 },
 	],
 });
@@ -69,8 +69,9 @@ export const sealStone: RoomDef = {
 	doors: [
 		{ id: 'south', side: 'south', offset: 0, to: 'guardian-glade', toDoor: 'north' },
 		// The way on to the river (M3a), sealed until the forest seal breaks. In the west
-		// wall behind the stones rather than the north wall, which the seal-break shot looks straight at.
-		{ id: 'river', side: 'west', offset: -4.5, to: 'willow-gate', toDoor: 'south', sealedBy: 'seal-stone' },
+		// wall rather than the north wall, which the seal-break shot looks straight at, and level with the seal:
+		// further north a phone's hearts and coins cover it, as the picture stops at the walls (#704).
+		{ id: 'river', side: 'west', offset: -1, to: 'willow-gate', toDoor: 'south', sealedBy: 'seal-stone' },
 	],
 	states: {
 		base,

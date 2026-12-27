@@ -128,11 +128,11 @@ export { SEAL_KEEPERS } from '../world/rooms/keepers';
 
 /**
  * After a seal breaks (#215): the caption that says where to go next and, for a
- * seal with a way on beyond it, the block in its room the light runs to (the
- * river seal's castle portcullis).
+ * seal with a way on beyond it, what in its room the light runs to: a block
+ * (the river seal's castle portcullis) or a door (the forest seal's, to the river).
  */
-export const SEAL_NEXT: Record<string, { caption: string; gate?: string }> = {
-	'seal-stone': { caption: 'seal.after.forest' },
+export const SEAL_NEXT: Record<string, { caption: string; gate?: string; door?: string }> = {
+	'seal-stone': { caption: 'seal.after.forest', door: 'river' },
 	'river-seal': { caption: 'seal.after.river', gate: 'portcullis' },
 };
 

@@ -6,7 +6,6 @@ import { expect, gotoGame, test, type GameHook } from './game';
  * Nothing in a fight may be the first thing to need a shader (#579): building one holds a frame up for 10-20 ms,
  * and the first use is often a warning or the biggest hit. Each case is drawn for real, then the renderer is asked
  * what it built. An area has its own lights, and shaders with them, so both are played.
- * The camera's see-through copies of a wall or a guardian are left out: they are camera/'s, and still build on first use.
  */
 
 interface Program {
@@ -114,7 +113,6 @@ async function boot(page: Page, kingdom: string, room: string): Promise<void> {
 			tick(n = 1) {
 				for (let i = 0; i < n; i += 3) {
 					g.do('healPlayer', 9);
-					g.ctx.scene.traverse((o) => (o.userData.noCutaway = true));
 					window.__frame();
 				}
 			},
@@ -376,6 +374,35 @@ for (const [name, room, heirZ] of [
 			},
 			[heirZ] as const,
 		);
+		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
+	});
+}
+
+for (const [area, room] of [
+	['village', 'village'],
+	['forest', 'woodcutter-camp'],
+	['river', 'toll-house'],
+] as const) {
+	test(`a wall that turns see-through for the first time builds no shader: ${area}`, async ({ page }) => {
+		test.slow();
+		await boot(page, `first-walls-${area}`, room);
+		const cut = await page.evaluate(() => {
+			const g = window.__game as Hook & { camera: { cut: string[] } };
+			const f = window.__first;
+			const seen = new Set<string>();
+			g.do('clearEnemies');
+			f.use('the heir goes behind everything in the room', () => {
+				for (let x = -9; x <= 9; x += 1.5) {
+					for (let z = -7; z <= 7; z += 1) {
+						f.place(x, z);
+						f.tick();
+						for (const name of g.camera.cut) seen.add(name);
+					}
+				}
+			});
+			return seen.size;
+		});
+		expect(cut).toBeGreaterThan(2);
 		expect(await result(page)).toEqual({ built: {}, missed: [], drew: true });
 	});
 }

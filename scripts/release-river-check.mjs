@@ -59,8 +59,8 @@ try {
 		log.seal = g.kingdom.seals['seal-stone'];
 		log.after = g.world.doors.find((d) => d.id === 'river');
 		log.waystones = g.kingdom.waystones;
-		// On foot through the river door (west wall, offset -4.5).
-		g.ctx.entities.player.teleport({ x: -6.5, y: 0, z: -4.5 });
+		// On foot through the river door (west wall, offset -1).
+		g.ctx.entities.player.teleport({ x: -6.5, y: 0, z: -1 });
 		g.step(2);
 		g.move(-1, 0);
 		for (let i = 0; i < 180 && g.currentRoom === 'seal-stone'; i++) g.step(1);

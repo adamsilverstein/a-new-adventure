@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsArmourHint, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -897,6 +897,7 @@ export function createHudSystem(): GameSystem {
 			c.bus.on('bark:hide', ({ id }) => barks.hide(id));
 			c.bus.on('room:exited', () => {
 				barks.clear();
+				teach.dropLesson('armour');
 				closeNote();
 				// Sparing is walking away, so guardian/ may resolve it on this exit: let the outcome show.
 				if (guardian.state !== 'resolved') guardian.hide();
@@ -1011,9 +1012,12 @@ export function createHudSystem(): GameSystem {
 			});
 			// A tank shrugs a sword off, so say what doesn't (#570). As it gets up, not as the room fills: asleep, it is only a wreck.
 			c.bus.on('enemy:woke', ({ kind }) => {
-				if (kind !== 'tank' || !wantsArmourHint(armourLessons(), c.kingdom.get().generation)) return;
-				if (lessonUnseen === 'armour' && teach.mode === 'armour') return;
+				if (kind !== 'tank' || armourLessons().broken || teach.mode === 'armour') return;
 				showLesson('armour');
+			});
+			// Beaten some other way, with its boat still on.
+			c.bus.on('enemy:died', ({ kind }) => {
+				if (kind === 'tank') teach.dropLesson('armour');
 			});
 			c.bus.on('enemy:armour-broken', () => {
 				const known = armourLessons();

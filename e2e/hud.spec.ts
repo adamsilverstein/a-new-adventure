@@ -176,8 +176,6 @@ test.describe('hud', () => {
 	});
 
 	test('death veil and the next heir fit the 10 s budget', async ({ page }) => {
-		// Two cards and a handoff run past Playwright's 30 s default on a loaded CI runner (#98).
-		test.setTimeout(60_000);
 		// No renderer: the budget is hud/ and generation/ timing, and CI's software GL ran under 10 fps, which
 		// stretched the card to 10.07-10.25 s of game time (#159). #169 keeps the card to real time on slow
 		// frames now, and the at-4-fps test covers that; this one stays on hud/ and generation/ alone.
@@ -370,7 +368,6 @@ test.describe('hud', () => {
 	}
 
 	test('mashing Attack or Dash through a death keeps the card and the prompt up (#207)', async ({ page }) => {
-		test.setTimeout(60_000);
 		await gotoGame(page, '/?seed=1&fresh=1&kingdom=hud-mash&renderer=none');
 		await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
 		await page.evaluate(() => {
@@ -406,7 +403,6 @@ test.describe('hud', () => {
 	});
 
 	test('pad A mashed through the card does not skip it, and a fresh A confirms the prompt (#207)', async ({ page }) => {
-		test.setTimeout(60_000);
 		await page.addInitScript(() => {
 			const pad = { id: 'test pad', index: 0, connected: true, mapping: 'standard', timestamp: 0, axes: [0, 0, 0, 0], buttons: Array.from({ length: 17 }, () => ({ pressed: false, touched: false, value: 0 })) };
 			(window as unknown as { __pad: typeof pad }).__pad = pad;

@@ -123,3 +123,59 @@ test('an heir held up by a bramble is told to cut it, until the family has cut o
 	expect(leant.gap).toBeLessThan(1.2);
 	expect(leant.hints).toEqual([null]);
 });
+
+test('"Cut" is off the heir, and away for as long as anyone in the room is up (#665)', async ({ page }) => {
+	await bootGame(page, 'brambles-cut-fight', 'renderer=none');
+	// Entered once: a second visit can spring an ambush on the emptied room.
+	await page.evaluate(() => {
+		window.__game!.do('enterRoom', 'bramble-path');
+		window.__game!.do('clearEnemies');
+	});
+	type Box = { left: number; right: number; top: number; bottom: number };
+	type Foe = { id: string; kind: string; health: number; awake?(): boolean };
+	type Hud = Hook & { hud: { interact: string | null; bodies: Box[] }; move(x: number, y: number): void };
+	for (const view of [{ width: 1280, height: 720 }, { width: 844, height: 390 }]) {
+		await page.setViewportSize(view);
+		// Against bramble-path's hedge from either side: from behind it, the heir stands where the cap hangs.
+		for (const side of [1, -1]) {
+			const out = await page.evaluate(async (side) => {
+				const g = window.__game as unknown as Hud;
+				const frames = async (n: number, until = () => false) => {
+					for (let i = 0; i < n && !until(); i++) await new Promise(requestAnimationFrame);
+				};
+				const seconds = (s: number) => new Promise((r) => setTimeout(r, s * 1000)).then(() => frames(2));
+				g.ctx.time.speed = 0;
+				g.ctx.entities.player.teleport({ x: -0.45, y: 0, z: -1 + side * 1.1 });
+				g.move(0, -side);
+				g.step(40);
+				await seconds(0.8);
+				const quiet = g.hud.interact;
+				const c = document.querySelector('.hud-interact')!.getBoundingClientRect();
+				const [heir] = g.hud.bodies;
+				const onHeir = c.left < heir!.right && heir!.left < c.right && c.top < heir!.bottom && heir!.top < c.bottom;
+				// Someone who has seen the heir, held as it is.
+				g.do('spawnEnemy', 'rusher', 2.5, -1 + side * 2.5);
+				const foe = () => (g.ctx.entities.damageables.all() as unknown as Foe[]).find((d) => d.kind === 'enemy')!;
+				const asleep = foe().awake!();
+				for (let i = 0; i < 120 && !foe().awake!(); i++) g.step(1);
+				await frames(2);
+				const seen = [g.hud.interact];
+				await seconds(0.8);
+				seen.push(g.hud.interact);
+				const awake = foe().awake!();
+				g.do('clearEnemies');
+				await seconds(0.8);
+				const after = g.hud.interact;
+				// An ambush on its way, before anyone has come.
+				g.emit('surprise:warned', { event: 'ambush', roomId: 'bramble-path', seconds: 1 });
+				await frames(2);
+				const warned = g.hud.interact;
+				g.emit('surprise:called-off', { event: 'ambush', roomId: 'bramble-path' });
+				g.move(0, 0);
+				g.ctx.time.speed = 1;
+				return { quiet, onHeir, asleep, awake, seen, after, warned };
+			}, side);
+			expect(out, `from ${side > 0 ? 'below' : 'behind'} at ${view.width}x${view.height}`).toEqual({ quiet: 'J Cut', onHeir: false, asleep: false, awake: true, seen: [null, null], after: 'J Cut', warned: null });
+		}
+	}
+});

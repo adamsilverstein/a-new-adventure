@@ -9,7 +9,7 @@ import { BarkLayer } from './barks';
 import { DashPips } from './dash';
 import { ShieldPips } from './shield';
 import { GuardianBar } from './guardian';
-import { actionCap, capBeside, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
+import { actionCap, capBeside, capOffHeir, cardFits, TURN_FITS, capId, CARD_HITCH_SECONDS, cardFrameSeconds, formatHearts, heartCaps, heartFills, LEAN_SECONDS, leanedOn, lineRoundCap, nearestInteractable, clearBelow, crosses, parleyEnded, placeLetter, lowHealth, pouchState, prettifyId, showsSoundHint, promptCost, sealStands, slideClear, stackLabel, teachesCast, wantsDeflectHint, type ArmourLessons, type Cap, type DeflectLessons, type LetterPlace, type ScreenRect } from './model';
 import { isPerchedCaster, teachesDash } from './rooms';
 import { SpellSlot } from './spell';
 import { SpokenLines, type SpokenKind } from './spoken';
@@ -185,6 +185,8 @@ export function createHudSystem(): GameSystem {
 	let shortLeft = 0;
 	let spilledLeft = 0;
 	let bossFight = false;
+	/** From the first sign of one to its end. */
+	let surprise = false;
 	let noteWords = '';
 	let noteBy = '';
 	/** The note is held back until the find over it has gone: the two don't both fit. */
@@ -232,6 +234,8 @@ export function createHudSystem(): GameSystem {
 	let lastInteract = '';
 	/** Seconds the heir has stood against a bramble. */
 	let leaning = 0;
+	/** What the river's mark on the card was last measured for. */
+	let fitted = '';
 	/** The prompt's size, measured once per new target (and text size), to keep it on screen by a wall. */
 	let promptSize: { width: number; height: number } | null = null;
 
@@ -428,6 +432,27 @@ export function createHudSystem(): GameSystem {
 		turnEl.dataset.kind = kind;
 		turnIcon.innerHTML = TURN_ICONS[kind] ?? '';
 		turnLabel.textContent = t(`hud.turn.${kind}`);
+		fitted = '';
+	}
+
+	/**
+	 * The chronicle line is the story, so it stays whole: where the card hasn't the height for the river's mark too, the
+	 * picture goes and its name stays, and then the name goes, for a screen reader only. By the room there is, measured
+	 * when something on the card changes. Offsets, not rects: the parts rise into place.
+	 */
+	function fitTurn(): void {
+		if (turnEl.hidden || veil.hidden) return;
+		const parts = [card, turnEl, chronicleEl, continueBtn].filter((e) => e.offsetHeight > 0);
+		const sig = [veil.offsetWidth, veil.offsetHeight, veil.dataset.mode, document.documentElement.dataset.setpiece, chronicleEl.textContent, continueBtn.hidden, getComputedStyle(veil).fontSize, ...parts.filter((e) => e !== turnEl).map((e) => e.offsetHeight)].join('|');
+		if (sig === fitted) return;
+		for (const fit of TURN_FITS) {
+			turnEl.dataset.fit = fit;
+			if (fit === 'heard') break;
+			const ring = 0.45 * parseFloat(getComputedStyle(continueBtn).fontSize);
+			const boxes = parts.map((e) => ({ top: e.offsetTop - (e === continueBtn ? ring : 0), bottom: e.offsetTop + e.offsetHeight + (e === continueBtn ? ring : 0) }));
+			if (cardFits(boxes, veil.offsetHeight)) break;
+		}
+		fitted = sig;
 	}
 
 	function showCard(generation: number, heir: string): void {
@@ -545,14 +570,21 @@ export function createHudSystem(): GameSystem {
 		ctx.bus.emit('run:continue', { generation: ctx.kingdom.get().generation });
 	}
 
+	/** Someone in the room is up, a guardian is fighting, or a surprise is on its way. */
+	function fight(): boolean {
+		const { currentRoomId, damageables } = ctx.entities;
+		return bossFight || surprise || damageables.all().some((d) => d.kind === 'enemy' && d.roomId === currentRoomId && d.health > 0 && (d.awake?.() ?? true));
+	}
+
 	/**
 	 * The bramble to say "Cut" over (#665): one the heir has stood against for a moment, until the family has cut its first.
-	 * Nothing else says the sword opens them, and a dark one across a way out looked like any bush.
+	 * Nothing else says the sword opens them, and a dark one across a way out looked like any bush. It waits while anyone
+	 * in the room is up: in a fight the heir has to be seen, and a swing is no news.
 	 */
 	function toCut(at: { x: number; z: number }, realDt: number) {
 		if (slice().cutBramble) return null;
 		const found = leanedOn(ctx.entities.damageables.all().filter((d) => d.subkind === 'bramble'), at, ctx.input.move());
-		leaning = found ? leaning + realDt : 0;
+		leaning = found && !fight() ? leaning + realDt : 0;
 		if (!found || leaning < LEAN_SECONDS) return null;
 		return { id: found.id, position: () => found.position(), prompt: 'hud.cut', labelled: true };
 	}
@@ -618,11 +650,12 @@ export function createHudSystem(): GameSystem {
 		const named = top ? cornerBoxes(rect, top) : [];
 		// Beside the guardian's name where it would cross it, not under it, where it sat on the troll (#515).
 		const beside = capBeside({ left: span[0], right: span[1], top: y - promptSize.height, bottom: y }, named, cornerRects, rect.width, PROMPT_CLEAR * 2, 8);
-		if (beside) {
-			interactEl.style.translate = `${beside.x}px ${beside.y}px`;
-			return;
-		}
-		interactEl.style.translate = `${at.x}px ${Math.max(y, clearBelow(...span, named, 0, PROMPT_CLEAR) + promptSize.height)}px`;
+		const place = beside ?? { x: at.x, y: Math.max(y, clearBelow(...span, named, 0, PROMPT_CLEAR) + promptSize.height) };
+		const { width, height } = promptSize;
+		const box = { left: place.x - width / 2, right: place.x + width / 2, top: place.y - height, bottom: place.y };
+		const [heir] = bodyBoxes(rect);
+		const { x: footX, y: footY } = (bramble && capOffHeir(box, heir!, [...cornerRects, ...named], rect, PROMPT_CLEAR, 8)) || place;
+		interactEl.style.translate = `${footX}px ${footY}px`;
 	}
 
 	/**
@@ -1061,6 +1094,8 @@ export function createHudSystem(): GameSystem {
 
 			// Coins knocked out of the pouch: in a boss fight said here, clear of the boss, and by loot/ over the heir otherwise.
 			c.bus.on('guardian:fighting', ({ on }) => void (bossFight = on));
+			c.bus.on('surprise:warned', () => void (surprise = true));
+			for (const over of ['surprise:called-off', 'surprise:ended', 'room:exited', 'run:started'] as const) c.bus.on(over, () => void (surprise = false));
 			c.bus.on('loot:dropped', ({ sourceId, value }) => {
 				if (sourceId !== 'pouch' || !bossFight) return;
 				spilledEl.textContent = t('hud.spilled', { coins: value });
@@ -1180,6 +1215,7 @@ export function createHudSystem(): GameSystem {
 			drawBank();
 			drawGeneration();
 			drawInteract(realDt);
+			fitTurn();
 			drawSpellKey();
 			drawCaptions();
 			drawTeach(realDt);

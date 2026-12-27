@@ -362,6 +362,38 @@ export function capBeside(cap: ScreenRect, by: ScreenRect[], avoid: ScreenRect[]
 }
 
 /**
+ * The "Cut" cap off the heir (#665): `cap` is where it would hang over its bramble, which an heir leaning on the
+ * hedge from behind stands under. Returns its foot centre over their head, else beside them, else under their feet:
+ * the first that fits on `screen` clear of `avoid`. Null when it isn't on them, or nothing fits.
+ */
+export function capOffHeir(cap: ScreenRect, heir: ScreenRect, avoid: ScreenRect[], screen: { width: number; height: number }, gap: number, edge: number): { x: number; y: number } | null {
+	if (!crosses(cap, heir)) return null;
+	const [w, h] = [cap.right - cap.left, cap.bottom - cap.top];
+	const x = (cap.left + cap.right) / 2;
+	const level = Math.max(edge + h, Math.min(screen.height - edge, (heir.top + heir.bottom + h) / 2));
+	const spots = [
+		{ x, y: heir.top - gap },
+		{ x: heir.right + gap + w / 2, y: level },
+		{ x: heir.left - gap - w / 2, y: level },
+		{ x, y: heir.bottom + gap + h },
+	];
+	const fits = (at: { x: number; y: number }) => {
+		const box = { left: at.x - w / 2, right: at.x + w / 2, top: at.y - h, bottom: at.y };
+		return box.left >= edge && box.right <= screen.width - edge && box.top >= edge && box.bottom <= screen.height - edge && !avoid.some((r) => crosses(box, r));
+	};
+	return spots.find(fits) ?? null;
+}
+
+/** How much of the river's turn the card has room for: the mark with its name, the name alone, or neither on screen. */
+export const TURN_FITS = ['full', 'name', 'heard'] as const;
+
+/** Whether the card's parts, top to bottom in `height`, are whole on screen and off each other. */
+export function cardFits(parts: readonly { top: number; bottom: number }[], height: number): boolean {
+	const down = [...parts].sort((a, b) => a.top - b.top);
+	return down.every((p, i) => p.top >= 0 && p.bottom <= height && (i === 0 || p.top >= down[i - 1]!.bottom));
+}
+
+/**
  * How a bubble above its speaker gets over the interact key cap. The cap
  * hangs over whatever the heir can use, which is often the speaker, at a
  * height of its own (the troll's is a metre over his line), so the bubble

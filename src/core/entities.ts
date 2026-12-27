@@ -37,6 +37,8 @@ export interface Damageable {
 	aim?(): { x: number; z: number; r: number } | null;
 	/** Whether its red ring is out now, for a blow on its way: world/ turns its mark at the edge of the screen red (#651). */
 	windingUp?(): boolean;
+	/** Whether an enemy is up and about, not standing idle where it was left. Without it, it counts as awake: hud/ hides the "Cut" cap for it. */
+	awake?(): boolean;
 	maxHealth: number;
 	/** Current health. combat/ writes this. */
 	health: number;

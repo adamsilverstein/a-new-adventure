@@ -1181,6 +1181,20 @@
 	font-weight: 700;
 }
 
+/* No height for the mark beside the chronicle line: hud/ measures (fitTurn). The name alone, then neither, but for a screen reader. */
+.hud-turn:is([data-fit='name'], [data-fit='heard']) .hud-turn-icon {
+	display: none;
+}
+
+.hud-turn[data-fit='heard'] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+
 /*
  * Behind a card or the Continue prompt the first-run controls wait (#429): the toast column sits low,
  * where the chronicle line is on a phone. They show again with the play.
@@ -1297,13 +1311,18 @@
 		margin-block: 0 auto;
 	}
 
-	.hud-turn,
+	.hud-turn:not([data-fit='heard']),
 	.hud-chronicle {
 		position: static;
 	}
 
 	.hud-turn {
 		order: -1;
+	}
+
+	/* Nothing on the card is squeezed under its own words: the river's mark gives way instead. */
+	.hud-veil > * {
+		flex-shrink: 0;
 	}
 
 	.hud-chronicle {

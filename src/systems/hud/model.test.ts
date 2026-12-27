@@ -1,6 +1,6 @@
 import { DEFAULT_BINDINGS } from '@core/input/bindings';
 import { describe, expect, it } from 'vitest';
-import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
+import { actionCap, besideKeepingMore, capId, leanedOn, lineRoundCap, bindingGlyph, bubbleBeside, bubblePlacement, bubbleSide, bubbleSideY, CARD_HITCH_SECONDS, clearAbove, clearBelow, cardFrameSeconds, cooldownLeft, formatHearts, heartCaps, heartFills, healthShare, keyboardGlyph, nearestInteractable, parleyEnded, pouchState, prettifyId, promptCost, showsSoundHint, sealStands, stackLabel, wantsDeflectHint, bubbleOverCap, bubbleSideClearOfCap, capBeside, capOffHeir, cardFits, slideClear, teachesCast, LETTER_RETURN_SECONDS, placeLetter, type LetterPlace } from './model';
 
 describe('leanedOn', () => {
 	const bramble = (id: string, x: number, z: number) => ({ id, radius: 0.5, position: () => ({ x, z }) });
@@ -17,6 +17,41 @@ describe('leanedOn', () => {
 		expect(leanedOn(gate, stopped, { x: 0, y: 1 })).toBeNull();
 		expect(leanedOn([bramble('hedge', 0, -6.3)], { x: 0, z: -5.5 }, { x: 1, y: 0 })).toBeNull();
 		expect(leanedOn(gate, { x: 0, z: -4.9 }, { x: 0, y: -1 })).toBeNull();
+	});
+});
+
+describe('capOffHeir (#665)', () => {
+	const screen = { width: 844, height: 390 };
+	const cap = { left: 400, right: 480, top: 150, bottom: 180 };
+	const heir = { left: 425, right: 455, top: 160, bottom: 230 };
+	const at = (spot: { x: number; y: number } | null) => spot && { left: spot.x - 40, right: spot.x + 40, top: spot.y - 30, bottom: spot.y };
+
+	it('leaves a cap that is off the heir where it hangs', () => {
+		expect(capOffHeir({ ...cap, top: 100, bottom: 130 }, heir, [], screen, 4, 8)).toBeNull();
+	});
+
+	it('hangs over the head of an heir it was on', () => {
+		expect(at(capOffHeir(cap, heir, [], screen, 4, 8))).toEqual({ left: 400, right: 480, top: 126, bottom: 156 });
+	});
+
+	it('goes beside them at the top of the screen or under the hearts, and under their feet between two walls', () => {
+		const high = { ...heir, top: 10, bottom: 80 };
+		const spot = at(capOffHeir({ ...cap, top: 20, bottom: 50 }, high, [], screen, 4, 8))!;
+		expect(spot.left).toBe(high.right + 4);
+		const hearts = { left: 380, right: 500, top: 100, bottom: 158 };
+		expect(at(capOffHeir(cap, heir, [hearts], screen, 4, 8))!.top).toBeGreaterThanOrEqual(hearts.bottom);
+		const walls = [hearts, { left: 0, right: 424, top: 100, bottom: 232 }, { left: 456, right: 844, top: 100, bottom: 232 }];
+		expect(at(capOffHeir(cap, heir, walls, screen, 4, 8))!.top).toBe(heir.bottom + 4);
+	});
+});
+
+describe('cardFits', () => {
+	it('is parts that are whole on screen and off each other, in any order', () => {
+		const line = { top: 60, bottom: 100 };
+		expect(cardFits([line, { top: 0, bottom: 60 }, { top: 110, bottom: 320 }], 320)).toBe(true);
+		expect(cardFits([line, { top: 0, bottom: 61 }], 320)).toBe(false);
+		expect(cardFits([line, { top: -1, bottom: 50 }], 320)).toBe(false);
+		expect(cardFits([line, { top: 110, bottom: 321 }], 320)).toBe(false);
 	});
 });
 

@@ -62,6 +62,54 @@ test('Continue stands on the new heir\'s portrait, and the fallen one never come
 	expect(seen).not.toContain(false);
 });
 
+test("the line on Continue stays whole, and the river's mark gives way to it (#667)", async ({ page }) => {
+	test.slow();
+	await gotoGame(page, '/?seed=1&fresh=1&title=0&kingdom=setpiece-turn');
+	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished') && (window.__game as unknown as { setPiece: SetPiece }).setPiece.loaded);
+	await page.evaluate(() => window.__game!.do('damagePlayer', 10));
+	await expect(page.getByRole('button', { name: /^Continue as / })).toBeVisible({ timeout: 20_000 });
+	expect(await marker(page)).toBe('card');
+	const fits: Record<string, string> = {};
+	for (const [width, height] of [[568, 320], [844, 390], [1280, 720]] as const) {
+		await page.setViewportSize({ width, height });
+		for (const scale of [1, 2]) {
+			for (const kind of [null, 'flood', 'silt']) {
+				const got = await page.evaluate(
+					async ({ scale, kind }) => {
+						const g = window.__game as unknown as { do(a: string, b: object): void; emit(t: string, p: object): void; generation: number };
+						g.do('setSettings', { textScale: scale });
+						// The longest line the river's turn can make.
+						g.emit('bark:show', { id: 'x', text: 'Aldric fell in the reed shallows. Then the river rose, and the mill race went under water.', speaker: null, position: null, durationMs: 3000, channel: 'chronicle' });
+						const turn = document.querySelector<HTMLElement>('.hud-turn')!;
+						if (kind) g.emit('region:event', { area: 'river', kind, generation: g.generation, rooms: ['reed-shallows'] });
+						else turn.hidden = true;
+						for (let i = 0; i < 4; i++) await new Promise(requestAnimationFrame);
+						for (const a of document.getAnimations()) a.finish();
+						const line = document.querySelector<HTMLElement>('.hud-chronicle')!;
+						const words = document.createRange();
+						words.selectNodeContents(line);
+						const button = document.querySelector<HTMLElement>('#hud-continue')!;
+						const ring = 0.45 * parseFloat(getComputedStyle(button).fontSize);
+						const shown = turn.checkVisibility() && turn.dataset.fit !== 'heard' ? [...turn.children].filter((e) => e.checkVisibility()) : [];
+						const box = (e: { getBoundingClientRect(): DOMRect }, pad = 0) => ((r) => ({ top: Math.round(r.top) - pad, bottom: Math.round(r.bottom) + pad }))(e.getBoundingClientRect());
+						return { fit: turn.dataset.fit, label: turn.textContent, boxes: [...shown.map((e) => box(e)), box(words), box(button, Math.floor(ring))] };
+					},
+					{ scale, kind },
+				);
+				const at = `${width}x${height} at ${scale * 100}%, ${kind ?? 'no mark'}`;
+				expect(got.boxes[0]!.top, `${at}: on screen`).toBeGreaterThanOrEqual(0);
+				expect(got.boxes.at(-1)!.bottom, `${at}: the ring on screen`).toBeLessThanOrEqual(height);
+				for (const [i, b] of got.boxes.slice(1).entries()) expect(b.top, `${at}: part ${i + 1} under the one above`).toBeGreaterThanOrEqual(got.boxes[i]!.bottom);
+				if (!kind) continue;
+				// Its words are there for a screen reader even when they aren't on screen.
+				expect(got.label).toBe(`A ${kind} year`);
+				fits[`${width}x${height}@${scale}`] = got.fit!;
+			}
+		}
+	}
+	expect(fits).toEqual({ '568x320@1': 'full', '568x320@2': 'name', '844x390@1': 'full', '844x390@2': 'full', '1280x720@1': 'full', '1280x720@2': 'full' });
+});
+
 test('only the chest cinematics are painted', async ({ page }) => {
 	await bootGame(page, 'setpiece-chest');
 	// The painter loads in its own chunk after boot; a loaded runner can take a while.

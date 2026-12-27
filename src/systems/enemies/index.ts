@@ -316,7 +316,8 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 	function springBack(e: Enemy): boolean {
 		const b = e.brain;
 		const heir = target();
-		if (!heir || b.sprung || b.state === 'lunge' || [...enemies.values()].some((o) => o.brain.spring)) return false;
+		// One that an ambush holds would land and stand there, its warning for nothing.
+		if (!heir || held(e.id) || b.sprung || b.state === 'lunge' || [...enemies.values()].some((o) => o.brain.spring)) return false;
 		const way = springWay(b, heir, (dir) => floorAlong(b, dir, b.tuning.radius, SPRING.distance));
 		if (!way) return false;
 		springBrain(b, way);
@@ -344,6 +345,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 
 	/** Seconds an ambush still holds everyone but its own. */
 	let hush = 0;
+	const held = (id: string) => hush > 0 && !isAmbusher(id);
 
 	/** Put a body where it stands, or, arriving `from` a hedge, part way through its leap there. */
 	function standAt(body: { position: { set(x: number, y: number, z: number): unknown } }, x: number, z: number, from: { x: number; z: number } | null, arrived: number): void {
@@ -701,7 +703,7 @@ export function createEnemiesSystem(opts: { deflect?: boolean } = {}): GameSyste
 			now += dt;
 			const heir = target();
 			hush = Math.max(0, hush - dt);
-			const seenBy = (id: string) => (hush > 0 && !isAmbusher(id) ? null : heir);
+			const seenBy = (id: string) => (held(id) ? null : heir);
 			// A cry dies with the heir: a mark must not come up over their fall.
 			if (heirFallen()) alarm.clear();
 			for (const id of alarm.step(dt)) hear(id, heir);

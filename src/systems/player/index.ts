@@ -3,7 +3,7 @@ import { lookFor } from '@art/index';
 import type { GameContext, GameSystem } from '@core/context';
 import type { Damageable, Interactable, PlayerHandle } from '@core/entities';
 import { groups, Layer } from '@core/physics';
-import type { RoomId, Vec2, Vec3 } from '@core/types';
+import type { Vec2, Vec3 } from '@core/types';
 import { Group, Vector3 } from 'three';
 import { MouseAim, pointerOnGround } from './aim';
 import { HeirMotor, type MotorInput, type Swing } from './motor';
@@ -17,6 +17,8 @@ const RADIUS = 0.4;
 const HALF_HEIGHT = 0.45;
 /** Lift the collider off the floor so the controller never snags on it. */
 const FLOAT = 0.05;
+/** How far out the stick counts as running flat out. A worn one never reaches its rim. */
+const FULL_TILT = 0.8;
 const MOVE_ACTIONS = ['moveUp', 'moveDown', 'moveLeft', 'moveRight'] as const;
 
 /**
@@ -33,8 +35,6 @@ export function createPlayerSystem(): GameSystem {
 	const motor = new HeirMotor(tuning);
 	const visual = new HeirVisual();
 	const stride = new Stride();
-	/** Rooms the family knew before this heir set out. */
-	let known = new Set<RoomId>();
 	/** A guardian here that is no friend, met and not yet settled with. */
 	let guarded = false;
 	/** A surprise is on its way or under way (#588), even between its waves. */
@@ -104,7 +104,7 @@ export function createPlayerSystem(): GameSystem {
 		const id = entities.currentRoomId;
 		if (!id || entities.hurried || entities.foesAwake || guarded || surprised) return false;
 		// Changed for this heir, it is a new room again.
-		return known.has(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
+		return kingdom.knewBefore(id) && kingdom.room(id).changedInGeneration !== kingdom.get().generation;
 	}
 
 	function moveBy(delta: Vec2): void {
@@ -218,9 +218,6 @@ export function createPlayerSystem(): GameSystem {
 				stride.stop();
 				// generation/ writes the look at each handoff; a save without one still gets a stable heir, young like generation 1's.
 				const save = c.kingdom.get();
-				known = new Set(Object.keys(save.rooms).filter((id) => save.rooms[id]!.visited));
-				// world/ has already walked this heir into their first room. The founder's is new to everyone.
-				if (save.generation === 1) for (const id of c.run.roomsVisited) known.delete(id);
 				visual.setLook(save.heir.look ?? lookFor(save.seed, save.generation, 'young'));
 				visual.setShield(save.gift ?? null);
 				handle.controllable = true;
@@ -327,7 +324,7 @@ export function createPlayerSystem(): GameSystem {
 
 			const moved = Math.hypot(handle.velocity.x, handle.velocity.z) > tuning.runSpeed * 0.6;
 			const cleared = !ctx.entities.damageables.all().some((d) => d.kind === 'enemy');
-			stride.step(dt, { quiet: quiet(), cleared, running: Math.hypot(axis.x, axis.y) > 0.9, moved });
+			stride.step(dt, { quiet: quiet(), cleared, running: Math.hypot(axis.x, axis.y) >= FULL_TILT, moved });
 			if (intent.dash || intent.attack || motor.dashing || (motor.mods.spell && input.pressed('cast'))) stride.stop();
 			motor.pace = stride.pace;
 			handle.stride = stride.amount;

@@ -172,7 +172,7 @@ export function createWorldSystem(): GameSystem {
 		lastBuildMs = performance.now() - buildStart;
 		reveal.setRoom(revealSpots(state.props), (id) => ctx.kingdom.room(roomId).cleared.includes(id));
 		builtWithRiverKit = def.area === 'river' && river !== null;
-		record.visited = true;
+		ctx.kingdom.visit(roomId);
 		ctx.entities.currentRoomId = roomId;
 		if (!ctx.run.roomsVisited.includes(roomId)) ctx.run.roomsVisited.push(roomId);
 		const door = viaDoor ? def.doors.find((d) => d.id === viaDoor) : undefined;

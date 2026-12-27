@@ -60,6 +60,8 @@ export interface RoomRecord {
 	/** Generation in which stateId last changed, so world/ can show the door tell. */
 	changedInGeneration: number;
 	visited: boolean;
+	/** Generation that first walked in. Missing in saves from before it was kept. */
+	firstVisitedIn?: number;
 	/** Prop ids smashed or opened that stay that way (chests, cracked walls). Written by world/. */
 	cleared: string[];
 	/** Persistent scuff and scorch marks. Written by juice/. Keep it bounded. */
@@ -241,6 +243,19 @@ export class KingdomStore {
 			this.data.rooms[roomId] = rec;
 		}
 		return rec;
+	}
+
+	/** The heir walks into a room. */
+	visit(roomId: RoomId): void {
+		const rec = this.room(roomId);
+		if (!rec.visited) rec.firstVisitedIn = this.data.generation;
+		rec.visited = true;
+	}
+
+	/** Whether the family knew the room before this heir. An older save doesn't say who was first, but before the founder there was no one. */
+	knewBefore(roomId: RoomId): boolean {
+		const { visited, firstVisitedIn = 1 } = this.room(roomId);
+		return visited && firstVisitedIn < this.data.generation;
 	}
 
 	/** A system's private persisted slice, created from `init` if absent. */

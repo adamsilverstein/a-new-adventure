@@ -264,6 +264,9 @@ export function barrel({ seed = 1, region = 'village', wild = 0 }: { seed?: numb
 	return wrap('kit:barrel', p);
 }
 
+/** The cloth a plain chest is lined with. An open lid has its back to the sun, so it is paler than paint can be. */
+const LINEN = { color: 0xffb878, gain: 1.2, tint: 0.05 };
+
 export interface ChestPiece {
 	group: Group;
 	/** The lid on its hinge at the chest's back top edge: open by rotating `rotation.x` to about -1.9. */
@@ -327,6 +330,9 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 			body.add(new CylinderGeometry(0.042, 0.042, 0.04, 7, 1, true), { color: PALETTE.familyGold, at: [x, foot + 0.19, z], rot: [0, r, HALF] });
 		}
 	} else {
+		// Lined with pale sackcloth, so an open one in the shade doesn't look like a hole in the ground (#708).
+		body.add(quilted(iw - 0.02, h - foot - 0.14, 3, 1, 0.012), { ...LINEN, at: [0, foot + 0.06 + (h - foot) / 2, -id / 2 + 0.004] });
+		for (const s of [-1, 1]) body.add(quilted(id - 0.02, h - foot - 0.14, 2, 1, 0.012), { ...LINEN, at: [s * (iw / 2 - 0.004), foot + 0.06 + (h - foot) / 2, 0], rot: s > 0 ? LEFT : RIGHT });
 		// Sacking and straw where the loot lay.
 		body.add(lumpy(new SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, HALF), 0.22, seed), { color: 0x8a6c44, top: 0xc4a470, at: [-0.08, foot + 0.07, 0], scale: [iw * 0.36, 0.1, id * 0.42] });
 		straw(body, 12, [0.1, foot + 0.1, 0], 0.42, 0.17);
@@ -421,7 +427,8 @@ export function chest({ family = false, seed = 1 }: { family?: boolean; seed?: n
 		lp.add(new CylinderGeometry(0.022, 0.022, w - 0.1, 5, 1, true), { color: BRASS, top: BRASS, at: [0, lift + rise * 0.985, d / 2], rot: [0, 0, HALF] });
 		for (const x of [-0.16, 0, 0.16]) lp.add(new OctahedronGeometry(0.045, 0), { color: 0xc89828, top: 0xffe08a, at: [x, lift + rise + 0.012, d / 2] });
 	} else {
-		for (const z of [0.3, 0.7]) board(lp, w - 0.12, 0.06, 0.025, { color: 0x6a4226, at: [0, lift + 0.04 + rise * 0.55, d * z], rot: [HALF, 0, 0] });
+		// The same sackcloth under the staves and on the boarded ends.
+		for (const g of archStrap(arch, w - 0.13, -thick - 0.004, staves, -thick - 0.012)) lp.add(g, { ...LINEN });
 	}
 	// The hasp hangs in front of the lock plate.
 	board(lp, family ? 0.16 : 0.13, 0.13, 0.035, { color: BRASS, edge: 0xffe08a, vary: 0, at: [0, 0.005, d + 0.052 + PROUD] });

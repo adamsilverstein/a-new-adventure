@@ -17,6 +17,8 @@ export interface PartOptions {
 	top?: number;
 	/** Per-face brightness jitter, 0-1, so flat faces read as hand-made. Default 0.06. */
 	tint?: number;
+	/** Times its colour, past full strength too: for pale cloth that only ever faces away from the sun. Default 1. */
+	gain?: number;
 	at?: V3;
 	rot?: V3;
 	scale?: V3;
@@ -96,7 +98,7 @@ export class Parts {
 		if (this.alphas) for (let i = 0; i < count; i++) this.alphas.push(o.solidOnly ? 0 : 1);
 		const col = this.colours;
 		for (let t = 0; t < count; t += 3) {
-			const k = 1 + (this.rng.next() * 2 - 1) * tint;
+			const k = (1 + (this.rng.next() * 2 - 1) * tint) * (o.gain ?? 1);
 			for (let v = t; v < t + 3; v++) {
 				const i = index ? index.getX(v) : v;
 				const x = pos.getX(i);

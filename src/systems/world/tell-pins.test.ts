@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { bottomBand, keepClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
+import { besideHeir, sitsOn, bottomBand, keepClear, PIN_EDGE, PIN_GAP, pinPoint, spreadPins } from './tell-pins';
 
 describe('pinPoint', () => {
 	it('hides the pin while the tell is on screen', () => {
@@ -142,5 +142,31 @@ describe('pin loop reuses its points (#200)', () => {
 		expect(moved).toBe(points);
 		moved.forEach((p, i) => expect(p).toBe(objects[i]));
 		expect(moved).toEqual(copied);
+	});
+});
+
+describe('besideHeir (#702)', () => {
+	const half = { x: 0.06, y: 0.12 };
+	const heir = { x0: -0.05, x1: 0.05, y0: -0.6, y1: -0.3 };
+	const free = () => true;
+
+	it('steps along the bottom to the nearer side, and keeps to the side it stood on', () => {
+		const right = besideHeir({ x: 0.01, y: -0.5 }, heir, half, 0, free)!;
+		expect(right).toMatchObject({ side: 1, at: { y: -0.5 } });
+		expect(right.at.x).toBeCloseTo(0.11);
+		expect(sitsOn(right.at, { x: half.x - 1e-9, y: half.y }, heir)).toBe(false);
+		expect(besideHeir({ x: 0.01, y: -0.5 }, heir, half, -1, free)!.side).toBe(-1);
+	});
+
+	it('steps up or down on a side edge', () => {
+		const east = { x0: 0.8, x1: 0.9, y0: -0.1, y1: 0.2 };
+		const up = besideHeir({ x: PIN_EDGE.x, y: 0.1 }, east, half, 0, free)!;
+		expect(up.at.x).toBe(PIN_EDGE.x);
+		expect(up.at.y).toBeCloseTo(0.32);
+	});
+
+	it('takes the far side when the near one is taken, and goes when both are', () => {
+		expect(besideHeir({ x: 0.01, y: -0.5 }, heir, half, 0, (p) => p.x < 0)!.side).toBe(-1);
+		expect(besideHeir({ x: 0.01, y: -0.5 }, heir, half, 0, () => false)).toBeNull();
 	});
 });

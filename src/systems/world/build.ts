@@ -5,7 +5,7 @@ import type * as RiverKit from '@art/kit/river/index';
 import type RAPIER from '@dimforge/rapier3d-compat';
 import type { GameContext } from '@core/context';
 import { lyingRelics } from '@core/kingdom';
-import { nameplateBox } from '@core/nameplate';
+import { nameplateBox, screenBoxOf } from '@core/nameplate';
 import type { GameEvents } from '@core/events';
 import { groups, Layer } from '@core/physics';
 import type { RoomId } from '@core/types';
@@ -46,11 +46,11 @@ import { doorBlocked, RIVER_OPEN, ROOMS, tellBoardDoors, type BlockDef, type Doo
 import { buildGlint } from './glint';
 import { floorPlan, groundInput, pitDepth, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
-import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
+import { buildBarredMarker, buildExitMarker, buildExitPin, exitPinSize } from './exit-markers';
 import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
-import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
-import { placeClearOfHeir } from './caption-clear';
+import { besideHeir, bottomBand, buildTellPin, EXIT_BAND_MIN, sitsOn, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
+import { HEIR_HALF_WIDTH, HEIR_HEIGHT, placeClearOfHeir } from './caption-clear';
 import { BARE_THRESHOLD_TELLS, buildTell, tellIcon, type Animator } from './tells';
 import { showsSeal } from './seals';
 import { LANDMARKS, wildness } from './wildness';
@@ -747,7 +747,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			const hasTellPin = pins.some((pin) => pin.group.name === `tell-pin:${door.id}`);
 			if (door.id !== env.viaDoor && !hasTellPin) {
 				const target = new Vector3();
-				const pin = buildExitPin(mats, () => marker.anchor.getWorldPosition(target), p);
+				const pin = buildExitPin(mats, () => marker.anchor.getWorldPosition(target));
 				pin.group.name = `exit-pin:${door.id}`;
 				group.add(pin.group);
 				pins.push(pin);
@@ -1437,7 +1437,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 */
 	let hudLayoutDirty = true;
 	let pinBottom: number = PIN_EDGE.bottom;
+	let exitBottom: number = PIN_EDGE.bottom;
 	let pinAvoid: ScreenBox | null = null;
+	const pinFrame = { width: 0, height: 0 };
+	/** Which side of the heir each exit arrow stood on last. */
+	const pinSides: number[] = [];
 	const watched = new Set<Element>();
 	const markDirty = () => {
 		hudLayoutDirty = true;
@@ -1460,7 +1464,10 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		if (!hudLayoutDirty && resizes && shows) return;
 		hudLayoutDirty = false;
 		pinBottom = hudBottomBand(stack);
+		exitBottom = hudBottomBand(stack, EXIT_BAND_MIN);
 		pinAvoid = minimapBox(map);
+		pinFrame.width = ctx.overlay.clientWidth;
+		pinFrame.height = ctx.overlay.clientHeight;
 	}
 
 	/**
@@ -1468,11 +1475,11 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	 * the controls hint), read from the DOM since its height in screen units changes with the
 	 * window size (#249 review).
 	 */
-	function hudBottomBand(stack: Element | null): number {
+	function hudBottomBand(stack: Element | null, min?: number): number {
 		if (!stack) return bottomBand(null, 0);
 		const frame = ctx.overlay.getBoundingClientRect();
 		const top = stack.getBoundingClientRect().top - frame.top;
-		return bottomBand(top, frame.height);
+		return bottomBand(top, frame.height, min);
 	}
 
 	/** `el`'s box on screen, normalised, or null when it isn't drawn. */
@@ -1519,6 +1526,32 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 		const boxes = [...goalBoxes];
 		for (const at of [...aims, foeAt]) if (at) boxes.push({ x0: at.x - 0.05, x1: at.x + 0.05, y0: at.y - 0.06, y1: at.y + 0.06 });
 		return boxes;
+	}
+
+	const isExitPin = (pin: TellPin) => pin.group.name.startsWith('exit-pin');
+
+	/** Exit arrows under the heir step to one side, or go when both are taken. */
+	function offHeir(player: { x: number; z: number }): void {
+		if (!pinFrame.width || !aims.some(Boolean)) return;
+		const px = exitPinSize(pinFrame.height) / 2 + 6;
+		const half = { x: (2 * px) / pinFrame.width, y: (2 * px) / pinFrame.height };
+		const heir = screenBoxOf(ctx.camera, player, HEIR_HALF_WIDTH, HEIR_HEIGHT);
+		if (!heir) return;
+		for (let i = 0; i < pins.length; i++) {
+			const at = aims[i];
+			if (!at || !isExitPin(pins[i]!)) continue;
+			if (!sitsOn(at, half, heir)) {
+				pinSides[i] = 0;
+				continue;
+			}
+			const clear = (p: PinAt) => {
+				readGoalBoxes();
+				return !goalBoxes.some((b) => sitsOn(p, half, b)) && !aims.some((o, j) => o && j !== i && Math.abs(o.x - p.x) < half.x * 2 && Math.abs(o.y - p.y) < half.y * 2);
+			};
+			const moved = besideHeir(at, heir, half, pinSides[i] ?? 0, clear);
+			pinSides[i] = moved?.side ?? 0;
+			aims[i] = moved?.at ?? null;
+		}
 	}
 
 	/** A guardian out of the picture has its mark at the edge; in it, it needs none. */
@@ -1637,7 +1670,7 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				for (let i = 0; i < pins.length; i++) {
 					// The star stands in for the plain arrow to the same door, while there is a star.
 					const starred = !choosing && goal?.doorId && pins[i]!.group.name === `exit-pin:${goal.doorId}`;
-					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, bottom);
+					aims[i] = hide || starred ? null : pins[i]!.aim(ctx.camera, isExitPin(pins[i]!) ? exitBottom : bottom);
 				}
 				keepClear(spreadPins(aims, bottom, true), pinAvoid, true);
 				if (choosing) {
@@ -1647,7 +1680,8 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 				// An arrow under an enemy's name would be half hidden by it, and make both hard to read.
 				const name = nameplateBox(ctx.camera);
 				if (name) for (let i = 0; i < pins.length; i++) if (aims[i] && covers(aims[i]!, name)) aims[i] = null;
-				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera);
+				if (player) offHeir(player);
+				for (let i = 0; i < pins.length; i++) pins[i]!.place(aims[i] ?? null, ctx.camera, pinFrame.height);
 			}
 			goal?.pin.animate(t);
 			const bottom = pins.length ? pinBottom : PIN_EDGE.bottom;

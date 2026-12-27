@@ -43,7 +43,7 @@ import { buildGlint } from './glint';
 import { floorPlan, groundInput, seedFor } from './floor-plan';
 import { buildLiving, type Living } from './living';
 import { buildBarredMarker, buildExitMarker, buildExitPin } from './exit-markers';
-import { buildGoalPin, clearSpot, covers, FOE_INSET, type GoalPin } from './goal-pin';
+import { buildGoalPin, clearSpot, covers, FOE_COLOUR, FOE_INSET, foeSize, type GoalPin } from './goal-pin';
 import { INDOOR_ROOMS } from './indoors';
 import { bottomBand, buildTellPin, keepClear, PIN_EDGE, spreadPins, type PinAt, type ScreenBox, type TellPin } from './tell-pins';
 import { placeClearOfHeir } from './caption-clear';
@@ -128,6 +128,13 @@ interface LivePlank {
 	piece: Group;
 }
 
+/** The guardian the heir fights: where it stands, and whether a blow is on its way. */
+export interface Opponent {
+	x: number;
+	z: number;
+	windingUp: boolean;
+}
+
 export interface BuiltRoom {
 	group: Group;
 	doors: DoorVisual[];
@@ -150,8 +157,8 @@ export interface BuiltRoom {
 	unseal(sealId: string): string[];
 	/** Lead the heir to a door, a prop or a guardian with the goal's star (#571), or put it away. */
 	point(target: GoalTarget | null): void;
-	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. `at` is where it stands now. */
-	oppose(at: (() => { x: number; z: number } | null) | null): void;
+	/** Mark the guardian the heir fights while it is out of the picture (#651), or stop. */
+	oppose(foe: (() => Opponent | null) | null): void;
 	/** The star as drawn: where on screen, and whether it is pinned to the edge. Null while it is away. */
 	pointer(): { x: number; y: number; edge: boolean } | null;
 	animate(t: number, player: { x: number; z: number } | null): void;
@@ -1386,15 +1393,18 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	let goalAt: { x: number; y: number; edge: boolean } | null = null;
 	let goalBoxes: ScreenBox[] = [];
 	let goalBoxesAt = -Infinity;
+	/** The screen's height in pixels, read with the boxes. */
+	let goalFrame = 0;
 
 	/** Everything on the HUD the star keeps clear of. Read a few times a second, and only while it or a guardian's choice is up. */
 	function readGoalBoxes(): void {
 		if (now - goalBoxesAt < 0.25) return;
 		goalBoxesAt = now;
+		goalFrame = ctx.overlay.clientHeight;
 		goalBoxes = [...ctx.overlay.querySelectorAll('.hud-tl > *, .hud-tr, .hud-guardian > *, .hud-toasts > *, .minimap[data-visible="true"], .touch-menu-button, .touch-button, .touch-rest')].map(screenBox).filter((b) => b !== null);
 	}
 
-	let foe: { pin: GoalPin; at: () => { x: number; z: number } | null; target: { x: number; y: number; z: number } } | null = null;
+	let foe: { pin: GoalPin; now: () => Opponent | null; target: { x: number; y: number; z: number } } | null = null;
 	let foeAt: { x: number; y: number; edge: boolean } | null = null;
 
 	/** Everything another mark keeps off: the HUD, and the door pins as they were placed. */
@@ -1409,13 +1419,15 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 	function drawFoe(hide: boolean, bottom: number): void {
 		foeAt = null;
 		if (!foe) return;
-		const at = hide ? null : foe.at();
+		const at = hide ? null : foe.now();
 		if (at) {
+			mats.foePin.color.setHex(at.windingUp ? FOE_COLOUR.windingUp : FOE_COLOUR.calm);
 			foe.target.x = at.x;
 			foe.target.z = at.z;
 			const aim = foe.pin.aim(ctx.camera);
 			if (aim.edge) foeAt = clearSpot(aim, taken(), bottom - FOE_INSET, PIN_EDGE.y - FOE_INSET);
 		}
+		foe.pin.group.scale.setScalar(foeSize(goalFrame, at?.windingUp ?? false));
 		foe.pin.place(foeAt, ctx.camera);
 	}
 
@@ -1486,13 +1498,13 @@ export function buildRoom(env: BuildEnv, def: RoomDef, state: RoomStateDef): Bui
 			group.add(goal.pin.group);
 			goalBoxesAt = -Infinity;
 		},
-		oppose(at) {
+		oppose(now) {
 			foe?.pin.dispose();
 			foe = foeAt = null;
-			if (!at) return;
+			if (!now) return;
 			// Aimed at its chest: with that in the picture, enough of it is.
 			const target = { x: 0, y: 1.8, z: 0 };
-			foe = { pin: buildGoalPin(mats, target, 'horns'), at, target };
+			foe = { pin: buildGoalPin(mats, target, 'horns'), now, target };
 			group.add(foe.pin.group);
 			goalBoxesAt = -Infinity;
 		},

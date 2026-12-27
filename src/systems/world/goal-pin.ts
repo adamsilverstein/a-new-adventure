@@ -8,6 +8,16 @@ const PIN_HEIGHT = 1.5;
 const HALF = { x: 0.07, y: 0.11 };
 /** How much further in than the star a guardian's mark rides, so its arrow stands clear of the boss bar and the hints. */
 export const FOE_INSET = 0.12;
+/** A guardian's mark in blue, and in the red of its ring (guardian/views.ts, `TELL`) for as long as that is out. */
+export const FOE_COLOUR = { calm: 0x7fd8ff, windingUp: 0xff3b30 } as const;
+/** It grows too, so the change doesn't rest on hue. */
+const FOE_SWELL = 1.2;
+/** On a screen taller than a phone held sideways, a pin this size is larger than it need be. */
+const PHONE_HEIGHT = 500;
+const FOE_LARGE_SCREEN = 0.75;
+/** How large a guardian's mark is drawn on a screen `height` pixels tall. */
+export const foeSize = (height: number, windingUp: boolean): number => (height > PHONE_HEIGHT ? FOE_LARGE_SCREEN : 1) * (windingUp ? FOE_SWELL : 1);
+
 /** How finely the edge is searched for a clear spot, normalised. */
 const SEARCH_STEP = 0.04;
 

@@ -9,11 +9,11 @@ import { expect, gotoGame, test, type GameHook } from './game';
 type Vec = { x: number; y: number; z: number };
 type Projected = { x: number; y: number; z: number };
 type Hook = GameHook & {
-	guardian: { id: string; entrance: unknown } | null;
+	guardian: { id: string; state: string; entrance: unknown } | null;
 	cinematic: string | null;
 	ctx: {
 		time: { hitStop(frames: number): void };
-		scene: { getObjectByName(name: string): { visible: boolean; position: Vec } | undefined };
+		scene: { getObjectByName(name: string): { visible: boolean; position: Vec; children: { children: { material: { color: { getHex(): number } } }[] }[] } | undefined };
 		camera: { position: { clone(): { set(x: number, y: number, z: number): { project(c: object): Projected } } } };
 		entities: { player: { teleport(to: Vec): void }; damageables: Map<string, { position(): Vec }> };
 	};
@@ -32,7 +32,7 @@ const ROOMS = [
 ] as const;
 
 /** Into the room, past the entrance, with the clock then held and frames run by hand. */
-async function fight(page: Page, room: string): Promise<void> {
+async function fight(page: Page, room: string, held = true): Promise<void> {
 	await page.addInitScript(() => {
 		const real = window.requestAnimationFrame.bind(window);
 		let queue: FrameRequestCallback[] = [];
@@ -59,15 +59,15 @@ async function fight(page: Page, room: string): Promise<void> {
 	await gotoGame(page, `/?seed=1&fresh=1&kingdom=duel-${room}&renderer=none`);
 	// Past the first card the hints are up, as in a new player's first fight.
 	await page.waitForFunction(() => window.__game?.ready === true && window.__game.events.includes('intro:finished'));
-	await page.evaluate(async (room) => {
+	await page.evaluate(async ({ room, held }) => {
 		window.__manual();
 		await new Promise((r) => setTimeout(r, 100));
 		const g = window.__game as Hook;
 		g.do('enterRoom', room);
 		for (let i = 0; i < 400 && (g.cinematic || g.guardian?.entrance); i++) window.__run(1);
 		window.__run(20);
-		g.ctx.time.hitStop(1e9);
-	}, room);
+		if (held) g.ctx.time.hitStop(1e9);
+	}, { room, held });
 }
 
 for (const [width, height] of [[844, 390], [568, 320]] as const) {
@@ -160,8 +160,41 @@ for (const [width, height] of [[844, 390], [568, 320]] as const) {
 				expect.soft(seen.unmarked, `of ${seen.away}`).toEqual([]);
 				expect.soft(seen.stray).toEqual([]);
 				expect(seen.away, 'the test does see the boss out of the picture').toBeGreaterThan(0);
-				console.log(name, width, seen.looks, seen.away, seen.boxes);
 			});
 		});
 	}
+}
+
+for (const { room, name } of ROOMS) {
+	test(`the mark of ${name} is red for just as long as its ring is out`, async ({ page }) => {
+		await fight(page, room, false);
+		const seen = await page.evaluate(() => {
+			const g = window.__game as Hook;
+			const { ctx } = g;
+			const body = ctx.entities.damageables.get(g.guardian!.id)!;
+			const real = body.position;
+			const wrong: string[] = [];
+			let [calm, red] = [0, 0];
+			for (let i = 0; i < 1500 && (red < 40 || calm < 40); i++) {
+				// It fights beside the heir, and the picture is told it is far away.
+				const at = real();
+				body.position = () => ({ x: at.x, y: at.y, z: at.z - 40 });
+				if (i % 60 === 0) ctx.entities.player.teleport({ x: at.x + 1, y: 0, z: at.z + 4 });
+				window.__run(1);
+				const { state } = g.guardian!;
+				if (/fallen|kneel|yield/.test(state)) break;
+				const pin = ctx.scene.getObjectByName('foe-pin')!;
+				if (!pin.visible) continue;
+				const hex = pin.children[1]!.children[1]!.material.color.getHex().toString(16);
+				const telling = state.endsWith('-tell');
+				if (telling) red++;
+				else calm++;
+				if (hex !== (telling ? 'ff3b30' : '7fd8ff')) wrong.push(`${state}: ${hex}`);
+			}
+			return { calm, red, wrong };
+		});
+		expect(seen.wrong).toEqual([]);
+		expect(seen.red).toBeGreaterThanOrEqual(40);
+		expect(seen.calm).toBeGreaterThanOrEqual(40);
+	});
 }

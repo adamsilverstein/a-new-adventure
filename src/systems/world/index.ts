@@ -470,7 +470,13 @@ export function createWorldSystem(): GameSystem {
 			});
 			c.bus.on('goal:point', ({ target }) => built?.point(target));
 			c.bus.on('guardian:encountered', ({ guardianId, roomId, disposition }) => {
-				if (disposition !== 'friendly') built?.oppose(() => c.entities.damageables.get(`${roomId}:${guardianId}`)?.position() ?? null);
+				if (disposition === 'friendly') return;
+				built?.oppose(() => {
+					const body = c.entities.damageables.get(`${roomId}:${guardianId}`);
+					if (!body) return null;
+					const { x, z } = body.position();
+					return { x, z, windingUp: body.windingUp?.() ?? false };
+				});
 			});
 			c.bus.on('guardian:yielded', () => (choosing = true));
 			c.bus.on('guardian:resolved', () => {

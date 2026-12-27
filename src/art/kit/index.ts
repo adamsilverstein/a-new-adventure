@@ -1,5 +1,6 @@
 import type { Group } from 'three';
 import { banner, column, crackedWall, door, fence, forestGate, house, neighbour, plank, platform, sealSlab, signArm, signpost, slab, stall, stoneWall, tent, wallRemains, well, yardWall } from './buildings';
+import { lanternPost } from './lantern';
 import { cached } from './cache';
 import { burntTent } from './burnt';
 import { fallenCrown, rootBall } from './fallen';
@@ -74,6 +75,7 @@ export const kit = {
 	billets: cached('billets', billets),
 	mallet: cached('mallet', mallet),
 	torch: cached('torch', torch),
+	lanternPost: cached('lanternPost', lanternPost),
 	cinders: cached('cinders', cinders),
 	// Nature, both areas.
 	tree: cached('tree', tree),
@@ -125,5 +127,6 @@ export { wellWater } from './buildings';
 export { crackShape, runeShape } from './marks';
 export { pathStone, scorchMark, siltBanks, torchFlame, vines } from './thresholds';
 export type { GlowPiece } from './monuments';
+export { lanternAt, lanternGlass } from './lantern';
 export { lumpy, Parts, patches } from './parts';
 export { cachedPieces, isShared } from './cache';

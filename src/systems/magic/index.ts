@@ -7,7 +7,7 @@ import { ROOMS } from '../world/rooms';
 import { spawnDevBramble } from './dev';
 import { addsCopy, backfillFinds, chestItem, modsFor, roomGift, shrineOffer, shrinePoolFor, stacksFrom, type ShrinePool } from './rules';
 import { BOLT, canCast, skipBolt, stepBolt, type Bolt, type SkipTarget } from './spell';
-import { BoltView, BurstView } from './views';
+import { BoltView, BurstView, castWarmUp } from './views';
 
 const STRINGS: Record<string, string> = {
 	'item.founders-gauntlets': 'Founder\'s gauntlets',
@@ -56,6 +56,8 @@ const RIVER_ITEM_STRINGS: Record<string, string> = {
 
 /** How close the heir must stand to a shrine to use it. */
 const SHRINE_REACH = 1.6;
+/** Frames the first cast's shapes are drawn at no size for, in a new room: as enemies/ and juice/ do. */
+const WARM_FRAMES = 4;
 
 /** One shrine's offers and takings. */
 interface ShrineSlice {
@@ -277,6 +279,10 @@ export function createMagicSystem(): GameSystem {
 		announce();
 	}
 
+	const warmUp = castWarmUp();
+	/** Frames left to draw it for. */
+	let warm = 0;
+
 	return {
 		id: 'magic',
 		init(c) {
@@ -284,6 +290,7 @@ export function createMagicSystem(): GameSystem {
 			registerStrings(STRINGS);
 			registerStrings(RIVER_ITEM_STRINGS);
 			slice = c.kingdom.slice<MagicSlice>('magic', () => ({ offers: {} }));
+			c.scene.add(warmUp);
 			c.bus.on('kingdom:reset', () => {
 				slice = c.kingdom.slice<MagicSlice>('magic', () => ({ offers: {} }));
 				roomId = null;
@@ -302,6 +309,7 @@ export function createMagicSystem(): GameSystem {
 			});
 			c.bus.on('room:entered', (e) => {
 				roomId = e.roomId;
+				warm = WARM_FRAMES;
 				clearHealed = false;
 				yielded.clear();
 				registerShrines(e.roomId, e.stateId);
@@ -357,6 +365,8 @@ export function createMagicSystem(): GameSystem {
 			}
 		},
 		frame(_alpha, realDt) {
+			warmUp.visible = warm > 0;
+			warm = Math.max(0, warm - 1);
 			for (const { bolt, view } of bolts.values()) {
 				view.place(bolt.x, bolt.z, bolt.dx, bolt.dz);
 				view.animate(realDt);
@@ -370,6 +380,7 @@ export function createMagicSystem(): GameSystem {
 			}
 		},
 		dispose() {
+			warmUp.removeFromParent();
 			clearBolts();
 		},
 	};
